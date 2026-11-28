@@ -5272,7 +5272,13 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
-export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation>;
+export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation> & {
+  /**
+   * Les licences que la grille ne sait pas chiffrer (offre datée d'avant la grille du 17 octobre
+   * 2026) : jamais facturées, jamais demandées (T18). Le CEO tranche le tarif ; la tour les compte.
+   */
+  licences_sans_tarif?: { nombre: number; plus_ancienne_depuis: string | null };
+};
 
 /** Une fonction du produit que la tour allume ou éteint (`plateforme.reglages_fonctions`). */
 export type FonctionDuProduit = "notes_honoraires";
