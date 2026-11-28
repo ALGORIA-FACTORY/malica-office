@@ -12,6 +12,7 @@ import pg from "pg";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { payerEnLigne, payerLesDus, uneOrganisation } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 export { payerLesDus };
 
@@ -145,9 +146,7 @@ async function unePlace(db: pg.PoolClient, tenant: string) {
 
 /** Le titulaire change d'offre, à la date `le`. */
 export async function changer(db: pg.PoolClient, p: Pme, offre: string, le: string) {
-  await enPersonne(db, p.titulaire);
-  await db.query("select public.forfait_changer($1, $2, $3::date)", [offre, p.tenant, le]);
-  await db.query("reset role");
+  await ouvrirLOffre(db, p.titulaire, p.tenant, offre, le);
 }
 
 export interface Facture {

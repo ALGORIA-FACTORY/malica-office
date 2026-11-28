@@ -21,6 +21,8 @@ import { ADAPTATEURS } from "../paiement/prestataires.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
+
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 const PUBLIC = new URL("../../../web/public", import.meta.url);
@@ -93,7 +95,7 @@ async function unPaiement(db: pg.PoolClient) {
     [e.rows[0]!.id, operateur],
   );
   const p = await sous(db, principal, async () => {
-    await db.query("select public.forfait_changer('team', $1)", [tenant]);
+    await ouvrirLOffre(db, principal, tenant, "team");
     const { rows } = await db.query<{ p: { paiement_id: string } }>(
       "select public.paiement_montee_preparer($1) as p",
       [tenant],

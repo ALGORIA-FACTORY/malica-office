@@ -34,6 +34,7 @@ import type { PageToken } from "./token-plan.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
 
 import { matriculeDEssai } from "../../matricule-d-essai.ts";
+import { ouvrirLOffreEnBase } from "../../facturation/ouvrir-une-offre.ts";
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
 );
@@ -286,9 +287,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     const second = await creerCompte(`${marque}-plein@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(second);
     orgPleine = await nouvelleOrganisation(`Compteur plein ${marque}`, second.id);
-    await sousIdentiteDuServeur(second.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [orgPleine]),
-    );
+    await ouvrirLOffreEnBase(second.id, orgPleine, "team");
     await admin.query(
       "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
       [orgPleine, u.id],

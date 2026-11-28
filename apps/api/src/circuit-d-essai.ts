@@ -19,6 +19,7 @@ import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { inviteeParLaComptabilite } from "./personne-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 export const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -102,9 +103,7 @@ export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
   const cabinet = await creer(gens.expert, "cabinet", nomDuCabinet, null);
 
   // L'offre Team ouvre les sièges ; le propriétaire y passe par la vraie porte.
-  await sousIdentiteDuServeur(gens.amel.id, (db) =>
-    db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-  );
+  await ouvrirLOffreEnBase(gens.amel.id, pme, "team");
   for (const [p, role] of Object.entries(ROLES) as Array<[Personne, string]>) {
     await admin.query(
       "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, $3)",

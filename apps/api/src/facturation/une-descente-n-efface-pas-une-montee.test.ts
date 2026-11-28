@@ -36,6 +36,7 @@ import {
   uneComptabilite,
   type Decor,
 } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -189,9 +190,7 @@ describe("une descente n'efface pas une montée", { skip: !ADMIN }, () => {
       assert.equal(base!.nature, "base");
       assert.equal(base!.part_mensuelle_ht, solo);
 
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('premium', $1)", [d.tenant]),
-      );
+      await ouvrirLOffre(db, d.titulaire, d.tenant, "premium");
       const aPayer = await monteeARegler(db, d);
       assert.ok(aPayer, "la montée se règle en ligne");
       const avant = await facturesDAvance(db, d.licence);
@@ -202,9 +201,7 @@ describe("une descente n'efface pas une montée", { skip: !ADMIN }, () => {
       );
 
       // La descente, sans avoir réglé : ni avoir ni facture, la même demande reste due.
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('team', $1)", [d.tenant]),
-      );
+      await ouvrirLOffre(db, d.titulaire, d.tenant, "team");
       await passer(db, d.jour);
       assert.deepEqual(await facturesDAvance(db, d.licence), avant);
       const encore = await monteeARegler(db, d);

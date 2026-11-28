@@ -24,6 +24,7 @@ import { creerCompte, emettreJeton, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "../db.ts";
 import { contratRpc } from "../rpc.ts";
 import { referentielDuJournal } from "./gestes.ts";
+import { ouvrirLOffreEnBase } from "../facturation/ouvrir-une-offre.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["DATABASE_URL_ADMIN"] && process.env["JWT_SECRET"],
@@ -139,9 +140,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     orgB = await creerOrganisation(b, `ESSAI B ${marque}`);
     // Un collègue du même dossier : il voit la société, pas l'espace privé de A.
     // La licence Team ouvre le siège, par la vraie porte.
-    await sousIdentiteDuServeur(a.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [orgA]),
-    );
+    await ouvrirLOffreEnBase(a.id, orgA, "team");
     await admin.query(
       `insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')`,
       [orgA, collegue.id],

@@ -7,9 +7,9 @@
  * Au-delà de ce que l'offre comprend, la société se paie en plus, sur accord.
  *
  * Les épreuves qui donnent plusieurs sociétés à une même personne font ce que
- * ferait ce client : avant une société de plus, elles montent d'offre par la
- * vraie porte (`forfait_changer`) vers la moins chère qui en accueille
- * plusieurs — la grille le dit (`mes_offres`, R4), rien n'est écrit ici — puis
+ * ferait ce client : avant une société de plus, elles montent d'offre, par l'acte que
+ * le paiement exerce (`ouvrirLOffreEnBase` : `forfait_changer` n'est plus une porte des clients,
+ * 20261231390000), vers la moins chère qui en accueille plusieurs — la grille le dit (`mes_offres`, R4), rien n'est écrit ici — puis
  * cochent l'accord. Une première société, ou un cabinet, se crée comme avant.
  *
  * `db` est déjà placé sous l'identité de la personne qui crée ; `args` sont les
@@ -17,6 +17,7 @@
  * est ajouté ici.
  */
 import type { Requete } from "./db.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 export async function organisationDEssai(db: Requete, args: string, params: unknown[]) {
   const premier = args.trim();
@@ -46,5 +47,6 @@ export async function accueillirUneSocieteDePlus(db: Requete) {
   );
   const code = offre.rows[0]?.code;
   if (!code) throw new Error("aucune offre n'accueille une société de plus");
-  await db.query("select public.forfait_changer($1)", [code]);
+  const { rows } = await db.query<{ id: string }>("select auth.uid()::text as id");
+  await ouvrirLOffreEnBase(rows[0]!.id, null, code);
 }

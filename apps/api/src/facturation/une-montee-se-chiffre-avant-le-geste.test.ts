@@ -32,6 +32,7 @@ import {
   type Decor,
 } from "./decor-de-facture.ts";
 import { payerLesDus } from "./decor-d-avance.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -77,15 +78,16 @@ const devisDu = (db: pg.PoolClient, d: Decor, offre: string, le: string) =>
   });
 
 /** Le titulaire monte le `le`, par la porte ; ce que la préparation inscrit. */
-const monterLe = (db: pg.PoolClient, d: Decor, offre: string, le: string) =>
-  enPersonne(db, d.titulaire, async () => {
-    await db.query("select public.forfait_changer($1, $2, $3::date)", [offre, d.tenant, le]);
+const monterLe = async (db: pg.PoolClient, d: Decor, offre: string, le: string) => {
+  await ouvrirLOffre(db, d.titulaire, d.tenant, offre, le);
+  return enPersonne(db, d.titulaire, async () => {
     const { rows } = await db.query<{ p: Acompte | null }>(
       "select public.paiement_montee_preparer($1) as p",
       [d.tenant],
     );
     return rows[0]!.p;
   });
+};
 
 const prixMillimes = async (db: pg.PoolClient, offre: string, le: string) => {
   const { rows } = await db.query<{ p: string }>(
@@ -211,12 +213,7 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
         const avant = await facturesDAvance(db, d.licence);
         const devis = await devisDu(db, d, "team", j[0]!.aujourdhui);
         assert.ok(devis, `k=${k} : un devis`);
-        await enPersonne(db, d.titulaire, () =>
-          db.query("select public.forfait_changer('team', $1, $2::date)", [
-            d.tenant,
-            j[0]!.aujourdhui,
-          ]),
-        );
+        await ouvrirLOffre(db, d.titulaire, d.tenant, "team", j[0]!.aujourdhui);
         // Ce que le déclencheur du changement fait au commit (il ne tire pas dans une transaction
         // annulée) : la montée devient due ; payée, son complément naît.
         await db.query("select facturation.facturer_sur_le_champ($1, null)", [d.licence]);
@@ -294,12 +291,7 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
       );
       const devis = await devisDu(db, d, "premium", j[0]!.aujourdhui);
       assert.ok(devis);
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('premium', $1, $2::date)", [
-          d.tenant,
-          j[0]!.aujourdhui,
-        ]),
-      );
+      await ouvrirLOffre(db, d.titulaire, d.tenant, "premium", j[0]!.aujourdhui);
       await db.query("select facturation.facturer_sur_le_champ($1, null)", [d.licence]);
       await payerLesDus(db);
       const { rows: c } = await db.query<{ ht: string; ttc: string }>(

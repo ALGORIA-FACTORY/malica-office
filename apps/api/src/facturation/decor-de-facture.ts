@@ -14,6 +14,8 @@ import type pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
+
 export interface Decor {
   operateur: string;
   titulaire: string;
@@ -211,10 +213,8 @@ export async function changerDOffre(
   d: Decor,
   offre: string,
 ): Promise<Acompte | null> {
-  return enPersonne(db, d.titulaire, async () => {
-    await db.query("select public.forfait_changer($1, $2)", [offre, d.tenant]);
-    return aRegler(db, d);
-  });
+  await ouvrirLOffre(db, d.titulaire, d.tenant, offre);
+  return enPersonne(db, d.titulaire, () => aRegler(db, d));
 }
 
 /** Ce que la porte `paiement_montee_preparer` rend au titulaire (à appeler sous son identité). */

@@ -48,6 +48,7 @@ import { lireLaPieceDEssai } from "../lecture-d-essai.ts";
 import { executerRpc } from "../rpc.ts";
 
 import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { ouvrirLOffreEnBase } from "../facturation/ouvrir-une-offre.ts";
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
 
 describe("l'espace privé l'est aussi du dirigeant", { skip: !BASE_CONFIGUREE }, () => {
@@ -136,9 +137,7 @@ describe("l'espace privé l'est aussi du dirigeant", { skip: !BASE_CONFIGUREE },
     // Une licence Team : elle ouvre les sièges, et elle fixe le décor commercial
     // de l'audit (un dirigeant et un collaborateur sur la même organisation).
     // La société est née en Basic ; le dirigeant passe en Team par la vraie porte.
-    await sousIdentiteDuServeur(dirigeant.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-    );
+    await ouvrirLOffreEnBase(dirigeant.id, pme, "team");
 
     await admin(async (p) => {
       await p.query(

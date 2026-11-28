@@ -197,7 +197,7 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
 
     // Descendre : refusé par la base, quel que soit l'écran.
     await assert.rejects(
-      sous(dirigeant, `select public.forfait_changer('basic', $1)`, [pme]),
+      sous(dirigeant, `select public.forfait_demander('basic', $1)`, [pme]),
       /choisi_par_la_comptabilite/,
     );
     assert.equal(await forfait(), "team", "la licence reste à l'offre choisie");

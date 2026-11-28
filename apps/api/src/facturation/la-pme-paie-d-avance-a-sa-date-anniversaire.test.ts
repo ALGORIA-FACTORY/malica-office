@@ -24,6 +24,7 @@ import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { payerLesDus, resteDu } from "./decor-d-avance.ts";
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -193,9 +194,7 @@ async function unCabinetPaie(db: pg.PoolClient, p: Pme, depuis: string, offre = 
 
 /** Le titulaire change d'offre, à la date `le`. */
 async function changer(db: pg.PoolClient, p: Pme, offre: string, le: string) {
-  await enPersonne(db, p.titulaire);
-  await db.query("select public.forfait_changer($1, $2, $3::date)", [offre, p.tenant, le]);
-  await db.query("reset role");
+  await ouvrirLOffre(db, p.titulaire, p.tenant, offre, le);
 }
 
 interface Facture {
@@ -595,8 +594,8 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       assert.equal(f!.emise_le, jour);
       await db.query("set constraints all deferred");
 
+      await ouvrirLOffre(db, p.titulaire, p.tenant, "team");
       await enPersonne(db, p.titulaire);
-      await db.query("select public.forfait_changer('team', $1)", [p.tenant]);
       const { rows: paye } = await db.query<{
         p: { paiement_id: string; montant_ttc: string; objet: string } | null;
       }>("select public.paiement_montee_preparer($1) as p", [p.tenant]);

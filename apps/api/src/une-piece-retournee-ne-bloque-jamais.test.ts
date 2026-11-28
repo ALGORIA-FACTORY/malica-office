@@ -30,6 +30,7 @@ import { office } from "./depots/office.ts";
 import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -1529,9 +1530,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     const siege = await creerCompte(`siege-${marque}@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(siege);
     // Une offre qui ouvre les sièges, par la vraie porte.
-    await sousIdentiteDuServeur(dirigeant.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-    );
+    await ouvrirLOffreEnBase(dirigeant.id, pme, "team");
     await admin.query(
       `insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')`,
       [pme, siege.id],

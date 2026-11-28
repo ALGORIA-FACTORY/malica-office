@@ -165,7 +165,7 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
       );
       await assert.rejects(
         sous(db, s.principal, () =>
-          db.query("select public.forfait_changer('basic', $1)", [s.tenant]),
+          db.query("select public.forfait_demander('basic', $1)", [s.tenant]),
         ),
         /refus\.forfait\.empeche\?motif=engagement_annuel&/,
       );

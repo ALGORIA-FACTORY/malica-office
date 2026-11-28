@@ -36,6 +36,7 @@ import {
   regler,
   uneComptabilite,
 } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -183,9 +184,7 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
       ];
       await ouvrirLePerimetrePme(db, d);
 
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('premium', $1)", [d.tenant]),
-      );
+      await ouvrirLOffre(db, d.titulaire, d.tenant, "premium");
       await passerEtPayer(db, d.jour);
       const [complement, ...autres] = await facturesDAvance(db, d.licence);
       assert.equal(autres.length, 0);

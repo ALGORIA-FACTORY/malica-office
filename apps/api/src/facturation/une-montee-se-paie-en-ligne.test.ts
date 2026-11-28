@@ -14,6 +14,8 @@ import pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
+
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 
@@ -106,7 +108,7 @@ const lien = (db: pg.PoolClient, paiement: string, prestataire: string) =>
 
 const monter = (db: pg.PoolClient, d: Decor) =>
   sous(db, d.principal, async () => {
-    await db.query("select public.forfait_changer('team', $1)", [d.tenant]);
+    await ouvrirLOffre(db, d.principal, d.tenant, "team");
     const { rows } = await db.query<{ p: Paiement | null }>(
       "select public.paiement_montee_preparer($1) as p",
       [d.tenant],
@@ -173,7 +175,7 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
       const premiere = await monter(db, d);
       assert.ok(premiere);
       const seconde = await sous(db, d.principal, async () => {
-        await db.query("select public.forfait_changer('premium', $1)", [d.tenant]);
+        await ouvrirLOffre(db, d.principal, d.tenant, "premium");
         const { rows } = await db.query<{ p: Paiement | null }>(
           "select public.paiement_montee_preparer($1) as p",
           [d.tenant],
