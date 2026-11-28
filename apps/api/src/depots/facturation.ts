@@ -784,6 +784,32 @@ export const facturation = {
     return rows[0]!.f;
   },
 
+  /** Résilier : effet à la fin de la période payée, le jour même sans période payée (CGV, art. 8). */
+  async resilierAbonnement(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{
+      r: { resiliee: boolean; immediate: boolean; effet_le: string };
+    }>(`select public.abonnement_resilier($1) as r`, [tenantId ?? null]);
+    return rows[0]!.r;
+  },
+
+  /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
+  async annulerResiliation(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { annulee: boolean; effet_le: string } }>(
+      `select public.abonnement_resiliation_annuler($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Réactiver une licence résiliée : une ancre neuve, aucun jour d'arrêt facturé. */
+  async reactiverAbonnement(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { reactivee: boolean; le: string; demande: unknown } }>(
+      `select public.abonnement_reactiver($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]!.r;
+  },
+
   /** Le titulaire revient sur sa descente programmée : son offre reste. */
   async annulerDescente(db: Requete, tenantId?: string) {
     await db.query(`select public.descente_annuler($1)`, [tenantId ?? null]);

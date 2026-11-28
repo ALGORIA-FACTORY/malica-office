@@ -2659,6 +2659,10 @@ export const en: Dict = {
   "refus.forfait.sans_trou":
     "A plan period resumes on the day the previous one ends ({fin}), not on {debut}.",
   "refus.forfait.empeche": "This plan change is not possible for this company.",
+  "refus.resiliation.deja_effective":
+    "The cancellation has already taken effect: reactivate the subscription to resume it.",
+  "refus.resiliation.pas_resiliee":
+    "This subscription is not cancelled: there is nothing to reactivate.",
   "refus.annuel.ferme": "The yearly subscription is not open for this company.",
   "refus.recharge.palier_inconnu": "This top-up tier does not exist.",
   "refus.recharge.offre_sans_recharge": "This company’s plan does not include read top-ups.",

@@ -2747,6 +2747,9 @@ export const fr = {
   "refus.forfait.sans_trou":
     "Une période de forfait reprend le jour où la précédente s’arrête ({fin}), et non le {debut}.",
   "refus.forfait.empeche": "Ce changement d’offre n’est pas possible pour cette société.",
+  "refus.resiliation.deja_effective":
+    "La résiliation a déjà pris effet : réactivez l’abonnement pour le reprendre.",
+  "refus.resiliation.pas_resiliee": "Cet abonnement n’est pas résilié : il n’y a rien à réactiver.",
   "refus.annuel.ferme": "L’abonnement à l’année n’est pas ouvert pour cette société.",
   "refus.recharge.palier_inconnu": "Ce palier de recharge n’existe pas.",
   "refus.recharge.offre_sans_recharge":

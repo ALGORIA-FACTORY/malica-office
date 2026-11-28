@@ -2566,6 +2566,8 @@ export const ar: Dict = {
   "refus.forfait.periode_ouverte": "فترة باقة لا تزال سارية على هذه الرخصة: أغلقها قبل فتح أخرى.",
   "refus.forfait.sans_trou": "تبدأ فترة الباقة يوم انتهاء السابقة ({fin})، لا يوم {debut}.",
   "refus.forfait.empeche": "تغيير الباقة هذا غير ممكن لهذه الشركة.",
+  "refus.resiliation.deja_effective": "سرى مفعول الإلغاء بالفعل: أعد تفعيل الاشتراك لاستئنافه.",
+  "refus.resiliation.pas_resiliee": "هذا الاشتراك غير ملغى: لا شيء لإعادة تفعيله.",
   "refus.annuel.ferme": "الاشتراك السنوي غير متاح لهذه الشركة.",
   "refus.recharge.palier_inconnu": "مستوى الرصيد الإضافي هذا غير موجود.",
   "refus.recharge.offre_sans_recharge": "باقة هذه الشركة لا تشمل رصيدًا إضافيًا من القراءات.",

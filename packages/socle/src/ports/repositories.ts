@@ -4451,6 +4451,22 @@ export interface FacturationRepository {
   maDescente(tenantId?: string): Promise<DescenteProgrammee | null>;
   /** Le titulaire revient sur sa descente : son offre reste. */
   annulerDescente(tenantId?: string): Promise<boolean>;
+  /**
+   * Résilier : le propriétaire principal seul ; effet à la fin de la période payée (CGV, art. 8),
+   * le jour même sans période payée. Ni avoir ni remboursement : le client garde ce qu'il a payé.
+   */
+  resilierAbonnement(
+    tenantId?: string,
+  ): Promise<{ resiliee: boolean; immediate: boolean; effet_le: string }>;
+  /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
+  annulerResiliation(tenantId?: string): Promise<{ annulee: boolean; effet_le: string }>;
+  /**
+   * Réactiver une licence résiliée : une ancre neuve au jour de la réactivation, aucun jour d'arrêt
+   * facturé ; `demande` est ce que la base rend à payer, ou `null`.
+   */
+  reactiverAbonnement(
+    tenantId?: string,
+  ): Promise<{ reactivee: boolean; le: string; demande: unknown }>;
   /** À qui la facture de ce paiement s'adressera, et si ses coordonnées sont complètes. */
   payeurDuPaiement(paiementId: string): Promise<PayeurDuPaiement>;
 
