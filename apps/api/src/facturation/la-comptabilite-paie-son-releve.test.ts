@@ -29,6 +29,7 @@ import {
   type ReleveEtabli,
   virementDuReleve,
 } from "./decor-de-facture.ts";
+import { confirmer } from "./les-gestes-d-une-demande.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -344,7 +345,9 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
         );
       });
       await virementDuReleve(db, op, releve.releve_id);
-      await payerEnLigne(db, expert.id, releve.paiement_id, "CAB-3");
+      // Le lien est déjà ouvert : l'argent qui en vient ne se refuse pas, mais la base ne rouvre
+      // pas un lien pour un relevé que le virement a remplacé (20261231393000).
+      await confirmer(db, { titulaire: expert.id, tenant: cabinet }, releve.paiement_id, "CAB-3");
       assert.equal((await facturesDuReleve(db, releve.releve_id)).length, 1);
       const { rows: d } = await db.query<{ montant: string; payeur_tenant_id: string }>(
         "select montant::text, payeur_tenant_id from facturation.paiements_en_double where paiement_id = $1",
