@@ -39,7 +39,7 @@ import { ajouterJours, echeanceDe, jours, prochaineAncre } from "./reference.ts"
 const PLEIN = process.env["INVARIANTS_BALAYAGE"] === "complet";
 /** Le jour de la plateforme, lu en base au démarrage : jamais l'horloge de la machine du test. */
 let aujourdhui = "";
-const FAMILLES = "abcdefghijklmnopqrs".split("");
+const FAMILLES = "abcdefghijklmnopqrst".split("");
 const STRICT = process.env["INVARIANTS_STRICT"] === "1";
 /** Une expression sur l'identifiant des cas : pour rejouer un cas, jamais pour la réception. */
 const FILTRE = process.env["INVARIANTS_CAS"] ? new RegExp(process.env["INVARIANTS_CAS"]) : null;
@@ -176,5 +176,38 @@ describe(
         );
       });
     }
+
+    // T14 : le fuseau de la session ne change rien aux gestes. Chaque cas décalé est rejoué avec un
+    // TÉMOIN (mêmes gestes, mêmes dates, session au fuseau de la plateforme) : pour les gestes du
+    // client (famille t) le verdict est identique mot pour mot. Pour l'arrivée de la comptabilité
+    // (famille s) l'écart est un défaut CONNU, borné à I27 : la base date l'effet d'un accès au
+    // `current_date` de la session (lot P4, entrée s.fuseau-decale.date-de-session). En réception
+    // stricte, plus aucun écart n'est toléré.
+    it("le fuseau de la session ne change aucun verdict (T14)", () => {
+      const parId = new Map(tousLesResultats.map((r) => [r.id, r]));
+      const ecarts: string[] = [];
+      let compares = 0;
+      for (const r of tousLesResultats) {
+        const m = /^(s\.fuseau-decale|t\.fuseau-gestes-session-en-\w+)\/(n=\d+)$/.exec(r.id);
+        if (!m) continue;
+        const temoin = parId.get(
+          `${m[1]!.replace("fuseau-decale", "fuseau-decale-temoin").replace("gestes-session", "gestes-temoin-session")}/${m[2]}`,
+        );
+        if (!temoin || !r.verdict || !temoin.verdict) continue;
+        compares += 1;
+        const tolere = !STRICT && m[1] === "s.fuseau-decale" ? ["I27"] : [];
+        for (const i of INVARIANTS) {
+          if (tolere.includes(i)) continue;
+          const [a, b] = [r.verdict, temoin.verdict];
+          if (a.invariants[i] !== b.invariants[i] || a.details[i] !== b.details[i])
+            ecarts.push(`${r.id} : ${i} diffère de son témoin`);
+        }
+      }
+      assert.deepEqual(ecarts, []);
+      assert.ok(
+        FILTRE !== null || compares >= (PLEIN ? 12 : 6),
+        `${compares} comparaison(s) cas décalé / témoin`,
+      );
+    });
   },
 );

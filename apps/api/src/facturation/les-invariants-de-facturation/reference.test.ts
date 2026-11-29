@@ -764,3 +764,350 @@ describe("le script de la règle simple, avec les chiffres de la spécification"
     );
   });
 });
+
+/** Les limites de l'offre pour les règles proposées au CEO : fixture, pas la grille de production. */
+const SIEGES_DE_TEST: Record<string, number> = { basic: 0, solo: 0, team: 2, premium: 2 };
+const reglesAvecLimites = (surcharges: Partial<Regles> = {}): Regles =>
+  reglesDeTest({ siegesInclus: (o) => SIEGES_DE_TEST[o]!, ...surcharges });
+const societes = (jour: string): Etape => ({ jour, quoi: "societe" });
+const place = (jour: string): Etape => ({ jour, quoi: "place" });
+
+describe("les règles par défaut proposées au CEO, chacune une décision nommée", () => {
+  it("C21 : une descente est refusée à la demande si l'usage dépasse l'offre visée", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          passage("2026-12-01"),
+          place("2026-12-02"),
+          { jour: "2026-12-05", quoi: "descendre", offre: "basic" },
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    // Basic n'inclut aucune place et une place est occupée : refus nommé, aucune descente.
+    assert.deepEqual(a.refus, [{ indexEtape: 2, motif: "descente_hors_limites" }]);
+    assert.deepEqual(a.descentes, []);
+    // Une descente dans les limites est, elle, acceptée.
+    const ok = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [passage("2026-12-01"), { jour: "2026-12-05", quoi: "descendre", offre: "solo" }],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(ok.refus, []);
+    assert.deepEqual(
+      ok.descentes.map((d) => d.statut),
+      ["programmee"],
+    );
+  });
+
+  it("C21 : une descente acceptée puis dépassée à la frontière est refusée, l'offre reste", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "descendre", offre: "basic" },
+          place("2026-12-20"),
+          passage("2027-01-01"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      a.descentes.map((d) => d.statut),
+      ["refusee"],
+    );
+    assert.deepEqual([a.periodes[1]!.offre, a.periodes[1]!.prixCycle], ["team", 34_000]);
+  });
+
+  it("C22 et T21 : sans période payée en cours, la descente vaut tout de suite, sans facture", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [{ jour: "2026-12-05", quoi: "descendre", offre: "basic" }, passage("2026-12-06")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(a.descentes, [
+      { offre: "basic", demandeeLe: "2026-12-05", effet: "2026-12-05", statut: "appliquee" },
+    ]);
+    // Une seule période, au prix de la nouvelle offre : la descente n'a créé aucune facture.
+    assert.equal(a.periodes.length, 1);
+    assert.deepEqual([a.periodes[0]!.offre, a.periodes[0]!.ht], ["basic", 9_000]);
+  });
+
+  it("C24 et D3 : la société en plus relance la période comme une montée (chiffres à la main)", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "premium",
+        etapes: [
+          passage("2026-12-01"),
+          societes("2026-12-10"), // la deuxième société est incluse : rien ne change
+          societes("2026-12-10"), // la troisième est la première payante
+        ],
+      },
+      reglesAvecLimites({
+        organisationsIncluses: () => 2,
+        prixOrganisation: () => 29_000,
+      }),
+    );
+    assert.equal(a.periodes.length, 2);
+    const p = a.periodes[1]!;
+    // 59 000 + 29 000 = 88 000 ; valeur non utilisée 59 000 × 22 / 31 = 41 871 ; HT 46 129 ;
+    // TVA 19 % = 8 765 (46 129 × 0,19 = 8 764,51) ; timbre 1 000.
+    assert.deepEqual(
+      [p.cause, p.du, p.au, p.prixCycle, p.deduction, p.ht, p.tva, p.ttc],
+      ["montee", "2026-12-10", "2027-01-10", 88_000, 41_871, 46_129, 8_765, 55_894],
+    );
+    assert.deepEqual([p.joursRestants, p.joursDuCycle], [22, 31]);
+  });
+
+  it("C24 : une société en plus est refusée de relance pendant une résiliation programmée", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "premium",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "resilier" },
+          societes("2026-12-10"),
+          societes("2026-12-10"),
+        ],
+      },
+      reglesAvecLimites({ organisationsIncluses: () => 2, prixOrganisation: () => 29_000 }),
+    );
+    assert.equal(a.periodes.length, 1);
+  });
+
+  it("C33 : la reprise ouvre une période neuve le jour même, sans rien déduire de l'ancien titulaire", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-10", quoi: "transmettre" },
+          passage("2027-01-10"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.equal(a.periodes.length, 3);
+    const reprise = a.periodes[1]!;
+    assert.deepEqual(
+      [reprise.cause, reprise.du, reprise.au, reprise.deduction, reprise.ht],
+      ["reprise_titulaire", "2026-12-10", "2027-01-10", 0, 34_000],
+    );
+    // L'ancienne période s'arrête le jour de la reprise : un seul service chaque jour.
+    assert.deepEqual(a.finsEffectives, ["2026-12-10", "2027-01-10", "2027-02-10"]);
+    assert.equal(a.periodes[2]!.du, "2027-01-10");
+  });
+
+  it("C36 : un périmètre PME coupé refuse la montée, nommément, et fige le renouvellement", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "perimetre_coupe", perimetre: "pme" },
+          monter("2026-12-10", "team"),
+          passage("2027-01-01"),
+          passage("2027-02-01"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(a.refus, [{ indexEtape: 2, motif: "perimetre_coupe" }]);
+    assert.equal(a.periodes.length, 1);
+  });
+
+  it("T17bis : un périmètre cabinet coupé n'établit plus aucun relevé après la coupure", () => {
+    const base: Etape[] = [
+      { jour: "2026-12-01", quoi: "cabinet_en_place", offre: "solo" },
+      passage("2026-12-01"),
+    ];
+    const sansCoupure = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...base, passage("2027-01-01"), passage("2027-02-01"), passage("2027-03-01")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      sansCoupure.releves.map((l) => l.du),
+      ["2026-12-01", "2027-01-01", "2027-02-01"],
+    );
+    const coupe = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          ...base,
+          { jour: "2027-01-15", quoi: "perimetre_coupe", perimetre: "cabinets" },
+          passage("2027-01-01"),
+          passage("2027-02-01"),
+          passage("2027-03-01"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    // Le relevé de décembre est clos avant la coupure du 15 janvier ; ceux de janvier et après, non.
+    // Solo plafonné à Basic : la comptabilité paie les 9 000 du mois entier.
+    assert.deepEqual(coupe.releves, [{ du: "2026-12-01", au: "2027-01-01", ht: 9_000 }]);
+  });
+
+  it("C51 et T15 : un relevé impayé ou manqué s'établit à la première occasion, mois par mois", () => {
+    const ouverture: Etape[] = [
+      { jour: "2026-12-01", quoi: "cabinet_en_place", offre: "solo" },
+      passage("2026-12-01"),
+    ];
+    const impaye = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...ouverture, passage("2027-01-01", false)],
+      },
+      reglesAvecLimites(),
+    );
+    // Le passage du 1er janvier n'a rien payé : aucun relevé n'est établi, rien n'est facturé.
+    assert.deepEqual(impaye.releves, []);
+    const paye = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          ...ouverture,
+          passage("2027-01-01", false),
+          passage("2027-01-10"),
+          passage("2027-02-01"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    // Payé le 10 janvier (dans le délai) puis le 1er février : décembre puis janvier sont établis,
+    // un par mois, aux mêmes montants.
+    assert.deepEqual(paye.releves, [
+      { du: "2026-12-01", au: "2027-01-01", ht: 9_000 },
+      { du: "2027-01-01", au: "2027-02-01", ht: 9_000 },
+    ]);
+    // Le robot saute le 1er février et passe le 10 (dans le délai) : le relevé de janvier, manqué,
+    // est établi à ce premier passage, avec celui de décembre, rien ne se perd.
+    const manque = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...ouverture, passage("2027-01-01"), passage("2027-02-10")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      manque.releves.map((l) => l.du),
+      ["2026-12-01", "2027-01-01"],
+    );
+    const avantLePassage = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...ouverture, passage("2027-01-01")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      avantLePassage.releves.map((l) => l.du),
+      ["2026-12-01"],
+    );
+  });
+
+  it("C52, C57 et C58 : le surplus d'un paiement ne crée ni période, ni refus, ni relevé", () => {
+    const base: Etape[] = [passage("2026-12-01"), monter("2026-12-10", "solo")];
+    const nu = simuler({ ancre: "2026-12-01", offre: "basic", etapes: base }, reglesAvecLimites());
+    const avec = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          ...base,
+          { jour: "2026-12-10", quoi: "paiement_en_double" },
+          { jour: "2026-12-10", quoi: "solde_rembourse" },
+          { jour: "2026-12-10", quoi: "releve_repaye" },
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(avec.periodes, nu.periodes);
+    assert.deepEqual(avec.refus, []);
+    assert.deepEqual(avec.releves, []);
+  });
+
+  it("essai : aucune période avant la fin de l'essai, la première naît ce jour-là et lui donne son ancre", () => {
+    const sansPassageUtile = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        essaiJusqua: "2026-12-15",
+        etapes: [passage("2026-12-10")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.equal(sansPassageUtile.periodes.length, 0);
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        essaiJusqua: "2026-12-15",
+        etapes: [passage("2026-12-10"), passage("2026-12-15"), passage("2027-01-15")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      a.periodes.map((p) => [p.cause, p.du, p.au, p.ancre, p.ht]),
+      [
+        ["naissance", "2026-12-15", "2027-01-15", "2026-12-15", 9_000],
+        ["renouvellement", "2027-01-15", "2027-02-15", "2026-12-15", 9_000],
+      ],
+    );
+  });
+
+  it("C54 et D10 : la comptabilité qui arrive pendant l'essai prend effet à la fin de l'essai", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        essaiJusqua: "2026-12-15",
+        etapes: [
+          { jour: "2026-12-05", quoi: "cabinet_arrive", offre: "solo" },
+          passage("2026-12-15"),
+          passage("2027-01-15"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(a.effetsDeLaComptabilite, ["2026-12-15"]);
+    // Solo plafonné à Basic : la comptabilité paie tout, le titulaire ne doit jamais rien.
+    assert.equal(a.periodes.length, 0);
+    // Sans essai, la même arrivée en cours de période n'agit qu'à la frontière, jamais le jour même.
+    const horsEssai = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "cabinet_arrive", offre: "solo" },
+          passage("2027-01-01"),
+        ],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(horsEssai.effetsDeLaComptabilite, ["2027-01-01"]);
+  });
+});

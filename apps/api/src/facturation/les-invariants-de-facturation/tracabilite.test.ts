@@ -70,6 +70,23 @@ function lireLaMatrice(): Ligne[] {
   return lignes;
 }
 
+/** Les règles par défaut proposées au CEO : leurs cas d'origine et leurs cas croisés. */
+function lireLesRegles(): Array<{ id: string; origine: RegExp; croises: RegExp }> {
+  const dossier = dirname(fileURLToPath(import.meta.url));
+  const texte = readFileSync(join(dossier, "tracabilite.md"), "utf8");
+  return texte
+    .split("\n")
+    .filter((l) => /^\|\s*R-C\d\d\s*\|/.test(l))
+    .map((brute) => {
+      const c = brute
+        .split(/(?<!\\)\|/)
+        .slice(1, -1)
+        .map((x) => x.trim().replace(/^`|`$/g, "").replace(/\\\|/g, "|"));
+      assert.equal(c.length, 4, `règle mal formée : ${brute.slice(0, 40)}`);
+      return { id: c[0]!, origine: new RegExp(c[2]!), croises: new RegExp(c[3]!) };
+    });
+}
+
 describe("la matrice de traçabilité de l'inventaire", () => {
   const matrice = lireLaMatrice();
   const cas = construireLesCas({ aujourdhui: JOUR_DE_LA_FIXTURE, plein: true });
@@ -108,6 +125,30 @@ describe("la matrice de traçabilité de l'inventaire", () => {
     for (const l of non) {
       assert.ok(l.justification.length > 15, `${l.id} : la raison manque`);
       assert.equal(l.expression, null, `${l.id} : un élément non couvert ne vise aucun cas`);
+    }
+  });
+
+  it("joue chaque règle par défaut du CEO en base, d'origine ET croisée avec une autre dimension", () => {
+    const regles = lireLesRegles();
+    assert.deepEqual(
+      regles.map((r) => r.id),
+      ["C21", "C22", "C24", "C33", "C36", "C51", "C54", "C57", "C60", "C68"].map((x) => `R-${x}`),
+    );
+    for (const r of regles) {
+      assert.ok(
+        ids.some((id) => r.origine.test(id)),
+        `${r.id} : aucun cas d'origine`,
+      );
+      assert.ok(
+        ids.some((id) => r.croises.test(id)),
+        `${r.id} : aucun cas croisé avec une autre dimension`,
+      );
+      // Le cas croisé n'est pas un cas d'origine : une autre famille ou une autre variante.
+      const croise = ids.filter((id) => r.croises.test(id));
+      assert.ok(
+        croise.some((id) => !r.origine.test(id)),
+        `${r.id} : le cas croisé est un cas d'origine`,
+      );
     }
   });
 

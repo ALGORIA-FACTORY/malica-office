@@ -192,6 +192,8 @@ interface OptionsDeLaLicenceHeritee {
   cabinets?: boolean;
   /** Le fuseau de la plateforme (T14) : le jour de la plateforme n'est pas le jour UTC. */
   fuseau?: string;
+  /** Le fuseau que lit la session de chaque geste du client : un autre que celui de la plateforme. */
+  fuseauDeSession?: string;
   /** Refuse le cas si la première période est déjà finie (n ≥ sa longueur). */
   dansLaPremierePeriode?: boolean;
 }
@@ -259,7 +261,12 @@ function heriteeDe(
     rapide: ctx.plein ? false : N_RAPIDES.includes(n) || ns.length <= 4,
     executer: async (db) => {
       const h = await licenceHeritee(db, n, o);
-      const sc: Scenario = { ancre: h.ancre, offre: o.offre, etapes: enOrdre(script(h, n)) };
+      const sc: Scenario = {
+        ancre: h.ancre,
+        offre: o.offre,
+        etapes: enOrdre(script(h, n)),
+        ...(o.fuseauDeSession ? { fuseauDeSession: o.fuseauDeSession } : {}),
+      };
       return execution(
         db,
         h,
@@ -1425,6 +1432,58 @@ function familleR(): Cas[] {
   ];
 }
 
+/**
+ * Une comptabilité arrive PENDANT l'essai gratuit de 14 jours : son effet est posé à la fin de
+ * l'essai (C54, D10, DÉCISION PROPOSÉE AU CEO). `enPlus` ajoute des gestes dans l'essai.
+ */
+function cabinetPendantLEssai(
+  ctx: Contexte,
+  famille: string,
+  variante: string,
+  enPlus: Array<(T: Jour) => Etape>,
+): Cas[] {
+  return (ctx.plein ? [0, 5, 10, 13] : [5]).map((m): Cas => ({
+    id: `${famille}.${variante}/age=${m}`,
+    famille,
+    attributs: { variante, payeur: "hybride", age: m },
+    rapide: m === 5,
+    executer: async (db: Db): Promise<Execution> => {
+      const s = await monde(db, 1, true, false);
+      const T = await jourDe(db);
+      await enPersonne(db, s.operateur);
+      await db.query(
+        "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
+      );
+      await db.query("reset role");
+      const naissance = await jourDe(db, -m);
+      if (naissance < PREMIER_ACCES_DE_COMPTABILITE)
+        throw new NonJouable(`la base refuse une comptabilité datée du ${naissance}`);
+      const p = await uneEntree(db, naissance);
+      const finDeLEssai = ajouterJours(naissance, 14);
+      const sc: Scenario = {
+        ancre: naissance,
+        offre: "basic",
+        essaiJusqua: finDeLEssai,
+        etapes: enOrdre([
+          { jour: T, quoi: "cabinet_arrive", offre: "solo" },
+          ...enPlus.map((f) => f(T)),
+          ...passages(
+            finDeLEssai,
+            ajouterMois(finDeLEssai, 1),
+            ...premiersDuMois(finDeLEssai, ajouterMois(finDeLEssai, 3)),
+          ),
+        ]),
+      };
+      return jouer(
+        db,
+        sc,
+        { s, p: { ...p }, armerLesCabinets: (d) => armer(d, s, 1, true) },
+        { age: m },
+      );
+    },
+  }));
+}
+
 // ------------------------------------------- (s) les gestes que la règle simple n'avait pas écrits
 
 /**
@@ -1508,45 +1567,7 @@ function familleS(ctx: Contexte): Cas[] {
       ],
     ),
     // C54 et D10 : une comptabilité qui arrive pendant l'essai prend effet à la fin de l'essai.
-    ...(ctx.plein ? [0, 5, 10, 13] : [5]).map((m): Cas => ({
-      id: `s.cabinet-pendant-l-essai/age=${m}`,
-      famille: "s",
-      attributs: { variante: "cabinet-pendant-l-essai", payeur: "hybride", age: m },
-      rapide: m === 5,
-      executer: async (db: Db): Promise<Execution> => {
-        const s = await monde(db, 1, true, false);
-        const T = await jourDe(db);
-        await enPersonne(db, s.operateur);
-        await db.query(
-          "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
-        );
-        await db.query("reset role");
-        const naissance = await jourDe(db, -m);
-        if (naissance < PREMIER_ACCES_DE_COMPTABILITE)
-          throw new NonJouable(`la base refuse une comptabilité datée du ${naissance}`);
-        const p = await uneEntree(db, naissance);
-        const finDeLEssai = ajouterJours(naissance, 14);
-        const sc: Scenario = {
-          ancre: naissance,
-          offre: "basic",
-          essaiJusqua: finDeLEssai,
-          etapes: enOrdre([
-            { jour: T, quoi: "cabinet_arrive", offre: "solo" },
-            ...passages(
-              finDeLEssai,
-              ajouterMois(finDeLEssai, 1),
-              ...premiersDuMois(finDeLEssai, ajouterMois(finDeLEssai, 3)),
-            ),
-          ]),
-        };
-        return jouer(
-          db,
-          sc,
-          { s, p: { ...p }, armerLesCabinets: (d) => armer(d, s, 1, true) },
-          { age: m },
-        );
-      },
-    })),
+    ...cabinetPendantLEssai(ctx, "s", "cabinet-pendant-l-essai", []),
     // C24 et D3, DÉCISION PROPOSÉE AU CEO : une société payante suit le mécanisme de la montée.
     ...heriteeDe(
       ctx,
@@ -1596,31 +1617,229 @@ function familleS(ctx: Contexte): Cas[] {
       { jour: h.T, quoi: "transmettre" },
       ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
     ]),
-    // C68 et T14 : la plateforme lit le jour dans son fuseau, la session dans un autre.
+    // C68 et T14 : la plateforme lit le jour dans son fuseau, la session dans un autre ; le TÉMOIN
+    // rejoue le même cas avec la session au fuseau de la plateforme.
+    ...(
+      [
+        ["fuseau-decale", "Pacific/Pago_Pago"],
+        ["fuseau-decale-temoin", "Pacific/Kiritimati"],
+      ] as const
+    ).flatMap(([variante, fuseauDeSession]) =>
+      heriteeDe(
+        ctx,
+        "s",
+        variante,
+        ctx.plein ? [0, 10, 14, 27] : [0, 14],
+        {
+          offre: "team",
+          cabinets: true,
+          fuseau: "Pacific/Kiritimati",
+          fuseauDeSession,
+        },
+        (h) => {
+          if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
+            throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+          return [
+            passage(h.T),
+            { jour: h.T, quoi: "cabinet_arrive", offre: "solo" },
+            ...passages(
+              ajouterMois(h.ancre, 1),
+              ajouterMois(h.ancre, 2),
+              ...premiersDuMois(h.T, ajouterMois(h.T, 3)),
+            ),
+          ];
+        },
+      ),
+    ),
+  ];
+}
+
+// ------------------------- (t) les règles par défaut croisées avec les autres dimensions du balayage
+
+/**
+ * Chaque règle de la famille s rejouée contre une autre dimension : l'annuel, le payeur hybride
+ * (titulaire ET comptabilité), un autre fuseau pour CHAQUE geste (montée, descente, résiliation,
+ * place) et non plus la seule arrivée du cabinet. Mêmes DÉCISIONS PROPOSÉES AU CEO que la famille s.
+ */
+function familleT(ctx: Contexte): Cas[] {
+  const ns = ctx.plein ? [0, 1, 14, 15, 29, 30] : [0, 15];
+  const dateOk = (h: Heritee): void => {
+    if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
+      throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+  };
+  const hybride = (offre: string) =>
+    ({ offre, cabinets: true, delai: DELAI_LARGE, dansLaPremierePeriode: true }) as const;
+  const suite = (h: Heritee): Etape[] =>
+    passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2), ...premiersDuMois(h.T, ajouterMois(h.T, 3)));
+  const enPlace = (h: Heritee): Etape => ({
+    jour: h.ancre,
+    quoi: "cabinet_en_place",
+    offre: "solo",
+  });
+  const sensDuFuseau: Array<[string, string, string]> = [
+    // La plateforme est au plus tard (Kiritimati, UTC+14), la session au plus tôt (UTC-11).
+    ["session-en-retard", "Pacific/Kiritimati", "Pacific/Pago_Pago"],
+    // L'inverse : la session est un à deux jours AVANT le jour de la plateforme.
+    ["session-en-avance", "Pacific/Pago_Pago", "Pacific/Kiritimati"],
+  ];
+  return [
+    // C68 et T14 : TOUS les gestes du client lisent un autre fuseau : devis et montée payée,
+    // descente et son annulation, place, résiliation et son annulation, puis le robot au jour dit.
+    // Le TÉMOIN rejoue les mêmes gestes avec la session au fuseau de la plateforme : un verdict
+    // différent entre le cas décalé et son témoin ne peut venir que du fuseau (voir le test de
+    // les-invariants-de-facturation.test.ts).
+    ...sensDuFuseau.flatMap(([sens, plateforme, session]) =>
+      [
+        [`fuseau-gestes-${sens}`, session],
+        [`fuseau-gestes-temoin-${sens}`, plateforme],
+      ].flatMap(([variante, fuseauDeSession]) =>
+        heriteeDe(
+          ctx,
+          "t",
+          variante!,
+          ctx.plein ? [0, 10, 14, 27] : [0, 14],
+          {
+            offre: "team",
+            delai: DELAI_LARGE,
+            dansLaPremierePeriode: true,
+            fuseau: plateforme,
+            fuseauDeSession: fuseauDeSession!,
+          },
+          (h) => [
+            passage(h.T),
+            { jour: h.T, quoi: "monter", offre: "premium" },
+            { jour: h.T, quoi: "descendre", offre: "team" },
+            { jour: h.T, quoi: "annuler_la_descente" },
+            { jour: h.T, quoi: "place" },
+            { jour: h.T, quoi: "resilier" },
+            { jour: h.T, quoi: "annuler_la_resiliation" },
+            ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+          ],
+        ),
+      ),
+    ),
+    // C36 croisé avec l'annuel : le périmètre PME coupé refuse la montée sur l'année payée.
     ...heriteeDe(
       ctx,
-      "s",
-      "fuseau-decale",
-      ctx.plein ? [0, 10, 14, 27] : [0, 14],
-      { offre: "team", cabinets: true, fuseau: "Pacific/Kiritimati" },
+      "t",
+      "perimetre-pme-coupe-annuel",
+      ns,
+      { offre: "solo", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "annuel" },
+        { jour: h.T, quoi: "perimetre_coupe", perimetre: "pme" },
+        { jour: h.T, quoi: "monter", offre: "team" },
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+    ),
+    // T17bis croisé avec le payeur hybride : le périmètre cabinet coupé, la PME continue de payer.
+    ...heriteeDe(ctx, "t", "perimetre-cabinets-coupe-hybride", ns, hybride("team"), (h) => {
+      dateOk(h);
+      return [
+        enPlace(h),
+        passage(h.T),
+        { jour: h.T, quoi: "perimetre_coupe", perimetre: "cabinets" },
+        ...suite(h),
+      ];
+    }),
+    // C57 et C58 croisés avec l'annuel : le paiement en double d'une année payée, rendu par la tour.
+    ...heriteeDe(
+      ctx,
+      "t",
+      "solde-annuel",
+      ns,
+      { offre: "solo", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "annuel" },
+        { jour: h.T, quoi: "paiement_en_double" },
+        { jour: h.T, quoi: "solde_rembourse" },
+        ...passages(ajouterMois(h.T, 1)),
+      ],
+    ),
+    // C24 et D3 croisés avec la comptabilité : la part du cabinet est plafonnée au prix du total.
+    ...heriteeDe(ctx, "t", "societes-avec-comptabilite", ns, hybride("premium"), (h) => {
+      dateOk(h);
+      return [
+        enPlace(h),
+        passage(h.T),
+        ...Array.from({ length: 3 }, (): Etape => ({ jour: h.T, quoi: "societe" })),
+        ...suite(h),
+      ];
+    }),
+    // C33 croisé avec la comptabilité : la reprise du titulaire ne touche pas au relevé.
+    ...heriteeDe(ctx, "t", "transmission-avec-comptabilite", ns, hybride("team"), (h) => {
+      dateOk(h);
+      return [enPlace(h), passage(h.T), { jour: h.T, quoi: "transmettre" }, ...suite(h)];
+    }),
+    // C51 : un relevé impayé, quand la PME paie aussi sa part (payeur hybride).
+    ...heriteeDe(ctx, "t", "releve-impaye-hybride", ns, hybride("team"), (h) => {
+      dateOk(h);
+      const premiers = premiersDuMois(h.T, ajouterMois(h.T, 3));
+      return [
+        enPlace(h),
+        passage(h.T),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+        ...(premiers[0] ? [passage(premiers[0], false)] : []),
+        ...passages(...premiers.slice(1)),
+      ];
+    }),
+    // T15 : un relevé manqué (le robot saute un mois), quand la PME paie aussi sa part.
+    ...heriteeDe(ctx, "t", "releve-manque-hybride", ns, hybride("team"), (h) => {
+      dateOk(h);
+      return [
+        enPlace(h),
+        passage(h.T),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+        ...passages(...premiersDuMois(h.T, ajouterMois(h.T, 3)).filter((_, k) => k !== 1)),
+      ];
+    }),
+    // C52 : le même relevé payé deux fois, quand la PME paie aussi sa part.
+    ...heriteeDe(ctx, "t", "releve-paye-deux-fois-hybride", ns, hybride("team"), (h) => {
+      dateOk(h);
+      const premiers = premiersDuMois(h.T, ajouterMois(h.T, 3));
+      return [
+        enPlace(h),
+        passage(h.T),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2), ...premiers),
+        ...(premiers[0] ? [{ jour: premiers[0], quoi: "releve_repaye" } satisfies Etape] : []),
+      ];
+    }),
+    // C22 et T21 croisés avec la comptabilité : la descente sans période payée, un cabinet en place.
+    ...heriteeDe(
+      ctx,
+      "t",
+      "descente-sans-periode-hybride",
+      ctx.plein ? [32, 34, 38] : [34],
+      { offre: "team", cabinets: true },
       (h) => {
-        if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
-          throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+        dateOk(h);
         return [
-          passage(h.T),
-          {
-            jour: h.T,
-            quoi: "cabinet_arrive",
-            offre: "solo",
-            fuseauDeSession: "Pacific/Pago_Pago",
-          },
-          ...passages(
-            ajouterMois(h.ancre, 1),
-            ajouterMois(h.ancre, 2),
-            ...premiersDuMois(h.T, ajouterMois(h.T, 3)),
-          ),
+          enPlace(h),
+          passage(h.T, false),
+          { jour: h.T, quoi: "descendre", offre: "basic" },
+          ...passages(ajouterJours(h.T, 1), ajouterMois(h.ancre, 2)),
         ];
       },
+    ),
+    // C54 et D4 croisés : la comptabilité arrivée pendant l'essai change de part avant sa fin.
+    ...cabinetPendantLEssai(ctx, "t", "cabinet-essai-puis-hausse", [
+      (T) => ({ jour: T, quoi: "cabinet_change", offre: "team" }),
+    ]),
+    // C21 croisé avec la place : la descente est refusée si une place payante est occupée.
+    ...heriteeDe(
+      ctx,
+      "t",
+      "descente-refusee-place",
+      ns,
+      { offre: "team", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "place" },
+        { jour: h.T, quoi: "descendre", offre: "solo" },
+        ...passages(ajouterMois(h.T, 1)),
+      ],
     ),
   ];
 }
@@ -1646,5 +1865,6 @@ export function construireLesCas(ctx: Contexte): Cas[] {
     ...familleQ(),
     ...familleR(),
     ...familleS(ctx),
+    ...familleT(ctx),
   ].filter((c) => ctx.plein || c.rapide);
 }

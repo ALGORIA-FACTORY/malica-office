@@ -44,7 +44,7 @@ const UNITE = 1_000;
 
 const regles: Regles = {
   prix: (offre) => PRIX_DE_TEST[offre]!,
-  siegesInclus: () => 2,
+  siegesInclus: (offre) => (offre === "solo" ? 0 : 2),
   prixSiege: () => 5_000,
   moisOfferts: 2,
   fiscalite: (jour) => (jour >= LOI_DE_TEST.effet ? LOI_DE_TEST.apres : LOI_DE_TEST.avant),
@@ -104,6 +104,62 @@ const SCENARIOS: Record<string, Scenario> = {
       { jour: "2026-12-10", quoi: "cabinet_arrive", offre: "solo" },
       passage("2027-01-01"),
       passage("2027-02-01"),
+    ],
+  },
+  // C21 : refusée à la demande (une place occupée, Solo n'en inclut aucune).
+  descenteRefusee: {
+    ancre: "2026-12-01",
+    offre: "team",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-02", quoi: "place" },
+      { jour: "2026-12-05", quoi: "descendre", offre: "solo" },
+    ],
+  },
+  // C21 : acceptée, puis refusée à la frontière quand la place arrive entre-temps.
+  descenteRefuseeALaFrontiere: {
+    ancre: "2026-12-01",
+    offre: "team",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-05", quoi: "descendre", offre: "solo" },
+      { jour: "2026-12-10", quoi: "place" },
+      passage("2027-01-01"),
+    ],
+  },
+  // C22 et T21 : sans période payée en cours, la descente vaut tout de suite.
+  descenteImmediate: {
+    ancre: "2026-12-01",
+    offre: "team",
+    etapes: [{ jour: "2026-12-05", quoi: "descendre", offre: "solo" }, passage("2026-12-06")],
+  },
+  // C36 : périmètre PME coupé, montée refusée.
+  perimetreCoupe: {
+    ancre: "2026-12-01",
+    offre: "solo",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-05", quoi: "perimetre_coupe", perimetre: "pme" },
+      { jour: "2026-12-10", quoi: "monter", offre: "team" },
+      passage("2027-01-01"),
+    ],
+  },
+  // C54 : essai, la première période naît à sa fin.
+  essai: {
+    ancre: "2026-12-01",
+    offre: "basic",
+    essaiJusqua: "2026-12-15",
+    etapes: [passage("2026-12-10"), passage("2026-12-15"), passage("2027-01-15")],
+  },
+  // C57 et C58 : un paiement en double, rendu par la plateforme.
+  surplusRembourse: {
+    ancre: "2026-12-01",
+    offre: "basic",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-10", quoi: "monter", offre: "solo" },
+      { jour: "2026-12-10", quoi: "paiement_en_double" },
+      { jour: "2026-12-10", quoi: "solde_rembourse" },
     ],
   },
 };
@@ -310,6 +366,14 @@ describe("l'observation parfaite, construite depuis la référence", () => {
       unReleveAuTaux(LOI_DE_TEST.avant.taux, LOI_DE_TEST.avant.timbre),
     );
     assert.ok(!tombes(exec, o).includes("I10"), "le taux du mois couvert est le bon");
+  });
+
+  it("un remboursement voulu par le script et constaté en base est toléré (C58)", () => {
+    const { exec, obs } = observationParfaite(SCENARIOS["surplusRembourse"]!);
+    assert.deepEqual(
+      tombes({ ...exec, remboursementsVoulus: 1 }, { ...obs, remboursements: 1 }),
+      [],
+    );
   });
 
   it("contient bien ce que chaque scénario veut éprouver", () => {
@@ -548,6 +612,106 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
           }),
         ];
       },
+    },
+    {
+      nom: "une facture née d'un passage dont rien n'est payé (C51)",
+      scenario: "renouvellements",
+      attendu: ["I5"],
+      muter: (e, o) => [
+        {
+          ...e,
+          points: [
+            {
+              invariant: "I5",
+              etape: "le passage impayé du 2027-01-01",
+              attendu: "1",
+              observe: "2",
+            },
+          ],
+        },
+        o,
+      ],
+    },
+    {
+      nom: "un relevé établi pour un mois que rien ne justifie (relevé impayé, C51)",
+      scenario: "cabinet",
+      attendu: ["I6"],
+      muter: (e, o) => [
+        e,
+        {
+          ...o,
+          lignesDeReleve: [
+            ...o.lignesDeReleve,
+            { ...o.lignesDeReleve[0]!, du: "2027-02-01", au: "2027-03-01" },
+          ],
+        },
+      ],
+    },
+    {
+      nom: "un relevé manqué jamais établi (T15)",
+      scenario: "cabinet",
+      attendu: ["I6"],
+      muter: (e, o) => [e, { ...o, lignesDeReleve: [] }],
+    },
+    {
+      nom: "une ligne de relevé fausse d'un seul millime (arrondi demi supérieur exact)",
+      scenario: "cabinet",
+      attendu: ["I6"],
+      muter: (e, o) => [
+        e,
+        { ...o, lignesDeReleve: o.lignesDeReleve.map((l) => ({ ...l, ht: l.ht + 1 })) },
+      ],
+    },
+    {
+      nom: "l'argent d'un second paiement gardé sans facture (C52, C57)",
+      scenario: "renouvellements",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, tropPercu: 19_000 }],
+    },
+    {
+      nom: "un remboursement que le script n'a pas demandé",
+      scenario: "renouvellements",
+      attendu: ["I4", "I31"],
+      muter: (e, o) => [e, { ...o, remboursements: 1 }],
+    },
+    {
+      nom: "un remboursement demandé par le script et jamais constaté (C58)",
+      scenario: "surplusRembourse",
+      attendu: ["I4"],
+      muter: (e, o) => [{ ...e, remboursementsVoulus: 1 }, o],
+    },
+    {
+      nom: "une descente refusée à la frontière observée comme programmée (C21)",
+      scenario: "descenteRefuseeALaFrontiere",
+      attendu: ["I30"],
+      muter: (e, o) => [
+        e,
+        { ...o, descentes: o.descentes.map((d) => ({ ...d, statut: "programmee" })) },
+      ],
+    },
+    {
+      nom: "aucune descente en base alors que la règle en tient une (C22, T21)",
+      scenario: "descenteImmediate",
+      attendu: ["I30"],
+      muter: (e, o) => [e, { ...o, descentes: [] }],
+    },
+    {
+      nom: "une descente refusée à la demande que la base a acceptée (C21)",
+      scenario: "descenteRefusee",
+      attendu: ["I31"],
+      muter: (e, o) => [{ ...e, etapesRefusees: [] }, o],
+    },
+    {
+      nom: "une montée acceptée sur un périmètre coupé (C36)",
+      scenario: "perimetreCoupe",
+      attendu: ["I31"],
+      muter: (e, o) => [{ ...e, etapesRefusees: [] }, o],
+    },
+    {
+      nom: "une période née avant la fin de l'essai",
+      scenario: "essai",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, periodes: o.periodes.slice(1), factures: o.factures.slice(1) }],
     },
   ];
 
