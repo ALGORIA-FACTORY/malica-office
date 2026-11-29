@@ -17,6 +17,10 @@ import { lireNotification, signatureFlouciValide } from "./notification-flouci.t
 export async function recevoirNotificationFlouci(req: Request, res: Response): Promise<void> {
   const cle = process.env["FLOUCI_CLE_PRIVEE"]?.trim();
   if (!cle) {
+    // Sans clé, aucune notification ne peut être crue : on le dit, et Flouci relance.
+    console.error(
+      "[paiement] notification flouci reçue, FLOUCI_CLE_PRIVEE absente : refusée (503)",
+    );
     res.status(503).end();
     return;
   }
@@ -40,6 +44,9 @@ export async function recevoirNotificationFlouci(req: Request, res: Response): P
   // Déjà constaté, ou inconnu sous cette référence : rien à faire, et Flouci
   // n'a pas à relancer.
   if (!payeur) {
+    console.warn(
+      `[paiement] notification flouci pour le paiement ${n.paiementId} : déjà constaté ou référence inconnue, rien à faire`,
+    );
     res.status(200).end();
     return;
   }

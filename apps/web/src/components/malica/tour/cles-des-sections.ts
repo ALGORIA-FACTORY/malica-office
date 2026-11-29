@@ -9,6 +9,7 @@
  * section pour chacun et pas une de plus.
  */
 const CLES_DES_SECTIONS = [
+  "atraiter",
   "grille",
   "paiement",
   "emetteur",
