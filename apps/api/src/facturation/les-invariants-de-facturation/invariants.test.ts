@@ -614,6 +614,25 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       },
     },
     {
+      nom: "une facture née d'un passage dont rien n'est payé (C51)",
+      scenario: "renouvellements",
+      attendu: ["I5"],
+      muter: (e, o) => [
+        {
+          ...e,
+          points: [
+            {
+              invariant: "I5",
+              etape: "le passage impayé du 2027-01-01",
+              attendu: "1",
+              observe: "2",
+            },
+          ],
+        },
+        o,
+      ],
+    },
+    {
       nom: "un relevé établi pour un mois que rien ne justifie (relevé impayé, C51)",
       scenario: "cabinet",
       attendu: ["I6"],

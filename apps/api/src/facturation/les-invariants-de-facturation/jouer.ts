@@ -132,8 +132,16 @@ export async function jouer(
         const jour = e.jour < aujourdhui ? aujourdhui : e.jour;
         if (dejaPasses.has(jour)) return;
         dejaPasses.add(jour);
+        const avant = await nombreDeFactures(db, p.licence, cab?.cabinet);
         robotSansFacture =
           (await tour(db, p.licence, jour, cab, e.payer !== false)) && robotSansFacture;
+        if (e.payer === false)
+          points.push({
+            invariant: "I5",
+            etape: `le passage impayé du ${jour}`,
+            attendu: String(avant),
+            observe: String(await nombreDeFactures(db, p.licence, cab?.cabinet)),
+          });
         return;
       }
       case "monter": {

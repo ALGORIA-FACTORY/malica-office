@@ -85,7 +85,7 @@ export type Invariant = (typeof INVARIANTS)[number];
  * factures la programmation d'une descente a fait naître (I30), le refus d'un taux manquant (I32).
  */
 export interface Point {
-  invariant: "I8" | "I9" | "I30" | "I32";
+  invariant: "I5" | "I8" | "I9" | "I30" | "I32";
   etape: string;
   attendu: string;
   observe: string;
@@ -223,13 +223,20 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
   const impayees = obs.factures.filter(
     (f) => f.etat !== "payee" || f.resteDu !== 0 || f.paiements.length === 0,
   );
-  const i5 = exec.robotSansFacture && impayees.length === 0;
+  // Un passage dont rien n'est payé (C51 : relevé impayé) ne fait naître aucune facture : le
+  // nombre de factures avant et après ce passage est le même.
+  const faux5: string[] = (exec.points ?? [])
+    .filter((x) => x.invariant === "I5" && x.attendu !== x.observe)
+    .map((x) => `${x.etape} : ${x.observe} facture(s) au lieu de ${x.attendu}`);
+  const i5 = exec.robotSansFacture && impayees.length === 0 && faux5.length === 0;
   if (!i5)
     manque(
       "I5",
       !exec.robotSansFacture
         ? "le robot a fait naître une facture avant tout paiement"
-        : `${impayees.length} facture(s) non réglée(s) à la naissance : ${impayees.map((f) => `${f.numero} reste ${f.resteDu}`).join(", ")}`,
+        : faux5.length > 0
+          ? faux5.slice(0, 3).join(" ; ")
+          : `${impayees.length} facture(s) non réglée(s) à la naissance : ${impayees.map((f) => `${f.numero} reste ${f.resteDu}`).join(", ")}`,
     );
 
   // ---- I6 : la comptabilité, ligne de relevé par ligne.
