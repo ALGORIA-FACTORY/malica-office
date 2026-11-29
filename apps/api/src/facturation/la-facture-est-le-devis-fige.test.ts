@@ -104,89 +104,83 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
     await pool?.end();
   });
 
-  it(
-    "T07 : le cabinet quitte entre la demande et le paiement — la facture vaut le devis, rien ne reste dû avant la frontière, aucun solde",
-    async () => {
-      const echecs: string[] = [];
-      for (const n of DEPUIS) {
-        await aBlanc(async (db) => {
-          try {
-            const { d, c, jour } = await pmeHybride(db, n);
-            const premiere = await demander(db, d, "premium");
-            // Le lien de la demande s'ouvre chez le prestataire AVANT que le cabinet ne parte : une
-            // fois la demande remplacée, la base refuse d'en ouvrir un (un-lien-remplace-ne-se-paie-plus).
-            await ouvrirLeLien(db, d, premiere.paiement_id, "REF-1");
-            await lecabinetArrete(db, d.licence, c.expert);
+  it("T07 : le cabinet quitte entre la demande et le paiement — la facture vaut le devis, rien ne reste dû avant la frontière, aucun solde", async () => {
+    const echecs: string[] = [];
+    for (const n of DEPUIS) {
+      await aBlanc(async (db) => {
+        try {
+          const { d, c, jour } = await pmeHybride(db, n);
+          const premiere = await demander(db, d, "premium");
+          // Le lien de la demande s'ouvre chez le prestataire AVANT que le cabinet ne parte : une
+          // fois la demande remplacée, la base refuse d'en ouvrir un (un-lien-remplace-ne-se-paie-plus).
+          await ouvrirLeLien(db, d, premiere.paiement_id, "REF-1");
+          await lecabinetArrete(db, d.licence, c.expert);
 
-            await confirmer(db, d, premiere.paiement_id, "REF-1");
-            await db.query("reset role");
-            const { rows: enc } = await db.query<{ ttc: string }>(
-              `select coalesce(sum(f.montant_ttc), 0)::text as ttc
+          await confirmer(db, d, premiere.paiement_id, "REF-1");
+          await db.query("reset role");
+          const { rows: enc } = await db.query<{ ttc: string }>(
+            `select coalesce(sum(f.montant_ttc), 0)::text as ttc
                from facturation.paiement_imputations i
                join facturation.encaissements en on en.id = i.encaissement_id
                join facturation.factures f on f.id = en.facture_id
               where i.paiement_id = $1`,
-              [premiere.paiement_id],
-            );
-            assert.equal(
-              Number(enc[0]!.ttc),
-              Number(premiere.ttc),
-              "les factures payées par ce paiement valent ce qu'il a encaissé",
-            );
+            [premiere.paiement_id],
+          );
+          assert.equal(
+            Number(enc[0]!.ttc),
+            Number(premiere.ttc),
+            "les factures payées par ce paiement valent ce qu'il a encaissé",
+          );
 
-            // Le cabinet paie sa part jusqu'à la frontière : rien ne se redemande aujourd'hui.
-            // Les paiements se retrouvent en factures, sans reste dû ni solde (les jours d'avant la
-            // frontière sont jugés sur la période payée, pas sur le prix du jour).
-            const frontiere = await frontiereDe(db, d.licence, jour);
-            assert.ok(!(await demandeDue(db, d.licence)), "rien ne reste dû avant la frontière");
-            assert.deepEqual(await manquements(db, d.licence, frontiere), []);
+          // Le cabinet paie sa part jusqu'à la frontière : rien ne se redemande aujourd'hui.
+          // Les paiements se retrouvent en factures, sans reste dû ni solde (les jours d'avant la
+          // frontière sont jugés sur la période payée, pas sur le prix du jour).
+          const frontiere = await frontiereDe(db, d.licence, jour);
+          assert.ok(!(await demandeDue(db, d.licence)), "rien ne reste dû avant la frontière");
+          assert.deepEqual(await manquements(db, d.licence, frontiere), []);
 
-            // À la frontière, la part qu'il ne paie plus devient le dû du titulaire, qui le paie.
-            await passerEtPayer(db, frontiere);
-            assert.ok(!(await demandeDue(db, d.licence)), "le dû de la frontière est payé");
-            assert.deepEqual(await manquements(db, d.licence, frontiere), []);
-          } catch (e) {
-            echecs.push(
-              `[ancre il y a ${n} j] ${(e as Error).message.split("\n").slice(0, 12).join(" / ")}`,
-            );
-          }
-        });
-      }
-      assert.deepEqual(echecs, [], `${echecs.length} ancre(s) en défaut sur ${DEPUIS.length}`);
-    },
-  );
+          // À la frontière, la part qu'il ne paie plus devient le dû du titulaire, qui le paie.
+          await passerEtPayer(db, frontiere);
+          assert.ok(!(await demandeDue(db, d.licence)), "le dû de la frontière est payé");
+          assert.deepEqual(await manquements(db, d.licence, frontiere), []);
+        } catch (e) {
+          echecs.push(
+            `[ancre il y a ${n} j] ${(e as Error).message.split("\n").slice(0, 12).join(" / ")}`,
+          );
+        }
+      });
+    }
+    assert.deepEqual(echecs, [], `${echecs.length} ancre(s) en défaut sur ${DEPUIS.length}`);
+  });
 
-  it(
-    "T07 : l'ancien lien, ouvert avant le départ du cabinet, payé ensuite — l'argent se retrouve en factures réglées",
-    async () => {
-      const echecs: string[] = [];
-      for (const n of DEPUIS) {
-        await aBlanc(async (db) => {
-          try {
-            const { d, c, jour } = await pmeHybride(db, n);
-            const premiere = await demander(db, d, "premium");
-            await ouvrirLeLien(db, d, premiere.paiement_id, "REF-1");
-            // D4 : le départ ne remplace plus la demande (rien ne change avant la frontière) ; le lien
-            // ouvert avant lui est payé ensuite, puis le renouvellement de la frontière se paie à son tour.
-            await lecabinetArrete(db, d.licence, c.expert);
-            await confirmer(db, d, premiere.paiement_id, "REF-1");
-            const frontiere = await frontiereDe(db, d.licence, jour);
-            assert.ok(!(await demandeDue(db, d.licence)), "rien ne reste dû avant la frontière");
+  it("T07 : l'ancien lien, ouvert avant le départ du cabinet, payé ensuite — l'argent se retrouve en factures réglées", async () => {
+    const echecs: string[] = [];
+    for (const n of DEPUIS) {
+      await aBlanc(async (db) => {
+        try {
+          const { d, c, jour } = await pmeHybride(db, n);
+          const premiere = await demander(db, d, "premium");
+          await ouvrirLeLien(db, d, premiere.paiement_id, "REF-1");
+          // D4 : le départ ne remplace plus la demande (rien ne change avant la frontière) ; le lien
+          // ouvert avant lui est payé ensuite, puis le renouvellement de la frontière se paie à son tour.
+          await lecabinetArrete(db, d.licence, c.expert);
+          await confirmer(db, d, premiere.paiement_id, "REF-1");
+          const frontiere = await frontiereDe(db, d.licence, jour);
+          assert.ok(!(await demandeDue(db, d.licence)), "rien ne reste dû avant la frontière");
 
-            await passerEtPayer(db, frontiere);
-            assert.deepEqual(await manquements(db, d.licence, frontiere), []);
-            const t = await totaux(db, d.licence);
-            assert.equal(t.facture, t.encaisse, "tout ce qui est facturé est encaissé");
-          } catch (e) {
-            echecs.push(
-              `[ancre il y a ${n} j] ${(e as Error).message.split("\n").slice(0, 12).join(" / ")}`,
-            );
-          }
-        });
-      }
-      assert.deepEqual(echecs, [], `${echecs.length} ancre(s) en défaut sur ${DEPUIS.length}`);
-    },
-  );
+          await passerEtPayer(db, frontiere);
+          assert.deepEqual(await manquements(db, d.licence, frontiere), []);
+          const t = await totaux(db, d.licence);
+          assert.equal(t.facture, t.encaisse, "tout ce qui est facturé est encaissé");
+        } catch (e) {
+          echecs.push(
+            `[ancre il y a ${n} j] ${(e as Error).message.split("\n").slice(0, 12).join(" / ")}`,
+          );
+        }
+      });
+    }
+    assert.deepEqual(echecs, [], `${echecs.length} ancre(s) en défaut sur ${DEPUIS.length}`);
+  });
 
   it("T09 : un devis d'hier payé aujourd'hui donne une facture égale au devis, au millime", async () => {
     const echecs: string[] = [];

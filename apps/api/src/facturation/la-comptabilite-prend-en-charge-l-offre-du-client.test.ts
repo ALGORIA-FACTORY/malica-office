@@ -87,7 +87,11 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
         );
         // Jusqu'à la frontière la comptabilité paie Team ; la société complète Premium qu'elle a réglé.
         if (j.jour < frontiere) {
-          assert.equal(millimes(j.comptabilite), team, `${j.jour} : la comptabilité paie encore Team`);
+          assert.equal(
+            millimes(j.comptabilite),
+            team,
+            `${j.jour} : la comptabilité paie encore Team`,
+          );
         }
       }
       // À la frontière, la comptabilité paie Premium en entier et la société plus rien.
