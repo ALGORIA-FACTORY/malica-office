@@ -15,7 +15,7 @@ declare
   v_licence uuid := facturation.ma_licence(p_tenant);
   v_courant text;
   v_auto    boolean := plateforme.facturation_auto_ouverte('pme');
-  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= current_date)
+  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
                          then (now() at time zone plateforme.fuseau_de_la_plateforme())::date end;
   v_devis   jsonb;
   v_sim     jsonb;
@@ -29,7 +29,7 @@ begin
   -- paiement, pas avant ; la première période commence le jour de la demande (D1).
   if facturation.essai_ouvert(v_licence) then
     if not v_auto
-       or not exists (select 1 from facturation.emetteurs em where em.valide_des <= current_date) then
+       or not exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date) then
       raise exception 'refus.forfait.paiement_indisponible' using errcode = 'check_violation';
     end if;
     v_devis := facturation.devis_de_periode(v_licence, 'conversion_essai', v_jour,
@@ -45,10 +45,10 @@ begin
 
   -- Une descente ne se paie pas : elle attend la fin de la période payée (CGV, art. 8, règle 3).
   if v_licence is null or v_courant is null
-     or (ref.offre_a(p_offre, current_date)).rang is null
-     or (ref.offre_a(p_offre, current_date)).rang <= (ref.offre_a(v_courant, current_date)).rang then
+     or (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang is null
+     or (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang <= (ref.offre_a(v_courant, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang then
     if v_licence is not null and v_courant is not null
-       and (ref.offre_a(p_offre, current_date)).rang is not null then
+       and (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang is not null then
       v_programmee := facturation.descente_programmer(v_licence, p_offre, p_tenant);
       if v_programmee is not null then
         return jsonb_build_object('change', false, 'paiement', null, 'descente', v_programmee);
@@ -69,7 +69,7 @@ begin
   end if;
 
   -- Aucun paiement possible : aucune montée gratuite (20261231150000), et aucune montée silencieuse.
-  if not exists (select 1 from facturation.emetteurs em where em.valide_des <= current_date) then
+  if not exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date) then
     raise exception 'refus.forfait.paiement_indisponible' using errcode = 'check_violation';
   end if;
   -- Le périmètre des sociétés est coupé : la montée ne se paie nulle part, elle se refuse (nommée).
@@ -114,7 +114,7 @@ declare
   v_licence uuid;
   v_devis   jsonb;
   v_res     jsonb;
-  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= current_date)
+  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
                          then (now() at time zone plateforme.fuseau_de_la_plateforme())::date end;
   v_offre   text;
 begin
@@ -297,3 +297,38 @@ begin
   end loop;
   return null;
 end $function$;
+
+-- ------------------------------------------------------------ Le fuseau ne dépend pas de la session
+/*
+ * Le jour de la plateforme se lit au fuseau de l'émetteur en vigueur ; l'émetteur en vigueur se
+ * lit à ce jour. Le cercle se referme sans `current_date` (le jour de la SESSION, T14) : on
+ * parcourt les émetteurs dont la date d'effet n'est pas postérieure au plus tard des jours du
+ * monde (le jour UTC + 1, aucun fuseau n'avance de plus de 24 h) et on retient le premier dont
+ * la date d'effet est atteinte à SON jour. Sans émetteur, `refus.referentiel.manquant`.
+ */
+create or replace function plateforme.fuseau_de_la_plateforme()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_e record;
+begin
+  for v_e in
+    select e.valide_des, coalesce(o.fuseau, c.fuseau) as fuseau
+      from facturation.emetteurs e
+      join identity.organizations o on o.id = e.organisation_id
+      left join ref.calendrier_juridiction c on c.jurisdiction = o.jurisdiction
+     where e.valide_des <= (now() at time zone 'UTC')::date + 1
+     order by e.valide_des desc
+  loop
+    if v_e.valide_des <= (now() at time zone app.fuseau_defini(v_e.fuseau))::date then
+      return v_e.fuseau;
+    end if;
+  end loop;
+  -- Aucun émetteur, ou aucun encore en vigueur à son propre jour : on ne devine aucun fuseau.
+  raise exception 'refus.referentiel.manquant' using errcode = 'no_data_found';
+end
+$$;

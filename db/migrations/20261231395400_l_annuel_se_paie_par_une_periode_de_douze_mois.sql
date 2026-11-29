@@ -56,7 +56,7 @@ begin
   return jsonb_build_object('paiement', v_res -> 'paiement' ->> 'paiement_id', 'du', v_jour);
 end $$;
 
-create or replace function public.forfait_changer(p_offre text, p_tenant uuid default null, p_le date default current_date)
+create or replace function public.forfait_changer(p_offre text, p_tenant uuid default null, p_le date default (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
