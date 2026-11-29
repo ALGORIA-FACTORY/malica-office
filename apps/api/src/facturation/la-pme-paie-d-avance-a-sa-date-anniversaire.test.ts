@@ -25,7 +25,6 @@ import { personnesDEssai } from "../personne-d-essai.ts";
 import { monterLe, payerEnLigne } from "./decor-de-facture.ts";
 import { payerLesDus, resteDu } from "./decor-d-avance.ts";
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
-import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;

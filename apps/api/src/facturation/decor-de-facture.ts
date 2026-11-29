@@ -15,8 +15,6 @@ import type pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
-import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
-
 export interface Decor {
   operateur: string;
   titulaire: string;
@@ -229,19 +227,6 @@ export async function changerDOffre(
   });
 }
 
-/** Ce que la porte `paiement_montee_preparer` rend au titulaire (à appeler sous son identité). */
-async function aRegler(db: pg.PoolClient, d: Decor): Promise<Acompte | null> {
-  const { rows } = await db.query<{ p: Acompte | null }>(
-    "select public.paiement_montee_preparer($1) as p",
-    [d.tenant],
-  );
-  return rows[0]!.p;
-}
-
-/** La montée encore à régler, relue par le titulaire. */
-export const monteeARegler = (db: pg.PoolClient, d: Decor) =>
-  enPersonne(db, d.titulaire, () => aRegler(db, d));
-
 /**
  * Une personne règle un paiement chez un prestataire qui fait entrer l'argent : CGV
  * acceptées, lien créé, « payé » avec le montant encaissé. La seule façon de payer des épreuves.
@@ -376,7 +361,13 @@ export async function uneMonteeAPayer(
   db: pg.PoolClient,
   qui: { operateur: string; titulaire: string; tenant: string; licence?: string },
   offre: string,
-): Promise<{ paiement_id: string; montant_ht: string; montant_ttc: string; etat: string }> {
+): Promise<{
+  paiement_id: string;
+  montant_ht: string;
+  montant_tva: string;
+  montant_ttc: string;
+  etat: string;
+}> {
   await enPersonne(db, qui.operateur, async () => {
     await db.query("select plateforme.facturation_auto_regler('pme', true, 1, $1)", [
       "Essai : un paiement de montée à faire passer",
@@ -401,7 +392,13 @@ export async function uneMonteeAPayer(
   return enPersonne(db, qui.titulaire, async () => {
     const { rows } = await db.query<{
       r: {
-        paiement: { paiement_id: string; montant_ht: string; montant_ttc: string; etat: string };
+        paiement: {
+          paiement_id: string;
+          montant_ht: string;
+          montant_tva: string;
+          montant_ttc: string;
+          etat: string;
+        };
       };
     }>("select public.forfait_demander($1, $2) as r", [offre, qui.tenant]);
     return rows[0]!.r.paiement;
@@ -475,7 +472,7 @@ export async function ouvrirLePerimetrePme(db: pg.PoolClient, d: Decor): Promise
  * l'administrateur de la base peut le prendre (la CI), sinon sous
  * l'administrateur lui-même (un poste dont le serveur partagé ne le permet pas).
  */
-export async function passer(db: pg.PoolClient, jour: string): Promise<void> {
+async function passer(db: pg.PoolClient, jour: string): Promise<void> {
   await db.query("select set_config('request.jwt.claim.sub', '', true)");
   await db.query("savepoint robot");
   try {
