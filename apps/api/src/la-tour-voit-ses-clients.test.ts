@@ -132,7 +132,12 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
      values ($1, $2, $3, date_trunc('month', current_date)::date, $4)`,
     [pmeDirecte, licenceDirecte, lue, direct],
   );
-  // Une facture du mois dernier, échue depuis cinq jours et non réglée.
+  // Une facture du mois dernier, échue depuis cinq jours et non réglée. Cette fixture n'a pas
+  // d'émetteur : la garde « une facture naît à la fiscalité de sa période » (20261231394000) n'a
+  // rien à lire, l'épreuve la lève le temps de l'écrire.
+  await db.query(
+    "alter table facturation.factures disable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
+  );
   await db.query(
     `insert into facturation.factures
        (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
@@ -142,6 +147,9 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
              current_date - 20, current_date - 5, 'solo', 1, 0, 100, 0.19, 19, 1, 120, 'TND',
              'titulaire', $3, 'Selim Ben Amor')`,
     [licenceDirecte, `TOUR-${randomUUID()}`, direct],
+  );
+  await db.query(
+    "alter table facturation.factures enable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
   );
   return {
     operateur,
@@ -212,7 +220,11 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       await db.query(`update facturation.factures set statut = 'annulee' where licence_id = $1`, [
         m.licenceDirecte,
       ]);
-      // Une consolidée du cabinet, en retard, qui couvre la PME sous mandat.
+      // Une consolidée du cabinet, en retard, qui couvre la PME sous mandat (sans émetteur dans
+      // cette fixture : la garde de fiscalité de 20261231394000 est levée le temps de l'écrire).
+      await db.query(
+        "alter table facturation.factures disable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
+      );
       const { rows } = await db.query<{ id: string }>(
         `insert into facturation.factures
            (licence_id, numero, periode, emise_le, echeance_le, organisations, sieges_payants,
@@ -222,6 +234,9 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
                  current_date - 20, current_date - 5, 2, 0, 300, 0.19, 57, 1, 358, 'TND',
                  'cabinet', $2, 'Cabinet d''essai de la tour') returning id`,
         [`TOUR-C-${randomUUID()}`, m.cabinet],
+      );
+      await db.query(
+        "alter table facturation.factures enable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
       );
       await db.query(
         `insert into facturation.facture_lignes
