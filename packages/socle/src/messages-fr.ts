@@ -1637,6 +1637,7 @@ export const fr = {
   "cab.abo.col.propose": "Proposé le",
   "cab.abo.col.effet": "En vigueur",
   "cab.abo.statut.propose": "En attente de sa réponse",
+  "cab.abo.statut.accepte": "Accepté, pris en charge au prochain renouvellement",
   "cab.abo.statut.actif": "Couvert par vous",
   "cab.abo.statut.suspendu": "Suspendu",
   "cab.abo.statut.termine": "Terminé",

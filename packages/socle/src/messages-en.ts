@@ -1568,6 +1568,7 @@ export const en: Dict = {
   "cab.abo.col.propose": "Offered on",
   "cab.abo.col.effet": "In effect",
   "cab.abo.statut.propose": "Awaiting their reply",
+  "cab.abo.statut.accepte": "Accepted, covered from the next renewal",
   "cab.abo.statut.actif": "Covered by you",
   "cab.abo.statut.suspendu": "Suspended",
   "cab.abo.statut.termine": "Ended",
