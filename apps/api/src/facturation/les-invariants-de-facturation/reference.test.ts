@@ -1111,3 +1111,141 @@ describe("les règles par défaut proposées au CEO, chacune une décision nomm�
     assert.deepEqual(horsEssai.effetsDeLaComptabilite, ["2027-01-01"]);
   });
 });
+
+describe("R1 et D2 : une période par paiement, une licence héritée n'est jamais rattrapée d'un coup", () => {
+  it("pour chaque retard de 0 à 120 jours, un passage fait naître au plus UNE période facturée", () => {
+    for (let n = 0; n <= 120; n++) {
+      const jour = ajouterJours("2026-12-01", n);
+      const a = simuler(
+        { ancre: "2026-12-01", offre: "solo", etapes: [passage("2026-12-01"), passage(jour)] },
+        reglesAvecLimites(),
+      );
+      assert.ok(
+        a.periodes.length <= 2,
+        `n=${n} : ${a.periodes.length} périodes pour deux paiements`,
+      );
+      const seconde = a.periodes[1];
+      if (!seconde) continue;
+      if (n <= 45) {
+        // Payé dans le délai de 14 jours après la frontière du 1er janvier (n = 31) : la période de
+        // la frontière, ancre gardée (D2).
+        assert.deepEqual([seconde.cause, seconde.du], ["renouvellement", "2027-01-01"], `n=${n}`);
+      } else {
+        // Payé après la fermeture : UNE période d'ancre NEUVE le jour du paiement (D2), jamais les
+        // frontières échues une à une ; les jours de fermeture ne se facturent pas.
+        assert.deepEqual(
+          [seconde.cause, seconde.du, seconde.ancre],
+          ["reactivation", jour, jour],
+          `n=${n}`,
+        );
+      }
+    }
+  });
+
+  it("un script qui ne passe qu'au jour dû d'une licence née il y a 45 jours : une période, ancre neuve", () => {
+    const a = simuler(
+      { ancre: "2026-10-20", offre: "solo", etapes: [passage("2026-12-04")] },
+      reglesAvecLimites(),
+    );
+    // Premier paiement 45 jours après la naissance : fermée depuis 31 jours (14 de délai).
+    assert.equal(a.periodes.length, 1);
+    assert.deepEqual(
+      [a.periodes[0]!.cause, a.periodes[0]!.du, a.periodes[0]!.ancre],
+      ["reactivation", "2026-12-04", "2026-12-04"],
+    );
+  });
+
+  it("R8 : une naissance que la grille ne chiffre pas n'ouvre aucune période, la montée se chiffre à son jour", () => {
+    const sans = simuler(
+      {
+        ancre: "2026-10-10",
+        offre: "solo",
+        sansTarifALaNaissance: true,
+        etapes: [passage("2026-10-10"), passage("2026-11-10")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.equal(sans.periodes.length, 0);
+    const monte = simuler(
+      {
+        ancre: "2026-10-10",
+        offre: "solo",
+        sansTarifALaNaissance: true,
+        etapes: [passage("2026-10-10"), monter("2026-11-20", "team"), passage("2026-12-20")],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(
+      monte.periodes.map((p) => [p.cause, p.du]),
+      [
+        ["montee", "2026-11-20"],
+        ["renouvellement", "2026-12-20"],
+      ],
+    );
+  });
+});
+
+describe("le solde créditeur, décision du CEO du 25/11 : reçu, imputé à la période suivante ou rendu", () => {
+  const base: Etape[] = [passage("2026-12-01"), monter("2026-12-10", "solo")];
+  const double: Etape = { jour: "2026-12-10", quoi: "paiement_en_double" };
+
+  it("le second paiement ne crée aucune période ni facture ; son montant est un solde créditeur", () => {
+    const a = simuler(
+      { ancre: "2026-12-01", offre: "basic", etapes: [...base, double] },
+      reglesAvecLimites(),
+    );
+    // Montée Basic → Solo le 10/12 : 19 000 − 6 387 = 12 613 HT, TVA 2 396, timbre 1 000 : 16 009.
+    assert.equal(a.periodes.length, 2);
+    assert.equal(a.periodes[1]!.ttc, 16_009);
+    assert.deepEqual(a.solde, { recu: 16_009, impute: 0, rendu: 0, restant: 16_009 });
+  });
+
+  it("la période suivante naît réglée par le solde : imputé dans la limite de son TTC", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...base, double, passage("2027-01-10")],
+      },
+      reglesAvecLimites(),
+    );
+    // Renouvellement Solo : 19 000 + TVA 3 610 + timbre 1 000 = 23 610 > 16 009 : tout le solde y passe.
+    assert.equal(a.periodes[2]!.ttc, 23_610);
+    assert.deepEqual(a.solde, { recu: 16_009, impute: 16_009, rendu: 0, restant: 0 });
+  });
+
+  it("la tour rend le solde : rien ne reste, et rendre un solde vide est refusé nommément", () => {
+    const rendu = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...base, double, { jour: "2026-12-10", quoi: "solde_rembourse" }],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(rendu.solde, { recu: 16_009, impute: 0, rendu: 16_009, restant: 0 });
+    const vide = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [...base, { jour: "2026-12-10", quoi: "solde_rembourse" }],
+      },
+      reglesAvecLimites(),
+    );
+    assert.deepEqual(vide.refus, [{ indexEtape: 2, motif: "solde_aucun" }]);
+  });
+
+  it("rien ne se perd : reçu = imputé + rendu + restant, quel que soit l'ordre des gestes", () => {
+    for (const etapes of [
+      [...base, double, passage("2027-01-10")],
+      [...base, double, { jour: "2026-12-10", quoi: "solde_rembourse" } as Etape],
+      [...base, double],
+    ]) {
+      const { solde } = simuler(
+        { ancre: "2026-12-01", offre: "basic", etapes },
+        reglesAvecLimites(),
+      );
+      assert.equal(solde.recu, solde.impute + solde.rendu + solde.restant);
+    }
+  });
+});

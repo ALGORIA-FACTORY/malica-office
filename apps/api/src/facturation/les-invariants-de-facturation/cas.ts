@@ -227,6 +227,7 @@ const execution = (
     db,
     {
       ...sc,
+      ...(h.ancre < GRILLE_DU_17_OCTOBRE ? { sansTarifALaNaissance: true } : {}),
       etapes: sc.etapes.some((e) => e.quoi === "passage" && e.jour <= h.ancre)
         ? sc.etapes
         : [
@@ -237,7 +238,7 @@ const execution = (
     },
     { s: h.s, p: h.p, armerLesCabinets: cabinets ? (d) => armer(d, h.s, 1, true) : undefined },
     attributs,
-  );
+  ).then((e) => (h.ancre < GRILLE_DU_17_OCTOBRE ? { ...e, sansTarifDeclare: true } : e));
 
 const attributsDeLAncre = (ancre: Jour): Attributs => ({
   avant_grille: ancre < GRILLE_DU_17_OCTOBRE,
