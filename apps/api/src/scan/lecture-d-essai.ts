@@ -3,6 +3,15 @@
  * construits à la main, pour éprouver le jugement et la proposition SANS
  * appeler de modèle. Partagé par lecture-jugee.test.ts et proposition.test.ts.
  */
+import { chaufferLeLexique } from "../malica/lecture/lexique.ts";
+
+/*
+ * Toute épreuve qui juge une pièce l'importe : le lexique de la lecture se construit donc ici,
+ * au chargement, comme `server.ts` le fait au démarrage. Construit au premier mot, DANS la
+ * transaction du jugement, il durait plus que `ATTENTE_MAX_EN_TRANSACTION_MS` sur une machine
+ * chargée (13 s mesurées le 29 novembre 2026) et la base coupait la connexion.
+ */
+chaufferLeLexique();
 
 /**
  * Le jour imprimé sur la facture d'essai : dix jours avant celui où l'épreuve
