@@ -364,15 +364,7 @@ function familleB(ctx: Contexte): Cas[] {
       ctx,
       "b",
       "ui",
-      k === 0
-        ? nSelon(ctx)
-        : ctx.plein
-          ? k === 1
-            ? TOUS_LES_N
-            : N_RAPIDES
-          : k === 1
-            ? [0, 14, 30]
-            : [0, 30],
+      k === 0 ? nSelon(ctx) : ctx.plein ? TOUS_LES_N : k === 1 ? [0, 14, 30] : [0, 30],
       { offre: de, delai: DELAI_LARGE, dansLaPremierePeriode: true },
       (h) => [
         passage(h.T),
@@ -798,13 +790,7 @@ function familleK(ctx: Contexte): Cas[] {
         ctx,
         "k",
         "annuel",
-        offre === "solo"
-          ? ctx.plein
-            ? TOUS_LES_N
-            : [0, 3, 14, 27, 30]
-          : ctx.plein
-            ? N_RAPIDES
-            : [0, 30],
+        ctx.plein ? TOUS_LES_N : offre === "solo" ? [0, 3, 14, 27, 30] : [0, 30],
         { ...base, offre },
         (h) => [
           passage(h.T),
