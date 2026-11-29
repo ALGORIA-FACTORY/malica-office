@@ -202,8 +202,11 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         "rejouée, la porte ne refait rien",
       );
       assert.equal(
-        (await db.query("select 1 from facturation.factures where payeur_tenant_id = $1", [c.cabinet]))
-          .rowCount,
+        (
+          await db.query("select 1 from facturation.factures where payeur_tenant_id = $1", [
+            c.cabinet,
+          ])
+        ).rowCount,
         1,
         "toujours UNE facture",
       );
@@ -238,9 +241,10 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
       );
       assert.equal(avant.rowCount, 0, "la période ne s'est pas ouverte");
 
-      await db.query("update identity.profiles set display_name = 'Samia Ben Salah' where user_id = $1", [
-        d.titulaire,
-      ]);
+      await db.query(
+        "update identity.profiles set display_name = 'Samia Ben Salah' where user_id = $1",
+        [d.titulaire],
+      );
       const r = await reprendre(db, s.operateur, demande.paiement_id, "Nom du titulaire rétabli");
       assert.equal(r["effet"], "periode");
       const apres = await db.query(
@@ -283,9 +287,10 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
       await payerEnLigne(db, d.titulaire, demande.paiement_id);
       await db.query("set constraints all immediate");
       await db.query("set constraints all deferred");
-      await db.query("update identity.profiles set display_name = 'Samia Ben Salah' where user_id = $1", [
-        d.titulaire,
-      ]);
+      await db.query(
+        "update identity.profiles set display_name = 'Samia Ben Salah' where user_id = $1",
+        [d.titulaire],
+      );
       // La licence change d'état : une autre offre se demande et se paie, elle remplace la période
       // que le devis du premier paiement comptait remplacer. Ce devis-là est périmé.
       const autre = await demander(db, d, "team");
