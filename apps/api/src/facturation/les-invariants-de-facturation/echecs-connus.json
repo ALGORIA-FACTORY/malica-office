@@ -162,26 +162,6 @@
       "invariants": ["I3"]
     },
     {
-      "id": "s.solde-applique.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "solde-applique"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "s.solde-rembourse.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "solde-rembourse"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "t.cabinet-essai-puis-hausse.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -208,16 +188,6 @@
       "selecteur": {
         "famille": "t",
         "variante": "releve-paye-deux-fois-hybride"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "t.solde-annuel.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "solde-annuel"
       },
       "invariants": ["I3"]
     },
