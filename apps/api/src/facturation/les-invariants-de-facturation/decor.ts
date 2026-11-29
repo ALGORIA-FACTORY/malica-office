@@ -173,9 +173,37 @@ export async function fixerLeFuseauDeLaPlateforme(db: Db, fuseau: string): Promi
 }
 
 /**
- * Le second paiement du même relevé, d'une autre référence : de l'argent en trop que la règle
- * refuse. Un refus de la base est attendu et avalé ; ce qui reste reçu se lit dans l'observation.
+ * Le même paiement réglé une seconde fois, sous une autre référence : de l'argent en trop que la
+ * règle refuse ou impute. Rend « refuse » si la base répond par un refus, « recu » si elle garde
+ * l'argent ; une tentative qui n'a laissé AUCUNE trace (ni refus, ni écriture) est une erreur du
+ * rejeu, jamais un cas silencieux.
  */
+export async function payerUneSecondeFois(
+  db: Db,
+  qui: string,
+  paiement: string,
+): Promise<"recu" | "refuse"> {
+  const reference = `DOUBLE-${paiement.slice(0, 6)}`;
+  await db.query("savepoint second_paiement");
+  let refus: string | null = null;
+  try {
+    await payerEnLigne(db, qui, paiement, reference);
+  } catch (e) {
+    await db.query("rollback to savepoint second_paiement");
+    refus = (e as Error).message.split("\n")[0]!;
+  }
+  await db.query("reset role");
+  const { rows } = await db.query<{ n: number }>(
+    "select count(*)::int as n from facturation.paiement_evenements where paiement_id = $1 and reference = $2",
+    [paiement, reference],
+  );
+  if (refus === null && rows[0]!.n === 0)
+    throw new Error("geste sans effet : le second paiement n'a été ni reçu ni refusé");
+  await immediat(db);
+  return refus === null ? "recu" : "refuse";
+}
+
+/** Le second paiement du même relevé : la comptabilité paie deux fois la même facture. */
 export async function payerDeuxFoisUnReleve(db: Db, cab: Comptabilite): Promise<void> {
   await db.query("reset role");
   const { rows } = await db.query<{ id: string }>(
@@ -183,14 +211,8 @@ export async function payerDeuxFoisUnReleve(db: Db, cab: Comptabilite): Promise<
       where objet = 'releve' and payeur_tenant_id = $1 order by cree_le limit 1`,
     [cab.cabinet],
   );
-  if (!rows[0]) return;
-  await db.query("savepoint second_paiement_du_releve");
-  try {
-    await payerEnLigne(db, cab.expert, rows[0].id, `DOUBLE-${rows[0].id.slice(0, 6)}`);
-  } catch {
-    await db.query("rollback to savepoint second_paiement_du_releve");
-  }
-  await immediat(db);
+  if (!rows[0]) throw new Error("aucun relevé établi à payer deux fois");
+  await payerUneSecondeFois(db, cab.expert, rows[0].id);
 }
 
 /** Le nombre de factures qui touchent la licence (société), et celles de sa comptabilité. */

@@ -9,7 +9,6 @@
  * passe à n'importe quel jour. Un script place donc ses gestes de client à `aujourdhui` et ses
  * passages du robot où il veut.
  */
-import { payerEnLigne } from "../decor-de-facture.ts";
 import {
   demander,
   enPersonne,
@@ -28,6 +27,7 @@ import {
   souscrireAnnuel,
   tour,
   payerDeuxFoisUnReleve,
+  payerUneSecondeFois,
   retirerUnePlace,
   uneSocieteDePlus,
   unNouveauDirigeant,
@@ -269,12 +269,7 @@ export async function jouer(
           [p.licence],
         );
         if (!rows[0]) throw new Error("aucun paiement à payer deux fois");
-        await db.query("savepoint paiement_en_double");
-        try {
-          await payerEnLigne(db, p.titulaire, rows[0].id, `DOUBLE-${rows[0].id.slice(0, 6)}`);
-        } catch {
-          await db.query("rollback to savepoint paiement_en_double");
-        }
+        await payerUneSecondeFois(db, p.titulaire, rows[0].id);
         await immediat(db);
         return;
       }
