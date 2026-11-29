@@ -1,6 +1,6 @@
 /**
- * Ce qu'une licence doit tenir quand toutes ses demandes sont payées (règle du CEO, 25 et
- * 27 novembre 2026) : on paie d'abord, la facture naît au paiement, elle vaut ce qui a été
+ * Ce qu'une licence doit tenir quand toutes ses demandes sont payées (règle du CEO, 25, 27 et
+ * 28 novembre 2026 ; le jour couvert est celui de la période payée effective, R2) : on paie d'abord, la facture naît au paiement, elle vaut ce qui a été
  * encaissé, aucun jour n'est payé deux fois, aucun n'est servi sans paiement, et jamais une
  * facture non réglée ne coexiste avec un solde créditeur.
  *
@@ -73,7 +73,9 @@ export async function manquements(
   const { rows: jours } = await db.query<{ j: string; du: string; couvert: string }>(
     `select j::date::text as j,
             coalesce((select part_ht from facturation.part_du_titulaire_le($1, j::date)), 0)::text as du,
-            facturation.tarif_couvert_le($1, j::date)::text as couvert
+            coalesce((select p.prix_cycle_ht - p.part_cabinet_ht
+                        from facturation.periode_effective($1, j::date) p
+                       where not p.annuelle), 0)::text as couvert
        from generate_series(
               (select min(f.couvre_du) from facturation.factures f
                 where f.licence_id = $1 and f.payeur_type = 'titulaire' and f.ancre is not null),

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 /**
  * Le décor des épreuves de facture « jour par jour » (recette du 11 novembre
  * 2026) : une PME, sa licence, une comptabilité et son expert, les gestes
@@ -13,8 +14,6 @@ import type pg from "pg";
 
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
-
-import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 export interface Decor {
   operateur: string;
@@ -207,28 +206,26 @@ export interface Acompte {
   etat: string;
 }
 
-/** Le titulaire change d'offre aujourd'hui, par la porte, et lit ce qu'il a à régler. */
+/**
+ * Le titulaire demande une autre offre aujourd'hui, par la porte qui fait payer (`forfait_demander`,
+ * règle simple du 28 novembre 2026) : une montée se paie AVANT de s'ouvrir, la période repart ce
+ * jour-là. Rend ce qu'il a à régler (null si rien n'est dû : l'offre s'ouvre, ou la descente attend).
+ */
 export async function changerDOffre(
   db: pg.PoolClient,
   d: Decor,
   offre: string,
 ): Promise<Acompte | null> {
-  await ouvrirLOffre(db, d.titulaire, d.tenant, offre);
-  return enPersonne(db, d.titulaire, () => aRegler(db, d));
+  // Sans périmètre « PME » ouvert, une montée se refuse (nommée) : la tour l'ouvre d'abord.
+  await ouvrirLePerimetrePme(db, d);
+  return enPersonne(db, d.titulaire, async () => {
+    const { rows } = await db.query<{ r: { paiement: Acompte | null } }>(
+      "select public.forfait_demander($1, $2) as r",
+      [offre, d.tenant],
+    );
+    return rows[0]!.r.paiement;
+  });
 }
-
-/** Ce que la porte `paiement_montee_preparer` rend au titulaire (à appeler sous son identité). */
-async function aRegler(db: pg.PoolClient, d: Decor): Promise<Acompte | null> {
-  const { rows } = await db.query<{ p: Acompte | null }>(
-    "select public.paiement_montee_preparer($1) as p",
-    [d.tenant],
-  );
-  return rows[0]!.p;
-}
-
-/** La montée encore à régler, relue par le titulaire. */
-export const monteeARegler = (db: pg.PoolClient, d: Decor) =>
-  enPersonne(db, d.titulaire, () => aRegler(db, d));
 
 /**
  * Une personne règle un paiement chez un prestataire qui fait entrer l'argent : CGV
@@ -353,6 +350,114 @@ export async function prix(db: pg.PoolClient, offre: string): Promise<number> {
 /** Au millime, comme la base. */
 export const millimes = (n: number) => Math.round(n * 1000) / 1000;
 
+/**
+ * Une montée à payer, par la porte qui fait payer (règle simple du 28 novembre 2026, R2) : la tour
+ * ouvre le périmètre « PME » (sans quoi la montée se refuse, nommée), le titulaire demande l'offre,
+ * la base chiffre la période neuve et rend le paiement à régler. Pour les épreuves qui n'ont besoin
+ * que d'un paiement réel à faire passer par les prestataires. Avec `licence`, la période en cours est
+ * payée d'abord, comme R2 l'exige (une montée remplace une période payée).
+ */
+export async function uneMonteeAPayer(
+  db: pg.PoolClient,
+  qui: { operateur: string; titulaire: string; tenant: string; licence?: string },
+  offre: string,
+): Promise<{
+  paiement_id: string;
+  montant_ht: string;
+  montant_tva: string;
+  montant_ttc: string;
+  etat: string;
+}> {
+  await enPersonne(db, qui.operateur, async () => {
+    await db.query("select plateforme.facturation_auto_regler('pme', true, 1, $1)", [
+      "Essai : un paiement de montée à faire passer",
+    ]);
+  });
+  if (qui.licence) {
+    // R2 : une montée remplace une période PAYÉE. La période en cours se paie d'abord (R1).
+    await db.query("reset role");
+    await db.query(
+      "select facturation.du_a_payer($1, (now() at time zone plateforme.fuseau_de_la_plateforme())::date, $2)",
+      [qui.licence, qui.operateur],
+    );
+    const { rows } = await db.query<{ paiement: string }>(
+      "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+      [qui.licence],
+    );
+    assert.ok(rows[0], "la période en cours est due");
+    await payerEnLigne(db, qui.titulaire, rows[0].paiement);
+    await db.query("set constraints all immediate");
+    await db.query("set constraints all deferred");
+  }
+  return enPersonne(db, qui.titulaire, async () => {
+    const { rows } = await db.query<{
+      r: {
+        paiement: {
+          paiement_id: string;
+          montant_ht: string;
+          montant_tva: string;
+          montant_ttc: string;
+          etat: string;
+        };
+      };
+    }>("select public.forfait_demander($1, $2) as r", [offre, qui.tenant]);
+    return rows[0]!.r.paiement;
+  });
+}
+
+/**
+ * Le titulaire monte d'offre le jour `le`, et PAIE (règle simple du 28 novembre 2026, R2) : la base
+ * chiffre la période neuve de ce jour-là (un cycle de l'offre neuve, moins la valeur non utilisée),
+ * la demande se pose, le prestataire encaisse, la période repart. Rend le paiement réglé. Le jour de
+ * la demande est celui qu'on dit (une épreuve n'attend pas le calendrier) ; le paiement, lui, se
+ * fait aujourd'hui, et la période s'ouvre au plus tard des deux (le trigger de la base).
+ */
+export async function monterLe(
+  db: pg.PoolClient,
+  qui: { titulaire: string; tenant: string; licence: string },
+  offre: string,
+  le: string,
+): Promise<string> {
+  await db.query("reset role");
+  const { rows: d } = await db.query<{ devis: Record<string, unknown> }>(
+    "select facturation.devis_de_periode($1, 'montee', $2::date, jsonb_build_object('offre', $3::text)) as devis",
+    [qui.licence, le, offre],
+  );
+  const devis = d[0]!.devis;
+  assert.ok(!("rien" in devis), `une montée vers ${offre} le ${le} se chiffre`);
+  const { rows } = await db.query<{ r: { paiement: { paiement_id: string } } }>(
+    "select facturation.montee_demandee_ouvrir($1, $2, $3::jsonb, $4, $5, null, 0) as r",
+    [qui.licence, qui.tenant, JSON.stringify(devis), `Passage vers ${offre}`, qui.titulaire],
+  );
+  const paiement = rows[0]!.r.paiement.paiement_id;
+  await payerEnLigne(db, qui.titulaire, paiement);
+  await db.query("set constraints all immediate");
+  await db.query("set constraints all deferred");
+  return paiement;
+}
+
+/**
+ * Le titulaire souscrit l'abonnement annuel aujourd'hui et le paie (règle simple du 28 novembre 2026,
+ * D5 : passer à l'année en cours de période est une montée, l'année repart ce jour-là). Rend le
+ * paiement réglé. Le périmètre « PME » doit être ouvert.
+ */
+export async function souscrireLAnnee(
+  db: pg.PoolClient,
+  d: { titulaire: string; tenant: string },
+): Promise<string> {
+  const paiement = await enPersonne(db, d.titulaire, async () => {
+    const { rows } = await db.query<{ r: { paiement: string } }>(
+      "select public.annuel_souscrire($1) as r",
+      [d.tenant],
+    );
+    return rows[0]!.r.paiement;
+  });
+  await payerEnLigne(db, d.titulaire, paiement);
+  await db.query("set constraints all immediate");
+  await db.query("set constraints all deferred");
+  return paiement;
+}
+
 /** La tour ouvre le périmètre « PME », sous l'opérateur. */
 export async function ouvrirLePerimetrePme(db: pg.PoolClient, d: Decor): Promise<void> {
   await enPersonne(db, d.operateur, async () => {
@@ -367,7 +472,7 @@ export async function ouvrirLePerimetrePme(db: pg.PoolClient, d: Decor): Promise
  * l'administrateur de la base peut le prendre (la CI), sinon sous
  * l'administrateur lui-même (un poste dont le serveur partagé ne le permet pas).
  */
-export async function passer(db: pg.PoolClient, jour: string): Promise<void> {
+async function passer(db: pg.PoolClient, jour: string): Promise<void> {
   await db.query("select set_config('request.jwt.claim.sub', '', true)");
   await db.query("savepoint robot");
   try {

@@ -2802,6 +2802,8 @@ export const fr = {
   "refus.facturation_auto.perimetre_inconnu":
     "Un périmètre de facturation est « cabinets » ou « pme ».",
   "refus.facturation.premier_du_mois": "Une période de facturation commence le premier du mois.",
+  "refus.facturation.licence_sans_tarif":
+    "L’offre {offre} n’a pas de prix au {le} : aucune période ne se chiffre ni ne se facture sans prix, et aucun tarif n’est inventé.",
   "refus.facturation.destinataire_sans_nom":
     "Le destinataire {destinataire} n’a pas de nom : une facture sans destinataire n’est pas une facture.",
   "refus.facturation.rien_a_facturer": "Rien à facturer pour {periode}.",
@@ -4846,6 +4848,23 @@ export const fr = {
     "{offre} s'ouvre dès que le paiement est reçu. Réglez la différence du mois ci-dessous.",
   "refus.forfait.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : ce passage d'offre ne peut pas se régler pour l'instant.",
+  "refus.forfait.perimetre_coupe":
+    "Le changement d'offre est suspendu : la facturation des sociétés est coupée. Réessayez quand la plateforme l'aura rouverte.",
+  "refus.forfait.resiliation_programmee":
+    "Une résiliation est programmée : annulez-la avant de changer d'offre.",
+  "refus.periode.devis_inconnu":
+    "Ce devis n'est pas celui d'une période : il ne peut pas ouvrir d'abonnement.",
+  "refus.periode.devis_obsolete":
+    "Ce devis n'est plus valable : l'abonnement a changé depuis. Un nouveau montant sera demandé.",
+  "refus.periode.paiement_insuffisant":
+    "Le paiement reçu ne couvre pas la facture de la période : elle ne s'ouvre pas, la tour régularise.",
+  "refus.periode.chevauche":
+    "Cette période couvrirait un jour déjà payé : un jour ne se paie jamais deux fois.",
+  "refus.periode.remplacee_inconnue":
+    "La période que cette montée remplace n'existe pas pour cet abonnement.",
+  "refus.periode.remplacee_hors_jour": "La période remplacée ne couvre pas le jour de la montée.",
+  "refus.periode.introuvable": "Période introuvable.",
+  "refus.periode.jour_hors_periode": "Ce jour n'appartient pas à la période demandée.",
   "pme.reglages.recharges.aRegler":
     "Recharge réservée : ses lectures s'ouvrent dès son paiement. Réglez-la ci-dessous.",
   "pme.reglages.sansPlafond": "sans plafond",
@@ -4989,6 +5008,8 @@ export const fr = {
     "Une comptabilité paie une part de votre licence : l'année se règle avec elle.",
   "pme.reglages.annuel.ferme.licence_inactive": "Votre licence n'est pas active.",
   "pme.reglages.annuel.ferme.deja_engage": "Vous êtes déjà engagé à l'année.",
+  "pme.reglages.annuel.ferme.paiement_indisponible":
+    "Le paiement en ligne n'est pas encore ouvert pour votre société.",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
   "pme.reglages.siege.reprendre": "Reprendre la place",

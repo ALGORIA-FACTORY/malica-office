@@ -62,7 +62,7 @@ describe("la montée se chiffre comme elle se facture", { skip: !ADMIN }, () => 
     });
   });
 
-  it("Basic payé → Solo : le devis est la facture complément ; payée, elle est soldée et l'offre s'ouvre", async () => {
+  it("Basic payé → Solo : le devis est la facture de montée ; payée, elle est soldée et l'offre s'ouvre", async () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       const ancre = await jourDe(db, -5);
@@ -81,8 +81,9 @@ describe("la montée se chiffre comme elle se facture", { skip: !ADMIN }, () => 
       await payer(db, p, r.paiement!.paiement_id);
       assert.equal(await offreEnCours(db, p), "solo", "payée, la montée s'ouvre");
       const toutes = await facturesDuTitulaire(db, p.licence);
-      const complement = toutes.find((x) => x.nature === "complement");
-      assert.ok(complement, "le complément est émis");
+      // R2 (règle simple du 28 novembre 2026) : la facture d'une montée est de nature « montee ».
+      const complement = toutes.find((x) => x.nature === "montee");
+      assert.ok(complement, "la facture de la montée est émise");
       assert.match(complement.numero, /^MO-TN-I11-\d{4}-\d{6}$/, "sous la série Malica");
       assert.equal(await resteDu(db, complement.id), 0, "et soldé par le paiement");
     });

@@ -80,8 +80,7 @@
   },
   "portes_que_personne_n_appelle": {
     "app.enable_tenant_rls": "Outil de migration : chaque migration qui crée une table de tenant l'appelle (select app.enable_tenant_rls(...)), jamais l'exécution.",
-    "facturation.a_regulariser_clore": "DETTE du lot S0 de la règle simple : la clôture d'une ligne à régulariser n'a pas encore son appelant, la porte de reprise `plateforme.paiement_reprendre` du lot S1. À retirer d'ici dès que S1 l'appelle (le test l'exige).",
-    "facturation.a_regulariser_inscrire": "DETTE du lot S0 de la règle simple : le contrat que les lots P1 (`paiement_ouvre_la_periode`) et S1 (`paiement_inscrire`) appellent quand un effet d'un paiement reçu échoue. À retirer d'ici dès que P1 ou S1 l'appelle (le test l'exige)."
+    "facturation.a_regulariser_clore": "DETTE du lot S0 de la règle simple : la clôture d'une ligne à régulariser n'a pas encore son appelant, la porte de reprise `plateforme.paiement_reprendre` du lot S1. À retirer d'ici dès que S1 l'appelle (le test l'exige)."
   },
   "portes_sans_appel": {
     "facturation.a_facturer": "DETTE : la lecture gardée (plateforme, titulaire, cabinet payeur) de ce qu'un mois facturerait n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer, sans garde.",

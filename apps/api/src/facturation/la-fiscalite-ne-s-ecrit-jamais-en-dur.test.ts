@@ -37,12 +37,13 @@ function codeDeFacturation(): string[] {
       if (e.name === "node_modules" || e.name === "dist") continue;
       const chemin = join(dir, e.name);
       if (e.isDirectory()) {
-        if (e.name === "__tests__") continue;
+        // Le banc des invariants est du code d'épreuve (son décor pose une loi de finances d'essai).
+        if (e.name === "__tests__" || e.name === "les-invariants-de-facturation") continue;
         parcourir(chemin);
       } else if (
         /\.tsx?$/.test(e.name) &&
         !/\.test\.tsx?$/.test(e.name) &&
-        !/^decor-/.test(e.name) &&
+        !/^decor([-.])/.test(e.name) &&
         !/^messages/.test(e.name) &&
         /factur|paiement|abonnement|relance|forfait|licence|releve|recharge/i.test(chemin)
       )
@@ -166,6 +167,9 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
       assert.deepEqual(
         rows.map((r) => r.fn),
         [
+          // R5 (règle simple du 28 novembre 2026) : le devis d'une période est l'émission, il fixe
+          // la TVA et le timbre au jour où la période payée commence — par `date_fiscale`, une fois.
+          "facturation.devis_de_periode",
           "facturation.emission_de_la_licence",
           "facturation.releve_etablir",
           "facturation.une_facture_nait_a_la_fiscalite_de_sa_periode",

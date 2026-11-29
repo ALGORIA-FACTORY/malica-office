@@ -16,6 +16,7 @@ import {
   couvreDepuisLeDebutDuMois,
   decor,
   enPersonne,
+  regler,
   uneComptabilite,
 } from "./decor-de-facture.ts";
 
@@ -34,7 +35,9 @@ describe("la comptabilité voit la montée du client", { skip: !ADMIN }, () => {
       const d = await decor(db, "team");
       const c = await uneComptabilite(db, d);
       const acces = await couvreDepuisLeDebutDuMois(db, d, c, "team");
-      await changerDOffre(db, d, "premium");
+      // R1/R2 (règle simple du 28 novembre 2026) : la montée s'ouvre au paiement, pas à la demande.
+      const acompte = await changerDOffre(db, d, "premium");
+      await regler(db, d, acompte!.paiement_id);
 
       const vu = await enPersonne(db, c.expert, async () => {
         const { rows } = await db.query<{ acces_offre: string; forfait_offre: string }>(

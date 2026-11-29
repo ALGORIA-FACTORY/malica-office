@@ -1,0 +1,285 @@
+{
+  "commentaire": "Chaque ligne nomme un défaut connu de la facturation et le lot qui le corrige. Le test lit cette liste : un cas en échec hors liste échoue, un cas de la liste qui passe échoue aussi (retirer la ligne), un cas de la liste qui échoue sur un invariant non déclaré échoue. `lot` vaut « aucun lot » quand la correction attend une décision du CEO.",
+  "entrees": [
+    {
+      "id": "e.arrive.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "e",
+        "variante": "arrive"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "e.arrive-puis-montee.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "e",
+        "variante": "arrive-puis-montee"
+      },
+      "invariants": ["I6", "I27"]
+    },
+    {
+      "id": "f.baisse.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "f",
+        "variante": "baisse"
+      },
+      "invariants": ["I3", "I6", "I27"]
+    },
+    {
+      "id": "f.depart.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "f",
+        "variante": "depart"
+      },
+      "invariants": ["I3", "I6"]
+    },
+    {
+      "id": "f.depart-sans-facture.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "f",
+        "variante": "depart-sans-facture"
+      },
+      "invariants": ["I3", "I6"]
+    },
+    {
+      "id": "f.hausse.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "f",
+        "variante": "hausse"
+      },
+      "invariants": ["I6", "I27"]
+    },
+    {
+      "id": "k.annuel-puis-comptabilite.annuel",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
+      "selecteur": {
+        "famille": "k",
+        "variante": "annuel-puis-comptabilite"
+      },
+      "invariants": ["I25"]
+    },
+    {
+      "id": "k.annuel-puis-comptabilite.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "k",
+        "variante": "annuel-puis-comptabilite"
+      },
+      "invariants": ["I3", "I6", "I27"]
+    },
+    {
+      "id": "k.annuel-puis-descente.annuel",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
+      "selecteur": {
+        "famille": "k",
+        "variante": "annuel-puis-descente"
+      },
+      "invariants": ["I2", "I3", "I25"]
+    },
+    {
+      "id": "k.annuel-puis-descente.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
+      "selecteur": {
+        "famille": "k",
+        "variante": "annuel-puis-descente"
+      },
+      "invariants": ["I30", "I31"]
+    },
+    {
+      "id": "l.demande-remplacee.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "l",
+        "variante": "demande-remplacee"
+      },
+      "invariants": ["I6"]
+    },
+    {
+      "id": "n.second-lien.garde",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
+      "selecteur": {
+        "famille": "n",
+        "variante": "second-lien"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "n.second-lien.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "n",
+        "variante": "second-lien"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "s.cabinet-pendant-l-essai.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "cabinet-pendant-l-essai"
+      },
+      "invariants": ["I6", "I27"]
+    },
+    {
+      "id": "s.descente-sans-periode.sans_periode",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "descente-sans-periode"
+      },
+      "invariants": ["I2", "I3", "I30"]
+    },
+    {
+      "id": "s.fuseau-decale.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "s.fuseau-decale-temoin.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale-temoin"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "s.releve-manque.releve_manque",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "Un relevé de cabinet manqué n'est pas établi à la première occasion : le moteur ne rattrape pas au-delà d'un mois (rattrapage_mois = 1) et établit un relevé non dû (DÉCISION PROPOSÉE AU CEO, T15).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "releve-manque"
+      },
+      "invariants": ["I6"]
+    },
+    {
+      "id": "s.releve-paye-deux-fois.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "releve-paye-deux-fois"
+      },
+      "invariants": ["I3"]
+    },
+    {
+      "id": "s.solde-applique.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "solde-applique"
+      },
+      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+    },
+    {
+      "id": "s.solde-rembourse.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "solde-rembourse"
+      },
+      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+    },
+    {
+      "id": "s.transmission.reprise",
+      "lot": "P1 (périodes payées)",
+      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "transmission"
+      },
+      "invariants": ["I2", "I3"]
+    },
+    {
+      "id": "t.cabinet-essai-puis-hausse.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "cabinet-essai-puis-hausse"
+      },
+      "invariants": ["I6", "I27"]
+    },
+    {
+      "id": "t.descente-sans-periode-hybride.sans_periode",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "descente-sans-periode-hybride"
+      },
+      "invariants": ["I2", "I3", "I6", "I30", "I31"]
+    },
+    {
+      "id": "t.releve-paye-deux-fois-hybride.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "releve-paye-deux-fois-hybride"
+      },
+      "invariants": ["I3"]
+    },
+    {
+      "id": "t.solde-annuel.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "solde-annuel"
+      },
+      "invariants": ["I3", "I25"]
+    },
+    {
+      "id": "t.transmission-avec-comptabilite.reprise",
+      "lot": "P1 (périodes payées)",
+      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "transmission-avec-comptabilite"
+      },
+      "invariants": ["I2", "I3"]
+    },
+    {
+      "id": "s.fuseau-decale.date-de-session",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La date d'effet d'un accès de comptabilité est lue en current_date de la SESSION et non au jour de la plateforme : une session décalée de fuseau date l'effet la veille (T14, C68).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale"
+      },
+      "invariants": ["I27"]
+    }
+  ]
+}

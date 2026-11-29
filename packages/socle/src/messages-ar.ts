@@ -2610,6 +2610,8 @@ export const ar: Dict = {
   "refus.fonction.inconnue": "هذه الوظيفة غير معروفة لدى برج المراقبة.",
   "refus.facturation_auto.perimetre_inconnu": "نطاق الفوترة هو «cabinets» أو «pme».",
   "refus.facturation.premier_du_mois": "تبدأ فترة الفوترة في أول الشهر.",
+  "refus.facturation.licence_sans_tarif":
+    "لا سعر للعرض {offre} بتاريخ {le}: لا تُسعَّر أي مدة ولا تُفوتَر دون سعر، ولا يُختلَق أي تعريفة.",
   "refus.facturation.destinataire_sans_nom":
     "المرسَل إليه {destinataire} بلا اسم: الفاتورة بلا مرسَل إليه ليست فاتورة.",
   "refus.facturation.rien_a_facturer": "لا شيء للفوترة عن {periode}.",
@@ -4519,6 +4521,19 @@ export const ar: Dict = {
     "تُفتح باقة {offre} فور استلام الدفع. ادفع فرق الشهر أدناه.",
   "refus.forfait.paiement_indisponible":
     "الدفع الإلكتروني غير متاح بعد: لا يمكن دفع تغيير الباقة هذا حالياً.",
+  "refus.forfait.perimetre_coupe":
+    "تغيير الباقة موقوف: فوترة الشركات متوقفة. أعد المحاولة عندما تعيد المنصة فتحها.",
+  "refus.forfait.resiliation_programmee": "هناك إلغاء مبرمج: ألغِه قبل تغيير الباقة.",
+  "refus.periode.devis_inconnu": "هذا العرض ليس عرض فترة: لا يمكنه فتح اشتراك.",
+  "refus.periode.devis_obsolete":
+    "لم يعد هذا العرض صالحاً: تغيّر الاشتراك منذ ذلك الحين. سيُطلب مبلغ جديد.",
+  "refus.periode.paiement_insuffisant":
+    "الدفع المستلم لا يغطي فاتورة الفترة: لا تُفتح، وبرج المراقبة يسوّي الأمر.",
+  "refus.periode.chevauche": "ستغطي هذه الفترة يوماً مدفوعاً من قبل: لا يُدفع اليوم مرتين أبداً.",
+  "refus.periode.remplacee_inconnue": "الفترة التي تستبدلها هذه الترقية غير موجودة لهذا الاشتراك.",
+  "refus.periode.remplacee_hors_jour": "الفترة المستبدلة لا تغطي يوم الترقية.",
+  "refus.periode.introuvable": "الفترة غير موجودة.",
+  "refus.periode.jour_hors_periode": "هذا اليوم لا ينتمي إلى الفترة المطلوبة.",
   "pme.reglages.recharges.aRegler": "حُجز الشحن: تُفتح قراءاته فور دفعه. ادفع ثمنه أدناه.",
   "pme.reglages.sansPlafond": "بلا سقف",
   "pme.home.greet.morning.prenom": "صباح الخير يا {prenom}.",
@@ -4650,6 +4665,7 @@ export const ar: Dict = {
   "pme.reglages.annuel.ferme.paye_par_un_cabinet": "محاسب يدفع جزءًا من ترخيصك: تُسوّى السنة معه.",
   "pme.reglages.annuel.ferme.licence_inactive": "ترخيصك غير نشط.",
   "pme.reglages.annuel.ferme.deja_engage": "أنت ملتزم سنويًا بالفعل.",
+  "pme.reglages.annuel.ferme.paiement_indisponible": "الدفع عبر الإنترنت غير متاح بعد لشركتك.",
   "pme.reglages.org.voirMandat": "الاطّلاع على التكليف",
   "pme.reglages.org.revoquer": "سحب التكليف",
   "pme.reglages.siege.reprendre": "استرجاع المقعد",
