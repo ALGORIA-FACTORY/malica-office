@@ -200,7 +200,11 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const d = await decor(db, false);
       await assert.rejects(
-        uneMonteeAPayer(db, { operateur: d.operateur, titulaire: d.principal, tenant: d.tenant }, "team"),
+        uneMonteeAPayer(
+          db,
+          { operateur: d.operateur, titulaire: d.principal, tenant: d.tenant },
+          "team",
+        ),
         /refus\.forfait\.paiement_indisponible/,
       );
       const f = await db.query<{ offre_code: string }>(

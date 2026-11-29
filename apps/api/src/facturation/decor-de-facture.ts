@@ -385,10 +385,10 @@ export async function uneMonteeAPayer(
   if (qui.licence) {
     // R2 : une montée remplace une période PAYÉE. La période en cours se paie d'abord (R1).
     await db.query("reset role");
-    await db.query("select facturation.du_a_payer($1, (now() at time zone plateforme.fuseau_de_la_plateforme())::date, $2)", [
-      qui.licence,
-      qui.operateur,
-    ]);
+    await db.query(
+      "select facturation.du_a_payer($1, (now() at time zone plateforme.fuseau_de_la_plateforme())::date, $2)",
+      [qui.licence, qui.operateur],
+    );
     const { rows } = await db.query<{ paiement: string }>(
       "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
       [qui.licence],
@@ -400,7 +400,9 @@ export async function uneMonteeAPayer(
   }
   return enPersonne(db, qui.titulaire, async () => {
     const { rows } = await db.query<{
-      r: { paiement: { paiement_id: string; montant_ht: string; montant_ttc: string; etat: string } };
+      r: {
+        paiement: { paiement_id: string; montant_ht: string; montant_ttc: string; etat: string };
+      };
     }>("select public.forfait_demander($1, $2) as r", [offre, qui.tenant]);
     return rows[0]!.r.paiement;
   });

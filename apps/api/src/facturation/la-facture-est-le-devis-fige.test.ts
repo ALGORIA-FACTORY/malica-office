@@ -44,17 +44,17 @@ import {
 import { manquements, totaux } from "./les-invariants-d-une-demande.ts";
 
 /**
- * Le cas hybride (PME + cabinet) émet deux compléments le même jour : le devis qui les rejoue
- * échoue tant qu'un second complément du même jour est avalé par la garde `deja` de
- * `emission_du_titulaire` et par l'index unique (nature, premier jour couvert). La décision du
- * 28 novembre 2026 abandonne ces compléments (une montée ouvre une période, le cabinet ne change
- * qu'à la frontière de période) : ces deux cas sont réécrits avec la période payée (lots P1 et
- * P4 de la spécification), pas rétablis ici. Mesuré : ils passent (4 sur 4) avec la migration des
- * compléments multiples du lot B ; ils échouent sans elle. Tant qu'ils sont `todo`, un échec ne
- * fait pas échouer la suite ; leur passage ne la fait pas échouer non plus.
+ * Le cas hybride (PME + cabinet) : la décision du 28 novembre 2026 abandonne les compléments (une montée
+ * ouvre une PÉRIODE payée, R2 ; le cabinet ne change qu'à la frontière de période, R6). Ces deux cas
+ * sont réécrits avec la période payée par le lot P1 : le devis, la facture et l'encaissement tiennent
+ * (T09 et le devis périmé, ci-dessous, passent). Ce qui reste `todo` est le DÛ après le départ du
+ * cabinet : `part_du_titulaire_le` rend aujourd'hui la part entière de la PME dès le lendemain du départ,
+ * alors que la période payée court jusqu'à la frontière. C'est la règle P4 (le cabinet reprend ou quitte
+ * à la frontière), pas celle de P1. Tant qu'ils sont `todo`, un échec ne fait pas échouer la suite ;
+ * leur passage ne la fait pas échouer non plus.
  */
 const SANS_COMPLEMENTS_MULTIPLES =
-  "cas hybride réécrit par les lots P1 et P4 (spec-regle-simple.md, §2.2 et §3.7)";
+  "dû après le départ du cabinet : règle de frontière du lot P4 (spec-regle-simple.md, §3.7, R6)";
 
 /** Les ancres : le jour de l'événement tombe sur chaque jour de l'échéance (0 à 30 jours). */
 const DEPUIS = Array.from({ length: 31 }, (_, i) => i);
@@ -200,28 +200,17 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
           await ouvrirLePerimetrePme(db, d);
           await passerEtPayer(db, ancre);
 
-          // Le devis de Basic → Team chiffré HIER, tel que `forfait_demander` l'aurait posé.
+          // Le devis de Basic → Team chiffré HIER, tel que `forfait_demander` l'aurait posé (R2).
           await db.query("reset role");
           const { rows } = await db.query<{ r: Record<string, string> }>(
-            "select facturation.facture_jouee($1, 'team', $2, $3::date, false) as r",
-            [d.licence, d.tenant, hier],
+            "select facturation.devis_de_periode($1, 'montee', $2::date, jsonb_build_object('offre', 'team')) as r",
+            [d.licence, hier],
           );
           const r = rows[0]!.r;
           const { rows: m } = await db.query<{ paiement_id: string }>(
-            `select (facturation.montee_demandee_ouvrir($1, $2, 'team', $3::numeric, $4::numeric,
-                       $5::numeric, $6::numeric, $7, 'Passage Basic → Team', $8, null, $9::date, 0)
-                     -> 'paiement' ->> 'paiement_id') as paiement_id`,
-            [
-              d.licence,
-              d.tenant,
-              r["ht"],
-              r["tva"],
-              r["timbre"],
-              r["ttc"],
-              r["devise"],
-              d.titulaire,
-              hier,
-            ],
+            `select (facturation.montee_demandee_ouvrir($1, $2, $3::jsonb, 'Passage Basic → Team', $4,
+                       null, 0) -> 'paiement' ->> 'paiement_id') as paiement_id`,
+            [d.licence, d.tenant, JSON.stringify(r), d.titulaire],
           );
           await payer(db, d, m[0]!.paiement_id);
 
@@ -266,10 +255,10 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
       await db.query("reset role");
       const { rows: nature } = await db.query<{ n: string }>(
         `select count(*)::text as n from facturation.factures
-          where licence_id = $1 and nature = 'complement'`,
+          where licence_id = $1 and nature = 'montee'`,
         [d.licence],
       );
-      assert.equal(nature[0]!.n, "1", "seul le complément de Team est émis");
+      assert.equal(nature[0]!.n, "1", "seule la facture de la montée vers Team est émise");
       const { rows: o } = await db.query<{ offre_code: string }>(
         "select offre_code from facturation.forfait_courant_v where licence_id = $1",
         [d.licence],
@@ -290,7 +279,7 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
           where p.id = $1`,
         [solo.paiement_id],
       );
-      assert.equal(refus[0]!.refus, "demande_perimee");
+      assert.equal(refus[0]!.refus, "demande_remplacee");
       // Hors le paiement resté sans facture et son solde, rien ne manque : aucun jour payé
       // deux fois, aucun servi sans paiement.
       assert.deepEqual(

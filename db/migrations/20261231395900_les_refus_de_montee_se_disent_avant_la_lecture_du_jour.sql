@@ -189,3 +189,111 @@ begin
   end if;
   return (select to_jsonb(v) from facturation.paiements_en_ligne_v v where v.paiement_id = v_id);
 end $function$;
+
+-- `periode_due` : une période neuve au jour de la reprise quand l'arrêt a enjambé l'échéance.
+CREATE OR REPLACE FUNCTION facturation.periode_due(p_licence uuid, p_jour date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  l       facturation.licences;
+  e       facturation.periodes_effectives_v;
+  f       date;
+  v_delai integer := (public.abonnement_reglage() ->> 'renouvellement_delai_jours')::integer;
+  v_du    date;
+  v_react boolean;
+  c       facturation.periodes_effectives_v;
+  v_t     date;
+  pv      record;
+  o       record;
+begin
+  select x.* into l from facturation.licences x where x.id = p_licence;
+  if l.id is null or l.titulaire is null or l.statut = 'resiliee'
+     or not facturation.licence_servie_le(p_licence, p_jour) then
+    return null;
+  end if;
+  -- En essai, rien n'est dû : la conversion se paie par la demande du titulaire.
+  if facturation.essai_ouvert(p_licence) then
+    return null;
+  end if;
+  select x.* into e from facturation.periodes_effectives_v x
+   where x.licence_id = p_licence order by x.fin_effective desc, x.du desc limit 1;
+
+  -- Une transmission : le nouveau titulaire paie une période neuve dès le jour de la reprise, sans rien
+  -- reporter de l'ancien (décision proposée C33). La période qui court change de payeur.
+  select x.* into c from facturation.periode_effective(p_licence, p_jour) x;
+  if c.id is not null
+     and (select f.payeur_personne from facturation.factures f where f.id = c.facture_id)
+         is distinct from l.titulaire then
+    select (t.le at time zone plateforme.fuseau_de_la_plateforme())::date into v_t
+      from facturation.transmissions t
+     where t.licence_id = p_licence and t.a = l.titulaire
+     order by t.le desc limit 1;
+    if v_t is not null then
+      v_t := greatest(v_t, c.du);
+      return jsonb_build_object('cause', 'reprise_titulaire', 'le', v_t, 'ancre', v_t);
+    end if;
+  end if;
+
+  -- Une place ou une société payante de plus relance la période comme une montée (une seule règle pour
+  -- la capacité) : la même offre, au prix des places et sociétés d'aujourd'hui, la valeur non utilisée
+  -- déduite. Jamais tant qu'une résiliation est programmée (la montée la contredirait, D12).
+  if c.id is not null
+     and not exists (select 1 from facturation.resiliations r
+                      where r.licence_id = p_licence and r.statut = 'programmee') then
+    select x.organisations, x.sieges_occupes into pv
+      from facturation.places_v x where x.licence_id = p_licence;
+    select * into o from ref.offre_a(c.offre_code, c.du);
+    if pv.sieges_occupes is not null
+       and (greatest(0, pv.sieges_occupes - o.sieges_inclus) > greatest(0, c.places - o.sieges_inclus)
+            or greatest(0, pv.organisations - o.organisations_incluses)
+               > greatest(0, c.societes - o.organisations_incluses)) then
+      return jsonb_build_object('cause', 'montee', 'le', p_jour, 'ancre', p_jour,
+                                'offre', c.offre_code);
+    end if;
+  end if;
+
+  if e.id is null then
+    v_du := facturation.debut_de_la_suite(p_licence, p_jour);
+    if v_du is null then
+      return null;
+    end if;
+    -- Payée après la fermeture du dossier (le robot était à l'arrêt) : une réactivation, ancre neuve.
+    -- (Le retard se compte depuis le jour où la licence existe : une naissance antidatée, reprise de
+    -- l'existant, n'est pas en retard le jour où on l'inscrit.)
+    if p_jour > greatest(v_du, (l.created_at at time zone plateforme.fuseau_de_la_plateforme())::date)
+                + v_delai then
+      return jsonb_build_object('cause', 'reactivation', 'le', p_jour, 'ancre', p_jour);
+    end if;
+    return jsonb_build_object(
+      'cause', case when exists (select 1 from facturation.essais s
+                                  where s.licence_id = p_licence and s.converti_le is not null)
+                    then 'conversion_essai' else 'naissance' end,
+      'le', v_du, 'ancre', v_du);
+  end if;
+
+  f := e.fin_effective;
+  -- Une réactivation (demandée après une fermeture) repart d'une ancre neuve, au jour où elle se paie.
+  v_react := exists (select 1 from facturation.service_de_licence s
+                      where s.licence_id = p_licence and s.cause = 'reactivation' and s.le >= f);
+  -- Un arrêt (suspension, résiliation) qui enjambe l'échéance : le jour de l'échéance n'a pas été servi, le
+  -- jour de la reprise l'est et n'est couvert par rien. Une période neuve, ancrée à ce jour : aucun jour
+  -- non servi n'est facturé, aucun jour n'est couvert deux fois (règle simple du 28 novembre 2026, D2).
+  if p_jour >= f and not facturation.licence_servie_le(p_licence, f)
+     and exists (select 1 from facturation.part_du_titulaire_le(p_licence, p_jour)) then
+    return jsonb_build_object('cause', 'reactivation', 'le', p_jour, 'ancre', p_jour);
+  end if;
+  while f <= p_jour loop
+    if exists (select 1 from facturation.part_du_titulaire_le(p_licence, f)) then
+      if v_react or p_jour > f + v_delai then
+        return jsonb_build_object('cause', 'reactivation', 'le', p_jour, 'ancre', p_jour);
+      end if;
+      return jsonb_build_object('cause', 'renouvellement', 'le', f, 'ancre', e.ancre);
+    end if;
+    -- Un cycle que la comptabilité paie en entier : il passe sans facture, et la frontière avance.
+    f := (facturation.echeance_de(e.ancre, f)).fin;
+  end loop;
+  return null;
+end $function$;

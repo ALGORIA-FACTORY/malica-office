@@ -232,8 +232,14 @@ describe("le devis d'une période se chiffre sans rien écrire", { skip: !ADMIN 
                 'titulaire', $5, 'Samia Ben Salah', 'montee', $3::date, '2027-04-10', $3::date,
                 $6::numeric / 1000, true, 'Atelier d''essai'
            from facturation.fiscalite_en_vigueur($3::date) f returning id`,
-        [d.licence, `T-${Math.random().toString(36).slice(2, 10)}`, le, mm(solo.ht), d.titulaire,
-         mm(solo.prix_cycle_ht)],
+        [
+          d.licence,
+          `T-${Math.random().toString(36).slice(2, 10)}`,
+          le,
+          mm(solo.ht),
+          d.titulaire,
+          mm(solo.prix_cycle_ht),
+        ],
       );
       await db.query(
         `insert into facturation.periodes_payees

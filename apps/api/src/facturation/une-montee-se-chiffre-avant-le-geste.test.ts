@@ -314,7 +314,11 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
         await tauxMillieme(db, j[0]!.aujourdhui),
         await timbreMillimes(db, j[0]!.aujourdhui),
       );
-      assert.equal(mm(devis.deduction_ht), a.vnu, "la valeur non utilisée du prix payé, places comprises");
+      assert.equal(
+        mm(devis.deduction_ht),
+        a.vnu,
+        "la valeur non utilisée du prix payé, places comprises",
+      );
       assert.equal(mm(devis.a_regler_ht), a.ht);
       assert.equal(mm(devis.a_regler_ttc), a.ttc);
     });
