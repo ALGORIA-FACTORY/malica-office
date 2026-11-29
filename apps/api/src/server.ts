@@ -9,6 +9,7 @@ import "dotenv/config";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 
 import { app } from "./app.ts";
+import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { fermerLePool, fermerLePoolDuJournal } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
 import { demarrerLaNuit } from "./malica/lecture/demarrer-la-nuit.ts";
@@ -49,6 +50,10 @@ racine();
 // ferait perdre les traces en silence. Ce qui y attend se rejoue maintenant.
 exigerLeFichierDAttente();
 demarrerLeJournal();
+
+// Le calcul lourd d'un module (les lexiques de lecture) se fait maintenant, avant d'écouter :
+// la première requête n'a pas à l'attendre dans sa transaction.
+faireLesPreparatifs();
 
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();

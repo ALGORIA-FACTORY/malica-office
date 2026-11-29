@@ -35,6 +35,8 @@ import dictionnaireAnglais from "dictionary-en";
 import dictionnaireFrancais from "dictionary-fr";
 import nspell from "nspell";
 
+import { avantLaPremiereTransaction } from "../../avant-la-premiere-transaction.ts";
+
 /** Les confusions classiques de l'OCR, dans les deux sens. */
 const CONFUSIONS: readonly (readonly [string, string])[] = [
   ["l", "i"],
@@ -107,6 +109,13 @@ function lexiques(): Lexique {
   };
   return lexique;
 }
+
+/*
+ * La construction se fait avant la première transaction du processus (db.ts, server.ts), jamais au
+ * premier mot jugé : dans la transaction du jugement, elle la laissait muette plus de dix secondes
+ * sur une machine chargée, et la base la tuait.
+ */
+avantLaPremiereTransaction(() => void lexiques());
 
 /** Les variantes d'un mot par une confusion de l'OCR. */
 function variantes(mot: string): string[] {
