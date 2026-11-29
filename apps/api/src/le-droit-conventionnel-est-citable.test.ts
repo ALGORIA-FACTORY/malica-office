@@ -44,6 +44,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { retirerLeCorpusDEssai, semerLeDroitConventionnelDEssai } from "./corpus-d-essai.ts";
 import type { FragmentDeDroit } from "./malica/conseil/corpus.ts";
 import { controler } from "./malica/conseil/controles.ts";
 
@@ -56,26 +57,26 @@ describe("le droit conventionnel et les normes comptables", { skip: !BASE_CONFIG
    * Le corpus pèse quinze mille articles : la base de test ne le porte pas, et
    * n'a pas à le porter. Les épreuves du RÉFÉRENTIEL — `legal.corpus_vigueur`,
    * écrite par la migration — tournent partout. Celles qui comptent des
-   * ARTICLES se sautent proprement là où il n'y en a aucun, comme le fait déjà
-   * `corpus-en-vigueur.test.ts`. Un test vert sur zéro ligne est un test qui
-   * mentirait.
+   * ARTICLES se sautaient là où il n'y en avait aucun : un test vert sur zéro
+   * ligne est un test qui mentirait. Elles ne se sautent plus : là où aucune
+   * convention n'est chargée, `corpus-d-essai.ts` sème la forme mesurée le
+   * 18 octobre 2026 (44 articles pour la France, 27 lus de façon incertaine
+   * pour l'Arabie saoudite), et la retire à la fin. Ce que le semis éprouve
+   * est la règle — le statut suit `legal.corpus_vigueur`, un corpus sans date
+   * ni source est refusé, une lecture non verbatim est vue — ; les COMPTES du
+   * corpus réel, eux, ne s'éprouvent que là où il est chargé.
    */
-  let corpusCharge = false;
-
   before(async () => {
     pool = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
-    const { rows } = await pool.query<{ n: string }>(
-      `select count(*)::text as n from legal.articles where corpus like 'CONV-%'`,
-    );
-    corpusCharge = Number(rows[0]!.n) > 0;
+    await semerLeDroitConventionnelDEssai(pool);
   });
 
   after(async () => {
+    await retirerLeCorpusDEssai(pool);
     await pool.end();
   });
 
-  it("ne laisse aucun article du droit conventionnel indéterminé", async (t) => {
-    if (!corpusCharge) return t.skip("aucune convention sur cette instance");
+  it("ne laisse aucun article du droit conventionnel indéterminé", async () => {
     const { rows } = await pool.query<{ corpus: string; n: string }>(
       `select corpus, count(*)::text as n
          from legal.articles
@@ -89,8 +90,7 @@ describe("le droit conventionnel et les normes comptables", { skip: !BASE_CONFIG
     );
   });
 
-  it("aucun corpus ingéré ne porte le droit sans date ni source", async (t) => {
-    if (!corpusCharge) return t.skip("aucune convention sur cette instance");
+  it("aucun corpus ingéré ne porte le droit sans date ni source", async () => {
     const { rows: orphelins } = await pool.query<{ corpus: string }>(
       `select distinct a.corpus
          from legal.articles a
@@ -127,14 +127,12 @@ describe("le droit conventionnel et les normes comptables", { skip: !BASE_CONFIG
     }
   });
 
-  it("la convention France–Tunisie est citable, et l'entrée en vigueur est la bonne", async (t) => {
-    if (corpusCharge) {
-      const { rows } = await pool.query<{ statut: string; n: string }>(
-        `select statut, count(*)::text as n from legal.articles
-          where corpus = 'CONV-FRANCE' group by 1`,
-      );
-      assert.deepEqual(rows, [{ statut: "en_vigueur", n: "44" }]);
-    } else t.diagnostic("corpus absent : seule la date du référentiel est éprouvée ici");
+  it("la convention France–Tunisie est citable, et l'entrée en vigueur est la bonne", async () => {
+    const { rows } = await pool.query<{ statut: string; n: string }>(
+      `select statut, count(*)::text as n from legal.articles
+        where corpus = 'CONV-FRANCE' group by 1`,
+    );
+    assert.deepEqual(rows, [{ statut: "en_vigueur", n: "44" }]);
 
     const { rows: date } = await pool.query<{ signe_le: string; en_vigueur_le: string }>(
       `select signe_le::text as signe_le, en_vigueur_le::text as en_vigueur_le
@@ -227,8 +225,7 @@ describe("le droit conventionnel et les normes comptables", { skip: !BASE_CONFIG
     assert.ok(verdicts.some((v) => v.code === "lecture_incertaine"));
   });
 
-  it("les 27 versions non verbatim du droit conventionnel sont celles qu'on sait", async (t) => {
-    if (!corpusCharge) return t.skip("aucune convention sur cette instance");
+  it("les 27 versions non verbatim du droit conventionnel sont celles qu'on sait", async () => {
     const { rows } = await pool.query<{ corpus: string; n: string }>(
       `select a.corpus, count(*)::text as n
          from legal.articles a

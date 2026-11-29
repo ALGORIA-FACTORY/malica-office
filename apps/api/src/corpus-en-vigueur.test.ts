@@ -26,21 +26,33 @@
  * Besoin d'un modèle. Le vecteur est arbitraire : le classement par distance
  * n'a alors aucun sens, et c'est sans importance — ce qu'on éprouve ici, c'est
  * le FILTRE, pas le rang. Le test tourne donc en intégration continue comme
- * sur le poste, et il se saute proprement là où le corpus n'est pas chargé.
+ * sur le poste. Là où le vrai corpus n'est pas chargé, il sème le petit droit
+ * d'essai de `corpus-d-essai.ts` (les pièges du 4 octobre 2026, avec des
+ * empreintes écrites à la main) et le retire à la fin : il ne se saute plus, et
+ * il exige alors ce que le semis pose, pour ne pas se contenter d'un résultat vide.
  */
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
+import pg from "pg";
+
+import {
+  CORPUS_CODE_D_ESSAI,
+  retirerLeCorpusDEssai,
+  semerLaRechercheDEssai,
+  VECTEUR_DE_LA_QUESTION as VECTEUR_QUELCONQUE,
+} from "./corpus-d-essai.ts";
 import { corpus } from "./depots/corpus.ts";
 import { fermerLePool, horsRlsAuthentificationSeule } from "./db.ts";
 
-const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
+const BASE_CONFIGUREE = Boolean(
+  process.env["DATABASE_URL"] && process.env["DATABASE_URL_ADMIN"] && process.env["JWT_SECRET"],
+);
 
-/** 1024, comme la colonne. Une valeur constante : on ne cherche pas un sens. */
-const VECTEUR_QUELCONQUE = Array.from({ length: 1024 }, () => 0.01);
-
-let corpusCharge = false;
+/** Le droit d'essai a-t-il été semé ici (donc ses articles sont-ils attendus) ? */
+let semee = false;
+let admin: pg.Pool;
 
 async function sousAuthenticated<T>(
   travail: (db: Parameters<typeof corpus.rechercher>[0]) => Promise<T>,
@@ -53,21 +65,17 @@ async function sousAuthenticated<T>(
 
 describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   before(async () => {
-    corpusCharge = await sousAuthenticated(async (db) => {
-      const { rows } = await db.query<{ n: string }>(
-        "select count(*) n from legal.chunks where embedding is not null",
-      );
-      return Number(rows[0]?.n ?? 0) > 0;
-    });
+    admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+    semee = await semerLaRechercheDEssai(admin);
   });
 
   after(async () => {
+    await retirerLeCorpusDEssai(admin);
+    await admin.end();
     await fermerLePool();
   });
 
-  it("ne rend aucune version périmée, quelle que soit sa langue", async (t) => {
-    if (!corpusCharge) return t.skip("aucun fragment vectorisé sur cette instance");
-
+  it("ne rend aucune version périmée, quelle que soit sa langue", async () => {
     const trouves = await sousAuthenticated((db) =>
       corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
     );
@@ -78,11 +86,17 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
       .map((f) => `${f.corpus} art. ${f.numero} — clos le ${f.validTo}`);
 
     assert.deepEqual(perimes, [], "la recherche a rendu du droit abrogé");
+    // Le semis : l'article 7 n'a de version en vigueur qu'en arabe — c'est elle qui doit sortir.
+    if (semee) {
+      const sept = trouves.filter((f) => f.corpus === CORPUS_CODE_D_ESSAI && f.numero === "7");
+      assert.deepEqual(
+        sept.map((f) => [f.validFrom, f.validTo, f.langue]),
+        [["2026-01-01", null, "ar"]],
+      );
+    }
   });
 
-  it("ne rend aucune version future", async (t) => {
-    if (!corpusCharge) return t.skip("aucun fragment vectorisé sur cette instance");
-
+  it("ne rend aucune version future", async () => {
     const trouves = await sousAuthenticated((db) =>
       corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
     );
@@ -93,11 +107,12 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
       .map((f) => `${f.corpus} art. ${f.numero} — ouvre le ${f.validFrom}`);
 
     assert.deepEqual(pasEncore, []);
+    // Le semis porte un article qui n'ouvre qu'en 2099 : il ne doit pas sortir.
+    if (semee)
+      assert.ok(!trouves.some((f) => f.corpus === CORPUS_CODE_D_ESSAI && f.numero === "11"));
   });
 
-  it("rend un seul état par article : pas deux langues du même texte", async (t) => {
-    if (!corpusCharge) return t.skip("aucun fragment vectorisé sur cette instance");
-
+  it("rend un seul état par article : pas deux langues du même texte", async () => {
     const trouves = await sousAuthenticated((db) =>
       corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
     );
@@ -110,11 +125,11 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
     const doubles = [...vus.entries()].filter(([, n]) => n > 1).map(([cle]) => cle);
 
     assert.deepEqual(doubles, []);
+    // Le semis donne à l'article 7 quatre versions en deux langues : un seul état sort.
+    if (semee) assert.equal(vus.get(`${CORPUS_CODE_D_ESSAI}|7`), 1);
   });
 
-  it("à une date passée, rend l'état du droit de CETTE date", async (t) => {
-    if (!corpusCharge) return t.skip("aucun fragment vectorisé sur cette instance");
-
+  it("à une date passée, rend l'état du droit de CETTE date", async () => {
     const jour = "2023-06-15";
     const trouves = await sousAuthenticated((db) =>
       corpus.rechercher(db, {
@@ -134,11 +149,17 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
       .map((f) => `${f.corpus} art. ${f.numero} — ${f.validFrom} → ${f.validTo ?? "ouvert"}`);
 
     assert.deepEqual(hors, [], `du droit hors de la date demandée (${jour})`);
+    // Le semis : en juin 2023, l'article 7 se lisait dans sa version française de 2020 à 2024.
+    if (semee) {
+      const sept = trouves.filter((f) => f.corpus === CORPUS_CODE_D_ESSAI && f.numero === "7");
+      assert.deepEqual(
+        sept.map((f) => [f.validFrom, f.validTo, f.langue]),
+        [["2020-01-01", "2024-01-01", "fr"]],
+      );
+    }
   });
 
-  it("le texte consolidé précède la doctrine administrative", async (t) => {
-    if (!corpusCharge) return t.skip("aucun fragment vectorisé sur cette instance");
-
+  it("le texte consolidé précède la doctrine administrative", async () => {
     const trouves = await sousAuthenticated((db) =>
       corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
     );
@@ -168,5 +189,11 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
     }
 
     assert.deepEqual(fautifs, [], "du texte consolidé est relégué derrière de la doctrine");
+    // Le semis met la note PLUS près de la question que le code : sans la règle, elle passerait
+    // devant. Les deux natures doivent donc être présentes pour que l'ordre se prouve.
+    if (semee) {
+      assert.ok(trouves.some((f) => estDoctrine(f.corpus)));
+      assert.ok(trouves.some((f) => f.corpus === CORPUS_CODE_D_ESSAI));
+    }
   });
 });
