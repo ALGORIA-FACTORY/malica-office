@@ -2,133 +2,16 @@
   "commentaire": "Chaque ligne nomme un défaut connu de la facturation et le lot qui le corrige. Le test lit cette liste : un cas en échec hors liste échoue, un cas de la liste qui passe échoue aussi (retirer la ligne), un cas de la liste qui échoue sur un invariant non déclaré échoue. `lot` vaut « aucun lot » quand la correction attend une décision du CEO.",
   "entrees": [
     {
-      "id": "tous.table",
-      "lot": "P1 (périodes payées)",
-      "titre": "La table facturation.periodes_payees n'existe pas : une période payée n'a ni ligne, ni facture ni paiement liés (spécification §3.1).",
-      "selecteur": {},
-      "invariants": ["I24"]
-    },
-    {
       "id": "tous.gel",
       "lot": "P5 (facture figée)",
-      "titre": "Une facture émise se modifie encore, statut et montant compris : le gel total n'est pas écrit (spécification §3.8).",
-      "selecteur": {},
-      "invariants": ["I28"]
-    },
-    {
-      "id": "a.heritee.retard",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un paiement après la fermeture du dossier ne rouvre pas une période d'ancre neuve : le moteur garde l'ancre d'origine (§3.5, décision D2 du CEO).",
+      "titre": "Une facture émise se modifie encore, statut et montant compris : le gel total n'est pas écrit (spécification §3.8). (Réduit au seul cas où l'empreinte relit created_at dans le fuseau de la session.)",
       "selecteur": {
-        "famille": "a",
-        "variante": "heritee"
+        "famille": "s",
+        "variante": "fuseau-decale"
       },
-      "invariants": ["I2", "I3", "I32"]
-    },
-    {
-      "id": "b.ui.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "b",
-        "variante": "ui"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "b.ui.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "b",
-        "variante": "ui"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "c.ui.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "c",
-        "variante": "ui"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "c.ui.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "c",
-        "variante": "ui"
-      },
-      "invariants": ["I2", "I3", "I23", "I25", "I32"]
-    },
-    {
-      "id": "d.apres-montee.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "apres-montee",
-        "n": [
-          1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 2, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 3,
-          30, 4, 5, 6, 7, 8, 9
-        ]
-      },
-      "invariants": ["I30"]
-    },
-    {
-      "id": "d.apres-montee.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "apres-montee"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "d.apres-montee.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "apres-montee"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "d.descente-refusee.retard",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un paiement après la fermeture du dossier ne rouvre pas une période d'ancre neuve : le moteur garde l'ancre d'origine (§3.5, décision D2 du CEO).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "descente-refusee",
-        "n": [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
-      },
-      "invariants": ["I2", "I3"]
-    },
-    {
-      "id": "d.montee-annule.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "montee-annule"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "d.montee-annule.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "d",
-        "variante": "montee-annule"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
+      "invariants": [
+        "I28"
+      ]
     },
     {
       "id": "e.arrive.cabinet",
@@ -138,7 +21,9 @@
         "famille": "e",
         "variante": "arrive"
       },
-      "invariants": ["I27"]
+      "invariants": [
+        "I27"
+      ]
     },
     {
       "id": "e.arrive-puis-montee.cabinet",
@@ -148,37 +33,10 @@
         "famille": "e",
         "variante": "arrive-puis-montee"
       },
-      "invariants": ["I6", "I27"]
-    },
-    {
-      "id": "e.arrive-puis-montee.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "e",
-        "variante": "arrive-puis-montee"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "e.en-place-puis-montee.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "e",
-        "variante": "en-place-puis-montee"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "e.en-place-puis-montee.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "e",
-        "variante": "en-place-puis-montee"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
+      "invariants": [
+        "I6",
+        "I27"
+      ]
     },
     {
       "id": "f.baisse.cabinet",
@@ -188,7 +46,11 @@
         "famille": "f",
         "variante": "baisse"
       },
-      "invariants": ["I3", "I6", "I27"]
+      "invariants": [
+        "I3",
+        "I6",
+        "I27"
+      ]
     },
     {
       "id": "f.depart.cabinet",
@@ -198,7 +60,10 @@
         "famille": "f",
         "variante": "depart"
       },
-      "invariants": ["I3", "I6"]
+      "invariants": [
+        "I3",
+        "I6"
+      ]
     },
     {
       "id": "f.depart-sans-facture.cabinet",
@@ -208,7 +73,10 @@
         "famille": "f",
         "variante": "depart-sans-facture"
       },
-      "invariants": ["I3", "I6"]
+      "invariants": [
+        "I3",
+        "I6"
+      ]
     },
     {
       "id": "f.hausse.cabinet",
@@ -218,97 +86,10 @@
         "famille": "f",
         "variante": "hausse"
       },
-      "invariants": ["I6", "I27"]
-    },
-    {
-      "id": "h.resiliation-annulee.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "resiliation-annulee"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "h.resiliation-annulee.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "resiliation-annulee"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "h.resiliation-puis-montee.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "resiliation-puis-montee"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "h.resiliation-puis-montee.resiliation",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une montée est acceptée alors qu'une résiliation est programmée : la garde « résiliation programmée » n'est pas écrite (§3.5).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "resiliation-puis-montee"
-      },
-      "invariants": ["I3", "I31"]
-    },
-    {
-      "id": "i.essai-team.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "i",
-        "variante": "essai-team"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "j.arret.rattrapage",
-      "lot": "P1 (périodes payées)",
-      "titre": "Après un arrêt du robot, un seul paiement règle plusieurs factures et rattrape plusieurs mois : un paiement doit régler une seule facture, une seule période (§3.5).",
-      "selecteur": {
-        "famille": "j",
-        "variante": "arret"
-      },
-      "invariants": ["I1", "I2", "I3", "I8"]
-    },
-    {
-      "id": "j.retard.retard",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un paiement après la fermeture du dossier ne rouvre pas une période d'ancre neuve : le moteur garde l'ancre d'origine (§3.5, décision D2 du CEO).",
-      "selecteur": {
-        "famille": "j",
-        "variante": "retard"
-      },
-      "invariants": ["I2", "I3"]
-    },
-    {
-      "id": "k.annuel.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel"
-      },
-      "invariants": ["I3", "I25"]
-    },
-    {
-      "id": "k.annuel-fin.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-fin"
-      },
-      "invariants": ["I2", "I3", "I25"]
+      "invariants": [
+        "I6",
+        "I27"
+      ]
     },
     {
       "id": "k.annuel-puis-comptabilite.annuel",
@@ -318,7 +99,9 @@
         "famille": "k",
         "variante": "annuel-puis-comptabilite"
       },
-      "invariants": ["I25"]
+      "invariants": [
+        "I25"
+      ]
     },
     {
       "id": "k.annuel-puis-comptabilite.cabinet",
@@ -328,7 +111,11 @@
         "famille": "k",
         "variante": "annuel-puis-comptabilite"
       },
-      "invariants": ["I3", "I6", "I27"]
+      "invariants": [
+        "I3",
+        "I6",
+        "I27"
+      ]
     },
     {
       "id": "k.annuel-puis-descente.annuel",
@@ -338,7 +125,11 @@
         "famille": "k",
         "variante": "annuel-puis-descente"
       },
-      "invariants": ["I2", "I3", "I25"]
+      "invariants": [
+        "I2",
+        "I3",
+        "I25"
+      ]
     },
     {
       "id": "k.annuel-puis-descente.descente",
@@ -348,27 +139,10 @@
         "famille": "k",
         "variante": "annuel-puis-descente"
       },
-      "invariants": ["I30", "I31"]
-    },
-    {
-      "id": "k.annuel-puis-montee.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-montee"
-      },
-      "invariants": ["I1", "I3", "I8", "I23", "I25"]
-    },
-    {
-      "id": "k.annuel-puis-montee.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-montee"
-      },
-      "invariants": ["I27"]
+      "invariants": [
+        "I30",
+        "I31"
+      ]
     },
     {
       "id": "l.demande-remplacee.cabinet",
@@ -378,127 +152,9 @@
         "famille": "l",
         "variante": "demande-remplacee"
       },
-      "invariants": ["I6"]
-    },
-    {
-      "id": "l.demande-remplacee.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "l",
-        "variante": "demande-remplacee"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "l.lien-remplace.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "l",
-        "variante": "lien-remplace"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "m.deux-montees.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "deux-montees"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "m.deux-montees.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "deux-montees"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "m.montee-et-place.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "montee-et-place"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "m.montee-et-place.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "montee-et-place"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "m.place-retiree.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "place-retiree"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "m.places.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "places"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "m.trois-montees.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "trois-montees"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "m.trois-montees.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "m",
-        "variante": "trois-montees"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "n.double-clic.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "double-clic"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "n.double-clic.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "double-clic"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
+      "invariants": [
+        "I6"
+      ]
     },
     {
       "id": "n.second-lien.garde",
@@ -508,7 +164,9 @@
         "famille": "n",
         "variante": "second-lien"
       },
-      "invariants": ["I27"]
+      "invariants": [
+        "I27"
+      ]
     },
     {
       "id": "n.second-lien.montee",
@@ -518,67 +176,9 @@
         "famille": "n",
         "variante": "second-lien"
       },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "n.webhook-rejoue.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "webhook-rejoue"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "n.webhook-rejoue.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "webhook-rejoue"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "o.annuel-a-cheval.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "o",
-        "variante": "annuel-a-cheval"
-      },
-      "invariants": ["I2", "I3"]
-    },
-    {
-      "id": "p.montee-apres-la-date.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "p",
-        "variante": "montee-apres-la-date"
-      },
-      "invariants": ["I27"]
-    },
-    {
-      "id": "p.montee-apres-la-date.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "p",
-        "variante": "montee-apres-la-date"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
-    },
-    {
-      "id": "p.renouvellement.prix",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le prix d'une période n'est pas celui de la grille du jour où elle commence : le moteur relit le prix de la souscription (§3.3, décision D8).",
-      "selecteur": {
-        "famille": "p",
-        "variante": "renouvellement"
-      },
-      "invariants": ["I3"]
+      "invariants": [
+        "I3"
+      ]
     },
     {
       "id": "s.cabinet-pendant-l-essai.cabinet",
@@ -588,7 +188,10 @@
         "famille": "s",
         "variante": "cabinet-pendant-l-essai"
       },
-      "invariants": ["I6", "I27"]
+      "invariants": [
+        "I6",
+        "I27"
+      ]
     },
     {
       "id": "s.descente-sans-periode.sans_periode",
@@ -598,7 +201,11 @@
         "famille": "s",
         "variante": "descente-sans-periode"
       },
-      "invariants": ["I2", "I3", "I30"]
+      "invariants": [
+        "I2",
+        "I3",
+        "I30"
+      ]
     },
     {
       "id": "s.fuseau-decale.cabinet",
@@ -608,7 +215,9 @@
         "famille": "s",
         "variante": "fuseau-decale"
       },
-      "invariants": ["I27"]
+      "invariants": [
+        "I27"
+      ]
     },
     {
       "id": "s.fuseau-decale.montee",
@@ -618,17 +227,9 @@
         "famille": "s",
         "variante": "fuseau-decale"
       },
-      "invariants": ["I25"]
-    },
-    {
-      "id": "s.perimetre-pme-coupe.perimetre",
-      "lot": "P1 (périodes payées)",
-      "titre": "Une montée sur un périmètre coupé est acceptée par le chemin historique au lieu d'un refus nommé (DÉCISION PROPOSÉE AU CEO, C36).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "perimetre-pme-coupe"
-      },
-      "invariants": ["I8", "I27", "I31"]
+      "invariants": [
+        "I25"
+      ]
     },
     {
       "id": "s.releve-manque.releve_manque",
@@ -638,7 +239,9 @@
         "famille": "s",
         "variante": "releve-manque"
       },
-      "invariants": ["I6"]
+      "invariants": [
+        "I6"
+      ]
     },
     {
       "id": "s.releve-paye-deux-fois.trop_percu",
@@ -648,17 +251,9 @@
         "famille": "s",
         "variante": "releve-paye-deux-fois"
       },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "s.societes-en-plus.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "societes-en-plus"
-      },
-      "invariants": ["I2", "I3", "I23", "I25"]
+      "invariants": [
+        "I3"
+      ]
     },
     {
       "id": "s.solde-applique.solde",
@@ -668,7 +263,9 @@
         "famille": "s",
         "variante": "solde-applique"
       },
-      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+      "invariants": [
+        "I3"
+      ]
     },
     {
       "id": "s.solde-rembourse.solde",
@@ -678,7 +275,9 @@
         "famille": "s",
         "variante": "solde-rembourse"
       },
-      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+      "invariants": [
+        "I3"
+      ]
     },
     {
       "id": "s.transmission.reprise",
@@ -688,7 +287,10 @@
         "famille": "s",
         "variante": "transmission"
       },
-      "invariants": ["I2", "I3"]
+      "invariants": [
+        "I2",
+        "I3"
+      ]
     }
   ]
 }

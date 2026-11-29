@@ -46,11 +46,7 @@ begin
   if not v_ouvert or not exists (select 1 from facturation.emetteurs em where em.valide_des <= p_le) then
     return jsonb_build_object('offre', p_offre, 'prix_plein_ttc', v_plein);
   end if;
-  v_devis := facturation.devis_de_periode(
-    v_licence, 'montee', p_le,
-    jsonb_build_object('offre', p_offre,
-                       'annuel', exists (select 1 from facturation.periode_effective(v_licence, p_le) c
-                                          where c.cause = 'annuel')));
+  v_devis := facturation.devis_de_periode(v_licence, 'montee', p_le, jsonb_build_object('offre', p_offre));
   if v_devis ? 'rien' then
     return jsonb_build_object('offre', p_offre, 'rien_a_regler', true, 'prix_plein_ttc', v_plein);
   end if;
@@ -85,7 +81,6 @@ declare
   v_sim     jsonb;
   v_libelle text;
   v_programmee jsonb;
-  v_effective facturation.periodes_effectives_v;
 begin
   select c.offre_code into v_courant
     from facturation.forfait_courant_v c where c.licence_id = v_licence;
@@ -155,10 +150,8 @@ begin
     null;
   end;
 
-  select e.* into v_effective from facturation.periode_effective(v_licence, v_jour) e;
-  v_devis := facturation.devis_de_periode(
-    v_licence, 'montee', v_jour,
-    jsonb_build_object('offre', p_offre, 'annuel', coalesce(v_effective.cause = 'annuel', false)));
+  v_devis := facturation.devis_de_periode(v_licence, 'montee', v_jour,
+                                          jsonb_build_object('offre', p_offre));
   if v_devis ? 'rien' then
     perform public.forfait_changer(p_offre, p_tenant);
     return jsonb_build_object('change', true, 'paiement', null);

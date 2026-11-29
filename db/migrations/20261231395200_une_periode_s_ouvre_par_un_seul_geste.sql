@@ -29,6 +29,10 @@ declare
   v_delai integer := (public.abonnement_reglage() ->> 'renouvellement_delai_jours')::integer;
   v_du    date;
   v_react boolean;
+  c       facturation.periodes_effectives_v;
+  v_t     date;
+  pv      record;
+  o       record;
 begin
   select x.* into l from facturation.licences x where x.id = p_licence;
   if l.id is null or l.titulaire is null or l.statut = 'resiliee'
@@ -42,10 +46,51 @@ begin
   select x.* into e from facturation.periodes_effectives_v x
    where x.licence_id = p_licence order by x.fin_effective desc, x.du desc limit 1;
 
+  -- Une transmission : le nouveau titulaire paie une période neuve dès le jour de la reprise, sans rien
+  -- reporter de l'ancien (décision proposée C33). La période qui court change de payeur.
+  select x.* into c from facturation.periode_effective(p_licence, p_jour) x;
+  if c.id is not null
+     and (select f.payeur_personne from facturation.factures f where f.id = c.facture_id)
+         is distinct from l.titulaire then
+    select (t.le at time zone plateforme.fuseau_de_la_plateforme())::date into v_t
+      from facturation.transmissions t
+     where t.licence_id = p_licence and t.a = l.titulaire
+     order by t.le desc limit 1;
+    if v_t is not null then
+      v_t := greatest(v_t, c.du);
+      return jsonb_build_object('cause', 'reprise_titulaire', 'le', v_t, 'ancre', v_t);
+    end if;
+  end if;
+
+  -- Une place ou une société payante de plus relance la période comme une montée (une seule règle pour
+  -- la capacité) : la même offre, au prix des places et sociétés d'aujourd'hui, la valeur non utilisée
+  -- déduite. Jamais tant qu'une résiliation est programmée (la montée la contredirait, D12).
+  if c.id is not null
+     and not exists (select 1 from facturation.resiliations r
+                      where r.licence_id = p_licence and r.statut = 'programmee') then
+    select x.organisations, x.sieges_occupes into pv
+      from facturation.places_v x where x.licence_id = p_licence;
+    select * into o from ref.offre_a(c.offre_code, c.du);
+    if pv.sieges_occupes is not null
+       and (greatest(0, pv.sieges_occupes - o.sieges_inclus) > greatest(0, c.places - o.sieges_inclus)
+            or greatest(0, pv.organisations - o.organisations_incluses)
+               > greatest(0, c.societes - o.organisations_incluses)) then
+      return jsonb_build_object('cause', 'montee', 'le', p_jour, 'ancre', p_jour,
+                                'offre', c.offre_code);
+    end if;
+  end if;
+
   if e.id is null then
     v_du := facturation.debut_de_la_suite(p_licence, p_jour);
     if v_du is null then
       return null;
+    end if;
+    -- Payée après la fermeture du dossier (le robot était à l'arrêt) : une réactivation, ancre neuve.
+    -- (Le retard se compte depuis le jour où la licence existe : une naissance antidatée, reprise de
+    -- l'existant, n'est pas en retard le jour où on l'inscrit.)
+    if p_jour > greatest(v_du, (l.created_at at time zone plateforme.fuseau_de_la_plateforme())::date)
+                + v_delai then
+      return jsonb_build_object('cause', 'reactivation', 'le', p_jour, 'ancre', p_jour);
     end if;
     return jsonb_build_object(
       'cause', case when exists (select 1 from facturation.essais s
@@ -73,7 +118,8 @@ end $$;
 revoke all on function facturation.periode_due(uuid, date) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- 2. les demandes obsolètes
-create function facturation.demandes_a_retirer(p_licence uuid, p_motif text, p_sauf uuid default null)
+create function facturation.demandes_a_retirer(p_licence uuid, p_motif text, p_sauf uuid default null,
+                                               p_dues_seulement boolean default false)
 returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -84,6 +130,8 @@ begin
       from facturation.montees_demandees d
       join facturation.paiements_en_ligne p on p.montee_demandee_id = d.id
      where d.licence_id = p_licence and d.id is distinct from p_sauf
+       -- Une montée demandée par le client n'est pas « due » : ce qui rend un dû caduc ne la retire pas.
+       and (not p_dues_seulement or d.due_depuis is not null)
        and not exists (select 1 from facturation.montees_ouvertes o where o.montee_id = d.id)
        and not exists (select 1 from facturation.demandes_retirees r where r.demande_id = d.id)
        and not exists (select 1 from facturation.paiement_evenements e
@@ -95,7 +143,7 @@ begin
   select count(*) into v_n from pose;
   return v_n;
 end $$;
-revoke all on function facturation.demandes_a_retirer(uuid, text, uuid) from public, anon, authenticated;
+revoke all on function facturation.demandes_a_retirer(uuid, text, uuid, boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- 3. le geste d'écriture
 -- Ouvre la période d'un devis : sa facture (une), ses lignes, sa ligne de période, l'encaissement du
@@ -128,6 +176,7 @@ declare
   v_impute   numeric;
   v_enc      uuid;
   v_restant  numeric;
+  v_engagement uuid;
 begin
   if p_devis is null or not (p_devis ? 'periode') then
     raise exception 'refus.periode.devis_inconnu' using errcode = 'check_violation';
@@ -192,16 +241,30 @@ begin
 
   insert into facturation.periodes_payees
     (licence_id, cause, du, au_exclu, ancre, offre_code, places, societes, prix_cycle_ht,
-     part_cabinet_ht, remplace_id, deduction_ht, jours_restants, jours_du_cycle, devise,
+     part_cabinet_ht, remplace_id, deduction_ht, jours_restants, jours_du_cycle, annuelle, devise,
      facture_id, paiement_id, couvert_par_solde)
   values
     (p_licence, p_devis ->> 'cause', v_du, v_au, v_ancre, p_devis ->> 'offre',
      (p_devis ->> 'places')::smallint, (p_devis ->> 'societes')::smallint,
      (p_devis ->> 'prix_cycle_ht')::numeric, (p_devis ->> 'part_cabinet_ht')::numeric, v_remplace,
      coalesce((v_ded ->> 'vnu')::numeric, 0), (v_ded ->> 'jours_restants')::integer,
-     (v_ded ->> 'jours_du_cycle')::integer, p_devis ->> 'devise', v_facture, p_paiement,
-     p_paiement is null)
+     (v_ded ->> 'jours_du_cycle')::integer, coalesce((p_devis ->> 'annuel')::boolean, false),
+     p_devis ->> 'devise', v_facture, p_paiement, p_paiement is null)
   returning id into v_periode;
+
+  -- L'année est un engagement : 12 mois, au prix et aux mois offerts du jour de souscription. Il
+  -- naît avec sa période et se lie à sa facture (la même fenêtre : du, du + 12 mois).
+  if coalesce((p_devis ->> 'annuel')::boolean, false) then
+    insert into facturation.engagements_annuels
+      (licence_id, offre_code, du, au, prix_mensuel_ht, mois_offerts, montant_ht, souscrit_par)
+    values (p_licence, p_devis ->> 'offre', v_du, v_au - 1,
+            (ref.offre_a(p_devis ->> 'offre', v_du)).prix_mensuel_ht,
+            (p_devis ->> 'mois_offerts')::smallint, (p_devis ->> 'prix_cycle_ht')::numeric,
+            coalesce(p_acteur, l.titulaire))
+    returning id into v_engagement;
+    insert into facturation.facture_annuels (facture_id, engagement_id)
+    values (v_facture, v_engagement);
+  end if;
 
   -- L'argent : le paiement de la demande d'abord, puis ce qui reste de dû se règle par les soldes
   -- créditeurs (un paiement reçu sans effet, un paiement en double). Jamais deux fois le même euro.
@@ -310,6 +373,17 @@ declare
   v_dem  uuid;
   v_id   uuid;
 begin
+  -- Une facture a un destinataire nommé : sans nom, aucune demande ne s'ouvre (nommé, avant tout
+  -- paiement), plutôt qu'un lien payé pour une facture qu'on ne saurait pas émettre.
+  if not exists (select 1 from identity.profiles pr
+                  where pr.user_id = (select l.titulaire from facturation.licences l where l.id = p_licence)
+                    and length(btrim(coalesce(pr.display_name, ''))) > 0) then
+    raise exception '%', app.refus_avec_valeurs(
+      'refus.facturation.destinataire_sans_nom', 'destinataire',
+      coalesce((select l.titulaire::text from facturation.licences l where l.id = p_licence), ''))
+      using errcode = 'no_data_found';
+  end if;
+
   -- La même demande, encore à payer : on la rend telle quelle.
   select p.id into v_id
     from facturation.montees_demandees d
@@ -375,12 +449,13 @@ begin
 
   v_due := facturation.periode_due(p_licence, p_jour);
   if v_due is not null then
-    v_devis := facturation.devis_de_periode(p_licence, v_due ->> 'cause', (v_due ->> 'le')::date,
-                                            jsonb_build_object('ancre', v_due ->> 'ancre'));
+    v_devis := facturation.devis_de_periode(
+      p_licence, v_due ->> 'cause', (v_due ->> 'le')::date,
+      jsonb_strip_nulls(jsonb_build_object('ancre', v_due ->> 'ancre', 'offre', v_due ->> 'offre')));
   end if;
   if v_devis is null or v_devis ? 'rien' then
     -- Plus rien à payer : une demande restée ouverte est obsolète, elle se retire (T08).
-    perform facturation.demandes_a_retirer(p_licence, 'plus_rien_a_payer');
+    perform facturation.demandes_a_retirer(p_licence, 'plus_rien_a_payer', null, true);
     return null;
   end if;
 
@@ -390,7 +465,7 @@ begin
   -- la période s'ouvre tout de suite, réglée par lui ; il en couvre une part, on ne demande que le reste.
   v_credit := facturation.solde_crediteur(p_licence);
   if v_credit >= v_ttc then
-    perform facturation.demandes_a_retirer(p_licence, 'plus_rien_a_payer');
+    perform facturation.demandes_a_retirer(p_licence, 'plus_rien_a_payer', null, true);
     v_res := facturation.periode_ouvrir(p_licence, v_devis, null, p_jour, p_acteur);
     return jsonb_build_object('par_acompte', true, 'periode', v_res);
   end if;

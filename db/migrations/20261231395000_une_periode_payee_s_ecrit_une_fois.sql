@@ -63,6 +63,8 @@ create table facturation.periodes_payees (
   deduction_ht     app.money_t not null default 0 check (deduction_ht::numeric >= 0),
   jours_restants   integer check (jours_restants is null or jours_restants >= 1),
   jours_du_cycle   integer check (jours_du_cycle is null or jours_du_cycle >= 1),
+  -- Une période annuelle : 12 mois payés en une fois (une montée sur l'annuel en relance 12).
+  annuelle         boolean not null default false,
   devise           text not null,
   facture_id       uuid not null unique references facturation.factures (id),
   -- Une période naît d'UN paiement. Seule exception : un solde créditeur qui règle tout le devis,
@@ -106,7 +108,7 @@ comment on table facturation.periodes_payees is
 create view facturation.periodes_effectives_v with (security_invoker = true) as
 select p.id, p.licence_id, p.cause, p.du, p.au_exclu, p.ancre, p.offre_code, p.places, p.societes,
        p.prix_cycle_ht, p.part_cabinet_ht, p.remplace_id, p.deduction_ht, p.jours_restants,
-       p.jours_du_cycle, p.devise, p.facture_id, p.paiement_id, p.cree_le,
+       p.jours_du_cycle, p.annuelle, p.devise, p.facture_id, p.paiement_id, p.cree_le,
        coalesce(s.du, p.au_exclu) as fin_effective
   from facturation.periodes_payees p
   left join facturation.periodes_payees s on s.remplace_id = p.id;

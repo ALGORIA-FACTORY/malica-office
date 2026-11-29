@@ -136,6 +136,15 @@ begin
   v_soc := coalesce(v_soc, 1);
   v_places := coalesce(v_places, 0);
 
+  -- La période qui court ce jour-là : une montée, un annuel ou une reprise la remplace.
+  if p_cause in ('montee', 'annuel', 'reprise_titulaire') then
+    select e.* into c from facturation.periode_effective(p_licence, p_le) e;
+  end if;
+  -- Une montée sur l'annuel relance 12 mois : l'annuel se lit sur la période qu'elle remplace.
+  if p_cause = 'montee' and c.id is not null and c.annuelle then
+    v_annuel := true;
+  end if;
+
   select * into px from facturation.prix_du_cycle(p_licence, v_offre, p_le, v_places, v_soc);
   if v_annuel then
     select (public.abonnement_reglage() ->> 'annuel_mois_offerts')::integer into v_mois_offerts;
@@ -145,7 +154,11 @@ begin
     v_ancre := p_le;
     v_au := (p_le + interval '12 months')::date;
   else
-    v_part_cab := px.part_cabinet_ht;
+    -- Décision D4 : la part de la comptabilité ne change qu'à une frontière. Une montée au milieu d'une
+    -- période garde la part de la période qu'elle remplace ; seule une frontière la relit.
+    v_part_cab := case when p_cause = 'montee' and c.id is not null
+                       then least(c.part_cabinet_ht::numeric, px.total_ht)
+                       else px.part_cabinet_ht end;
     v_prix := px.total_ht - v_part_cab;
     v_ancre := case when p_cause = 'renouvellement'
                     then coalesce((p_cible ->> 'ancre')::date, p_le) else p_le end;
@@ -155,10 +168,6 @@ begin
     return jsonb_build_object('rien', true, 'raison', 'prise_en_charge_totale');
   end if;
 
-  -- La période qui court ce jour-là : une montée, un annuel ou une reprise la remplace.
-  if p_cause in ('montee', 'annuel', 'reprise_titulaire') then
-    select e.* into c from facturation.periode_effective(p_licence, p_le) e;
-  end if;
   if c.id is not null and p_cause in ('montee', 'annuel') then
     select x.vnu, x.jours_restants, x.jours_du_cycle into v_vnu, v_jr, v_jn
       from facturation.valeur_non_utilisee(c.id, p_le) x;
@@ -227,6 +236,7 @@ begin
     'le', p_le,
     'periode', jsonb_build_object('du', p_le, 'au_exclu', v_au, 'ancre', v_ancre),
     'annuel', v_annuel,
+    'mois_offerts', case when v_annuel then coalesce(v_mois_offerts, 0) end,
     'offre', v_offre,
     'places', v_places,
     'societes', v_soc,
