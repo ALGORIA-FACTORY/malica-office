@@ -56,7 +56,8 @@ describe("la comptabilité voit la montée du client", { skip: !ADMIN }, () => {
         );
         return rows[0]!.r;
       });
-      assert.equal(r.effet, "immediat", "la prise en charge est acceptée par la porte (B7)");
+      // D4 : la porte l'accepte (B7) ; la part de la comptabilité change à la frontière de la période.
+      assert.equal(r.effet, "frontiere", "la prise en charge est acceptée par la porte (B7)");
     } finally {
       await db.query("rollback");
       db.release();

@@ -715,19 +715,22 @@ begin
        set statut = 'termine', effet_au = v_jour, motif_fin = 'retrait_cabinet'
      where tenant_id = v.tenant_id and statut = 'accepte';
     update facturation.acces set fin_demandee_motif = 'retrait_cabinet' where id = v.id;
-    return jsonb_build_object('acces_id', v.id, 'effet', 'frontiere');
-  end if;
-  v_effet := case when v.statut = 'actif'
-                  then facturation.prise_d_effet_de_la_comptabilite(v.licence_id, v_jour)
-                  else 'immediat' end;
-  if v_effet = 'frontiere' then
-    update facturation.acces
-       set fin_demandee_le = v_jour, fin_demandee_motif = 'retrait_cabinet'
-     where id = v.id;
+    v_effet := 'frontiere';
   else
-    update facturation.acces
-       set statut = 'termine', effet_au = v_jour, motif_fin = 'retrait_cabinet'
-     where id = v.id;
+    v_effet := case when v.statut = 'actif'
+                    then facturation.prise_d_effet_de_la_comptabilite(v.licence_id, v_jour)
+                    else 'immediat' end;
+  end if;
+  if v.fin_demandee_le is null then  -- sinon le départ est déjà posé à la frontière
+    if v_effet = 'frontiere' then
+      update facturation.acces
+         set fin_demandee_le = v_jour, fin_demandee_motif = 'retrait_cabinet'
+       where id = v.id;
+    else
+      update facturation.acces
+         set statut = 'termine', effet_au = v_jour, motif_fin = 'retrait_cabinet'
+       where id = v.id;
+    end if;
   end if;
   -- L'alerte dit l'offre que le client garde, pas celle que la comptabilité couvrait : monté en
   -- Premium à sa charge, il continue en Premium (recette du 13 novembre, B6).

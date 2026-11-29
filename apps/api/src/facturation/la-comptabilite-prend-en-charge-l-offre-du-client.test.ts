@@ -57,6 +57,8 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
       const [team, premium] = [await prix(db, "team"), await prix(db, "premium")];
       const acompte = await changerDOffre(db, d, "premium");
       assert.ok(acompte, "le client règle l'écart du mois");
+      // R1/R2 : la montée s'ouvre au paiement, pas à la demande.
+      await regler(db, d, acompte.paiement_id);
 
       const effet = await enPersonne(db, c.expert, async () => {
         const { rows } = await db.query<{ r: { effet: string } }>(
@@ -65,7 +67,16 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
         );
         return rows[0]!.r.effet;
       });
-      assert.equal(effet, "immediat");
+      // D4 : la comptabilité qui change de part n'est prise en compte qu'à la frontière de la période.
+      assert.equal(effet, "frontiere");
+      const { rows: fr } = await db.query<{ f: string }>(
+        "select facturation.frontiere_apres($1, $2::date)::text as f",
+        [d.licence, d.jour],
+      );
+      const frontiere = fr[0]!.f;
+      // Le robot de la frontière pose l'effet de la prise en charge.
+      await db.query("reset role");
+      await db.query("select facturation.acces_prendre_effet($1::date)", [frontiere]);
 
       const jours = await jourParJour(db, d.licence, d.mois, d.moisDApres);
       for (const j of jours) {
@@ -74,10 +85,13 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
           j.jour < d.jour ? team : premium,
           `${j.jour} : le prix de l'offre due, ni plus ni moins`,
         );
+        // Jusqu'à la frontière la comptabilité paie Team ; la société complète Premium qu'elle a réglé.
+        if (j.jour < frontiere) {
+          assert.equal(millimes(j.comptabilite), team, `${j.jour} : la comptabilité paie encore Team`);
+        }
       }
-      // Ce que le client a réglé d'avance court jusqu'à son terme ; le mois suivant, la
-      // comptabilité paie Premium en entier et la société plus rien.
-      const apres = jours.filter((j) => j.jour >= d.moisSuivant);
+      // À la frontière, la comptabilité paie Premium en entier et la société plus rien.
+      const apres = jours.filter((j) => j.jour >= frontiere);
       assert.ok(apres.length > 0);
       for (const j of apres) {
         assert.equal(j.offre, "premium", `${j.jour} : Premium`);
@@ -105,14 +119,23 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
         );
         return rows[0]!.r;
       });
-      assert.equal(r.effet, "rendu_au_dirigeant");
+      // D4 : l'arrêt prend effet à la frontière de la période, la comptabilité paie jusque-là.
+      assert.equal(r.effet, "frontiere");
+      const { rows: fr } = await db.query<{ f: string }>(
+        "select facturation.frontiere_apres($1, $2::date)::text as f",
+        [d.licence, d.jour],
+      );
+      const frontiere = fr[0]!.f;
+      // Le robot de la frontière pose la fin de la prise en charge.
+      await db.query("reset role");
+      await db.query("select facturation.acces_prendre_effet($1::date)", [frontiere]);
 
       // Jour par jour, ce mois-ci et le suivant : un payeur chaque jour, pour le prix dû.
       const jours = await jourParJour(db, d.licence, d.mois, d.moisDApres);
       for (const j of jours) {
         const du = j.jour < d.jour ? team : premium;
         assert.equal(millimes(j.comptabilite + j.pme), du, `${j.jour} : le prix de l'offre due`);
-        if (j.jour >= d.jour) {
+        if (j.jour >= frontiere) {
           assert.equal(j.comptabilite, 0, `${j.jour} : la comptabilité ne paie plus`);
           assert.equal(millimes(j.pme), premium, `${j.jour} : la société paie Premium en entier`);
         } else {
