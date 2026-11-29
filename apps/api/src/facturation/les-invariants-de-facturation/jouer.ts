@@ -94,18 +94,25 @@ export async function jouer(
     points.push({ invariant: "I9", etape, attendu, observe: await offreEnCours(db, p) });
   };
 
+  let gestesDecales = 0;
   for (const [i, e] of sc.etapes.entries()) {
     // T14 : la session de chaque geste lit un autre fuseau que la plateforme (au moins un jour
     // d'écart). Le constat, lui, se lit toujours au fuseau de la plateforme.
     if (sc.fuseauDeSession) {
       await db.query("select set_config('TimeZone', $1, true)", [sc.fuseauDeSession]);
       await verifierLeDecalage(sc.fuseauDeSession);
+      gestesDecales += 1;
     }
     await jouerUneEtape(e, i);
     if (sc.fuseauDeSession)
       await db.query("select set_config('TimeZone', plateforme.fuseau_de_la_plateforme(), true)");
     await photo();
   }
+  // Chaque geste a été joué sous la session décalée : un seul oubli rend le cas muet (T14).
+  if (sc.fuseauDeSession && gestesDecales !== sc.etapes.length)
+    throw new Error(
+      `${gestesDecales} geste(s) sur ${sc.etapes.length} joué(s) sous le fuseau de session`,
+    );
   await immediat(db);
   return {
     licence: p.licence,
@@ -179,13 +186,29 @@ export async function jouer(
         await unePlace(db, p.tenant);
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
         return;
-      case "societe":
+      case "societe": {
+        const avant = await compter(
+          "select count(*)::int as n from facturation.licence_organisations where licence_id = $1",
+          [p.licence],
+        );
         await uneSocieteDePlus(db, p.licence);
+        const apres = await compter(
+          "select count(*)::int as n from facturation.licence_organisations where licence_id = $1",
+          [p.licence],
+        );
+        temoin(apres === avant + 1, `la société en plus n'est pas rattachée (${avant} → ${apres})`);
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
         return;
-      case "place_retiree":
+      }
+      case "place_retiree": {
+        const sql =
+          "select count(*)::int as n from identity.memberships where tenant_id = $1 and role = 'collaborateur'";
+        const avant = await compter(sql, [p.tenant]);
         await retirerUnePlace(db, p.tenant);
+        const apres = await compter(sql, [p.tenant]);
+        temoin(apres === avant - 1, `la place n'est pas retirée (${avant} → ${apres})`);
         return;
+      }
       case "cabinet_arrive": {
         if (e.jour < "2026-10-20")
           throw new NonJouable(`la base refuse une comptabilité datée du ${e.jour}`);
@@ -207,9 +230,17 @@ export async function jouer(
       }
       case "cabinet_en_place":
         return;
-      case "perimetre_coupe":
+      case "perimetre_coupe": {
+        const sql = "select count(*)::int as n from plateforme.reglages_facturation_auto";
+        const avant = await compter(sql, []);
         await regler(db, s, e.perimetre, false);
+        const apres = await compter(sql, []);
+        temoin(
+          apres === avant + 1,
+          `le périmètre ${e.perimetre} n'est pas coupé (${avant} → ${apres})`,
+        );
         return;
+      }
       case "transmettre": {
         const nouveau = await unNouveauDirigeant(db, p.tenant);
         await enPersonne(db, p.titulaire);
@@ -221,6 +252,11 @@ export async function jouer(
           etapesRefusees.push(i);
           return;
         }
+        const lu = await db.query<{ titulaire: string }>(
+          "select titulaire from facturation.licences where id = $1",
+          [p.licence],
+        );
+        temoin(lu.rows[0]?.titulaire === nouveau, "la licence n'a pas changé de titulaire");
         p.titulaire = nouveau;
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
         return;
@@ -328,6 +364,16 @@ export async function jouer(
       throw new Error(
         `le fuseau de session ${fuseau} ne décale pas le jour de la plateforme (${aujourdhui})`,
       );
+  }
+
+  /** Un geste dont l'effet n'est pas constaté ne prouve rien : le cas est en erreur, jamais muet. */
+  function temoin(constate: boolean, message: string): void {
+    if (!constate) throw new Error(`geste sans effet : ${message}`);
+  }
+
+  async function compter(sql: string, valeurs: unknown[]): Promise<number> {
+    await db.query("reset role");
+    return (await db.query<{ n: number }>(sql, valeurs)).rows[0]!.n;
   }
 
   /** Une porte de l'écran qui prend la société (`tenant`) : un refus est noté, jamais avalé. */
