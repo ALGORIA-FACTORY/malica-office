@@ -93,16 +93,6 @@
         "variante": "solde-annuel"
       },
       "invariants": ["I3"]
-    },
-    {
-      "id": "t.descente-sans-periode-hybride.sans_periode",
-      "lot": "P4 (cabinet à la frontière : le relevé d'un client est une ligne par mois civil)",
-      "titre": "La descente sans période payée est appliquée (offre basse dès le début de la période due, sans facture, ligne appliquee) : il ne reste que le découpage du relevé de la comptabilité, deux lignes (offre avant, offre après) là où la référence en attend une par mois civil, même somme au millime (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "descente-sans-periode-hybride"
-      },
-      "invariants": ["I6"]
     }
   ]
 }
