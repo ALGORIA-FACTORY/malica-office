@@ -62,16 +62,6 @@
       "invariants": ["I6", "I27"]
     },
     {
-      "id": "k.annuel-puis-comptabilite.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-comptabilite"
-      },
-      "invariants": ["I25"]
-    },
-    {
       "id": "k.annuel-puis-comptabilite.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -80,26 +70,6 @@
         "variante": "annuel-puis-comptabilite"
       },
       "invariants": ["I3", "I6", "I27"]
-    },
-    {
-      "id": "k.annuel-puis-descente.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-descente"
-      },
-      "invariants": ["I2", "I3", "I25"]
-    },
-    {
-      "id": "k.annuel-puis-descente.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-descente"
-      },
-      "invariants": ["I30", "I31"]
     },
     {
       "id": "l.demande-remplacee.cabinet",
@@ -140,16 +110,6 @@
         "variante": "cabinet-pendant-l-essai"
       },
       "invariants": ["I6", "I27"]
-    },
-    {
-      "id": "s.descente-sans-periode.sans_periode",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "descente-sans-periode"
-      },
-      "invariants": ["I2", "I3", "I30"]
     },
     {
       "id": "s.fuseau-decale.cabinet",
@@ -233,13 +193,13 @@
     },
     {
       "id": "t.descente-sans-periode-hybride.sans_periode",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "lot": "P4 (cabinet à la frontière : le relevé d'un client est une ligne par mois civil)",
+      "titre": "La descente sans période payée est appliquée (offre basse dès le début de la période due, sans facture, ligne appliquee) : il ne reste que le découpage du relevé de la comptabilité, deux lignes (offre avant, offre après) là où la référence en attend une par mois civil, même somme au millime (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
       "selecteur": {
         "famille": "t",
         "variante": "descente-sans-periode-hybride"
       },
-      "invariants": ["I2", "I3", "I6", "I30", "I31"]
+      "invariants": ["I6"]
     },
     {
       "id": "t.releve-paye-deux-fois-hybride.trop_percu",

@@ -2751,6 +2751,8 @@ export const fr = {
     "La résiliation a déjà pris effet : réactivez l’abonnement pour le reprendre.",
   "refus.resiliation.pas_resiliee": "Cet abonnement n’est pas résilié : il n’y a rien à réactiver.",
   "refus.annuel.ferme": "L’abonnement à l’année n’est pas ouvert pour cette société.",
+  "refus.annuel.resiliation_programmee":
+    "Une résiliation est programmée : annulez-la avant de souscrire à l'année.",
   "refus.recharge.palier_inconnu": "Ce palier de recharge n’existe pas.",
   "refus.recharge.offre_sans_recharge":
     "L’offre de cette société ne porte pas de recharge de lectures.",
