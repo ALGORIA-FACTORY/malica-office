@@ -131,7 +131,11 @@ describe("une licence n'est sans tarif qu'au début de sa période", { skip: !AD
         [aujourdhui],
       );
       const lignes = d.lignes as Array<{ montant_ht: string | number }>;
-      assert.equal(Number(lignes[0]!.montant_ht), Number(rows[0]!.prix), "au prix du jour de début");
+      assert.equal(
+        Number(lignes[0]!.montant_ht),
+        Number(rows[0]!.prix),
+        "au prix du jour de début",
+      );
     });
   });
 

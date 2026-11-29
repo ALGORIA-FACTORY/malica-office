@@ -17,6 +17,7 @@ export const METHODES_COMMERCIALES: ReadonlySet<string> = new Set([
   "monReport",
   "monEssai",
   "monEcheance",
+  "monSolde",
   "monAnnuel",
   "souscrireAnnuel",
   "changerForfait",
