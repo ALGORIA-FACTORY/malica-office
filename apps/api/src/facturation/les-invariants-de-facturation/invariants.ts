@@ -238,8 +238,7 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
   for (const a of attendu.releves) {
     const o = lignes.find((l) => l.du === a.du && l.au === a.au);
     if (!o) fautes6.push(`ligne ${a.du}→${a.au} manquante (attendu ${a.ht})`);
-    else if (Math.abs(o.ht - a.ht) > 1)
-      fautes6.push(`ligne ${a.du}→${a.au} : ${o.ht} au lieu de ${a.ht}`);
+    else if (o.ht !== a.ht) fautes6.push(`ligne ${a.du}→${a.au} : ${o.ht} au lieu de ${a.ht}`);
   }
   for (const o of lignes)
     if (!attendu.releves.some((a) => a.du === o.du && a.au === o.au))
