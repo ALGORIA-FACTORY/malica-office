@@ -8,6 +8,7 @@
  * désignation fausse.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { jetonDouteux } from "./lexique.ts";
@@ -30,4 +31,13 @@ test("une capitale suivie d'un s au dessin d'un 5 est douteuse", () => {
   assert.equal(jetonDouteux("A5"), false);
   // les unités et les sigles restent lus
   for (const t of ["Go", "To", "Mo", "AS", "Il"]) assert.equal(jetonDouteux(t), false, t);
+});
+
+test("l'API construit le lexique avant d'écouter, jamais dans la transaction d'un jugement", () => {
+  // 29 novembre 2026 : construit au premier mot, il durait 13 s sur une machine chargée ; la
+  // base coupait la connexion inactive en transaction (10 s) — « Connection terminated unexpectedly ».
+  const demarrage = readFileSync(new URL("../../server.ts", import.meta.url), "utf8");
+  const chauffe = demarrage.indexOf("faireLesPreparatifs();");
+  assert.ok(chauffe > 0, "server.ts doit appeler faireLesPreparatifs()");
+  assert.ok(chauffe < demarrage.indexOf("app.listen("), "avant app.listen");
 });
