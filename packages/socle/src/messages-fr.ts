@@ -4537,6 +4537,10 @@ export const fr = {
   "tour.soldes.inscrire": "Inscrire",
   "tour.soldes.fait": "Remboursement inscrit : {montant}.",
   "refus.solde.aucun": "Aucun solde à rembourser.",
+  "refus.regularisation.effet_inconnu":
+    "Cet effet d’un paiement reçu n’est pas connu de la tour : il n’a ni nom ni porte de reprise.",
+  "refus.reprise.rien_a_reprendre":
+    "Ce paiement n’a rien à reprendre : tout ce qui lui était reproché est déjà régularisé.",
   "tour.soldes.titre": "Soldes créditeurs",
   "tour.soldes.aide":
     "L'argent reçu et pas encore imputé à une facture : un paiement plus grand que sa facture, un lien payé deux fois, un acompte d'avant. Celui d'une société se déduit de lui-même de sa facture suivante. Un solde que rien n'attend se rembourse à la banque ou chez le prestataire, puis s'inscrit ici.",
