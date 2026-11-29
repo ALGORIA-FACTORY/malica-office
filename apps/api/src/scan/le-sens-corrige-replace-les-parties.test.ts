@@ -21,6 +21,7 @@ import pg from "pg";
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "../db.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { chaufferLeLexique } from "../malica/lecture/lexique.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 import { executerRpc } from "../rpc.ts";
 import { DEVISES_LUES_D_ESSAI } from "./devise-d-essai.ts";
@@ -69,6 +70,8 @@ describe("le sens corrigé replace les parties", { skip: !BASE_CONFIGUREE }, () 
   ];
 
   before(async () => {
+    // Comme `server.ts` au démarrage : le lexique se construit en secondes, hors transaction.
+    chaufferLeLexique();
     const c = await creerCompte(`${marque}@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(c);
     u = c;

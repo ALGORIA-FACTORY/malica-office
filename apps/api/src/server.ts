@@ -11,6 +11,7 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { app } from "./app.ts";
 import { fermerLePool, fermerLePoolDuJournal } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
+import { chaufferLeLexique } from "./malica/lecture/lexique.ts";
 import { demarrerLaNuit } from "./malica/lecture/demarrer-la-nuit.ts";
 import { demarrerLesEcheancesQuiApprochent } from "./notifications/demarrer-les-echeances-qui-approchent.ts";
 import {
@@ -49,6 +50,10 @@ racine();
 // ferait perdre les traces en silence. Ce qui y attend se rejoue maintenant.
 exigerLeFichierDAttente();
 demarrerLeJournal();
+
+// Le lexique de la lecture se construit en plusieurs secondes : jamais au premier mot d'une
+// pièce, où la transaction du jugement attend et la base coupe la connexion inactive.
+chaufferLeLexique();
 
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();

@@ -108,6 +108,18 @@ function lexiques(): Lexique {
   return lexique;
 }
 
+/**
+ * Construit les lexiques maintenant. Leur construction (les dictionnaires Hunspell) est
+ * synchrone et dure plusieurs secondes — 13 s mesurées sur une machine chargée, le 29
+ * novembre 2026. Faite au premier mot, elle tombait DANS la transaction du jugement d'une
+ * pièce : la connexion restait inactive plus que `ATTENTE_MAX_EN_TRANSACTION_MS`, la base la
+ * coupait, et la requête répondait « Connection terminated unexpectedly ». `server.ts` l'appelle
+ * donc avant d'écouter.
+ */
+export function chaufferLeLexique(): void {
+  lexiques();
+}
+
 /** Les variantes d'un mot par une confusion de l'OCR. */
 function variantes(mot: string): string[] {
   return CONFUSIONS.flatMap(([a, b]) => {
