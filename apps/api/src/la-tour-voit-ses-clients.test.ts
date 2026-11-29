@@ -209,6 +209,10 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
   it("une facture annulée n'est pas « payée », et la consolidée reste au cabinet", async () => {
     await aBlanc(async (db, m) => {
       // Une facture directe, annulée : aucun encaissement, aucune dette.
+      // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
+      await db.query(
+        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
+      );
       await db.query(`update facturation.factures set statut = 'annulee' where licence_id = $1`, [
         m.licenceDirecte,
       ]);

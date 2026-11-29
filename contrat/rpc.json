@@ -383,6 +383,7 @@
     "accesTotal",
     "accorderAccesTotal",
     "accorderLectures",
+    "annoncesDePrix",
     "archiverOrganisation",
     "assistantEtat",
     "calendrier",
@@ -394,6 +395,7 @@
     "designation",
     "designerEmetteur",
     "emetteur",
+    "emettreAvoir",
     "encaisserVirement",
     "facturesEmises",
     "fonctions",
@@ -437,12 +439,14 @@
     "rembourserSolde",
     "renvoyerFacture",
     "reprendre",
+    "reprendreAnnonceDePrix",
     "retirerAccesTotal",
     "retirerJourFerie",
     "retirerReportPublie",
     "soldesCrediteurs",
     "suisJePlateforme",
     "suspendre",
-    "trousDeLaGrille"
+    "trousDeLaGrille",
+    "validerAvoir"
   ]
 }

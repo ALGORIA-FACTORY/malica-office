@@ -632,7 +632,8 @@ export const tour = {
   async facturesEmises(db: Requete) {
     const { rows } = await db.query(
       `select f.id as facture_id, f.numero, f.emise_le::text, f.payeur_type,
-              f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat
+              f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat,
+              f.avoir_de
          from facturation.factures f
          left join facturation.encours_v e on e.facture_id = f.id
         where (select app.is_platform())
@@ -671,6 +672,45 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.facture_renvoyer($1, $2) as r`,
       [saisie(Id, factureId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /**
+   * Un avoir MANUEL sur une facture émise : la base refuse sans raison, au-delà du reste, pour
+   * un motif déjà crédité. Aucun autre chemin n'en émet.
+   */
+  async emettreAvoir(db: Requete, factureId: string, raison: string, montantHt?: number | null) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.avoir_emettre($1, $2, $3::numeric) as r`,
+      [saisie(Id, factureId), saisie(Motif, raison), montantHt ?? null],
+    );
+    return rows[0]!.r;
+  },
+
+  /** La seconde personne valide la demande d'avoir d'une autre (double validation ouverte). */
+  async validerAvoir(db: Requete, demandeId: string) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.avoir_valider($1) as r`, [
+      saisie(Id, demandeId),
+    ]);
+    return rows[0]!.r;
+  },
+
+  /** Les annonces de changement de prix, la plus lointaine d'abord. */
+  async annoncesDePrix(db: Requete) {
+    const { rows } = await db.query(
+      `select grille_id, effective_from::text, a_annoncer_avant::text, annoncee_le::text,
+              destinataires, erreurs, restants, en_retard
+         from plateforme.annonces_de_prix_lire()`,
+    );
+    return rows;
+  },
+
+  /** Reprendre l'annonce d'un changement de prix : idempotent, jamais d'envoi hors application. */
+  async reprendreAnnonceDePrix(db: Requete, grilleId: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.annonce_de_prix_reprendre($1) as r`,
+      [saisie(Id, grilleId)],
     );
     return rows[0]!.r;
   },

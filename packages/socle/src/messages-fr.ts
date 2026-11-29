@@ -2755,6 +2755,27 @@ export const fr = {
   "refus.recharge.offre_sans_recharge":
     "L’offre de cette société ne porte pas de recharge de lectures.",
   "refus.grille.trous": "La grille laisse des trous : {trous}.",
+  "refus.facture.figee":
+    "Une facture émise ne change jamais : une erreur se corrige par un avoir, émis à la main depuis la tour.",
+  "refus.avoir.facture_non_emise":
+    "Cette facture n’est pas une facture émise : aucun avoir ne peut la corriger.",
+  "refus.avoir.raison_trop_courte":
+    "Dites pourquoi : une raison d’au moins {min} caractères est requise.",
+  "refus.avoir.motif_deja_credite":
+    "Cette facture a déjà un avoir pour ce motif : un seul avoir par motif et par facture.",
+  "refus.avoir.montant_invalide":
+    "Le montant de l’avoir doit être strictement positif, avec les décimales de la devise.",
+  "refus.avoir.depasse_le_reste":
+    "L’avoir dépasse ce qui reste à créditer sur cette facture : {reste} {devise} HT au plus.",
+  "refus.avoir.creation_directe":
+    "Un avoir ne naît que par la porte de la tour : aucune création directe, aucun avoir automatique.",
+  "refus.avoir.societe_introuvable":
+    "La société de cette facture est introuvable : l’avoir ne peut pas être tracé.",
+  "refus.avoir.demande_introuvable": "Cette demande d’avoir est introuvable.",
+  "refus.avoir.demande_deja_validee": "Cette demande d’avoir est déjà validée.",
+  "refus.avoir.validation_par_un_autre":
+    "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
+  "refus.annonce.introuvable": "Cette annonce de changement de prix est introuvable.",
   "refus.lecture.refusee": "La lecture de cette pièce est refusée pour ce dossier.",
   "refus.lecture.champ_inconnu":
     "Ce champ ou cette grille n’existe pas au référentiel à la date de la pièce.",
@@ -4351,7 +4372,8 @@ export const fr = {
   "tour.emetteur.confirmer":
     "{nom} deviendra l'émetteur des factures de la plateforme. Dites pourquoi, puis enregistrez.",
   "tour.grille": "La grille",
-  "tour.grille.date": "Date d'effet (demain au plus tôt)",
+  "tour.grille.date":
+    "Date d'effet (le préavis s'applique : la vérification dit la première date permise)",
   "tour.grille.offres": "Offres",
   "tour.grille.recharges": "Recharges",
   "tour.grille.verifier": "Vérifier",
@@ -4394,6 +4416,26 @@ export const fr = {
   "tour.trou.paliers_non_croissants": "Les paliers ne montent pas : {detail}",
   "tour.trou.gros_palier_moins_avantageux":
     "Le plus gros palier n'est pas le plus avantageux : {detail}",
+  "tour.trou.preavis_insuffisant": "Un changement de prix se dit un mois avant : {detail}",
+  "tour.trou.preavis_non_regle": "Aucun préavis n’est réglé pour un changement de grille.",
+  "tour.trou.date_deja_publiee": "Une grille est déjà publiée pour cette date : {detail}",
+  "tour.factures.avoir": "Émettre un avoir",
+  "tour.factures.avoir.confirmer":
+    "Avoir sur la facture {numero} : dites pourquoi. Une facture émise ne change pas, l’avoir la corrige.",
+  "tour.factures.avoir.raison": "Raison de l’avoir",
+  "tour.factures.avoir.montant": "Montant HT (vide : tout ce qui reste)",
+  "tour.factures.avoir.emis": "L’avoir {numero} est émis. Rien n’est envoyé au client.",
+  "tour.factures.avoir.attente": "La demande d’avoir attend la validation d’une seconde personne.",
+  "tour.factures.est_un_avoir": "Avoir",
+  "tour.annonces": "Annonces de changement de prix",
+  "tour.annonces.aide":
+    "Un changement de prix se dit à tous au moins un mois avant sa date d’effet. L’alerte n’arrive que dans l’application ; une personne qui échoue reste à reprendre.",
+  "tour.annonces.aucune": "Aucune annonce à faire.",
+  "tour.annonces.ligne": "Prix du {date} · à dire avant le {avant} · {restants} à prévenir",
+  "tour.annonces.en_retard": "En retard",
+  "tour.annonces.faite": "Annoncée",
+  "tour.annonces.reprendre": "Annoncer",
+  "tour.annonces.reprise": "{emis} personne(s) prévenue(s), {erreurs} à reprendre.",
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":

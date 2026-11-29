@@ -29,7 +29,7 @@ import type {
   SaisieDesFactures,
 } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -63,8 +63,6 @@ const CHAMPS_BANQUE: ReadonlyArray<[keyof SaisieDesFactures, MessageKey]> = [
 ];
 
 const ZONE = "min-h-[76px] w-full border border-border bg-background px-2 py-1 text-[13px]";
-const SECONDAIRE =
-  "h-[34px] border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
 
 const texte = (v: string | number | null): string => (v === null ? "" : String(v));
 const ouNul = (v: string): string | null => (v.trim() === "" ? null : v);
@@ -285,6 +283,13 @@ interface Renvoi {
   motif: string;
 }
 
+/** La facture choisie pour un avoir, en attente de sa raison et de son montant. */
+interface DemandeAvoir {
+  facture: FactureDeLaTour;
+  raison: string;
+  montant: string;
+}
+
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
   const { retour, setRetour, echec } = useRetour();
@@ -294,6 +299,23 @@ export function LesFacturesEmises() {
   });
   const { telecharger, erreur } = useTelechargerLaFacture();
   const [renvoi, setRenvoi] = useState<Renvoi | null>(null);
+  const [avoir, setAvoir] = useState<DemandeAvoir | null>(null);
+
+  const emettre = useMutation({
+    mutationFn: (d: DemandeAvoir) => {
+      const ht = d.montant.trim() === "" ? null : Number(d.montant.replace(",", "."));
+      return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht);
+    },
+    onSuccess: (r) => {
+      setAvoir(null);
+      setRetour(
+        r.en_attente
+          ? t("tour.factures.avoir.attente")
+          : t("tour.factures.avoir.emis", { numero: r.numero ?? "" }),
+      );
+    },
+    onError: echec,
+  });
 
   const renvoyer = useMutation({
     mutationFn: (r: Renvoi) => office().tour.renvoyerFacture(r.facture.facture_id, r.motif.trim()),
@@ -337,6 +359,7 @@ export function LesFacturesEmises() {
                     ? "tour.factures.payeur.cabinet"
                     : "tour.factures.payeur.titulaire",
                 )}
+                {f.avoir_de ? ` · ${t("tour.factures.est_un_avoir")}` : ""}
                 {f.etat ? ` · ${t(ETAT_DE_FACTURE[f.etat])}` : ""}
               </span>
             </span>
@@ -362,6 +385,16 @@ export function LesFacturesEmises() {
                   {t("tour.factures.renvoyer")}
                 </button>
               ) : null}
+              {f.avoir_de ? null : (
+                <button
+                  type="button"
+                  className={SECONDAIRE}
+                  disabled={emettre.isPending}
+                  onClick={() => setAvoir({ facture: f, raison: "", montant: "" })}
+                >
+                  {t("tour.factures.avoir")}
+                </button>
+              )}
             </span>
           </li>
         ))}
@@ -392,6 +425,47 @@ export function LesFacturesEmises() {
               className={SECONDAIRE}
               disabled={renvoyer.isPending}
               onClick={() => setRenvoi(null)}
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {avoir ? (
+        <div className="flex flex-col gap-2">
+          <p className={TEXTE}>
+            {t("tour.factures.avoir.confirmer", { numero: avoir.facture.numero })}
+          </p>
+          <input
+            value={avoir.raison}
+            onChange={(ev) => setAvoir({ ...avoir, raison: ev.target.value })}
+            placeholder={t("tour.factures.avoir.raison")}
+            aria-label={t("tour.factures.avoir.raison")}
+            className={CHAMP}
+          />
+          <input
+            value={avoir.montant}
+            inputMode="decimal"
+            dir="ltr"
+            onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
+            placeholder={t("tour.factures.avoir.montant")}
+            aria-label={t("tour.factures.avoir.montant")}
+            className={CHAMP}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={BOUTON}
+              disabled={emettre.isPending || avoir.raison.trim() === ""}
+              onClick={() => emettre.mutate(avoir)}
+            >
+              {t("tour.factures.avoir")}
+            </button>
+            <button
+              type="button"
+              className={SECONDAIRE}
+              disabled={emettre.isPending}
+              onClick={() => setAvoir(null)}
             >
               {t("common.cancel")}
             </button>

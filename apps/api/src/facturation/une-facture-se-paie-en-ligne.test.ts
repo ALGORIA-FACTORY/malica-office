@@ -280,6 +280,10 @@ describe("une facture se paie en ligne", { skip: !ADMIN }, () => {
   it("suspendue pour impayé, la licence reprend quand plus aucune facture n'est en retard", async () => {
     await aBlanc(async (db) => {
       const d = await uneFacture(db);
+      // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
+      await db.query(
+        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
+      );
       await db.query(
         `update facturation.factures
             set emise_le = current_date - 30, echeance_le = current_date - 15 where id = $1`,
