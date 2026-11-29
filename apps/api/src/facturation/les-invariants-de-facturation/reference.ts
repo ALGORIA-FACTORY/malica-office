@@ -253,7 +253,7 @@ export interface Attendu {
     demandeeLe: Jour;
     effet: Jour;
     /** « programmee » tant que rien n'a bougé, « annulee » par une montée, « appliquee » au renouvellement. */
-    statut: "programmee" | "annulee" | "appliquee";
+    statut: "programmee" | "annulee" | "appliquee" | "refusee";
   }>;
   resiliations: Array<{ demandeeLe: Jour; effet: Jour }>;
   releves: LigneDeReleveAttendue[];
@@ -306,7 +306,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let frontiere: Jour = s.ancre;
   let ancre = s.ancre;
   let offre = s.offre;
-  let membres = 1;
+  let membres = 0; // le titulaire n occupe aucune place (places_v l exclut)
   let descente: { offre: string; rang: number } | null = null;
   let resiliation: { effet: Jour } | null = null;
   let fermee = false;
@@ -425,8 +425,14 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
       }
       if (descente) {
-        offre = descente.offre;
-        descentes[descente.rang]!.statut = "appliquee";
+        // Décision proposée au CEO (C21) : une descente n'est refusée que si l'usage du jour dépasse
+        // les limites de l'offre visée ; sinon elle s'applique à la frontière, sans facture ni crédit.
+        if (membres > r.siegesInclus(descente.offre, f)) {
+          descentes[descente.rang]!.statut = "refusee";
+        } else {
+          offre = descente.offre;
+          descentes[descente.rang]!.statut = "appliquee";
+        }
         descente = null;
       }
       const cause: Cause =
@@ -470,6 +476,11 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         break;
       }
       case "descendre": {
+        // Décision proposée au CEO (C21) : refusée à la demande si l'usage dépasse l'offre visée.
+        if (membres > r.siegesInclus(e.offre, e.jour)) {
+          refus.push({ indexEtape: i, motif: "descente_hors_limites" });
+          break;
+        }
         if (courante) {
           descentes.push({
             offre: e.offre,

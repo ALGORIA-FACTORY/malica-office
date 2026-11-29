@@ -41,7 +41,6 @@ function identifiantsAttendus(): string[] {
  * La liste est figée : l'allonger exige de relire la justification dans tracabilite.md.
  */
 const NON_COUVERTS_CONNUS = [
-  "C21",
   "C22",
   "C24",
   "C33",
@@ -51,9 +50,7 @@ const NON_COUVERTS_CONNUS = [
   "C54",
   "C57",
   "C58",
-  "C60",
   "C68",
-  "S21",
   "S22",
   "S24",
   "S33",
@@ -63,9 +60,7 @@ const NON_COUVERTS_CONNUS = [
   "S54",
   "S57",
   "S58",
-  "S60",
   "S68",
-  "T09",
   "T14",
   "T15",
   "T17bis",

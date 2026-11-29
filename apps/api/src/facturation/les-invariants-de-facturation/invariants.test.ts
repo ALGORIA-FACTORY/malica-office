@@ -44,7 +44,7 @@ const UNITE = 1_000;
 
 const regles: Regles = {
   prix: (offre) => PRIX_DE_TEST[offre]!,
-  siegesInclus: () => 3,
+  siegesInclus: () => 2,
   prixSiege: () => 5_000,
   moisOfferts: 2,
   fiscalite: (jour) => (jour >= LOI_DE_TEST.effet ? LOI_DE_TEST.apres : LOI_DE_TEST.avant),

@@ -39,7 +39,7 @@ const MOIS_OFFERTS_DE_TEST = 2;
 
 const reglesDeTest = (surcharges: Partial<Regles> = {}): Regles => ({
   prix: (offre) => PRIX_DE_LA_GRILLE_DE_TEST[offre]!,
-  siegesInclus: () => 3,
+  siegesInclus: () => 2,
   prixSiege: () => 5_000,
   moisOfferts: MOIS_OFFERTS_DE_TEST,
   fiscalite: () => ({ taux: TAUX_DE_TEST, timbre: TIMBRE_DE_TEST }),
@@ -688,7 +688,7 @@ describe("le script de la règle simple, avec les chiffres de la spécification"
       { jour: "2026-12-12", quoi: "place" },
     ];
     const a = simuler({ ancre: "2026-12-01", offre: "team", etapes }, reglesDeTest());
-    // Le dirigeant et deux places = 3 incluses : la troisième place ajoutée est la première payante.
+    // Deux places incluses (le titulaire n occupe aucune place) : la troisième est la première payante.
     assert.equal(a.periodes.length, 2);
     assert.deepEqual([a.periodes[1]!.du, a.periodes[1]!.prixCycle], ["2026-12-12", 34_000 + 5_000]);
   });

@@ -100,6 +100,17 @@
       "invariants": ["I2", "I3", "I23", "I25"]
     },
     {
+      "id": "d.descente-refusee.retard",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un paiement après la fermeture du dossier ne rouvre pas une période d'ancre neuve : le moteur garde l'ancre d'origine (§3.5, décision D2 du CEO).",
+      "selecteur": {
+        "famille": "d",
+        "variante": "descente-refusee",
+        "n": [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+      },
+      "invariants": ["I2", "I3"]
+    },
+    {
       "id": "d.montee-annule.garde",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",

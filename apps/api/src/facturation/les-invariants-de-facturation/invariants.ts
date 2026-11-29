@@ -485,9 +485,12 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
     if (!o) return;
     if (o.effetLe !== d.effet)
       faux30.push(`descente le ${o.effetLe} au lieu de la fin effective ${d.effet}`);
-    const attenduStatut = { programmee: "programmee", annulee: "annulee", appliquee: "appliquee" }[
-      d.statut
-    ];
+    const attenduStatut = {
+      programmee: "programmee",
+      annulee: "annulee",
+      appliquee: "appliquee",
+      refusee: "refusee",
+    }[d.statut];
     if (o.statut !== attenduStatut)
       faux30.push(`descente « ${o.statut} » au lieu de « ${attenduStatut} »`);
   });

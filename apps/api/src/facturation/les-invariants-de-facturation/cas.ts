@@ -411,6 +411,28 @@ function familleD(ctx: Contexte): Cas[] {
       { jour: h.T, quoi: "annuler_la_descente" },
       ...passages(ajouterMois(h.ancre, 1), ajouterMois(h.ancre, 2)),
     ]),
+    // C21, décision proposée au CEO : une descente est refusée à la frontière si l'usage du jour
+    // dépasse les limites de l'offre visée (ici deux places pour une offre qui n'en inclut pas).
+    ...heriteeDe(ctx, "d", "descente-refusee", ctx.plein ? ns : [5, 20], { offre: "team" }, (h) => [
+      passage(h.T),
+      { jour: h.T, quoi: "place" },
+      { jour: h.T, quoi: "place" },
+      { jour: h.T, quoi: "descendre", offre: "basic" },
+      ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+    ]),
+    ...heriteeDe(
+      ctx,
+      "d",
+      "descente-refusee-au-jour",
+      ctx.plein ? ns : [5, 20],
+      { offre: "team" },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "descendre", offre: "basic" },
+        { jour: h.T, quoi: "place" },
+        ...passages(ajouterMois(h.ancre, 1), ajouterMois(h.ancre, 2)),
+      ],
+    ),
     // La montée annule la descente programmée, puis la période repart.
     ...heriteeDe(
       ctx,
