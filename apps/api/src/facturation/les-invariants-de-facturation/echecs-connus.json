@@ -581,6 +581,26 @@
       "invariants": ["I3"]
     },
     {
+      "id": "s.cabinet-pendant-l-essai.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "cabinet-pendant-l-essai"
+      },
+      "invariants": ["I6", "I27"]
+    },
+    {
+      "id": "s.descente-sans-periode.sans_periode",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "descente-sans-periode"
+      },
+      "invariants": ["I2", "I3", "I30"]
+    },
+    {
       "id": "s.fuseau-decale.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",

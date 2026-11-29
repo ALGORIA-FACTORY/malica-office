@@ -1489,6 +1489,59 @@ function familleS(ctx: Contexte): Cas[] {
       { jour: E[0]!, quoi: "perimetre_coupe", perimetre: "cabinets" },
       ...passages(E[1]!, ...premiers),
     ]),
+    // C22 et T21 : une descente sans période payée en cours vaut pour la prochaine période.
+    ...heriteeDe(
+      ctx,
+      "s",
+      "descente-sans-periode",
+      ctx.plein ? [32, 34, 38, 42] : [34],
+      { offre: "team" },
+      (h) => [
+        passage(h.T, false),
+        { jour: h.T, quoi: "descendre", offre: "basic" },
+        ...passages(ajouterJours(h.T, 1), ajouterMois(h.ancre, 2)),
+      ],
+    ),
+    // C54 et D10 : une comptabilité qui arrive pendant l'essai prend effet à la fin de l'essai.
+    ...(ctx.plein ? [0, 5, 10, 13] : [5]).map((m): Cas => ({
+      id: `s.cabinet-pendant-l-essai/age=${m}`,
+      famille: "s",
+      attributs: { variante: "cabinet-pendant-l-essai", payeur: "hybride", age: m },
+      rapide: m === 5,
+      executer: async (db: Db): Promise<Execution> => {
+        const s = await monde(db, 1, true, false);
+        const T = await jourDe(db);
+        await enPersonne(db, s.operateur);
+        await db.query(
+          "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
+        );
+        await db.query("reset role");
+        const naissance = await jourDe(db, -m);
+        if (naissance < PREMIER_ACCES_DE_COMPTABILITE)
+          throw new NonJouable(`la base refuse une comptabilité datée du ${naissance}`);
+        const p = await uneEntree(db, naissance);
+        const finDeLEssai = ajouterJours(naissance, 14);
+        const sc: Scenario = {
+          ancre: naissance,
+          offre: "basic",
+          essaiJusqua: finDeLEssai,
+          etapes: enOrdre([
+            { jour: T, quoi: "cabinet_arrive", offre: "solo" },
+            ...passages(
+              finDeLEssai,
+              ajouterMois(finDeLEssai, 1),
+              ...premiersDuMois(finDeLEssai, ajouterMois(finDeLEssai, 3)),
+            ),
+          ]),
+        };
+        return jouer(
+          db,
+          sc,
+          { s, p: { ...p }, armerLesCabinets: (d) => armer(d, s, 1, true) },
+          { age: m },
+        );
+      },
+    })),
     // C33 : le nouveau titulaire paie une période neuve dès le jour de la reprise.
     ...heriteeDe(ctx, "s", "transmission", ns, { offre: "team" }, (h) => [
       passage(h.T),

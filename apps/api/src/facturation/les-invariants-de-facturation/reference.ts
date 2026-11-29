@@ -205,6 +205,11 @@ export interface Scenario {
   ancre: Jour;
   offre: string;
   etapes: Etape[];
+  /**
+   * La licence est en essai jusqu'à ce jour (exclu) : aucune période avant, et la première période
+   * naît ce jour-là si rien ne l'a convertie. Absent : pas d'essai.
+   */
+  essaiJusqua?: Jour;
 }
 
 type Cause =
@@ -307,8 +312,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   const cabinets: Cabinet[] = [];
 
   let courante: Interne | null = null;
-  let frontiere: Jour = s.ancre;
-  let ancre = s.ancre;
+  let frontiere: Jour = s.essaiJusqua ?? s.ancre;
+  let ancre = s.essaiJusqua ?? s.ancre;
   let offre = s.offre;
   let membres = 0; // le titulaire n occupe aucune place (places_v l exclut)
   // DÉCISION PROPOSÉE AU CEO (C36, T17bis) : un périmètre coupé fige la facturation sans rien
@@ -522,6 +527,18 @@ export function simuler(s: Scenario, r: Regles): Attendu {
           refus.push({ indexEtape: i, motif: "descente_hors_limites" });
           break;
         }
+        // DÉCISION PROPOSÉE AU CEO (C22, T21) : sans période payée en cours (essai, retard), la
+        // descente vaut tout de suite pour la prochaine période, sans facture ni crédit.
+        if (!(courante && courante.du <= e.jour && e.jour < courante.au)) {
+          offre = e.offre;
+          descentes.push({
+            offre: e.offre,
+            demandeeLe: e.jour,
+            effet: e.jour,
+            statut: "appliquee",
+          });
+          break;
+        }
         if (courante) {
           descentes.push({
             offre: e.offre,
@@ -591,7 +608,9 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         membres = Math.max(0, membres - 1);
         break;
       case "cabinet_arrive": {
-        const couvre = courante && courante.du <= e.jour && e.jour < courante.au;
+        // DÉCISION PROPOSÉE AU CEO (C54, D10) : pendant l'essai, l'effet est posé à la fin de l'essai.
+        const enEssai = !courante && s.essaiJusqua !== undefined && e.jour < s.essaiJusqua;
+        const couvre = (courante && courante.du <= e.jour && e.jour < courante.au) || enEssai;
         cabinets.push({
           offre: e.offre,
           effet: couvre ? null : e.jour,
