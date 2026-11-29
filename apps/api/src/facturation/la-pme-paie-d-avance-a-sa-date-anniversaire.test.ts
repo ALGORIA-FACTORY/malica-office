@@ -22,6 +22,7 @@ import pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { monterLe, payerEnLigne } from "./decor-de-facture.ts";
 import { payerLesDus, resteDu } from "./decor-d-avance.ts";
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
 import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
@@ -194,8 +195,28 @@ async function unCabinetPaie(db: pg.PoolClient, p: Pme, depuis: string, offre = 
 
 /** Le titulaire change d'offre, à la date `le`. */
 async function changer(db: pg.PoolClient, p: Pme, offre: string, le: string) {
-  await ouvrirLOffre(db, p.titulaire, p.tenant, offre, le);
+  // R2 (règle simple du 28 novembre 2026) : une montée se paie et la période repart ce jour-là ;
+  // R3 : une descente ne se paie pas, elle prend effet à l'échéance.
+  const { rows } = await db.query<{ monte: boolean }>(
+    `select (ref.offre_a($2, $3::date)).rang > (ref.offre_a(c.offre_code, $3::date)).rang as monte
+       from facturation.forfait_courant_v c where c.licence_id = $1`,
+    [p.licence, offre, le],
+  );
+  if (rows[0]!.monte) {
+    await monterLe(db, p, offre, le);
+    return;
+  }
+  // Une descente se programme (jamais de facture ni d'avoir) ; redemander l'offre payée annule la descente.
+  await enPersonne(db, p.titulaire);
+  await db.query("select public.forfait_demander($1, $2)", [offre, p.tenant]);
+  await db.query("reset role");
 }
+
+/** La valeur non utilisée d'une période (R2) : floor((2·P·r + n) / (2·n)), en millièmes, sur le BRUT. */
+const vnu = (prixMensuel: number, restants: number, jours: number) => {
+  const p = BigInt(Math.round(prixMensuel * 1000));
+  return Number((2n * p * BigInt(restants) + BigInt(jours)) / (2n * BigInt(jours))) / 1000;
+};
 
 interface Facture {
   id: string;
@@ -312,7 +333,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
     });
   });
 
-  it("le rattrapage recule d'échéances anniversaire, pas de mois civils (né un 31, vu le 30 mars)", async () => {
+  it("un paiement tardif repart d'une période neuve ancrée au jour de paiement (né un 31, vu le 30 mars, D2)", async () => {
     await aBlanc(async (db) => {
       // Relevé de revue (#228) : 30 mars - 1 mois = 28 février, qui ramenait
       // le plancher à [28 févr., 31 mars) et sautait [31 janv., 28 févr.).
@@ -320,14 +341,16 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       const p = await unePme(db, "2027-01-31");
       await regler(db, s, "pme", true, 2);
       await passer(db, "2027-03-30");
+      // Règle simple du 28 novembre 2026, D2 : un paiement tardif ouvre une période NEUVE ancrée
+      // au jour où il se fait. Plus de rattrapage des échéances manquées : un jour non servi ne se
+      // facture jamais, aucun jour n'est couvert deux fois (la TVA est celle du jour de départ, R5).
       assert.deepEqual((await facturesDuTitulaire(db, p.licence)).map(fenetre), [
-        ["base", "2027-01-31", "2027-02-28", "2027-03-30"],
-        ["base", "2027-02-28", "2027-03-31", "2027-03-30"],
+        ["base", "2027-03-30", "2027-04-30", "2027-03-30"],
       ]);
     });
   });
 
-  it("une montée le 5 décembre : complément le jour même pour 15 jours d'écart, puis le 20 au nouveau prix", async () => {
+  it("une montée le 5 décembre : la période repart ce jour-là, un cycle neuf moins la valeur non utilisée (R2)", async () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       const p = await unePme(db, "2026-11-20");
@@ -336,29 +359,44 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       await changer(db, p, "team", "2026-12-05");
       await passer(db, "2026-12-05");
 
-      const [base, complement, ...autres] = await facturesDuTitulaire(db, p.licence);
-      assert.equal(autres.length, 0);
-      assert.deepEqual(fenetre(complement!), [
-        "complement",
+      // R2 : UNE facture, UN timbre ; la facture du 20 novembre reste intacte (R7), la déduction est
+      // une LIGNE de la facture neuve. L'ancienne période s'arrête le jour du devis, la neuve court un cycle.
+      const [base, montee, ...autres] = await facturesDuTitulaire(db, p.licence);
+      assert.equal(autres.length, 0, "ni double facture ni avoir");
+      assert.deepEqual(fenetre(base!), ["base", "2026-11-20", "2026-12-20", paye("2026-11-20")]);
+      assert.deepEqual(fenetre(montee!), [
+        "montee",
         "2026-12-05",
-        "2026-12-20",
-        "2026-12-05",
+        "2027-01-05",
+        paye("2026-12-05"),
       ]);
-      const ecart = (await prix(db, "team", "2026-12-05")) - (await prix(db, "solo", "2026-11-20"));
-      assert.equal(complement!.montant_ht, millimes((ecart * 15) / 30), "l'écart, 15 jours sur 30");
-      assert.ok(complement!.libelle.includes("(15/30 jours)"), complement!.libelle);
-      assert.equal(complement!.timbre, base!.timbre, "son propre timbre");
-      assert.notEqual(complement!.numero, base!.numero);
+      const solo = await prix(db, "solo", "2026-11-20");
+      const team = await prix(db, "team", "2026-12-05");
+      const deduit = vnu(solo, 15, 30);
+      assert.equal(
+        montee!.montant_ht,
+        millimes(team - deduit),
+        "un cycle d'Équipe moins la VNU de 15/30",
+      );
+      assert.ok(montee!.libelle.includes("|"), "la déduction est une ligne de la facture");
+      assert.notEqual(montee!.numero, base!.numero);
 
+      // Le 20 décembre, plus rien n'est dû : la période neuve court jusqu'au 5 janvier.
       await passer(db, "2026-12-20");
+      assert.equal(
+        (await facturesDuTitulaire(db, p.licence)).length,
+        2,
+        "aucun jour couvert deux fois",
+      );
+      await passer(db, "2027-01-05");
       const toutes = await facturesDuTitulaire(db, p.licence);
       assert.equal(toutes.length, 3);
-      assert.deepEqual(fenetre(toutes[2]!), ["base", "2026-12-20", "2027-01-20", "2026-12-20"]);
-      assert.equal(toutes[2]!.montant_ht, millimes(await prix(db, "team", "2026-12-05")));
+      assert.deepEqual(fenetre(toutes[2]!), ["base", "2027-01-05", "2027-02-05", "2027-01-05"]);
+      assert.equal(toutes[2]!.montant_ht, millimes(await prix(db, "team", "2027-01-05")));
     });
   });
 
-  it("une place de plus en cours de période : un complément, puis l'échéance au nouveau prix", async () => {
+  it("une place de plus en cours de période : la période repart ce jour-là au nouveau prix (R2)", async () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       const { rows: inclus } = await db.query<{ n: number }>(
@@ -371,25 +409,18 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       await unePlace(db, p.tenant);
       await passer(db, "2026-12-05");
 
-      const [base, complement] = await facturesDuTitulaire(db, p.licence);
+      const [base, montee, ...autres] = await facturesDuTitulaire(db, p.licence);
+      assert.equal(autres.length, 0);
       assert.equal(base!.montant_ht, millimes(await prix(db, "team", "2026-11-20", places)));
-      const ecart =
-        (await prix(db, "team", "2026-11-20", places + 1)) -
-        (await prix(db, "team", "2026-11-20", places));
-      assert.ok(ecart > 0, "la grille fait payer la place de plus");
-      assert.deepEqual(fenetre(complement!), [
-        "complement",
-        "2026-12-05",
-        "2026-12-20",
-        "2026-12-05",
-      ]);
-      assert.equal(complement!.montant_ht, millimes((ecart * 15) / 30));
-
-      await passer(db, "2026-12-20");
-      const toutes = await facturesDuTitulaire(db, p.licence);
+      const avant = await prix(db, "team", "2026-11-20", places);
+      const apres = await prix(db, "team", "2026-11-20", places + 1);
+      assert.ok(apres > avant, "la grille fait payer la place de plus");
+      assert.equal(montee!.nature, "montee");
+      assert.equal(montee!.couvre_du, "2026-12-05");
       assert.equal(
-        toutes[2]!.montant_ht,
-        millimes(await prix(db, "team", "2026-11-20", places + 1)),
+        montee!.montant_ht,
+        millimes(apres - vnu(avant, 15, 30)),
+        "un cycle au nouveau prix, moins la valeur non utilisée de l'ancien",
       );
     });
   });
@@ -441,7 +472,9 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       const ecart = (await prix(db, "team", "2026-12-10")) - base;
       const [c, ...autres] = await facturesDuTitulaire(db, p.licence);
       assert.equal(autres.length, 0);
-      assert.deepEqual(fenetre(c!), ["complement", "2026-12-10", "2027-01-10", "2026-12-10"]);
+      // R2 : la PME n'a aucune période à elle (le cabinet paie la base) : sa montée ouvre sa première
+      // période, un cycle de l'écart, sans rien déduire (aucune valeur non utilisée de son côté).
+      assert.deepEqual(fenetre(c!), ["base", "2026-12-10", "2027-01-10", paye("2026-12-10")]);
       assert.equal(c!.montant_ht, millimes(ecart), "l'écart d'une période entière");
       assert.equal(c!.inclut_la_base, false, "la base reste au cabinet");
 
@@ -556,7 +589,8 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       assert.equal(j2.cabinets?.etat, "coupee");
       assert.equal(j2.pme?.etat, "passee");
       assert.deepEqual((await facturesDuTitulaire(db, seule.licence)).map(fenetre), [
-        ["base", "2027-01-01", "2027-02-01", "2027-01-02"],
+        // D2 : née le 1er décembre sans avoir payé, vue le 2 janvier, elle repart d'une période neuve.
+        ["base", "2027-01-02", "2027-02-02", "2027-01-02"],
       ]);
 
       // La tour voit les deux périmètres, chacun sa décision et son passage.
@@ -594,23 +628,23 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       assert.equal(f!.emise_le, jour);
       await db.query("set constraints all deferred");
 
-      await ouvrirLOffre(db, p.titulaire, p.tenant, "team");
       await enPersonne(db, p.titulaire);
       const { rows: paye } = await db.query<{
         p: { paiement_id: string; montant_ttc: string; objet: string } | null;
-      }>("select public.paiement_montee_preparer($1) as p", [p.tenant]);
+      }>("select (public.forfait_demander('team', $1) -> 'paiement') as p", [p.tenant]);
       await db.query("reset role");
-      assert.equal(paye[0]!.p!.objet, "montee_demandee", "le complément est dû, pas facturé");
+      assert.equal(paye[0]!.p!.objet, "montee_demandee", "la montée est due, pas facturée (R1)");
       assert.deepEqual(
         (await facturesDuTitulaire(db, p.licence)).map((x) => x.nature),
         ["base"],
       );
 
-      await payerLesDus(db);
+      await payerEnLigne(db, p.titulaire, paye[0]!.p!.paiement_id);
+      await db.query("set constraints all immediate");
       const toutes = await facturesDuTitulaire(db, p.licence);
       assert.deepEqual(
         toutes.map((x) => x.nature),
-        ["base", "complement"],
+        ["base", "montee"],
       );
       const { rows: ttc } = await db.query<{ t: string }>(
         "select montant_ttc::text as t from facturation.factures where id = $1",
@@ -621,7 +655,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
         Number(paye[0]!.p!.montant_ttc),
         "la facture vaut le paiement",
       );
-      assert.equal(await resteDu(db, toutes[1]!.id), 0, "le complément naît réglé");
+      assert.equal(await resteDu(db, toutes[1]!.id), 0, "la facture de montée naît réglée");
       const { rows: acomptes } = await db.query(
         "select 1 from facturation.paiements_en_ligne where licence_id = $1 and objet = 'montee'",
         [p.licence],
@@ -690,7 +724,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       const toutes = await facturesDuTitulaire(db, p.licence);
       assert.deepEqual(
         toutes.map((x) => x.nature),
-        ["base", "complement"],
+        ["base", "montee"],
       );
       const { rows: du } = await db.query<{ reste: string }>(
         "select reste_du::text as reste from facturation.encours_v where facture_id = $1",
@@ -733,7 +767,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
     });
   });
 
-  it("l'année commence à l'échéance suivante, et s'y facture une fois, d'avance", async () => {
+  it("l'année repart le jour où elle se paie (D5), s'y facture une fois, d'avance, moins la valeur non utilisée", async () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       await db.query("select set_config('TimeZone', plateforme.fuseau_de_la_plateforme(), true)");
@@ -747,25 +781,38 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
 
       await enPersonne(db, p.titulaire);
       const { rows: m } = await db.query<{
-        r: { ferme: string | null; proposition: { du: string; montant_ht: string } };
+        r: { ferme: string | null; proposition: { du: string; ttc: string } };
       }>("select public.mon_annuel($1) as r", [p.tenant]);
       assert.equal(m[0]!.r.ferme, null);
-      assert.equal(m[0]!.r.proposition.du, premiere!.couvre_au, "l'année suit la période payée");
-      await db.query("select public.annuel_souscrire($1)", [p.tenant]);
+      // D5 : passer à l'annuel en cours de période est une montée ; l'année repart aujourd'hui.
+      assert.equal(m[0]!.r.proposition.du, j[0]!.jour, "l'année repart le jour de la demande");
+      const { rows: dem } = await db.query<{ r: { paiement: string } }>(
+        "select public.annuel_souscrire($1) as r",
+        [p.tenant],
+      );
       await db.query("reset role");
+      await payerEnLigne(db, p.titulaire, dem[0]!.r.paiement);
+      await db.query("set constraints all immediate");
 
-      const du = premiere!.couvre_au;
-      await passer(db, du);
       const [, annee, ...autres] = await facturesDuTitulaire(db, p.licence);
-      assert.equal(autres.length, 0);
-      assert.equal(annee!.emise_le, du);
-      assert.equal(annee!.couvre_du, du);
-      assert.match(annee!.libelle, /^Abonnement annuel Solo — du /);
-      assert.ok(!annee!.libelle.includes("|"), "une ligne : l'offre du mois est dans l'année");
-      assert.equal(annee!.montant_ht, millimes(Number(m[0]!.r.proposition.montant_ht)));
+      assert.equal(autres.length, 0, "une seule facture de plus, un seul timbre");
+      assert.equal(annee!.nature, "montee");
+      assert.equal(annee!.emise_le, j[0]!.jour);
+      assert.equal(annee!.couvre_du, j[0]!.jour);
+      assert.match(annee!.libelle, /Abonnement annuel Solo — du /);
+      const { rows: an } = await db.query<{ ttc: string }>(
+        "select montant_ttc::text as ttc from facturation.factures where id = $1",
+        [annee!.id],
+      );
+      assert.equal(
+        Number(an[0]!.ttc),
+        Number(m[0]!.r.proposition.ttc),
+        "ce qui s'affiche est ce qui se paie",
+      );
+      assert.equal(await resteDu(db, annee!.id), 0, "née réglée");
 
-      // L'anniversaire suivant : l'année paie l'offre, rien d'autre n'est dû.
-      await passer(db, annee!.couvre_au);
+      // L'échéance du mois suivant ne facture plus rien : l'année couvre ces jours-là.
+      await passer(db, annee!.couvre_du.replace(/-\d\d$/, "-28"));
       assert.equal((await facturesDuTitulaire(db, p.licence)).length, 2);
     });
   });
@@ -797,7 +844,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
           /permission denied/,
         );
         await refuse(
-          "select facturation.facturation_du_titulaire($1, date '2026-11-20', 1, $2)",
+          "select facturation.du_a_payer($1, date '2026-11-20', $2)",
           [p.licence, qui],
           /permission denied/,
         );
@@ -807,16 +854,11 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
           /permission denied/,
         );
         await refuse(
-          `select facturation.emission_du_titulaire($1, 'base', date '2026-11-20', date '2026-12-20',
-                  date '2026-11-20', date '2026-11-20', 1, true, 'solo', null, date '2026-11-20', $2)`,
+          "select facturation.periode_ouvrir($1, '{}'::jsonb, null, date '2026-11-20', $2)",
           [p.licence, qui],
           /permission denied/,
         );
-        await refuse(
-          "update facturation.factures set nature = 'complement'",
-          [],
-          /permission denied/,
-        );
+        await refuse("update facturation.factures set nature = 'montee'", [], /permission denied/);
       }
 
       await enPersonne(db, s.operateur);

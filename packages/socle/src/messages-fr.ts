@@ -4860,11 +4860,9 @@ export const fr = {
     "Cette période couvrirait un jour déjà payé : un jour ne se paie jamais deux fois.",
   "refus.periode.remplacee_inconnue":
     "La période que cette montée remplace n'existe pas pour cet abonnement.",
-  "refus.periode.remplacee_hors_jour":
-    "La période remplacée ne couvre pas le jour de la montée.",
+  "refus.periode.remplacee_hors_jour": "La période remplacée ne couvre pas le jour de la montée.",
   "refus.periode.introuvable": "Période introuvable.",
-  "refus.periode.jour_hors_periode":
-    "Ce jour n'appartient pas à la période demandée.",
+  "refus.periode.jour_hors_periode": "Ce jour n'appartient pas à la période demandée.",
   "pme.reglages.recharges.aRegler":
     "Recharge réservée : ses lectures s'ouvrent dès son paiement. Réglez-la ci-dessous.",
   "pme.reglages.sansPlafond": "sans plafond",
@@ -5008,6 +5006,8 @@ export const fr = {
     "Une comptabilité paie une part de votre licence : l'année se règle avec elle.",
   "pme.reglages.annuel.ferme.licence_inactive": "Votre licence n'est pas active.",
   "pme.reglages.annuel.ferme.deja_engage": "Vous êtes déjà engagé à l'année.",
+  "pme.reglages.annuel.ferme.paiement_indisponible":
+    "Le paiement en ligne n'est pas encore ouvert pour votre société.",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
   "pme.reglages.siege.reprendre": "Reprendre la place",

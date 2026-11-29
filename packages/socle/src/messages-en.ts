@@ -4718,8 +4718,7 @@ export const en: Dict = {
     "Plan changes are paused: company billing is switched off. Try again once the platform reopens it.",
   "refus.forfait.resiliation_programmee":
     "A cancellation is scheduled: cancel it before changing plan.",
-  "refus.periode.devis_inconnu":
-    "This quote is not a period quote: it cannot open a subscription.",
+  "refus.periode.devis_inconnu": "This quote is not a period quote: it cannot open a subscription.",
   "refus.periode.devis_obsolete":
     "This quote is no longer valid: the subscription has changed since. A new amount will be requested.",
   "refus.periode.paiement_insuffisant":
@@ -4728,11 +4727,9 @@ export const en: Dict = {
     "This period would cover a day that is already paid: a day is never paid twice.",
   "refus.periode.remplacee_inconnue":
     "The period this upgrade replaces does not exist for this subscription.",
-  "refus.periode.remplacee_hors_jour":
-    "The replaced period does not cover the day of the upgrade.",
+  "refus.periode.remplacee_hors_jour": "The replaced period does not cover the day of the upgrade.",
   "refus.periode.introuvable": "Period not found.",
-  "refus.periode.jour_hors_periode":
-    "This day does not belong to the requested period.",
+  "refus.periode.jour_hors_periode": "This day does not belong to the requested period.",
   "pme.reglages.recharges.aRegler":
     "Top-up reserved: its readings open as soon as it is paid. Pay for it below.",
   "pme.reglages.sansPlafond": "no cap",
@@ -4872,6 +4869,8 @@ export const en: Dict = {
     "An accountant pays part of your licence: the year is settled with them.",
   "pme.reglages.annuel.ferme.licence_inactive": "Your licence is not active.",
   "pme.reglages.annuel.ferme.deja_engage": "You are already committed yearly.",
+  "pme.reglages.annuel.ferme.paiement_indisponible":
+    "Online payment is not yet open for your company.",
   "pme.reglages.org.voirMandat": "View the engagement",
   "pme.reglages.org.revoquer": "Revoke",
   "pme.reglages.siege.reprendre": "Take the seat back",

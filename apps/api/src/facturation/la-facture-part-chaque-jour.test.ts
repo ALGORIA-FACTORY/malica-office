@@ -306,11 +306,13 @@ describe("la facture part chaque jour", { skip: !ADMIN }, () => {
       await db.query("reset role");
       assert.deepEqual(await facturesDe(db, "f.licence_id", m.licence), []);
       await payerLesDus(db);
+      // R1/R9 (règle simple du 28 novembre 2026) : la première période commence le jour de naissance de
+      // la licence (le 20 du mois d'avant), à la grille de CE jour-là ; elle n'est plus « rattrapée »
+      // par l'échéance qui contient aujourd'hui. Le robot demande la suivante au passage suivant.
       const { rows: e } = await db.query<{ debut: string; ht: string }>(
-        `select to_char(e.debut, 'DD/MM/YYYY') as debut,
-                (ref.offre_a('solo', $1::date)).prix_mensuel_ht::text as ht
-           from facturation.echeance_de($1::date, $2::date) e`,
-        [m.depuis, m.jour],
+        `select to_char($1::date, 'DD/MM/YYYY') as debut,
+                (ref.offre_a('solo', $1::date)).prix_mensuel_ht::text as ht`,
+        [m.depuis],
       );
       const [f, ...autres] = await facturesDe(db, "f.licence_id", m.licence);
       assert.equal(autres.length, 0, "une facture pour la période en cours");

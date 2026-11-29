@@ -21,7 +21,7 @@ import { ADAPTATEURS } from "../paiement/prestataires.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
+import { uneMonteeAPayer } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -94,14 +94,8 @@ async function unPaiement(db: pg.PoolClient) {
      values ($1, date '2026-01-01', $2)`,
     [e.rows[0]!.id, operateur],
   );
-  const p = await sous(db, principal, async () => {
-    await ouvrirLOffre(db, principal, tenant, "team");
-    const { rows } = await db.query<{ p: { paiement_id: string } }>(
-      "select public.paiement_montee_preparer($1) as p",
-      [tenant],
-    );
-    return rows[0]!.p;
-  });
+  // Une montée se paie avant de s'ouvrir : la tour ouvre le périmètre, le titulaire demande Team.
+  const p = await uneMonteeAPayer(db, { operateur, titulaire: principal, tenant }, "team");
   return { principal, operateur, licence: l.rows[0]!.id, paiement: p.paiement_id };
 }
 
@@ -216,19 +210,13 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
           [d.paiement],
         );
       });
-      const periode = await db.query<{ p: string }>(
-        "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
-      );
-      const f = await sous(db, d.operateur, async () => {
-        const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-          "select facturation.emettre($1, $2::date) as r",
-          [d.licence, periode.rows[0]!.p],
-        );
-        return rows[0]!.r;
-      });
+      // R1 (règle simple du 28 novembre 2026) : la facture naît au paiement ; il n'y a plus d'émission
+      // ensuite. L'encaissement est celui que le paiement a posé sur sa propre facture.
       const enc = await db.query<{ moyen: string }>(
-        "select moyen from facturation.encaissements where facture_id = $1",
-        [f.factures[0]!.facture_id],
+        `select en.moyen from facturation.encaissements en
+           join facturation.paiement_imputations i on i.encaissement_id = en.id
+          where i.paiement_id = $1`,
+        [d.paiement],
       );
       const attendu = await db.query<{ m: string }>(
         "select moyen_encaissement as m from facturation.moyens_paiement where code = 'mastercard'",

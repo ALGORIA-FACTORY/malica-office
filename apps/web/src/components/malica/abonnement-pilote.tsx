@@ -57,6 +57,7 @@ const FERMETURES: Record<string, MessageKey> = {
   paye_par_un_cabinet: "pme.reglages.annuel.ferme.paye_par_un_cabinet",
   licence_inactive: "pme.reglages.annuel.ferme.licence_inactive",
   deja_engage: "pme.reglages.annuel.ferme.deja_engage",
+  paiement_indisponible: "pme.reglages.annuel.ferme.paiement_indisponible",
 };
 
 /**

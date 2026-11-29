@@ -32,7 +32,8 @@ import {
   type LigneDeCarte,
 } from "../relances/courriel-de-notification.ts";
 
-import { factureDuCabinet } from "./decor-de-facture.ts";
+import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { factureDuCabinet, payerEnLigne } from "./decor-de-facture.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -124,9 +125,9 @@ async function unePme(db: pg.PoolClient, nom = "PME facturée"): Promise<Pme> {
     "Dirigeante d'essai",
   ]);
   const { rows: o } = await db.query<{ id: string }>(
-    `insert into identity.organizations (kind, name, jurisdiction, currency, adresse)
-     values ('pme', $1, 'TN', 'TND', 'Adresse de la PME') returning id`,
-    [nom],
+    `insert into identity.organizations (kind, name, jurisdiction, currency, adresse, legal_id)
+     values ('pme', $1, 'TN', 'TND', 'Adresse de la PME', $2) returning id`,
+    [nom, matriculeDEssai()],
   );
   const tenant = o[0]!.id;
   await db.query(
@@ -151,14 +152,20 @@ async function unePme(db: pg.PoolClient, nom = "PME facturée"): Promise<Pme> {
  * paiement) ; rend sa facture de base. La série se juge ici, pas le paiement.
  */
 async function facturer(db: pg.PoolClient, s: Socle, p: Pme) {
-  await enAdmin(db);
-  await db.query("select set_config('malica.paye_d_abord_le', $1, true)", [JOUR]);
-  await db.query("select facturation.facturation_du_titulaire($1, $2::date, 1, $3)", [
-    p.licence,
-    JOUR,
-    s.operateur,
+  // R1 (règle simple du 28 novembre 2026) : la facture naît au paiement. La tour ouvre le
+  // périmètre « PME », le robot chiffre la première période, la PME la paie, la facture naît réglée.
+  await enPersonne(db, s.operateur);
+  await db.query("select plateforme.facturation_auto_regler('pme', true, 1, $1)", [
+    "Essai : la série se juge ici",
   ]);
-  await db.query("select set_config('malica.paye_d_abord_le', '', true)");
+  await enAdmin(db);
+  await db.query("select facturation.du_a_payer($1, $2::date, $3)", [p.licence, JOUR, s.operateur]);
+  const { rows: dus } = await db.query<{ paiement: string }>(
+    "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+    [p.licence],
+  );
+  assert.ok(dus[0], "la première période est due");
+  await payerEnLigne(db, p.titulaire, dus[0].paiement);
   const { rows } = await db.query<{ id: string; numero: string }>(
     `select id, numero from facturation.factures
       where licence_id = $1 and payeur_type = 'titulaire' order by created_at, numero`,

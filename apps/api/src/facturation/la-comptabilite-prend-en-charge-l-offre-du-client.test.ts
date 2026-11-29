@@ -26,6 +26,7 @@ import {
   millimes,
   paliers,
   prix,
+  regler,
   uneComptabilite,
 } from "./decor-de-facture.ts";
 
@@ -93,7 +94,9 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
       const c = await uneComptabilite(db, d);
       const acces = await couvreDepuisLeDebutDuMois(db, d, c, "team");
       const [team, premium] = [await prix(db, "team"), await prix(db, "premium")];
-      await changerDOffre(db, d, "premium");
+      // R1/R2 (règle simple du 28 novembre 2026) : la montée s'ouvre au paiement, pas à la demande.
+      const acompte = await changerDOffre(db, d, "premium");
+      await regler(db, d, acompte!.paiement_id);
 
       const r = await enPersonne(db, c.expert, async () => {
         const { rows } = await db.query<{ r: { effet: string } }>(
