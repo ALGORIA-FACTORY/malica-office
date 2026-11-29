@@ -2,16 +2,6 @@
   "commentaire": "Chaque ligne nomme un défaut connu de la facturation et le lot qui le corrige. Le test lit cette liste : un cas en échec hors liste échoue, un cas de la liste qui passe échoue aussi (retirer la ligne), un cas de la liste qui échoue sur un invariant non déclaré échoue. `lot` vaut « aucun lot » quand la correction attend une décision du CEO.",
   "entrees": [
     {
-      "id": "e.arrive-puis-montee.cabinet",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
-      "selecteur": {
-        "famille": "e",
-        "variante": "arrive-puis-montee"
-      },
-      "invariants": ["I27"]
-    },
-    {
       "id": "f.baisse.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
