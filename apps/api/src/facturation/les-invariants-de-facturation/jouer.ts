@@ -95,7 +95,15 @@ export async function jouer(
   };
 
   for (const [i, e] of sc.etapes.entries()) {
+    // T14 : la session de chaque geste lit un autre fuseau que la plateforme (au moins un jour
+    // d'écart). Le constat, lui, se lit toujours au fuseau de la plateforme.
+    if (sc.fuseauDeSession) {
+      await db.query("select set_config('TimeZone', $1, true)", [sc.fuseauDeSession]);
+      await verifierLeDecalage(sc.fuseauDeSession);
+    }
     await jouerUneEtape(e, i);
+    if (sc.fuseauDeSession)
+      await db.query("select set_config('TimeZone', plateforme.fuseau_de_la_plateforme(), true)");
     await photo();
   }
   await immediat(db);
@@ -191,9 +199,6 @@ export async function jouer(
           ])
         ).rows[0]!.id;
         await enPersonne(db, p.titulaire);
-        // T14 : la session lit un autre fuseau que la plateforme (au moins un jour d'écart).
-        if (e.fuseauDeSession)
-          await db.query("select set_config('TimeZone', $1, true)", [e.fuseauDeSession]);
         await db.query("select public.acces_repondre($1, true)", [acces]);
         await db.query("reset role");
         await immediat(db);
@@ -308,6 +313,21 @@ export async function jouer(
         await db.query("reset role");
         return;
     }
+  }
+
+  /**
+   * Le décalage doit être RÉEL : si la session lit un fuseau autre que celui de la plateforme, son
+   * jour (`current_date`) n'est pas celui de la plateforme. Sinon le cas ne prouve rien (T14).
+   */
+  async function verifierLeDecalage(fuseau: string): Promise<void> {
+    const { rows } = await db.query<{ memeFuseau: boolean; jourDeSession: string }>(
+      'select $1 = plateforme.fuseau_de_la_plateforme() as "memeFuseau", current_date::text as "jourDeSession"',
+      [fuseau],
+    );
+    if (!rows[0]!.memeFuseau && rows[0]!.jourDeSession === aujourdhui)
+      throw new Error(
+        `le fuseau de session ${fuseau} ne décale pas le jour de la plateforme (${aujourdhui})`,
+      );
   }
 
   /** Une porte de l'écran qui prend la société (`tenant`) : un refus est noté, jamais avalé. */

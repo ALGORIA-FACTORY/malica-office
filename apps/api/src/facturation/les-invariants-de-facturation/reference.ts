@@ -200,7 +200,7 @@ export type Etape =
   | { jour: Jour; quoi: "releve_repaye" }
   | { jour: Jour; quoi: "paiement_en_double" }
   | { jour: Jour; quoi: "solde_rembourse" }
-  | { jour: Jour; quoi: "cabinet_arrive"; offre: string; fuseauDeSession?: string }
+  | { jour: Jour; quoi: "cabinet_arrive"; offre: string }
   | { jour: Jour; quoi: "cabinet_en_place"; offre: string }
   | { jour: Jour; quoi: "cabinet_change"; offre: string }
   | { jour: Jour; quoi: "cabinet_part" }
@@ -217,6 +217,12 @@ export interface Scenario {
    * naît ce jour-là si rien ne l'a convertie. Absent : pas d'essai.
    */
   essaiJusqua?: Jour;
+  /**
+   * T14 : le fuseau que lit la SESSION de chaque geste du client (montée, descente, résiliation,
+   * place, société, comptabilité, paiement). Le jour de la plateforme reste celui de son fuseau : la
+   * référence ne lit pas ce champ, c'est la base qui doit dater tout geste au jour de la plateforme.
+   */
+  fuseauDeSession?: string;
 }
 
 type Cause =

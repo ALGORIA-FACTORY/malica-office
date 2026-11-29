@@ -611,14 +611,14 @@
       "invariants": ["I27"]
     },
     {
-      "id": "s.fuseau-decale.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "id": "s.fuseau-decale-temoin.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
       "selecteur": {
         "famille": "s",
-        "variante": "fuseau-decale"
+        "variante": "fuseau-decale-temoin"
       },
-      "invariants": ["I25"]
+      "invariants": ["I27"]
     },
     {
       "id": "s.perimetre-pme-coupe.perimetre",
@@ -689,6 +689,244 @@
         "variante": "transmission"
       },
       "invariants": ["I2", "I3"]
+    },
+    {
+      "id": "t.descente-sans-periode-hybride.sans_periode",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "descente-sans-periode-hybride"
+      },
+      "invariants": ["I2", "I3", "I6", "I30", "I31"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-avance.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-avance",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I30"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-avance.garde",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-avance"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-avance.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-avance"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-avance.resiliation",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une montée est acceptée alors qu'une résiliation est programmée : la garde « résiliation programmée » n'est pas écrite (§3.5).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-avance",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I31"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-retard.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-retard",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I30"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-retard.garde",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-retard"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-retard.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-retard"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "t.fuseau-gestes-session-en-retard.resiliation",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une montée est acceptée alors qu'une résiliation est programmée : la garde « résiliation programmée » n'est pas écrite (§3.5).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-session-en-retard",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I31"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-avance.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-avance",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I30"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-avance.garde",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-avance"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-avance.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-avance"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-avance.resiliation",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une montée est acceptée alors qu'une résiliation est programmée : la garde « résiliation programmée » n'est pas écrite (§3.5).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-avance",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I31"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-retard.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-retard",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I30"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-retard.garde",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-retard"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-retard.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-retard"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "t.fuseau-gestes-temoin-session-en-retard.resiliation",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une montée est acceptée alors qu'une résiliation est programmée : la garde « résiliation programmée » n'est pas écrite (§3.5).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "fuseau-gestes-temoin-session-en-retard",
+        "n": [10, 14, 27]
+      },
+      "invariants": ["I31"]
+    },
+    {
+      "id": "t.perimetre-pme-coupe-annuel.perimetre",
+      "lot": "P1 (périodes payées)",
+      "titre": "Une montée sur un périmètre coupé est acceptée par le chemin historique au lieu d'un refus nommé (DÉCISION PROPOSÉE AU CEO, C36).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "perimetre-pme-coupe-annuel"
+      },
+      "invariants": ["I2", "I3", "I8", "I27", "I31"]
+    },
+    {
+      "id": "t.releve-paye-deux-fois-hybride.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "releve-paye-deux-fois-hybride"
+      },
+      "invariants": ["I3"]
+    },
+    {
+      "id": "t.societes-avec-comptabilite.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "societes-avec-comptabilite"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
+    },
+    {
+      "id": "t.solde-annuel.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "solde-annuel"
+      },
+      "invariants": ["I3", "I25"]
+    },
+    {
+      "id": "t.transmission-avec-comptabilite.reprise",
+      "lot": "P1 (périodes payées)",
+      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "transmission-avec-comptabilite"
+      },
+      "invariants": ["I2", "I3"]
+    },
+    {
+      "id": "s.fuseau-decale.date-de-session",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La date d'effet d'un accès de comptabilité est lue en current_date de la SESSION et non au jour de la plateforme : une session décalée de fuseau date l'effet la veille (T14, C68).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale"
+      },
+      "invariants": ["I27"]
     }
   ]
 }
