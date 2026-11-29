@@ -273,9 +273,15 @@ export async function jouer(
       }
       case "paiement_en_double": {
         await db.query("reset role");
+        // Le DERNIER paiement ouvert, celui que la référence rejoue : la période payée qui commence le
+        // plus tard. Les paiements d'un script naissent dans une même transaction, donc au même
+        // `cree_le` : trier sur lui désignerait n'importe lequel. À début égal, le numéro de facture.
         const { rows } = await db.query<{ id: string }>(
-          `select id from facturation.paiements_en_ligne
-            where licence_id = $1 and objet <> 'releve' order by cree_le desc limit 1`,
+          `select p.id from facturation.paiements_en_ligne p
+             join facturation.periodes_payees pp on pp.paiement_id = p.id
+             join facturation.factures f on f.id = pp.facture_id
+            where p.licence_id = $1 and p.objet <> 'releve'
+            order by pp.du desc, f.numero desc limit 1`,
           [p.licence],
         );
         if (!rows[0]) throw new Error("aucun paiement à payer deux fois");

@@ -1245,7 +1245,15 @@ function familleN(): Cas[] {
       executer: (db) =>
         unePaye(
           db,
-          async (d, p, id) => {
+          async (d, p, id, exec) => {
+            // R1 et décision du CEO du 25/11 (solde créditeur) : ce second paiement fait partie du
+            // scénario. Sans lui la référence attendrait « reçu 0 » alors que la base reçoit l'argent ;
+            // avec lui elle attend un solde créditeur que I3 juge imputé ou rendu, jamais perdu.
+            const jour = exec.scenario.etapes.at(-1)!.jour;
+            exec.scenario = {
+              ...exec.scenario,
+              etapes: [...exec.scenario.etapes, { jour, quoi: "paiement_en_double" }],
+            };
             await d.query("savepoint second_lien");
             try {
               await payerEnLigne(d, p.titulaire, id, "REF-SECOND-LIEN");
