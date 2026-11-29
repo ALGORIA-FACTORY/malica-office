@@ -1,24 +1,18 @@
 -- Une licence n'est « sans tarif » que si AUCUN prix n'existe au premier jour de sa période (R9).
 --
--- MESURÉ. `facturation.licences_sans_tarif()` (20261231392000) lisait le prix de la licence ET de
--- chaque ligne de son historique de forfait au jour où CETTE OFFRE a commencé (`offre_depuis`). Une
--- licence née avant la grille du 17 octobre 2026 qui monte d'offre aujourd'hui, ou dont la période
--- payée commence après la grille, restait donc « sans tarif » à cause d'une ligne d'historique
--- dépassée : le rejeu complet de l'invariant I32 (52 cas : famille c, licences nées 44 à 58 jours
--- avant aujourd'hui) le montrait (« la licence est déclarée sans tarif alors que la grille la
--- couvre »).
+-- MESURÉ. `facturation.licences_sans_tarif()` (20261231392000) ne regardait que le début de chaque
+-- OFFRE (`offre_depuis`) : elle ne voyait pas une période due dont le premier jour n'a aucun prix, et
+-- listait un début qu'une période payée couvre. Elle suit désormais les débuts de période (R9).
 --
 -- RÈGLE (R9). Le prix d'une période est celui en vigueur le jour où elle COMMENCE
 -- (`ref.offre_a(offre, début de période)`), la même lecture que le devis de période
--- (`facturation.prix_du_cycle`, qui échoue sur `refus.facturation.licence_sans_tarif`). La liste
--- suit cette lecture, et elle seule :
---   1. une licence dont une période PAYÉE couvre le jour n'est jamais sans tarif (son prix a été
---      chiffré, figé et payé) ;
---   2. sinon, si une période est due ce jour (`facturation.periode_due`, la même fonction que le
---      robot), la liste regarde le prix au début de CETTE période ;
---   3. sinon, une licence qui n'a jamais payé de période (décision D8 : aucun tarif n'est inventé
---      pour un client plus ancien que la grille) est regardée au début de son offre en cours ;
---   4. une ligne d'historique de forfait que plus aucune période ne court n'est jamais regardée.
+-- (`facturation.prix_du_cycle`, qui échoue sur `refus.facturation.licence_sans_tarif`). Un début de
+-- période sans prix est DÉCLARÉ, tant qu'aucune période payée ne le couvre (R8 : une naissance que
+-- la grille ne sait pas chiffrer reste visible, même après une montée payée plus tard, décision D8
+-- du CEO). La liste regarde donc trois débuts :
+--   1. le début de l'offre en cours et celui de chaque ligne d'historique de forfait ;
+--   2. le début de la période due ce jour (`facturation.periode_due`, la fonction du robot) ;
+-- et écarte un début qu'une période PAYÉE couvre (son prix a été chiffré, figé et payé).
 --
 -- CE QUE CETTE MIGRATION NE FAIT PAS. Elle ne fixe AUCUN tarif (décision D8 du CEO) et ne change ni
 -- le devis ni la facture : seule la liste se précise. Un prix absent au début de la période reste
@@ -43,26 +37,35 @@ stable
 security definer
 set search_path = ''
 as $$
-  select l.id, l.offre_code, l.offre_depuis,
-         case when d.le is not null then 'periode' else 'licence' end,
-         coalesce(d.le, l.offre_depuis)
-    from facturation.licences l
-    left join lateral (select (facturation.periode_due(l.id, p_jour) ->> 'le')::date as le) d on true
-   where l.statut <> 'resiliee'
-     -- 1. une période payée couvre le jour : son prix est chiffré, figé, payé
-     and not exists (select 1 from facturation.periode_effective(l.id, p_jour))
-     -- 2. une période est due : son prix se lit à son premier jour ; 3. aucune période n'a jamais
-     --    été payée : le prix se lit au début de l'offre en cours (décision D8)
-     and (d.le is not null
-          or not exists (select 1 from facturation.periodes_payees pp where pp.licence_id = l.id))
-     and ref.offre_a(l.offre_code, coalesce(d.le, l.offre_depuis)) is null
-   order by 1
+  with debuts as (
+    select l.id as licence_id, l.offre_code, l.offre_depuis, 'licence'::text as source,
+           l.offre_depuis as debut
+      from facturation.licences l
+     where l.statut <> 'resiliee'
+    union all
+    select h.licence_id, h.offre_code, h.offre_depuis, 'historique'::text, h.offre_depuis
+      from facturation.forfait_historique h
+      join facturation.licences l on l.id = h.licence_id
+     where l.statut <> 'resiliee'
+       and (h.offre_code, h.offre_depuis) <> (l.offre_code, l.offre_depuis)
+    union all
+    select l.id, l.offre_code, l.offre_depuis, 'periode'::text, d.le
+      from facturation.licences l
+      cross join lateral (select (facturation.periode_due(l.id, p_jour) ->> 'le')::date as le) d
+     where l.statut <> 'resiliee' and d.le is not null
+  )
+  select distinct x.licence_id, x.offre_code, x.offre_depuis, x.source, x.debut
+    from debuts x
+   where ref.offre_a(x.offre_code, x.debut) is null
+     and not exists (select 1 from facturation.periodes_effectives_v e
+                      where e.licence_id = x.licence_id and e.du <= x.debut and x.debut < e.fin_effective)
+   order by 1, 4, 3
 $$;
 revoke all on function facturation.licences_sans_tarif(date) from public, anon, authenticated;
 comment on function facturation.licences_sans_tarif(date) is
-  'Les licences vivantes dont la période due (ou l''offre en cours, si rien n''a jamais été payé) '
-  'n''a aucun prix à son premier jour (R9) : jamais facturées, jamais chiffrées par repli. Lue par '
-  'le passage du jour et par la tour ; aucun tarif inventé.';
+  'Les licences vivantes dont un début d''offre ou de période due n''a aucun prix (R9) et qu''aucune '
+  'période payée ne couvre : jamais facturées pour ce début, jamais chiffrées par repli. Lue par le '
+  'passage du jour et par la tour ; aucun tarif inventé.';
 
 -- ------------------------------------------------ le passage du jour les compte à SON jour
 create or replace function fabrique.cycle_de_vie_du_jour(p_jour date)

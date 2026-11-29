@@ -139,11 +139,9 @@ describe("une licence n'est sans tarif qu'au début de sa période", { skip: !AD
     });
   });
 
-  it("une période payée après la date d'effet sort la licence de la liste, malgré son historique", async () => {
+  it("une période payée après la date d'effet a son prix ; la naissance d'avant la grille reste déclarée", async () => {
     await aBlanc(async (db) => {
       const { p, aujourdhui } = await uneLicenceNeeAvantLaGrille(db);
-      assert.equal((await laListe(db, p.licence)).length, 1, "d'abord sans tarif");
-
       // Elle monte d'offre aujourd'hui : l'offre neuve naît après la grille, sa période est payée.
       const d = await demander(db, p, "team");
       assert.ok(d.paiement, "une demande à payer");
@@ -152,24 +150,25 @@ describe("une licence n'est sans tarif qu'au début de sa période", { skip: !AD
       assert.equal(factures.length, 1, "une seule facture, celle de la période payée");
       assert.equal(factures[0]!.couvre_du, aujourdhui);
 
-      // L'historique garde la ligne d'avant la grille (immuable) : elle n'est plus regardée.
-      const { rows } = await db.query<{ n: string }>(
-        `select count(*)::text as n from facturation.forfait_historique h
-          where h.licence_id = $1 and ref.offre_a(h.offre_code, h.offre_depuis) is null`,
-        [p.licence],
-      );
-      assert.equal(rows[0]!.n, "1", "la ligne d'historique d'avant la grille est toujours là");
-      assert.deepEqual(await laListe(db, p.licence), [], "la licence n'est plus sans tarif");
-
-      // Le passage du jour ne la compte plus ni ne la signale.
-      const bilan = await passer(db, aujourdhui);
+      // La période payée n'est jamais « sans tarif » : son début a un prix. Seule la naissance, que la
+      // grille ne savait pas chiffrer et qu'aucune période payée ne couvre, reste déclarée (R8, D8).
+      assert.deepEqual(await laListe(db, p.licence), [
+        { source: "licence", debut_de_periode: AVANT_LA_GRILLE, offre_depuis: AVANT_LA_GRILLE },
+      ]);
       const compte = await db.query<{ n: string }>(
         `select count(*)::text as n from facturation.licences_sans_tarif($1::date)
-          where licence_id = $2`,
+          where licence_id = $2 and debut_de_periode >= $1::date`,
         [aujourdhui, p.licence],
       );
-      assert.equal(compte.rows[0]!.n, "0");
-      assert.ok(bilan.cycle_de_vie !== undefined);
+      assert.equal(
+        compte.rows[0]!.n,
+        "0",
+        "aucune période qui commence aujourd'hui n'est sans tarif",
+      );
+
+      // Le passage du jour la compte et la signale une fois.
+      const bilan = await passer(db, aujourdhui);
+      assert.ok((bilan.cycle_de_vie?.sans_tarif ?? 0) >= 1);
     });
   });
 });
