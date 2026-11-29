@@ -1,0 +1,715 @@
+/**
+ * La référence des invariants se vérifie sans base : c'est elle qui juge la facturation, elle ne
+ * doit rien devoir à ce qu'elle juge. Calendrier (échéances de 28 à 31 jours, ancres 29/30/31 et
+ * 29 février), valeur non utilisée, TVA, et le script des scénarios de la règle simple.
+ *
+ * Les chiffres des tableaux sont CALCULÉS À LA MAIN puis RECALCULÉS par un second calcul
+ * indépendant (fractions exactes, arrondi demi supérieur, hors de ce dépôt) : ils ne sortent
+ * jamais de la fonction qu'ils vérifient. La grille de ces tests est une FIXTURE nommée, pas la
+ * grille de production.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  ajouterJours,
+  ajouterMois,
+  echeanceDe,
+  joursEntre,
+  longueurDeLEcheance,
+  longueurDuMois,
+  prochaineAncre,
+  simuler,
+  tvaDe,
+  valeurNonUtilisee,
+  type Etape,
+  type Regles,
+} from "./reference.ts";
+
+/** La grille du 19 octobre 2026, recopiée dans la spécification : une fixture, pas la production. */
+const PRIX_DE_LA_GRILLE_DE_TEST: Record<string, number> = {
+  basic: 9_000,
+  solo: 19_000,
+  team: 34_000,
+  premium: 59_000,
+};
+const TAUX_DE_TEST = 190_000;
+const TIMBRE_DE_TEST = 1_000;
+const MOIS_OFFERTS_DE_TEST = 2;
+
+const reglesDeTest = (surcharges: Partial<Regles> = {}): Regles => ({
+  prix: (offre) => PRIX_DE_LA_GRILLE_DE_TEST[offre]!,
+  siegesInclus: () => 3,
+  prixSiege: () => 5_000,
+  moisOfferts: MOIS_OFFERTS_DE_TEST,
+  fiscalite: () => ({ taux: TAUX_DE_TEST, timbre: TIMBRE_DE_TEST }),
+  delaiDeFermeture: 14,
+  ...surcharges,
+});
+
+describe("le calendrier de référence", () => {
+  it("ajoute des jours à travers les fins de mois et les années bissextiles", () => {
+    assert.equal(ajouterJours("2028-02-28", 1), "2028-02-29");
+    assert.equal(ajouterJours("2027-02-28", 1), "2027-03-01");
+    assert.equal(ajouterJours("2026-12-31", 1), "2027-01-01");
+    assert.equal(joursEntre("2027-02-01", "2027-03-01"), 28);
+    assert.equal(joursEntre("2028-02-01", "2028-03-01"), 29);
+  });
+
+  it("ramène l'ancre au dernier jour d'un mois plus court, sans la perdre", () => {
+    assert.equal(ajouterMois("2026-12-31", 2), "2027-02-28");
+    assert.equal(ajouterMois("2026-12-31", 3), "2027-03-31");
+    assert.equal(ajouterMois("2027-12-31", 2), "2028-02-29");
+    assert.equal(ajouterMois("2028-02-29", 12), "2029-02-28");
+    assert.equal(ajouterMois("2028-02-29", 48), "2032-02-29");
+    assert.equal(ajouterMois("2026-12-30", 2), "2027-02-28");
+    assert.equal(ajouterMois("2026-12-29", 2), "2027-02-28");
+  });
+
+  it("donne à l'échéance anniversaire 28, 29, 30 ou 31 jours", () => {
+    assert.equal(longueurDeLEcheance("2027-02-01", "2027-02-10"), 28);
+    assert.equal(longueurDeLEcheance("2028-02-01", "2028-02-10"), 29);
+    assert.equal(longueurDeLEcheance("2027-04-01", "2027-04-10"), 30);
+    assert.equal(longueurDeLEcheance("2027-01-01", "2027-01-10"), 31);
+    // Ancre le 31 : janvier -> 28 février est une échéance de 28 jours, puis du 28 février au 31 mars.
+    assert.equal(longueurDeLEcheance("2026-12-31", "2027-01-15"), 31);
+    assert.equal(longueurDeLEcheance("2026-12-31", "2027-02-10"), 28);
+    assert.equal(longueurDeLEcheance("2026-12-31", "2027-03-05"), 31);
+  });
+
+  it("place chaque jour dans une seule échéance, bornes comprises", () => {
+    for (const ancre of ["2026-12-29", "2026-12-30", "2026-12-31", "2028-02-29"]) {
+      let precedente = "";
+      let precedenteFin = "";
+      for (let n = 0; n < 800; n++) {
+        const jour = ajouterJours(ancre, n);
+        const e = echeanceDe(ancre, jour);
+        assert.ok(e.debut <= jour && jour < e.fin, `${ancre} ${jour}`);
+        if (precedente && e.debut !== precedente)
+          assert.equal(precedenteFin, e.debut, `${ancre} ${jour}`);
+        precedente = e.debut;
+        precedenteFin = e.fin;
+      }
+    }
+  });
+
+  it("donne la longueur du mois civil", () => {
+    assert.equal(longueurDuMois("2027-02-15"), 28);
+    assert.equal(longueurDuMois("2028-02-15"), 29);
+    assert.equal(longueurDuMois("2026-11-30"), 30);
+    assert.equal(longueurDuMois("2026-12-01"), 31);
+  });
+
+  it("choisit l'ancre future dans la bonne année, bissextile ou non", () => {
+    assert.equal(
+      prochaineAncre({ mois: 2, jour: 29, bissextile: true }, "2026-11-28"),
+      "2028-02-29",
+    );
+    assert.equal(
+      prochaineAncre({ mois: 12, jour: 31, bissextile: false }, "2026-12-31"),
+      "2026-12-31",
+    );
+    assert.equal(
+      prochaineAncre({ mois: 12, jour: 31, bissextile: false }, "2027-01-01"),
+      "2027-12-31",
+    );
+    assert.equal(
+      prochaineAncre({ mois: 12, jour: 31, bissextile: true }, "2026-11-28"),
+      "2028-12-31",
+    );
+    assert.equal(
+      prochaineAncre({ mois: 2, jour: 1, bissextile: true }, "2028-02-01"),
+      "2028-02-01",
+    );
+  });
+});
+
+/** Le second calcul : quotient et reste, sans la formule du premier. */
+function parLeReste(prix: number, restants: number, cycle: number): number {
+  const produit = prix * restants;
+  const quotient = Math.floor(produit / cycle);
+  const reste = produit - quotient * cycle;
+  return 2 * reste >= cycle ? quotient + 1 : quotient;
+}
+
+describe("la valeur non utilisée", () => {
+  // [prix du cycle P, jours restants r, jours du cycle n, valeur non utilisée attendue].
+  // Les cinq premières lignes sont celles de la spécification (§6) ; chaque ligne a été
+  // recalculée à part en fractions exactes.
+  const TABLEAU: Array<[number, number, number, number]> = [
+    [9_000, 21, 31, 6_097],
+    [9_000, 31, 31, 9_000],
+    [9_000, 1, 31, 290],
+    [9_000, 26, 31, 7_548],
+    [19_000, 17, 31, 10_419],
+    [15_000, 21, 31, 10_161],
+    [340_000, 204, 365, 190_027],
+    [340_000, 173, 365, 161_151],
+    [9_000, 18, 28, 5_786],
+    [9_000, 19, 29, 5_897],
+    [19_000, 20, 31, 12_258],
+    [20_000, 27, 31, 17_419],
+    [9_000, 13, 31, 3_774],
+    // Les demis montent : 0,5 donne 1 ; 1,5 donne 2 ; 0,25 donne 0.
+    [1, 1, 2, 1],
+    [3, 1, 2, 2],
+    [1, 1, 4, 0],
+    // Aucun prix, aucun jour : rien.
+    [0, 17, 31, 0],
+  ];
+
+  for (const [p, r, n, attendu] of TABLEAU) {
+    it(`P=${p}, r=${r}, n=${n} : ${attendu}`, () => {
+      assert.equal(valeurNonUtilisee(p, r, n), attendu);
+      assert.equal(parLeReste(p, r, n), attendu);
+    });
+  }
+
+  it("donne le prix entier le jour même (r = n) et rien après la fin (r = 0)", () => {
+    for (const p of [1, 9_000, 19_000, 34_000, 59_000, 340_000])
+      for (const n of [28, 29, 30, 31, 365, 366]) {
+        assert.equal(valeurNonUtilisee(p, n, n), p);
+        assert.equal(valeurNonUtilisee(p, 0, n), 0);
+      }
+  });
+
+  it("s'accorde avec le calcul par le reste sur tous les cycles, tous les restants", () => {
+    const prix = [0, 1, 2, 3, 7, 999, 1_000, 8_999, 9_000, 19_000, 33_999, 34_000, 59_000, 340_001];
+    let compares = 0;
+    for (const p of prix)
+      for (const n of [28, 29, 30, 31, 365, 366])
+        for (let r = 0; r <= n; r++) {
+          assert.equal(valeurNonUtilisee(p, r, n), parLeReste(p, r, n), `P=${p} r=${r} n=${n}`);
+          compares += 1;
+        }
+    assert.ok(compares > 3_000);
+  });
+
+  it("ne dépasse jamais le prix du cycle et ne décroît jamais avec les jours restants", () => {
+    for (const n of [28, 31, 365]) {
+      let precedent = -1;
+      for (let r = 0; r <= n; r++) {
+        const v = valeurNonUtilisee(34_000, r, n);
+        assert.ok(v >= precedent && v <= 34_000, `r=${r} n=${n}`);
+        precedent = v;
+      }
+    }
+  });
+});
+
+describe("la TVA de référence", () => {
+  it("arrondit au millime demi supérieur, une fois, sur la somme HT", () => {
+    assert.equal(tvaDe(27_903, TAUX_DE_TEST), 5_302);
+    assert.equal(tvaDe(25_000, TAUX_DE_TEST), 4_750);
+    assert.equal(tvaDe(33_710, TAUX_DE_TEST), 6_405);
+    assert.equal(tvaDe(30_226, 210_000), 6_347);
+    // 5 × 0,1 = 0,5 : monte ; 4 × 0,1 = 0,4 : descend.
+    assert.equal(tvaDe(5, 100_000), 1);
+    assert.equal(tvaDe(4, 100_000), 0);
+    assert.equal(tvaDe(0, TAUX_DE_TEST), 0);
+  });
+});
+
+const passage = (jour: string, payer = true): Etape => ({ jour, quoi: "passage", payer });
+const monter = (jour: string, offre: string): Etape => ({ jour, quoi: "monter", offre });
+
+describe("le script de la règle simple, avec les chiffres de la spécification", () => {
+  it("cas 1 : Basic vers Team le 11/12, la période repart", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-11", "team")],
+      },
+      reglesDeTest(),
+    );
+    assert.equal(a.periodes.length, 2);
+    const [p0, p1] = a.periodes;
+    assert.deepEqual(
+      [p0!.du, p0!.au, p0!.ancre, p0!.ht, p0!.tva, p0!.ttc],
+      ["2026-12-01", "2027-01-01", "2026-12-01", 9_000, 1_710, 11_710],
+    );
+    assert.deepEqual(
+      [
+        p1!.du,
+        p1!.au,
+        p1!.ancre,
+        p1!.prixCycle,
+        p1!.deduction,
+        p1!.ht,
+        p1!.tva,
+        p1!.timbre,
+        p1!.ttc,
+      ],
+      ["2026-12-11", "2027-01-11", "2026-12-11", 34_000, 6_097, 27_903, 5_302, 1_000, 34_205],
+    );
+    assert.deepEqual([p1!.joursRestants, p1!.joursDuCycle, p1!.remplace], [21, 31, 0]);
+    // La période remplacée s'arrête le jour de la montée : un seul service chaque jour.
+    assert.deepEqual(a.finsEffectives, ["2026-12-11", "2027-01-11"]);
+  });
+
+  it("cas 2 : la montée le jour même du renouvellement payé déduit le prix entier", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-01", "team")],
+      },
+      reglesDeTest(),
+    );
+    const p = a.periodes[1]!;
+    assert.deepEqual([p.deduction, p.ht, p.tva, p.ttc], [9_000, 25_000, 4_750, 30_750]);
+    assert.equal(a.finsEffectives[0], "2026-12-01");
+  });
+
+  it("cas 2b : la montée quand le renouvellement n'est pas payé ne déduit rien", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01", false), monter("2026-12-01", "team")],
+      },
+      reglesDeTest(),
+    );
+    assert.equal(a.periodes.length, 1);
+    const p = a.periodes[0]!;
+    assert.deepEqual([p.deduction, p.ht, p.tva, p.ttc, p.remplace], [0, 34_000, 6_460, 41_460, -1]);
+  });
+
+  it("cas 3 : la montée au dernier jour (31/12) paie presque un cycle complet", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-31", "team")],
+      },
+      reglesDeTest(),
+    );
+    const p = a.periodes[1]!;
+    assert.deepEqual(
+      [p.joursRestants, p.deduction, p.ht, p.tva, p.ttc],
+      [1, 290, 33_710, 6_405, 41_115],
+    );
+    assert.deepEqual([p.du, p.au], ["2026-12-31", "2027-01-31"]);
+  });
+
+  it("cas 4 : deux montées le même jour égalent le saut direct, au millime", () => {
+    const deux = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-11", "solo"), monter("2026-12-11", "team")],
+      },
+      reglesDeTest(),
+    );
+    const direct = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-11", "team")],
+      },
+      reglesDeTest(),
+    );
+    const [, m1, m2] = deux.periodes;
+    assert.deepEqual([m1!.deduction, m1!.ht, m1!.tva, m1!.ttc], [6_097, 12_903, 2_452, 16_355]);
+    assert.deepEqual([m2!.deduction, m2!.ht, m2!.tva, m2!.ttc], [19_000, 15_000, 2_850, 18_850]);
+    assert.equal(m1!.ht + m2!.ht, 27_903);
+    assert.equal(m1!.ht + m2!.ht, direct.periodes[1]!.ht);
+    // Le jour de la première montée n'a plus de période effective : fin effective = début.
+    assert.equal(deux.finsEffectives[1], "2026-12-11");
+  });
+
+  it("cas 5 : deux montées à des jours différents, la déduction porte sur le prix brut", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), monter("2026-12-06", "solo"), monter("2026-12-20", "team")],
+      },
+      reglesDeTest(),
+    );
+    const [, m1, m2] = a.periodes;
+    assert.deepEqual([m1!.deduction, m1!.ht], [7_548, 11_452]);
+    assert.deepEqual(
+      [m2!.joursRestants, m2!.joursDuCycle, m2!.deduction, m2!.ht],
+      [17, 31, 10_419, 23_581],
+    );
+    // Pas d'égalité avec un saut direct : chaque période est payée en entier, la déduction de la
+    // seconde porte sur le prix BRUT de Solo (19 000), pas sur les 11 452 réellement décaissés.
+    assert.equal(m2!.deduction, valeurNonUtilisee(19_000, 17, 31));
+    assert.notEqual(m2!.deduction, valeurNonUtilisee(m1!.ht, 17, 31));
+  });
+
+  it("cas 9 : la montée porte sur la part du titulaire quand la comptabilité paie déjà", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          { jour: "2026-12-01", quoi: "cabinet_en_place", offre: "solo" },
+          passage("2026-12-01"),
+          monter("2026-12-11", "premium"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    const [p0, p1] = a.periodes;
+    assert.equal(p0!.prixCycle, 15_000);
+    assert.deepEqual(
+      [p1!.prixCycle, p1!.deduction, p1!.ht, p1!.tva, p1!.ttc],
+      [40_000, 10_161, 29_839, 5_669, 36_508],
+    );
+  });
+
+  it("cas 10 et 11 : la comptabilité acceptée en cours de période n'agit qu'à la frontière", () => {
+    const sans = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-11", quoi: "cabinet_arrive", offre: "solo" },
+          passage("2027-01-01"),
+          passage("2027-02-01"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    // Solo plafonné à Basic : la comptabilité paie tout, le titulaire ne doit plus rien.
+    assert.equal(sans.periodes.length, 1);
+    assert.deepEqual(sans.effetsDeLaComptabilite, ["2027-01-01"]);
+    assert.deepEqual(sans.releves, [{ du: "2027-01-01", au: "2027-02-01", ht: 9_000 }]);
+
+    const monte = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "cabinet_arrive", offre: "solo" },
+          monter("2026-12-15", "team"),
+          passage("2027-01-01"),
+          passage("2027-01-15"),
+          passage("2027-02-01"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    // La période repart le 15/12 : l'effet glisse à sa fin, le 15/01 ; jamais de jour libre ni double.
+    assert.deepEqual(monte.effetsDeLaComptabilite, ["2027-01-15"]);
+    assert.equal(monte.periodes[2]!.du, "2027-01-15");
+    assert.equal(monte.periodes[2]!.prixCycle, 34_000 - 19_000);
+    // Relevé de janvier : la comptabilité du 15 au 31 (17 jours sur 31) à 19 000.
+    assert.deepEqual(monte.releves, [{ du: "2027-01-15", au: "2027-02-01", ht: 10_419 }]);
+  });
+
+  it("cas 12 : payé en retard dans le délai, la période garde son ancre", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), passage("2027-01-10")],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(
+      [a.periodes[1]!.du, a.periodes[1]!.au, a.periodes[1]!.ancre, a.periodes[1]!.cause],
+      ["2027-01-01", "2027-02-01", "2026-12-01", "renouvellement"],
+    );
+  });
+
+  it("cas 13 : payé après la fermeture, c'est une réactivation d'ancre neuve", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [passage("2026-12-01"), passage("2027-01-20")],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(
+      [a.periodes[1]!.du, a.periodes[1]!.au, a.periodes[1]!.ancre, a.periodes[1]!.cause],
+      ["2027-01-20", "2027-02-20", "2027-01-20", "reactivation"],
+    );
+  });
+
+  it("cas 12b et 13b : la frontière du délai est le quatorzième jour inclus, pas le quinzième", () => {
+    const payeLe = (jour: string) =>
+      simuler(
+        { ancre: "2026-12-01", offre: "basic", etapes: [passage("2026-12-01"), passage(jour)] },
+        reglesDeTest(),
+      ).periodes[1]!;
+    // L'échéance est le 01/01 ; le délai de fermeture est de 14 jours.
+    assert.deepEqual(
+      [payeLe("2027-01-15").cause, payeLe("2027-01-15").du],
+      ["renouvellement", "2027-01-01"],
+    );
+    assert.deepEqual(
+      [payeLe("2027-01-16").cause, payeLe("2027-01-16").du],
+      ["reactivation", "2027-01-16"],
+    );
+  });
+
+  it("le relevé de la comptabilité s'arrondit au millime demi supérieur, une fois par ligne", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "cabinet_arrive", offre: "solo" },
+          monter("2026-12-20", "team"),
+          passage("2027-01-20"),
+          passage("2027-02-01"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    // 12 jours de janvier (du 20 au 31) sur 31, à 19 000 : 7 354,84 au demi supérieur, 7 355.
+    // Second calcul : /tmp/q/calc.py, fractions exactes (19000 · 12 / 31).
+    assert.deepEqual(a.releves[0], { du: "2027-01-20", au: "2027-02-01", ht: 7_355 });
+  });
+
+  it("cas 14 : une période à cheval sur le 1er janvier garde le taux de son premier jour", () => {
+    const loi = reglesDeTest({
+      fiscalite: (jour) => ({ taux: jour >= "2027-01-01" ? 210_000 : 190_000, timbre: 1_000 }),
+    });
+    const a = simuler(
+      {
+        ancre: "2026-12-18",
+        offre: "basic",
+        etapes: [passage("2026-12-18"), passage("2027-01-18")],
+      },
+      loi,
+    );
+    assert.deepEqual(
+      [a.periodes[0]!.taux, a.periodes[0]!.tva, a.periodes[0]!.ttc],
+      [190_000, 1_710, 11_710],
+    );
+    assert.deepEqual(
+      [a.periodes[1]!.taux, a.periodes[1]!.tva, a.periodes[1]!.ttc],
+      [210_000, 1_890, 11_890],
+    );
+  });
+
+  it("cas 14b : la montée du 5/01 prend le taux du 5/01 sur le HT net", () => {
+    const loi = reglesDeTest({
+      fiscalite: (jour) => ({ taux: jour >= "2027-01-01" ? 210_000 : 190_000, timbre: 1_000 }),
+    });
+    const a = simuler(
+      {
+        ancre: "2026-12-18",
+        offre: "basic",
+        etapes: [passage("2026-12-18"), monter("2027-01-05", "team")],
+      },
+      loi,
+    );
+    const p = a.periodes[1]!;
+    assert.deepEqual(
+      [p.deduction, p.ht, p.taux, p.tva, p.ttc],
+      [3_774, 30_226, 210_000, 6_347, 37_573],
+    );
+  });
+
+  it("cas 15 : l'annuel est payé en une fois, la montée relance 12 mois", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [{ jour: "2026-12-01", quoi: "annuel" }, monter("2027-06-11", "premium")],
+      },
+      reglesDeTest(),
+    );
+    const [an, mo] = a.periodes;
+    assert.deepEqual(
+      [an!.du, an!.au, an!.prixCycle, an!.ht, an!.tva, an!.ttc, an!.annuelle],
+      ["2026-12-01", "2027-12-01", 340_000, 340_000, 64_600, 405_600, true],
+    );
+    assert.deepEqual(
+      [
+        mo!.du,
+        mo!.au,
+        mo!.joursRestants,
+        mo!.joursDuCycle,
+        mo!.deduction,
+        mo!.ht,
+        mo!.tva,
+        mo!.ttc,
+      ],
+      ["2027-06-11", "2028-06-11", 173, 365, 161_151, 428_849, 81_481, 511_330],
+    );
+  });
+
+  it("cas 19 : l'ancre du 31 janvier, 28 puis 29 jours", () => {
+    for (const [ancre, montee, restants, cycle, deduction, ttc] of [
+      ["2027-01-31", "2027-02-10", 18, 28, 5_786, 34_575],
+      ["2028-01-31", "2028-02-10", 19, 29, 5_897, 34_443],
+    ] as const) {
+      const a = simuler(
+        { ancre, offre: "basic", etapes: [passage(ancre), monter(montee, "team")] },
+        reglesDeTest(),
+      );
+      const p = a.periodes[1]!;
+      assert.deepEqual(
+        [p.joursRestants, p.joursDuCycle, p.deduction, p.ttc, p.du],
+        [restants, cycle, deduction, ttc, montee],
+      );
+    }
+  });
+
+  it("cas 6 et 7 : la descente suit la fin de la nouvelle période, et la montée l'annule", () => {
+    const apresMontee = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          monter("2026-12-11", "team"),
+          { jour: "2026-12-15", quoi: "descendre", offre: "basic" },
+        ],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(apresMontee.descentes, [
+      { offre: "basic", demandeeLe: "2026-12-15", effet: "2027-01-11", statut: "programmee" },
+    ]);
+    assert.equal(apresMontee.periodes.length, 2);
+
+    const annulee = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "descendre", offre: "basic" },
+          monter("2026-12-15", "premium"),
+          passage("2027-01-15"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(
+      annulee.descentes.map((d) => d.statut),
+      ["annulee"],
+    );
+    assert.equal(annulee.periodes[annulee.periodes.length - 1]!.offre, "premium");
+    assert.equal(annulee.periodes[annulee.periodes.length - 1]!.du, "2027-01-15");
+
+    const effective = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "descendre", offre: "basic" },
+          passage("2027-01-01"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(
+      [effective.periodes[1]!.offre, effective.periodes[1]!.ht, effective.periodes[1]!.deduction],
+      ["basic", 9_000, 0],
+    );
+    assert.deepEqual(
+      effective.descentes.map((d) => d.statut),
+      ["appliquee"],
+    );
+  });
+
+  it("cas 8 : une montée est refusée tant qu'une résiliation est programmée", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "resilier" },
+          monter("2026-12-10", "team"),
+          passage("2027-01-01"),
+          passage("2027-01-05"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(a.refus, [{ indexEtape: 2, motif: "resiliation_programmee" }]);
+    assert.deepEqual(a.resiliations, [{ demandeeLe: "2026-12-05", effet: "2027-01-01" }]);
+    // Aucune période après la fin payée, aucun avoir : la licence s'arrête.
+    assert.equal(a.periodes.length, 1);
+  });
+
+  it("une résiliation annulée n'empêche plus ni la montée ni le renouvellement", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "basic",
+        etapes: [
+          passage("2026-12-01"),
+          { jour: "2026-12-05", quoi: "resilier" },
+          { jour: "2026-12-06", quoi: "annuler_la_resiliation" },
+          monter("2026-12-10", "solo"),
+          passage("2027-01-10"),
+        ],
+      },
+      reglesDeTest(),
+    );
+    assert.deepEqual(a.refus, []);
+    assert.equal(a.periodes.length, 3);
+  });
+
+  it("une place payante relance la période, une place incluse ne change rien", () => {
+    const etapes: Etape[] = [
+      passage("2026-12-01"),
+      { jour: "2026-12-05", quoi: "place" },
+      { jour: "2026-12-05", quoi: "place" },
+      { jour: "2026-12-12", quoi: "place" },
+    ];
+    const a = simuler({ ancre: "2026-12-01", offre: "team", etapes }, reglesDeTest());
+    // Le dirigeant et deux places = 3 incluses : la troisième place ajoutée est la première payante.
+    assert.equal(a.periodes.length, 2);
+    assert.deepEqual([a.periodes[1]!.du, a.periodes[1]!.prixCycle], ["2026-12-12", 34_000 + 5_000]);
+  });
+
+  it("le prix de la période est celui du jour où elle commence", () => {
+    const cher = reglesDeTest({
+      prix: (offre, jour) =>
+        offre === "solo" && jour >= "2027-01-01" ? 20_000 : PRIX_DE_LA_GRILLE_DE_TEST[offre]!,
+    });
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "solo",
+        etapes: [passage("2026-12-01"), monter("2026-12-12", "team"), passage("2027-01-12")],
+      },
+      cher,
+    );
+    // Payé avant la date d'effet : l'ancien prix jusqu'à la fin de la période payée.
+    assert.equal(a.periodes[0]!.prixCycle, 19_000);
+    assert.equal(a.periodes[1]!.deduction, 12_258);
+    const renouvellement = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "solo",
+        etapes: [passage("2026-12-01"), passage("2027-01-01")],
+      },
+      cher,
+    );
+    assert.deepEqual(
+      [renouvellement.periodes[1]!.prixCycle, renouvellement.periodes[1]!.ttc],
+      [20_000, 24_800],
+    );
+    // Une montée après la date d'effet déduit le prix BRUT de la période (20 000), pas un recalcul.
+    const apres = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "solo",
+        etapes: [passage("2026-12-01"), passage("2027-01-01"), monter("2027-01-05", "team")],
+      },
+      cher,
+    );
+    assert.deepEqual(
+      [apres.periodes[2]!.deduction, apres.periodes[2]!.ht, apres.periodes[2]!.ttc],
+      [17_419, 16_581, 20_731],
+    );
+  });
+});
