@@ -184,6 +184,42 @@ export async function jouer(
       }
       case "cabinet_en_place":
         return;
+      case "cabinet_change": {
+        if (!cab) throw new Error("aucune comptabilité dont changer la part");
+        const comptable = cab;
+        await enPersonne(db, comptable.expert);
+        const r = await essayer(
+          db,
+          async () =>
+            (
+              await db.query<{ r: { acces_id?: string; effet?: string } }>(
+                "select public.acces_changer_offre($1, $2) as r",
+                [comptable.acces, e.offre],
+              )
+            ).rows[0]!.r,
+        );
+        await db.query("reset role");
+        if ("refus" in r) {
+          etapesRefusees.push(i);
+          return;
+        }
+        // Une baisse attend l'accord du dirigeant : il l'accorde sur-le-champ.
+        const proposee = (
+          await db.query<{ id: string }>(
+            `select id from facturation.acces_descentes
+              where acces_id = $1 and statut = 'propose' order by created_at desc limit 1`,
+            [comptable.acces],
+          )
+        ).rows[0];
+        if (proposee) {
+          await enPersonne(db, p.titulaire);
+          await db.query("select public.acces_descente_repondre($1, true)", [proposee.id]);
+          await db.query("reset role");
+        }
+        if (r.ok.acces_id) cab = { ...comptable, acces: r.ok.acces_id };
+        await immediat(db);
+        return;
+      }
       case "cabinet_part":
         if (!cab) throw new Error("aucune comptabilité à détacher");
         await enPersonne(db, cab.expert);

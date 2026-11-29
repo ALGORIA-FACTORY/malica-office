@@ -83,6 +83,12 @@ const DELAI_LARGE = 45;
 /** Les jours d'une licence héritée : le jour n de sa première période, n de 0 à 30. */
 const TOUS_LES_N = Array.from({ length: 31 }, (_, n) => n);
 const N_RAPIDES = [0, 1, 2, 14, 15, 29, 30];
+/**
+ * Le balayage long des licences héritées, pour le mode complet : 96 jours, comme l'ancienne suite,
+ * de la première période jusqu'à plus de trois mois de retard (réactivations, ancres avant et
+ * après les deux grilles d'octobre 2026).
+ */
+const LES_96_JOURS = Array.from({ length: 96 }, (_, n) => n);
 
 interface SpecAncre {
   id: string;
@@ -272,7 +278,7 @@ function familleA(ctx: Contexte): Cas[] {
     ctx,
     "a",
     "heritee",
-    ctx.plein ? TOUS_LES_N : [0, 1, 13, 14, 15, 27],
+    ctx.plein ? LES_96_JOURS : [0, 1, 13, 14, 15, 27],
     { offre: "solo" },
     (h) => passages(h.T, ajouterMois(h.ancre, 1)),
     {},
@@ -348,13 +354,17 @@ function familleB(ctx: Contexte): Cas[] {
   const offres: Array<[string, string]> = [
     ["basic", "team"],
     ["solo", "premium"],
+    ["basic", "solo"],
+    ["basic", "premium"],
+    ["solo", "team"],
+    ["team", "premium"],
   ];
   return offres.flatMap(([de, vers], k) =>
     heriteeDe(
       ctx,
       "b",
       "ui",
-      k === 0 ? nSelon(ctx) : ctx.plein ? TOUS_LES_N : [0, 14, 30],
+      k === 0 ? nSelon(ctx) : ctx.plein ? TOUS_LES_N : k === 1 ? [0, 14, 30] : [0, 30],
       { offre: de, delai: DELAI_LARGE, dansLaPremierePeriode: true },
       (h) => [
         passage(h.T),
@@ -374,7 +384,7 @@ function familleC(ctx: Contexte): Cas[] {
     ctx,
     "c",
     "ui",
-    ctx.plein ? TOUS_LES_N : [0, 1, 14, 27],
+    ctx.plein ? LES_96_JOURS : [0, 1, 14, 27],
     { offre: "basic" },
     (h) => [
       passage(h.T, false),
@@ -392,6 +402,13 @@ function familleD(ctx: Contexte): Cas[] {
     ...heriteeDe(ctx, "d", "ui", ns, { offre: "team" }, (h) => [
       passage(h.T),
       { jour: h.T, quoi: "descendre", offre: "basic" },
+      ...passages(ajouterMois(h.ancre, 1), ajouterMois(h.ancre, 2)),
+    ]),
+    // C20 : la descente annulée par son titulaire, sans effet financier.
+    ...heriteeDe(ctx, "d", "descente-annulee", ctx.plein ? ns : [5, 20], { offre: "team" }, (h) => [
+      passage(h.T),
+      { jour: h.T, quoi: "descendre", offre: "basic" },
+      { jour: h.T, quoi: "annuler_la_descente" },
       ...passages(ajouterMois(h.ancre, 1), ajouterMois(h.ancre, 2)),
     ]),
     // La montée annule la descente programmée, puis la période repart.
@@ -490,7 +507,9 @@ function familleE(ctx: Contexte): Cas[] {
 // ------------------------------------------------------------ (f) la comptabilité part
 
 function familleF(ctx: Contexte): Cas[] {
-  return heriteeDe(
+  const D4 = { decision: "D4-cabinet-a-la-frontiere" };
+  const nF = ctx.plein ? [0, 5, 10, 14, 20, 27] : [0, 10];
+  const depart = heriteeDe(
     ctx,
     "f",
     "depart",
@@ -510,8 +529,71 @@ function familleF(ctx: Contexte): Cas[] {
         ),
       ];
     },
-    { incertain: "D4-depart-du-cabinet" },
+    { decision: "D4-cabinet-a-la-frontiere" },
   );
+  const enPlace = (h: Heritee): void => {
+    if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
+      throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+  };
+  const opt = (offre: string) =>
+    ({ offre, cabinets: true, delai: DELAI_LARGE, dansLaPremierePeriode: true }) as const;
+  const suite = (h: Heritee): Etape[] =>
+    passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2), ...premiersDuMois(h.T, ajouterMois(h.T, 3)));
+  // D4 : la comptabilité qui monte (hausse) ou descend (baisse, accord du dirigeant) ne change de
+  // part qu'à la frontière de période ; le relevé garde une ligne par offre.
+  const hausse = heriteeDe(
+    ctx,
+    "f",
+    "hausse",
+    nF,
+    opt("team"),
+    (h) => {
+      enPlace(h);
+      return [
+        { jour: h.ancre, quoi: "cabinet_en_place", offre: "solo" },
+        passage(h.T),
+        { jour: h.T, quoi: "cabinet_change", offre: "team" },
+        ...suite(h),
+      ];
+    },
+    D4,
+  );
+  const baisse = heriteeDe(
+    ctx,
+    "f",
+    "baisse",
+    nF,
+    opt("premium"),
+    (h) => {
+      enPlace(h);
+      return [
+        { jour: h.ancre, quoi: "cabinet_en_place", offre: "team" },
+        passage(h.T),
+        { jour: h.T, quoi: "cabinet_change", offre: "solo" },
+        ...suite(h),
+      ];
+    },
+    D4,
+  );
+  // C44 : la comptabilité paie tout puis part : la société reprend à la frontière, sans facture avant.
+  const seule = heriteeDe(
+    ctx,
+    "f",
+    "depart-sans-facture",
+    nF,
+    opt("solo"),
+    (h) => {
+      enPlace(h);
+      return [
+        { jour: h.ancre, quoi: "cabinet_en_place", offre: "solo" },
+        passage(h.T),
+        { jour: h.T, quoi: "cabinet_part" },
+        ...suite(h),
+      ];
+    },
+    D4,
+  );
+  return [...depart, ...hausse, ...baisse, ...seule];
 }
 
 // --------------------------------------------- (g) la comptabilité seule, l'hybride, sur ancre future
@@ -594,35 +676,43 @@ function familleH(ctx: Contexte): Cas[] {
 
 function familleI(ctx: Contexte): Cas[] {
   const ages = ctx.plein ? Array.from({ length: 26 }, (_, m) => m) : [0, 1, 7, 13, 14, 15, 25];
-  return ages.map((m) => ({
-    id: `i.essai/age=${m}`,
-    famille: "i",
-    attributs: { variante: "essai", payeur: "titulaire", age: m },
-    rapide: [0, 1, 7, 13, 14, 15, 25].includes(m),
-    executer: async (db: Db): Promise<Execution> => {
-      const s = await monde(db);
-      const T = await jourDe(db);
-      await enPersonne(db, s.operateur);
-      await db.query(
-        "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
-      );
-      await db.query("reset role");
-      const p = await uneEntree(db, await jourDe(db, -m));
-      // Pendant l'essai, le robot passe chaque jour : il ne doit rien faire naître. Le paiement
-      // d'un abonnement convertit l'essai : la première période commence le jour du paiement.
-      const veilles = Array.from({ length: m }, (_, k) => ajouterJours(T, -m + k));
-      const sc: Scenario = {
-        ancre: T,
-        offre: "basic",
-        etapes: [
-          ...passages(...veilles),
-          { jour: T, quoi: "monter", offre: "basic" },
-          ...passages(ajouterMois(T, 1)),
-        ],
-      };
-      return jouer(db, sc, { s, p: { ...p } }, { age: m });
-    },
-  }));
+  const variantes: Array<[string, string]> = [
+    ["essai", "basic"],
+    ["essai-team", "team"],
+  ];
+  return variantes.flatMap(([variante, offre]) =>
+    ages
+      .filter((m) => variante === "essai" || [0, 7, 15, 25].includes(m))
+      .map((m) => ({
+        id: `i.${variante}/age=${m}`,
+        famille: "i",
+        attributs: { variante, payeur: "titulaire", age: m },
+        rapide: variante === "essai" ? [0, 1, 7, 13, 14, 15, 25].includes(m) : [0, 15].includes(m),
+        executer: async (db: Db): Promise<Execution> => {
+          const s = await monde(db);
+          const T = await jourDe(db);
+          await enPersonne(db, s.operateur);
+          await db.query(
+            "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
+          );
+          await db.query("reset role");
+          const p = await uneEntree(db, await jourDe(db, -m));
+          // Pendant l'essai, le robot passe chaque jour : il ne doit rien faire naître. Le paiement
+          // d'un abonnement convertit l'essai : la première période commence le jour du paiement.
+          const veilles = Array.from({ length: m }, (_, k) => ajouterJours(T, -m + k));
+          const sc: Scenario = {
+            ancre: T,
+            offre,
+            etapes: [
+              ...passages(...veilles),
+              { jour: T, quoi: "monter", offre },
+              ...passages(ajouterMois(T, 1)),
+            ],
+          };
+          return jouer(db, sc, { s, p: { ...p } }, { age: m });
+        },
+      })),
+  );
 }
 
 // ---------------------------------------------------------------- (j) le retard et la réactivation
@@ -683,22 +773,54 @@ function familleJ(ctx: Contexte): Cas[] {
 // ------------------------------------------------------------------------------------ (k) l'annuel
 
 function familleK(ctx: Contexte): Cas[] {
-  const incertain = { incertain: "D5-annuel-en-cours-de-periode" };
+  const decidee = { decision: "D5-annuel-en-cours-de-periode" };
   const base = { offre: "solo", delai: DELAI_LARGE, dansLaPremierePeriode: true } as const;
   return [
-    // INCERTAIN : l'annuel souscrit au milieu d'une période déduit la valeur non utilisée du mois.
+    // Décision D5 du CEO : l'annuel en cours de période est une montée, avec la déduction exacte.
+    ...["solo", "team", "premium"].flatMap((offre) =>
+      heriteeDe(
+        ctx,
+        "k",
+        "annuel",
+        offre === "solo" || ctx.plein ? (ctx.plein ? TOUS_LES_N : [0, 3, 14, 27, 30]) : [0, 30],
+        { ...base, offre },
+        (h) => [
+          passage(h.T),
+          { jour: h.T, quoi: "annuel" },
+          ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+        ],
+        { ...decidee, offre },
+        `/${offre}`,
+      ),
+    ),
+    // C30 : au bout des 12 mois le robot renouvelle ; rien n'est rattrapé sur l'année payée.
     ...heriteeDe(
       ctx,
       "k",
-      "annuel",
-      ctx.plein ? TOUS_LES_N : [0, 3, 14, 27, 30],
+      "annuel-fin",
+      ctx.plein ? [0, 10, 20, 30] : [0, 30],
       base,
       (h) => [
         passage(h.T),
         { jour: h.T, quoi: "annuel" },
-        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+        ...passages(ajouterMois(h.T, 11), ajouterMois(h.T, 12), ajouterMois(h.T, 13)),
       ],
-      incertain,
+      decidee,
+    ),
+    // C29 : une descente demandée pendant l'année vise la fin de l'année payée (règle 3).
+    ...heriteeDe(
+      ctx,
+      "k",
+      "annuel-puis-descente",
+      ctx.plein ? [0, 10, 20, 30] : [0, 30],
+      { ...base, offre: "team" },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "annuel" },
+        { jour: h.T, quoi: "descendre", offre: "solo" },
+        ...passages(ajouterMois(h.T, 12)),
+      ],
+      decidee,
     ),
     // Une montée sur l'annuel relance les 12 mois (le même jour : r = n).
     ...heriteeDe(
@@ -713,7 +835,7 @@ function familleK(ctx: Contexte): Cas[] {
         { jour: h.T, quoi: "monter", offre: "premium" },
         ...passages(ajouterMois(h.T, 1)),
       ],
-      incertain,
+      decidee,
     ),
     // T04 : la comptabilité attribuée en pleine année ne prend effet qu'à la fin de l'année payée.
     ...heriteeDe(
@@ -736,7 +858,7 @@ function familleK(ctx: Contexte): Cas[] {
           ),
         ];
       },
-      incertain,
+      decidee,
     ),
   ];
 }
@@ -855,7 +977,7 @@ function familleL(): Cas[] {
           scenario: sc,
           comptabilite: cab,
           robotSansFacture,
-          attributs: { incertain: "D4-depart-du-cabinet" },
+          attributs: { decision: "D4-cabinet-a-la-frontiere" },
         };
       },
     },
@@ -1072,7 +1194,7 @@ function familleO(ctx: Contexte): Cas[] {
       const p = await unePme(db, T, "team");
       await immediat(db);
       const sc: Scenario = { ancre: T, offre: "team", etapes: [{ jour: T, quoi: "annuel" }] };
-      return jouer(db, sc, { s, p }, { loi: true, incertain: "D5-annuel-en-cours-de-periode" });
+      return jouer(db, sc, { s, p }, { loi: true, decision: "D5-annuel-en-cours-de-periode" });
     },
   });
   return cas;
@@ -1188,6 +1310,69 @@ function familleQ(): Cas[] {
   }));
 }
 
+// ------------------------------------------------------------- (r) l'argent qui ne colle pas
+
+/** C59 : un paiement dont le montant diffère de la demande est refusé, nommément, et ne facture rien. */
+function familleR(): Cas[] {
+  return [
+    {
+      id: "r.montant-different",
+      famille: "r",
+      attributs: { variante: "montant-different", payeur: "titulaire" },
+      rapide: true,
+      executer: async (db) => {
+        const h = await licenceHeritee(db, 5, {
+          offre: "basic",
+          delai: DELAI_LARGE,
+          dansLaPremierePeriode: true,
+        });
+        // La première période est facturée ; la demande de montée reste ensuite à régler.
+        const robotSansFacture = await tour(db, h.p.licence, h.T);
+        const demande = await demander(db, h.p, "team");
+        if (!demande.paiement) throw new Error("la montée ne fait naître aucune demande");
+        await db.query("savepoint mauvais_montant");
+        let observe = "aucun refus";
+        try {
+          await enPersonne(db, h.p.titulaire);
+          await db.query(
+            `with cgv as (select public.paiement_cgv_accepter($1::uuid, (plateforme.cgv_en_vigueur()).id))
+             select public.paiement_inscrire($1::uuid, 'lien_cree', 'clictopay', 'REF-MONTANT', 'https://test.clictopay.com/pay/REF-MONTANT', '{}', 'visa') from cgv`,
+            [demande.paiement.paiement_id],
+          );
+          await db.query(
+            `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', 'REF-MONTANT', null,
+                    jsonb_build_object('unites_encaissees',
+                      (select (trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint - 1000)::text
+                         from facturation.paiements_en_ligne_v v
+                         join ref.devises d on d.code = v.devise
+                        where v.paiement_id = $1::uuid)))`,
+            [demande.paiement.paiement_id],
+          );
+        } catch (e) {
+          observe = (e as Error).message.split("\n")[0]!;
+          await db.query("rollback to savepoint mauvais_montant");
+        }
+        await db.query("reset role");
+        const sc: Scenario = { ancre: h.ancre, offre: "basic", etapes: passages(h.T) };
+        return {
+          licence: h.p.licence,
+          scenario: sc,
+          robotSansFacture,
+          points: [
+            {
+              invariant: "I8",
+              etape: "un paiement de montant différent de la demande est refusé",
+              attendu: "refus.paiement.montant_different",
+              observe,
+            },
+          ],
+          attributs: {},
+        };
+      },
+    },
+  ];
+}
+
 export function construireLesCas(ctx: Contexte): Cas[] {
   return [
     ...familleA(ctx),
@@ -1207,5 +1392,6 @@ export function construireLesCas(ctx: Contexte): Cas[] {
     ...familleO(ctx),
     ...familleP(ctx),
     ...familleQ(),
+    ...familleR(),
   ].filter((c) => ctx.plein || c.rapide);
 }

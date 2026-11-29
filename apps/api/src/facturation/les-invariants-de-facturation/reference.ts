@@ -37,11 +37,13 @@
  *  8. L'annuel : 12 mois depuis la souscription, payé en une fois (12 − mois offerts) × prix, au
  *     taux du jour de souscription ; une montée sur l'annuel relance 12 mois.
  *
- * INCERTAIN (le texte du CEO ne le dit pas, la spécification le propose ; la ligne de la référence
- * qui le porte est marquée « INCERTAIN ») : la souscription de l'annuel au milieu d'une période
- * (traitée comme une montée : déduction de la valeur non utilisée), l'octroi d'une place payante
- * (traité comme une montée), le départ de la comptabilité (à la frontière de la période du
- * titulaire), le retard payé dans le délai (ancre conservée).
+ * DÉCISIONS DU CEO que la référence applique (29 novembre 2026) : D2, un paiement tardif après la
+ * fermeture ou une réactivation ouvre une période d'ancre neuve, les jours de fermeture sont
+ * gratuits et déclarés ; D4, tout changement de part de la comptabilité (arrivée, hausse, baisse,
+ * départ) prend effet à la frontière de période, jamais au jour du geste ; D5, passer en annuel en
+ * cours de période est une montée (la période repart ce jour-là pour 12 mois, déduction exacte).
+ * HYPOTHÈSE de la spécification, pas encore décidée : D3, l'octroi d'une place payante se traite
+ * comme une montée.
  */
 
 export type Jour = string;
@@ -189,6 +191,7 @@ export type Etape =
   | { jour: Jour; quoi: "place" }
   | { jour: Jour; quoi: "cabinet_arrive"; offre: string }
   | { jour: Jour; quoi: "cabinet_en_place"; offre: string }
+  | { jour: Jour; quoi: "cabinet_change"; offre: string }
   | { jour: Jour; quoi: "cabinet_part" }
   | { jour: Jour; quoi: "suspendre" }
   | { jour: Jour; quoi: "reprendre" };
@@ -310,14 +313,18 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let dernierPassage: Jour = s.ancre;
 
   const cabinetActif = (): Cabinet | null => cabinets[cabinets.length - 1] ?? null;
+  /** La comptabilité qui paie `jour` : la dernière dont l'effet est posé et la fin n'est pas venue. */
+  const cabinetDuJour = (jour: Jour): Cabinet | null =>
+    [...cabinets]
+      .reverse()
+      .find((x) => x.effet !== null && x.effet <= jour && (x.fin === null || jour < x.fin)) ?? null;
   const payantes = (o: string, jour: Jour): number =>
     Math.max(0, membres - r.siegesInclus(o, jour));
   const total = (o: string, jour: Jour): number =>
     r.prix(o, jour) + payantes(o, jour) * r.prixSiege(o, jour);
   const partDeLaComptabilite = (jour: Jour, tot: number): number => {
-    const c = cabinetActif();
-    if (!c || c.effet === null || c.effet > jour || (c.fin !== null && jour >= c.fin)) return 0;
-    return Math.min(r.prix(c.offre, jour), tot);
+    const c = cabinetDuJour(jour);
+    return c ? Math.min(r.prix(c.offre, jour), tot) : 0;
   };
 
   /** Ouvre une période : un devis chiffré à `du`, une facture si le titulaire doit quelque chose. */
@@ -404,14 +411,17 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         frontiere = f;
         return;
       }
-      const c = cabinetActif();
-      if (c && c.effet === null) {
-        c.effet = f;
-        effetsDeLaComptabilite.push(f);
-      }
-      if (c && c.departEnAttente) {
-        c.fin = f;
-        c.departEnAttente = false;
+      // Décision D4 du CEO : tout changement de part du comptable (arrivée, hausse, baisse, départ)
+      // prend effet à la frontière de la période, jamais au jour du geste.
+      for (const c of cabinets) {
+        if (c.effet === null) {
+          c.effet = f;
+          effetsDeLaComptabilite.push(f);
+        }
+        if (c.departEnAttente) {
+          c.fin = f;
+          c.departEnAttente = false;
+        }
       }
       if (descente) {
         offre = descente.offre;
@@ -496,7 +506,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         break;
       }
       case "annuel": {
-        // INCERTAIN : l'annuel souscrit au milieu d'une période compte comme une montée.
+        // Décision D5 du CEO : l'annuel souscrit au milieu d'une période est une montée : la période
+        // repart ce jour-là pour 12 mois, avec la déduction exacte de la valeur non utilisée.
         const couvre = courante && courante.du <= e.jour && e.jour < courante.au ? courante : null;
         ouvrir("annuel", i, e.jour, e.jour, ajouterMois(e.jour, 12), offre, true, couvre);
         break;
@@ -504,7 +515,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       case "place": {
         const avant = courante ? payantes(courante.offre, e.jour) : 0;
         membres += 1;
-        // INCERTAIN (D3) : une place payante relance la période comme une montée.
+        // Une place payante relance la période comme une montée (une seule règle pour la capacité).
         if (courante && courante.du <= e.jour && e.jour < courante.au) {
           if (payantes(courante.offre, e.jour) > avant && !resiliation) {
             ouvrir(
@@ -537,10 +548,28 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         effetsDeLaComptabilite.push(e.jour);
         break;
       }
+      case "cabinet_change": {
+        const c = [...cabinets].reverse().find((x) => x.fin === null && !x.departEnAttente);
+        if (!c || c.offre === e.offre) break;
+        if (c.effet === null) {
+          c.offre = e.offre;
+          break;
+        }
+        const couvre = courante && courante.du <= e.jour && e.jour < courante.au;
+        if (couvre) {
+          c.departEnAttente = true;
+          cabinets.push({ offre: e.offre, effet: null, fin: null, departEnAttente: false });
+        } else {
+          c.fin = e.jour;
+          cabinets.push({ offre: e.offre, effet: e.jour, fin: null, departEnAttente: false });
+          effetsDeLaComptabilite.push(e.jour);
+        }
+        break;
+      }
       case "cabinet_part": {
         const c = cabinetActif();
         if (!c) break;
-        // INCERTAIN (D4) : le départ prend effet à la frontière de la période du titulaire.
+        // Décision D4 : le départ prend effet à la frontière de la période du titulaire.
         if (courante && courante.du <= e.jour && e.jour < courante.au) c.departEnAttente = true;
         else c.fin = e.jour;
         break;
