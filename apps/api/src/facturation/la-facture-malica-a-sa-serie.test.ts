@@ -207,6 +207,25 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       db
         .query<{ n: string }>("select facturation.numero_de_facture($1::date) as n", [annee])
         .then((r) => r.rows[0]!.n);
+    // Le numéro de processus de B se lit AVANT qu'il ne tire : sa connexion sera occupée à attendre.
+    const pidDeB = (await b.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid;
+    /**
+     * Attend que B soit ARRIVÉ au verrou que A tient (la base le dit : `wait_event_type = 'Lock'`).
+     * Un délai fixe ne prouvait rien sur une machine chargée : B n'était parfois pas encore arrivé,
+     * et A validait ou s'annulait avant lui.
+     */
+    const attendreLeVerrou = async () => {
+      for (let i = 0; i < 3000; i += 1) {
+        const { rows: en } = await pool!.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+            where pid = $1 and wait_event_type = 'Lock'`,
+          [pidDeB],
+        );
+        if (en[0]!.n > 0) return;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.fail("B n'est jamais arrivé au verrou de A");
+    };
     try {
       // A tire et s'annule : B, qui attendait, prend le MÊME numéro — aucun trou.
       await a.query("begin");
@@ -214,7 +233,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const premier = await tirer(a);
       let fini = false;
       const enAttente = tirer(b).then((n) => ((fini = true), n));
-      await new Promise((r) => setTimeout(r, 150));
+      await attendreLeVerrou();
       assert.equal(fini, false, "B attend le verrou de A");
       await a.query("rollback");
       assert.equal(await enAttente, premier, "le numéro d'une émission annulée est repris");
@@ -225,7 +244,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       await b.query("begin");
       const valide = await tirer(a);
       const suivant = tirer(b);
-      await new Promise((r) => setTimeout(r, 100));
+      await attendreLeVerrou();
       await a.query("commit");
       assert.equal(rang(await suivant), rang(valide) + 1);
       await b.query("rollback");

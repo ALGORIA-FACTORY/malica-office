@@ -53,6 +53,7 @@ import {
 } from "./lectures-d-essai.ts";
 import { readPieceFlow, relirePiece } from "./read-flow.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
+import { attendreLeJournal } from "../../observabilite/attendre-le-journal.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -90,17 +91,6 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
     };
   };
   const journalisesPour = (pieceId: string) => journalises.filter((p) => p === pieceId).length;
-
-  /** Le journal d'observabilité écrit par lots, après coup : on attend qu'il l'ait fait. */
-  async function attendre<T>(lire: () => Promise<T | null | false>, quoi: string): Promise<T> {
-    const limite = Date.now() + 10_000;
-    for (;;) {
-      const v = await lire();
-      if (v) return v;
-      if (Date.now() > limite) assert.fail(`le journal n'a pas écrit : ${quoi}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
 
   /** Un dossier que le cabinet tient, son dirigeant, et — s'il est dit — son réglage. */
   /**
@@ -480,7 +470,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
         readPieceFlow(apiDe(u), piece, lecteurs([() => partielle("qwen-vl-ocr")])),
       );
       // La parente se lit en base : on attend que le journal y ait écrit la lecture.
-      await attendre(async () => {
+      await attendreLeJournal(async () => {
         const { rows } = await admin.query<{ id: string | null }>(
           "select observabilite.trace_d_origine($1) as id",
           [piece],
@@ -506,7 +496,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal(rejouee.motif, "relecture.abstention.lecture_depassee");
       assert.equal(modele.appels, 1);
 
-      const lignes = await attendre(async () => {
+      const lignes = await attendreLeJournal(async () => {
         const { rows } = await admin.query<{
           trace_id: string;
           parente_id: string | null;

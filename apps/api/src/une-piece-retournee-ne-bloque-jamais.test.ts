@@ -1250,20 +1250,55 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
 
   /* ============ revue indépendante de #127 (29 octobre 2026) */
 
-  const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /**
    * Inscrit l'écriture dans une transaction qui reste ouverte : `pris` se
-   * résout quand l'inscription est faite (ses verrous tenus), `fin` au commit.
+   * résout quand l'inscription est faite (ses verrous tenus), `fin` au commit,
+   * que `relacher` déclenche. La transaction ne se referme pas sur un délai :
+   * un délai trop court la fermait avant que le concurrent n'arrive (machine
+   * chargée) et l'épreuve ne croisait plus rien ; trop long, il ralentit tout.
    */
   const inscrireSansCommettre = (ecriture: string) => {
     let tenu: () => void = () => undefined;
+    let relacher: () => void = () => undefined;
     const pris = new Promise<void>((r) => (tenu = r));
+    const libre = new Promise<void>((r) => (relacher = r));
     const fin = sousIdentiteDuServeur(expert.id, async (db) => {
       await office.book(db, ecriture);
       tenu();
-      await dormir(400);
+      await libre;
     });
-    return { pris: Promise.race([pris, fin]), fin };
+    return { pris: Promise.race([pris, fin]), fin, relacher };
+  };
+
+  /**
+   * Attend que le concurrent soit ARRIVÉ au verrou que l'inscription tient (une requête de cette
+   * base en attente d'un verrou), ou qu'il ait fini sans l'attendre ; puis relâche l'inscription.
+   * Le croisement est ainsi certain, quelle que soit la charge de la machine : rend `true` si le
+   * concurrent a bien attendu le verrou.
+   */
+  const croiser = async (
+    inscription: { relacher: () => void },
+    concurrent: Promise<unknown>,
+  ): Promise<boolean> => {
+    let fini = false;
+    void concurrent.then(
+      () => (fini = true),
+      () => (fini = true),
+    );
+    const limite = performance.now() + 30_000;
+    try {
+      while (!fini && performance.now() < limite) {
+        const { rows } = await admin.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if (rows[0]!.n > 0) return true;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return false;
+    } finally {
+      inscription.relacher();
+    }
   };
 
   it("une version remplacée ne se lit plus : refus définitif, travail clos, octets refusés", async () => {
@@ -1327,6 +1362,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     const inscription = inscrireSansCommettre(ecriture);
     await inscription.pris;
     const reprise = remplacer(nouvelle);
+    assert.ok(await croiser(inscription, reprise), "la reprise attend le verrou de l'inscription");
     const [ins, rep] = await Promise.allSettled([inscription.fin, reprise]);
     assert.equal(ins.status, "fulfilled", String((ins as PromiseRejectedResult).reason));
     assert.equal(rep.status, "rejected", "la reprise attend l'inscription, puis la voit");
@@ -1348,6 +1384,10 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     const inscription = inscrireSansCommettre(ecriture);
     await inscription.pris;
     const suppression = cabinetFait("collab.repondreSurPiece", nouvelle, "suppression", true, null);
+    assert.ok(
+      await croiser(inscription, suppression),
+      "la suppression attend le verrou de l'inscription",
+    );
     const [ins, sup] = await Promise.allSettled([inscription.fin, suppression]);
     assert.equal(ins.status, "fulfilled", String((ins as PromiseRejectedResult).reason));
     assert.equal(sup.status, "rejected", "la suppression attend l'inscription, puis la voit");
