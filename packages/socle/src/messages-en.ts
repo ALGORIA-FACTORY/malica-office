@@ -4408,6 +4408,10 @@ export const en: Dict = {
   "tour.soldes.inscrire": "Record",
   "tour.soldes.fait": "Refund recorded: {montant}.",
   "refus.solde.aucun": "No balance to refund.",
+  "refus.regularisation.effet_inconnu":
+    "This effect of a received payment is unknown to the tower: it has no name and no recovery action.",
+  "refus.reprise.rien_a_reprendre":
+    "This payment has nothing to recover: everything raised against it is already settled.",
   "tour.soldes.titre": "Credit balances",
   "tour.soldes.aide":
     "Money received and not yet applied to an invoice: a payment larger than its invoice, a link paid twice, an earlier deposit. A company's balance is deducted automatically from its next invoice. A balance nothing is waiting for is refunded at the bank or the provider, then recorded here.",
