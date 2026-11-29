@@ -34,10 +34,11 @@
     {
       "id": "s.cabinet-pendant-l-essai.cabinet",
       "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "titre": "La comptabilité arrivée pendant l'essai prend bien effet à la fin de l'essai (§3.7, D10). Reste : L'oracle ferme le dossier quand un passage de renouvellement manque de plus du délai de fermeture, même si la comptabilité couvre le cycle en entier (réactivation, ancre neuve, jours offerts, D2) ; la base ne ferme jamais un cycle sans rien à payer. Le cabinet n'est facturé que des jours servis : le relevé diffère. Voir la note du lot P4 : la règle est discutable (un robot en retard n'est pas un impayé), la ligne reste.",
       "selecteur": {
         "famille": "s",
-        "variante": "cabinet-pendant-l-essai"
+        "variante": "cabinet-pendant-l-essai",
+        "age": [0, 5, 10]
       },
       "invariants": ["I6", "I27"]
     },
@@ -54,10 +55,11 @@
     {
       "id": "s.releve-manque.releve_manque",
       "lot": "P4 (cabinet à la frontière)",
-      "titre": "Un relevé de cabinet manqué n'est pas établi à la première occasion : le moteur ne rattrape pas au-delà d'un mois (rattrapage_mois = 1) et établit un relevé non dû (DÉCISION PROPOSÉE AU CEO, T15).",
+      "titre": "Un relevé de cabinet manqué est bien établi à la première occasion, une fois (T15). Reste : L'oracle ferme le dossier quand un passage de renouvellement manque de plus du délai de fermeture, même si la comptabilité couvre le cycle en entier (réactivation, ancre neuve, jours offerts, D2) ; la base ne ferme jamais un cycle sans rien à payer. Le cabinet n'est facturé que des jours servis : le relevé diffère. Voir la note du lot P4 : la règle est discutable (un robot en retard n'est pas un impayé), la ligne reste.",
       "selecteur": {
         "famille": "s",
-        "variante": "releve-manque"
+        "variante": "releve-manque",
+        "ancre": ["1er-fevrier", "1er-fevrier-bissextile", "1er-avril", "1er-decembre"]
       },
       "invariants": ["I6"]
     },
@@ -94,10 +96,11 @@
     {
       "id": "t.cabinet-essai-puis-hausse.cabinet",
       "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "titre": "La comptabilité arrivée pendant l'essai prend bien effet à la fin de l'essai (§3.7, D10). Reste : L'oracle ferme le dossier quand un passage de renouvellement manque de plus du délai de fermeture, même si la comptabilité couvre le cycle en entier (réactivation, ancre neuve, jours offerts, D2) ; la base ne ferme jamais un cycle sans rien à payer. Le cabinet n'est facturé que des jours servis : le relevé diffère. Voir la note du lot P4 : la règle est discutable (un robot en retard n'est pas un impayé), la ligne reste.",
       "selecteur": {
         "famille": "t",
-        "variante": "cabinet-essai-puis-hausse"
+        "variante": "cabinet-essai-puis-hausse",
+        "age": [0, 5, 10]
       },
       "invariants": ["I6", "I27"]
     },
