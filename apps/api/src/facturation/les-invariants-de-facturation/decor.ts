@@ -123,6 +123,18 @@ export async function unePlace(db: Db, tenant: string): Promise<void> {
   await immediat(db);
 }
 
+/** Une personne de moins dans la société : la dernière place occupée se libère. */
+export async function retirerUnePlace(db: Db, tenant: string): Promise<void> {
+  await db.query(
+    `delete from identity.memberships
+      where id = (select id from identity.memberships
+                   where tenant_id = $1 and role = 'collaborateur'
+                   order by created_at desc, id desc limit 1)`,
+    [tenant],
+  );
+  await immediat(db);
+}
+
 /** Le nombre de factures qui touchent la licence (société), et celles de sa comptabilité. */
 export async function nombreDeFactures(db: Db, licence: string, cabinet?: string): Promise<number> {
   const t = await db.query<{ n: number }>(

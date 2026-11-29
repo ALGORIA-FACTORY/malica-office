@@ -138,7 +138,11 @@ describe(
     for (const f of FAMILLES) {
       it(`famille ${f}`, async () => {
         const miens = cas.filter((c) => c.famille === f);
-        assert.ok(miens.length > 0, `la famille ${f} n'a aucun cas : un stub ne se cache pas`);
+        // Une famille vide est un stub caché, sauf quand on ne rejoue que quelques cas à dessein.
+        assert.ok(
+          FILTRE !== null || miens.length > 0,
+          `la famille ${f} n'a aucun cas : un stub ne se cache pas`,
+        );
         const resultats: Resultat[] = [];
         for (const c of miens) resultats.push(await lancer(c, liste));
         tousLesResultats.push(...resultats);

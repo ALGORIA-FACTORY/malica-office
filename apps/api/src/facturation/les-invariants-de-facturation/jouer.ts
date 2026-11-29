@@ -25,6 +25,7 @@ import {
   payerCeQuiResteOuvert,
   souscrireAnnuel,
   tour,
+  retirerUnePlace,
   unePlace,
   uneComptabilite,
   uneComptabiliteSansAcces,
@@ -162,6 +163,9 @@ export async function jouer(
       case "place":
         await unePlace(db, p.tenant);
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        return;
+      case "place_retiree":
+        await retirerUnePlace(db, p.tenant);
         return;
       case "cabinet_arrive": {
         if (e.jour < "2026-10-20")

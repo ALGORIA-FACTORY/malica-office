@@ -540,6 +540,29 @@ describe("le script de la règle simple, avec les chiffres de la spécification"
     );
   });
 
+  it("décision D5 : l'annuel souscrit en cours de période est une montée, avec déduction exacte", () => {
+    const a = simuler(
+      {
+        ancre: "2026-12-01",
+        offre: "team",
+        etapes: [passage("2026-12-01"), { jour: "2026-12-11", quoi: "annuel" }],
+      },
+      reglesDeTest(),
+    );
+    const [mensuelle, an] = a.periodes;
+    assert.equal(mensuelle!.du, "2026-12-01");
+    // Team 34 000, 21 jours restants sur 31 : floor((2·34 000·21 + 31) / 62) = 23 032 (recalculé à
+    // part en fractions exactes) ; l'année repart le jour du geste pour 12 mois, dont 2 offerts.
+    assert.deepEqual(
+      [an!.du, an!.au, an!.annuelle, an!.joursRestants, an!.joursDuCycle, an!.remplace],
+      ["2026-12-11", "2027-12-11", true, 21, 31, 0],
+    );
+    assert.deepEqual(
+      [an!.prixCycle, an!.deduction, an!.ht, an!.tva, an!.ttc],
+      [340_000, 23_032, 316_968, 60_224, 378_192],
+    );
+  });
+
   it("cas 19 : l'ancre du 31 janvier, 28 puis 29 jours", () => {
     for (const [ancre, montee, restants, cycle, deduction, ttc] of [
       ["2027-01-31", "2027-02-10", 18, 28, 5_786, 34_575],
@@ -668,6 +691,34 @@ describe("le script de la règle simple, avec les chiffres de la spécification"
     // Le dirigeant et deux places = 3 incluses : la troisième place ajoutée est la première payante.
     assert.equal(a.periodes.length, 2);
     assert.deepEqual([a.periodes[1]!.du, a.periodes[1]!.prixCycle], ["2026-12-12", 34_000 + 5_000]);
+  });
+
+  it("une place qui part ne rend rien et le renouvellement se chiffre à l'état du jour", () => {
+    const etapes: Etape[] = [
+      passage("2026-12-01"),
+      { jour: "2026-12-05", quoi: "place" },
+      { jour: "2026-12-05", quoi: "place" },
+      { jour: "2026-12-12", quoi: "place" },
+      { jour: "2026-12-15", quoi: "place_retiree" },
+      passage("2027-01-12"),
+    ];
+    const a = simuler({ ancre: "2026-12-01", offre: "team", etapes }, reglesDeTest());
+    // Aucune facture de plus à cause du départ : deux périodes (naissance, place payante), puis
+    // le renouvellement du 12 janvier, chiffré sans la place partie : 34 000 sans supplément.
+    assert.equal(a.periodes.length, 3);
+    assert.equal(a.periodes[2]!.du, "2027-01-12");
+    assert.equal(a.periodes[2]!.prixCycle, 34_000);
+  });
+
+  it("le timbre est celui de la loi, sans arrondi, et il entre tel quel dans le TTC", () => {
+    const regles = reglesDeTest({ fiscalite: () => ({ taux: TAUX_DE_TEST, timbre: 1_500 }) });
+    const a = simuler(
+      { ancre: "2026-12-01", offre: "basic", etapes: [passage("2026-12-01")] },
+      regles,
+    );
+    const p = a.periodes[0]!;
+    // 9 000 HT, TVA 19 % = 1 710, timbre 1 500 : TTC 12 210 (calculé à la main).
+    assert.deepEqual([p.timbre, p.tva, p.ttc], [1_500, 1_710, 12_210]);
   });
 
   it("le prix de la période est celui du jour où elle commence", () => {

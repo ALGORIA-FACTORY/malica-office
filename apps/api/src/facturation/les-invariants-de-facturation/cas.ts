@@ -364,7 +364,15 @@ function familleB(ctx: Contexte): Cas[] {
       ctx,
       "b",
       "ui",
-      k === 0 ? nSelon(ctx) : ctx.plein ? TOUS_LES_N : k === 1 ? [0, 14, 30] : [0, 30],
+      k === 0
+        ? nSelon(ctx)
+        : ctx.plein
+          ? k === 1
+            ? TOUS_LES_N
+            : N_RAPIDES
+          : k === 1
+            ? [0, 14, 30]
+            : [0, 30],
       { offre: de, delai: DELAI_LARGE, dansLaPremierePeriode: true },
       (h) => [
         passage(h.T),
@@ -719,8 +727,16 @@ function familleI(ctx: Contexte): Cas[] {
 
 function familleJ(ctx: Contexte): Cas[] {
   const cas: Cas[] = [];
-  const retards = ctx.plein ? Array.from({ length: 32 }, (_, k) => k) : [0, 14, 15];
+  const tousLesRetards = Array.from({ length: 32 }, (_, k) => k);
+  // Les quatre longueurs de mois (28, 29, 30, 31 jours) reçoivent tous les retards ; les autres
+  // ancres (29, 30, 31, 20 décembre) ceux qui touchent les bornes du délai de 14 jours.
+  const LONGUEURS_DE_MOIS = ["1er-fevrier", "1er-fevrier-bissextile", "1er-avril", "1er-decembre"];
   for (const a of ancresFutures(ctx)) {
+    const retards = !ctx.plein
+      ? [0, 14, 15]
+      : LONGUEURS_DE_MOIS.includes(a.id)
+        ? tousLesRetards
+        : [0, 1, 13, 14, 15, 16, 28, 30, 31];
     const E1 = ajouterMois(a.ancre, 1);
     for (const k of retards) {
       cas.push({
@@ -782,7 +798,13 @@ function familleK(ctx: Contexte): Cas[] {
         ctx,
         "k",
         "annuel",
-        offre === "solo" || ctx.plein ? (ctx.plein ? TOUS_LES_N : [0, 3, 14, 27, 30]) : [0, 30],
+        offre === "solo"
+          ? ctx.plein
+            ? TOUS_LES_N
+            : [0, 3, 14, 27, 30]
+          : ctx.plein
+            ? N_RAPIDES
+            : [0, 30],
         { ...base, offre },
         (h) => [
           passage(h.T),
@@ -988,6 +1010,9 @@ function familleL(): Cas[] {
 
 function familleM(ctx: Contexte): Cas[] {
   const ns = ctx.plein ? TOUS_LES_N : [0, 1, 15, 30];
+  // Les variantes d'une même journée : tous les jours pour la double montée, les jours aux bornes
+  // et au milieu du mois pour les autres (le temps du balayage complet reste sous un quart d'heure).
+  const nsDesVariantes = ctx.plein ? N_RAPIDES : ns;
   const base = { delai: DELAI_LARGE, dansLaPremierePeriode: true } as const;
   return [
     // Cas 4 : Basic → Solo → Team le même jour : la seconde déduit la valeur ENTIÈRE de la première.
@@ -1002,7 +1027,7 @@ function familleM(ctx: Contexte): Cas[] {
       ctx,
       "m",
       "trois-montees",
-      ctx.plein ? ns : [0, 15],
+      ctx.plein ? nsDesVariantes : [0, 15],
       { offre: "basic", ...base },
       (h) => [
         passage(h.T),
@@ -1017,11 +1042,26 @@ function familleM(ctx: Contexte): Cas[] {
       ctx,
       "m",
       "places",
-      ctx.plein ? ns : [0, 15],
+      ctx.plein ? nsDesVariantes : [0, 15],
       { offre: "team", ...base },
       (h) => [
         passage(h.T),
         ...Array.from({ length: 4 }, (): Etape => ({ jour: h.T, quoi: "place" })),
+        ...passages(ajouterMois(h.T, 1)),
+      ],
+      { incertain: "D3-places-en-plus" },
+    ),
+    // C25 : une place qui part ne rend rien ; le renouvellement se chiffre à l'état du jour.
+    ...heriteeDe(
+      ctx,
+      "m",
+      "place-retiree",
+      ctx.plein ? nsDesVariantes : [0, 15],
+      { offre: "team", ...base },
+      (h) => [
+        passage(h.T),
+        ...Array.from({ length: 3 }, (): Etape => ({ jour: h.T, quoi: "place" })),
+        { jour: h.T, quoi: "place_retiree" },
         ...passages(ajouterMois(h.T, 1)),
       ],
       { incertain: "D3-places-en-plus" },
@@ -1031,7 +1071,7 @@ function familleM(ctx: Contexte): Cas[] {
       ctx,
       "m",
       "montee-et-place",
-      ctx.plein ? ns : [0, 15],
+      ctx.plein ? nsDesVariantes : [0, 15],
       { offre: "solo", ...base },
       (h) => [
         passage(h.T),

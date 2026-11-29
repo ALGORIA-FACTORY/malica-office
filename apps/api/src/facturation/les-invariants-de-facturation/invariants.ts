@@ -9,7 +9,7 @@
  *  I1  chaque jour de service payé par le titulaire est couvert par UNE période effective, jamais
  *      deux ; jamais deux factures nées du même paiement.
  *  I2  aucun jour de service sans période (hors jours déclarés non facturés).
- *  I3  le total facturé égale le total dû, période par période, au demi-millime par déduction.
+ *  I3  le total facturé égale le total dû, période par période, au millime exact.
  *  I4  aucun avoir automatique, aucune facture ni encaissement négatif, aucun remboursement.
  *  I5  aucune facture avant le paiement : le robot n'en fait naître aucune, toute facture naît réglée.
  *  I6  la comptabilité, ligne de relevé par ligne : sa part, à partir d'une frontière.
@@ -179,12 +179,12 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
       `${sansPeriode.length} jour(s) de service sans période (dès le ${sansPeriode[0]})`,
     );
 
-  // ---- I3 : le total facturé égale le total dû, au demi-millime par déduction.
+  // ---- I3 : le total facturé égale le total dû, période par période, au millime exact.
+  // Aucune tolérance : l'égalité de chaque période (premierEcart) entraîne celle de la somme, et la
+  // déduction est un entier exact (floor((2·P·r + n) / (2·n))), sans reste à absorber.
   const htObserve = po.reduce((s, p) => s + p.facture.ht, 0);
   const htAttendu = pe.reduce((s, p) => s + p.ht, 0);
-  const deductions = pe.filter((p) => p.deduction > 0).length;
   const ecart = htObserve - htAttendu;
-  const tolerance = 0.5 * deductions;
   const premierEcart = (() => {
     for (let k = 0; k < Math.min(po.length, pe.length); k++) {
       const [o, a] = [po[k]!, pe[k]!];
@@ -193,11 +193,7 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
     }
     return "";
   })();
-  const i3 =
-    po.length === pe.length &&
-    Math.abs(ecart) <= tolerance &&
-    obs.tropPercu === 0 &&
-    premierEcart === "";
+  const i3 = po.length === pe.length && obs.tropPercu === 0 && premierEcart === "";
   if (!i3)
     manque(
       "I3",
@@ -276,13 +272,15 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
   // ---- I10 : TVA, timbre, TTC, lignes, au taux du premier jour de la période.
   const faux10: string[] = [];
   for (const f of obs.factures) {
-    const jour = f.payeur === "titulaire" ? f.couvreDu : f.couvreDu;
+    // La même règle pour toute facture, du titulaire ou du cabinet (relevé facturé après coup) :
+    // le taux et le timbre sont ceux du premier jour couvert, jamais ceux du jour du paiement.
+    const jour = f.couvreDu;
     const ref = regles.fiscalite(jour);
-    if (f.payeur === "titulaire" && f.tauxMillionnieme !== ref.taux)
+    if (f.tauxMillionnieme !== ref.taux)
       faux10.push(`${f.numero} taux ${f.tauxMillionnieme} au lieu de ${ref.taux} (le ${jour})`);
     if (f.tva !== tvaDe(f.ht, f.tauxMillionnieme))
       faux10.push(`${f.numero} TVA ${f.tva} au lieu de ${tvaDe(f.ht, f.tauxMillionnieme)}`);
-    if (f.payeur === "titulaire" && f.timbre !== ref.timbre)
+    if (f.timbre !== ref.timbre)
       faux10.push(`${f.numero} timbre ${f.timbre} au lieu de ${ref.timbre}`);
     if (f.ttc !== f.ht + f.tva + f.timbre)
       faux10.push(`${f.numero} TTC ${f.ttc} ≠ HT + TVA + timbre`);

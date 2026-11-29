@@ -189,6 +189,7 @@ export type Etape =
   | { jour: Jour; quoi: "reactiver" }
   | { jour: Jour; quoi: "annuel" }
   | { jour: Jour; quoi: "place" }
+  | { jour: Jour; quoi: "place_retiree" }
   | { jour: Jour; quoi: "cabinet_arrive"; offre: string }
   | { jour: Jour; quoi: "cabinet_en_place"; offre: string }
   | { jour: Jour; quoi: "cabinet_change"; offre: string }
@@ -532,6 +533,11 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
         break;
       }
+      case "place_retiree":
+        // Une place qui part ne rend rien : aucun avoir, aucune facture, la période suivante se
+        // chiffre à l'état du jour (règle 4 : aucun remboursement).
+        membres = Math.max(0, membres - 1);
+        break;
       case "cabinet_arrive": {
         const couvre = courante && courante.du <= e.jour && e.jour < courante.au;
         cabinets.push({

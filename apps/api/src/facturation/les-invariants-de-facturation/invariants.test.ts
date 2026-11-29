@@ -247,12 +247,70 @@ function avecLaFacture(
   };
 }
 
+/** Ajoute à l'observation une facture de relevé du cabinet (payée), avec ses écarts éventuels. */
+function avecUneFactureDeReleve(obs: Observation, f: Partial<Facture>): Observation {
+  const releve: Facture = {
+    ...obs.factures[0]!,
+    id: "facture-releve-test",
+    numero: "R-9",
+    payeur: "cabinet",
+    nature: "releve",
+    paiements: ["paiement-releve-test"],
+    empreinte: "h-releve-test",
+    ...f,
+  };
+  return {
+    ...obs,
+    factures: [...obs.factures, releve],
+    paiements: [
+      ...obs.paiements,
+      {
+        id: "paiement-releve-test",
+        objet: "releve",
+        ttc: releve.ttc,
+        paye: true,
+        impute: releve.ttc,
+        factures: 1,
+      },
+    ],
+    empreintes: new Map([...obs.empreintes, [releve.id, releve.empreinte]]),
+  };
+}
+
+/** Le HT d'une facture de relevé d'essai et sa TVA au taux donné. */
+function unReleveAuTaux(taux: number, timbre: number): Partial<Facture> {
+  const ht = 19_000;
+  const tva = tvaDe(ht, taux);
+  return {
+    // Le mois couvert commence avant la loi ; le relevé est payé, donc facturé, après elle.
+    couvreDu: "2026-12-01",
+    couvreAu: "2027-01-01",
+    emiseLe: "2027-01-05",
+    ht,
+    tva,
+    timbre,
+    ttc: ht + tva + timbre,
+    tauxMillionnieme: taux,
+    lignes: [{ libelle: "relevé", ht }],
+    sommeDesLignes: ht,
+  };
+}
+
 describe("l'observation parfaite, construite depuis la référence", () => {
   for (const [nom, scenario] of Object.entries(SCENARIOS))
     it(`satisfait les ${INVARIANTS.length} invariants : ${nom}`, () => {
       const { exec, obs } = observationParfaite(scenario);
       assert.deepEqual(tombes(exec, obs), []);
     });
+
+  it("une facture de relevé payée après la loi garde le taux du mois couvert : I10 tient", () => {
+    const { exec, obs } = observationParfaite(SCENARIOS["renouvellements"]!);
+    const o = avecUneFactureDeReleve(
+      obs,
+      unReleveAuTaux(LOI_DE_TEST.avant.taux, LOI_DE_TEST.avant.timbre),
+    );
+    assert.ok(!tombes(exec, o).includes("I10"), "le taux du mois couvert est le bon");
+  });
 
   it("contient bien ce que chaque scénario veut éprouver", () => {
     const att = (nom: string) => simuler(SCENARIOS[nom]!, regles);
@@ -425,6 +483,36 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       scenario: "renouvellements",
       attendu: ["I5", "I29"],
       muter: (e, o) => [{ ...e, robotSansFacture: false }, o],
+    },
+    {
+      nom: "une facture de relevé au taux du jour du paiement, payée après la loi de finances",
+      scenario: "renouvellements",
+      attendu: ["I10"],
+      muter: (e, o) => [
+        e,
+        avecUneFactureDeReleve(o, unReleveAuTaux(LOI_DE_TEST.apres.taux, LOI_DE_TEST.avant.timbre)),
+      ],
+    },
+    {
+      nom: "un timbre arrondi au dinar : quatre cents millimes de trop",
+      scenario: "renouvellements",
+      attendu: ["I10"],
+      muter: (e, o) => {
+        const f = o.factures[0]!;
+        return [e, avecLaFacture(o, 0, { timbre: f.timbre + 400, ttc: f.ttc + 400 })];
+      },
+    },
+    {
+      nom: "un avoir émis tout seul par le moteur",
+      scenario: "renouvellements",
+      attendu: ["I4"],
+      muter: (e, o) => [e, { ...o, avoirsOuAnnulations: 1 }],
+    },
+    {
+      nom: "une facture née sans paiement réel, vue dans la donnée",
+      scenario: "renouvellements",
+      attendu: ["I29"],
+      muter: (e, o) => [e, avecLaFacture(o, 0, { paiements: [] })],
     },
     {
       nom: "deux montées d'un jour dont la somme n'égale plus le saut direct",
