@@ -106,6 +106,11 @@ export interface Execution {
   etapesRefusees?: number[];
   /** Ce que l'exécution a appris sur son propre cas (ancre avant la grille, jours écoulés…). */
   attributs?: Attributs;
+  /**
+   * Les remboursements que le script a demandés lui-même à la tour (C58) : un remboursement manuel
+   * n'est pas un remboursement automatique ; tout autre reste interdit.
+   */
+  remboursementsVoulus?: number;
   /** Aucun prix ne couvre la licence : ni période ni facture, et la tour la voit. */
   sansTarifAttendu?: boolean;
 }
@@ -205,7 +210,7 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
   // ---- I4 : aucun avoir automatique, aucune écriture négative.
   const i4 =
     obs.avoirsOuAnnulations === 0 &&
-    obs.remboursements === 0 &&
+    obs.remboursements === (exec.remboursementsVoulus ?? 0) &&
     obs.encaissementsNegatifs === 0 &&
     obs.factures.every((f) => f.ht >= 0 && f.ttc >= 0);
   if (!i4)
@@ -514,7 +519,7 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
     faux31.push(
       `étapes refusées ${refusObserves.join(",") || "aucune"} au lieu de ${refusAttendus.join(",") || "aucune"}`,
     );
-  if (obs.remboursements > 0 || obs.encaissementsNegatifs > 0)
+  if (obs.remboursements > (exec.remboursementsVoulus ?? 0) || obs.encaissementsNegatifs > 0)
     faux31.push("une écriture négative ou un remboursement");
   const i31 = faux31.length === 0;
   if (!i31) manque("I31", faux31.slice(0, 3).join(" ; "));

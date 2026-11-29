@@ -9,6 +9,7 @@
  * passe à n'importe quel jour. Un script place donc ses gestes de client à `aujourdhui` et ses
  * passages du robot où il veut.
  */
+import { payerEnLigne } from "../decor-de-facture.ts";
 import {
   demander,
   enPersonne,
@@ -74,6 +75,7 @@ export async function jouer(
   const points: Point[] = [];
   const photos: Array<Map<string, string>> = [];
   const etapesRefusees: number[] = [];
+  let remboursementsVoulus = 0;
   let robotSansFacture = true;
   let cab: Comptabilite | undefined;
   // Un passage daté avant aujourd'hui a déjà eu lieu pour la base : la licence née il y a n jours a
@@ -105,6 +107,7 @@ export async function jouer(
     points,
     photos,
     etapesRefusees,
+    ...(remboursementsVoulus ? { remboursementsVoulus } : {}),
     attributs,
   };
 
@@ -215,6 +218,36 @@ export async function jouer(
         }
         p.titulaire = nouveau;
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        return;
+      }
+      case "paiement_en_double": {
+        await db.query("reset role");
+        const { rows } = await db.query<{ id: string }>(
+          `select id from facturation.paiements_en_ligne
+            where licence_id = $1 and objet <> 'releve' order by cree_le desc limit 1`,
+          [p.licence],
+        );
+        if (!rows[0]) throw new Error("aucun paiement à payer deux fois");
+        await db.query("savepoint paiement_en_double");
+        try {
+          await payerEnLigne(db, p.titulaire, rows[0].id, `DOUBLE-${rows[0].id.slice(0, 6)}`);
+        } catch {
+          await db.query("rollback to savepoint paiement_en_double");
+        }
+        await immediat(db);
+        return;
+      }
+      case "solde_rembourse": {
+        await enPersonne(db, s.operateur);
+        const r = await essayer(db, () =>
+          db.query("select plateforme.solde_rembourser($1, null, 'REF-REMB', 'double paiement')", [
+            p.licence,
+          ]),
+        );
+        await db.query("reset role");
+        if ("refus" in r) etapesRefusees.push(i);
+        else remboursementsVoulus += 1;
+        await immediat(db);
         return;
       }
       case "releve_repaye":

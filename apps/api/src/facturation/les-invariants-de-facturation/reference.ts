@@ -198,6 +198,8 @@ export type Etape =
   | { jour: Jour; quoi: "perimetre_coupe"; perimetre: "pme" | "cabinets" }
   | { jour: Jour; quoi: "transmettre" }
   | { jour: Jour; quoi: "releve_repaye" }
+  | { jour: Jour; quoi: "paiement_en_double" }
+  | { jour: Jour; quoi: "solde_rembourse" }
   | { jour: Jour; quoi: "cabinet_arrive"; offre: string; fuseauDeSession?: string }
   | { jour: Jour; quoi: "cabinet_en_place"; offre: string }
   | { jour: Jour; quoi: "cabinet_change"; offre: string }
@@ -504,6 +506,11 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
         break;
       }
+      case "paiement_en_double":
+      case "solde_rembourse":
+        // Aucun effet sur les périodes : le surplus est refusé, ou imputé à la période suivante,
+        // ou rendu par la tour ; aucune facture de plus (règle 1).
+        break;
       case "releve_repaye":
         // Un relevé payé deux fois : le second paiement est refusé, aucune écriture de plus.
         break;

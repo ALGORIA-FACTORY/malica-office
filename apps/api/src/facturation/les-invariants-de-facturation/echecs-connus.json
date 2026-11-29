@@ -661,6 +661,26 @@
       "invariants": ["I2", "I3", "I23", "I25"]
     },
     {
+      "id": "s.solde-applique.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "solde-applique"
+      },
+      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+    },
+    {
+      "id": "s.solde-rembourse.solde",
+      "lot": "P1 (périodes payées)",
+      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "solde-rembourse"
+      },
+      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+    },
+    {
       "id": "s.transmission.reprise",
       "lot": "P1 (périodes payées)",
       "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",

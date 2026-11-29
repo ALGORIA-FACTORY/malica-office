@@ -1561,6 +1561,35 @@ function familleS(ctx: Contexte): Cas[] {
       ],
       { incertain: "D3-places-en-plus" },
     ),
+    // C57 : le surplus d'un paiement en double est imputé à la période suivante, qui naît réglée.
+    ...heriteeDe(
+      ctx,
+      "s",
+      "solde-applique",
+      ns,
+      { offre: "basic", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "monter", offre: "solo" },
+        { jour: h.T, quoi: "paiement_en_double" },
+        ...passages(ajouterMois(h.T, 1)),
+      ],
+    ),
+    // C58 : la tour rend le surplus d'un paiement en double ; aucun autre remboursement n'existe.
+    ...heriteeDe(
+      ctx,
+      "s",
+      "solde-rembourse",
+      ns,
+      { offre: "basic", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        { jour: h.T, quoi: "monter", offre: "solo" },
+        { jour: h.T, quoi: "paiement_en_double" },
+        { jour: h.T, quoi: "solde_rembourse" },
+        ...passages(ajouterMois(h.T, 1)),
+      ],
+    ),
     // C33 : le nouveau titulaire paie une période neuve dès le jour de la reprise.
     ...heriteeDe(ctx, "s", "transmission", ns, { offre: "team" }, (h) => [
       passage(h.T),
