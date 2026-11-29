@@ -696,6 +696,59 @@ function familleH(ctx: Contexte): Cas[] {
       { jour: h.T, quoi: "monter", offre: "team" },
       ...passages(ajouterMois(h.T, 1)),
     ]),
+    // Décision du CEO du 29/11 (R3, R4, D2) : une descente programmée puis une résiliation effective
+    // puis une réactivation. La descente reste valable ; la réactivation est un renouvellement
+    // d'ancre neuve (D2) : la période neuve naît à l'offre basse, sans facture de descente, sans
+    // crédit. Immédiate ou après plusieurs mois, avec ou sans descente, mensuel ou annuel.
+    ...(["immediate", "apres-mois"] as const).flatMap((quand) =>
+      (["avec", "sans"] as const).flatMap((descente) => [
+        ...heriteeDe(
+          ctx,
+          "h",
+          `reactivation-${quand}-${descente}-descente`,
+          ns,
+          { ...base, offre: "team" },
+          (h) => {
+            const fin = ajouterMois(h.ancre, 1);
+            const jour = quand === "immediate" ? fin : ajouterMois(fin, 3);
+            return [
+              passage(h.T),
+              ...(descente === "avec"
+                ? [{ jour: h.T, quoi: "descendre", offre: "basic" } as Etape]
+                : []),
+              { jour: h.T, quoi: "resilier" },
+              passage(fin),
+              { jour, quoi: "reactiver" },
+              ...passages(ajouterMois(jour, 1), ajouterMois(jour, 2)),
+            ];
+          },
+          { cycle: "mensuel", quand, descente },
+        ),
+        ...heriteeDe(
+          ctx,
+          "h",
+          `reactivation-${quand}-${descente}-descente-annuel`,
+          ctx.plein ? [0, 10, 20, 30] : [0, 30],
+          { ...base, offre: "team" },
+          (h) => {
+            const fin = ajouterMois(h.T, 12);
+            const jour = quand === "immediate" ? fin : ajouterMois(fin, 3);
+            return [
+              passage(h.T),
+              { jour: h.T, quoi: "annuel" },
+              ...(descente === "avec"
+                ? [{ jour: h.T, quoi: "descendre", offre: "basic" } as Etape]
+                : []),
+              { jour: h.T, quoi: "resilier" },
+              passage(fin),
+              { jour, quoi: "reactiver" },
+              ...passages(ajouterMois(jour, 1)),
+            ];
+          },
+          { cycle: "annuel", quand, descente, decision: "D5-annuel-en-cours-de-periode" },
+        ),
+      ]),
+    ),
     // Cas 23 : la suspension de la tour ne touche pas la période payée, et la reprise ne crédite rien.
     ...heriteeDe(ctx, "h", "suspension", ns, base, (h) => [
       passage(h.T),
