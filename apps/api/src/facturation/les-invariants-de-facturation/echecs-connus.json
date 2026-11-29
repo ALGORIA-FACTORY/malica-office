@@ -202,16 +202,6 @@
       "invariants": ["I3"]
     },
     {
-      "id": "t.solde-annuel.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "solde-annuel"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "s.fuseau-decale.date-de-session",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La date d'effet d'un accès de comptabilité est lue en current_date de la SESSION et non au jour de la plateforme : une session décalée de fuseau date l'effet la veille (T14, C68).",
