@@ -31,6 +31,7 @@ import { documentsLies } from "./bibliotheque.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
+import { uneOrganisation } from "./facturation/decor-de-facture.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
 
 const CONFIGUREE = Boolean(
@@ -444,6 +445,21 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
           where lo.licence_id = l.id and lo.tenant_id = $1`,
         [societe, statut],
       );
+    // Un changement de statut d'une licence se date du jour de la plateforme, lu au fuseau de
+    // l'émetteur : sans émetteur il n'y a pas de jour (R8, plus de repli sur UTC). On en désigne un.
+    const c = await admin.connect();
+    try {
+      await c.query("begin");
+      const emetteur = await uneOrganisation(c, "pme", "Emetteur d'essai");
+      await c.query(
+        `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+         values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
+        [emetteur, expert.id],
+      );
+      await c.query("commit");
+    } finally {
+      c.release();
+    }
     await licence("suspendue");
     try {
       const avant = (await journal(expert.id)).length;

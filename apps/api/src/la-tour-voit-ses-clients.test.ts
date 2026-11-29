@@ -103,6 +103,14 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
   ];
   await personnesDEssai(db, operateur, expert, dirigeant, direct);
   await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+  // Un changement de statut d'une licence se date du jour de la plateforme, lu au fuseau de
+  // l'émetteur : sans émetteur il n'y a pas de jour (R8, plus de repli sur UTC).
+  const emetteur = await organisation(db, "pme", "Emetteur d'essai");
+  await db.query(
+    `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+     values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
+    [emetteur, operateur],
+  );
   await db.query("insert into identity.profiles (user_id, display_name) values ($1, $2)", [
     direct,
     "Selim Ben Amor",
