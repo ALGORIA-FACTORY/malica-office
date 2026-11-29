@@ -109,6 +109,12 @@ export interface Observation {
   soldeCrediteur: number;
   /** L'argent reçu et gardé sans facture : un second paiement, un lien périmé. */
   tropPercu: number;
+  /**
+   * Le solde créditeur du titulaire, en millimes : ce que les seconds paiements ont apporté (reçu),
+   * ce que les périodes suivantes ont imputé dessus, ce que la tour a rendu. `soldeCrediteur` est
+   * ce qui reste.
+   */
+  solde: { recu: number; impute: number; rendu: number };
   remboursements: number;
   encaissementsNegatifs: number;
   /** Les avoirs, annulations et statuts qui ne sont pas « émise » ou « payée ». */
@@ -432,16 +438,55 @@ export async function observer(db: Db, licence: string, cabinet?: string): Promi
     ).rows[0]!.s,
     unite,
   );
+  // Les seconds paiements de la licence ne sont plus une faute : ils font le solde créditeur du
+  // titulaire (décision du CEO du 25/11). Reste fautif l'argent reçu en trop côté comptabilité.
   const doubles = await un(
     `select coalesce(sum(montant), 0)::text as n from facturation.paiements_en_double
-      where licence_id = $1 or paiement_id = any($2::uuid[])`,
-    [licence, ids],
+      where paiement_id = any($1::uuid[]) and licence_id is distinct from $2::uuid`,
+    [ids, licence],
   );
+  const idsDeReleve = paiements.filter((p) => p.objet === "releve").map((p) => p.id);
   const journal = await un(
     `select count(*)::text as n from audit.event_log
       where action = 'paiement.trop_percu' and object_id = any($1::uuid[])`,
-    [ids],
+    [idsDeReleve],
   );
+  const solde = {
+    recu: enMillimes(
+      (
+        await db.query<{ n: string }>(
+          `select coalesce(sum(montant), 0)::text as n from facturation.paiements_en_double
+            where licence_id = $1`,
+          [licence],
+        )
+      ).rows[0]!.n,
+      unite,
+    ),
+    impute: enMillimes(
+      (
+        await db.query<{ n: string }>(
+          `select coalesce(sum(en.montant), 0)::text as n
+             from facturation.double_imputations i
+             join facturation.encaissements en on en.id = i.encaissement_id
+             join facturation.paiements_en_double x on x.id = i.double_id
+            where x.licence_id = $1`,
+          [licence],
+        )
+      ).rows[0]!.n,
+      unite,
+    ),
+    rendu: enMillimes(
+      (
+        await db.query<{ n: string }>(
+          `select coalesce(sum(r.montant), 0)::text as n from facturation.remboursements r
+            where r.double_id in (select id from facturation.paiements_en_double where licence_id = $1)
+               or r.paiement_id in (select id from facturation.paiements_en_ligne where licence_id = $1)`,
+          [licence],
+        )
+      ).rows[0]!.n,
+      unite,
+    ),
+  };
   const remboursements = await un(
     `select count(*)::text as n from facturation.remboursements
       where paiement_id = any($1::uuid[])
@@ -536,6 +581,7 @@ export async function observer(db: Db, licence: string, cabinet?: string): Promi
     paiements,
     soldeCrediteur,
     tropPercu: doubles + journal,
+    solde,
     remboursements,
     encaissementsNegatifs: negatifs,
     avoirsOuAnnulations: avoirs,

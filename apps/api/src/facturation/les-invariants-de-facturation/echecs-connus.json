@@ -19,7 +19,7 @@
         "famille": "e",
         "variante": "arrive-puis-montee"
       },
-      "invariants": ["I6", "I27"]
+      "invariants": ["I27"]
     },
     {
       "id": "f.baisse.cabinet",
@@ -29,7 +29,7 @@
         "famille": "f",
         "variante": "baisse"
       },
-      "invariants": ["I3", "I6", "I27"]
+      "invariants": ["I6", "I27"]
     },
     {
       "id": "f.depart.cabinet",
@@ -39,7 +39,7 @@
         "famille": "f",
         "variante": "depart"
       },
-      "invariants": ["I3", "I6"]
+      "invariants": ["I6"]
     },
     {
       "id": "f.depart-sans-facture.cabinet",
@@ -69,7 +69,7 @@
         "famille": "k",
         "variante": "annuel-puis-comptabilite"
       },
-      "invariants": ["I3", "I6", "I27"]
+      "invariants": ["I27"]
     },
     {
       "id": "l.demande-remplacee.cabinet",
@@ -82,16 +82,6 @@
       "invariants": ["I6"]
     },
     {
-      "id": "n.second-lien.garde",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La montée en complément crée une garde de forfait (écart de titulaire) que la règle simple supprime avec la franchise (§3.7).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "second-lien"
-      },
-      "invariants": ["I27"]
-    },
-    {
       "id": "n.second-lien.montee",
       "lot": "P1 (périodes payées)",
       "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
@@ -99,7 +89,7 @@
         "famille": "n",
         "variante": "second-lien"
       },
-      "invariants": ["I2", "I3", "I23", "I25"]
+      "invariants": ["I3"]
     },
     {
       "id": "s.cabinet-pendant-l-essai.cabinet",
@@ -159,7 +149,7 @@
         "famille": "s",
         "variante": "solde-applique"
       },
-      "invariants": ["I2", "I3", "I23", "I25", "I27"]
+      "invariants": ["I3"]
     },
     {
       "id": "s.solde-rembourse.solde",
@@ -169,17 +159,7 @@
         "famille": "s",
         "variante": "solde-rembourse"
       },
-      "invariants": ["I2", "I3", "I23", "I25", "I27"]
-    },
-    {
-      "id": "s.transmission.reprise",
-      "lot": "P1 (périodes payées)",
-      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "transmission"
-      },
-      "invariants": ["I2", "I3"]
+      "invariants": ["I3"]
     },
     {
       "id": "t.cabinet-essai-puis-hausse.cabinet",
@@ -219,17 +199,7 @@
         "famille": "t",
         "variante": "solde-annuel"
       },
-      "invariants": ["I3", "I25"]
-    },
-    {
-      "id": "t.transmission-avec-comptabilite.reprise",
-      "lot": "P1 (périodes payées)",
-      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "transmission-avec-comptabilite"
-      },
-      "invariants": ["I2", "I3"]
+      "invariants": ["I3"]
     },
     {
       "id": "s.fuseau-decale.date-de-session",
