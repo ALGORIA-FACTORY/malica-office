@@ -1432,6 +1432,58 @@ function familleR(): Cas[] {
   ];
 }
 
+/**
+ * Une comptabilité arrive PENDANT l'essai gratuit de 14 jours : son effet est posé à la fin de
+ * l'essai (C54, D10, DÉCISION PROPOSÉE AU CEO). `enPlus` ajoute des gestes dans l'essai.
+ */
+function cabinetPendantLEssai(
+  ctx: Contexte,
+  famille: string,
+  variante: string,
+  enPlus: Array<(T: Jour) => Etape>,
+): Cas[] {
+  return (ctx.plein ? [0, 5, 10, 13] : [5]).map((m): Cas => ({
+    id: `${famille}.${variante}/age=${m}`,
+    famille,
+    attributs: { variante, payeur: "hybride", age: m },
+    rapide: m === 5,
+    executer: async (db: Db): Promise<Execution> => {
+      const s = await monde(db, 1, true, false);
+      const T = await jourDe(db);
+      await enPersonne(db, s.operateur);
+      await db.query(
+        "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
+      );
+      await db.query("reset role");
+      const naissance = await jourDe(db, -m);
+      if (naissance < PREMIER_ACCES_DE_COMPTABILITE)
+        throw new NonJouable(`la base refuse une comptabilité datée du ${naissance}`);
+      const p = await uneEntree(db, naissance);
+      const finDeLEssai = ajouterJours(naissance, 14);
+      const sc: Scenario = {
+        ancre: naissance,
+        offre: "basic",
+        essaiJusqua: finDeLEssai,
+        etapes: enOrdre([
+          { jour: T, quoi: "cabinet_arrive", offre: "solo" },
+          ...enPlus.map((f) => f(T)),
+          ...passages(
+            finDeLEssai,
+            ajouterMois(finDeLEssai, 1),
+            ...premiersDuMois(finDeLEssai, ajouterMois(finDeLEssai, 3)),
+          ),
+        ]),
+      };
+      return jouer(
+        db,
+        sc,
+        { s, p: { ...p }, armerLesCabinets: (d) => armer(d, s, 1, true) },
+        { age: m },
+      );
+    },
+  }));
+}
+
 // ------------------------------------------- (s) les gestes que la règle simple n'avait pas écrits
 
 /**
@@ -1515,45 +1567,7 @@ function familleS(ctx: Contexte): Cas[] {
       ],
     ),
     // C54 et D10 : une comptabilité qui arrive pendant l'essai prend effet à la fin de l'essai.
-    ...(ctx.plein ? [0, 5, 10, 13] : [5]).map((m): Cas => ({
-      id: `s.cabinet-pendant-l-essai/age=${m}`,
-      famille: "s",
-      attributs: { variante: "cabinet-pendant-l-essai", payeur: "hybride", age: m },
-      rapide: m === 5,
-      executer: async (db: Db): Promise<Execution> => {
-        const s = await monde(db, 1, true, false);
-        const T = await jourDe(db);
-        await enPersonne(db, s.operateur);
-        await db.query(
-          "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
-        );
-        await db.query("reset role");
-        const naissance = await jourDe(db, -m);
-        if (naissance < PREMIER_ACCES_DE_COMPTABILITE)
-          throw new NonJouable(`la base refuse une comptabilité datée du ${naissance}`);
-        const p = await uneEntree(db, naissance);
-        const finDeLEssai = ajouterJours(naissance, 14);
-        const sc: Scenario = {
-          ancre: naissance,
-          offre: "basic",
-          essaiJusqua: finDeLEssai,
-          etapes: enOrdre([
-            { jour: T, quoi: "cabinet_arrive", offre: "solo" },
-            ...passages(
-              finDeLEssai,
-              ajouterMois(finDeLEssai, 1),
-              ...premiersDuMois(finDeLEssai, ajouterMois(finDeLEssai, 3)),
-            ),
-          ]),
-        };
-        return jouer(
-          db,
-          sc,
-          { s, p: { ...p }, armerLesCabinets: (d) => armer(d, s, 1, true) },
-          { age: m },
-        );
-      },
-    })),
+    ...cabinetPendantLEssai(ctx, "s", "cabinet-pendant-l-essai", []),
     // C24 et D3, DÉCISION PROPOSÉE AU CEO : une société payante suit le mécanisme de la montée.
     ...heriteeDe(
       ctx,
@@ -1809,6 +1823,10 @@ function familleT(ctx: Contexte): Cas[] {
         ];
       },
     ),
+    // C54 et D4 croisés : la comptabilité arrivée pendant l'essai change de part avant sa fin.
+    ...cabinetPendantLEssai(ctx, "t", "cabinet-essai-puis-hausse", [
+      (T) => ({ jour: T, quoi: "cabinet_change", offre: "team" }),
+    ]),
     // C21 croisé avec la place : la descente est refusée si une place payante est occupée.
     ...heriteeDe(
       ctx,
