@@ -737,6 +737,15 @@ export const facturation = {
   },
 
   /**
+   * Le solde créditeur de l'appelant : l'argent d'un second paiement, gardé pour la période
+   * suivante (elle naît réglée par lui) ou rendu par la tour. `null` quand il n'y en a pas.
+   */
+  async monSolde(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select public.mon_solde() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /**
    * Passer à une offre, à la date du jour. Seul le propriétaire principal le
    * peut ; un refus revient en `refus.forfait.empeche?motif=<code>&chiffres=<chiffres>`.
    */

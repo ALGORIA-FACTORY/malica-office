@@ -4427,6 +4427,11 @@ export interface FacturationRepository {
   monEssai(tenantId: string): Promise<MonEssai | null>;
   /** Ce que la société doit et n'a pas encore payé, ou `null` (D7, D12). */
   monEcheance(tenantId: string): Promise<MonEcheance | null>;
+  /**
+   * Le solde créditeur de l'appelant : de l'argent reçu en trop (un second paiement), gardé pour la
+   * période suivante ou rendu par la tour ; `null` quand il n'y en a pas.
+   */
+  monSolde(): Promise<MonSolde | null>;
   /** L'année : en cours, ou proposée avec ce qui la ferme ; `null` hors propriétaire principal. */
   monAnnuel(tenantId?: string): Promise<MonAnnuel | null>;
   /**
@@ -4801,6 +4806,14 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+}
+
+/** Le solde créditeur du titulaire, tel que `public.mon_solde()` le rend. */
+export interface MonSolde {
+  solde: string;
+  devise: string | null;
+  /** Le jour où le plus ancien paiement de ce solde est entré. */
+  depuis: string | null;
 }
 
 /** L'année, telle que `public.mon_annuel()` la rend. */

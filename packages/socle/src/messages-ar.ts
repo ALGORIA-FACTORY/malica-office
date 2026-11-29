@@ -4447,6 +4447,8 @@ export const ar: Dict = {
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
   "pme.reglages.factures.reste": "المتبقي للدفع: {montant} {devise} شامل الأداء",
+  "pme.reglages.factures.solde":
+    "رصيد دائن: {montant} {devise}. يسدّد فترتك القادمة، أو يُردّ إليك عند الطلب.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "تنزيل الفاتورة {numero} بصيغة PDF",
   "pme.reglages.factures.enregistree": "حُفظت الفاتورة: {chemin}",
