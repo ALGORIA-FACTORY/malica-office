@@ -39,7 +39,7 @@ import { ajouterJours, echeanceDe, jours, prochaineAncre } from "./reference.ts"
 const PLEIN = process.env["INVARIANTS_BALAYAGE"] === "complet";
 /** Le jour de la plateforme, lu en base au démarrage : jamais l'horloge de la machine du test. */
 let aujourdhui = "";
-const FAMILLES = "abcdefghijklmnopqr".split("");
+const FAMILLES = "abcdefghijklmnopqrs".split("");
 const STRICT = process.env["INVARIANTS_STRICT"] === "1";
 /** Une expression sur l'identifiant des cas : pour rejouer un cas, jamais pour la réception. */
 const FILTRE = process.env["INVARIANTS_CAS"] ? new RegExp(process.env["INVARIANTS_CAS"]) : null;

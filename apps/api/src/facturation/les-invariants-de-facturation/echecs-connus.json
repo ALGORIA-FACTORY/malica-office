@@ -579,6 +579,56 @@
         "variante": "renouvellement"
       },
       "invariants": ["I3"]
+    },
+    {
+      "id": "s.fuseau-decale.cabinet",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale"
+      },
+      "invariants": ["I27"]
+    },
+    {
+      "id": "s.fuseau-decale.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "fuseau-decale"
+      },
+      "invariants": ["I25"]
+    },
+    {
+      "id": "s.perimetre-pme-coupe.perimetre",
+      "lot": "P1 (périodes payées)",
+      "titre": "Une montée sur un périmètre coupé est acceptée par le chemin historique au lieu d'un refus nommé (DÉCISION PROPOSÉE AU CEO, C36).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "perimetre-pme-coupe"
+      },
+      "invariants": ["I8", "I27", "I31"]
+    },
+    {
+      "id": "s.releve-paye-deux-fois.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "releve-paye-deux-fois"
+      },
+      "invariants": ["I3"]
+    },
+    {
+      "id": "s.transmission.reprise",
+      "lot": "P1 (périodes payées)",
+      "titre": "La transmission du titulaire n'ouvre aucune période neuve pour le nouveau titulaire et les renouvellements suivants ne naissent pas (DÉCISION PROPOSÉE AU CEO, C33).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "transmission"
+      },
+      "invariants": ["I2", "I3"]
     }
   ]
 }

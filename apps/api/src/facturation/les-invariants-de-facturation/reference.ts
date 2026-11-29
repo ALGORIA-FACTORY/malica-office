@@ -190,7 +190,10 @@ export type Etape =
   | { jour: Jour; quoi: "annuel" }
   | { jour: Jour; quoi: "place" }
   | { jour: Jour; quoi: "place_retiree" }
-  | { jour: Jour; quoi: "cabinet_arrive"; offre: string }
+  | { jour: Jour; quoi: "perimetre_coupe"; perimetre: "pme" | "cabinets" }
+  | { jour: Jour; quoi: "transmettre" }
+  | { jour: Jour; quoi: "releve_repaye" }
+  | { jour: Jour; quoi: "cabinet_arrive"; offre: string; fuseauDeSession?: string }
   | { jour: Jour; quoi: "cabinet_en_place"; offre: string }
   | { jour: Jour; quoi: "cabinet_change"; offre: string }
   | { jour: Jour; quoi: "cabinet_part" }
@@ -204,7 +207,8 @@ export interface Scenario {
   etapes: Etape[];
 }
 
-type Cause = "naissance" | "renouvellement" | "montee" | "reactivation" | "annuel";
+type Cause =
+  "naissance" | "renouvellement" | "montee" | "reactivation" | "annuel" | "reprise_titulaire";
 
 /** Une période payée attendue : une facture, un paiement, un timbre. */
 interface PeriodeAttendue {
@@ -307,6 +311,10 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let ancre = s.ancre;
   let offre = s.offre;
   let membres = 0; // le titulaire n occupe aucune place (places_v l exclut)
+  // DÉCISION PROPOSÉE AU CEO (C36, T17bis) : un périmètre coupé fige la facturation sans rien
+  // facturer ; une montée sur un périmètre coupé est refusée par un refus nommé.
+  let pmeCoupee = false;
+  let cabinetsCoupes = null as Jour | null;
   let descente: { offre: string; rang: number } | null = null;
   let resiliation: { effet: Jour } | null = null;
   let fermee = false;
@@ -338,6 +346,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
     o: string,
     annuelle: boolean,
     remplacee: Interne | null,
+    reporterLaValeur = true,
   ): Interne => {
     const tot = total(o, du);
     const prixCycle = annuelle
@@ -348,7 +357,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
     let deduction = 0;
     let joursRestants: number | null = null;
     let joursDuCycle: number | null = null;
-    if (remplacee && !remplacee.virtuelle) {
+    if (remplacee && !remplacee.virtuelle && reporterLaValeur) {
       joursRestants = joursEntre(du, remplacee.au);
       joursDuCycle = joursEntre(remplacee.du, remplacee.au);
       deduction = valeurNonUtilisee(remplacee.prixCycle, joursRestants, joursDuCycle);
@@ -449,11 +458,43 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   s.etapes.forEach((e, i) => {
     switch (e.quoi) {
       case "passage": {
-        dernierPassage = e.jour > dernierPassage ? e.jour : dernierPassage;
-        if (e.payer !== false) renouveler(e.jour, i);
+        // Un passage sans paiement n'établit aucun relevé payé : la comptabilité paie plus tard.
+        if (e.payer !== false) {
+          dernierPassage = e.jour > dernierPassage ? e.jour : dernierPassage;
+          if (!pmeCoupee) renouveler(e.jour, i);
+        }
         break;
       }
+      case "perimetre_coupe":
+        if (e.perimetre === "pme") pmeCoupee = true;
+        else cabinetsCoupes = e.jour;
+        break;
+      case "transmettre": {
+        // DÉCISION PROPOSÉE AU CEO (C33) : le nouveau titulaire paie une période neuve dès le jour
+        // de la reprise ; rien n'est reporté de l'ancien titulaire (aucune déduction).
+        if (courante && courante.du <= e.jour && e.jour < courante.au && !resiliation) {
+          ouvrir(
+            "reprise_titulaire",
+            i,
+            e.jour,
+            e.jour,
+            ajouterMois(e.jour, 1),
+            courante.offre,
+            false,
+            courante,
+            false,
+          );
+        }
+        break;
+      }
+      case "releve_repaye":
+        // Un relevé payé deux fois : le second paiement est refusé, aucune écriture de plus.
+        break;
       case "monter": {
+        if (pmeCoupee) {
+          refus.push({ indexEtape: i, motif: "perimetre_coupe" });
+          break;
+        }
         if (resiliation) {
           refus.push({ indexEtape: i, motif: "resiliation_programmee" });
           break;
@@ -612,6 +653,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
     if (c.effet === null) continue;
     let mois = moisCivil(c.effet).debut;
     while (ajouterMois(mois, 1) <= dernierMoisClos) {
+      if (cabinetsCoupes !== null && ajouterMois(mois, 1) > cabinetsCoupes) break;
       const fenetre = { du: mois > c.effet ? mois : c.effet, au: ajouterMois(mois, 1) };
       if (c.fin !== null && c.fin < fenetre.au) fenetre.au = c.fin;
       let fraction = 0n;

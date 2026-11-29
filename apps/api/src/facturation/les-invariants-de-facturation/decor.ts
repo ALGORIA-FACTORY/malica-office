@@ -135,6 +135,48 @@ export async function retirerUnePlace(db: Db, tenant: string): Promise<void> {
   await immediat(db);
 }
 
+/** Un second dirigeant de la société : celui à qui le titulaire peut transmettre la licence. */
+export async function unNouveauDirigeant(db: Db, tenant: string): Promise<string> {
+  const qui = randomUUID();
+  await personnesDEssai(db, qui);
+  await db.query(
+    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+    [tenant, qui],
+  );
+  await immediat(db);
+  return qui;
+}
+
+/** La tour fixe le fuseau de la plateforme : celui de l'émetteur en vigueur. */
+export async function fixerLeFuseauDeLaPlateforme(db: Db, fuseau: string): Promise<void> {
+  await db.query(
+    `update identity.organizations set fuseau = $1
+      where id in (select organisation_id from facturation.emetteurs)`,
+    [fuseau],
+  );
+}
+
+/**
+ * Le second paiement du même relevé, d'une autre référence : de l'argent en trop que la règle
+ * refuse. Un refus de la base est attendu et avalé ; ce qui reste reçu se lit dans l'observation.
+ */
+export async function payerDeuxFoisUnReleve(db: Db, cab: Comptabilite): Promise<void> {
+  await db.query("reset role");
+  const { rows } = await db.query<{ id: string }>(
+    `select id from facturation.paiements_en_ligne
+      where objet = 'releve' and payeur_tenant_id = $1 order by cree_le limit 1`,
+    [cab.cabinet],
+  );
+  if (!rows[0]) return;
+  await db.query("savepoint second_paiement_du_releve");
+  try {
+    await payerEnLigne(db, cab.expert, rows[0].id, `DOUBLE-${rows[0].id.slice(0, 6)}`);
+  } catch {
+    await db.query("rollback to savepoint second_paiement_du_releve");
+  }
+  await immediat(db);
+}
+
 /** Le nombre de factures qui touchent la licence (société), et celles de sa comptabilité. */
 export async function nombreDeFactures(db: Db, licence: string, cabinet?: string): Promise<number> {
   const t = await db.query<{ n: number }>(

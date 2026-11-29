@@ -41,6 +41,7 @@ import { payerEnLigne } from "../decor-de-facture.ts";
 import {
   armer,
   changerLePrix,
+  fixerLeFuseauDeLaPlateforme,
   immediat,
   monde,
   reglerLeDelaiDeFermeture,
@@ -189,6 +190,8 @@ interface OptionsDeLaLicenceHeritee {
   delai?: number;
   /** Une comptabilité entre en jeu : les périmètres de cabinet s'ouvrent après son inscription. */
   cabinets?: boolean;
+  /** Le fuseau de la plateforme (T14) : le jour de la plateforme n'est pas le jour UTC. */
+  fuseau?: string;
   /** Refuse le cas si la première période est déjà finie (n ≥ sa longueur). */
   dansLaPremierePeriode?: boolean;
 }
@@ -196,6 +199,7 @@ interface OptionsDeLaLicenceHeritee {
 /** Une licence née n jours avant aujourd'hui : aujourd'hui est le jour n de sa première période. */
 async function licenceHeritee(db: Db, n: number, o: OptionsDeLaLicenceHeritee): Promise<Heritee> {
   const s = await monde(db, 1, !!o.cabinets, !o.cabinets);
+  if (o.fuseau) await fixerLeFuseauDeLaPlateforme(db, o.fuseau);
   const T = await jourDe(db);
   const ancre = await jourDe(db, -n);
   if (o.dansLaPremierePeriode && n >= joursEntre(ancre, ajouterMois(ancre, 1)))
@@ -1421,6 +1425,105 @@ function familleR(): Cas[] {
   ];
 }
 
+// ------------------------------------------- (s) les gestes que la règle simple n'avait pas écrits
+
+/**
+ * Chaque règle par défaut de cette famille est une DÉCISION PROPOSÉE AU CEO (voir
+ * decisions-restantes.md) : relevé impayé ou payé deux fois (C51, C52), périmètres coupés (C36,
+ * T17bis), transmission du titulaire (C33), fuseau de la plateforme (C68, T14).
+ */
+function familleS(ctx: Contexte): Cas[] {
+  const ns = ctx.plein ? [0, 1, 14, 15, 29, 30] : [0, 15];
+  const cabinetSeul = (
+    variante: string,
+    script: (a: AncreFuture, E: Jour[], premiers: Jour[]) => Etape[],
+  ): Cas[] =>
+    ancresFutures(ctx)
+      .filter((a) => ctx.plein || a.rapide)
+      .map((a) => {
+        const E = [0, 1, 2].map((m) => ajouterMois(a.ancre, m));
+        const premiers = premiersDuMois(a.ancre, ajouterJours(E[2]!, 31));
+        return {
+          id: `s.${variante}/${a.id}`,
+          famille: "s",
+          attributs: { variante, payeur: "cabinet", ancre: a.id },
+          rapide: a.rapide,
+          executer: async (db: Db) => {
+            const s = await monde(db, 1, true, false);
+            const p = await unePme(db, a.ancre, "solo");
+            await immediat(db);
+            const sc: Scenario = {
+              ancre: a.ancre,
+              offre: "solo",
+              etapes: enOrdre([
+                { jour: a.ancre, quoi: "cabinet_en_place", offre: "solo" },
+                ...script(a, E, premiers),
+              ]),
+            };
+            return jouer(db, sc, { s, p, armerLesCabinets: (d) => armer(d, s, 1, true) }, {});
+          },
+        };
+      });
+  return [
+    // C51 : un relevé impayé ne facture rien et ne bloque rien ; la comptabilité le paie plus tard.
+    ...cabinetSeul("releve-impaye", (_a, E, premiers) => [
+      ...passages(E[0]!, E[1]!),
+      passage(premiers[0]!, false),
+      ...passages(...premiers.slice(1)),
+    ]),
+    // C52 : le même relevé payé deux fois : le second paiement est refusé, rien n'est reçu en trop.
+    ...cabinetSeul("releve-paye-deux-fois", (_a, E, premiers) => [
+      ...passages(E[0]!, E[1]!, ...premiers),
+      { jour: premiers[0]!, quoi: "releve_repaye" },
+    ]),
+    // C36 : un périmètre PME coupé fige la facturation ; la montée est refusée, nommément.
+    ...heriteeDe(ctx, "s", "perimetre-pme-coupe", ns, { offre: "basic" }, (h) => [
+      passage(h.T),
+      { jour: h.T, quoi: "perimetre_coupe", perimetre: "pme" },
+      { jour: h.T, quoi: "monter", offre: "team" },
+      ...passages(ajouterMois(h.ancre, 1), ajouterMois(h.ancre, 2)),
+    ]),
+    // T17bis : un périmètre cabinet coupé n'établit plus aucun relevé.
+    ...cabinetSeul("perimetre-cabinets-coupe", (_a, E, premiers) => [
+      passage(E[0]!),
+      { jour: E[0]!, quoi: "perimetre_coupe", perimetre: "cabinets" },
+      ...passages(E[1]!, ...premiers),
+    ]),
+    // C33 : le nouveau titulaire paie une période neuve dès le jour de la reprise.
+    ...heriteeDe(ctx, "s", "transmission", ns, { offre: "team" }, (h) => [
+      passage(h.T),
+      { jour: h.T, quoi: "transmettre" },
+      ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+    ]),
+    // C68 et T14 : la plateforme lit le jour dans son fuseau, la session dans un autre.
+    ...heriteeDe(
+      ctx,
+      "s",
+      "fuseau-decale",
+      ctx.plein ? [0, 10, 14, 27] : [0, 14],
+      { offre: "team", cabinets: true, fuseau: "Pacific/Kiritimati" },
+      (h) => {
+        if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
+          throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+        return [
+          passage(h.T),
+          {
+            jour: h.T,
+            quoi: "cabinet_arrive",
+            offre: "solo",
+            fuseauDeSession: "Pacific/Pago_Pago",
+          },
+          ...passages(
+            ajouterMois(h.ancre, 1),
+            ajouterMois(h.ancre, 2),
+            ...premiersDuMois(h.T, ajouterMois(h.T, 3)),
+          ),
+        ];
+      },
+    ),
+  ];
+}
+
 export function construireLesCas(ctx: Contexte): Cas[] {
   return [
     ...familleA(ctx),
@@ -1441,5 +1544,6 @@ export function construireLesCas(ctx: Contexte): Cas[] {
     ...familleP(ctx),
     ...familleQ(),
     ...familleR(),
+    ...familleS(ctx),
   ].filter((c) => ctx.plein || c.rapide);
 }

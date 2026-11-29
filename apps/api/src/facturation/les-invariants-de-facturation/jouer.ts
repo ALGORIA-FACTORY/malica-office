@@ -15,6 +15,7 @@ import {
   jourDe,
   offreEnCours,
   payer,
+  regler,
   type Pme,
   type Socle,
 } from "../decor-d-avance.ts";
@@ -25,7 +26,9 @@ import {
   payerCeQuiResteOuvert,
   souscrireAnnuel,
   tour,
+  payerDeuxFoisUnReleve,
   retirerUnePlace,
+  unNouveauDirigeant,
   unePlace,
   uneComptabilite,
   uneComptabiliteSansAcces,
@@ -180,6 +183,9 @@ export async function jouer(
           ])
         ).rows[0]!.id;
         await enPersonne(db, p.titulaire);
+        // T14 : la session lit un autre fuseau que la plateforme (au moins un jour d'écart).
+        if (e.fuseauDeSession)
+          await db.query("select set_config('TimeZone', $1, true)", [e.fuseauDeSession]);
         await db.query("select public.acces_repondre($1, true)", [acces]);
         await db.query("reset role");
         await immediat(db);
@@ -187,6 +193,28 @@ export async function jouer(
         return;
       }
       case "cabinet_en_place":
+        return;
+      case "perimetre_coupe":
+        await regler(db, s, e.perimetre, false);
+        return;
+      case "transmettre": {
+        const nouveau = await unNouveauDirigeant(db, p.tenant);
+        await enPersonne(db, p.titulaire);
+        const r = await essayer(db, () =>
+          db.query("select public.licence_transmettre($1, $2)", [p.tenant, nouveau]),
+        );
+        await db.query("reset role");
+        if ("refus" in r) {
+          etapesRefusees.push(i);
+          return;
+        }
+        p.titulaire = nouveau;
+        await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        return;
+      }
+      case "releve_repaye":
+        if (!cab) throw new Error("aucun relevé à payer deux fois");
+        await payerDeuxFoisUnReleve(db, cab);
         return;
       case "cabinet_change": {
         if (!cab) throw new Error("aucune comptabilité dont changer la part");
