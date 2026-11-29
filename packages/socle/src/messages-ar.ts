@@ -2570,6 +2570,7 @@ export const ar: Dict = {
   "refus.resiliation.deja_effective": "سرى مفعول الإلغاء بالفعل: أعد تفعيل الاشتراك لاستئنافه.",
   "refus.resiliation.pas_resiliee": "هذا الاشتراك غير ملغى: لا شيء لإعادة تفعيله.",
   "refus.annuel.ferme": "الاشتراك السنوي غير متاح لهذه الشركة.",
+  "refus.annuel.resiliation_programmee": "هناك إلغاء مبرمج: ألغِه قبل الاشتراك السنوي.",
   "refus.recharge.palier_inconnu": "مستوى الرصيد الإضافي هذا غير موجود.",
   "refus.recharge.offre_sans_recharge": "باقة هذه الشركة لا تشمل رصيدًا إضافيًا من القراءات.",
   "refus.grille.trous": "قائمة الأسعار تترك فجوات: {trous}.",

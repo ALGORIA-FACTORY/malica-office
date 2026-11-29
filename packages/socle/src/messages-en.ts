@@ -2665,6 +2665,8 @@ export const en: Dict = {
   "refus.resiliation.pas_resiliee":
     "This subscription is not cancelled: there is nothing to reactivate.",
   "refus.annuel.ferme": "The yearly subscription is not open for this company.",
+  "refus.annuel.resiliation_programmee":
+    "A cancellation is scheduled: cancel it before subscribing yearly.",
   "refus.recharge.palier_inconnu": "This top-up tier does not exist.",
   "refus.recharge.offre_sans_recharge": "This company’s plan does not include read top-ups.",
   "refus.grille.trous": "The price list leaves gaps: {trous}.",

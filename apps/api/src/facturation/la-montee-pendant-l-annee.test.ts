@@ -5,7 +5,7 @@
  * Une montée pendant l'année est une période NEUVE de douze mois : elle repart le jour de la demande,
  * au prix annuel de l'offre neuve, moins la valeur non utilisée de l'année en cours (floor((2·P·r+n)/(2·n))
  * sur le prix BRUT P de l'année qu'elle remplace). UNE facture, UN timbre ; la facture précédente reste
- * intacte ; la déduction est une LIGNE. La descente reste fermée par l'année. Les gestes passent par les
+ * intacte ; la déduction est une LIGNE. La descente attend la fin de l'année. Les gestes passent par les
  * vraies portes, sous le dirigeant titulaire ; les prix viennent de la grille ; la valeur non utilisée est
  * recalculée ici sans le SQL (BigInt).
  *
@@ -92,12 +92,29 @@ async function periodes(db: pg.PoolClient, d: Decor): Promise<Periode[]> {
   return rows;
 }
 
-const refusDescente = (db: pg.PoolClient, d: Decor, offre: string) =>
-  assert.rejects(
-    changerDOffre(db, d, offre),
-    /refus\.forfait\.empeche\?motif=engagement_annuel&/,
-    `${offre} : la descente reste fermée par l'année`,
+/**
+ * Une descente demandée pendant l'année n'est pas refusée : elle est programmée à la fin EFFECTIVE de
+ * la période payée qui court aujourd'hui (règle 3), sans rien facturer ; la montée suivante l'annule.
+ */
+const descenteALaFinDeLAnnee = async (db: pg.PoolClient, d: Decor, offre: string) => {
+  const { rows } = await db.query<{ fin: string }>(
+    `select (facturation.periode_effective($1, plateforme.jour_de_la_plateforme())).fin_effective::text as fin`,
+    [d.licence],
   );
+  const avant = (await periodes(db, d)).length;
+  await changerDOffre(db, d, offre);
+  const { rows: prog } = await db.query<{ offre_code: string; effet_le: string }>(
+    `select offre_code, effet_le::text from facturation.descentes_programmees
+      where licence_id = $1 and statut = 'programmee'`,
+    [d.licence],
+  );
+  assert.deepEqual(
+    prog,
+    [{ offre_code: offre, effet_le: rows[0]!.fin }],
+    `${offre} : la descente attend la fin de l'année`,
+  );
+  assert.equal((await periodes(db, d)).length, avant, "ni période ni facture");
+};
 
 /** Une année payée aujourd'hui (la première période mensuelle, puis l'année par-dessus, D5). */
 async function uneAnnee(db: pg.PoolClient, d: Decor) {
@@ -118,9 +135,9 @@ describe("la montée pendant l'année", { skip: !ADMIN }, () => {
       const [annee0] = (await periodes(db, d)).slice(-1);
       assert.ok(annee0!.annuelle, "l'année est payée");
 
-      await refusDescente(db, d, "basic");
+      await descenteALaFinDeLAnnee(db, d, "basic");
       await monterLe(db, d, "premium", d.jour);
-      await refusDescente(db, d, "team");
+      await descenteALaFinDeLAnnee(db, d, "team");
 
       const toutes = await periodes(db, d);
       const montee = toutes[toutes.length - 1]!;
@@ -179,7 +196,7 @@ describe("la montée pendant l'année", { skip: !ADMIN }, () => {
         [annee0!.id],
       );
       assert.equal(eff[0]!.fin, j[0]!.le);
-      await refusDescente(db, d, "team");
+      await descenteALaFinDeLAnnee(db, d, "team");
     });
   });
 

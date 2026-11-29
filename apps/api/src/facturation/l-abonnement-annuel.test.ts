@@ -106,7 +106,7 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
       db.query("select plateforme.facturation_auto_regler('pme', true, 1, 'Essai : année')"),
     );
 
-  it("l'année se propose, se souscrit comme une montée payée, et ferme la descente", async () => {
+  it("l'année se propose, se souscrit comme une montée payée, et la descente attend sa fin", async () => {
     await aBlanc(async (db) => {
       const s = await societeSolo(db);
       const operateur = await emetteur(db);
@@ -175,12 +175,21 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         sous(db, s.principal, () => db.query("select public.annuel_souscrire($1)", [s.tenant])),
         /refus\.annuel\.ferme\?motif=deja_engage$/,
       );
-      await assert.rejects(
-        sous(db, s.principal, () =>
-          db.query("select public.forfait_demander('basic', $1)", [s.tenant]),
-        ),
-        /refus\.forfait\.empeche\?motif=engagement_annuel&/,
+      // La descente n'est plus refusée : elle est programmée à la fin de l'année payée (règle 3), l'offre
+      // de l'année ne bouge pas et rien ne se facture.
+      const descente = await sous(db, s.principal, async () => {
+        const { rows } = await db.query<{ r: { change: boolean; descente?: { le: string } } }>(
+          "select public.forfait_demander('basic', $1) as r",
+          [s.tenant],
+        );
+        return rows[0]!.r;
+      });
+      assert.equal(descente.change, false);
+      const { rows: fin } = await db.query<{ fin: string }>(
+        "select max(au_exclu)::text as fin from facturation.periodes_payees where licence_id = $1",
+        [s.licence],
       );
+      assert.equal(descente.descente?.le, fin[0]!.fin, "elle prend effet à la fin de l'année");
       const basic = await sous(db, s.principal, async () => {
         const { rows } = await db.query<{ e: string | null }>(
           "select empechement as e from public.mes_offres($1) where code = 'basic'",
@@ -188,7 +197,7 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         );
         return rows[0]!.e;
       });
-      assert.equal(basic, "engagement_annuel", "l'écran le dit avant le geste : la descente");
+      assert.equal(basic, null, "l'écran propose la descente : elle attend la fin de l'année");
 
       // Une facture, une ligne : l'année, au TTC annoncé ; rien de plus à régler.
       const { rows: f } = await db.query<{ id: string; ttc: string; nature: string }>(
