@@ -2694,6 +2694,16 @@ export const en: Dict = {
   "refus.facturation.destinataire_sans_nom":
     "Recipient {destinataire} has no name: an invoice without a recipient is not an invoice.",
   "refus.facturation.rien_a_facturer": "Nothing to invoice for {periode}.",
+  "refus.facturation.fiscalite_perimee":
+    "VAT or stamp duty on this invoice is not the one in force on the first day of the period it covers: it is not issued at the wrong rate.",
+  "refus.referentiel.ambigu":
+    "The reference data holds two tax values for the same day: the platform must fix its dated lines.",
+  "refus.fiscalite.retroactive":
+    "A finance law never applies retroactively: it is entered for a future date, and a gap is only filled on days when no invoice has been issued.",
+  "refus.fiscalite.deja_datee":
+    "A tax line is already dated on or after this date: it is not rewritten.",
+  "refus.fiscalite.pas_un_trou":
+    "A tax line already covers part of these days: this is not a gap, and an existing line is not changed.",
   "refus.facturation.deja_emise": "This accountant’s invoice for {periode} already exists.",
   "refus.facturation.payeur_introuvable":
     "Licence {licence} not found: an invoice’s payer is never guessed.",

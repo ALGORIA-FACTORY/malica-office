@@ -2784,6 +2784,16 @@ export const fr = {
   "refus.facturation.destinataire_sans_nom":
     "Le destinataire {destinataire} n’a pas de nom : une facture sans destinataire n’est pas une facture.",
   "refus.facturation.rien_a_facturer": "Rien à facturer pour {periode}.",
+  "refus.facturation.fiscalite_perimee":
+    "La TVA ou le droit de timbre de cette facture ne sont pas ceux du premier jour de la période qu’elle couvre : elle ne s’émet pas au mauvais taux.",
+  "refus.referentiel.ambigu":
+    "Le référentiel porte deux valeurs fiscales pour le même jour : la plateforme doit corriger ses lignes datées.",
+  "refus.fiscalite.retroactive":
+    "Une loi de finances ne s’applique jamais à rebours : elle se saisit pour une date future, et un trou ne se comble que sur des jours où aucune facture n’est émise.",
+  "refus.fiscalite.deja_datee":
+    "Une ligne fiscale est déjà datée à cette date ou après : elle ne se réécrit pas.",
+  "refus.fiscalite.pas_un_trou":
+    "Une ligne fiscale couvre déjà une partie de ces jours : ce n’est pas un trou, et une ligne existante ne se modifie pas.",
   "refus.facturation.deja_emise": "La facture de cette comptabilité pour {periode} existe déjà.",
   "refus.facturation.payeur_introuvable":
     "La licence {licence} est introuvable : le payeur d’une facture ne se devine pas.",
