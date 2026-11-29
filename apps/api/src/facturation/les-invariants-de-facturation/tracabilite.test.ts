@@ -40,7 +40,7 @@ function identifiantsAttendus(): string[] {
  * (décision manquante du CEO) ou un moyen de jeu absent (horloge, fuseau, geste de relevé).
  * La liste est figée : l'allonger exige de relire la justification dans tracabilite.md.
  */
-const NON_COUVERTS_CONNUS = ["C24", "C57", "C58", "S24", "S57", "S58", "T15"];
+const NON_COUVERTS_CONNUS = ["C57", "C58", "S57", "S58"];
 
 function lireLaMatrice(): Ligne[] {
   const dossier = dirname(fileURLToPath(import.meta.url));
