@@ -113,6 +113,8 @@ export interface Execution {
   remboursementsVoulus?: number;
   /** Aucun prix ne couvre la licence : ni période ni facture, et la tour la voit. */
   sansTarifAttendu?: boolean;
+  /** La naissance n'est pas chiffrable par la grille : la licence doit être DÉCLARÉE sans tarif (R8). */
+  sansTarifDeclare?: boolean;
 }
 
 export type Attributs = Record<string, string | number | boolean>;
@@ -198,13 +200,29 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
     }
     return "";
   })();
-  const i3 = po.length === pe.length && obs.tropPercu === 0 && premierEcart === "";
+  // Le second paiement (décision du CEO du 25/11) : aucune facture de plus ; son montant est REÇU,
+  // IMPUTÉ à la période suivante (qui naît réglée) ou RENDU par la tour ; rien ne se perd.
+  const fautesDuSolde: string[] = [];
+  const [oS, aS] = [obs.solde, attendu.solde];
+  if (oS.recu !== aS.recu)
+    fautesDuSolde.push(`second paiement reçu ${oS.recu} au lieu de ${aS.recu}`);
+  if (oS.impute !== aS.impute)
+    fautesDuSolde.push(`solde imputé à la période suivante ${oS.impute} au lieu de ${aS.impute}`);
+  if (oS.rendu !== aS.rendu) fautesDuSolde.push(`solde rendu ${oS.rendu} au lieu de ${aS.rendu}`);
+  if (obs.soldeCrediteur !== aS.restant)
+    fautesDuSolde.push(`solde créditeur restant ${obs.soldeCrediteur} au lieu de ${aS.restant}`);
+  const i3 =
+    po.length === pe.length &&
+    obs.tropPercu === 0 &&
+    premierEcart === "" &&
+    fautesDuSolde.length === 0;
   if (!i3)
     manque(
       "I3",
       `${po.length} période(s) facturée(s) au lieu de ${pe.length}, écart ${ecart} millimes` +
         (premierEcart ? ` ; ${premierEcart}` : "") +
-        (obs.tropPercu ? `, ${obs.tropPercu} millimes reçus sans facture` : ""),
+        (obs.tropPercu ? `, ${obs.tropPercu} millimes reçus sans facture` : "") +
+        (fautesDuSolde.length ? ` ; ${fautesDuSolde.join(" ; ")}` : ""),
     );
 
   // ---- I4 : aucun avoir automatique, aucune écriture négative.
@@ -540,6 +558,11 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
         `${obs.factures.length} facture(s) pour une licence que la grille ne sait pas chiffrer`,
       );
     if (!obs.sansTarif) faux32.push("la licence sans prix n'est pas visible (licences_sans_tarif)");
+  } else if (exec.sansTarifDeclare) {
+    if (!obs.sansTarif)
+      faux32.push(
+        "la licence née avant la grille n'est pas déclarée sans tarif (licences_sans_tarif)",
+      );
   } else if (obs.sansTarif) {
     faux32.push("la licence est déclarée sans tarif alors que la grille la couvre");
   }

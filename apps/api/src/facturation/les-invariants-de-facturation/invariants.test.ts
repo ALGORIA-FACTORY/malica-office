@@ -151,7 +151,35 @@ const SCENARIOS: Record<string, Scenario> = {
     essaiJusqua: "2026-12-15",
     etapes: [passage("2026-12-10"), passage("2026-12-15"), passage("2027-01-15")],
   },
-  // C57 et C58 : un paiement en double, rendu par la plateforme.
+  // R8 : née avant la grille, la licence n'a pas de période de naissance ; elle est DÉCLARÉE.
+  avantLaGrille: {
+    ancre: "2026-10-10",
+    offre: "solo",
+    sansTarifALaNaissance: true,
+    etapes: [passage("2026-10-10"), passage("2026-11-10")],
+  },
+  // C57 : un paiement en double, imputé à la période suivante, qui naît réglée.
+  surplusImpute: {
+    ancre: "2026-12-01",
+    offre: "basic",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-10", quoi: "monter", offre: "solo" },
+      { jour: "2026-12-10", quoi: "paiement_en_double" },
+      passage("2027-01-10"),
+    ],
+  },
+  // C57 : un paiement en double, solde en attente (aucune période ne suit encore).
+  surplusEnAttente: {
+    ancre: "2026-12-01",
+    offre: "basic",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-10", quoi: "monter", offre: "solo" },
+      { jour: "2026-12-10", quoi: "paiement_en_double" },
+    ],
+  },
+  // C58 : un paiement en double, rendu par la plateforme.
   surplusRembourse: {
     ancre: "2026-12-01",
     offre: "basic",
@@ -252,9 +280,14 @@ function observationParfaite(scenario: Scenario): { exec: Execution; obs: Observ
     lignesDeReleve: attendu.releves.map((r) => ({ facture: releve, du: r.du, au: r.au, ht: r.ht })),
     table,
     paiements,
-    soldeCrediteur: 0,
+    soldeCrediteur: attendu.solde.restant,
     tropPercu: 0,
-    remboursements: 0,
+    solde: {
+      recu: attendu.solde.recu,
+      impute: attendu.solde.impute,
+      rendu: attendu.solde.rendu,
+    },
+    remboursements: attendu.solde.rendu > 0 ? 1 : 0,
     encaissementsNegatifs: 0,
     avoirsOuAnnulations: 0,
     acces: attendu.effetsDeLaComptabilite.map((effet) => ({
@@ -272,12 +305,16 @@ function observationParfaite(scenario: Scenario): { exec: Execution; obs: Observ
       statut: d.statut,
     })),
     resiliations: attendu.resiliations.map((r) => ({ effetLe: r.effet, statut: "programmee" })),
-    sansTarif: false,
+    sansTarif: !!scenario.sansTarifALaNaissance,
     mutations: { statut: true, montant: true, effacement: true },
     empreintes: new Map(factures.map((f) => [f.id, f.empreinte])),
   };
   return {
-    exec: execution(scenario, { etapesRefusees: attendu.refus.map((r) => r.indexEtape) }),
+    exec: execution(scenario, {
+      etapesRefusees: attendu.refus.map((r) => r.indexEtape),
+      ...(attendu.solde.rendu > 0 ? { remboursementsVoulus: 1 } : {}),
+      ...(scenario.sansTarifALaNaissance ? { sansTarifDeclare: true } : {}),
+    }),
     obs,
   };
 }
@@ -663,6 +700,79 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       ],
     },
     {
+      nom: "une licence née avant la grille que rien ne déclare (R8, jamais de silence)",
+      scenario: "avantLaGrille",
+      attendu: ["I32"],
+      muter: (e, o) => [e, { ...o, sansTarif: false }],
+    },
+    {
+      nom: "le solde imputé à la période suivante diffère seul du constat (C57)",
+      scenario: "surplusImpute",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, solde: { ...o.solde, impute: o.solde.impute + 1 } }],
+    },
+    {
+      nom: "le solde rendu par la tour diffère seul du constat (C58)",
+      scenario: "surplusRembourse",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, solde: { ...o.solde, rendu: o.solde.rendu + 1 } }],
+    },
+    {
+      nom: "le solde créditeur restant diffère seul du constat (C57)",
+      scenario: "surplusEnAttente",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, soldeCrediteur: o.soldeCrediteur + 1 }],
+    },
+    {
+      nom: "le second paiement n'est pas reçu : refusé sans trace, de l'argent qui s'évapore (C57)",
+      scenario: "surplusImpute",
+      attendu: ["I3"],
+      muter: (e, o) => [e, { ...o, solde: { ...o.solde, recu: 0 }, soldeCrediteur: 0 }],
+    },
+    {
+      nom: "le solde n'est pas imputé à la période suivante : il reste créditeur (C57)",
+      scenario: "surplusImpute",
+      attendu: ["I3"],
+      muter: (e, o) => [
+        e,
+        {
+          ...o,
+          solde: { ...o.solde, impute: 0 },
+          soldeCrediteur: o.soldeCrediteur + o.solde.impute,
+        },
+      ],
+    },
+    {
+      nom: "le solde est rendu sans que la tour l'ait demandé (C58)",
+      scenario: "surplusEnAttente",
+      attendu: ["I3", "I4"],
+      muter: (e, o) => [
+        e,
+        {
+          ...o,
+          solde: { ...o.solde, rendu: o.soldeCrediteur },
+          soldeCrediteur: 0,
+          remboursements: 1,
+        },
+      ],
+    },
+    {
+      nom: "un second paiement qui fait naître une facture de plus (règle 1)",
+      scenario: "surplusImpute",
+      attendu: ["I3"],
+      muter: (e, o) => [
+        e,
+        {
+          ...o,
+          factures: [...o.factures, { ...o.factures[0]!, id: "facture-en-plus", numero: "F-99" }],
+          periodes: [
+            ...o.periodes,
+            { ...o.periodes[0]!, facture: { ...o.factures[0]!, id: "facture-en-plus" } },
+          ],
+        },
+      ],
+    },
+    {
       nom: "l'argent d'un second paiement gardé sans facture (C52, C57)",
       scenario: "renouvellements",
       attendu: ["I3"],
@@ -678,7 +788,7 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       nom: "un remboursement demandé par le script et jamais constaté (C58)",
       scenario: "surplusRembourse",
       attendu: ["I4"],
-      muter: (e, o) => [{ ...e, remboursementsVoulus: 1 }, o],
+      muter: (e, o) => [e, { ...o, remboursements: 0 }],
     },
     {
       nom: "une descente refusée à la frontière observée comme programmée (C21)",

@@ -78,8 +78,10 @@ export async function jouer(
   let remboursementsVoulus = 0;
   let robotSansFacture = true;
   let cab: Comptabilite | undefined;
-  // Un passage daté avant aujourd'hui a déjà eu lieu pour la base : la licence née il y a n jours a
-  // payé sa première période à sa naissance. Il s'exécute aujourd'hui ; un jour ne passe qu'une fois.
+  // Le robot passe aux jours LITTÉRAUX du script, passés compris (R1) : une licence née il y a n jours
+  // a payé sa première période à sa naissance, la deuxième à sa frontière, chacune par son passage.
+  // Un jour ne passe qu'une fois. Ramener tous les passages passés à aujourd'hui collait plusieurs
+  // paiements en un seul passage : un défaut du rejeu, pas de la base.
   const aujourdhui = await jourDe(db);
   const dejaPasses = new Set<Jour>();
 
@@ -129,7 +131,7 @@ export async function jouer(
   async function jouerUneEtape(e: Etape, i: number): Promise<void> {
     switch (e.quoi) {
       case "passage": {
-        const jour = e.jour < aujourdhui ? aujourdhui : e.jour;
+        const jour = e.jour;
         if (dejaPasses.has(jour)) return;
         dejaPasses.add(jour);
         const avant = await nombreDeFactures(db, p.licence, cab?.cabinet);
