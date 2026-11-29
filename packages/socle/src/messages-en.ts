@@ -4714,6 +4714,25 @@ export const en: Dict = {
     "{offre} opens as soon as the payment is received. Pay the month's difference below.",
   "refus.forfait.paiement_indisponible":
     "Online payment is not open yet: this plan change cannot be paid for now.",
+  "refus.forfait.perimetre_coupe":
+    "Plan changes are paused: company billing is switched off. Try again once the platform reopens it.",
+  "refus.forfait.resiliation_programmee":
+    "A cancellation is scheduled: cancel it before changing plan.",
+  "refus.periode.devis_inconnu":
+    "This quote is not a period quote: it cannot open a subscription.",
+  "refus.periode.devis_obsolete":
+    "This quote is no longer valid: the subscription has changed since. A new amount will be requested.",
+  "refus.periode.paiement_insuffisant":
+    "The payment received does not cover the period invoice: it is not opened, the control tower regularises.",
+  "refus.periode.chevauche":
+    "This period would cover a day that is already paid: a day is never paid twice.",
+  "refus.periode.remplacee_inconnue":
+    "The period this upgrade replaces does not exist for this subscription.",
+  "refus.periode.remplacee_hors_jour":
+    "The replaced period does not cover the day of the upgrade.",
+  "refus.periode.introuvable": "Period not found.",
+  "refus.periode.jour_hors_periode":
+    "This day does not belong to the requested period.",
   "pme.reglages.recharges.aRegler":
     "Top-up reserved: its readings open as soon as it is paid. Pay for it below.",
   "pme.reglages.sansPlafond": "no cap",

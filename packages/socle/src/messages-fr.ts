@@ -4846,6 +4846,25 @@ export const fr = {
     "{offre} s'ouvre dès que le paiement est reçu. Réglez la différence du mois ci-dessous.",
   "refus.forfait.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : ce passage d'offre ne peut pas se régler pour l'instant.",
+  "refus.forfait.perimetre_coupe":
+    "Le changement d'offre est suspendu : la facturation des sociétés est coupée. Réessayez quand la plateforme l'aura rouverte.",
+  "refus.forfait.resiliation_programmee":
+    "Une résiliation est programmée : annulez-la avant de changer d'offre.",
+  "refus.periode.devis_inconnu":
+    "Ce devis n'est pas celui d'une période : il ne peut pas ouvrir d'abonnement.",
+  "refus.periode.devis_obsolete":
+    "Ce devis n'est plus valable : l'abonnement a changé depuis. Un nouveau montant sera demandé.",
+  "refus.periode.paiement_insuffisant":
+    "Le paiement reçu ne couvre pas la facture de la période : elle ne s'ouvre pas, la tour régularise.",
+  "refus.periode.chevauche":
+    "Cette période couvrirait un jour déjà payé : un jour ne se paie jamais deux fois.",
+  "refus.periode.remplacee_inconnue":
+    "La période que cette montée remplace n'existe pas pour cet abonnement.",
+  "refus.periode.remplacee_hors_jour":
+    "La période remplacée ne couvre pas le jour de la montée.",
+  "refus.periode.introuvable": "Période introuvable.",
+  "refus.periode.jour_hors_periode":
+    "Ce jour n'appartient pas à la période demandée.",
   "pme.reglages.recharges.aRegler":
     "Recharge réservée : ses lectures s'ouvrent dès son paiement. Réglez-la ci-dessous.",
   "pme.reglages.sansPlafond": "sans plafond",
