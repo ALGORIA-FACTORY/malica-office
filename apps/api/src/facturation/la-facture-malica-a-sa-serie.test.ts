@@ -35,7 +35,7 @@ import {
 import { factureDuCabinet } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 3 }) : null;
+const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 4 }) : null;
 
 /** Le jour que le robot facture : un littéral, comme les autres épreuves de la facturation. */
 const JOUR = "2026-11-20";
