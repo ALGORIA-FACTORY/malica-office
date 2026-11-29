@@ -162,7 +162,10 @@ describe("la période d'une pièce sans date", { skip: !BASE_CONFIGUREE }, () =>
      */
     const piece = await pieceAvecArticle("ni-courant", null);
     const r = await periodeDe(piece);
-    const moisCourant = new Date().toISOString().slice(0, 7);
+    const moisCourant = await admin(
+      async (p) =>
+        (await p.query<{ m: string }>(`select to_char(current_date, 'YYYY-MM') as m`)).rows[0]!.m,
+    );
     assert.notEqual(
       r.period,
       moisCourant,

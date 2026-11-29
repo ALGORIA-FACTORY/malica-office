@@ -576,7 +576,10 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
     const st = (await cabinetFait("supervision.statistiques", cabinet, "fr")) as {
       parMois: { mois: string; collaborateur: string | null; supervisees: number }[];
     };
-    const mois = new Date().toISOString().slice(0, 7);
+    // Le mois de la plateforme, lu de la base : le mois UTC de la machine a un autre numéro que le
+    // sien de minuit à une heure, le premier du mois.
+    const mois = (await admin.query<{ m: string }>(`select to_char(current_date, 'YYYY-MM') as m`))
+      .rows[0]!.m;
     const ligne = st.parMois.find(
       (m) => m.mois === mois && m.collaborateur === `expert-${marque}@essai.local`,
     );

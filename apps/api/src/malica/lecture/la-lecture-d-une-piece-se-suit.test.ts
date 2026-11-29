@@ -50,6 +50,7 @@ import { decouperEnMots } from "./mots.ts";
 import { readPieceFlow } from "./read-flow.ts";
 import type { PageToken } from "./token-plan.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
+import { attendreLeJournal } from "../../observabilite/attendre-le-journal.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -198,17 +199,6 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
   let racine = "";
   let arret: (() => Promise<void>) | null = null;
 
-  /** Le journal écrit par lots, après coup : on attend qu'il l'ait fait. */
-  async function attendre<T>(lire: () => Promise<T | null>, quoi: string): Promise<T> {
-    const limite = Date.now() + 10_000;
-    for (;;) {
-      const v = await lire();
-      if (v) return v;
-      if (Date.now() > limite) assert.fail(`le journal n'a pas écrit : ${quoi}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
-
   const etapes = (piece: string) =>
     admin
       .query<{
@@ -227,7 +217,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
       .then((r) => r.rows);
 
   const attendreLEtape = (piece: string, etape: string, n = 1) =>
-    attendre(async () => {
+    attendreLeJournal(async () => {
       const lignes = await etapes(piece);
       return lignes.filter((l) => l.etape === etape).length >= n ? lignes : null;
     }, `${etape} × ${n} pour ${piece}`);
@@ -559,7 +549,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
     });
     assert.equal(renvoi.status, 201, "les mêmes octets : sans effet");
 
-    const lignes = await attendre(async () => {
+    const lignes = await attendreLeJournal(async () => {
       const l = (await etapes(piece)).filter((e) => e.etape === "upload");
       return l.length === 1 && l[0]!.repetitions === 1 ? l : null;
     }, "la répétition de l'envoi");

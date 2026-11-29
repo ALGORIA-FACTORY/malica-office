@@ -345,7 +345,10 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       ({ pme } = await tour.clients(db));
       assert.equal(pme.find((p) => p.id === m.pmeDirecte)!.statut, "active");
 
-      const mois = new Date().toISOString().slice(0, 7);
+      // Le mois de la plateforme, lu de la base : le mois UTC de la machine a un autre numéro que le
+      // sien de minuit à une heure, le premier du mois.
+      const mois = (await db.query<{ m: string }>(`select to_char(current_date, 'YYYY-MM') as m`))
+        .rows[0]!.m;
       const avant = pme.find((p) => p.id === m.pmeDirecte)!.lectures_droit!;
       await tour.accorderLectures(db, m.licenceDirecte, 25, mois, "Rattrapage de clôture");
       ({ pme } = await tour.clients(db));

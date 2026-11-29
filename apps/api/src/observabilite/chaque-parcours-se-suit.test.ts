@@ -25,6 +25,7 @@ import { fermerLePool, sousIdentiteDuServeur } from "../db.ts";
 import { contratRpc } from "../rpc.ts";
 import { referentielDuJournal } from "./gestes.ts";
 import { ouvrirLOffreEnBase } from "../facturation/ouvrir-une-offre.ts";
+import { attendreLeJournal } from "./attendre-le-journal.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["DATABASE_URL_ADMIN"] && process.env["JWT_SECRET"],
@@ -57,17 +58,6 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
 
   const lire = async <T extends pg.QueryResultRow>(sql: string, valeurs: unknown[] = []) =>
     (await admin.query<T>(sql, valeurs)).rows;
-
-  /** Le journal écrit par lots, après coup : on attend qu'il l'ait fait. */
-  async function attendre<T>(lecture: () => Promise<T | null>, quoi: string): Promise<T> {
-    const limite = Date.now() + 10_000;
-    for (;;) {
-      const valeur = await lecture();
-      if (valeur) return valeur;
-      if (Date.now() > limite) assert.fail(`le journal n'a pas écrit : ${quoi}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
 
   const evenements = (sql: string, valeurs: unknown[]) =>
     lire<Ligne>(
@@ -222,7 +212,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(second.id, premier.id);
     assert.equal(second.reponse.headers.get("x-malica-trace"), trace);
 
-    const rpc = await attendre(async () => {
+    const rpc = await attendreLeJournal(async () => {
       const r = await evenements("e.trace_id = $1 and e.etape = 'rpc'", [trace]);
       return r.length === 1 && r[0]!.repetitions === 1 ? r : null;
     }, "le renvoi compté comme une répétition");
@@ -240,7 +230,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     const garde = await appeler(a, "collab", "garderPiece", [piece], { "x-malica-trace": trace });
     assert.equal(garde.status, 200, await garde.clone().text());
 
-    const [transfert] = await attendre(async () => {
+    const [transfert] = await attendreLeJournal(async () => {
       const r = await evenements("e.trace_id = $1 and e.etape = 'transfert'", [trace]);
       return r.length === 1 ? r : null;
     }, "l'étape transfert");
@@ -277,7 +267,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     const refuse = await appeler(a, "capture", "renvoyer", [piece], { "x-malica-trace": trace });
     assert.equal(refuse.status, 400, await refuse.clone().text());
 
-    const [retour] = await attendre(async () => {
+    const [retour] = await attendreLeJournal(async () => {
       const r = await evenements("e.trace_id = $1 and e.etape = 'retour'", [trace]);
       return r.length === 1 ? r : null;
     }, "l'étape retour refusée");
@@ -306,7 +296,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     // Un autre dossier ne voit pas l'écriture : son geste ne nomme aucune pièce.
     await appeler(b, "office", "book", [ecriture!.id], { "x-malica-trace": traceB });
 
-    const [deA] = await attendre(async () => {
+    const [deA] = await attendreLeJournal(async () => {
       const r = await evenements("e.trace_id = $1 and e.etape = 'comptabilisation'", [trace]);
       return r.length === 1 ? r : null;
     }, "la comptabilisation de A");
@@ -315,7 +305,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(deA!.detail["objet_id"], ecriture!.id);
     assert.ok((await diagnostic(piece)).some((e) => e.etape === "comptabilisation"));
 
-    const [deB] = await attendre(async () => {
+    const [deB] = await attendreLeJournal(async () => {
       const r = await evenements("e.acteur = $1 and e.etape = 'comptabilisation'", [b.id]);
       return r.length === 1 ? r : null;
     }, "la comptabilisation refusée de B");
@@ -381,7 +371,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     // La reconnexion : le même lot repart.
     await envoyer();
 
-    const lignes = await attendre(async () => {
+    const lignes = await attendreLeJournal(async () => {
       const r = await evenements("e.trace_id = $1 and e.etape = any ($2)", [
         trace,
         ["capture", "file_hors_ligne", "synchronisation", "affiche", "validation"],
@@ -424,7 +414,7 @@ describe("chaque parcours se suit", { skip: !BASE_CONFIGUREE }, () => {
     const r = await appeler(b, "capture", "renvoyer", [piece], { "x-malica-trace": trace });
     assert.ok(r.status >= 400);
 
-    const isolees = await attendre(async () => {
+    const isolees = await attendreLeJournal(async () => {
       const lignes = await evenements("e.acteur = any ($1) and e.etape in ('affiche', 'retour')", [
         [b.id, collegue.id],
       ]);

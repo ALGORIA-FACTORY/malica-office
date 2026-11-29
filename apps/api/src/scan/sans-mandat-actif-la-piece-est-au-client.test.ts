@@ -63,12 +63,14 @@ describe("sans mandat actif, la pièce est au client", { skip: !BASE_CONFIGUREE 
     cabinet: string,
     pme: string,
     statut: string,
-    fin: string | null = null,
+    echuHier = false,
   ): Promise<void> {
+    // « Hier » est celui de la base (son fuseau) : le jour UTC de la machine a un jour de plus ou
+    // de moins que le sien une partie de la journée, et le mandat n'était alors plus échu.
     await admin.query(
       `insert into identity.engagements (cabinet_org_id, pme_org_id, status, starts_on, ends_on)
-       values ($1, $2, $3, current_date - 30, $4::date)`,
-      [cabinet, pme, statut, fin],
+       values ($1, $2, $3, current_date - 30, case when $4::boolean then current_date - 1 end)`,
+      [cabinet, pme, statut, echuHier],
     );
   }
 
@@ -134,12 +136,7 @@ describe("sans mandat actif, la pièce est au client", { skip: !BASE_CONFIGUREE 
   ] as const) {
     it(`mandat ${libelle}, aucun autre : le dirigeant rappelle sa pièce sans accord`, async () => {
       const pme = await dossier();
-      await mandat(
-        cabinetA,
-        pme,
-        statut,
-        fin ? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) : null,
-      );
+      await mandat(cabinetA, pme, statut, fin === "yesterday");
       const id = await transmise(pme, `rappel-${statut}-${fin ?? "x"}`);
       assert.equal(await rpc(dirigeant, "collab", "setPieceVis", id, "personnel"), true);
       assert.equal(await visDe(id), "personnel");
@@ -147,12 +144,7 @@ describe("sans mandat actif, la pièce est au client", { skip: !BASE_CONFIGUREE 
 
     it(`mandat ${libelle}, aucun autre : le dirigeant supprime sa pièce sans accord`, async () => {
       const pme = await dossier();
-      await mandat(
-        cabinetA,
-        pme,
-        statut,
-        fin ? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) : null,
-      );
+      await mandat(cabinetA, pme, statut, fin === "yesterday");
       const id = await transmise(pme, `suppr-${statut}-${fin ?? "x"}`);
       assert.equal(await rpc(dirigeant, "capture", "supprimer", id, false), true);
       assert.equal(await visDe(id), null);

@@ -502,7 +502,9 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     assert.ok(travailId, "l'accusé porte le travail inscrit, pas une promesse");
 
     const TERMINAUX = ["termine", "refuse", "en_erreur", "en_panne", "epuise", "abandonne"];
-    for (let i = 0; i < 200; i++) {
+    // L'attente s'arrête à l'état terminal ; 2 400 tours (au moins deux minutes) ne bornent que le
+    // cas où il n'arriverait jamais : dix secondes ne tenaient pas sur une machine chargée.
+    for (let i = 0; i < 2400; i++) {
       const etat = (await sousIdentiteDuServeur(u.id, (db) =>
         executerRpc(
           db,
