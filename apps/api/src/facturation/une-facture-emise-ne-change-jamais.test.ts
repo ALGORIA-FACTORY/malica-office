@@ -250,8 +250,14 @@ describe("une facture émise ne change jamais", { skip: !ADMIN }, () => {
       const parcourir = (dir: string) => {
         for (const e of readdirSync(dir, { withFileTypes: true })) {
           const chemin = join(dir, e.name);
-          if (e.isDirectory()) parcourir(chemin);
-          else if (/\.ts$/.test(e.name) && !/\.test\.ts$/.test(e.name) && !/^decor-/.test(e.name)) {
+          // Le banc des invariants est du code d'épreuve : son observateur écrit en SQL pour jouer des fautes.
+          if (e.isDirectory()) {
+            if (e.name !== "les-invariants-de-facturation") parcourir(chemin);
+          } else if (
+            /\.ts$/.test(e.name) &&
+            !/\.test\.ts$/.test(e.name) &&
+            !/^decor-/.test(e.name)
+          ) {
             for (const m of readFileSync(chemin, "utf8").matchAll(ECRIT))
               fautes.push(`${chemin} : ${m[1]} ${m[3]}`);
           }
