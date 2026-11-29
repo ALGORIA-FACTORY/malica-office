@@ -52,16 +52,6 @@
       "invariants": ["I30"]
     },
     {
-      "id": "s.fuseau-decale-temoin.cabinet",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "fuseau-decale-temoin"
-      },
-      "invariants": ["I27"]
-    },
-    {
       "id": "s.releve-manque.releve_manque",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "Un relevé de cabinet manqué n'est pas établi à la première occasion : le moteur ne rattrape pas au-delà d'un mois (rattrapage_mois = 1) et établit un relevé non dû (DÉCISION PROPOSÉE AU CEO, T15).",
