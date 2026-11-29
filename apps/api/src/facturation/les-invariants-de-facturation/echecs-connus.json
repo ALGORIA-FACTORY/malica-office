@@ -12,16 +12,6 @@
       "invariants": ["I6", "I27"]
     },
     {
-      "id": "f.depart.cabinet",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
-      "selecteur": {
-        "famille": "f",
-        "variante": "depart"
-      },
-      "invariants": ["I6"]
-    },
-    {
       "id": "f.depart-sans-facture.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
