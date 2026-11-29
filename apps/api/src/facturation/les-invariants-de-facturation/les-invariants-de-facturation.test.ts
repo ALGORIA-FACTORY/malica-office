@@ -204,7 +204,10 @@ describe(
         }
       }
       assert.deepEqual(ecarts, []);
-      assert.ok(FILTRE !== null || compares >= 8, `${compares} comparaison(s) cas décalé / témoin`);
+      assert.ok(
+        FILTRE !== null || compares >= (PLEIN ? 12 : 6),
+        `${compares} comparaison(s) cas décalé / témoin`,
+      );
     });
   },
 );
