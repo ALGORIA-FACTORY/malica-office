@@ -15,9 +15,9 @@ import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneATraiter } from "@malica/socle/ports/repositories";
 
+import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
 
-export const CLE_DU_COMPTEUR = ["tour-a-traiter-resume"] as const;
 const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
 
 const FAMILLES: Record<string, MessageKey> = {
@@ -30,17 +30,6 @@ const FAMILLES: Record<string, MessageKey> = {
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
 };
-
-/** Le compteur du menu : le nombre de lignes qui attendent, `null` tant qu'il n'est pas lu. */
-export function useCompteurATraiter(): number | null {
-  const r = useQuery({
-    queryKey: CLE_DU_COMPTEUR,
-    queryFn: () => office().tour.aTraiterResume(),
-    refetchInterval: 60_000,
-    retry: false,
-  });
-  return r.data ? Number(r.data.n) : null;
-}
 
 type Geste = "reprendre" | "rembourser" | "mettre_en_solde" | "constater" | "reposer" | "rejouer";
 

@@ -20,13 +20,13 @@ const CADENCE_MS = 15 * 60 * 1000;
 const PREMIER_TOUR_MS = 2 * 60 * 1000;
 
 /** Ce qu'un tour a fait : combien de liens regardés, et ceux qui n'ont pas pu l'être. */
-export interface BilanDeLaReconciliation {
+interface BilanDeLaReconciliation {
   regardes: number;
   echecs: Array<{ paiement: string; cause: string }>;
 }
 
 /** Un tour, sous le rôle de l'API : chaque paiement dans sa propre transaction. */
-export async function tourDeReconciliation(): Promise<BilanDeLaReconciliation> {
+async function tourDeReconciliation(): Promise<BilanDeLaReconciliation> {
   const { rows } = await horsRlsAuthentificationSeule((db) =>
     db.query<{ paiement_id: string; payeur: string }>(
       "select paiement_id, payeur from fabrique.paiements_a_reconcilier()",
@@ -47,7 +47,7 @@ export async function tourDeReconciliation(): Promise<BilanDeLaReconciliation> {
   return { regardes: rows.length, echecs };
 }
 
-/** Lancé par `server.ts` : jamais par les épreuves, qui appellent `tourDeReconciliation`. */
+/** Lancé par `server.ts` : jamais par les épreuves, qui lisent la base. */
 export function demarrerLaReconciliation() {
   const tic = async () => {
     try {

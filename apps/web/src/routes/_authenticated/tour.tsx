@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { COMMERCE } from "@/capabilities/coque";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import { MarqueRg } from "@/components/malica/office-ui";
-import { useCompteurATraiter } from "@/components/malica/tour/a-traiter";
+import { useCompteurATraiter } from "@/components/malica/tour/compteur-a-traiter";
 import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/sections";
 import { FOCUS, Squelette } from "@/components/malica/tour/ui";
 import { useSuperposition } from "@/hooks/use-superposition";
