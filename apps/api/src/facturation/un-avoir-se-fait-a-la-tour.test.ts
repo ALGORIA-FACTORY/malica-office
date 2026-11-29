@@ -1,0 +1,678 @@
+/**
+ * L'avoir se fait à la tour, à la main, et nulle part ailleurs (décisions du CEO, 28 novembre
+ * 2026 ; revue D11 : forme légale INCERTAINE, donc tout est paramètre).
+ *
+ * Une facture émise ne change jamais : la correction est un avoir MANUEL, accessible à toute
+ * personne admise à la tour, avec une raison, lié à sa facture, dans sa propre série, tracé au
+ * nom de la personne, jamais au-delà du facturé moins les avoirs déjà émis, un par motif et par
+ * facture. Aucun avoir automatique.
+ *
+ *   cd apps/api && node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/facturation/un-avoir-se-fait-a-la-tour.test.ts
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import type pg from "pg";
+
+import { personnesDEssai } from "../personne-d-essai.ts";
+
+import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
+import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
+
+const ICI = dirname(fileURLToPath(import.meta.url));
+
+interface Avoir {
+  avoir_id: string;
+  numero: string;
+  origine_id: string;
+  montant_ht: number;
+  montant_tva: number;
+  montant_ttc: number;
+  devise: string;
+  mois_tva: string;
+  en_attente: boolean;
+  demande_id?: string;
+}
+
+const RAISON = "Erreur de facturation : la période n'a pas été servie";
+
+async function origine(db: pg.PoolClient, id: string) {
+  await db.query("reset role");
+  const { rows } = await db.query<{
+    numero: string;
+    ht: string;
+    tva: string;
+    timbre: string;
+    ttc: string;
+    taux: string;
+    devise: string;
+    lignes: string;
+  }>(
+    `select f.numero, f.montant_ht::text as ht, f.montant_tva::text as tva, f.timbre::text as timbre,
+            f.montant_ttc::text as ttc, f.taux_tva::text as taux, f.devise,
+            (select count(*)::text from facturation.facture_lignes l where l.facture_id = f.id) as lignes
+       from facturation.factures f where f.id = $1`,
+    [id],
+  );
+  return rows[0]!;
+}
+
+/** Émet un avoir sous l'opérateur ; `montant` absent = tout ce qui reste. */
+async function emettre(
+  db: pg.PoolClient,
+  operateur: string,
+  facture: string,
+  raison: string,
+  montant: number | null = null,
+): Promise<Avoir> {
+  return enTour(db, operateur, async () => {
+    const { rows } = await db.query<{ r: Avoir }>(
+      "select plateforme.avoir_emettre($1, $2, $3::numeric) as r",
+      [facture, raison, montant],
+    );
+    return rows[0]!.r;
+  });
+}
+
+async function refuseEnTour(
+  db: pg.PoolClient,
+  operateur: string,
+  facture: string,
+  raison: string,
+  montant: number | null = null,
+): Promise<string> {
+  await enPersonne(db, operateur);
+  const r = await refus(db, "select plateforme.avoir_emettre($1, $2, $3::numeric)", [
+    facture,
+    raison,
+    montant,
+  ]);
+  await db.query("reset role");
+  assert.ok(r, "le refus attendu n'a pas eu lieu");
+  return r.message;
+}
+
+/** Un réglage d'avoirs de plus, daté d'aujourd'hui (annulé avec la transaction). */
+async function reglerLesAvoirs(
+  db: pg.PoolClient,
+  operateur: string,
+  modif: Partial<{
+    timbre: string;
+    double_validation: boolean;
+    raison_min: number;
+    imputation_tva: string;
+  }>,
+) {
+  await db.query("reset role");
+  await db.query(
+    `insert into plateforme.reglages_avoirs
+       (serie, chiffres, intitule, mention, timbre, imputation_tva, raison_min, double_validation,
+        valide_des, motif, decide_par)
+     select serie, chiffres, intitule, mention, coalesce($2, timbre), coalesce($3, imputation_tva),
+            coalesce($4, raison_min), coalesce($5, double_validation),
+            facturation.jour_de_la_plateforme(), 'réglage d''essai', $1
+       from plateforme.reglages_avoirs order by valide_des desc, rang desc limit 1`,
+    [
+      operateur,
+      modif.timbre ?? null,
+      modif.imputation_tva ?? null,
+      modif.raison_min ?? null,
+      modif.double_validation ?? null,
+    ],
+  );
+}
+
+describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
+  after(async () => {
+    await pool?.end();
+  });
+
+  it("le succès : un avoir total, négatif, lié, dans sa série, avec les lignes de la facture", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const o = await origine(db, facture.id);
+      const a = await emettre(db, s.operateur, facture.id, RAISON);
+
+      assert.equal(a.en_attente, false);
+      assert.equal(a.origine_id, facture.id);
+      assert.match(a.numero, /^MO-TN-AV-\d{4}-\d{6}$/, "sa série propre, lue au réglage");
+      assert.ok(!a.numero.includes("I11"), "elle ne reprend pas le code de type de la facture");
+      assert.equal(a.montant_ht, -Number(o.ht));
+      assert.equal(a.montant_tva, -Number(o.tva));
+      assert.equal(a.devise, o.devise);
+
+      const { rows } = await db.query<{
+        avoir_de: string;
+        nature: string;
+        montant_ht: string;
+        montant_tva: string;
+        timbre: string;
+        montant_ttc: string;
+        taux_tva: string;
+        statut: string;
+        lignes: string;
+        somme_lignes: string;
+      }>(
+        `select f.avoir_de, f.nature, f.montant_ht::text, f.montant_tva::text, f.timbre::text,
+                f.montant_ttc::text, f.taux_tva::text, f.statut,
+                (select count(*)::text from facturation.facture_lignes l where l.facture_id = f.id) as lignes,
+                (select sum(l.montant_ht::numeric)::text from facturation.facture_lignes l where l.facture_id = f.id) as somme_lignes
+           from facturation.factures f where f.id = $1`,
+        [a.avoir_id],
+      );
+      const r = rows[0]!;
+      assert.equal(r.avoir_de, facture.id);
+      assert.equal(r.nature, "avoir");
+      assert.equal(Number(r.montant_ht), -Number(o.ht));
+      assert.equal(r.taux_tva, o.taux, "le taux de la facture d'origine, pas celui du jour");
+      assert.equal(Number(r.timbre), 0, "timbre : aucun par défaut (INCERTAIN, D11)");
+      assert.equal(Number(r.montant_ttc), Number(r.montant_ht) + Number(r.montant_tva));
+      assert.equal(r.statut, "emise");
+      assert.equal(r.lignes, o.lignes, "un avoir total reprend les lignes de la facture");
+      assert.equal(Number(r.somme_lignes), Number(r.montant_ht));
+
+      // L'origine ne bouge pas, et se lit désormais soldée.
+      const apres = await origine(db, facture.id);
+      assert.deepEqual(apres, o);
+      const { rows: e } = await db.query<{ etat: string; reste_du: string; credite: string }>(
+        "select etat, reste_du::text, credite::text from facturation.encours_v where facture_id = $1",
+        [facture.id],
+      );
+      assert.equal(e[0]!.etat, "annulee", "l'état se dérive d'un avoir total");
+      assert.equal(Number(e[0]!.reste_du), 0);
+      assert.ok(Number(e[0]!.credite) > 0);
+      const { rows: v } = await db.query<{ v: boolean }>(
+        "select facturation.facture_vivante($1) as v",
+        [facture.id],
+      );
+      assert.equal(v[0]!.v, false);
+
+      // Rien n'est transmis à TTN ni envoyé au client.
+      const { rows: m } = await db.query<{ transmission_ttn: string; intitule: string }>(
+        "select transmission_ttn, intitule from facturation.avoirs_manuels where avoir_id = $1",
+        [a.avoir_id],
+      );
+      assert.equal(m[0]!.transmission_ttn, "non_requise");
+      assert.equal(m[0]!.intitule, "Facture d'avoir");
+      const { rows: envois } = await db.query(
+        "select 1 from notif.envois where code like 'facture.%' and sujet_cle like '%' || $1",
+        [a.avoir_id],
+      );
+      assert.equal(envois.length, 0, "aucun courriel ne part avec un avoir");
+    });
+  });
+
+  it("la trace est nominative : qui, quand, pourquoi, quel mois de TVA ; et le journal d'audit", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const a = await emettre(db, s.operateur, facture.id, `  ${RAISON}  `);
+      const { rows } = await db.query<{
+        emis_par: string;
+        valide_par: string | null;
+        raison: string;
+        mois_tva: string;
+        emis_le: string;
+      }>(
+        `select emis_par, valide_par, raison, mois_tva::text, emis_le::text
+           from facturation.avoirs_manuels where avoir_id = $1`,
+        [a.avoir_id],
+      );
+      assert.equal(rows[0]!.emis_par, s.operateur);
+      assert.equal(rows[0]!.valide_par, null);
+      assert.equal(rows[0]!.raison, RAISON, "la raison est gardée sans blancs en bordure");
+      assert.match(rows[0]!.mois_tva, /^\d{4}-\d{2}-01$/);
+      assert.equal(rows[0]!.mois_tva, a.mois_tva);
+
+      const { rows: j } = await db.query<{ actor: string; payload: Record<string, unknown> }>(
+        `select actor, payload from audit.event_log
+          where action = 'avoir.emis' and object_id = $1`,
+        [a.avoir_id],
+      );
+      assert.equal(j.length, 1);
+      assert.equal(j[0]!.actor, s.operateur, "un compte nominatif, jamais un compte de service");
+      assert.equal(j[0]!.payload["raison"], RAISON);
+
+      // La trace ne se réécrit pas.
+      for (const sql of [
+        "update facturation.avoirs_manuels set raison = 'autre'",
+        "delete from facturation.avoirs_manuels",
+      ])
+        assert.equal((await refus(db, sql))?.code, "23001", sql);
+    });
+  });
+
+  it("le mois d'imputation de la TVA est un paramètre : mois d'émission, ou mois de la facture", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      await reglerLesAvoirs(db, s.operateur, { imputation_tva: "mois_de_la_facture" });
+      const a = await emettre(db, s.operateur, facture.id, RAISON, 1);
+      const { rows } = await db.query<{ m: string }>(
+        "select date_trunc('month', emise_le)::date::text as m from facturation.factures where id = $1",
+        [facture.id],
+      );
+      assert.equal(a.mois_tva, rows[0]!.m);
+    });
+  });
+
+  it("les refus nommés : facture inexistante, avoir pris pour facture, raison vide ou courte, réservé à la tour", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, facture } = await uneFactureEmise(db);
+      assert.match(
+        await refuseEnTour(db, s.operateur, randomUUID(), RAISON),
+        /^refus\.introuvable\.facture$/,
+      );
+
+      for (const raison of ["", "   ", "court"]) {
+        assert.match(
+          await refuseEnTour(db, s.operateur, facture.id, raison),
+          /^refus\.avoir\.raison_trop_courte\?min=\d+$/,
+          JSON.stringify(raison),
+        );
+      }
+
+      // Un client, même titulaire de la licence, n'émet rien : la porte est celle de la tour.
+      await enPersonne(db, pme.titulaire);
+      const client = await refus(db, "select plateforme.avoir_emettre($1, $2, null)", [
+        facture.id,
+        RAISON,
+      ]);
+      assert.match(client!.message, /^refus\.reserve\.plateforme$/);
+      await enPersonne(db, s.intrus);
+      const intrus = await refus(db, "select plateforme.avoir_emettre($1, $2, null)", [
+        facture.id,
+        RAISON,
+      ]);
+      assert.match(intrus!.message, /^refus\.reserve\.plateforme$/);
+      await db.query("reset role");
+
+      // Un avoir n'est pas une facture émise : on ne le corrige pas par un avoir.
+      const a = await emettre(db, s.operateur, facture.id, RAISON);
+      assert.match(
+        await refuseEnTour(db, s.operateur, a.avoir_id, "Un avoir de l'avoir, par erreur"),
+        /^refus\.avoir\.facture_non_emise$/,
+      );
+    });
+  });
+
+  it("une facture dont le statut dit qu'elle n'est pas émise (valeur historique) ne se crédite pas", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      await db.query(
+        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
+      );
+      await db.query("update facturation.factures set statut = 'annulee' where id = $1", [
+        facture.id,
+      ]);
+      await db.query(
+        "alter table facturation.factures enable trigger une_facture_emise_ne_change_jamais",
+      );
+      assert.match(
+        await refuseEnTour(db, s.operateur, facture.id, RAISON),
+        /^refus\.avoir\.facture_non_emise$/,
+      );
+    });
+  });
+
+  it("le plafond : jamais plus que le facturé moins les avoirs déjà émis ; le dernier solde la TVA au millime", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const o = await origine(db, facture.id);
+      const ht = Number(o.ht);
+      const partie = Math.round(ht * 0.4 * 1000) / 1000;
+
+      assert.match(
+        await refuseEnTour(db, s.operateur, facture.id, RAISON, ht + 0.001),
+        /^refus\.avoir\.depasse_le_reste\?reste=[\d.]+&devise=\w+$/,
+      );
+      for (const montant of [0, -5, 1.0005]) {
+        assert.match(
+          await refuseEnTour(db, s.operateur, facture.id, RAISON, montant),
+          /^refus\.avoir\.montant_invalide$/,
+          String(montant),
+        );
+      }
+
+      const a1 = await emettre(
+        db,
+        s.operateur,
+        facture.id,
+        "Remise commerciale accordée après coup",
+        partie,
+      );
+      assert.equal(a1.montant_ht, -partie);
+      const { rows: l1 } = await db.query<{ n: string; ht: string }>(
+        `select count(*)::text as n, sum(montant_ht::numeric)::text as ht
+           from facturation.facture_lignes where facture_id = $1`,
+        [a1.avoir_id],
+      );
+      assert.equal(l1[0]!.n, "1", "un avoir partiel dit sa part en une ligne");
+      assert.equal(Number(l1[0]!.ht), -partie);
+
+      // Ce qui reste : le plafond se lit sur ce que le premier avoir a écrit.
+      assert.match(
+        await refuseEnTour(
+          db,
+          s.operateur,
+          facture.id,
+          "Service non rendu sur la période",
+          ht - partie + 0.001,
+        ),
+        /^refus\.avoir\.depasse_le_reste\?reste=/,
+      );
+      const a2 = await emettre(db, s.operateur, facture.id, "Service non rendu sur la période");
+      assert.equal(
+        a2.montant_ht,
+        -Math.round((ht - partie) * 1000) / 1000,
+        "par défaut : tout le reste",
+      );
+      assert.equal(a1.montant_ht + a2.montant_ht, -ht);
+      assert.equal(
+        Math.round((a1.montant_tva + a2.montant_tva) * 1000),
+        -Math.round(Number(o.tva) * 1000),
+        "la somme des avoirs porte exactement la TVA de la facture",
+      );
+
+      // Tout est crédité : plus rien à créditer, quel que soit le motif.
+      assert.match(
+        await refuseEnTour(db, s.operateur, facture.id, "Un troisième avoir, sans objet"),
+        /^refus\.avoir\.depasse_le_reste\?reste=0(\.0+)?&/,
+      );
+    });
+  });
+
+  it("un seul avoir par motif et par facture (sans égard à la casse ni aux blancs) ; un autre motif passe", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const { rows } = await db.query<{ ht: string }>(
+        "select montant_ht::text as ht from facturation.factures where id = $1",
+        [facture.id],
+      );
+      const ht = Number(rows[0]!.ht);
+      await emettre(db, s.operateur, facture.id, "Double facturation constatée", ht / 4);
+      for (const meme of ["Double facturation constatée", "  double   FACTURATION   constatée "]) {
+        assert.match(
+          await refuseEnTour(db, s.operateur, facture.id, meme, 1),
+          /^refus\.avoir\.motif_deja_credite$/,
+          meme,
+        );
+      }
+      const autre = await emettre(db, s.operateur, facture.id, "Geste commercial du dirigeant", 1);
+      assert.equal(autre.montant_ht, -1);
+    });
+  });
+
+  it("création directe fermée : le propriétaire, la plateforme (RLS et droits), la facture déguisée", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const colonnes = `licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
+         sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
+         payeur_type, payeur_personne, destinataire_nom, nature, couvre_du, couvre_au, client_nom, avoir_de`;
+      const faux = (nature: string, avoirDe: string) =>
+        `insert into facturation.factures (${colonnes})
+         select f.licence_id, 'AVOIR-DIRECT', f.periode, f.emise_le, f.echeance_le, f.offre_code,
+                f.organisations, f.sieges_payants, -1, f.taux_tva, 0, 0, -1, f.devise, f.payeur_type,
+                f.payeur_personne, f.destinataire_nom, '${nature}', f.couvre_du, f.couvre_au,
+                f.client_nom, ${avoirDe}
+           from facturation.factures f where f.id = '${facture.id}'`;
+
+      // Le propriétaire de la base : même lui ne crée pas d'avoir hors de la porte.
+      const direct = await refus(db, faux("avoir", `'${facture.id}'::uuid`));
+      assert.match(direct!.message, /^refus\.avoir\.creation_directe$/);
+      // Une facture qui ne dit pas qu'elle est un avoir, mais porte `avoir_de` : refusée aussi.
+      const deguise = await refus(db, faux("base", `'${facture.id}'::uuid`));
+      assert.ok(deguise, "refusée");
+      assert.ok(
+        /creation_directe|factures_avoir_a_sa_nature/.test(deguise.message),
+        deguise.message,
+      );
+      // La nature `avoir` sans facture d'origine : refusée.
+      assert.ok(await refus(db, faux("avoir", "null")));
+
+      // La plateforme : aucun droit d'insertion, et la politique ne couvre plus les avoirs.
+      await enPersonne(db, s.operateur);
+      const plateforme = await refus(db, faux("avoir", `'${facture.id}'::uuid`));
+      assert.equal(plateforme?.code, "42501", "permission refusée au rôle authenticated");
+      await db.query("reset role");
+      const { rows: priv } = await db.query<{ a: boolean; b: boolean }>(
+        `select has_table_privilege('authenticated', 'facturation.factures', 'INSERT') as a,
+                has_table_privilege('malica_api', 'facturation.factures', 'INSERT') as b`,
+      );
+      assert.deepEqual(priv[0], { a: false, b: false });
+      const { rows: pol } = await db.query<{ w: string }>(
+        `select with_check as w from pg_policies
+          where schemaname = 'facturation' and tablename = 'factures' and policyname = 'facturation_factures_ins'`,
+      );
+      assert.match(pol[0]!.w, /avoir_de IS NULL/, "la politique d'insertion exclut les avoirs");
+
+      // La porte de création n'est pas appelable par un client.
+      const { rows: x } = await db.query<{ a: boolean; b: boolean }>(
+        `select has_function_privilege('authenticated', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid)', 'EXECUTE') as a,
+                has_function_privilege('malica_api', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid)', 'EXECUTE') as b`,
+      );
+      assert.deepEqual(x[0], { a: false, b: false });
+    });
+  });
+
+  it("aucun avoir automatique : le robot, les paiements et les jours qui passent n'en font naître aucun", async () => {
+    await aBlanc(async (db) => {
+      const { facture, pme } = await uneFactureEmise(db);
+      for (const j of [1, 10, 25, 40, 70])
+        await passer(
+          db,
+          (await db.query<{ j: string }>("select (current_date + $1::int)::text as j", [j]))
+            .rows[0]!.j,
+        );
+      const { rows } = await db.query<{ n: string }>(
+        "select count(*)::text as n from facturation.factures where avoir_de is not null and licence_id = $1",
+        [pme.licence],
+      );
+      assert.equal(rows[0]!.n, "0");
+      const { rows: o } = await db.query<{ etat: string }>(
+        "select etat from facturation.encours_v where facture_id = $1",
+        [facture.id],
+      );
+      assert.notEqual(o[0]!.etat, "annulee");
+    });
+  });
+
+  it("aucun autre chemin n'écrit `avoir_de` : une seule fonction de la base, aucun code de l'application", async () => {
+    await aBlanc(async (db) => {
+      const { rows } = await db.query<{ f: string }>(
+        `select n.nspname || '.' || p.proname as f
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname not in ('pg_catalog', 'information_schema')
+            and p.prosrc ~* 'insert\\s+into\\s+facturation\\.factures\\s*\\([^)]*\\mavoir_de\\M'
+          order by 1`,
+      );
+      assert.deepEqual(
+        rows.map((r) => r.f),
+        ["facturation.avoir_creer"],
+      );
+    });
+    const fautes: string[] = [];
+    const parcourir = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const chemin = join(dir, e.name);
+        if (e.isDirectory()) parcourir(chemin);
+        else if (/\.ts$/.test(e.name) && !/\.test\.ts$/.test(e.name) && !/^decor-/.test(e.name)) {
+          const t = readFileSync(chemin, "utf8");
+          if (/insert\s+into\s+facturation\.factures[^;]*avoir_de/i.test(t)) fautes.push(chemin);
+        }
+      }
+    };
+    parcourir(join(ICI, ".."));
+    assert.deepEqual(fautes, []);
+  });
+
+  it("la numérotation est sans trou, même après un rollback ; la série des avoirs n'est pas celle des factures", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const numero = (a: Avoir) => Number(a.numero.slice(a.numero.lastIndexOf("-") + 1));
+
+      const premier = await emettre(db, s.operateur, facture.id, "Premier motif d'avoir ici", 1);
+
+      // Un avoir émis puis annulé (rollback) ne laisse aucun trou : le compteur revient.
+      await db.query("savepoint essai");
+      const annule = await emettre(db, s.operateur, facture.id, "Motif d'un avoir annulé", 1);
+      assert.equal(numero(annule), numero(premier) + 1);
+      await db.query("rollback to savepoint essai");
+      const second = await emettre(db, s.operateur, facture.id, "Motif d'un avoir gardé", 1);
+      assert.equal(numero(second), numero(premier) + 1, "le numéro de l'avoir annulé est rendu");
+      assert.equal(
+        second.numero.slice(0, second.numero.lastIndexOf("-")),
+        premier.numero.slice(0, premier.numero.lastIndexOf("-")),
+      );
+
+      // Aucun trou, du premier au dernier de la série de l'année.
+      const { rows } = await db.query<{ n: number }>(
+        `select split_part(numero, '-', 5)::int as n from facturation.factures
+          where nature = 'avoir' and numero like 'MO-TN-AV-%' order by 1`,
+      );
+      assert.deepEqual(
+        rows.map((r) => r.n),
+        rows.map((_, i) => rows[0]!.n + i),
+        "des numéros qui se suivent",
+      );
+      const { rows: f } = await db.query<{ numero: string }>(
+        "select numero from facturation.factures where id = $1",
+        [facture.id],
+      );
+      assert.match(f[0]!.numero, /^MO-TN-I11-/, "la série des factures est restée la sienne");
+    });
+  });
+
+  it("sans réglage de série d'avoir en vigueur : refus nommé, aucun avoir, aucun repli", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      await db.query(
+        "alter table plateforme.reglages_avoirs disable trigger reglages_avoirs_ne_se_reecrivent_pas",
+      );
+      await db.query("delete from plateforme.reglages_avoirs");
+      assert.match(
+        await refuseEnTour(db, s.operateur, facture.id, RAISON),
+        /^refus\.facturation\.serie_absente$/,
+      );
+    });
+  });
+
+  it("le timbre d'un avoir est un paramètre : aucun par défaut ; identique ou extourné sur demande, une fois", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const o = await origine(db, facture.id);
+      assert.ok(Number(o.timbre) > 0);
+      await reglerLesAvoirs(db, s.operateur, { timbre: "reverse" });
+      const total = await emettre(db, s.operateur, facture.id, RAISON);
+      const { rows } = await db.query<{ timbre: string; ttc: string }>(
+        "select timbre::text, montant_ttc::text as ttc from facturation.factures where id = $1",
+        [total.avoir_id],
+      );
+      assert.equal(
+        Number(rows[0]!.timbre),
+        -Number(o.timbre),
+        "le timbre est extourné par l'avoir total",
+      );
+      assert.equal(Number(rows[0]!.ttc), -Number(o.ttc), "l'avoir total rend tout le TTC");
+      const { rows: e } = await db.query<{ reste_du: string }>(
+        "select reste_du::text from facturation.encours_v where facture_id = $1",
+        [facture.id],
+      );
+      assert.equal(Number(e[0]!.reste_du), 0);
+    });
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const o = await origine(db, facture.id);
+      await reglerLesAvoirs(db, s.operateur, { timbre: "identique" });
+      const a1 = await emettre(db, s.operateur, facture.id, "Premier avoir de la facture", 1);
+      const a2 = await emettre(db, s.operateur, facture.id, "Second avoir de la facture", 1);
+      const { rows } = await db.query<{ numero: string; timbre: string }>(
+        `select numero, timbre::text from facturation.factures
+          where avoir_de = $1 order by numero`,
+        [facture.id],
+      );
+      assert.deepEqual(
+        rows.map((r) => [r.numero, Number(r.timbre)]),
+        [
+          [a1.numero, Number(o.timbre)],
+          [a2.numero, 0],
+        ],
+        "le timbre n'est repris qu'une fois par facture",
+      );
+    });
+  });
+
+  describe("la double validation (paramètre, éteint par défaut)", () => {
+    it("éteinte : l'avoir naît du premier geste", async () => {
+      await aBlanc(async (db) => {
+        const { s, facture } = await uneFactureEmise(db);
+        const { rows } = await db.query<{ d: boolean }>(
+          `select double_validation as d from plateforme.reglages_avoirs
+            order by valide_des desc, rang desc limit 1`,
+        );
+        assert.equal(rows[0]!.d, false);
+        const a = await emettre(db, s.operateur, facture.id, RAISON, 1);
+        assert.equal(a.en_attente, false);
+      });
+    });
+
+    it("ouverte : une demande, une seconde personne de la tour, jamais la même", async () => {
+      await aBlanc(async (db) => {
+        const { s, facture } = await uneFactureEmise(db);
+        const second = randomUUID();
+        await personnesDEssai(db, second);
+        await db.query("insert into app.platform_operators (user_id) values ($1)", [second]);
+        await reglerLesAvoirs(db, s.operateur, { double_validation: true });
+
+        const d = await emettre(db, s.operateur, facture.id, RAISON, 5);
+        assert.equal(d.en_attente, true);
+        assert.ok(d.demande_id);
+        const { rows: n } = await db.query<{ n: string }>(
+          "select count(*)::text as n from facturation.factures where avoir_de = $1",
+          [facture.id],
+        );
+        assert.equal(n[0]!.n, "0", "rien n'est émis avant la seconde validation");
+        assert.match(
+          await refuseEnTour(db, s.operateur, facture.id, RAISON, 5),
+          /^refus\.avoir\.motif_deja_credite$/,
+          "le même motif ne se redemande pas en attendant",
+        );
+
+        await enPersonne(db, s.operateur);
+        const soi = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
+        assert.match(soi!.message, /^refus\.avoir\.validation_par_un_autre$/);
+        await db.query("reset role");
+
+        const v = await enTour(db, second, async () => {
+          const { rows } = await db.query<{ r: Avoir }>(
+            "select plateforme.avoir_valider($1) as r",
+            [d.demande_id],
+          );
+          return rows[0]!.r;
+        });
+        assert.equal(v.montant_ht, -5);
+        const { rows: m } = await db.query<{ emis_par: string; valide_par: string }>(
+          "select emis_par, valide_par from facturation.avoirs_manuels where avoir_id = $1",
+          [v.avoir_id],
+        );
+        assert.deepEqual(
+          m[0],
+          { emis_par: s.operateur, valide_par: second },
+          "les deux personnes sont nommées",
+        );
+
+        await enPersonne(db, second);
+        const deux = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
+        assert.match(deux!.message, /^refus\.avoir\.demande_deja_validee$/);
+        const inconnue = await refus(db, "select plateforme.avoir_valider($1)", [randomUUID()]);
+        assert.match(inconnue!.message, /^refus\.avoir\.demande_introuvable$/);
+        await enPersonne(db, s.intrus);
+        const intrus = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
+        assert.match(intrus!.message, /^refus\.reserve\.plateforme$/);
+      });
+    });
+  });
+});

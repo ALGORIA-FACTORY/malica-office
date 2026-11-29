@@ -5019,6 +5019,39 @@ export interface FactureDeLaTour {
   montant_ttc: string;
   devise: string;
   etat: EtatDeFacture | null;
+  /** La facture d'origine, si cette ligne est un avoir (ses montants sont négatifs). */
+  avoir_de: string | null;
+}
+
+/**
+ * Ce que la base rend d'un avoir émis ou demandé. Les montants sont NÉGATIFS (décision D11).
+ * `en_attente` : la double validation est ouverte, la demande attend une seconde personne.
+ */
+export interface AvoirEmis {
+  avoir_id: string | null;
+  numero?: string;
+  origine_id: string;
+  montant_ht?: number;
+  montant_tva?: number;
+  montant_ttc?: number;
+  devise?: string;
+  mois_tva?: string;
+  en_attente: boolean;
+  demande_id?: string;
+}
+
+/** L'annonce d'un changement de prix : ce qui reste à dire aux utilisateurs avant la date d'effet. */
+export interface AnnonceDePrix {
+  grille_id: string;
+  effective_from: string;
+  a_annoncer_avant: string;
+  annoncee_le: string | null;
+  destinataires: number;
+  erreurs: number;
+  /** Les personnes qui n'ont pas encore reçu l'alerte. */
+  restants: number;
+  /** Pas encore annoncée, et le dernier jour pour le faire est passé. */
+  en_retard: boolean;
 }
 
 /** L'état d'une facture, déduit de ses encaissements (`facturation.encours_v`). */
@@ -5700,6 +5733,27 @@ export interface TourRepository {
     factureId: string,
     motif: string,
   ): Promise<{ numero: string; deja: boolean; poste?: boolean; abandon?: string | null }>;
+  /**
+   * Émettre un avoir MANUEL sur une facture émise : la raison est obligatoire, le montant HT par
+   * défaut est tout ce qui reste à créditer. La base refuse l'avoir sans raison, au-delà du
+   * reste, ou un second pour le même motif. Rien n'est envoyé au client ni à TTN.
+   */
+  emettreAvoir(factureId: string, raison: string, montantHt?: number | null): Promise<AvoirEmis>;
+  /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
+  validerAvoir(demandeId: string): Promise<AvoirEmis>;
+  /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */
+  annoncesDePrix(): Promise<AnnonceDePrix[]>;
+  /**
+   * Annoncer (ou reprendre l'annonce de) un changement de prix : une alerte par personne, une
+   * seule fois ; une personne qui échoue reste à reprendre. Rien n'est envoyé hors de l'application.
+   */
+  reprendreAnnonceDePrix(grilleId: string): Promise<{
+    grille_id: string;
+    emis: number;
+    erreurs: number;
+    annoncee: boolean;
+    en_retard: boolean;
+  }>;
   /** L'émission automatique : pour chaque périmètre, la décision en vigueur et le dernier passage. */
   reglageFacturationAuto(): Promise<EtatFacturationAuto>;
   /** La tour ouvre ou coupe un périmètre de l'émission : daté, motivé, en ajout seul. */

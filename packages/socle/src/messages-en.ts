@@ -2667,6 +2667,25 @@ export const en: Dict = {
   "refus.recharge.palier_inconnu": "This top-up tier does not exist.",
   "refus.recharge.offre_sans_recharge": "This company’s plan does not include read top-ups.",
   "refus.grille.trous": "The price list leaves gaps: {trous}.",
+  "refus.facture.figee":
+    "An issued invoice never changes: a mistake is corrected by a credit note, issued by hand from the control tower.",
+  "refus.avoir.facture_non_emise": "This is not an issued invoice: no credit note can correct it.",
+  "refus.avoir.raison_trop_courte": "Say why: a reason of at least {min} characters is required.",
+  "refus.avoir.motif_deja_credite":
+    "This invoice already has a credit note for this reason: one credit note per reason and per invoice.",
+  "refus.avoir.montant_invalide":
+    "The credit note amount must be strictly positive, with the currency’s decimals.",
+  "refus.avoir.depasse_le_reste":
+    "The credit note exceeds what is left to credit on this invoice: {reste} {devise} excl. VAT at most.",
+  "refus.avoir.creation_directe":
+    "A credit note is only created through the control tower’s door: no direct creation, no automatic credit note.",
+  "refus.avoir.societe_introuvable":
+    "This invoice’s company cannot be found: the credit note cannot be traced.",
+  "refus.avoir.demande_introuvable": "This credit note request cannot be found.",
+  "refus.avoir.demande_deja_validee": "This credit note request is already validated.",
+  "refus.avoir.validation_par_un_autre":
+    "Double validation needs a second person: you cannot validate your own request.",
+  "refus.annonce.introuvable": "This price change notice cannot be found.",
   "refus.lecture.refusee": "Reading this document is refused for this file.",
   "refus.lecture.champ_inconnu":
     "This field or grid does not exist in the reference data on the document date.",
@@ -4241,7 +4260,8 @@ export const en: Dict = {
   "tour.emetteur.confirmer":
     "{nom} will become the issuer of the platform's invoices. Say why, then save.",
   "tour.grille": "The price grid",
-  "tour.grille.date": "Effective date (tomorrow at the earliest)",
+  "tour.grille.date":
+    "Effective date (the notice period applies: the check gives the first allowed date)",
   "tour.grille.offres": "Plans",
   "tour.grille.recharges": "Top-ups",
   "tour.grille.verifier": "Check",
@@ -4281,6 +4301,27 @@ export const en: Dict = {
     "This top-up is cheaper than moving up a plan: {detail}",
   "tour.trou.paliers_non_croissants": "Top-up tiers do not increase: {detail}",
   "tour.trou.gros_palier_moins_avantageux": "The bigger tier is not the better deal: {detail}",
+  "tour.trou.preavis_insuffisant": "A price change is announced a month ahead: {detail}",
+  "tour.trou.preavis_non_regle": "No notice period is set for a price list change.",
+  "tour.trou.date_deja_publiee": "A price list is already published for this date: {detail}",
+  "tour.factures.avoir": "Issue a credit note",
+  "tour.factures.avoir.confirmer":
+    "Credit note on invoice {numero}: say why. An issued invoice does not change, the credit note corrects it.",
+  "tour.factures.avoir.raison": "Reason for the credit note",
+  "tour.factures.avoir.montant": "Amount excl. VAT (empty: everything left)",
+  "tour.factures.avoir.emis": "Credit note {numero} is issued. Nothing is sent to the customer.",
+  "tour.factures.avoir.attente":
+    "The credit note request is waiting for a second person to validate it.",
+  "tour.factures.est_un_avoir": "Credit note",
+  "tour.annonces": "Price change notices",
+  "tour.annonces.aide":
+    "A price change is announced to everyone at least a month before it takes effect. The alert only reaches the application; anyone who fails stays to be retried.",
+  "tour.annonces.aucune": "No notice to give.",
+  "tour.annonces.ligne": "Prices of {date} · to announce before {avant} · {restants} to notify",
+  "tour.annonces.en_retard": "Late",
+  "tour.annonces.faite": "Announced",
+  "tour.annonces.reprendre": "Announce",
+  "tour.annonces.reprise": "{emis} person(s) notified, {erreurs} to retry.",
   "tour.abonnement": "Subscription",
   "tour.ia": "Model spending cap",
   "tour.ia.aide":

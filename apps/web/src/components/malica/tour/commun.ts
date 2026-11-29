@@ -18,6 +18,8 @@ export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background
 export const CARTE = "space-y-2 border border-border bg-card p-5";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
+export const SECONDAIRE =
+  "h-[34px] border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
 export const ALERTE = "text-[12.5px] text-signal-warn";
 export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";
