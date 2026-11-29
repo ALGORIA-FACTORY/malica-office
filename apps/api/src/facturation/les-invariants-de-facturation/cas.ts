@@ -699,8 +699,9 @@ function familleH(ctx: Contexte): Cas[] {
     // Décision du CEO du 29/11 (R3, R4, D2) : une descente programmée puis une résiliation effective
     // puis une réactivation. La descente reste valable ; la réactivation est un renouvellement
     // d'ancre neuve (D2) : la période neuve naît à l'offre basse, sans facture de descente, sans
-    // crédit. Immédiate ou après plusieurs mois, avec ou sans descente, mensuel ou annuel.
-    ...(["immediate", "apres-mois"] as const).flatMap((quand) =>
+    // crédit. « immediate » : le jour même de la fermeture ; « lendemain » ; « apres-mois » : trois mois
+    // plus tard. Avec ou sans descente, mensuel ou annuel.
+    ...(["immediate", "lendemain", "apres-mois"] as const).flatMap((quand) =>
       (["avec", "sans"] as const).flatMap((descente) => [
         ...heriteeDe(
           ctx,
@@ -710,7 +711,12 @@ function familleH(ctx: Contexte): Cas[] {
           { ...base, offre: "team" },
           (h) => {
             const fin = ajouterMois(h.ancre, 1);
-            const jour = quand === "immediate" ? fin : ajouterMois(fin, 3);
+            const jour =
+              quand === "immediate"
+                ? fin
+                : quand === "lendemain"
+                  ? ajouterJours(fin, 1)
+                  : ajouterMois(fin, 3);
             return [
               passage(h.T),
               ...(descente === "avec"
@@ -732,7 +738,12 @@ function familleH(ctx: Contexte): Cas[] {
           { ...base, offre: "team" },
           (h) => {
             const fin = ajouterMois(h.T, 12);
-            const jour = quand === "immediate" ? fin : ajouterMois(fin, 3);
+            const jour =
+              quand === "immediate"
+                ? fin
+                : quand === "lendemain"
+                  ? ajouterJours(fin, 1)
+                  : ajouterMois(fin, 3);
             return [
               passage(h.T),
               { jour: h.T, quoi: "annuel" },
