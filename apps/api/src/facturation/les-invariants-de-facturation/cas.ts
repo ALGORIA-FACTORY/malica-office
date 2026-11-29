@@ -1476,6 +1476,11 @@ function familleS(ctx: Contexte): Cas[] {
       ...passages(E[0]!, E[1]!, ...premiers),
       { jour: premiers[0]!, quoi: "releve_repaye" },
     ]),
+    // T15 : un relevé manqué (le robot saute un mois) est établi à la première occasion, un par mois.
+    ...cabinetSeul("releve-manque", (_a, E, premiers) => [
+      ...passages(E[0]!, E[1]!),
+      ...passages(...premiers.filter((_, k) => k !== 1)),
+    ]),
     // C36 : un périmètre PME coupé fige la facturation ; la montée est refusée, nommément.
     ...heriteeDe(ctx, "s", "perimetre-pme-coupe", ns, { offre: "basic" }, (h) => [
       passage(h.T),
@@ -1542,6 +1547,20 @@ function familleS(ctx: Contexte): Cas[] {
         );
       },
     })),
+    // C24 et D3, DÉCISION PROPOSÉE AU CEO : une société payante suit le mécanisme de la montée.
+    ...heriteeDe(
+      ctx,
+      "s",
+      "societes-en-plus",
+      ns,
+      { offre: "premium", delai: DELAI_LARGE, dansLaPremierePeriode: true },
+      (h) => [
+        passage(h.T),
+        ...Array.from({ length: 3 }, (): Etape => ({ jour: h.T, quoi: "societe" })),
+        ...passages(ajouterMois(h.T, 1)),
+      ],
+      { incertain: "D3-places-en-plus" },
+    ),
     // C33 : le nouveau titulaire paie une période neuve dès le jour de la reprise.
     ...heriteeDe(ctx, "s", "transmission", ns, { offre: "team" }, (h) => [
       passage(h.T),

@@ -631,6 +631,16 @@
       "invariants": ["I8", "I27", "I31"]
     },
     {
+      "id": "s.releve-manque.releve_manque",
+      "lot": "P4 (cabinet à la frontière)",
+      "titre": "Un relevé de cabinet manqué n'est pas établi à la première occasion : le moteur ne rattrape pas au-delà d'un mois (rattrapage_mois = 1) et établit un relevé non dû (DÉCISION PROPOSÉE AU CEO, T15).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "releve-manque"
+      },
+      "invariants": ["I6"]
+    },
+    {
       "id": "s.releve-paye-deux-fois.trop_percu",
       "lot": "P1 (périodes payées)",
       "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
@@ -639,6 +649,16 @@
         "variante": "releve-paye-deux-fois"
       },
       "invariants": ["I3"]
+    },
+    {
+      "id": "s.societes-en-plus.montee",
+      "lot": "P1 (périodes payées)",
+      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "societes-en-plus"
+      },
+      "invariants": ["I2", "I3", "I23", "I25"]
     },
     {
       "id": "s.transmission.reprise",

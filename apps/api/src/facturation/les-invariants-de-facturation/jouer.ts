@@ -28,6 +28,7 @@ import {
   tour,
   payerDeuxFoisUnReleve,
   retirerUnePlace,
+  uneSocieteDePlus,
   unNouveauDirigeant,
   unePlace,
   uneComptabilite,
@@ -165,6 +166,10 @@ export async function jouer(
       }
       case "place":
         await unePlace(db, p.tenant);
+        await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        return;
+      case "societe":
+        await uneSocieteDePlus(db, p.licence);
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
         return;
       case "place_retiree":

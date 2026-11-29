@@ -123,6 +123,22 @@ export async function unePlace(db: Db, tenant: string): Promise<void> {
   await immediat(db);
 }
 
+/** Une société de plus rattachée à la licence (l'organisation en plus, au-delà de l'incluse). */
+export async function uneSocieteDePlus(db: Db, licence: string): Promise<void> {
+  const tenant = await uneOrganisation(db, "pme", "Société en plus");
+  // Le titulaire dirige la nouvelle société : sans cela, le rattachement est illégitime.
+  await db.query(
+    `insert into identity.memberships (tenant_id, user_id, role)
+     select $1, titulaire, 'dirigeant' from facturation.licences where id = $2`,
+    [tenant, licence],
+  );
+  await db.query(
+    "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+    [licence, tenant],
+  );
+  await immediat(db);
+}
+
 /** Une personne de moins dans la société : la dernière place occupée se libère. */
 export async function retirerUnePlace(db: Db, tenant: string): Promise<void> {
   await db.query(

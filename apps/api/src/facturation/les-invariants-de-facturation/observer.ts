@@ -189,19 +189,31 @@ export async function lirePrix(db: Db, offre: string, jour: Jour, unite: number)
   return Math.round(Number(rows[0].p) * unite);
 }
 
-/** Les places incluses et le prix d'une place payante d'une offre un jour donné. */
+/** Les places et sociétés incluses et le prix d'une place ou d'une société payante, un jour donné. */
 export async function lireLesPlaces(
   db: Db,
   offre: string,
   jour: Jour,
   unite: number,
-): Promise<{ inclus: number; prixSiege: number }> {
-  const { rows } = await db.query<{ inclus: number; siege: string }>(
-    "select sieges_inclus::int as inclus, prix_siege_sup::text as siege from ref.offre_a($1, $2::date)",
+): Promise<{
+  inclus: number;
+  prixSiege: number;
+  societesIncluses: number;
+  prixSociete: number;
+}> {
+  const { rows } = await db.query<{ inclus: number; siege: string; soc: number; prix_soc: string }>(
+    `select sieges_inclus::int as inclus, prix_siege_sup::text as siege,
+            organisations_incluses::int as soc, prix_organisation_sup::text as prix_soc
+       from ref.offre_a($1, $2::date)`,
     [offre, jour],
   );
   if (!rows[0]) throw new Error(`aucune grille pour ${offre} le ${jour}`);
-  return { inclus: rows[0].inclus, prixSiege: Math.round(Number(rows[0].siege) * unite) };
+  return {
+    inclus: rows[0].inclus,
+    prixSiege: Math.round(Number(rows[0].siege) * unite),
+    societesIncluses: rows[0].soc,
+    prixSociete: Math.round(Number(rows[0].prix_soc) * unite),
+  };
 }
 
 const enMillimes = (texte: string | null, unite: number): number =>

@@ -45,7 +45,10 @@ export interface Resultat {
 
 interface Lectures {
   prix: Map<string, number>;
-  places: Map<string, { inclus: number; prixSiege: number }>;
+  places: Map<
+    string,
+    { inclus: number; prixSiege: number; societesIncluses: number; prixSociete: number }
+  >;
   fiscalite: Map<Jour, { taux: number; timbre: number }>;
 }
 
@@ -86,6 +89,24 @@ async function chargerLesRegles(db: Db, exec: Execution, unite: number): Promise
       }
       return v.prixSiege;
     },
+    organisationsIncluses: (offre, jour) => {
+      const v = lectures.places.get(`${offre}|${jour}`);
+      if (v === undefined) {
+        if (!collecte) throw new Error(`places non chargées : ${offre} le ${jour}`);
+        manques.add(`places|${offre}|${jour}`);
+        return 1_000;
+      }
+      return v.societesIncluses;
+    },
+    prixOrganisation: (offre, jour) => {
+      const v = lectures.places.get(`${offre}|${jour}`);
+      if (v === undefined) {
+        if (!collecte) throw new Error(`places non chargées : ${offre} le ${jour}`);
+        manques.add(`places|${offre}|${jour}`);
+        return 0;
+      }
+      return v.prixSociete;
+    },
     fiscalite: (jour) => {
       const v = lectures.fiscalite.get(jour);
       if (v === undefined) {
@@ -98,7 +119,13 @@ async function chargerLesRegles(db: Db, exec: Execution, unite: number): Promise
   });
   for (let tour = 0; tour < 6; tour++) {
     manques.clear();
-    simuler(exec.scenario, regles(true));
+    // Pendant la collecte, des valeurs provisoires peuvent rendre le scénario incohérent : tant que
+    // des lectures manquent, on les charge ; une incohérence sans lecture manquante est une vraie.
+    try {
+      simuler(exec.scenario, regles(true));
+    } catch (erreur) {
+      if (manques.size === 0) throw erreur;
+    }
     // Le jugement lit aussi la fiscalité au premier jour de chaque facture : la fenêtre des périodes.
     if (manques.size === 0) break;
     for (const m of manques) {

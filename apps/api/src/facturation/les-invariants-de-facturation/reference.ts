@@ -170,6 +170,10 @@ export interface Regles {
   siegesInclus: (offre: string, jour: Jour) => number;
   /** Le prix mensuel d'une place payante à la grille d'un jour (millimes). */
   prixSiege: (offre: string, jour: Jour) => number;
+  /** Les sociétés incluses d'une offre (DÉCISION PROPOSÉE AU CEO, D3) : absent, aucune société payante. */
+  organisationsIncluses?: (offre: string, jour: Jour) => number;
+  /** Le prix mensuel d'une société payante à la grille d'un jour (millimes). */
+  prixOrganisation?: (offre: string, jour: Jour) => number;
   /** Les mois offerts de l'engagement annuel. */
   moisOfferts: number;
   /** Le taux de TVA (millionièmes : 0,19 → 190 000) et le timbre (millimes) en vigueur un jour. */
@@ -190,6 +194,7 @@ export type Etape =
   | { jour: Jour; quoi: "annuel" }
   | { jour: Jour; quoi: "place" }
   | { jour: Jour; quoi: "place_retiree" }
+  | { jour: Jour; quoi: "societe" }
   | { jour: Jour; quoi: "perimetre_coupe"; perimetre: "pme" | "cabinets" }
   | { jour: Jour; quoi: "transmettre" }
   | { jour: Jour; quoi: "releve_repaye" }
@@ -280,6 +285,7 @@ interface Interne {
   annuelle: boolean;
   rang: number;
   supplementPayant: number;
+  supplementSocietes: number;
 }
 
 interface Cabinet {
@@ -315,6 +321,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let frontiere: Jour = s.essaiJusqua ?? s.ancre;
   let ancre = s.essaiJusqua ?? s.ancre;
   let offre = s.offre;
+  let societes = 1;
   let membres = 0; // le titulaire n occupe aucune place (places_v l exclut)
   // DÉCISION PROPOSÉE AU CEO (C36, T17bis) : un périmètre coupé fige la facturation sans rien
   // facturer ; une montée sur un périmètre coupé est refusée par un refus nommé.
@@ -334,8 +341,12 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       .find((x) => x.effet !== null && x.effet <= jour && (x.fin === null || jour < x.fin)) ?? null;
   const payantes = (o: string, jour: Jour): number =>
     Math.max(0, membres - r.siegesInclus(o, jour));
+  const societesPayantes = (o: string, jour: Jour): number =>
+    r.organisationsIncluses ? Math.max(0, societes - r.organisationsIncluses(o, jour)) : 0;
   const total = (o: string, jour: Jour): number =>
-    r.prix(o, jour) + payantes(o, jour) * r.prixSiege(o, jour);
+    r.prix(o, jour) +
+    payantes(o, jour) * r.prixSiege(o, jour) +
+    societesPayantes(o, jour) * (r.prixOrganisation?.(o, jour) ?? 0);
   const partDeLaComptabilite = (jour: Jour, tot: number): number => {
     const c = cabinetDuJour(jour);
     return c ? Math.min(r.prix(c.offre, jour), tot) : 0;
@@ -378,6 +389,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       annuelle,
       rang,
       supplementPayant: payantes(o, du),
+      supplementSocietes: societesPayantes(o, du),
     };
     internes.push(interne);
     if (!virtuelle) {
@@ -602,6 +614,26 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
         break;
       }
+      case "societe": {
+        // DÉCISION PROPOSÉE AU CEO (C24, D3) : une société payante relance la période comme une montée.
+        const avant = courante ? societesPayantes(courante.offre, e.jour) : 0;
+        societes += 1;
+        if (courante && courante.du <= e.jour && e.jour < courante.au) {
+          if (societesPayantes(courante.offre, e.jour) > avant && !resiliation) {
+            ouvrir(
+              "montee",
+              i,
+              e.jour,
+              e.jour,
+              ajouterMois(e.jour, 1),
+              courante.offre,
+              false,
+              courante,
+            );
+          }
+        }
+        break;
+      }
       case "place_retiree":
         // Une place qui part ne rend rien : aucun avoir, aucune facture, la période suivante se
         // chiffre à l'état du jour (règle 4 : aucun remboursement).
@@ -680,7 +712,10 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       for (const jour of jours(fenetre.du, fenetre.au)) {
         const p = internes.find((x) => x.du <= jour && jour < x.fin);
         if (!p) continue;
-        const tot = r.prix(p.offre, jour) + p.supplementPayant * r.prixSiege(p.offre, jour);
+        const tot =
+          r.prix(p.offre, jour) +
+          p.supplementPayant * r.prixSiege(p.offre, jour) +
+          p.supplementSocietes * (r.prixOrganisation?.(p.offre, jour) ?? 0);
         const part = Math.min(r.prix(c.offre, jour), tot);
         fraction += BigInt(part) * (DENOMINATEUR_DU_MOIS / longueur);
       }
