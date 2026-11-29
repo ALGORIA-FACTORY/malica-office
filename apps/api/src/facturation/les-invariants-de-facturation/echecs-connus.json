@@ -22,16 +22,6 @@
       "invariants": ["I30", "I31"]
     },
     {
-      "id": "l.demande-remplacee.cabinet",
-      "lot": "P4 (cabinet à la frontière)",
-      "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
-      "selecteur": {
-        "famille": "l",
-        "variante": "demande-remplacee"
-      },
-      "invariants": ["I6"]
-    },
-    {
       "id": "n.second-lien.montee",
       "lot": "P1 (périodes payées)",
       "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
