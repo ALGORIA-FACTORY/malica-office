@@ -33,6 +33,7 @@ import {
 } from "../relances/courriel-de-notification.ts";
 
 import { factureDuCabinet } from "./decor-de-facture.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 3 }) : null;
@@ -245,13 +246,12 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const ancienne = await facturer(db, s, await unePme(db, "PME d'avant"));
       // Une facture de l'ancienne série, telle que le pilote en porte.
       // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
-      await db.query(
-        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
+      await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+        db.query("update facturation.factures set numero = $2 where id = $1", [
+          ancienne.id,
+          "ALG-202611-90001",
+        ]),
       );
-      await db.query("update facturation.factures set numero = $2 where id = $1", [
-        ancienne.id,
-        "ALG-202611-90001",
-      ]);
       const neuve = await facturer(db, s, await unePme(db, "PME d'après"));
       assert.match(neuve.numero, /^MO-TN-I11-/);
       const { rows } = await db.query<{ numero: string }>(

@@ -4321,7 +4321,7 @@ export const en: Dict = {
   "tour.annonces.en_retard": "Late",
   "tour.annonces.faite": "Announced",
   "tour.annonces.reprendre": "Announce",
-  "tour.annonces.reprise": "{emis} person(s) notified, {erreurs} to retry.",
+  "tour.annonces.reprise": "Notified: {emis}; to retry: {erreurs}.",
   "tour.abonnement": "Subscription",
   "tour.ia": "Model spending cap",
   "tour.ia.aide":

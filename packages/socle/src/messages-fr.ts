@@ -4445,7 +4445,7 @@ export const fr = {
   "tour.annonces.en_retard": "En retard",
   "tour.annonces.faite": "Annoncée",
   "tour.annonces.reprendre": "Annoncer",
-  "tour.annonces.reprise": "{emis} personne(s) prévenue(s), {erreurs} à reprendre.",
+  "tour.annonces.reprise": "Prévenus : {emis} ; à reprendre : {erreurs}.",
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":

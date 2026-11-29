@@ -26,6 +26,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -78,19 +79,15 @@ async function abonner(db: pg.PoolClient, nom: string, ht: number): Promise<Abon
   // En retard depuis longtemps : `a_relancer_v` la retient, à un palier. Datée de 2024, avant tout
   // pack fiscal : la garde « une facture naît à la fiscalité de sa période » (20261231394000)
   // n'a rien à lire à cette date, l'épreuve la lève le temps d'écrire cette fixture.
-  await db.query(
-    "alter table facturation.factures disable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
-  );
-  await db.query(
-    `insert into facturation.factures
-       (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
-        sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise)
-     values ($1, $2, date '2024-12-01', date '2024-12-01', date '2025-01-15', 'solo', 1,
-             0, $3::numeric, 0.19, $3::numeric * 0.19, 1, $3::numeric * 1.19 + 1, 'TND')`,
-    [licence, `ESSAI-${nom}-${licence.slice(0, 8)}`, ht],
-  );
-  await db.query(
-    "alter table facturation.factures enable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
+  await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+    db.query(
+      `insert into facturation.factures
+         (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
+          sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise)
+       values ($1, $2, date '2024-12-01', date '2024-12-01', date '2025-01-15', 'solo', 1,
+               0, $3::numeric, 0.19, $3::numeric * 0.19, 1, $3::numeric * 1.19 + 1, 'TND')`,
+      [licence, `ESSAI-${nom}-${licence.slice(0, 8)}`, ht],
+    ),
   );
   await db.query(
     `insert into plateforme.reclamations (licence_id, tenant_id, objet, sujet, corps, ouverte_par)

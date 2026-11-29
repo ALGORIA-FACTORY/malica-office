@@ -126,10 +126,16 @@ export async function factureDirecte(
   p: Pme,
   f: FactureDirecte,
 ): Promise<string> {
-  const ht = f.ht ?? 100;
+  // Un avoir porte des montants hors timbre négatifs, comme la porte de la tour les écrit.
+  const ht = (f.avoirDe ? -1 : 1) * (f.ht ?? 100);
   const tva = Math.round(ht * f.taux * 1000) / 1000;
-  const { rows } = await db.query<{ id: string }>(
-    `insert into facturation.factures
+  // Un avoir ne naît que par la porte de la tour (`un_avoir_ne_nait_que_par_la_porte`, lot P5) :
+  // ici l'épreuve juge la fiscalité de l'écriture, pas la porte ; elle l'ouvre le temps de
+  // l'INSERT, dans la transaction de l'épreuve, puis la referme.
+  if (f.avoirDe) await db.query("select set_config('malica.avoir_porte', 'ouvert', true)");
+  const { rows } = await db
+    .query<{ id: string }>(
+      `insert into facturation.factures
        (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
         sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
         payeur_type, payeur_personne, destinataire_nom, nature, couvre_du, couvre_au, avoir_de)
@@ -138,22 +144,26 @@ export async function factureDirecte(
              'titulaire', $10, 'Selim Ben Amor', $11, $3::date, $12::date,
              $13)
      returning id`,
-    [
-      p.licence,
-      `FISC-${randomUUID()}`,
-      f.couvreDu,
-      f.emiseLe,
-      ht,
-      f.taux,
-      tva,
-      f.timbre,
-      Math.round((ht + tva + f.timbre) * 1000) / 1000,
-      p.titulaire,
-      f.nature ?? "base",
-      f.couvreAu,
-      f.avoirDe ?? null,
-    ],
-  );
+      [
+        p.licence,
+        `FISC-${randomUUID()}`,
+        f.couvreDu,
+        f.emiseLe,
+        ht,
+        f.taux,
+        tva,
+        f.timbre,
+        Math.round((ht + tva + f.timbre) * 1000) / 1000,
+        p.titulaire,
+        f.avoirDe ? "avoir" : (f.nature ?? "base"),
+        f.couvreAu,
+        f.avoirDe ?? null,
+      ],
+    )
+    .finally(async () => {
+      if (f.avoirDe)
+        await db.query("select set_config('malica.avoir_porte', '', true)").catch(() => undefined);
+    });
   return rows[0]!.id;
 }
 

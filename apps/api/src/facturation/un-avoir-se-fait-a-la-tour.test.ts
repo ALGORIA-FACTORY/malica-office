@@ -23,6 +23,7 @@ import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 
@@ -302,14 +303,8 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
   it("une facture dont le statut dit qu'elle n'est pas émise (valeur historique) ne se crédite pas", async () => {
     await aBlanc(async (db) => {
       const { s, facture } = await uneFactureEmise(db);
-      await db.query(
-        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
-      );
-      await db.query("update facturation.factures set statut = 'annulee' where id = $1", [
-        facture.id,
-      ]);
-      await db.query(
-        "alter table facturation.factures enable trigger une_facture_emise_ne_change_jamais",
+      await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+        db.query("update facturation.factures set statut = 'annulee' where id = $1", [facture.id]),
       );
       assert.match(
         await refuseEnTour(db, s.operateur, facture.id, RAISON),

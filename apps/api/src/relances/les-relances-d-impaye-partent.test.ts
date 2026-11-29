@@ -14,6 +14,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { sansLaGarde } from "../facturation/decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -106,17 +107,16 @@ async function unImpaye(db: pg.PoolClient, palier: "suspension" | "rappel") {
   const facture = r.factures[0]!.facture_id;
   // L'échéance est reculée d'après le seuil du palier voulu, lu dans la base.
   // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
-  await db.query(
-    "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
-  );
-  await db.query(
-    `update facturation.factures
-        set emise_le = current_date - 1 - s.jours, echeance_le = current_date - s.jours
-       from (select value_num::int as jours from ref.socle_params
-              where code = $2 and valid_from <= current_date
-                and (valid_to is null or valid_to >= current_date)) s
-      where id = $1`,
-    [facture, `recouvrement.${palier === "suspension" ? "suspension" : "rappel"}_jours`],
+  await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+    db.query(
+      `update facturation.factures
+          set emise_le = current_date - 1 - s.jours, echeance_le = current_date - s.jours
+         from (select value_num::int as jours from ref.socle_params
+                where code = $2 and valid_from <= current_date
+                  and (valid_to is null or valid_to >= current_date)) s
+        where id = $1`,
+      [facture, `recouvrement.${palier === "suspension" ? "suspension" : "rappel"}_jours`],
+    ),
   );
   return { titulaire, operateur, licence, facture };
 }

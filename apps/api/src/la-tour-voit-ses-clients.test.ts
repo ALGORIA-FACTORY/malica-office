@@ -28,6 +28,7 @@ import pg from "pg";
 import { tour } from "./depots/tour.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
+import { sansLaGarde } from "./facturation/decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -135,21 +136,17 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
   // Une facture du mois dernier, échue depuis cinq jours et non réglée. Cette fixture n'a pas
   // d'émetteur : la garde « une facture naît à la fiscalité de sa période » (20261231394000) n'a
   // rien à lire, l'épreuve la lève le temps de l'écrire.
-  await db.query(
-    "alter table facturation.factures disable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
-  );
-  await db.query(
-    `insert into facturation.factures
-       (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
-        sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
-        payeur_type, payeur_personne, destinataire_nom)
-     values ($1, $2, (date_trunc('month', current_date) - interval '1 month')::date,
-             current_date - 20, current_date - 5, 'solo', 1, 0, 100, 0.19, 19, 1, 120, 'TND',
-             'titulaire', $3, 'Selim Ben Amor')`,
-    [licenceDirecte, `TOUR-${randomUUID()}`, direct],
-  );
-  await db.query(
-    "alter table facturation.factures enable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
+  await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+    db.query(
+      `insert into facturation.factures
+         (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
+          sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
+          payeur_type, payeur_personne, destinataire_nom)
+       values ($1, $2, (date_trunc('month', current_date) - interval '1 month')::date,
+               current_date - 20, current_date - 5, 'solo', 1, 0, 100, 0.19, 19, 1, 120, 'TND',
+               'titulaire', $3, 'Selim Ben Amor')`,
+      [licenceDirecte, `TOUR-${randomUUID()}`, direct],
+    ),
   );
   return {
     operateur,
@@ -218,29 +215,24 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
     await aBlanc(async (db, m) => {
       // Une facture directe, annulée : aucun encaissement, aucune dette.
       // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
-      await db.query(
-        "alter table facturation.factures disable trigger une_facture_emise_ne_change_jamais",
+      await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+        db.query(`update facturation.factures set statut = 'annulee' where licence_id = $1`, [
+          m.licenceDirecte,
+        ]),
       );
-      await db.query(`update facturation.factures set statut = 'annulee' where licence_id = $1`, [
-        m.licenceDirecte,
-      ]);
       // Une consolidée du cabinet, en retard, qui couvre la PME sous mandat (sans émetteur dans
       // cette fixture : la garde de fiscalité de 20261231394000 est levée le temps de l'écrire).
-      await db.query(
-        "alter table facturation.factures disable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
-      );
-      const { rows } = await db.query<{ id: string }>(
-        `insert into facturation.factures
-           (licence_id, numero, periode, emise_le, echeance_le, organisations, sieges_payants,
-            montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
-            payeur_type, payeur_tenant_id, destinataire_nom)
-         values (null, $1, (date_trunc('month', current_date) - interval '1 month')::date,
-                 current_date - 20, current_date - 5, 2, 0, 300, 0.19, 57, 1, 358, 'TND',
-                 'cabinet', $2, 'Cabinet d''essai de la tour') returning id`,
-        [`TOUR-C-${randomUUID()}`, m.cabinet],
-      );
-      await db.query(
-        "alter table facturation.factures enable trigger une_facture_nait_a_la_fiscalite_de_sa_periode",
+      const { rows } = await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+        db.query<{ id: string }>(
+          `insert into facturation.factures
+             (licence_id, numero, periode, emise_le, echeance_le, organisations, sieges_payants,
+              montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise,
+              payeur_type, payeur_tenant_id, destinataire_nom)
+           values (null, $1, (date_trunc('month', current_date) - interval '1 month')::date,
+                   current_date - 20, current_date - 5, 2, 0, 300, 0.19, 57, 1, 358, 'TND',
+                   'cabinet', $2, 'Cabinet d''essai de la tour') returning id`,
+          [`TOUR-C-${randomUUID()}`, m.cabinet],
+        ),
       );
       await db.query(
         `insert into facturation.facture_lignes

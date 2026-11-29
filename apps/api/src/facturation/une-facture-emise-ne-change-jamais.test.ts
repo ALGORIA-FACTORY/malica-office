@@ -141,7 +141,8 @@ describe("une facture émise ne change jamais", { skip: !ADMIN }, () => {
         [facture.id],
       );
       assert.equal(ok, null);
-      // Née AVANT (une autre transaction l'a émise) : la ligne ne s'ajoute plus.
+      // Née AVANT (une autre transaction l'a émise) : la ligne ne s'ajoute plus. Elle porte la
+      // fiscalité réelle de la facture copiée (la garde de P2 refuse tout autre taux ou timbre).
       await db.query(
         `insert into facturation.factures
            (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
@@ -149,7 +150,8 @@ describe("une facture émise ne change jamais", { skip: !ADMIN }, () => {
             payeur_type, payeur_personne, destinataire_nom, nature, couvre_du, couvre_au,
             client_nom, created_at)
          select f.licence_id, 'ANCIENNE-1', f.periode, f.emise_le, f.echeance_le, f.offre_code,
-                f.organisations, f.sieges_payants, 0, 0, 0, 0, 0, f.devise, f.payeur_type,
+                f.organisations, f.sieges_payants, 0, f.taux_tva, 0, f.timbre, f.timbre, f.devise,
+                f.payeur_type,
                 f.payeur_personne, f.destinataire_nom, 'recharge', f.couvre_du, f.couvre_au,
                 f.client_nom, now() - interval '1 day'
            from facturation.factures f where f.id = $1`,
