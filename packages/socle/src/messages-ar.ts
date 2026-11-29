@@ -2596,6 +2596,15 @@ export const ar: Dict = {
   "refus.facturation.destinataire_sans_nom":
     "المرسَل إليه {destinataire} بلا اسم: الفاتورة بلا مرسَل إليه ليست فاتورة.",
   "refus.facturation.rien_a_facturer": "لا شيء للفوترة عن {periode}.",
+  "refus.facturation.fiscalite_perimee":
+    "الضريبة على القيمة المضافة أو معلوم الطابع في هذه الفاتورة ليسا السارِيَين في اليوم الأول من الفترة التي تغطيها: لا تصدر بنسبة خاطئة.",
+  "refus.referentiel.ambigu":
+    "يحمل المرجع قيمتين جبائيتين لليوم نفسه: على المنصة تصحيح سطورها المؤرَّخة.",
+  "refus.fiscalite.retroactive":
+    "لا يسري قانون المالية بأثر رجعي: يُدخَل لتاريخ مستقبلي، ولا تُسَدّ ثغرة إلا في أيام لم تصدر فيها أي فاتورة.",
+  "refus.fiscalite.deja_datee": "يوجد سطر جبائي مؤرَّخ بهذا التاريخ أو بعده: لا يُعاد كتابته.",
+  "refus.fiscalite.pas_un_trou":
+    "يغطي سطر جبائي جزءًا من هذه الأيام: ليست ثغرة، ولا يُعدَّل سطر قائم.",
   "refus.facturation.deja_emise": "فاتورة هذه المحاسبة عن {periode} موجودة مسبقًا.",
   "refus.facturation.payeur_introuvable": "الرخصة {licence} غير موجودة: دافع الفاتورة لا يُخمَّن.",
   "refus.facturation.format_de_reference": "لا صيغة لمرجع المشترك سارية بتاريخ {date}.",
