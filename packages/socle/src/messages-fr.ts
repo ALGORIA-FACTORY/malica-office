@@ -2802,6 +2802,8 @@ export const fr = {
   "refus.facturation_auto.perimetre_inconnu":
     "Un périmètre de facturation est « cabinets » ou « pme ».",
   "refus.facturation.premier_du_mois": "Une période de facturation commence le premier du mois.",
+  "refus.facturation.licence_sans_tarif":
+    "L’offre {offre} n’a pas de prix au {le} : aucune période ne se chiffre ni ne se facture sans prix, et aucun tarif n’est inventé.",
   "refus.facturation.destinataire_sans_nom":
     "Le destinataire {destinataire} n’a pas de nom : une facture sans destinataire n’est pas une facture.",
   "refus.facturation.rien_a_facturer": "Rien à facturer pour {periode}.",

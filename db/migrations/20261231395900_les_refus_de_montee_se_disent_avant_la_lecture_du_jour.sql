@@ -15,8 +15,8 @@ declare
   v_licence uuid := facturation.ma_licence(p_tenant);
   v_courant text;
   v_auto    boolean := plateforme.facturation_auto_ouverte('pme');
-  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
-                         then (now() at time zone plateforme.fuseau_de_la_plateforme())::date end;
+  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= plateforme.jour_de_la_plateforme())
+                         then plateforme.jour_de_la_plateforme() end;
   v_devis   jsonb;
   v_sim     jsonb;
   v_libelle text;
@@ -29,7 +29,7 @@ begin
   -- paiement, pas avant ; la première période commence le jour de la demande (D1).
   if facturation.essai_ouvert(v_licence) then
     if not v_auto
-       or not exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date) then
+       or not exists (select 1 from facturation.emetteurs em where em.valide_des <= plateforme.jour_de_la_plateforme()) then
       raise exception 'refus.forfait.paiement_indisponible' using errcode = 'check_violation';
     end if;
     v_devis := facturation.devis_de_periode(v_licence, 'conversion_essai', v_jour,
@@ -45,10 +45,10 @@ begin
 
   -- Une descente ne se paie pas : elle attend la fin de la période payée (CGV, art. 8, règle 3).
   if v_licence is null or v_courant is null
-     or (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang is null
-     or (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang <= (ref.offre_a(v_courant, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang then
+     or (ref.offre_a(p_offre, plateforme.jour_de_la_plateforme())).rang is null
+     or (ref.offre_a(p_offre, plateforme.jour_de_la_plateforme())).rang <= (ref.offre_a(v_courant, plateforme.jour_de_la_plateforme())).rang then
     if v_licence is not null and v_courant is not null
-       and (ref.offre_a(p_offre, (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).rang is not null then
+       and (ref.offre_a(p_offre, plateforme.jour_de_la_plateforme())).rang is not null then
       v_programmee := facturation.descente_programmer(v_licence, p_offre, p_tenant);
       if v_programmee is not null then
         return jsonb_build_object('change', false, 'paiement', null, 'descente', v_programmee);
@@ -69,7 +69,7 @@ begin
   end if;
 
   -- Aucun paiement possible : aucune montée gratuite (20261231150000), et aucune montée silencieuse.
-  if not exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date) then
+  if not exists (select 1 from facturation.emetteurs em where em.valide_des <= plateforme.jour_de_la_plateforme()) then
     raise exception 'refus.forfait.paiement_indisponible' using errcode = 'check_violation';
   end if;
   -- Le périmètre des sociétés est coupé : la montée ne se paie nulle part, elle se refuse (nommée).
@@ -114,8 +114,8 @@ declare
   v_licence uuid;
   v_devis   jsonb;
   v_res     jsonb;
-  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
-                         then (now() at time zone plateforme.fuseau_de_la_plateforme())::date end;
+  v_jour    date := case when exists (select 1 from facturation.emetteurs em where em.valide_des <= plateforme.jour_de_la_plateforme())
+                         then plateforme.jour_de_la_plateforme() end;
   v_offre   text;
 begin
   -- T8 : la licence du titulaire, sans hasard ; titulaire de plusieurs, il dit laquelle (21000).

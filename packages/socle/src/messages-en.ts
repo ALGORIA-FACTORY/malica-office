@@ -2710,6 +2710,8 @@ export const en: Dict = {
   "refus.fonction.inconnue": "The control tower does not know this feature.",
   "refus.facturation_auto.perimetre_inconnu": "An invoicing scope is “cabinets” or “pme”.",
   "refus.facturation.premier_du_mois": "A billing period starts on the first of the month.",
+  "refus.facturation.licence_sans_tarif":
+    "Plan {offre} has no price on {le}: no period is priced or invoiced without a price, and no rate is made up.",
   "refus.facturation.destinataire_sans_nom":
     "Recipient {destinataire} has no name: an invoice without a recipient is not an invoice.",
   "refus.facturation.rien_a_facturer": "Nothing to invoice for {periode}.",

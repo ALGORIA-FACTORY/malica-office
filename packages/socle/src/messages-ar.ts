@@ -2610,6 +2610,8 @@ export const ar: Dict = {
   "refus.fonction.inconnue": "هذه الوظيفة غير معروفة لدى برج المراقبة.",
   "refus.facturation_auto.perimetre_inconnu": "نطاق الفوترة هو «cabinets» أو «pme».",
   "refus.facturation.premier_du_mois": "تبدأ فترة الفوترة في أول الشهر.",
+  "refus.facturation.licence_sans_tarif":
+    "لا سعر للعرض {offre} بتاريخ {le}: لا تُسعَّر أي مدة ولا تُفوتَر دون سعر، ولا يُختلَق أي تعريفة.",
   "refus.facturation.destinataire_sans_nom":
     "المرسَل إليه {destinataire} بلا اسم: الفاتورة بلا مرسَل إليه ليست فاتورة.",
   "refus.facturation.rien_a_facturer": "لا شيء للفوترة عن {periode}.",

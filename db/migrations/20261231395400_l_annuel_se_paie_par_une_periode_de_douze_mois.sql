@@ -20,7 +20,7 @@ declare
   v_licence uuid;
   v_devis   jsonb;
   v_res     jsonb;
-  v_jour    date := (now() at time zone plateforme.fuseau_de_la_plateforme())::date;
+  v_jour    date := plateforme.jour_de_la_plateforme();
   v_offre   text;
 begin
   -- T8 : la licence du titulaire, sans hasard ; titulaire de plusieurs, il dit laquelle (21000).
@@ -56,7 +56,25 @@ begin
   return jsonb_build_object('paiement', v_res -> 'paiement' ->> 'paiement_id', 'du', v_jour);
 end $$;
 
-create or replace function public.forfait_changer(p_offre text, p_tenant uuid default null, p_le date default (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
+-- Le jour de la plateforme, lu sans lever d'erreur : celui de l'émetteur en vigueur ; sans émetteur,
+-- aucun fuseau n'existe et la session donne son propre jour (les refus nommés parlent alors avant
+-- toute date). Un défaut de paramètre ne peut pas l'appeler : il s'évalue sous l'appelant.
+create or replace function plateforme.jour_de_la_plateforme()
+returns date
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (now() at time zone plateforme.fuseau_de_la_plateforme())::date;
+exception when no_data_found then
+  return current_date;
+end $$;
+revoke all on function plateforme.jour_de_la_plateforme() from public, anon, authenticated;
+grant execute on function plateforme.jour_de_la_plateforme() to malica_api, authenticated;
+
+create or replace function public.forfait_changer(p_offre text, p_tenant uuid default null, p_le date default null)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -65,6 +83,7 @@ declare
   v_courant record;
   v_cible   record;
   v_motif   text;
+  p_le      date := coalesce($3, plateforme.jour_de_la_plateforme());
 begin
   -- Un engagement à l'année ferme la DESCENTE ; la montée reste ouverte : elle relance l'année
   -- (`devis_de_periode`), elle ne s'écrit plus à part.

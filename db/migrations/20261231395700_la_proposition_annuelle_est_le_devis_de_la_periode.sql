@@ -32,13 +32,13 @@ begin
 
   -- L'engagement en cours, ou celui qui commencera à la prochaine échéance.
   select e.* into v_en_cours from facturation.engagements_annuels e
-   where e.licence_id = v_licence and e.au >= (now() at time zone plateforme.fuseau_de_la_plateforme())::date
+   where e.licence_id = v_licence and e.au >= plateforme.jour_de_la_plateforme()
    order by e.du desc limit 1;
   if v_en_cours.id is not null then
     return jsonb_build_object(
       'en_cours', jsonb_build_object(
         'du', v_en_cours.du, 'au', v_en_cours.au,
-        'offre', (facturation.annuel_de(v_licence, greatest((now() at time zone plateforme.fuseau_de_la_plateforme())::date, v_en_cours.du))).offre_code,
+        'offre', (facturation.annuel_de(v_licence, greatest(plateforme.jour_de_la_plateforme(), v_en_cours.du))).offre_code,
         'montant_ht', v_en_cours.montant_ht, 'mois_offerts', v_en_cours.mois_offerts,
         'ttc', coalesce(
           (select p.montant_ttc::numeric from facturation.paiements_en_ligne p
@@ -55,11 +55,11 @@ begin
     when v_prix is null or v_prix <= 0 then 'offre_sans_prix'
     when exists (select 1 from facturation.payeurs_v pv
                   where pv.licence_id = v_licence and pv.payeur_type = 'cabinet'
-                    and (pv.au_exclu is null or pv.au_exclu > (now() at time zone plateforme.fuseau_de_la_plateforme())::date)) then 'paye_par_un_cabinet'
+                    and (pv.au_exclu is null or pv.au_exclu > plateforme.jour_de_la_plateforme())) then 'paye_par_un_cabinet'
     when exists (select 1 from facturation.licences l
                   where l.id = v_licence and l.statut <> 'active') then 'licence_inactive'
     when not plateforme.facturation_auto_ouverte('pme')
-         or not exists (select 1 from facturation.emetteurs em where em.valide_des <= (now() at time zone plateforme.fuseau_de_la_plateforme())::date)
+         or not exists (select 1 from facturation.emetteurs em where em.valide_des <= plateforme.jour_de_la_plateforme())
       then 'paiement_indisponible'
     else null end;
 
@@ -73,7 +73,7 @@ begin
   -- se chiffre pas ne propose rien, jamais zéro (R9).
   if v_prix is not null and v_ferme is null then
     v_devis := facturation.devis_de_periode(v_licence, 'annuel',
-                 (now() at time zone plateforme.fuseau_de_la_plateforme())::date,
+                 plateforme.jour_de_la_plateforme(),
                  jsonb_build_object('annuel', true, 'offre', v_courant.offre_code));
   end if;
   return jsonb_build_object(
