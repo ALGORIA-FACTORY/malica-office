@@ -238,4 +238,23 @@ describe("un échec de facturation", { skip: !ADMIN }, () => {
       }
     });
   });
+
+  it("suspendre une licence ne dépend pas de l'émetteur : le service se date, sans passer par la facturation", async () => {
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      await db.query("set local session_replication_role = replica");
+      await db.query("delete from facturation.emetteurs");
+      await db.query("set local session_replication_role = origin");
+      await db.query(
+        "update facturation.licences set statut = 'suspendue', suspendue_le = now() where id = $1",
+        [d.licence],
+      );
+      const { rows } = await db.query<{ servie: boolean; cause: string }>(
+        "select servie, cause from facturation.service_de_licence where licence_id = $1 order by le desc, servie limit 1",
+        [d.licence],
+      );
+      assert.equal(rows[0]?.servie, false);
+      assert.equal(rows[0]?.cause, "suspension");
+    });
+  });
 });
