@@ -4269,6 +4269,11 @@ export const ar: Dict = {
   "refus.virement.montant_inexact": "يجب أن يساوي المبلغ مبلغ الكشف بالضبط: {attendu}.",
   "refus.virement.date": "تاريخ التحويل لا يكون في المستقبل ولا قبل شهر الكشف.",
   "refus.virement.reference": "أدخلوا مرجع التحويل.",
+  "refus.paiement.notification_inconnue":
+    "أخطرنا المزوّد بدفعة لا نستطيع ربطها: تحققوا لديه هل خُصم مال.",
+  "tour.atraiter.famille.notification_inconnue": "إشعار دفع مجهول",
+  "tour.atraiter.geste.notification_classer": "إغلاق الإشعار",
+  "tour.atraiter.decision": "القرار (constatee أو sans_argent)",
   "refus.notification.canal_absent":
     "البريد الإلكتروني مغلق لدى هذا الشخص: لم تصله الوثيقة المستحقة.",
   "refus.notification.cadence": "اختار هذا الشخص ألا يتلقى أي رسالة: لم تصله الوثيقة المستحقة.",

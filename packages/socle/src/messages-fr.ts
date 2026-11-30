@@ -4584,6 +4584,11 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.paiement.notification_inconnue":
+    "Le prestataire a notifié un paiement que nous ne savons pas rattacher : vérifiez chez lui si de l’argent a été débité.",
+  "tour.atraiter.famille.notification_inconnue": "Notification de paiement inconnue",
+  "tour.atraiter.geste.notification_classer": "Classer la notification",
+  "tour.atraiter.decision": "Décision (constatee ou sans_argent)",
   "refus.notification.canal_absent":
     "Le courriel est fermé chez cette personne : la pièce due ne lui est pas parvenue.",
   "refus.notification.cadence":

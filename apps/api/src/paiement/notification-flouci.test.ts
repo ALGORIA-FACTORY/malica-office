@@ -11,6 +11,8 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 
+import pg from "pg";
+
 import {
   adresseDeNotification,
   FENETRE_MS,
@@ -113,8 +115,28 @@ describe("la route de notification, par HTTP", { skip: !BASE_CONFIGUREE }, () =>
     arret = () => new Promise<void>((r) => serveur.close(() => r()));
   });
 
+  const admin = process.env["DATABASE_URL_ADMIN"]
+    ? new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"], max: 1 })
+    : null;
+
   after(async () => {
     await arret?.();
+    // Les lignes que ces épreuves ont laissées (ajout seul : on lève la garde le temps du nettoyage) ne
+    // doivent pas peser sur les épreuves des autres fichiers, qui lisent la tour.
+    if (admin) {
+      const c = await admin.connect();
+      try {
+        await c.query("begin");
+        await c.query("set local session_replication_role = replica");
+        await c.query(
+          "delete from facturation.notifications_inconnues where reference in ('AgCK', 'SESSION-HTTP')",
+        );
+        await c.query("commit");
+      } finally {
+        c.release();
+        await admin.end();
+      }
+    }
     if (avant === undefined) delete process.env["FLOUCI_CLE_PRIVEE"];
     else process.env["FLOUCI_CLE_PRIVEE"] = avant;
     const { fermerLePool } = await import("../db.ts");
@@ -144,6 +166,25 @@ describe("la route de notification, par HTTP", { skip: !BASE_CONFIGUREE }, () =>
     assert.equal(r.status, 200);
     assert.equal(await r.text(), "", "la réponse ne dit rien de l'état d'un paiement");
   });
+
+  it(
+    "signée, pour un paiement que nous ne savons pas rattacher : 200, et une ligne durable que la tour lit",
+    {
+      skip: !admin,
+    },
+    async () => {
+      const paiement = randomUUID();
+      const corps = JSON.stringify({ payment_id: "SESSION-HTTP", developer_tracking_id: paiement });
+      const entete = signer(corps, Math.floor(Date.now() / 1000));
+      assert.equal((await envoyer(corps, entete)).status, 200);
+      assert.equal((await envoyer(corps, entete)).status, 200, "Flouci relance : la même ligne");
+      const { rows } = await admin!.query<{ n: string }>(
+        "select count(*) as n from facturation.notifications_inconnues where paiement_id = $1 and reference = 'SESSION-HTTP'",
+        [paiement],
+      );
+      assert.equal(Number(rows[0]!.n), 1, "la notification inconnue n'est plus un silence");
+    },
+  );
 
   it("signée mais illisible : 400", async () => {
     const corps = JSON.stringify({ payment_id: "AgCK" });

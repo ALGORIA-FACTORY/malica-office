@@ -4454,6 +4454,11 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.paiement.notification_inconnue":
+    "The provider notified a payment we cannot match: check with them whether money was debited.",
+  "tour.atraiter.famille.notification_inconnue": "Unknown payment notification",
+  "tour.atraiter.geste.notification_classer": "Close the notification",
+  "tour.atraiter.decision": "Decision (constatee or sans_argent)",
   "refus.notification.canal_absent":
     "Email is switched off for this person: the document they are due did not reach them.",
   "refus.notification.cadence":
