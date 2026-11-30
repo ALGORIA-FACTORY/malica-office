@@ -37,22 +37,46 @@ import { executerRpc } from "./rpc.ts";
 const SOCIETES = 150;
 const PIECES = 10_000;
 /*
- * Les budgets de pages, posés sur trois passages le 29 novembre 2026 (± 7 % d'un passage à
- * l'autre) avec les statistiques à jour, puis SANS elles — le plan qui s'effondre — pour savoir
- * ce que le test doit voir :
+ * Les budgets de pages, posés le 30 novembre 2026 sur le banc tel qu'il est ICI (avec ses
+ * remplacements d'une autre société, voir plus bas) et sur deux états de base — neuve, et celle
+ * d'une suite complète déjà jouée — puis SANS statistiques (le plan qui s'effondre) :
  *
- *                       à jour (3 passages)    sans statistiques    budget
- *   150 sociétés        158 500 à 169 000      379 000              220 000
- *   800 pièces vécues    77 900 à  82 500      134 500              105 000
- *   cloche de 1 500       3 200 à   4 700        7 500                6 000
+ *                       base neuve     suite complète    sans statistiques    budget
+ *   150 sociétés        194 900        253 100           387 700              320 000
+ *   800 pièces vécues    90 700        114 200           176 500              145 000
+ *
+ * Chaque budget laisse ~25 % au pire état sain et se trouve ~20 % sous l'effondrement. La
+ * cloche a son propre budget, par notification, plus bas : un budget absolu dépendait de
+ * l'état de la base.
  */
-const BUDGET_PAGES = 220_000;
+const BUDGET_PAGES = 320_000;
 /** Les pièces qui ont vécu : lues, envoyées, vues, précisées, prises en charge. */
 const AVEC_HISTOIRE = 800;
-const BUDGET_HISTOIRE_PAGES = 105_000;
+const BUDGET_HISTOIRE_PAGES = 145_000;
+/** Les remplacements d'une autre société, présents dans toute base qui a servi. */
+const REMPLACEMENTS_ETRANGERS = 600;
 /** Une cloche qui n'a pas été lue depuis longtemps (846 sur le serveur d'essai). */
 const NOTIFICATIONS = 1500;
-const BUDGET_CLOCHE_PAGES = 6_000;
+/** … et une personne fidèle : autant de notifications déjà lues, donc autant de suites à ne pas relire. */
+const DEJA_LUES = 1500;
+/*
+ * LE BUDGET DE LA CLOCHE SE MESURE EN DIFFÉRENCE, PAS EN ABSOLU (29 novembre 2026).
+ *
+ * Un budget absolu de 6 000 pages était rouge dans les suites complètes (6 264 et 7 737 pages)
+ * et vert seul sur une base neuve (3 080 à 3 230) : pour le MÊME code et le MÊME plan, la
+ * cloche paie d'abord la résolution des accès de la personne (`app.member_orgs()` et
+ * `app.engaged_orgs()`, appelées avant tout envoi), dont le coût dépend de la taille des tables
+ * d'identité de la base — 493 pages sur une base neuve, 1 810 sur la base d'une suite complète —
+ * et des pages d'index plus profondes quand les tests précédents ont rempli `notif.suites`.
+ * Ce ticket d'entrée n'est pas la cloche : il est le même pour une personne sans aucune
+ * notification, et le test le MESURE (même appel, sociétés sans notification) pour le retirer.
+ *
+ * Reste ce que la cloche coûte par notification rendue : une sonde de `notif.suites` par envoi
+ * (lue, tranchée) et le tri. Mesuré : 10 pages par notification sur une base neuve, 12 sur celle d'une suite complète ;
+ * une sonde qui balaie la table (index retiré) en coûte 84 avec les suites de ce banc (index retirés, mesuré).
+ * Le plafond de 20 laisse 65 % au pire état sain mesuré.
+ */
+const BUDGET_CLOCHE_PAGES_PAR_NOTIFICATION = 20;
 
 type Lot = { tenantId: string; pieces: PieceLue[] };
 
@@ -194,7 +218,7 @@ describe("la bibliothèque de cent sociétés s'ouvre vite", { skip: !BASE_CONFI
     await s.lire("amel", lue);
     await s.deposer("amel", "personnel");
     await s.deposer("bilel", "entite");
-    await autre.deposer("amel", "entite");
+    const etrangere = await autre.deposer("amel", "entite");
 
     // Les autres sociétés du même propriétaire, par la vraie porte aussi.
     societes.push(s.pme);
@@ -254,6 +278,51 @@ describe("la bibliothèque de cent sociétés s'ouvre vite", { skip: !BASE_CONFI
               jsonb_build_object('piece_id', md5($5::text || 'banc-histoire-' || (1 + g % $2::int))::uuid)
          from generate_series(1, $3::int) g`,
       [societes.slice(0, 60), AVEC_HISTOIRE, NOTIFICATIONS, s.gens.amel.id, marque],
+    );
+
+    /*
+     * Des remplacements qui ne sont PAS à la personne (« Reprendre la photo », société voisine).
+     * Dans une base qui a servi, il y en a toujours : les politiques de lecture les rencontrent
+     * à chaque ouverture de la bibliothèque. Les poser ici met toutes les bases dans le même
+     * état — sans eux, une base neuve ne paie ni leurs sondes d'index (32 000 pages de moins pour
+     * 10 805 pièces) ni, avant 20261231398000, le jugement de chacun par `piece_lisible`
+     * (2 200 pages chacun) : 108 000 pages sur une base neuve, 295 500 sur celle d'une suite
+     * complète, pour le même code.
+     */
+    await s.admin.query(
+      `with nouvelles as (
+         insert into capture.pieces
+         select (jsonb_populate_record(null::capture.pieces,
+                   to_jsonb(p) || jsonb_build_object(
+                     'id', gen_random_uuid(), 'tenant_id', $2::uuid,
+                     'idempotency_key', 'banc-etranger-' || g,
+                     'storage_path', 'banc-etranger/' || g, 'sha256', null,
+                     'created_at', now() - make_interval(mins => g)))).*
+           from capture.pieces p, generate_series(1, $3::int) g
+          where p.id = $1
+         returning id, created_at),
+       rangees as (
+         select id, row_number() over (order by created_at, id) as n from nouvelles)
+       insert into capture.remplacements (tenant_id, piece_id, remplacee_par)
+       select $2::uuid, a.id, b.id
+         from rangees a join rangees b on b.n = a.n + 1
+        where a.n % 2 = 1`,
+      [etrangere, autre.pme, 2 * REMPLACEMENTS_ETRANGERS],
+    );
+
+    // La même personne, des notifications déjà lues il y a longtemps : leurs suites (« lue »)
+    // existent, et la cloche ne doit pas les relire pour chacune des notifications qu'elle rend.
+    await s.admin.query(
+      `with vieux as (
+         insert into notif.envois (tenant_id, destinataire, code, canal, sujet_cle, decision, donnees, cree_le)
+         select ($1::uuid[])[1 + (g % array_length($1::uuid[], 1))], $3::uuid, 'piece.retournee', 'app',
+                'banc-lu-' || g, 'a_remettre', '{}'::jsonb,
+                now() - interval '400 days' - make_interval(mins => g)
+           from generate_series(1, $2::int) g
+         returning id, tenant_id)
+       insert into notif.suites (envoi_id, tenant_id, destinataire, nature)
+       select id, tenant_id, $3::uuid, 'lue' from vieux`,
+      [societes.slice(0, 60), DEJA_LUES, s.gens.amel.id],
     );
 
     /*
@@ -378,15 +447,27 @@ describe("la bibliothèque de cent sociétés s'ouvre vite", { skip: !BASE_CONFI
     );
   });
 
-  it(`une cloche de ${NOTIFICATIONS} notifications : un appel, au plus ${BUDGET_CLOCHE_PAGES} pages`, async () => {
+  it(`une cloche de ${NOTIFICATIONS} notifications : un appel, au plus ${BUDGET_CLOCHE_PAGES_PAR_NOTIFICATION} pages par notification`, async () => {
     const dossiers = societes.slice(0, 60);
+    // Le ticket d'entrée : le même appel sur des sociétés sans aucune notification (même
+    // personne, mêmes accès à résoudre). Mesuré deux fois ; seule la seconde compte, la première
+    // chauffe les mêmes chemins pour les deux mesures.
+    const sansNotification = societes.slice(60);
+    await mesure(s, "amel", "collab.notifications", sansNotification);
+    const entree = await mesure(s, "amel", "collab.notifications", sansNotification);
+    assert.deepEqual(entree.rendu, [], "ces sociétés n'ont aucune notification");
+
+    await mesure(s, "amel", "collab.notifications", dossiers);
     const { rendu, travail } = await mesure(s, "amel", "collab.notifications", dossiers);
     const lues = rendu as unknown[];
-    console.log(`  ${lues.length} notifications : ${travail.pages} pages`);
+    const parNotification = (travail.pages - entree.travail.pages) / lues.length;
+    console.log(
+      `  ${lues.length} notifications : ${travail.pages} pages dont ${entree.travail.pages} d'entrée, ${parNotification.toFixed(1)} par notification`,
+    );
     assert.ok(lues.length >= NOTIFICATIONS, `${lues.length} notifications`);
     assert.ok(
-      travail.pages <= BUDGET_CLOCHE_PAGES,
-      `${travail.pages} pages, budget ${BUDGET_CLOCHE_PAGES}`,
+      parNotification <= BUDGET_CLOCHE_PAGES_PAR_NOTIFICATION,
+      `${parNotification.toFixed(1)} pages par notification, budget ${BUDGET_CLOCHE_PAGES_PAR_NOTIFICATION}`,
     );
   });
 });
