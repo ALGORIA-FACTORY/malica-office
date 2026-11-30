@@ -5,7 +5,8 @@
 -- par `plateforme.a_traiter_s1b()`, et `a_traiter` est RELUE dans sa définition en vigueur puis
 -- complétée de deux changements, faits par remplacement de texte et vérifiés (une définition qui ne
 -- contient pas le texte attendu arrête la migration au lieu d'être écrasée) :
---   1. la branche des blocages ne rend plus que les deux familles de S1 (les nôtres ont leur porte) ;
+--   1. la branche des blocages ne rend plus que les deux familles de S1 (les nôtres ont leur porte, celles de
+--      S1a leur fonction `a_traiter_suite`) ;
 --   2. une ligne « courriel_en_echec » se ferme dès qu'un envoi ultérieur du même sujet, au même
 --      destinataire et par le même canal existe, quelle que soit sa décision (parti, ou retenu par une
 --      préférence) ;
@@ -69,6 +70,11 @@ begin
     v_nouv := replace(v_nouv,
       E'from facturation.blocages_ouverts_v b\n      union all',
       E'from facturation.blocages_ouverts_v b\n       where b.famille in (''demande_non_posee'', ''passage_en_erreur'')\n      union all');
+    -- Depuis S1a (397820), la branche des blocages porte déjà un filtre (la licence sans société se lit
+    -- dans sa famille propre) : la restriction aux deux familles de S1 s'y ajoute, elle ne le remplace pas.
+    v_nouv := replace(v_nouv,
+      E'       where not (b.cle = ''refus.facturation.licence_sans_societe''',
+      E'       where b.famille in (''demande_non_posee'', ''passage_en_erreur'')\n         and not (b.cle = ''refus.facturation.licence_sans_societe''');
     v_nouv := replace(v_nouv,
       E'and n.decision = ''a_remettre'' and n.cree_le > e.cree_le)',
       E'and n.id <> e.id and n.motif_abandon is distinct from ''canal_en_echec'' and n.cree_le >= e.cree_le)');
@@ -82,7 +88,7 @@ begin
       E'    ) x\n   order by x.depuis',
       E'      union all\n      select s.famille, s.objet_id, s.societe, s.montant, s.devise, s.depuis, s.cle_du_refus, s.porte\n        from plateforme.a_traiter_s1b() s\n    ) x\n   order by x.depuis');
     if v_nouv = v_def
-       or position('where b.famille in (''demande_non_posee'', ''passage_en_erreur'')' in v_nouv) = 0
+       or position('b.famille in (''demande_non_posee'', ''passage_en_erreur'')' in v_nouv) = 0
        or position('n.motif_abandon is distinct from ''canal_en_echec''' in v_nouv) = 0
        or position('plateforme.notification_reposter' in v_nouv) = 0
        or position('plateforme.descente_reprogrammer' in v_nouv) = 0
