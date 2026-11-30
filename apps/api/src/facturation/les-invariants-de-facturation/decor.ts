@@ -11,6 +11,8 @@ import type pg from "pg";
 
 import { inviteeParLaComptabilite, personnesDEssai } from "../../personne-d-essai.ts";
 import { passer, payerLesDus, regler, socle, enPersonne } from "../decor-d-avance.ts";
+
+export { auJourDeLaPlateforme } from "../decor-d-avance.ts";
 import { payerEnLigne, uneOrganisation } from "../decor-de-facture.ts";
 
 import type { Jour } from "./reference.ts";

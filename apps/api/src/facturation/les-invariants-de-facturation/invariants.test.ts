@@ -179,6 +179,29 @@ const SCENARIOS: Record<string, Scenario> = {
       { jour: "2026-12-10", quoi: "paiement_en_double" },
     ],
   },
+  // Décision du CEO du 29/11 (R3, R4, D2) : une descente programmée survit à la résiliation effective ;
+  // la réactivation ouvre une période d'ancre neuve, à l'offre basse.
+  descenteResilieeReactivee: {
+    ancre: "2026-12-01",
+    offre: "team",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-01", quoi: "descendre", offre: "basic" },
+      { jour: "2026-12-01", quoi: "resilier" },
+      passage("2027-01-01"),
+      { jour: "2027-04-01", quoi: "reactiver" },
+    ],
+  },
+  resilieeReactiveeSansDescente: {
+    ancre: "2026-12-01",
+    offre: "team",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-01", quoi: "resilier" },
+      passage("2027-01-01"),
+      { jour: "2027-04-01", quoi: "reactiver" },
+    ],
+  },
   // C58 : un paiement en double, rendu par la plateforme.
   surplusRembourse: {
     ancre: "2026-12-01",
@@ -704,6 +727,27 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       scenario: "avantLaGrille",
       attendu: ["I32"],
       muter: (e, o) => [e, { ...o, sansTarif: false }],
+    },
+    {
+      nom: "un moteur qui ignore la descente programmée à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2)",
+      scenario: "descenteResilieeReactivee",
+      attendu: ["I3"],
+      muter: (e, o) => {
+        const sans = observationParfaite(SCENARIOS["resilieeReactiveeSansDescente"]!).obs;
+        const facture = {
+          ...sans.factures[1]!,
+          id: o.factures[1]!.id,
+          numero: o.factures[1]!.numero,
+        };
+        return [
+          e,
+          {
+            ...o,
+            factures: o.factures.map((x, i) => (i === 1 ? facture : x)),
+            periodes: o.periodes.map((x, i) => (i === 1 ? { ...sans.periodes[1]!, facture } : x)),
+          },
+        ];
+      },
     },
     {
       nom: "le solde imputé à la période suivante diffère seul du constat (C57)",
