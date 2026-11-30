@@ -15,7 +15,7 @@
 -- Cette migration doit venir après les migrations qui redéfinissent `a_traiter` (397600, 397700) ; si une
 -- autre migration la redéfinit ensuite en entier, elle doit reprendre `a_traiter_s1b()`.
 -- Familles de S1b : notification_sans_destinataire, echeance_sans_fuseau, courriel_bloque,
--- recharge_automatique_inoperante.
+-- recharge_automatique_inoperante, notification_paiement_rejetee.
 -- _Gardé par_ apps/api/src/facturation/les-familles-de-la-tour-de-s1b.test.ts et les épreuves de chaque
 -- constat.
 
@@ -50,6 +50,10 @@ begin
       select 'recharge_automatique_inoperante'::text, r.licence_id, r.societe, null::numeric, null::text,
              r.depuis::timestamptz, r.cle, null::text
         from facturation.recharges_automatiques_inoperantes_v r
+      union all
+      select 'notification_paiement_rejetee'::text, n.objet_id, plateforme.organisation_de_la_plateforme(),
+             null::numeric, null::text, n.depuis, n.cle, null::text
+        from facturation.notifications_rejetees_v n
     ) x;
 end
 $function$;
