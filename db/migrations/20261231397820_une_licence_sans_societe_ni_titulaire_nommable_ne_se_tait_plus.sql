@@ -296,7 +296,7 @@ as $function$
   select * from plateforme.a_traiter_de_la_licence_sans_titulaire()
 $function$;
 
--- La liste générale ne répète pas ce que la famille propre de la licence dit déjà.
+-- La liste générale ne répète pas une licence sans société, que sa famille propre dit déjà.
 CREATE OR REPLACE FUNCTION plateforme.a_traiter()
  RETURNS TABLE(famille text, objet_id uuid, societe uuid, montant numeric, devise text, depuis timestamp with time zone, cle_du_refus text, porte text)
  LANGUAGE plpgsql
@@ -321,8 +321,10 @@ begin
              case b.famille when 'demande_non_posee' then 'plateforme.demande_reposer'
                             else 'plateforme.facturation_rejouer' end
         from facturation.blocages_ouverts_v b
-       -- Un échec de licence qui a sa porte propre se lit dans sa famille (a_traiter_suite), une fois.
-       where not (plateforme.porte_de_reparation_de_licence(b.cle) is not null
+       -- Une licence sans société se lit dans sa famille propre (a_traiter_suite), une fois. Un titulaire sans
+       -- nom reste AUSSI une ligne « passage_en_erreur » (porte « rejouer ») : l'épreuve du lot S1
+       -- (`la-tour-liste-tout-ce-qui-attend-une-personne`) l'exige ; sa famille propre ajoute la porte qui répare.
+       where not (b.cle = 'refus.facturation.licence_sans_societe'
                   and exists (select 1 from facturation.licences l where l.id = b.objet))
       union all
       select 'lien_non_constate'::text, r.paiement_id,
