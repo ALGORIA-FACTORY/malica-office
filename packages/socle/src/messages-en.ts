@@ -4454,14 +4454,29 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
-  "refus.virement.montant_illisible": "The transfer amount must be positive and exact to the currency's smallest unit: enter what the bank credited.",
-  "refus.releve.partiellement_regle": "This statement has received transfers that do not cover what is due: record the transfer of the rest so the invoice can be issued.",
+  "refus.facturation.licence_sans_societe":
+    "This licence has no company left to invoice: designate the company from the tower so the payment request can be posted.",
+  "refus.facturation.licence_introuvable": "This licence does not exist or is terminated.",
+  "tour.atraiter.famille.licence_sans_societe": "Licence without a company",
+  "tour.atraiter.famille.licence_sans_titulaire": "Licence whose holder cannot be named",
+  "tour.atraiter.geste.rattacher": "Designate the company",
+  "tour.atraiter.geste.designer_titulaire": "Designate the holder",
+  "tour.atraiter.societe": "Company identifier",
+  "tour.atraiter.titulaire": "New holder identifier",
+  "refus.virement.montant_illisible":
+    "The transfer amount must be positive and exact to the currency's smallest unit: enter what the bank credited.",
+  "refus.releve.partiellement_regle":
+    "This statement has received transfers that do not cover what is due: record the transfer of the rest so the invoice can be issued.",
   "tour.atraiter.famille.releve_partiel": "Statement partly paid",
   "tour.atraiter.geste.constater_virement": "Record a transfer received",
-  "refus.abonnement.dossier_ferme_impaye": "This file is closed: the amount due was not paid within the deadline. Record the payment received offline, or extend the deadline.",
-  "refus.virement.reference_deja_utilisee": "This transfer reference is already recorded: it can only be recorded once.",
-  "refus.demande.prolongation_inutile": "This date does not extend the current deadline, or it has already passed: no extension is granted.",
-  "refus.paiement.prestataire_hors_ligne": "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
+  "refus.abonnement.dossier_ferme_impaye":
+    "This file is closed: the amount due was not paid within the deadline. Record the payment received offline, or extend the deadline.",
+  "refus.virement.reference_deja_utilisee":
+    "This transfer reference is already recorded: it can only be recorded once.",
+  "refus.demande.prolongation_inutile":
+    "This date does not extend the current deadline, or it has already passed: no extension is granted.",
+  "refus.paiement.prestataire_hors_ligne":
+    "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
   "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
   "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
   "tour.atraiter.geste.prolonger": "Extend the deadline",
