@@ -4772,6 +4772,8 @@ export const fr = {
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
+  "pme.reglages.factures.solde":
+    "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Télécharger la facture {numero} en PDF",
   "pme.reglages.factures.enregistree": "Facture enregistrée : {chemin}",

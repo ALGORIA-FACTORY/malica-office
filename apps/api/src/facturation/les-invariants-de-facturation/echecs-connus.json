@@ -12,6 +12,26 @@
       "invariants": ["I3"]
     },
     {
+      "id": "s.releve-paye-deux-fois.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "s",
+        "variante": "releve-paye-deux-fois"
+      },
+      "invariants": ["I3"]
+    },
+    {
+      "id": "t.releve-paye-deux-fois-hybride.trop_percu",
+      "lot": "P1 (périodes payées)",
+      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
+      "selecteur": {
+        "famille": "t",
+        "variante": "releve-paye-deux-fois-hybride"
+      },
+      "invariants": ["I3"]
+    },
+    {
       "id": "s.cabinet-pendant-l-essai.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité arrivée pendant l'essai prend bien effet à la fin de l'essai (§3.7, D10). Reste : L'oracle ferme le dossier quand un passage de renouvellement manque de plus du délai de fermeture, même si la comptabilité couvre le cycle en entier (réactivation, ancre neuve, jours offerts, D2) ; la base ne ferme jamais un cycle sans rien à payer. Le cabinet n'est facturé que des jours servis : le relevé diffère. Voir la note du lot P4 : la règle est discutable (un robot en retard n'est pas un impayé), la ligne reste.",
@@ -34,36 +54,6 @@
       "invariants": ["I6"]
     },
     {
-      "id": "s.releve-paye-deux-fois.trop_percu",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "releve-paye-deux-fois"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "s.solde-applique.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "solde-applique"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "s.solde-rembourse.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "solde-rembourse"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "t.cabinet-essai-puis-hausse.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité arrivée pendant l'essai prend bien effet à la fin de l'essai (§3.7, D10). Reste : L'oracle ferme le dossier quand un passage de renouvellement manque de plus du délai de fermeture, même si la comptabilité couvre le cycle en entier (réactivation, ancre neuve, jours offerts, D2) ; la base ne ferme jamais un cycle sans rien à payer. Le cabinet n'est facturé que des jours servis : le relevé diffère. Voir la note du lot P4 : la règle est discutable (un robot en retard n'est pas un impayé), la ligne reste.",
@@ -73,26 +63,6 @@
         "age": [0, 5, 10]
       },
       "invariants": ["I6", "I27"]
-    },
-    {
-      "id": "t.releve-paye-deux-fois-hybride.trop_percu",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "releve-paye-deux-fois-hybride"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "t.solde-annuel.solde",
-      "lot": "P1 (périodes payées)",
-      "titre": "Le surplus d'un paiement en double n'est pas imputé à la période suivante (qui doit naître réglée) ni rendu par la tour : il reste reçu sans facture, et la montée passe encore par le complément et la garde de forfait (spec §2.3, §3.3).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "solde-annuel"
-      },
-      "invariants": ["I3"]
     }
   ]
 }
