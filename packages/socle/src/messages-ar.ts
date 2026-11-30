@@ -4269,6 +4269,11 @@ export const ar: Dict = {
   "refus.virement.montant_inexact": "يجب أن يساوي المبلغ مبلغ الكشف بالضبط: {attendu}.",
   "refus.virement.date": "تاريخ التحويل لا يكون في المستقبل ولا قبل شهر الكشف.",
   "refus.virement.reference": "أدخلوا مرجع التحويل.",
+  "refus.notification.canal_absent":
+    "البريد الإلكتروني مغلق لدى هذا الشخص: لم تصله الوثيقة المستحقة.",
+  "refus.notification.cadence": "اختار هذا الشخص ألا يتلقى أي رسالة: لم تصله الوثيقة المستحقة.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "بريد فاتورة لم يُرسل",
+  "tour.atraiter.geste.courriel_transmettre": "إرسال رغم التفضيل",
   "refus.facturation_auto.prerequis_manquant":
     "لا يمكن فتح الفوترة: ينقص شرط مسبق (المُصدِر أو السلسلة أو الجباية أو الشبكة التعريفية أو التوقيت).",
   "refus.facturation_auto.perimetre_ferme": "نطاق الفوترة هذا مغلق: افتحوه أولاً.",

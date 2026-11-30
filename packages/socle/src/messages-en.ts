@@ -4454,6 +4454,12 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.notification.canal_absent":
+    "Email is switched off for this person: the document they are due did not reach them.",
+  "refus.notification.cadence":
+    "This person chose to receive no messages: the document they are due did not reach them.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "Invoice email not sent",
+  "tour.atraiter.geste.courriel_transmettre": "Send despite the preference",
   "refus.facturation_auto.prerequis_manquant":
     "Billing cannot be opened: a prerequisite is missing (issuer, series, tax, price grid or time zone).",
   "refus.facturation_auto.perimetre_ferme": "This billing scope is closed: open it first.",

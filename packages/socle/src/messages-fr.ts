@@ -4584,6 +4584,12 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.notification.canal_absent":
+    "Le courriel est fermé chez cette personne : la pièce due ne lui est pas parvenue.",
+  "refus.notification.cadence":
+    "Cette personne a choisi de ne recevoir aucun message : la pièce due ne lui est pas parvenue.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "Courriel de facture non envoyé",
+  "tour.atraiter.geste.courriel_transmettre": "Envoyer malgré la préférence",
   "refus.facturation_auto.prerequis_manquant":
     "La facturation ne peut pas s’ouvrir : il manque un prérequis (émetteur, série, fiscalité, grille ou fuseau).",
   "refus.facturation_auto.perimetre_ferme":
