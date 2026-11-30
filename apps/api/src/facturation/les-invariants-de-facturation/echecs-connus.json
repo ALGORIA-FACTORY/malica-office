@@ -99,7 +99,7 @@
         "famille": "s",
         "variante": "fuseau-decale"
       },
-      "invariants": ["I27"]
+      "invariants": ["I6", "I27"]
     },
     {
       "id": "s.fuseau-decale-temoin.cabinet",
@@ -109,7 +109,7 @@
         "famille": "s",
         "variante": "fuseau-decale-temoin"
       },
-      "invariants": ["I27"]
+      "invariants": ["I6", "I27"]
     },
     {
       "id": "s.releve-manque.releve_manque",
