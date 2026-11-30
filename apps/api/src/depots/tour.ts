@@ -874,6 +874,15 @@ export const tour = {
     return rows[0]!.r;
   },
 
+  /** Ouvrir la licence d'une société qui n'en porte aucune (bloquée tant qu'elle n'en a pas, S23). */
+  async licenceOuvrir(db: Requete, societeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_ouvrir($1, $2) as r`,
+      [saisie(Id, societeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
   /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
   async licenceDesignerTitulaire(
     db: Requete,

@@ -4619,6 +4619,10 @@ export const fr = {
   "refus.facturation.licence_sans_societe":
     "Cette licence n’a plus de société à facturer : désignez la société depuis la tour pour que la demande à payer se pose.",
   "refus.facturation.licence_introuvable": "Cette licence n’existe pas ou est résiliée.",
+  "tour.atraiter.famille.societe_sans_licence": "Société sans aucune licence (bloquée)",
+  "tour.atraiter.geste.ouvrir_licence": "Ouvrir la licence de la société",
+  "refus.licence.titulaire_introuvable":
+    "La société n’a pas un seul dirigeant : la tour ne peut pas désigner le titulaire de sa licence.",
   "tour.atraiter.famille.licence_sans_societe": "Licence sans société",
   "tour.atraiter.famille.licence_sans_titulaire": "Licence dont le titulaire ne peut être nommé",
   "tour.atraiter.geste.rattacher": "Désigner la société",

@@ -4301,6 +4301,10 @@ export const ar: Dict = {
   "refus.facturation.licence_sans_societe":
     "لم تعد لهذه الرخصة شركة تُفوتَر: عيّنوا الشركة من البرج لكي يُنشأ طلب الدفع.",
   "refus.facturation.licence_introuvable": "هذه الرخصة غير موجودة أو مفسوخة.",
+  "tour.atraiter.famille.societe_sans_licence": "شركة بلا أي ترخيص (محظورة)",
+  "tour.atraiter.geste.ouvrir_licence": "فتح ترخيص الشركة",
+  "refus.licence.titulaire_introuvable":
+    "ليس للشركة مدير واحد: لا تستطيع لوحة المشغّل تعيين صاحب ترخيصها.",
   "tour.atraiter.famille.licence_sans_societe": "رخصة بلا شركة",
   "tour.atraiter.famille.licence_sans_titulaire": "رخصة لا يمكن تسمية صاحبها",
   "tour.atraiter.geste.rattacher": "تعيين الشركة",

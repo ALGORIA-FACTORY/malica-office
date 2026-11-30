@@ -8,7 +8,7 @@
  *     courriels en échec, licences sans tarif, soldes créditeurs), la suite de S1a et les familles de S1b ;
  *   - sa branche des blocages ne rend QUE les deux familles de S1 (les autres ont leur fonction et leur
  *     porte : sans ce filtre, une licence sans société, un dossier fermé… seraient listés deux fois) ;
- *   - `a_traiter_suite` réunit les huit fonctions de S1a, chacune avec sa famille ;
+ *   - `a_traiter_suite` réunit les huit fonctions de S1a et celle de la société sans licence, chacune avec sa famille ;
  *   - `a_traiter_s1b` rend les cinq familles de S1b ;
  *   - le compteur du menu (`a_traiter_resume`) lit la même liste.
  * Les comportements de chaque famille sont éprouvés par les épreuves de leur lot ; celle-ci prouve qu'aucune
@@ -51,6 +51,8 @@ const SUITE_DE_S1A: Record<string, string[]> = {
   "plateforme.a_traiter_du_perimetre_coupe()": ["perimetre_coupe_"],
   "plateforme.a_traiter_du_courriel_transactionnel()": ["courriel_transactionnel_abandonne"],
   "plateforme.a_traiter_de_la_notification_inconnue()": ["notification_inconnue"],
+  // Décision du CEO du 30/11/2026 (S23) : une société sans licence est bloquée et listée.
+  "plateforme.a_traiter_de_la_societe_sans_licence()": ["societe_sans_licence"],
 };
 
 /** S1b : cinq familles, rendues par `a_traiter_s1b`. */

@@ -4488,6 +4488,10 @@ export const en: Dict = {
   "refus.facturation.licence_sans_societe":
     "This licence has no company left to invoice: designate the company from the tower so the payment request can be posted.",
   "refus.facturation.licence_introuvable": "This licence does not exist or is terminated.",
+  "tour.atraiter.famille.societe_sans_licence": "Company with no licence at all (blocked)",
+  "tour.atraiter.geste.ouvrir_licence": "Open the company’s licence",
+  "refus.licence.titulaire_introuvable":
+    "The company does not have exactly one owner: the console cannot name the holder of its licence.",
   "tour.atraiter.famille.licence_sans_societe": "Licence without a company",
   "tour.atraiter.famille.licence_sans_titulaire": "Licence whose holder cannot be named",
   "tour.atraiter.geste.rattacher": "Designate the company",

@@ -95,7 +95,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
 
   it("avec un émetteur, le jour lu est celui de la plateforme ; sans émetteur, `null`, jamais le jour de la session", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      await decor(db, "solo");
       const lire = async () =>
         (
           await db.query<{ strict: string | null; ou_null: string | null; emetteur: boolean }>(

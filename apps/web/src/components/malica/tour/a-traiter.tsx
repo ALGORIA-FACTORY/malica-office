@@ -42,6 +42,7 @@ const FAMILLES: Record<string, MessageKey> = {
   perimetre_coupe_cabinets: "tour.atraiter.famille.perimetre_coupe_cabinets",
   courriel_transactionnel_abandonne: "tour.atraiter.famille.courriel_transactionnel_abandonne",
   notification_inconnue: "tour.atraiter.famille.notification_inconnue",
+  societe_sans_licence: "tour.atraiter.famille.societe_sans_licence",
   notification_sans_destinataire: "tour.atraiter.famille.notification_sans_destinataire",
   echeance_sans_fuseau: "tour.atraiter.famille.echeance_sans_fuseau",
   courriel_bloque: "tour.atraiter.famille.courriel_bloque",
@@ -71,6 +72,7 @@ type Geste =
   | "constater_virement"
   | "rattacher"
   | "designer_titulaire"
+  | "ouvrir_licence"
   | "echeance_demander"
   | "echeance_en_pertes"
   | "rouvrir"
@@ -122,6 +124,8 @@ function gestesDe(l: LigneATraiter): Geste[] {
       return ["rattacher"];
     case "plateforme.licence_designer_titulaire":
       return ["designer_titulaire"];
+    case "plateforme.licence_ouvrir":
+      return ["ouvrir_licence"];
     case "plateforme.echeance_demander":
       return ["echeance_demander", "echeance_en_pertes"];
     case "plateforme.facturation_auto_regler":
@@ -216,6 +220,8 @@ export function LesChosesATraiter() {
           return tour.virementConstater(id, v.montant.trim(), v.date, v.reference.trim(), m);
         case "rattacher":
           return tour.licenceRattacher(id, v.societe.trim(), m);
+        case "ouvrir_licence":
+          return tour.licenceOuvrir(id, m);
         case "designer_titulaire":
           return tour.licenceDesignerTitulaire(id, v.titulaire.trim(), m);
         case "echeance_demander":

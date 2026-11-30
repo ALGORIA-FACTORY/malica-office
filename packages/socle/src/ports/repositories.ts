@@ -5799,6 +5799,8 @@ export interface TourRepository {
   ): Promise<unknown>;
   /** Désigner la société d'une licence sans société. */
   licenceRattacher(licenceId: string, societeId: string, motif: string): Promise<unknown>;
+  /** Ouvrir la licence d'une société qui n'en porte aucune. */
+  licenceOuvrir(societeId: string, motif: string): Promise<unknown>;
   /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
   licenceDesignerTitulaire(licenceId: string, titulaireId: string, motif: string): Promise<unknown>;
   /** Demander le relevé d'un mois que la fenêtre de rattrapage avait laissé passer. */
