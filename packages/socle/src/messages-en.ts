@@ -4454,6 +4454,10 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.virement.montant_illisible": "The transfer amount must be positive and exact to the currency's smallest unit: enter what the bank credited.",
+  "refus.releve.partiellement_regle": "This statement has received transfers that do not cover what is due: record the transfer of the rest so the invoice can be issued.",
+  "tour.atraiter.famille.releve_partiel": "Statement partly paid",
+  "tour.atraiter.geste.constater_virement": "Record a transfer received",
   "refus.abonnement.dossier_ferme_impaye": "This file is closed: the amount due was not paid within the deadline. Record the payment received offline, or extend the deadline.",
   "refus.virement.reference_deja_utilisee": "This transfer reference is already recorded: it can only be recorded once.",
   "refus.demande.prolongation_inutile": "This date does not extend the current deadline, or it has already passed: no extension is granted.",

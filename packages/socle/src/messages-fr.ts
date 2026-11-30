@@ -4584,6 +4584,10 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.virement.montant_illisible": "Le montant du virement doit être positif, au centime près de la devise : saisissez ce que la banque a crédité.",
+  "refus.releve.partiellement_regle": "Ce relevé a reçu des virements qui ne couvrent pas le dû : inscrivez le virement du reste pour que la facture naisse.",
+  "tour.atraiter.famille.releve_partiel": "Relevé partiellement réglé",
+  "tour.atraiter.geste.constater_virement": "Inscrire un virement reçu",
   "refus.abonnement.dossier_ferme_impaye": "Ce dossier est fermé : la période due n’a pas été payée dans le délai. Inscrivez le règlement reçu hors ligne, ou prolongez le délai.",
   "refus.virement.reference_deja_utilisee": "Cette référence de virement est déjà constatée : elle ne se constate qu’une fois.",
   "refus.demande.prolongation_inutile": "Ce terme n’allonge pas le délai en vigueur, ou il est déjà passé : aucun délai n’est accordé.",
