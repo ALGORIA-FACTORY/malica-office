@@ -75,7 +75,7 @@ describe("une proposition sans réponse", { skip: !ADMIN }, () => {
   it("une proposition récente ne bouge pas", async () => {
     await aBlanc(async (db) => {
       const { acces } = await uneProposition(db, 0);
-      await db.query("select facturation.propositions_traiter()");
+      await db.query("select notif.propositions_traiter()");
       assert.equal((await statut(db, acces)).statut, "propose");
       assert.equal(await evenements(db, acces, "acces.rappel"), 0);
     });
@@ -85,11 +85,11 @@ describe("une proposition sans réponse", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const { acces } = await uneProposition(db, 8);
       const { rows } = await db.query<{ r: { rappelees: number; perimees: number } }>(
-        "select facturation.propositions_traiter() as r",
+        "select notif.propositions_traiter() as r",
       );
       assert.equal(rows[0]!.r.rappelees, 1);
       assert.equal(await evenements(db, acces, "acces.rappel"), 1);
-      await db.query("select facturation.propositions_traiter()");
+      await db.query("select notif.propositions_traiter()");
       assert.equal(await evenements(db, acces, "acces.rappel"), 1, "un rappel ne se répète pas");
       assert.equal((await statut(db, acces)).statut, "propose");
     });
@@ -99,7 +99,7 @@ describe("une proposition sans réponse", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const { acces } = await uneProposition(db, 31);
       const { rows } = await db.query<{ r: { perimees: number } }>(
-        "select facturation.propositions_traiter() as r",
+        "select notif.propositions_traiter() as r",
       );
       assert.equal(rows[0]!.r.perimees, 1);
       const s = await statut(db, acces);

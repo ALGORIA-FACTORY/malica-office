@@ -5,7 +5,7 @@
 --   1. deux délais datés en table : `acces.proposition_rappel_jours` et
 --      `acces.proposition_peremption_jours` (politique d'exploitation ALGORIA, à confirmer) ;
 --   2. un motif de fin nommé, `proposition_perimee` (table `ref.fin_motifs`) ;
---   3. `facturation.propositions_traiter()` : rappelle une fois (même notification que la proposition,
+--   3. `notif.propositions_traiter()` : rappelle une fois (même notification que la proposition,
 --      marquée « rappel »), puis périme au bout du second délai (état « termine », audit
 --      `acces.perimee`). Appelée par le tour des relances (apps/api/src/relances/travailleur.ts).
 -- Aucune facture, aucun avoir : pas d'argent en jeu.
@@ -28,7 +28,7 @@ insert into ref.fin_motifs (code, libelle, sort_order, active)
 values ('proposition_perimee', 'Proposition restée sans réponse', 90, true)
 on conflict (code) do nothing;
 
-create function facturation.propositions_traiter()
+create function notif.propositions_traiter()
  returns jsonb
  language plpgsql
  security definer
@@ -96,7 +96,7 @@ begin
   return jsonb_build_object('actives', true, 'rappelees', v_rap, 'perimees', v_per);
 end
 $function$;
-revoke all on function facturation.propositions_traiter() from public, anon, authenticated;
-grant execute on function facturation.propositions_traiter() to malica_api;
+revoke all on function notif.propositions_traiter() from public, anon, authenticated;
+grant execute on function notif.propositions_traiter() to malica_api;
 
 commit;
