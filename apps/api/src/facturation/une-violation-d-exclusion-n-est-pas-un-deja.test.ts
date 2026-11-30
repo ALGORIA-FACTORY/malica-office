@@ -32,7 +32,11 @@ interface BilanPme {
   detail_erreurs: Array<{ licence: string; cle: string; etat: string }>;
 }
 
-/** Le robot passe `JOUR` alors que la porte qui rend la licence due échoue avec `etat` et `cle`. */
+/**
+ * Le robot passe `JOUR` alors que la porte qui rend la licence due échoue avec `etat` et `cle` pour la
+ * licence de l'épreuve, et ne rend rien pour toute autre (la base peut porter d'autres licences : le
+ * compte rendu du passage ne compte alors que la nôtre).
+ */
 async function passerQuandLaPorteEchoue(db: Db, etat: string, cle: string) {
   const s = await socle(db);
   const p = await unePme(db, JOUR, "team");
@@ -43,7 +47,10 @@ async function passerQuandLaPorteEchoue(db: Db, etat: string, cle: string) {
   await db.query(
     `create or replace function facturation.du_a_payer(p_licence uuid, p_jour date, p_acteur uuid)
        returns jsonb language plpgsql security definer set search_path = ''
-       as $$ begin raise exception '${cle}' using errcode = '${etat}'; end $$`,
+       as $$ begin
+         if p_licence = '${p.licence}'::uuid then raise exception '${cle}' using errcode = '${etat}'; end if;
+         return null;
+       end $$`,
   );
   const bilan = await passer(db, JOUR);
   return { p, pme: bilan.pme as unknown as BilanPme };
