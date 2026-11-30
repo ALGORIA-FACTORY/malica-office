@@ -125,19 +125,17 @@ describe("une notification sans destinataire", { skip: !ADMIN }, () => {
       const vide = await uneOrganisation(db, "pme", "Société abandonnée");
       await db.query("select notif.emettre($1, $2, '{}'::jsonb, null, 'sujet-2')", [vide, CODE]);
       const tour = await laTour(db, d.operateur);
-      const objet = (
-        await enPersonne(
-          db,
-          d.operateur,
-          async () =>
-            (
-              await db.query<{ objet_id: string }>(
-                "select objet_id from plateforme.a_traiter() where famille = 'notification_sans_destinataire' and societe = $1",
-                [vide],
-              )
-            ).rows[0]!.objet_id,
-        )
-      ) as string;
+      const objet = (await enPersonne(
+        db,
+        d.operateur,
+        async () =>
+          (
+            await db.query<{ objet_id: string }>(
+              "select objet_id from plateforme.a_traiter() where famille = 'notification_sans_destinataire' and societe = $1",
+              [vide],
+            )
+          ).rows[0]!.objet_id,
+      )) as string;
       assert.ok(tour.length >= 1);
       const clore = (qui: string, motif: string) =>
         enPersonne(db, qui, async () => {

@@ -8,10 +8,11 @@
 --   1. la branche des blocages ne rend plus que les deux familles de S1 (les nôtres ont leur porte) ;
 --   2. une ligne « courriel_en_echec » se ferme dès qu'un envoi ultérieur du même sujet, au même
 --      destinataire et par le même canal existe, quelle que soit sa décision (parti, ou retenu par une
---      préférence) : le re-poste de la tour (`plateforme.notification_reposter`) en est la porte.
+--      préférence) ;
+--   3. cette ligne dit sa porte : `plateforme.notification_reposter` (20261231397920).
 -- Cette migration doit venir après les migrations qui redéfinissent `a_traiter` (397600, 397700) ; si une
 -- autre migration la redéfinit ensuite en entier, elle doit reprendre `a_traiter_s1b()`.
--- Familles de S1b : notification_sans_destinataire, echeance_sans_fuseau.
+-- Familles de S1b : notification_sans_destinataire, echeance_sans_fuseau, courriel_bloque.
 -- _Gardé par_ apps/api/src/facturation/les-familles-de-la-tour-de-s1b.test.ts et les épreuves de chaque
 -- constat.
 
@@ -38,6 +39,10 @@ begin
                             else 'public.cabinet_fuseau_definir' end as porte
         from facturation.blocages_ouverts_v b
        where b.famille in ('notification_sans_destinataire', 'echeance_sans_fuseau')
+      union all
+      select 'courriel_bloque'::text, c.envoi_id, c.tenant_id, null::numeric, null::text, c.depuis,
+             c.cle, c.porte
+        from notif.courriels_bloques_v c
     ) x;
 end
 $function$;
@@ -55,13 +60,17 @@ begin
       E'from facturation.blocages_ouverts_v b\n       where b.famille in (''demande_non_posee'', ''passage_en_erreur'')\n      union all');
     v_nouv := replace(v_nouv,
       E'and n.decision = ''a_remettre'' and n.cree_le > e.cree_le)',
-      E'and n.motif_abandon is distinct from ''canal_en_echec'' and n.cree_le > e.cree_le)');
+      E'and n.id <> e.id and n.motif_abandon is distinct from ''canal_en_echec'' and n.cree_le >= e.cree_le)');
+    v_nouv := replace(v_nouv,
+      E'e.donnees ->> ''cle'', null::text',
+      E'e.donnees ->> ''cle'', ''plateforme.notification_reposter''');
     v_nouv := replace(v_nouv,
       E'    ) x\n   order by x.depuis',
       E'      union all\n      select s.famille, s.objet_id, s.societe, s.montant, s.devise, s.depuis, s.cle_du_refus, s.porte\n        from plateforme.a_traiter_s1b() s\n    ) x\n   order by x.depuis');
     if v_nouv = v_def
        or position('where b.famille in (''demande_non_posee'', ''passage_en_erreur'')' in v_nouv) = 0
        or position('n.motif_abandon is distinct from ''canal_en_echec''' in v_nouv) = 0
+       or position('plateforme.notification_reposter' in v_nouv) = 0
        or position('plateforme.a_traiter_s1b()' in v_nouv) = 0 then
       raise exception 'a_traiter n''a pas la forme attendue : la migration S1b ne la complète pas';
     end if;

@@ -11,6 +11,34 @@ import { tourDeRelances } from "./travailleur.ts";
 const CADENCE_MS = 60 * 60 * 1000;
 const PREMIER_TOUR_MS = 60 * 1000;
 
+/** Ce que rend un tour : ce que la base a décidé, ce qui est parti, ce qui a échoué. */
+interface BilanDuTourDeRelances {
+  decision: Record<string, unknown>;
+  remis: number;
+  echecs: number;
+  sansCle: boolean;
+}
+
+/**
+ * Le jugement d'un tour (audit des silences S17, S18 ; R8). Un tour n'est « ok » que s'il a pu tout
+ * faire : sans clé du transporteur rien n'est parti, un échec d'envoi laisse un courriel en attente, et
+ * une erreur de l'ordonnanceur de la base (`erreurs`, comptées par `notif.relancer_les_impayes`) est une
+ * relance qui n'a pas pu se décider. Aucun des trois ne se tait.
+ */
+export function jugerLeTourDeRelances(bilan: BilanDuTourDeRelances): {
+  issue: "ok" | "erreur";
+  resultat: string;
+} {
+  const erreurs = Number(bilan.decision["erreurs"] ?? 0);
+  const resultat = bilan.sansCle
+    ? "sans_cle"
+    : `remis_${bilan.remis}_echecs_${bilan.echecs}${erreurs > 0 ? `_erreurs_ordonnanceur_${erreurs}` : ""}`;
+  return {
+    issue: bilan.sansCle || bilan.echecs > 0 || erreurs > 0 ? "erreur" : "ok",
+    resultat,
+  };
+}
+
 /** Lancé par `server.ts` : jamais par les épreuves, qui appellent `tourDeRelances`. */
 export function demarrerLesRelances(env: Record<string, string | undefined> = process.env) {
   let annonceSansCle = false;
@@ -21,12 +49,7 @@ export function demarrerLesRelances(env: Record<string, string | undefined> = pr
         "relances",
         null,
         () => tourDeRelances({ executer: horsRlsAuthentificationSeule, env }),
-        {
-          juger: (bilan) => ({
-            issue: bilan.echecs > 0 ? "erreur" : "ok",
-            resultat: bilan.sansCle ? "sans_cle" : `remis_${bilan.remis}_echecs_${bilan.echecs}`,
-          }),
-        },
+        { juger: jugerLeTourDeRelances },
       );
       if (r.sansCle && !annonceSansCle) {
         console.warn("[relances] BREVO_API_KEY absente : les courriels décidés restent à remettre");

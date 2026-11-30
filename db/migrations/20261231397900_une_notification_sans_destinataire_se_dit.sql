@@ -14,8 +14,9 @@
 --   3. `plateforme.blocage_clore` : la porte de la tour quand l'avis est devenu sans objet (une société
 --      abandonnée) : décision nominative, motivée, une seule fois ;
 --   4. le plus petit changement possible dans les deux fonctions partagées `notif.emettre` et
---      `notif.emettre_aux_experts` : seule la fin change (dire ou lever), aucune décision de
---      destinataire ne bouge.
+--      `notif.emettre_aux_experts` : la fin change (dire ou lever), et la ligne d'un canal en échec garde
+--      les jetons de l'événement (`jetons`) pour que la tour puisse reposter le même courriel ; aucune
+--      décision de destinataire ne bouge.
 -- Le blocage « echeance_sans_fuseau » (S24) est déclaré ici avec le premier : une seule contrainte.
 -- _Gardé par_ apps/api/src/facturation/une-notification-sans-destinataire-se-dit.test.ts.
 
@@ -146,7 +147,8 @@ begin
         insert into notif.envois (tenant_id, destinataire, code, canal, sujet_cle, titre_rendu,
                                   corps_rendu, decision, motif_abandon, donnees)
         values (p_tenant, v_dest, p_code, d.canal, v_cle, '', '', 'abandonne', 'canal_en_echec',
-                jsonb_build_object('cle', facturation.cle_du_refus(sqlerrm), 'etat', sqlstate));
+                jsonb_build_object('cle', facturation.cle_du_refus(sqlerrm), 'etat', sqlstate,
+                                   'jetons', p_donnees));
       end;
     end loop;
     v_n := v_n + 1;
