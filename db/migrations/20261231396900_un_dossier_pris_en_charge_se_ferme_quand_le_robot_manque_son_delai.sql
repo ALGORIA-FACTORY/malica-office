@@ -1,11 +1,12 @@
--- Un cycle que la comptabilité couvre en entier se ferme quand le robot manque son délai (lot P4, D2).
+-- Une licence que la comptabilité prend en charge se ferme quand le robot manque son délai (lot P4, D2).
 --
 -- La référence ferme le dossier d'une licence dont le renouvellement passe plus tard que le délai de
 -- fermeture, même quand la comptabilité paie le cycle en entier : le robot est alors le seul acte qui
--- renouvelle la période. La base ne le savait pas : un cycle sans rien à payer « passait » toujours. Elle
--- l'écrit désormais comme un arrêt de service (suspension à la frontière manquée, réactivation au jour
--- du passage) : la comptabilité n'est facturée que des jours servis. Les cycles où la société paie une
--- part restent fermés par `periode_due`, comme avant.
+-- renouvelle la période. La base ne le savait pas : un cycle sans rien à payer « passait » toujours, et
+-- la comptabilité était facturée des jours où le dossier était fermé. Elle l'écrit désormais comme un arrêt
+-- de service (suspension à la frontière manquée, réactivation au jour du passage) : la comptabilité n'est
+-- facturée que des jours servis. Quand la société paie aussi une part, `periode_due` ouvre déjà la
+-- réactivation à son paiement ; l'arrêt écrit ici cadre avec elle et exclut les mêmes jours du relevé.
 --
 -- INCERTAIN : le journal des passages commence au premier passage enregistré ; les frontières d'avant
 -- ne sont jamais jugées (aucune fermeture rétroactive). À confirmer par le CEO avant la mise en
@@ -67,13 +68,13 @@ begin
   return f;
 end $$;
 
--- Le robot est le « paiement » d'un cycle que la comptabilité couvre en entier : rien n'est dû, mais le
+-- Le robot est le « paiement » d'un cycle que la comptabilité prend en charge : rien n'est peut-être dû, mais le
 -- passage du robot dans le délai de fermeture renouvelle la période. Un passage plus tardif ferme le
 -- dossier à la frontière manquée et le rouvre au jour du passage, d'une ancre neuve : les jours entre
 -- les deux ne sont pas servis, donc jamais facturés au cabinet (règle simple du 28 novembre 2026, D2 ;
 -- l'oracle, `reference.ts`, ferme de même un cycle couvert). Les passages passés se lisent au journal
 -- des facturations du jour (`fabrique.facturations_du_jour`), jamais dans une copie.
-create function facturation.cycles_couverts_fermer(p_jour date)
+create function facturation.dossiers_pris_en_charge_fermer(p_jour date)
 returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -116,8 +117,9 @@ begin
        where q.licence_id = l.licence_id and q.du <= f and (q.au_exclu is null or q.au_exclu > f)
        limit 1;
       if pv.licence_id is not null and pv.facturable and not pv.en_essai and not pv.non_servi
-         and pv.part_cabinet_ht::numeric > 0 and pv.part_pme_ht::numeric = 0 then
-        -- Une frontière couverte en entier est renouvelée par un passage dans [f, f + délai].
+         and pv.part_cabinet_ht::numeric > 0 then
+        -- Une frontière d'une licence que la comptabilité prend en charge est renouvelée par un
+        -- passage dans [f, f + délai].
         select exists (select 1 from fabrique.facturations_du_jour x
                         where x.jour between f and f + v_delai) or p_jour <= f + v_delai
           into v_vu;
@@ -140,7 +142,7 @@ begin
   end loop;
   return v_ferme;
 end $$;
-revoke all on function facturation.cycles_couverts_fermer(date) from public, anon, authenticated;
+revoke all on function facturation.dossiers_pris_en_charge_fermer(date) from public, anon, authenticated;
 
 create or replace FUNCTION fabrique.facturation_des_cabinets(p_jour date)
  RETURNS jsonb
@@ -164,8 +166,8 @@ begin
   -- La comptabilité qui arrive, change de part ou part prend effet à la frontière de période du
   -- titulaire (R6, D4) : avant tout relevé du passage, même si le périmètre des relevés est coupé.
   perform facturation.acces_prendre_effet(p_jour);
-  -- Un cycle que la comptabilité couvre en entier se ferme quand le robot manque son délai (D2).
-  perform facturation.cycles_couverts_fermer(p_jour);
+  -- Un dossier pris en charge se ferme quand le robot manque son délai (D2).
+  perform facturation.dossiers_pris_en_charge_fermer(p_jour);
   if not coalesce(v_reglage.actif, false) then
     return jsonb_build_object('etat', 'coupee');
   end if;
