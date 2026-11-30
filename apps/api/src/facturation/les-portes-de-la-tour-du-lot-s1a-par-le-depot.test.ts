@@ -214,7 +214,7 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
         [elle],
       );
       const { rows } = await db.query<{ r: { envoi_id: string } }>(
-        "select notif.poster($1, 'facture.emise.pme', 'F-DEPOT', '{}'::jsonb, null, 'email') as r",
+        "select notif.poster($1, 'impaye.rappel', 'F-DEPOT', '{}'::jsonb, null, 'email') as r",
         [elle],
       );
       await enTour(db, s.operateur, () => tour.courrielTransmettre(db, rows[0]!.r.envoi_id, MOTIF));
@@ -226,7 +226,9 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
         ),
         1,
       );
-      await enTour(db, s.operateur, () => tour.reglerTransactionnel(db, true, MOTIF));
+      await enTour(db, s.operateur, () =>
+        tour.reglerTransactionnel(db, rows[0]!.r.envoi_id, true, MOTIF),
+      );
       assert.equal(
         await compter(
           db,
@@ -236,7 +238,7 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
       );
       await assert.rejects(
         enTour(db, s.operateur, () =>
-          tour.reglerTransactionnel(db, "oui" as unknown as boolean, MOTIF),
+          tour.reglerTransactionnel(db, rows[0]!.r.envoi_id, "oui" as unknown as boolean, MOTIF),
         ),
         /refus\.saisie\.mal_formee/,
       );

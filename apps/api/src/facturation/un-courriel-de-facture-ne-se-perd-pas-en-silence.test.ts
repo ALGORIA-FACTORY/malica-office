@@ -11,8 +11,8 @@
  *   - la tour liste un courriel transactionnel abandonné (famille `courriel_transactionnel_abandonne`) et sa
  *     porte `plateforme.courriel_transmettre` l'envoie une fois, signé, motivé, audité ;
  *   - `plateforme.transactionnel_regler` pose la DÉCISION DU CEO, INCERTAINE (juridique) : passer outre la
- *     préférence « jamais » pour ces seuls codes, ou la respecter. Posé à FAUX par défaut : le comportement
- *     d'avant (la préférence se respecte) demeure jusqu'à la décision.
+ *     préférence « jamais » pour ces seuls codes, ou la respecter. Par catégorie : `avis_de_service` est posée à FAUX
+ *     (la préférence se respecte) ; `facture_paiement` passe outre (décision du CEO du 30/11/2026).
  * Un code non transactionnel (une pièce, une invitation) respecte toujours la préférence.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
@@ -29,7 +29,9 @@ import { ADMIN, pool } from "./decor-d-avance.ts";
 import { aBlanc, compter, laFamille, porte, refuser, socle } from "./decor-des-silences.ts";
 
 const FAMILLE = "courriel_transactionnel_abandonne";
-const FACTURE = "facture.emise.pme";
+// Un avis de service : sa catégorie respecte les préférences (la facture et le paiement, depuis la décision du
+// CEO du 30/11/2026, passent outre : `les-courriels-de-facture-et-de-paiement-passent-outre-les-preferences`).
+const FACTURE = "impaye.rappel";
 const SANS_FACTURE = "piece.validee";
 
 /** Une personne qui a fermé le courriel et choisi la cadence « jamais ». */
@@ -137,7 +139,7 @@ describe("un courriel transactionnel abandonné par une préférence", { skip: !
     await aBlanc(async (db) => {
       const s = await socle(db);
       const elle = await uneProtegee(db);
-      const SQL = "select plateforme.transactionnel_regler($1, $2) as r";
+      const SQL = "select plateforme.transactionnel_regler('avis_de_service', $1, $2) as r";
 
       await refuser(db, elle, SQL, [true, "essai"], /refus\.reserve\.plateforme/);
       await refuser(db, s.operateur, SQL, [true, " "], /refus\.saisie\.incomplete/);

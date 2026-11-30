@@ -924,11 +924,14 @@ export const tour = {
     return rows[0]!.r;
   },
 
-  /** Décider si les courriels transactionnels passent outre les préférences : daté, motivé, ajout seul. */
-  async reglerTransactionnel(db: Requete, passerOutre: boolean, motif: string) {
+  /**
+   * Décider si la catégorie du courriel d'un envoi abandonné passe outre les préférences : datée, motivée, en
+   * ajout seul. La catégorie se lit en base, par le code de l'envoi (jamais un nom de gabarit ici).
+   */
+  async reglerTransactionnel(db: Requete, envoiId: string, passerOutre: boolean, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.transactionnel_regler($1, $2) as r`,
-      [saisie(z.boolean(), passerOutre), saisie(Motif, motif)],
+      `select plateforme.transactionnel_regler(plateforme.transactionnel_categorie_du_courriel($1), $2, $3) as r`,
+      [saisie(Id, envoiId), saisie(z.boolean(), passerOutre), saisie(Motif, motif)],
     );
     return rows[0]!.r;
   },

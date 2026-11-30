@@ -5809,8 +5809,8 @@ export interface TourRepository {
   facturationRattraper(perimetre: "pme" | "cabinets", motif: string): Promise<unknown>;
   /** Envoyer une fois un courriel de facture que la préférence de la personne avait arrêté. */
   courrielTransmettre(envoiId: string, motif: string): Promise<unknown>;
-  /** Décider si les courriels transactionnels passent outre les préférences (décision du CEO). */
-  reglerTransactionnel(passerOutre: boolean, motif: string): Promise<unknown>;
+  /** Décider si la catégorie du courriel d'un envoi abandonné passe outre les préférences (décision du CEO). */
+  reglerTransactionnel(envoiId: string, passerOutre: boolean, motif: string): Promise<unknown>;
   /** Clore une notification de paiement inconnue : `constatee` ou `sans_argent`. */
   notificationInconnueClasser(
     notificationId: string,

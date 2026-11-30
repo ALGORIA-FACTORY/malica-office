@@ -302,7 +302,7 @@ describe("les portes du lot S1a, de la ligne à la méthode du dépôt", () => {
     await ouvrir(l, "passer_outre");
     motifEt();
     await waitFor(() =>
-      expect(tour.reglerTransactionnel).toHaveBeenCalledWith(true, "Motif de la tour"),
+      expect(tour.reglerTransactionnel).toHaveBeenCalledWith("e-1", true, "Motif de la tour"),
     );
   });
 

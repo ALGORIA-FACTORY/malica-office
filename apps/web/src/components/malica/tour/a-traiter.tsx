@@ -229,9 +229,9 @@ export function LesChosesATraiter() {
         case "courriel_transmettre":
           return tour.courrielTransmettre(id, m);
         case "passer_outre":
-          return tour.reglerTransactionnel(true, m);
+          return tour.reglerTransactionnel(id, true, m);
         case "respecter":
-          return tour.reglerTransactionnel(false, m);
+          return tour.reglerTransactionnel(id, false, m);
         case "notification_constatee":
           return tour.notificationInconnueClasser(id, "constatee", m);
         case "notification_sans_argent":
