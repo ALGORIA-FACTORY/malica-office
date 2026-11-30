@@ -24,6 +24,8 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
+import type pg from "pg";
+
 import {
   ADMIN,
   pool,
@@ -33,6 +35,7 @@ import {
   unePme,
   prix,
   jourDe,
+  auJourDeLaPlateforme,
   demander,
   enPersonne,
   offreEnCours,
@@ -43,6 +46,23 @@ import {
 
 /** Les jours d'une échéance, de 1 jour après l'ancre jusqu'à son dernier jour. */
 const JOURS = Array.from({ length: 30 }, (_, i) => i + 1);
+
+/**
+ * Le jour du geste du client : une date littérale future, jamais le jour où l'épreuve tourne. La base
+ * ne remonte pas le temps ; le geste est donc daté par `auJourDeLaPlateforme`, le robot par son jour
+ * explicite. Le 31 d'un mois de 31 jours : les ancres des 30 jours précédents tombent toutes dans
+ * le mois, leur échéance est le mois suivant, donc jamais le jour du geste.
+ */
+const JOUR_DU_GESTE = "2035-03-31";
+
+/** `JOUR_DU_GESTE` décalé de `d` jours, calculé en base (calendrier de la base, pas celui du poste). */
+const decaler = async (db: pg.PoolClient, d: number) => {
+  const { rows } = await db.query<{ j: string }>("select ($1::date + $2::int)::text as j", [
+    JOUR_DU_GESTE,
+    d,
+  ]);
+  return rows[0]!.j;
+};
 
 describe("un forfait ne change que par la porte qui fait payer", { skip: !ADMIN }, () => {
   after(async () => {
@@ -142,8 +162,8 @@ describe("un forfait ne change que par la porte qui fait payer", { skip: !ADMIN 
       await aBlanc(async (db) => {
         try {
           const s = await socle(db);
-          const aujourdhui = await jourDe(db);
-          const ancre = await jourDe(db, -k);
+          const aujourdhui = JOUR_DU_GESTE;
+          const ancre = await decaler(db, -k);
           const p = await unePme(db, ancre, "team");
           await db.query("set constraints all immediate");
           await db.query("set constraints all deferred");
@@ -157,7 +177,7 @@ describe("un forfait ne change que par la porte qui fait payer", { skip: !ADMIN 
           );
           const fin = e[0]!.fin;
 
-          const r = await demander(db, p, "basic");
+          const r = await auJourDeLaPlateforme(db, aujourdhui, () => demander(db, p, "basic"));
           assert.deepEqual(
             r.descente,
             { offre: "basic", le: fin },
