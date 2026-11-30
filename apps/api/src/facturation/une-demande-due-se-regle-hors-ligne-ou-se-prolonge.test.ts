@@ -98,8 +98,16 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
           attendu,
         );
       const op = f.s.operateur;
-      await refuse(f.pme.titulaire, [f.demande, f.ttc, aujourdhui, ref, "m"], /refus\.reserve\.plateforme/);
-      await refuse(op, [f.demande, "1.000", aujourdhui, ref, "m"], /refus\.virement\.montant_inexact/);
+      await refuse(
+        f.pme.titulaire,
+        [f.demande, f.ttc, aujourdhui, ref, "m"],
+        /refus\.reserve\.plateforme/,
+      );
+      await refuse(
+        op,
+        [f.demande, "1.000", aujourdhui, ref, "m"],
+        /refus\.virement\.montant_inexact/,
+      );
       await refuse(op, [f.demande, f.ttc, "2099-01-01", ref, "m"], /refus\.virement\.date/);
       await refuse(op, [f.demande, f.ttc, aujourdhui, "  ", "m"], /refus\.virement\.reference/);
       await refuse(op, [f.demande, f.ttc, aujourdhui, ref, " "], /refus\.saisie\.incomplete/);
@@ -129,11 +137,23 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
         1,
         "l'acte est audité, au nom de la personne",
       );
-      assert.equal((await laFamille(db, f.s.operateur, FAMILLE)).length, 0, "la tour ne le liste plus");
+      assert.equal(
+        (await laFamille(db, f.s.operateur, FAMILLE)).length,
+        0,
+        "la tour ne le liste plus",
+      );
 
       // Rejouée, la porte ne fait rien de plus ; une référence ne se constate qu'une fois.
-      await refuse(op, [f.demande, f.ttc, aujourdhui, ref, "m"], /refus\.reprise\.rien_a_reprendre/);
-      assert.equal((await facturesDuTitulaire(db, f.pme.licence)).length, 1, "toujours UNE facture");
+      await refuse(
+        op,
+        [f.demande, f.ttc, aujourdhui, ref, "m"],
+        /refus\.reprise\.rien_a_reprendre/,
+      );
+      assert.equal(
+        (await facturesDuTitulaire(db, f.pme.licence)).length,
+        1,
+        "toujours UNE facture",
+      );
     });
   });
 
@@ -144,13 +164,11 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       await regler(db, a, a.ttc, aujourdhui, "VIR-UNIQUE");
       const b = await unePmeFermeePourImpaye(db);
       const refuse = await enTour(db, b.s.operateur, () =>
-        refus(db, "select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5)", [
-          b.demande,
-          b.ttc,
-          aujourdhui,
-          "VIR-UNIQUE",
-          "m",
-        ]),
+        refus(
+          db,
+          "select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5)",
+          [b.demande, b.ttc, aujourdhui, "VIR-UNIQUE", "m"],
+        ),
       );
       assert.match(refuse?.message ?? "", /refus\.virement\.reference_deja_utilisee/);
     });
@@ -165,15 +183,25 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       const essayer = (qui: string, jusqu: string, motif: string) =>
         enTour(db, qui, () => refus(db, SQL, [f.demande, jusqu, motif]));
 
-      assert.match((await essayer(f.pme.titulaire, dans3, "m"))?.message ?? "", /refus\.reserve\.plateforme/);
-      assert.match((await essayer(f.s.operateur, dans3, " "))?.message ?? "", /refus\.saisie\.incomplete/);
+      assert.match(
+        (await essayer(f.pme.titulaire, dans3, "m"))?.message ?? "",
+        /refus\.reserve\.plateforme/,
+      );
+      assert.match(
+        (await essayer(f.s.operateur, dans3, " "))?.message ?? "",
+        /refus\.saisie\.incomplete/,
+      );
       assert.match(
         (await essayer(f.s.operateur, await jourDe(db, -1), "m"))?.message ?? "",
         /refus\.demande\.prolongation_inutile/,
         "un terme passé n'accorde rien",
       );
 
-      await porte(db, f.s.operateur, SQL + " as r", [f.demande, dans3, "Client en déplacement, virement annoncé"]);
+      await porte(db, f.s.operateur, SQL + " as r", [
+        f.demande,
+        dans3,
+        "Client en déplacement, virement annoncé",
+      ]);
       assert.equal(await dossierOuvert(db, f.pme.tenant), true, "le dossier est rouvert");
       assert.equal(
         (await laFamille(db, f.s.operateur, FAMILLE)).length,

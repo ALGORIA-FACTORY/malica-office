@@ -3,6 +3,8 @@
  * S15 ; règle R8) : la liste de la tour, une PME dont le dossier est fermé pour impayé, un relevé
  * de comptabilité à encaisser. Partagé pour qu'aucune épreuve ne recopie l'autre.
  */
+import assert from "node:assert/strict";
+
 import type pg from "pg";
 
 import {
@@ -86,7 +88,12 @@ export async function unePmeFermeePourImpaye(db: pg.PoolClient): Promise<PmeFerm
   const pme = await unePme(db, ancre, "solo");
   await passer(db, ancre);
   await db.query("reset role");
-  const { rows } = await db.query<{ demande_id: string; paiement_id: string; ttc: string; f: string }>(
+  const { rows } = await db.query<{
+    demande_id: string;
+    paiement_id: string;
+    ttc: string;
+    f: string;
+  }>(
     `select demande_id, paiement_id, montant_ttc::text as ttc, ferme_le::text as f
        from facturation.demande_due_ouverte($1)`,
     [pme.licence],
@@ -130,6 +137,30 @@ export async function unReleveAEncaisser(db: pg.PoolClient): Promise<UnReleve> {
     [r.releve_id],
   );
   return { d, c, releve: r.releve_id, paiement: r.paiement_id, ttc: rows[0]!.ttc };
+}
+
+/**
+ * Un geste qui doit être refusé, par la clé attendue : `qui` l'essaie (ou le rôle courant, si `null`),
+ * la transaction et le rôle sont rétablis ensuite, que le geste ait été refusé ou non.
+ */
+export async function refuser(
+  db: pg.PoolClient,
+  qui: string | null,
+  sql: string,
+  valeurs: unknown[],
+  motif: RegExp,
+): Promise<void> {
+  if (qui) await enPersonneSansRetour(db, qui);
+  await db.query("savepoint refuser");
+  let message = "(accepté)";
+  try {
+    await db.query(sql, valeurs);
+  } catch (e) {
+    message = (e as Error).message;
+  }
+  await db.query("rollback to savepoint refuser");
+  await db.query("reset role");
+  assert.match(message, motif);
 }
 
 export const compter = async (db: pg.PoolClient, sql: string, valeurs: unknown[] = []) =>

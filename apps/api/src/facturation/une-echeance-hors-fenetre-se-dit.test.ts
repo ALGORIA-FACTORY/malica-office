@@ -30,7 +30,7 @@ import {
   laFamille,
   passer,
   porte,
-  refus,
+  refuser,
   regler,
   socle,
   unePme,
@@ -112,24 +112,18 @@ describe("une échéance de cabinet hors de la fenêtre de rattrapage", { skip: 
         (t) => t.objet_id === c.cabinet,
       );
 
-      await refus(
+      await refuser(
         db,
-        () =>
-          porte(db, s.operateur, "select plateforme.echeance_demander($1, $2::date, $3) as r", [
-            c.cabinet,
-            periode,
-            "  ",
-          ]),
+        s.operateur,
+        "select plateforme.echeance_demander($1, $2::date, $3) as r",
+        [c.cabinet, periode, "  "],
         /refus\.saisie\.incomplete/,
       );
-      await refus(
+      await refuser(
         db,
-        () =>
-          porte(db, c.expert, "select plateforme.echeance_demander($1, $2::date, $3) as r", [
-            c.cabinet,
-            periode,
-            "motif",
-          ]),
+        c.expert,
+        "select plateforme.echeance_demander($1, $2::date, $3) as r",
+        [c.cabinet, periode, "motif"],
         /refus\.reserve\.plateforme/,
       );
       await porte(db, s.operateur, "select plateforme.echeance_demander($1, $2::date, $3) as r", [
@@ -169,15 +163,11 @@ describe("une échéance de cabinet hors de la fenêtre de rattrapage", { skip: 
         (t) => t.objet_id === c.cabinet,
       );
 
-      await refus(
+      await refuser(
         db,
-        () =>
-          porte(
-            db,
-            s.operateur,
-            "select plateforme.echeance_passer_en_pertes($1, $2::date, $3) as r",
-            [c.cabinet, periode, ""],
-          ),
+        s.operateur,
+        "select plateforme.echeance_passer_en_pertes($1, $2::date, $3) as r",
+        [c.cabinet, periode, ""],
         /refus\.saisie\.incomplete/,
       );
       await porte(
@@ -202,19 +192,18 @@ describe("une échéance de cabinet hors de la fenêtre de rattrapage", { skip: 
         ),
         1,
       );
-      await refus(
+      await refuser(
         db,
-        () =>
-          porte(db, s.operateur, "select plateforme.echeance_demander($1, $2::date, $3) as r", [
-            c.cabinet,
-            periode,
-            "trop tard",
-          ]),
+        s.operateur,
+        "select plateforme.echeance_demander($1, $2::date, $3) as r",
+        [c.cabinet, periode, "trop tard"],
         /refus\.reprise\.rien_a_reprendre/,
       );
-      await refus(
+      await refuser(
         db,
-        () => db.query("update facturation.echeances_abandonnees set motif = 'autre'"),
+        null,
+        "update facturation.echeances_abandonnees set motif = 'autre'",
+        [],
         /UPDATE interdit/,
       );
     });

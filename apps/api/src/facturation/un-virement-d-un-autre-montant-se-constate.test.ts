@@ -83,13 +83,35 @@ describe("un virement d'un autre montant que le relevé", { skip: !ADMIN }, () =
         (await enTour(db, qui, () => refus(db, SQL, v)))?.message ?? "(accepté)";
       const bon = [r.releve, moins(r.ttc, 1), jour, "VIR-1", MOTIF];
       assert.match(await essayer(r.d.titulaire, bon), /refus\.reserve\.plateforme/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "0", jour, "VIR-1", MOTIF]), /refus\.virement\.montant_illisible/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "-5.000", jour, "VIR-1", MOTIF]), /refus\.virement\.montant_illisible/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "1.0005", jour, "VIR-1", MOTIF]), /refus\.virement\.montant_illisible/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "1.000", "2099-01-01", "VIR-1", MOTIF]), /refus\.virement\.date/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "1.000", jour, " ", MOTIF]), /refus\.virement\.reference/);
-      assert.match(await essayer(r.d.operateur, [r.releve, "1.000", jour, "VIR-1", " "]), /refus\.saisie\.incomplete/);
-      assert.equal(await compter(db, "select count(*) as n from facturation.virements_de_releve"), 0, "aucun refus n'a rien écrit");
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "0", jour, "VIR-1", MOTIF]),
+        /refus\.virement\.montant_illisible/,
+      );
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "-5.000", jour, "VIR-1", MOTIF]),
+        /refus\.virement\.montant_illisible/,
+      );
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "1.0005", jour, "VIR-1", MOTIF]),
+        /refus\.virement\.montant_illisible/,
+      );
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "1.000", "2099-01-01", "VIR-1", MOTIF]),
+        /refus\.virement\.date/,
+      );
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "1.000", jour, " ", MOTIF]),
+        /refus\.virement\.reference/,
+      );
+      assert.match(
+        await essayer(r.d.operateur, [r.releve, "1.000", jour, "VIR-1", " "]),
+        /refus\.saisie\.incomplete/,
+      );
+      assert.equal(
+        await compter(db, "select count(*) as n from facturation.virements_de_releve"),
+        0,
+        "aucun refus n'a rien écrit",
+      );
     });
   });
 
@@ -103,7 +125,11 @@ describe("un virement d'un autre montant que le relevé", { skip: !ADMIN }, () =
       assert.equal(Number(a.reste), Number(reste));
       assert.equal(await factures(db, r), 0);
       assert.equal(
-        await compter(db, "select count(*) as n from facturation.virements_de_releve where releve_id = $1", [r.releve]),
+        await compter(
+          db,
+          "select count(*) as n from facturation.virements_de_releve where releve_id = $1",
+          [r.releve],
+        ),
         1,
       );
       assert.equal(
@@ -154,12 +180,20 @@ describe("un virement d'un autre montant que le relevé", { skip: !ADMIN }, () =
       assert.match(enc.rows[0]!.reference, /VIR-A/);
       assert.match(enc.rows[0]!.reference, /VIR-B/);
       assert.equal((await laFamille(db, r.d.operateur, "releve_partiel")).length, 0);
-      assert.equal((await laFamille(db, r.d.operateur, "solde_crediteur")).length, 0, "aucun excédent");
+      assert.equal(
+        (await laFamille(db, r.d.operateur, "solde_crediteur")).length,
+        0,
+        "aucun excédent",
+      );
 
       const rejeu = await enTour(db, r.d.operateur, () =>
         refus(db, SQL, [r.releve, "1.000", jour, "VIR-C", MOTIF]),
       );
-      assert.match(rejeu?.message ?? "", /refus\.releve\.deja_regle/, "un relevé réglé ne reçoit plus rien");
+      assert.match(
+        rejeu?.message ?? "",
+        /refus\.releve\.deja_regle/,
+        "un relevé réglé ne reçoit plus rien",
+      );
     });
   });
 
@@ -169,7 +203,9 @@ describe("un virement d'un autre montant que le relevé", { skip: !ADMIN }, () =
       const x = await constater(db, r, plus(r.ttc, 2), "VIR-PLUS");
       assert.ok(x.facture_id);
       assert.equal(await factures(db, r), 1);
-      const solde = (await laFamille(db, r.d.operateur, "solde_crediteur")).filter((l) => l.societe === r.c.cabinet);
+      const solde = (await laFamille(db, r.d.operateur, "solde_crediteur")).filter(
+        (l) => l.societe === r.c.cabinet,
+      );
       assert.equal(solde.length, 1, "l'excédent attend à la tour");
       assert.equal(Number(solde[0]!.montant), 2, "2,000 TND à rendre");
     });
@@ -195,7 +231,9 @@ describe("un virement d'un autre montant que le relevé", { skip: !ADMIN }, () =
         [r.releve, r.ttc, await jourDe(db)],
       );
       assert.equal(await factures(db, r), 1);
-      const solde = (await laFamille(db, r.d.operateur, "solde_crediteur")).filter((l) => l.societe === r.c.cabinet);
+      const solde = (await laFamille(db, r.d.operateur, "solde_crediteur")).filter(
+        (l) => l.societe === r.c.cabinet,
+      );
       assert.equal(solde.length, 1, "le virement partiel n'est pas resté sans emploi");
       assert.equal(Number(solde[0]!.montant), 1);
       assert.equal((await laFamille(db, r.d.operateur, "releve_partiel")).length, 0);
