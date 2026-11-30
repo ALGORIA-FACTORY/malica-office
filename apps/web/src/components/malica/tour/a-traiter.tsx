@@ -28,6 +28,7 @@ const FAMILLES: Record<string, MessageKey> = {
   releve_non_regle: "tour.atraiter.famille.releve_non_regle",
   descente_refusee: "tour.atraiter.famille.descente_refusee",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
+  courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
 };
 

@@ -6021,5 +6021,6 @@ export const en: Dict = {
   "tour.atraiter.geste.constater": "Record the payment",
   "tour.atraiter.geste.reposer": "Post the request again",
   "tour.atraiter.geste.rejouer": "Replay",
+  "tour.atraiter.famille.courriel_en_echec": "Email decided, not sent",
   "pme.capture.etapes": "Adding steps",
 };

@@ -7,7 +7,7 @@
 --
 -- Familles : paiement_a_regulariser, solde_crediteur (P1b, gardée), demande_non_posee,
 -- passage_en_erreur, lien_non_constate, releve_non_regle (délai de blocage atteint), descente_refusee,
--- licence_sans_tarif. Une famille sans porte est une décision de la tour qui n'a pas encore de geste :
+-- licence_sans_tarif, courriel_en_echec (S13). Une famille sans porte est une décision de la tour qui n'a pas encore de geste :
 -- elle se voit, elle ne se tait pas.
 -- _Gardé par_ apps/api/src/facturation/la-tour-liste-tout-ce-qui-attend-une-personne.test.ts.
 
@@ -57,6 +57,15 @@ begin
        where d.statut = 'refusee'
          and not exists (select 1 from facturation.descentes_programmees n
                           where n.licence_id = d.licence_id and n.demandee_le > d.demandee_le)
+      union all
+      select 'courriel_en_echec'::text, e.id, e.tenant_id, null::numeric, null::text, e.cree_le,
+             e.donnees ->> 'cle', null::text
+        from notif.envois e
+       where e.motif_abandon = 'canal_en_echec'
+         and not exists (select 1 from notif.envois n
+                          where n.destinataire = e.destinataire and n.code = e.code
+                            and n.sujet_cle = e.sujet_cle and n.canal = e.canal
+                            and n.decision = 'a_remettre' and n.cree_le > e.cree_le)
       union all
       select 'licence_sans_tarif'::text, s.licence_id, facturation.societe_facturee(s.licence_id),
              null::numeric, null::text, s.offre_depuis::timestamptz, null::text, null::text

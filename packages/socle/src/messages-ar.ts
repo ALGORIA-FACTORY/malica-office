@@ -5764,5 +5764,6 @@ export const ar: Dict = {
   "tour.atraiter.geste.constater": "إثبات الدفعة",
   "tour.atraiter.geste.reposer": "إعادة تسجيل الطلب",
   "tour.atraiter.geste.rejouer": "إعادة التشغيل",
+  "tour.atraiter.famille.courriel_en_echec": "بريد إلكتروني مقرَّر لم يُرسَل",
   "pme.capture.etapes": "خطوات الإضافة",
 };

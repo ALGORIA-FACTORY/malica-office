@@ -6248,6 +6248,7 @@ export const fr = {
   "tour.atraiter.geste.constater": "Constater le paiement",
   "tour.atraiter.geste.reposer": "Reposer la demande",
   "tour.atraiter.geste.rejouer": "Rejouer",
+  "tour.atraiter.famille.courriel_en_echec": "Courriel décidé, non parti",
   "pme.capture.etapes": "Étapes de l'ajout",
 } as const;
 
