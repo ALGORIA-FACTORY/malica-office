@@ -14,7 +14,8 @@
 --      cause comme une clé (`facturation.cle_du_refus`, jamais le texte brut avec ses valeurs).
 -- Cette migration doit venir après les migrations qui redéfinissent `a_traiter` (397600, 397700) ; si une
 -- autre migration la redéfinit ensuite en entier, elle doit reprendre `a_traiter_s1b()`.
--- Familles de S1b : notification_sans_destinataire, echeance_sans_fuseau, courriel_bloque.
+-- Familles de S1b : notification_sans_destinataire, echeance_sans_fuseau, courriel_bloque,
+-- recharge_automatique_inoperante.
 -- _Gardé par_ apps/api/src/facturation/les-familles-de-la-tour-de-s1b.test.ts et les épreuves de chaque
 -- constat.
 
@@ -45,6 +46,10 @@ begin
       select 'courriel_bloque'::text, c.envoi_id, c.tenant_id, null::numeric, null::text, c.depuis,
              c.cle, c.porte
         from notif.courriels_bloques_v c
+      union all
+      select 'recharge_automatique_inoperante'::text, r.licence_id, r.societe, null::numeric, null::text,
+             r.depuis::timestamptz, r.cle, null::text
+        from facturation.recharges_automatiques_inoperantes_v r
     ) x;
 end
 $function$;

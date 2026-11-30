@@ -876,6 +876,14 @@ export function MesRecharges() {
               })
             : t("pme.reglages.recharges.auto.inactive")}
         </p>
+        {/* S21 : « active » qui ne peut pas s'acheter se dit, avec sa cause : les lectures s'épuisent. */}
+        {auto.data?.active && auto.data.inoperante ? (
+          <p className="t-body warn" role="alert" data-auto-inoperante>
+            {t("pme.reglages.recharges.auto.inoperante", {
+              cause: t(auto.data.inoperante as MessageKey),
+            })}
+          </p>
+        ) : null}
         {/* Payer d'avance (25 novembre 2026) : sans débit automatique (D4), elle ne se règle pas ;
             une recharge déjà active peut toujours s'arrêter. */}
         {!auto.data?.disponible ? (

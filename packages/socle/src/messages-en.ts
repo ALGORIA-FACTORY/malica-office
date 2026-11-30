@@ -4478,6 +4478,10 @@ export const en: Dict = {
   "pme.reglages.recharges.aPayer": "To pay: its readings open on payment.",
   "pme.reglages.recharges.auto.indisponible":
     "It will come with automatic debit. Until then, a top-up is bought and paid in advance, in one click.",
+  "pme.reglages.recharges.auto.inoperante":
+    "Your automatic top-up is on but cannot be bought: {cause}",
+  "refus.recharge.deja_facturee": "This top-up is already invoiced: it cannot be invoiced again.",
+  "refus.introuvable.recharge": "Top-up not found, or you do not have access to it.",
   "refus.recharge.paiement_indisponible":
     "Online payment is not open yet: a top-up is paid in advance, so it cannot be bought for now.",
   "refus.recharge.automatique_sans_debit":

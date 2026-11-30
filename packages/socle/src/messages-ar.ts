@@ -4291,6 +4291,11 @@ export const ar: Dict = {
   "pme.reglages.recharges.aPayer": "للدفع: تُفتح قراءاته عند الدفع.",
   "pme.reglages.recharges.auto.indisponible":
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
+  "pme.reglages.recharges.auto.inoperante":
+    "الرصيد الإضافي التلقائي مفعّل لكن لا يمكن شراؤه: {cause}",
+  "refus.recharge.deja_facturee":
+    "هذا الرصيد الإضافي صدرت له فاتورة بالفعل ولا يمكن إصدار فاتورة ثانية.",
+  "refus.introuvable.recharge": "الرصيد الإضافي غير موجود أو لا يمكنك الوصول إليه.",
   "refus.recharge.paiement_indisponible":
     "الدفع عبر الإنترنت غير متاح بعد: يُدفع الشحن مسبقاً، فلا يمكن شراؤه حالياً.",
   "refus.recharge.automatique_sans_debit":

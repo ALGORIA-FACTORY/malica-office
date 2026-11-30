@@ -4608,6 +4608,11 @@ export const fr = {
   "pme.reglages.recharges.aPayer": "À payer : ses lectures s'ouvrent au paiement.",
   "pme.reglages.recharges.auto.indisponible":
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
+  "pme.reglages.recharges.auto.inoperante":
+    "Votre recharge automatique est active mais ne peut pas s'acheter : {cause}",
+  "refus.recharge.deja_facturee":
+    "Cette recharge est déjà facturée : elle ne peut plus être refacturée.",
+  "refus.introuvable.recharge": "Recharge introuvable, ou vous n’y avez pas accès.",
   "refus.recharge.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : une recharge se paie d'avance, elle ne peut pas s'acheter pour l'instant.",
   "refus.recharge.automatique_sans_debit":

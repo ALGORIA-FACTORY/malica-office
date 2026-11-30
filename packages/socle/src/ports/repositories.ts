@@ -5847,6 +5847,11 @@ export interface RechargeAutomatique {
    * automatique ne peut pas se payer d'avance : elle ne s'active pas.
    */
   disponible: boolean;
+  /**
+   * La cause, nommée (une clé de refus), d'une recharge automatique « active » qui ne peut pas s'acheter ;
+   * `null` quand elle est opérante ou arrêtée. Jamais un « active » qui ne dit pas qu'il ne fait rien.
+   */
+  inoperante: string | null;
 }
 
 /** Une ligne de « à traiter » : un objet qui attend une personne, et la porte qui le sort. */
