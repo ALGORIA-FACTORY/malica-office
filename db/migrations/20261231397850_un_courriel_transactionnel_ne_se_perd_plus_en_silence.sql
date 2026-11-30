@@ -329,7 +329,9 @@ create function plateforme.a_traiter_du_courriel_transactionnel()
  set search_path to ''
 as $function$
   select 'courriel_transactionnel_abandonne'::text, e.id, e.tenant_id, null::numeric, null::text, e.cree_le,
-         'refus.notification.' || e.motif_abandon, 'plateforme.courriel_transmettre'::text
+         case e.motif_abandon when 'canal_absent' then 'refus.notification.canal_absent'
+                               else 'refus.notification.cadence' end,
+         'plateforme.courriel_transmettre'::text
     from notif.envois e
     join notif.codes_transactionnels t on t.code = e.code
    where e.canal = 'email' and e.decision = 'abandonne'
