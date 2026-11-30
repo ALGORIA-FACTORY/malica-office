@@ -5,6 +5,7 @@
 import { horsRlsAuthentificationSeule } from "../db.ts";
 import { tracerUnTravail } from "../observabilite/journal.ts";
 
+import { tourDesPropositions } from "./propositions.ts";
 import { tourDeRelances } from "./travailleur.ts";
 
 /** Toutes les heures, et une première fois une minute après le démarrage. */
@@ -58,6 +59,16 @@ export function demarrerLesRelances(env: Record<string, string | undefined> = pr
       if (r.remis || r.echecs) console.log(`[relances] ${r.remis} remis, ${r.echecs} en échec`);
     } catch (e) {
       console.error("[relances] tour interrompu :", e instanceof Error ? e.message : e);
+    }
+    // Les propositions d'accès sans réponse : un échec ici ne retient pas les relances ci-dessus.
+    try {
+      const p = await tracerUnTravail("propositions_a_traiter", null, () =>
+        tourDesPropositions(horsRlsAuthentificationSeule),
+      );
+      if (p.rappelees || p.perimees)
+        console.log(`[propositions] ${p.rappelees} rappelée(s), ${p.perimees} périmée(s)`);
+    } catch (e) {
+      console.error("[propositions] tour interrompu :", e instanceof Error ? e.message : e);
     }
   };
   setTimeout(() => void tour(), PREMIER_TOUR_MS).unref();
