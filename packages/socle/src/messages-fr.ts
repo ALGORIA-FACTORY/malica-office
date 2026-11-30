@@ -4670,6 +4670,11 @@ export const fr = {
   "pme.reglages.recharges.aPayer": "À payer : ses lectures s'ouvrent au paiement.",
   "pme.reglages.recharges.auto.indisponible":
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
+  "pme.reglages.recharges.auto.inoperante":
+    "Votre recharge automatique est active mais ne peut pas s'acheter : {cause}",
+  "refus.recharge.deja_facturee":
+    "Cette recharge est déjà facturée : elle ne peut plus être refacturée.",
+  "refus.introuvable.recharge": "Recharge introuvable, ou vous n’y avez pas accès.",
   "refus.recharge.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : une recharge se paie d'avance, elle ne peut pas s'acheter pour l'instant.",
   "refus.recharge.automatique_sans_debit":
@@ -6310,6 +6315,29 @@ export const fr = {
   "tour.atraiter.geste.constater": "Constater le paiement",
   "tour.atraiter.geste.reposer": "Reposer la demande",
   "tour.atraiter.geste.rejouer": "Rejouer",
+  "tour.atraiter.famille.notification_sans_destinataire": "Avis sans destinataire",
+  "tour.atraiter.famille.echeance_sans_fuseau": "Dossier sans fuseau horaire",
+  "tour.atraiter.famille.courriel_bloque": "Courriel décidé, retenu avant l’envoi",
+  "tour.atraiter.famille.recharge_automatique_inoperante":
+    "Recharge automatique qui ne peut pas s’acheter",
+  "tour.atraiter.famille.notification_paiement_rejetee": "Notifications de paiement rejetées",
+  "tour.atraiter.geste.clore": "Clore par une décision signée",
+  "tour.atraiter.geste.reprendre_relance": "Reprendre la relance",
+  "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
+  "tour.atraiter.geste.clore_descente": "Clore la descente",
+  "tour.atraiter.geste.reposter": "Reposter le courriel",
+  "tour.atraiter.porte_ailleurs":
+    "La porte est ailleurs : le cabinet définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
+  "refus.notification.sans_destinataire":
+    "Personne ne peut recevoir cet avis : la société n’a pas de destinataire.",
+  "refus.courriel.destinataire_ou_gabarit_absent":
+    "Le destinataire n’a pas d’adresse, ou le gabarit du courriel manque.",
+  "refus.courriel.non_remis": "Le courriel est décidé mais n’est pas parti.",
+  "refus.courriel.remise_en_echec": "Le transporteur a refusé le courriel.",
+  "refus.paiement.notifications_rejetees":
+    "Des notifications de paiement sont rejetées en nombre : vérifier la clé du prestataire et l’horloge du serveur.",
+  "refus.relances.plafond_atteint":
+    "Le plafond de tentatives de relance est atteint pour cette facture.",
   "tour.atraiter.famille.courriel_en_echec": "Courriel décidé, non parti",
   "pme.capture.etapes": "Étapes de l'ajout",
 } as const;

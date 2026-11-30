@@ -39,6 +39,18 @@ export async function tourDesEcheances(executer: Executer): Promise<BilanDesEche
   });
 }
 
+/**
+ * Le jugement de la tâche (S24) : un dossier passé faute de fuseau est une ERREUR, jamais « ok » :
+ * le cabinet ne reçoit pas l'alerte de ses échéances. La cause est nommée en base (blocage
+ * `echeance_sans_fuseau`, listé par la tour avec sa porte `cabinet_fuseau_definir`).
+ */
+export function jugerLesEcheances(bilan: BilanDesEcheances) {
+  const resultat = bilan.preavis === null ? "sans_preavis" : `dites_${bilan.dites}`;
+  return bilan.passes > 0
+    ? { issue: "erreur" as const, resultat: `${resultat}_passes_${bilan.passes}` }
+    : { issue: "ok" as const, resultat };
+}
+
 /** Lancé par `server.ts` : jamais par les épreuves, qui appellent `tourDesEcheances`. */
 export function demarrerLesEcheancesQuiApprochent() {
   const tic = async () => {
@@ -48,10 +60,7 @@ export function demarrerLesEcheancesQuiApprochent() {
         null,
         () => tourDesEcheances(horsRlsAuthentificationSeule),
         {
-          juger: (bilan) => ({
-            issue: "ok",
-            resultat: bilan.preavis === null ? "sans_preavis" : `dites_${bilan.dites}`,
-          }),
+          juger: jugerLesEcheances,
         },
       );
       if (b.dites > 0) {

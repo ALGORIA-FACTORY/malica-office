@@ -4350,6 +4350,11 @@ export const ar: Dict = {
   "pme.reglages.recharges.aPayer": "للدفع: تُفتح قراءاته عند الدفع.",
   "pme.reglages.recharges.auto.indisponible":
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
+  "pme.reglages.recharges.auto.inoperante":
+    "الرصيد الإضافي التلقائي مفعّل لكن لا يمكن شراؤه: {cause}",
+  "refus.recharge.deja_facturee":
+    "هذا الرصيد الإضافي صدرت له فاتورة بالفعل ولا يمكن إصدار فاتورة ثانية.",
+  "refus.introuvable.recharge": "الرصيد الإضافي غير موجود أو لا يمكنك الوصول إليه.",
   "refus.recharge.paiement_indisponible":
     "الدفع عبر الإنترنت غير متاح بعد: يُدفع الشحن مسبقاً، فلا يمكن شراؤه حالياً.",
   "refus.recharge.automatique_sans_debit":
@@ -5823,6 +5828,25 @@ export const ar: Dict = {
   "tour.atraiter.geste.constater": "إثبات الدفعة",
   "tour.atraiter.geste.reposer": "إعادة تسجيل الطلب",
   "tour.atraiter.geste.rejouer": "إعادة التشغيل",
+  "tour.atraiter.famille.notification_sans_destinataire": "إشعار بلا مستلم",
+  "tour.atraiter.famille.echeance_sans_fuseau": "ملف بلا منطقة زمنية",
+  "tour.atraiter.famille.courriel_bloque": "بريد إلكتروني مقرَّر أُوقف قبل الإرسال",
+  "tour.atraiter.famille.recharge_automatique_inoperante": "رصيد إضافي تلقائي لا يمكن شراؤه",
+  "tour.atraiter.famille.notification_paiement_rejetee": "إشعارات دفع مرفوضة",
+  "tour.atraiter.geste.clore": "الإغلاق بقرار موقَّع",
+  "tour.atraiter.geste.reprendre_relance": "استئناف التذكير",
+  "tour.atraiter.geste.reprogrammer": "إعادة جدولة التخفيض",
+  "tour.atraiter.geste.clore_descente": "إغلاق التخفيض",
+  "tour.atraiter.geste.reposter": "إعادة إرسال البريد الإلكتروني",
+  "tour.atraiter.porte_ailleurs":
+    "الباب في مكان آخر: يحدّد المكتب منطقته الزمنية، أو يصحّح المشغّل المفتاح أو الساعة.",
+  "refus.notification.sans_destinataire": "لا أحد يستطيع استلام هذا الإشعار: الشركة بلا مستلم.",
+  "refus.courriel.destinataire_ou_gabarit_absent": "المستلم بلا عنوان أو قالب البريد غير موجود.",
+  "refus.courriel.non_remis": "البريد الإلكتروني مقرَّر لكنه لم يُرسَل.",
+  "refus.courriel.remise_en_echec": "رفض الناقل البريد الإلكتروني.",
+  "refus.paiement.notifications_rejetees":
+    "إشعارات دفع كثيرة مرفوضة: تحقّق من مفتاح المزوّد ومن ساعة الخادم.",
+  "refus.relances.plafond_atteint": "بلغ سقف محاولات التذكير لهذه الفاتورة.",
   "tour.atraiter.famille.courriel_en_echec": "بريد إلكتروني مقرَّر لم يُرسَل",
   "pme.capture.etapes": "خطوات الإضافة",
 };

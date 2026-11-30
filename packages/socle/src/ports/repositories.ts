@@ -5763,6 +5763,16 @@ export interface TourRepository {
   ): Promise<unknown>;
   /** Reposer la demande d'une licence dont la demande n'avait pas pu se poser. */
   demandeReposer(licenceId: string, motif: string): Promise<unknown>;
+  /** Clore, par une décision signée, un blocage nommé qui n'a pas d'autre sortie (avis sans destinataire). */
+  blocageClore(famille: string, objetId: string, motif: string): Promise<unknown>;
+  /** Reprendre la relance d'un courriel que le plafond de tentatives retient. */
+  relanceReprendre(envoiId: string, motif: string): Promise<unknown>;
+  /** Reposter le courriel d'une notification dont le canal a échoué. */
+  notificationReposter(envoiId: string, motif: string): Promise<unknown>;
+  /** Reprogrammer, aujourd'hui, la descente d'offre qu'une cause avait refusée. */
+  descenteReprogrammer(licenceId: string, motif: string): Promise<unknown>;
+  /** Clore, par une décision signée, la descente d'offre refusée. */
+  descenteClore(licenceId: string, motif: string): Promise<unknown>;
   /** Rejouer une licence ou une comptabilité que le passage du jour a laissée en erreur. */
   facturationRejouer(
     perimetre: "pme" | "cabinets",
@@ -5885,6 +5895,11 @@ export interface RechargeAutomatique {
    * automatique ne peut pas se payer d'avance : elle ne s'active pas.
    */
   disponible: boolean;
+  /**
+   * La cause, nommée (une clé de refus), d'une recharge automatique « active » qui ne peut pas s'acheter ;
+   * `null` quand elle est opérante ou arrêtée. Jamais un « active » qui ne dit pas qu'il ne fait rien.
+   */
+  inoperante: string | null;
 }
 
 /** Une ligne de « à traiter » : un objet qui attend une personne, et la porte qui le sort. */

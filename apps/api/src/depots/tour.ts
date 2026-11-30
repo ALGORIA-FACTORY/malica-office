@@ -758,6 +758,51 @@ export const tour = {
     return rows[0]!.r;
   },
 
+  /** Clore, par une décision signée, un blocage nommé qui n'a pas d'autre sortie. */
+  async blocageClore(db: Requete, famille: string, objetId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.blocage_clore($1, $2, $3) as r`,
+      [saisie(z.string().min(1).max(64), famille), saisie(Id, objetId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reprendre la relance d'un courriel retenu par le plafond de tentatives. */
+  async relanceReprendre(db: Requete, envoiId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.relance_reprendre($1, $2) as r`,
+      [saisie(Id, envoiId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reposter le courriel d'une notification dont le canal a échoué. */
+  async notificationReposter(db: Requete, envoiId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.notification_reposter($1, $2) as r`,
+      [saisie(Id, envoiId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reprogrammer, aujourd'hui, une descente d'offre refusée. */
+  async descenteReprogrammer(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.descente_reprogrammer($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Clore, par une décision signée, une descente d'offre refusée. */
+  async descenteClore(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.descente_clore($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
   /** Rejouer une licence (PME) ou une comptabilité (cabinets) que le passage du jour a laissée en erreur. */
   async facturationRejouer(db: Requete, perimetre: string, objetId: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(

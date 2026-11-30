@@ -1143,12 +1143,15 @@ export const facturation = {
   async maRechargeAutomatique(db: Requete) {
     // Toujours une réponse : sans réglage, la recharge est inactive ; `disponible` dit si
     // un débit automatique permet de la payer d'avance (D4).
+    // `inoperante` : la cause nommée d'une recharge « active » qui ne peut pas s'acheter (S21), sinon null.
     const { rows } = await db.query(
       `select coalesce(a.active, false) as active, a.recharge_code, a.plafond_mois_ht,
-              a.decide_le, facturation.debit_automatique_ouvert() as disponible
+              a.decide_le, facturation.debit_automatique_ouvert() as disponible,
+              case when a.active then facturation.recharge_automatique_inoperante(a.licence_id) end
+                as inoperante
          from (select 1) un
          left join lateral (
-           select active, recharge_code, plafond_mois_ht, decide_le
+           select active, recharge_code, plafond_mois_ht, decide_le, licence_id
              from facturation.recharge_automatique order by decide_le desc, id desc limit 1) a
            on true`,
     );

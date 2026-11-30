@@ -16,6 +16,7 @@ import { envoyerParBrevo, type ConfigurationCourriel } from "./brevo.ts";
 import { cadreDeCourriel } from "./cadre.ts";
 import { echapper } from "./charte.ts";
 import { libelle, type Libelles } from "./libelles.ts";
+import { consigner } from "../observabilite/journal.ts";
 
 /** L'heure de Tunis, lisible dans la langue : « 16 nov. 2026 · 11:42 » ou « 12:42 ». */
 function heure(d: Date, avecJour: boolean, locale: Locale): string {
@@ -169,6 +170,10 @@ async function envoyerUnLien(
     return "envoye";
   } catch (e) {
     console.error(`[${famille}] courriel non envoyé : ${(e as Error).message}`);
+    // S27 : l'échec est une étape du journal (famille et cause), jamais l'adresse ni le lien.
+    consigner("courriel", "erreur", {
+      detail: { famille: famille, cause: (e as Error).message.slice(0, 200) },
+    });
     return "echec";
   }
 }
