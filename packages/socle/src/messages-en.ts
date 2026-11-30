@@ -4456,6 +4456,65 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.paiement.notification_inconnue":
+    "The provider notified a payment we cannot match: check with them whether money was debited.",
+  "tour.atraiter.famille.notification_inconnue": "Unknown payment notification",
+  "tour.atraiter.geste.notification_constatee": "Money recorded",
+  "tour.atraiter.geste.notification_sans_argent": "No money debited",
+  "tour.atraiter.geste.passer_outre": "Always send invoices",
+  "tour.atraiter.geste.respecter": "Respect the preference",
+  "refus.notification.canal_absent":
+    "Email is switched off for this person: the document they are due did not reach them.",
+  "refus.notification.cadence":
+    "This person chose to receive no messages: the document they are due did not reach them.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "Invoice email not sent",
+  "tour.atraiter.geste.courriel_transmettre": "Send despite the preference",
+  "refus.facturation_auto.prerequis_manquant":
+    "Billing cannot be opened: a prerequisite is missing (issuer, series, tax, price grid or time zone).",
+  "refus.facturation_auto.perimetre_ferme": "This billing scope is closed: open it first.",
+  "refus.facturation_auto.perimetre_coupe":
+    "This billing scope is switched off while subscriptions are due: open it then catch up.",
+  "refus.facturation.emetteur_absent":
+    "No issuer is designated: billing cannot request anything, the operation is refused.",
+  "tour.atraiter.famille.perimetre_coupe_pme": "SME billing scope switched off",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Accounting firms billing scope switched off",
+  "tour.atraiter.geste.rattraper": "Run billing again",
+  "tour.atraiter.geste.rouvrir": "Reopen the scope",
+  "refus.facturation.echeance_hors_fenetre":
+    "A statement month is older than the catch-up window: request it or write it off from the tower.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Firm due date outside the window",
+  "tour.atraiter.geste.echeance_demander": "Request the month's statement",
+  "tour.atraiter.geste.echeance_en_pertes": "Write off",
+  "refus.facturation.licence_sans_societe":
+    "This licence has no company left to invoice: designate the company from the tower so the payment request can be posted.",
+  "refus.facturation.licence_introuvable": "This licence does not exist or is terminated.",
+  "tour.atraiter.famille.licence_sans_societe": "Licence without a company",
+  "tour.atraiter.famille.licence_sans_titulaire": "Licence whose holder cannot be named",
+  "tour.atraiter.geste.rattacher": "Designate the company",
+  "tour.atraiter.geste.designer_titulaire": "Designate the holder",
+  "tour.atraiter.societe": "Company identifier",
+  "tour.atraiter.titulaire": "New holder identifier",
+  "tour.atraiter.rattrapage": "Catch-up months",
+  "refus.virement.montant_illisible":
+    "The transfer amount must be positive and exact to the currency's smallest unit: enter what the bank credited.",
+  "refus.releve.partiellement_regle":
+    "This statement has received transfers that do not cover what is due: record the transfer of the rest so the invoice can be issued.",
+  "tour.atraiter.famille.releve_partiel": "Statement partly paid",
+  "tour.atraiter.geste.constater_virement": "Record a transfer received",
+  "refus.abonnement.dossier_ferme_impaye":
+    "This file is closed: the amount due was not paid within the deadline. Record the payment received offline, or extend the deadline.",
+  "refus.virement.reference_deja_utilisee":
+    "This transfer reference is already recorded: it can only be recorded once.",
+  "refus.demande.prolongation_inutile":
+    "This date does not extend the current deadline, or it has already passed: no extension is granted.",
+  "refus.paiement.prestataire_hors_ligne":
+    "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
+  "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
+  "tour.atraiter.geste.prolonger": "Extend the deadline",
+  "tour.atraiter.montant": "Amount received",
+  "tour.atraiter.date": "Date received",
+  "tour.atraiter.jusqu_au": "Last open day",
   "refus.abonnement.releve_impaye":
     "A statement is still unpaid: new assignments are closed until it is paid.",
   "tour.soldes.rembourser": "Record a refund",

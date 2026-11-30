@@ -23,7 +23,8 @@
     "facturation.lectures.piece_id": "Trace de facturation : une lecture reste comptée quand la pièce lue est supprimée (20261022270000_une_piece_lue_se_supprime_et_sa_lecture_reste).",
     "observabilite.evenements.piece_id": "Journal d'observabilité (20261118130000) : l'étape d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester lisible ; la pièce peut n'avoir jamais existé en base.",
     "observabilite.traces.parente_id": "Journal d'observabilité (20261118130000) : une trace parente peut arriver après l'enfant (rejeu du fichier d'attente) ou être purgée avant lui par la rétention.",
-    "observabilite.traces.piece_id": "Journal d'observabilité (20261118130000) : la trace d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester ; la pièce peut n'avoir jamais existé en base."
+    "observabilite.traces.piece_id": "Journal d'observabilité (20261118130000) : la trace d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester ; la pièce peut n'avoir jamais existé en base.",
+    "facturation.notifications_inconnues.paiement_id": "La notification d'un prestataire nomme un paiement que nous ne connaissons peut-être pas : c'est précisément ce que la ligne constate (S02). Une clé étrangère la rendrait impossible à écrire."
   },
   "libelles": {
     "avertissement_lecture": "select code from ref.avertissements_de_lecture",

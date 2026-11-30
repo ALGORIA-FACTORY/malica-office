@@ -4270,6 +4270,64 @@ export const ar: Dict = {
   "refus.virement.montant_inexact": "يجب أن يساوي المبلغ مبلغ الكشف بالضبط: {attendu}.",
   "refus.virement.date": "تاريخ التحويل لا يكون في المستقبل ولا قبل شهر الكشف.",
   "refus.virement.reference": "أدخلوا مرجع التحويل.",
+  "refus.paiement.notification_inconnue":
+    "أخطرنا المزوّد بدفعة لا نستطيع ربطها: تحققوا لديه هل خُصم مال.",
+  "tour.atraiter.famille.notification_inconnue": "إشعار دفع مجهول",
+  "tour.atraiter.geste.notification_constatee": "تم تسجيل المال",
+  "tour.atraiter.geste.notification_sans_argent": "لم يُخصم أي مال",
+  "tour.atraiter.geste.passer_outre": "إرسال الفواتير دائماً",
+  "tour.atraiter.geste.respecter": "احترام التفضيل",
+  "refus.notification.canal_absent":
+    "البريد الإلكتروني مغلق لدى هذا الشخص: لم تصله الوثيقة المستحقة.",
+  "refus.notification.cadence": "اختار هذا الشخص ألا يتلقى أي رسالة: لم تصله الوثيقة المستحقة.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "بريد فاتورة لم يُرسل",
+  "tour.atraiter.geste.courriel_transmettre": "إرسال رغم التفضيل",
+  "refus.facturation_auto.prerequis_manquant":
+    "لا يمكن فتح الفوترة: ينقص شرط مسبق (المُصدِر أو السلسلة أو الجباية أو الشبكة التعريفية أو التوقيت).",
+  "refus.facturation_auto.perimetre_ferme": "نطاق الفوترة هذا مغلق: افتحوه أولاً.",
+  "refus.facturation_auto.perimetre_coupe":
+    "نطاق الفوترة هذا مقطوع بينما توجد اشتراكات مستحقة: افتحوه ثم استدركوا.",
+  "refus.facturation.emetteur_absent":
+    "لم يُعيَّن أي مُصدِر: لا يمكن للفوترة طلب أي شيء، فالعملية مرفوضة.",
+  "tour.atraiter.famille.perimetre_coupe_pme": "نطاق فوترة الشركات مقطوع",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "نطاق فوترة المكاتب المحاسبية مقطوع",
+  "tour.atraiter.geste.rattraper": "إعادة تشغيل الفوترة",
+  "tour.atraiter.geste.rouvrir": "إعادة فتح النطاق",
+  "refus.facturation.echeance_hors_fenetre":
+    "شهر كشف أقدم من نافذة الاستدراك: اطلبوه أو اشطبوه من البرج.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "استحقاق مكتب خارج النافذة",
+  "tour.atraiter.geste.echeance_demander": "طلب كشف الشهر",
+  "tour.atraiter.geste.echeance_en_pertes": "شطب كخسارة",
+  "refus.facturation.licence_sans_societe":
+    "لم تعد لهذه الرخصة شركة تُفوتَر: عيّنوا الشركة من البرج لكي يُنشأ طلب الدفع.",
+  "refus.facturation.licence_introuvable": "هذه الرخصة غير موجودة أو مفسوخة.",
+  "tour.atraiter.famille.licence_sans_societe": "رخصة بلا شركة",
+  "tour.atraiter.famille.licence_sans_titulaire": "رخصة لا يمكن تسمية صاحبها",
+  "tour.atraiter.geste.rattacher": "تعيين الشركة",
+  "tour.atraiter.geste.designer_titulaire": "تعيين صاحب الرخصة",
+  "tour.atraiter.societe": "معرّف الشركة",
+  "tour.atraiter.titulaire": "معرّف صاحب الرخصة الجديد",
+  "tour.atraiter.rattrapage": "أشهر الاستدراك",
+  "refus.virement.montant_illisible":
+    "يجب أن يكون مبلغ التحويل موجبًا وبدقة أصغر وحدة للعملة: أدخلوا ما أودعه المصرف.",
+  "refus.releve.partiellement_regle":
+    "تلقّى هذا الكشف تحويلات لا تغطي المستحق: سجّلوا تحويل الباقي لتصدر الفاتورة.",
+  "tour.atraiter.famille.releve_partiel": "كشف مسدَّد جزئيًا",
+  "tour.atraiter.geste.constater_virement": "تسجيل تحويل مستلم",
+  "refus.abonnement.dossier_ferme_impaye":
+    "هذا الملف مغلق: لم تُسدَّد الفترة المستحقة في الأجل. سجّلوا الدفعة المستلمة خارج الإنترنت، أو مدّدوا الأجل.",
+  "refus.virement.reference_deja_utilisee":
+    "مرجع هذا التحويل مسجَّل من قبل: لا يُسجَّل إلا مرة واحدة.",
+  "refus.demande.prolongation_inutile":
+    "هذا التاريخ لا يمدّد الأجل الحالي أو فات أوانه: لا يُمنح أي أجل.",
+  "refus.paiement.prestataire_hors_ligne":
+    "تُسجَّل الدفعة خارج الإنترنت عبر باب في البرج: ولا تُختار كمزوّد للدفع عبر الإنترنت.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "ملف مغلق لعدم الدفع",
+  "tour.atraiter.geste.regler_hors_ligne": "تسجيل الدفعة المستلمة",
+  "tour.atraiter.geste.prolonger": "تمديد الأجل",
+  "tour.atraiter.montant": "المبلغ المستلم",
+  "tour.atraiter.date": "تاريخ الاستلام",
+  "tour.atraiter.jusqu_au": "آخر يوم مفتوح",
   "refus.abonnement.releve_impaye": "كشف لم يُدفع بعد: الإسنادات الجديدة مغلقة حتى دفعه.",
   "tour.soldes.rembourser": "تسجيل استرجاع",
   "tour.soldes.reference": "مرجع الاسترجاع",

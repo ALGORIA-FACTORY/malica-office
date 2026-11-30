@@ -368,11 +368,15 @@ export async function uneMonteeAPayer(
   montant_ttc: string;
   etat: string;
 }> {
-  await enPersonne(db, qui.operateur, async () => {
-    await db.query("select plateforme.facturation_auto_regler('pme', true, 1, $1)", [
-      "Essai : un paiement de montée à faire passer",
-    ]);
-  });
+  // Le réglage se pose comme la porte le pose, sans passer par elle : la porte refuse d'ouvrir un
+  // périmètre sans émetteur (S12), et les épreuves qui décrivent « un émetteur retiré après l'ouverture »
+  // (R8 : la montée se refuse, nommée) ont besoin de cet état.
+  await db.query("reset role");
+  await db.query(
+    `insert into plateforme.reglages_facturation_auto (perimetre, actif, rattrapage_mois, motif, decide_par)
+     values ('pme', true, 1, $1, $2)`,
+    ["Essai : un paiement de montée à faire passer", qui.operateur],
+  );
   if (qui.licence) {
     // R2 : une montée remplace une période PAYÉE. La période en cours se paie d'abord (R1).
     await db.query("reset role");

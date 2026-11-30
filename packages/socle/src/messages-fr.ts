@@ -4586,6 +4586,66 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.paiement.notification_inconnue":
+    "Le prestataire a notifié un paiement que nous ne savons pas rattacher : vérifiez chez lui si de l’argent a été débité.",
+  "tour.atraiter.famille.notification_inconnue": "Notification de paiement inconnue",
+  "tour.atraiter.geste.notification_constatee": "Argent constaté",
+  "tour.atraiter.geste.notification_sans_argent": "Aucun argent débité",
+  "tour.atraiter.geste.passer_outre": "Toujours envoyer les factures",
+  "tour.atraiter.geste.respecter": "Respecter la préférence",
+  "refus.notification.canal_absent":
+    "Le courriel est fermé chez cette personne : la pièce due ne lui est pas parvenue.",
+  "refus.notification.cadence":
+    "Cette personne a choisi de ne recevoir aucun message : la pièce due ne lui est pas parvenue.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "Courriel de facture non envoyé",
+  "tour.atraiter.geste.courriel_transmettre": "Envoyer malgré la préférence",
+  "refus.facturation_auto.prerequis_manquant":
+    "La facturation ne peut pas s’ouvrir : il manque un prérequis (émetteur, série, fiscalité, grille ou fuseau).",
+  "refus.facturation_auto.perimetre_ferme":
+    "Ce périmètre de facturation est fermé : ouvrez-le d’abord.",
+  "refus.facturation_auto.perimetre_coupe":
+    "Ce périmètre de facturation est coupé alors que des abonnements sont dus : ouvrez-le puis rattrapez.",
+  "refus.facturation.emetteur_absent":
+    "Aucun émetteur n’est désigné : la facturation ne peut rien demander, l’opération est refusée.",
+  "tour.atraiter.famille.perimetre_coupe_pme": "Périmètre PME coupé",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Périmètre des comptabilités coupé",
+  "tour.atraiter.geste.rattraper": "Repasser la facturation",
+  "tour.atraiter.geste.rouvrir": "Rouvrir le périmètre",
+  "refus.facturation.echeance_hors_fenetre":
+    "Un mois de relevé est plus ancien que la fenêtre de rattrapage : demandez-le ou passez-le en pertes depuis la tour.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de cabinet hors fenêtre",
+  "tour.atraiter.geste.echeance_demander": "Demander le relevé du mois",
+  "tour.atraiter.geste.echeance_en_pertes": "Passer en pertes",
+  "refus.facturation.licence_sans_societe":
+    "Cette licence n’a plus de société à facturer : désignez la société depuis la tour pour que la demande à payer se pose.",
+  "refus.facturation.licence_introuvable": "Cette licence n’existe pas ou est résiliée.",
+  "tour.atraiter.famille.licence_sans_societe": "Licence sans société",
+  "tour.atraiter.famille.licence_sans_titulaire": "Licence dont le titulaire ne peut être nommé",
+  "tour.atraiter.geste.rattacher": "Désigner la société",
+  "tour.atraiter.geste.designer_titulaire": "Désigner le titulaire",
+  "tour.atraiter.societe": "Identifiant de la société",
+  "tour.atraiter.titulaire": "Identifiant du nouveau titulaire",
+  "tour.atraiter.rattrapage": "Mois de rattrapage",
+  "refus.virement.montant_illisible":
+    "Le montant du virement doit être positif, au centime près de la devise : saisissez ce que la banque a crédité.",
+  "refus.releve.partiellement_regle":
+    "Ce relevé a reçu des virements qui ne couvrent pas le dû : inscrivez le virement du reste pour que la facture naisse.",
+  "tour.atraiter.famille.releve_partiel": "Relevé partiellement réglé",
+  "tour.atraiter.geste.constater_virement": "Inscrire un virement reçu",
+  "refus.abonnement.dossier_ferme_impaye":
+    "Ce dossier est fermé : la période due n’a pas été payée dans le délai. Inscrivez le règlement reçu hors ligne, ou prolongez le délai.",
+  "refus.virement.reference_deja_utilisee":
+    "Cette référence de virement est déjà constatée : elle ne se constate qu’une fois.",
+  "refus.demande.prolongation_inutile":
+    "Ce terme n’allonge pas le délai en vigueur, ou il est déjà passé : aucun délai n’est accordé.",
+  "refus.paiement.prestataire_hors_ligne":
+    "Un règlement hors ligne se constate par une porte de la tour : il ne se choisit pas comme prestataire du paiement en ligne.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "Dossier fermé pour impayé",
+  "tour.atraiter.geste.regler_hors_ligne": "Inscrire le règlement reçu",
+  "tour.atraiter.geste.prolonger": "Prolonger le délai",
+  "tour.atraiter.montant": "Montant reçu",
+  "tour.atraiter.date": "Date de réception",
+  "tour.atraiter.jusqu_au": "Dernier jour ouvert",
   "refus.abonnement.releve_impaye":
     "Un relevé reste à régler : les nouvelles attributions sont fermées jusqu'à son paiement.",
   "tour.soldes.rembourser": "Inscrire un remboursement",

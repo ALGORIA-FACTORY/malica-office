@@ -3,7 +3,10 @@
  *
  * Une ligne par objet bloqué : un paiement reçu dont l'effet a échoué, une demande qui ne s'est pas
  * posée, une licence en erreur au passage du jour, un lien payé que personne n'a constaté, un relevé
- * non réglé, une descente refusée, une licence sans tarif, un solde créditeur. La cause est nommée,
+ * non réglé, une descente refusée, une licence sans tarif, un solde créditeur, un dossier fermé pour
+ * impayé, un virement d'un autre montant, une licence sans société ni titulaire nommable, une échéance
+ * hors fenêtre, un périmètre coupé, un courriel de facture arrêté, une notification de paiement
+ * inconnue (lot S1a). La cause est nommée,
  * la porte qui sort de l'état est un geste de la tour : nominatif, motivé, audité. La base juge ;
  * l'écran liste, transmet et dit le retour. Le compteur du menu lit le même résumé.
  */
@@ -30,9 +33,53 @@ const FAMILLES: Record<string, MessageKey> = {
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
+  dossier_ferme_impaye: "tour.atraiter.famille.dossier_ferme_impaye",
+  releve_partiel: "tour.atraiter.famille.releve_partiel",
+  licence_sans_societe: "tour.atraiter.famille.licence_sans_societe",
+  licence_sans_titulaire: "tour.atraiter.famille.licence_sans_titulaire",
+  echeance_hors_fenetre: "tour.atraiter.famille.echeance_hors_fenetre",
+  perimetre_coupe_pme: "tour.atraiter.famille.perimetre_coupe_pme",
+  perimetre_coupe_cabinets: "tour.atraiter.famille.perimetre_coupe_cabinets",
+  courriel_transactionnel_abandonne: "tour.atraiter.famille.courriel_transactionnel_abandonne",
+  notification_inconnue: "tour.atraiter.famille.notification_inconnue",
 };
 
-type Geste = "reprendre" | "rembourser" | "mettre_en_solde" | "constater" | "reposer" | "rejouer";
+type Geste =
+  | "reprendre"
+  | "rembourser"
+  | "mettre_en_solde"
+  | "constater"
+  | "reposer"
+  | "rejouer"
+  | "regler_hors_ligne"
+  | "prolonger"
+  | "constater_virement"
+  | "rattacher"
+  | "designer_titulaire"
+  | "echeance_demander"
+  | "echeance_en_pertes"
+  | "rouvrir"
+  | "rattraper"
+  | "courriel_transmettre"
+  | "passer_outre"
+  | "respecter"
+  | "notification_constatee"
+  | "notification_sans_argent";
+
+/** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
+type Champ =
+  "reference" | "unites" | "montant" | "date" | "jusqu_au" | "societe" | "titulaire" | "rattrapage";
+
+const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
+  rembourser: ["reference"],
+  constater: ["reference", "unites"],
+  regler_hors_ligne: ["montant", "date", "reference"],
+  prolonger: ["jusqu_au"],
+  constater_virement: ["montant", "date", "reference"],
+  rattacher: ["societe"],
+  designer_titulaire: ["titulaire"],
+  rouvrir: ["rattrapage"],
+};
 
 /** Les gestes que la porte d'une ligne offre : d'après la porte nommée par la base, jamais devinés. */
 function gestesDe(l: LigneATraiter): Geste[] {
@@ -47,14 +94,45 @@ function gestesDe(l: LigneATraiter): Geste[] {
       return ["reposer"];
     case "plateforme.facturation_rejouer":
       return ["rejouer"];
+    case "plateforme.demande_regler_hors_ligne":
+      return ["regler_hors_ligne", "prolonger"];
+    case "plateforme.virement_constater":
+      return ["constater_virement"];
+    case "plateforme.licence_rattacher":
+      return ["rattacher"];
+    case "plateforme.licence_designer_titulaire":
+      return ["designer_titulaire"];
+    case "plateforme.echeance_demander":
+      return ["echeance_demander", "echeance_en_pertes"];
+    case "plateforme.facturation_auto_regler":
+      return ["rouvrir", "rattraper"];
+    case "plateforme.courriel_transmettre":
+      return ["courriel_transmettre", "passer_outre", "respecter"];
+    case "plateforme.notification_inconnue_classer":
+      return ["notification_constatee", "notification_sans_argent"];
     default:
       return [];
   }
 }
 
-/** Ce que la porte prend en plus du motif : une référence, des unités encaissées. */
-const veutUneReference = (g: Geste) => g === "rembourser" || g === "constater";
-const veutDesUnites = (g: Geste) => g === "constater";
+/** Le périmètre d'une ligne de coupure : la famille le dit (`perimetre_coupe_pme`, `…_cabinets`). */
+const perimetreDe = (l: LigneATraiter): "pme" | "cabinets" =>
+  l.famille.endsWith("_cabinets") ? "cabinets" : "pme";
+
+/** Le jour (AAAA-MM-JJ) d'une échéance : la base le date à minuit UTC. */
+const jourDe = (depuis: string | null) => (depuis ?? "").slice(0, 10);
+
+type Valeurs = Record<Champ, string>;
+const VIDES: Valeurs = {
+  reference: "",
+  unites: "",
+  montant: "",
+  date: "",
+  jusqu_au: "",
+  societe: "",
+  titulaire: "",
+  rattrapage: "",
+};
 
 export function LesChosesATraiter() {
   const { t, locale } = useI18n();
@@ -66,8 +144,7 @@ export function LesChosesATraiter() {
   });
   const [ouvert, setOuvert] = useState<{ cle: string; geste: Geste } | null>(null);
   const [motif, setMotif] = useState("");
-  const [reference, setReference] = useState("");
-  const [unites, setUnites] = useState("");
+  const [v, setV] = useState<Valeurs>(VIDES);
 
   const agir = useMutation({
     mutationFn: async (a: { l: LigneATraiter; geste: Geste }) => {
@@ -78,11 +155,11 @@ export function LesChosesATraiter() {
         case "reprendre":
           return tour.paiementReprendre(id, m);
         case "rembourser":
-          return tour.paiementRembourser(id, reference.trim(), m);
+          return tour.paiementRembourser(id, v.reference.trim(), m);
         case "mettre_en_solde":
           return tour.paiementTrancherAnomalie(id, "mettre_en_solde", m, null, null);
         case "constater":
-          return tour.paiementConstater(id, reference.trim(), unites.trim(), m);
+          return tour.paiementConstater(id, v.reference.trim(), v.unites.trim(), m);
         case "reposer":
           return tour.demandeReposer(id, m);
         case "rejouer":
@@ -92,14 +169,41 @@ export function LesChosesATraiter() {
             id,
             m,
           );
+        case "regler_hors_ligne":
+          return tour.demandeReglerHorsLigne(id, v.montant.trim(), v.date, v.reference.trim(), m);
+        case "prolonger":
+          return tour.demandeProlonger(id, v.jusqu_au, m);
+        case "constater_virement":
+          return tour.virementConstater(id, v.montant.trim(), v.date, v.reference.trim(), m);
+        case "rattacher":
+          return tour.licenceRattacher(id, v.societe.trim(), m);
+        case "designer_titulaire":
+          return tour.licenceDesignerTitulaire(id, v.titulaire.trim(), m);
+        case "echeance_demander":
+          return tour.echeanceDemander(id, jourDe(a.l.depuis), m);
+        case "echeance_en_pertes":
+          return tour.echeancePasserEnPertes(id, jourDe(a.l.depuis), m);
+        case "rouvrir":
+          return tour.reglerFacturationAuto(perimetreDe(a.l), true, Number(v.rattrapage), m);
+        case "rattraper":
+          return tour.facturationRattraper(perimetreDe(a.l), m);
+        case "courriel_transmettre":
+          return tour.courrielTransmettre(id, m);
+        case "passer_outre":
+          return tour.reglerTransactionnel(true, m);
+        case "respecter":
+          return tour.reglerTransactionnel(false, m);
+        case "notification_constatee":
+          return tour.notificationInconnueClasser(id, "constatee", m);
+        case "notification_sans_argent":
+          return tour.notificationInconnueClasser(id, "sans_argent", m);
       }
     },
     onSuccess: async () => {
       setRetour(t("tour.atraiter.fait"));
       setOuvert(null);
       setMotif("");
-      setReference("");
-      setUnites("");
+      setV(VIDES);
       await qc.invalidateQueries({ queryKey: CLE_DE_LA_LISTE });
       await qc.invalidateQueries({ queryKey: CLE_DU_COMPTEUR });
     },
@@ -176,35 +280,33 @@ export function LesChosesATraiter() {
               </div>
               {geste ? (
                 <div className="mt-2 flex flex-col gap-2">
-                  {veutUneReference(geste) ? (
-                    <label className={TEXTE}>
-                      {t("tour.atraiter.reference")}
+                  {(CHAMPS_DU_GESTE[geste] ?? []).map((c) => (
+                    <label key={c} className={TEXTE}>
+                      {t(`tour.atraiter.${c}` as MessageKey)}
                       <input
-                        value={reference}
-                        onChange={(e) => setReference(e.target.value)}
-                        className={`${CHAMP} mt-1 w-full`}
+                        value={v[c]}
+                        onChange={(e) =>
+                          setV({
+                            ...v,
+                            [c]:
+                              c === "unites" || c === "rattrapage"
+                                ? e.target.value.replace(/\D/g, "")
+                                : e.target.value,
+                          })
+                        }
+                        type={c === "date" || c === "jusqu_au" ? "date" : "text"}
+                        inputMode={c === "unites" || c === "rattrapage" ? "numeric" : undefined}
+                        className={`${CHAMP} mt-1 min-h-11 w-full`}
                         dir="ltr"
                       />
                     </label>
-                  ) : null}
-                  {veutDesUnites(geste) ? (
-                    <label className={TEXTE}>
-                      {t("tour.atraiter.unites")}
-                      <input
-                        value={unites}
-                        onChange={(e) => setUnites(e.target.value.replace(/\D/g, ""))}
-                        inputMode="numeric"
-                        className={`${CHAMP} mt-1 w-full`}
-                        dir="ltr"
-                      />
-                    </label>
-                  ) : null}
+                  ))}
                   <input
                     value={motif}
                     onChange={(e) => setMotif(e.target.value)}
                     placeholder={t("common.motif")}
                     aria-label={t("common.motif")}
-                    className={CHAMP}
+                    className={`${CHAMP} min-h-11`}
                   />
                   <button
                     type="button"
@@ -212,8 +314,7 @@ export function LesChosesATraiter() {
                     disabled={
                       agir.isPending ||
                       motif.trim() === "" ||
-                      (veutUneReference(geste) && reference.trim() === "") ||
-                      (veutDesUnites(geste) && unites.trim() === "")
+                      (CHAMPS_DU_GESTE[geste] ?? []).some((c) => v[c].trim() === "")
                     }
                     onClick={() => agir.mutate({ l, geste })}
                   >
