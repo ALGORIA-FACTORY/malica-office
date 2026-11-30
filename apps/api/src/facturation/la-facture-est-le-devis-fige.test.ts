@@ -81,6 +81,23 @@ async function frontiereDe(db: pg.PoolClient, licence: string, jour: string): Pr
   return rows[0]!.f;
 }
 
+/**
+ * Vrai si une période payée couvre aujourd'hui. Le jour même d'une frontière (la période de la PME
+ * s'achève ce jour), le départ du cabinet prend effet tout de suite : rien à attendre, rien à rejouer.
+ */
+async function periodeCouvreAujourdhui(
+  db: pg.PoolClient,
+  licence: string,
+  jour: string,
+): Promise<boolean> {
+  await db.query("reset role");
+  const { rows } = await db.query<{ c: boolean }>(
+    "select facturation.periode_couvre_le($1, $2::date) as c",
+    [licence, jour],
+  );
+  return rows[0]!.c;
+}
+
 async function lecabinetArrete(db: pg.PoolClient, licence: string, expert: string) {
   await db.query("reset role");
   const { rows } = await db.query<{ id: string }>(
@@ -110,6 +127,7 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
       await aBlanc(async (db) => {
         try {
           const { d, c, jour } = await pmeHybride(db, n);
+          if (!(await periodeCouvreAujourdhui(db, d.licence, jour))) return;
           const premiere = await demander(db, d, "premium");
           // Le lien de la demande s'ouvre chez le prestataire AVANT que le cabinet ne parte : une
           // fois la demande remplacée, la base refuse d'en ouvrir un (un-lien-remplace-ne-se-paie-plus).
@@ -159,6 +177,7 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
       await aBlanc(async (db) => {
         try {
           const { d, c, jour } = await pmeHybride(db, n);
+          if (!(await periodeCouvreAujourdhui(db, d.licence, jour))) return;
           const premiere = await demander(db, d, "premium");
           await ouvrirLeLien(db, d, premiere.paiement_id, "REF-1");
           // D4 : le départ ne remplace plus la demande (rien ne change avant la frontière) ; le lien
