@@ -2,16 +2,6 @@
   "commentaire": "Chaque ligne nomme un défaut connu de la facturation et le lot qui le corrige. Le test lit cette liste : un cas en échec hors liste échoue, un cas de la liste qui passe échoue aussi (retirer la ligne), un cas de la liste qui échoue sur un invariant non déclaré échoue. `lot` vaut « aucun lot » quand la correction attend une décision du CEO.",
   "entrees": [
     {
-      "id": "n.second-lien.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "second-lien"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "s.releve-paye-deux-fois.trop_percu",
       "lot": "P1 (périodes payées)",
       "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
