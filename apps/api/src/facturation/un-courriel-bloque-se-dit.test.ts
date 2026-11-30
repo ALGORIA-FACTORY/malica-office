@@ -153,9 +153,10 @@ describe("un courriel décidé qui ne part pas", { skip: !ADMIN }, () => {
       const envoi = await unCourrielDecide(db, d, "impaye.rappel", 0, "f-2:rappel");
       const avis: string[] = [];
       const ecoute = (m: { message?: string }) => avis.push(m.message ?? "");
-      db.on("notice", ecoute);
+      const emetteur = db as unknown as NodeJS.EventEmitter;
+      emetteur.on("notice", ecoute);
       await file(db);
-      db.off("notice", ecoute);
+      emetteur.off("notice", ecoute);
       assert.deepEqual(avis, [], "la file ne dit plus son état par un avertissement du serveur");
       const ligne = (await laTour(db, d.operateur)).find((l) => l.objet_id === envoi);
       assert.ok(ligne, "c'est la tour qui le dit");

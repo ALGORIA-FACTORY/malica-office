@@ -30,9 +30,35 @@ const FAMILLES: Record<string, MessageKey> = {
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
+  notification_sans_destinataire: "tour.atraiter.famille.notification_sans_destinataire",
+  echeance_sans_fuseau: "tour.atraiter.famille.echeance_sans_fuseau",
+  courriel_bloque: "tour.atraiter.famille.courriel_bloque",
+  recharge_automatique_inoperante: "tour.atraiter.famille.recharge_automatique_inoperante",
+  notification_paiement_rejetee: "tour.atraiter.famille.notification_paiement_rejetee",
 };
 
-type Geste = "reprendre" | "rembourser" | "mettre_en_solde" | "constater" | "reposer" | "rejouer";
+/**
+ * Les états dont la porte n'est pas un geste de la tour : le cabinet définit son fuseau, l'exploitant
+ * corrige la clé ou l'horloge, le titulaire règle sa recharge. L'écran le dit, au lieu de se taire.
+ */
+const PORTE_AILLEURS = new Set([
+  "echeance_sans_fuseau",
+  "notification_paiement_rejetee",
+  "recharge_automatique_inoperante",
+]);
+
+type Geste =
+  | "reprendre"
+  | "rembourser"
+  | "mettre_en_solde"
+  | "constater"
+  | "reposer"
+  | "rejouer"
+  | "clore"
+  | "reprendre_relance"
+  | "reprogrammer"
+  | "clore_descente"
+  | "reposter";
 
 /** Les gestes que la porte d'une ligne offre : d'après la porte nommée par la base, jamais devinés. */
 function gestesDe(l: LigneATraiter): Geste[] {
@@ -47,6 +73,15 @@ function gestesDe(l: LigneATraiter): Geste[] {
       return ["reposer"];
     case "plateforme.facturation_rejouer":
       return ["rejouer"];
+    case "plateforme.blocage_clore":
+      return ["clore"];
+    case "plateforme.relance_reprendre":
+      return ["reprendre_relance"];
+    case "plateforme.notification_reposter":
+      return ["reposter"];
+    case "plateforme.descente_reprogrammer":
+      // La reprise et la clôture sont deux gestes d'une même ligne : le choix est celui de la tour.
+      return ["reprogrammer", "clore_descente"];
     default:
       return [];
   }
@@ -85,6 +120,16 @@ export function LesChosesATraiter() {
           return tour.paiementConstater(id, reference.trim(), unites.trim(), m);
         case "reposer":
           return tour.demandeReposer(id, m);
+        case "clore":
+          return tour.blocageClore(a.l.famille, id, m);
+        case "reprendre_relance":
+          return tour.relanceReprendre(id, m);
+        case "reposter":
+          return tour.notificationReposter(id, m);
+        case "reprogrammer":
+          return tour.descenteReprogrammer(id, m);
+        case "clore_descente":
+          return tour.descenteClore(id, m);
         case "rejouer":
           return tour.facturationRejouer(
             // Une comptabilité est à la fois l'objet et la société de sa ligne ; une licence a sa société.
@@ -158,7 +203,13 @@ export function LesChosesATraiter() {
                 ) : null}
                 <span className="flex flex-wrap gap-2">
                   {gestes.length === 0 ? (
-                    <span className={TEXTE}>{t("tour.atraiter.sans_porte")}</span>
+                    <span className={TEXTE}>
+                      {t(
+                        PORTE_AILLEURS.has(l.famille)
+                          ? "tour.atraiter.porte_ailleurs"
+                          : "tour.atraiter.sans_porte",
+                      )}
+                    </span>
                   ) : (
                     gestes.map((g) => (
                       <button

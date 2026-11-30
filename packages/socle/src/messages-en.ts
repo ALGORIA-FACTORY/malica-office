@@ -6025,6 +6025,27 @@ export const en: Dict = {
   "tour.atraiter.geste.constater": "Record the payment",
   "tour.atraiter.geste.reposer": "Post the request again",
   "tour.atraiter.geste.rejouer": "Replay",
+  "tour.atraiter.famille.notification_sans_destinataire": "Notice with no recipient",
+  "tour.atraiter.famille.echeance_sans_fuseau": "File without a time zone",
+  "tour.atraiter.famille.courriel_bloque": "Email decided, held back before sending",
+  "tour.atraiter.famille.recharge_automatique_inoperante": "Automatic top-up that cannot be bought",
+  "tour.atraiter.famille.notification_paiement_rejetee": "Rejected payment notifications",
+  "tour.atraiter.geste.clore": "Close with a signed decision",
+  "tour.atraiter.geste.reprendre_relance": "Resume the reminder",
+  "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
+  "tour.atraiter.geste.clore_descente": "Close the downgrade",
+  "tour.atraiter.geste.reposter": "Post the email again",
+  "tour.atraiter.porte_ailleurs":
+    "The door is elsewhere: the firm sets its time zone, or the operator fixes the key or the clock.",
+  "refus.notification.sans_destinataire":
+    "Nobody can receive this notice: the company has no recipient.",
+  "refus.courriel.destinataire_ou_gabarit_absent":
+    "The recipient has no address, or the email template is missing.",
+  "refus.courriel.non_remis": "The email is decided but has not left.",
+  "refus.courriel.remise_en_echec": "The carrier refused the email.",
+  "refus.paiement.notifications_rejetees":
+    "Many payment notifications are being rejected: check the provider key and the server clock.",
+  "refus.relances.plafond_atteint": "The reminder attempt cap is reached for this invoice.",
   "tour.atraiter.famille.courriel_en_echec": "Email decided, not sent",
   "pme.capture.etapes": "Adding steps",
 };
