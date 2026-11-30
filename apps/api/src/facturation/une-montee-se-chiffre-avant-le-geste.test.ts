@@ -23,6 +23,7 @@ import pg from "pg";
 
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { auJourDeLaPlateforme } from "./decor-d-avance.ts";
 import {
   decor,
   enPersonne,
@@ -32,6 +33,9 @@ import {
   prix,
   type Decor,
 } from "./decor-de-facture.ts";
+
+/** Le jour de la montée de l'épreuve des 31 ancres : une date littérale future (voir l'épreuve). */
+const JOUR_DE_LA_MONTEE = "2035-03-31";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -220,35 +224,34 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
   }
 
   // Le devis relit la fonction qui chiffre la facture ; l'épreuve le compare à la facture que le
-  // paiement fait VRAIMENT naître, par la porte du produit, pour 31 ancres (une licence née il y a k jours).
+  // paiement fait VRAIMENT naître, par la porte du produit, pour 31 ancres (une licence née il y a k
+  // jours le jour de la montée). Le jour de la montée est une date littérale future, jamais le jour où
+  // l'épreuve tourne : la porte du produit est datée par `auJourDeLaPlateforme`, le robot et le devis
+  // par leur jour explicite. Le 31 d'un mois de 31 jours : les 31 ancres tombent dans le mois, leur
+  // échéance est le mois suivant, jamais le jour de la montée.
   it("le devis est la facture de montée que le paiement fait naître, pour chaque ancre", async () => {
     let chiffres = 0;
     for (let k = 0; k <= 30; k++) {
       await aBlanc(async (db) => {
         const { rows: n } = await db.query<{ naissance: string }>(
-          "select (current_date - $1::int)::text as naissance",
-          [k],
+          "select ($1::date - $2::int)::text as naissance",
+          [JOUR_DE_LA_MONTEE, k],
         );
-        // Le fuseau de la plateforme se lit une fois l'émetteur désigné : on écarte la minute où la date
-        // du serveur et celle de la plateforme diffèrent.
         const d = await decor(db, "basic", n[0]!.naissance);
-        const { rows: j } = await db.query<{ aujourdhui: string; pareil: boolean }>(
-          `select (now() at time zone plateforme.fuseau_de_la_plateforme())::date::text as aujourdhui,
-                  (now() at time zone plateforme.fuseau_de_la_plateforme())::date = current_date as pareil`,
-        );
-        if (!j[0]!.pareil) return;
         await ouvrirLePerimetrePme(db, d);
         await passerEtPayer(db, n[0]!.naissance);
-        const devis = await devisDu(db, d, "team", j[0]!.aujourdhui);
+        const devis = await devisDu(db, d, "team", JOUR_DE_LA_MONTEE);
         assert.ok(devis, `k=${k} : un devis`);
         assert.ok(devis.a_regler_ht !== null, `k=${k} : la période payée est chiffrée`);
-        const r = await enPersonne(db, d.titulaire, async () => {
-          const { rows } = await db.query<{ r: { paiement: { paiement_id: string } } }>(
-            "select public.forfait_demander('team', $1) as r",
-            [d.tenant],
-          );
-          return rows[0]!.r;
-        });
+        const r = await auJourDeLaPlateforme(db, JOUR_DE_LA_MONTEE, () =>
+          enPersonne(db, d.titulaire, async () => {
+            const { rows } = await db.query<{ r: { paiement: { paiement_id: string } } }>(
+              "select public.forfait_demander('team', $1) as r",
+              [d.tenant],
+            );
+            return rows[0]!.r;
+          }),
+        );
         await payerEnLigne(db, d.titulaire, r.paiement.paiement_id);
         await db.query("set constraints all immediate");
         const { rows: c } = await db.query<{

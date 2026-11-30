@@ -72,26 +72,6 @@
       "invariants": ["I27"]
     },
     {
-      "id": "k.annuel-puis-descente.annuel",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "L'annuel n'est pas une période de 12 mois payée en une fois sur 12 moins les mois offerts, ni relancée à la montée (§1, §3.3).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-descente"
-      },
-      "invariants": ["I3"]
-    },
-    {
-      "id": "k.annuel-puis-descente.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "La programmation d'une descente change le dû, ou son statut ne suit pas la fin effective de la période (§3.6).",
-      "selecteur": {
-        "famille": "k",
-        "variante": "annuel-puis-descente"
-      },
-      "invariants": ["I30", "I31"]
-    },
-    {
       "id": "l.demande-remplacee.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -112,16 +92,6 @@
       "invariants": ["I6", "I27"]
     },
     {
-      "id": "s.descente-sans-periode.sans_periode",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "descente-sans-periode"
-      },
-      "invariants": ["I30"]
-    },
-    {
       "id": "s.fuseau-decale.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -129,7 +99,7 @@
         "famille": "s",
         "variante": "fuseau-decale"
       },
-      "invariants": ["I27"]
+      "invariants": ["I6", "I27"]
     },
     {
       "id": "s.fuseau-decale-temoin.cabinet",
@@ -139,7 +109,7 @@
         "famille": "s",
         "variante": "fuseau-decale-temoin"
       },
-      "invariants": ["I27"]
+      "invariants": ["I6", "I27"]
     },
     {
       "id": "s.releve-manque.releve_manque",
@@ -173,13 +143,13 @@
     },
     {
       "id": "t.descente-sans-periode-hybride.sans_periode",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente demandée sans période payée en cours n'est pas appliquée à la prochaine période : le moteur programme une descente à la fin d'une période neuve et facture l'offre haute (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
+      "lot": "P4 (cabinet à la frontière : le relevé d'un client est une ligne par mois civil)",
+      "titre": "La descente sans période payée est appliquée (offre basse dès le début de la période due, sans facture, ligne appliquee) : il ne reste que le découpage du relevé de la comptabilité, deux lignes (offre avant, offre après) là où la référence en attend une par mois civil, même somme au millime (DÉCISION PROPOSÉE AU CEO, C22 et T21).",
       "selecteur": {
         "famille": "t",
         "variante": "descente-sans-periode-hybride"
       },
-      "invariants": ["I3", "I6", "I30", "I31"]
+      "invariants": ["I6"]
     },
     {
       "id": "t.releve-paye-deux-fois-hybride.trop_percu",
@@ -200,26 +170,6 @@
         "variante": "fuseau-decale"
       },
       "invariants": ["I27"]
-    },
-    {
-      "id": "h.reactivation-lendemain-avec-descente-annuel.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "reactivation-lendemain-avec-descente-annuel"
-      },
-      "invariants": ["I3", "I30", "I31"]
-    },
-    {
-      "id": "h.reactivation-apres-mois-avec-descente-annuel.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "reactivation-apres-mois-avec-descente-annuel"
-      },
-      "invariants": ["I3", "I30", "I31"]
     }
   ]
 }
