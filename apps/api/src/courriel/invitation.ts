@@ -13,6 +13,7 @@ import { envoyerParBrevo, type ConfigurationCourriel } from "./brevo.ts";
 import { cadreDeCourriel } from "./cadre.ts";
 import { echapper } from "./charte.ts";
 import { libelle, remplir, type Libelles } from "./libelles.ts";
+import { consigner } from "../observabilite/journal.ts";
 
 /** Ce que la base sait de la société invitée et de qui invite (`notif.carte_d_invitation`). */
 export interface CarteDInvitation {
@@ -204,6 +205,10 @@ export async function envoyerInvitation(
     return { courriel: "envoye", lien };
   } catch (e) {
     console.error(`[invitation] courriel non envoyé : ${(e as Error).message}`);
+    // S27 : l'échec est une étape du journal (famille et cause), jamais l'adresse ni le lien.
+    consigner("courriel", "erreur", {
+      detail: { famille: "invitation", cause: (e as Error).message.slice(0, 200) },
+    });
     return { courriel: "echec", lien };
   }
 }

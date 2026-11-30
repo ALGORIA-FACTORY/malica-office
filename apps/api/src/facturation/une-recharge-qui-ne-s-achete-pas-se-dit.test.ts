@@ -141,9 +141,10 @@ describe("une recharge qui ne s'achète pas ou ne s'impute pas", { skip: !ADMIN 
       });
       const cause = (db2: pg.PoolClient) =>
         db2
-          .query<{ c: string | null }>("select facturation.recharge_automatique_inoperante($1) as c", [
-            d.licence,
-          ])
+          .query<{ c: string | null }>(
+            "select facturation.recharge_automatique_inoperante($1) as c",
+            [d.licence],
+          )
           .then((r) => r.rows[0]!.c);
       assert.equal(await cause(db), null, "opérante : rien à dire");
 
