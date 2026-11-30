@@ -178,6 +178,41 @@ export async function fixerLeFuseauDeLaPlateforme(db: Db, fuseau: string): Promi
 }
 
 /**
+ * Pose le jour de la plateforme à `jour` le temps de `geste`, puis rétablit la fonction d'origine.
+ *
+ * Pourquoi : la base ne lit l'heure que par `now()`, qu'un test ne peut pas avancer. Un geste du
+ * client (la réactivation) a lieu « ce jour » ; pour le jouer des mois après la fin de la période
+ * payée, la seule lecture du jour que le test remplace est `facturation.jour_de_la_plateforme()`.
+ * Le remplacement est local à la transaction du cas (elle est annulée avec lui) ; la définition
+ * d'origine est relue dans le catalogue, jamais recopiée, puis rejouée. Tout le reste du moteur est
+ * celui qui tourne. LIMITE dite : un moteur qui lirait `now()` ou `current_date` directement, au lieu
+ * du jour de la plateforme, échapperait à ce décalage.
+ */
+export async function auJourDeLaPlateforme<T>(
+  db: Db,
+  jour: string,
+  geste: () => Promise<T>,
+): Promise<T> {
+  await db.query("reset role");
+  const { rows } = await db.query<{ def: string }>(
+    "select pg_get_functiondef('facturation.jour_de_la_plateforme()'::regprocedure) as def",
+  );
+  const origine = rows[0]!.def;
+  if (!/jour_de_la_plateforme/.test(origine)) throw new Error("jour de la plateforme introuvable");
+  await db.query(
+    `create or replace function facturation.jour_de_la_plateforme() returns date
+       language sql stable security definer set search_path = ''
+       as $$ select '${jour.replace(/[^0-9-]/g, "")}'::date $$`,
+  );
+  try {
+    return await geste();
+  } finally {
+    await db.query("reset role");
+    await db.query(origine);
+  }
+}
+
+/**
  * Le même paiement réglé une seconde fois, sous une autre référence : de l'argent en trop que la
  * règle refuse ou impute. Rend « refuse » si la base répond par un refus, « recu » si elle garde
  * l'argent ; une tentative qui n'a laissé AUCUNE trace (ni refus, ni écriture) est une erreur du

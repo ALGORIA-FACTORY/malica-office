@@ -32,7 +32,7 @@ interface Ligne {
 function identifiantsAttendus(): string[] {
   const numerotes = (lettre: string, de: number, a: number): string[] =>
     Array.from({ length: a - de + 1 }, (_, i) => `${lettre}${String(de + i).padStart(2, "0")}`);
-  return [...numerotes("C", 1, 70), ...numerotes("T", 1, 22), "T17bis", ...numerotes("S", 1, 74)];
+  return [...numerotes("C", 1, 70), ...numerotes("T", 1, 23), "T17bis", ...numerotes("S", 1, 74)];
 }
 
 /**

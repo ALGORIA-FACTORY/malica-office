@@ -21,6 +21,7 @@ import {
 } from "../decor-d-avance.ts";
 
 import {
+  auJourDeLaPlateforme,
   immediat,
   nombreDeFactures,
   payerCeQuiResteOuvert,
@@ -183,8 +184,15 @@ export async function jouer(
         await guichet("select public.abonnement_resiliation_annuler($1)", i);
         return;
       case "reactiver":
-        await guichet("select public.abonnement_reactiver($1)", i);
-        await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        // La réactivation a lieu le jour dit, des mois après la fin de la période payée. Le geste
+        // lit le jour de la plateforme (décalé, voir auJourDeLaPlateforme) ; la demande à payer que
+        // le moteur pose « sur le champ » lit, elle, l'heure de la base : elle ne voit pas ce jour.
+        // Le robot repasse donc le MÊME jour, comme il le ferait au passage suivant (le moteur écrit
+        // cet échec à l'audit et laisse le robot réessayer), puis la société paie ce qui est dû.
+        await auJourDeLaPlateforme(db, e.jour, () =>
+          guichet("select public.abonnement_reactiver($1)", i),
+        );
+        robotSansFacture = (await tour(db, p.licence, e.jour, cab, true)) && robotSansFacture;
         return;
       case "annuel": {
         const refus = await souscrireAnnuel(db, p);
@@ -273,9 +281,15 @@ export async function jouer(
       }
       case "paiement_en_double": {
         await db.query("reset role");
+        // Le DERNIER paiement ouvert, celui que la référence rejoue : la période payée qui commence le
+        // plus tard. Les paiements d'un script naissent dans une même transaction, donc au même
+        // `cree_le` : trier sur lui désignerait n'importe lequel. À début égal, le numéro de facture.
         const { rows } = await db.query<{ id: string }>(
-          `select id from facturation.paiements_en_ligne
-            where licence_id = $1 and objet <> 'releve' order by cree_le desc limit 1`,
+          `select p.id from facturation.paiements_en_ligne p
+             join facturation.periodes_payees pp on pp.paiement_id = p.id
+             join facturation.factures f on f.id = pp.facture_id
+            where p.licence_id = $1 and p.objet <> 'releve'
+            order by pp.du desc, f.numero desc limit 1`,
           [p.licence],
         );
         if (!rows[0]) throw new Error("aucun paiement à payer deux fois");
