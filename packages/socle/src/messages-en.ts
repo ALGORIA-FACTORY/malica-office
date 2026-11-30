@@ -4457,8 +4457,10 @@ export const en: Dict = {
   "refus.paiement.notification_inconnue":
     "The provider notified a payment we cannot match: check with them whether money was debited.",
   "tour.atraiter.famille.notification_inconnue": "Unknown payment notification",
-  "tour.atraiter.geste.notification_classer": "Close the notification",
-  "tour.atraiter.decision": "Decision (constatee or sans_argent)",
+  "tour.atraiter.geste.notification_constatee": "Money recorded",
+  "tour.atraiter.geste.notification_sans_argent": "No money debited",
+  "tour.atraiter.geste.passer_outre": "Always send invoices",
+  "tour.atraiter.geste.respecter": "Respect the preference",
   "refus.notification.canal_absent":
     "Email is switched off for this person: the document they are due did not reach them.",
   "refus.notification.cadence":
@@ -4472,7 +4474,8 @@ export const en: Dict = {
     "This billing scope is switched off while subscriptions are due: open it then catch up.",
   "refus.facturation.emetteur_absent":
     "No issuer is designated: billing cannot request anything, the operation is refused.",
-  "tour.atraiter.famille.perimetre_coupe": "Billing scope switched off",
+  "tour.atraiter.famille.perimetre_coupe_pme": "SME billing scope switched off",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Accounting firms billing scope switched off",
   "tour.atraiter.geste.rattraper": "Run billing again",
   "tour.atraiter.geste.rouvrir": "Reopen the scope",
   "refus.facturation.echeance_hors_fenetre":
@@ -4480,7 +4483,6 @@ export const en: Dict = {
   "tour.atraiter.famille.echeance_hors_fenetre": "Firm due date outside the window",
   "tour.atraiter.geste.echeance_demander": "Request the month's statement",
   "tour.atraiter.geste.echeance_en_pertes": "Write off",
-  "tour.atraiter.periode": "Month (first day)",
   "refus.facturation.licence_sans_societe":
     "This licence has no company left to invoice: designate the company from the tower so the payment request can be posted.",
   "refus.facturation.licence_introuvable": "This licence does not exist or is terminated.",
@@ -4490,6 +4492,7 @@ export const en: Dict = {
   "tour.atraiter.geste.designer_titulaire": "Designate the holder",
   "tour.atraiter.societe": "Company identifier",
   "tour.atraiter.titulaire": "New holder identifier",
+  "tour.atraiter.rattrapage": "Catch-up months",
   "refus.virement.montant_illisible":
     "The transfer amount must be positive and exact to the currency's smallest unit: enter what the bank credited.",
   "refus.releve.partiellement_regle":

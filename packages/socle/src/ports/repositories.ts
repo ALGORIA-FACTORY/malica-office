@@ -5769,6 +5769,44 @@ export interface TourRepository {
     objetId: string,
     motif: string,
   ): Promise<unknown>;
+  /** Inscrire un règlement reçu hors ligne pour une demande due : même chemin que le paiement en ligne. */
+  demandeReglerHorsLigne(
+    demandeId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Accorder un délai exceptionnel à une demande due (dernier jour ouvert). */
+  demandeProlonger(demandeId: string, jusquAu: string, motif: string): Promise<unknown>;
+  /** Constater un virement reçu pour un relevé, quel qu'en soit le montant. */
+  virementConstater(
+    releveId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Désigner la société d'une licence sans société. */
+  licenceRattacher(licenceId: string, societeId: string, motif: string): Promise<unknown>;
+  /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
+  licenceDesignerTitulaire(licenceId: string, titulaireId: string, motif: string): Promise<unknown>;
+  /** Demander le relevé d'un mois que la fenêtre de rattrapage avait laissé passer. */
+  echeanceDemander(cabinetId: string, periode: string, motif: string): Promise<unknown>;
+  /** Passer en pertes une échéance de cabinet hors fenêtre, par un acte signé. */
+  echeancePasserEnPertes(cabinetId: string, periode: string, motif: string): Promise<unknown>;
+  /** Repasser ce qu'une coupure du périmètre a laissé. */
+  facturationRattraper(perimetre: "pme" | "cabinets", motif: string): Promise<unknown>;
+  /** Envoyer une fois un courriel de facture que la préférence de la personne avait arrêté. */
+  courrielTransmettre(envoiId: string, motif: string): Promise<unknown>;
+  /** Décider si les courriels transactionnels passent outre les préférences (décision du CEO). */
+  reglerTransactionnel(passerOutre: boolean, motif: string): Promise<unknown>;
+  /** Clore une notification de paiement inconnue : `constatee` ou `sans_argent`. */
+  notificationInconnueClasser(
+    notificationId: string,
+    decision: "constatee" | "sans_argent",
+    motif: string,
+  ): Promise<unknown>;
   /**
    * Renvoyer le courriel d'une facture de société déjà émise. `deja` : un courriel de cette
    * facture est déjà décidé dans la fenêtre du moteur, rien n'est reposé.

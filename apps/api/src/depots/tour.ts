@@ -60,6 +60,8 @@ const Id = z.string().uuid();
 /** Un motif se lit un an après devant un client : jamais vide. */
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
 const Lectures = z.number().int().positive().max(100_000);
 
 /** Une saisie que la porte refuserait : dite par une clé, jamais par une phrase brute. */
@@ -292,6 +294,8 @@ export const tour = {
          left join ref_labels_v francais
            on francais.ns = 'prestataire_paiement' and francais.key = p.code
           and francais.locale = 'fr'
+        -- Un prestataire hors ligne (virement) ne se choisit pas comme prestataire du paiement en ligne.
+        where not p.hors_ligne
         order by p.rang`,
       [locale],
     );
@@ -759,6 +763,145 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.facturation_rejouer($1, $2, $3) as r`,
       [saisie(z.enum(["pme", "cabinets"]), perimetre), saisie(Id, objetId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Inscrire un règlement reçu hors ligne (virement) pour une demande due : même chemin que le paiement en ligne. */
+  async demandeReglerHorsLigne(
+    db: Requete,
+    demandeId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5) as r`,
+      [
+        saisie(Id, demandeId),
+        saisie(Montant, montant),
+        saisie(Jour, le),
+        saisie(Motif, reference),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Accorder un délai exceptionnel à une demande due : écrit, daté, signé, en ajout seul. */
+  async demandeProlonger(db: Requete, demandeId: string, jusquAu: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_prolonger($1, $2::date, $3) as r`,
+      [saisie(Id, demandeId), saisie(Jour, jusquAu), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Constater un virement reçu pour un relevé, quel qu'en soit le montant : complet, partiel ou excédent. */
+  async virementConstater(
+    db: Requete,
+    releveId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.virement_constater($1, $2::numeric, $3::date, $4, $5) as r`,
+      [
+        saisie(Id, releveId),
+        saisie(Montant, montant),
+        saisie(Jour, le),
+        saisie(Motif, reference),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Désigner la société d'une licence que le passage n'a pu facturer faute de société. */
+  async licenceRattacher(db: Requete, licenceId: string, societeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_rattacher($1, $2, $3) as r`,
+      [saisie(Id, licenceId), saisie(Id, societeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
+  async licenceDesignerTitulaire(
+    db: Requete,
+    licenceId: string,
+    titulaireId: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_designer_titulaire($1, $2, $3) as r`,
+      [saisie(Id, licenceId), saisie(Id, titulaireId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Demander le relevé d'un mois que la fenêtre de rattrapage avait laissé passer. */
+  async echeanceDemander(db: Requete, cabinetId: string, periode: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.echeance_demander($1, $2::date, $3) as r`,
+      [saisie(Id, cabinetId), saisie(Jour, periode), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Passer en pertes une échéance de cabinet hors fenêtre : un acte signé, motivé, en ajout seul. */
+  async echeancePasserEnPertes(db: Requete, cabinetId: string, periode: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.echeance_passer_en_pertes($1, $2::date, $3) as r`,
+      [saisie(Id, cabinetId), saisie(Jour, periode), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Repasser ce qu'une coupure du périmètre a laissé (le même passage que le robot). */
+  async facturationRattraper(db: Requete, perimetre: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.facturation_rattraper($1, $2) as r`,
+      [saisie(z.enum(["pme", "cabinets"]), perimetre), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Envoyer une fois un courriel de facture que la préférence de la personne avait arrêté. */
+  async courrielTransmettre(db: Requete, envoiId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.courriel_transmettre($1, $2) as r`,
+      [saisie(Id, envoiId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Décider si les courriels transactionnels passent outre les préférences : daté, motivé, ajout seul. */
+  async reglerTransactionnel(db: Requete, passerOutre: boolean, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.transactionnel_regler($1, $2) as r`,
+      [saisie(z.boolean(), passerOutre), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Clore une notification de paiement inconnue : l'argent est constaté, ou rien n'a été débité. */
+  async notificationInconnueClasser(
+    db: Requete,
+    notificationId: string,
+    decision: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.notification_inconnue_classer($1, $2, $3) as r`,
+      [
+        saisie(Id, notificationId),
+        saisie(z.enum(["constatee", "sans_argent"]), decision),
+        saisie(Motif, motif),
+      ],
     );
     return rows[0]!.r;
   },

@@ -4587,8 +4587,10 @@ export const fr = {
   "refus.paiement.notification_inconnue":
     "Le prestataire a notifié un paiement que nous ne savons pas rattacher : vérifiez chez lui si de l’argent a été débité.",
   "tour.atraiter.famille.notification_inconnue": "Notification de paiement inconnue",
-  "tour.atraiter.geste.notification_classer": "Classer la notification",
-  "tour.atraiter.decision": "Décision (constatee ou sans_argent)",
+  "tour.atraiter.geste.notification_constatee": "Argent constaté",
+  "tour.atraiter.geste.notification_sans_argent": "Aucun argent débité",
+  "tour.atraiter.geste.passer_outre": "Toujours envoyer les factures",
+  "tour.atraiter.geste.respecter": "Respecter la préférence",
   "refus.notification.canal_absent":
     "Le courriel est fermé chez cette personne : la pièce due ne lui est pas parvenue.",
   "refus.notification.cadence":
@@ -4603,7 +4605,8 @@ export const fr = {
     "Ce périmètre de facturation est coupé alors que des abonnements sont dus : ouvrez-le puis rattrapez.",
   "refus.facturation.emetteur_absent":
     "Aucun émetteur n’est désigné : la facturation ne peut rien demander, l’opération est refusée.",
-  "tour.atraiter.famille.perimetre_coupe": "Périmètre de facturation coupé",
+  "tour.atraiter.famille.perimetre_coupe_pme": "Périmètre PME coupé",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Périmètre des comptabilités coupé",
   "tour.atraiter.geste.rattraper": "Repasser la facturation",
   "tour.atraiter.geste.rouvrir": "Rouvrir le périmètre",
   "refus.facturation.echeance_hors_fenetre":
@@ -4611,7 +4614,6 @@ export const fr = {
   "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de cabinet hors fenêtre",
   "tour.atraiter.geste.echeance_demander": "Demander le relevé du mois",
   "tour.atraiter.geste.echeance_en_pertes": "Passer en pertes",
-  "tour.atraiter.periode": "Mois (premier jour)",
   "refus.facturation.licence_sans_societe":
     "Cette licence n’a plus de société à facturer : désignez la société depuis la tour pour que la demande à payer se pose.",
   "refus.facturation.licence_introuvable": "Cette licence n’existe pas ou est résiliée.",
@@ -4621,6 +4623,7 @@ export const fr = {
   "tour.atraiter.geste.designer_titulaire": "Désigner le titulaire",
   "tour.atraiter.societe": "Identifiant de la société",
   "tour.atraiter.titulaire": "Identifiant du nouveau titulaire",
+  "tour.atraiter.rattrapage": "Mois de rattrapage",
   "refus.virement.montant_illisible":
     "Le montant du virement doit être positif, au centime près de la devise : saisissez ce que la banque a crédité.",
   "refus.releve.partiellement_regle":

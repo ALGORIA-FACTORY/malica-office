@@ -119,7 +119,7 @@ describe("le moteur de facturation et ses prérequis", { skip: !ADMIN }, () => {
       const pme = await unePme(db, ancre, "solo");
       await regler(db, s, "pme", false);
 
-      const lignes = (await laFamille(db, s.operateur, "perimetre_coupe")).filter(
+      const lignes = (await laFamille(db, s.operateur, "perimetre_coupe_pme")).filter(
         (t) => t.cle_du_refus === "refus.facturation_auto.perimetre_coupe",
       );
       assert.equal(lignes.length, 1, "la tour dit que le périmètre est coupé");
@@ -143,7 +143,7 @@ describe("le moteur de facturation et ses prérequis", { skip: !ADMIN }, () => {
 
       await regler(db, s, "pme", true);
       assert.equal(
-        (await laFamille(db, s.operateur, "perimetre_coupe")).length,
+        (await laFamille(db, s.operateur, "perimetre_coupe_pme")).length,
         0,
         "rouvert : plus de ligne",
       );

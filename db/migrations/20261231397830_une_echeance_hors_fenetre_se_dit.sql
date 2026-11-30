@@ -313,7 +313,8 @@ create function plateforme.a_traiter_de_l_echeance_hors_fenetre()
  set search_path to ''
 as $function$
   select 'echeance_hors_fenetre'::text, e.cabinet_id, e.cabinet_id, null::numeric, null::text,
-         e.periode::timestamptz, 'refus.facturation.echeance_hors_fenetre'::text,
+         -- Le mois, à minuit UTC : l'écran lit le jour (AAAA-MM-JJ) que la porte attend.
+         (e.periode::timestamp at time zone 'UTC'), 'refus.facturation.echeance_hors_fenetre'::text,
          'plateforme.echeance_demander'::text
     from facturation.echeances_hors_fenetre e
    where not exists (select 1 from facturation.releves_cabinet x

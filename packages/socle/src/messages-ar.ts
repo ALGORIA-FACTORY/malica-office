@@ -4272,8 +4272,10 @@ export const ar: Dict = {
   "refus.paiement.notification_inconnue":
     "أخطرنا المزوّد بدفعة لا نستطيع ربطها: تحققوا لديه هل خُصم مال.",
   "tour.atraiter.famille.notification_inconnue": "إشعار دفع مجهول",
-  "tour.atraiter.geste.notification_classer": "إغلاق الإشعار",
-  "tour.atraiter.decision": "القرار (constatee أو sans_argent)",
+  "tour.atraiter.geste.notification_constatee": "تم تسجيل المال",
+  "tour.atraiter.geste.notification_sans_argent": "لم يُخصم أي مال",
+  "tour.atraiter.geste.passer_outre": "إرسال الفواتير دائماً",
+  "tour.atraiter.geste.respecter": "احترام التفضيل",
   "refus.notification.canal_absent":
     "البريد الإلكتروني مغلق لدى هذا الشخص: لم تصله الوثيقة المستحقة.",
   "refus.notification.cadence": "اختار هذا الشخص ألا يتلقى أي رسالة: لم تصله الوثيقة المستحقة.",
@@ -4286,7 +4288,8 @@ export const ar: Dict = {
     "نطاق الفوترة هذا مقطوع بينما توجد اشتراكات مستحقة: افتحوه ثم استدركوا.",
   "refus.facturation.emetteur_absent":
     "لم يُعيَّن أي مُصدِر: لا يمكن للفوترة طلب أي شيء، فالعملية مرفوضة.",
-  "tour.atraiter.famille.perimetre_coupe": "نطاق الفوترة مقطوع",
+  "tour.atraiter.famille.perimetre_coupe_pme": "نطاق فوترة الشركات مقطوع",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "نطاق فوترة المكاتب المحاسبية مقطوع",
   "tour.atraiter.geste.rattraper": "إعادة تشغيل الفوترة",
   "tour.atraiter.geste.rouvrir": "إعادة فتح النطاق",
   "refus.facturation.echeance_hors_fenetre":
@@ -4294,7 +4297,6 @@ export const ar: Dict = {
   "tour.atraiter.famille.echeance_hors_fenetre": "استحقاق مكتب خارج النافذة",
   "tour.atraiter.geste.echeance_demander": "طلب كشف الشهر",
   "tour.atraiter.geste.echeance_en_pertes": "شطب كخسارة",
-  "tour.atraiter.periode": "الشهر (اليوم الأول)",
   "refus.facturation.licence_sans_societe":
     "لم تعد لهذه الرخصة شركة تُفوتَر: عيّنوا الشركة من البرج لكي يُنشأ طلب الدفع.",
   "refus.facturation.licence_introuvable": "هذه الرخصة غير موجودة أو مفسوخة.",
@@ -4304,6 +4306,7 @@ export const ar: Dict = {
   "tour.atraiter.geste.designer_titulaire": "تعيين صاحب الرخصة",
   "tour.atraiter.societe": "معرّف الشركة",
   "tour.atraiter.titulaire": "معرّف صاحب الرخصة الجديد",
+  "tour.atraiter.rattrapage": "أشهر الاستدراك",
   "refus.virement.montant_illisible":
     "يجب أن يكون مبلغ التحويل موجبًا وبدقة أصغر وحدة للعملة: أدخلوا ما أودعه المصرف.",
   "refus.releve.partiellement_regle":

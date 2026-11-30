@@ -12,7 +12,7 @@
 --      avec cette liste ; couper reste toujours possible ;
 --   2. `paiement_montee_preparer` et `paiement_recharge_preparer` lèvent `refus.facturation.emetteur_absent`
 --      quand le périmètre PME est ouvert ; périmètre fermé : comportement inchangé (la facturation est à l'arrêt) ;
---   3. la tour liste un périmètre coupé tandis que des licences/cabinets sont dus (famille `perimetre_coupe`,
+--   3. la tour liste un périmètre coupé tandis que des licences/cabinets sont dus (familles `perimetre_coupe_pme` et `perimetre_coupe_cabinets`,
 --      `montant` = leur nombre) ; `plateforme.facturation_rattraper` repasse ce que la coupure a laissé, par le
 --      même passage que le robot (aucune logique dupliquée).
 --
@@ -235,7 +235,7 @@ create or replace function plateforme.a_traiter_du_perimetre_coupe()
  security definer
  set search_path to ''
 as $function$
-  select 'perimetre_coupe'::text, r.id, null::uuid, k.n::numeric, null::text, r.decide_le,
+  select 'perimetre_coupe_' || r.perimetre, r.id, null::uuid, k.n::numeric, null::text, r.decide_le,
          'refus.facturation_auto.perimetre_coupe'::text, 'plateforme.facturation_auto_regler'::text
     from (select distinct on (x.perimetre) x.*
             from plateforme.reglages_facturation_auto x

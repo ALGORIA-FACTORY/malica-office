@@ -163,5 +163,30 @@ export async function refuser(
   assert.match(message, motif);
 }
 
+/** Un cabinet payeur depuis le 20 octobre 2026, jamais relevé ; le robot (fenêtre : 1 mois) passe deux mois plus tard. */
+export async function unCabinetEnRetard(db: pg.PoolClient) {
+  const s: Socle = await socle(db);
+  await regler(db, s, "cabinets", true, 1);
+  // L'offre « solo » n'a de règle de cabinet que depuis le 19 octobre 2026 (et son référentiel de numéro depuis le 20) : le cabinet paie depuis le 20 octobre, et le robot ne passe que deux mois pleins plus tard (octobre et novembre sont alors sautés).
+  // jour, et le robot ne passe que deux mois pleins plus tard (octobre et novembre sont alors sautés).
+  const depuis = "2026-10-20";
+  const d = await decor(db, "solo", depuis);
+  const c = await uneComptabilite(db, d);
+  await db.query(
+    `insert into facturation.acces
+       (tenant_id, licence_id, canal, cabinet_tenant_id, offre_code, offre_depuis, statut,
+        propose_le, propose_par, repondu_le, repondu_par, effet_du)
+     values ($1, $2, 'cabinet', $3, 'solo', (ref.offre_a('solo', $6::date)).effective_from,
+             'actif', $6::date, $4, $6::date, $5, $6::date)`,
+    [d.tenant, d.licence, c.cabinet, c.expert, d.titulaire, depuis],
+  );
+  const { rows: j } = await db.query<{ j: string }>(
+    "select (date_trunc('month', current_date) + interval '2 months 4 days')::date::text as j",
+  );
+  const jour = j[0]!.j;
+  await passer(db, jour);
+  return { s, d, c, jour, depuis };
+}
+
 export const compter = async (db: pg.PoolClient, sql: string, valeurs: unknown[] = []) =>
   Number((await db.query<{ n: string }>(sql, valeurs)).rows[0]!.n);
