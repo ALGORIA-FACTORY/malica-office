@@ -25,7 +25,6 @@ import {
   decor,
   enPersonne,
   factureDeLaComptabilite,
-  factureDeLaPme,
   facturesDAvance,
   jourParJour,
   millimes,
