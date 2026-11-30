@@ -4454,6 +4454,16 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.facturation_auto.prerequis_manquant":
+    "Billing cannot be opened: a prerequisite is missing (issuer, series, tax, price grid or time zone).",
+  "refus.facturation_auto.perimetre_ferme": "This billing scope is closed: open it first.",
+  "refus.facturation_auto.perimetre_coupe":
+    "This billing scope is switched off while subscriptions are due: open it then catch up.",
+  "refus.facturation.emetteur_absent":
+    "No issuer is designated: billing cannot request anything, the operation is refused.",
+  "tour.atraiter.famille.perimetre_coupe": "Billing scope switched off",
+  "tour.atraiter.geste.rattraper": "Run billing again",
+  "tour.atraiter.geste.rouvrir": "Reopen the scope",
   "refus.facturation.echeance_hors_fenetre":
     "A statement month is older than the catch-up window: request it or write it off from the tower.",
   "tour.atraiter.famille.echeance_hors_fenetre": "Firm due date outside the window",

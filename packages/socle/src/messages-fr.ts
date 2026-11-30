@@ -4584,6 +4584,17 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.facturation_auto.prerequis_manquant":
+    "La facturation ne peut pas s’ouvrir : il manque un prérequis (émetteur, série, fiscalité, grille ou fuseau).",
+  "refus.facturation_auto.perimetre_ferme":
+    "Ce périmètre de facturation est fermé : ouvrez-le d’abord.",
+  "refus.facturation_auto.perimetre_coupe":
+    "Ce périmètre de facturation est coupé alors que des abonnements sont dus : ouvrez-le puis rattrapez.",
+  "refus.facturation.emetteur_absent":
+    "Aucun émetteur n’est désigné : la facturation ne peut rien demander, l’opération est refusée.",
+  "tour.atraiter.famille.perimetre_coupe": "Périmètre de facturation coupé",
+  "tour.atraiter.geste.rattraper": "Repasser la facturation",
+  "tour.atraiter.geste.rouvrir": "Rouvrir le périmètre",
   "refus.facturation.echeance_hors_fenetre":
     "Un mois de relevé est plus ancien que la fenêtre de rattrapage : demandez-le ou passez-le en pertes depuis la tour.",
   "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de cabinet hors fenêtre",

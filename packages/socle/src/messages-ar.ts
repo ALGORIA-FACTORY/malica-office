@@ -4269,6 +4269,16 @@ export const ar: Dict = {
   "refus.virement.montant_inexact": "يجب أن يساوي المبلغ مبلغ الكشف بالضبط: {attendu}.",
   "refus.virement.date": "تاريخ التحويل لا يكون في المستقبل ولا قبل شهر الكشف.",
   "refus.virement.reference": "أدخلوا مرجع التحويل.",
+  "refus.facturation_auto.prerequis_manquant":
+    "لا يمكن فتح الفوترة: ينقص شرط مسبق (المُصدِر أو السلسلة أو الجباية أو الشبكة التعريفية أو التوقيت).",
+  "refus.facturation_auto.perimetre_ferme": "نطاق الفوترة هذا مغلق: افتحوه أولاً.",
+  "refus.facturation_auto.perimetre_coupe":
+    "نطاق الفوترة هذا مقطوع بينما توجد اشتراكات مستحقة: افتحوه ثم استدركوا.",
+  "refus.facturation.emetteur_absent":
+    "لم يُعيَّن أي مُصدِر: لا يمكن للفوترة طلب أي شيء، فالعملية مرفوضة.",
+  "tour.atraiter.famille.perimetre_coupe": "نطاق الفوترة مقطوع",
+  "tour.atraiter.geste.rattraper": "إعادة تشغيل الفوترة",
+  "tour.atraiter.geste.rouvrir": "إعادة فتح النطاق",
   "refus.facturation.echeance_hors_fenetre":
     "شهر كشف أقدم من نافذة الاستدراك: اطلبوه أو اشطبوه من البرج.",
   "tour.atraiter.famille.echeance_hors_fenetre": "استحقاق مكتب خارج النافذة",
