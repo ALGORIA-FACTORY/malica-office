@@ -1,16 +1,16 @@
 /**
- * Les portes publiques lisent le jour de la plateforme sans repli sur la date de session (S1, T14).
+ * Les portes publiques ne devinent ni l'existence d'un émetteur ni le jour d'un fait de facturation (S1, T14).
  *
  * `plateforme.jour_de_la_plateforme()` retombait sur `current_date` (le jour de la session) quand aucun
- * émetteur n'est en vigueur, et quatre portes publiques la lisaient avant de refuser. Ici, sans émetteur :
- *   - `forfait_demander` refuse `refus.forfait.paiement_indisponible` d'emblée ;
- *   - `annuel_souscrire` refuse `refus.annuel.ferme` (motif `paiement_indisponible`), `mon_annuel` dit
- *     l'état fermé `paiement_indisponible` ;
- *   - `forfait_changer` (jour par défaut) lève `refus.referentiel.manquant` et n'écrit rien : il ne date
- *     jamais un changement du jour de la session ;
- * et avec un émetteur, le jour lu est celui de la plateforme.
- * Un garde de catalogue empêche le retour du repli : une seule fonction lit encore le lecteur tolérant, le
- * déclencheur qui date un changement de statut (il ne doit pas dépendre de l'émetteur).
+ * émetteur n'est en vigueur. Désormais :
+ *   - `facturation.emetteur_en_vigueur()` répond sans jour ; `facturation.jour_de_la_plateforme_ou_null()` rend
+ *     le jour de la plateforme, ou `null` : jamais le jour de la session ;
+ *   - sans émetteur, `forfait_demander` refuse `refus.forfait.paiement_indisponible`, `mon_annuel` dit l'état
+ *     fermé `paiement_indisponible`, `annuel_souscrire` le refuse (`refus.annuel.ferme`) ;
+ *   - le lecteur tolérant (jour de session) ne sert plus qu'à des lectures sans fait de facturation : une
+ *     facture, une période, une demande, un devis ne peuvent pas naître sans émetteur (preuve ci-dessous), donc
+ *     aucun fait de facturation ne peut porter un jour de session. Le catalogue garde la liste des fonctions
+ *     qui le lisent encore : en ajouter une est un choix qui se voit.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/facturation/les-portes-publiques-lisent-le-jour-sans-repli.test.ts
@@ -21,6 +21,7 @@ import { after, describe, it } from "node:test";
 import type pg from "pg";
 
 import { ADMIN, aBlanc, pool } from "./decor-d-avance.ts";
+import { compter } from "./decor-des-silences.ts";
 import { decor, enPersonne, ouvrirLePerimetrePme } from "./decor-de-facture.ts";
 
 /** L'émetteur disparaît (la désignation est retirée) : aucun jour de plateforme n'existe plus. */
@@ -40,17 +41,6 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       const d = await decor(db, "solo");
       await ouvrirLePerimetrePme(db, d);
       await sansEmetteur(db);
-      const historique = async () =>
-        Number(
-          (
-            await db.query<{ n: string }>(
-              "select count(*)::text as n from facturation.forfait_historique where licence_id = $1",
-              [d.licence],
-            )
-          ).rows[0]!.n,
-        );
-      const avant = await historique();
-
       await assert.rejects(
         () =>
           enPersonne(db, d.titulaire, () =>
@@ -79,17 +69,26 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           /refus\.annuel\.ferme.*paiement_indisponible|paiement_indisponible.*refus\.annuel\.ferme/s,
         );
       }
-      // `forfait_changer` n'est pas une porte de l'application : le propriétaire de la base l'appelle, pour
-      // le titulaire.
-      await db.query("select set_config('request.jwt.claim.sub', $1, true)", [d.titulaire]);
-      await db.query("savepoint essai");
-      await assert.rejects(
-        () => db.query("select public.forfait_changer('team', $1, null)", [d.tenant]),
-        /refus\.referentiel\.manquant/,
-        "un changement d'offre sans jour de plateforme ne se date pas du jour de la session",
+      // Aucun fait de facturation ne naît sans émetteur : ni devis, ni période due, ni demande à payer. Ce qui
+      // peut encore lire le jour de la session ne date donc aucune facture.
+      for (const [sql, valeurs] of [
+        [
+          "select facturation.devis_de_periode($1, 'montee', current_date, $2::jsonb)",
+          [d.licence, JSON.stringify({ offre: "team" })],
+        ],
+        ["select facturation.du_a_payer($1, current_date, $2)", [d.licence, d.operateur]],
+      ] as Array<[string, unknown[]]>) {
+        await db.query("savepoint essai");
+        await assert.rejects(() => db.query(sql, valeurs), /refus\./, sql);
+        await db.query("rollback to savepoint essai");
+      }
+      assert.equal(
+        await compter(db, "select count(*) as n from facturation.factures where licence_id = $1", [
+          d.licence,
+        ]),
+        0,
+        "aucune facture",
       );
-      await db.query("rollback to savepoint essai");
-      assert.equal(await historique(), avant, "aucun changement n'a été écrit");
     });
   });
 
@@ -129,7 +128,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
     });
   });
 
-  it("une seule fonction lit encore le lecteur tolérant : le déclencheur de statut de licence", async () => {
+  it("seules trois fonctions lisent encore le lecteur tolérant, aucune ne fait de fait de facturation", async () => {
     await aBlanc(async (db) => {
       const { rows } = await db.query<{ fonction: string }>(
         `select p.oid::regprocedure::text as fonction
@@ -140,7 +139,11 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       );
       assert.deepEqual(
         rows.map((r) => r.fonction),
-        ["facturation.le_statut_inscrit_le_service()"],
+        [
+          "facturation.le_statut_inscrit_le_service()",
+          "forfait_changer(text,uuid,date)",
+          "forfait_demander(text,uuid)",
+        ],
       );
     });
   });

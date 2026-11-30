@@ -78,7 +78,9 @@ describe("les familles releve_non_regle et lien_non_constate de la tour", { skip
         delai[0]!.n > 0 && !tour.some((l) => l.objet_id === recent),
         "le relevé du jour n'a pas dépassé son délai de blocage",
       );
-      assert.equal(tour.find((l) => l.objet_id === ancien)!.porte, null);
+      // Sa porte (lot S1a, 20261231397810) : inscrire le virement reçu, signé et motivé ; sans elle la ligne
+      // n'avait pas de geste (`null`, lot S0).
+      assert.equal(tour.find((l) => l.objet_id === ancien)!.porte, "plateforme.virement_constater");
       assert.ok(((await resume(db, d))["releve_non_regle"] ?? 0) >= 1);
     });
   });
