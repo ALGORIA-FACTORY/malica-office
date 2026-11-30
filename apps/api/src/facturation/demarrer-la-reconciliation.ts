@@ -12,7 +12,12 @@
  *
  * Un seul passage à la fois, même si deux API tournent : le verrou consultatif de session.
  */
-import { horsRlsAuthentificationSeule, sousIdentiteDuServeur, sousVerrouDeSession } from "../db.ts";
+import {
+  horsRlsAuthentificationSeule,
+  sousIdentiteDuServeur,
+  sousVerrouDeSession,
+  type Requete,
+} from "../db.ts";
 import { facturation } from "../depots/facturation.ts";
 import { tracerUnTravail } from "../observabilite/journal.ts";
 
@@ -20,24 +25,38 @@ const CADENCE_MS = 15 * 60 * 1000;
 const PREMIER_TOUR_MS = 2 * 60 * 1000;
 
 /** Ce qu'un tour a fait : combien de liens regardés, et ceux qui n'ont pas pu l'être. */
-interface BilanDeLaReconciliation {
+export interface BilanDeLaReconciliation {
   regardes: number;
   echecs: Array<{ paiement: string; cause: string }>;
 }
 
+/** Ce qu'un tour demande à la base ; les épreuves y mettent leur transaction et leur faux prestataire. */
+export interface DependancesDeLaReconciliation {
+  lister: () => Promise<Array<{ paiement_id: string; payeur: string }>>;
+  sousIdentite: <T>(payeur: string, travail: (db: Requete) => Promise<T>) => Promise<T>;
+}
+
+const PAR_DEFAUT: DependancesDeLaReconciliation = {
+  lister: async () =>
+    (
+      await horsRlsAuthentificationSeule((db) =>
+        db.query<{ paiement_id: string; payeur: string }>(
+          "select paiement_id, payeur from fabrique.paiements_a_reconcilier()",
+        ),
+      )
+    ).rows,
+  sousIdentite: sousIdentiteDuServeur,
+};
+
 /** Un tour, sous le rôle de l'API : chaque paiement dans sa propre transaction. */
-async function tourDeReconciliation(): Promise<BilanDeLaReconciliation> {
-  const { rows } = await horsRlsAuthentificationSeule((db) =>
-    db.query<{ paiement_id: string; payeur: string }>(
-      "select paiement_id, payeur from fabrique.paiements_a_reconcilier()",
-    ),
-  );
+export async function tourDeReconciliation(
+  d: DependancesDeLaReconciliation = PAR_DEFAUT,
+): Promise<BilanDeLaReconciliation> {
+  const rows = await d.lister();
   const echecs: BilanDeLaReconciliation["echecs"] = [];
   for (const p of rows) {
     try {
-      await sousIdentiteDuServeur(p.payeur, (db) =>
-        facturation.verifierPaiement(db, p.paiement_id),
-      );
+      await d.sousIdentite(p.payeur, (db) => facturation.verifierPaiement(db, p.paiement_id));
     } catch (e) {
       const cause = e instanceof Error ? e.message : "inconnue";
       echecs.push({ paiement: p.paiement_id, cause });
@@ -60,7 +79,7 @@ export function demarrerLaReconciliation() {
       await tracerUnTravail(
         "reconciliation_des_paiements",
         null,
-        () => sousVerrouDeSession(cle, tourDeReconciliation),
+        () => sousVerrouDeSession(cle, () => tourDeReconciliation()),
         {
           juger: (b) => ({
             issue: b && b.echecs.length > 0 ? "erreur" : "ok",

@@ -25,19 +25,40 @@ async function noterEnBase(raison: RaisonDeRejet): Promise<void> {
   );
 }
 
-interface Dependances {
+export interface Dependances {
   noter: (raison: RaisonDeRejet) => Promise<void>;
+  /** Le payeur d'un paiement encore à relire sous cette référence ; `null` : rien à faire. */
+  payeurARelire: (paiementId: string, reference: string) => Promise<string | null>;
+  /** La vérification ordinaire d'un paiement, sous l'identité de son payeur. */
+  verifier: (payeur: string, paiementId: string) => Promise<unknown>;
 }
 
+const PAR_DEFAUT: Dependances = {
+  noter: noterEnBase,
+  payeurARelire: async (paiementId, reference) => {
+    const { rows } = await horsRlsAuthentificationSeule((db) =>
+      db.query<{ u: string | null }>(
+        "select public.paiement_payeur_a_relire($1, 'flouci', $2) as u",
+        [paiementId, reference],
+      ),
+    );
+    return rows[0]?.u ?? null;
+  },
+  verifier: (payeur, paiementId) =>
+    sousIdentiteDuServeur(payeur, (db) => facturation.verifierPaiement(db, paiementId)),
+};
+
 /**
- * Le récepteur, ses dépendances injectables (les épreuves y mettent un compteur). Un rejet est compté
- * et consigné ; si le compte lui-même échoue, on le dit au journal et la réponse reste celle d'avant.
+ * Le récepteur, ses dépendances injectables (les épreuves y mettent un compteur, leur transaction).
+ * Un rejet est compté et consigné ; si le compte lui-même échoue, on le dit au journal et la réponse
+ * reste celle d'avant.
  */
-export function creerLeRecepteur(dependances: Dependances = { noter: noterEnBase }) {
+export function creerLeRecepteur(dependances: Partial<Dependances> = {}) {
+  const d: Dependances = { ...PAR_DEFAUT, ...dependances };
   const rejeter = async (res: Response, statut: number, raison: RaisonDeRejet) => {
     consigner("paiement_notification", "refus", { detail: { raison } });
     try {
-      await dependances.noter(raison);
+      await d.noter(raison);
     } catch (e) {
       console.error(
         `[paiement] rejet de notification non compté (${raison}) : ${e instanceof Error ? e.message : e}`,
@@ -66,13 +87,7 @@ export function creerLeRecepteur(dependances: Dependances = { noter: noterEnBase
       await rejeter(res, 400, "corps_illisible");
       return;
     }
-    const { rows } = await horsRlsAuthentificationSeule((db) =>
-      db.query<{ u: string | null }>(
-        "select public.paiement_payeur_a_relire($1, 'flouci', $2) as u",
-        [n.paiementId, n.reference],
-      ),
-    );
-    const payeur = rows[0]?.u ?? null;
+    const payeur = await d.payeurARelire(n.paiementId, n.reference);
     // Déjà constaté, ou inconnu sous cette référence : rien à faire, et Flouci
     // n'a pas à relancer.
     if (!payeur) {
@@ -83,7 +98,7 @@ export function creerLeRecepteur(dependances: Dependances = { noter: noterEnBase
       return;
     }
     try {
-      await sousIdentiteDuServeur(payeur, (db) => facturation.verifierPaiement(db, n.paiementId));
+      await d.verifier(payeur, n.paiementId);
       res.status(200).end();
     } catch (e) {
       const err = e as Error;
