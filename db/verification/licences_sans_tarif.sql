@@ -1,8 +1,9 @@
 -- Les licences que la grille ne sait pas chiffrer (T18) : LECTURE SEULE, pour le CEO.
 --
--- Une licence dont l'offre est datée d'avant la première ligne de grille n'a pas de tarif : le
--- robot ne lui facture rien et ne lui demande rien (voir la migration
--- 20261231392000_une_licence_sans_tarif_ne_se_tait_plus.sql). Ce script chiffre l'enjeu pour que
+-- Une licence dont la période due (ou, si elle n'a jamais payé, l'offre en cours) commence avant la
+-- première ligne de grille n'a pas de tarif : le robot ne lui facture rien et ne lui demande rien
+-- (voir les migrations 20261231392000_une_licence_sans_tarif_ne_se_tait_plus.sql et
+-- 20261231397500_une_licence_n_est_sans_tarif_qu_au_debut_de_sa_periode.sql). Ce script chiffre l'enjeu pour que
 -- le CEO tranche ; il n'écrit rien (transaction en lecture seule, annulée à la fin) et ne montre
 -- aucun identifiant réel : chaque licence est désignée par l'empreinte SHA-256 de son
 -- identifiant (12 premiers caractères) ; la correspondance se fait en base, par qui a le droit
@@ -10,8 +11,9 @@
 --
 -- Colonnes :
 --   licence          empreinte de l'identifiant de la licence
---   source           licence = l'offre en cours est datée d'avant la grille ;
---                    historique = une ligne d'historique de forfait l'est
+--   source           licence = jamais payée, l'offre en cours est datée d'avant la grille ;
+--                    periode = une période est due et aucun prix n'existe à son premier jour
+--                    (R9 ; une ligne d'historique que plus rien ne court n'est jamais regardée)
 --   offre_code       l'offre
 --   offre_depuis     la date de l'offre (d'avant la première grille)
 --   statut           active / suspendue

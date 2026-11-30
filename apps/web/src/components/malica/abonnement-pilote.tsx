@@ -1201,6 +1201,12 @@ export function MesFactures() {
     enabled: principal,
     retry: false,
   });
+  const solde = useQuery({
+    queryKey: ["mon-solde"],
+    queryFn: () => office().facturation.monSolde(),
+    enabled: principal,
+    retry: false,
+  });
   const payer = useMutation({
     mutationFn: (factureId: string) => office().facturation.payerFacture(factureId),
     onSuccess: async (p) => {
@@ -1219,6 +1225,14 @@ export function MesFactures() {
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
+      {solde.data ? (
+        <p className="mt" data-solde-createur role="status">
+          {t("pme.reglages.factures.solde", {
+            montant: montant(solde.data.solde, locale),
+            devise: solde.data.devise ?? "",
+          })}
+        </p>
+      ) : null}
       {factures.data.map((f) => {
         const due = f.etat === "a_echoir" || f.etat === "en_retard" || f.etat === "partielle";
         return (

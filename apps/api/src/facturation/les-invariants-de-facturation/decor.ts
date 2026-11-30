@@ -155,6 +155,11 @@ export async function retirerUnePlace(db: Db, tenant: string): Promise<void> {
 export async function unNouveauDirigeant(db: Db, tenant: string): Promise<string> {
   const qui = randomUUID();
   await personnesDEssai(db, qui);
+  // Le nouveau titulaire a un nom de profil, comme tout titulaire : une facture de reprise le porte.
+  await db.query(
+    "insert into identity.profiles (user_id, display_name) values ($1, 'Karim Mansouri')",
+    [qui],
+  );
   await db.query(
     "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
     [tenant, qui],

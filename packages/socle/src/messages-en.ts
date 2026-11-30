@@ -4637,6 +4637,8 @@ export const en: Dict = {
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
+  "pme.reglages.factures.solde":
+    "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Download invoice {numero} as PDF",
   "pme.reglages.factures.enregistree": "Invoice saved: {chemin}",

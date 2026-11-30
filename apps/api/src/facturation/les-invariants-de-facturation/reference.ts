@@ -223,6 +223,12 @@ export interface Scenario {
    * référence ne lit pas ce champ, c'est la base qui doit dater tout geste au jour de la plateforme.
    */
   fuseauDeSession?: string;
+  /**
+   * La grille ne chiffre pas le jour de naissance (naissance avant la grille publiée) : R8, la
+   * licence est DÉCLARÉE sans tarif, sa période de naissance n'est ni chiffrée ni facturée. Les
+   * périodes ouvertes plus tard (montée, réactivation) se chiffrent à leur propre jour.
+   */
+  sansTarifALaNaissance?: boolean;
 }
 
 type Cause =
@@ -281,6 +287,13 @@ export interface Attendu {
   releves: LigneDeReleveAttendue[];
   /** Le jour où la comptabilité prend effet (null : jamais, ou pas encore). */
   effetsDeLaComptabilite: Jour[];
+  /**
+   * Le solde créditeur du titulaire (DÉCISION DU CEO du 25/11, « à la manière d'Anthropic ») : un
+   * second paiement ne crée aucune facture ; son montant est REÇU, puis IMPUTÉ à la période suivante
+   * (qui naît réglée, avec sa facture à ce moment-là) ou RENDU par la tour. Rien ne se perd :
+   * recu = impute + rendu + restant, au millime. Montants TTC.
+   */
+  solde: { recu: number; impute: number; rendu: number; restant: number };
 }
 
 interface Interne {
@@ -340,6 +353,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let fermee = false;
   let suspendue = false;
   let dernierPassage: Jour = s.ancre;
+  // Le solde créditeur : reçu, imputé aux périodes suivantes, rendu par la tour (décision du 25/11).
+  const solde = { recu: 0, impute: 0, rendu: 0, restant: 0 };
 
   const cabinetActif = (): Cabinet | null => cabinets[cabinets.length - 1] ?? null;
   /** La comptabilité qui paie `jour` : la dernière dont l'effet est posé et la fin n'est pas venue. */
@@ -405,6 +420,10 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       if (ht < 0) throw new Error(`scénario incohérent : un HT négatif (${ht}) le ${du}`);
       const f = r.fiscalite(du);
       const tva = tvaDe(ht, f.taux);
+      // La période suivante naît réglée par le solde créditeur, dans la limite de son TTC.
+      const imputation = Math.min(solde.restant, ht + tva + f.timbre);
+      solde.restant -= imputation;
+      solde.impute += imputation;
       periodes.push({
         cause,
         indexEtape,
@@ -434,6 +453,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
 
   /** Le robot a posé le dû de chaque frontière échue ; le titulaire le paie le jour du passage. */
   const renouveler = (jour: Jour, indexEtape: number): void => {
+    // R8 : une naissance que la grille ne chiffre pas n'ouvre aucune période (déclarée, jamais tue).
+    if (s.sansTarifALaNaissance && !courante && internes.length === 0) return;
     for (let garde = 0; garde < 8; garde++) {
       if (courante && courante.au > jour) return;
       const f: Jour = courante ? courante.au : frontiere;
@@ -512,10 +533,22 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
         break;
       }
-      case "paiement_en_double":
+      case "paiement_en_double": {
+        // Règle 1 : aucune facture de plus. Le second paiement du dernier paiement de période est
+        // REÇU : son montant devient un solde créditeur du titulaire.
+        const derniere = periodes[periodes.length - 1];
+        if (derniere) {
+          solde.recu += derniere.ttc;
+          solde.restant += derniere.ttc;
+        }
+        break;
+      }
       case "solde_rembourse":
-        // Aucun effet sur les périodes : le surplus est refusé, ou imputé à la période suivante,
-        // ou rendu par la tour ; aucune facture de plus (règle 1).
+        // La tour rend ce qui reste du solde : seul remboursement admis, jamais automatique. Sans
+        // solde, rien à rendre : refus nommé (R8, jamais de silence).
+        if (solde.restant === 0) refus.push({ indexEtape: i, motif: "solde_aucun" });
+        solde.rendu += solde.restant;
+        solde.restant = 0;
         break;
       case "releve_repaye":
         // Un relevé payé deux fois : le second paiement est refusé, aucune écriture de plus.
@@ -749,5 +782,6 @@ export function simuler(s: Scenario, r: Regles): Attendu {
     resiliations,
     releves,
     effetsDeLaComptabilite,
+    solde,
   };
 }
