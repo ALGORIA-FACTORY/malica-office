@@ -1249,3 +1249,45 @@ describe("le solde créditeur, décision du CEO du 25/11 : reçu, imputé à la 
     }
   });
 });
+
+describe("décision du CEO du 29/11 (R3, R4, D2) : descente programmée, résiliation effective, réactivation", () => {
+  const cas = (avec: boolean, reactivation: string, cycle: "mensuel" | "annuel"): Etape[] => [
+    passage("2026-12-01"),
+    ...(cycle === "annuel" ? [{ jour: "2026-12-01", quoi: "annuel" } as Etape] : []),
+    ...(avec ? [{ jour: "2026-12-01", quoi: "descendre", offre: "basic" } as Etape] : []),
+    { jour: "2026-12-01", quoi: "resilier" },
+    passage(cycle === "annuel" ? "2027-12-01" : "2027-01-01"),
+    { jour: reactivation, quoi: "reactiver" },
+  ];
+  const quand: Array<[string, string, "mensuel" | "annuel"]> = [
+    ["mensuel, réactivation immédiate", "2027-01-01", "mensuel"],
+    ["mensuel, réactivation après trois mois", "2027-04-01", "mensuel"],
+    ["annuel, réactivation immédiate", "2027-12-01", "annuel"],
+    ["annuel, réactivation après trois mois", "2028-03-01", "annuel"],
+  ];
+  for (const [nom, jour, cycle] of quand) {
+    it(`${nom} : avec descente la période neuve naît à Basic, sans descente elle garde Team`, () => {
+      const avec = simuler(
+        { ancre: "2026-12-01", offre: "team", etapes: cas(true, jour, cycle) },
+        reglesAvecLimites(),
+      );
+      const derniere = avec.periodes.at(-1)!;
+      assert.equal(derniere.cause, "reactivation");
+      assert.equal(derniere.du, jour);
+      assert.equal(derniere.offre, "basic");
+      // Aucune facture de descente : une période de plus que sans réactivation, jamais un avoir.
+      assert.equal(avec.descentes[0]!.statut, "appliquee");
+      assert.equal(avec.descentes[0]!.effet, cycle === "annuel" ? "2027-12-01" : "2027-01-01");
+      assert.equal(derniere.deduction, 0);
+      assert.equal(derniere.remplace, -1);
+      const sans = simuler(
+        { ancre: "2026-12-01", offre: "team", etapes: cas(false, jour, cycle) },
+        reglesAvecLimites(),
+      );
+      assert.equal(sans.periodes.at(-1)!.offre, "team");
+      assert.equal(sans.descentes.length, 0);
+      assert.ok(derniere.ht < sans.periodes.at(-1)!.ht);
+      assert.equal(avec.periodes.length, sans.periodes.length);
+    });
+  }
+});

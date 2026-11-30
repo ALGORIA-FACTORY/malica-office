@@ -102,16 +102,6 @@
       "invariants": ["I6"]
     },
     {
-      "id": "n.second-lien.montee",
-      "lot": "P1 (périodes payées)",
-      "titre": "La montée n'ouvre pas une période neuve d'un mois qui repart ce jour-là : le moteur facture un complément jusqu'à l'ancre, sans déduction exacte sur le prix brut (§3.3).",
-      "selecteur": {
-        "famille": "n",
-        "variante": "second-lien"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "s.cabinet-pendant-l-essai.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -210,6 +200,26 @@
         "variante": "fuseau-decale"
       },
       "invariants": ["I27"]
+    },
+    {
+      "id": "h.reactivation-lendemain-avec-descente-annuel.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
+      "selecteur": {
+        "famille": "h",
+        "variante": "reactivation-lendemain-avec-descente-annuel"
+      },
+      "invariants": ["I3", "I30", "I31"]
+    },
+    {
+      "id": "h.reactivation-apres-mois-avec-descente-annuel.descente",
+      "lot": "P3 (descente, résiliation, annuel)",
+      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
+      "selecteur": {
+        "famille": "h",
+        "variante": "reactivation-apres-mois-avec-descente-annuel"
+      },
+      "invariants": ["I3", "I30", "I31"]
     }
   ]
 }

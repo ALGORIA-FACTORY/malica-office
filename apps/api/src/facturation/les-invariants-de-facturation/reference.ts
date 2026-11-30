@@ -451,6 +451,24 @@ export function simuler(s: Scenario, r: Regles): Attendu {
     return interne;
   };
 
+  /**
+   * R3 : une descente programmée prend effet à la frontière, sans facture ni crédit. Décision
+   * proposée au CEO (C21) : elle n'est refusée que si l'usage du jour dépasse les limites de
+   * l'offre visée. Décision du CEO du 29/11 (R3, R4, D2) : si la résiliation a fermé la licence
+   * entre-temps, la descente reste valable ; la réactivation est un renouvellement d'ancre neuve
+   * et la période neuve naît à l'offre basse, sans facture de descente et sans crédit.
+   */
+  const appliquerLaDescente = (jour: Jour): void => {
+    if (!descente) return;
+    if (membres > r.siegesInclus(descente.offre, jour)) {
+      descentes[descente.rang]!.statut = "refusee";
+    } else {
+      offre = descente.offre;
+      descentes[descente.rang]!.statut = "appliquee";
+    }
+    descente = null;
+  };
+
   /** Le robot a posé le dû de chaque frontière échue ; le titulaire le paie le jour du passage. */
   const renouveler = (jour: Jour, indexEtape: number): void => {
     // R8 : une naissance que la grille ne chiffre pas n'ouvre aucune période (déclarée, jamais tue).
@@ -479,17 +497,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
           c.departEnAttente = false;
         }
       }
-      if (descente) {
-        // Décision proposée au CEO (C21) : une descente n'est refusée que si l'usage du jour dépasse
-        // les limites de l'offre visée ; sinon elle s'applique à la frontière, sans facture ni crédit.
-        if (membres > r.siegesInclus(descente.offre, f)) {
-          descentes[descente.rang]!.statut = "refusee";
-        } else {
-          offre = descente.offre;
-          descentes[descente.rang]!.statut = "appliquee";
-        }
-        descente = null;
-      }
+      appliquerLaDescente(f);
       const cause: Cause =
         periodes.length === 0 && !internes.length ? "naissance" : "renouvellement";
       if (jour > ajouterJours(f, r.delaiDeFermeture)) {
@@ -629,6 +637,7 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       case "reactiver": {
         if (fermee) {
           fermee = false;
+          appliquerLaDescente(e.jour);
           ouvrir("reactivation", i, e.jour, e.jour, ajouterMois(e.jour, 1), offre, false, null);
         }
         break;
