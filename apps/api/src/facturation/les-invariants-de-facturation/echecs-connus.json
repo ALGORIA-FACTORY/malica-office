@@ -170,26 +170,6 @@
         "variante": "fuseau-decale"
       },
       "invariants": ["I27"]
-    },
-    {
-      "id": "h.reactivation-lendemain-avec-descente-annuel.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "reactivation-lendemain-avec-descente-annuel"
-      },
-      "invariants": ["I3", "I30", "I31"]
-    },
-    {
-      "id": "h.reactivation-apres-mois-avec-descente-annuel.descente",
-      "lot": "P3 (descente, résiliation, annuel)",
-      "titre": "Une descente programmée pendant l'année payée n'est pas gardée jusqu'à la fin de l'année puis à la réactivation : la période neuve naît à l'offre haute (R3, R4, D2, décision du CEO du 29/11).",
-      "selecteur": {
-        "famille": "h",
-        "variante": "reactivation-apres-mois-avec-descente-annuel"
-      },
-      "invariants": ["I3", "I30", "I31"]
     }
   ]
 }
