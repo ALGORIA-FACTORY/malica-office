@@ -4454,6 +4454,12 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.facturation.echeance_hors_fenetre":
+    "A statement month is older than the catch-up window: request it or write it off from the tower.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Firm due date outside the window",
+  "tour.atraiter.geste.echeance_demander": "Request the month's statement",
+  "tour.atraiter.geste.echeance_en_pertes": "Write off",
+  "tour.atraiter.periode": "Month (first day)",
   "refus.facturation.licence_sans_societe":
     "This licence has no company left to invoice: designate the company from the tower so the payment request can be posted.",
   "refus.facturation.licence_introuvable": "This licence does not exist or is terminated.",

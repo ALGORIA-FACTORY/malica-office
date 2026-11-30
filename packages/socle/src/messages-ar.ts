@@ -4269,6 +4269,12 @@ export const ar: Dict = {
   "refus.virement.montant_inexact": "يجب أن يساوي المبلغ مبلغ الكشف بالضبط: {attendu}.",
   "refus.virement.date": "تاريخ التحويل لا يكون في المستقبل ولا قبل شهر الكشف.",
   "refus.virement.reference": "أدخلوا مرجع التحويل.",
+  "refus.facturation.echeance_hors_fenetre":
+    "شهر كشف أقدم من نافذة الاستدراك: اطلبوه أو اشطبوه من البرج.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "استحقاق مكتب خارج النافذة",
+  "tour.atraiter.geste.echeance_demander": "طلب كشف الشهر",
+  "tour.atraiter.geste.echeance_en_pertes": "شطب كخسارة",
+  "tour.atraiter.periode": "الشهر (اليوم الأول)",
   "refus.facturation.licence_sans_societe":
     "لم تعد لهذه الرخصة شركة تُفوتَر: عيّنوا الشركة من البرج لكي يُنشأ طلب الدفع.",
   "refus.facturation.licence_introuvable": "هذه الرخصة غير موجودة أو مفسوخة.",

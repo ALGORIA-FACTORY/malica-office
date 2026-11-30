@@ -4584,6 +4584,12 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.facturation.echeance_hors_fenetre":
+    "Un mois de relevé est plus ancien que la fenêtre de rattrapage : demandez-le ou passez-le en pertes depuis la tour.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de cabinet hors fenêtre",
+  "tour.atraiter.geste.echeance_demander": "Demander le relevé du mois",
+  "tour.atraiter.geste.echeance_en_pertes": "Passer en pertes",
+  "tour.atraiter.periode": "Mois (premier jour)",
   "refus.facturation.licence_sans_societe":
     "Cette licence n’a plus de société à facturer : désignez la société depuis la tour pour que la demande à payer se pose.",
   "refus.facturation.licence_introuvable": "Cette licence n’existe pas ou est résiliée.",
