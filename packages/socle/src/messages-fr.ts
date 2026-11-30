@@ -4584,6 +4584,16 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.abonnement.dossier_ferme_impaye": "Ce dossier est fermé : la période due n’a pas été payée dans le délai. Inscrivez le règlement reçu hors ligne, ou prolongez le délai.",
+  "refus.virement.reference_deja_utilisee": "Cette référence de virement est déjà constatée : elle ne se constate qu’une fois.",
+  "refus.demande.prolongation_inutile": "Ce terme n’allonge pas le délai en vigueur, ou il est déjà passé : aucun délai n’est accordé.",
+  "refus.paiement.prestataire_hors_ligne": "Un règlement hors ligne se constate par une porte de la tour : il ne se choisit pas comme prestataire du paiement en ligne.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "Dossier fermé pour impayé",
+  "tour.atraiter.geste.regler_hors_ligne": "Inscrire le règlement reçu",
+  "tour.atraiter.geste.prolonger": "Prolonger le délai",
+  "tour.atraiter.montant": "Montant reçu",
+  "tour.atraiter.date": "Date de réception",
+  "tour.atraiter.jusqu_au": "Dernier jour ouvert",
   "refus.abonnement.releve_impaye":
     "Un relevé reste à régler : les nouvelles attributions sont fermées jusqu'à son paiement.",
   "tour.soldes.rembourser": "Inscrire un remboursement",

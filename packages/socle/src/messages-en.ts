@@ -4454,6 +4454,16 @@ export const en: Dict = {
   "refus.virement.date":
     "The transfer date can be neither in the future nor before the statement's month.",
   "refus.virement.reference": "Enter the transfer reference.",
+  "refus.abonnement.dossier_ferme_impaye": "This file is closed: the amount due was not paid within the deadline. Record the payment received offline, or extend the deadline.",
+  "refus.virement.reference_deja_utilisee": "This transfer reference is already recorded: it can only be recorded once.",
+  "refus.demande.prolongation_inutile": "This date does not extend the current deadline, or it has already passed: no extension is granted.",
+  "refus.paiement.prestataire_hors_ligne": "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
+  "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
+  "tour.atraiter.geste.prolonger": "Extend the deadline",
+  "tour.atraiter.montant": "Amount received",
+  "tour.atraiter.date": "Date received",
+  "tour.atraiter.jusqu_au": "Last open day",
   "refus.abonnement.releve_impaye":
     "A statement is still unpaid: new assignments are closed until it is paid.",
   "tour.soldes.rembourser": "Record a refund",
