@@ -37,13 +37,23 @@ interface BilanPme {
  * licence de l'épreuve, et ne rend rien pour toute autre (la base peut porter d'autres licences : le
  * compte rendu du passage ne compte alors que la nôtre).
  */
-async function passerQuandLaPorteEchoue(db: Db, etat: string, cle: string) {
+async function passerQuandLaPorteEchoue(db: Db, etat: string, cle: string, avecDemande = false) {
   const s = await socle(db);
   const p = await unePme(db, JOUR, "team");
   await db.query("set constraints all immediate");
   await db.query("set constraints all deferred");
   await regler(db, s, "pme", true);
   await db.query("reset role");
+  if (avecDemande) {
+    // Une demande à payer existe réellement (la porte d'origine la pose) : l'unicité qui la dit « déjà »
+    // dit vrai. Sans elle (ni période en vigueur), un conflit d'unicité inattendu se nomme (S1).
+    await db.query(
+      `select facturation.du_a_payer($1, $2::date,
+              (select r.decide_par from plateforme.reglages_facturation_auto r
+                where r.perimetre = 'pme' order by r.decide_le desc limit 1))`,
+      [p.licence, JOUR],
+    );
+  }
   await db.query(
     `create or replace function facturation.du_a_payer(p_licence uuid, p_jour date, p_acteur uuid)
        returns jsonb language plpgsql security definer set search_path = ''
@@ -85,6 +95,7 @@ describe("une violation d'exclusion n'est pas un déjà-fait", { skip: !ADMIN },
         db,
         "unique_violation",
         "refus.demande.existe",
+        true,
       );
       assert.equal(pme.deja_emises, 1, "la demande déjà ouverte est comptée « déjà »");
       assert.equal(pme.erreurs, 0, "ce n'est pas un échec");

@@ -15,7 +15,7 @@ import { after, describe, it } from "node:test";
 import type pg from "pg";
 
 import { ADMIN, pool, aBlanc } from "./decor-d-avance.ts";
-import { decor, enPersonne, type Decor } from "./decor-de-facture.ts";
+import { decor, enPersonne, ouvrirLePerimetrePme, type Decor } from "./decor-de-facture.ts";
 
 const palier = async (db: pg.PoolClient) =>
   (
@@ -56,7 +56,9 @@ describe("une recharge qui ne s'achète pas ou ne s'impute pas", { skip: !ADMIN 
       const d = await decor(db, "solo");
       const p = await palier(db);
       const recharge = await acheter(db, d, p.code);
-      // L'émetteur disparaît entre l'achat et la préparation (désignation retirée).
+      // Le périmètre est ouvert (périmètre fermé, la facturation est à l'arrêt : `null`, S1a), puis
+      // l'émetteur disparaît entre l'achat et la préparation (désignation retirée).
+      await ouvrirLePerimetrePme(db, d);
       await db.query("set local session_replication_role = replica");
       await db.query("delete from facturation.emetteurs");
       await db.query("set local session_replication_role = origin");
@@ -148,6 +150,14 @@ describe("une recharge qui ne s'achète pas ou ne s'impute pas", { skip: !ADMIN 
           .then((r) => r.rows[0]!.c);
       assert.equal(await cause(db), null, "opérante : rien à dire");
 
+      // Les deux décisions naissent dans la même transaction, donc au même `decide_le` : la première est
+      // antidatée (sans cela l'ordre `decide_le, id` départagerait au hasard d'un uuid).
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "update facturation.recharge_automatique set decide_le = decide_le - interval '1 minute' where licence_id = $1",
+        [d.licence],
+      );
+      await db.query("set local session_replication_role = origin");
       // ... puis le prélèvement se ferme : elle reste « active » mais ne s'achètera plus.
       await db.query(
         "update facturation.prestataires_paiement set debit_automatique = false where code = 'flouci'",

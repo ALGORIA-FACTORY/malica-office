@@ -86,7 +86,9 @@ describe("le moteur de facturation et ses prérequis", { skip: !ADMIN }, () => {
         pme.titulaire,
         "select public.paiement_recharge_preparer($1)",
         [recharge],
-        /refus\.facturation\.emetteur_absent/,
+        // L'écran de recharge dit « paiement indisponible » (le client le lit, lot S1b) ; la montée garde
+        // l'absence d'émetteur nommée. Périmètre fermé : `null`, plus bas.
+        /refus\.recharge\.paiement_indisponible/,
       );
       await refuser(
         db,
