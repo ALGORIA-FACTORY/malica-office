@@ -6207,6 +6207,50 @@ export const fr = {
   "auth.parcours.lecture.texte": "Chaque montant cité.",
   "auth.parcours.comptable": "Comptable",
   "auth.parcours.comptable.texte": "Repris et validé.",
+  "refus.anomalie.decision_inconnue":
+    "Cette décision n’existe pas : choisissez « mettre en solde » ou « rembourser ».",
+  "refus.facturation.conflit_inattendu":
+    "Le passage du jour a rencontré un conflit d’unicité que rien n’explique : la ligne reste à traiter dans la tour, nommée, jusqu’à ce qu’une personne la rejoue.",
+  "refus.facturation_auto.coupee":
+    "La facturation automatique de ce périmètre est coupée : rouvrez-la avant de rejouer.",
+  "refus.paiement.reference_deja_constatee":
+    "Cette référence du prestataire est déjà constatée pour un autre paiement : elle ne se constate qu’une fois.",
+  "refus.paiement.reference_en_conflit":
+    "Cette référence du prestataire est déjà constatée avec un autre montant : rien n’est écrit, une personne doit trancher.",
+  "refus.paiement.unites_illisibles":
+    "Le montant encaissé chez le prestataire n’est pas lisible : saisissez-le, signé par un opérateur, avant de trancher.",
+  "refus.regularisation.cause_inconnue":
+    "La cause de cet échec n’a pas de clé nommée : elle reste à traiter, la tour la montre telle quelle.",
+  "refus.reprise.pas_d_argent_recu":
+    "Aucun argent n’est constaté pour ce paiement : il n’y a rien à reprendre ni à rembourser.",
+  "tour.menu.atraiter": "À traiter",
+  "tour.atraiter.titre": "À traiter",
+  "tour.atraiter.aide":
+    "Tout ce qui attend une personne : un paiement reçu dont l’effet a échoué, une demande qui ne s’est pas posée, une licence en erreur, un lien payé non constaté, un relevé non réglé, une descente refusée, une licence sans tarif, un solde créditeur. Chaque geste est nominatif, motivé et audité.",
+  "tour.atraiter.aucun": "Rien n’attend une personne.",
+  "tour.atraiter.compteur": "{count} à traiter",
+  "tour.atraiter.cause": "Cause",
+  "tour.atraiter.depuis": "Depuis le {date}",
+  "tour.atraiter.sans_porte": "Pas encore de geste dans la tour pour cet état.",
+  "tour.atraiter.reference": "Référence du prestataire ou du remboursement",
+  "tour.atraiter.unites": "Unités encaissées (millimes), signées par vous",
+  "tour.atraiter.valider": "Valider le geste",
+  "tour.atraiter.fait": "Le geste est inscrit et audité.",
+  "tour.atraiter.famille.paiement_a_regulariser": "Paiement reçu, effet à régulariser",
+  "tour.atraiter.famille.demande_non_posee": "Demande qui ne s’est pas posée",
+  "tour.atraiter.famille.passage_en_erreur": "Licence en erreur au passage du jour",
+  "tour.atraiter.famille.lien_non_constate": "Lien de paiement non constaté",
+  "tour.atraiter.famille.releve_non_regle": "Relevé non réglé",
+  "tour.atraiter.famille.descente_refusee": "Descente d’offre refusée",
+  "tour.atraiter.famille.licence_sans_tarif": "Licence sans tarif",
+  "tour.atraiter.famille.solde_crediteur": "Solde créditeur",
+  "tour.atraiter.geste.reprendre": "Reprendre l’effet",
+  "tour.atraiter.geste.rembourser": "Rembourser",
+  "tour.atraiter.geste.mettre_en_solde": "Mettre en solde",
+  "tour.atraiter.geste.constater": "Constater le paiement",
+  "tour.atraiter.geste.reposer": "Reposer la demande",
+  "tour.atraiter.geste.rejouer": "Rejouer",
+  "tour.atraiter.famille.courriel_en_echec": "Courriel décidé, non parti",
   "pme.capture.etapes": "Étapes de l'ajout",
 } as const;
 

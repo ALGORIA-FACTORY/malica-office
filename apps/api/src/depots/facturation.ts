@@ -938,7 +938,12 @@ export const facturation = {
   async payerEnLigne(db: Requete, paiementId: string, moyen: string, cgvId: string) {
     await verrouiller(db, paiementId);
     let p = await lirePaiement(db, paiementId);
-    if (p.etat === "paye") return { ouvert: true, lien: null, paiement: p };
+    if (p.etat === "paye") {
+      // Payer ce qui est payé n'est pas un geste neutre : la demande est refusée (pas de second lien)
+      // et dite à l'audit — jamais avalée sans trace (lot S1, C51/C52).
+      await db.query(`select public.paiement_second_refus($1)`, [paiementId]);
+      return { ouvert: true, lien: null, paiement: p };
+    }
     // Une montée remplacée par un autre changement d'offre ne se paie plus :
     // la facture du mois facture les jours réellement passés (20261117110000).
     if (p.etat === "remplace") throw new Error("refus.paiement.remplace");

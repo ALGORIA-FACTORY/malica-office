@@ -667,6 +667,102 @@ export const tour = {
     return rows[0]!.r;
   },
 
+  /**
+   * Tout ce qui attend une personne (R8, aucun silence) : une ligne par objet bloqué, sa cause
+   * nommée, la porte qui le sort. La base la liste ; ce dépôt la relaie.
+   */
+  async aTraiter(db: Requete) {
+    const { rows } = await db.query(
+      `select famille, objet_id, societe, montant::text, devise, depuis, cle_du_refus, porte
+         from plateforme.a_traiter()`,
+    );
+    return rows;
+  },
+
+  /** Le compteur de la tour : combien, le plus ancien, par famille. */
+  async aTraiterResume(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.a_traiter_resume() as r`);
+    return rows[0]!.r;
+  },
+
+  /** Reprendre l'effet d'un paiement reçu qui avait échoué, une seule fois, motif à l'appui. */
+  async paiementReprendre(db: Requete, paiementId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_reprendre($1, $2) as r`,
+      [saisie(Id, paiementId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Rembourser ce qui reste d'un paiement dont l'effet ne peut plus se produire. */
+  async paiementRembourser(db: Requete, paiementId: string, reference: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_rembourser($1, $2, $3) as r`,
+      [saisie(Id, paiementId), saisie(Motif, reference), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Trancher une anomalie du prestataire : mettre en solde ou rembourser. */
+  async paiementTrancherAnomalie(
+    db: Requete,
+    paiementId: string,
+    decision: string,
+    motif: string,
+    reference: string | null,
+    unites: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_trancher_anomalie($1, $2, $3, $4, $5::bigint) as r`,
+      [
+        saisie(Id, paiementId),
+        saisie(Motif, decision),
+        saisie(Motif, motif),
+        reference === null ? null : saisie(Motif, reference),
+        unites === null ? null : saisie(z.string().regex(/^\d{1,15}$/), unites),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Constater un argent reçu chez le prestataire que ni le retour ni le webhook n'ont dit. */
+  async paiementConstater(
+    db: Requete,
+    paiementId: string,
+    reference: string,
+    unites: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_constater($1, $2, $3::bigint, $4) as r`,
+      [
+        saisie(Id, paiementId),
+        saisie(Motif, reference),
+        saisie(z.string().regex(/^\d{1,15}$/), unites),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reposer la demande d'une licence dont la demande n'avait pas pu se poser. */
+  async demandeReposer(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_reposer($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Rejouer une licence (PME) ou une comptabilité (cabinets) que le passage du jour a laissée en erreur. */
+  async facturationRejouer(db: Requete, perimetre: string, objetId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.facturation_rejouer($1, $2, $3) as r`,
+      [saisie(z.enum(["pme", "cabinets"]), perimetre), saisie(Id, objetId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
   /** Renvoyer le courriel d'une facture de société : une fois par facture dans la fenêtre. */
   async renvoyerFacture(db: Requete, factureId: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(

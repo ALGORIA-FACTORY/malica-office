@@ -12,6 +12,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { uneOrganisation } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -35,6 +36,14 @@ describe("la tour publie la grille", { skip: !ADMIN }, () => {
       const operateur = randomUUID();
       await personnesDEssai(db, operateur);
       await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+      // Le jour de la plateforme se lit au fuseau de l'émetteur : sans émetteur il n'y a pas de jour
+      // (R8, plus de repli sur UTC), et la porte refuse de publier une grille.
+      const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
+      await db.query(
+        `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+         values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
+        [emetteur, operateur],
+      );
       await db.query("set local role authenticated");
       await db.query("select set_config('request.jwt.claim.sub', $1, true)", [operateur]);
       await corps(db);

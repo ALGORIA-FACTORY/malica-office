@@ -5723,5 +5723,48 @@ export const ar: Dict = {
   "auth.parcours.lecture.texte": "كل مبلغ مع مصدره.",
   "auth.parcours.comptable": "المحاسب",
   "auth.parcours.comptable.texte": "يُراجَع ويُصادَق عليه.",
+  "refus.anomalie.decision_inconnue":
+    "هذا القرار غير موجود: اختاروا «إضافة إلى الرصيد» أو «الاسترداد».",
+  "refus.facturation.conflit_inattendu":
+    "واجه تشغيل اليوم تعارضاً في التفرّد لا تفسّره أي واقعة: يبقى السطر في لوحة المشغّل باسمه إلى أن يعيد شخص تشغيله.",
+  "refus.facturation_auto.coupee":
+    "الفوترة الآلية لهذا النطاق متوقفة: أعيدوا فتحها قبل إعادة التشغيل.",
+  "refus.paiement.reference_deja_constatee":
+    "مرجع المزوّد هذا مُثبَت لدفعة أخرى: لا يُثبَت إلا مرة واحدة.",
+  "refus.paiement.reference_en_conflit":
+    "مرجع المزوّد هذا مُثبَت بمبلغ مختلف: لم يُكتب شيء، ويجب أن يحسم شخص الأمر.",
+  "refus.paiement.unites_illisibles":
+    "المبلغ المحصَّل لدى المزوّد غير مقروء: أدخلوه بتوقيع مشغّل قبل الحسم.",
+  "refus.regularisation.cause_inconnue":
+    "سبب هذا الإخفاق بلا مفتاح مسمّى: يبقى قيد المعالجة وتعرضه اللوحة كما هو.",
+  "refus.reprise.pas_d_argent_recu": "لا مال مُثبَت لهذه الدفعة: لا شيء لاستدراكه أو استرداده.",
+  "tour.menu.atraiter": "للمعالجة",
+  "tour.atraiter.titre": "للمعالجة",
+  "tour.atraiter.aide":
+    "كل ما ينتظر شخصاً: دفعة مستلمة فشل أثرها، طلب لم يُسجَّل، رخصة في حالة خطأ، رابط مدفوع لم يُثبَت، كشف غير مسدّد، تخفيض مرفوض، رخصة بلا تعرفة، رصيد دائن. كل إجراء يُنسب لصاحبه ويُعلَّل ويُدقَّق.",
+  "tour.atraiter.aucun": "لا شيء ينتظر شخصاً.",
+  "tour.atraiter.compteur": "{count} للمعالجة",
+  "tour.atraiter.cause": "السبب",
+  "tour.atraiter.depuis": "منذ {date}",
+  "tour.atraiter.sans_porte": "لا إجراء في اللوحة لهذه الحالة بعد.",
+  "tour.atraiter.reference": "مرجع المزوّد أو الاسترداد",
+  "tour.atraiter.unites": "الوحدات المحصَّلة (بأصغر وحدة)، بتوقيعكم",
+  "tour.atraiter.valider": "تأكيد الإجراء",
+  "tour.atraiter.fait": "سُجِّل الإجراء ودُقِّق.",
+  "tour.atraiter.famille.paiement_a_regulariser": "دفعة مستلمة، أثر يجب تسويته",
+  "tour.atraiter.famille.demande_non_posee": "طلب لم يُسجَّل",
+  "tour.atraiter.famille.passage_en_erreur": "رخصة في حالة خطأ عند تشغيل اليوم",
+  "tour.atraiter.famille.lien_non_constate": "رابط دفع لم يُثبَت",
+  "tour.atraiter.famille.releve_non_regle": "كشف غير مسدّد",
+  "tour.atraiter.famille.descente_refusee": "تخفيض عرض مرفوض",
+  "tour.atraiter.famille.licence_sans_tarif": "رخصة بلا تعرفة",
+  "tour.atraiter.famille.solde_crediteur": "رصيد دائن",
+  "tour.atraiter.geste.reprendre": "استدراك الأثر",
+  "tour.atraiter.geste.rembourser": "استرداد",
+  "tour.atraiter.geste.mettre_en_solde": "إضافة إلى الرصيد",
+  "tour.atraiter.geste.constater": "إثبات الدفعة",
+  "tour.atraiter.geste.reposer": "إعادة تسجيل الطلب",
+  "tour.atraiter.geste.rejouer": "إعادة التشغيل",
+  "tour.atraiter.famille.courriel_en_echec": "بريد إلكتروني مقرَّر لم يُرسَل",
   "pme.capture.etapes": "خطوات الإضافة",
 };

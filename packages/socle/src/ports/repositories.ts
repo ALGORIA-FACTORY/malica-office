@@ -5738,6 +5738,37 @@ export interface TourRepository {
     reference: string,
     motif: string,
   ): Promise<{ montant: string; devise: string }>;
+  /** Tout ce qui attend une personne : une ligne par objet bloqué, sa cause, sa porte. */
+  aTraiter(): Promise<LigneATraiter[]>;
+  /** Le compteur de la tour : le total, le plus ancien, par famille. */
+  aTraiterResume(): Promise<ResumeATraiter>;
+  /** Reprendre l'effet d'un paiement reçu dont l'effet avait échoué (une fois, motif à l'appui). */
+  paiementReprendre(paiementId: string, motif: string): Promise<unknown>;
+  /** Rembourser ce qui reste d'un paiement dont l'effet ne peut plus se produire. */
+  paiementRembourser(paiementId: string, reference: string, motif: string): Promise<unknown>;
+  /** Trancher une anomalie du prestataire : `mettre_en_solde` ou `rembourser`. */
+  paiementTrancherAnomalie(
+    paiementId: string,
+    decision: "mettre_en_solde" | "rembourser",
+    motif: string,
+    reference: string | null,
+    unites: string | null,
+  ): Promise<unknown>;
+  /** Constater un argent reçu chez le prestataire que rien n'avait dit, au montant signé par la tour. */
+  paiementConstater(
+    paiementId: string,
+    reference: string,
+    unites: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Reposer la demande d'une licence dont la demande n'avait pas pu se poser. */
+  demandeReposer(licenceId: string, motif: string): Promise<unknown>;
+  /** Rejouer une licence ou une comptabilité que le passage du jour a laissée en erreur. */
+  facturationRejouer(
+    perimetre: "pme" | "cabinets",
+    objetId: string,
+    motif: string,
+  ): Promise<unknown>;
   /**
    * Renvoyer le courriel d'une facture de société déjà émise. `deja` : un courriel de cette
    * facture est déjà décidé dans la fenêtre du moteur, rien n'est reposé.
@@ -5816,6 +5847,25 @@ export interface RechargeAutomatique {
    * automatique ne peut pas se payer d'avance : elle ne s'active pas.
    */
   disponible: boolean;
+}
+
+/** Une ligne de « à traiter » : un objet qui attend une personne, et la porte qui le sort. */
+export interface LigneATraiter {
+  famille: string;
+  objet_id: string;
+  societe: string | null;
+  montant: string | null;
+  devise: string | null;
+  depuis: string | null;
+  cle_du_refus: string | null;
+  porte: string | null;
+}
+
+/** Le compteur de « à traiter » : le total, le plus ancien, le nombre par famille. */
+export interface ResumeATraiter {
+  n: number;
+  plus_ancien: string | null;
+  par_famille: Record<string, number>;
 }
 
 /** Un solde créditeur que la tour voit : de l'argent reçu, pas encore imputé à une facture. */

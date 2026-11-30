@@ -9,6 +9,7 @@
  */
 import {
   BadgeCheck,
+  Inbox,
   Building2,
   CalendarDays,
   CreditCard,
@@ -36,6 +37,7 @@ import type { CleDeSection } from "./cles-des-sections";
 
 import { ReglerLAbonnement } from "./abonnement";
 import { LAccesTotal } from "./acces-total";
+import { LesChosesATraiter } from "./a-traiter";
 import { LeCalendrierFiscal } from "./calendrier-fiscal";
 import {
   LaConsigneDeLAssistant,
@@ -71,6 +73,7 @@ interface Section {
 
 /** Les sections de réglage, par leur segment d'adresse (`/tour/$section`). */
 export const SECTIONS = {
+  atraiter: { libelle: "tour.menu.atraiter", icone: Inbox, cartes: [LesChosesATraiter] },
   grille: { libelle: "tour.menu.grille", icone: LayoutGrid, cartes: [LaGrille, ReglerLAbonnement] },
   paiement: {
     libelle: "tour.menu.paiement",
@@ -159,6 +162,7 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
     libelle: "tour.menu.plateforme",
     entrees: (
       [
+        "atraiter",
         "grille",
         "paiement",
         "emetteur",

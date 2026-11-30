@@ -5980,5 +5980,49 @@ export const en: Dict = {
   "auth.parcours.lecture.texte": "Every amount cited.",
   "auth.parcours.comptable": "Accountant",
   "auth.parcours.comptable.texte": "Reviewed and validated.",
+  "refus.anomalie.decision_inconnue":
+    "That decision does not exist: choose “credit the balance” or “refund”.",
+  "refus.facturation.conflit_inattendu":
+    "The daily run hit a uniqueness conflict that nothing explains: the line stays in the operator console, named, until a person replays it.",
+  "refus.facturation_auto.coupee":
+    "Automatic billing for this scope is switched off: reopen it before replaying.",
+  "refus.paiement.reference_deja_constatee":
+    "This provider reference is already recorded for another payment: it can only be recorded once.",
+  "refus.paiement.reference_en_conflit":
+    "This provider reference is already recorded with a different amount: nothing is written, a person must decide.",
+  "refus.paiement.unites_illisibles":
+    "The amount collected by the provider is unreadable: enter it, signed by an operator, before deciding.",
+  "refus.regularisation.cause_inconnue":
+    "The cause of this failure has no named key: it stays to be handled, the console shows it as is.",
+  "refus.reprise.pas_d_argent_recu":
+    "No money is recorded for this payment: there is nothing to replay or refund.",
+  "tour.menu.atraiter": "To handle",
+  "tour.atraiter.titre": "To handle",
+  "tour.atraiter.aide":
+    "Everything that is waiting for a person: a received payment whose effect failed, a request that was not posted, a licence in error, a paid link not recorded, an unpaid statement, a refused downgrade, a licence without a price, a credit balance. Every action is named, justified and audited.",
+  "tour.atraiter.aucun": "Nothing is waiting for a person.",
+  "tour.atraiter.compteur": "{count} to handle",
+  "tour.atraiter.cause": "Cause",
+  "tour.atraiter.depuis": "Since {date}",
+  "tour.atraiter.sans_porte": "No console action exists yet for this state.",
+  "tour.atraiter.reference": "Provider or refund reference",
+  "tour.atraiter.unites": "Units collected (minor units), signed by you",
+  "tour.atraiter.valider": "Confirm the action",
+  "tour.atraiter.fait": "The action is recorded and audited.",
+  "tour.atraiter.famille.paiement_a_regulariser": "Payment received, effect to regularise",
+  "tour.atraiter.famille.demande_non_posee": "Request that was not posted",
+  "tour.atraiter.famille.passage_en_erreur": "Licence in error at the daily run",
+  "tour.atraiter.famille.lien_non_constate": "Payment link not recorded",
+  "tour.atraiter.famille.releve_non_regle": "Unpaid statement",
+  "tour.atraiter.famille.descente_refusee": "Refused downgrade",
+  "tour.atraiter.famille.licence_sans_tarif": "Licence without a price",
+  "tour.atraiter.famille.solde_crediteur": "Credit balance",
+  "tour.atraiter.geste.reprendre": "Replay the effect",
+  "tour.atraiter.geste.rembourser": "Refund",
+  "tour.atraiter.geste.mettre_en_solde": "Credit the balance",
+  "tour.atraiter.geste.constater": "Record the payment",
+  "tour.atraiter.geste.reposer": "Post the request again",
+  "tour.atraiter.geste.rejouer": "Replay",
+  "tour.atraiter.famille.courriel_en_echec": "Email decided, not sent",
   "pme.capture.etapes": "Adding steps",
 };

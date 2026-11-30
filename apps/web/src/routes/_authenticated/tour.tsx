@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { COMMERCE } from "@/capabilities/coque";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import { MarqueRg } from "@/components/malica/office-ui";
+import { useCompteurATraiter } from "@/components/malica/tour/compteur-a-traiter";
 import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/sections";
 import { FOCUS, Squelette } from "@/components/malica/tour/ui";
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -148,6 +149,7 @@ function Coquille() {
 /** Le menu : la marque, les trois groupes, la langue et la sortie. */
 function Rail({ actif, fermer }: { actif: EntreeDuMenu | null; fermer?: () => void }) {
   const { t } = useI18n();
+  const aTraiter = useCompteurATraiter();
   return (
     <>
       <div className="flex h-12 items-center gap-2.5 border-b border-border px-4">
@@ -196,6 +198,15 @@ function Rail({ actif, fermer }: { actif: EntreeDuMenu | null; fermer?: () => vo
                     />
                     <Icone size={16} strokeWidth={1.9} aria-hidden className="shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{t(e.libelle)}</span>
+                    {e.section === "atraiter" && aTraiter !== null && aTraiter > 0 ? (
+                      <span
+                        data-compteur-a-traiter
+                        className="min-w-[1.5rem] border border-border bg-background px-1.5 text-center font-mono text-[11px] text-foreground"
+                        aria-label={t("tour.atraiter.compteur", { count: aTraiter })}
+                      >
+                        {aTraiter}
+                      </span>
+                    ) : null}
                   </>
                 );
                 return (

@@ -122,16 +122,6 @@
       "invariants": ["I6"]
     },
     {
-      "id": "s.releve-paye-deux-fois.trop_percu",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
-      "selecteur": {
-        "famille": "s",
-        "variante": "releve-paye-deux-fois"
-      },
-      "invariants": ["I3"]
-    },
-    {
       "id": "t.cabinet-essai-puis-hausse.cabinet",
       "lot": "P4 (cabinet à la frontière)",
       "titre": "La comptabilité prend effet au jour du geste, avec franchise ou garde de forfait, au lieu de la frontière de la période payée (§3.7).",
@@ -150,16 +140,6 @@
         "variante": "descente-sans-periode-hybride"
       },
       "invariants": ["I6"]
-    },
-    {
-      "id": "t.releve-paye-deux-fois-hybride.trop_percu",
-      "lot": "P1 (périodes payées)",
-      "titre": "Un relevé payé deux fois reçoit un second paiement sans facture ni refus : un paiement doit régler une seule facture, le surplus est refusé nommément (§3.9, règle 1, DÉCISION PROPOSÉE AU CEO).",
-      "selecteur": {
-        "famille": "t",
-        "variante": "releve-paye-deux-fois-hybride"
-      },
-      "invariants": ["I3"]
     },
     {
       "id": "s.fuseau-decale.date-de-session",
