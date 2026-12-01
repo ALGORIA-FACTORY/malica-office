@@ -23,6 +23,7 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  * les données et persiste le résultat ; elle ne pense pas à leur place.
  */
 
+import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import type {
@@ -576,20 +577,25 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur
+        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
                     a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur
+                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                    -- Le contrôle de nature a reconnu un avoir (titre, ou marque hors du
+                    -- titre) : l'alerte de lecture le dit (audit du 1er décembre 2026).
+                    exists (select 1 from jsonb_array_elements(a.controles) c
+                             where c ->> 'code' = 'nature_piece'
+                               and (c -> 'preuves' ->> 'avoir' = 'true'
+                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
                  on e.id = a.extraction_id
               where a.piece_id = t.id
               order by a.created_at desc limit 1
-           ) j
-          where j.retenue_mineure is not null`,
+           ) j`,
         [ids],
       )
     : { rows: [] };
@@ -635,6 +641,27 @@ function versPieceLue(
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
   const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
+  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? null;
+  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? null;
+  const dateDocument = cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date, dit.date);
+  /*
+   * CE QUE LA PIÈCE DOIT DIRE AVANT DE PARTIR (audit du 1er décembre 2026 : OCR-34, CAB-42).
+   * La même règle du Socle pour l'écran de vérification et la file du cabinet. Une pièce qui
+   * n'est pas encore lue, ou qui n'a pas à l'être (reçu, document joint), n'a rien à dire.
+   */
+  const alerte =
+    r["status"] === "capturee" || Boolean(r["accompagne"]) || Boolean(r["jointe"])
+      ? null
+      : alerteDeLecture({
+          total,
+          emetteur,
+          dateDocument,
+          // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
+          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          jugement: juge
+            ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
+            : null,
+        });
   return {
     id: r["id"] as string,
     status: r["status"] as string,
@@ -647,9 +674,9 @@ function versPieceLue(
     jointe: Boolean(r["jointe"]),
     comptabilite: Boolean(r["comptabilite"]),
     remiseLe: r["remise_le"] ? new Date(r["remise_le"] as string).toISOString() : null,
-    emetteur: (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? null,
+    emetteur,
     // La date donnée à la main complète une date non lue, comme sur la fiche.
-    dateDocument: cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date, dit.date),
+    dateDocument,
     kind:
       cab?.documentKind ??
       // Le côté dit l'emporte sur le côté lu : la personne sait si elle a
@@ -664,12 +691,13 @@ function versPieceLue(
       sensDeclare(r["document_kind"]),
     // Le TTC corrigé l'emporte sur le TTC lu, comme sur la fiche ; l'écriture du cabinet sur les deux.
     // Une retenue tranchée : le net à payer (TTC − retenue), la même règle que la fiche.
-    total: cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? null,
+    total,
     // Le TTC avant retenue et la retenue, que la ligne dit sous le net (`null` : aucune).
     retenue: cab || !retenue ? null : { montant: retenue.montant, totalTtc: retenue.totalTtc },
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
+    alerte,
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
     suivi: versSuivi(r),

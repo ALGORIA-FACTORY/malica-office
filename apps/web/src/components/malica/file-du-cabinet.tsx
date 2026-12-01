@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { InkCell, InkTable, InkTableRow, SignalLight } from "@/components/malica/office-ui";
+import { PastilleDAlerte } from "@/components/malica/pastille-d-alerte";
 import { useI18n } from "@/i18n";
 import { feuDuStatut, joursDAttente } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
@@ -79,6 +80,7 @@ export function QueueTable({ rows }: { rows: QueueItem[] }) {
                       {t("cab.file.doublon")}
                     </span>
                   ) : null}
+                  {row.alerte ? <PastilleDAlerte alerte={row.alerte} /> : null}
                   {row.collaborateur ? (
                     <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span className="num bg-foreground px-1 text-[9px] text-background">

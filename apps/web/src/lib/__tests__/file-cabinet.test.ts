@@ -106,6 +106,29 @@ describe("les piles de la file", () => {
       "a_completer",
     );
   });
+  it("une pièce dont la lecture a une alerte n'est jamais prête, même jugée comptabilisable (CAB-42)", () => {
+    const jugee = { ...base, statut: "recue", verdict: "à comptabiliser avec réserve" } as const;
+    expect(pileDe({ ...jugee, sensEtabli: true })).toBe("pretes");
+    for (const code of [
+      "total_absent",
+      "total_en_ecart",
+      "total_non_verifie",
+      "avoir",
+      "non_lue",
+    ] as const) {
+      expect(pileDe({ ...jugee, sensEtabli: true, alerte: { code, niveau: "confirmer" } })).toBe(
+        "a_completer",
+      );
+    }
+    // Une écriture déjà proposée sur une pièce que sa lecture met en alerte se revoit aussi.
+    expect(
+      pileDe({
+        ...jugee,
+        ecritureId: "e1",
+        alerte: { code: "avoir", niveau: "confirmer" },
+      }),
+    ).toBe("a_completer");
+  });
   it("prête est une promesse : sans sens connu ou en anomalie, la pièce est à compléter", () => {
     const vue = { statut: "vue", status: "lue", doublonDe: null } as const;
     const reserve = { ...vue, verdict: "à comptabiliser avec réserve", ecritureId: null };

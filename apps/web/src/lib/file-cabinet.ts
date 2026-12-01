@@ -2,6 +2,7 @@
  * Ce que la file du cabinet lit dans une pièce — hors de tout écran, pour
  * que plusieurs écrans le lisent pareil et qu'une épreuve le fixe.
  */
+import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { codeDuVerdict, VERDICTS_COMPTABILISABLES } from "@malica/socle/verdicts";
 import {
   A_TRAITER,
@@ -92,6 +93,8 @@ export function pileDe(p: {
   ecritureId: string | null;
   doublonDe: string | null;
   verdict?: string | null;
+  /** Ce que la lecture doit dire : une pièce en alerte n'est jamais prête (CAB-42). */
+  alerte?: AlerteDeLecture | null;
   demandeEnAttente?: "rappel" | "suppression" | null;
   sensEtabli?: boolean;
 }): PileDeLaFile {
@@ -100,6 +103,12 @@ export function pileDe(p: {
   if (!A_TRAITER.has(p.statut)) return p.statut === "retournee" ? "retournees" : "prises";
   if (p.status === "capturee") return "lecture";
   if (p.doublonDe !== null) return "a_completer";
+  /*
+   * Une valeur que la lecture n'a pas pu prouver, ou un avoir lu comme un achat, ne se range pas
+   * « prête » : le verdict « avec réserve » comptabilise, il ne dit pas que le total est juste
+   * (audit du 1er décembre 2026, CAB-42).
+   */
+  if (p.alerte) return "a_completer";
   const code = codeDuVerdict(p.verdict);
   const jugeeBonne = code !== null && VERDICTS_COMPTABILISABLES.has(code);
   /*

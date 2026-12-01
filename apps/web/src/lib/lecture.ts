@@ -8,6 +8,7 @@
  * `issueDeLecture` (Socle) et ses mots par les tables ci-dessous — trois
  * copies d'une règle divergent au premier changement.
  */
+import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import {
   demandeUnGeste,
   issueDeLecture,
@@ -17,6 +18,8 @@ import {
 import type { MessageKey } from "@malica/socle/messages";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 import { statutPme, TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
+
+import { CLE_DE_L_ALERTE } from "./garde-de-verification";
 
 /**
  * Le rythme auquel un écran redemande l'état d'une lecture qui tourne.
@@ -152,9 +155,31 @@ export interface PresentationDeLecture {
   geste: "relire" | "lire" | null;
 }
 
-export function presentation(i: IssueDeLecture): PresentationDeLecture {
+export function presentation(
+  i: IssueDeLecture,
+  alerte?: AlerteDeLecture | null,
+): PresentationDeLecture {
   switch (i.kind) {
     case "lue":
+      /*
+       * « Lue » ne se dit pas d'une pièce où rien n'a été lu (OCR-26, audit du 1er décembre
+       * 2026) : un procès-verbal ou un relevé que la lecture ne prend pas en charge portait
+       * le mot « Lue » en vert. Une valeur à vérifier se dit à côté du mot, en ambre.
+       */
+      if (alerte?.code === "non_lue")
+        return {
+          ton: "ko",
+          mot: "pme.lecture.pasLue",
+          raison: CLE_DE_L_ALERTE[alerte.code],
+          geste: "relire",
+        };
+      if (alerte)
+        return {
+          ton: "att",
+          mot: "pme.capture.lire.lue",
+          raison: CLE_DE_L_ALERTE[alerte.code],
+          geste: null,
+        };
       return { ton: "ok", mot: "pme.capture.lire.lue", raison: null, geste: null };
     case "en_cours":
       return { ton: "neutre", mot: "pme.capture.travail.en_cours", raison: null, geste: null };

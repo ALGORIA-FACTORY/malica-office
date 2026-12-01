@@ -173,37 +173,71 @@
       "motif": "pro\\s*-?\\s*forma",
       "documentType": null,
       "statut": "rejet",
-      "refus": "Le document est une facture proforma (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      "refus": "Le document est une facture proforma (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
+      "portee": "titre"
     },
     {
       "motif": "\\bdevis\\b",
       "documentType": null,
       "statut": "rejet",
-      "refus": "Le document est un devis (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      "refus": "Le document est un devis (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
+      "portee": "titre"
     },
     {
       "motif": "bon\\s+de\\s+livraison",
       "documentType": "bon_livraison",
       "statut": "rejet",
-      "refus": "Le document est un bon de livraison (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      "refus": "Le document est un bon de livraison (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
+      "portee": "titre"
     },
     {
       "motif": "bon\\s+de\\s+commande",
       "documentType": null,
       "statut": "rejet",
-      "refus": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      "refus": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
+      "portee": "titre"
     },
     {
       "motif": "\\bavoir\\b",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »)."
+      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »).",
+      "portee": "titre"
     },
     {
       "motif": "إشعار\\s+دائن",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »)."
+      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »).",
+      "portee": "page"
+    },
+    {
+      "motif": "facture\\s+d['’]\\s*avoir",
+      "documentType": "avoir",
+      "statut": "anomalie",
+      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
+      "portee": "page"
+    },
+    {
+      "motif": "\\bavoir\\s+(n\\s*[°º]|no\\b|num)",
+      "documentType": "avoir",
+      "statut": "anomalie",
+      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
+      "portee": "page"
+    },
+    {
+      "motif": "\\bnote\\s+de\\s+cr[ée]dit\\b",
+      "documentType": "avoir",
+      "statut": "anomalie",
+      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
+      "portee": "page"
+    },
+    {
+      "motif": "\\bcredit\\s+note\\b",
+      "documentType": "avoir",
+      "statut": "anomalie",
+      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
+      "portee": "page"
     }
   ],
   "biensImmobilisables": [

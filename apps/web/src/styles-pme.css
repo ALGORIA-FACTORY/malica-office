@@ -1265,6 +1265,10 @@
 [data-surface="pme"] [data-ecran="capture"] .go{margin-top:auto;padding-top:1.75rem;display:grid;gap:.625rem}
 [data-surface="pme"] [data-ecran="capture"] .go .pr{border:0;border-radius:999px;background:var(--acc);color:var(--on-acc);padding:.9375rem; font-size:.9375rem;font-weight:700;letter-spacing:-.015em;cursor:pointer; transition:transform var(--t-touche) var(--e-entre)}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="capture"] .go .pr:hover{transform:scale(1.015)}}
+[data-surface="pme"] [data-ecran="capture"] .go .note{margin-top:0}
+[data-surface="pme"] [data-ecran="capture"] .go .note[data-niveau="bloque"]{border-inline-start-color:var(--ve)}
+[data-surface="pme"] [data-ecran="capture"] .go .confirme-la-piece{display:flex;align-items:center;gap:.625rem;font-size:.875rem;font-weight:500;color:var(--tx);padding-inline:.25rem;cursor:pointer}
+[data-surface="pme"] [data-ecran="capture"] .go .confirme-la-piece input{width:1.25rem;height:1.25rem;flex:none;accent-color:var(--acc)}
 [data-surface="pme"] [data-ecran="capture"] .go .pr[disabled]{background:var(--s2);color:var(--t3);cursor:default;transform:none}
 [data-surface="pme"] [data-ecran="capture"] .go .sc{border:0;background:none;color:var(--t2);font-size:.875rem;font-weight:600;cursor:pointer; padding:.375rem}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="capture"] .go .sc:hover{color:var(--tx)}}

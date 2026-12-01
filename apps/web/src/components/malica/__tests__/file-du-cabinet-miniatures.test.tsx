@@ -119,6 +119,20 @@ describe("la file du cabinet", () => {
     expect(within(client).getByText("cab.file.demande.suppression")).toBeTruthy();
   });
 
+  it("dit l'alerte de lecture d'une pièce, par un mot (CAB-42)", () => {
+    const { container } = rendre(
+      createElement(QueueTable, {
+        rows: [
+          ligne("p1", { alerte: { code: "total_en_ecart", niveau: "confirmer" } }),
+          ligne("p2"),
+        ],
+      }),
+    );
+    const clients = [...container.querySelectorAll(".cab-file-client")] as HTMLElement[];
+    expect(within(clients[0]!).getByText("cab.file.alerte.total_en_ecart")).toBeTruthy();
+    expect(within(clients[1]!).queryByText(/cab\.file\.alerte/)).toBeNull();
+  });
+
   it("nomme le fournisseur d'une pièce lue sans écriture", () => {
     const { container } = rendre(
       createElement(QueueTable, {

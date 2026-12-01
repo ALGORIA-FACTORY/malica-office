@@ -273,3 +273,37 @@ describe("à exporter (G5)", () => {
     ).toBe("2026-11-20T09:00:00.000Z");
   });
 });
+
+describe("une pièce où rien n'a été lu ne se dit pas « lue » (OCR-26)", () => {
+  it("le mot est « pas lue », en rouge, avec sa raison et le geste de relire", () => {
+    expect(presentation({ kind: "lue" }, { code: "non_lue", niveau: "bloque" })).toEqual({
+      ton: "ko",
+      mot: "pme.lecture.pasLue",
+      raison: "pme.verif.alerte.non_lue",
+      geste: "relire",
+    });
+  });
+
+  it("une pièce lue dont une valeur est à vérifier dit pourquoi, en ambre, sans changer de mot", () => {
+    for (const code of ["total_absent", "total_en_ecart", "total_non_verifie", "avoir"] as const) {
+      const v = presentation(
+        { kind: "lue" },
+        { code, niveau: code === "total_absent" ? "bloque" : "confirmer" },
+      );
+      expect(v.mot).toBe("pme.capture.lire.lue");
+      expect(v.ton).toBe("att");
+      expect(v.raison).toBe(`pme.verif.alerte.${code}`);
+      expect(v.geste).toBeNull();
+    }
+  });
+
+  it("sans alerte, « lue » reste « lue »", () => {
+    expect(presentation({ kind: "lue" }, null)).toEqual({
+      ton: "ok",
+      mot: "pme.capture.lire.lue",
+      raison: null,
+      geste: null,
+    });
+    expect(presentation({ kind: "lue" })).toMatchObject({ ton: "ok" });
+  });
+});

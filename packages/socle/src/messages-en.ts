@@ -461,6 +461,23 @@ export const en: Dict = {
   "pme.home.echecs.titre#one": "1 document couldn’t be read",
   "pme.home.echecs.titre#other": "{count} documents couldn’t be read",
   "pme.capture.verif.suivante": "Looks right · next",
+  "pme.verif.alerte.non_lue":
+    "Nothing could be read on this document: it has not been read. Retake the photo, or correct it by hand.",
+  "pme.verif.alerte.total_absent":
+    "The total was not read. Correct it from the document before you continue.",
+  "pme.verif.alerte.total_en_ecart":
+    "The total read does not match the document’s own arithmetic (net amount, VAT, duties). Check it on the document.",
+  "pme.verif.alerte.total_non_verifie":
+    "No calculation can check this total. Compare it with the document.",
+  "pme.verif.alerte.avoir":
+    "This document is a credit note: it is not booked like a purchase. Check it with your accountant.",
+  "pme.verif.passer": "Skip this document, without sending it",
+  "pme.verif.confirme": "I have checked this document, I confirm",
+  "cab.file.alerte.non_lue": "Not read",
+  "cab.file.alerte.total_absent": "Total missing",
+  "cab.file.alerte.total_en_ecart": "Total does not match",
+  "cab.file.alerte.total_non_verifie": "Total unchecked",
+  "cab.file.alerte.avoir": "Credit note",
   "pme.capture.verif.bon": "Looks right",
   "pme.capture.pay.titre#one": "Already paid?",
   "pme.capture.pay.titre": "Already paid?",
@@ -5164,6 +5181,9 @@ export const en: Dict = {
   "pme.capture.fin.transmises": "Sent to the accountant — the invoice date files the VAT",
   "pme.capture.fin.transmises#one": "Sent to the accountant — the invoice date files the VAT",
   "pme.capture.fin.transmises#other": "Sent to the accountant — the invoice date files the VAT",
+  "pme.capture.fin.aRevoir": "{count} documents to review — they stay with you",
+  "pme.capture.fin.aRevoir#one": "{count} document to review — it stays with you",
+  "pme.capture.fin.aRevoir#other": "{count} documents to review — they stay with you",
   "pme.capture.fin.conservees": "Kept — nothing has left",
   "pme.capture.fin.conservees#one": "Kept — nothing has left",
   "pme.capture.fin.conservees#other": "Kept — nothing has left",
