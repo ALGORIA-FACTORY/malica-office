@@ -281,7 +281,9 @@ describe(
         assert.ok(tout.packs.length >= 1 && typeof tout.packs[0]!.ratifie === "boolean");
         // Une confiance inconnue est refusée, pas ignorée.
         assert.notEqual(
-          await refus(db, () => tour.catalogue(db, { confiance: "peut-etre" })),
+          await refus(db, () =>
+            tour.catalogue(db, { confiance: "peut-etre" as unknown as "confirme" }),
+          ),
           null,
         );
       });
