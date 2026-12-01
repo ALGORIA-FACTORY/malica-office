@@ -2665,6 +2665,8 @@ export const ar: Dict = {
   "refus.facturation.echeance_invalide": "يجب أن يكون أجل الدفع عددًا صحيحًا من الأيام بين 0 و365.",
   "refus.facturation.echeance_a_dire":
     "لا يوجد أجل دفع ساري: يجب أن يذكره القرار (jours_echeance).",
+  "refus.catalogue.confiance_inconnue":
+    "مستوى الثقة هذا غير موجود: اختاروا مؤكد أو قيد التأكيد أو غير موجود.",
   "refus.facturation.devise_inconnue": "هذه العملة غير موجودة في المرجع.",
   "refus.facturation.renvoi_pme_seulement": "لا تُعاد بالبريد إلا فاتورة شركة.",
   "refus.paiement.encaissement_requis": "تُفعَّل وسيلة الدفع مع وسيلة تحصيلها.",

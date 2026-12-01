@@ -2871,6 +2871,8 @@ export const fr = {
     "L’échéance de paiement doit être un nombre entier de jours, de 0 à 365.",
   "refus.facturation.echeance_a_dire":
     "Aucune échéance de paiement n’est en vigueur : la décision doit la dire (jours_echeance).",
+  "refus.catalogue.confiance_inconnue":
+    "Ce niveau de confiance n’existe pas : choisissez confirmé, à confirmer ou non trouvé.",
   "refus.facturation.devise_inconnue": "Cette devise n’existe pas au référentiel.",
   "refus.facturation.renvoi_pme_seulement":
     "Seule la facture d’une société se renvoie par courriel.",

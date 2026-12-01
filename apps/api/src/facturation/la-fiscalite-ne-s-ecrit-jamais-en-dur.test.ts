@@ -147,7 +147,14 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
       );
       assert.deepEqual(
         await lisant("ref\\.tva_rates|ref\\.socle_params"),
-        lectureEtPortes,
+        // Le catalogue des références de la Tour LIT ces tables pour les montrer, valeur et source ; il n'émet
+        // rien (ce n'est pas une porte de facturation). Toute autre lecture reste interdite.
+        [
+          "facturation.fiscalite_en_vigueur",
+          "plateforme.catalogue_lire",
+          "plateforme.fiscalite_combler",
+          "plateforme.fiscalite_publier",
+        ],
         "personne d'autre ne relit le taux ou le timbre : toute émission passe par la lecture",
       );
     },
