@@ -24,6 +24,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { phraseDeLaDemande } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { enDebutDePhrase } from "@/lib/lisible";
+import { PHRASE_DU_GENRE_DU_CABINET } from "@/lib/phrase-du-genre-du-cabinet";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { Notification } from "@malica/socle/ports/repositories";
@@ -47,68 +48,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/notifications")({
   }),
   component: CabinetNotifications,
 });
-
-/**
- * Le genre de la base → la phrase de la personne. Un genre inconnu prend une
- * phrase générique : l'écran ne montre jamais un code.
- */
-const PHRASE_DU_GENRE: Record<string, MessageKey> = {
-  "piece.partagee": "cab.notif.kind.piece.partagee",
-  "piece.captured": "cab.notif.kind.piece.captured",
-  "piece.read": "cab.notif.kind.piece.read",
-  "piece.validee": "cab.notif.kind.piece.validee",
-  "piece.retournee": "cab.notif.kind.piece.retournee",
-  "piece.precisee": "cab.notif.kind.piece.precisee",
-  "piece.vis_changed": "cab.notif.kind.piece.vis_changed",
-  "piece.articles_projected": "cab.notif.kind.piece.articles_projected",
-  "ecriture.proposed": "cab.notif.kind.ecriture.proposed",
-  "ecriture.booked": "cab.notif.kind.ecriture.booked",
-  "ecriture.validee": "cab.notif.kind.ecriture.validee",
-  "ecriture.retournee": "cab.notif.kind.ecriture.retournee",
-  "conseil.arbitrage": "cab.notif.kind.conseil.arbitrage",
-  "conseil.repondu": "cab.notif.kind.conseil.repondu",
-  "conseil.decide": "cab.notif.kind.conseil.decide",
-  "mandat.propose": "cab.notif.kind.mandat.propose",
-  "mandat.accepte": "cab.notif.kind.mandat.accepte",
-  "mandat.refuse": "cab.notif.kind.mandat.refuse",
-  // Recette du 20 octobre 2026 : la révocation n'arrivait pas chez le cabinet.
-  "mandat.revoque": "cab.notif.kind.mandat.revoque",
-  // Changement de comptabilité (7.3) : l'ancienne prévenue, la nouvelle invitée
-  // à informer son confrère.
-  "mandat.succede": "cab.notif.kind.mandat.succede",
-  "mandat.lettre_au_confrere": "cab.notif.kind.mandat.lettre_au_confrere",
-  "pv.envoye": "cab.notif.kind.pv.envoye",
-  // Le client demande le retour ou l'effacement d'une pièce transmise. Sans
-  // ces deux entrées, la demande arrivait sous une phrase générique et
-  // n'était pas signalée comme attendant un geste : le canal de retour était
-  // muet des deux côtés.
-  "piece.demande": "cab.notif.kind.piece.demande",
-  "piece.demande_tranchee": "cab.notif.kind.piece.demande_tranchee",
-  // ANO-037 : les genres que la base pose et qu'aucune phrase ne disait.
-  "piece.a_valider": "cab.notif.kind.piece.a_valider",
-  "piece.a_revalider": "cab.notif.kind.piece.a_revalider",
-  "acces.propose": "cab.notif.kind.acces.propose",
-  "acces.accepte": "cab.notif.kind.acces.accepte",
-  "acces.repris": "cab.notif.kind.acces.repris",
-  "acces.descente_acceptee": "cab.notif.kind.acces.descente_acceptee",
-  "acces.descente_refusee": "cab.notif.kind.acces.descente_refusee",
-  "acces.refuse": "cab.notif.kind.acces.refuse",
-  "facture.emise": "cab.notif.kind.facture.emise",
-  // Le circuit siège → propriétaire : le cabinet est l'auteur ou le siège.
-  "piece.recue_du_siege": "cab.notif.kind.piece.recue_du_siege",
-  "piece.retournee_par_le_proprietaire": "cab.notif.kind.piece.retournee_par_le_proprietaire",
-  "piece.supprimee_par_le_proprietaire": "cab.notif.kind.piece.supprimee_par_le_proprietaire",
-  // Retours du cabinet (25 octobre 2026) : la relance, et la réponse du client.
-  "piece.confirmation_demandee": "cab.notif.kind.piece.confirmation_demandee",
-  "piece.reponse_client": "cab.notif.kind.piece.reponse_client",
-  // « Malica sans blocage » (28 octobre 2026) : chaque choix du client sur une
-  // pièce retournée arrive au cabinet.
-  "piece.renvoyee": "cab.notif.kind.piece.renvoyee",
-  "piece.remplacee": "cab.notif.kind.piece.remplacee",
-  "piece.gardee": "cab.notif.kind.piece.gardee",
-  "piece.supprimee": "cab.notif.kind.piece.supprimee",
-  "piece.archivee": "cab.notif.kind.piece.archivee",
-};
 
 /** Un genre qui attend un geste du cabinet se lit en or. */
 const ATTEND_LE_CABINET = new Set([
@@ -246,7 +185,7 @@ function CabinetNotifications() {
               // (audit du 25 octobre 2026), jamais « retour » pour tout.
               n.kind === "piece.demande"
                 ? phraseDeLaDemande((n.payload ?? {}) as Record<string, unknown>)
-                : (PHRASE_DU_GENRE[n.kind] ?? "cab.notif.kind.autre"),
+                : (PHRASE_DU_GENRE_DU_CABINET[n.kind] ?? "cab.notif.kind.autre"),
             )}
           </span>
           <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
@@ -298,7 +237,7 @@ function CabinetNotifications() {
   const phraseDe = (n: Notification) =>
     n.kind === "piece.demande"
       ? phraseDeLaDemande((n.payload ?? {}) as Record<string, unknown>)
-      : (PHRASE_DU_GENRE[n.kind] ?? "cab.notif.kind.autre");
+      : (PHRASE_DU_GENRE_DU_CABINET[n.kind] ?? "cab.notif.kind.autre");
   const aFaire = nonLues.filter((n) => ATTEND_LE_CABINET.has(n.kind));
   const groupesAFaire = [
     ...aFaire

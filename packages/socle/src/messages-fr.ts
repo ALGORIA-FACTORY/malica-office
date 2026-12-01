@@ -1854,6 +1854,10 @@ export const fr = {
   "cab.notif.kind.piece.a_revalider": "Une pièce corrigée par le client est à revalider.",
   "cab.notif.kind.acces.propose": "Une prise en charge d'abonnement a été proposée au client.",
   "cab.notif.kind.acces.accepte": "Le client a accepté la prise en charge de son abonnement.",
+  "cab.notif.kind.acces.monte": "L'abonnement du client a été monté à une offre supérieure.",
+  "cab.notif.kind.acces.arrete": "La comptabilité ne prend plus en charge l'abonnement du client.",
+  "cab.notif.kind.acces.descente_demandee":
+    "Une descente d'abonnement a été demandée au client : il doit répondre.",
   "cab.notif.kind.acces.repris": "L'abonnement du client repasse à sa charge.",
   "cab.notif.kind.acces.refuse": "Le client a refusé la prise en charge de son abonnement.",
   "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue du siège.",

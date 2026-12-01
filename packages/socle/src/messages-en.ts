@@ -1783,6 +1783,10 @@ export const en: Dict = {
   "cab.notif.kind.piece.a_revalider": "A document corrected by the client needs approving again.",
   "cab.notif.kind.acces.propose": "Covering the client's subscription has been offered.",
   "cab.notif.kind.acces.accepte": "The client accepted having their subscription covered.",
+  "cab.notif.kind.acces.monte": "The client's subscription was upgraded to a higher plan.",
+  "cab.notif.kind.acces.arrete": "The firm no longer covers the client's subscription.",
+  "cab.notif.kind.acces.descente_demandee":
+    "A subscription downgrade was requested from the client: they must answer.",
   "cab.notif.kind.acces.repris": "The client's subscription is back at their own charge.",
   "cab.notif.kind.acces.refuse": "The client declined the take-over of its subscription.",
   "cab.notif.kind.piece.recue_du_siege": "A document was received from head office.",
