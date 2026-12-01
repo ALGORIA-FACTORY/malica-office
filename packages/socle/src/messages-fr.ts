@@ -4250,6 +4250,13 @@ export const fr = {
   "tour.fiche.payeur": "Payé par",
   "tour.fiche.payeur.cabinet": "La comptabilité",
   "tour.fiche.payeur.direct": "La PME",
+  "tour.fiche.origine": "Abonnement",
+  "tour.fiche.origine.direct": "Le sien : société en direct, sans comptabilité",
+  "tour.fiche.origine.inscrite_seule":
+    "Le sien : la société s'est inscrite seule, sa comptabilité ne lui attribue rien",
+  "tour.fiche.origine.invitee":
+    "Invitée par sa comptabilité : elle peut lui attribuer un abonnement",
+  "tour.fiche.origine.attribue": "Attribué par sa comptabilité",
   "tour.fiche.reste": "Reste dû",
   "tour.fiche.sansLicence": "Aucune licence : rien à gérer.",
   "tour.fermer": "Fermer",

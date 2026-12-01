@@ -87,6 +87,7 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
   cabinet_id: null,
   cabinet_nom: null,
   paye_par_cabinet: false,
+  origine_abonnement: "direct",
   licence_id: `lic-${id}`,
   offre_code: "solo",
   offre_libelle: "Solo",
@@ -318,6 +319,27 @@ describe("Tour › PME et leurs abonnements", () => {
       search: (s: Record<string, unknown>) => Record<string, unknown>;
     };
     expect(search({})).toEqual({ pme: "p2" });
+  });
+
+  /*
+   * AFF-34 (recette du 27 novembre 2026) : la tour disait « CABINET MAP · Basic » pour une société inscrite
+   * seule, quand la fiche du cabinet disait « son abonnement est le sien ». La fiche de la tour dit l'origine
+   * de l'abonnement, lue à la même source que celle du cabinet, en toutes lettres, à côté de la comptabilité.
+   */
+  it("la fiche dit d'où vient l'abonnement, comme la fiche du cabinet", async () => {
+    donnees.clients.pme = [
+      pme("n1", "Norvaline", {
+        cabinet_id: "c1",
+        cabinet_nom: "CABINET MAP",
+        origine_abonnement: "inscrite_seule",
+      }),
+    ];
+    adresse.search = { pme: "n1" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    expect(fiche.getByText("CABINET MAP")).toBeTruthy();
+    const ligne = fiche.getByText("tour.fiche.origine").closest("div")!;
+    expect(within(ligne).getByText("tour.fiche.origine.inscrite_seule")).toBeTruthy();
   });
 
   it("« Gérer » ne propose que les gestes que la base porte, et exige un motif", async () => {

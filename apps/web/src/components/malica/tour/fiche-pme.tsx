@@ -69,6 +69,11 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
       "tour.fiche.payeur",
       t(pme.paye_par_cabinet ? "tour.fiche.payeur.cabinet" : "tour.fiche.payeur.direct"),
     ],
+    // La même origine que dit la fiche du cabinet : une seule source, en base (AFF-34).
+    [
+      "tour.fiche.origine",
+      pme.origine_abonnement ? t(`tour.fiche.origine.${pme.origine_abonnement}`) : "—",
+    ],
     ["tour.col.offre", pme.offre_libelle ?? "—"],
     [
       "tour.col.lectures",

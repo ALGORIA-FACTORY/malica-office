@@ -102,6 +102,8 @@ export const tour = {
          select o.id, o.name as nom, o.legal_id as matricule, o.currency as devise,
                 c.id as cabinet_id, c.name as cabinet_nom,
                 coalesce(a.statut = 'actif', false) as paye_par_cabinet,
+                -- La même lecture que la fiche du cabinet (AFF-34) : une seule source, en base.
+                plateforme.origine_d_abonnement(o.id) as origine_abonnement,
                 l.licence_id, l.offre_code,
                 -- Une licence née avant la grille de son offre n'a pas de libellé
                 -- daté : celui de la dernière grille, jamais le code brut.

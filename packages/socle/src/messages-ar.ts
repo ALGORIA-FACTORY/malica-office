@@ -3955,6 +3955,12 @@ export const ar: Dict = {
   "tour.fiche.payeur": "يدفعه",
   "tour.fiche.payeur.cabinet": "المحاسبة",
   "tour.fiche.payeur.direct": "المؤسسة",
+  "tour.fiche.origine": "الاشتراك",
+  "tour.fiche.origine.direct": "اشتراكها الخاص: مؤسسة مباشرة بلا محاسبة",
+  "tour.fiche.origine.inscrite_seule":
+    "اشتراكها الخاص: سجّلت المؤسسة نفسها بنفسها، ومحاسبتها لا تمنحها أي اشتراك",
+  "tour.fiche.origine.invitee": "دعتها محاسبتها: يمكن للمحاسبة أن تمنحها اشتراكاً",
+  "tour.fiche.origine.attribue": "اشتراك ممنوح من محاسبتها",
   "tour.fiche.reste": "المبلغ المستحق",
   "tour.fiche.sansLicence": "لا ترخيص: لا شيء للإدارة.",
   "tour.fermer": "إغلاق",

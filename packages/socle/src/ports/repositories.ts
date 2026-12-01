@@ -5266,6 +5266,9 @@ export interface CabinetDeLaTour {
   echeance_le: string | null;
 }
 
+/** L'origine d'un abonnement : la même pour la tour et pour la fiche du cabinet (AFF-34). */
+export type OrigineDAbonnement = "direct" | "inscrite_seule" | "invitee" | "attribue";
+
 /**
  * Une PME, vue de la tour, avec ou sans cabinet : son abonnement, sa
  * consommation, ses factures, et sa bibliothèque EN NOMBRES — jamais un papier.
@@ -5280,6 +5283,11 @@ export interface PmeDeLaTour {
   cabinet_nom: string | null;
   /** Vrai quand le cabinet paie son abonnement (accès actif du canal cabinet). */
   paye_par_cabinet: boolean;
+  /**
+   * D'où vient l'abonnement, comme la fiche du cabinet le dit (`plateforme.origine_d_abonnement`) :
+   * en direct, inscrite seule (l'abonnement est le sien), invitée par sa comptabilité, ou attribué par elle.
+   */
+  origine_abonnement: OrigineDAbonnement | null;
   licence_id: string | null;
   offre_code: string | null;
   offre_libelle: string | null;

@@ -4129,6 +4129,13 @@ export const en: Dict = {
   "tour.fiche.payeur": "Paid by",
   "tour.fiche.payeur.cabinet": "The accountant",
   "tour.fiche.payeur.direct": "The SME",
+  "tour.fiche.origine": "Subscription",
+  "tour.fiche.origine.direct": "Its own: a direct company, no accountant",
+  "tour.fiche.origine.inscrite_seule":
+    "Its own: the company signed up alone, its accountant assigns it nothing",
+  "tour.fiche.origine.invitee":
+    "Invited by its accountant: the accountant can assign it a subscription",
+  "tour.fiche.origine.attribue": "Assigned by its accountant",
   "tour.fiche.reste": "Amount due",
   "tour.fiche.sansLicence": "No licence: nothing to manage.",
   "tour.fermer": "Close",
