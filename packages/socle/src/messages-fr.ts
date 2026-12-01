@@ -2820,6 +2820,10 @@ export const fr = {
     "Une ligne fiscale est déjà datée à cette date ou après : elle ne se réécrit pas.",
   "refus.fiscalite.pas_un_trou":
     "Une ligne fiscale couvre déjà une partie de ces jours : ce n’est pas un trou, et une ligne existante ne se modifie pas.",
+  "refus.fiscalite.reference_manquante":
+    "La référence légale est obligatoire : citez l’article de la loi de finances (et le JORT), puis recommencez.",
+  "refus.fiscalite.motif_manquant":
+    "Le motif est obligatoire : dites pourquoi cette période est saisie, puis recommencez.",
   "refus.facturation.deja_emise": "La facture de cette comptabilité pour {periode} existe déjà.",
   "refus.facturation.payeur_introuvable":
     "La licence {licence} est introuvable : le payeur d’une facture ne se devine pas.",

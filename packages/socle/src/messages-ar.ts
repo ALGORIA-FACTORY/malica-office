@@ -2626,6 +2626,10 @@ export const ar: Dict = {
   "refus.fiscalite.deja_datee": "يوجد سطر جبائي مؤرَّخ بهذا التاريخ أو بعده: لا يُعاد كتابته.",
   "refus.fiscalite.pas_un_trou":
     "يغطي سطر جبائي جزءًا من هذه الأيام: ليست ثغرة، ولا يُعدَّل سطر قائم.",
+  "refus.fiscalite.reference_manquante":
+    "المرجع القانوني إلزامي: اذكروا فصل قانون المالية (والرائد الرسمي) ثم أعيدوا المحاولة.",
+  "refus.fiscalite.motif_manquant":
+    "السبب إلزامي: بيّنوا سبب إدخال هذه الفترة ثم أعيدوا المحاولة.",
   "refus.facturation.deja_emise": "فاتورة هذه المحاسبة عن {periode} موجودة مسبقًا.",
   "refus.facturation.payeur_introuvable": "الرخصة {licence} غير موجودة: دافع الفاتورة لا يُخمَّن.",
   "refus.facturation.format_de_reference": "لا صيغة لمرجع المشترك سارية بتاريخ {date}.",

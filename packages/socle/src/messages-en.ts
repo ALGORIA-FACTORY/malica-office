@@ -2728,6 +2728,10 @@ export const en: Dict = {
     "A tax line is already dated on or after this date: it is not rewritten.",
   "refus.fiscalite.pas_un_trou":
     "A tax line already covers part of these days: this is not a gap, and an existing line is not changed.",
+  "refus.fiscalite.reference_manquante":
+    "The legal reference is required: cite the article of the finance law (and the JORT), then try again.",
+  "refus.fiscalite.motif_manquant":
+    "The reason is required: say why this period is entered, then try again.",
   "refus.facturation.deja_emise": "This accountant’s invoice for {periode} already exists.",
   "refus.facturation.payeur_introuvable":
     "Licence {licence} not found: an invoice’s payer is never guessed.",

@@ -41,6 +41,17 @@ async function plus(db: pg.PoolClient, depuis: string, n: number): Promise<strin
   return rows[0]!.j;
 }
 
+/** Le jour de la plateforme décalé de `d` jours, sans changer la personne qui parle. */
+async function lejour(db: pg.PoolClient, d: number): Promise<string> {
+  const { rows } = await db.query<{ u: string; sub: string }>(
+    "select current_user as u, current_setting('request.jwt.claim.sub', true) as sub",
+  );
+  await db.query("reset role");
+  const j = await jourDe(db, d);
+  if (rows[0]!.u === "authenticated") await enPersonne(db, rows[0]!.sub);
+  return j;
+}
+
 async function engager(db: pg.PoolClient, qui: "operateur" | "intrus" = "operateur") {
   const s = await socle(db);
   await enPersonne(db, qui === "operateur" ? s.operateur : s.intrus);
@@ -96,8 +107,8 @@ async function percerUnTrou(db: pg.PoolClient, de: string, a: string) {
   );
   await db.query(
     `insert into ref.tva_rates (pack_version_id, code, label, rate, valid_from, legal_reference)
-     values ($1, $2, 'TEST FICTIF - reprise apres un trou', $5, ($4::date + 1), 'TEST FICTIF')`,
-    [pack, code, de, a, taux],
+     values ($1, $2, 'TEST FICTIF - reprise apres un trou', $4, ($3::date + 1), 'TEST FICTIF')`,
+    [pack, code, a, taux],
   );
 }
 
@@ -257,7 +268,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
     it("un refus de la loi (rétroactive) se dit aussi par sa clé jusqu'à l'écran (MLM05 ne se perd plus)", async () => {
       await aBlanc(async (db) => {
         await engager(db);
-        const hier = await jourDe(db, -1);
+        const hier = await lejour(db, -1);
         const e = await refuse(
           db,
           "plateforme.fiscalite_saisir($1::date, 0.2, null, 'r', 'm')",
@@ -294,9 +305,9 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
         ]);
         assert.equal(c.plages.length, 1);
         assert.equal(c.plages[0]!.refus, "refus.referentiel.manquant");
-        assert.equal(c.plages[0]!.du, await plus(db, PIVOT, 4));
+        assert.equal(c.plages[0]!.du, de);
         assert.equal(c.plages[0]!.au, a);
-        assert.equal(c.plages[0]!.jours, 3);
+        assert.equal(c.plages[0]!.jours, 4);
       });
     });
 
@@ -321,7 +332,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
       await aBlanc(async (db) => {
         const s = await engager(db);
         await db.query("reset role");
-        await unePme(db, await jourDe(db, -3), "solo");
+        await unePme(db, await lejour(db, -3), "solo");
         const { rows } = await db.query<{ j: string }>(
           `select min(facturation.echeance_suivante(l.id, facturation.jour_de_la_plateforme()))::text as j
              from facturation.licences l where l.statut = 'active'`,
@@ -332,7 +343,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
         const l = await porte<Record<string, unknown>>(db, "plateforme.fiscalite_lire()", []);
         assert.equal(l["prochaine_echeance"], echeance);
         const c = await porte<Controle>(db, "plateforme.fiscalite_controle($1::date, $1::date)", [
-          await jourDe(db, 0),
+          await lejour(db, 0),
         ]);
         assert.equal(c.echeance?.jour, echeance);
         assert.equal(c.echeance?.ok, false, "l'échéance prochaine tombe dans un trou");
@@ -345,8 +356,8 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
     it("le trou se comble, tout ou rien, et la trace dit qui, quoi, d'après quelle source et pourquoi", async () => {
       await aBlanc(async (db) => {
         const s = await engager(db);
-        const debut = await jourDe(db, -6);
-        const fin = await jourDe(db, -4);
+        const debut = await lejour(db, -6);
+        const fin = await lejour(db, -4);
         await percerUnTrou(db, await plus(db, debut, -1), fin);
         await enPersonne(db, s.operateur);
         const avant = await porte<Controle>(
@@ -391,7 +402,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
     it("un jour déjà couvert n'est pas un trou : refus nommé, rien n'est audité", async () => {
       await aBlanc(async (db) => {
         await engager(db);
-        const hier = await jourDe(db, -1);
+        const hier = await lejour(db, -1);
         const e = await refuse(
           db,
           "plateforme.fiscalite_completer($1::date, $1::date, 0.2, null, null, 'r', 'm')",
@@ -456,7 +467,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
         assert.ok(avant.en_vigueur);
 
         // Publier : la loi fictive, à une date future ; le refus rétroactif se dit par sa clé.
-        const hier = await jourDe(db, -1);
+        const hier = await lejour(db, -1);
         const retro = await refusDe(db, () =>
           rpc("fiscalitePublier", hier, "0.21", null, null, REFERENCE, MOTIF),
         );
@@ -496,7 +507,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
         assert.equal(faute.plages[0]?.refus, "refus.referentiel.ambigu");
 
         // Combler : un trou passé, par le dépôt.
-        const debut = await jourDe(db, -9);
+        const debut = await lejour(db, -9);
         await percerUnTrou(db, await plus(db, debut, -1), debut);
         await enPersonne(db, s.operateur);
         const comble = (await rpc(
