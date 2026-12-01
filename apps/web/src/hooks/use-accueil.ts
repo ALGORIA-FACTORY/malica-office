@@ -103,6 +103,8 @@ export interface Accueil {
    * un dossier n'a qu'une pile d'attente, pas une par mois.
    */
   enAttente: number;
+  /** Les pièces envoyées ou vues que le cabinet n'a pas prises en charge : le mois n'est pas bouclé (UX-18). */
+  chezLeCabinet: number;
   /** Les pièces LUES du dossier, et celles qui ne le sont pas encore. */
   documentsLus: number;
   documentsNonLus: number;
@@ -345,29 +347,36 @@ export function useAccueil(periode: string): Accueil {
   }, [lignes.data, periode, devise, decimalesDuPack, classes.data]);
 
   // ----------------------------------------------------------- l'avancement
-  const { avancement, enAttente, documentsLus, documentsNonLus, jamaisRienDepose, retournees } =
-    useMemo(() => {
-      const liste = pieces.data ?? [];
-      /*
-       * ======================================= LES ÉTATS, ET CE QU'ILS VEULENT DIRE
-       *
-       * capturee                       déposée, pas encore lue
-       * à envoyer · gardée             dans la société : la décision du dirigeant
-       * prise en charge                le cabinet l'a validée ou forcée : close
-       * retour                         le cabinet la renvoie
-       *
-       * Chaque état vient de `statutDeLaPieceLue`, sur les faits du suivi : une
-       * pièce inscrite avant « Malica sans blocage » (encore `comptabilisee`)
-       * est « Prise en charge » ici comme dans la liste.
-       *
-       * Le compte du mois, lui, a disparu d'ici : il était pris sur
-       * `createdAt` — la date de la PHOTO — pendant que « Vos documents »
-       * comptait par la date de la FACTURE. D'où « 1 » sur l'accueil et « 0 »
-       * sur l'autre écran, le 10 octobre. Une seule définition, et elle vit
-       * là où la date de la pièce est connue.
-       */
-      return avancementDeLaListe(liste);
-    }, [pieces.data]);
+  const {
+    avancement,
+    enAttente,
+    chezLeCabinet,
+    documentsLus,
+    documentsNonLus,
+    jamaisRienDepose,
+    retournees,
+  } = useMemo(() => {
+    const liste = pieces.data ?? [];
+    /*
+     * ======================================= LES ÉTATS, ET CE QU'ILS VEULENT DIRE
+     *
+     * capturee                       déposée, pas encore lue
+     * à envoyer · gardée             dans la société : la décision du dirigeant
+     * prise en charge                le cabinet l'a validée ou forcée : close
+     * retour                         le cabinet la renvoie
+     *
+     * Chaque état vient de `statutDeLaPieceLue`, sur les faits du suivi : une
+     * pièce inscrite avant « Malica sans blocage » (encore `comptabilisee`)
+     * est « Prise en charge » ici comme dans la liste.
+     *
+     * Le compte du mois, lui, a disparu d'ici : il était pris sur
+     * `createdAt` — la date de la PHOTO — pendant que « Vos documents »
+     * comptait par la date de la FACTURE. D'où « 1 » sur l'accueil et « 0 »
+     * sur l'autre écran, le 10 octobre. Une seule définition, et elle vit
+     * là où la date de la pièce est connue.
+     */
+    return avancementDeLaListe(liste);
+  }, [pieces.data]);
 
   return {
     devise,
@@ -377,6 +386,7 @@ export function useAccueil(periode: string): Accueil {
     moisDeSuite,
     avancement,
     enAttente,
+    chezLeCabinet,
     documentsLus,
     documentsNonLus,
     jamaisRienDepose,

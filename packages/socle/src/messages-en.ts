@@ -810,6 +810,12 @@ export const en: Dict = {
   "pme.home.voix.aExporter": "{count} documents are waiting to be handed to your accountant.",
   "pme.home.voix.aExporter#one": "One document is waiting to be handed to your accountant.",
   "pme.home.voix.aExporter#other": "{count} documents are waiting to be handed to your accountant.",
+  "pme.home.voix.chezLeCabinet":
+    "{count} documents are with your accountant: {mois} is not closed yet.",
+  "pme.home.voix.chezLeCabinet#one":
+    "One document is with your accountant: {mois} is not closed yet.",
+  "pme.home.voix.chezLeCabinet#other":
+    "{count} documents are with your accountant: {mois} is not closed yet.",
   "pme.home.ecart.simple": "{ecart} since {mois}.",
   "pme.home.ecart.suite": "{ecart} since {mois} — {suite} months running.",
   "pme.home.ecart.inconnu": "Not enough yet to compare.",

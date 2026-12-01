@@ -174,6 +174,46 @@ describe("l'accueil et la liste classent par la même règle", () => {
  * « Tout est en ordre. octobre est bouclé. ». Les deux phrases de l'accueil
  * se dérivent d'UN état.
  */
+/*
+ * Recette du 27 novembre 2026 (UX-18) : « Tout est en ordre : novembre est bouclé » alors que 2 pièces de novembre
+ * étaient chez le cabinet. Une pièce envoyée ou vue, que le cabinet n'a pas prise en charge, n'est ni à envoyer ni
+ * close : le mois n'est pas bouclé.
+ */
+describe("une pièce chez le cabinet n'est pas un mois bouclé (UX-18)", () => {
+  const suivi = (vueLe: string | null) => ({
+    envoyeeLe: "2026-11-20T08:00:00.000Z",
+    vueLe,
+    vuePar: null,
+    corrigeeLe: null,
+    priseLe: null,
+    prise: null,
+    prisePar: null,
+  });
+  const chez = (vueLe: string | null) => ({
+    vis: "partage",
+    status: "lue",
+    gardeeLe: null,
+    suivi: suivi(vueLe),
+  });
+  it("compte les pièces envoyées ou vues, et pas les autres", () => {
+    const liste = [
+      chez(null),
+      chez("2026-11-21T08:00:00.000Z"),
+      { vis: "entite", status: "lue", gardeeLe: null, suivi: null },
+    ] as Parameters<typeof avancementDeLaListe>[0];
+    expect(avancementDeLaListe(liste)).toMatchObject({ chezLeCabinet: 2, enAttente: 1 });
+  });
+  it("l'accueil ne dit pas « en ordre » tant que des pièces sont chez le cabinet", () => {
+    const base = { avancement: 0.5, enAttente: 0, retournees: 0, enRetard: 0, aExporter: 0 };
+    expect(etatDeLAccueil({ ...base, chezLeCabinet: 2 })).toBe("chez_le_cabinet");
+    expect(etatDeLAccueil({ ...base, chezLeCabinet: 0 })).toBe("en_ordre");
+    // Un retard ou une remise à faire passent avant : ils attendent la personne.
+    expect(etatDeLAccueil({ ...base, enRetard: 1, chezLeCabinet: 2 })).toBe("en_retard");
+    expect(etatDeLAccueil({ ...base, aExporter: 1, chezLeCabinet: 2 })).toBe("a_exporter");
+    expect(etatDeLAccueil({ ...base, enAttente: 1, chezLeCabinet: 2 })).toBe("a_envoyer");
+  });
+});
+
 describe("l'état de l'accueil", () => {
   it("un retour du cabinet n'est jamais « en ordre », même sans rien à envoyer", () => {
     expect(etatDeLAccueil({ avancement: 0.5, enAttente: 0, retournees: 3 })).toBe("a_regler");

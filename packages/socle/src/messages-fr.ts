@@ -866,6 +866,12 @@ export const fr = {
   "pme.home.voix.aExporter": "{count} pièces attendent d’être remises à votre comptable.",
   "pme.home.voix.aExporter#one": "Une pièce attend d’être remise à votre comptable.",
   "pme.home.voix.aExporter#other": "{count} pièces attendent d’être remises à votre comptable.",
+  "pme.home.voix.chezLeCabinet":
+    "{count} pièces sont chez votre comptabilité : {mois} n’est pas encore bouclé.",
+  "pme.home.voix.chezLeCabinet#one":
+    "Une pièce est chez votre comptabilité : {mois} n’est pas encore bouclé.",
+  "pme.home.voix.chezLeCabinet#other":
+    "{count} pièces sont chez votre comptabilité : {mois} n’est pas encore bouclé.",
   "pme.home.ecart.simple": "{ecart} depuis {mois}.",
   "pme.home.ecart.suite": "{ecart} depuis {mois} — {suite} mois de suite.",
   "pme.home.ecart.inconnu": "Pas encore de quoi comparer.",
