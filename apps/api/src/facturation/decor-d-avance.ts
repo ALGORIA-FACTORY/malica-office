@@ -107,6 +107,31 @@ export interface Pme {
   licence: string;
 }
 
+/** Une société et son dirigeant titulaire : la licence née le `depuis`, sur `offre` (une société sans licence est bloquée). */
+export async function licencier(
+  db: pg.PoolClient,
+  tenant: string,
+  titulaire: string,
+  depuis: string,
+  offre = "solo",
+): Promise<string> {
+  await db.query(
+    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant') on conflict do nothing",
+    [tenant, titulaire],
+  );
+  const licence = randomUUID();
+  await db.query(
+    `insert into facturation.licences (id, titulaire, offre_code, offre_depuis)
+     values ($1, $2, $3, $4::date)`,
+    [licence, titulaire, offre, depuis],
+  );
+  await db.query(
+    "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+    [licence, tenant],
+  );
+  return licence;
+}
+
 /** Une PME, son dirigeant titulaire, sa licence née le `depuis`, et `places` collaborateurs. */
 export async function unePme(
   db: pg.PoolClient,
@@ -121,20 +146,7 @@ export async function unePme(
     "Selim Ben Amor",
   ]);
   const tenant = await uneOrganisation(db, "pme", "PME anniversaire");
-  await db.query(
-    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
-    [tenant, titulaire],
-  );
-  const licence = randomUUID();
-  await db.query(
-    `insert into facturation.licences (id, titulaire, offre_code, offre_depuis)
-     values ($1, $2, $3, $4::date)`,
-    [licence, titulaire, offre, depuis],
-  );
-  await db.query(
-    "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
-    [licence, tenant],
-  );
+  const licence = await licencier(db, tenant, titulaire, depuis, offre);
   for (let i = 0; i < places; i++) await unePlace(db, tenant);
   return { titulaire, tenant, licence };
 }
