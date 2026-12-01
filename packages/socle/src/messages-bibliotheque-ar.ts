@@ -24,12 +24,12 @@ export const arBibliotheque: MessagesDeLaBibliotheque = {
   "cab.retenue.montantIllisible": "مبلغ غير مقروء: أرقام ومسافات الآلاف وفاصل عشري واحد.",
 
   "cab.biblio.title": "المكتبة",
-  "cab.biblio.subtitle": "مستندات كل عميل وقيوده في مكان واحد.",
-  "cab.biblio.client": "العميل",
+  "cab.biblio.subtitle": "مستندات كل حريف وقيوده في مكان واحد.",
+  "cab.biblio.client": "الحريف",
   "cab.biblio.search": "الطرف، المرجع، المستند…",
   "cab.biblio.autres": "مستندات أخرى",
   "cab.biblio.empty": "لا توجد مستندات محالة في هذا العرض.",
-  "cab.biblio.noClient": "اختر عميلاً لفتح مكتبته.",
+  "cab.biblio.noClient": "اختر حريفًا لفتح مكتبته.",
   "cab.archive.badge": "انتهى التوكيل · للقراءة فقط",
   "cab.archive.ecritures": "القيود · للقراءة فقط",
   "cab.archive.notice":
