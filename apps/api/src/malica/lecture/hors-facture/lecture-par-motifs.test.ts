@@ -11,7 +11,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
-import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
+import { jetonsDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille } from "./jeu.ts";
 import { lireParLesMotifs, type LectureParMotifs } from "./lecture-par-motifs.ts";
 

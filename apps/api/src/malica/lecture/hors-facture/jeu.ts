@@ -62,7 +62,10 @@ export async function contexteDeLaGrille(
   const packId = rows[0]!.id;
   const c = await pool.connect();
   try {
-    return { contexte: await lireLeContexteDuSudoku(c, packId, grille, "TND", jour), packId };
+    return {
+      contexte: await lireLeContexteDuSudoku(c, packId, grille, deviseDEssai(3).code, jour),
+      packId,
+    };
   } finally {
     c.release();
   }
@@ -82,7 +85,7 @@ export function lireAvecLaGrille(plan: readonly PageToken[], contexte: ContexteD
       },
       tiers: [],
       formes_juridiques: contexte.formesJuridiques,
-      devise: "TND",
+      devise: deviseDEssai(3).code,
     },
     [],
     true,

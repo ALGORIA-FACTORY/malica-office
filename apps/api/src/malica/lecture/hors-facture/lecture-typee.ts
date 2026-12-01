@@ -21,13 +21,13 @@ import type { ContexteDuSudoku } from "../sudoku.ts";
 import { lireLesLignesDuReleve, type FermetureDuReleve } from "./lignes-de-releve.ts";
 import { lireParLesMotifs, type ValeurRefusee } from "./lecture-par-motifs.ts";
 
-export interface ChampTypee {
+interface ChampTypee {
   readonly valeur: string;
   readonly refs: readonly RefDeJeton[];
   readonly statut: "prouve" | "conforme" | "deduit" | "signale";
 }
 
-export type RangeeTypee = Readonly<Record<string, ChampTypee>>;
+type RangeeTypee = Readonly<Record<string, ChampTypee>>;
 
 export interface PieceTypee {
   readonly champs: Readonly<Record<string, ChampTypee>>;

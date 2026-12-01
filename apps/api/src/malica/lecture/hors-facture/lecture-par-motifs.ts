@@ -32,7 +32,7 @@ export interface MotifDeLecture {
   readonly traductions: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
-export interface ValeurDesMotifs {
+interface ValeurDesMotifs {
   readonly valeur: string;
   readonly refs: readonly RefDeJeton[];
 }

@@ -16,7 +16,6 @@ import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../db.ts";
-import { identite } from "../depots/identite.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { organisationDEssai } from "../organisation-d-essai.ts";
 import { executerRpc } from "../rpc.ts";
@@ -25,8 +24,6 @@ import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./lecture-d-essai.ts";
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
 );
-
-type Alerte = { code: string; niveau: string } | null;
 
 describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `entete-${Date.now()}`;

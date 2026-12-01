@@ -18,7 +18,7 @@
 import { comparable } from "@malica/socle/mot-comparable";
 import type { Grille, JetonDuSudoku, RefDeJeton } from "@malica/sudoku";
 
-export interface LigneDeReleve {
+interface LigneDeReleve {
   readonly ligne_date_operation: string;
   readonly ligne_date_valeur?: string;
   readonly ligne_libelle: string;

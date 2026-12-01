@@ -1305,7 +1305,7 @@ export function champsLusAInscrire(
  * FERMÉ : « prouvee » quand une somme se ferme et qu'aucune ne casse, « signalee » quand une somme
  * casse, « aucune » quand rien n'est fermé (des valeurs lues derrière leur phrase, sans preuve).
  */
-export function champsLusDeLaPieceTypee(
+function champsLusDeLaPieceTypee(
   piece: { readonly pieceId: string; readonly packId: string },
   contexte: Pick<ContexteDuSudoku, "jour" | "grille" | "regles">,
   lue: PieceTypee,
