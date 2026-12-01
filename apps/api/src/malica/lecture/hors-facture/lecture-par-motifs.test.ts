@@ -92,6 +92,20 @@ describe("la lecture par motifs", { skip: !BASE }, () => {
     assert.equal(v(lu, "nombre_operations"), "5");
   });
 
+  it("relevé au format « 29.879,203 » : le solde final et sa date se lisent aussi", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "releve_bancaire");
+    const plan = chargerLePlan("releve-credits").map((t) =>
+      t.text === "29 879,203" ? { ...t, text: "29.879,203" } : t,
+    );
+    const lu = lireParLesMotifs(
+      jetonsDuSudoku(plan, deviseDEssai(3), contexte, false),
+      contexte,
+      3,
+    );
+    assert.equal(v(lu, "solde_final_date"), "2026-03-31");
+    assert.equal(v(lu, "solde_final_sens"), "C");
+  });
+
   it("quittance : l'intitulé, le numéro, l'objet", async () => {
     const { lu } = await lire("recu_quittance", "quittance-retenue");
     assert.equal(v(lu, "numero_recu"), "Q-NS-2026-0001");

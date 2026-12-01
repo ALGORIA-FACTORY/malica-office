@@ -114,7 +114,7 @@ select p.id, m.grille, m.ordre, m.motif, m.repete, m.traductions::jsonb,
    ('releve_bancaire', 3, $m$Compte\s*:\s*(?<compte_numero>\d+)$m$, false, '{}'),
    ('releve_bancaire', 4, $m$Devise\s*:\s*(?<compte_devise>[A-Z]{3})$m$, false, '{}'),
    ('releve_bancaire', 5, $m$SOLDE AU\s*(?<solde_initial_date>\d{1,2}/\d{1,2}/\d{4})\s*\((?<solde_initial_sens>[CD])\)$m$, false, '{}'),
-   ('releve_bancaire', 6, $m$Total des cr[ée]dits\s+\d[\d ]*,\d+\s+Solde au\s*(?<solde_final_date>\d{1,2}/\d{1,2}/\d{4})\s*\((?<solde_final_sens>[CD])\)$m$, false, '{}'),
+   ('releve_bancaire', 6, $m$Total des cr[ée]dits\s+\d[\d .]*,\d+\s+Solde au\s*(?<solde_final_date>\d{1,2}/\d{1,2}/\d{4})\s*\((?<solde_final_sens>[CD])\)$m$, false, '{}'),
    ('releve_bancaire', 7, $m$Nombre d['’]op[ée]rations\s*:\s*(?<nombre_operations>\d+)$m$, false, '{}'),
    -- Quittance
    ('recu_quittance', 1, $m$(?<intitule>QUITTANCE)\s+N°$m$, false, '{}'),
