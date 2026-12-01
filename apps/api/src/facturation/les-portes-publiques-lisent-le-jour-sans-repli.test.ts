@@ -128,7 +128,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
     });
   });
 
-  it("seules trois fonctions lisent encore le lecteur tolérant, aucune ne fait de fait de facturation", async () => {
+  it("seules neuf fonctions lisent encore le lecteur tolérant, aucune ne fait de fait de facturation", async () => {
     await aBlanc(async (db) => {
       const { rows } = await db.query<{ fonction: string }>(
         `select p.oid::regprocedure::text as fonction
@@ -137,12 +137,22 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
             and p.prosrc ~ 'plateforme\\.jour_de_la_plateforme'
           order by 1`,
       );
+      // Trois lectures du jour sans fait de facturation (le statut du service, le changement et la demande de
+      // forfait refusés sans émetteur) et six lectures datées de référentiel ou de calendrier (pack d'honoraires,
+      // échéances fiscales, devis qui se tait sans émetteur, fiche de l'émetteur, prérequis à nommer) : toutes
+      // lisent le jour de la plateforme, sans repli propre. Le relevé du cabinet, lui, lit le lecteur strict.
       assert.deepEqual(
         rows.map((r) => r.fonction),
         [
+          "app.honoraires_taux_du_pack(uuid,text)",
+          "app.honoraires_totaux(uuid)",
+          "echeances_deriver(uuid,date)",
           "facturation.le_statut_inscrit_le_service()",
           "forfait_changer(text,uuid,date)",
           "forfait_demander(text,uuid)",
+          "montee_devis(text,uuid,date)",
+          "plateforme.emetteur_en_vigueur()",
+          "plateforme.facturation_prerequis_manquants()",
         ],
       );
     });
