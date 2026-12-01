@@ -74,4 +74,26 @@ describe("le journal en base", () => {
     expect(e.detail).not.toContain("contact@client.tn");
     expect(e.detail).not.toContain("1876543W");
   });
+
+  /*
+   * TOU-22 : la tour lisait « object : null » — le type JavaScript et `String(null)` — et ne pouvait ni
+   * situer ni qualifier la panne. Ce qui n'est pas une erreur se dit : sa nature, et un court aperçu expurgé.
+   */
+  it("un rejet « null » se dit en clair, jamais « object : null »", async () => {
+    noterAuJournal("lecture", null, "AAAA1111");
+    await attendre();
+    const e = appels.horsDossier[0] as { code: string; detail: string };
+    expect(e.code).toBe("[ref AAAA1111] rejet sans erreur : null");
+    expect(e.detail).toBe("[ref AAAA1111] rejet sans erreur : null");
+  });
+
+  it("un objet nu se lit : ses champs, expurgés, et jamais « [object Object] »", async () => {
+    noterAuJournal("lecture", { statut: "echec", mail: "a@b.tn" }, "BBBB2222");
+    await attendre();
+    const e = appels.horsDossier[0] as { code: string; detail: string };
+    expect(e.code).toBe("[ref BBBB2222] rejet sans erreur : objet");
+    expect(e.detail).toContain("statut");
+    expect(e.detail).not.toContain("a@b.tn");
+    expect(e.detail).not.toContain("[object Object]");
+  });
 });

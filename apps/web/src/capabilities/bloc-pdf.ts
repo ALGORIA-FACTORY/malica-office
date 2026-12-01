@@ -25,7 +25,7 @@ const INTERLIGNE = 62;
 const POLICE = "system-ui, sans-serif";
 
 const ENCRE = "#0A0A0A";
-const GRIS = "#5F6673";
+const GRIS = "#474E5A";
 const FILET = "#D9DBDF";
 
 export async function rendreBlocEnPdf(

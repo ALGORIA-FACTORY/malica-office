@@ -14,7 +14,14 @@ import { EchecAuth } from "@malica/socle/ports/auth";
  * — un lien recopié depuis l'onglet ne doit pas le porter.
  */
 export const Route = createFileRoute("/reinitialiser")({
-  head: () => ({ meta: [{ title: "Nouveau mot de passe — Malica Office" }] }),
+  head: () => ({
+    meta: [
+      { title: "Nouveau mot de passe — Malica Office" },
+      // Le secret ne part jamais dans un Referer, et la page ne s'indexe pas.
+      { name: "referrer", content: "no-referrer" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
   component: Reinitialiser,
 });
 

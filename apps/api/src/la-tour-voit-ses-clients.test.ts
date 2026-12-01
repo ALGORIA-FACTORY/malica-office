@@ -288,6 +288,8 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         "nom",
         "offre_code",
         "offre_libelle",
+        // Une étiquette d'origine (direct, inscrite seule, invitée, attribuée) : aucun contenu (AFF-34).
+        "origine_abonnement",
         "paye_par_cabinet",
         "reste_du",
         "statut",

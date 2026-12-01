@@ -237,8 +237,9 @@ export function AbonnementDeLaComptabilite({
   const trancher = useMutation({
     mutationFn: (v: { id: string; accepte: boolean }) =>
       office().facturation.repondreDescente(v.id, v.accepte),
-    onSuccess: async () => {
-      setRetour(t("pme.descente.ok"));
+    onSuccess: async (_r, v) => {
+      // Recette du 27 novembre 2026 (UX-24) : le bandeau dit LAQUELLE des deux réponses est partie.
+      setRetour(t(v.accepte ? "pme.descente.accepte" : "pme.descente.refuse"));
       await invalider();
     },
     onError: (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error"))),

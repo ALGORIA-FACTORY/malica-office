@@ -294,7 +294,7 @@ export function ImportClients({
               <button
                 type="button"
                 onClick={telechargerModele}
-                className="text-[13px] font-semibold hover:text-[#168b50]"
+                className="text-[13px] font-semibold hover:text-etat-ok"
               >
                 {t("cab.cli.import.modele")}
               </button>
@@ -302,11 +302,11 @@ export function ImportClients({
           ) : etape === 2 ? (
             <div className="space-y-3 text-[13px]">
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-lg bg-[#eef6f1] px-2.5 py-1.5 font-semibold text-[#168b50]">
+                <span className="rounded-lg bg-[#eef6f1] px-2.5 py-1.5 font-semibold text-etat-ok">
                   {t("cab.cli.import.pretes", { count: nb("pret") })}
                 </span>
                 {nb("existant") ? (
-                  <span className="rounded-lg bg-[#eef2fb] px-2.5 py-1.5 font-semibold text-[#3d5a99]">
+                  <span className="rounded-lg bg-[#eef2fb] px-2.5 py-1.5 font-semibold text-etat-info">
                     {t("cab.cli.import.existantes", { count: nb("existant") })}
                   </span>
                 ) : null}
@@ -318,7 +318,7 @@ export function ImportClients({
                 <span
                   className={cn(
                     "rounded-lg px-2.5 py-1.5 font-semibold",
-                    aCorriger ? "bg-[#fef3f2] text-signal-stop" : "bg-[#eef6f1] text-[#168b50]",
+                    aCorriger ? "bg-[#fef3f2] text-signal-stop" : "bg-[#eef6f1] text-etat-ok",
                   )}
                 >
                   {t("cab.cli.import.corriger", { count: aCorriger })}
@@ -373,8 +373,8 @@ export function ImportClients({
                           <td
                             className={cn(
                               "px-3 py-1.5",
-                              v.statut === "pret" && "text-[#168b50]",
-                              v.statut === "existant" && "text-[#3d5a99]",
+                              v.statut === "pret" && "text-etat-ok",
+                              v.statut === "existant" && "text-etat-info",
                               v.statut === "deja_client" && "text-muted-foreground",
                               faux && "text-signal-stop",
                             )}

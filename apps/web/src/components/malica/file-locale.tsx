@@ -9,6 +9,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { Aide } from "@/components/malica/aide";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -186,9 +187,7 @@ export function PastilleAEnvoyer() {
       className="mx-[22px] mt-2 flex min-h-[44px] items-center justify-between border border-border bg-card px-3 text-[12px]"
     >
       <span>{t("pme.file.pastille", { count: file.elements.length })}</span>
-      <span aria-hidden className="text-muted-foreground">
-        →
-      </span>
+      <Fleche className="text-muted-foreground" />
     </Link>
   );
 }

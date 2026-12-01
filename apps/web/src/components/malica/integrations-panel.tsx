@@ -319,13 +319,13 @@ function CleDuCabinet() {
             </div>
           </div>
         ) : cles.isPending ? (
-          <p className="mt-3.5 text-[12.5px] text-background/60">{t("common.loading")}</p>
+          <p className="mt-3.5 text-[12.5px] text-background/80">{t("common.loading")}</p>
         ) : cles.isError ? (
           <p role="alert" className="mt-3.5 text-[12.5px] text-marigold-on-ink">
             {texteDeLErreur(cles.error, OU, t("common.error"))}
           </p>
         ) : liste.length === 0 ? (
-          <p className="mt-3.5 max-w-[70ch] text-[12.5px] leading-[1.6] text-background/60">
+          <p className="mt-3.5 max-w-[70ch] text-[12.5px] leading-[1.6] text-background/80">
             {t("cab.integ.cle.vide")}
           </p>
         ) : (
@@ -335,7 +335,7 @@ function CleDuCabinet() {
                 key={k.id}
                 className={cn(
                   "flex flex-wrap items-center gap-x-4 gap-y-2 py-3",
-                  k.revokedAt ? "text-background/45" : "",
+                  k.revokedAt ? "text-background/80" : "",
                 )}
               >
                 <span className="min-w-0 flex-1">
@@ -343,7 +343,7 @@ function CleDuCabinet() {
                   <code className="num mt-1 block overflow-x-auto whitespace-nowrap text-[12px]">
                     {masquee(k)}
                   </code>
-                  <span className="mt-1 block text-[10.5px] text-background/60">
+                  <span className="mt-1 block text-[10.5px] text-background/80">
                     {[
                       portees(k.portees),
                       t("cab.integ.cle.creee", { date: date(k.createdAt) }),
@@ -357,7 +357,7 @@ function CleDuCabinet() {
                 </span>
                 {k.revokedAt ? null : aRevoquer === k.id ? (
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] text-background/70">
+                    <span className="text-[11px] text-background/80">
                       {t("cab.integ.cle.revoquer.sur")}
                     </span>
                     <button
@@ -390,7 +390,7 @@ function CleDuCabinet() {
           </ul>
         )}
 
-        <p className="mt-3.5 max-w-[70ch] text-[12px] leading-[1.6] text-background/60">
+        <p className="mt-3.5 max-w-[70ch] text-[12px] leading-[1.6] text-background/80">
           {t("cab.integ.cle.portee")}
         </p>
       </div>

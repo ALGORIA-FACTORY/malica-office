@@ -516,9 +516,11 @@ function PmeHome() {
           ? t("pme.home.voix.enRetard", { count: enRetard ?? 0 })
           : etat === "a_exporter"
             ? t("pme.home.voix.aExporter", { count: aExporter.length })
-            : etat === "echeances_a_lire"
-              ? t("pme.home.voix.echeancesALire")
-              : attendent;
+            : etat === "chez_le_cabinet"
+              ? t("pme.home.voix.chezLeCabinet", { count: a.chezLeCabinet, mois: moisCourant })
+              : etat === "echeances_a_lire"
+                ? t("pme.home.voix.echeancesALire")
+                : attendent;
   const aRegler = etat === "a_regler";
   const aVerifier = a.enAttente > 0;
   const titreHero = aRegler ? attendCabinet : phrase;

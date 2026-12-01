@@ -189,7 +189,7 @@ export function OngletAbonnement({
         <span
           className={cn(
             "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
-            etatCourant.ton === "actif" && "bg-[#eef6f1] text-[#168b50]",
+            etatCourant.ton === "actif" && "bg-[#eef6f1] text-etat-ok",
             etatCourant.ton === "attente" && "bg-[#fdf6e7] text-marigold",
             etatCourant.ton === "gris" && "bg-[#f2f4f7] text-text-2",
           )}
@@ -241,7 +241,7 @@ export function OngletAbonnement({
                 (effet === "attente_dirigeant" ||
                   effet === "attente_reponse" ||
                   effet === "a_proposer") &&
-                  "bg-[#fdf6e7] text-[#7a5410]",
+                  "bg-[#fdf6e7] text-etat-warn",
                 effet === "actuelle" && "bg-[#f7f8f7]",
               )}
             >

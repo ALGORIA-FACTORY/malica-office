@@ -230,6 +230,11 @@ export function avancementDeLaListe(liste: ReadonlyArray<LigneDeLaListe>) {
     documentsNonLus: liste.length - lues.length,
     jamaisRienDepose: liste.length === 0,
     retournees: liste.filter((p) => statutDeLaPieceLue(p) === "retour").length,
+    /** Les pièces envoyées ou vues que le cabinet n'a pas encore prises en charge : le mois n'est pas bouclé (UX-18). */
+    chezLeCabinet: lues.filter((p) => {
+      const statut = statutDeLaPieceLue(p);
+      return statut === "envoyee" || statut === "vue";
+    }).length,
   };
 }
 
@@ -249,14 +254,25 @@ export function etatDeLAccueil(a: {
   enRetard?: number | null;
   /** Les pièces d'une société sans comptabilité qu'aucun export n'a remises. */
   aExporter?: number;
+  /** Les pièces chez le cabinet, pas encore prises en charge (recette du 27 novembre 2026, UX-18). */
+  chezLeCabinet?: number;
 }):
-  "vide" | "a_regler" | "a_envoyer" | "en_retard" | "a_exporter" | "echeances_a_lire" | "en_ordre" {
+  | "vide"
+  | "a_regler"
+  | "a_envoyer"
+  | "en_retard"
+  | "a_exporter"
+  | "chez_le_cabinet"
+  | "echeances_a_lire"
+  | "en_ordre" {
   if (a.avancement === null) return "vide";
   if (a.retournees > 0) return "a_regler";
   if (a.enAttente > 0) return "a_envoyer";
   // « En ordre » ne se dit pas par-dessus une échéance dépassée ni des pièces à remettre.
   if ((a.enRetard ?? 0) > 0) return "en_retard";
   if ((a.aExporter ?? 0) > 0) return "a_exporter";
+  // Recette du 27 novembre 2026 : « novembre est bouclé » avec 2 pièces encore chez le cabinet.
+  if ((a.chezLeCabinet ?? 0) > 0) return "chez_le_cabinet";
   // Local, 24 novembre 2026 : « novembre est bouclé » au-dessus d'échéances encore « — ».
   if (a.enRetard === null) return "echeances_a_lire";
   return "en_ordre";
