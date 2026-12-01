@@ -4535,7 +4535,8 @@ export const ar: Dict = {
   "pme.reglages.offres.devis.timbre":
     "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {jours} أيام من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
   "pme.reglages.recharges.auto.arreter": "إيقاف",
-  "pme.reglages.recharges.auto.active": "مفعّل: {palier}، حتى {plafond} {devise} دون اعتبار الأداءات شهريا.",
+  "pme.reglages.recharges.auto.active":
+    "مفعّل: {palier}، حتى {plafond} {devise} دون اعتبار الأداءات شهريا.",
   "pme.reglages.recharges.auto.inactive": "غير مفعّل.",
   "pme.reglages.proprietaires": "المالكون",
   "pme.reglages.proprietaires.transmettre": "نقل دور المالك الرئيسي",
