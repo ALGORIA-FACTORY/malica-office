@@ -5142,6 +5142,68 @@ export interface GrilleProposee {
   recharges: LigneDeRecharge[];
 }
 
+/**
+ * Une ligne datée du référentiel fiscal du pack : un taux de TVA (`tva`) ou un paramètre de facture
+ * (`parametre`, dont le droit de timbre). `valeur` est la chaîne décimale de la base, jamais un nombre.
+ * `sans_source` : aucune référence légale écrite, à confirmer par l'expert-comptable.
+ */
+export interface LigneFiscaleDeLaTour {
+  nature: "tva" | "parametre";
+  code: string;
+  label: string;
+  valeur: string;
+  valide_du: string;
+  valide_au: string | null;
+  reference: string | null;
+  sans_source: boolean;
+  pack: string;
+}
+
+/** Ce qui est en vigueur au jour de la plateforme, lu comme la facture le lira ; `refus` : un trou, dit. */
+export interface FiscaliteEnVigueurDeLaTour {
+  taux?: string;
+  timbre?: string;
+  devise?: string;
+  code_tva?: string;
+  refus: string | null;
+}
+
+/** Un geste de la tour sur la fiscalité, tel que le journal l'a gardé : qui, quoi, d'après quelle source, pourquoi. */
+export interface GesteFiscalDeLaTour {
+  le: string;
+  par: string;
+  geste: "publiee" | "comblee" | "controlee";
+  motif: string | null;
+  source: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface FiscaliteDeLaTour {
+  jour: string;
+  juridiction: string;
+  pack: string;
+  en_vigueur: FiscaliteEnVigueurDeLaTour;
+  lignes: LigneFiscaleDeLaTour[];
+  prochaine_echeance: string | null;
+  journal: GesteFiscalDeLaTour[];
+}
+
+/** Des jours consécutifs sans taux, sans timbre ou en double : une plage, sa cause (clé de refus) et son détail. */
+export interface PlageFiscaleEnDefaut {
+  du: string;
+  au: string;
+  jours: number;
+  refus: string;
+  detail: string | null;
+}
+
+export interface ControleFiscalDeLaTour {
+  du: string;
+  au: string;
+  plages: PlageFiscaleEnDefaut[];
+  echeance: { jour: string; ok: boolean; refus: string | null; detail: string | null } | null;
+}
+
 export interface ReglagePaiementDeLaTour {
   prestataire: string;
   url_api: string | null;
@@ -5575,6 +5637,32 @@ export interface TourRepository {
     recharges: LigneDeRecharge[],
     motif: string,
   ): Promise<unknown>;
+  /** La fiscalité en vigueur, son historique daté, la prochaine échéance et le journal des gestes. */
+  fiscaliteLire(): Promise<FiscaliteDeLaTour>;
+  /** Contrôle une plage de jours : les trous et les chevauchements, et la couverture de la prochaine échéance. */
+  fiscaliteControler(du: string, au: string): Promise<ControleFiscalDeLaTour>;
+  /**
+   * Publier une nouvelle période fiscale (taux en fraction décimale, timbre en dinars ; `null` = inchangé),
+   * à une date FUTURE ; la référence légale et le motif sont obligatoires (refus nommés).
+   */
+  fiscalitePublier(
+    aPartirDu: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string,
+    motif: string,
+  ): Promise<Record<string, unknown>>;
+  /** Combler un trou PASSÉ (jamais une ligne existante modifiée) ; mêmes obligations, tout ou rien. */
+  fiscaliteCombler(
+    du: string,
+    au: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string,
+    motif: string,
+  ): Promise<Record<string, unknown>>;
   licences(): Promise<LicenceVueDeLaTour[]>;
   reglagePaiement(): Promise<ReglagePaiementDeLaTour>;
   prestatairesDePaiement(locale: string): Promise<PrestataireDePaiement[]>;
