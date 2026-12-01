@@ -12,6 +12,7 @@
  *    limite de ce que son offre inclut.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
@@ -21,9 +22,14 @@ import { compteDEssai } from "../compte-d-essai.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { facturation } from "../depots/facturation.ts";
 import { identite } from "../depots/identite.ts";
-import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
+import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
+import { payerEnLigne } from "./decor-de-facture.ts";
+
+/** Au-delà des places incluses dans l'offre de la comptabilité, restant dans celles de l'offre de la descente. */
+const PLACES_AU_DIRIGEANT = 6;
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -38,6 +44,7 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
   let cabinet = "";
   let pme = "";
   let pme2 = "";
+  let perimetreOuvert = false;
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
 
   // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps de l'appel.
@@ -49,6 +56,39 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
     cabinet
       ? leTempsDUnEmetteur(admin, cabinet, () => sousIdentite(dirigeant.id, f))
       : sousIdentite(dirigeant.id, f);
+
+  /**
+   * Le monde réel : un émetteur en vigueur, une transaction validée sous un opérateur de la plateforme. Une descente
+   * ne « prend effet à la frontière » que s'il existe une période payée, donc un émetteur et un périmètre PME ouvert.
+   */
+  const dansLeMondeReel = <T>(corps: (db: pg.PoolClient, operateur: string) => Promise<T>) =>
+    leTempsDUnEmetteur(admin, cabinet, async () => {
+      const db = await admin.connect();
+      try {
+        const { rows } = await db.query<{ operateur: string }>(
+          "select user_id as operateur from app.platform_operators limit 1",
+        );
+        await db.query("begin");
+        const r = await corps(db, rows[0]!.operateur);
+        await db.query("commit");
+        return r;
+      } catch (erreur) {
+        await db.query("rollback");
+        throw erreur;
+      } finally {
+        db.release();
+      }
+    });
+
+  const perimetrePme = (actif: boolean) =>
+    dansLeMondeReel(async (db, operateur) => {
+      await db.query("set local role authenticated");
+      await db.query("select set_config('request.jwt.claim.sub', $1, true)", [operateur]);
+      await db.query("select plateforme.facturation_auto_regler('pme', $1, 1, $2)", [
+        actif,
+        "Essai : la page Clients juge une descente à la frontière d'une période payée",
+      ]);
+    });
 
   const forfait = async (tenant: string) =>
     (
@@ -105,6 +145,7 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
 
   after(async () => {
     try {
+      if (perimetreOuvert) await perimetrePme(false);
       await admin.query(
         `update identity.organizations
             set archived_at = now(), archived_reason = 'fixture de test automatisé'
@@ -169,6 +210,50 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
     const b = await etat(pme2);
     assert.equal(b.licenceId, a.licenceId);
     assert.equal(b.organisations, 2);
+  });
+
+  it("des places au-delà de l'offre sont au dirigeant : sa licence paie sa période, la frontière existe", async () => {
+    // La comptabilité couvre l'offre ; les places en plus sont au dirigeant. Une période payée s'ouvre, donc les
+    // descentes de la suite prennent effet à sa frontière (R3, D4), non sur l'instant (monde réel : périmètre
+    // PME ouvert, émetteur en vigueur, période payée).
+    await perimetrePme(true);
+    perimetreOuvert = true;
+    const licence = (await etat(pme)).licenceId!;
+    // Une facture porte l'adresse de la société et le nom de la personne qui la paie : la base refuse sans eux.
+    await admin.query("update identity.organizations set adresse = $2 where id = $1", [
+      pme,
+      ADRESSE_D_ESSAI,
+    ]);
+    await admin.query(
+      `insert into identity.profiles (user_id, display_name) values ($1, 'Selim Ben Amor')
+       on conflict (user_id) do update set display_name = excluded.display_name`,
+      [dirigeant.id],
+    );
+    for (let i = 0; i < PLACES_AU_DIRIGEANT; i++) {
+      const qui = randomUUID();
+      await personnesDEssai(admin, qui);
+      await admin.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",
+        [pme, qui],
+      );
+    }
+    await dansLeMondeReel(async (db, operateur) => {
+      await db.query("select facturation.du_a_payer($1, plateforme.jour_de_la_plateforme(), $2)", [
+        licence,
+        operateur,
+      ]);
+      const { rows } = await db.query<{ paiement: string }>(
+        "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+        [licence],
+      );
+      assert.ok(rows[0], "la première période est due");
+      await payerEnLigne(db, dirigeant.id, rows[0].paiement);
+    });
+    const { rows } = await admin.query(
+      "select 1 from facturation.periode_payee_d_avance($1, plateforme.jour_de_la_plateforme()) p where p.fin is not null",
+      [licence],
+    );
+    assert.equal(rows.length, 1, "une période payée est en cours");
   });
 
   it("une société couverte par la licence partagée ne reçoit pas un second abonnement", async () => {
