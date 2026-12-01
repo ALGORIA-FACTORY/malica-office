@@ -15,6 +15,7 @@ const CLES_DES_SECTIONS = [
   "emetteur",
   "facturation",
   "factures",
+  "fiscalite",
   "fonctions",
   "relances",
   "calendrier",
