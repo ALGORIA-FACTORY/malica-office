@@ -26,6 +26,11 @@ const CLES_DES_SECTIONS = [
   "conseil",
   "assistant",
   "compte",
+  "journal",
+  "gabarits",
+  "operateurs",
+  "support",
+  "catalogue",
 ] as const;
 
 export type CleDeSection = (typeof CLES_DES_SECTIONS)[number];

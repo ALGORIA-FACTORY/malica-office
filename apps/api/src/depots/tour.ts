@@ -16,7 +16,13 @@ import { z } from "zod";
 
 import type {
   CabinetDeLaTour,
+  CatalogueDeLaTour,
+  ClientVuParLeSupport,
+  FiltreDuCatalogue,
+  GabaritDeLaTour,
   InterventionDeLaTour,
+  LigneDuJournalDeLaTour,
+  OperateurDeLaTour,
   PanneDeLaTour,
   PmeDeLaTour,
 } from "@malica/socle/ports/repositories";
@@ -1257,6 +1263,79 @@ export const tour = {
          from plateforme.acces_total_en_vigueur()`,
     );
     return rows;
+  },
+
+  /** Le journal d'audit de la tour : les trois journaux de la plateforme, lus ensemble, du plus récent. */
+  async journal(
+    db: Requete,
+    avant: string | null,
+    limite: number,
+    prefixe: string | null,
+  ): Promise<LigneDuJournalDeLaTour[]> {
+    const { rows } = await db.query<LigneDuJournalDeLaTour>(
+      `select le, source, action, par_email, par_nom, objet, motif, detail
+         from plateforme.journal_lire($1::timestamptz, $2::int, $3::text)`,
+      [
+        avant === null ? null : saisie(z.string().datetime({ offset: true }), avant),
+        saisie(z.number().int().min(1).max(200), limite),
+        prefixe === null ? null : saisie(z.string().trim().max(80), prefixe),
+      ],
+    );
+    return rows;
+  },
+
+  /** Les textes de courriel en vigueur, par clé et par langue, avec le nombre de leurs versions. */
+  async gabarits(db: Requete): Promise<GabaritDeLaTour[]> {
+    const { rows } = await db.query<GabaritDeLaTour>(
+      `select cle, locale, texte, depuis::text as depuis, versions from plateforme.gabarits_lire()`,
+    );
+    return rows;
+  },
+
+  /** Les opérateurs de la plateforme : depuis quand, par qui, avec ou sans accès total. */
+  async operateurs(db: Requete): Promise<OperateurDeLaTour[]> {
+    const { rows } = await db.query<OperateurDeLaTour>(
+      `select user_id, email, nom, depuis, par_email, note, acces_total from plateforme.operateurs_lire()`,
+    );
+    return rows;
+  },
+
+  /** Le catalogue des références : la base filtre, pagine et dit la confiance de chaque ligne. */
+  async catalogue(db: Requete, filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour> {
+    const f = saisie(
+      z.object({
+        juridiction: z.string().trim().min(1).max(10).optional(),
+        confiance: z.string().max(20).optional(),
+        recherche: z.string().trim().max(80).optional(),
+        limite: z.number().int().min(1).max(500).optional(),
+        decalage: z.number().int().min(0).max(100_000).optional(),
+      }),
+      filtre,
+    );
+    const { rows } = await db.query<{ r: CatalogueDeLaTour }>(
+      `select plateforme.catalogue_lire($1, $2, $3, $4, $5) as r`,
+      [
+        f.juridiction ?? null,
+        f.confiance ?? null,
+        f.recherche ?? null,
+        f.limite ?? 100,
+        f.decalage ?? 0,
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Voir un client sans le devenir : en nombres, motif obligatoire, la consultation s'inscrit au journal. */
+  async consulterUnClient(
+    db: Requete,
+    organisationId: string,
+    motif: string,
+  ): Promise<ClientVuParLeSupport> {
+    const { rows } = await db.query<{ r: ClientVuParLeSupport }>(
+      `select plateforme.support_consulter($1, $2) as r`,
+      [saisie(Id, organisationId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
   },
 
   /** Accorder l'accès total à un opérateur (soi compris), motif à l'appui : journalisé. */

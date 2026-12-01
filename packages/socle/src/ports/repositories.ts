@@ -5388,6 +5388,115 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
+/**
+ * Une ligne du journal d'audit de la tour (TOU-10) : les gestes de la plateforme (`tour`), les gestes sur une
+ * licence (`licence`) et les actes sans tenant (`plateforme`), lus ensemble, du plus récent. En lecture seule.
+ */
+export interface LigneDuJournalDeLaTour {
+  /** L'instant, ISO 8601. */
+  le: string;
+  source: "tour" | "licence" | "plateforme";
+  action: string;
+  par_email: string | null;
+  par_nom: string | null;
+  objet: string | null;
+  motif: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** Le texte de courriel en vigueur pour une clé et une langue (TOU-11), et le nombre de ses versions. */
+export interface GabaritDeLaTour {
+  cle: string;
+  locale: "fr" | "en" | "ar";
+  texte: string;
+  /** La date d'effet de la version en vigueur, AAAA-MM-JJ. */
+  depuis: string;
+  versions: number;
+}
+
+/** Un opérateur de la plateforme (TOU-12). Il n'existe pas de rôle intermédiaire : l'opérateur l'est pour toute la tour. */
+export interface OperateurDeLaTour {
+  user_id: string;
+  email: string;
+  nom: string | null;
+  depuis: string;
+  par_email: string | null;
+  note: string | null;
+  acces_total: boolean;
+}
+
+/** Ce que dit la base d'une référence : « a_confirmer » et « non_trouve » ne se déguisent pas. */
+export type ConfianceDeReference = "confirme" | "a_confirmer" | "non_trouve";
+
+/** Une ligne du catalogue des références (TOU-14) : valeur, source, date d'effet, confiance. */
+export interface ReferenceDuCatalogue {
+  domaine: "parametre" | "tva";
+  juridiction: string;
+  code: string;
+  libelle: string;
+  valeur: string;
+  source: string;
+  autorite: string;
+  confiance: ConfianceDeReference;
+  depuis: string;
+  jusqu_au: string | null;
+  note: string | null;
+  en_vigueur: boolean;
+}
+
+/** Un pack de juridiction : sa version, et s'il a été ratifié par un humain (jamais par l'IA ni par le code). */
+export interface PackDuCatalogue {
+  juridiction: string;
+  version: string;
+  depuis: string;
+  jusqu_au: string | null;
+  source: string | null;
+  devise: string;
+  ratifie: boolean;
+  ratifie_le: string | null;
+}
+
+export interface CatalogueDeLaTour {
+  jour: string;
+  /** Le nombre de lignes qui répondent au filtre, toutes pages confondues. */
+  total: number;
+  par_confiance: Partial<Record<ConfianceDeReference, number>>;
+  packs: PackDuCatalogue[];
+  lignes: ReferenceDuCatalogue[];
+}
+
+export interface FiltreDuCatalogue {
+  juridiction?: string;
+  confiance?: ConfianceDeReference;
+  recherche?: string;
+  limite?: number;
+  decalage?: number;
+}
+
+/**
+ * Un client vu par le support (TOU-13) : l'identité de la société, son offre, ses effectifs et sa bibliothèque
+ * en nombres. Jamais un papier, un nom de membre ni un montant de pièce.
+ */
+export interface ClientVuParLeSupport {
+  organisation: {
+    id: string;
+    nom: string;
+    kind: string;
+    matricule: string | null;
+    juridiction: string;
+    devise: string;
+    archivee: boolean;
+  };
+  licence: { offre_code: string; statut: string } | null;
+  /** Le nombre de membres par rôle. */
+  membres: Record<string, number>;
+  bibliotheque: {
+    documents: number;
+    transmis_mois: number;
+    dernier_depot_le: string | null;
+  } | null;
+}
+
 export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation> & {
   /**
    * Les licences que la grille ne sait pas chiffrer (offre datée d'avant la grille du 17 octobre
@@ -5710,6 +5819,20 @@ export interface TourRepository {
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;
+  /** Le journal d'audit de la tour, du plus récent : `avant` (ISO) pour la page suivante, `prefixe` pour filtrer. */
+  journal(
+    avant: string | null,
+    limite: number,
+    prefixe: string | null,
+  ): Promise<LigneDuJournalDeLaTour[]>;
+  /** Les textes de courriel en vigueur, par clé et par langue. */
+  gabarits(): Promise<GabaritDeLaTour[]>;
+  /** Les opérateurs de la plateforme. */
+  operateurs(): Promise<OperateurDeLaTour[]>;
+  /** Le catalogue des références réglementaires : valeur, source, date, confiance. */
+  catalogue(filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour>;
+  /** Voir un client sans le devenir : en nombres, motif obligatoire, consultation journalisée. */
+  consulterUnClient(organisationId: string, motif: string): Promise<ClientVuParLeSupport>;
   /** Accorder l'accès total à un opérateur, soi compris, motif à l'appui. */
   accorderAccesTotal(
     email: string,

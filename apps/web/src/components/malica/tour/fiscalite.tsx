@@ -21,7 +21,18 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  dateLisible,
+  ltr,
+  useRetour,
+} from "./commun";
 import {
   fractionVersPourcent,
   genreDeDefaut,
@@ -30,27 +41,6 @@ import {
 } from "./fiscalite-lisible";
 
 const CLE_DU_RELEVE = ["tour-fiscalite"] as const;
-/**
- * Une date de la base (AAAA-MM-JJ) ou un instant, écrits JJ/MM/AAAA [HH:MM] avec des chiffres latins, quelle que
- * soit la langue : le formateur arabe y glisse des marques de sens (U+200F) qui retournent la date dans une
- * cellule lue de gauche à droite (relevé au contrôle visuel du 1er décembre 2026).
- */
-function dateLisible(iso: string, avecHeure = false): string {
-  if (iso.length === 10) return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-  const f = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(iso));
-  return (avecHeure ? f : f.slice(0, 10)).replace(",", "");
-}
-
-/** Un fragment de gauche à droite dans une phrase écrite de droite à gauche : une date, un montant, un taux. */
-const ltr = (s: string) => `⁦${s}⁩`;
-
 /** Un nombre de la base qui n'est pas du texte (« 1.000000 ») : lu en quantité ; un code reste un code. */
 const estUnNombre = (v: string) => /^\d+(\.\d+)?$/.test(v);
 
