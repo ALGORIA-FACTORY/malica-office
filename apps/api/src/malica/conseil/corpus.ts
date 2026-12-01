@@ -26,7 +26,23 @@
  * chose, et la seconde n'est pas la faute du corpus.
  */
 
+import { origineQwen } from "@malica/socle/origine-qwen";
 import type { AppelApi } from "../appel-local.ts";
+
+/**
+ * L'encodeur a échoué. `message` garde le détail pour le journal ; `diagnostic`
+ * est la seule phrase qui peut sortir du serveur (vers le modèle, donc vers la
+ * personne) : une cause et un réglage à vérifier, jamais la clé, l'adresse ni
+ * le corps de la réponse du fournisseur.
+ */
+export class EncodeurEnEchec extends Error {
+  readonly diagnostic: string;
+  constructor(message: string, diagnostic: string) {
+    super(message);
+    this.name = "EncodeurEnEchec";
+    this.diagnostic = diagnostic;
+  }
+}
 
 /** Un fragment de texte de loi, avec ce qui permet de le peser. */
 export interface FragmentDeDroit {
@@ -99,36 +115,51 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
   const base = process.env["QWEN_BASE_URL"];
   const cle = process.env["QWEN_API_KEY"];
   if (!base || !cle) {
-    throw new Error(
+    throw new EncodeurEnEchec(
       "corpus : l'encodeur n'est pas configuré (QWEN_BASE_URL, QWEN_API_KEY) — " +
         "je ne peux pas chercher dans le droit",
+      "encodeur du corpus non configuré : QWEN_BASE_URL ou QWEN_API_KEY absente du serveur",
     );
   }
 
-  const reponse = await fetch(`${base.replace(/\/+$/, "")}/compatible-mode/v1/embeddings`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: modele.model,
-      input: [question],
-      dimensions: modele.dimensions,
-    }),
-    // Une question de conversation ne peut pas attendre trente secondes. Passé
-    // ce délai, mieux vaut le dire que faire patienter.
-    signal: AbortSignal.timeout(12_000),
-  });
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${origineQwen(base)}/compatible-mode/v1/embeddings`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: modele.model,
+        input: [question],
+        dimensions: modele.dimensions,
+      }),
+      // Une question de conversation ne peut pas attendre trente secondes. Passé
+      // ce délai, mieux vaut le dire que faire patienter.
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch (e) {
+    const cause = e instanceof Error ? e.name : "erreur";
+    throw new EncodeurEnEchec(
+      `corpus : encodeur injoignable (${cause})`,
+      "encodeur du corpus injoignable ou trop lent (12 s) : vérifier QWEN_BASE_URL et le réseau du serveur",
+    );
+  }
 
   if (!reponse.ok) {
-    const detail = await reponse.text().catch(() => "");
-    throw new Error(`corpus : encodage refusé (${reponse.status}) ${detail.slice(0, 200)}`);
+    // Le corps part au journal, débarrassé de la clé si le fournisseur la cite.
+    const detail = (await reponse.text().catch(() => "")).split(cle).join("[clé]");
+    throw new EncodeurEnEchec(
+      `corpus : encodage refusé (${reponse.status}) ${detail.slice(0, 200)}`,
+      `encodeur du corpus : refusé (HTTP ${reponse.status}) : vérifier QWEN_BASE_URL (origine ou …/compatible-mode/v1) et QWEN_API_KEY`,
+    );
   }
 
   const rendu = (await reponse.json()) as { data?: Array<{ embedding?: unknown }> };
   const vecteur = rendu.data?.[0]?.embedding;
   if (!Array.isArray(vecteur) || vecteur.length !== modele.dimensions) {
-    throw new Error(
+    throw new EncodeurEnEchec(
       `corpus : empreinte de dimension ${Array.isArray(vecteur) ? vecteur.length : "?"} — ` +
         `le corpus en attend ${modele.dimensions}`,
+      "encodeur du corpus : empreinte de dimension inattendue (modèle ou dimension à vérifier en base)",
     );
   }
   return vecteur as number[];
