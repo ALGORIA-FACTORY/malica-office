@@ -58,6 +58,30 @@ describe(
       });
     }
 
+    // Un fait de facturation (une facture naît) lit le lecteur STRICT et ne tolère aucun repli.
+    for (const fait of [
+      "facturation.releve_etablir(uuid,date,uuid)",
+      "honoraires_facture_emettre(uuid)",
+      "honoraires_avoir(uuid)",
+      "plateforme.virement_encaisser(uuid,numeric,date,text)",
+      "plateforme.virement_constater(uuid,numeric,date,text,text)",
+    ]) {
+      it(`${fait} lit le jour de la plateforme sans repli`, async () => {
+        await aBlanc(async (db) => {
+          const { rows } = await db.query<{ def: string }>(
+            "select pg_get_functiondef($1::regprocedure) as def",
+            [fait],
+          );
+          assert.ok(!/current_date/i.test(rows[0]!.def));
+          assert.ok(rows[0]!.def.includes("facturation.jour_de_la_plateforme()"));
+          assert.ok(
+            !rows[0]!.def.includes("(select plateforme.jour_de_la_plateforme()"),
+            "pas de lecteur tolérant",
+          );
+        });
+      });
+    }
+
     for (const fuseau of FUSEAUX) {
       it(`session en ${fuseau} : les prérequis se lisent au jour de la plateforme`, async () => {
         await aBlanc(async (db) => {

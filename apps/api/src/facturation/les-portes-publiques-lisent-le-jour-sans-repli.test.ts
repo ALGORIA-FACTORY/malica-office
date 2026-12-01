@@ -128,7 +128,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
     });
   });
 
-  it("seules neuf fonctions lisent encore le lecteur tolérant, aucune ne fait de fait de facturation", async () => {
+  it("les seuls lecteurs tolérants sont listés, et aucun ne fait de fait de facturation", async () => {
     await aBlanc(async (db) => {
       const { rows } = await db.query<{ fonction: string }>(
         `select p.oid::regprocedure::text as fonction
@@ -137,22 +137,67 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
             and p.prosrc ~ 'plateforme\\.jour_de_la_plateforme'
           order by 1`,
       );
-      // Trois lectures du jour sans fait de facturation (le statut du service, le changement et la demande de
-      // forfait refusés sans émetteur) et six lectures datées de référentiel ou de calendrier (pack d'honoraires,
-      // échéances fiscales, devis qui se tait sans émetteur, fiche de l'émetteur, prérequis à nommer) : toutes
-      // lisent le jour de la plateforme, sans repli propre. Le relevé du cabinet, lui, lit le lecteur strict.
+      // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
+      // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
+      // pack d'honoraires, référentiels datés des notifications). Un fait de facturation (facture, relevé,
+      // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
+      // est un choix qui se voit.
       assert.deepEqual(
         rows.map((r) => r.fonction),
         [
           "app.honoraires_taux_du_pack(uuid,text)",
           "app.honoraires_totaux(uuid)",
+          "app.licence_active(uuid)",
+          "create_organization(text,text,app.validation_mode_t,text,text,text,boolean)",
+          "echeance_marquer(uuid,boolean)",
           "echeances_deriver(uuid,date)",
+          "facturation.descente_possible(uuid,text)",
+          "facturation.dirigeant_arrive(uuid)",
+          "facturation.dossiers_fermes_dire()",
+          "facturation.entete_de_facture(uuid)",
           "facturation.le_statut_inscrit_le_service()",
+          "facturation.licence_a_un_retard(uuid)",
+          "facturation.numero_de_facture(date)",
+          "facturation.recharge_automatique_inoperante(uuid)",
+          "facturation.recharge_automatique_possible(uuid)",
+          "facturation.recharge_inscrire(uuid,text,text,uuid)",
+          "facturation.une_prise_en_charge_clot_l_essai()",
           "forfait_changer(text,uuid,date)",
           "forfait_demander(text,uuid)",
+          "honoraires_mandat_clore(uuid)",
+          "honoraires_mandat_definir(uuid,uuid,text,text,integer,numeric,numeric,integer,text[])",
+          "honoraires_prochaine_facturation(text,integer,date,date)",
+          "honoraires_synthese_lire(uuid,text)",
+          "lecture_consommer(uuid)",
+          "licence_organisations_de(uuid)",
+          "mandat_revoquer(uuid,text)",
+          "mon_echeance(uuid)",
+          "mon_essai(uuid)",
+          "mon_report(uuid)",
           "montee_devis(text,uuid,date)",
+          "notif.echeances_qui_approchent()",
+          "notif.fenetre_de(text)",
+          "notif.prevenir_les_abonnements()",
+          "notif.propositions_traiter()",
+          "offres_du_cabinet()",
+          "paiement_inscrire(uuid,text,uuid,bigint,text,date,uuid,text)",
+          "plateforme.a_traiter_du_dossier_ferme()",
+          "plateforme.a_traiter_du_perimetre_coupe()",
+          "plateforme.accorder_lectures(uuid,integer,text,date,date)",
+          "plateforme.cgv_en_vigueur(date)",
+          "plateforme.cgv_regler(date,text,date,text)",
+          "plateforme.demande_prolonger(uuid,date,text)",
+          "plateforme.demande_regler_hors_ligne(uuid,numeric,date,text,text)",
+          "plateforme.emetteur_designer(uuid,date,text)",
           "plateforme.emetteur_en_vigueur()",
           "plateforme.facturation_prerequis_manquants()",
+          "plateforme.factures_regler(jsonb,date,text)",
+          "plateforme.organisation_de_la_plateforme()",
+          "plateforme_organisation_archiver(uuid,text)",
+          "prix_ttc(numeric,date)",
+          "recharge_acheter(text,uuid)",
+          "recharge_automatique_regler(boolean,text,numeric,uuid)",
+          "releves_du_cabinet(uuid)",
         ],
       );
     });

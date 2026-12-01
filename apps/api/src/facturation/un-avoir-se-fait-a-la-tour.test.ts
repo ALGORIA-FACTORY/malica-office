@@ -208,6 +208,34 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
     });
   });
 
+  it("une facture reste vivante après un avoir partiel ; un avoir, un inconnu ne le sont jamais", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      const vivante = async (id: string) =>
+        (await db.query<{ v: boolean }>("select facturation.facture_vivante($1) as v", [id]))
+          .rows[0]!.v;
+      assert.equal(await vivante(facture.id), true, "une facture émise est vivante");
+      assert.equal(
+        await vivante("00000000-0000-0000-0000-000000000000"),
+        false,
+        "un inconnu ne l'est pas",
+      );
+
+      const { rows: ht } = await db.query<{ ht: string }>(
+        "select montant_ht::text as ht from facturation.factures where id = $1",
+        [facture.id],
+      );
+      const moitie = Number(ht[0]!.ht) / 2;
+      const partiel = await emettre(db, s.operateur, facture.id, RAISON, moitie);
+      assert.equal(await vivante(facture.id), true, "un avoir partiel ne la solde pas");
+      assert.equal(
+        await vivante(partiel.avoir_id),
+        false,
+        "un avoir n'est jamais une facture vivante",
+      );
+    });
+  });
+
   it("la trace est nominative : qui, quand, pourquoi, quel mois de TVA ; et le journal d'audit", async () => {
     await aBlanc(async (db) => {
       const { s, facture } = await uneFactureEmise(db);
