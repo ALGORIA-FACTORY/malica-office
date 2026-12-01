@@ -29,6 +29,8 @@
  * poste ; le fetch de Node expire.
  */
 
+import { origineQwen } from "../../packages/socle/src/origine-qwen.ts";
+
 export const DIMENSION = 1024;
 
 /** Le modele vient de la table qui le tarife. Jamais d'une constante. R8. */
@@ -60,9 +62,7 @@ export async function encoder(textes, type, { base, cle, modele }) {
   if (type !== "document" && type !== "query") {
     throw new Error(`type de texte inconnu : ${type} (attendu « document » ou « query »)`);
   }
-  const adresse =
-    base.replace(/\/+$/, "").replace(/\/compatible-mode.*$/, "") +
-    "/api/v1/services/embeddings/text-embedding/text-embedding";
+  const adresse = origineQwen(base) + "/api/v1/services/embeddings/text-embedding/text-embedding";
   const reponse = await fetch(adresse, {
     method: "POST",
     headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" },

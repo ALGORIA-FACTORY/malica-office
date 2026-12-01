@@ -16,6 +16,7 @@
  * selon la région (Singapour, Pékin, Virginie). Une valeur devinée enverrait
  * les pièces d'un client au mauvais endroit : on exige donc `QWEN_BASE_URL`.
  */
+import { origineQwen } from "@malica/socle/origine-qwen";
 import { modeleOcr } from "../modeles.ts";
 
 import type { PageToken } from "./token-plan.ts";
@@ -91,7 +92,7 @@ function config(): QwenConfig {
   }
   // On accepte aussi bien l'origine seule qu'une URL de mode compatible :
   // seule l'origine compte, le chemin natif est imposé par ce module.
-  const origine = base.replace(/\/+$/, "").replace(/\/compatible-mode(\/v\d+)?$/, "");
+  const origine = origineQwen(base);
   return {
     url: `${origine}${CHEMIN_NATIF}`,
     apiKey,
