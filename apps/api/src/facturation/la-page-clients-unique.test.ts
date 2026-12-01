@@ -23,6 +23,8 @@ import { facturation } from "../depots/facturation.ts";
 import { identite } from "../depots/identite.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 
+import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
+
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
 );
@@ -38,9 +40,15 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
   let pme2 = "";
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
 
-  const commeExpert = <T>(f: Parameters<typeof sousIdentite<T>>[1]) => sousIdentite(expert.id, f);
+  // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps de l'appel.
+  const commeExpert = <T>(f: Parameters<typeof sousIdentite<T>>[1]) =>
+    cabinet
+      ? leTempsDUnEmetteur(admin, cabinet, () => sousIdentite(expert.id, f))
+      : sousIdentite(expert.id, f);
   const commeDirigeant = <T>(f: Parameters<typeof sousIdentite<T>>[1]) =>
-    sousIdentite(dirigeant.id, f);
+    cabinet
+      ? leTempsDUnEmetteur(admin, cabinet, () => sousIdentite(dirigeant.id, f))
+      : sousIdentite(dirigeant.id, f);
 
   const forfait = async (tenant: string) =>
     (

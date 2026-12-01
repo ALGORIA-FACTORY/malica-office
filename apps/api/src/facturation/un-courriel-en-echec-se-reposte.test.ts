@@ -33,12 +33,18 @@ const laTour = (db: pg.PoolClient, d: Decor) =>
       ).rows,
   );
 
-/** Le gabarit courriel de l'avis disparaît puis revient : la même ligne, avant et après. */
+/**
+ * Le gabarit courriel de l'avis disparaît puis revient : la même ligne, avant et après. Toutes ses versions (une par
+ * langue, et les versions corrigées d'une même langue) se décalent ensemble d'un millénaire, puis reviennent : un
+ * jour fixe collisionnerait avec la clé (code, canal, langue, début) dès qu'une langue a deux versions.
+ */
 async function gabaritEnPanne(db: pg.PoolClient, enPanne: boolean) {
   await db.query("set local session_replication_role = replica");
   await db.query(
-    `update notif.gabarits set effective_from = ${enPanne ? "date '2999-01-01'" : "date '2026-01-01'"}
-      where code = 'abonnement.a_payer' and canal = 'email'`,
+    `update notif.gabarits
+        set effective_from = effective_from ${enPanne ? "+" : "-"} 365000
+      where code = 'abonnement.a_payer' and canal = 'email'
+        and ${enPanne ? "effective_from < date '2900-01-01'" : "effective_from > date '2900-01-01'"}`,
   );
   await db.query("set local session_replication_role = origin");
 }
