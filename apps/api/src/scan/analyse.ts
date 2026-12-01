@@ -86,6 +86,10 @@ const PARAMETRES = [
   // sans la lire, et une facture de janvier confirmee en mars part dans la
   // declaration de mars.
   "piece.ecart_date_jours",
+  // Au-dela de cet ecart, ce n'est plus un rattrapage mais une date mal lue (ou
+  // un exercice clos) : la date se demande, aucune ecriture ne se propose
+  // (OCR-42 : 19/02/2026 lu 19/06/2016).
+  "piece.ecart_date_max_jours",
 ] as const;
 
 /** La bande du haut de la première page, où s'imprime le titre du document. */
@@ -738,6 +742,7 @@ export function jugerLaLecture(
     seuilConfianceReserve: r.parametres["lecture.confiance_reserve"],
     seuilConfianceBloquant: r.parametres["lecture.confiance_bloquante"],
     ecartDateJours: r.parametres["piece.ecart_date_jours"],
+    ecartDateMaxJours: r.parametres["piece.ecart_date_max_jours"],
     doublonProbable: r.doublonProbable,
     deviseDuDossier: r.deviseDuDossier,
     change: r.change,
@@ -775,7 +780,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-01.917bf27a3b66";
+export const REGLES_DU_JUGEMENT = "2026-12-01.d5b8286f787d";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la

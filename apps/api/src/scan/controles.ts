@@ -149,6 +149,11 @@ export interface ContexteControle {
    */
   ecartDateJours: number;
   /**
+   * Au-delà de combien de jours cet écart n'est plus un rattrapage : la date est
+   * demandée, rien ne se propose (`piece.ecart_date_max_jours`, au pack, R4).
+   */
+  ecartDateMaxJours: number;
+  /**
    * La pièce arrivée avant celle-ci qu'elle répète, selon sa clé
    * (`cleDeDoublon`) et la règle de la base (`app.doublon_probable_de`), ou
    * null.
@@ -941,6 +946,26 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    * c'est que personne ne le remarque. Le seuil vient du pack.
    */
   const ecart = joursEntre(p.date, p.reception.recueLe);
+  /*
+   * ============================ DIX ANS TROP TÔT : UNE DATE MAL LUE (OCR-42)
+   *
+   * Recette du 27 novembre 2026 : « 19/02/2026 » lu « 19/06/2016 », la pièce
+   * rangée en « Juin 2016 » avec une écriture à cette date. Un écart de quelques
+   * mois est un rattrapage, la réserve ci-dessous ; au-delà du seuil du pack
+   * c'est une date à demander, et l'écriture ne part pas.
+   */
+  if (ecart > ctx.ecartDateMaxJours)
+    return {
+      code: "coherence_dates",
+      statut: "anomalie",
+      motif: `Date à préciser : la pièce est datée du ${p.date}, ${ecart} jours avant sa réception le ${p.reception.recueLe} (au-delà de ${ctx.ecartDateMaxJours} jours) — une date mal lue, ou un exercice déjà clos.`,
+      preuves: {
+        date: p.date,
+        recueLe: p.reception.recueLe,
+        ecartJours: ecart,
+        seuilMaxJours: ctx.ecartDateMaxJours,
+      },
+    };
   if (ecart > ctx.ecartDateJours)
     return {
       code: "coherence_dates",

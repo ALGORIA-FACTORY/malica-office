@@ -123,6 +123,7 @@ const CONTEXTE: ContexteControle = {
   // Soixante jours, comme le pack tunisien : au-delà, l'écart entre la date de
   // la pièce et celle de sa réception est signalé.
   ecartDateJours: 60,
+  ecartDateMaxJours: 366,
   doublonProbable: null,
   deviseDuDossier: DEVISE_D_ESSAI,
   // Les cours de change s'éprouvent à part (`le-cours-de-change.test.ts`).

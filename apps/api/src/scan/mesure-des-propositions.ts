@@ -751,6 +751,15 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     attendu: null,
   },
   {
+    // Recette du 27 novembre 2026, OCR-42 : 19/02/2026 lu 19/06/2016, la pièce
+    // reçue le 27/11/2026 — dix ans d'écart, une date à demander, jamais rangée.
+    nom: "datée dix ans avant sa réception : la date est mal lue",
+    provenance: "constat OCR-42 (27 novembre 2026), dates du constat, tiers fictifs",
+    lecture: facture({ ...SIMPLE, date: "2016-06-19", recueLe: "2026-11-27" }),
+    attendu: null,
+    refus: "coherence_dates",
+  },
+  {
     nom: "datée trois mois après sa réception : la date est mal lue",
     provenance: REPRODUIT,
     lecture: facture({ ...SIMPLE, date: "2026-12-10", recueLe: "2026-09-15" }),
