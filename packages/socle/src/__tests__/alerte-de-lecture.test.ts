@@ -81,4 +81,28 @@ describe("l'alerte de lecture d'une pièce", () => {
   it("n'invente aucune alerte sur une pièce sans jugement mais au total lu", () => {
     expect(alerteDeLecture(lue({ jugement: null }))).toBeNull();
   });
+
+  it("un type sans total (relevé, procès-verbal) ne réclame pas de total quand il a lu autre chose", () => {
+    expect(
+      alerteDeLecture(lue({ total: null, jugement: null, typeSansTotal: true, emetteur: null })),
+    ).toBeNull();
+  });
+
+  it("un type sans total dont RIEN n'a été lu reste « non lu »", () => {
+    expect(
+      alerteDeLecture(
+        lue({
+          total: null,
+          emetteur: null,
+          dateDocument: null,
+          jugement: null,
+          typeSansTotal: true,
+        }),
+      ),
+    ).toEqual({ code: "non_lue", niveau: "bloque" });
+  });
+
+  it("un type qui attend un total (quittance) le réclame toujours", () => {
+    expect(alerteDeLecture(lue({ total: null, typeSansTotal: false }))?.code).toBe("total_absent");
+  });
 });

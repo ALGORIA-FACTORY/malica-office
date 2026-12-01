@@ -34,6 +34,8 @@
  * telle qu'il l'a reçue. La seule décision de repli est vers le chemin éprouvé.
  */
 
+import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
+import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
@@ -1297,6 +1299,55 @@ export function champsLusAInscrire(
   };
 }
 
+/**
+ * Les champs d'une pièce d'un type hors facture, à inscrire sous la grille de son type : chaque
+ * valeur citée, une rangée par mouvement ou par résolution (`rang`). L'issue dit ce que la pièce a
+ * FERMÉ : « prouvee » quand une somme se ferme et qu'aucune ne casse, « signalee » quand une somme
+ * casse, « aucune » quand rien n'est fermé (des valeurs lues derrière leur phrase, sans preuve).
+ */
+export function champsLusDeLaPieceTypee(
+  piece: { readonly pieceId: string; readonly packId: string },
+  contexte: Pick<ContexteDuSudoku, "jour" | "grille" | "regles">,
+  lue: PieceTypee,
+): ChampsLusAInscrire {
+  const champs: ChampLuAInscrire[] = [];
+  const ajouter = (champ: string, c: PieceTypee["champs"][string], rang: number | null): void => {
+    champs.push({
+      champ,
+      rang,
+      instance: null,
+      valeur: c.refs.length > 0 ? c.valeur : null,
+      statut: c.statut,
+      citations: c.refs,
+      ...avertissementDe(champ, c.refs.length > 0 ? c.valeur : null, contexte),
+    });
+  };
+  for (const [champ, c] of Object.entries(lue.champs)) ajouter(champ, c, null);
+  lue.rangees.forEach((r, i) => {
+    for (const [champ, c] of Object.entries(r)) ajouter(champ, c, i + 1);
+  });
+  const statuts = champs.map((c) => c.statut);
+  const issue: ChampsLusAInscrire["issue"] =
+    champs.length === 0
+      ? "aucune"
+      : statuts.includes("signale")
+        ? "signalee"
+        : statuts.includes("prouve")
+          ? "prouvee"
+          : "aucune";
+  return {
+    pieceId: piece.pieceId,
+    packId: piece.packId,
+    jour: contexte.jour,
+    grille: contexte.grille.code,
+    issue,
+    champs:
+      champs.length > 0
+        ? champs
+        : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
+  };
+}
+
 /* ================================================ LE MODE, PAR UN RÉGLAGE === */
 
 /** Le réglage qui branche le sudoku, et ses deux options (`ref.reglages_comptables`). */
@@ -1538,19 +1589,28 @@ export function creerLeSudoku(
   const verdicts = new WeakMap<VisionRead, VerdictDuSudoku>();
   const lignes = new WeakMap<VisionRead, EtatDesLignes>();
   /** Le contexte du jour, gardé : la même pièce se rejoue au même jour sans relire la base. */
-  const contexteDuJour = (jour: string, devise: DeviseLue): Promise<ContexteDuSudokuBranche> => {
-    let contexte = contextes.get(jour);
+  const contexteDuJour = (
+    jour: string,
+    devise: DeviseLue,
+    grille: string = GRILLE_DE_LA_LECTURE_CITEE,
+  ): Promise<ContexteDuSudokuBranche> => {
+    const cle = `${grille}|${jour}`;
+    let contexte = contextes.get(cle);
     if (!contexte) {
       contexte = api.rpc<ContexteDuSudokuBranche>("capture", "contexteSudoku", [
         piece.dossierId,
         piece.packId,
-        GRILLE_DE_LA_LECTURE_CITEE,
+        grille,
         devise.code,
         jour,
       ]);
-      contextes.set(jour, contexte);
+      contextes.set(cle, contexte);
     }
     return contexte;
+  };
+  /** Une panne : tout contexte de ce jour (toutes grilles) se relira. */
+  const oublier = (jour: string) => {
+    for (const cle of [...contextes.keys()]) if (cle.endsWith(`|${jour}`)) contextes.delete(cle);
   };
   /** Le moteur, sur un plan, aux règles d'un jour. */
   const resoudreAuJour = async (
@@ -1558,8 +1618,9 @@ export function creerLeSudoku(
     jour: string,
     devise: DeviseLue,
     lecture?: Pick<VisionRead, "marques" | "lecteur">,
+    grille: string = GRILLE_DE_LA_LECTURE_CITEE,
   ) => {
-    const ctx = await contexteDuJour(jour, devise);
+    const ctx = await contexteDuJour(jour, devise, grille);
     const connus: Connus = {
       dossier: piece.dossier.matricule
         ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raisonSociale }
@@ -1588,6 +1649,18 @@ export function creerLeSudoku(
       generatif,
     );
     return { ctx, jetons, sortie };
+  };
+  /**
+   * La grille que le TITRE imprimé désigne, hors facture (`ref.formes_des_valeurs`, domaine
+   * `grille_du_titre`) ; nulle : la pièce se lit comme avant, par la grille « facture ».
+   */
+  const grilleDuType = async (
+    tokens: readonly PageToken[],
+    jour: string,
+    devise: DeviseLue,
+  ): Promise<string | null> => {
+    const g = grilleDuTitre(tokens, (await contexteDuJour(jour, devise)).titresDeGrille ?? []);
+    return g !== null && g !== GRILLE_DE_LA_LECTURE_CITEE ? g : null;
   };
   return {
     async relireLesCellules(tokens, releve) {
@@ -1628,7 +1701,7 @@ export function creerLeSudoku(
           ? rendre("retenue", relus, { cellules: indices.length, changees })
           : rendre("ecartee", tokens, { cellules: indices.length, changees });
       } catch (e: unknown) {
-        contextes.delete(jour);
+        oublier(jour);
         console.error(
           `relecture des cellules : plan gardé — pièce ${piece.pieceId} : ${message(e)}`,
         );
@@ -1649,6 +1722,9 @@ export function creerLeSudoku(
         // d'un lecteur génératif sont douteux — sans le dire, le Sudoku d'abord affirmait
         // un texte que le modèle de vision avait pu récrire.
         jour = piece.recueLe;
+        // Un relevé, un procès-verbal, une quittance ne sont pas des factures : aucune preuve de
+        // facture ne les « prouve » (la grille de leur type les lit, `lire`).
+        if ((await grilleDuType(tokens, jour, piece.devise)) !== null) return null;
         let r = await resoudreAuJour(tokens, jour, piece.devise, releve);
         const exigences = r.ctx.exigencesSansIa ?? [];
         const champsDeDate = exigences.filter((e) => e.exigence === "date" && e.champ);
@@ -1669,7 +1745,7 @@ export function creerLeSudoku(
           ex,
         );
       } catch (e: unknown) {
-        if (jour !== null) contextes.delete(jour);
+        if (jour !== null) oublier(jour);
         console.error(`sudoku d'abord : pas de preuve — pièce ${piece.pieceId} : ${message(e)}`);
         return null;
       }
@@ -1686,6 +1762,30 @@ export function creerLeSudoku(
           piece.devise,
           lecture,
         );
+        /*
+         * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
+         * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
+         * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
+         * affirmée. La lecture rendue est celle du lecteur, telle quelle.
+         */
+        const grilleTypee = grilleDuTitre(lecture.tokens, ctx.titresDeGrille ?? []);
+        if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+          const typee = await resoudreAuJour(
+            lecture.tokens,
+            jour,
+            piece.devise,
+            lecture,
+            grilleTypee,
+          );
+          const lue = lireLaPieceTypee(
+            typee.sortie,
+            typee.jetons,
+            typee.ctx,
+            piece.devise.decimales,
+          );
+          lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
+          return lecture;
+        }
         const aInscrire = champsLusAInscrire(piece, ctx, sortie);
 
         /*
@@ -1720,7 +1820,7 @@ export function creerLeSudoku(
         );
         return rendue;
       } catch (e: unknown) {
-        if (jour !== null) contextes.delete(jour);
+        if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;

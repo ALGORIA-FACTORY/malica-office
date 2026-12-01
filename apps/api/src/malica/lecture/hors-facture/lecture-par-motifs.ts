@@ -51,11 +51,11 @@ export interface LectureParMotifs {
   readonly refuses: readonly ValeurRefusee[];
 }
 
-const SANS_FIN = (s: string): string => s.replace(/[\s  ]+/gu, " ").trim();
+const SANS_FIN = (s: string): string => s.replace(/[\s\u00a0\u202f]+/gu, " ").trim();
 
 /** Un montant imprimé « 296 533,934 » en unités mineures ; la précision de la devise est exigée. */
 function montantEnUnites(brut: string, decimales: number): string | { refus: string } {
-  const s = brut.replace(/[\s  ]/gu, "");
+  const s = brut.replace(/[\s\u00a0\u202f]/gu, "");
   const m = s.match(/^(\d+)(?:[,.](\d+))?$/u);
   if (!m) return { refus: "montant illisible" };
   const frac = m[2] ?? "";
@@ -81,7 +81,7 @@ function normaliser(
     case "montant":
       return montantEnUnites(texte, decimales);
     case "nombre": {
-      const n = texte.replace(/[\s  ]/gu, "");
+      const n = texte.replace(/[\s\u00a0\u202f]/gu, "");
       return /^\d+$/u.test(n) ? n.replace(/^0+(?=\d)/u, "") : { refus: "nombre illisible" };
     }
     case "taux": {

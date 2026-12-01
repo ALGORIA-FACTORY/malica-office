@@ -486,6 +486,27 @@ async function piecesLuesDe(
               -- Le nom de l'émetteur corrigé par une personne (R7 : la lecture
               -- reste telle quelle), que la liste préfère au nom lu.
               h.emetteur_dit,
+              -- L'en-tête d'une pièce d'un type HORS FACTURE (procès-verbal, relevé, quittance) :
+              -- les champs que le sudoku a lus sous la grille de son type, par le rôle que
+              -- ref.grille_en_tete leur donne (émetteur, date, total). Une facture n'en a pas.
+              (select jsonb_object_agg(t.role, t.valeur)
+                 from (select distinct on (e.role) e.role, l.valeur
+                         from capture.champs_lus l
+                         join ref.grille_en_tete e
+                           on e.grille_code = l.grille_code and e.champ_code = l.champ_code
+                        where l.piece_id = p.id and l.valeur is not null and l.rang is null
+                          and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                               where x.piece_id = p.id
+                                               order by x.created_at desc limit 1)
+                        order by e.role, e.ordre) t) as en_tete,
+              (select x.grille_code from capture.champs_lus x
+                where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
+              (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
+              not exists (select 1 from ref.grille_en_tete e
+                           where e.role = 'total'
+                             and e.grille_code = (select x.grille_code from capture.champs_lus x
+                                                   where x.piece_id = p.id
+                                                   order by x.created_at desc limit 1)) as type_sans_total,
               case when h.a_une_lecture then null else ${REFUS_DE_LECTURE} end as lecture_refusee,
               w.etat as lecture_etat, w.dernier_motif as lecture_motif,
               w.prenable_a as lecture_reessaie_le, w.demande_le as lecture_demande_le,
@@ -640,10 +661,29 @@ function versPieceLue(
     totals?: { ttc?: string; base_ht?: string; vat?: string };
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
+  /*
+   * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). L'en-tête d'un procès-verbal, d'un relevé, d'une
+   * quittance se lit dans les champs de sa grille (`ref.grille_en_tete`), pas dans la désignation
+   * d'une facture. Il ne passe qu'APRÈS ce que la lecture de facture et la personne ont dit : il
+   * ne remplace jamais une valeur, il remplit un vide. Le total d'une quittance est son net reçu,
+   * en unités mineures dans le champ : il se rend à la précision de la devise du dossier.
+   */
+  const grilleLue = (r["grille_lue"] as string | null) ?? null;
+  const typee = grilleLue !== null && grilleLue !== "facture";
+  const enTete = typee
+    ? ((r["en_tete"] ?? {}) as { emetteur?: string; date?: string; total?: string })
+    : {};
+  const deviseDossier = (r["devise_dossier"] as string | null) ?? null;
+  const decimalesDossier = deviseDossier === null ? undefined : exposants.get(deviseDossier);
+  const totalTypee =
+    enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
+      ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
+      : null;
   const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
-  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? null;
-  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? null;
-  const dateDocument = cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date, dit.date);
+  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
+  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
+  const dateDocument =
+    cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date ?? enTete.date ?? null, dit.date);
   /*
    * CE QUE LA PIÈCE DOIT DIRE AVANT DE PARTIR (audit du 1er décembre 2026 : OCR-34, CAB-42).
    * La même règle du Socle pour l'écran de vérification et la file du cabinet. Une pièce qui
@@ -658,6 +698,8 @@ function versPieceLue(
           dateDocument,
           // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
           totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
+          ...(typee ? { typeSansTotal: r["type_sans_total"] === true } : {}),
           jugement: juge
             ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
             : null,
@@ -700,6 +742,8 @@ function versPieceLue(
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
+    // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
+    typeLu: typee ? grilleLue : null,
     alerte,
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
