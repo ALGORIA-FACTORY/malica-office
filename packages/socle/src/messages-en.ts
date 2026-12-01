@@ -2757,6 +2757,8 @@ export const en: Dict = {
   "refus.paiement.adresse_https": "This provider needs the https address of its API.",
   "refus.paiement.prestataire_inconnu": "This payment provider does not exist.",
   "refus.paiement.simulateur_ferme": "The payment simulator is not open here.",
+  "refus.paiement.constat_reserve":
+    "A received payment can only be recorded by the server, after the provider has answered.",
   "refus.paiement.moyen_inconnu": "This payment method does not exist in the settings: {moyen}.",
   "refus.paiement.deja_annulation": "This line is already a cancellation.",
   "refus.paiement.deja_annule": "This payment is already cancelled.",

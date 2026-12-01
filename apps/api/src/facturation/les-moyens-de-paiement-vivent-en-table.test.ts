@@ -21,7 +21,7 @@ import { ADAPTATEURS } from "../paiement/prestataires.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { uneMonteeAPayer } from "./decor-de-facture.ts";
+import { constaterLArgent, uneMonteeAPayer } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -205,10 +205,7 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
       const d = await unPaiement(db);
       await sous(db, d.principal, async () => {
         await lien(db, d.paiement, "clictopay", "mastercard");
-        await db.query(
-          "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-1', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [d.paiement],
-        );
+        await constaterLArgent(db, d.paiement, "REF-1");
       });
       // R1 (règle simple du 28 novembre 2026) : la facture naît au paiement ; il n'y a plus d'émission
       // ensuite. L'encaissement est celui que le paiement a posé sur sa propre facture.
@@ -231,11 +228,7 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
   it("« payé » ne se constate que chez le prestataire qui a créé le lien", async () => {
     await aBlanc(async (db) => {
       const d = await unPaiement(db);
-      const paye = (prestataire: string) =>
-        db.query(
-          "select public.paiement_inscrire($1, 'paye', $2, 'REF-1', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [d.paiement, prestataire],
-        );
+      const paye = (prestataire: string) => constaterLArgent(db, d.paiement, "REF-1", prestataire);
       await assert.rejects(
         sous(db, d.principal, () => paye("clictopay")),
         /paiement\.prestataire_du_lien/,

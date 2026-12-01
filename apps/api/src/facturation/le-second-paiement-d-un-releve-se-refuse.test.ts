@@ -30,6 +30,7 @@ import {
   payerEnLigne,
   releveDuCabinet,
   uneComptabilite,
+  constaterLArgent,
 } from "./decor-de-facture.ts";
 
 async function unReleve(db: pg.PoolClient) {
@@ -59,17 +60,7 @@ const ouvrirUnLien = (db: pg.PoolClient, qui: string, paiement: string, referenc
 
 /** Le prestataire dit « payé » sur ce lien, au montant exact. */
 const direPaye = (db: pg.PoolClient, qui: string, paiement: string, reference: string) =>
-  enPersonne(db, qui, async () => {
-    await db.query(
-      `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', $2, null,
-                jsonb_build_object('unites_encaissees',
-                  (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text
-                     from facturation.paiements_en_ligne_v v
-                     join ref.devises d on d.code = v.devise
-                    where v.paiement_id = $1::uuid)))`,
-      [paiement, reference],
-    );
-  });
+  enPersonne(db, qui, () => constaterLArgent(db, paiement, reference));
 
 const compter = async (db: pg.PoolClient, sql: string, valeurs: unknown[]) =>
   Number((await db.query<{ n: string }>(sql, valeurs)).rows[0]!.n);

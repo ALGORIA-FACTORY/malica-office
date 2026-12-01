@@ -28,7 +28,7 @@ import pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { monterLe, payerEnLigne } from "./decor-de-facture.ts";
+import { constaterLArgent, monterLe, payerEnLigne } from "./decor-de-facture.ts";
 import { payerLesDus, resteDu } from "./decor-d-avance.ts";
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
 
@@ -834,10 +834,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
         "with cgv as (select public.paiement_cgv_accepter($1, (plateforme.cgv_en_vigueur()).id)) select public.paiement_inscrire($1, 'lien_cree', 'clictopay', 'REF-0', 'https://test.clictopay.com/pay/REF-0', '{}', 'visa') from cgv",
         [id],
       );
-      await db.query(
-        "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-0', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-        [id],
-      );
+      await constaterLArgent(db, id, "REF-0");
       await db.query("reset role");
       await db.query("set constraints all immediate");
 

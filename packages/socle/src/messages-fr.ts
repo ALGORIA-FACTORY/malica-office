@@ -2853,6 +2853,8 @@ export const fr = {
   "refus.paiement.adresse_https": "Ce prestataire demande l’adresse https de son API.",
   "refus.paiement.prestataire_inconnu": "Ce prestataire de paiement n’existe pas.",
   "refus.paiement.simulateur_ferme": "Le simulateur de paiement n’est pas ouvert ici.",
+  "refus.paiement.constat_reserve":
+    "Un paiement reçu ne se constate que par le serveur, après la réponse du prestataire.",
   "refus.paiement.moyen_inconnu": "Ce moyen de paiement n’existe pas au paramétrage : {moyen}.",
   "refus.paiement.deja_annulation": "Cette ligne est déjà une annulation.",
   "refus.paiement.deja_annule": "Ce paiement est déjà annulé.",

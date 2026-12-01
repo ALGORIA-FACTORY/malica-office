@@ -21,6 +21,7 @@ import {
   laFactureDeBase,
   ouvrirLePerimetrePme,
   type Decor,
+  constaterLArgent,
 } from "./decor-de-facture.ts";
 
 const palier = async (db: pg.PoolClient) =>
@@ -96,17 +97,7 @@ describe("une recharge qui ne s'achète pas ou ne s'impute pas", { skip: !ADMIN 
         "insert into facturation.facture_recharges (facture_id, recharge_id) values ($1, $2) on conflict do nothing",
         [facture, recharge],
       );
-      await enPersonne(db, d.titulaire, async () => {
-        await db.query(
-          `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', 'REF-R', null,
-                    jsonb_build_object('unites_encaissees',
-                      (select trunc(v.montant_ttc * power(10::numeric, x.exposant))::bigint::text
-                         from facturation.paiements_en_ligne_v v
-                         join ref.devises x on x.code = v.devise
-                        where v.paiement_id = $1::uuid)))`,
-          [paiement],
-        );
-      });
+      await enPersonne(db, d.titulaire, () => constaterLArgent(db, paiement, "REF-R"));
       const { rows } = await db.query<{ effet: string; cle: string }>(
         `select v.effet, v.cle from facturation.paiements_a_regulariser_ouverts_v v
           where v.paiement_id = $1`,

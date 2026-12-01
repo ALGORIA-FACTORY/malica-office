@@ -2651,6 +2651,7 @@ export const ar: Dict = {
   "refus.paiement.adresse_https": "يطلب هذا المزوّد عنوان https لواجهته البرمجية.",
   "refus.paiement.prestataire_inconnu": "مزوّد الدفع هذا غير موجود.",
   "refus.paiement.simulateur_ferme": "محاكي الدفع غير مفتوح هنا.",
+  "refus.paiement.constat_reserve": "لا يُثبَّت الدفع المستلم إلا من الخادم، بعد ردّ مزوّد الدفع.",
   "refus.paiement.moyen_inconnu": "وسيلة الدفع هذه غير موجودة في الإعدادات: {moyen}.",
   "refus.paiement.deja_annulation": "هذا السطر إلغاء مسبقًا.",
   "refus.paiement.deja_annule": "هذه الدفعة ملغاة مسبقًا.",

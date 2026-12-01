@@ -251,16 +251,46 @@ export async function payerEnLigne(
                 'https://test.clictopay.com/pay/' || $2, '{}', 'visa') from cgv`,
       [paiement, reference],
     );
-    await db.query(
-      `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', $2, null,
+    await constaterLArgent(db, paiement, reference);
+  });
+}
+
+/**
+ * L'argent encaissé se constate par la porte de service de l'API (F-02), jamais sous le rôle du payeur : on
+ * quitte le rôle d'application le temps du constat, les claims de la personne restent.
+ */
+export async function commeLApi<T>(db: pg.PoolClient, corps: () => Promise<T>): Promise<T> {
+  await db.query("savepoint comme_l_api");
+  await db.query("reset role");
+  try {
+    const r = await corps();
+    await db.query("release savepoint comme_l_api");
+    return r;
+  } catch (erreur) {
+    await db.query("rollback to savepoint comme_l_api");
+    throw erreur;
+  } finally {
+    await db.query("set local role authenticated");
+  }
+}
+
+export async function constaterLArgent(
+  db: pg.PoolClient,
+  paiement: string,
+  reference: string,
+  prestataire = "clictopay",
+): Promise<void> {
+  await commeLApi(db, () =>
+    db.query(
+      `select public.paiement_constat_de_l_api($1::uuid, $2, $3,
                 jsonb_build_object('unites_encaissees',
                   (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text
                      from facturation.paiements_en_ligne_v v
                      join ref.devises d on d.code = v.devise
                     where v.paiement_id = $1::uuid)))`,
-      [paiement, reference],
-    );
-  });
+      [paiement, prestataire, reference],
+    ),
+  );
 }
 
 /** Le titulaire règle son acompte. */

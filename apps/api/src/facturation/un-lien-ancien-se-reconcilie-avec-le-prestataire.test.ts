@@ -18,7 +18,7 @@ import { after, afterEach, beforeEach, describe, it } from "node:test";
 import pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
-import { changerDOffre, decor, enPersonne, type Decor } from "./decor-de-facture.ts";
+import { changerDOffre, decor, enPersonne, type Decor, commeLApi } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -236,9 +236,11 @@ describe("un lien ancien se réconcilie avec le prestataire", { skip: !ADMIN }, 
       // La base, elle aussi, refuse un « payé » au mauvais montant.
       await assert.rejects(
         enPersonne(db, d.titulaire, () =>
-          db.query(
-            "select public.paiement_inscrire($1, 'paye', 'clictopay', 'ORDRE-ANCIEN', null, '{\"unites_encaissees\": \"1\"}')",
-            [paiement],
+          commeLApi(db, () =>
+            db.query(
+              "select public.paiement_constat_de_l_api($1, 'clictopay', 'ORDRE-ANCIEN', '{\"unites_encaissees\": \"1\"}')",
+              [paiement],
+            ),
           ),
         ),
         /paiement\.montant_different/,

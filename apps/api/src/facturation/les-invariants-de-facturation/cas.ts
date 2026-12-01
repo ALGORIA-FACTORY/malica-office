@@ -36,7 +36,7 @@ import {
   type Pme,
   type Socle,
 } from "../decor-d-avance.ts";
-import { payerEnLigne } from "../decor-de-facture.ts";
+import { commeLApi, payerEnLigne } from "../decor-de-facture.ts";
 
 import {
   armer,
@@ -1462,6 +1462,7 @@ function familleR(): Cas[] {
         const robotSansFacture = await tour(db, h.p.licence, h.T);
         const demande = await demander(db, h.p, "team");
         if (!demande.paiement) throw new Error("la montée ne fait naître aucune demande");
+        const paiementId = demande.paiement.paiement_id;
         await db.query("savepoint mauvais_montant");
         let observe = "aucun refus";
         try {
@@ -1469,16 +1470,19 @@ function familleR(): Cas[] {
           await db.query(
             `with cgv as (select public.paiement_cgv_accepter($1::uuid, (plateforme.cgv_en_vigueur()).id))
              select public.paiement_inscrire($1::uuid, 'lien_cree', 'clictopay', 'REF-MONTANT', 'https://test.clictopay.com/pay/REF-MONTANT', '{}', 'visa') from cgv`,
-            [demande.paiement.paiement_id],
+            [paiementId],
           );
-          await db.query(
-            `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', 'REF-MONTANT', null,
+          // L'argent se constate par la porte de service de l'API (F-02), jamais sous le rôle du payeur.
+          await commeLApi(db, () =>
+            db.query(
+              `select public.paiement_constat_de_l_api($1::uuid, 'clictopay', 'REF-MONTANT',
                     jsonb_build_object('unites_encaissees',
                       (select (trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint - 1000)::text
                          from facturation.paiements_en_ligne_v v
                          join ref.devises d on d.code = v.devise
                         where v.paiement_id = $1::uuid)))`,
-            [demande.paiement.paiement_id],
+              [paiementId],
+            ),
           );
         } catch (e) {
           observe = (e as Error).message.split("\n")[0]!;

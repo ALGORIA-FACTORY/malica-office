@@ -18,6 +18,7 @@ import { facturation } from "../depots/facturation.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
+import { constaterLArgent } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -140,10 +141,7 @@ const lienPuisPaye = (db: pg.PoolClient, qui: string, paiement: string, prestata
       "with cgv as (select public.paiement_cgv_accepter($1, (plateforme.cgv_en_vigueur()).id)) select public.paiement_inscrire($1, 'lien_cree', $2, 'REF-9', 'https://test.clictopay.com/pay/REF-9', '{}', 'visa') from cgv",
       [paiement, prestataire],
     );
-    await db.query(
-      "select public.paiement_inscrire($1, 'paye', $2, 'REF-9', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-      [paiement, prestataire],
-    );
+    await constaterLArgent(db, paiement, "REF-9", prestataire);
   });
 
 const encours = async (db: pg.PoolClient, facture: string) =>
@@ -217,12 +215,7 @@ describe("une facture se paie en ligne", { skip: !ADMIN }, () => {
          values ($1, 1, 'virement', 'acompte manuel', current_date, $2)`,
         [d.facture, d.operateur],
       );
-      await sous(db, d.principal, () =>
-        db.query(
-          "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-9', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [p.paiement_id],
-        ),
-      );
+      await sous(db, d.principal, () => constaterLArgent(db, p.paiement_id, "REF-9"));
       const j = await db.query<{ payload: { trop_percu: string } }>(
         "select payload from audit.event_log where object_id = $1 and action = 'paiement.trop_percu'",
         [p.paiement_id],

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import type pg from "pg";
 
-import { enPersonne, payerEnLigne } from "./decor-de-facture.ts";
+import { constaterLArgent, enPersonne, payerEnLigne } from "./decor-de-facture.ts";
 
 /** Qui paie : le titulaire de la licence (un décor de facture, ou une PME d'avance). */
 type Payeur = { titulaire: string; tenant: string };
@@ -59,17 +59,7 @@ export async function ouvrirLeLien(
 
 /** Le prestataire confirme, sur le lien déjà ouvert, le montant exact du paiement. */
 export async function confirmer(db: pg.PoolClient, d: Payeur, paiement: string, reference: string) {
-  await enPersonne(db, d.titulaire, async () => {
-    await db.query(
-      `select public.paiement_inscrire($1::uuid, 'paye', 'clictopay', $2, null,
-                jsonb_build_object('unites_encaissees',
-                  (select trunc(v.montant_ttc * power(10::numeric, x.exposant))::bigint::text
-                     from facturation.paiements_en_ligne_v v
-                     join ref.devises x on x.code = v.devise
-                    where v.paiement_id = $1::uuid)))`,
-      [paiement, reference],
-    );
-  });
+  await enPersonne(db, d.titulaire, () => constaterLArgent(db, paiement, reference));
   await db.query("reset role");
   await db.query("set constraints all immediate");
   await db.query("set constraints all deferred");

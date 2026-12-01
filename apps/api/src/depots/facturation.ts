@@ -257,6 +257,23 @@ async function inscrire(
   if (prestataire.simule) {
     await db.query(`select set_config('malica.paiement_simulateur', 'oui', true)`);
   }
+  if (etat === "paye" && !prestataire.simule) {
+    // Un argent encaissé se constate par la porte de service de l'API, jamais sous le seul rôle du payeur
+    // (F-02) : on quitte le rôle d'application le temps du constat ; les claims de la personne restent.
+    await db.query("reset role");
+    try {
+      await db.query(`select public.paiement_constat_de_l_api($1, $2, $3, $4::jsonb, $5)`, [
+        paiementId,
+        prestataire.code,
+        reference,
+        JSON.stringify(detail),
+        moyen,
+      ]);
+    } finally {
+      await db.query("set local role authenticated");
+    }
+    return lirePaiement(db, paiementId);
+  }
   await db.query(`select public.paiement_inscrire($1, $2, $3, $4, $5, $6::jsonb, $7)`, [
     paiementId,
     etat,
