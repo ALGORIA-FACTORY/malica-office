@@ -68,6 +68,7 @@ import {
   type PageToken,
   type TokenRef,
 } from "./token-plan.ts";
+import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import { octetsDuDataUrl, type Releve, type VisionRead, type VisionSelection } from "./vision.ts";
 import { jetonDouteux } from "./lexique.ts";
 
@@ -1356,6 +1357,13 @@ export interface Sudoku {
     tokens: readonly PageToken[],
     releve: Pick<Releve, "lecteur" | "marques" | "pages">,
   ): Promise<RelectureDesCellules>;
+  /**
+   * Les repères imprimés qui nomment le client d'une facture, lus de la grille du pack
+   * (`reperesQuiNommentLeClient`) : ils servent à ne pas retenir comme émetteur le nom que
+   * la pièce imprime sous « السيد » ou « Client » (OCR-43). Ne lève jamais : sans devise, ou
+   * sur une panne, aucun repère — la lecture est alors celle d'avant.
+   */
+  reperesDuClient(): Promise<readonly string[]>;
   /** Ce que le sudoku a rendu de cette lecture, pour le journal ; rien s'il ne l'a pas vue. */
   verdict(lecture: VisionRead): VerdictDuSudoku | null;
   /**
@@ -1648,6 +1656,20 @@ export function creerLeSudoku(
       await api.rpc<void>("capture", "inscrireChampsLus", [aInscrire]).catch((e: unknown) => {
         console.error(`sudoku : champs NON inscrits — pièce ${piece.pieceId} : ${message(e)}`);
       });
+    },
+
+    async reperesDuClient() {
+      if (!piece.devise) return [];
+      try {
+        return reperesQuiNommentLeClient(
+          (await contexteDuJour(piece.recueLe, piece.devise)).grille.champs,
+        );
+      } catch (e) {
+        console.error(
+          `sudoku : repères du client illisibles — pièce ${piece.pieceId} : ${message(e)}`,
+        );
+        return [];
+      }
     },
 
     prouvee(lecture) {
