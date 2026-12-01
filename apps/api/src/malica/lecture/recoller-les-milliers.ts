@@ -68,12 +68,12 @@ export const TOLERANCE_DE_LIGNE = 0.006;
  * « 560,000 » — un montant AMPUTÉ, le défaut même que ce module existe pour
  * empêcher. Un téléphone ou un numéro de compte ne commence pas par un moins.
  */
-const OUVRE = /^[-\u2212]?\d{1,3}$/;
+const OUVRE = /^[-\u2212]?\p{Nd}{1,3}$/u;
 
 /**
  * Un groupe intermédiaire : trois chiffres nus. Il peut encore en absorber un.
  */
-const GROUPE = /^\d{3}$/;
+const GROUPE = /^\p{Nd}{3}$/u;
 
 /**
  * Le DERNIER groupe : trois chiffres ET des décimales, éventuellement suivis
@@ -123,7 +123,7 @@ const GROUPE = /^\d{3}$/;
  * marque, s'il la connaît au référentiel — sinon il ne lit pas, et rien n'est
  * inventé. Jusqu'à cinq lettres (« DT », « TND », « D.T. », « د.ت »).
  */
-const DERNIER_GROUPE = /^\d{3}[.,]\d+(?:[)\].,;:]|\p{L}[\p{L}.]{0,4})?$/u;
+const DERNIER_GROUPE = /^\p{Nd}{3}[.,\u066B]\p{Nd}+(?:[)\].,;:]|\p{L}[\p{L}.]{0,4})?$/u;
 
 function largeurDeCaractere(t: PageToken): number {
   return (t.x1 - t.x0) / Math.max(t.text.length, 1);
@@ -151,26 +151,42 @@ function colle(gauche: PageToken, droite: PageToken): boolean {
  */
 export function recollerLesMilliers(tokens: readonly PageToken[]): PageToken[] {
   const ordre = [...tokens].sort((a, b) => a.page - b.page || a.ordinal - b.ordinal);
-  const sortie: PageToken[] = [];
+  const absorbes = new Set<PageToken>();
+  const remplaces = new Map<PageToken, PageToken>();
 
-  for (let i = 0; i < ordre.length; i++) {
-    const premier = ordre[i]!;
-    if (!OUVRE.test(premier.text)) {
-      sortie.push(premier);
-      continue;
+  /*
+   * LE JETON QUI SUIT, PAR LA POSITION, PAS PAR L'ORDINAL.
+   *
+   * Une ligne arabe se lit de droite à gauche : le lecteur rend « 107,734 »
+   * avant « 25 », alors que « 25 » est imprimé à gauche de lui (recette du
+   * 27 novembre 2026, OCR-42 : 25 107,734 lu 107,734). Suivre l'ordinal ne
+   * voyait jamais le millier. Le voisin de droite est le jeton, de la même
+   * ligne imprimée, dont le bord gauche est le plus proche du bord droit du
+   * morceau courant — dans l'ordre de lecture que le lecteur ait choisi.
+   */
+  const voisinDeDroite = (courant: PageToken): PageToken | null => {
+    let meilleur: PageToken | null = null;
+    for (const t of ordre) {
+      if (t === courant || absorbes.has(t) || t.page !== courant.page) continue;
+      if (Math.abs(t.y0 - courant.y0) > TOLERANCE_DE_LIGNE || t.x0 < courant.x1) continue;
+      if (meilleur === null || t.x0 < meilleur.x0) meilleur = t;
     }
+    return meilleur;
+  };
+
+  for (const premier of ordre) {
+    if (absorbes.has(premier) || !OUVRE.test(premier.text)) continue;
 
     const morceaux: PageToken[] = [premier];
-    let j = i + 1;
     let fini = false;
-    while (j < ordre.length) {
-      const suivant = ordre[j]!;
+    for (;;) {
+      const suivant = voisinDeDroite(morceaux[morceaux.length - 1]!);
+      if (suivant === null) break;
       const intermediaire = GROUPE.test(suivant.text);
       const dernier = DERNIER_GROUPE.test(suivant.text);
       if (!intermediaire && !dernier) break;
       if (!colle(morceaux[morceaux.length - 1]!, suivant)) break;
       morceaux.push(suivant);
-      j++;
       // Les décimales closent le nombre : « 1 » + « 234 » + « 560,000 » tient,
       // « 1 234,560 » + « 999 » non.
       if (dernier) {
@@ -184,13 +200,11 @@ export function recollerLesMilliers(tokens: readonly PageToken[]): PageToken[] {
      * numéro de téléphone, qui a exactement la même forme. Voir
      * `DERNIER_GROUPE`.
      */
-    if (!fini || morceaux.length === 1) {
-      sortie.push(premier);
-      continue;
-    }
+    if (!fini || morceaux.length === 1) continue;
 
     const dernier = morceaux[morceaux.length - 1]!;
-    sortie.push({
+    for (const m of morceaux.slice(1)) absorbes.add(m);
+    remplaces.set(premier, {
       ...premier,
       // L'espace est conservée dans le texte : c'est ce que la pièce imprime,
       // et `candidatsMontant` sait que l'espace sépare les milliers.
@@ -208,10 +222,9 @@ export function recollerLesMilliers(tokens: readonly PageToken[]): PageToken[] {
           }
         : {}),
     });
-    i = j - 1;
   }
 
-  return sortie;
+  return ordre.filter((t) => !absorbes.has(t)).map((t) => remplaces.get(t) ?? t);
 }
 
 /**
