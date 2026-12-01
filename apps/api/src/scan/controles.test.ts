@@ -413,6 +413,54 @@ describe("nature de la pièce", () => {
       "rejet",
     );
   });
+  /*
+   * UN AVOIR NE SE LIT PAS EN ACHAT PARCE QUE SON TITRE EST AILLEURS (audit du 1er décembre 2026,
+   * OCR-23). Le titre se cherchait dans la bande du haut de la première page : un avoir titré
+   * plus bas, ou dont le haut n'a pas été relevé, se jugeait « facture » aux montants positifs,
+   * et l'écriture partait inversée. Les marques d'avoir sans équivoque (`ref.titres_de_piece`,
+   * portée `page`) se cherchent sur toute la page.
+   */
+  it("une marque d'avoir imprimée hors du titre fait un avoir : jamais un achat", () => {
+    const c = statut(
+      facture({
+        titre: "FACTURE",
+        textePage: "FACTURE Fournisseur SA Avoir n° AV-2026-12 Total TTC",
+      }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "anomalie");
+    assert.match(c.motif, /avoir/i);
+  });
+  it("la marque d'un avoir arabe, imprimée hors du haut, se reconnaît aussi", () => {
+    const c = statut(
+      facture({ titre: null, textePage: "فاتورة المورد إشعار دائن عدد 12 المجموع" }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "anomalie");
+  });
+  it("le mot « avoir » dans une phrase ne fait pas un avoir", () => {
+    const c = statut(
+      facture({ titre: "FACTURE", textePage: "FACTURE Le paiement doit avoir lieu sous 30 jours" }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "conforme");
+  });
+  it("un avoir reconnu hors du titre se lie à sa facture quand le cabinet le traite ainsi", () => {
+    const c = statut(
+      facture({ titre: "FACTURE", textePage: "FACTURE Facture d'avoir n° 9" }),
+      "nature_piece",
+      {
+        ...CONTEXTE,
+        avoirs: {
+          traitement: "lie_facture",
+          ecriture: "extourne",
+          lu: { pack: "pack", jour: "2026-09-10", valeurs: {} },
+        },
+      },
+    );
+    assert.equal(c.statut, "reserve");
+    assert.equal(c.preuves["avoir"], true);
+  });
   it("aucun titre relevé : la nature se propose, mais en réserve, nommée", () => {
     const c = statut(facture({ titre: null }), "nature_piece");
     assert.equal(c.statut, "reserve");

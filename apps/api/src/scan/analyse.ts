@@ -181,7 +181,7 @@ export async function exposantDuPack(db: Requete, pack: string): Promise<number>
  */
 export async function lireLesTitres(db: Requete): Promise<ContexteControle["titres"]> {
   const { rows } = await db.query<ContexteControle["titres"][number]>(
-    `select motif, document_type as "documentType", statut, refus
+    `select motif, document_type as "documentType", statut, refus, portee
        from ref.titres_de_piece order by rang`,
   );
   return rows;
@@ -265,6 +265,8 @@ export interface LectureAJuger {
   imprime: (champ: string) => string | null;
   /** Le haut de la première page, où s'imprime le titre du document. */
   titre: string | null;
+  /** Tout le texte de la première page : les marques de nature sans équivoque s'y cherchent. */
+  textePage?: string | null;
   /** Le sens CONFIRMÉ par une personne, s'il l'a été. */
   sensDit: string | null;
   /** La date de la pièce : lue, à défaut donnée par une personne. */
@@ -608,6 +610,7 @@ export function jugerLaLecture(
   const aControler: PieceAControler = {
     documentKind: sensRetenu(l),
     titre: l.titre,
+    textePage: l.textePage ?? null,
     emetteur: {
       nom: l.payload.issuer || null,
       identifiantFiscal: refs[NOM_MATRICULE_EMETTEUR] ?? null,
@@ -990,6 +993,16 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
     [pieceId, HAUT_DE_PAGE, extraction.id],
   );
 
+  // Tout le texte de la première page : un avoir dont la marque n'est pas dans le haut (OCR-23).
+  const { rows: pageUne } = await db.query<{ text: string }>(
+    `select text from capture.token_plan
+      where piece_id = $1 and coalesce(extraction_id, $2) = $2
+        and page = (select min(page) from capture.token_plan
+                     where piece_id = $1 and coalesce(extraction_id, $2) = $2)
+      order by y0, x0, ordinal`,
+    [pieceId, extraction.id],
+  );
+
   /*
    * LES PARTIES SELON LE SENS CONFIRMÉ (5 novembre 2026, option A du dirigeant).
    *
@@ -1059,6 +1072,7 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
     payload: corrige?.payload ?? payloadJuge,
     imprime: corrige?.imprime ?? ((champ) => imprime.get(champ)?.join(" ") ?? null),
     titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
+    textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
     date: datePiece,
     recueLe: piece.recue_le,

@@ -500,6 +500,23 @@ export const fr = {
   "pme.home.echecs.titre#one": "1 pièce n’a pas pu être lue",
   "pme.home.echecs.titre#other": "{count} pièces n’ont pas pu être lues",
   "pme.capture.verif.suivante": "C’est bon · suivante",
+  "pme.verif.alerte.non_lue":
+    "Rien n’a pu être lu sur cette pièce : elle n’est pas lue. Reprenez la photo, ou corrigez-la à la main.",
+  "pme.verif.alerte.total_absent":
+    "Le total n’a pas été lu. Corrigez-le d’après la pièce avant de continuer.",
+  "pme.verif.alerte.total_en_ecart":
+    "Le total lu ne correspond pas au calcul de la pièce (hors taxes, TVA, droits). Vérifiez-le sur la pièce.",
+  "pme.verif.alerte.total_non_verifie":
+    "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
+  "pme.verif.alerte.avoir":
+    "Cette pièce est un avoir : elle ne se comptabilise pas comme un achat. Vérifiez-la avec votre comptabilité.",
+  "pme.verif.passer": "Passer cette pièce, sans l’envoyer",
+  "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
+  "cab.file.alerte.non_lue": "Non lue",
+  "cab.file.alerte.total_absent": "Total absent",
+  "cab.file.alerte.total_en_ecart": "Total en écart",
+  "cab.file.alerte.total_non_verifie": "Total non vérifié",
+  "cab.file.alerte.avoir": "Avoir",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",
@@ -5303,6 +5320,9 @@ export const fr = {
     "Transmise à la comptabilité — la date de la facture range la TVA",
   "pme.capture.fin.transmises#other":
     "Transmises à la comptabilité — la date de la facture range la TVA",
+  "pme.capture.fin.aRevoir": "{count} pièces à revoir — elles restent chez vous",
+  "pme.capture.fin.aRevoir#one": "{count} pièce à revoir — elle reste chez vous",
+  "pme.capture.fin.aRevoir#other": "{count} pièces à revoir — elles restent chez vous",
   "pme.capture.fin.conservees": "Gardées — rien n’est parti",
   "pme.capture.fin.conservees#one": "Gardée — rien n’est parti",
   "pme.capture.fin.conservees#other": "Gardées — rien n’est parti",

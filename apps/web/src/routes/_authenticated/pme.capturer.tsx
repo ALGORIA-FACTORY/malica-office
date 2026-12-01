@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
+import { GardeDuBon } from "@/components/malica/garde-du-bon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
@@ -507,6 +508,18 @@ function PmeCapturer() {
    * l'étape 3, avec sa raison et son geste, et ne se règle pas à l'aveugle.
    */
   const lues = useMemo(() => retenues.filter((p) => issueDeLecture(p).kind === "lue"), [retenues]);
+  /*
+   * Ce qui peut partir : une pièce lue SANS alerte, ou dont l'alerte a été confirmée d'un geste
+   * explicite à « Vérifier » (`GardeDuBon`). Un total absent, une pièce où rien n'a été lu ne
+   * partent jamais d'ici : ils restent chez la société, à corriger (audit du 1er décembre 2026,
+   * OCR-34). La confirmation est locale : un rechargement la perd, et la pièce attend sa fiche.
+   */
+  const [confirmees, setConfirmees] = useState<ReadonlySet<string>>(() => new Set());
+  const aEnvoyer = useMemo(
+    () =>
+      lues.filter((p) => !p.alerte || (p.alerte.niveau === "confirmer" && confirmees.has(p.id))),
+    [lues, confirmees],
+  );
 
   /** Ce qui attend encore de partir, sur l'appareil. La capture ne s'arrête
    *  jamais, même sans réseau : ces pièces existent avant toute API. */
@@ -724,7 +737,7 @@ function PmeCapturer() {
        * combien restent à régler sur leur fiche.
        */
       let surLaFiche = 0;
-      for (const p of lues.filter((x) => x.total !== null)) {
+      for (const p of aEnvoyer.filter((x) => x.total !== null)) {
         try {
           await office().capture.enregistrerPaiement({
             pieceId: p.id,
@@ -742,7 +755,7 @@ function PmeCapturer() {
           throw e;
         }
       }
-      return surLaFiche + lues.filter((x) => x.total === null).length;
+      return surLaFiche + aEnvoyer.filter((x) => x.total === null).length;
     },
     onSuccess: async (surLaFiche) => {
       setErreur(null);
@@ -760,7 +773,7 @@ function PmeCapturer() {
     mutationFn: async (partager: boolean) => {
       // « Garder » est la décision de qui transmet au comptable ; le siège
       // termine sans rien décider pour le propriétaire (`useMettreDeCote`).
-      await garder.mutateAsync(lues);
+      await garder.mutateAsync(aEnvoyer);
       return partager;
     },
     onSuccess: async (partager) => {
@@ -873,7 +886,7 @@ function PmeCapturer() {
   const vide6 =
     sansDate.isSuccess &&
     (sansDate.data?.pieces ?? 0) === 0 &&
-    lues.every((p) => p.dateDocument !== null);
+    aEnvoyer.every((p) => p.dateDocument !== null);
   useEffect(() => {
     if (etape === 5 && vide5) setEtape(6);
     else if (etape === 6 && vide6) setEtape(7);
@@ -1475,7 +1488,7 @@ function PmeCapturer() {
                  * est toujours écrit.
                  */
                 const issue = issueDeLecture(p);
-                const vue = presentation(issue);
+                const vue = presentation(issue, p.alerte);
                 const raison =
                   issue.kind === "refusee"
                     ? libelleDuRefus(issue.motif, t)
@@ -1629,17 +1642,23 @@ function PmeCapturer() {
               );
             })()}
             <div className="go">
-              <button
-                type="button"
-                className="pr"
-                onClick={() =>
+              {/*
+               * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a
+               * été lu ; sur une valeur que rien ne prouve, seulement après confirmation.
+               */}
+              <GardeDuBon
+                pieceId={enVerification.id}
+                alerte={enVerification.alerte}
+                derniere={verifiee + 1 >= lues.length}
+                onBon={() => {
+                  setConfirmees((avant) => new Set(avant).add(enVerification.id));
+                  if (verifiee + 1 < lues.length) setVerifiee(verifiee + 1);
+                  else setEtape(5);
+                }}
+                onPasser={() =>
                   verifiee + 1 < lues.length ? setVerifiee(verifiee + 1) : setEtape(5)
                 }
-              >
-                {verifiee + 1 < lues.length
-                  ? t("pme.capture.verif.suivante")
-                  : t("pme.capture.verif.bon")}
-              </button>
+              />
               {aRelire.length > 0 ? (
                 <button
                   type="button"
@@ -1761,9 +1780,9 @@ function PmeCapturer() {
                   </span>
                 </div>
               ) : null}
-              {lues.filter((p) => p.dateDocument === null).length > 0 ? (
+              {aEnvoyer.filter((p) => p.dateDocument === null).length > 0 ? (
                 <div className="lu">
-                  {lues
+                  {aEnvoyer
                     .filter((p) => p.dateDocument === null)
                     .map((p) => (
                       <button
@@ -1796,8 +1815,8 @@ function PmeCapturer() {
             chaque pièce garde son règlement ouvert, sur sa fiche. */}
         {!plusTard && etape === 7 ? (
           <>
-            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: lues.length })}</h1>
-            <p className="c-sous">{t("pme.capture.fin.lues", { count: lues.length })}</p>
+            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: aEnvoyer.length })}</h1>
+            <p className="c-sous">{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</p>
             <div className="c-seg">
               <button
                 type="button"
@@ -1954,7 +1973,7 @@ function PmeCapturer() {
               <span className="rond">
                 <Icone d={G.ok} />
               </span>
-              <h1>{t("pme.capture.fin.lues", { count: lues.length })}</h1>
+              <h1>{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</h1>
               {restantes !== null ? (
                 <p>{t("pme.capture.fin.reste", { count: restantes })}</p>
               ) : null}
@@ -1962,6 +1981,11 @@ function PmeCapturer() {
             <div className="fin">
               {exclues.length > 0 ? (
                 <Fin>{t("pme.capture.fin.gardees", { count: exclues.length })}</Fin>
+              ) : null}
+              {lues.length > aEnvoyer.length ? (
+                <Fin am>
+                  {t("pme.capture.fin.aRevoir", { count: lues.length - aEnvoyer.length })}
+                </Fin>
               ) : null}
               {paye && moyenChoisi ? (
                 <Fin>
@@ -1979,19 +2003,19 @@ function PmeCapturer() {
                 <Fin am>{t("pme.capture.fin.questions", { count: aRepondre.length })}</Fin>
               ) : null}
               {transmis === true ? (
-                <Fin>{t("pme.capture.fin.transmises", { count: lues.length })}</Fin>
+                <Fin>{t("pme.capture.fin.transmises", { count: aEnvoyer.length })}</Fin>
               ) : transmis === false ? (
-                <Fin>{t("pme.capture.fin.conservees", { count: lues.length })}</Fin>
+                <Fin>{t("pme.capture.fin.conservees", { count: aEnvoyer.length })}</Fin>
               ) : null}
             </div>
 
             {transmis === null ? (
-              destination && lues.some(envoyer.reste) ? (
+              destination && aEnvoyer.some(envoyer.reste) ? (
                 <div className="c-envoi">
                   <b>
                     {destination === "proprietaire"
-                      ? t("pme.capture.fin.envoyer.q.proprietaire", { count: lues.length })
-                      : t("pme.capture.fin.envoyer.q", { count: lues.length })}
+                      ? t("pme.capture.fin.envoyer.q.proprietaire", { count: aEnvoyer.length })
+                      : t("pme.capture.fin.envoyer.q", { count: aEnvoyer.length })}
                   </b>
                   {envoiDuLot && envoiDuLot.parties.length === 0 ? (
                     /* Rien n'est parti : une phrase, et réessayer. */
@@ -2007,7 +2031,7 @@ function PmeCapturer() {
                         disabled={terminer.isPending || envoyer.isPending}
                         onClick={() => terminer.mutate(false)}
                       >
-                        {lues.some(garder.peut)
+                        {aEnvoyer.some(garder.peut)
                           ? t("pme.capture.fin.garder")
                           : t("pme.capture.fin.terminer")}
                       </button>
@@ -2015,7 +2039,7 @@ function PmeCapturer() {
                         type="button"
                         className="pr"
                         disabled={terminer.isPending || envoyer.isPending}
-                        onClick={() => envoyer.mutate(lues)}
+                        onClick={() => envoyer.mutate(aEnvoyer)}
                       >
                         {envoyer.isPending ? t("common.loading") : t("pme.capture.fin.envoyer")}
                       </button>

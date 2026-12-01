@@ -12,6 +12,7 @@
 
 import type { Requete } from "../db.ts";
 import type { GesteDeRetour } from "@malica/socle/ports/repositories";
+import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
 import {
@@ -281,6 +282,13 @@ export const supervision = {
                             where dt.code = cf.payload->>'document_kind' and dt.porte_ecriture)
               ) as sens_etabli,
               dem.objet as demande_objet,
+              -- Ce que le DERNIER jugement de la dernière lecture a établi, pour l'alerte de
+              -- lecture : l'état des montants, et la nature (un avoir se dit). La file ne
+              -- range plus « prête » une pièce dont le jugement n'a rien pu prouver.
+              jg.etat as jugement_etat, coalesce(jg.avoir, false) as jugement_avoir,
+              cf.payload ->> 'document_date' as date_lue, cf.payload -> 'totals' ->> 'ttc' as ttc_lu,
+              exists (select 1 from capture.precisions q
+                       where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
@@ -341,6 +349,16 @@ export const supervision = {
             where an.etat in ('tranche', 'non_verifie')
               and an.ttc_mineur ~ '^-?[0-9]+$'
          ) lu on true
+         left join lateral (
+           select a.normalisation ->> 'etat' as etat,
+                  exists (select 1 from jsonb_array_elements(a.controles) c
+                           where c ->> 'code' = 'nature_piece'
+                             and (c -> 'preuves' ->> 'avoir' = 'true'
+                                  or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir
+             from capture.analyses a
+            where a.piece_id = p.id and a.extraction_id = cf.extraction_id
+            order by a.created_at desc, a.id desc limit 1
+         ) jg on true
          -- Le collaborateur : l'affectation active du client dans ce cabinet.
          left join lateral (
            select mb.email
@@ -397,6 +415,25 @@ export const supervision = {
           collaborateur: (p["collaborateur"] as string | null) ?? null,
           confiance: p["confiance"] == null ? null : Number(p["confiance"]),
           verdict: (p["verdict"] as string | null) ?? null,
+          // Une pièce encore à lire n'a rien à dire : seule une pièce LUE se juge (CAB-42).
+          alerte:
+            p["status"] === "capturee"
+              ? null
+              : alerteDeLecture({
+                  // Le montant que la file montre ; à défaut, le TTC que la lecture a rendu.
+                  total:
+                    (p["montant"] as string | null) ??
+                    (p["montant_lu"] as string | null) ??
+                    (p["ttc_lu"] as string | null) ??
+                    null,
+                  emetteur: (p["tiers"] as string | null) ?? null,
+                  dateDocument: (p["date_lue"] as string | null) ?? null,
+                  totalDitParLaPersonne: p["ttc_dit"] === true,
+                  jugement:
+                    p["jugement_etat"] == null
+                      ? null
+                      : { etat: p["jugement_etat"] as string, avoir: p["jugement_avoir"] === true },
+                }),
           sensEtabli: p["sens_etabli"] === true,
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
           doublonDe: doublonDe.get(p["piece_id"] as string) ?? null,

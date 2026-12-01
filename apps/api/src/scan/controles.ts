@@ -69,6 +69,12 @@ export interface PieceAControler {
   documentKind: string | null;
   /** Le titre imprimé (« FACTURE », « FACTURE PROFORMA », « DEVIS »…), tel que lu. */
   titre: string | null;
+  /**
+   * Tout le texte de la première page, où se cherchent les marques de nature à portée `page`
+   * (`ref.titres_de_piece.portee`) : un avoir dont la marque n'est pas dans le haut (OCR-23).
+   * Absent : seul le titre se lit.
+   */
+  textePage?: string | null;
   emetteur: { nom: string | null; identifiantFiscal: string | null };
   destinataire: { nom: string | null; identifiantFiscal: string | null };
   numero: string | null;
@@ -119,6 +125,8 @@ export interface ContexteControle {
     documentType: string | null;
     statut: "rejet" | "anomalie";
     refus: string;
+    /** Où le motif se cherche : la bande du haut, ou toute la première page. */
+    portee: "titre" | "page";
   }>;
   /**
    * Les mots qui désignent un bien SUSCEPTIBLE d'être immobilisé
@@ -491,7 +499,21 @@ const TYPE_AVOIR = "avoir";
  */
 function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
   const titre = p.titre;
-  const reconnu = titre ? ctx.titres.find((t) => new RegExp(t.motif, "iu").test(titre)) : undefined;
+  /*
+   * Le motif se cherche dans le titre (bande du haut) ou, pour une marque sans équivoque, sur
+   * toute la première page : un avoir dont la marque est imprimée plus bas ne se lit pas en
+   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — le titre,
+   * ou la marque trouvée —, celui que le refus nomme.
+   */
+  const trouve = ctx.titres
+    .map((t) => {
+      const texte = t.portee === "page" ? (p.textePage ?? titre) : titre;
+      const m = texte ? new RegExp(t.motif, "iu").exec(texte) : null;
+      return m ? { t, cite: t.portee === "page" ? m[0] : (titre ?? m[0]) } : null;
+    })
+    .find((x) => x !== null);
+  const reconnu = trouve?.t;
+  const cite = trouve?.cite ?? titre;
   /*
    * ============================================ L'AVOIR LIÉ À SA FACTURE (1er novembre 2026)
    *
@@ -503,25 +525,34 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    */
   const avoir = reconnu?.documentType === TYPE_AVOIR ? ctx.avoirs : null;
   const lu = avoir ? { reglages: avoir.lu } : {};
-  if (titre && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
+  if (cite && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: `Avoir (titre « ${titre} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
+      motif: `Avoir (« ${cite} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
       preuves: {
-        titre,
+        titre: cite,
         documentKind: p.documentKind,
         documentType: reconnu.documentType,
         avoir: true,
         ...lu,
       },
     };
-  if (titre && reconnu)
+  if (cite && reconnu)
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: reconnu.refus.replaceAll("{titre}", titre),
-      preuves: { titre, documentKind: p.documentKind, documentType: reconnu.documentType, ...lu },
+      motif: reconnu.refus.replaceAll("{titre}", cite),
+      preuves: {
+        titre: cite,
+        documentKind: p.documentKind,
+        documentType: reconnu.documentType,
+        ...lu,
+        // Un avoir reconnu hors du titre se dit : l'alerte de lecture le montre (OCR-23).
+        ...(reconnu.documentType === TYPE_AVOIR && reconnu.portee === "page"
+          ? { avoirHorsDuTitre: true }
+          : {}),
+      },
     };
   /*
    * ======================================= CE QU'ON N'A PAS LU NE DIT PAS « FACTURE »

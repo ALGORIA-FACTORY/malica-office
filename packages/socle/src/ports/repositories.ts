@@ -5,6 +5,7 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
 import type { LigneSaisie } from "../ecriture-saisie.ts";
 import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-envoi.ts";
@@ -1664,6 +1665,11 @@ export interface PieceLue {
   devise: string | null;
   /** Les décimales de `devise` au référentiel (`ref.devises`) ; `null` si elle n'y est pas. */
   decimales?: number | null;
+  /**
+   * Ce que la pièce doit DIRE avant de partir : un total absent, que rien ne prouve, un avoir
+   * (`alerteDeLecture`, une seule règle). `null` ou absent : rien à dire.
+   */
+  alerte?: AlerteDeLecture | null;
   /** Un côté proposé par la PME au cabinet qui tient les livres, pas encore tranché. */
   sensAConfirmer?: boolean;
   /**
@@ -2530,6 +2536,11 @@ export interface QueueItem {
   confiance: number | null;
   /** Le verdict de la dernière analyse : il dit si une écriture peut se proposer. */
   verdict?: string | null;
+  /**
+   * Ce que la lecture de la pièce doit dire avant qu'elle soit prête : un total absent ou en
+   * écart, un avoir (`alerteDeLecture`). Une pièce en alerte n'est jamais « prête » (CAB-42).
+   */
+  alerte?: AlerteDeLecture | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
   /**
