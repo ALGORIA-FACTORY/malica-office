@@ -318,6 +318,20 @@ function compte(n: bigint, nom: FormesDuNom, langue: LangueDesLettres): string {
   return `${francais(n)} ${de}${n < 2n ? nom.singulier : nom.pluriel}`;
 }
 
+/**
+ * Un nom compté par un nombre écrit en CHIFFRES, en arabe : « يوم واحد », « يومان », « 3 أيام »,
+ * « 20 يومًا », « 100 يوم ». C'est la grammaire du montant (ci-dessus), pour les jetons des
+ * gabarits de notification (`{{jours_compte}}`) : la base la garde en miroir
+ * (`notif.nom_compte`), et une épreuve compare les deux nombre par nombre.
+ * Zéro prend le pluriel (« 0 أيام »).
+ */
+export function nomCompteEnChiffres(n: bigint, nom: FormesDuNom): string {
+  if (n === 0n) return `0 ${nom.pluriel}`;
+  if (n === 1n) return `${nom.singulier} ${AR_UNITES[1]}`;
+  if (n === 2n) return exige(nom.duel);
+  return `${n} ${arFormeComptee(n, nom)}`;
+}
+
 const LIAISON: Record<LangueDesLettres, string> = { fr: " et ", en: " and ", ar: AR_ET };
 
 /**

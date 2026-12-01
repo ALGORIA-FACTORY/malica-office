@@ -539,7 +539,7 @@ for (const [locale, titre, observation, avertissement] of [
       } else await route.continue();
     });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: /^(Client|العميل)$/ });
+    const clients = page.getByRole("combobox", { name: /^(Client|الحريف)$/ });
     const option = clients
       .locator("option")
       .filter({ hasText: /SOTUMAG/ })

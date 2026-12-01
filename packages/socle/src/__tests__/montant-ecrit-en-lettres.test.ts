@@ -8,7 +8,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ecrireLeMontantEnLettres, type NomsDeLaDevise } from "../montant-ecrit-en-lettres.ts";
+import {
+  ecrireLeMontantEnLettres,
+  nomCompteEnChiffres,
+  type NomsDeLaDevise,
+} from "../montant-ecrit-en-lettres.ts";
 import { lireLeMontantEnLettres } from "../montant-en-lettres.ts";
 
 import { LEXIQUE_D_ESSAI } from "./regles-de-lecture-d-essai.ts";
@@ -114,5 +118,45 @@ describe("ce qui ne s'écrit pas", () => {
         mineure: AR.mineure,
       }),
     ).toThrow("lettres.forme_manquante");
+  });
+});
+
+describe("un nom compté en chiffres (jetons d'accord des gabarits arabes)", () => {
+  const JOUR = { singulier: "يوم", duel: "يومان", pluriel: "أيام", accusatif: "يومًا" } as const;
+  const dit = (n: number) => nomCompteEnChiffres(BigInt(n), JOUR);
+
+  it("zéro, un, deux", () => {
+    expect(dit(0)).toBe("0 أيام");
+    expect(dit(1)).toBe("يوم واحد");
+    expect(dit(2)).toBe("يومان");
+  });
+
+  it("de trois à dix : le pluriel", () => {
+    for (let n = 3; n <= 10; n++) expect(dit(n)).toBe(`${n} أيام`);
+  });
+
+  it("de onze à quatre-vingt-dix-neuf : l'accusatif singulier", () => {
+    for (let n = 11; n <= 99; n++) expect(dit(n)).toBe(`${n} يومًا`);
+  });
+
+  it("cent et plus : selon les deux derniers chiffres", () => {
+    expect(dit(100)).toBe("100 يوم");
+    expect(dit(101)).toBe("101 يوم");
+    expect(dit(102)).toBe("102 يوم");
+    expect(dit(103)).toBe("103 أيام");
+    expect(dit(110)).toBe("110 أيام");
+    expect(dit(111)).toBe("111 يومًا");
+    expect(dit(200)).toBe("200 يوم");
+    expect(dit(1000)).toBe("1000 يوم");
+    expect(dit(1005)).toBe("1005 أيام");
+  });
+
+  it("refuse un nom sans duel ou sans accusatif plutôt que d'écrire faux", () => {
+    expect(() => nomCompteEnChiffres(2n, { singulier: "x", pluriel: "y" })).toThrow(
+      "lettres.forme_manquante",
+    );
+    expect(() => nomCompteEnChiffres(11n, { singulier: "x", pluriel: "y" })).toThrow(
+      "lettres.forme_manquante",
+    );
   });
 });
