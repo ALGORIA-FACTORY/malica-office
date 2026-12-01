@@ -311,6 +311,12 @@ export interface ContexteDuSudoku {
    * (`ref.lecture_sans_ia`). Absent ou vide : la porte ne s'ouvre jamais.
    */
   readonly exigencesSansIa?: readonly ExigenceSansIa[];
+  /**
+   * Les titres imprimés qui désignent la grille d'un type hors facture
+   * (`ref.formes_des_valeurs`, domaine `grille_du_titre`) : la pièce se lit par la grille de
+   * son titre, la grille « facture » à défaut.
+   */
+  readonly titresDeGrille?: readonly { readonly grille: string; readonly forme: string }[];
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -369,6 +375,7 @@ export async function lireLeContexteDuSudoku(
     regles,
     sansIa,
     retenues,
+    titres,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -484,6 +491,11 @@ export async function lireLeContexteDuSudoku(
         where r.base = 'ttc' and r.taux > 0
         order by r.rang, r.code`,
       [packId, jour],
+    ),
+    // Les titres imprimés qui désignent une grille hors facture (migration 20261231420100).
+    db.query<{ grille: string; forme: string }>(
+      `select code as grille, forme from ref_valeurs_des_domaines_v
+        where domaine = 'grille_du_titre' order by code, forme`,
     ),
   ]);
 
@@ -602,6 +614,7 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     exigencesSansIa: sansIa.rows,
+    titresDeGrille: titres.rows,
   };
 }
 
