@@ -34,6 +34,7 @@
  * telle qu'il l'a reçue. La seule décision de repli est vers le chemin éprouvé.
  */
 
+import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -317,6 +318,11 @@ export interface ContexteDuSudoku {
    * son titre, la grille « facture » à défaut.
    */
   readonly titresDeGrille?: readonly { readonly grille: string; readonly forme: string }[];
+  /**
+   * Les motifs de lecture de la grille (`ref.grille_motifs`) : ce que le moteur arithmétique
+   * ne lit pas, une phrase l'écrit (`hors-facture/lecture-par-motifs.ts`).
+   */
+  readonly motifsDeLecture?: readonly MotifDeLecture[];
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -376,6 +382,7 @@ export async function lireLeContexteDuSudoku(
     sansIa,
     retenues,
     titres,
+    motifs,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -497,6 +504,19 @@ export async function lireLeContexteDuSudoku(
       `select code as grille, forme from ref_valeurs_des_domaines_v
         where domaine = 'grille_du_titre' order by code, forme`,
     ),
+    // Les motifs de lecture de la grille (migration 20261231420200).
+    db.query<{
+      ordre: number;
+      motif: string;
+      repete: boolean;
+      traductions: MotifDeLecture["traductions"];
+    }>(
+      `select ordre::int as ordre, motif, repete, traductions from ref.grille_motifs
+        where pack_version_id = $1 and grille_code = $2
+          and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)
+        order by ordre`,
+      [packId, grilleCode, jour],
+    ),
   ]);
 
   const param = (code: string): number => {
@@ -615,6 +635,7 @@ export async function lireLeContexteDuSudoku(
     regles,
     exigencesSansIa: sansIa.rows,
     titresDeGrille: titres.rows,
+    motifsDeLecture: motifs.rows,
   };
 }
 
