@@ -19,6 +19,7 @@ import {
   KeyRound,
   LayoutGrid,
   MoonStar,
+  Percent,
   Receipt,
   MessagesSquare,
   Scale,
@@ -55,6 +56,12 @@ import {
   LesSoldesCrediteurs,
   ReglerLesFactures,
 } from "./factures";
+import {
+  ControlerLaFiscalite,
+  LaFiscaliteEnVigueur,
+  LeJournalDeLaFiscalite,
+  PublierLaFiscalite,
+} from "./fiscalite";
 import { LesFonctionsDuProduit } from "./fonctions";
 import { LaGrille } from "./grille";
 import { LeJournalDesPannes } from "./journal-des-pannes";
@@ -90,6 +97,16 @@ export const SECTIONS = {
     libelle: "tour.menu.factures",
     icone: FileText,
     cartes: [ReglerLesFactures, LesRelevesAEncaisser, LesFacturesEmises, LesSoldesCrediteurs],
+  },
+  fiscalite: {
+    libelle: "tour.menu.fiscalite",
+    icone: Percent,
+    cartes: [
+      LaFiscaliteEnVigueur,
+      PublierLaFiscalite,
+      ControlerLaFiscalite,
+      LeJournalDeLaFiscalite,
+    ],
   },
   fonctions: {
     libelle: "tour.menu.fonctions",
@@ -168,6 +185,7 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
         "emetteur",
         "facturation",
         "factures",
+        "fiscalite",
         "fonctions",
         "relances",
         "calendrier",

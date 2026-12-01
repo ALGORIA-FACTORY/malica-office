@@ -62,6 +62,7 @@ describe("les adresses de la tour", () => {
           "emetteur",
           "facturation",
           "factures",
+          "fiscalite",
           "fonctions",
           "relances",
           "calendrier",

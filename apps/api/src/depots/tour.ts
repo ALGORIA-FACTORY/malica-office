@@ -62,6 +62,11 @@ const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
+/** Un taux de TVA : une fraction décimale de 0 à 1, six décimales au plus (`numeric(9,6)`). */
+const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
+/** Un texte libre court (référence légale, motif) ; son vide est refusé par la porte, par une clé nommée. */
+const TexteLibre = z.string().max(1000).nullable();
+const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
 const Lectures = z.number().int().positive().max(100_000);
 
 /** Une saisie que la porte refuserait : dite par une clé, jamais par une phrase brute. */
@@ -249,6 +254,77 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.grille_publier($1::date, $2::jsonb, $3::jsonb, $4) as r`,
       [effectiveFrom, JSON.stringify(offres), JSON.stringify(recharges), motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * La fiscalité en vigueur (lue comme la facture la lira), son historique daté, la prochaine échéance
+   * et le journal des gestes de la tour. Rien n'est calculé ici : la base le dit.
+   */
+  async fiscaliteLire(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.fiscalite_lire() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /** Les trous et les chevauchements d'une plage de jours, et la couverture de la prochaine échéance. */
+  async fiscaliteControler(db: Requete, du: string, au: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_controle($1::date, $2::date) as r`,
+      [saisie(Jour, du), saisie(Jour, au)],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Publier une nouvelle période fiscale : refusée par la base si la date n'est pas future, si une
+   * période est déjà facturée, si la référence légale ou le motif manquent (refus nommés).
+   */
+  async fiscalitePublier(
+    db: Requete,
+    aPartirDu: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string | null,
+    motif: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_saisir($1::date, $2::numeric, $3::numeric, $4, $5, $6) as r`,
+      [
+        saisie(Jour, aPartirDu),
+        saisie(Taux.nullable(), taux),
+        saisie(Montant.nullable(), timbre),
+        saisie(TexteLibre, reference),
+        saisie(TexteLibre, motif),
+        saisie(CodeDeTaux, code),
+      ],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /** Combler un trou passé, tout ou rien, jamais une ligne existante modifiée (refus nommés). */
+  async fiscaliteCombler(
+    db: Requete,
+    du: string,
+    au: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string | null,
+    motif: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_completer($1::date, $2::date, $3::numeric, $4::numeric, $5, $6, $7) as r`,
+      [
+        saisie(Jour, du),
+        saisie(Jour, au),
+        saisie(Taux.nullable(), taux),
+        saisie(Montant.nullable(), timbre),
+        saisie(CodeDeTaux, code),
+        saisie(TexteLibre, reference),
+        saisie(TexteLibre, motif),
+      ],
     );
     return rows[0]?.r ?? null;
   },
