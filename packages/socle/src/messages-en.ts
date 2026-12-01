@@ -6066,7 +6066,8 @@ export const en: Dict = {
     "A lighter plan, still paid by your accounting firm. Nothing changes without your consent.",
   "pme.descente.accepter": "Accept",
   "pme.descente.refuser": "Keep my plan",
-  "pme.descente.ok": "Answer sent to your accounting firm",
+  "pme.descente.accepte": "Downgrade accepted: your answer has gone to your accountant.",
+  "pme.descente.refuse": "Plan kept: your answer has gone to your accountant.",
   "pme.reglages.offres.descenteProgrammee":
     "Noted: you will move to {offre} on {date}. Until then, you keep the plan you paid for.",
   "pme.reglages.offres.descenteAnnulee": "Noted: you stay on {offre}.",

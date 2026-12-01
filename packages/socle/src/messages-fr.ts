@@ -6294,7 +6294,8 @@ export const fr = {
     "Une offre plus légère, toujours réglée par votre comptabilité. Rien ne change sans votre accord.",
   "pme.descente.accepter": "Accepter",
   "pme.descente.refuser": "Garder mon offre",
-  "pme.descente.ok": "Réponse envoyée à votre comptabilité",
+  "pme.descente.accepte": "Descente acceptée : la réponse est partie à votre comptabilité.",
+  "pme.descente.refuse": "Offre conservée : la réponse est partie à votre comptabilité.",
   "pme.reglages.offres.descenteProgrammee":
     "C'est noté : vous passerez à {offre} le {date}. D'ici là, vous gardez l'offre que vous avez payée.",
   "pme.reglages.offres.descenteAnnulee": "C'est noté : vous restez en {offre}.",

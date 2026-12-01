@@ -102,10 +102,28 @@ describe("la page Abonnement se relit après la comptabilité", () => {
     api.repondreDescente.mockResolvedValue({ descente_id: "d-1", statut: "acceptee" });
     const { relues } = monter();
     fireEvent.click(await screen.findByText("pme.descente.accepter"));
-    await screen.findByText("pme.descente.ok");
+    await screen.findByText("pme.descente.accepte");
     await waitFor(() => {
       for (const cle of LUES) expect(relues(), cle).toContain(cle);
     });
+  });
+
+  // Recette du 27 novembre 2026 (UX-24) : le même bandeau « Réponse envoyée » s'affichait après un refus et après
+  // une acceptation. Il dit laquelle des deux réponses est partie.
+  it("le bandeau dit quelle réponse est partie : accepter, ou garder son offre", async () => {
+    api.abonnementsPourMoi.mockResolvedValue([]);
+    api.descentePourMoi.mockResolvedValue({
+      descente_id: "d-2",
+      offre_code: "solo",
+      comptabilite: "La comptabilité",
+      propose_le: "2026-11-12",
+    });
+    api.repondreDescente.mockResolvedValue({ descente_id: "d-2", statut: "refusee" });
+    monter();
+    fireEvent.click(await screen.findByText("pme.descente.refuser"));
+    expect(await screen.findByText("pme.descente.refuse")).toBeTruthy();
+    expect(screen.queryByText("pme.descente.accepte")).toBeNull();
+    expect(api.repondreDescente).toHaveBeenCalledWith("d-2", false);
   });
 });
 

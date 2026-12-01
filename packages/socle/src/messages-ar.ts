@@ -5804,7 +5804,8 @@ export const ar: Dict = {
   "pme.descente.lede": "عرض أخفّ تدفعه محاسبتكم دائماً. لا يتغيّر شيء دون موافقتكم.",
   "pme.descente.accepter": "قبول",
   "pme.descente.refuser": "الإبقاء على عرضي",
-  "pme.descente.ok": "أُرسل الردّ إلى محاسبتكم",
+  "pme.descente.accepte": "تم قبول خفض الاشتراك: وصل ردّك إلى محاسبك.",
+  "pme.descente.refuse": "تم الاحتفاظ بعرضك: وصل ردّك إلى محاسبك.",
   "pme.reglages.offres.descenteProgrammee":
     "تمّ التسجيل: ستنتقلون إلى {offre} يوم {date}. وحتى ذلك الحين، تحتفظون بالعرض الذي دفعتم ثمنه.",
   "pme.reglages.offres.descenteAnnulee": "تمّ التسجيل: تبقون على {offre}.",
