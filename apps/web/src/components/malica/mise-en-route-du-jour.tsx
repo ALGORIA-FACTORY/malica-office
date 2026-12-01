@@ -12,6 +12,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
+import { Fleche } from "@/components/malica/fleche";
 import { COMMERCE } from "@/capabilities/coque";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -58,8 +59,8 @@ export function MiseEnRouteDuJour() {
           })
         : t("cab.mer.equipe.lede"),
       lien: (
-        <Link to="/cabinet/reglages" className="font-semibold hover:text-[#168b50]">
-          {t("cab.mer.equipe.lien")} →
+        <Link to="/cabinet/reglages" className="font-semibold hover:text-etat-ok">
+          {t("cab.mer.equipe.lien")} <Fleche />
         </Link>
       ),
     },
@@ -75,8 +76,8 @@ export function MiseEnRouteDuJour() {
             )}`
           : t("cab.mer.clients.lede"),
       lien: (
-        <Link to="/cabinet/clients" className="font-semibold hover:text-[#168b50]">
-          {t("cab.nav.clients")} →
+        <Link to="/cabinet/clients" className="font-semibold hover:text-etat-ok">
+          {t("cab.nav.clients")} <Fleche />
         </Link>
       ),
     },
@@ -87,8 +88,8 @@ export function MiseEnRouteDuJour() {
             titre: t("cab.mer.abo"),
             detail: t("cab.mer.abo.lede"),
             lien: (
-              <Link to="/cabinet/clients" className="font-semibold hover:text-[#168b50]">
-                {t("cab.nav.clients")} →
+              <Link to="/cabinet/clients" className="font-semibold hover:text-etat-ok">
+                {t("cab.nav.clients")} <Fleche />
               </Link>
             ),
           },

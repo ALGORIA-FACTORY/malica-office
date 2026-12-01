@@ -334,3 +334,55 @@ describe("les courriels et les PDF tiennent 7:1 comme l'écran", () => {
     }
   });
 });
+
+// ---- les couleurs de texte écrites en dur dans les composants ---------------------------------------
+
+describe("un texte `text-[#xxxxxx]` écrit dans un composant tient 7:1 sur son fond (UX-13, UX-28)", () => {
+  /*
+   * Recette du 27 novembre 2026 : « couleur fonctionnelle, jamais décorative ». Un vert écrit en dur (#168b50)
+   * faisait 4,2:1 sur le papier et moins sur sa pastille ; la couleur de fonction est un jeton (`text-etat-ok`),
+   * AAA dans chaque palette. Le fond est celui que la même chaîne de classes déclare (`bg-[#xxxxxx]`) ; à défaut,
+   * un texte clair se lit sur Ink et un texte foncé sur le papier.
+   */
+  const PAPIER = couleur("#fafafa")!;
+  const NOIR = couleur("#0a0a0a")!;
+  /** Un fond plein déclaré tel quel : ni variante (`hover:`, `active:`), ni transparence, ni voile (`opacity-`). */
+  const FOND = /(?<=[\s"'`])bg-(?:\[#([0-9a-fA-F]{6})\]|(black|foreground|white))(?![\w/-])/g;
+  const fondDe = (texte: string): Rgb | null => {
+    const trouves = [
+      ...texte
+        .split("\n")
+        .filter((l) => !/\bopacity-|pointer-events-none/.test(l))
+        .join("\n")
+        .matchAll(FOND),
+    ];
+    const dernier = trouves[trouves.length - 1];
+    if (!dernier) return null;
+    return dernier[1]
+      ? couleur(`#${dernier[1]}`)!
+      : dernier[2] === "white"
+        ? ([1, 1, 1] as Rgb)
+        : NOIR;
+  };
+  const fautes: string[] = [];
+  for (const f of fichiersTsx(SRC)) {
+    const source = readFileSync(f, "utf8");
+    source.split("\n").forEach((ligne, i) => {
+      for (const t of ligne.matchAll(
+        /(?<![\w-])((?:hover:|focus:|focus-visible:)?)text-\[#([0-9a-fA-F]{6})\]/g,
+      )) {
+        const texte = couleur(`#${t[2]}`)!;
+        // Un texte clair est écrit pour un plan sombre (écran de caméra, bandeau d'actions) : Ink, au pire.
+        const fond = fondDe(ligne) ?? (luminance(texte) >= 0.3 ? NOIR : PAPIER);
+        const r = rapport(texte, fond);
+        if (r < 7)
+          fautes.push(
+            `${f.slice(SRC.length + 1)}:${i + 1} ${t[1]}text-[#${t[2]}] : ${r.toFixed(2)}:1`,
+          );
+      }
+    });
+  }
+  it("aucun texte en dur sous 7:1", () => {
+    expect(fautes).toEqual([]);
+  });
+});

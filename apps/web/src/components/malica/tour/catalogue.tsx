@@ -8,6 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -142,7 +143,12 @@ export function LeCatalogueDeReferences() {
                     <p className="text-muted-foreground">
                       <span dir="ltr">
                         {r.juridiction} · {dateLisible(r.depuis)}
-                        {r.jusqu_au ? ` → ${dateLisible(r.jusqu_au)}` : ""}
+                        {r.jusqu_au ? (
+                          <>
+                            {" "}
+                            <Fleche /> {dateLisible(r.jusqu_au)}
+                          </>
+                        ) : null}
                       </span>
                       {r.en_vigueur ? "" : ` · ${t("tour.catalogue.horsVigueur")}`}
                     </p>

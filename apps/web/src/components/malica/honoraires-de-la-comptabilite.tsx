@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP, CHAMP_NUM, LignesEditables } from "@/components/malica/lignes-d-honoraires";
 import { Chip, EmptyState, SectionTitle } from "@/components/malica/office-ui";
@@ -374,7 +375,7 @@ function TableFactures({
               </td>
               <td className="px-3 py-2">
                 <span className="num block text-[11px] text-muted-foreground">
-                  {dateLongue(f.periodeDu)} → {dateLongue(f.periodeAu)}
+                  {dateLongue(f.periodeDu)} <Fleche /> {dateLongue(f.periodeAu)}
                 </span>
                 {f.avoirDe ? (
                   <span className="mt-0.5 block text-[10.5px] text-muted-foreground">

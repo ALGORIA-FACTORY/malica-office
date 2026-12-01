@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
@@ -234,7 +235,7 @@ export function LeCalendrierFiscal() {
               {c.reports.map((r) => (
                 <li key={r.id} className="flex items-baseline justify-between gap-3 py-1.5">
                   <span className={TEXTE}>
-                    <b className="text-foreground">{r.libelle ?? r.code}</b> {r.periode} →{" "}
+                    <b className="text-foreground">{r.libelle ?? r.code}</b> {r.periode} <Fleche />{" "}
                     {dateEnChiffres(r.nouvelleDate, locale)} · {r.motif} · {r.source}
                   </span>
                   <button

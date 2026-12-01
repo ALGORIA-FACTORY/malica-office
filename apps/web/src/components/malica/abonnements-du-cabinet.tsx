@@ -25,6 +25,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Users } from "lucide-react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import {
   EmptyState,
@@ -615,7 +616,12 @@ export function AbonnementsDuCabinet({
                         <dt>{t("cab.abo.col.effet")}</dt>
                         <dd>
                           {date(a.effet_du)}
-                          {a.effet_au ? ` → ${date(a.effet_au)}` : ""}
+                          {a.effet_au ? (
+                            <>
+                              {" "}
+                              <Fleche /> {date(a.effet_au)}
+                            </>
+                          ) : null}
                         </dd>
                       </div>
                     </dl>
