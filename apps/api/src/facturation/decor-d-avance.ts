@@ -329,3 +329,37 @@ export async function resteDu(db: pg.PoolClient, facture: string): Promise<numbe
   );
   return Number(rows[0]!.r);
 }
+
+/**
+ * Un émetteur désigné, VALIDÉ en base, le temps d'un appel (retiré ensuite). Les portes `acces_*` datent leurs
+ * effets du jour de la plateforme et se refusent sans émetteur ; une épreuve qui travaille en base validée (pas
+ * dans une transaction annulée) et qui ne veut pas laisser d'émetteur aux autres désigne le sien ici.
+ */
+export async function leTempsDUnEmetteur<T>(
+  admin: pg.Pool,
+  organisation: string,
+  corps: () => Promise<T>,
+): Promise<T> {
+  const c = await admin.connect();
+  const operateur = randomUUID();
+  let pose = false;
+  try {
+    await personnesDEssai(c, operateur);
+    await c.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+    const { rowCount } = await c.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
+      [organisation, operateur],
+    );
+    pose = rowCount === 1;
+    return await corps();
+  } finally {
+    if (pose) {
+      await c.query("begin");
+      await c.query("set local session_replication_role = replica");
+      await c.query("delete from facturation.emetteurs where designe_par = $1", [operateur]);
+      await c.query("commit");
+    }
+    c.release();
+  }
+}

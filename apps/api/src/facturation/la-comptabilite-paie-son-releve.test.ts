@@ -23,6 +23,8 @@ import { identite } from "../depots/identite.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
+import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
+
 import {
   payerEnLigne,
   releveDuCabinet,
@@ -73,16 +75,19 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
     // La comptabilité a invité son client dans Malica : elle peut lui attribuer un abonnement.
     await inviteeParLaComptabilite(admin, pme, expert.id);
     // Le cabinet attribue Team ; la PME accepte : le cabinet devient payeur.
-    const acces = await sousIdentite(expert.id, async (db) => {
-      const { rows } = await db.query<{ id: string }>(
-        "select public.acces_proposer($1, $2, 'team') as id",
-        [cabinet, pme],
+    // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps des deux appels.
+    await leTempsDUnEmetteur(admin, cabinet, async () => {
+      const acces = await sousIdentite(expert.id, async (db) => {
+        const { rows } = await db.query<{ id: string }>(
+          "select public.acces_proposer($1, $2, 'team') as id",
+          [cabinet, pme],
+        );
+        return rows[0]!.id;
+      });
+      await sousIdentite(dirigeant.id, (db) =>
+        db.query("select public.acces_repondre($1, true)", [acces]),
       );
-      return rows[0]!.id;
     });
-    await sousIdentite(dirigeant.id, (db) =>
-      db.query("select public.acces_repondre($1, true)", [acces]),
-    );
   });
 
   after(async () => {

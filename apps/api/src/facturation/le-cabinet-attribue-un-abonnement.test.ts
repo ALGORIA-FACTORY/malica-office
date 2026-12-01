@@ -17,6 +17,8 @@ import { identite } from "../depots/identite.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
+import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
+
 import { factureDuCabinet } from "./decor-de-facture.ts";
 
 const BASE_CONFIGUREE = Boolean(
@@ -82,19 +84,26 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
     }
   });
 
+  // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps de l'appel.
   const proposer = (offre: string) =>
-    sous<{ id: string }>(expert, `select public.acces_proposer($1, $2, $3) as id`, [
-      cabinet,
-      pme,
-      offre,
-    ]).then((r) => r[0]!.id);
+    leTempsDUnEmetteur(admin, cabinet, () =>
+      sous<{ id: string }>(expert, `select public.acces_proposer($1, $2, $3) as id`, [
+        cabinet,
+        pme,
+        offre,
+      ]),
+    ).then((r) => r[0]!.id);
 
   const repondre = (id: string, oui: boolean) =>
-    sous(dirigeant, `select public.acces_repondre($1, $2)`, [id, oui]);
+    leTempsDUnEmetteur(admin, cabinet, () =>
+      sous(dirigeant, `select public.acces_repondre($1, $2)`, [id, oui]),
+    );
 
   it("le dirigeant de la PME ne propose pas à la place du cabinet", async () => {
     await assert.rejects(
-      sous(dirigeant, `select public.acces_proposer($1, $2, 'team')`, [cabinet, pme]),
+      leTempsDUnEmetteur(admin, cabinet, () =>
+        sous(dirigeant, `select public.acces_proposer($1, $2, 'team')`, [cabinet, pme]),
+      ),
       /refus\.reserve\.expert$/,
     );
   });
