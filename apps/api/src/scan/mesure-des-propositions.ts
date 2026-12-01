@@ -33,7 +33,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { confianceParChamp } from "./confiance.ts";
+import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
 import { HAUT_DE_PAGE, jugerLaLecture, type LectureAJuger } from "./analyse.ts";
 import { composerLaProposition } from "./proposition.ts";
 import { jourDuCours, type CoursLu } from "./cours-de-change.ts";
@@ -242,6 +242,7 @@ export function lectureCitee(
     date: extrait.document_date ?? null,
     recueLe,
     confianceParChamp: confianceParChamp(lu.citations, tokens, confianceGlobale),
+    confianceDesJetons: confianceParChamp(lu.citations, tokens, NEUTRE_DU_MINIMUM),
     doublonDe: null,
   };
 }
