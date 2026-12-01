@@ -273,15 +273,18 @@ export function lireLesLignesDuReleve(
       refs["ligne_lien_piece"] = reste.map(ref);
     }
     let cheque: string | undefined;
-    for (let i = 0; i < libelleJetons.length; i++) {
+    for (let i = 0; i < libelleJetons.length && cheque === undefined; i++) {
       const n = rCheque.find((rc) =>
         rc.every((m, k) => libelleJetons[i + k] && mot(libelleJetons[i + k]!.texte) === m),
       );
-      const suivant = n ? libelleJetons[i + n.length] : undefined;
+      if (!n) continue;
+      // Le repère, puis le « N° » qui l'accompagne, puis le numéro.
+      let k = i + n.length;
+      while (libelleJetons[k] && mot(libelleJetons[k]!.texte) === "n°") k++;
+      const suivant = libelleJetons[k];
       if (suivant && /^\d+$/u.test(suivant.texte)) {
         cheque = suivant.texte;
         refs["ligne_numero_cheque"] = [ref(suivant)];
-        break;
       }
     }
     const vMouv = montantDuJeton(mouvement);

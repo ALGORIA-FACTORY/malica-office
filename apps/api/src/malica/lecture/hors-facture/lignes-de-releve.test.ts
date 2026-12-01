@@ -61,6 +61,13 @@ describe("les lignes d'un relevé", { skip: !BASE }, () => {
     assert.equal(r.lignes[0]!.ligne_solde_apres, "45861172");
   });
 
+  it("un chèque annoncé « CHQ N° » se lit aussi (le repère « Chq », puis « N° » sauté)", () => {
+    const r = lire("releve-debits", (p) =>
+      p.map((t) => (t.text === "CHEQUE" ? { ...t, text: "CHQ" } : t)),
+    );
+    assert.equal(r.lignes[1]!.ligne_numero_cheque, "4490345");
+  });
+
   it("crédits : le sens se lit au solde, la facture sans lettre se lit aussi", () => {
     const r = lire("releve-credits");
     assert.equal(r.lignes.length, 7);
