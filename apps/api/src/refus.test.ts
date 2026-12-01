@@ -24,6 +24,17 @@ describe("refus lisible", () => {
     assert.equal(refusLisible(moteur), "refus.moteur.recommencez");
   });
 
+  it("laisse passer un refus par clé porté par les SQLSTATE applicatifs MLM05 et P0003, jamais leur phrase brute", () => {
+    // MLM05 : les refus de fiscalité (rétroactive, déjà datée, pas un trou, périmée) ; P0003 : `refus.referentiel.ambigu`.
+    for (const code of ["MLM05", "P0003"]) {
+      const notre = { code, message: "refus.fiscalite.retroactive" };
+      assert.equal(refusLisible(notre), "refus.fiscalite.retroactive", code);
+      // Un P0003 du moteur (« query returned more than one row ») n'est pas un refus : une panne, au journal.
+      assert.equal(refusLisible({ code, message: "query returned more than one row" }), null, code);
+      assert.equal(refusLisible({ code, message: "" }), null, code);
+    }
+  });
+
   it("ne rend jamais la phrase brute d'un déclencheur : une clé générique, le détail au journal", () => {
     // 6 novembre 2026, règle du dirigeant : aucun texte technique à l'écran.
     // Un `raise` qui lève une phrase au lieu d'une clé `refus.*` est une
