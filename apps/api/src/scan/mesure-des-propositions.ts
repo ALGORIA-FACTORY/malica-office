@@ -126,7 +126,7 @@ const CLIENT = { nom: "CLIENT D'ESSAI SARL", identifiantFiscal: "1765432C/A/M/00
 /** La devise des livres du dossier d'essai. */
 const DEVISE_DU_DOSSIER = DEVISE_D_ESSAI;
 
-interface Facture {
+export interface Facture {
   sens?: "facture_achat" | "facture_vente";
   sensDit?: string | null;
   emetteur?: { nom: string; identifiantFiscal: string };
@@ -152,7 +152,7 @@ interface Facture {
 }
 
 /** Une lecture citée, telle que la base la porterait : champ par champ, le texte imprimé. */
-function facture(f: Facture): LectureAJuger {
+export function facture(f: Facture): LectureAJuger {
   const sens = f.sens ?? "facture_achat";
   const emetteur = f.emetteur ?? (sens === "facture_vente" ? DOSSIER : FOURNISSEUR);
   const client =
@@ -599,6 +599,36 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
       ],
     }),
     attendu: DEUX_TAUX,
+  },
+  {
+    // Recette du 27 novembre 2026, OCR-44 : quatre lignes, aucun code de TVA lu.
+    // 19 % sur les trois premières (318,954 + 269,472 + 40,717), 7 % sur la
+    // dernière (18,643) : le seul partage qui fait tenir la TVA et le total.
+    nom: "quatre lignes sans code de TVA : le partage des taux se retrouve",
+    provenance: "constat OCR-44 (27 novembre 2026), montants du constat, tiers fictifs",
+    lecture: facture({
+      lignes: [
+        { code: null, ht: "1 678,704" },
+        { code: null, ht: "1 418,272" },
+        { code: null, ht: "214,301" },
+        { code: null, ht: "266,328" },
+      ],
+      droits: [{ code: "DROIT_TIMBRE", montant: "1,000" }],
+      ht: "3 577,605",
+      tva: "647,786",
+      ttc: "4 226,391",
+    }),
+    reserve: "coherence_arithmetique",
+    attendu: {
+      journal: "ACH",
+      lignes: [
+        ["601", "3577.605", "0"],
+        ["4366", "629.143", "0", "TVA19"],
+        ["4366", "18.643", "0", "TVA07"],
+        ["6654", "1.000", "0"],
+        ["401", "0", "4226.391"],
+      ],
+    },
   },
   {
     nom: "un total peu sûr que l'arithmétique vérifie",
