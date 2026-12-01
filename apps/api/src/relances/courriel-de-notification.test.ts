@@ -136,15 +136,17 @@ describe("le gabarit commun du courriel", () => {
   });
 
   it("le pied dit pourquoi : la raison propre au genre, sinon la générale", () => {
-    const facture = rendre({
+    const acces = rendre({
       ...BASE,
-      code: "facture.reglee.pme",
+      code: "acces.monte",
       locale: "fr",
-      ton: "succes",
+      ton: "neutre",
+      donnees: { cabinet: "Cabinet d'essai" },
     });
-    assert.match(facture.html, /parce que vous tenez cet abonnement Malica Office\./);
+    assert.match(acces.html, /Votre abonnement est pris en charge par Cabinet d&#39;essai\./);
     const autre = rendre({ ...BASE, locale: "fr", ton: "alerte" });
-    assert.doesNotMatch(autre.html, /parce que vous tenez cet abonnement/);
+    assert.doesNotMatch(autre.html, /est pris en charge par/);
+    assert.match(autre.html, /parce que vous tenez cet abonnement/);
   });
 
   it("refuse un ton inconnu plutôt que de le deviner", () => {
