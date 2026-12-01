@@ -4294,7 +4294,9 @@ export const fr = {
   "tour.gabarits.langueManquante": "Langue manquante : {langues}",
   "tour.gabarits.variablesDifferentes":
     "Variables qui ne sont pas dans toutes les langues : {variables}",
-  "tour.gabarits.versions": "{n} version(s), en vigueur depuis le {depuis}",
+  "tour.gabarits.versions": "{count} versions, en vigueur depuis le {depuis}",
+  "tour.gabarits.versions#one": "Une version, en vigueur depuis le {depuis}",
+  "tour.gabarits.versions#other": "{count} versions, en vigueur depuis le {depuis}",
   "tour.operateurs.titre": "Opérateurs de la plateforme",
   "tour.operateurs.roleUnique":
     "Il n'existe qu'un seul rôle de plateforme : l'opérateur, qui a la main sur toute la tour. L'accès total, à toutes les organisations, s'accorde en plus, motif à l'appui.",
@@ -4315,14 +4317,16 @@ export const fr = {
   "tour.support.sansLicence": "Aucune licence",
   "tour.support.sansMembre": "Aucun membre",
   "tour.support.bibliotheque":
-    "Bibliothèque : {documents} pièce(s), {mois} transmise(s) ce mois, dernier dépôt le {dernier}",
+    "Bibliothèque : pièces {documents}, transmises ce mois {mois}, dernier dépôt le {dernier}",
   "tour.catalogue.titre": "Catalogue des références",
   "tour.catalogue.aide":
     "Chaque taux, seuil ou paramètre que la base tient pour vrai, avec sa source, sa date d'effet et sa confiance. L'incertain s'affiche tel quel. Lecture seule : la TVA et le timbre se saisissent dans Fiscalité.",
   "tour.catalogue.confiance": "Confiance",
   "tour.catalogue.toutes": "Toutes les confiances",
   "tour.catalogue.chercher": "Chercher par code ou libellé",
-  "tour.catalogue.total": "{n} référence(s)",
+  "tour.catalogue.total": "{count} références",
+  "tour.catalogue.total#one": "Une référence",
+  "tour.catalogue.total#other": "{count} références",
   "tour.catalogue.vide": "Aucune référence",
   "tour.catalogue.videAide": "Aucune ligne ne répond à ce filtre.",
   "tour.catalogue.sansSource": "Source non renseignée",

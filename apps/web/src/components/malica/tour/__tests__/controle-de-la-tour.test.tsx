@@ -218,7 +218,7 @@ describe("TOU-11 · les gabarits de courriel", () => {
       within(titre).getByText(dit("tour.gabarits.langueManquante", { langues: "ar" })),
     ).toBeTruthy();
     expect(
-      within(titre).getByText(dit("tour.gabarits.versions", { n: 2, depuis: "01/02/2026" })),
+      within(titre).getByText(dit("tour.gabarits.versions", { count: 2, depuis: "01/02/2026" })),
     ).toBeTruthy();
   });
 

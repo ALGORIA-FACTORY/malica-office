@@ -114,7 +114,7 @@ export function LesGabaritsDeCourriel() {
                         {v.locale}
                       </span>
                       {t("tour.gabarits.versions", {
-                        n: v.versions,
+                        count: v.versions,
                         depuis: dateLisible(v.depuis),
                       })}
                     </p>

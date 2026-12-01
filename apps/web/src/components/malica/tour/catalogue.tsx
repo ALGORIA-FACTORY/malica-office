@@ -119,7 +119,7 @@ export function LeCatalogueDeReferences() {
             </ul>
           ) : null}
           <p className="text-[12.5px] text-muted-foreground">
-            {t("tour.catalogue.total", { n: c.total })}
+            {t("tour.catalogue.total", { count: c.total })}
           </p>
           {c.lignes.length === 0 ? (
             <Vide titre={t("tour.catalogue.vide")} texte={t("tour.catalogue.videAide")} />
