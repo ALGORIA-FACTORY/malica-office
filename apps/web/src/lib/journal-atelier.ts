@@ -53,7 +53,37 @@ function texteEtPile(raison: unknown): { message: string; pile: string } {
   if (raison instanceof Error) {
     return { message: raison.message, pile: raison.stack ?? "(sans pile)" };
   }
-  return { message: String(raison), pile: "(pas une erreur)" };
+  return { message: direUnRejetSansErreur(raison), pile: "(pas une erreur)" };
+}
+
+/** La nature de ce qu'on a rejeté sans en faire une erreur : `null`, `undefined`, une chaîne, un objet. */
+function natureDuRejet(raison: unknown): string {
+  if (raison === null) return "null";
+  if (raison === undefined) return "undefined";
+  if (typeof raison === "string") return "chaîne";
+  if (typeof raison === "object") return "objet";
+  return typeof raison;
+}
+
+/**
+ * Ce qui a été rejeté sans être une erreur, dit en clair : la nature, puis un court aperçu. La tour lisait
+ * « object : null » — le type JavaScript et `String(null)` — et ne pouvait ni situer ni qualifier la panne
+ * (TOU-22, recette du 27 novembre 2026). Un objet nu n'est plus « [object Object] » : ses champs se lisent.
+ */
+function direUnRejetSansErreur(raison: unknown): string {
+  const nature = natureDuRejet(raison);
+  if (raison === null || raison === undefined) return `rejet sans erreur : ${nature}`;
+  let apercu: string;
+  if (typeof raison === "object") {
+    try {
+      apercu = JSON.stringify(raison) ?? "";
+    } catch {
+      apercu = "(illisible)";
+    }
+  } else {
+    apercu = String(raison);
+  }
+  return `rejet sans erreur : ${nature} ${apercu.slice(0, 200)}`.trimEnd();
 }
 
 /** À appeler une fois, au montage de l'application. */
@@ -153,7 +183,7 @@ function consignerHorsDossier(ou: string, message: string, code: string): void {
 
 /** Ce qu'une erreur dit d'elle-même sans son message : son nom, et un statut d'API. */
 function codeDe(raison: unknown): string {
-  if (!(raison instanceof Error)) return typeof raison;
+  if (!(raison instanceof Error)) return `rejet sans erreur : ${natureDuRejet(raison)}`;
   const statut = (raison as { statut?: unknown }).statut;
   return typeof statut === "number" ? `${raison.name} ${statut}` : raison.name;
 }
