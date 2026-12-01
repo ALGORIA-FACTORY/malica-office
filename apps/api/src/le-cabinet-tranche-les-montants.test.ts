@@ -28,7 +28,7 @@ import { identite } from "./depots/identite.ts";
 import { parametrage } from "./depots/parametrage.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -374,16 +374,25 @@ describe("le cabinet tranche les montants", { skip: !BASE_CONFIGUREE }, () => {
       .filter((e) => e.pieceId === id)
       .map((e) => e.extract);
   };
-  const chargesDe = async (id: string) =>
-    (
-      (await pmeFait("charges.articles", pme, jour.slice(0, 7), jour.slice(0, 7))) as Array<{
-        pieceId: string;
-        totalHt: string;
-        source: string;
-      }>
-    )
+  /**
+   * Les charges d'une pièce : au mois de son écriture (le jour du cabinet) ou, quand elle garde sa lecture,
+   * au mois de la date lue — le jour d'essai, dix jours avant (il tombe le mois précédent du 1er au 10).
+   */
+  const chargesDe = async (id: string) => {
+    const mois = [...new Set([jour.slice(0, 7), JOUR_D_ESSAI.slice(0, 7)])];
+    const parMois = await Promise.all(
+      mois.map(
+        (m) =>
+          pmeFait("charges.articles", pme, m, m) as Promise<
+            Array<{ pieceId: string; totalHt: string; source: string }>
+          >,
+      ),
+    );
+    return parMois
+      .flat()
       .filter((a) => a.pieceId === id)
       .map((a) => [a.source, Number(a.totalHt)]);
+  };
   /** Ce que la PME lit, et ce que la TVA du mois compte — toujours un extract.v1 valide. */
   const lu = async (id: string) => {
     const m = await montantsVusParLaPme(id);

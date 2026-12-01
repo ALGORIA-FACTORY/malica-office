@@ -64,8 +64,9 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
     });
     await aBlanc(async (db) => {
       const f = await unePmeFermeePourImpaye(db);
+      const recu = await jourDe(db);
       await enTour(db, f.s.operateur, () =>
-        tour.demandeReglerHorsLigne(db, f.demande, f.ttc, "2026-11-30", "VIR-DEPOT", MOTIF),
+        tour.demandeReglerHorsLigne(db, f.demande, f.ttc, recu, "VIR-DEPOT", MOTIF),
       );
       assert.equal(
         await compter(
@@ -82,8 +83,9 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
   it("S09 : un virement d'un autre montant se constate par le dépôt", async () => {
     await aBlanc(async (db) => {
       const r = await unReleveAEncaisser(db);
+      const recu = await jourDe(db);
       await enTour(db, r.d.operateur, () =>
-        tour.virementConstater(db, r.releve, "1.000", "2026-11-30", "VIR-D1", MOTIF),
+        tour.virementConstater(db, r.releve, "1.000", recu, "VIR-D1", MOTIF),
       );
       assert.equal(
         await compter(
