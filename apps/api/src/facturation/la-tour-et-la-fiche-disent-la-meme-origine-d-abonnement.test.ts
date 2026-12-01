@@ -116,7 +116,9 @@ describe("l'origine d'un abonnement se dit une seule fois", { skip: !ADMIN }, ()
       const d = await decor(db, "basic");
       const c = await uneComptabilite(db, d, { invitee: false });
       const { rows } = await enPersonne(db, c.expert, () =>
-        db.query<{ o: string | null }>("select plateforme.origine_d_abonnement($1) as o", [d.tenant]),
+        db.query<{ o: string | null }>("select plateforme.origine_d_abonnement($1) as o", [
+          d.tenant,
+        ]),
       );
       assert.equal(rows[0]?.o, null);
     });
