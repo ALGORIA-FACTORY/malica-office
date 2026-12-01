@@ -46,12 +46,14 @@ const OU = "components/malica/abonnements-du-cabinet";
 
 const STATUT: Record<string, MessageKey> = {
   propose: "cab.abo.statut.propose",
+  accepte: "cab.abo.statut.accepte",
   actif: "cab.abo.statut.actif",
   suspendu: "cab.abo.statut.suspendu",
   termine: "cab.abo.statut.termine",
 };
 const TON: Record<string, string> = {
   propose: "text-marigold",
+  accepte: "text-marigold",
   actif: "text-signal-ok",
   suspendu: "text-signal-warn",
   termine: "text-muted-foreground",

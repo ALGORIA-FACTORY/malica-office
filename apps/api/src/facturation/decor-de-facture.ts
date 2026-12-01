@@ -331,20 +331,6 @@ export async function factureDeLaComptabilite(
   return Number(rows[0]!.ht ?? 0);
 }
 
-/** Ce que la facture du mois de la PME porte (HT), périmètre « PME » coupé. */
-export async function factureDeLaPme(
-  db: pg.PoolClient,
-  licence: string,
-  mois: string,
-): Promise<number> {
-  const { rows } = await db.query<{ ht: string | null }>(
-    `select sum(l.montant_ht)::text as ht
-       from facturation.lignes_a_facturer($1, $2::date) l where l.payeur_type = 'titulaire'`,
-    [licence, mois],
-  );
-  return Number(rows[0]!.ht ?? 0);
-}
-
 /** Le prix mensuel HT d'une offre aujourd'hui, lu dans la grille. */
 export async function prix(db: pg.PoolClient, offre: string): Promise<number> {
   const { rows } = await db.query<{ p: string }>(

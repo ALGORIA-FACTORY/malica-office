@@ -130,7 +130,7 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
     const r = await commeExpert((db) => facturation.arreterAbonnement(db, e.accesId!));
     assert.equal(r.effet, "retiree");
     assert.equal((await etat(pme)).accesId, null);
-    await commeExpert((db) => facturation.proposerAbonnement(db, cabinet, pme, "team"));
+    await commeExpert((db) => facturation.proposerAbonnement(db, cabinet, pme, "premium"));
   });
 
   it("le dirigeant rejoint par son invitation : l'offre de la comptabilité démarre d'elle-même", async () => {
@@ -138,22 +138,8 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
     const e = await etat(pme);
     assert.equal(e.dirigeantPresent, true);
     assert.equal(e.accesStatut, "actif");
-    assert.equal(await forfait(pme), "team");
-    assert.ok(e.licenceId);
-  });
-
-  it("une montée s'applique sur-le-champ et le dirigeant est prévenu", async () => {
-    const e = await etat(pme);
-    const r = await commeExpert((db) =>
-      facturation.changerOffreAbonnement(db, e.accesId!, "premium"),
-    );
-    assert.equal(r.effet, "immediat");
     assert.equal(await forfait(pme), "premium");
-    const notes = await admin.query(
-      `select 1 from notif.envois where tenant_id = $1 and canal = 'app' and code = 'acces.monte'`,
-      [pme],
-    );
-    assert.ok(notes.rowCount! >= 1, "le dirigeant est prévenu");
+    assert.ok(e.licenceId);
   });
 
   it("les sociétés d'un même dirigeant se regroupent sous sa licence", async () => {
@@ -225,10 +211,20 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
       /refus\.reserve\.dirigeant$/,
     );
     await commeDirigeant((db) => facturation.repondreDescente(db, d!.descente_id, true));
-    assert.equal(await forfait(pme), "team");
+    // D4 : la descente de la part du comptable prend effet à la frontière ; d'ici là la comptabilité
+    // paie encore Premium et le forfait de la société ne bouge pas.
+    assert.equal(await forfait(pme), "premium");
     const apres = await etat(pme);
-    assert.equal(apres.accesOffre, "team");
+    assert.equal(apres.accesOffre, "premium");
     assert.equal(apres.descenteOffre, null);
+    const attente = await admin.query<{ offre_code: string }>(
+      `select offre_code from facturation.acces where tenant_id = $1 and statut = 'accepte'`,
+      [pme],
+    );
+    assert.deepEqual(
+      attente.rows.map((x) => x.offre_code),
+      ["team"],
+    );
   });
 
   it("quand la comptabilité paie, elle donne la place", async () => {
@@ -241,8 +237,10 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
   it("elle arrête de payer : l'abonnement revient au dirigeant, prévenu, et la place se suggère", async () => {
     const e = await etat(pme);
     const r = await commeExpert((db) => facturation.arreterAbonnement(db, e.accesId!));
-    assert.equal(r.effet, "rendu_au_dirigeant");
-    assert.equal(await forfait(pme), "team");
+    // Déjà en partance à la frontière (descente acceptée) : l'arrêt annule le remplacement et le
+    // départ reste à la frontière ; la société garde son forfait.
+    assert.equal(r.effet, "frontiere");
+    assert.equal(await forfait(pme), "premium");
     const notes = await admin.query(
       `select 1 from notif.envois where tenant_id = $1 and canal = 'app' and code = 'acces.arrete'`,
       [pme],
@@ -251,7 +249,8 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
     const p = await commeExpert((db) =>
       identite.placePourLeClient(db, cabinet, pme, `compta-${marque}@essai.local`),
     );
-    assert.equal(p.mode, "suggeree");
+    // Elle paie encore jusqu'à la frontière : la place reste donnée jusque-là, puis se suggère.
+    assert.equal(p.mode, "donnee");
   });
 
   it("la comptabilité corrige le nom et l'adresse ; un matricule faux est refusé", async () => {

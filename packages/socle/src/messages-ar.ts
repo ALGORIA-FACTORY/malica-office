@@ -1545,6 +1545,7 @@ export const ar: Dict = {
   "cab.abo.col.propose": "اقتُرح في",
   "cab.abo.col.effet": "ساري المفعول",
   "cab.abo.statut.propose": "في انتظار ردّه",
+  "cab.abo.statut.accepte": "مقبول، يبدأ تحمّله عند التجديد القادم",
   "cab.abo.statut.actif": "على نفقتك",
   "cab.abo.statut.suspendu": "معلّق",
   "cab.abo.statut.termine": "منتهٍ",

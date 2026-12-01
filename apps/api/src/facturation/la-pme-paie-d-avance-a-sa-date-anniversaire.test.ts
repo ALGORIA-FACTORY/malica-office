@@ -168,7 +168,17 @@ async function unePlace(db: pg.PoolClient, tenant: string) {
 }
 
 /** Un cabinet paie la base de la licence (`offre`) depuis le `depuis` (D9). */
-async function unCabinetPaie(db: pg.PoolClient, p: Pme, depuis: string, offre = "solo") {
+/**
+ * Un cabinet qui paie depuis `depuis`. `acceptee` : il a accepté ce jour-là une société dont la
+ * période est déjà payée ; sa prise en charge attend la frontière (R6, D4), le robot la pose.
+ */
+async function unCabinetPaie(
+  db: pg.PoolClient,
+  p: Pme,
+  depuis: string,
+  offre = "solo",
+  acceptee = false,
+) {
   const expert = randomUUID();
   await personnesDEssai(db, expert);
   const { rows: c } = await db.query<{ id: string }>(
@@ -186,8 +196,18 @@ async function unCabinetPaie(db: pg.PoolClient, p: Pme, depuis: string, offre = 
     `insert into facturation.acces
        (tenant_id, licence_id, canal, cabinet_tenant_id, offre_code, offre_depuis, statut,
         propose_le, propose_par, repondu_le, repondu_par, effet_du)
-     values ($1, $2, 'cabinet', $3, $4, $5::date, 'actif', $5::date, $6, $5::date, $7, $5::date)`,
-    [p.tenant, p.licence, cabinet, offre, depuis, expert, p.titulaire],
+     values ($1, $2, 'cabinet', $3, $4, $5::date, $8, $5::date, $6, $5::date, $7,
+             case when $8 = 'actif' then $5::date end)`,
+    [
+      p.tenant,
+      p.licence,
+      cabinet,
+      offre,
+      depuis,
+      expert,
+      p.titulaire,
+      acceptee ? "accepte" : "actif",
+    ],
   );
   return cabinet;
 }
@@ -516,7 +536,7 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
       await regler(db, s, "cabinets", true);
       await regler(db, s, "pme", true);
       await passer(db, "2026-11-20");
-      const cabinet = await unCabinetPaie(db, p, "2026-12-05");
+      const cabinet = await unCabinetPaie(db, p, "2026-12-05", "solo", true);
       await passer(db, "2026-12-05");
       assert.equal((await facturesDuTitulaire(db, p.licence)).length, 1, "aucun complément");
 
