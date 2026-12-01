@@ -1,7 +1,9 @@
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import {
   compteurs,
+  lireDansLeCache,
   ongletDOuverture,
   sourceDe,
   trier,
@@ -111,5 +113,54 @@ describe("l'onglet sur lequel l'écran s'ouvre", () => {
 
   it("rien du tout : « À traiter », qui le dit", () => {
     expect(ongletDOuverture(nombres(0, 0))).toBe("aTraiter");
+  });
+});
+
+/*
+ * Compteur de notifications (recette du 27 novembre 2026, rapport « PARTIEL / INCERTAIN ») : lire une alerte sur
+ * l'écran des notifications ne mettait à jour que la liste de l'écran ; la cloche de l'en-tête, qui lit une AUTRE
+ * clé du cache, gardait son ancien chiffre jusqu'à la fin de l'aller-retour. Lire se voit partout, aussitôt.
+ */
+describe("lire une alerte éteint le compteur de la cloche aussitôt, et revient si le serveur refuse", () => {
+  const a = alerte("piece.retournee", 1);
+  const b = alerte("piece.demande", 1);
+  const cloche = ["notifications", "cloche", "A"] as const;
+  const ecran = ["notifications", "toutes", "A"] as const;
+  const compteDeLaCloche = (qc: QueryClient) =>
+    (qc.getQueryData<NotificationTriee[]>(cloche) ?? []).filter((x) => x.readAt === null).length;
+
+  it("toutes les listes en cache, pas seulement celle de l'écran", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(cloche, [a, b]);
+    qc.setQueryData(ecran, [a, b]);
+    lireDansLeCache(qc, [a.id], "2026-11-08T12:00:00Z");
+    expect(compteDeLaCloche(qc)).toBe(1);
+    expect(
+      qc.getQueryData<NotificationTriee[]>(ecran)?.filter((x) => x.readAt === null),
+    ).toHaveLength(1);
+  });
+
+  it("une alerte déjà lue garde sa date de lecture ; un autre cache que les alertes n'est pas touché", () => {
+    const qc = new QueryClient();
+    const dejaLue = alerte("piece.retournee", 1, "A", true);
+    qc.setQueryData(cloche, [dejaLue, b]);
+    qc.setQueryData(["compte"], { id: "u" });
+    lireDansLeCache(qc, [dejaLue.id, b.id], "2026-11-09T00:00:00Z");
+    expect(qc.getQueryData<NotificationTriee[]>(cloche)?.[0]?.readAt).toBe("2026-11-08T10:00:00Z");
+    expect(qc.getQueryData<NotificationTriee[]>(cloche)?.[1]?.readAt).toBe("2026-11-09T00:00:00Z");
+    expect(qc.getQueryData(["compte"])).toEqual({ id: "u" });
+  });
+
+  it("l'annulation rend à chaque liste son état d'avant", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(cloche, [a, b]);
+    qc.setQueryData(ecran, [a, b]);
+    const annuler = lireDansLeCache(qc, [a.id, b.id], "2026-11-08T12:00:00Z");
+    expect(compteDeLaCloche(qc)).toBe(0);
+    annuler();
+    expect(compteDeLaCloche(qc)).toBe(2);
+    expect(
+      qc.getQueryData<NotificationTriee[]>(ecran)?.filter((x) => x.readAt === null),
+    ).toHaveLength(2);
   });
 });

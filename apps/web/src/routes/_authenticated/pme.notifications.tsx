@@ -110,6 +110,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant } from "@/lib/lisible";
 import {
   compteurs,
+  lireDansLeCache,
   ongletDOuverture,
   sourceDe,
   trier,
@@ -186,25 +187,16 @@ function PmeNotifications() {
    * serveur, et revient si le serveur refuse. Le préfixe `notifications`
    * rafraîchit ensuite cet écran ET la cloche.
    */
-  const cle = ["notifications", "toutes", ...societes];
   const lire = useMutation({
     mutationFn: async (ids: string[]) => {
       for (let i = 0; i < ids.length; i += 500)
         await office().collab.markAllRead(ids.slice(i, i + 500));
     },
     onMutate: async (ids) => {
-      await qc.cancelQueries({ queryKey: cle });
-      const avant = qc.getQueryData<Notification[]>(cle);
-      const maintenant = new Date().toISOString();
-      const lues = new Set(ids);
-      qc.setQueryData<Notification[]>(cle, (l) =>
-        l?.map((n) => (lues.has(n.id) && !n.readAt ? { ...n, readAt: maintenant } : n)),
-      );
-      return { avant };
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      return { annuler: lireDansLeCache(qc, ids, new Date().toISOString()) };
     },
-    onError: (_e, _ids, ctx) => {
-      if (ctx?.avant) qc.setQueryData(cle, ctx.avant);
-    },
+    onError: (_e, _ids, ctx) => ctx?.annuler(),
     onSettled: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
