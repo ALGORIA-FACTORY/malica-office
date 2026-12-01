@@ -281,23 +281,36 @@ describe("la retenue imprimée se lit", { skip: !MOTEUR || !BASE }, () => {
       matriculeDossier: MF_DOSSIER,
       lecteur: "paddle",
     });
-    return construite.extract["totals"] as {
-      ttc: string | null;
-      base_ht: string | null;
-      withholding?: string;
+    return {
+      totaux: construite.extract["totals"] as {
+        ttc: string | null;
+        base_ht: string | null;
+        withholding?: string;
+      },
+      drapeaux: construite.flags,
     };
   }
 
   for (const forme of ["mots", "boites"] as const)
     for (const [nom, cas] of Object.entries(CAS)) {
       it(`${nom} (${forme})`, async () => {
-        const totaux = await lire(piece(cas.rangees, forme));
+        const { totaux, drapeaux } = await lire(piece(cas.rangees, forme));
         assert.equal(
           totaux.ttc,
           cas.ttc,
           "le total au rôle ttc : le net quand une retenue est lue",
         );
         assert.equal(totaux.withholding ?? null, cas.retenue, "la retenue, citée sur son jeton");
+        // L'équation se ferme avec le sens que la grille donne à la retenue : une retenue
+        // imprimée sans signe se retranche, imprimée en négatif elle s'additionne. Une pièce
+        // lue juste ne porte aucun drapeau d'arithmétique (rejeu du 1er décembre : 10 factures
+        // sur 12 en portaient un, « base_ht + vat + other_charges + withholding donne 38728.830,
+        // la pièce porte 37584.136 »).
+        assert.deepEqual(
+          drapeaux.filter((f) => f.code === "ARITHMETIQUE_INCOHERENTE").map((f) => f.detail),
+          [],
+          "aucune incohérence arithmétique sur une pièce qui se ferme",
+        );
       });
     }
 });
