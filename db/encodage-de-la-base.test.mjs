@@ -46,7 +46,11 @@ describe("la base se monte en UTF-8, ou ne se monte pas", () => {
       const refus = await verifierLEncodageDeLaBase(client);
       assert.equal(refus, encodageDeLaBaseRefuse(rows[0].server_encoding));
       const { rows: r } = await client.query("select 'opérateur' ~* 'op[eé]rateur' as ok");
-      assert.equal(r[0].ok, refus === null, "l'accent se range exactement quand la base est en UTF-8");
+      assert.equal(
+        r[0].ok,
+        refus === null,
+        "l'accent se range exactement quand la base est en UTF-8",
+      );
     } finally {
       await client.end();
     }
