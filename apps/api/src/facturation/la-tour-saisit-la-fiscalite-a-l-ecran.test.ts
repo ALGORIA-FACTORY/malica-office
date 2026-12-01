@@ -159,11 +159,7 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
   describe("(a) la porte : la plateforme entre, une société non", () => {
     const PORTES: Array<[string, string, unknown[]]> = [
       ["fiscalite_lire", "plateforme.fiscalite_lire()", []],
-      [
-        "fiscalite_controle",
-        "plateforme.fiscalite_controle($1::date, $1::date)",
-        ["2027-01-01"],
-      ],
+      ["fiscalite_controle", "plateforme.fiscalite_controle($1::date, $1::date)", ["2027-01-01"]],
       [
         "fiscalite_saisir",
         "plateforme.fiscalite_saisir($1::date, 0.2, null, 'r', 'm')",
@@ -269,11 +265,9 @@ describe("la tour saisit la fiscalité à l'écran", { skip: !ADMIN }, () => {
       await aBlanc(async (db) => {
         await engager(db);
         const hier = await lejour(db, -1);
-        const e = await refuse(
-          db,
-          "plateforme.fiscalite_saisir($1::date, 0.2, null, 'r', 'm')",
-          [hier],
-        );
+        const e = await refuse(db, "plateforme.fiscalite_saisir($1::date, 0.2, null, 'r', 'm')", [
+          hier,
+        ]);
         assert.equal(e.message, "refus.fiscalite.retroactive");
         assert.equal(refusLisible(e), "refus.fiscalite.retroactive");
       });

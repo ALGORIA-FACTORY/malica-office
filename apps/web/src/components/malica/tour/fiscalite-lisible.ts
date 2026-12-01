@@ -37,11 +37,6 @@ export function nombreDeDecimales(canonique: string): number {
   return (canonique.split(".")[1] ?? "").replace(/0+$/, "").length;
 }
 
-/** Les zéros de queue d'une valeur de la base retirés (« 1.000000 » devient « 1 », « 0.5 » reste) : une quantité, pas un montant. */
-export function sansZerosDeQueue(valeur: string): string {
-  return valeur.includes(".") ? valeur.replace(/0+$/, "").replace(/\.$/, "") : valeur;
-}
-
 /** Les lignes d'un défaut, par leur cause nommée : un trou, un chevauchement, ou autre chose. */
 export function genreDeDefaut(refus: string): "trou" | "chevauchement" | "autre" {
   if (refus === "refus.referentiel.manquant") return "trou";
