@@ -240,7 +240,7 @@ function CabinetClient() {
             <h1 className="mt-2 text-[32px] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[42px] lg:text-[54px]">
               {client.name}
             </h1>
-            <p className="num mt-3 text-[13px] text-background/70">
+            <p className="num mt-3 text-[13px] text-background/80">
               {(() => {
                 const depuis = client.mandatDepuis
                   ? dateLisible(client.mandatDepuis)
@@ -262,7 +262,7 @@ function CabinetClient() {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-background/60">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-background/80">
                 {t("cab.dos.mois")}
               </span>
               <input
@@ -286,18 +286,18 @@ function CabinetClient() {
         <div className="mt-7 grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
           {kpis.map((k) => (
             <div key={k.key}>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-background/60">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-background/80">
                 {k.label}
               </p>
               <p
                 className={cn(
                   "num mt-1.5 text-[26px] leading-none lg:text-[32px]",
-                  k.value === "—" ? "text-background/50" : "",
+                  k.value === "—" ? "text-background/80" : "",
                 )}
               >
                 {k.value}
               </p>
-              <p className="mt-1 text-[10.5px] text-background/60">{k.ctx}</p>
+              <p className="mt-1 text-[10.5px] text-background/80">{k.ctx}</p>
             </div>
           ))}
         </div>

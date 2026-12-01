@@ -68,10 +68,10 @@ const TON_ATTENDU: Record<string, string> = {
 // Le point de l'étiquette, dans le clair écrit en ligne (charte du 13 novembre 2026).
 const COULEUR: Record<string, string> = {
   succes: "#235340",
-  erreur: "#B23A1C",
-  alerte: "#8A5B00",
-  en_cours: "#1F6FB2",
-  neutre: "#5F6673",
+  erreur: "#901500",
+  alerte: "#6F4200",
+  en_cours: "#004989",
+  neutre: "#474E5A",
 };
 
 /** Les jetons que les producteurs fournissent : aucun `{{…}}` ne doit survivre. */

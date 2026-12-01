@@ -164,21 +164,21 @@
   --secondary: oklch(0.945 0.003 90);
   --secondary-foreground: oklch(0.19 0.004 90);
   --muted: oklch(0.945 0.003 90);
-  --muted-foreground: oklch(0.51 0.005 90);
+  --muted-foreground: oklch(0.412 0.005 90);
   --accent: oklch(0.93 0.003 90);
   --accent-foreground: oklch(0.19 0.004 90);
-  --destructive: oklch(0.47 0.16 25);
+  --destructive: oklch(0.442 0.160 25);
   --destructive-foreground: oklch(0.985 0.002 90);
   --border: oklch(0.855 0.004 90);
   --input: oklch(0.855 0.004 90);
   --ring: oklch(0.19 0.004 90);
 
-  --signal-ok: oklch(0.5 0.11 150);
-  --signal-warn: oklch(0.62 0.13 75);
-  --signal-stop: oklch(0.47 0.16 25);
+  --signal-ok: oklch(0.410 0.110 150);
+  --signal-warn: oklch(0.426 0.130 75);
+  --signal-stop: oklch(0.442 0.160 25);
   --signal-soft: oklch(0.955 0.018 60);
   /* Le bleu des renvois à la source (#2968A5). Il ne juge rien : il relie. */
-  --signal-info: oklch(0.5 0.11 250);
+  --signal-info: oklch(0.422 0.110 250);
 
   /*
    * L'encre d'un ÉTAT, en texte (pastilles de la tour, 2 novembre 2026) : les
@@ -187,10 +187,10 @@
    * AA (4,5:1 au moins) sur le papier. Le fond d'une pastille en est le
    * dixième. Elles disent un état, jamais une décoration.
    */
-  --etat-ok: #2b6b3f;
-  --etat-warn: #7a5a0d;
-  --etat-stop: #a63a1e;
-  --etat-info: #2968a5;
+  --etat-ok: #16592e;
+  --etat-warn: #674800;
+  --etat-stop: #922606;
+  --etat-info: #094f8a;
 
   /* La voix de Malica. Sur papier : #C8901F. */
   --marigold: oklch(0.66 0.12 78);
@@ -228,25 +228,25 @@
   --secondary: oklch(0.25 0.003 90);
   --secondary-foreground: oklch(0.955 0.002 90);
   --muted: oklch(0.25 0.003 90);
-  --muted-foreground: oklch(0.68 0.004 90);
+  --muted-foreground: oklch(0.782 0.004 90);
   --accent: oklch(0.29 0.003 90);
   --accent-foreground: oklch(0.955 0.002 90);
-  --destructive: oklch(0.6 0.17 25);
+  --destructive: oklch(0.798 0.170 25);
   --destructive-foreground: oklch(0.16 0.003 90);
   --border: oklch(0.34 0.003 90);
   --input: oklch(0.34 0.003 90);
   --ring: oklch(0.8 0.003 90);
 
-  --signal-ok: oklch(0.68 0.12 150);
+  --signal-ok: oklch(0.734 0.120 150);
   --signal-warn: oklch(0.76 0.13 75);
-  --signal-stop: oklch(0.62 0.17 25);
+  --signal-stop: oklch(0.798 0.170 25);
   --signal-soft: oklch(0.27 0.02 60);
-  --signal-info: oklch(0.72 0.09 250);
+  --signal-info: oklch(0.746 0.090 250);
 
   /* Les mêmes états, éclaircis jusqu'au contraste AA sur l'encre. */
   --etat-ok: #7cc593;
   --etat-warn: #e0b54a;
-  --etat-stop: #f08a6e;
+  --etat-stop: #f89275;
   --etat-info: #8db8e8;
 
   /* Les deux marigolds s'échangent : sur fond d'encre c'est le clair qui porte. */

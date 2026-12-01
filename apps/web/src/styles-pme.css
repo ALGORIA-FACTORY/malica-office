@@ -75,7 +75,7 @@
   /* ---- l'encre ---------------------------------------------------------- */
   --tx: #0A0A0A;   /* ce qu'on lit                     */
   --t2: #3C4450;   /* ce qui explique                  */
-  --t3: #5F6673;   /* ce qui situe (libellés, unités) — AA jusque sur --d2 (ANO-032) */
+  --t3: #474E5A;   /* ce qui situe (libellés, unités) — AAA (7:1) jusque sur --d2 (recette du 27/11/2026, UX-28) */
 
   /* ---- l'accent : Evergreen ---------------------------------------------
    * Il dit « l'interface » : ce sur quoi on appuie, ce qui est actif, ce qui
@@ -89,9 +89,9 @@
   /* ---- les quatre signaux, et ce qu'ils veulent dire ---------------------
    * Un seul sens par couleur, dans toute l'application. Une couleur qui veut
    * dire deux choses ne veut plus rien dire.                                */
-  --am: #8A5B00;  /* Amber     — ce qui attend une réponse        */
-  --ve: #B23A1C;  /* Vermilion — refusé, en retard                */
-  --az: #1F6FB2;  /* Azure     — à rapprocher, et l'espace privé  */
+  --am: #714400;  /* Amber     — ce qui attend une réponse        */
+  --ve: #981F00;  /* Vermilion — refusé, en retard                */
+  --az: #004F8F;  /* Azure     — à rapprocher, et l'espace privé  */
   --mg: #A8481F;  /* Marigold  — le plafond, et lui seul          */
 
   --am-d: #F6EAC8;  /* leurs fonds sourds */
@@ -738,11 +738,11 @@
   --sidebar-accent-foreground: #163A2A;
 
   --signal-ok: var(--acc2);
-  --signal-warn: #8A5B00;
-  --signal-stop: #B23A1C;
-  --signal-info: #1F6FB2;
+  --signal-warn: #714400;
+  --signal-stop: #981F00;
+  --signal-info: #004F8F;
   --signal-soft: rgb(0 0 0 / 0.06);
-  --destructive: #B23A1C;
+  --destructive: #981F00;
   --destructive-foreground: #FFFFFF;
 
   /* L'or de la marque, éclairci pour le fond sombre. Voir ci-dessus. */
@@ -1573,7 +1573,7 @@
 [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button{flex:none;border:0;cursor:pointer;font-family:var(--mono);font-size:.6875rem; font-weight:600;letter-spacing:.09em;text-transform:uppercase;padding:.5625rem .8125rem; border-radius:999px;background:var(--d2);color:var(--t2);transition:background .18s,color .18s;min-height:34px}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button:hover{background:#ECEEEE}}
 [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button.on{background:var(--acc);color:var(--on-acc)}
-[data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button[disabled]{background:transparent;color:#B6BAC0;cursor:default; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+[data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button[disabled]{background:transparent;color:var(--t3);opacity:.6;cursor:default; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
 [data-surface="pme"] [data-ecran="charges"] .sec:not(button):not(a){display:flex;align-items:baseline;justify-content:space-between;margin:1.875rem 0 .9375rem}
 [data-surface="pme"] [data-ecran="charges"] .sec h2{margin:0;font-size:1.3125rem;font-weight:700;letter-spacing:-.034em}
 [data-surface="pme"] [data-ecran="charges"] .cls{width:100%;display:grid;gap:.625rem;background:var(--d1);border:0;border-radius:18px; padding:.9375rem 1rem 1rem;margin-bottom:.5rem;cursor:pointer;font-family:inherit; text-align:start;color:var(--tx);transition:background .18s}
@@ -1671,7 +1671,7 @@
 [data-surface="pme"] [data-ecran="chat"] .th .et i{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none}
 [data-surface="pme"] [data-ecran="chat"] .th .et.w i{background:var(--am)}
 [data-surface="pme"] [data-ecran="chat"] .th .et.w{color:var(--am)}
-[data-surface="pme"] [data-ecran="chat"] .th .dots{width:26px;height:26px;border-radius:50%;border:0;background:none;color:#B6BAC0; display:grid;place-items:center;cursor:pointer;flex:none;margin-top:.0625rem}
+[data-surface="pme"] [data-ecran="chat"] .th .dots{width:26px;height:26px;border-radius:50%;border:0;background:none;color:var(--t3); display:grid;place-items:center;cursor:pointer;flex:none;margin-top:.0625rem}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="chat"] .th .dots:hover{background:var(--s2);color:var(--tx)}}
 [data-surface="pme"] [data-ecran="chat"] .th .dots svg{width:15px;height:15px;stroke-width:2.4}
 [data-surface="pme"] [data-ecran="chat"] .del{padding:.25rem 0 1rem;border-bottom:1px solid var(--hr)}
@@ -2613,9 +2613,9 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
 
   /* l'encre */
   --tx: #FFFFFF;
-  --t2: #A7A7AD;
-  /* AA (4,5:1) jusque sur --d2 : #6E6E76 n'y tenait que 3,1:1 (ANO-032). */
-  --t3: #8E8E97;
+  --t2: #C2C2C8;
+  /* AAA (7:1) jusque sur --d2 : #6E6E76 n'y tenait que 3,1:1 (ANO-032), #8E8E97 que 4,8:1 (UX-28). */
+  --t3: #AFAFB8;
 
   /* l'accent : Evergreen, éclairci pour tenir sur du noir */
   --acc:    #8FE3B1;
@@ -2625,7 +2625,7 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
 
   /* les quatre signaux : mêmes sens, luminosité retournée */
   --am: #DFC078;
-  --ve: #F08D72;
+  --ve: #F9957A;
   --az: #8CBCE8;
   --mg: #D97757;
 
@@ -2650,10 +2650,10 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
   --sidebar-accent-foreground: #dcefe3;
 
   --signal-warn: #dfc078;
-  --signal-stop: #f08d72;
+  --signal-stop: #f9957a;
   --signal-info: #8cbce8;
   --signal-soft: rgb(255 255 255 / 0.06);
-  --destructive: #f08d72;
+  --destructive: #f9957a;
   --destructive-foreground: #1a0a06;
 
   /* L'or de la marque rejoint `--marigold-on-ink` : toute la page étant sombre,
@@ -2710,7 +2710,7 @@ html.dark:has([data-surface="pme"]),
 .dark [data-surface="pme"] [data-ecran="bibliotheque"] .ceil{display:flex;align-items:flex-start;gap:.75rem;background:rgba(217,119,87,.09); border:1px solid rgba(217,119,87,.28);border-radius:16px;padding:.875rem .9375rem;margin-top:1.125rem}
 .dark [data-surface="pme"] [data-ecran="bibliotheque"] .ceil p{margin:0;font-size:.8125rem;line-height:1.45;color:#E8C9BC}
 @media (hover: hover) and (pointer: fine){.dark [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button:hover{background:#2e2e2e}}
-.dark [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button[disabled]{background:transparent;color:#3d3d44;cursor:default; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.dark [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths button[disabled]{background:transparent;color:var(--t3);opacity:.6;cursor:default; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .dark [data-surface="pme"] [data-ecran="charges"] .cls .bar{height:6px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
 .dark [data-surface="pme"] [data-ecran="charges"] .note .bd p{margin:0;font-size:.875rem;line-height:1.4;color:#E4E4E7;letter-spacing:-.012em}
 .dark [data-surface="pme"] [data-ecran="charges"] .ceil{display:flex;align-items:center;gap:.75rem;background:rgba(217,119,87,.09); border:1px solid rgba(217,119,87,.28);border-radius:16px;padding:.8125rem .9375rem;margin-top:1.125rem}
@@ -2720,7 +2720,7 @@ html.dark:has([data-surface="pme"]),
 @media (hover: hover) and (pointer: fine){.dark [data-surface="pme"] [data-ecran="charges"] .sgs button:hover{background:#2e2e2e}}
 /* Le jumeau sombre de l'en-tete mort du chat est parti avec lui. R9. */
 @media (hover: hover) and (pointer: fine){.dark [data-surface="pme"] [data-ecran="chat"] .poser:hover{border-color:rgba(143,227,177,.4)}}
-.dark [data-surface="pme"] [data-ecran="chat"] .th .dots{width:26px;height:26px;border-radius:50%;border:0;background:none;color:#4A4A50; display:grid;place-items:center;cursor:pointer;flex:none;margin-top:.0625rem}
+.dark [data-surface="pme"] [data-ecran="chat"] .th .dots{width:26px;height:26px;border-radius:50%;border:0;background:none;color:var(--t3); display:grid;place-items:center;cursor:pointer;flex:none;margin-top:.0625rem}
 .dark [data-surface="pme"] [data-ecran="chat"] .del button.go{background:rgba(217,119,87,.16);color:var(--mg)}
 .dark [data-surface="pme"] [data-ecran="chat"] .mal{background:#131316;border-radius:20px 20px 20px 6px;padding:.9375rem 1rem; font-size:.9375rem;line-height:1.6;letter-spacing:-.012em;color:var(--tx)}
 @media (hover: hover) and (pointer: fine){.dark [data-surface="pme"] [data-famille="papiers"] .rw:hover{background:rgba(255,255,255,.015)}}
@@ -2848,7 +2848,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="notifications"] .seg.ong{margin-top:.25rem;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 [data-surface="pme"] [data-ecran="notifications"] .seg.ong::-webkit-scrollbar{display:none}
 [data-surface="pme"] [data-ecran="notifications"] .seg.ong button{flex:1 0 auto;min-width:max-content;display:inline-flex;align-items:center;justify-content:center;gap:.375rem;white-space:nowrap;padding:.5rem .75rem;transition:background .2s,color .2s}
-[data-surface="pme"] [data-ecran="notifications"] .seg.ong em{font-style:normal;font-family:var(--mono);font-size:.6875rem;font-weight:700;min-width:1.25rem;padding:.0625rem .375rem;border-radius:999px;background:rgba(224,64,90,.14);color:#C0304A}
+[data-surface="pme"] [data-ecran="notifications"] .seg.ong em{font-style:normal;font-family:var(--mono);font-size:.6875rem;font-weight:700;min-width:1.25rem;padding:.0625rem .375rem;border-radius:999px;background:rgba(224,64,90,.14);color:#981F00}
 [data-surface="pme"] [data-ecran="notifications"] .seg.ong button.on em{background:rgba(255,255,255,.25);color:inherit}
 [data-surface="pme"] [data-ecran="notifications"] .flt{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
 [data-surface="pme"] [data-ecran="notifications"] .flt select{appearance:none;max-width:16rem;border:1px solid var(--hr);border-radius:999px;background:var(--d0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .75rem center/14px;color:var(--tx);font:inherit;font-size:.8125rem;font-weight:600;padding:.4375rem 2rem .4375rem .875rem;text-overflow:ellipsis}
@@ -3124,7 +3124,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center}
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .ic svg{width:18px;height:18px}
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.acc{background:var(--accs);color:var(--acc)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.az{background:color-mix(in srgb, #86BDF2 18%, transparent);color:#86BDF2}
+[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.az{background:color-mix(in srgb, #86BDF2 18%, transparent);color:var(--az)}
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.am{background:color-mix(in srgb, var(--am) 18%, transparent);color:var(--am)}
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .t{flex:1;min-width:0;display:grid;gap:.125rem}
 [data-surface="pme"] [data-ecran="parametres"] .sommaire .t b{font-size:.9375rem;font-weight:600}
@@ -3204,7 +3204,7 @@ html.dark:has([data-surface="pme"]),
 /* ======================================================== VOTRE COMPTABILITÉ
  * Planche 6, approuvée le 7 novembre 2026 : chaque cabinet mandaté a son
  * dossier, en tête de la bibliothèque, puis son écran. */
-[data-surface="pme"] [data-ecran="comptabilite"] .top .av{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb, #86BDF2 25%, transparent);color:#86BDF2;font-weight:800;font-size:.875rem}
+[data-surface="pme"] [data-ecran="comptabilite"] .top .av{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb, #86BDF2 25%, transparent);color:var(--az);font-weight:800;font-size:.875rem}
 [data-surface="pme"] [data-ecran="comptabilite"] .pad{display:grid;gap:.75rem;padding-top:.75rem;padding-bottom:2rem;width:100%}
 [data-surface="pme"] [data-ecran="comptabilite"] .puces{display:flex;gap:.5rem;overflow-x:auto;scrollbar-width:none}
 [data-surface="pme"] [data-ecran="comptabilite"] .puces button{flex:none;border:1px solid var(--hr);border-radius:999px;background:none;color:var(--t2);font:inherit;font-size:.8125rem;font-weight:600;padding:.4375rem .75rem;cursor:pointer}

@@ -1043,7 +1043,7 @@ function FormulaireMandat({
                   <span
                     className={cn(
                       "mt-2 block text-[11.5px] leading-[1.55]",
-                      on ? "text-background/70" : "text-muted-foreground",
+                      on ? "text-background/80" : "text-muted-foreground",
                     )}
                   >
                     {t(m.hint)}
@@ -1204,7 +1204,7 @@ function FormulaireMandat({
         <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-ink">
           {t("cab.hono.mandat.resume.titre", { client: clientName })}
         </p>
-        <p className="mt-2 max-w-[60ch] text-[13px] leading-[1.65] text-background/70">
+        <p className="mt-2 max-w-[60ch] text-[13px] leading-[1.65] text-background/80">
           {avecForfait && forfait
             ? t("cab.hono.mandat.resume.forfait", {
                 montant: somme(forfait, org.currency),
@@ -1226,7 +1226,7 @@ function FormulaireMandat({
           >
             {t("cab.hono.mandat.enregistrer")}
           </button>
-          <span role={enregistre ? "status" : undefined} className="text-[11px] text-background/60">
+          <span role={enregistre ? "status" : undefined} className="text-[11px] text-background/80">
             {enregistre ? t("cab.hono.mandat.enregistre") : t("cab.hono.mandat.note")}
           </span>
         </div>
