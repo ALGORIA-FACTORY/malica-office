@@ -59,6 +59,13 @@ const ECART_MAX_EN_CARACTERES = 2;
 export const TOLERANCE_DE_LIGNE = 0.006;
 
 /**
+ * Deux bords gauches sont ceux d'une même colonne à cette distance près.
+ * Mesuré : une colonne de quantités tient à 0,001 ; deux premiers groupes de
+ * montants voisins, non alignés, sont à 0,002 (plan du 4 octobre 2026).
+ */
+const TOLERANCE_DE_COLONNE = 0.0015;
+
+/**
  * Ce qui peut OUVRIR un groupe de milliers : une à trois chiffres, précédés au
  * plus d'un signe moins.
  *
@@ -174,33 +181,54 @@ export function recollerLesMilliers(tokens: readonly PageToken[]): PageToken[] {
     return meilleur;
   };
 
+  /** La chaîne de morceaux qui ferme un montant à partir de `premier`, ou null. */
+  const chaine = (premier: PageToken): PageToken[] | null => {
+    const morceaux: PageToken[] = [premier];
+    for (;;) {
+      const suivant = voisinDeDroite(morceaux[morceaux.length - 1]!);
+      if (suivant === null) return null;
+      const intermediaire = GROUPE.test(suivant.text);
+      const dernier = DERNIER_GROUPE.test(suivant.text);
+      if (!intermediaire && !dernier) return null;
+      if (!colle(morceaux[morceaux.length - 1]!, suivant)) return null;
+      morceaux.push(suivant);
+      // Les décimales closent le nombre : « 1 » + « 234 » + « 560,000 » tient,
+      // « 1 234,560 » + « 999 » non. Sans décimales, on ne recolle PAS : c'est
+      // ce qui sépare un montant d'un numéro de téléphone (voir `DERNIER_GROUPE`).
+      if (dernier) return morceaux.length > 1 ? morceaux : null;
+    }
+  };
+
+  /*
+   * UNE COLONNE DE PETITS NOMBRES N'EST PAS UN MILLIER.
+   *
+   * Mesuré le 1er décembre 2026 sur le banc de factures fictives du dirigeant
+   * (50_50) : la quantité « 3 » imprimée à 0,03 du prix « 289,000 » — dans une
+   * colonne de prix alignée à droite, le prix le plus long est le plus proche —
+   * était recollée en « 3 289,000 », alors que 3 × 289,000 = 867,000 est le
+   * total de la ligne. Une valeur fabriquée.
+   *
+   * Le signe qui la trahit : le même petit nombre, au même bord gauche, sur d'autres lignes où RIEN ne se recolle. C'est une
+   * colonne de quantités. Un vrai premier groupe de milliers n'a pas de frères
+   * immobiles : une colonne de montants est alignée à droite, donc ses premiers
+   * groupes ne partagent pas leur bord gauche avec des nombres isolés.
+   */
+  const estUnFrereDeColonne = (premier: PageToken, autre: PageToken): boolean =>
+    autre !== premier &&
+    autre.page === premier.page &&
+    Math.abs(autre.y0 - premier.y0) > TOLERANCE_DE_LIGNE &&
+    OUVRE.test(autre.text) &&
+    Math.abs(autre.x0 - premier.x0) <= TOLERANCE_DE_COLONNE;
+
   for (const premier of ordre) {
     if (absorbes.has(premier) || !OUVRE.test(premier.text)) continue;
 
-    const morceaux: PageToken[] = [premier];
-    let fini = false;
-    for (;;) {
-      const suivant = voisinDeDroite(morceaux[morceaux.length - 1]!);
-      if (suivant === null) break;
-      const intermediaire = GROUPE.test(suivant.text);
-      const dernier = DERNIER_GROUPE.test(suivant.text);
-      if (!intermediaire && !dernier) break;
-      if (!colle(morceaux[morceaux.length - 1]!, suivant)) break;
-      morceaux.push(suivant);
-      // Les décimales closent le nombre : « 1 » + « 234 » + « 560,000 » tient,
-      // « 1 234,560 » + « 999 » non.
-      if (dernier) {
-        fini = true;
-        break;
-      }
-    }
-
-    /*
-     * Sans décimales, on ne recolle PAS — c'est ce qui sépare un montant d'un
-     * numéro de téléphone, qui a exactement la même forme. Voir
-     * `DERNIER_GROUPE`.
-     */
-    if (!fini || morceaux.length === 1) continue;
+    const morceaux = chaine(premier);
+    if (morceaux === null) continue;
+    if (
+      ordre.some((t) => estUnFrereDeColonne(premier, t) && !remplaces.has(t) && chaine(t) === null)
+    )
+      continue;
 
     const dernier = morceaux[morceaux.length - 1]!;
     for (const m of morceaux.slice(1)) absorbes.add(m);

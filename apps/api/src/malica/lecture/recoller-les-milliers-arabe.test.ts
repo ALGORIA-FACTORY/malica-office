@@ -144,3 +144,40 @@ describe("rien de ce qui n'est pas un groupe de milliers ne se recolle", () => {
     assert.equal(texteDe(recollerLesMilliers(plan), 1), "25 107,734");
   });
 });
+
+describe("une colonne de quantités n'est pas un millier (banc de factures fictives, 1er décembre 2026)", () => {
+  /*
+   * Forme mesurée sur une pièce du banc : une colonne « quantité » de petits
+   * nombres, puis une colonne de prix alignée à droite. Le prix le plus long
+   * est le plus proche de la quantité : « 3 » à 0,03 de « 289,000 ». Montants
+   * synthétiques.
+   */
+  const colonnes = (): PageToken[] => [
+    jeton(0, "3", 0.623, 0.38, 0.017),
+    jeton(1, "289,000", 0.669, 0.38, 0.0077),
+    jeton(2, "3", 0.623, 0.36, 0.017),
+    jeton(3, "210,000", 0.69, 0.36, 0.0077),
+    jeton(4, "3", 0.623, 0.34, 0.017),
+    jeton(5, "150,000", 0.69, 0.34, 0.0077),
+  ];
+
+  it("la quantité 3 n'est pas recollée au prix 289,000", () => {
+    const plan = recollerLesMilliers(colonnes());
+    assert.equal(
+      plan.some((t) => t.text === "3 289,000"),
+      false,
+    );
+    assert.equal(plan.length, 6);
+  });
+
+  it("un vrai millier isolé se recolle toujours", () => {
+    const plan = recollerLesMilliers([
+      jeton(0, "3", 0.623, 0.38, 0.017),
+      jeton(1, "289,000", 0.669, 0.38, 0.0077),
+    ]);
+    assert.equal(
+      plan.some((t) => t.text === "3 289,000"),
+      true,
+    );
+  });
+});
