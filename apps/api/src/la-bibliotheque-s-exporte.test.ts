@@ -120,7 +120,7 @@ describe("la bibliothèque s'exporte", { skip: !CONFIGUREE }, () => {
         );
         return rows[0]!.id;
       });
-    // Une société d'atelier (sans licence, donc sans borne de places) : le dirigeant
+    // Une société d'atelier (sa licence est ouverte plus bas) : le dirigeant
     // et un collaborateur, membre de cette seule société.
     const { rows: atelier } = await admin.query<{ id: string }>(
       `insert into identity.organizations (kind, name, jurisdiction, currency)
@@ -135,6 +135,10 @@ describe("la bibliothèque s'exporte", { skip: !CONFIGUREE }, () => {
     );
     societeB = await creer(dirigeant, `Boutique ${marque}`);
     societeC = await creer(intrus, `Intrus ${marque}`);
+    // Une société sans licence est bloquée (décision du CEO du 30/11/2026) : l'atelier en porte une, ouverte
+    // après ses membres et après les autres sociétés du dirigeant (la règle « plusieurs sociétés » se lit à
+    // la création, pas à l'ouverture d'une licence).
+    await admin.query("select facturation.licence_naitre($1, $2)", [societeA, dirigeant.id]);
 
     const ajouter = async (
       cle: string,

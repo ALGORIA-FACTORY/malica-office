@@ -69,12 +69,17 @@ export async function socle(db: pg.PoolClient): Promise<Socle> {
   const [operateur, intrus] = [randomUUID(), randomUUID()];
   await personnesDEssai(db, operateur, intrus);
   await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-  const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
-  await db.query(
-    `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-     values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
-    [emetteur, operateur],
+  const { rows: designe } = await db.query(
+    "select 1 from facturation.emetteurs where valide_des = date '2026-01-01'",
   );
+  if (designe.length === 0) {
+    const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
+    await db.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2)`,
+      [emetteur, operateur],
+    );
+  }
   return { operateur, intrus };
 }
 

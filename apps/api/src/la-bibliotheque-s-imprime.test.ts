@@ -470,6 +470,11 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
         await c.query("begin");
         await c.query("set local session_replication_role = replica");
         await c.query("delete from facturation.emetteurs where organisation_id = $1", [emetteur]);
+        // La société qui émettait n'a pas de licence : archivée, elle ne reste pas listée « sans licence ».
+        await c.query(
+          "update identity.organizations set archived_at = now(), archived_reason = 'épreuve' where id = $1",
+          [emetteur],
+        );
         await c.query("commit");
       } finally {
         c.release();

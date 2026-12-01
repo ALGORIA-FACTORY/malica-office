@@ -91,12 +91,19 @@ export async function decor(
   const [operateur, titulaire] = [randomUUID(), randomUUID()];
   await personnesDEssai(db, operateur, titulaire);
   await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-  const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
-  await db.query(
-    `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-     values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
-    [emetteur, operateur],
+  // Un seul émetteur par date de désignation : si le socle en a déjà désigné un, on le garde (un second
+  // resterait une PME sans licence ni désignation, que la tour listerait « sans licence »).
+  const { rows: designe } = await db.query<{ organisation_id: string }>(
+    "select organisation_id from facturation.emetteurs where valide_des = date '2026-01-01'",
   );
+  if (designe.length === 0) {
+    const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
+    await db.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2)`,
+      [emetteur, operateur],
+    );
+  }
   await db.query("insert into identity.profiles (user_id, display_name) values ($1, $2)", [
     titulaire,
     "Samia Ben Salah",

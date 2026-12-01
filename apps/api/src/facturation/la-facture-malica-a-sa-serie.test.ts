@@ -593,6 +593,12 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const p = await unePme(db);
       // Le courriel est fermé à l'émission, comme les factures émises avant ce courriel. Le
       // renvoi dit l'état du jour (réglée ou à régler) : le code suit l'encaissement.
+      // La préférence prime sur ce courriel dans cette épreuve (décision du CEO du 30/11/2026 : par défaut la
+      // facture passe outre ; l'état « respecter » se règle en base par catégorie).
+      await db.query(
+        `insert into notif.reglages_transactionnels (categorie, passer_outre_preferences, motif)
+         values ('facture_paiement', false, 'Épreuve : la préférence prime')`,
+      );
       await db.query(
         `insert into notif.preferences (user_id, email_actif) values ($1, false)
          on conflict (user_id) do update set email_actif = false`,
