@@ -1030,9 +1030,18 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
       ttc: [
         { variante: "ttc_hors_timbre", champ: "net_a_payer" },
         { variante: "noyau", champ: "total_ttc" },
+        // Les variantes de retenue (M07, M09, M11) : le net à payer, quand la retenue se lit.
+        { variante: "ttc_avec_timbre_retenue", champ: "net_a_payer" },
+        { variante: "ttc_avec_timbre_retenue_signee", champ: "net_a_payer" },
+        { variante: "ttc_hors_timbre_retenue", champ: "net_a_payer" },
         { variante: "ttc_avec_timbre", champ: "total_ttc" },
       ],
-      retenue: [{ variante: "ttc_hors_timbre", champ: "montant_retenue_source" }],
+      retenue: [
+        { variante: "ttc_hors_timbre", champ: "montant_retenue_source" },
+        { variante: "ttc_avec_timbre_retenue", champ: "montant_retenue_source" },
+        { variante: "ttc_avec_timbre_retenue_signee", champ: "montant_retenue_source" },
+        { variante: "ttc_hors_timbre_retenue", champ: "montant_retenue_source" },
+      ],
       lignes: {
         designation: "designation",
         quantite: "quantite",

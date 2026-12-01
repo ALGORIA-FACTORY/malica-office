@@ -47,6 +47,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 import { decouperSql } from "./decouper-sql.mjs";
+import { verifierLEncodageDeLaBase } from "./encodage-de-la-base.mjs";
 import { migrationsEnRetard } from "./ordre-des-migrations.mjs";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,6 +102,14 @@ function sansMetaCommandes(nom, sql) {
 const client = new pg.Client({ connectionString: urlDeLaBase() });
 await client.connect();
 await client.query("set client_encoding to 'UTF8'");
+
+// Avant tout : une base qui n'est pas en UTF-8 range mal les accents des règles (encodage-de-la-base.mjs).
+const refusDEncodage = await verifierLEncodageDeLaBase(client);
+if (refusDEncodage) {
+  console.error(`\n${refusDEncodage}\n`);
+  await client.end();
+  process.exit(1);
+}
 
 try {
   // La compatibilité d'abord : schéma auth, rôles, auth.uid(). Idempotent.

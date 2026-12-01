@@ -74,7 +74,7 @@ describe("la garde d'abonnement", () => {
     api.echeance = { ...DU, credit_deduit: "6.950" };
     monter();
     const ligne = await screen.findByText(/^pme\.abonnement\.aPayer\.credit /);
-    expect(ligne.textContent).toContain("6.950 TND");
-    expect(ligne.textContent).toContain("22.610 TND");
+    expect(ligne.textContent).toContain("6,950\u00A0TND");
+    expect(ligne.textContent).toContain("22,610\u00A0TND");
   });
 });
