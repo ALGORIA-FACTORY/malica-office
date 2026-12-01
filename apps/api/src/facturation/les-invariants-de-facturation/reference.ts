@@ -229,6 +229,12 @@ export interface Scenario {
    * périodes ouvertes plus tard (montée, réactivation) se chiffrent à leur propre jour.
    */
   sansTarifALaNaissance?: boolean;
+  /**
+   * Le rattrapage du robot des comptabilités (`plateforme.reglages_facturation_auto.rattrapage_mois`, 1 dans le
+   * décor) : au premier passage qui établit un relevé de la comptabilité, le robot ne remonte que de
+   * `rattrapage_mois` mois clos ; rien n'est facturé d'office sur les mois d'avant son premier relevé (P4, T15).
+   */
+  rattrapage?: number;
 }
 
 type Cause =
@@ -353,6 +359,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let fermee = false;
   let suspendue = false;
   let dernierPassage: Jour = s.ancre;
+  /** Chaque passage du robot, payé ou non : le premier qui clôt un mois fixe la fenêtre de rattrapage. */
+  const passagesDuRobot: Array<{ jour: Jour; du: Interne | null }> = [];
   // Le solde créditeur : reçu, imputé aux périodes suivantes, rendu par la tour (décision du 25/11).
   const solde = { recu: 0, impute: 0, rendu: 0, restant: 0 };
 
@@ -517,6 +525,26 @@ export function simuler(s: Scenario, r: Regles): Attendu {
           dernierPassage = e.jour > dernierPassage ? e.jour : dernierPassage;
           if (!pmeCoupee) renouveler(e.jour, i);
         }
+        // Le dû que ce passage a posé sans qu'il soit payé : l'offre de l'instant, figée dans le relevé que ce
+        // passage établit (R7 : un relevé établi ne change plus, une descente du même jour ne le réécrit pas).
+        let du: Interne | null = null;
+        if (e.payer === false && !fermee && !suspendue && !pmeCoupee) {
+          const f: Jour = courante ? courante.au : frontiere;
+          if (f <= e.jour)
+            du = {
+              du: f,
+              au: echeanceDe(ancre, f).fin,
+              fin: echeanceDe(ancre, f).fin,
+              offre,
+              prixCycle: 0,
+              virtuelle: true,
+              annuelle: false,
+              rang: -1,
+              supplementPayant: payantes(offre, f),
+              supplementSocietes: societesPayantes(offre, f),
+            };
+        }
+        passagesDuRobot.push({ jour: e.jour, du });
         break;
       }
       case "perimetre_coupe":
@@ -758,14 +786,28 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   for (const c of cabinets) {
     if (c.effet === null) continue;
     let mois = moisCivil(c.effet).debut;
+    // Les passages (le périmètre des relevés ouvert) qui peuvent établir un mois : ceux qui le closent.
+    const passagesOuverts = passagesDuRobot
+      .filter((p) => cabinetsCoupes === null || p.jour < cabinetsCoupes)
+      .sort((x, y) => (x.jour < y.jour ? -1 : 1));
+    const premierQuiClot = passagesOuverts.find((p) => moisCivil(p.jour).debut > mois);
+    if (premierQuiClot !== undefined) {
+      // Le premier passage qui établit un relevé de cette comptabilité ne remonte que de `rattrapage` mois.
+      const plancher = ajouterMois(moisCivil(premierQuiClot.jour).debut, -(s.rattrapage ?? 1));
+      if (plancher > mois) mois = plancher;
+    }
     while (ajouterMois(mois, 1) <= dernierMoisClos) {
       if (cabinetsCoupes !== null && ajouterMois(mois, 1) > cabinetsCoupes) break;
       const fenetre = { du: mois > c.effet ? mois : c.effet, au: ajouterMois(mois, 1) };
       if (c.fin !== null && c.fin < fenetre.au) fenetre.au = c.fin;
       let fraction = 0n;
       const longueur = BigInt(joursEntre(mois, ajouterMois(mois, 1)));
+      // Le passage qui établit ce mois : le premier qui le clôt ; le dû qu'il a posé garde l'offre de son instant.
+      const etabli = passagesOuverts.find((x) => x.jour >= ajouterMois(mois, 1));
       for (const jour of jours(fenetre.du, fenetre.au)) {
-        const p = internes.find((x) => x.du <= jour && jour < x.fin);
+        const figee =
+          etabli?.du && etabli.du.du <= jour && jour < etabli.du.au ? etabli.du : undefined;
+        const p = figee ?? internes.find((x) => x.du <= jour && jour < x.fin);
         if (!p) continue;
         const tot =
           r.prix(p.offre, jour) +
