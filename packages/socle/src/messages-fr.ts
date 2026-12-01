@@ -663,6 +663,11 @@ export const fr = {
   "pme.verifie.tvaCollectee": "TVA que vous avez collectée",
   "pme.citation.source": "source",
   "pme.citation.aVerifier": "à vérifier",
+  "pme.lecture.globalePeuSure":
+    "Lecture globalement peu sûre : comparez avec la pièce avant de valider.",
+  "pme.lecture.raison.lecture_peu_sure": "Ce champ est difficile à lire sur la pièce.",
+  "pme.lecture.raison.ne_ferme_pas": "Les montants ne retombent pas sur le total.",
+  "pme.lecture.raison.date_hors_periode": "Cette date ne cadre pas avec la réception de la pièce.",
   "pme.piece.retour": "Vos documents",
   "pme.piece.voir": "Voir la facture",
   "pme.detail.voir": "Voir le détail",
