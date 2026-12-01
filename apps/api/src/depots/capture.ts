@@ -637,7 +637,7 @@ function versPieceLue(
     document_date?: string;
     document_kind?: string;
     currency?: string;
-    totals?: { ttc?: string };
+    totals?: { ttc?: string; base_ht?: string; vat?: string };
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
   const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
@@ -694,6 +694,9 @@ function versPieceLue(
     total,
     // Le TTC avant retenue et la retenue, que la ligne dit sous le net (`null` : aucune).
     retenue: cab || !retenue ? null : { montant: retenue.montant, totalTtc: retenue.totalTtc },
+    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40).
+    ht: lu?.totals?.base_ht ?? null,
+    tva: lu?.totals?.vat ?? null,
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,

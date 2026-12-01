@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import portraitMalica from "@/assets/malica.webp";
 import { GardeDuBon } from "@/components/malica/garde-du-bon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
+import { LuDeLaPiece } from "@/components/malica/lu-de-la-piece";
+import { CLE_DU_TYPE } from "@/lib/cle-du-type";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
@@ -1611,36 +1613,17 @@ function PmeCapturer() {
                 ) : null}
               </div>
             </div>
-            {(() => {
-              const p = enVerification;
-              const corriger = () =>
-                void navigate({ to: "/pme/piece/$pieceId", params: { pieceId: p.id } });
-              return (
-                <div className="lu">
-                  <LigneLue k={t("pme.extract.issuer")} v={p.emetteur} onCorriger={corriger} />
-                  <LigneLue
-                    k={t("pme.extract.date")}
-                    v={jour(p.dateDocument)}
-                    onCorriger={corriger}
-                  />
-                  <LigneLue
-                    k={t("pme.capture.lu.type")}
-                    v={p.kind === null ? null : t(CLE_DU_TYPE[p.kind])}
-                    onCorriger={corriger}
-                  />
-                  <LigneLue
-                    k={t("pme.capture.lu.total")}
-                    v={
-                      p.total === null
-                        ? null
-                        : `${montant(p.total, locale)} ${p.devise ?? pme.currency}`
-                    }
-                    mono
-                    onCorriger={corriger}
-                  />
-                </div>
-              );
-            })()}
+            <LuDeLaPiece
+              piece={enVerification}
+              devise={pme.currency}
+              jour={jour}
+              onCorriger={() =>
+                void navigate({
+                  to: "/pme/piece/$pieceId",
+                  params: { pieceId: enVerification.id },
+                })
+              }
+            />
             <div className="go">
               {/*
                * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a
@@ -2111,50 +2094,3 @@ function PmeCapturer() {
     </div>
   );
 }
-
-/**
- * Une ligne de ce que Malica a lu.
- *
- * Trois états, et non deux : la valeur, le vide, et l'absence. `null` est
- * ambre et se dit « je n'ai pas lu » — pas « 0 ». Confondre les deux sur une
- * pièce comptable est la pire chose que cet écran puisse faire.
- */
-function LigneLue({
-  k,
-  v,
-  mono,
-  onCorriger,
-}: {
-  k: string;
-  v: string | null;
-  mono?: boolean;
-  onCorriger?: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <button
-      type="button"
-      onClick={onCorriger}
-      aria-label={`${k} — ${t("pme.capture.lu.corriger")}`}
-    >
-      <span className="k">{k}</span>
-      <span className={["v", mono ? "mono" : "", v === null ? "am" : ""].filter(Boolean).join(" ")}>
-        {v ?? t("pme.capture.lu.nonLu")}
-      </span>
-      <span className="ed" aria-hidden>
-        <svg viewBox="0 0 24 24" className="g">
-          <path d="M4 20h4L19 9l-4-4L4 16z" />
-        </svg>
-      </span>
-    </button>
-  );
-}
-
-/** Les deux seuls types que la lecture rend aujourd'hui. Le référentiel en
- *  porte douze, et `referentiel.typesDeDocument` les nomme ; `PieceLue.kind`,
- *  lui, n'en porte que deux. On n'affiche donc que ce qu'on reçoit — et par
- *  une clé, jamais par le code de la base. */
-const CLE_DU_TYPE: Record<"facture_achat" | "facture_vente", MessageKey> = {
-  facture_achat: "pme.capture.type.achat",
-  facture_vente: "pme.capture.type.vente",
-};

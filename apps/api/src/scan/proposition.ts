@@ -517,17 +517,22 @@ export function composerLaProposition(
    * posée, ou son code corrigé — jamais en silence, la déduction est au
    * jugement et sa réserve au verdict.
    */
-  const tauxDeduit = (n.deduits ?? []).find((d) => d.champ === "lines[0].tax_code");
-  const libelleDuTaux = r.taxRates.find((t) => t.code === tauxDeduit?.valeur)?.label;
-  const lignesLues = tauxDeduit
-    ? [
-        {
-          ...payload.lines?.[0],
-          label: payload.lines?.[0]?.["label"] || libelleDuTaux || tauxDeduit.valeur,
-          tax_code: tauxDeduit.valeur,
-        },
-      ]
-    : (payload.lines ?? []);
+  const tauxDeduit = (i: number) =>
+    (n.deduits ?? []).find((d) => d.champ === `lines[${i}].tax_code`);
+  /*
+   * Une ligne seule dont le taux se déduit est POSÉE même si la lecture n'en a
+   * aucune ; plusieurs lignes sans code reçoivent chacune le leur
+   * (`taux-par-ligne.ts`, OCR-44). Les lignes lues gardent tout le reste.
+   */
+  const lignesBrutes = payload.lines ?? [];
+  const lignesLues = (lignesBrutes.length === 0 && tauxDeduit(0) ? [{}] : lignesBrutes).map(
+    (l, i) => {
+      const d = tauxDeduit(i);
+      if (!d) return l;
+      const libelleDuTaux = r.taxRates.find((t) => t.code === d.valeur)?.label;
+      return { ...l, label: l["label"] || libelleDuTaux || d.valeur, tax_code: d.valeur };
+    },
+  );
   const droits = payload.other_charges ?? [];
   if (m.bases.length !== lignesLues.length || m.bases.some((b) => b.ht === null))
     return {

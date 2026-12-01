@@ -1662,6 +1662,12 @@ export interface PieceLue {
   total: string | null;
   /** La retenue tranchée et le TTC avant elle ; `null` ou absent : aucune. */
   retenue?: { montant: string; totalTtc: string } | null;
+  /**
+   * La base HT et la TVA que la lecture a rendues, chaînes décimales du Socle ; `null` : non
+   * lues. L'étape « Vérifier la lecture » les montre, pour que la somme se relise (OCR-40).
+   */
+  ht?: string | null;
+  tva?: string | null;
   devise: string | null;
   /** Les décimales de `devise` au référentiel (`ref.devises`) ; `null` si elle n'y est pas. */
   decimales?: number | null;

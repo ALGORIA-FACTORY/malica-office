@@ -240,7 +240,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       rate: String(r.rate),
     })),
   };
-  const construire = (lecture: VisionRead) =>
+  const construire = (lecture: VisionRead, reperesDuClient: readonly string[]) =>
     buildExtractFromTokenPlan({
       tokens: lecture.tokens,
       selection: lecture.selection,
@@ -256,6 +256,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       regles: contexte.regles,
       // Le lecteur décide des chiffres orientaux (`litLesChiffresOrientaux`).
       lecteur: lecture.lecteur,
+      // Les repères du client, de la grille du pack : le nom imprimé dessous n'est pas un émetteur.
+      reperesDuClient,
     });
 
   /*
@@ -299,11 +301,12 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   const lire = async (p: Parameters<Lecteurs["lire"]>[0], passe: Passe) => {
     const brute = await tracerLOcr(pieceId, passe, () => lecteurs.lire(p));
     const lecture = await sudoku.lire(brute);
-    const proposee = construire(brute);
+    const reperes = await sudoku.reperesDuClient();
+    const proposee = construire(brute, reperes);
     const decimales = decimalesDe(proposee);
     tracerLExtraction(pieceId, passe, proposee, qualiteDeLecture(proposee), decimales);
     tracerLeSudoku(pieceId, passe, sudoku.verdict(lecture), proposee, decimales);
-    return { lecture, construite: lecture === brute ? proposee : construire(lecture) };
+    return { lecture, construite: lecture === brute ? proposee : construire(lecture, reperes) };
   };
   return { contexte, parametres, sudoku, lire, decimalesDe };
 }

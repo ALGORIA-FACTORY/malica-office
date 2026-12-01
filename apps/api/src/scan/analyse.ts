@@ -58,12 +58,14 @@ import {
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
+  candidatsMontant,
   normaliserMontants,
   tauxNul,
   type EntreeMontants,
   type ResultatNormalisation,
 } from "./normaliser-montants.ts";
 import { appliquerLesPrecisions } from "./precisions-de-lecture.ts";
+import { retrouverLesTauxDesLignes } from "./taux-par-ligne.ts";
 import {
   lireLesReglagesComptables,
   reglageDesAvoirs,
@@ -84,6 +86,10 @@ const PARAMETRES = [
   // sans la lire, et une facture de janvier confirmee en mars part dans la
   // declaration de mars.
   "piece.ecart_date_jours",
+  // Au-dela de cet ecart, ce n'est plus un rattrapage mais une date mal lue (ou
+  // un exercice clos) : la date se demande, aucune ecriture ne se propose
+  // (OCR-42 : 19/02/2026 lu 19/06/2016).
+  "piece.ecart_date_max_jours",
 ] as const;
 
 /** La bande du haut de la première page, où s'imprime le titre du document. */
@@ -553,11 +559,98 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       raison: `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
     };
   }
-  if (sansTaux)
+  /*
+   * ======================== PLUSIEURS LIGNES, DES CODES ABSENTS (OCR-44, 27 nov. 2026)
+   *
+   * Un achat manuscrit à quatre taux, lu juste, sortait « les montants ne se
+   * recoupent pas » : aucune ligne ne portait de code, et « taux inconnu »
+   * tenait lieu de raison. La facture imprime pourtant sa TVA et son total :
+   * un partage des taux entre les lignes sans code, UN SEUL, les fait tenir.
+   * Il se retrouve (`taux-par-ligne.ts`), se DIT (valeurs déduites, réserve au
+   * cabinet) et ne se devine jamais : deux partages possibles, ou aucun, et la
+   * pièce reste à préciser — pour la vraie raison.
+   */
+  if (sansTaux) {
+    const lireMineur = (texte: string | null): number | null => {
+      if (texte === null) return null;
+      const lectures = candidatsMontant(texte, lecture);
+      return lectures.length === 1 ? lectures[0]!.mineur : null;
+    };
+    const basesImprimees = lignes.map((_, i) => brut(`lines[${i}].base_ht`));
+    const tvaImprimee = brut("totals.vat");
+    const trouve = retrouverLesTauxDesLignes(
+      {
+        codes: lignes.map((x) => x.tax_code),
+        bases: basesImprimees.map(lireMineur),
+        tva: lireMineur(tvaImprimee),
+        taux: r.taux,
+        tolerance: lecture.toleranceMineure,
+      },
+      (codes) => {
+        const n = normaliserMontants(
+          {
+            bases: lignes.map((_, i) => ({
+              ht: basesImprimees[i] ?? null,
+              taux: r.taux.get(codes[i]!)!,
+            })),
+            htTotal: brut("totals.base_ht"),
+            tva: tvaImprimee,
+            autres,
+            ttc: brut("totals.ttc"),
+            retenue: brut("totals.withholding"),
+            chemins,
+          },
+          lecture,
+        );
+        // Comme pour une ligne seule : le taux se prouve par une TVA et un total LUS.
+        return n.etat === "tranche" &&
+          n.deduits.length === 0 &&
+          n.totalNonLu === null &&
+          n.montants.tva !== null
+          ? n
+          : null;
+      },
+    );
+    if (trouve.issue === "un") {
+      const { codes, normalisation: n } = trouve;
+      const deduits = lignes.flatMap((x, i) =>
+        x.tax_code && r.taux.has(x.tax_code)
+          ? []
+          : [
+              {
+                champ: `lines[${i}].tax_code`,
+                valeur: codes[i]!,
+                formule: `taux de la ligne : seul partage des taux du paramétrage au ${dateRef} entre les lignes sans code qui fait tenir la TVA et le total imprimés`,
+                operandes: {
+                  base: basesImprimees[i] ?? "",
+                  tva: tvaImprimee ?? "",
+                  ttc: brut("totals.ttc") ?? "",
+                  imprime: x.tax_code ?? "",
+                },
+              },
+            ],
+      );
+      return {
+        ...n,
+        deduits,
+        raison: `${n.raison} ; les taux des lignes sans code sont déduits de la TVA et du total imprimés`,
+      };
+    }
+    if (trouve.issue === "aucun")
+      return rien(
+        `taux de TVA à préciser : aucun partage des taux du paramétrage au ${dateRef} entre les lignes sans code ne fait tenir la TVA et le total imprimés`,
+        devise,
+      );
+    if (trouve.issue === "plusieurs")
+      return rien(
+        `taux de TVA à préciser : plusieurs répartitions des taux entre les lignes sans code font tenir la TVA et le total imprimés`,
+        devise,
+      );
     return rien(
       `taux « ${sansTaux.tax_code ?? "—"} » inconnu du paramétrage au ${dateRef}`,
       devise,
     );
+  }
 
   const entree: EntreeMontants = {
     bases: lignes.map((x, i) => ({
@@ -652,6 +745,7 @@ export function jugerLaLecture(
     seuilConfianceReserve: r.parametres["lecture.confiance_reserve"],
     seuilConfianceBloquant: r.parametres["lecture.confiance_bloquante"],
     ecartDateJours: r.parametres["piece.ecart_date_jours"],
+    ecartDateMaxJours: r.parametres["piece.ecart_date_max_jours"],
     doublonProbable: r.doublonProbable,
     deviseDuDossier: r.deviseDuDossier,
     change: r.change,
@@ -689,7 +783,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-11-21.739d178a851a";
+export const REGLES_DU_JUGEMENT = "2026-12-01.d5b8286f787d";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
