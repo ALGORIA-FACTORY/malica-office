@@ -13,9 +13,11 @@ import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import {
   dateAEnregistrer,
   etiquetteDeLecture,
+  lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
   partageeAvecLeCabinet,
+  raisonDeLecture,
 } from "@/lib/fiche-de-la-piece";
 
 const suivi = (s: Partial<SuiviDEnvoi>): SuiviDEnvoi => ({
@@ -89,6 +91,51 @@ describe("l'étiquette d'une ligne lue (maquette « C »)", () => {
 
   it("tant que le jugement n'est pas arrivé, rien de faux : ni coche, ni « à vérifier »", () => {
     expect(etiquetteDeLecture({ confianceConnue: false, aVerifier: true })).toBe("inconnue");
+  });
+});
+
+/**
+ * Pilote, « Facture achat 2026/142 » : l'émetteur, la date et la TVA étaient « à vérifier » alors
+ * qu'ils étaient justes. Le jugement ne nomme plus que les champs réellement douteux, avec leur
+ * raison ; la confiance seulement globale se dit UNE fois, en tête.
+ */
+describe("la lecture globalement peu sûre se dit une fois", () => {
+  it("se dit quand le jugement l'a posée et qu'il est arrivé", () => {
+    expect(lectureGlobalementPeuSure({ confianceConnue: true, confianceGlobale: 0.5 })).toBe(true);
+  });
+
+  it("ne se dit pas quand aucune confiance globale ne limite la lecture", () => {
+    expect(lectureGlobalementPeuSure({ confianceConnue: true, confianceGlobale: null })).toBe(
+      false,
+    );
+    expect(lectureGlobalementPeuSure({ confianceConnue: true, confianceGlobale: undefined })).toBe(
+      false,
+    );
+  });
+
+  it("tant que le jugement n'est pas arrivé, rien de faux", () => {
+    expect(lectureGlobalementPeuSure({ confianceConnue: false, confianceGlobale: 0.5 })).toBe(
+      false,
+    );
+  });
+});
+
+describe("la raison d'un champ à vérifier, en mots simples", () => {
+  it("rend la clé du message de la raison que le jugement a posée", () => {
+    expect(raisonDeLecture({ issuer: "lecture_peu_sure" }, "issuer")).toBe(
+      "pme.lecture.raison.lecture_peu_sure",
+    );
+    expect(raisonDeLecture({ document_date: "date_hors_periode" }, "document_date")).toBe(
+      "pme.lecture.raison.date_hors_periode",
+    );
+    expect(raisonDeLecture({ "totals.vat": "ne_ferme_pas" }, "totals.vat")).toBe(
+      "pme.lecture.raison.ne_ferme_pas",
+    );
+  });
+
+  it("ne dit rien d'un champ dont le jugement ne donne pas de raison", () => {
+    expect(raisonDeLecture({}, "issuer")).toBeNull();
+    expect(raisonDeLecture(undefined, "issuer")).toBeNull();
   });
 });
 
