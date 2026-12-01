@@ -2641,6 +2641,9 @@ export const ar: Dict = {
   "refus.facturation.serie_invalide":
     "سلسلة غير صالحة: حروف كبيرة وأرقام تفصل بينها شرطات، وعدّاد من 4 إلى 9 أرقام.",
   "refus.facturation.reglage_date": "يسري ضبط الفواتير من اليوم أو بعده.",
+  "refus.facturation.echeance_invalide": "يجب أن يكون أجل الدفع عددًا صحيحًا من الأيام بين 0 و365.",
+  "refus.facturation.echeance_a_dire":
+    "لا يوجد أجل دفع ساري: يجب أن يذكره القرار (jours_echeance).",
   "refus.facturation.devise_inconnue": "هذه العملة غير موجودة في المرجع.",
   "refus.facturation.renvoi_pme_seulement": "لا تُعاد بالبريد إلا فاتورة شركة.",
   "refus.paiement.encaissement_requis": "تُفعَّل وسيلة الدفع مع وسيلة تحصيلها.",

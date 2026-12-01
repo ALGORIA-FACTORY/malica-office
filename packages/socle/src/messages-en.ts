@@ -2746,6 +2746,10 @@ export const en: Dict = {
   "refus.facturation.serie_invalide":
     "Invalid series: capital letters and digits separated by hyphens, and a counter of 4 to 9 digits.",
   "refus.facturation.reglage_date": "An invoice setting applies from today or later.",
+  "refus.facturation.echeance_invalide":
+    "The payment term must be a whole number of days, from 0 to 365.",
+  "refus.facturation.echeance_a_dire":
+    "No payment term is in force: the decision must state it (jours_echeance).",
   "refus.facturation.devise_inconnue": "This currency does not exist in the reference data.",
   "refus.facturation.renvoi_pme_seulement": "Only a company’s invoice can be re-sent by email.",
   "refus.paiement.encaissement_requis": "A payment method is activated with its collection method.",

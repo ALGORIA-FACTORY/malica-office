@@ -2840,6 +2840,10 @@ export const fr = {
   "refus.facturation.serie_invalide":
     "Série invalide : lettres capitales et chiffres séparés par des tirets, et un compteur de 4 à 9 chiffres.",
   "refus.facturation.reglage_date": "Un réglage des factures vaut pour aujourd’hui ou plus tard.",
+  "refus.facturation.echeance_invalide":
+    "L’échéance de paiement doit être un nombre entier de jours, de 0 à 365.",
+  "refus.facturation.echeance_a_dire":
+    "Aucune échéance de paiement n’est en vigueur : la décision doit la dire (jours_echeance).",
   "refus.facturation.devise_inconnue": "Cette devise n’existe pas au référentiel.",
   "refus.facturation.renvoi_pme_seulement":
     "Seule la facture d’une société se renvoie par courriel.",

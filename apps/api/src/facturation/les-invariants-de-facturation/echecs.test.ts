@@ -47,7 +47,8 @@ describe("le classement des échecs face à la liste des échecs connus", () => 
 describe("le mode strict", () => {
   it("rend une liste vide : plus aucun défaut n'est connu", () => {
     assert.deepEqual(lireLesEchecsConnus(new Set(), true), []);
-    assert.ok(lireLesEchecsConnus(new Set(), false).length > 0);
+    // La liste du dépôt est vide : aucun défaut n'est connu, strict ou non (une ligne qui revient se voit ici).
+    assert.deepEqual(lireLesEchecsConnus(new Set(), false), []);
   });
 
   it("chaque ligne de la liste a un lot, une raison nommée, et au moins un invariant", () => {
