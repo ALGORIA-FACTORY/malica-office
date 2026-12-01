@@ -76,6 +76,15 @@ async function jourPlus(db: pg.PoolClient, depuis: string, n: number): Promise<s
   return rows[0]!.j;
 }
 
+/** `depuis` + `n` mois civils (le jour de l'ancre, ramené au dernier jour d'un mois plus court). */
+async function jourPlusMois(db: pg.PoolClient, depuis: string, n: number): Promise<string> {
+  const { rows } = await db.query<{ j: string }>(
+    "select (($1::date) + make_interval(months => $2::int))::date::text as j",
+    [depuis, n],
+  );
+  return rows[0]!.j;
+}
+
 /** Un émetteur, une PME et sa licence ; le périmètre « PME » de la facturation d'avance ouvert. */
 async function soclePme(db: pg.PoolClient, ancre: string, offre = "basic") {
   const s = await socle(db);
@@ -1193,7 +1202,9 @@ describe("la fiscalité se lit au début de la période", { skip: !ADMIN }, () =
     it("une période à cheval (18/12 → 18/01) : UNE facture, au taux du 18/12 ; la suivante, au taux du 18/01", async () => {
       await aBlanc(async (db) => {
         const d18 = await jourPlus(db, PIVOT, -14);
-        const j18 = await jourPlus(db, PIVOT, 17);
+        // Les cycles sont des mois civils d'ancre d18 : la période à cheval finit un mois plus tard (et non
+        // 31 jours : le mois d'un jour réel n'a pas toujours 31 jours).
+        const j18 = await jourPlusMois(db, d18, 1);
         const { p } = await soclePme(db, d18);
         await poserUneLoiFictive(db, PIVOT);
         await passer(db, d18);
@@ -1205,7 +1216,7 @@ describe("la fiscalité se lit au début de la période", { skip: !ADMIN }, () =
           fs.map((f) => [f.couvre_du, f.couvre_au]),
           [
             [d18, j18],
-            [j18, await jourPlus(db, j18, 31)],
+            [j18, await jourPlusMois(db, j18, 1)],
           ],
         );
         const [avant, apres] = [await fiscalite(db, d18), await fiscalite(db, j18)];
