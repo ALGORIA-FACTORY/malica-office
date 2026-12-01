@@ -6420,7 +6420,7 @@ export const fr = {
   "tour.fiscalite.geste.publiee": "Période publiée",
   "tour.fiscalite.geste.comblee": "Trou comblé",
   "tour.fiscalite.geste.controlee": "Plage contrôlée",
-  "tour.fiscalite.journal.controle": "Du {du} au {au} : {n} plage(s) en défaut",
+  "tour.fiscalite.journal.controle": "Du {du} au {au} : plages en défaut : {n}",
   "tour.fiscalite.journal.source": "Source : {source}",
   "tour.fiscalite.journal.motif": "Motif : {motif}",
   "pme.capture.etapes": "Étapes de l'ajout",

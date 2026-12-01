@@ -5926,7 +5926,7 @@ export const ar: Dict = {
   "tour.fiscalite.geste.publiee": "فترة منشورة",
   "tour.fiscalite.geste.comblee": "ثغرة مسدودة",
   "tour.fiscalite.geste.controlee": "مدى مراقَب",
-  "tour.fiscalite.journal.controle": "من {du} إلى {au}: {n} مدى(ى) معيبة",
+  "tour.fiscalite.journal.controle": "من {du} إلى {au}: مدًى معيبة: {n}",
   "tour.fiscalite.journal.source": "المصدر: {source}",
   "tour.fiscalite.journal.motif": "السبب: {motif}",
   "pme.capture.etapes": "خطوات الإضافة",

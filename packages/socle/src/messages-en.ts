@@ -6188,7 +6188,7 @@ export const en: Dict = {
   "tour.fiscalite.geste.publiee": "Period published",
   "tour.fiscalite.geste.comblee": "Gap filled",
   "tour.fiscalite.geste.controlee": "Range checked",
-  "tour.fiscalite.journal.controle": "From {du} to {au}: {n} faulty range(s)",
+  "tour.fiscalite.journal.controle": "From {du} to {au}: faulty ranges: {n}",
   "tour.fiscalite.journal.source": "Source: {source}",
   "tour.fiscalite.journal.motif": "Reason: {motif}",
   "pme.capture.etapes": "Adding steps",

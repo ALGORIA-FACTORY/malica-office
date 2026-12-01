@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { useI18n, type MessageKey } from "@/i18n";
-import { jourOuInstant, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import { montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   ControleFiscalDeLaTour,
@@ -30,8 +30,23 @@ import {
 } from "./fiscalite-lisible";
 
 const CLE_DU_RELEVE = ["tour-fiscalite"] as const;
-const JOUR = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
-const INSTANT = { ...JOUR, hour: "2-digit", minute: "2-digit" } as const;
+/**
+ * Une date de la base (AAAA-MM-JJ) ou un instant, écrits JJ/MM/AAAA [HH:MM] avec des chiffres latins, quelle que
+ * soit la langue : le formateur arabe y glisse des marques de sens (U+200F) qui retournent la date dans une
+ * cellule lue de gauche à droite (relevé au contrôle visuel du 1er décembre 2026).
+ */
+function dateLisible(iso: string, avecHeure = false): string {
+  if (iso.length === 10) return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const f = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+  return (avecHeure ? f : f.slice(0, 10)).replace(",", "");
+}
 
 /** Un fragment de gauche à droite dans une phrase écrite de droite à gauche : une date, un montant, un taux. */
 const ltr = (s: string) => `⁦${s}⁩`;
@@ -100,7 +115,7 @@ export function LaFiscaliteEnVigueur() {
   const { t, locale } = useI18n();
   const releve = useReleve();
   const d = releve.data;
-  const jour = (iso: string) => jourOuInstant(iso, locale, JOUR);
+  const jour = (iso: string) => dateLisible(iso);
   const vigueur = d?.en_vigueur;
 
   return (
@@ -135,7 +150,10 @@ export function LaFiscaliteEnVigueur() {
                 <dt className={TEXTE}>{t("tour.fiscalite.timbre")}</dt>
                 <dd className="font-mono text-[15px] text-foreground" dir="ltr">
                   {vigueur.timbre
-                    ? montantEtDevise(montant(vigueur.timbre, locale), vigueur.devise)
+                    ? montantEtDevise(
+                        montant(vigueur.timbre.replace(/(\.\d{3})0+$/, "$1"), locale),
+                        vigueur.devise,
+                      )
                     : ""}
                 </dd>
               </div>
@@ -254,7 +272,7 @@ export function PublierLaFiscalite() {
         motif,
       ),
     onSuccess: async () => {
-      setRetour(t("tour.fiscalite.publier.fait", { date: ltr(jourOuInstant(date, locale, JOUR)) }));
+      setRetour(t("tour.fiscalite.publier.fait", { date: ltr(dateLisible(date)) }));
       setTaux("");
       setTimbre("");
       setCode("");
@@ -347,8 +365,8 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
     onSuccess: () => {
       setRetour(
         t("tour.fiscalite.combler.fait", {
-          du: ltr(jourOuInstant(props.plage.du, locale, JOUR)),
-          au: ltr(jourOuInstant(props.plage.au, locale, JOUR)),
+          du: ltr(dateLisible(props.plage.du)),
+          au: ltr(dateLisible(props.plage.au)),
         }),
       );
       props.onFait();
@@ -403,7 +421,7 @@ export function ControlerLaFiscalite() {
   const auEff = au ?? d?.prochaine_echeance ?? d?.jour ?? "";
   const [resultat, setResultat] = useState<ControleFiscalDeLaTour | null>(null);
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const jour = (iso: string) => ltr(jourOuInstant(iso, locale, JOUR));
+  const jour = (iso: string) => ltr(dateLisible(iso));
 
   const controler = useMutation({
     mutationFn: () => office().tour.fiscaliteControler(duEff, auEff),
@@ -467,8 +485,8 @@ export function ControlerLaFiscalite() {
                       {" · "}
                       <span dir="ltr" className="font-mono text-[13px]">
                         {t("tour.fiscalite.controle.plage", {
-                          du: jourOuInstant(p.du, locale, JOUR),
-                          au: jourOuInstant(p.au, locale, JOUR),
+                          du: dateLisible(p.du),
+                          au: dateLisible(p.au),
                           jours: p.jours,
                         })}
                       </span>
@@ -563,14 +581,14 @@ export function LeJournalDeLaFiscalite() {
               {j.par}
               {" · "}
               <span dir="ltr" className="font-mono text-[13px]">
-                {jourOuInstant(j.le, locale, INSTANT)}
+                {dateLisible(j.le, true)}
               </span>
             </span>
             {j.geste === "controlee"
               ? ligne(
                   t("tour.fiscalite.journal.controle", {
-                    du: ltr(jourOuInstant(String(j.payload["du"]), locale, JOUR)),
-                    au: ltr(jourOuInstant(String(j.payload["au"]), locale, JOUR)),
+                    du: ltr(dateLisible(String(j.payload["du"]))),
+                    au: ltr(dateLisible(String(j.payload["au"]))),
                     n: Number(j.payload["plages"] ?? 0),
                   }),
                 )
