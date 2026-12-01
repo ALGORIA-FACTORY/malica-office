@@ -367,6 +367,7 @@ export async function lireLeContexteDuSudoku(
     formes,
     regles,
     sansIa,
+    retenues,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -472,6 +473,17 @@ export async function lireLeContexteDuSudoku(
         order by exigence, champ`,
       [packId, grilleCode, jour],
     ),
+    // Les taux de retenue à la source qui se règlent sur le TTC d'une facture, au jour dit
+    // (`ref.retenues_au_reglement`) : le barème qui fait lire une retenue sans signe sans la
+    // confondre avec le net à payer (la preuve « taux » des variantes de retenue).
+    db.query<{ code: string; taux: string }>(
+      `select r.code, r.taux::text as taux
+         from ref.retenues_au_reglement(
+                (select jurisdiction from ref_packs_v where id = $1), $2::date) r
+        where r.base = 'ttc' and r.taux > 0
+        order by r.rang, r.code`,
+      [packId, jour],
+    ),
   ]);
 
   const param = (code: string): number => {
@@ -565,6 +577,11 @@ export async function lireLeContexteDuSudoku(
         tva: taux.rows
           .filter((t) => ppm(t.rate) > 0)
           .map((t) => ({ code: t.code, ppm: ppm(t.rate) })),
+        // Sans taux de retenue au référentiel, pas de barème : une preuve qui le nomme n'est pas
+        // exécutée, jamais une retenue lue contre un barème vide.
+        ...(retenues.rows.length > 0
+          ? { retenue: retenues.rows.map((t) => ({ code: t.code, ppm: ppm(t.taux) })) }
+          : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
       charges: [...parCode.values()],
@@ -767,7 +784,23 @@ export function resoudreLaPiece(
     ...(texteExact ? { texte_exact: true } : {}),
     ...(lecteurGeneratif ? { lecteur_generatif: true } : {}),
   };
-  const noms = [...new Set(grille.preuves.flatMap((p) => (p.variante ? [p.variante] : [])))].sort();
+  // Une preuve peut nommer le champ (`si_annoncee`) dont le libellé doit se lire sur la pièce pour
+  // que sa variante serve : sans lui, la variante prouverait ce que sa jumelle prouve déjà, et la
+  // jouer ne ferait que doubler le temps de résolution. Dans le doute (aucun repère en base), on joue.
+  const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const texteDeLaPiece = sansAccent(jetons.map((j) => j.texte).join(" "));
+  const annoncee = (champ: string): boolean => {
+    const repere = grille.champs.find((c) => c.code === champ);
+    const reperes = [...(repere?.reperes_fr ?? []), ...(repere?.reperes_ar ?? [])];
+    return reperes.length === 0 || reperes.some((r) => texteDeLaPiece.includes(sansAccent(r)));
+  };
+  const attendue = (p: (typeof grille.preuves)[number]): boolean => {
+    const champ = (p.expression as Record<string, unknown> | null)?.["si_annoncee"];
+    return typeof champ !== "string" || annoncee(champ);
+  };
+  const noms = [
+    ...new Set(grille.preuves.flatMap((p) => (p.variante && attendue(p) ? [p.variante] : []))),
+  ].sort();
   if (noms.length === 0) return moteur({ jetons, grille, pack, ...avecConnus });
 
   const jouees = noms.map((variante) => ({
@@ -830,7 +863,21 @@ export function resoudreLaPiece(
     }
     return (entieres[0] ?? jouees[0]!).sortie;
   }
-  const premiere = prouvees[0]!;
+  /*
+   * À preuve égale, la variante qui LIT la retenue imprimée l'emporte : les variantes de retenue
+   * (M06 à M11) prouvent aussi, sans retenue, ce que `ttc_avec_timbre` ou `ttc_hors_timbre`
+   * prouvent, et l'ordre des noms ne doit pas décider si le net à payer se lit ou se perd
+   * (OCR-22, OCR-35, OCR-43).
+   */
+  const litLaRetenue = (j: (typeof prouvees)[number]) =>
+    roles.retenue.some(
+      (t) =>
+        (t.variante === null || t.variante === j.variante) &&
+        j.sortie.champs[t.champ]?.statut === "prouve" &&
+        (j.sortie.champs[t.champ]?.refs.length ?? 0) > 0 &&
+        j.sortie.champs[t.champ]?.valeur !== "0",
+    );
+  const premiere = prouvees.find(litLaRetenue) ?? prouvees[0]!;
   if (prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie))) {
     return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
   }
