@@ -11,7 +11,7 @@ leur côté, sans retenue ni destinataire.
 | `notif.envois` | une ligne par destinataire et par canal (`app`, `email`, `push`), en ajout seul (R7) |
 | `notif.remises` | ce qu'il est advenu d'un envoi : remis, échoué, refusé. L'état se déduit (`notif.envois_v`) |
 | `notif.suites` | ce que la personne en a fait : `lue`, ou `tranchee` avec son issue. Un fait par personne |
-| `notif.diffusions` | quel genre part sur quel canal, avec quel gabarit, daté. Livré : les quatre paliers de relance d'impayé, par courriel |
+| `notif.diffusions` | quel genre part sur quel canal, avec quel gabarit, daté. Les quatre paliers de relance d'impayé ont pris fin le 1er décembre 2026 (la facture impayée n'existe plus : I4, R1) ; leurs gabarits restent |
 | `notif.gabarits`, `notif.preferences` | les textes, versionnés ; ce que la personne a demandé (cadence, silence, canaux) |
 
 | Fonction | Rôle |
@@ -88,7 +88,6 @@ transaction (`apps/api/src/relances/travailleur.ts`) :
    pendant un appel lent. Une épreuve le vérifie (`la-file-reserve-sans-verrou.test.ts`).
 3. `notif.remettre` inscrit le résultat (`remis` ou `echoue`).
 
-Une réservation sans résultat à son échéance repart au tour suivant. Le plafond
-d'essais est le réglage de relances de l'exploitant : **absent, la file lève
-`refus.relances.reglage_absent`** et rien ne part, relances comprises, jusqu'à
-ce que `plateforme.relances_regler` ait été appelé.
+Une réservation sans résultat à son échéance repart au tour suivant. Aucun réglage
+de l'exploitant n'est requis pour qu'un courriel parte ; un courriel `impaye.%` resté
+en file n'est jamais remis (la facture impayée n'existe plus).

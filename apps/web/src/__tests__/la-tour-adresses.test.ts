@@ -64,7 +64,6 @@ describe("les adresses de la tour", () => {
           "factures",
           "fiscalite",
           "fonctions",
-          "relances",
           "calendrier",
           "licences",
           "acces",

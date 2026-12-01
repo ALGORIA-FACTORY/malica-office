@@ -480,16 +480,8 @@ describe("la facture part chaque jour", { skip: !ADMIN }, () => {
       );
       await refuse("select plateforme.facturation_auto_etat()", [], /refus\.reserve\.plateforme$/);
       await refuse("select fabrique.facturation_du_jour($1::date)", [m.jour], /permission denied/);
-      await refuse(
-        "select facturation.emission_de_la_licence($1, $2::date)",
-        [m.licence, m.mois],
-        /permission denied/,
-      );
-      await refuse(
-        "select facturation.emettre($1, $2::date)",
-        [m.licence, m.mois],
-        /refus\.reserve\.plateforme$/,
-      );
+      // I4 : plus aucune porte n'émet une facture avant l'encaissement (voir « aucun chemin ne crée une facture
+      // impayée »), il n'y a donc plus à refuser `emettre` ni `emission_de_la_licence` à l'intrus.
 
       // L'opérateur règle, mais ne fait pas passer le robot à sa place.
       await enPersonne(db, m.operateur);

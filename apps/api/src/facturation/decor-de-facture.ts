@@ -509,6 +509,23 @@ export async function passerEtPayer(db: pg.PoolClient, jour: string): Promise<vo
   await payerLesDus(db);
 }
 
+/**
+ * La première période de la PME est payée le `jour` (R1 : une facture naît au paiement, réglée) : le robot pose
+ * la demande, le titulaire la paie. Rend la facture de base ainsi née.
+ */
+export async function laFactureDeBase(db: pg.PoolClient, d: Decor, jour: string): Promise<string> {
+  await ouvrirLePerimetrePme(db, d);
+  await passerEtPayer(db, jour);
+  const { rows } = await db.query<{ id: string }>(
+    `select id from facturation.factures
+      where licence_id = $1 and nature = 'base' and avoir_de is null and payeur_type = 'titulaire'
+      order by couvre_du limit 1`,
+    [d.licence],
+  );
+  if (!rows[0]) throw new Error("le paiement n'a fait naître aucune facture de base");
+  return rows[0].id;
+}
+
 export interface FactureDAvance {
   nature: string;
   couvre_du: string;

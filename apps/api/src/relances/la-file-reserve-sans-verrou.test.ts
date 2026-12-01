@@ -1,15 +1,15 @@
 /**
  * La file des courriels réserve, et ne verrouille pas pendant l'envoi.
  *
- *   - sans réglage de relances, la file refuse en disant pourquoi (explicite) ;
+ *   - la file rend les courriels décidés sans aucun réglage, et ne rend jamais un rappel d'impayé resté en
+ *     file : la facture impayée n'existe plus (I4, R1) ;
  *   - une réservation vivante empêche de la redonner ; une réservation expirée
  *     repart (un processus qui tombe ne bloque pas un courriel pour toujours) ;
  *   - pendant un appel de transport lent, AUCUN verrou ne tient sur la ligne
  *     du courriel, et la réservation est déjà visible d'une autre connexion.
  *
  * Les deux premiers cas tournent dans une transaction annulée. Le troisième
- * exige des transactions séparées, donc des données committées : il pose un
- * réglage de relances fermé (`actives = false`), l'état par défaut.
+ * exige des transactions séparées, donc des données committées.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -72,31 +72,34 @@ describe("la file des courriels réserve, sans verrou pendant l'envoi", { skip: 
     await pool?.end();
   });
 
-  it("sans réglage de relances, la file ne refuse pas (décision du 14 novembre)", async () => {
+  it("la file rend un courriel décidé sans aucun réglage, et jamais un rappel d'impayé resté en file", async () => {
     await aBlanc(async (db) => {
-      await unCourrielDecide(db, `absent-${randomUUID()}@essai.local`);
-      // Désactive le déclencheur d'ajout seul et retire tout réglage, dans la transaction.
+      const email = `sans-reglage-${randomUUID()}@essai.local`;
+      const { titulaire } = await unCourrielDecide(db, email);
+      // Un rappel posé avant la décision du 1er décembre 2026, resté « à remettre » : même destinataire, gabarit
+      // et rendu d'un courriel décidé, sous le code d'un genre dont la diffusion a pris fin.
       await db.query(
-        "alter table plateforme.reglages_relances disable trigger reglages_relances_ne_se_reecrivent_pas",
+        `insert into notif.envois (tenant_id, destinataire, code, canal, gabarit_id, sujet_cle,
+                                   titre_rendu, corps_rendu, decision, donnees)
+         select tenant_id, destinataire, 'impaye.rappel', canal, gabarit_id, sujet_cle,
+                titre_rendu, corps_rendu, 'a_remettre', donnees
+           from notif.envois where destinataire = $1 and canal = 'email' and code = 'piece.a_valider'`,
+        [titulaire],
       );
-      await db.query("delete from plateforme.reglages_relances");
-      // Décision de recette du 14 novembre : sans réglage, seule l'impayé est retenu (avis, pas refus).
-      const { rows } = await db.query<{ email: string }>(
-        "select email from notif.reserver_courriels(10, interval '10 minutes')",
+      const { rows } = await db.query<{ code: string }>(
+        "select code from notif.reserver_courriels(1000000, interval '10 minutes') where email = $1",
+        [email],
       );
-      // La file répond (pas de refus) ; le courriel de l'autre genre n'est pas
-      // vérifié ici : son envoi dépend de l'audience du test, à confirmer en base.
-      assert.ok(Array.isArray(rows));
+      assert.deepEqual(
+        rows.map((r) => r.code),
+        ["piece.a_valider"],
+      );
     });
   });
 
   it("une réservation vivante n'est pas redonnée ; une réservation expirée repart", async () => {
     await aBlanc(async (db) => {
       const { titulaire } = await unCourrielDecide(db, `vivante-${randomUUID()}@essai.local`);
-      await db.query(
-        "insert into plateforme.reglages_relances (actives, suspension_automatique, motif, decide_par) values (false, false, 'essai', $1)",
-        [titulaire],
-      );
       const email = (
         await db.query<{ email: string }>("select email from auth.users where id = $1", [titulaire])
       ).rows[0]!.email;
@@ -118,10 +121,6 @@ describe("la file des courriels réserve, sans verrou pendant l'envoi", { skip: 
         db,
         `expiree-${randomUUID()}@essai.local`,
       );
-      await db.query(
-        "insert into plateforme.reglages_relances (actives, suspension_automatique, motif, decide_par) values (false, false, 'essai', $1)",
-        [autre],
-      );
       const emailAutre = (
         await db.query<{ email: string }>("select email from auth.users where id = $1", [autre])
       ).rows[0]!.email;
@@ -141,11 +140,6 @@ describe("la file des courriels réserve, sans verrou pendant l'envoi", { skip: 
     // Données committées : le travailleur passe par ses propres connexions.
     const email = `lent-${randomUUID()}@essai.local`;
     const { titulaire } = await unCourrielDecide(pool!, email);
-    // Un réglage de relances fermé, committé (l'état par défaut de la plateforme).
-    await pool!.query(
-      "insert into plateforme.reglages_relances (actives, suspension_automatique, motif, decide_par) values (false, false, 'essai de verrou', $1)",
-      [titulaire],
-    );
 
     const surveillance: Array<{ verrouille: boolean; reservee: boolean }> = [];
     const envoyer = async (e: { destinataire: string }) => {

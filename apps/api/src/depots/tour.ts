@@ -671,15 +671,6 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
-  /** Les relances d'impayé : la dernière décision de la tour, ou `null` (fermées). */
-  async reglageRelances(db: Requete) {
-    const { rows } = await db.query<{ r: Record<string, unknown> | null }>(
-      `select (select to_jsonb(r) - 'decide_par' - 'rang' from plateforme.reglages_relances r
-                order by r.decide_le desc, r.rang desc limit 1) as r`,
-    );
-    return rows[0]?.r ?? null;
-  },
-
   /**
    * Les factures (23 novembre 2026) : le réglage en vigueur — série, ce que la facture imprime,
    * la banque — et ceux qui viennent. La RLS ne les ouvre qu'à l'opérateur.
@@ -839,15 +830,6 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.blocage_clore($1, $2, $3) as r`,
       [saisie(z.string().min(1).max(64), famille), saisie(Id, objetId), saisie(Motif, motif)],
-    );
-    return rows[0]!.r;
-  },
-
-  /** Reprendre la relance d'un courriel retenu par le plafond de tentatives. */
-  async relanceReprendre(db: Requete, envoiId: string, motif: string) {
-    const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.relance_reprendre($1, $2) as r`,
-      [saisie(Id, envoiId), saisie(Motif, motif)],
     );
     return rows[0]!.r;
   },
@@ -1085,20 +1067,6 @@ export const tour = {
       [saisie(Id, grilleId)],
     );
     return rows[0]!.r;
-  },
-
-  /** La tour ouvre ou ferme les relances, et la suspension automatique : daté et motivé. */
-  async reglerRelances(
-    db: Requete,
-    actives: boolean,
-    suspensionAutomatique: boolean,
-    motif: string,
-  ) {
-    const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.relances_regler($1, $2, $3) as r`,
-      [actives, suspensionAutomatique, motif],
-    );
-    return rows[0]?.r ?? null;
   },
 
   /**

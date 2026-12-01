@@ -1,9 +1,8 @@
 /**
  * Le travailleur des relances — ce qui fait partir ce que la base a décidé.
  *
- * Un tour : l'ordonnanceur de la base pose les relances dues
- * (`notif.relancer_les_impayes`, une par facture et par palier, quatre
- * verrous), puis le travailleur RÉSERVE des courriels (`notif.reserver_courriels`),
+ * Un tour : la base pose les avis de l'abonnement dus
+ * (`notif.prevenir_les_abonnements`), puis le travailleur RÉSERVE des courriels (`notif.reserver_courriels`),
  * les envoie par Brevo, et inscrit chaque résultat (`notif.remettre`). Il ne
  * décide de rien : ni qui, ni quand, ni quoi dire.
  *
@@ -26,7 +25,6 @@ import {
   courrielDeNotification,
   routeDuBouton,
   type LigneDeCarte,
-  type Palier,
 } from "./courriel-de-notification.ts";
 
 interface CourrielARemettre {
@@ -41,7 +39,6 @@ interface CourrielARemettre {
   code: string;
   organisation: string | null;
   donnees: Record<string, unknown> | null;
-  frise: Palier[] | null;
   sujet: string | null;
   libelles: Record<string, string>;
   carte: LigneDeCarte[] | null;
@@ -64,15 +61,12 @@ export interface Dependances {
 
 export async function tourDeRelances(d: Dependances) {
   const decision = await d.executer(async (db) => {
-    const { rows } = await db.query<{ r: Record<string, unknown> }>(
-      "select notif.relancer_les_impayes() as r",
-    );
     // Les avis de l'abonnement (fin d'essai, fermeture d'un dossier non renouvelé) partent par
     // la même file : une fois chacun.
     const { rows: avis } = await db.query<{ n: number }>(
       "select notif.prevenir_les_abonnements() as n",
     );
-    return { ...rows[0]!.r, avis: avis[0]!.n };
+    return { avis: avis[0]!.n };
   });
 
   const config = configurationCourriel(d.env);
@@ -104,12 +98,9 @@ export async function tourDeRelances(d: Dependances) {
           organisation: c.organisation,
           urlPublique: config.urlPublique,
           donnees: c.donnees,
-          frise: c.frise,
           libelles: c.libelles,
           carte: c.carte,
           sujet: c.sujet,
-          // Répondre à une adresse qui ne lit pas ne sert à rien : pas de lien alors.
-          repondreA: /^no-?reply@/i.test(config.expediteur.email) ? null : config.expediteur.email,
           titre: c.titre,
           corps: c.corps,
           action: (() => {

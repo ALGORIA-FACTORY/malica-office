@@ -23,7 +23,6 @@ import {
   Receipt,
   MessagesSquare,
   Scale,
-  Send,
   ShieldCheck,
   Store,
   ToggleRight,
@@ -69,7 +68,6 @@ import { LesLicences } from "./licences";
 import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
-import { ReglerLesRelances } from "./relances";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
 interface Section {
@@ -113,7 +111,6 @@ export const SECTIONS = {
     icone: ToggleRight,
     cartes: [LesFonctionsDuProduit],
   },
-  relances: { libelle: "tour.menu.relances", icone: Send, cartes: [ReglerLesRelances] },
   calendrier: {
     libelle: "tour.menu.calendrier",
     icone: CalendarDays,
@@ -187,7 +184,6 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
         "factures",
         "fiscalite",
         "fonctions",
-        "relances",
         "calendrier",
         "licences",
         "acces",

@@ -22,20 +22,16 @@ interface BilanDuTourDeRelances {
 
 /**
  * Le jugement d'un tour (audit des silences S17, S18 ; R8). Un tour n'est « ok » que s'il a pu tout
- * faire : sans clé du transporteur rien n'est parti, un échec d'envoi laisse un courriel en attente, et
- * une erreur de l'ordonnanceur de la base (`erreurs`, comptées par `notif.relancer_les_impayes`) est une
- * relance qui n'a pas pu se décider. Aucun des trois ne se tait.
+ * faire : sans clé du transporteur rien n'est parti, et un échec d'envoi laisse un courriel en attente.
+ * Aucun des deux ne se tait.
  */
 export function jugerLeTourDeRelances(bilan: BilanDuTourDeRelances): {
   issue: "ok" | "erreur";
   resultat: string;
 } {
-  const erreurs = Number(bilan.decision["erreurs"] ?? 0);
-  const resultat = bilan.sansCle
-    ? "sans_cle"
-    : `remis_${bilan.remis}_echecs_${bilan.echecs}${erreurs > 0 ? `_erreurs_ordonnanceur_${erreurs}` : ""}`;
+  const resultat = bilan.sansCle ? "sans_cle" : `remis_${bilan.remis}_echecs_${bilan.echecs}`;
   return {
-    issue: bilan.sansCle || bilan.echecs > 0 || erreurs > 0 ? "erreur" : "ok",
+    issue: bilan.sansCle || bilan.echecs > 0 ? "erreur" : "ok",
     resultat,
   };
 }

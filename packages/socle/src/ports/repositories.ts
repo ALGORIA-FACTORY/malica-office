@@ -5795,16 +5795,6 @@ export interface TourRepository {
   publierConsigneDuConseil(texte: string, motif: string): Promise<unknown>;
   /** Régler le conseil cité : modèles, règle de difficulté, seuils de recherche. */
   reglerConseilCite(reglage: ReglageDuConseilCite, motif: string): Promise<unknown>;
-  /** Les relances d'impayé en vigueur ; `null` tant que la tour n'a rien décidé (fermées). */
-  reglageRelances(): Promise<{
-    actives: boolean;
-    suspension_automatique: boolean;
-    tentatives_max: number;
-    motif: string;
-    decide_le: string;
-  } | null>;
-  /** La tour ouvre ou ferme les relances d'impayé et la suspension automatique. */
-  reglerRelances(actives: boolean, suspensionAutomatique: boolean, motif: string): Promise<unknown>;
   /** Les factures : le réglage en vigueur (série, impression, banque) et ceux qui viennent. */
   reglageFactures(): Promise<{
     en_vigueur: ReglageDesFactures | null;
@@ -5853,8 +5843,6 @@ export interface TourRepository {
   demandeReposer(licenceId: string, motif: string): Promise<unknown>;
   /** Clore, par une décision signée, un blocage nommé qui n'a pas d'autre sortie (avis sans destinataire). */
   blocageClore(famille: string, objetId: string, motif: string): Promise<unknown>;
-  /** Reprendre la relance d'un courriel que le plafond de tentatives retient. */
-  relanceReprendre(envoiId: string, motif: string): Promise<unknown>;
   /** Reposter le courriel d'une notification dont le canal a échoué. */
   notificationReposter(envoiId: string, motif: string): Promise<unknown>;
   /** Reprogrammer, aujourd'hui, la descente d'offre qu'une cause avait refusée. */

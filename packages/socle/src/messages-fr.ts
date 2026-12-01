@@ -2610,8 +2610,6 @@ export const fr = {
   "refus.referentiel.famille_absente":
     "Aucune famille du pack ne correspond à « {designation} » : le référentiel est incomplet.",
   "refus.referentiel.gabarit_absent": "Aucun modèle de message {code} pour le canal {canal}.",
-  "refus.relances.reglage_absent":
-    "Le réglage des relances n'est pas pris : aucun courriel ne part tant que l'exploitant ne l'a pas fixé.",
   "refus.referentiel.parametre_fiscal_absent":
     "Paramètre fiscal introuvable : {code} ({juridiction}) au {date}. Aucune valeur par défaut n’est appliquée.",
   "refus.referentiel.parametre_fiscal_non_etabli":
@@ -4192,7 +4190,6 @@ export const fr = {
   "tour.menu.grille": "Grille et offres",
   "tour.menu.paiement": "Paiement en ligne",
   "tour.menu.emetteur": "Émetteur",
-  "tour.menu.relances": "Relances",
   "tour.menu.calendrier": "Calendrier fiscal",
   "tour.menu.fiscalite": "Fiscalité",
   "tour.menu.pannes": "Journal des pannes",
@@ -4513,16 +4510,6 @@ export const fr = {
   "tour.designation.motif.arret.budgets_epuises":
     "arrêt : les deux budgets sont épuisés, lecture par le Sudoku seul",
   "tour.designation.motif.arret.chaine_vide": "arrêt : aucune chaîne réglée",
-  "tour.relances": "Relances d'impayé",
-  "tour.relances.aide":
-    "Quand elles sont ouvertes, Malica écrit au titulaire d'une facture en retard : un rappel, une relance, un avis, puis l'annonce de la suspension. Un seul courriel par facture et par palier. Fermées, rien ne part.",
-  "tour.relances.actives": "Envoyer les relances",
-  "tour.relances.suspension": "Suspendre d'office la licence au dernier palier",
-  "tour.relances.suspension.aide":
-    "Sinon, la suspension reste votre geste, dans la liste des licences.",
-  "tour.relances.etat.fermees": "Fermées : aucune relance ne part.",
-  "tour.relances.etat.ouvertes": "Ouvertes depuis le {date}.",
-  "tour.relances.etat.suspension": "Ouvertes depuis le {date}, avec suspension automatique.",
   "tour.menu.facturation": "Facturation automatique",
   "tour.menu.factures": "Factures",
   "tour.factures": "Les factures de la plateforme",
@@ -6332,7 +6319,6 @@ export const fr = {
     "Recharge automatique qui ne peut pas s’acheter",
   "tour.atraiter.famille.notification_paiement_rejetee": "Notifications de paiement rejetées",
   "tour.atraiter.geste.clore": "Clore par une décision signée",
-  "tour.atraiter.geste.reprendre_relance": "Reprendre la relance",
   "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
@@ -6346,8 +6332,6 @@ export const fr = {
   "refus.courriel.remise_en_echec": "Le transporteur a refusé le courriel.",
   "refus.paiement.notifications_rejetees":
     "Des notifications de paiement sont rejetées en nombre : vérifier la clé du prestataire et l’horloge du serveur.",
-  "refus.relances.plafond_atteint":
-    "Le plafond de tentatives de relance est atteint pour cette facture.",
   "tour.atraiter.famille.courriel_en_echec": "Courriel décidé, non parti",
   "tour.fiscalite.vigueur.titre": "Fiscalité en vigueur",
   "tour.fiscalite.vigueur.aide":

@@ -9,15 +9,12 @@
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts --test src/relances/l-arabe-des-courriels-se-corrige.test.ts
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { nomCompteEnChiffres } from "@malica/socle/montant-ecrit-en-lettres";
 import pg from "pg";
-
-import { personnesDEssai } from "../personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -161,57 +158,6 @@ describe("le jeton d'accord `{{<jeton>_compte}}`", { skip: !ADMIN }, () => {
       "select notif.jetons_lisibles(jsonb_build_object('jours', 3), null, 'fr') as j",
     );
     assert.equal(rows[0]!.j["jours_compte"], undefined);
-  });
-
-  it("le gabarit rendu en arabe porte le nombre accordé (E34, E36)", async () => {
-    const db = await pool!.connect();
-    try {
-      await db.query("begin");
-      const titulaire = randomUUID();
-      await personnesDEssai(db, titulaire);
-      const o = await db.query<{ id: string }>(
-        `insert into identity.organizations (kind, name, jurisdiction, currency)
-         values ('pme', 'Essai accord', 'TN', 'TND') returning id`,
-      );
-      const tenant = o.rows[0]!.id;
-      await db.query(
-        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
-        [tenant, titulaire],
-      );
-      await db.query(
-        "insert into identity.profiles (user_id, display_name, locale) values ($1, 'Essai', 'ar')",
-        [titulaire],
-      );
-      const donnees = {
-        numero: "MO-1",
-        reste: "10.000",
-        devise: "TND",
-        jours: 3,
-        en_attente: 12,
-        date_suspension: "30/12/2026",
-        echeance: "01/12/2026",
-      };
-      for (const code of ["impaye.relance", "impaye.suspension"]) {
-        await db.query("select notif.emettre($1, $2, $3::jsonb, $4)", [
-          tenant,
-          code,
-          JSON.stringify(donnees),
-          titulaire,
-        ]);
-      }
-      const { rows } = await db.query<{ code: string; titre_rendu: string; corps_rendu: string }>(
-        "select code, titre_rendu, corps_rendu from notif.envois where destinataire = $1 and canal = 'email'",
-        [titulaire],
-      );
-      const relance = rows.find((r) => r.code === "impaye.relance")!;
-      assert.ok(relance.titre_rendu.startsWith("3 أيام"), relance.titre_rendu);
-      const susp = rows.find((r) => r.code === "impaye.suspension")!;
-      assert.ok(susp.corps_rendu.includes("12 وثيقةً في الانتظار"), susp.corps_rendu);
-      for (const r of rows) assert.ok(!/\{\{/.test(r.titre_rendu + r.corps_rendu), r.code);
-    } finally {
-      await db.query("rollback");
-      db.release();
-    }
   });
 });
 

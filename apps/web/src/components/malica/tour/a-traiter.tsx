@@ -83,7 +83,6 @@ type Geste =
   | "notification_constatee"
   | "notification_sans_argent"
   | "clore"
-  | "reprendre_relance"
   | "reprogrammer"
   | "clore_descente"
   | "reposter";
@@ -136,8 +135,6 @@ function gestesDe(l: LigneATraiter): Geste[] {
       return ["notification_constatee", "notification_sans_argent"];
     case "plateforme.blocage_clore":
       return ["clore"];
-    case "plateforme.relance_reprendre":
-      return ["reprendre_relance"];
     case "plateforme.notification_reposter":
       return ["reposter"];
     case "plateforme.descente_reprogrammer":
@@ -197,8 +194,6 @@ export function LesChosesATraiter() {
           return tour.demandeReposer(id, m);
         case "clore":
           return tour.blocageClore(a.l.famille, id, m);
-        case "reprendre_relance":
-          return tour.relanceReprendre(id, m);
         case "reposter":
           return tour.notificationReposter(id, m);
         case "reprogrammer":

@@ -2452,8 +2452,6 @@ export const ar: Dict = {
   "refus.referentiel.famille_absente":
     "لا توجد عائلة في الحزمة تطابق «{designation}»: المرجع غير مكتمل.",
   "refus.referentiel.gabarit_absent": "لا يوجد قالب رسالة {code} للقناة {canal}.",
-  "refus.relances.reglage_absent":
-    "لم يُحدَّد إعداد التذكيرات بعد: لا يُرسل أي بريد إلكتروني حتى يضبطه المشغّل.",
   "refus.referentiel.parametre_fiscal_absent":
     "المعيار الجبائي غير موجود: {code} ({juridiction}) بتاريخ {date}. لا تُطبَّق أي قيمة افتراضية.",
   "refus.referentiel.parametre_fiscal_non_etabli":
@@ -3900,7 +3898,6 @@ export const ar: Dict = {
   "tour.menu.grille": "الأسعار والعروض",
   "tour.menu.paiement": "الدفع الإلكتروني",
   "tour.menu.emetteur": "الجهة المُصدِرة",
-  "tour.menu.relances": "التذكيرات",
   "tour.menu.calendrier": "الرزنامة الجبائية",
   "tour.menu.fiscalite": "الجباية",
   "tour.menu.pannes": "سجل الأعطال",
@@ -4201,15 +4198,6 @@ export const ar: Dict = {
   "tour.designation.motif.repli.budget": "عيّن بدل النموذج الرئيسي بلا ميزانية",
   "tour.designation.motif.arret.budgets_epuises": "توقّف: نفدت الميزانيتان، قراءة بالسودوكو وحده",
   "tour.designation.motif.arret.chaine_vide": "توقّف: لا سلسلة مضبوطة",
-  "tour.relances": "تذكيرات الفواتير غير المسددة",
-  "tour.relances.aide":
-    "عند تفعيلها، تراسل Malica صاحب الفاتورة المتأخرة: تذكير، ثم متابعة، ثم إشعار، ثم إعلان التعليق. رسالة واحدة لكل فاتورة ولكل مرحلة. عند إيقافها، لا يُرسل شيء.",
-  "tour.relances.actives": "إرسال التذكيرات",
-  "tour.relances.suspension": "تعليق الترخيص تلقائيًا في المرحلة الأخيرة",
-  "tour.relances.suspension.aide": "وإلا يبقى التعليق قرارك، من قائمة التراخيص.",
-  "tour.relances.etat.fermees": "موقوفة: لا يُرسل أي تذكير.",
-  "tour.relances.etat.ouvertes": "مفعّلة منذ {date}.",
-  "tour.relances.etat.suspension": "مفعّلة منذ {date}، مع التعليق التلقائي.",
   "tour.menu.facturation": "الفوترة الآلية",
   "tour.menu.factures": "الفواتير",
   "tour.factures": "فواتير المنصة",
@@ -5844,7 +5832,6 @@ export const ar: Dict = {
   "tour.atraiter.famille.recharge_automatique_inoperante": "رصيد إضافي تلقائي لا يمكن شراؤه",
   "tour.atraiter.famille.notification_paiement_rejetee": "إشعارات دفع مرفوضة",
   "tour.atraiter.geste.clore": "الإغلاق بقرار موقَّع",
-  "tour.atraiter.geste.reprendre_relance": "استئناف التذكير",
   "tour.atraiter.geste.reprogrammer": "إعادة جدولة التخفيض",
   "tour.atraiter.geste.clore_descente": "إغلاق التخفيض",
   "tour.atraiter.geste.reposter": "إعادة إرسال البريد الإلكتروني",
@@ -5856,7 +5843,6 @@ export const ar: Dict = {
   "refus.courriel.remise_en_echec": "رفض الناقل البريد الإلكتروني.",
   "refus.paiement.notifications_rejetees":
     "إشعارات دفع كثيرة مرفوضة: تحقّق من مفتاح المزوّد ومن ساعة الخادم.",
-  "refus.relances.plafond_atteint": "بلغ سقف محاولات التذكير لهذه الفاتورة.",
   "tour.atraiter.famille.courriel_en_echec": "بريد إلكتروني مقرَّر لم يُرسَل",
   "tour.fiscalite.vigueur.titre": "الجباية السارية",
   "tour.fiscalite.vigueur.aide":

@@ -15,7 +15,13 @@ import { after, describe, it } from "node:test";
 import type pg from "pg";
 
 import { ADMIN, pool, aBlanc } from "./decor-d-avance.ts";
-import { decor, enPersonne, ouvrirLePerimetrePme, type Decor } from "./decor-de-facture.ts";
+import {
+  decor,
+  enPersonne,
+  laFactureDeBase,
+  ouvrirLePerimetrePme,
+  type Decor,
+} from "./decor-de-facture.ts";
 
 const palier = async (db: pg.PoolClient) =>
   (
@@ -84,22 +90,8 @@ describe("une recharge qui ne s'achète pas ou ne s'impute pas", { skip: !ADMIN 
           [paiement],
         );
       });
-      const { rows: f } = await db.query<{ id: string }>(
-        "select id from facturation.factures where licence_id = $1 limit 1",
-        [d.licence],
-      );
-      let facture = f[0]?.id;
-      if (!facture) {
-        await enPersonne(db, d.operateur, async () => {
-          await db.query("select facturation.emettre($1, $2::date, 15)", [d.licence, d.mois]);
-        });
-        facture = (
-          await db.query<{ id: string }>(
-            "select id from facturation.factures where licence_id = $1 limit 1",
-            [d.licence],
-          )
-        ).rows[0]!.id;
-      }
+      // La facture de base naît au paiement de la période (R1) ; une recharge d'avant la rattache à elle.
+      const facture = await laFactureDeBase(db, d, d.mois);
       await db.query(
         "insert into facturation.facture_recharges (facture_id, recharge_id) values ($1, $2) on conflict do nothing",
         [facture, recharge],

@@ -19,7 +19,6 @@ export interface Palette {
   fond: string;
   carte: string;
   bloc: string;
-  piste: string;
   texte: string;
   texte2: string;
   texte3: string;
@@ -42,7 +41,6 @@ export const CLAIR: Palette = {
   fond: "#EFF1F0",
   carte: "#FFFFFF",
   bloc: "#F5F5F5",
-  piste: "#E3E6E5",
   texte: "#0A0A0A",
   texte2: "#3C4450",
   texte3: "#5F6673",
@@ -64,7 +62,6 @@ export const SOMBRE: Palette = {
   fond: "#0A0A0A",
   carte: "#141414",
   bloc: "#1E1E1E",
-  piste: "#2A2A2A",
   texte: "#FFFFFF",
   texte2: "#A7A7AD",
   texte3: "#8E8E97",

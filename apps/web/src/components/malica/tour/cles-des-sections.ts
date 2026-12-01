@@ -17,7 +17,6 @@ const CLES_DES_SECTIONS = [
   "factures",
   "fiscalite",
   "fonctions",
-  "relances",
   "calendrier",
   "licences",
   "acces",

@@ -2528,8 +2528,6 @@ export const en: Dict = {
   "refus.referentiel.famille_absente":
     "No family of the pack matches “{designation}”: the reference data is incomplete.",
   "refus.referentiel.gabarit_absent": "No message template {code} for channel {canal}.",
-  "refus.relances.reglage_absent":
-    "The relance setting is not decided: no email leaves until the operator sets it.",
   "refus.referentiel.parametre_fiscal_absent":
     "Tax parameter not found: {code} ({juridiction}) on {date}. No default value is applied.",
   "refus.referentiel.parametre_fiscal_non_etabli":
@@ -4073,7 +4071,6 @@ export const en: Dict = {
   "tour.menu.grille": "Price grid and plans",
   "tour.menu.paiement": "Online payment",
   "tour.menu.emetteur": "Issuer",
-  "tour.menu.relances": "Reminders",
   "tour.menu.calendrier": "Tax calendar",
   "tour.menu.fiscalite": "Taxation",
   "tour.menu.pannes": "Failure log",
@@ -4385,15 +4382,6 @@ export const en: Dict = {
   "tour.designation.motif.arret.budgets_epuises":
     "stopped: both budgets spent, read by the Sudoku alone",
   "tour.designation.motif.arret.chaine_vide": "stopped: no chain set",
-  "tour.relances": "Overdue reminders",
-  "tour.relances.aide":
-    "When enabled, Malica writes to the holder of an overdue invoice: a reminder, a follow-up, a notice, then the suspension notice. One email per invoice and per step. Disabled, nothing is sent.",
-  "tour.relances.actives": "Send reminders",
-  "tour.relances.suspension": "Suspend the licence automatically at the last step",
-  "tour.relances.suspension.aide": "Otherwise, suspension stays your action, in the licence list.",
-  "tour.relances.etat.fermees": "Disabled: no reminder is sent.",
-  "tour.relances.etat.ouvertes": "Enabled since {date}.",
-  "tour.relances.etat.suspension": "Enabled since {date}, with automatic suspension.",
   "tour.menu.facturation": "Automatic invoicing",
   "tour.menu.factures": "Invoices",
   "tour.factures": "Platform invoices",
@@ -6102,7 +6090,6 @@ export const en: Dict = {
   "tour.atraiter.famille.recharge_automatique_inoperante": "Automatic top-up that cannot be bought",
   "tour.atraiter.famille.notification_paiement_rejetee": "Rejected payment notifications",
   "tour.atraiter.geste.clore": "Close with a signed decision",
-  "tour.atraiter.geste.reprendre_relance": "Resume the reminder",
   "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
@@ -6116,7 +6103,6 @@ export const en: Dict = {
   "refus.courriel.remise_en_echec": "The carrier refused the email.",
   "refus.paiement.notifications_rejetees":
     "Many payment notifications are being rejected: check the provider key and the server clock.",
-  "refus.relances.plafond_atteint": "The reminder attempt cap is reached for this invoice.",
   "tour.atraiter.famille.courriel_en_echec": "Email decided, not sent",
   "tour.fiscalite.vigueur.titre": "Taxation in force",
   "tour.fiscalite.vigueur.aide":

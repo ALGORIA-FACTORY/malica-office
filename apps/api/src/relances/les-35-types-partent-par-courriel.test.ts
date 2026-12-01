@@ -22,11 +22,7 @@ import pg from "pg";
 import { corpsBrevo } from "../courriel/brevo.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import {
-  courrielDeNotification,
-  type LigneDeCarte,
-  type Palier,
-} from "./courriel-de-notification.ts";
+import { courrielDeNotification, type LigneDeCarte } from "./courriel-de-notification.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -145,12 +141,6 @@ describe("les 35 types d'événement partent par courriel", { skip: !ADMIN }, ()
         [titulaire],
       );
 
-      // La file ne rend rien sans réglage de relances : on en pose un, dans la transaction.
-      await db.query(
-        "insert into plateforme.reglages_relances (actives, suspension_automatique, motif, decide_par) values (false, false, 'essai', $1)",
-        [titulaire],
-      );
-
       for (const code of Object.keys(TON_ATTENDU)) {
         await db.query("select notif.emettre($1, $2, $3::jsonb, $4)", [
           tenant,
@@ -171,7 +161,6 @@ describe("les 35 types d'événement partent par courriel", { skip: !ADMIN }, ()
           ton: string;
           envoi_id: string;
           libelles: Record<string, string>;
-          frise: Palier[] | null;
           donnees: Record<string, unknown> | null;
           sujet: string | null;
           carte: LigneDeCarte[] | null;
@@ -211,7 +200,6 @@ describe("les 35 types d'événement partent par courriel", { skip: !ADMIN }, ()
           ton: c.ton,
           // Les textes du cadre viennent de la base, comme en production.
           libelles: c.libelles,
-          frise: c.frise,
           donnees: c.donnees,
           sujet: c.sujet,
           carte: c.carte,

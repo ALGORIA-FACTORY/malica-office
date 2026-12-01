@@ -24,13 +24,6 @@ const BASE = {
 };
 
 // Le signal de l'étiquette, dans le clair écrit en ligne (charte du 13 novembre 2026).
-const FRISE = [
-  { code: "impaye.rappel", signal: "attend", jour: 1, repondre: false },
-  { code: "impaye.relance", signal: "attend", jour: 15, repondre: true },
-  { code: "impaye.avis_de_suspension", signal: "retard", jour: 25, repondre: false },
-  { code: "impaye.suspension", signal: "retard", jour: 30, repondre: false },
-] as const;
-
 const COULEUR: Record<string, string> = {
   succes: "#235340",
   erreur: "#B23A1C",
@@ -77,41 +70,6 @@ describe("le gabarit commun du courriel", () => {
     });
     assert.match(inconnu.html, />Malica<\/td>/);
     assert.ok(!inconnu.html.includes('class="m-pastille"'), "sans société, pas de pastille");
-  });
-
-  it("Malica signe les relances d'impayé, où elle parle en « je »", () => {
-    const relance = rendre({
-      ...BASE,
-      locale: "fr",
-      ton: "alerte",
-      code: "impaye.rappel",
-      frise: FRISE,
-    });
-    const mandat = rendre({
-      ...BASE,
-      locale: "fr",
-      ton: "succes",
-      code: "mandat.accepte",
-    });
-    assert.match(relance.html, /— Malica</);
-    assert.ok(!mandat.html.includes("— Malica<"));
-  });
-
-  it("la relance dessine sa frise, chaque palier dans sa couleur, et propose de répondre", () => {
-    const c = rendre({
-      ...BASE,
-      locale: "fr",
-      ton: "alerte",
-      code: "impaye.relance",
-      frise: FRISE,
-      donnees: { numero: "F-1", reste: "41,460", devise: "TND" },
-      repondreA: "support@essai.local",
-    });
-    assert.match(c.html, /F-1 · reste dû/);
-    assert.match(c.html, /J\+15/);
-    assert.match(c.html, /mailto:support@essai\.local/);
-    assert.match(c.html, /class="m-s-attend"/);
-    assert.doesNotMatch(c.html, /class="m-s-retard"/, "l'avis n'est pas encore atteint");
   });
 
   it("la montée d'offre : le passage, rien à payer, les droits, les noms en gras (E23)", () => {
@@ -177,16 +135,16 @@ describe("le gabarit commun du courriel", () => {
     assert.equal(rendre({ ...BASE, locale: "fr", ton: "alerte" }).sujet, BASE.titre);
   });
 
-  it("le pied dit pourquoi : la raison propre aux impayés, sinon la générale", () => {
-    const impaye = rendre({
+  it("le pied dit pourquoi : la raison propre au genre, sinon la générale", () => {
+    const facture = rendre({
       ...BASE,
-      code: "impaye.relance",
+      code: "facture.reglee.pme",
       locale: "fr",
-      ton: "alerte",
+      ton: "succes",
     });
-    assert.match(impaye.html, /Une facture de votre abonnement reste due\./);
+    assert.match(facture.html, /parce que vous tenez cet abonnement Malica Office\./);
     const autre = rendre({ ...BASE, locale: "fr", ton: "alerte" });
-    assert.doesNotMatch(autre.html, /reste due/);
+    assert.doesNotMatch(autre.html, /parce que vous tenez cet abonnement/);
   });
 
   it("refuse un ton inconnu plutôt que de le deviner", () => {

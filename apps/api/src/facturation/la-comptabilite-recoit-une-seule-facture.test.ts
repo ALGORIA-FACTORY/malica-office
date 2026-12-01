@@ -29,6 +29,8 @@ import {
   decor,
   jourParJour,
   millimes,
+  ouvrirLePerimetrePme,
+  passerEtPayer,
   factureDuCabinet,
   uneComptabilite,
 } from "./decor-de-facture.ts";
@@ -213,27 +215,25 @@ describe("la comptabilité reçoit une seule facture", { skip: !ADMIN }, () => {
   it("la facture d'une PME entièrement réglée se dit réglée, même au renvoi", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo", "2026-11-01");
-      const { rows: e } = await db.query<{ r: { facture_id: string } }>(
-        "select facturation.emission_de_la_licence($1, date '2026-11-01') as r",
+      // La facture naît au paiement (R1) : le robot pose la demande, la PME la paie, la facture naît réglée.
+      await ouvrirLePerimetrePme(db, d);
+      await passerEtPayer(db, "2026-11-01");
+      const { rows: e } = await db.query<{ id: string }>(
+        "select id from facturation.factures where licence_id = $1 and nature = 'base' and avoir_de is null",
         [d.licence],
       );
-      const facture = e[0]!.r.facture_id;
-      await db.query(
-        `insert into facturation.encaissements (facture_id, montant, moyen, reference, encaisse_le, saisi_par)
-         select id, montant_ttc, 'carte', 'essai', date '2026-11-05', $2
-           from facturation.factures where id = $1`,
-        [facture, d.operateur],
-      );
+      assert.equal(e.length, 1, "une facture née du paiement");
+      const facture = e[0]!.id;
       // Le renvoi : la même fonction, la fenêtre nulle pour ne pas buter sur le premier envoi.
       await db.query("select facturation.avertir_de_la_facture($1, interval '0')", [facture]);
       const { rows } = await db.query<{ code: string }>(
-        `select code from notif.envois where sujet_cle = $1 and canal = 'email' order by code`,
+        `select distinct code from notif.envois where sujet_cle = $1 and canal = 'email' order by code`,
         [`facture:${facture}`],
       );
       assert.deepEqual(
         rows.map((r) => r.code),
-        ["facture.emise.pme", "facture.reglee.pme"],
-        "émise à régler, renvoyée réglée",
+        ["facture.reglee.pme"],
+        "née réglée, renvoyée réglée : jamais « émise à régler »",
       );
     });
   });

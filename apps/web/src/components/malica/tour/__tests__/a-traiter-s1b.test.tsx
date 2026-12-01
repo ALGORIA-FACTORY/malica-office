@@ -34,7 +34,7 @@ const LIGNES: LigneATraiter[] = [
     "refus.notification.sans_destinataire",
   ),
   ligne("courriel_en_echec", "plateforme.notification_reposter", "refus.courriel.remise_en_echec"),
-  ligne("courriel_bloque", "plateforme.relance_reprendre", "refus.relances.plafond_atteint"),
+  ligne("courriel_bloque", null, "refus.courriel.non_remis"),
   ligne("descente_refusee", "plateforme.descente_reprogrammer", "refus.offre.descente_interdite"),
   ligne("echeance_sans_fuseau", "public.cabinet_fuseau_definir", "refus.fuseau.dossier_non_defini"),
   ligne("notification_paiement_rejetee", null, "refus.paiement.notifications_rejetees"),
@@ -46,7 +46,6 @@ const tour = {
   aTraiterResume: vi.fn(async () => ({ n: LIGNES.length, plus_ancien: null, par_famille: {} })),
   blocageClore: vi.fn(async () => ({})),
   notificationReposter: vi.fn(async () => ({})),
-  relanceReprendre: vi.fn(async () => ({})),
   descenteReprogrammer: vi.fn(async () => ({})),
   descenteClore: vi.fn(async () => ({})),
 };
@@ -126,10 +125,6 @@ describe("la tour liste les états nommés de S1b", () => {
         "o-courriel_en_echec",
         "Décision signée",
       ),
-    );
-    await agir("courriel_bloque", "reprendre_relance");
-    await waitFor(() =>
-      expect(tour.relanceReprendre).toHaveBeenCalledWith("o-courriel_bloque", "Décision signée"),
     );
     await agir("descente_refusee", "reprogrammer");
     await waitFor(() =>

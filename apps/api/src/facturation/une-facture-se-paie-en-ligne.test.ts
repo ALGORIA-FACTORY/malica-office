@@ -90,17 +90,34 @@ async function uneFacture(db: pg.PoolClient) {
      values ($1, date '2026-01-01', $2)`,
     [e.rows[0]!.id, operateur],
   );
-  const periode = await db.query<{ p: string }>(
-    "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
+  // Plus aucune porte n'émet une facture impayée (I4, R1) : la porte de paiement d'une facture reste, et se juge
+  // sur une facture due posée en base, comme le fait la fixture « en retard » des vues accordées. Datée du
+  // premier du mois, avant la garde de fiscalité que l'épreuve lève le temps d'écrire cette ligne.
+  const f = await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+    db.query<{ id: string }>(
+      `insert into facturation.factures
+         (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations, sieges_payants,
+          montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise, payeur_type, payeur_personne,
+          destinataire_nom, couvre_du, couvre_au, client_nom)
+       select $1, $2, date_trunc('month', current_date)::date, current_date, current_date + 15, 'solo', 1, 0,
+              o.prix_mensuel_ht, 0.19, round(o.prix_mensuel_ht::numeric * 0.19, 3), 1,
+              round(o.prix_mensuel_ht::numeric * 1.19, 3) + 1, 'TND', 'titulaire', $3,
+              'Facture d''essai', date_trunc('month', current_date)::date,
+              (date_trunc('month', current_date) + interval '1 month')::date, 'Facture d''essai'
+         from ref.offres o
+        where o.code = 'solo' and o.effective_from <= current_date
+        order by o.effective_from desc limit 1
+       returning id`,
+      [licence, `ESSAI-${randomUUID().slice(0, 12)}`, principal],
+    ),
   );
-  const r = await sous(db, operateur, async () => {
-    const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-      "select facturation.emettre($1, $2::date) as r",
-      [licence, periode.rows[0]!.p],
-    );
-    return rows[0]!.r;
-  });
-  return { principal, operateur, licence, facture: r.factures[0]!.facture_id };
+  const facture = f.rows[0]!.id;
+  await db.query(
+    `insert into facturation.facture_lignes (facture_id, ordinal, libelle, prix_unitaire, montant_ht, licence_id, tenant_id)
+     select id, 1, 'Abonnement d''essai', montant_ht, montant_ht, licence_id, $2 from facturation.factures where id = $1`,
+    [facture, tenant],
+  );
+  return { principal, operateur, licence, facture };
 }
 
 type Paiement = { paiement_id: string; montant_ttc: string; etat: string; objet: string };

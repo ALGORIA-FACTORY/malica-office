@@ -76,7 +76,7 @@ async function abonner(db: pg.PoolClient, nom: string, ht: number): Promise<Abon
     "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
     [licence, tenant],
   );
-  // En retard depuis longtemps : `a_relancer_v` la retient, à un palier. Datée de 2024, avant tout
+  // En retard depuis longtemps : `encours_v` la retient, en retard. Datée de 2024, avant tout
   // pack fiscal : la garde « une facture naît à la fiscalité de sa période » (20261231394000)
   // n'a rien à lire à cette date, l'épreuve la lève le temps d'écrire cette fixture.
   await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
@@ -125,7 +125,6 @@ const PAR_LICENCE: Array<[string, string]> = [
   ["facturation.consommation_v", "licence_id"],
   ["facturation.droits_reels_v", "licence_id"],
   ["facturation.encours_v", "licence_id"],
-  ["facturation.a_relancer_v", "licence_id"],
   ["plateforme.clients_v", "licence_id"],
   ["plateforme.reclamations_v", "licence_id"],
 ];

@@ -170,7 +170,6 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
           // R5 (règle simple du 28 novembre 2026) : le devis d'une période est l'émission, il fixe
           // la TVA et le timbre au jour où la période payée commence — par `date_fiscale`, une fois.
           "facturation.devis_de_periode",
-          "facturation.emission_de_la_licence",
           "facturation.releve_etablir",
           "facturation.une_facture_nait_a_la_fiscalite_de_sa_periode",
         ],

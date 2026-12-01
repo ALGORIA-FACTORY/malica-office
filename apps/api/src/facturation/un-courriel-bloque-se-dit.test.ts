@@ -1,13 +1,11 @@
 /**
  * Un courriel décidé qui ne part pas se dit (lot S1b, audit des silences S17 et S18, R8).
  *
- * Avant : une relance d'impayé arrivée au plafond d'essais restait « à réessayer » pour toujours, sans
- * un mot ; l'absence de réglage des relances n'était qu'un avertissement du journal du serveur, redit
- * chaque heure ; un courriel dont le destinataire n'avait plus d'adresse (ou dont le gabarit
- * manquait) était réservé puis rendu par personne, indéfiniment ; sans clé du transporteur rien ne
- * partait et rien ne le disait. Après : chaque courriel qui attend plus que le délai réglé, ou qui a
- * atteint son plafond, ou que le réglage des relances retient, est une ligne « courriel_bloque » de la
- * tour, avec sa cause nommée et, quand il y en a une, sa porte.
+ * Avant : un courriel dont le destinataire n'avait plus d'adresse (ou dont le gabarit manquait) était
+ * réservé puis rendu par personne, indéfiniment ; sans clé du transporteur rien ne partait et rien ne
+ * le disait. Après : chaque courriel qui attend plus que le délai réglé est une ligne « courriel_bloque »
+ * de la tour, avec sa cause nommée. Les relances d'impayé n'existent plus (I4, R1) : ni plafond d'essais
+ * ni réglage de la tour ; un rappel resté en file ne part pas et n'est pas un blocage.
  */
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
@@ -37,12 +35,7 @@ const laTour = (db: pg.PoolClient, operateur: string) =>
       ).rows,
   );
 
-const reglerLesRelances = (db: pg.PoolClient, operateur: string) =>
-  enPersonne(db, operateur, async () => {
-    await db.query("select plateforme.relances_regler(true, false, 'Essai')");
-  });
-
-/** Un courriel d'impayé décidé pour le titulaire, à la date voulue ; rend l'envoi du canal courriel. */
+/** Un courriel décidé pour le titulaire, à la date voulue ; rend l'envoi du canal courriel. */
 async function unCourrielDecide(
   db: pg.PoolClient,
   d: Decor,
@@ -96,72 +89,34 @@ describe("un courriel décidé qui ne part pas", { skip: !ADMIN }, () => {
     await pool?.end();
   });
 
-  it("au plafond d'essais, une relance d'impayé est une ligne de la tour ; la porte la reprend une fois", async () => {
+  it("un rappel d'impayé resté en file ne part pas et n'est pas un blocage : la facture impayée n'existe plus", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      await reglerLesRelances(db, d.operateur);
-      const plafond = (
-        await db.query<{ n: number }>(
-          "select (plateforme.relances_reglage() ->> 'tentatives_max')::int as n",
-        )
-      ).rows[0]!.n;
-      const envoi = await unCourrielDecide(db, d, "impaye.rappel", 0, "f-1:rappel");
-      await echouer(db, envoi, plafond);
-      assert.equal((await file(db)).includes(envoi), false, "au plafond, la file n'y touche plus");
-
-      const ligne = (await laTour(db, d.operateur)).find((l) => l.objet_id === envoi);
-      assert.ok(ligne, "la tour le liste, tout de suite : un plafond atteint est définitif");
-      assert.equal(ligne.cle_du_refus, "refus.relances.plafond_atteint");
-      assert.equal(ligne.porte, "plateforme.relance_reprendre");
-
-      const reprendre = (qui: string, motif: string) =>
-        enPersonne(db, qui, async () => {
-          const { rows } = await db.query<{ r: { envoi_id: string } }>(
-            "select plateforme.relance_reprendre($1, $2) as r",
-            [envoi, motif],
-          );
-          return rows[0]!.r;
-        });
-      await assert.rejects(() => reprendre(d.titulaire, "x"), /refus\.reserve\.plateforme/);
-      await assert.rejects(() => reprendre(d.operateur, " "), /refus\.saisie\.incomplete/);
-      const r = await reprendre(d.operateur, "Brevo rétabli, le client attend sa relance");
-      assert.ok(r.envoi_id && r.envoi_id !== envoi, "une nouvelle ligne, avec ses essais à zéro");
-      assert.ok((await file(db)).includes(r.envoi_id), "elle repart par la file");
+      const modele = await unCourrielDecide(db, d, "abonnement.a_payer", 3, "a_payer:modele");
+      // Un rappel posé avant la décision du 1er décembre 2026 : même rendu, sous le code d'un genre retiré.
+      const { rows } = await db.query<{ id: string }>(
+        `insert into notif.envois (tenant_id, destinataire, code, canal, gabarit_id, sujet_cle,
+                                   titre_rendu, corps_rendu, decision, donnees, cree_le)
+         select tenant_id, destinataire, 'impaye.rappel', canal, gabarit_id, sujet_cle,
+                titre_rendu, corps_rendu, 'a_remettre', donnees, cree_le
+           from notif.envois where id = $1 returning id`,
+        [modele],
+      );
+      const rappel = rows[0]!.id;
       assert.equal(
-        (await laTour(db, d.operateur)).some((l) => l.objet_id === envoi),
+        (await file(db)).includes(rappel),
         false,
-        "l'ancienne ligne n'est plus à traiter",
+        "la file ne remet jamais un rappel d'impayé",
       );
-      const audit = await db.query<{ actor: string }>(
-        "select actor from audit.event_log where action = 'notif.relance_reprise' and object_id = $1",
-        [envoi],
+      assert.equal(
+        (await laTour(db, d.operateur)).some((l) => l.objet_id === rappel),
+        false,
+        "ce n'est pas un courriel bloqué : rien n'est à traiter",
       );
-      assert.equal(audit.rowCount, 1);
-      assert.equal(audit.rows[0]!.actor, d.operateur, "nominatif");
-      await assert.rejects(
-        () => reprendre(d.operateur, "encore"),
-        /refus\.reprise\.rien_a_reprendre/,
-        "reprise une fois, jamais deux",
+      assert.ok(
+        (await laTour(db, d.operateur)).some((l) => l.objet_id === modele),
+        "un courriel d'un genre vivant, lui, attend à la tour",
       );
-    });
-  });
-
-  it("sans réglage des relances : plus d'avertissement au journal, une ligne de la tour avec sa porte", async () => {
-    await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
-      // Aucune décision de la tour sur les relances : un courriel d'impayé déjà décidé attend.
-      const envoi = await unCourrielDecide(db, d, "impaye.rappel", 0, "f-2:rappel");
-      const avis: string[] = [];
-      const ecoute = (m: { message?: string }) => avis.push(m.message ?? "");
-      const emetteur = db as unknown as NodeJS.EventEmitter;
-      emetteur.on("notice", ecoute);
-      await file(db);
-      emetteur.off("notice", ecoute);
-      assert.deepEqual(avis, [], "la file ne dit plus son état par un avertissement du serveur");
-      const ligne = (await laTour(db, d.operateur)).find((l) => l.objet_id === envoi);
-      assert.ok(ligne, "c'est la tour qui le dit");
-      assert.equal(ligne.cle_du_refus, "refus.relances.reglage_absent");
-      assert.equal(ligne.porte, "plateforme.relances_regler");
     });
   });
 

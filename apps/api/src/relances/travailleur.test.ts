@@ -22,10 +22,9 @@ const COURRIEL = {
   action_route: "/pme/reglages",
   ton: "alerte",
   // Ce que la file rend depuis 20261229090000 : le genre (l'étiquette) et la société (la pastille).
-  code: "impaye.rappel",
+  code: "facture.reglee.pme",
   organisation: "SOCIETE ESSAI",
   donnees: null,
-  frise: null,
   sujet: null,
   libelles: libellesDEssai("fr"),
   carte: null,
@@ -42,8 +41,6 @@ function fausseBase() {
   const db = {
     query: async (sql: string, params?: unknown[]) => {
       appels.push({ sql, params });
-      if (sql.includes("relancer_les_impayes"))
-        return { rows: [{ r: { actives: true, postes: 1 } }] };
       if (sql.includes("prevenir_les_abonnements")) return { rows: [{ n: 0 }] };
       if (sql.includes("reserver_courriels")) {
         const servi = appels.filter((a) => a.sql.includes("reserver_courriels")).length;
@@ -74,10 +71,9 @@ describe("le travailleur des relances", () => {
     const b = fausseBase();
     const r = await tourDeRelances({ executer: b.executer, env: {} });
     assert.equal(r.sansCle, true);
-    // La base décide les relances, puis les avis de l'abonnement ; rien d'autre.
-    assert.equal(b.appels.length, 2);
-    assert.match(b.appels[0]!.sql, /relancer_les_impayes/);
-    assert.match(b.appels[1]!.sql, /prevenir_les_abonnements/);
+    // La base décide les avis de l'abonnement ; rien d'autre.
+    assert.equal(b.appels.length, 1);
+    assert.match(b.appels[0]!.sql, /prevenir_les_abonnements/);
   });
 
   it("réserve, envoie hors transaction, puis inscrit « remis » — dans cet ordre", async () => {
