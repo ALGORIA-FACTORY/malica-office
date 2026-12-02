@@ -154,7 +154,7 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
        * Le pack a livré `ancre_texte_min = 3` — « un point de départ à
        * mesurer, pas un relevé », disait-il — et il livre **2** depuis
        * `20261020200000`, parce que la longueur ne prédit pas ce qu'une ancre
-       * attrape (limite n° 4 de `MEMOIRE-DU-PROJET.md`). La surcharge
+       * attrape (MEMOIRE-DU-PROJET.md). La surcharge
        * ci-dessous vaut donc aujourd'hui le défaut : elle n'est plus ce qui
        * rend ce format lisible, elle est ce qui le rend lisible SANS DÉPENDRE
        * du défaut. C'est ce qu'on veut d'un banc de cycle — la raison reste

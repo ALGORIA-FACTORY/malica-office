@@ -1,7 +1,7 @@
 /**
  * Qui peut inscrire une recette chez un client — éprouvé sous identité RÉELLE.
  *
- * `MEMOIRE-DU-PROJET.md`, limite 7 : « Un expert de cabinet ne peut pas
+ * Limite connue de la fabrique (MEMOIRE-DU-PROJET.md) : « Un expert de cabinet ne peut pas
  * inscrire une recette pour son mandat : la politique d'insertion exige
  * l'appartenance. » Le dirigeant a tranché : il peut, pour un dossier sous
  * mandat ACTIF — c'est la cohérence avec une décision déjà en base, où la

@@ -37,7 +37,7 @@
 --
 --   - Les DONNÉES : le référentiel semé par les migrations a son comparateur
 --     (db/verification/comparer-referentiel.mjs), le corpus ses empreintes
---     par table (MEMOIRE-DU-PROJET.md, B.1).
+--     par table (MEMOIRE-DU-PROJET.md).
 --   - Le contenu de app.migrations : registre.mjs le confronte aux fichiers du
 --     dépôt, nom et empreinte (ecartsDuRegistre) ; la date d'application varie
 --     par nature.

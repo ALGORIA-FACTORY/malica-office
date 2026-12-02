@@ -377,7 +377,7 @@ describe("le schéma tient ses promesses", { skip: !BASE_CONFIGUREE }, () => {
    * (e bis) Toute vue lit avec les droits de son lecteur, accordée ou non.
    *
    * L'épreuve ci-dessus ne regarde que les vues accordées. Audit du 6 novembre
-   * 2026 (MEMOIRE-DU-PROJET.md, § 2) : `facturation.pieces_orphelines_v`
+   * 2026 (MEMOIRE-DU-PROJET.md) : `facturation.pieces_orphelines_v`
    * n'était accordée à personne, appartenait à `postgres` et lisait
    * `capture.pieces` de tous les tenants — un `grant select` de plus, et elle
    * rendait à chaque compte les pièces de tous les clients. Une vue qui ne

@@ -5,8 +5,8 @@
 #
 # (et non « curl | bash » : gh et gcloud lisent le clavier, pas le script)
 #
-# La machine existe déjà (pilote.sh). Ce script suit « Mettre un serveur en
-# service » de MEMOIRE-DU-PROJET.md, adapté à Google Cloud :
+# La machine existe déjà (pilote.sh). Ce script suit la mise en service d'un
+# serveur (MEMOIRE-DU-PROJET.md), adaptée à Google Cloud :
 #
 #   1. l'identité du déploiement : Workload Identity pour CE dépôt et
 #      l'environnement GitHub « pilote » seulement, un compte de service qui

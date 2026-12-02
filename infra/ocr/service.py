@@ -17,7 +17,7 @@ seule « fausse » au sens du banc, la même pour les deux : 100/D-08, imprimée
 deux décimales, dont le Sudoku prouve les montants IMPRIMÉS (3,28 pour
 3,276). Le multilingue de RapidOCR, essayé aussi, prouve moins (110 / 81).
 D'où `OCR_MOTEUR=onnx` par défaut ; `paddle` reste pour la relecture de nuit.
-Chiffres complets et réserves : MEMOIRE-DU-PROJET.md, section OCR.
+Chiffres complets et réserves de l'OCR : MEMOIRE-DU-PROJET.md.
 
 ================================================================== POURQUOI
 

@@ -336,8 +336,8 @@ describe("le générateur de recettes", () => {
      * lui-même « un point de départ à mesurer, pas un relevé ». Il a été
      * mesuré, et il est livré à **2** depuis `20261020200000` : la longueur ne
      * prédit pas ce qu'une ancre attrape — « HT » en `exact` attrape un jeton,
-     * « Total » en attrape trois pour cinq caractères. La limite n° 4 de
-     * `MEMOIRE-DU-PROJET.md` porte le relevé.
+     * « Total » en attrape trois pour cinq caractères. Le relevé est dans
+     * MEMOIRE-DU-PROJET.md.
      *
      * Ce que cette épreuve fige n'a pas changé : À 3, aucune recette ne peut
      * désigner le total hors taxe de ce format, parce que ce qui sépare les

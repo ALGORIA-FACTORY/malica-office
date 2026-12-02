@@ -198,7 +198,7 @@ declare
 begin
   select count(*) into nombre from purge_tables;
   if nombre <> 64 then
-    raise exception 'Refus : % tables nommées, 64 attendues (MEMOIRE-DU-PROJET.md, addendum du 14 novembre 2026, moins les 12 que retire 20261231290000).', nombre;
+    raise exception 'Refus : % tables nommées, 64 attendues (inventaire du 14 novembre 2026, moins les 12 que retire 20261231290000 ; MEMOIRE-DU-PROJET.md).', nombre;
   end if;
 
   -- La fermeture : toutes les tables qu'un TRUNCATE … CASCADE de la liste atteindrait.
