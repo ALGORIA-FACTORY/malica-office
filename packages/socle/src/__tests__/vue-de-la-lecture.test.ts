@@ -1,0 +1,236 @@
+/**
+ * Les soldes et les lignes d'un relevé, les résolutions et les voix d'un procès-verbal se VOIENT
+ * (OCR-26, OCR-27, recette du 27 novembre 2026).
+ *
+ * Le moteur inscrit ce qu'il a lu champ par champ ; l'écran « Vérifier la lecture » n'en montrait
+ * que l'en-tête. La vue regroupe ces champs par RÔLE (`ref.grille_vue`) et dit si le relevé se
+ * ferme — ancien solde + crédits − débits = nouveau solde, totaux imprimés = sommes des lignes —
+ * ou, sinon, ce qui ne se ferme pas et la ligne en cause. Aucun verdict : une arithmétique.
+ *
+ * Montants en unités mineures (3 décimales), noms et chiffres fictifs.
+ */
+import { describe, expect, it } from "vitest";
+
+import { construireLaVue, type ChampLuPourLaVue, type RoleDeVue } from "../vue-de-la-lecture.ts";
+
+const montant = (m: string) => {
+  const n = BigInt(m);
+  const abs = n < 0n ? -n : n;
+  const s = abs.toString().padStart(4, "0");
+  return `${n < 0n ? "-" : ""}${s.slice(0, -3)}.${s.slice(-3)}`;
+};
+
+let ordre = 0;
+const r = (
+  section: RoleDeVue["section"],
+  groupe: string | null,
+  role: string,
+  champ: string,
+  type = "montant",
+  sensChamp: string | null = null,
+): RoleDeVue => ({ section, groupe, role, champ, sensChamp, ordre: ++ordre, type });
+
+const ROLES_RELEVE: RoleDeVue[] = [
+  r("resume", "soldes", "solde_initial", "solde_initial", "montant", "solde_initial_sens"),
+  r("resume", "soldes", "total_credits", "total_credits"),
+  r("resume", "soldes", "total_debits", "total_debits"),
+  r("resume", "soldes", "solde_final", "solde_final", "montant", "solde_final_sens"),
+  r("rangee", null, "date", "ligne_date_operation", "date"),
+  r("rangee", null, "libelle", "ligne_libelle", "texte"),
+  r("rangee", null, "debit", "ligne_debit"),
+  r("rangee", null, "credit", "ligne_credit"),
+  r("rangee", null, "solde", "ligne_solde_apres"),
+  r("rangee", null, "facture", "ligne_lien_piece", "identifiant"),
+];
+
+const champ = (
+  c: string,
+  valeur: string | null,
+  rang: number | null = null,
+  statut: ChampLuPourLaVue["statut"] = "prouve",
+): ChampLuPourLaVue => ({ champ: c, rang, valeur, statut });
+
+/** Un relevé fictif qui se ferme : 1 000,000 + 300,000 − 100,000 = 1 200,000 (créditeur). */
+function releveQuiSeFerme(): ChampLuPourLaVue[] {
+  return [
+    champ("solde_initial", "1000000"),
+    champ("solde_initial_sens", "C", null, "conforme"),
+    champ("total_credits", "300000"),
+    champ("total_debits", "100000"),
+    champ("solde_final", "1200000"),
+    champ("solde_final_sens", "C", null, "conforme"),
+    champ("ligne_date_operation", "2026-04-02", 1),
+    champ("ligne_libelle", "VIR CLIENT", 1),
+    champ("ligne_credit", "300000", 1),
+    champ("ligne_solde_apres", "1300000", 1),
+    champ("ligne_date_operation", "2026-04-09", 2),
+    champ("ligne_libelle", "REGLEMENT FOURNISSEUR", 2),
+    champ("ligne_debit", "100000", 2),
+    champ("ligne_solde_apres", "1200000", 2),
+    champ("ligne_lien_piece", "0711", 2),
+  ];
+}
+
+const vue = (lus: ChampLuPourLaVue[], roles = ROLES_RELEVE, grille = "releve_bancaire") =>
+  construireLaVue(grille, roles, lus, { montant });
+
+describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
+  it("montre les soldes du résumé par rôle, montants en décimal, sens avec le solde", () => {
+    const v = vue(releveQuiSeFerme());
+    const soldes = v.groupes.find((g) => g.code === "soldes")!;
+    expect(soldes.valeurs.map((x) => [x.role, x.valeur])).toEqual([
+      ["solde_initial", "1000.000"],
+      ["total_credits", "300.000"],
+      ["total_debits", "100.000"],
+      ["solde_final", "1200.000"],
+    ]);
+    expect(soldes.valeurs[0]!.sens).toBe("C");
+  });
+
+  it("montre chaque ligne dans l'ordre des rangs, avec le numéro de facture quand il est lu", () => {
+    const v = vue(releveQuiSeFerme());
+    expect(v.colonnes).toEqual(["date", "libelle", "debit", "credit", "solde", "facture"]);
+    expect(v.rangees.map((x) => x.rang)).toEqual([1, 2]);
+    const l2 = v.rangees[1]!;
+    expect(l2.valeurs.map((x) => x.valeur)).toEqual([
+      "2026-04-09",
+      "REGLEMENT FOURNISSEUR",
+      "100.000",
+      null,
+      "1200.000",
+      "0711",
+    ]);
+  });
+
+  it("dit la fermeture PROUVÉE quand tout se recoupe", () => {
+    expect(vue(releveQuiSeFerme()).fermeture).toEqual({
+      statut: "prouvee",
+      rang: null,
+      motif: null,
+    });
+  });
+
+  it("signale la ligne en cause quand son solde ne se déduit pas du précédent", () => {
+    const lus = releveQuiSeFerme().map((c) =>
+      c.rang === 2 ? { ...c, statut: "signale" as const } : c,
+    );
+    const v = vue(lus);
+    expect(v.fermeture).toMatchObject({ statut: "signalee", rang: 2, motif: "ligne" });
+    expect(v.rangees.map((x) => x.statut)).toEqual(["prouve", "signale"]);
+  });
+
+  it("signale des totaux imprimés qui ne sont pas la somme des lignes", () => {
+    const lus = releveQuiSeFerme().map((c) =>
+      c.champ === "total_debits" ? { ...c, valeur: "150000" } : c,
+    );
+    expect(vue(lus).fermeture).toMatchObject({ statut: "signalee", rang: null, motif: "totaux" });
+  });
+
+  it("signale un nouveau solde que les lignes ne donnent pas, avec l'attendu et le calculé", () => {
+    const lus = releveQuiSeFerme().map((c) =>
+      c.champ === "solde_final" ? { ...c, valeur: "1250000" } : c,
+    );
+    expect(vue(lus).fermeture).toEqual({
+      statut: "signalee",
+      rang: null,
+      motif: "solde",
+      attendu: "1250.000",
+      calcule: "1200.000",
+    });
+  });
+
+  it("lit un ancien solde débiteur comme un nombre négatif", () => {
+    // −500,000 + 300,000 − 100,000 = −300,000 (débiteur)
+    const lus = releveQuiSeFerme().map((c) => {
+      if (c.champ === "solde_initial") return { ...c, valeur: "500000" };
+      if (c.champ === "solde_initial_sens") return { ...c, valeur: "D" };
+      if (c.champ === "solde_final") return { ...c, valeur: "300000" };
+      if (c.champ === "solde_final_sens") return { ...c, valeur: "D" };
+      return c;
+    });
+    expect(vue(lus).fermeture?.statut).toBe("prouvee");
+  });
+
+  it("ne dit pas « prouvée » sans l'ancien solde : la fermeture n'est pas établie", () => {
+    const lus = releveQuiSeFerme().filter((c) => c.champ !== "solde_initial");
+    expect(vue(lus).fermeture).toEqual({ statut: "non_prouvee", rang: null, motif: null });
+  });
+
+  it("une valeur non lue reste nulle : jamais zéro, jamais le silence", () => {
+    const lus = releveQuiSeFerme().filter((c) => c.champ !== "total_debits");
+    const v = vue(lus);
+    const d = v.groupes[0]!.valeurs.find((x) => x.role === "total_debits")!;
+    expect(d.valeur).toBeNull();
+    expect(d.statut).toBeNull();
+  });
+
+  it("ignore une rangée où rien n'a été lu et n'invente aucune fermeture sans ligne", () => {
+    const v = vue([champ("solde_final", "1200000")]);
+    expect(v.rangees).toEqual([]);
+    expect(v.fermeture).toBeNull();
+  });
+});
+
+const ROLES_PV: RoleDeVue[] = [
+  r("resume", "quorum", "quorum_taux", "quorum_taux", "taux"),
+  r("resume", "quorum", "titres_presents", "titres_presents_representes", "nombre"),
+  r("resume", "affectation", "dividendes", "dividendes_total"),
+  r("rangee", null, "numero", "resolution_numero", "nombre"),
+  r("rangee", null, "objet", "resolution_objet", "liste"),
+  r("rangee", null, "resultat", "resultat", "liste"),
+  r("rangee", null, "pour", "votes_pour", "nombre"),
+  r("rangee", null, "contre", "votes_contre", "nombre"),
+  r("rangee", null, "abstentions", "abstentions", "nombre"),
+];
+
+describe("la vue d'un procès-verbal : résolutions, voix, affectation", () => {
+  const resolution = (
+    n: number,
+    pour: string,
+    contre: string,
+    statut: ChampLuPourLaVue["statut"],
+  ) => [
+    champ("resolution_numero", String(n), n, "conforme"),
+    champ("resolution_objet", "approbation des comptes", n, "conforme"),
+    champ("resultat", "adoptée", n, "conforme"),
+    champ("votes_pour", pour, n, statut),
+    champ("votes_contre", contre, n, statut),
+    champ("abstentions", "0", n, statut),
+  ];
+
+  it("montre chaque résolution avec ses voix, et l'affectation lue, sans verdict", () => {
+    const v = vue(
+      [
+        champ("quorum_taux", "100"),
+        champ("titres_presents_representes", "2000", null, "conforme"),
+        champ("dividendes_total", "14000000", null, "conforme"),
+        ...resolution(1, "2000", "0", "prouve"),
+        ...resolution(2, "1500", "500", "prouve"),
+      ],
+      ROLES_PV,
+      "pv_ago",
+    );
+    expect(v.groupes.map((g) => g.code)).toEqual(["quorum", "affectation"]);
+    expect(v.groupes[1]!.valeurs[0]).toMatchObject({ role: "dividendes", valeur: "14000.000" });
+    expect(v.rangees.map((x) => x.valeurs.map((y) => y.valeur))).toEqual([
+      ["1", "approbation des comptes", "adoptée", "2000", "0", "0"],
+      ["2", "approbation des comptes", "adoptée", "1500", "500", "0"],
+    ]);
+    expect(v.fermeture).toEqual({ statut: "prouvee", rang: null, motif: null });
+  });
+
+  it("signale la résolution dont les voix ne se recoupent pas sur les titres", () => {
+    const v = vue(
+      [...resolution(1, "2000", "0", "prouve"), ...resolution(2, "1500", "600", "signale")],
+      ROLES_PV,
+      "pv_ago",
+    );
+    expect(v.fermeture).toMatchObject({ statut: "signalee", rang: 2, motif: "ligne" });
+  });
+
+  it("des voix lues derrière leur phrase, sans preuve, ne sont pas dites prouvées", () => {
+    const v = vue(resolution(1, "2000", "0", "conforme"), ROLES_PV, "pv_ago");
+    expect(v.fermeture).toEqual({ statut: "non_prouvee", rang: null, motif: null });
+    expect(v.rangees[0]!.statut).toBe("lu");
+  });
+});

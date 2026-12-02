@@ -24,6 +24,12 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  */
 
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import {
+  construireLaVue,
+  type ChampLuPourLaVue,
+  type RoleDeVue,
+  type VueDeLaLecture,
+} from "@malica/socle/vue-de-la-lecture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import type {
@@ -62,6 +68,7 @@ import {
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
   COLONNES_DU_CIRCUIT,
@@ -501,6 +508,15 @@ async function piecesLuesDe(
                         order by e.role, e.ordre) t) as en_tete,
               (select x.grille_code from capture.champs_lus x
                 where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
+              -- Le type de document de la grille lue (recu_quittance -> recu_de_paiement) : le
+              -- référentiel le nomme en fr, en et ar (referentiel.typesDeDocument).
+              (select g.document_type
+                 from ref.grilles g
+                 join ref.jurisdiction_packs jp on jp.id = g.pack_version_id
+                 join organizations_v o on o.id = p.tenant_id and o.jurisdiction = jp.jurisdiction
+                where g.code = (select x.grille_code from capture.champs_lus x
+                                 where x.piece_id = p.id order by x.created_at desc limit 1)
+                order by jp.effective_from desc limit 1) as type_lu_document,
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
               not exists (select 1 from ref.grille_en_tete e
                            where e.role = 'total'
@@ -623,11 +639,20 @@ async function piecesLuesDe(
   const jugesParPiece = new Map(
     (juges as Record<string, unknown>[]).map((j) => [String(j["piece_id"]).toLowerCase(), j]),
   );
+  /*
+   * À QUI SONT LES PIÈCES TYPÉES (OCR-38). Une quittance, un PV, un relevé dont les parties lues ne
+   * sont pas la société du dossier se disent « autre société » : la règle est celle du Socle, les
+   * champs qui nomment une partie viennent de `ref.grille_parties`. Une facture n'est pas concernée.
+   */
+  const typees = (rows as Record<string, unknown>[])
+    .filter((r) => r["grille_lue"] !== null && r["grille_lue"] !== "facture")
+    .map((r) => r["id"] as string);
+  const titulaires = await auNomDeLaSocieteParPiece(db, typees);
   for (const r of rows as Record<string, unknown>[]) {
-    const juge = jugesParPiece.get(String(r["id"]).toLowerCase());
+    const id = String(r["id"]).toLowerCase();
     parSociete
       .get((r["tenant_id"] as string).toLowerCase())
-      ?.push(versPieceLue(r, exposants, juge));
+      ?.push(versPieceLue(r, exposants, jugesParPiece.get(id), titulaires.get(id) ?? null));
   }
   return tenantIds.map((tenantId) => ({
     tenantId,
@@ -644,6 +669,8 @@ function versPieceLue(
   r: Record<string, unknown>,
   exposants: ReadonlyMap<string, number>,
   juge?: Record<string, unknown>,
+  /** `false` : les parties lues d'une pièce typée ne sont pas la société du dossier. */
+  auNomDeLaSociete: boolean | null = null,
 ) {
   /*
    * CE QUE LA PERSONNE A CORRIGÉ VAUT DANS LA LISTE COMME SUR LA FICHE (pilote, 22 novembre
@@ -699,7 +726,12 @@ function versPieceLue(
           // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
           totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
-          ...(typee ? { typeSansTotal: r["type_sans_total"] === true } : {}),
+          ...(typee
+            ? {
+                typeSansTotal: r["type_sans_total"] === true,
+                autreSociete: auNomDeLaSociete === false,
+              }
+            : {}),
           jugement: juge
             ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
             : null,
@@ -744,6 +776,8 @@ function versPieceLue(
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
     // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
     typeLu: typee ? grilleLue : null,
+    // Le même type, par son code de type de document : l'écran le nomme dans la langue de la personne.
+    typeLuDocument: typee ? ((r["type_lu_document"] as string | null) ?? null) : null,
     alerte,
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
@@ -1495,6 +1529,92 @@ export const capture = {
           avertissement: code(r.avertissement, r.avertissement_libelle),
         })),
     };
+  },
+
+  /**
+   * Ce que la dernière lecture d'une pièce TYPÉE (relevé, procès-verbal) a trouvé, regroupé pour être
+   * relu à « Vérifier la lecture » : les soldes et les lignes d'un relevé, le quorum, l'affectation, les
+   * résolutions et leurs voix d'un procès-verbal, et ce qui se ferme (OCR-26, OCR-27).
+   *
+   * Les rôles de la vue (quel champ de la grille est « solde initial », « votes pour »…) sont ceux de
+   * `ref.grille_vue` pour la juridiction du dossier (R4) ; le regroupement et la fermeture sont ceux du
+   * Socle (`construireLaVue`, pur). Les montants sont rendus à la précision de la devise du dossier.
+   * Rien n'est écrit ; la lecture passe sous l'identité de l'appelant : qui ne peut pas lire la pièce
+   * n'en voit rien. `null` : aucune lecture typée (une facture, une pièce non lue).
+   */
+  async vueDeLaLecture(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+    const { rows: lus } = await db.query<{
+      grille_code: string;
+      champ_code: string;
+      rang: number | null;
+      valeur: string | null;
+      statut: ChampLuPourLaVue["statut"];
+    }>(
+      `with derniere as (
+         select l.lecture_id
+           from capture.champs_lus l
+          where l.piece_id = $1
+          order by l.created_at desc, l.lecture_id
+          limit 1)
+       select l.grille_code, l.champ_code, l.rang, l.valeur, l.statut
+         from capture.champs_lus l
+         join derniere d on d.lecture_id = l.lecture_id
+        where l.piece_id = $1 and l.champ_code is not null and l.statut is not null`,
+      [pieceId],
+    );
+    const grille = lus[0]?.grille_code;
+    if (!grille) return null;
+    const { rows: roles } = await db.query<{
+      section: RoleDeVue["section"];
+      groupe: string | null;
+      role: string;
+      champ_code: string;
+      sens_champ_code: string | null;
+      ordre: number;
+      type: string | null;
+      devise: string;
+    }>(
+      `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
+              o.currency as devise
+         from pieces_v pv
+         join organizations_v o on o.id = pv.tenant_id
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grille_vue v on v.pack_version_id = jp.id and v.grille_code = $2
+         left join ref.grilles g on g.pack_version_id = v.pack_version_id and g.code = v.grille_code
+         left join ref.grille_champs gc on gc.grille_id = g.id and gc.code = v.champ_code
+        where pv.id = $1
+          and v.valid_from <= current_date and (v.valid_to is null or v.valid_to >= current_date)
+        order by v.ordre`,
+      [pieceId, grille],
+    );
+    if (roles.length === 0) return null;
+    const { rows: devises } = await db.query<{ exposant: number }>(
+      `select exposant from ref.devises where code = $1`,
+      [roles[0]!.devise],
+    );
+    const decimales = devises[0] ? Number(devises[0].exposant) : undefined;
+    // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
+    const montant = (mineure: string) =>
+      decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);
+    return construireLaVue(
+      grille,
+      roles.map((r) => ({
+        section: r.section,
+        groupe: r.groupe,
+        role: r.role,
+        champ: r.champ_code,
+        sensChamp: r.sens_champ_code,
+        ordre: Number(r.ordre),
+        type: r.type ?? "texte",
+      })),
+      lus.map((l) => ({
+        champ: l.champ_code,
+        rang: l.rang === null ? null : Number(l.rang),
+        valeur: l.valeur,
+        statut: l.statut,
+      })),
+      { montant },
+    );
   },
 
   /**
