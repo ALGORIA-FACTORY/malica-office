@@ -41,7 +41,18 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 4 }) : null;
 
 /** Le jour que le robot facture : un littéral, comme les autres épreuves de la facturation. */
 const JOUR = "2026-11-20";
-const ANNEE = JOUR.slice(0, 4);
+
+/**
+ * L'année du numéro : celle du jour de la plateforme — la facture naît le jour où l'on l'encaisse, pas
+ * le `JOUR` du décor (`facturation.jour_de_la_plateforme()`). Un littéral d'année ici faisait échouer
+ * l'épreuve dès le 1er janvier 2027 : elle suit l'horloge de la plateforme, comme le numéro.
+ */
+async function anneeDuNumero(db: pg.PoolClient): Promise<string> {
+  const { rows } = await db.query<{ annee: string }>(
+    "select extract(year from plateforme.jour_de_la_plateforme())::int::text as annee",
+  );
+  return rows[0]!.annee;
+}
 
 /** Une banque manifestement fausse : jamais une vraie coordonnée dans le dépôt. */
 const BANQUE_D_ESSAI = {
@@ -187,8 +198,9 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const s = await socle(db);
       const a = await facturer(db, s, await unePme(db, "PME A"));
       const b = await facturer(db, s, await unePme(db, "PME B"));
-      assert.match(a.numero, new RegExp(`^MO-TN-I11-${ANNEE}-\\d{6}$`));
-      assert.match(b.numero, new RegExp(`^MO-TN-I11-${ANNEE}-\\d{6}$`));
+      const annee = await anneeDuNumero(db);
+      assert.match(a.numero, new RegExp(`^MO-TN-I11-${annee}-\\d{6}$`));
+      assert.match(b.numero, new RegExp(`^MO-TN-I11-${annee}-\\d{6}$`));
       assert.equal(rang(b.numero), rang(a.numero) + 1, "sans trou");
     });
   });
@@ -334,7 +346,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       await refuse(db, () => db.query("update plateforme.reglages_factures set serie = 'X'"), /R7/);
       // La série nouvelle numérote la facture suivante.
       const f = await facturer(db, s, p);
-      assert.match(f.numero, new RegExp(`^MO-TN-I12-${ANNEE}-\\d{6}$`));
+      assert.match(f.numero, new RegExp(`^MO-TN-I12-${await anneeDuNumero(db)}-\\d{6}$`));
     });
   });
 
