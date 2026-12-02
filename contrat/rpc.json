@@ -242,6 +242,7 @@
     "listMyOrganizations",
     "mandatsProposes",
     "mandatsProposesDesSocietes",
+    "marquerMonArriveeVue",
     "matriculeFige",
     "modifierDossier",
     "monCabinet",

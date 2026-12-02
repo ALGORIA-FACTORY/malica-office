@@ -877,8 +877,10 @@ export const identite = {
       nom: string | null;
       display_name: string | null;
       cote_du_plus: "gauche" | "droite";
+      arrivee_vue: boolean;
     }>(
-      `select prenom, nom, display_name, cote_du_plus from identity.profiles where user_id = auth.uid()`,
+      `select prenom, nom, display_name, cote_du_plus, arrivee_vue_le is not null as arrivee_vue
+         from identity.profiles where user_id = auth.uid()`,
     );
     return rows[0] ?? null;
   },
@@ -907,6 +909,7 @@ export const identite = {
         nom: string | null;
         display_name: string | null;
         cote_du_plus: "gauche" | "droite";
+        arrivee_vue: boolean;
       };
     }>(`select public.mon_profil_ecrire($1, $2) as r`, [prenom, nom]);
     return rows[0]?.r ?? null;
@@ -923,5 +926,14 @@ export const identite = {
       [cote],
     );
     return rows[0]?.r ?? cote;
+  },
+
+  /**
+   * L'écran d'arrivée a été vu : le fait suit le compte, sur tous les
+   * appareils. Idempotent — la date du premier passage est gardée.
+   */
+  async marquerMonArriveeVue(db: Requete) {
+    const { rows } = await db.query<{ r: boolean }>(`select public.mon_arrivee_marquer_vue() as r`);
+    return rows[0]?.r ?? true;
   },
 };
