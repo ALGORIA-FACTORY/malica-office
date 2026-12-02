@@ -8,9 +8,15 @@ import { useQuery } from "@tanstack/react-query";
 import { office } from "@/verticals/malica-office/composition";
 
 export const CLE_CLIENTS = ["tour-clients"] as const;
+/** Les sociétés archivées : la liste des PME ne les montre plus, c'est d'ici qu'on les réactive. */
+export const CLE_ARCHIVEES = ["tour-societes-archivees"] as const;
 
 export function useClientsDeLaTour() {
   return useQuery({ queryKey: CLE_CLIENTS, queryFn: () => office().tour.clients() });
+}
+
+export function useSocietesArchivees() {
+  return useQuery({ queryKey: CLE_ARCHIVEES, queryFn: () => office().tour.societesArchivees() });
 }
 
 /** Une date « AAAA-MM-JJ » de la base, dans la langue du lecteur ; « — » sans date. */

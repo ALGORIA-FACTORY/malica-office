@@ -1,7 +1,8 @@
 /**
  * La Tour confie une société sans dirigeant, et archive une organisation
  * (recette du 4 novembre 2026 : la vraie société d'ALGORIA n'avait aucun
- * membre, le dirigeant travaillait dans un doublon d'essai).
+ * membre, le dirigeant travaillait dans un doublon d'essai), puis la
+ * rétablit : le geste « Réactiver », miroir d'« Archiver » (SOC-05).
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/la-tour-confie-et-archive-une-organisation.test.ts
@@ -190,5 +191,152 @@ describe("la Tour confie et archive une organisation", { skip: !BASE_CONFIGUREE 
       fait(plateforme, "tour.archiverOrganisation", org, "encore"),
       /introuvable\.organisation/,
     );
+  });
+
+  it("la plateforme liste les sociétés archivées, et seule elle", async () => {
+    const org = await orgSansMembre(matriculeDEssai());
+    await fait(plateforme, "tour.archiverOrganisation", org, "Doublon à lister");
+
+    const archivees = (await fait(plateforme, "tour.societesArchivees")) as Array<{
+      id: string;
+      nom: string;
+      matricule: string | null;
+      archivee_le: string;
+      motif: string | null;
+    }>;
+    const ligne = archivees.find((a) => a.id === org);
+    assert.ok(ligne, "la société archivée est listée");
+    assert.equal(ligne.motif, "Doublon à lister");
+    assert.ok(!Number.isNaN(new Date(ligne.archivee_le).getTime()), "l'instant de l'archivage");
+    assert.ok(
+      archivees.every((a) => a.id !== dirigeant.id),
+      "la liste ne porte que des sociétés",
+    );
+    // La Tour refuse d'abord (la garde de la tour), la base ensuite (la lecture rend zéro ligne).
+    await assert.rejects(fait(intrus, "tour.societesArchivees"), /refus\.reserve\.plateforme/);
+    const base = await sousIdentiteDuServeur(intrus.id, (db) =>
+      db.query(
+        `select o.id from identity.organizations o
+          where o.archived_at is not null and (select app.is_platform())`,
+      ),
+    );
+    assert.equal(base.rows.length, 0);
+  });
+
+  it("seule la plateforme réactive, motif à l'appui, une société seulement", async () => {
+    const org = await orgSansMembre(matriculeDEssai());
+    await fait(plateforme, "tour.archiverOrganisation", org, "À rétablir");
+    await assert.rejects(
+      fait(intrus, "tour.reactiverOrganisation", org, "essai"),
+      /refus\.reserve\.plateforme/,
+    );
+    await assert.rejects(
+      sousIdentiteDuServeur(intrus.id, (db) =>
+        db.query(`select public.plateforme_organisation_reactiver($1, $2)`, [org, "essai"]),
+      ),
+      /reserve\.plateforme/,
+    );
+    await assert.rejects(fait(plateforme, "tour.reactiverOrganisation", org, "  "), /motif_requis/);
+    const cabinet = await sousIdentiteDuServeur(expert.id, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `select public.create_organization('cabinet', $1, 'mandate', null, 'TN', 'TND') as id`,
+        [`CABINET RETABLI ${marque}`],
+      );
+      return rows[0]!.id;
+    });
+    crees.push(cabinet);
+    await assert.rejects(
+      fait(plateforme, "tour.reactiverOrganisation", cabinet, "essai"),
+      /pas_une_societe/,
+    );
+    const { rows } = await admin.query<{ archivee: boolean }>(
+      "select archived_at is not null as archivee from identity.organizations where id = $1",
+      [org],
+    );
+    assert.equal(rows[0]!.archivee, true, "aucun refus n'a rétabli la société");
+  });
+
+  it("réactiver rend la société à son dirigeant, sans rendre le mandat, et se journalise", async () => {
+    const mf = matriculeDEssai();
+    const org = await orgSansMembre(mf);
+    await fait(plateforme, "tour.confierOrganisation", org, dirigeant.email);
+    const cabinet = await sousIdentiteDuServeur(expert.id, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `select public.create_organization('cabinet', $1, 'mandate', null, 'TN', 'TND') as id`,
+        [`CABINET RENDU ${marque}`],
+      );
+      return rows[0]!.id;
+    });
+    crees.push(cabinet);
+    await sousIdentiteDuServeur(expert.id, (db) => identite.proposerMandat(db, cabinet, mf));
+    const [propose] = await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      identite.mandatsProposes(db, org),
+    );
+    await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      identite.repondreAuMandat(db, propose!.id, true),
+    );
+    await fait(plateforme, "tour.archiverOrganisation", org, "Archivée par erreur");
+
+    const r = (await fait(plateforme, "tour.reactiverOrganisation", org, "Erreur d'archivage")) as {
+      organisation_id: string;
+      reactivee_le: string | null;
+      deja_active: boolean;
+    };
+    assert.equal(r.organisation_id, org);
+    assert.equal(r.deja_active, false);
+    assert.ok(r.reactivee_le);
+
+    const { rows } = await admin.query<{ archivee: boolean; motif: string | null; mandat: string }>(
+      `select o.archived_at is not null as archivee, o.archived_reason as motif,
+              (select e.status from identity.engagements e where e.pme_org_id = o.id
+                order by e.created_at desc limit 1) as mandat
+         from identity.organizations o where o.id = $1`,
+      [org],
+    );
+    assert.deepEqual(rows[0], { archivee: false, motif: null, mandat: "termine" });
+    // Le dirigeant retrouve sa société ; elle ne figure plus parmi les archivées.
+    const siennes = (await fait(dirigeant, "identite.listMyOrganizations")) as Array<{
+      id: string;
+    }>;
+    assert.ok(siennes.some((o) => o.id === org));
+    const archivees = (await fait(plateforme, "tour.societesArchivees")) as Array<{ id: string }>;
+    assert.ok(!archivees.some((a) => a.id === org));
+    // Le journal dit qui, quand, pourquoi.
+    const journal = await admin.query<{ payload: { motif: string }; actor: string }>(
+      `select payload, actor from audit.event_log
+        where object_id = $1 and action = 'organisation.reactivee'`,
+      [org],
+    );
+    assert.equal(journal.rows.length, 1);
+    assert.equal(journal.rows[0]!.payload.motif, "Erreur d'archivage");
+    assert.equal(journal.rows[0]!.actor, plateforme.id);
+    // Idempotent : le second geste ne change rien et ne se journalise pas.
+    const encore = (await fait(plateforme, "tour.reactiverOrganisation", org, "Encore")) as {
+      deja_active: boolean;
+    };
+    assert.equal(encore.deja_active, true);
+    const apres = await admin.query<{ n: number }>(
+      `select count(*)::int as n from audit.event_log
+        where object_id = $1 and action = 'organisation.reactivee'`,
+      [org],
+    );
+    assert.equal(apres.rows[0]!.n, 1);
+  });
+
+  it("le matricule repris pendant l'archivage refuse la réactivation", async () => {
+    const mf = matriculeDEssai();
+    const org = await orgSansMembre(mf);
+    await fait(plateforme, "tour.archiverOrganisation", org, "Matricule libéré");
+    const reprise = await orgSansMembre(mf);
+    assert.ok(reprise);
+    await assert.rejects(
+      fait(plateforme, "tour.reactiverOrganisation", org, "Trop tard"),
+      /refus\.societe\.matricule_existant/,
+    );
+    const { rows } = await admin.query<{ archivee: boolean }>(
+      "select archived_at is not null as archivee from identity.organizations where id = $1",
+      [org],
+    );
+    assert.equal(rows[0]!.archivee, true);
   });
 });

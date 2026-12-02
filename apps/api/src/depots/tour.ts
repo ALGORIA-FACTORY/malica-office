@@ -25,6 +25,7 @@ import type {
   OperateurDeLaTour,
   PanneDeLaTour,
   PmeDeLaTour,
+  SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
@@ -1250,6 +1251,36 @@ export const tour = {
       [organisationId, motif],
     );
     return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Réactiver une société archivée, motif à l'appui : elle recompte dans les sociétés et les places
+   * de sa licence. Le mandat et l'accès de son cabinet, terminés à l'archivage, ne reviennent pas.
+   * Idempotent : une société qui n'est pas archivée reste telle qu'elle est.
+   */
+  async reactiverOrganisation(db: Requete, organisationId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select public.plateforme_organisation_reactiver($1, $2) as r`,
+      [organisationId, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Les sociétés archivées, de la plus récemment archivée : `clients` ne les montre plus, et sans
+   * cette liste il n'y aurait aucun endroit d'où les réactiver. Comme `clients`, la lecture passe
+   * par la RLS de l'appelant et porte `(select app.is_platform())`. `archivee_le` reste un instant :
+   * il part en ISO 8601, que tout navigateur lit.
+   */
+  async societesArchivees(db: Requete): Promise<SocieteArchiveeDeLaTour[]> {
+    const { rows } = await db.query<SocieteArchiveeDeLaTour>(
+      `select o.id, o.name as nom, o.legal_id as matricule, o.jurisdiction as juridiction,
+              o.archived_at as archivee_le, o.archived_reason as motif
+         from identity.organizations o
+        where o.kind = 'pme' and o.archived_at is not null and (select app.is_platform())
+        order by o.archived_at desc, o.id`,
+    );
+    return rows;
   },
 
   /**

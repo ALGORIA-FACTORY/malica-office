@@ -159,14 +159,20 @@ export async function archiverUneSociete(db: Db, operateur: string, tenant: stri
 }
 
 /**
- * Rétablir une société archivée : aucune porte ne le fait (INCERTAIN : le geste de rétablissement
- * reste à décider), l'épreuve remet la donnée dans son état d'avant. Écriture directe du décor.
+ * La plateforme rétablit la société archivée par sa porte (motif obligatoire) : elle recompte, et ce
+ * que son retour rend dû devient une demande à payer, comme pour toute société qui arrive. Un refus
+ * remonte, il n'est jamais avalé.
  */
-export async function retablirUneSociete(db: Db, tenant: string): Promise<void> {
-  await db.query(
-    "update identity.organizations set archived_at = null, archived_reason = null where id = $1",
-    [tenant],
-  );
+export async function retablirUneSociete(db: Db, operateur: string, tenant: string): Promise<void> {
+  await enPersonne(db, operateur);
+  try {
+    await db.query(
+      "select public.plateforme_organisation_reactiver($1, 'société rétablie par l''épreuve')",
+      [tenant],
+    );
+  } finally {
+    await db.query("reset role");
+  }
   await immediat(db);
 }
 

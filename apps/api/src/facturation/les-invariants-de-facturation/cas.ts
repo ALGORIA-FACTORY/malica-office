@@ -1931,8 +1931,11 @@ function familleT(ctx: Contexte): Cas[] {
  * règle par la porte d'archivage de la plateforme (`plateforme_organisation_archiver`) et jugent,
  * période par période, ce que la référence attend : une société archivée avant le début d'une
  * période n'y est pas comptée ; archivée pendant une période déjà facturée, le facturé ne change
- * pas ; rétablie, elle recompte. Les gestes sont datés d'aujourd'hui, le robot passe aux jours
- * littéraux : une société rétablie APRÈS un renouvellement qui l'excluait n'est pas jouable ici.
+ * pas ; rétablie (par la porte de rétablissement de la plateforme), elle recompte. Les gestes sont
+ * datés d'aujourd'hui, le robot passe aux jours littéraux : une société rétablie APRÈS un
+ * renouvellement qui l'excluait se joue en plaçant le passage du renouvellement, puis le geste,
+ * puis le passage du lendemain, qui lit le compte vivant (D3 : une société payante de plus est
+ * une montée).
  */
 function familleU(ctx: Contexte): Cas[] {
   const ns = ctx.plein ? [0, 1, 14, 15, 29, 30] : [0, 15];
@@ -2002,6 +2005,81 @@ function familleU(ctx: Contexte): Cas[] {
         retablie(h),
         ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
       ],
+      D3,
+    ),
+    // Cas 2 : rétablie APRÈS le renouvellement qui l'excluait. La période neuve a figé un compte sans
+    // elle : la société payante de retour est une montée (D3), le lendemain du renouvellement.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "retablie-apres-le-renouvellement",
+      ns,
+      premium,
+      (h) => {
+        // Les deux sociétés payantes relancent la période à T : sa frontière est T + 1 mois.
+        const frontiere = ajouterMois(h.T, 1);
+        const lendemain = ajouterJours(frontiere, 1);
+        return [
+          passage(h.T),
+          societe(h),
+          societe(h),
+          archivee(h),
+          ...passages(frontiere),
+          { jour: lendemain, quoi: "societe_retablie" },
+          ...passages(lendemain, ajouterMois(frontiere, 1)),
+        ];
+      },
+      D3,
+    ),
+    // Cas 2, société incluse : la société rétablie après le renouvellement tient dans les sociétés
+    // incluses de l'offre, aucune montée ; le renouvellement suivant la compte.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "retablie-apres-le-renouvellement-dans-l-inclus",
+      ns,
+      premium,
+      (h) => {
+        const frontiere = ajouterMois(h.ancre, 1);
+        const lendemain = ajouterJours(frontiere, 1);
+        return [
+          passage(h.T),
+          societe(h),
+          archivee(h),
+          ...passages(frontiere),
+          { jour: lendemain, quoi: "societe_retablie" },
+          ...passages(lendemain, ajouterMois(frontiere, 1)),
+        ];
+      },
+      D3,
+    ),
+    // Cas 1, variante : la place libérée est reprise, puis la société revient. La capacité payée ne
+    // suffit plus : ce n'est pas « la période suivante », c'est une montée (D3).
+    ...heriteeDe(
+      ctx,
+      "u",
+      "retablie-apres-la-reprise-de-sa-place",
+      ns,
+      premium,
+      (h) => [
+        passage(h.T),
+        societe(h),
+        societe(h),
+        archivee(h),
+        societe(h),
+        retablie(h),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+      D3,
+    ),
+    // Cas 3 : rétablie tout de suite, dans l'inclus, sans rien entre-temps : aucune facture.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "retablie-aussitot-dans-l-inclus",
+      ns,
+      premium,
+      (h) => [passage(h.T), societe(h), archivee(h), retablie(h), ...passages(ajouterMois(h.T, 1))],
       D3,
     ),
     // La place libérée est reprise par une société qui arrive : la capacité payée suffit, aucune montée.
