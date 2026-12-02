@@ -126,7 +126,10 @@ describe("l'IA ne rend pas de verdict", () => {
   it("l'épreuve voit bien les clients de modèle (elle ne cherche pas dans le vide)", () => {
     const noms = clients.map((f) => relative(api(), f));
     for (const attendu of ["malica/lecture/claude.ts", "malica/lecture/qwen.ts"]) {
-      assert.ok(noms.includes(attendu), `${attendu} devrait être reconnu comme client : ${noms.join(", ")}`);
+      assert.ok(
+        noms.includes(attendu),
+        `${attendu} devrait être reconnu comme client : ${noms.join(", ")}`,
+      );
     }
   });
 
@@ -140,12 +143,14 @@ describe("l'IA ne rend pas de verdict", () => {
   });
 
   it("le contrat que le modèle remplit ne porte aucun champ de verdict", () => {
-    const VERDICT = /verdict|conform|valid|accept|rejet|comptabilis|autoris|anomal|approuv|decision/i;
+    const VERDICT =
+      /verdict|conform|valid|accept|rejet|comptabilis|autoris|anomal|approuv|decision/i;
     const trouves: string[] = [];
     const parcourir = (z: unknown, chemin: string): void => {
       const d = (z as { _def?: Record<string, unknown> })._def;
       if (!d) return;
-      const shape = typeof d["shape"] === "function" ? (d["shape"] as () => Record<string, unknown>)() : null;
+      const shape =
+        typeof d["shape"] === "function" ? (d["shape"] as () => Record<string, unknown>)() : null;
       if (shape) {
         for (const [cle, v] of Object.entries(shape)) {
           if (VERDICT.test(cle)) trouves.push(`${chemin}.${cle}`);
@@ -185,10 +190,18 @@ describe("l'IA ne rend pas de verdict", () => {
 
   it("le vocabulaire du verdict est fermé : les cinq phrases, rien d'autre, côté code et côté base", () => {
     const controles = lire(api("scan/controles.ts"));
-    const phrases = [...controles.matchAll(/"(à comptabiliser(?: avec réserve)?|à rapprocher|à rejeter|anomalie à signaler)"/g)].map(
-      (m) => m[1]!,
-    );
-    const attendu = ["anomalie à signaler", "à comptabiliser", "à comptabiliser avec réserve", "à rapprocher", "à rejeter"];
+    const phrases = [
+      ...controles.matchAll(
+        /"(à comptabiliser(?: avec réserve)?|à rapprocher|à rejeter|anomalie à signaler)"/g,
+      ),
+    ].map((m) => m[1]!);
+    const attendu = [
+      "anomalie à signaler",
+      "à comptabiliser",
+      "à comptabiliser avec réserve",
+      "à rapprocher",
+      "à rejeter",
+    ];
     assert.deepEqual([...new Set(phrases)].sort(), attendu);
     for (const p of attendu) assert.notEqual(codeDuVerdict(p), null, `${p} sans code`);
     assert.equal(codeDuVerdict("conforme à la loi"), null);
@@ -197,7 +210,9 @@ describe("l'IA ne rend pas de verdict", () => {
     // La base refuse toute autre phrase (contrainte nommée, jamais retirée).
     const dossier = join(RACINE, "db/migrations");
     const migrations = readdirSync(dossier).filter((n) => n.endsWith(".sql"));
-    const portant = migrations.find((n) => lire(join(dossier, n)).includes("analyses_verdict_connu"));
+    const portant = migrations.find((n) =>
+      lire(join(dossier, n)).includes("analyses_verdict_connu"),
+    );
     assert.ok(portant, "la contrainte analyses_verdict_connu a disparu des migrations");
     const sql = lire(join(dossier, portant));
     for (const p of attendu) assert.ok(sql.includes(`'${p}'`), `la base ne connaît pas « ${p} »`);
