@@ -137,11 +137,18 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
 
   it("mandat — ar : trois mots recensés (تكليف, وكالة, تفويض), et rien de plus dispersé qu'aujourd'hui", () => {
     const MOTS = ["تكليف", "وكالة", "تفويض"] as const;
-    const portent = Object.keys(dict("fr")).filter((k) => MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)));
-    const parMot = Object.fromEntries(
-      MOTS.map((m) => [m, portent.filter((k) => SANS_VARIABLES(dict("ar")[k]!).includes(m)).length]),
+    const portent = Object.keys(dict("fr")).filter((k) =>
+      MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)),
     );
-    const sansAucun = portent.filter((k) => !MOTS.some((m) => SANS_VARIABLES(dict("ar")[k]!).includes(m))).length;
+    const parMot = Object.fromEntries(
+      MOTS.map((m) => [
+        m,
+        portent.filter((k) => SANS_VARIABLES(dict("ar")[k]!).includes(m)).length,
+      ]),
+    );
+    const sansAucun = portent.filter(
+      (k) => !MOTS.some((m) => SANS_VARIABLES(dict("ar")[k]!).includes(m)),
+    ).length;
     // plafonds = l'état relevé le 02/12/2026 ; en dessous, c'est une unification en marche (bienvenue), au-dessus une dérive
     expect(parMot["تكليف"]).toBeLessThanOrEqual(43);
     expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
