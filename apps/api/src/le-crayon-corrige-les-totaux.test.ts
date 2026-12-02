@@ -65,6 +65,52 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
   };
   const pmeFait = (methode: string, ...args: unknown[]) => fait(() => dirigeant, methode, ...args);
 
+  /** La lecture de la machine, posée sur la pièce : la première fois, ou une nouvelle fois (relecture). */
+  const lireLaPiece = async (
+    pieceId: string,
+    l: ReturnType<typeof lectureDEssai>,
+    totaux: { vat: string; ttc: string },
+  ) => {
+    await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(
+        db,
+        {
+          depot: "capture",
+          methode: "persisterLecture",
+          args: [
+            {
+              pieceId,
+              packId,
+              tokens: l.tokens,
+              contract: "extract.v1",
+              extract: {
+                ...l.extract,
+                lines: [
+                  {
+                    label: "Achats",
+                    tax_code: "TVA19",
+                    base_ht: "15000.000",
+                    vat_amount: totaux.vat,
+                    ttc: "17350.000",
+                  },
+                ],
+                totals: { base_ht: "15000.000", vat: totaux.vat, ttc: totaux.ttc },
+              },
+              citations: l.citations,
+              flags: [],
+              articles: [],
+              documentKind: "facture_achat",
+              documentDate: l.extract.document_date,
+              mode: "pdf-text",
+              confianceParChamp: { "totals.ttc": 0.95 },
+            },
+          ],
+        },
+        "serveur",
+      ),
+    );
+  };
+
   let n = 0;
   /**
    * La pièce type, lue de travers : la base et le timbre sont justes, la TVA est
@@ -87,44 +133,7 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
       contentType: "application/pdf",
       pageCount: 1,
     })) as { id: string };
-    await sousIdentiteDuServeur(dirigeant.id, (db) =>
-      executerRpc(
-        db,
-        {
-          depot: "capture",
-          methode: "persisterLecture",
-          args: [
-            {
-              pieceId: p.id,
-              packId,
-              tokens: l.tokens,
-              contract: "extract.v1",
-              extract: {
-                ...l.extract,
-                lines: [
-                  {
-                    label: "Achats",
-                    tax_code: "TVA19",
-                    base_ht: "15000.000",
-                    vat_amount: "2350.000",
-                    ttc: "17350.000",
-                  },
-                ],
-                totals: { base_ht: "15000.000", vat: "2350.000", ttc: "17351.000" },
-              },
-              citations: l.citations,
-              flags: [],
-              articles: [],
-              documentKind: "facture_achat",
-              documentDate: l.extract.document_date,
-              mode: "pdf-text",
-              confianceParChamp: { "totals.ttc": 0.95 },
-            },
-          ],
-        },
-        "serveur",
-      ),
-    );
+    await lireLaPiece(p.id, l, { vat: "2350.000", ttc: "17351.000" });
     await pmeFait("capture.analyser", p.id);
     return p.id;
   };
@@ -456,6 +465,56 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
       rows.map((r) => r.valeur),
       ["2850.000", "2851.000"],
     );
+  });
+
+  /**
+   * OCR-15 (recette v29) — « la correction est la vérité de la pièce ; jamais réécrite par la machine ».
+   * La base ne laisse la machine lire une pièce qu'UNE fois (R7 : une pièce lue ne se relit pas, on la
+   * rephotographie) : une seconde lecture, posée après la correction, est refusée, et la valeur saisie reste
+   * celle que la fiche, le jugement et la bibliothèque portent, ses précisions toujours écrites.
+   */
+  it("une nouvelle lecture de la machine ne défait pas la correction de la personne", async () => {
+    const id = await lue();
+    await corrige(id, "totals.vat", "2850.000");
+    const dernier = await corrige(id, "totals.ttc", "17851.000");
+    assert.equal(dernier.jugement.ferme, true, JSON.stringify(dernier.jugement));
+
+    // La machine relit la pièce et trouve autre chose, ailleurs que ce que la personne a posé.
+    const relue = lectureDEssai({
+      clientMf: mf,
+      numero: `CRAYON-${n}`,
+      ht: ["15", "000,000"],
+      tva: "2999,000",
+      ttc: ["18", "000,000"],
+    });
+    await assert.rejects(
+      lireLaPiece(id, relue, { vat: "2999.000", ttc: "18000.000" }),
+      (e: { code?: string; message?: string }) => e.code === "23001" && /R7/.test(e.message ?? ""),
+      "la machine ne relit pas une pièce déjà lue",
+    );
+    await pmeFait("capture.analyser", id);
+
+    const fiche = (await pmeFait("capture.dossier", id)) as {
+      extraction: { payload: { totals: { vat: string; ttc: string } } };
+      corrections: Array<{ champ: string; valeur: string }>;
+    };
+    assert.equal(fiche.extraction.payload.totals.vat, "2850.000", "la TVA saisie reste");
+    assert.equal(fiche.extraction.payload.totals.ttc, "17851.000", "le total saisi reste");
+    assert.deepEqual(
+      fiche.corrections.map((c) => [c.champ, c.valeur]).sort(),
+      [
+        ["totals.ttc", "17851.000"],
+        ["totals.vat", "2850.000"],
+      ],
+      "les deux précisions sont toujours écrites",
+    );
+
+    const { rows } = await admin.query<{ etat: string }>(
+      `select normalisation ->> 'etat' as etat from capture.analyses
+        where piece_id = $1 order by created_at desc limit 1`,
+      [id],
+    );
+    assert.equal(rows[0]?.etat, "tranche", "le jugement suit toujours la correction");
   });
 
   it("redire la même valeur n'écrit rien", async () => {
