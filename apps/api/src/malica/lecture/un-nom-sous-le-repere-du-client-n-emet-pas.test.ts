@@ -148,6 +148,80 @@ describe("ce qui n'est pas sous un repère du client ne change pas", () => {
   });
 });
 
+/**
+ * Deux colonnes sur UNE ligne imprimée : le fournisseur à gauche, le client à droite (rejeu OCR réel
+ * du 2 décembre 2026, norvaline/014). Le repère « Client: » et son jumeau arabe sont collés au nom
+ * du client ; le nom du fournisseur, plus loin à gauche, n'est étiqueté par aucun d'eux. Un repère
+ * nomme le texte le plus proche de lui sur la ligne, pas tout texte de la ligne.
+ */
+const tokenReel = (
+  ordinal: number,
+  text: string,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+): PageToken => ({ page: 1, ordinal, text, x0, x1, y0, y1 });
+
+const DEUX_COLONNES: PageToken[] = [
+  tokenReel(0, "NORVALINE", 0.0866, 0.1947, 0.09125, 0.121875),
+  tokenReel(1, "SOLUTIONS", 0.2067, 0.3148, 0.09125, 0.121875),
+  tokenReel(2, "SARL", 0.3268, 0.3749, 0.09125, 0.121875),
+  tokenReel(3, "Société", 0.5883, 0.6426, 0.08625, 0.12),
+  tokenReel(4, "Ilmara", 0.6504, 0.6969, 0.08625, 0.12),
+  tokenReel(5, "Agro", 0.7047, 0.7357, 0.08625, 0.12),
+  tokenReel(6, "SARL", 0.7435, 0.7745, 0.08625, 0.12),
+  tokenReel(7, "الحريف", 0.5351, 0.5759, 0.08625, 0.12),
+  tokenReel(8, "Client:", 0.4722, 0.5209, 0.08625, 0.12),
+];
+
+describe("un repère du client nomme le texte le plus proche de lui sur sa ligne", () => {
+  const reperes = ["السيد", "Client", "الحريف"];
+  const lireLeNom = (ordinal: number, ordinalEnd: number) =>
+    buildExtractFromTokenPlan({
+      tokens: DEUX_COLONNES,
+      selection: {
+        issuer: { page: 1, ordinal, ordinalEnd },
+        document_date: null,
+        currency: "TND",
+        document_kind: "facture_achat",
+        lines: [],
+        articles: [],
+        other_charges: [],
+        totals: { base_ht: null, vat: null, ttc: null },
+        references: {},
+        overall_confidence: 0.6,
+      } as unknown as VisionSelection,
+      ...devisesDEssai(3),
+      matriculeDossier: "1876543W/A/M/000",
+      reperesDuClient: reperes,
+    });
+
+  it("le fournisseur, à gauche des repères du client et de leur nom, reste l'émetteur", () => {
+    const r = lireLeNom(0, 2);
+    assert.equal(r.extract["issuer"], "NORVALINE SOLUTIONS SARL");
+    assert.equal(sensAConfirmer(r).length, 0);
+    assert.ok(r.citations.some((c) => c.field === "issuer"));
+  });
+
+  it("le nom collé au repère n'est pas un émetteur : il reste refusé", () => {
+    const r = lireLeNom(3, 6);
+    assert.equal(r.extract["issuer"], null);
+    assert.equal(sensAConfirmer(r).length, 1);
+    assert.match(String(sensAConfirmer(r)[0]?.detail), /Client|الحريف/);
+  });
+
+  it("à égale distance, le nom reste refusé : la règle ne relâche rien en cas d'égalité", () => {
+    const plan: PageToken[] = [
+      tokenReel(0, "Client", 0.3, 0.4, 0.1, 0.12),
+      tokenReel(1, "ALPHA", 0.1, 0.2, 0.1, 0.12),
+      tokenReel(2, "BETA", 0.5, 0.6, 0.1, 0.12),
+    ];
+    const r = lireLePlan(plan, 1, ["Client"]);
+    assert.equal(r.extract["issuer"], null);
+  });
+});
+
 describe("les repères du client viennent de la grille", () => {
   it("ceux du camp du client, moins ceux que le fournisseur emploie aussi", () => {
     const reperes = reperesQuiNommentLeClient([
