@@ -157,4 +157,27 @@ describe("la retenue entre dans l'équation avec le sens de la grille", () => {
     // 400,000 + 76,000 + 1,000 : ce que la facture doit AVANT la retenue, ce que l'écriture porte.
     assert.equal(jugement.montants.ttc, 477_000);
   });
+  it("imprimée en négatif, le jugement des montants rend la même retenue et le même dû que sans signe", () => {
+    // Rejeu OCR réel du 2 décembre 2026 (norvaline/034, et la note d'honoraires du dirigeant) : la retenue
+    // lue « -14,310 » garde son signe dans la lecture ; l'aval (écriture, avoir, file, règlement)
+    // lit `montants.retenue`, positive, et `montants.ttc`, le dû avant retenue.
+    const rendu = (retenue: string) =>
+      normaliserMontants(
+        {
+          bases: [{ ht: "400,000", taux: "0.19" }],
+          tva: "76,000",
+          autres: ["1,000"],
+          retenue,
+          ttc: "462,690",
+        },
+        { ...deviseDEssai(DINAR), toleranceMineure: 1 },
+      );
+    const signee = rendu("-14,310");
+    const nue = rendu("14,310");
+    assert.equal(signee.etat, "tranche", signee.raison);
+    assert.equal(signee.montants.retenue, 14_310);
+    assert.equal(signee.montants.ttc, 477_000);
+    assert.deepEqual(signee.montants, nue.montants);
+    assert.equal(signee.totalNonLu, null);
+  });
 });

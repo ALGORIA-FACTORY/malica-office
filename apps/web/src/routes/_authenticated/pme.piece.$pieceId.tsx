@@ -90,6 +90,7 @@ import {
   ouEnEstLaPiece,
   partageeAvecLeCabinet,
   raisonDeLecture,
+  retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
 import { carteDuRecu, demandeDuSiegeATrancher, etatDeMaDemande } from "@malica/socle/circuit";
@@ -1628,11 +1629,13 @@ function PieceScreen() {
                   champ: "totals.withholding",
                   libelle: t("pme.extract.retenue"),
                   valeur: lisible(
-                    dossier.data.retenue?.montant ??
-                      corrections.get("totals.withholding")?.valeur ??
-                      (payload?.totals as { withholding?: string | null } | undefined)
-                        ?.withholding ??
-                      null,
+                    retenueDeduite(
+                      dossier.data.retenue?.montant ??
+                        corrections.get("totals.withholding")?.valeur ??
+                        (payload?.totals as { withholding?: string | null } | undefined)
+                          ?.withholding ??
+                        null,
+                    ),
                   ),
                   aUneSource: byField.has("totals.withholding"),
                   etat: etatDuChamp("totals.withholding"),

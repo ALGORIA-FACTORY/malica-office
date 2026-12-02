@@ -123,3 +123,17 @@ export function dateAEnregistrer(
   if (saisie === enregistree || saisie === enCours) return null;
   return saisie;
 }
+
+/**
+ * La retenue à la source, comme la fiche la montre : un montant DÉDUIT, donc sans signe.
+ *
+ * Une facture l'imprime sans signe ou en négatif (« -14,280 »). La lecture garde le signe imprimé,
+ * cité sur son jeton ; le jugement des montants la relit en valeur absolue (« imprimée en négatif ou
+ * non, une retenue se retranche »). La fiche, elle, disait « Retenue à la source -766,108 » dès que le
+ * jugement ne rendait pas la retenue — ligne du cabinet, ou facture qui ne ferme pas : la même retenue
+ * s'affichait avec ou sans signe selon la pièce. Sans valeur, rien.
+ */
+export function retenueDeduite(valeur: string | null | undefined): string | null {
+  const sansSigne = (valeur ?? "").trim().replace(/^[-−–]\s*/u, "");
+  return sansSigne === "" ? null : sansSigne;
+}

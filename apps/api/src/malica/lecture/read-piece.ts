@@ -408,10 +408,33 @@ export function buildExtractFromTokenPlan(params: {
 
   const totalBase = montant("totals.base_ht", selection.totals.base_ht, "totaux", "piece.total.ht");
   let totalVat = montant("totals.vat", selection.totals.vat, "totaux", "piece.total.tva");
-  const totalTtc = montant("totals.ttc", selection.totals.ttc, "totaux", "piece.total.ttc");
+  const totalDesigne = montant("totals.ttc", selection.totals.ttc, "totaux", "piece.total.ttc");
   const totalRetenue = selection.totals.withholding
     ? montant("totals.withholding", selection.totals.withholding, "totaux", "piece.total.retenue")
     : null;
+
+  /*
+   * UN NET DONT LA RETENUE N'EST PAS LUE N'EST PAS UN TTC (rejeu OCR réel, 2 décembre 2026).
+   *
+   * Quand une retenue est désignée, le total désigné est le NET qu'elle laisse. Si la retenue ne
+   * se lit pas — illisible, ou « 145.882 » à deux lectures sans que l'arithmétique ferme —, ce net
+   * sortait quand même en `totals.ttc` : 9 579,617 posé comme TTC là où HT + TVA + timbre font
+   * 9 725,499. Une valeur fausse portée comme TTC, d'où une TVA « TTC − HT » fausse en aval.
+   *
+   * Le net n'est donc pas porté ; la citation reste (le jugement relit les textes imprimés cités et
+   * décide seul), et le drapeau dit pourquoi. Le moteur n'ajoute rien : il ne devine pas la retenue.
+   */
+  const netSansRetenue =
+    selection.totals.withholding != null && totalRetenue === null && totalDesigne !== null;
+  const totalTtc = netSansRetenue ? null : totalDesigne;
+  if (netSansRetenue)
+    flags.push({
+      field: "totals.ttc",
+      code: "ARITHMETIQUE_INCOHERENTE",
+      detail:
+        "le total désigné est un net à payer et sa retenue n'est pas lue : " +
+        "il n'est pas porté comme TTC, qu'aucune équation ne vérifie sans elle",
+    });
 
   /*
    * ======================== LA TVA D'UNE FACTURE À PLUSIEURS TAUX (recette du 11 novembre 2026)
@@ -655,6 +678,7 @@ export function buildExtractFromTokenPlan(params: {
   let ttcRetenu = totalTtc;
   if (
     ttcRetenu === null &&
+    !netSansRetenue &&
     totalBase !== null &&
     totalVat !== null &&
     selection.totals.ttc &&

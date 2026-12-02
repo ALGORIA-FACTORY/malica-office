@@ -33,9 +33,26 @@ const normaliser = (texte: string): string =>
     .replace(/^[\s:：،;.]+/u, "")
     .replace(/\s+/gu, " ");
 
+/** L'écart horizontal entre deux boîtes : 0 quand elles se recouvrent. */
+const ecart = (
+  a: { readonly x0: number; readonly x1: number },
+  b: { readonly x0: number; readonly x1: number },
+): number => Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
+
 /**
- * Le repère du client qui précède le nom cité, sur sa ligne imprimée ; null s'il
+ * Le repère du client qui étiquette le nom cité, sur sa ligne imprimée ; null s'il
  * n'y en a pas.
+ *
+ * UN REPÈRE NOMME LE TEXTE LE PLUS PROCHE DE LUI, PAS TOUT TEXTE DE LA LIGNE
+ * (rejeu OCR réel, 2 décembre 2026, norvaline/014). Une facture à deux colonnes
+ * imprime sur une même ligne le fournisseur à gauche, puis « Client: » et son
+ * jumeau arabe collés au nom du client, à droite. Le premier jet cherchait un
+ * repère n'importe où sur la ligne : le nom du fournisseur, à gauche, en était
+ * « étiqueté » et perdait son rôle d'émetteur — et la pièce, son sens.
+ *
+ * Un repère trouvé étiquette le nom cité quand celui-ci est, de tous les textes
+ * de la ligne qui ne sont pas eux-mêmes des repères, le plus proche de lui. À
+ * égalité de distance le nom reste refusé : la règle ne relâche rien dans le doute.
  */
 export function nomSousUnRepereDuClient(
   tokens: readonly PageToken[],
@@ -59,21 +76,35 @@ export function nomSousUnRepereDuClient(
         Math.abs(t.y0 - premier.y0) <= TOLERANCE_DE_LIGNE,
     )
     .sort((a, b) => a.x0 - b.x0);
+  const boiteDuNom = {
+    x0: Math.min(...cites.map((t) => t.x0)),
+    x1: Math.max(...cites.map((t) => t.x1)),
+  };
 
   // Chaque fenêtre de mots contigus de la ligne, lue dans un sens puis dans l'autre.
+  const fenetres: Array<{ repere: string; jetons: readonly PageToken[] }> = [];
   for (const sens of [ligne, [...ligne].reverse()]) {
     for (let i = 0; i < sens.length; i++) {
       for (let n = 1; n <= MOTS_D_UN_REPERE_MAX && i + n <= sens.length; n++) {
-        const lu = normaliser(
-          sens
-            .slice(i, i + n)
-            .map((t) => t.text)
-            .join(" "),
-        );
-        const repere = connus.get(lu);
-        if (repere !== undefined) return repere;
+        const jetons = sens.slice(i, i + n);
+        const repere = connus.get(normaliser(jetons.map((t) => t.text).join(" ")));
+        if (repere !== undefined) fenetres.push({ repere, jetons });
       }
     }
+  }
+  if (fenetres.length === 0) return null;
+
+  // Les textes de la ligne qui ne sont pas des repères : ce que les repères étiquettent.
+  const dansUnRepere = new Set(fenetres.flatMap((f) => f.jetons));
+  const valeurs = ligne.filter((t) => !dansUnRepere.has(t));
+  for (const { repere, jetons } of fenetres) {
+    const boite = {
+      x0: Math.min(...jetons.map((t) => t.x0)),
+      x1: Math.max(...jetons.map((t) => t.x1)),
+    };
+    const duNom = ecart(boite, boiteDuNom);
+    const desAutres = Math.min(Infinity, ...valeurs.map((t) => ecart(boite, t)));
+    if (duNom <= desAutres) return repere;
   }
   return null;
 }
