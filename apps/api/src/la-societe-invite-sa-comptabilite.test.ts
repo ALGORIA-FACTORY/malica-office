@@ -52,6 +52,44 @@ describe("le courriel qui invite une comptabilité", () => {
     }
     assert.match(c.texte, /SOCIETE ESSAI/);
   });
+
+  it("dit le matricule de la société, en HTML comme en texte (ONB-10)", () => {
+    const base = {
+      cabinet: "",
+      pme: "SOCIETE ESSAI",
+      lien: "https://malica.example/invitation#abc",
+      expireLe: new Date("2026-12-12T00:00:00Z"),
+      pour: "comptabilite" as const,
+      libelles: libellesDEssai("fr"),
+    };
+    const matricule = matriculeDEssai();
+    const avec = courrielInvitation({
+      ...base,
+      carte: {
+        matricule,
+        offre: "Basic",
+        payeur: "societe",
+        invitant: "Essai Dirigeant",
+        comptabiliteInvitee: null,
+      },
+    });
+    assert.ok(avec.texte.includes(matricule), "le texte dit le matricule");
+    assert.ok(avec.html.includes(matricule), "le HTML dit le matricule");
+    assert.match(avec.texte, /Matricule fiscal : /);
+
+    // Sans matricule connu, rien n'est écrit à sa place.
+    const sans = courrielInvitation({
+      ...base,
+      carte: {
+        matricule: null,
+        offre: null,
+        payeur: null,
+        invitant: null,
+        comptabiliteInvitee: null,
+      },
+    });
+    assert.doesNotMatch(sans.texte, /Matricule|null|undefined/);
+  });
 });
 
 describe("la société invite sa comptabilité", { skip: !BASE_CONFIGUREE }, () => {
