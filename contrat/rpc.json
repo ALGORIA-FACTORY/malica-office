@@ -46,7 +46,8 @@
     "repondreAuCabinet",
     "retourDeLaPiece",
     "supprimer",
-    "supprimerPieceQuiAccompagne"
+    "supprimerPieceQuiAccompagne",
+    "vueDeLaLecture"
   ],
   "charges": [
     "anomalyThreshold",
