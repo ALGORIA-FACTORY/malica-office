@@ -47,6 +47,9 @@ const MOTIFS: ReadonlyArray<readonly [RegExp, string]> = [
   [/data:[^\s,;]*[;,][^\s"')]+/gi, MARQUE],
   // La requête d'une adresse porte des identifiants ; le chemin, non.
   [/\?[^\s"')]+/g, `?${MARQUE}`],
+  // Le fragment d'une adresse porte le secret d'un lien (invitation, confirmation, nouveau mot de passe) :
+  // tout entier, quelle qu'en soit la forme.
+  [/#[^\s"')]+/g, `#${MARQUE}`],
   // Une adresse de courriel nomme une personne.
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, MARQUE],
   /*
@@ -67,6 +70,10 @@ const MOTIFS: ReadonlyArray<readonly [RegExp, string]> = [
   [/[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, MARQUE],
   // Une empreinte ou un blob encodé.
   [/[A-Za-z0-9+/]{40,}={0,2}/g, MARQUE],
+  // Un secret de lien : 32 octets en base64url, soit 43 caractères où le tiret et le souligné comptent. Le
+  // motif ci-dessus les coupait en deux morceaux trop courts. Le nom d'un fichier de la pile (`….js`, `….css`)
+  // reste : c'est lui qui dit où le code a cassé.
+  [/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-]|\.(?:m?js|css|tsx?|map)\b)/g, MARQUE],
   // Un montant, un numéro de téléphone, un identifiant. Six chiffres : au
   // dessous, ce sont les lignes et colonnes d'une pile, qui ne nomment rien.
   [/\d{6,}/g, MARQUE],
