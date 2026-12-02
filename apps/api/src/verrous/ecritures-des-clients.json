@@ -251,7 +251,7 @@
     {
       "objet": "capture.rangements_prives",
       "privilege": "UPDATE",
-      "chemins": ["public.piece_privee_ranger"]
+      "chemins": ["public.piece_privee_ranger", "public.rayon_renommer"]
     },
     {
       "objet": "capture.rattachements",

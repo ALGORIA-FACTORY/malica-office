@@ -3290,3 +3290,12 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .mt{flex:none;font-family:var(--mono);font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--tx);white-space:nowrap}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .mt small{font-size:.6875rem;font-weight:500;color:var(--t3)}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .bd span[data-chiffre]:not([data-chiffre="calcule"]){color:var(--t2)}
+
+/* Renommer un rayon de l'espace privé (UX-15) : sur place, sous la grille des rayons. */
+[data-surface="pme"] .rp-renommer{margin-top:.625rem}
+[data-surface="pme"] .rp-renommer form{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+[data-surface="pme"] .rp-renommer .rp-nom{flex:1;min-width:12rem}
+[data-surface="pme"] .rp-renommer .rp-oui{border:0;border-radius:999px;background:var(--acc);color:var(--on-acc);font:inherit;font-size:.8125rem;font-weight:700;padding:.5rem 1rem;min-height:44px;cursor:pointer}
+[data-surface="pme"] .rp-renommer .rp-oui:disabled{opacity:.4;cursor:default}
+[data-surface="pme"] .rp-renommer .rp-lien{min-height:44px}
+[data-surface="pme"] .rp-renommer .rp-erreur{margin:.5rem 0 0;font-size:.8125rem;color:var(--etat-stop)}

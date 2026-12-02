@@ -100,6 +100,10 @@ export function creerCaptureHttp(): CaptureRepository {
       return rpc<RangementPrive>("capture", "rangerPrive", [pieceId, rayon, nom]);
     },
 
+    async renommerRayon(tenantId: string, ancien: string, nouveau: string) {
+      return rpc<{ renommes: number }>("capture", "renommerRayon", [tenantId, ancien, nouveau]);
+    },
+
     async listAvecLectureDesSocietes(tenantIds: readonly string[]) {
       return rpc<Array<{ tenantId: string; pieces: PieceLue[] }>>(
         "capture",

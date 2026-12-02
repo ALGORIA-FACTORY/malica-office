@@ -41,6 +41,7 @@ import { useRevenir } from "@/hooks/use-revenir";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
+import { RenommerUnRayon } from "@/components/malica/renommer-un-rayon";
 import { libelleDuRayon, RAYONS_PROPOSES, rayonsASoi } from "@/lib/rayons-prives";
 import { plier } from "@/lib/mes-societes";
 
@@ -449,6 +450,25 @@ function PmeCoffre() {
               );
             })}
           </div>
+        ) : null}
+
+        {rayonVu !== null ? (
+          <RenommerUnRayon
+            key={rayonVu}
+            libelle={libelleDuRayon(rayonVu, t)}
+            occupe={rangements.renommer.isPending}
+            erreur={
+              rangements.renommer.isError && rangements.renommer.variables?.ancien === rayonVu
+                ? texteDeLErreur(rangements.renommer.error, OU, t("common.error"))
+                : null
+            }
+            onRenommer={(nouveau) =>
+              rangements.renommer.mutate(
+                { ancien: rayonVu, nouveau },
+                { onSuccess: () => setRayonVu(nouveau) },
+              )
+            }
+          />
         ) : null}
 
         <div className="pv-corps">

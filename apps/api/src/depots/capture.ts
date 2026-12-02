@@ -1026,6 +1026,26 @@ export const capture = {
     return { pieceId: r.piece_id, rayon: r.rayon, nom: r.nom };
   },
 
+  /**
+   * Renommer un rayon de son espace privé : le mot change sur tous ses rangements de la
+   * société, jamais sur ceux d'un autre (UX-15). Renvoie combien de papiers ont changé de rayon.
+   */
+  async renommerRayon(
+    db: Requete,
+    tenantId: string,
+    ancien: string,
+    nouveau: string,
+  ): Promise<{ renommes: number }> {
+    for (const mot of [ancien, nouveau])
+      if (typeof mot !== "string" || mot.trim().length === 0 || mot.length > 40)
+        throw new Error("rangement.invalide");
+    const { rows } = await db.query<{ r: { renommes: number } }>(
+      `select public.rayon_renommer($1, $2, $3) as r`,
+      [tenantId, ancien, nouveau],
+    );
+    return { renommes: Number(rows[0]!.r.renommes) };
+  },
+
   async lister(db: Requete, tenantId: string) {
     // Une pièce remplacée par une nouvelle photo quitte les listes : elle
     // reste, comme version précédente, derrière celle qui la remplace.

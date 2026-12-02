@@ -1791,6 +1791,11 @@ export interface CaptureRepository {
   /** Ranger un papier privé dont on est l'auteur : son rayon, et son nom s'il en a un. */
   rangerPrive(pieceId: string, rayon: string, nom: string | null): Promise<RangementPrive>;
   /**
+   * Renommer un rayon de son espace privé : le mot change sur tous ses rangements de la société,
+   * jamais sur ceux d'un autre. Renvoie combien de papiers ont changé de rayon.
+   */
+  renommerRayon(tenantId: string, ancien: string, nouveau: string): Promise<{ renommes: number }>;
+  /**
    * Les deux pas d'un dépôt, séparés pour que la file hors ligne reprenne
    * entre les deux : la ligne d'abord (même clé → même pièce), les octets
    * ensuite (redéposer remplace). Une application tuée au milieu rejoue le pas
