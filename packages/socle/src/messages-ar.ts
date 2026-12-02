@@ -3367,6 +3367,7 @@ export const ar: Dict = {
   "notif.kind.piece.demande_tranchee": "ردّت المحاسبة على طلبك بشأن مستند",
   "notif.kind.acces.propose": "تقترح المحاسبة تحمّل اشتراكك",
   "notif.kind.acces.accepte": "أصبح اشتراكك على عاتق المحاسبة",
+  "notif.kind.acces.retire": "سحبت محاسبتكم اقتراح تحمّل اشتراككم",
   "notif.kind.acces.repris": "يستمر اشتراكك، وأصبح على عاتقك",
   "pme.mandat.kicker": "محاسب يقترح عليك وكالة",
   "pme.mandat.texte":
@@ -4453,7 +4454,7 @@ export const ar: Dict = {
   "tour.soldes.doubles#other": "{count} من الروابط دُفعت مرتين",
   "tour.soldes.depuis": "منذ {date}",
   "pme.abonnement.aPayer.credit":
-    "حان تجديد اشتراككم: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.reglages.recharges.aPayer": "للدفع: تُفتح قراءاته عند الدفع.",
   "pme.reglages.recharges.auto.indisponible":
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
@@ -4544,7 +4545,7 @@ export const ar: Dict = {
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
   "pme.abonnement.aPayer":
-    "حان موعد تجديد اشتراككم: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
@@ -4554,7 +4555,7 @@ export const ar: Dict = {
   "tour.abonnement.delai.aide":
     "لا تصدر أي فاتورة قبل الدفع. بعد هذا الأجل دون دفع، يُغلق ملف الشركة دون دين؛ والدفع يعيد فتحه.",
   "tour.abonnement.delai.borne": "بين 1 و90.",
-  "notif.kind.abonnement.a_payer": "حان موعد تجديد اشتراككم.",
+  "notif.kind.abonnement.a_payer": "اشتراككم مستحق الدفع.",
   "notif.kind.abonnement.fermeture_proche": "يُغلق ملفكم قريبًا دون دفع.",
   "notif.kind.abonnement.ferme": "أُغلق ملفكم: الدفع يعيد فتحه.",
   "tour.abonnement.annuel.offerts.borne": "بين 0 و11.",
@@ -4602,7 +4603,8 @@ export const ar: Dict = {
   "pme.payer.recap": "للدفع",
   "pme.payer.recap.ht": "المبلغ دون اعتبار الأداءات",
   "pme.payer.recap.tva": "الأداء على القيمة المضافة",
-  "pme.payer.recap.ttc": "المجموع باعتبار كل الأداءات",
+  "pme.payer.recap.timbre": "معلوم الطابع",
+  "pme.payer.recap.ttc": "المجموع المطلوب دفعه",
   "pme.payer.bientot": "قريبًا",
   "pme.payer.indisponible": "غير متاحة هنا",
   "pme.payer.securise": "دفع آمن عبر {prestataire}",

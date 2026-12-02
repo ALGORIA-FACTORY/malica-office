@@ -140,6 +140,9 @@ export function cleDuGenre(kind: string, payload: Record<string, unknown> = {}):
   if (kind === "piece.demande_tranchee") return phraseDeLaReponse(payload);
   if (kind === "acces.propose" && payload["tranchee"] === "actif")
     return "notif.kind.acces.accepte";
+  // Le cabinet a retiré sa proposition avant toute réponse : la base la dit terminée (`acces_arreter`).
+  if (kind === "acces.propose" && payload["tranchee"] === "termine")
+    return "notif.kind.acces.retire";
   return GENRES[kind] ?? "cab.notif.kind.autre";
 }
 

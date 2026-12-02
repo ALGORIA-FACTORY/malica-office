@@ -3640,6 +3640,8 @@ export const fr = {
   "notif.kind.acces.propose": "Votre comptabilité propose de prendre votre abonnement en charge",
   "notif.kind.acces.accepte":
     "Votre abonnement est désormais pris en charge par votre comptabilité",
+  "notif.kind.acces.retire":
+    "Votre comptabilité a retiré sa proposition de prise en charge de votre abonnement",
   "notif.kind.acces.repris": "Votre abonnement continue, désormais à votre charge",
   "pme.mandat.kicker": "Un mandat de comptabilité vous est proposé",
   "pme.mandat.texte":
@@ -4785,7 +4787,7 @@ export const fr = {
   "tour.soldes.doubles#other": "{count} liens payés deux fois",
   "tour.soldes.depuis": "depuis le {date}",
   "pme.abonnement.aPayer.credit":
-    "Votre abonnement est à renouveler : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
+    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.reglages.recharges.aPayer": "À payer : ses lectures s'ouvrent au paiement.",
   "pme.reglages.recharges.auto.indisponible":
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
@@ -4878,7 +4880,7 @@ export const fr = {
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
   "pme.abonnement.aPayer":
-    "Votre abonnement est à renouveler : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
+    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}. La facture naît au paiement.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
@@ -4888,7 +4890,7 @@ export const fr = {
   "tour.abonnement.delai.aide":
     "Rien n'est facturé avant le paiement. Passé ce délai sans paiement, le dossier de la société est fermé, sans dette ; le paiement le rouvre.",
   "tour.abonnement.delai.borne": "Entre 1 et 90.",
-  "notif.kind.abonnement.a_payer": "Votre abonnement est à renouveler.",
+  "notif.kind.abonnement.a_payer": "Votre abonnement est à régler.",
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
@@ -4938,7 +4940,8 @@ export const fr = {
   "pme.payer.recap": "À régler",
   "pme.payer.recap.ht": "Montant HT",
   "pme.payer.recap.tva": "TVA",
-  "pme.payer.recap.ttc": "Total TTC",
+  "pme.payer.recap.timbre": "Droit de timbre",
+  "pme.payer.recap.ttc": "Total à payer",
   "pme.payer.bientot": "Bientôt disponible",
   "pme.payer.indisponible": "Indisponible ici",
   "pme.payer.securise": "Paiement sécurisé par {prestataire}",

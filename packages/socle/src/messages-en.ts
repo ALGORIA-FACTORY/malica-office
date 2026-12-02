@@ -3536,6 +3536,8 @@ export const en: Dict = {
   "notif.kind.piece.demande_tranchee": "Your accountant answered your request about a document",
   "notif.kind.acces.propose": "Your accountant offers to cover your subscription",
   "notif.kind.acces.accepte": "Your subscription is now covered by your accountant",
+  "notif.kind.acces.retire":
+    "Your accounting firm withdrew its proposal to cover your subscription",
   "notif.kind.acces.repris": "Your subscription continues, now at your own charge",
   "pme.mandat.kicker": "An accountant proposes an engagement",
   "pme.mandat.texte":
@@ -4653,7 +4655,7 @@ export const en: Dict = {
   "tour.soldes.doubles#other": "{count} links paid twice",
   "tour.soldes.depuis": "since {date}",
   "pme.abonnement.aPayer.credit":
-    "Your subscription is due for renewal: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
+    "Your subscription is due: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
   "pme.reglages.recharges.aPayer": "To pay: its readings open on payment.",
   "pme.reglages.recharges.auto.indisponible":
     "It will come with automatic debit. Until then, a top-up is bought and paid in advance, in one click.",
@@ -4745,7 +4747,7 @@ export const en: Dict = {
   "notif.kind.essai.termine": "Your free trial has ended.",
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
   "pme.abonnement.aPayer":
-    "Your subscription is due for renewal: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
+    "Your subscription is due: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
   "pme.abonnement.ferme.titre": "Your file is closed",
@@ -4755,7 +4757,7 @@ export const en: Dict = {
   "tour.abonnement.delai.aide":
     "Nothing is invoiced before payment. After this delay without payment, the company's file is closed, without debt; payment reopens it.",
   "tour.abonnement.delai.borne": "Between 1 and 90.",
-  "notif.kind.abonnement.a_payer": "Your subscription is due for renewal.",
+  "notif.kind.abonnement.a_payer": "Your subscription is due.",
   "notif.kind.abonnement.fermeture_proche": "Your file closes soon without payment.",
   "notif.kind.abonnement.ferme": "Your file is closed: a payment reopens it.",
   "tour.abonnement.annuel.offerts.borne": "Between 0 and 11.",
@@ -4804,7 +4806,8 @@ export const en: Dict = {
   "pme.payer.recap": "To pay",
   "pme.payer.recap.ht": "Amount excl. VAT",
   "pme.payer.recap.tva": "VAT",
-  "pme.payer.recap.ttc": "Total incl. VAT",
+  "pme.payer.recap.timbre": "Stamp duty",
+  "pme.payer.recap.ttc": "Total to pay",
   "pme.payer.bientot": "Coming soon",
   "pme.payer.indisponible": "Not available here",
   "pme.payer.securise": "Secure payment by {prestataire}",

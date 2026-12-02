@@ -116,6 +116,8 @@ export function courrielInvitation(i: InvitationCourriel): {
     [corps, complement].filter(Boolean).join(" "),
     "",
     ...donnees.map((d) => `${d.libelle} : ${d.valeur}`),
+    // Le HTML dit le matricule sous le nom de la société ; le texte le dit en ligne.
+    ...(carte?.matricule ? [`${libelle(l, "donnee.matricule")} : ${carte.matricule}`] : []),
     "",
     t("bouton"),
     i.lien,

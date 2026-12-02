@@ -5133,7 +5133,9 @@ export interface PaiementEnLigne {
   libelle: string;
   montant_ht: string;
   montant_tva: string;
-  /** TVA comprise, sans timbre : le timbre est celui de la facture du mois. */
+  /** Le droit de timbre du paiement : HT + TVA + timbre = TTC. */
+  timbre: string;
+  /** Tout compris : HT, TVA et timbre. */
   montant_ttc: string;
   devise: string;
   /** `remplace` : un acompte de montée que le forfait suivant a remplacé ; il ne se paie plus. */

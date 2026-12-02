@@ -14,6 +14,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { EnTeteCabinet } from "@/components/malica/office-ui";
+import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
 import { useChoixDuMoyen, useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -220,20 +221,7 @@ export function PayerEnLigneSociete() {
                 })}
               </span>
               {/* Sur ordinateur, le détail que la base a calculé, sans rien recalculer. */}
-              <dl className="recap rg-bureau-seul">
-                <div>
-                  <dt>{t("pme.payer.recap.ht")}</dt>
-                  <dd>{montant(paiement.montant_ht, locale)}</dd>
-                </div>
-                <div>
-                  <dt>{t("pme.payer.recap.tva")}</dt>
-                  <dd>{montant(paiement.montant_tva, locale)}</dd>
-                </div>
-                <div className="tot">
-                  <dt>{t("pme.payer.recap.ttc")}</dt>
-                  <dd>{montantEtDevise(montant(paiement.montant_ttc, locale), paiement.devise)}</dd>
-                </div>
-              </dl>
+              <RecapDuPaiement paiement={paiement} />
             </div>
 
             {prestataire ? null : <p className="et">{t("pme.reglages.paiement.ferme")}</p>}

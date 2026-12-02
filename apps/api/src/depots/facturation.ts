@@ -41,6 +41,8 @@ interface PaiementLu {
   libelle: string;
   montant_ht: string;
   montant_tva: string;
+  /** Le droit de timbre que le paiement porte (compris dans `montant_ttc`). */
+  timbre: string;
   montant_ttc: string;
   devise: string;
   /**
@@ -57,7 +59,7 @@ interface PaiementLu {
   payeur_tenant_id: string | null;
 }
 
-const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, montant_ttc, devise,
+const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, timbre, montant_ttc, devise,
   etat, prestataire, reference, lien, impute, cree_le, payeur_tenant_id`;
 
 /**
