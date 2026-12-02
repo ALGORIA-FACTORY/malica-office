@@ -24,6 +24,8 @@ import {
   AUTRES,
   compter,
   etatDu,
+  partDeLEtat,
+  partSansMontant,
   moisDe,
   rangerLesMois,
   rangerParMois,
@@ -171,24 +173,51 @@ function nomDuMois(mois: string, locale: string): string {
   return nom.charAt(0).toLocaleUpperCase(locale) + nom.slice(1);
 }
 
-const FEU_DE_L_ETAT: Record<EtatDuGroupe, { feu: Tone; mot: MessageKey } | null> = {
-  a_valider: { feu: feuDuStatut("recue"), mot: "cab.biblio.etat.aValider" },
-  chez_le_client: { feu: feuDuStatut("retournee"), mot: "cab.biblio.etat.chezLeClient" },
+const FEU_DE_L_ETAT: Record<
+  EtatDuGroupe,
+  { feu: Tone; mot: MessageKey; motPart?: MessageKey } | null
+> = {
+  a_valider: {
+    feu: feuDuStatut("recue"),
+    mot: "cab.biblio.etat.aValider",
+    motPart: "cab.biblio.etat.aValider.part",
+  },
+  chez_le_client: {
+    feu: feuDuStatut("retournee"),
+    mot: "cab.biblio.etat.chezLeClient",
+    motPart: "cab.biblio.etat.chezLeClient.part",
+  },
   pret: { feu: feuDuStatut("validee"), mot: "cab.biblio.etat.pret" },
   neutre: null,
 };
 
+/**
+ * L'état d'un groupe, et combien de ses pièces le portent quand ce n'est pas
+ * toutes : « Chez le client » ne se dit pas d'un mois dont une seule pièce y est.
+ */
 function PastilleDuGroupe({ pieces }: { pieces: DocumentComptable[] }) {
   const { t } = useI18n();
   const etat = FEU_DE_L_ETAT[etatDu(pieces)];
-  return etat ? <SignalLight tone={etat.feu} label={t(etat.mot)} /> : null;
+  if (!etat) return null;
+  const part = partDeLEtat(pieces);
+  const label =
+    part && etat.motPart ? t(etat.motPart, { n: part.n, total: part.sur }) : t(etat.mot);
+  return <SignalLight tone={etat.feu} label={label} />;
 }
 
 function TotalDuGroupe({ pieces }: { pieces: DocumentComptable[] }) {
   const { t, locale } = useI18n();
   const total = totalDu(pieces);
-  if (total.genre === "a_saisir")
-    return <span className="cab-doclib-a-saisir">{t("cab.biblio.ttcASaisir")}</span>;
+  if (total.genre === "a_saisir") {
+    const part = partSansMontant(pieces);
+    return (
+      <span className="cab-doclib-a-saisir">
+        {part
+          ? t("cab.biblio.ttcASaisir.part", { n: part.n, total: part.sur })
+          : t("cab.biblio.ttcASaisir")}
+      </span>
+    );
+  }
   if (total.genre === "devises")
     return <span className="text-[12px] text-muted-foreground">{total.devises.join(" · ")}</span>;
   return (
