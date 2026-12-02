@@ -1,15 +1,14 @@
 /**
  * CARACTÉRISATION — ce que fait AUJOURD'HUI le motif d'une réponse et d'une demande transmise.
  *
- * Ces épreuves ne disent pas ce qui est souhaitable : elles FIGENT le comportement actuel pour
- * qu'une décision de produit (à poser au CEO) soit prise en connaissance de cause, et qu'un
- * changement futur casse ici, visiblement, plutôt qu'en silence. Si la décision est prise,
- * on change l'épreuve avec elle.
+ * Décision du CEO (point d'étape du 2 décembre 2026) :
  *
- *   1. `app.motif_d_une_reponse` nettoie avec `btrim` seul : un refus fait uniquement de retours
- *      à la ligne ou de tabulations est ACCEPTÉ et conservé tel quel (alors que le motif d'une
- *      DEMANDE, lui, retire aussi tabulations et retours : `app.motif_d_une_demande`).
- *   2. Quand le propriétaire accorde la demande d'un siège sur une pièce déjà chez le comptable,
+ *   1. Le motif d'une RÉPONSE suit la même règle de nettoyage que le motif d'une DEMANDE
+ *      (`app.motif_d_une_demande`) : espaces, tabulations et retours à la ligne s'en retirent.
+ *      Un refus dont le motif, ainsi nettoyé, est vide est REFUSÉ (`refus.piece.motif_requis`,
+ *      le code déjà posé pour un refus sans motif) ; une ACCEPTATION n'a besoin d'aucun motif.
+ *      Les refus d'accès et d'étape passent avant : un tiers n'apprend rien de la forme attendue.
+ *   2. (Option A, rien ne change.) Quand le propriétaire accorde la demande d'un siège sur une pièce déjà chez le comptable,
  *      la demande part au cabinet SANS le motif du siège : le fait « demandee » du cabinet n'a pas
  *      de note, la file du cabinet n'a pas de `demandeMotif`.
  */
@@ -43,16 +42,68 @@ describe("le motif d'une réponse : l'existant, figé", { skip: !BASE_CONFIGUREE
 
   type Fait = { fait: string; note: string | null; etape: string };
 
-  it("un refus fait de retours à la ligne et de tabulations est accepté et conservé tel quel", async () => {
+  const motifRequis = /refus\.piece\.motif_requis/;
+  const nullePart = async (id: string) =>
+    ((await s.fait("sami", "collab.demandesDUnePiece", id)) as Fait[]).filter(
+      (d) => d.fait === "refusee" || d.fait === "accordee",
+    );
+
+  it("un refus fait d'espaces, de tabulations et de retours à la ligne est refusé, et rien n'est écrit", async () => {
     const id = await envoyeeParSami();
     await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
-    await s.fait("amel", "collab.repondreSurPiece", id, "suppression", false, "\n\t");
-    const d = (await s.fait("sami", "collab.demandesDUnePiece", id)) as Fait[];
+    for (const blanc of ["\n\t", "  \r\n \t ", "", "   ", null]) {
+      await assert.rejects(
+        s.fait("amel", "collab.repondreSurPiece", id, "suppression", false, blanc),
+        motifRequis,
+        `motif ${JSON.stringify(blanc)}`,
+      );
+    }
+    assert.deepEqual(await nullePart(id), [], "aucune réponse n'a été inscrite");
+    await s.fait("amel", "collab.repondreSurPiece", id, "suppression", false, "\n Gardons-la \t");
+    const d = await nullePart(id);
     assert.equal(d[0]!.fait, "refusee");
-    assert.equal(
-      d[0]!.note,
-      "\n\t",
-      "le motif d'une réponse ne retire pas les blancs autres que l'espace",
+    assert.equal(d[0]!.note, "Gardons-la", "un vrai motif se nettoie de ses blancs");
+  });
+
+  it("le cabinet suit la même règle : un refus fait de blancs est refusé", async () => {
+    const id = await envoyeeParSami();
+    await s.fait("amel", "collab.envoyer", id);
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Photo prise deux fois.");
+    await s.fait("amel", "collab.repondreSurPiece", id, "suppression", true, null);
+    await assert.rejects(
+      s.fait("expert", "collab.repondreSurPiece", id, "suppression", false, "\n\t"),
+      motifRequis,
+    );
+    await s.fait("expert", "collab.repondreSurPiece", id, "suppression", false, "Gardée.");
+    const chezLeCabinet = (await s.fait("expert", "collab.demandesDUnePiece", id)) as Fait[];
+    const refus = chezLeCabinet.find((d) => d.etape === "cabinet" && d.fait === "refusee");
+    assert.equal(refus?.note, "Gardée.");
+  });
+
+  it("une acceptation n'a besoin d'aucun motif : des blancs ne s'inscrivent pas", async () => {
+    const id = await envoyeeParSami();
+    await s.fait("sami", "collab.demanderSurPiece", id, "rappel");
+    await s.fait("amel", "collab.repondreSurPiece", id, "rappel", true, "\n\t");
+    const d = (await s.fait("sami", "collab.demandesDUnePiece", id)) as Fait[];
+    const accord = d.find((x) => x.fait === "accordee");
+    assert.ok(accord, "l'accord est inscrit");
+    assert.equal(accord.note, null, "des blancs ne font pas un motif");
+  });
+
+  it("l'accès et l'étape se refusent avant le motif : un tiers n'apprend rien de sa forme", async () => {
+    const id = await envoyeeParSami();
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
+    // Le demandeur ne tranche pas sa propre demande, même avec un motif vide.
+    await assert.rejects(
+      s.fait("sami", "collab.repondreSurPiece", id, "suppression", false, "\n\t"),
+      (e: Error) => !motifRequis.test(e.message),
+      "le demandeur n'apprend rien du motif",
+    );
+    // Aucune demande n'attend le cabinet : l'étape se refuse avant le motif.
+    await assert.rejects(
+      s.fait("expert", "collab.repondreSurPiece", id, "suppression", false, "\n\t"),
+      (e: Error) => !motifRequis.test(e.message),
+      "le cabinet n'apprend rien du motif d'une demande qui n'est pas la sienne",
     );
   });
 

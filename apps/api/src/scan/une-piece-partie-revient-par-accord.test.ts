@@ -284,7 +284,7 @@ describe("le retour d'une pièce", { skip: !BASE_CONFIGUREE }, () => {
     await transmettre(id);
 
     // Aucune demande n'attend : c'est ce que le cabinet lit, motif fautif ou non.
-    for (const motif of [null, "   ", "x".repeat(max + 1)]) {
+    for (const motif of [null, "   ", "\n\t", "x".repeat(max + 1)]) {
       await assert.rejects(
         () => rpcCab("collab", "repondreSurPiece", id, "rappel", false, motif),
         /refus\.piece\.aucune_demande/,
@@ -293,7 +293,7 @@ describe("le retour d'une pièce", { skip: !BASE_CONFIGUREE }, () => {
 
     // La demande est faite AU CABINET : la société ne la tranche pas elle-même.
     await rpc("collab", "demanderSurPiece", id, "rappel");
-    for (const motif of [null, "   ", "x".repeat(max + 1)]) {
+    for (const motif of [null, "   ", "\n\t", "x".repeat(max + 1)]) {
       await assert.rejects(
         () => rpc("collab", "repondreSurPiece", id, "rappel", false, motif),
         /refus\.reserve\.cabinet_mandate/,

@@ -796,6 +796,7 @@ function CabinetReviewDeLaPiece() {
               {t("cab.demande.accorder")}
             </button>
             <input
+              dir="auto"
               value={noteDeRefus}
               onChange={(e) => setNoteDeRefus(e.target.value)}
               maxLength={limiteDuMotif}

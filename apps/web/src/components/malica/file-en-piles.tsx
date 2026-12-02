@@ -135,6 +135,7 @@ function LigneDePiece({
             <>
               <input
                 autoFocus
+                dir="auto"
                 value={motif}
                 maxLength={limiteDuMotif}
                 onChange={(e) => setMotif(e.target.value)}
