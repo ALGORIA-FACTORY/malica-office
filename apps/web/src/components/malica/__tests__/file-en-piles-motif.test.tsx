@@ -5,7 +5,7 @@
  * pièce pour savoir pourquoi le client la retire.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QueueItem } from "@malica/socle/ports/repositories";
@@ -82,5 +82,37 @@ describe("la file en piles montre le motif de la demande", () => {
   it("aucune demande, aucun motif", () => {
     rendre([ligne("p3", { demandeMotif: "Restes d'une demande tranchée" })]);
     expect(screen.queryByText("cab.demande.motifDuClient")).toBeNull();
+  });
+});
+
+describe("le refus d'une demande dit pourquoi : un texte vide ne se confirme pas", () => {
+  afterEach(cleanup);
+
+  const ouvrirLeRefus = () => {
+    rendre([ligne("p4", { demandeEnAttente: "suppression", demandeMotif: "Doublon" })]);
+    fireEvent.click(screen.getByText("cab.demande.refuser"));
+    return {
+      champ: screen.getByLabelText("cab.demande.motif") as HTMLInputElement,
+      confirmer: () =>
+        screen
+          .getAllByText("cab.demande.refuser")
+          .find((b) => b.tagName === "BUTTON") as HTMLButtonElement,
+    };
+  };
+
+  it("sans texte, ou avec des blancs seuls (espaces, tabulations, retours), la confirmation est fermée", () => {
+    const { champ, confirmer } = ouvrirLeRefus();
+    expect(confirmer().disabled).toBe(true);
+    for (const blanc of ["   ", "\n\t", " \r\n\t "]) {
+      fireEvent.change(champ, { target: { value: blanc } });
+      expect(confirmer().disabled, JSON.stringify(blanc)).toBe(true);
+    }
+    fireEvent.change(champ, { target: { value: " Gardons-la " } });
+    expect(confirmer().disabled).toBe(false);
+  });
+
+  it("le champ suit le sens du texte écrit (arabe compris), sans côté en dur", () => {
+    const { champ } = ouvrirLeRefus();
+    expect(champ.getAttribute("dir")).toBe("auto");
   });
 });

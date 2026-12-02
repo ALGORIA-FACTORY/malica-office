@@ -2,7 +2,8 @@
  * La demande d'un siège, chez le propriétaire (« Malica sans blocage »,
  * lot 4) : le propriétaire est au siège ce que le comptable est au
  * propriétaire — il accorde ou refuse, et un refus porte sa note, ici comme
- * en base (`refus.piece.motif_requis`).
+ * en base (`refus.piece.motif_requis`) : un texte vide, ou fait seulement de blancs (espaces,
+ * tabulations, retours à la ligne), ne se confirme pas.
  *
  * La même carte que la décision de la fiche : un mot, deux boutons de 48 px,
  * le principal plein à gauche. Ce que fait l'accord est dans le ⓘ : sur une
@@ -82,6 +83,7 @@ export function DemandeDuSiege({
           <span>{t("circuit.demande.note")}</span>
           <textarea
             rows={2}
+            dir="auto"
             value={note}
             maxLength={limiteDuMotif}
             onChange={(e) => setNote(e.target.value)}
