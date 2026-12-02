@@ -244,6 +244,14 @@ function PmeMalica() {
     reinitialiserLAvis();
   }, [filId, tours.length, reinitialiserLAvis]);
   const derniere = [...tours].reverse().find((x) => x.role === "assistant");
+  /*
+   * La réponse est déjà chez la comptabilité : Malica l'y a déposée (le serveur le dit à la fin du
+   * flux), ou le serveur vient de répondre « déjà » au geste. Le bouton se ferme pour de bon, et le
+   * dit : il ne promet plus « elle recevra » (AST-03, décision du dirigeant).
+   */
+  const dejaTransmise =
+    derniere?.auCabinet === true || (avis.data?.etat === "envoye" && avis.data.deja);
+  const avisFerme = dejaTransmise || avis.isPending || avis.data?.etat === "envoye" || enCours;
   const statut =
     enCours || voix.parle
       ? t("pme.malica.statut.repond")
@@ -488,32 +496,33 @@ function PmeMalica() {
                      */
                     <button
                       type="button"
-                      className={avis.data?.etat === "envoye" ? "esc off" : "esc"}
-                      disabled={avis.isPending || avis.data?.etat === "envoye" || enCours}
+                      className={dejaTransmise || avis.data?.etat === "envoye" ? "esc off" : "esc"}
+                      disabled={avisFerme}
+                      aria-disabled={avisFerme || undefined}
                       aria-live="polite"
                       onClick={() => avis.mutate()}
                     >
                       <span className="av">{initiales(cabinetNom)}</span>
                       <span className="bd">
                         <b>
-                          {cabinetNom
-                            ? t("pme.malica.suiteAvis", { cabinet: cabinetNom })
-                            : t("pme.malica.suiteAvisSansNom")}
+                          {dejaTransmise
+                            ? t("pme.malica.avis.transmise")
+                            : cabinetNom
+                              ? t("pme.malica.suiteAvis", { cabinet: cabinetNom })
+                              : t("pme.malica.suiteAvisSansNom")}
                         </b>
                         <span>
-                          {avis.isPending
-                            ? t("pme.malica.avis.envoi")
-                            : avis.isError
-                              ? t("pme.malica.avis.echec")
-                              : avis.data?.etat === "envoye"
-                                ? t(
-                                    avis.data.deja
-                                      ? "pme.malica.avis.deja"
-                                      : "pme.malica.avis.envoye",
-                                  )
-                                : avis.data?.etat === "sans_reponse"
-                                  ? t("pme.malica.avis.sansReponse")
-                                  : t("pme.malica.avis.detail")}
+                          {dejaTransmise
+                            ? t("pme.malica.avis.deja")
+                            : avis.isPending
+                              ? t("pme.malica.avis.envoi")
+                              : avis.isError
+                                ? t("pme.malica.avis.echec")
+                                : avis.data?.etat === "envoye"
+                                  ? t("pme.malica.avis.envoye")
+                                  : avis.data?.etat === "sans_reponse"
+                                    ? t("pme.malica.avis.sansReponse")
+                                    : t("pme.malica.avis.detail")}
                         </span>
                       </span>
                     </button>

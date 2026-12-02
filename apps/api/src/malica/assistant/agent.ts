@@ -108,6 +108,8 @@ interface ReponseDeRepli {
   titre: string | null;
   /** `askMalica` a retenu la réponse pour le cabinet : `answer` est le message de relecture. */
   retenue?: boolean;
+  /** `askMalica` a déposé la réponse dans la file du cabinet (retenue ou annoncée). */
+  auCabinet?: boolean;
 }
 
 /** Pourquoi Claude ne répond pas : le motif reste dans la mesure, au serveur. */
@@ -163,6 +165,7 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
     blocs: f.blocs,
     chiffresRetires: f.chiffresRetires,
     sansCitations: f.sansCitations,
+    auCabinet: f.auCabinet,
   };
 }
 
@@ -1120,6 +1123,8 @@ async function converser(
    * qui n'a pas eu lieu : elle dit de la faire confirmer.
    */
   let annonce: string | null = null;
+  // Vrai seulement si la file a reçu la réponse : l'écran en ferme « Demander l'avis ».
+  let deposee = false;
   // La note du « non vérifié » ne se pose que si la réponse ne part pas chez la
   // comptabilité : sinon l'annonce de l'envoi la porte, en une seule phrase
   // (le correcteur relevait trois avertissements empilés sous une même réponse).
@@ -1129,6 +1134,7 @@ async function converser(
   if (aRelire && !retenue) {
     annonce = await deposerAuCabinet().then(
       () => {
+        deposee = true;
         if (!nonVerifie) return message(q.locale, "pme.conseil.aConfirmer");
         noteNonVerifie = false;
         return message(q.locale, "pme.conseil.aConfirmerNonVerifie");
@@ -1160,6 +1166,7 @@ async function converser(
     // Une réponse retenue qui ne pourrait pas entrer dans la file serait
     // perdue : cet échec-là remonte, comme dans `askMalica`.
     await deposerAuCabinet();
+    deposee = true;
     reponse = message(q.locale, "pme.conseil.relecture");
     montrer(reponse);
   } else {
@@ -1222,6 +1229,7 @@ async function converser(
     blocs: blocsAffiches,
     chiffresRetires: retenue ? 0 : garde.retirees().length,
     sansCitations: false,
+    auCabinet: deposee,
     mesure: {
       modele: modeleRendu,
       repli: fournisseur === "deepseek" ? "deepseek" : null,
@@ -1323,6 +1331,7 @@ async function repondreParLeRepli(
     blocs: [],
     chiffresRetires: garde.retirees().length,
     sansCitations: !retenue,
+    auCabinet: r.auCabinet === true,
     mesure: {
       modele: r.model,
       repli: "deepseek",
@@ -1372,6 +1381,7 @@ async function sArreter(
     blocs: [],
     chiffresRetires: 0,
     sansCitations: false,
+    auCabinet: false,
     mesure: {
       modele: null,
       repli: "arret",

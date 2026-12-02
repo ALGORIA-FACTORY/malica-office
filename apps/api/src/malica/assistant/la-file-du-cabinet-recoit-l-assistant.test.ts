@@ -128,6 +128,15 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       body: JSON.stringify({ tenantId: s.pme, question: QUESTION, locale: "fr", ...corps }),
     });
 
+  /** The `fin` event of a stream, as the browser receives it. */
+  const finDuFlux = (flux: string) => {
+    const ligne = flux
+      .split("\n")
+      .find((l) => l.startsWith("data: ") && l.includes('"type":"fin"'));
+    assert.ok(ligne, "the stream has no fin event");
+    return (JSON.parse(ligne.slice(6)) as { fin: Record<string, unknown> }).fin;
+  };
+
   it("control: through /malica/demander (main's path), the question reaches the firm's queue", async () => {
     const avant = await fileDuCabinet();
     const r = await poser("/malica/demander", { mode: "chat" });
@@ -155,6 +164,9 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     assert.ok(corps.includes("doit retenir à la source"), "the answer was withheld");
     assert.ok(corps.includes("confirmer par votre comptabilité"), "the review was not announced");
     assert.ok(!corps.includes("relit ma réponse"), "the review message replaced the answer");
+    // The end of the stream says the answer is already with the accounting team, so the screen
+    // can close "Demander l'avis" (AST-03).
+    assert.equal(finDuFlux(corps)["auCabinet"], true);
   });
 
   it("asking the accounting team's opinion on an answer already sent writes nothing twice", async () => {
@@ -213,5 +225,14 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       !corps.includes("4321"),
       "the removed sentence travels in the payload (retire / chiffresRetires)",
     );
+  });
+
+  it("an answer that is not for the firm to review is not marked as sent", async () => {
+    // The answer is general, not engaging: nothing entered the queue, so the stream must not say so.
+    const avant = await fileDuCabinet();
+    const r = await poser("/malica/assistant", { question: "Dois-je payer quelque chose ?" });
+    const fin = finDuFlux(await r.text());
+    const apres = await fileDuCabinet();
+    assert.equal(fin["auCabinet"], apres > avant, "auCabinet must tell what the queue received");
   });
 });

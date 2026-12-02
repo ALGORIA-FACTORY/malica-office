@@ -5779,6 +5779,7 @@ export const en: Dict = {
   "pme.malica.avis.envoi": "Sending…",
   "pme.malica.avis.envoye": "Request sent: their reply will arrive in this thread",
   "pme.malica.avis.deja": "This answer is already with your accounting team",
+  "pme.malica.avis.transmise": "Already sent",
   "pme.malica.avis.sansReponse": "Ask Malica your question first",
   "pme.malica.avis.echec": "The request could not be sent. Try again",
   "pme.malica.suitePasEncore": "This request cannot be made from this screen yet",
