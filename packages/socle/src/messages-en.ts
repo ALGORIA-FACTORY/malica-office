@@ -5267,6 +5267,8 @@ export const en: Dict = {
   "pme.vue.sens.D": "debit",
   "pme.vue.statut.prouve": "Adds up",
   "pme.vue.statut.signale": "Mismatch",
+  "pme.vue.videDeLigne": "nothing read in this cell",
+  "pme.vue.statut": "Check",
   "pme.vue.titre": "The reading in detail",
   "pme.vue.rangee.releve_bancaire": "line {n}",
   "pme.vue.rangee.pv_ago": "resolution {n}",

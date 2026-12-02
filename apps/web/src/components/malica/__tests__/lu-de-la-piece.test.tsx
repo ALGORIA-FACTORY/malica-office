@@ -76,4 +76,69 @@ describe("LuDeLaPiece", () => {
     expect(ligne("pme.extract.date")).toBeDefined();
     expect(ligne("pme.capture.lu.type")?.textContent).toContain("pme.capture.type.achat");
   });
+
+  describe("une pièce lue hors facture (OCR-26, OCR-27, OCR-38)", () => {
+    const typee = (p: Partial<PieceAVerifier> = {}) =>
+      piece({
+        kind: null,
+        ht: null,
+        tva: null,
+        total: null,
+        typeLu: "pv_ago",
+        typeSansTotal: true,
+        ...p,
+      });
+    const monterTypee = (p: PieceAVerifier, libelle: string | null = "PV d'AGO") =>
+      render(
+        <LuDeLaPiece
+          piece={p}
+          devise="TND"
+          jour={(d) => d}
+          libelleDuType={libelle}
+          onCorriger={() => {}}
+        />,
+      );
+
+    it("dit le bon type, lu — pas « je n'ai pas lu », pas achat ni vente", () => {
+      monterTypee(typee());
+      expect(ligne("pme.capture.lu.type")?.textContent).toContain("PV d'AGO");
+      expect(ligne("pme.capture.lu.type")?.textContent).not.toContain("pme.capture.lu.nonLu");
+    });
+
+    it("ne réclame ni base HT ni TVA à un procès-verbal ni à un relevé", () => {
+      monterTypee(typee());
+      expect(ligne("pme.extract.base")).toBeUndefined();
+      expect(ligne("pme.extract.vat")).toBeUndefined();
+    });
+
+    it("ne réclame pas de total à un type qui n'en a pas (procès-verbal, relevé)", () => {
+      monterTypee(typee());
+      expect(ligne("pme.capture.lu.total")).toBeUndefined();
+    });
+
+    it("réclame le total d'un type qui en porte un (quittance) : « non lu » quand il manque", () => {
+      monterTypee(typee({ typeLu: "recu_quittance", typeSansTotal: false }), "Payment receipt");
+      expect(ligne("pme.capture.lu.total")?.textContent).toContain("pme.capture.lu.nonLu");
+      expect(ligne("pme.extract.base")).toBeUndefined();
+    });
+
+    it("montre le net reçu d'une quittance lue", () => {
+      monterTypee(
+        typee({ typeLu: "recu_quittance", typeSansTotal: false, total: "21913.000" }),
+        "Reçu de paiement",
+      );
+      expect(ligne("pme.capture.lu.total")?.textContent).toMatch(/913,000/);
+    });
+
+    it("nomme le type par son code quand le référentiel ne le nomme pas : jamais le silence", () => {
+      monterTypee(typee(), null);
+      expect(ligne("pme.capture.lu.type")?.textContent).toContain("pv_ago");
+    });
+
+    it("une facture reste inchangée : achat, base HT, TVA, total", () => {
+      monter(piece());
+      expect(ligne("pme.extract.base")).toBeDefined();
+      expect(ligne("pme.capture.lu.type")?.textContent).toContain("pme.capture.type.achat");
+    });
+  });
 });

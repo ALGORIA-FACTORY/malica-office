@@ -5040,6 +5040,8 @@ export const ar: Dict = {
   "pme.vue.sens.D": "مدين",
   "pme.vue.statut.prouve": "متطابق",
   "pme.vue.statut.signale": "فارق",
+  "pme.vue.videDeLigne": "لم يُقرأ شيء في هذه الخانة",
+  "pme.vue.statut": "التحقق",
   "pme.vue.titre": "تفاصيل القراءة",
   "pme.vue.rangee.releve_bancaire": "السطر {n}",
   "pme.vue.rangee.pv_ago": "اللائحة {n}",

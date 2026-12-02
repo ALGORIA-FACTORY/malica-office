@@ -1260,6 +1260,42 @@
 [data-surface="pme"] [data-ecran="capture"] .lu .v.mono{font-family:var(--mono);font-weight:600;letter-spacing:-.03em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.am{color:var(--am)}
 [data-surface="pme"] [data-ecran="capture"] .lu .ed{font-size:.6875rem;color:var(--t3);flex:none}
+/* LE DÉTAIL D'UNE PIÈCE TYPÉE (relevé, procès-verbal) — « Vérifier la lecture » (OCR-26, OCR-27).
+   Couleurs fonctionnelles seulement : Evergreen = se recoupe, Vermilion = écart, Amber = non lu. Un statut
+   se dit toujours par un mot. Propriétés logiques (RTL) ; sous 640 px une ligne devient un bloc libellé / valeur. */
+[data-surface="pme"] [data-ecran="capture"] .vue-lue{margin-block-start:1.125rem;display:grid;gap:1rem;min-inline-size:0}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue h3{margin:0 0 .5rem;font-size:.75rem;font-weight:600;color:var(--t3);letter-spacing:.02em}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-groupe{background:var(--s1);border-radius:18px;padding:.875rem .9375rem}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-groupe dl{margin:0;display:grid;gap:.5rem}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-groupe dl>div{display:flex;align-items:baseline;gap:.75rem;min-block-size:2.75rem;box-shadow:inset 0 -1px 0 var(--hr)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue dt{flex:none;inline-size:46%;font-size:.75rem;color:var(--t3)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue dd{margin:0;flex:1;min-inline-size:0;font-size:.875rem;font-weight:500;color:var(--tx);overflow-wrap:anywhere}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue :is(dd,td)[data-type="montant"]{font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue dd small{font-family:inherit;font-weight:500;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .am{color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-defile{overflow-x:auto;border-radius:18px;background:var(--s1)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue table{inline-size:100%;border-collapse:collapse;font-size:.8125rem}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue :is(th,td){padding:.625rem .75rem;text-align:start;vertical-align:baseline;box-shadow:inset 0 -1px 0 var(--hr)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue thead th{font-size:.75rem;font-weight:600;color:var(--t3)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue tbody th{font-weight:600;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue tr[data-statut="signale"] th[scope="row"]{border-inline-start:3px solid var(--ve)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue tr[data-statut="signale"] .vue-statut{color:var(--ve);font-weight:700}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue tr[data-statut="prouve"] .vue-statut{color:var(--acc);font-weight:600}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-fermeture{margin:0;padding:.75rem .9375rem;border-inline-start:3px solid var(--az);background:var(--s1);border-radius:12px;font-size:.875rem;line-height:1.5;color:var(--tx)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-fermeture[data-fermeture="prouvee"]{border-inline-start-color:var(--acc)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-fermeture[data-fermeture="signalee"]{border-inline-start-color:var(--ve)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-fermeture[data-fermeture="non_prouvee"]{border-inline-start-color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .vue-lue .vue-note{margin:0;font-size:.75rem;line-height:1.5;color:var(--t2)}
+@media (max-width: 640px){
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue :is(table,tbody,tr,th,td){display:block}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue tbody tr{padding-block:.5rem;box-shadow:inset 0 -1px 0 var(--dl)}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue tbody :is(th,td){display:flex;gap:.75rem;padding:.25rem .75rem;box-shadow:none;min-inline-size:0;overflow-wrap:anywhere}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue tbody th{font-size:.75rem}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue td[data-label]::before{content:attr(data-label);flex:none;inline-size:40%;font-family:var(--sans);font-weight:400;font-size:.75rem;color:var(--t3)}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue td.vue-statut:empty{display:none}
+  [data-surface="pme"] [data-ecran="capture"] .vue-lue dt{inline-size:42%}
+}
 [data-surface="pme"] [data-ecran="capture"] .flag{display:flex;align-items:flex-start;gap:.625rem;margin-top:.75rem;font-size:.8125rem; line-height:1.45;color:var(--am)}
 [data-surface="pme"] [data-ecran="capture"] .flag i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;margin-top:.4375rem}
 [data-surface="pme"] [data-ecran="capture"] .go{margin-top:auto;padding-top:1.75rem;display:grid;gap:.625rem}

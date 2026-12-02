@@ -5408,6 +5408,8 @@ export const fr = {
   "pme.vue.sens.D": "débiteur",
   "pme.vue.statut.prouve": "Se recoupe",
   "pme.vue.statut.signale": "Écart",
+  "pme.vue.videDeLigne": "rien de lu dans cette case",
+  "pme.vue.statut": "Contrôle",
   "pme.vue.titre": "Le détail de la lecture",
   "pme.vue.rangee.releve_bancaire": "ligne {n}",
   "pme.vue.rangee.pv_ago": "résolution {n}",

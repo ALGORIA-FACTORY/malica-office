@@ -52,6 +52,8 @@ export interface ChampLuPourLaVue {
 
 export interface ValeurDeLaVue {
   readonly role: string;
+  /** Le type du champ de la grille : l'écran met en forme un montant, une date, un texte. */
+  readonly type: string;
   /** Rendue pour l'écran (montant en décimal) ; nulle : non lue. */
   readonly valeur: string | null;
   /** Le sens du montant tel que la pièce le dit (« C », « D »), ou nul. */
@@ -129,6 +131,7 @@ export function construireLaVue(
       brute !== null && role.type === "montant" && ENTIER.test(brute) ? mise.montant(brute) : brute;
     return {
       role: role.role,
+      type: role.type,
       valeur,
       sens: valeur === null ? null : sens,
       statut: lu ? lu.statut : null,

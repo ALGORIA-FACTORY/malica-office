@@ -67,6 +67,16 @@ describe("le bouton « C'est bon »", () => {
     expect(onBon).toHaveBeenCalledOnce();
   });
 
+  it("une pièce au nom d'une autre société : l'alerte se dit, fermé jusqu'à la confirmation (OCR-38)", () => {
+    const { onBon } = poser({ alerte: { code: "autre_societe", niveau: "confirmer" } });
+    expect(screen.getByRole("alert").textContent).toContain("pme.verif.alerte.autre_societe");
+    const b = screen.getByRole("button", { name: "pme.capture.verif.suivante" });
+    expect((b as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "pme.verif.confirme" }));
+    fireEvent.click(b);
+    expect(onBon).toHaveBeenCalledOnce();
+  });
+
   it("la confirmation d'une pièce ne vaut pas pour la suivante", () => {
     const { rerender } = poser({ pieceId: "a", alerte: { code: "avoir", niveau: "confirmer" } });
     fireEvent.click(screen.getByRole("checkbox"));

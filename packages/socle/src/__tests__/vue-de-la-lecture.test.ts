@@ -87,6 +87,24 @@ describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
     expect(soldes.valeurs[0]!.sens).toBe("C");
   });
 
+  it("dit le type de chaque valeur : l'écran met en forme un montant, une date, un texte", () => {
+    const v = vue(releveQuiSeFerme());
+    expect(v.groupes[0]!.valeurs.map((x) => x.type)).toEqual([
+      "montant",
+      "montant",
+      "montant",
+      "montant",
+    ]);
+    expect(v.rangees[0]!.valeurs.map((x) => x.type)).toEqual([
+      "date",
+      "texte",
+      "montant",
+      "montant",
+      "montant",
+      "identifiant",
+    ]);
+  });
+
   it("montre chaque ligne dans l'ordre des rangs, avec le numéro de facture quand il est lu", () => {
     const v = vue(releveQuiSeFerme());
     expect(v.colonnes).toEqual(["date", "libelle", "debit", "credit", "solde", "facture"]);

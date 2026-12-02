@@ -3,9 +3,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
+import { DetailDeLaPiece } from "@/components/malica/detail-de-la-piece";
 import { GardeDuBon } from "@/components/malica/garde-du-bon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
-import { LuDeLaPiece } from "@/components/malica/lu-de-la-piece";
 import { CLE_DU_TYPE } from "@/lib/cle-du-type";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
@@ -304,7 +304,7 @@ function PmeCapturer() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const lotDemande = Route.useSearch();
-  const { parCode: dossierParCode } = useDossiers();
+  const { parCode: dossierParCode, types: typesDeDocument } = useDossiers();
   /** La ligne « d'où l'on vient » (planche 9) ; `null` depuis la barre du bas. */
   const contexte = (() => {
     const d = dossierParCode(lotDemande.dossier);
@@ -1001,6 +1001,9 @@ function PmeCapturer() {
   }
 
   const jour = (iso: string | null) => (iso === null ? null : jourDeLaPiece(iso, locale));
+  /** Le nom, dans la langue de la personne, du type que la lecture a reconnu hors facture. */
+  const libelleDuTypeLu = (code: string | null | undefined) =>
+    code ? (typesDeDocument.find((x) => x.code === code)?.libelle ?? null) : null;
 
   /** La pièce montrée à « Vérifier » : une à la fois. */
   const enVerification = lues[Math.min(verifiee, Math.max(0, lues.length - 1))] ?? null;
@@ -1505,7 +1508,10 @@ function PmeCapturer() {
                       <span className="nom">
                         {issue.kind === "en_cours" ? (
                           // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
-                          <LectureEnCours demandeLe={p.lecture?.demandeLe ?? p.createdAt} />
+                          <LectureEnCours
+                            demandeLe={p.lecture?.demandeLe ?? p.createdAt}
+                            typeDeDocument={p.typeDeDocument}
+                          />
                         ) : (
                           <>
                             <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
@@ -1522,7 +1528,8 @@ function PmeCapturer() {
                             ? [
                                 {
                                   cle: t("pme.lecture.trouve.date"),
-                                  v: jourEtMois(p.dateDocument, locale),
+                                  // L'année se dit : « 01/02 » ne dit pas laquelle (OCR-38).
+                                  v: jourDeLaPiece(p.dateDocument, locale),
                                 },
                               ]
                             : []),
@@ -1600,7 +1607,12 @@ function PmeCapturer() {
                 <ApercuDePiece pieceId={enVerification.id} />
               </button>
               <div className="qui">
-                {enVerification.kind ? (
+                {enVerification.typeLu ? (
+                  // Un type lu hors facture se nomme (procès-verbal, relevé…) : jamais achat ni vente.
+                  <span className="k">
+                    {libelleDuTypeLu(enVerification.typeLuDocument) ?? enVerification.typeLu}
+                  </span>
+                ) : enVerification.kind ? (
                   <span className="k">{t(CLE_DU_TYPE[enVerification.kind])}</span>
                 ) : null}
                 <h1>{enVerification.emetteur ?? t("pme.capture.pieceNonLue")}</h1>
@@ -1612,10 +1624,12 @@ function PmeCapturer() {
                 ) : null}
               </div>
             </div>
-            <LuDeLaPiece
+            <DetailDeLaPiece
+              pieceId={enVerification.id}
               piece={enVerification}
               devise={pme.currency}
               jour={jour}
+              libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
               onCorriger={() =>
                 void navigate({
                   to: "/pme/piece/$pieceId",

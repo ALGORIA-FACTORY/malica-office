@@ -18,7 +18,7 @@ import type { PieceLue } from "@malica/socle/ports/repositories";
 /** Ce que l'étape lit d'une pièce : un sous-ensemble de `PieceLue`. */
 export type PieceAVerifier = Pick<
   PieceLue,
-  "emetteur" | "dateDocument" | "kind" | "total" | "devise" | "retenue"
+  "emetteur" | "dateDocument" | "kind" | "total" | "devise" | "retenue" | "typeLu" | "typeSansTotal"
 > & { ht?: string | null; tva?: string | null };
 
 /**
@@ -63,6 +63,7 @@ export function LuDeLaPiece({
   piece: p,
   devise,
   jour,
+  libelleDuType,
   onCorriger,
 }: {
   piece: PieceAVerifier;
@@ -70,23 +71,39 @@ export function LuDeLaPiece({
   devise: string;
   /** La date, mise en forme pour la langue ; null si non lue. */
   jour: (iso: string | null) => string | null;
+  /**
+   * Le nom, dans la langue de la personne, du type que la lecture a reconnu hors facture
+   * (`referentiel.typesDeDocument`). Nul : le référentiel ne le nomme pas, le code se dit.
+   */
+  libelleDuType?: string | null | undefined;
   onCorriger: () => void;
 }) {
   const { t, locale } = useI18n();
   const avecDevise = (v: string | null | undefined) =>
     v === null || v === undefined ? null : `${montant(v, locale)} ${p.devise ?? devise}`;
+  /*
+   * UN TYPE LU HORS FACTURE (procès-verbal, relevé, quittance) : la lecture l'a reconnu à son titre,
+   * l'écran le dit — il ne le dit plus « non lu » ni « achat ». Il ne lui réclame ni base HT ni TVA ;
+   * le total, seulement quand la grille du type en porte un (une quittance a son net reçu).
+   */
+  const typee = p.typeLu !== undefined && p.typeLu !== null;
+  const typeDit = typee
+    ? (libelleDuType ?? p.typeLu ?? null)
+    : p.kind === null
+      ? null
+      : t(CLE_DU_TYPE[p.kind]);
   return (
     <div className="lu">
       <LigneLue k={t("pme.extract.issuer")} v={p.emetteur} onCorriger={onCorriger} />
       <LigneLue k={t("pme.extract.date")} v={jour(p.dateDocument)} onCorriger={onCorriger} />
-      <LigneLue
-        k={t("pme.capture.lu.type")}
-        v={p.kind === null ? null : t(CLE_DU_TYPE[p.kind])}
-        onCorriger={onCorriger}
-      />
-      <LigneLue k={t("pme.extract.base")} v={avecDevise(p.ht)} mono onCorriger={onCorriger} />
-      <LigneLue k={t("pme.extract.vat")} v={avecDevise(p.tva)} mono onCorriger={onCorriger} />
-      {p.retenue ? (
+      <LigneLue k={t("pme.capture.lu.type")} v={typeDit} onCorriger={onCorriger} />
+      {typee ? null : (
+        <>
+          <LigneLue k={t("pme.extract.base")} v={avecDevise(p.ht)} mono onCorriger={onCorriger} />
+          <LigneLue k={t("pme.extract.vat")} v={avecDevise(p.tva)} mono onCorriger={onCorriger} />
+        </>
+      )}
+      {typee && p.typeSansTotal ? null : p.retenue ? (
         <>
           <LigneLue
             k={t("pme.extract.totalAvantRetenue")}

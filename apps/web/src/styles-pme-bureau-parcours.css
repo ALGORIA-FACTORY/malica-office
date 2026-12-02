@@ -102,14 +102,14 @@
   /* Vérifier : la pièce à gauche, ce qui en est lu à droite. */
   :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier {
     display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: auto auto 1fr; column-gap: 2.5rem; align-items: start;
+    grid-template-rows: auto auto auto 1fr; column-gap: 2.5rem; align-items: start;
     padding-block: .75rem 2rem;
   }
   :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier .c-piece { display: contents }
   :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier .c-grande {
     grid-column: 1; grid-row: 1 / -1; width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: var(--r-md);
   }
-  :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier :is(.qui, .lu, .go) { grid-column: 2 }
+  :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier :is(.qui, .lu, .vue-lue, .go) { grid-column: 2 }
   :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier .lu { margin-top: 1.5rem }
   :root [data-surface="pme"] [data-ecran="capture"] .bp-verifier .go { margin-top: 1.5rem; padding-top: 0 }
 

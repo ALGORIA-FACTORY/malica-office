@@ -508,15 +508,6 @@ async function piecesLuesDe(
                         order by e.role, e.ordre) t) as en_tete,
               (select x.grille_code from capture.champs_lus x
                 where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
-              -- Le type de document de la grille lue (recu_quittance -> recu_de_paiement) : le
-              -- référentiel le nomme en fr, en et ar (referentiel.typesDeDocument).
-              (select g.document_type
-                 from ref.grilles g
-                 join ref.jurisdiction_packs jp on jp.id = g.pack_version_id
-                 join organizations_v o on o.id = p.tenant_id and o.jurisdiction = jp.jurisdiction
-                where g.code = (select x.grille_code from capture.champs_lus x
-                                 where x.piece_id = p.id order by x.created_at desc limit 1)
-                order by jp.effective_from desc limit 1) as type_lu_document,
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
               not exists (select 1 from ref.grille_en_tete e
                            where e.role = 'total'
@@ -648,11 +639,54 @@ async function piecesLuesDe(
     .filter((r) => r["grille_lue"] !== null && r["grille_lue"] !== "facture")
     .map((r) => r["id"] as string);
   const titulaires = await auNomDeLaSocieteParPiece(db, typees);
+  /*
+   * LE TYPE LU, PAR SON CODE DE TYPE DE DOCUMENT (recu_quittance -> recu_de_paiement) : le référentiel
+   * le nomme en fr, en et ar (`referentiel.typesDeDocument`). Une requête pour la liste, seulement
+   * pour les grilles typées lues — jamais une sous-requête par pièce (budget de lecture de la liste).
+   */
+  const typesDeDocument = new Map<string, string>();
+  if (typees.length > 0) {
+    const grilles = [
+      ...new Set(
+        (rows as Record<string, unknown>[])
+          .map((r) => r["grille_lue"] as string | null)
+          .filter((g): g is string => g !== null && g !== "facture"),
+      ),
+    ];
+    const { rows: documents } = await db.query<{
+      tenant_id: string;
+      grille: string;
+      document_type: string | null;
+    }>(
+      `select o.id as tenant_id, g.code as grille, g.document_type
+         from organizations_v o
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grilles g on g.pack_version_id = jp.id
+        where o.id = any($1::uuid[]) and g.code = any($2::text[]) and g.document_type is not null
+        order by jp.effective_from`,
+      [
+        [...new Set((rows as Record<string, unknown>[]).map((r) => r["tenant_id"] as string))],
+        grilles,
+      ],
+    );
+    for (const d of documents)
+      typesDeDocument.set(`${d.tenant_id.toLowerCase()}/${d.grille}`, d.document_type!);
+  }
   for (const r of rows as Record<string, unknown>[]) {
     const id = String(r["id"]).toLowerCase();
     parSociete
       .get((r["tenant_id"] as string).toLowerCase())
-      ?.push(versPieceLue(r, exposants, jugesParPiece.get(id), titulaires.get(id) ?? null));
+      ?.push(
+        versPieceLue(
+          r,
+          exposants,
+          jugesParPiece.get(id),
+          titulaires.get(id) ?? null,
+          typesDeDocument.get(
+            `${String(r["tenant_id"]).toLowerCase()}/${String(r["grille_lue"])}`,
+          ) ?? null,
+        ),
+      );
   }
   return tenantIds.map((tenantId) => ({
     tenantId,
@@ -671,6 +705,8 @@ function versPieceLue(
   juge?: Record<string, unknown>,
   /** `false` : les parties lues d'une pièce typée ne sont pas la société du dossier. */
   auNomDeLaSociete: boolean | null = null,
+  /** Le code de type de document de la grille lue (le référentiel le nomme dans la langue de l'écran). */
+  typeLuDocument: string | null = null,
 ) {
   /*
    * CE QUE LA PERSONNE A CORRIGÉ VAUT DANS LA LISTE COMME SUR LA FICHE (pilote, 22 novembre
@@ -777,7 +813,8 @@ function versPieceLue(
     // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
     typeLu: typee ? grilleLue : null,
     // Le même type, par son code de type de document : l'écran le nomme dans la langue de la personne.
-    typeLuDocument: typee ? ((r["type_lu_document"] as string | null) ?? null) : null,
+    typeLuDocument: typee ? typeLuDocument : null,
+    typeSansTotal: typee ? r["type_sans_total"] === true : false,
     alerte,
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),

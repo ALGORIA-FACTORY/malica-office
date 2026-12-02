@@ -1670,6 +1670,11 @@ export interface PieceLue {
    */
   typeLuDocument?: string | null;
   /**
+   * Le type lu hors facture ne porte pas de total dans sa grille (relevé, procès-verbal) : l'écran ne
+   * lui réclame ni total, ni base HT, ni TVA. Absent : une facture, ou un type qui attend un total.
+   */
+  typeSansTotal?: boolean;
+  /**
    * Le montant de la pièce, chaîne décimale du Socle : le TTC, ou le net à payer quand une
    * retenue à la source est tranchée (même règle que la fiche).
    */
