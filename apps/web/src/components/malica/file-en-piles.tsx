@@ -11,6 +11,7 @@ import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PastilleDAlerte } from "@/components/malica/pastille-d-alerte";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
@@ -117,6 +118,9 @@ function LigneDePiece({
           {m ? montant(m, locale) : ""}
         </span>
       </Link>
+      {objet ? (
+        <MotifDeLaDemande motif={piece.demandeMotif} className="px-4 pb-2 text-[13px]" />
+      ) : null}
       {objet ? (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
           <button

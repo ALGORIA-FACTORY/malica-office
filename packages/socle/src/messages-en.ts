@@ -1832,6 +1832,7 @@ export const en: Dict = {
   "cab.demande.accorder": "Grant",
   "cab.demande.refuser": "Decline",
   "cab.demande.motif": "Why you decline — the client will read it",
+  "cab.demande.motifDuClient": "Client's reason:",
   "cab.code.derive": "Computed by the Socle from the cited values.",
   "cab.code.sansCitation": "No token on the document carries this value.",
   "cab.code.jetonIntrouvable": "The designated token is not in the page plan.",
@@ -2886,6 +2887,7 @@ export const en: Dict = {
   "refus.piece.aucune_demande": "No request is pending on this document.",
   "refus.piece.motif_requis": "A refusal must say why: write the reason.",
   "refus.piece.motif_trop_long": "The reason is too long: please shorten it.",
+  "refus.demande.motif_requis": "A deletion request must say why: write the reason.",
   "refus.rattachement.motif": "Say why you are detaching this document.",
   "refus.rattachement.absent": "This document is not attached to this document.",
   "refus.rattachement.a_elle_meme": "A document cannot be attached to itself.",
@@ -5123,6 +5125,7 @@ export const en: Dict = {
   "pme.piece.demanderSuppression.sur":
     "Ask {qui} to approve deleting this document? It stays kept until the request is approved.",
   "pme.piece.demanderSuppression.oui": "Yes, send the request",
+  "pme.piece.demanderSuppression.motif": "Why delete it? Whoever receives the request will read it",
   "pme.piece.mettreAuPrive": "Move it to my private space",
   "pme.piece.suppressionRefusee": "Deletion refused by your accountant.",
   "pme.piece.siege":

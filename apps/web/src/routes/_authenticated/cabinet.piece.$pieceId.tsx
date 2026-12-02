@@ -37,6 +37,7 @@ import { EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
@@ -784,6 +785,7 @@ function CabinetReviewDeLaPiece() {
               client: dansLaFile?.clientName ?? "",
             })}
           </p>
+          <MotifDeLaDemande motif={dansLaFile?.demandeMotif} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"

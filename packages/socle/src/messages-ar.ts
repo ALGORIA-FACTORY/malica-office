@@ -1786,6 +1786,7 @@ export const ar: Dict = {
   "cab.demande.accorder": "الموافقة",
   "cab.demande.refuser": "الرفض",
   "cab.demande.motif": "سبب الرفض — سيقرأه الحريف",
+  "cab.demande.motifDuClient": "سبب الحريف:",
   "cab.code.derive": "محسوب من طرف القاعدة انطلاقًا من القيم المستشهد بها.",
   "cab.code.sansCitation": "لا يحمل أي رمز في الوثيقة هذه القيمة.",
   "cab.code.jetonIntrouvable": "الرمز المحدَّد غير موجود في مخطّط الصفحة.",
@@ -2760,6 +2761,7 @@ export const ar: Dict = {
   "refus.piece.aucune_demande": "لا طلب معلّقًا على هذه الوثيقة.",
   "refus.piece.motif_requis": "يجب أن يذكر الرفض سببه: اكتب السبب.",
   "refus.piece.motif_trop_long": "السبب طويل جدًا: يُرجى اختصاره.",
+  "refus.demande.motif_requis": "يجب أن يذكر طلب الحذف سببه: اكتب السبب.",
   "refus.rattachement.motif": "اذكر لماذا تفصل هذه الوثيقة.",
   "refus.rattachement.absent": "هذه الوثيقة غير مرتبطة بهذه الوثيقة.",
   "refus.rattachement.a_elle_meme": "لا تُربط الوثيقة بنفسها.",
@@ -4899,6 +4901,7 @@ export const ar: Dict = {
   "pme.piece.demanderSuppression.sur":
     "هل تطلبون من {qui} الموافقة على حذف هذه الوثيقة؟ تبقى محفوظة إلى أن يُوافَق على الطلب.",
   "pme.piece.demanderSuppression.oui": "نعم، أرسل الطلب",
+  "pme.piece.demanderSuppression.motif": "لماذا تريد حذفها؟ سيقرأ مستلم الطلب السبب",
   "pme.piece.mettreAuPrive": "نقلها إلى فضائي الخاص",
   "pme.piece.suppressionRefusee": "رفض محاسبك الحذف.",
   "pme.piece.siege": "ترى هذا الملف لأنّك أدخلت إليه وثيقة. والمسيّر هو من يُرسل إلى المحاسبة.",

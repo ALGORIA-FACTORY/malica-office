@@ -2600,6 +2600,12 @@ export interface QueueItem {
    */
   demandeEnAttente: DemandeSurPiece | null;
   /**
+   * POURQUOI le client le demande (LEC-15) : le motif de la demande en attente,
+   * tel que la base l'a conservé. Toujours exigé pour une suppression ; un
+   * rappel peut n'en porter aucun. `null` quand rien n'attend, ou sans motif.
+   */
+  demandeMotif?: string | null;
+  /**
    * La pièce, arrivée avant, que celle-ci répète — même émetteur, même date,
    * même numéro, même montant : « Doublon probable ». `null` sinon. Un
    * signal, jamais une suppression : la PME décide.
@@ -3461,8 +3467,16 @@ export interface CollabRepository {
    * Une pièce partie ne revient pas d'elle-même : le cabinet travaille sur ce
    * qu'il a reçu, et une pièce qui disparaît de sa file sans un mot est pire
    * que l'état bloqué qu'on voulait défaire. Deux motifs, un mécanisme.
+   *
+   * `motif` : POURQUOI. Exigé pour une suppression, facultatif pour un rappel ;
+   * la base le nettoie, le borne (`limiteDuMotif`) et le conserve avec la
+   * demande, où le cabinet le lit (`EtatDeDemande.note`).
    */
-  demanderSurPiece(pieceId: string, objet: DemandeSurPiece): Promise<{ dejaDemandee: boolean }>;
+  demanderSurPiece(
+    pieceId: string,
+    objet: DemandeSurPiece,
+    motif?: string | null,
+  ): Promise<{ dejaDemandee: boolean }>;
   /**
    * Le cabinet tranche, ou le propriétaire pour un siège. Un accord de rappel
    * remet la pièce dans la société ; l'accord du propriétaire sur une pièce

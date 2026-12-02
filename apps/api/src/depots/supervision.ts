@@ -99,7 +99,7 @@ const DEMANDE_EN_ATTENTE = `-- La demande en attente, s'il y en a une.
          -- AU CABINET l'attend ; celle d'un siège à son propriétaire n'est
          -- pas la sienne, et sa décision ne clôt pas celle du cabinet.
          left join lateral (
-           select e.objet
+           select e.objet, e.note
              from app.etat_des_demandes_lisible(p.id) e
             where e.etape = 'cabinet' and e.fait = 'demandee'
             order by e.objet
@@ -282,6 +282,8 @@ export const supervision = {
                             where dt.code = cf.payload->>'document_kind' and dt.porte_ecriture)
               ) as sens_etabli,
               dem.objet as demande_objet,
+              -- Le motif que le client a donné à sa demande (LEC-15) : le fait « demandee » le porte.
+              dem.note as demande_motif,
               -- Ce que le DERNIER jugement de la dernière lecture a établi, pour l'alerte de
               -- lecture : l'état des montants, et la nature (un avoir se dit). La file ne
               -- range plus « prête » une pièce dont le jugement n'a rien pu prouver.
@@ -436,6 +438,7 @@ export const supervision = {
                 }),
           sensEtabli: p["sens_etabli"] === true,
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
+          demandeMotif: (p["demande_motif"] as string | null) ?? null,
           doublonDe: doublonDe.get(p["piece_id"] as string) ?? null,
           tiers: (p["tiers"] as string | null) ?? null,
         };

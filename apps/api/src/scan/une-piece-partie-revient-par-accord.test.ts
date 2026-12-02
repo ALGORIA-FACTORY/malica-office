@@ -370,7 +370,8 @@ describe("le retour d'une pièce", { skip: !BASE_CONFIGUREE }, () => {
     it(`le dirigeant qui tranche sa propre demande de ${objet} est refusé`, async () => {
       const id = await piece(`auto-${objet}`);
       await transmettre(id);
-      await rpc("collab", "demanderSurPiece", id, objet);
+      // Une suppression dit pourquoi ; un rappel n'y est pas tenu (LEC-15).
+      await rpc("collab", "demanderSurPiece", id, objet, "Pièce en double.");
 
       await assert.rejects(
         () => rpc("collab", "repondreSurPiece", id, objet, true, null),
@@ -393,7 +394,7 @@ describe("le retour d'une pièce", { skip: !BASE_CONFIGUREE }, () => {
   it("la politique d'écriture refuse au membre du dossier d'inscrire un fait qui tranche", async () => {
     const id = await piece("insertion-directe");
     await transmettre(id);
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     for (const fait of ["accordee", "refusee"]) {
       await assert.rejects(
         sousIdentite(u.id, (db) =>
@@ -466,7 +467,7 @@ describe("le retour d'une pièce", { skip: !BASE_CONFIGUREE }, () => {
   it("le cabinet sous mandat accorde la suppression : la pièce disparaît, la trace reste", async () => {
     const id = await piece("accord-cabinet-suppression");
     await transmettre(id);
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     await rpcCab("collab", "repondreSurPiece", id, "suppression", true, null);
     const reste = await admin(
       async (p) => (await p.query("select 1 from capture.pieces where id = $1", [id])).rows.length,

@@ -578,11 +578,22 @@ export const collab = {
    * Un seul mécanisme pour les deux motifs : « une pièce transmise au cabinet
    * peut être effacée par accord du cabinet » (7 octobre) est la même phrase,
    * le même geste, la même partie qui tranche.
+   *
+   * Une demande de suppression DIT POURQUOI (recette v29, LEC-15) : le motif est
+   * exigé, conservé avec la demande, et le cabinet le lit. Un rappel peut en
+   * porter un, il n'en exige pas.
    */
-  async demanderSurPiece(db: Requete, pieceId: string, objet: "rappel" | "suppression") {
+  async demanderSurPiece(
+    db: Requete,
+    pieceId: string,
+    objet: "rappel" | "suppression",
+    motif?: string | null,
+  ) {
+    // Le motif part tel que saisi : la base le nettoie, l'exige pour une suppression et le borne
+    // (`app.motif_d_une_demande`). Le dépôt n'en refait aucune règle.
     const { rows } = await db.query<{ deja: boolean }>(
-      `select (public.piece_demander($1, $2) ->> 'deja')::boolean as deja`,
-      [pieceId, objet],
+      `select (public.piece_demander($1, $2, $3) ->> 'deja')::boolean as deja`,
+      [pieceId, objet, motif ?? null],
     );
     return { dejaDemandee: Boolean(rows[0]?.deja) };
   },

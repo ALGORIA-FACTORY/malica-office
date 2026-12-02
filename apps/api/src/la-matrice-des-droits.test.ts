@@ -520,14 +520,14 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
   it("7 · Demander à supprimer — et l'accord aboutit, même sur une pièce retournée", async () => {
     const id = await chezLeComptable();
     await retour("expert", id, "doublon");
-    await s.fait("amel", "collab.demanderSurPiece", id, "suppression");
+    await s.fait("amel", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await s.fait("expert", "collab.repondreSurPiece", id, "suppression", true, null);
     assert.equal(await vis(id), null, "effacée");
   });
 
   it("7 · Accorder ou refuser (note si refus) — le propriétaire pour le siège, le comptable pour le client", async () => {
     const id = await chezLeProprietaire();
-    await s.fait("sami", "collab.demanderSurPiece", id, "suppression");
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await assert.rejects(
       s.fait("sami", "collab.repondreSurPiece", id, "suppression", true, null),
       /refus\.reserve\.proprietaire$/,
@@ -540,7 +540,7 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
     assert.ok(await vis(id));
     const auComptable = await lue("amel");
     await s.fait("amel", "collab.envoyer", auComptable);
-    await s.fait("amel", "collab.demanderSurPiece", auComptable, "suppression");
+    await s.fait("amel", "collab.demanderSurPiece", auComptable, "suppression", "Pièce en double.");
     await assert.rejects(
       s.fait("expert", "collab.repondreSurPiece", auComptable, "suppression", false, null),
       /refus\.piece\.motif_requis/,
@@ -557,7 +557,7 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
 
   it("7 · Demande d'un siège sur une pièce chez le comptable — le propriétaire accorde, elle est transmise d'elle-même", async () => {
     const id = await chezLeComptable();
-    await s.fait("sami", "collab.demanderSurPiece", id, "suppression");
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await s.fait("amel", "collab.repondreSurPiece", id, "suppression", true, null);
     assert.ok(await vis(id), "rien n'est effacé avant la réponse du comptable");
     const d = (await s.fait("expert", "collab.demandesDUnePiece", id)) as Array<{
@@ -575,7 +575,7 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
   it("7 · Après un accord — récupérer : dans la société ; supprimer : effacée, ou archivée si prise en charge (contre-passation)", async () => {
     const prise = await chezLeComptable();
     const ecriture = await s.priseEnCharge(prise);
-    await s.fait("amel", "collab.demanderSurPiece", prise, "suppression");
+    await s.fait("amel", "collab.demanderSurPiece", prise, "suppression", "Pièce en double.");
     await s.fait("expert", "collab.repondreSurPiece", prise, "suppression", true, null);
     const { rows } = await s.admin.query<{ archivee: boolean; vivantes: string }>(
       `select p.archivee_le is not null as archivee,

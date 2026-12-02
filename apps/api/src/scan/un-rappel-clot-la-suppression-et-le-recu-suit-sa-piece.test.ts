@@ -133,7 +133,7 @@ describe("le rappel accordé et ce qui suit la pièce", { skip: !BASE_CONFIGUREE
   it("le rappel accordé clôt la demande de suppression en attente, sans la réécrire", async () => {
     const id = await deposer("suppression-puis-rappel");
     await transmettre(id);
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     await rpc("collab", "demanderSurPiece", id, "rappel");
 
     await rpcCab("collab", "repondreSurPiece", id, "rappel", true, null);
@@ -174,7 +174,7 @@ describe("le rappel accordé et ce qui suit la pièce", { skip: !BASE_CONFIGUREE
   it("un rappel REFUSÉ laisse la demande de suppression en attente", async () => {
     const id = await deposer("rappel-refuse");
     await transmettre(id);
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     await rpc("collab", "demanderSurPiece", id, "rappel");
     await rpcCab("collab", "repondreSurPiece", id, "rappel", false, "Déjà déclarée.");
     assert.deepEqual(await faits(id, "suppression"), ["demandee"]);
@@ -183,7 +183,7 @@ describe("le rappel accordé et ce qui suit la pièce", { skip: !BASE_CONFIGUREE
   it("personne n'inscrit « retiree » en direct : seule la base le fait", async () => {
     const id = await deposer("retiree-forge");
     await transmettre(id);
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     for (const qui of [u, expert]) {
       await assert.rejects(
         sousIdentite(qui.id, (db) =>

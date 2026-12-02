@@ -127,7 +127,7 @@ describe("une personne des deux côtés tranche ce qui l'attend", { skip: !BASE_
 
   it("la demande faite au cabinet se tranche par celui qui est aussi de la société", async () => {
     const id = await transmise();
-    await fait(associe, "collab.demanderSurPiece", id, "suppression");
+    await fait(associe, "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     assert.equal(await dernierFait(id, "cabinet"), "demandee");
     await fait(wissem, "collab.repondreSurPiece", id, "suppression", false, "On la garde");
     assert.equal(await dernierFait(id, "cabinet"), "refusee");

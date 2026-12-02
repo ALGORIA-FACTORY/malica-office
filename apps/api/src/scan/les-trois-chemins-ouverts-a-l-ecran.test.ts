@@ -2,8 +2,8 @@
  * Les trois chemins que la base ouvrait et que rien n'atteignait.
  *
  *   - `collab.setPieceVis(id, 'entite')`        : la société est un lieu à part ;
- *   - `collab.demanderSurPiece(id, 'suppression')` : demander l'effacement d'une
- *     pièce transmise, à côté du rappel ;
+ *   - `collab.demanderSurPiece(id, 'suppression', motif)` : demander l'effacement
+ *     d'une pièce transmise, en disant pourquoi, à côté du rappel ;
  *   - `capture.supprimer(id, false)`            : le second argument, que l'écran
  *     passe et ne choisit jamais.
  *
@@ -126,12 +126,18 @@ describe("les trois chemins ouverts à l'écran", { skip: !BASE_CONFIGUREE }, ()
 
   it("demanderSurPiece accepte 'suppression' sur une pièce transmise, une seule fois", async () => {
     const id = await piece("transmise", "partage");
-    assert.deepEqual(await rpc("collab", "demanderSurPiece", id, "suppression"), {
-      dejaDemandee: false,
-    });
-    assert.deepEqual(await rpc("collab", "demanderSurPiece", id, "suppression"), {
-      dejaDemandee: true,
-    });
+    assert.deepEqual(
+      await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double."),
+      {
+        dejaDemandee: false,
+      },
+    );
+    assert.deepEqual(
+      await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double."),
+      {
+        dejaDemandee: true,
+      },
+    );
     const { rows } = await admin.query<{ objet: string; fait: string }>(
       "select objet, fait from collab.demandes_sur_piece where piece_id = $1",
       [id],
@@ -143,7 +149,7 @@ describe("les trois chemins ouverts à l'écran", { skip: !BASE_CONFIGUREE }, ()
   it("demanderSurPiece reste fermé sur une pièce qui n'est pas transmise", async () => {
     const id = await piece("chez-soi");
     await assert.rejects(
-      rpc("collab", "demanderSurPiece", id, "suppression"),
+      rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double."),
       (e: { code?: string }) => e.code === "23514",
     );
   });
@@ -196,7 +202,7 @@ describe("les trois chemins ouverts à l'écran", { skip: !BASE_CONFIGUREE }, ()
       (e: { code?: string }) => e.code === "23514",
       "true sans aucune demande",
     );
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     await assert.rejects(
       direct("select public.capture_piece_supprimer($1, true)", id),
       (e: { code?: string }) => e.code === "23514",
@@ -213,7 +219,7 @@ describe("les trois chemins ouverts à l'écran", { skip: !BASE_CONFIGUREE }, ()
 
   it("l'accord inscrit par piece_repondre, lui, efface bien la pièce", async () => {
     const id = await piece("accord-vrai", "partage");
-    await rpc("collab", "demanderSurPiece", id, "suppression");
+    await rpc("collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     await rpcCab("collab", "repondreSurPiece", id, "suppression", true, null);
     assert.equal(await existe(id), false);
   });

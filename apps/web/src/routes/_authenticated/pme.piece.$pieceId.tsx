@@ -1773,7 +1773,7 @@ function PieceScreen() {
     ) : demanderSuppression?.isError ? (
       <PasEncoreParti
         qui={aQuiJeDemande}
-        reessayer={() => demanderSuppression.mutate()}
+        reessayer={() => demanderSuppression.mutate(demanderSuppression.variables)}
         enCours={demanderSuppression.isPending}
       />
     ) : noteSuppression === "refusee" ? (
@@ -1965,7 +1965,7 @@ function PieceScreen() {
             variante="mobile"
             qui={aQuiJeDemande}
             enCours={demanderLaSuppression.isPending}
-            onConfirmer={() => demanderLaSuppression.mutate()}
+            onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
           />
         ) : null}
         {chezLeCabinetNonLue ? suiviDeLaSuppression : null}
@@ -3392,7 +3392,7 @@ function PieceScreen() {
                     variante="dossier"
                     qui={aQuiJeDemande}
                     enCours={demanderLaSuppression.isPending}
-                    onConfirmer={() => demanderLaSuppression.mutate()}
+                    onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
                   />
                 ) : null}
                 {/*

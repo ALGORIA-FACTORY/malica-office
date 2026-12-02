@@ -169,7 +169,7 @@ describe("sans mandat actif, la pièce est au client", { skip: !BASE_CONFIGUREE 
     await assert.rejects(rpc(dirigeant, "collab", "setPieceVis", id, "personnel"), code("23514"));
     await assert.rejects(rpc(dirigeant, "capture", "supprimer", id, false), code("23514"));
 
-    await rpc(dirigeant, "collab", "demanderSurPiece", id, "suppression");
+    await rpc(dirigeant, "collab", "demanderSurPiece", id, "suppression", "Pièce en double.");
     // L'ancien cabinet ne voit plus rien et ne tranche pas.
     await assert.rejects(
       rpc(expertA, "collab", "repondreSurPiece", id, "suppression", true, null),

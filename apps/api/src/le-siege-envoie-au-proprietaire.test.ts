@@ -253,7 +253,7 @@ describe("un seul circuit, deux fois", { skip: !BASE_CONFIGUREE }, () => {
 
   it("demander à supprimer : refusée avec une note, puis accordée — effacée, le siège le sait", async () => {
     const id = await envoyeeParSami();
-    await s.fait("sami", "collab.demanderSurPiece", id, "suppression");
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await assert.rejects(
       s.fait("amel", "collab.repondreSurPiece", id, "suppression", false, null),
       /refus\.piece\.motif_requis/,
@@ -268,7 +268,7 @@ describe("un seul circuit, deux fois", { skip: !BASE_CONFIGUREE }, () => {
       { fait: d[0]!.fait, note: d[0]!.note, etape: d[0]!.etape },
       { fait: "refusee", note: "Gardons-la", etape: "proprietaire" },
     );
-    await s.fait("sami", "collab.demanderSurPiece", id, "suppression");
+    await s.fait("sami", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await s.fait("amel", "collab.repondreSurPiece", id, "suppression", true, null);
     const { rows } = await s.admin.query(`select 1 from capture.pieces where id = $1`, [id]);
     assert.equal(rows.length, 0, "aucune écriture n'a existé : elle part");

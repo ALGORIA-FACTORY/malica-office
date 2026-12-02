@@ -274,7 +274,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
 
       it("une suppression demandée puis accordée aboutit, sans jamais être acceptée puis impossible", async () => {
         const id = await retournee(cas);
-        await pmeFait("collab.demanderSurPiece", id, "suppression");
+        await pmeFait("collab.demanderSurPiece", id, "suppression", "Pièce en double.");
         await cabinetFait("collab.repondreSurPiece", id, "suppression", true, null);
         const apres = await etat(id);
         if (cas === "avant écriture") assert.equal(apres, null);
@@ -475,7 +475,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
      */
     const id = await transmiseLue();
     await priseEnCharge(id);
-    await pmeFait("collab.demanderSurPiece", id, "suppression");
+    await pmeFait("collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await cabinetFait("collab.repondreSurPiece", id, "suppression", true, null);
     assert.ok((await etat(id))?.archivee_le, "archivée, jamais effacée");
     assert.equal(await ecrituresVivantes(id), 0, "son écriture est contre-passée");
@@ -527,7 +527,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
       /refus\.piece\.remplacee/,
     );
     await assert.rejects(
-      pmeFait("collab.demanderSurPiece", ancienne, "suppression"),
+      pmeFait("collab.demanderSurPiece", ancienne, "suppression", "Pièce en double."),
       /refus\.piece\.remplacee/,
     );
     assert.ok(await etat(ancienne), "toujours là");
@@ -1023,7 +1023,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
       /refus\.rappel\.inscrite/,
     );
     await assert.rejects(
-      pmeFait("collab.demanderSurPiece", nouvelle, "suppression"),
+      pmeFait("collab.demanderSurPiece", nouvelle, "suppression", "Pièce en double."),
       /refus\.suppression\.inscrite/,
     );
   });
@@ -1380,7 +1380,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     );
     const ecriture = (await cabinetFait("office.proposerLeReglement", paiement)) as string;
     // La suppression passe par l'accord du cabinet, qui l'exécute aussitôt.
-    await pmeFait("collab.demanderSurPiece", nouvelle, "suppression");
+    await pmeFait("collab.demanderSurPiece", nouvelle, "suppression", "Pièce en double.");
     const inscription = inscrireSansCommettre(ecriture);
     await inscription.pris;
     const suppression = cabinetFait("collab.repondreSurPiece", nouvelle, "suppression", true, null);

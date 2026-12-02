@@ -1904,6 +1904,7 @@ export const fr = {
   "cab.demande.accorder": "Accorder",
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
+  "cab.demande.motifDuClient": "Motif du client :",
   "cab.code.derive": "Calculé par le Socle à partir des valeurs citées.",
   "cab.code.sansCitation": "Aucun jeton de la pièce ne porte cette valeur.",
   "cab.code.jetonIntrouvable": "Le jeton désigné n'existe pas dans le plan de la page.",
@@ -2984,6 +2985,7 @@ export const fr = {
   "refus.piece.aucune_demande": "Aucune demande n’est en attente sur cette pièce.",
   "refus.piece.motif_requis": "Un refus doit dire pourquoi : écrivez le motif.",
   "refus.piece.motif_trop_long": "Le motif est trop long : abrégez-le.",
+  "refus.demande.motif_requis": "Une demande de suppression doit dire pourquoi : écrivez le motif.",
   "refus.rattachement.motif": "Dites pourquoi vous détachez ce document.",
   "refus.rattachement.absent": "Ce document n’est pas rattaché à cette pièce.",
   "refus.rattachement.a_elle_meme": "Une pièce ne se rattache pas à elle-même.",
@@ -5264,6 +5266,8 @@ export const fr = {
   "pme.piece.demanderSuppression.sur":
     "Demander à {qui} d'accorder la suppression de cette pièce ? Elle reste conservée tant que la demande n'est pas accordée.",
   "pme.piece.demanderSuppression.oui": "Oui, envoyer la demande",
+  "pme.piece.demanderSuppression.motif":
+    "Pourquoi la supprimer ? Le destinataire de la demande le lira",
   "pme.piece.mettreAuPrive": "La mettre dans mon espace privé",
   "pme.piece.suppressionRefusee": "Suppression refusée par votre comptabilité.",
   "pme.piece.siege":
