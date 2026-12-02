@@ -3536,6 +3536,8 @@ export const en: Dict = {
   "notif.kind.piece.demande_tranchee": "Your accountant answered your request about a document",
   "notif.kind.acces.propose": "Your accountant offers to cover your subscription",
   "notif.kind.acces.accepte": "Your subscription is now covered by your accountant",
+  "notif.kind.acces.retire":
+    "Your accounting firm withdrew its proposal to cover your subscription",
   "notif.kind.acces.repris": "Your subscription continues, now at your own charge",
   "pme.mandat.kicker": "An accountant proposes an engagement",
   "pme.mandat.texte":

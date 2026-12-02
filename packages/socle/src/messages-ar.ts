@@ -3367,6 +3367,7 @@ export const ar: Dict = {
   "notif.kind.piece.demande_tranchee": "ردّت المحاسبة على طلبك بشأن مستند",
   "notif.kind.acces.propose": "تقترح المحاسبة تحمّل اشتراكك",
   "notif.kind.acces.accepte": "أصبح اشتراكك على عاتق المحاسبة",
+  "notif.kind.acces.retire": "سحبت محاسبتكم اقتراح تحمّل اشتراككم",
   "notif.kind.acces.repris": "يستمر اشتراكك، وأصبح على عاتقك",
   "pme.mandat.kicker": "محاسب يقترح عليك وكالة",
   "pme.mandat.texte":

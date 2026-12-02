@@ -45,6 +45,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     );
   });
 
+  it("une proposition que le cabinet a retirée se dit retirée, pas « proposée » (AFF-12)", () => {
+    expect(cleDuGenre("acces.propose", { acces_id: "a", tranchee: "termine" })).toBe(
+      "notif.kind.acces.retire",
+    );
+    // Elle ne promet plus de proposition à répondre : elle mène à l'abonnement.
+    expect(gesteDeLaQuestion("acces.propose", { tranchee: "termine" })).toBe("abonnement");
+  });
+
   it("« Voir la proposition » ne s'offre que sur une proposition encore ouverte", () => {
     expect(gesteDeLaQuestion("acces.propose", {})).toBe("proposition");
     expect(gesteDeLaQuestion("acces.descente_demandee", {})).toBe("proposition");

@@ -3640,6 +3640,8 @@ export const fr = {
   "notif.kind.acces.propose": "Votre comptabilité propose de prendre votre abonnement en charge",
   "notif.kind.acces.accepte":
     "Votre abonnement est désormais pris en charge par votre comptabilité",
+  "notif.kind.acces.retire":
+    "Votre comptabilité a retiré sa proposition de prise en charge de votre abonnement",
   "notif.kind.acces.repris": "Votre abonnement continue, désormais à votre charge",
   "pme.mandat.kicker": "Un mandat de comptabilité vous est proposé",
   "pme.mandat.texte":
