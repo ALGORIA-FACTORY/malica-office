@@ -14,7 +14,7 @@ export const en: Dict = {
   "cab.design.pasDeMandat": "Your next client starts here",
   "cab.design.fileAjour": "Your queue is up to date",
   "cab.design.ajusterFiltres": "Try another filter or show the entire queue.",
-  "cab.design.commencerMandat": "Find your clients and engagement requests in your portfolio.",
+  "cab.design.commencerMandat": "Find your clients and mandate requests in your portfolio.",
   "cab.design.effacerFiltres": "Show the entire queue",
   "relation.documents.confirmeCoteClient": "Receipt confirmed by the client.",
   "relation.documents.attenteClient": "Sent — receipt not yet confirmed.",
@@ -35,10 +35,10 @@ export const en: Dict = {
   "relation.echeances.semaine": "In the next 7 days",
   "relation.echeances.mois": "In 8 to 30 days",
   "relation.sansDestinataire":
-    "No active accounting engagement. Documents cannot be sent until an engagement is active.",
+    "No active accounting mandate. Documents cannot be sent until a mandate is active.",
   "relation.indisponible": "Relationship unavailable",
   "relation.historique":
-    "The exchanges below are kept in your history. Without an active engagement, they do not represent ongoing support.",
+    "The exchanges below are kept in your history. Without an active mandate, they do not represent ongoing support.",
   "relation.sansMandat": "No accounting provider is currently responsible for this file.",
   "relation.avisHistorique": "Advice history",
   "relation.avisSansSuivi": "Historical request — no active follow-up",
@@ -49,7 +49,7 @@ export const en: Dict = {
   "relation.seuilsInvalides":
     "The review threshold must not exceed the batch threshold; both must be between 0 and 100%.",
   "relation.lotsVides":
-    "No entries ready for review in active engagements. Open the queue to identify documents that need completing.",
+    "No entries ready for review in active mandates. Open the queue to identify documents that need completing.",
 
   "brand.name": "Malica Office",
 
@@ -100,7 +100,7 @@ export const en: Dict = {
   "auth.reset.title": "New password",
   "adresse.titre": "Address to confirm",
   "adresse.texte":
-    "A confirmation link has just been sent to your account's address. Until it is confirmed, no invitation from a firm or a company opens here.",
+    "A confirmation link has just been sent to your account's address. Until it is confirmed, no invitation from an accounting team or a company opens here.",
   "adresse.renvoyer": "Resend the link",
   "adresse.renvoye": "Link sent again. Check your spam folder too.",
   "adresse.page.titre": "Confirm the address",
@@ -118,9 +118,9 @@ export const en: Dict = {
 
   "onboarding.title": "Your organisation",
   "onboarding.subtitle":
-    "Your company, or your accounting firm. Its data is visible only to its members and to those it invites. You will be its first member.",
+    "Your company, or your accounting team. Its data is visible only to its members and to those it invites. You will be its first member.",
   "onboarding.kind": "Nature",
-  "onboarding.kind.pme": "Company — my business",
+  "onboarding.kind.pme": "SME — my company",
   "onboarding.kind.cabinet": "Accounting — I keep companies' books",
   "onboarding.name": "Legal name",
   "plan.nct.empty": "No account for this search.",
@@ -218,7 +218,7 @@ export const en: Dict = {
   "onboarding.error": "Creation failed.",
 
   "app.orgs.empty":
-    "You have no company or accounting firm here yet. Create yours, or open the invitation link you received.",
+    "You have no company or accounting team here yet. Create yours, or open the invitation link you received.",
   "app.orgs.create": "New organisation",
   "portal.title": "Choose your workspace",
   "portal.subtitle": "Two applications, one governed ledger.",
@@ -391,7 +391,7 @@ export const en: Dict = {
   "pme.inviterCompta.titre": "Invite my accountant",
   "pme.inviterCompta.externe": "External",
   "pme.inviterCompta.externe.sous":
-    "Your chartered accountant: they accept with their accounting firm, and the mandate becomes active. Your subscription does not change.",
+    "Your chartered accountant: they accept with their accounting team, and the mandate becomes active. Your subscription does not change.",
   "pme.inviterCompta.externe.adresse": "Email address of your chartered accountant",
   "pme.inviterCompta.interne": "In-house",
   "pme.inviterCompta.envoyer": "Send the invitation",
@@ -700,7 +700,7 @@ export const en: Dict = {
   "pme.verifie.source": "Every line points to its source",
   "pme.verifie.corriger": "Retake the photo",
   "pme.tva.nonAssujetti":
-    "Your business is not registered for VAT: there is no VAT to pay back and no credit to carry over. The VAT you pay on purchases is part of your expenses.",
+    "Your company is not registered for VAT: there is no VAT to pay back and no credit to carry over. The VAT you pay on purchases is part of your expenses.",
   "pme.piece.partieNonLue": "At {cabinet}, not read yet.",
   "pme.piece.partieNonLue.sous":
     "I can still read it here. It can no longer be deleted from here: ask {qui} to remove it.",
@@ -1493,7 +1493,7 @@ export const en: Dict = {
   "tour.assistant.plafond.borne": "A positive amount, at most two decimals.",
   "tour.assistant.relecture": "Answer to be confirmed",
   "tour.assistant.relecture.aide":
-    "What Malica does when advice commits the dossier of a company followed by a firm, and when the legal texts do not answer a question.",
+    "What Malica does when advice commits the dossier of a company followed by an accounting team, and when the legal texts do not answer a question.",
   "tour.assistant.relecture.enVigueur": "In force since {date} — {motif}",
   "tour.assistant.relecture.absente":
     "No decision in base: the answer is withheld and a figure without a source is removed.",
@@ -1556,8 +1556,8 @@ export const en: Dict = {
   "cab.demandes.refusee": "Request declined.",
   "cab.demandes.erreur": "I could not save your answer.",
   "portal.invitations.creer.pourquoi":
-    "To accept this request, first create your accounting practice: you will come back here afterwards.",
-  "portal.invitations.creer": "Create my accounting practice",
+    "To accept this request, first create your accounting team: you will come back here afterwards.",
+  "portal.invitations.creer": "Create my accounting team",
   "cab.today.charge.pieces": "{count} documents waiting",
   "cab.today.charge.pieces#one": "{count} document waiting",
   "cab.today.charge.pieces#other": "{count} documents waiting",
@@ -1566,7 +1566,7 @@ export const en: Dict = {
   "cab.rail.role.comptable": "In-house accountant",
   "cab.societes.choisir": "Company",
   "cab.cli.grise.externe":
-    "Reserved for the external accounting firm: fees and subscription are handled with it.",
+    "Reserved for the external accounting team: fees and subscription are handled with it.",
   "cab.rail.role.dirigeant": "Owner",
   "cab.rail.role.collaborateur": "Staff member",
   "cab.rail.role.assistant": "Assistant",
@@ -1767,7 +1767,7 @@ export const en: Dict = {
   "cab.notif.kind.autre": "An event on the file.",
   "cab.notif.kind.mandat.propose": "A mandate was proposed to the file.",
   "cab.notif.kind.mandat.accepte": "The file accepted the accountant’s mandate.",
-  "cab.notif.kind.mandat.revoque": "The file ended the engagement.",
+  "cab.notif.kind.mandat.revoque": "The file ended the mandate.",
   "cab.notif.kind.mandat.succede": "The client entrusted its accounting to another accountant.",
   "cab.notif.kind.mandat.lettre_au_confrere":
     "You succeed another accountant: a template letter to inform your colleague is waiting in the client file.",
@@ -1809,7 +1809,7 @@ export const en: Dict = {
   "cab.notif.kind.acces.propose": "Covering the client's subscription has been offered.",
   "cab.notif.kind.acces.accepte": "The client accepted having their subscription covered.",
   "cab.notif.kind.acces.monte": "The client's subscription was upgraded to a higher plan.",
-  "cab.notif.kind.acces.arrete": "The firm no longer covers the client's subscription.",
+  "cab.notif.kind.acces.arrete": "The accounting team no longer covers the client's subscription.",
   "cab.notif.kind.acces.descente_demandee":
     "A subscription downgrade was requested from the client: they must answer.",
   "cab.notif.kind.acces.repris": "The client's subscription is back at their own charge.",
@@ -1872,7 +1872,7 @@ export const en: Dict = {
   "invitation.plusValable": "This link is no longer valid. Ask your accountant for a new one.",
   "invitation.introuvable":
     "This link opens no file. Check it, or ask your accountant for a new one.",
-  "cab.clients.termines.titre": "Ended engagements",
+  "cab.clients.termines.titre": "Ended mandates",
   "cab.clients.termines.periode": "From {debut} to {fin}",
   "cab.notif.motif": "Reason: {motif}",
   "cab.clients.empty": "No active client company.",
@@ -2114,7 +2114,7 @@ export const en: Dict = {
   "reglages.compta.arrete": "Setting saved.",
   "reglages.compta.vide": "No accounting setting for this pack.",
   "cab.integ.lede":
-    "What comes into the Socle, and what goes out. An integration never crosses the tenant boundary: the database enforces it, not the key.",
+    "What comes into the Socle, and what goes out. An integration never goes beyond the accounting team’s own scope: the database enforces it, not the key.",
   "cab.integ.app.nom": "SME app",
   "cab.integ.app.nature": "Inbound · Android and iOS",
   "cab.integ.app.note":
@@ -2158,7 +2158,7 @@ export const en: Dict = {
   "cab.integ.etat.jamaisAppelee": "never called",
   "cab.integ.cle.titre": "Accounting key",
   "cab.integ.cle.portee":
-    "Scope: reading entries and filing documents, on the accountant’s clients only. Tenant isolation is enforced by the database, not by the key.",
+    "Scope: reading entries and filing documents, on the accountant’s clients only. Isolation between accounting teams is enforced by the database, not by the key.",
   "cab.integ.cle.nouvelle":
     "Here is your key. It will never be shown again: copy it now and store it in the tool that will use it.",
   "cab.integ.cle.copier": "Copy",
@@ -2421,7 +2421,7 @@ export const en: Dict = {
   "refus.introuvable.compte_bancaire": "Bank account not found, or you do not have access to it.",
   "refus.introuvable.compte": "Account not found, or you do not have access to it.",
   "refus.introuvable.echeance": "Deadline not found, or you do not have access to it.",
-  "refus.introuvable.mandat": "Engagement not found, or you do not have access to it.",
+  "refus.introuvable.mandat": "Mandate not found, or you do not have access to it.",
   "refus.introuvable.client": "Client not found, or you do not have access to it.",
   "refus.introuvable.proces_verbal": "Minutes not found, or you do not have access to them.",
   "refus.introuvable.liaison": "Link not found, or you do not have access to it.",
@@ -2446,9 +2446,9 @@ export const en: Dict = {
   "refus.reserve.proprietaire": "This action is reserved for the company’s owner.",
   "refus.reserve.expert": "This action is reserved for the accounting team’s chartered accountant.",
   "refus.reserve.expert_mandate":
-    "This action is reserved for the chartered accountant of the accounting team engaged on this file.",
+    "This action is reserved for the chartered accountant of the accounting team mandated on this file.",
   "refus.reserve.cabinet_mandate":
-    "Only the accountant engaged on this file decides a request about a document.",
+    "Only the accountant mandated on this file decides a request about a document.",
   "refus.supervision.reservee":
     "Supervision belongs to the accounting team’s expert or staff member.",
   "refus.ecriture.contre_passee":
@@ -2464,7 +2464,7 @@ export const en: Dict = {
   "refus.assistant.debit_absent": "Malica is not set up to answer yet. Try again in a moment.",
   "refus.conseil.plafond":
     "Malica’s advice has reached its monthly cap for this file; it resumes next month.",
-  "refus.conseil.sans_cabinet": "This file has no engaged accountant: no one to arbitrate.",
+  "refus.conseil.sans_cabinet": "This file has no mandated accountant: no one to arbitrate.",
   "refus.arbitrage.etat_initial": "An arbitration starts pending, or already answered.",
   "refus.arbitrage.decision_inconnue": "This decision does not exist: approve, correct or dismiss.",
   "refus.arbitrage.deja_decide":
@@ -2601,18 +2601,18 @@ export const en: Dict = {
   "refus.jour_ferie.source": "A public holiday needs a source.",
   "refus.collab.aucune_affectation": "This file is not assigned to anyone.",
   "refus.collab.hors_cabinet": "This staff member is not a member of the accounting team.",
-  "refus.mandat.aucun_actif": "No active engagement on this file.",
-  "refus.mandat.hors_cabinet": "This file is not engaged with your accounting team.",
-  "refus.mandat.deja_repondu": "This engagement has already been answered.",
+  "refus.mandat.aucun_actif": "No active mandate on this file.",
+  "refus.mandat.hors_cabinet": "This file is not mandated by your accounting team.",
+  "refus.mandat.deja_repondu": "This mandate has already been answered.",
   "refus.mandat.motif_de_revocation": "Say why: the accountant will read this reason.",
   "refus.mandat.un_seul_actif":
-    "Your company already has an engaged accountant. Revoke that engagement before accepting another.",
-  "refus.mandat.clos": "This engagement is not found, or already closed.",
+    "Your company already has a mandated accountant. Revoke that mandate before accepting another.",
+  "refus.mandat.clos": "This mandate is not found, or already closed.",
   "refus.mandat.identifiant_fiscal_requis": "Enter the company’s tax ID.",
   "refus.mandat.pme_inconnue": "No company has this tax ID in Malica Office.",
   "refus.dossier.raison_sociale_requise": "The company name is required.",
   "refus.dossier.matricule_requis": "The tax ID is required.",
-  "refus.dossier.matricule_existant": "This tax ID already has a file: offer it an engagement.",
+  "refus.dossier.matricule_existant": "This tax ID already has a file: offer it a mandate.",
   "refus.societe.matricule_existant":
     "A company already has this tax ID. Ask its manager for access.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
@@ -2633,7 +2633,7 @@ export const en: Dict = {
   "refus.pv.reception_datee": "A receipt is a dated fact: it cannot be rewritten.",
   "refus.pv.sans_client": "These minutes are not linked to any client: nothing to send.",
   "refus.pv.mandat_inactif":
-    "The engagement with this client is not active: the minutes cannot be sent to them.",
+    "The mandate with this client is not active: the minutes cannot be sent to them.",
   "refus.pv.sans_texte": "These minutes have no text yet: write them before sending.",
   "refus.fabrique.issue_sans_prise":
     "Attempt {tentative} of job {travail} was never taken: it has no outcome.",
@@ -2744,7 +2744,7 @@ export const en: Dict = {
   "refus.facturation_auto.rattrapage_hors_bornes":
     "The catch-up covers at least one month: the month that has just closed.",
   "refus.fonction.inconnue": "The control tower does not know this feature.",
-  "refus.facturation_auto.perimetre_inconnu": "An invoicing scope is “cabinets” or “pme”.",
+  "refus.facturation_auto.perimetre_inconnu": "An invoicing scope is “accounting teams” or “SMEs”.",
   "refus.facturation.premier_du_mois": "A billing period starts on the first of the month.",
   "refus.facturation.licence_sans_tarif":
     "Plan {offre} has no price on {le}: no period is priced or invoiced without a price, and no rate is made up.",
@@ -3514,15 +3514,15 @@ export const en: Dict = {
   "cab.pv.panel.doc":
     "Every figure in these minutes carries the engine that produced it. I wrote none of them: I wrote around them.",
   "cab.journal.pv.envoye": "Minutes sent to the client",
-  "cab.journal.engagement.propose": "Engagement proposed",
+  "cab.journal.engagement.propose": "Mandate proposed",
   "cab.journal.membre.invite": "Team member invited",
   "cab.journal.organization.updated": "Organisation updated",
   "cab.journal.cabinet.mise_en_route": "Setup completed",
   "notif.kind.pv.envoye": "Review minutes received from your accountant",
-  "notif.kind.mandat.propose": "An accountant proposes an engagement",
-  "notif.kind.mandat.accepte": "The engagement was accepted",
-  "notif.kind.mandat.revoque": "The engagement was ended",
-  "notif.kind.mandat.refuse": "The engagement was declined",
+  "notif.kind.mandat.propose": "An accountant proposes a mandate",
+  "notif.kind.mandat.accepte": "The mandate was accepted",
+  "notif.kind.mandat.revoque": "The mandate was ended",
+  "notif.kind.mandat.refuse": "The mandate was declined",
   "notif.kind.piece.a_valider": "Documents await your approval before going to your accountant",
   "notif.kind.piece.a_revalider": "A document corrected after sending needs another look",
   "notif.kind.piece.demande_tranchee.rappel.accorde":
@@ -3537,19 +3537,19 @@ export const en: Dict = {
   "notif.kind.acces.propose": "Your accountant offers to cover your subscription",
   "notif.kind.acces.accepte": "Your subscription is now covered by your accountant",
   "notif.kind.acces.retire":
-    "Your accounting firm withdrew its proposal to cover your subscription",
+    "Your accounting team withdrew its proposal to cover your subscription",
   "notif.kind.acces.repris": "Your subscription continues, now at your own charge",
-  "pme.mandat.kicker": "An accountant proposes an engagement",
+  "pme.mandat.kicker": "An accountant proposes a mandate",
   "pme.mandat.texte":
     "{cabinet} offers to keep your books. By accepting, the documents you send become visible to that accountant, and to them alone.",
-  "pme.mandat.accepter": "Accept the engagement",
+  "pme.mandat.accepter": "Accept the mandate",
   "pme.mandat.refuser": "Decline",
   "pme.mandat.accepterEtQuitter": "Accept and leave {ancienne}",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",
-  "pme.mandat.accepte": "Engagement accepted: {cabinet} now follows your file.",
-  "pme.mandat.refuse": "Engagement declined. The accountant has been told.",
+  "pme.mandat.accepte": "Mandate accepted: {cabinet} now follows your file.",
+  "pme.mandat.refuse": "Mandate declined. The accountant has been told.",
   "pme.mandat.erreur": "I could not record your answer.",
   "portal.invitations.titre": "You are expected",
   "portal.invitations.texte": "{cabinet} is waiting for you as {role}.",
@@ -3563,8 +3563,8 @@ export const en: Dict = {
   "cab.settings.invitations.hint":
     "A person joins the accounting team by signing in with the invited address.",
   "cab.settings.inviter": "Invite a staff member",
-  "cab.journal.engagement.accepte": "Engagement accepted by the client",
-  "cab.journal.engagement.refuse": "Engagement declined by the client",
+  "cab.journal.engagement.accepte": "Mandate accepted by the client",
+  "cab.journal.engagement.refuse": "Mandate declined by the client",
   "cab.journal.membre.rejoint": "A staff member joined the accounting team",
   "cab.journal.membre.decline": "An invitation was declined",
   "cab.onb.2.email": "E-mail address",
@@ -3590,7 +3590,7 @@ export const en: Dict = {
   "cab.prop.kicker": "Bulk generation",
   "cab.prop.titre": "Socle proposals",
   "cab.prop.doctrine":
-    "Posted entries for active engagements are grouped by client and reading method. Review documents and checks before approval. Reading confidence is not evidence of accounting compliance.",
+    "Posted entries for active mandates are grouped by client and reading method. Review documents and checks before approval. Reading confidence is not evidence of accounting compliance.",
   "cab.prop.lot.haut": "Confidence ≥ {seuil} %",
   "cab.prop.lot.moyen": "Confidence {bas} – {haut} %",
   "cab.prop.lot.bas": "Confidence < {seuil} %",
@@ -3721,9 +3721,9 @@ export const en: Dict = {
   "cab.pil.stats.moinsUneHeure": "under an hour",
   "cab.hono.tab.facturation": "Billing",
   "cab.hono.tab.tresorerie": "Cash",
-  "cab.hono.title": "Fees and engagements",
+  "cab.hono.title": "Fees and mandates",
   "cab.hono.lede":
-    "What each engagement should produce, what is billed, what is collected. An amount is never guessed: it comes from the engagement’s rate or from the issued invoice.",
+    "What each mandate should produce, what is billed, what is collected. An amount is never guessed: it comes from the mandate’s rate or from the issued invoice.",
   "cab.hono.kpi.facture": "Billed this month",
   "cab.hono.kpi.facture.ctx": "{devise} excl. tax · {count} invoices issued",
   "cab.hono.kpi.facture.ctx#one": "{devise} excl. tax · {count} invoice issued",
@@ -3774,9 +3774,9 @@ export const en: Dict = {
   "cab.hono.ligne.forfait": "Fee retainer",
   "cab.hono.ligne.forfait.couvre": "Fee retainer — {couverture}",
   "cab.hono.nouvelle.mandat":
-    "{mode} engagement, {frequence} billing, payment at {delai} days: the retainer line comes from the engagement, keep it or not.",
+    "{mode} mandate, {frequence} billing, payment at {delai} days: the retainer line comes from the mandate, keep it or not.",
   "cab.hono.nouvelle.sansMandat":
-    "This client has no fee engagement: the due date will be the issue date.",
+    "This client has no fee mandate: the due date will be the issue date.",
   "cab.hono.nouvelle.creer": "Create the draft",
   "cab.hono.nouvelle.note":
     "Totals are computed when saved. Nothing is issued without your gesture.",
@@ -3796,15 +3796,15 @@ export const en: Dict = {
   "cab.hono.moyen.especes": "Cash",
   "cab.hono.moyen.carte": "Card",
   "cab.hono.moyen.autre": "Other",
-  "cab.hono.mandat.aucun": "No engagement",
-  "cab.hono.mandat.aucun.lede": "No fee engagement: define one below.",
-  "cab.hono.mandat.depuis": "Engagement in force since {date}",
+  "cab.hono.mandat.aucun": "No mandate",
+  "cab.hono.mandat.aucun.lede": "No fee mandate: define one below.",
+  "cab.hono.mandat.depuis": "Mandate in force since {date}",
   "cab.hono.mandat.prochaine": "next billing on {date}",
   "cab.hono.mandat.resilier": "Terminate",
   "cab.hono.mandat.resilier.lede":
-    "The engagement stops being billed from today. Invoices already issued remain — a terminated engagement erases nothing.",
-  "cab.hono.mandat.resilier.confirmer": "Terminate {client}’s engagement",
-  "cab.hono.mandat.garder": "Keep the engagement",
+    "The mandate stops being billed from today. Invoices already issued remain — a terminated mandate erases nothing.",
+  "cab.hono.mandat.resilier.confirmer": "Terminate {client}’s mandate",
+  "cab.hono.mandat.garder": "Keep the mandate",
   "cab.hono.mode": "Billing mode",
   "cab.hono.mode.forfait": "Retainer",
   "cab.hono.mode.forfait.hint": "A fixed amount per period, whatever the workload.",
@@ -3837,10 +3837,10 @@ export const en: Dict = {
   "cab.hono.mandat.resume.delai": "Payment at {count} days.",
   "cab.hono.mandat.resume.delai#one": "Payment at {count} day.",
   "cab.hono.mandat.resume.delai#other": "Payment at {count} days.",
-  "cab.hono.mandat.enregistrer": "Save the engagement",
-  "cab.hono.mandat.enregistre": "Engagement saved: the previous one is closed as of today.",
+  "cab.hono.mandat.enregistrer": "Save the mandate",
+  "cab.hono.mandat.enregistre": "Mandate saved: the previous one is closed as of today.",
   "cab.hono.mandat.note":
-    "An engagement is not corrected: saving closes the previous one and opens a new, dated one.",
+    "A mandate is not corrected: saving closes the previous one and opens a new, dated one.",
   "cab.hono.facture.panel":
     "Totals come from the database at each save: I multiply nothing. Once issued, the invoice is frozen; it is collected, or cancelled by a credit note.",
   "cab.hono.facture.introuvable":
@@ -3865,7 +3865,7 @@ export const en: Dict = {
   "cab.hono.facture.echeance": "Due {date}",
   "cab.hono.facture.periode": "Period from {du} to {au}",
   "cab.hono.facture.factureA": "Billed to",
-  "cab.hono.facture.mandat": "Engagement",
+  "cab.hono.facture.mandat": "Mandate",
   "cab.hono.facture.mandat.resume": "{mode}, {frequence} billing — covers: {couverture}",
   "cab.hono.total.ht": "Total excl. tax",
   "cab.hono.total.ttc": "Total incl. tax",
@@ -3873,7 +3873,7 @@ export const en: Dict = {
   "cab.hono.facture.encaissements": "Payments received",
   "cab.hono.facture.mentions": "Statements required by the jurisdiction pack",
   "cab.hono.facture.parametres": "Invoice settings",
-  "cab.hono.facture.ajouterForfait": "Add the engagement’s retainer ({montant})",
+  "cab.hono.facture.ajouterForfait": "Add the mandate’s retainer ({montant})",
   "cab.hono.verif.titre": "What I check",
   "cab.hono.verif.cabinet.ok": "The accountant’s tax ID is filled in.",
   "cab.hono.verif.cabinet.manque": "The accountant has no tax ID filled in.",
@@ -3881,18 +3881,18 @@ export const en: Dict = {
   "cab.hono.verif.client.manque": "The client has no tax ID filled in.",
   "cab.hono.verif.lignes.ok": "The invoice carries at least one service.",
   "cab.hono.verif.lignes.manque": "No service: the invoice cannot be issued.",
-  "cab.hono.verif.mandat.ok": "An engagement sets the due date: payment at {count} days.",
-  "cab.hono.verif.mandat.ok#one": "An engagement sets the due date: payment at {count} day.",
-  "cab.hono.verif.mandat.ok#other": "An engagement sets the due date: payment at {count} days.",
-  "cab.hono.verif.mandat.manque": "No engagement: the due date will be the issue date.",
+  "cab.hono.verif.mandat.ok": "A mandate sets the due date: payment at {count} days.",
+  "cab.hono.verif.mandat.ok#one": "A mandate sets the due date: payment at {count} day.",
+  "cab.hono.verif.mandat.ok#other": "A mandate sets the due date: payment at {count} days.",
+  "cab.hono.verif.mandat.manque": "No mandate: the due date will be the issue date.",
   "cab.hono.facture.voirAnnulee": "See the invoice cancelled by this credit note",
   "cab.hono.encaisser.titre": "Record a payment — outstanding {reste}",
   "cab.hono.encaisser.reference": "Reference",
   "cab.hono.encaisser.valider": "Save the payment",
   "cab.hono.encaisser.note":
     "A payment is added, never corrected. The invoice becomes “paid” when the sum covers the total incl. tax.",
-  "cab.journal.honoraires.mandat_defini": "Fee engagement defined",
-  "cab.journal.honoraires.mandat_clos": "Fee engagement closed",
+  "cab.journal.honoraires.mandat_defini": "Fee mandate defined",
+  "cab.journal.honoraires.mandat_clos": "Fee mandate closed",
   "cab.journal.honoraires.brouillon_cree": "Draft invoice created",
   "cab.journal.honoraires.facture_emise": "Fee invoice issued",
   "cab.journal.honoraires.encaissement": "Payment recorded",
@@ -4090,9 +4090,9 @@ export const en: Dict = {
     "{societe}’s licence belongs to its principal owner: its price and seats are managed from their account.",
   "pme.reglages.orgs.ajouter": "Add a company",
   "pme.reglages.orgs.ajouter.sous":
-    "One more organisation on the licence, with its own engagement and its own documents. The cap is held by the database.",
+    "One more organisation on the licence, with its own mandate and its own documents. The cap is held by the database.",
   "pme.reglages.societes.verrou":
-    "Several companies, one engagement each, and a consolidated view that belongs to you alone.",
+    "Several companies, one mandate each, and a consolidated view that belongs to you alone.",
   "pme.reglages.verrou.nonLu": "Locked because the plan was not read, not because it was refused.",
   "pme.reglages.surTotal": "{n} of {total}",
   "pme.societe.titre": "Add a company",
@@ -4549,7 +4549,7 @@ export const en: Dict = {
   "cab.releve.detail#other": "Statement details ({count} lines)",
   "tour.releves.titre": "Statements to collect",
   "tour.releves.aide":
-    "Accounting firms' statements awaiting payment. A bank transfer received is recorded here, for the exact amount: the invoice is issued at once, settled.",
+    "Accounting teams' statements awaiting payment. A bank transfer received is recorded here, for the exact amount: the invoice is issued at once, settled.",
   "tour.releves.aucun": "No statement pending.",
   "tour.releves.virement": "Record a transfer",
   "tour.releves.montant": "Amount received",
@@ -4561,7 +4561,7 @@ export const en: Dict = {
   "tour.releves.etat.bloque": "Assignments closed since {date}",
   "tour.releves.etat.suspendu": "Clients suspended since {date}",
   "tour.abonnement.releve.aide":
-    "An accounting firm's statement left unpaid: its new assignments close first, then the subscriptions it pays for its clients are suspended. Its payment reopens everything.",
+    "An accounting team's statement left unpaid: its new assignments close first, then the subscriptions it pays for its clients are suspended. Its payment reopens everything.",
   "tour.abonnement.releve.blocage": "Days before closing assignments",
   "tour.abonnement.releve.suspension": "Days before suspending its clients",
   "tour.abonnement.releve.borne":
@@ -4593,12 +4593,12 @@ export const en: Dict = {
   "refus.facturation.emetteur_absent":
     "No issuer is designated: billing cannot request anything, the operation is refused.",
   "tour.atraiter.famille.perimetre_coupe_pme": "SME billing scope switched off",
-  "tour.atraiter.famille.perimetre_coupe_cabinets": "Accounting firms billing scope switched off",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Accounting teams billing scope switched off",
   "tour.atraiter.geste.rattraper": "Run billing again",
   "tour.atraiter.geste.rouvrir": "Reopen the scope",
   "refus.facturation.echeance_hors_fenetre":
     "A statement month is older than the catch-up window: request it or write it off from the tower.",
-  "tour.atraiter.famille.echeance_hors_fenetre": "Firm due date outside the window",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Accounting team due date outside the window",
   "tour.atraiter.geste.echeance_demander": "Request the month's statement",
   "tour.atraiter.geste.echeance_en_pertes": "Write off",
   "refus.facturation.licence_sans_societe":
@@ -4668,7 +4668,7 @@ export const en: Dict = {
   "refus.recharge.automatique_sans_debit":
     "Automatic top-up waits for automatic debit: buy a top-up and pay for it in advance.",
   "tour.factures.payeur.titulaire": "Company",
-  "tour.factures.payeur.cabinet": "Accounting firm",
+  "tour.factures.payeur.cabinet": "Accounting team",
   "tour.factures.telecharger": "PDF",
   "tour.factures.renvoyer": "Re-send the email",
   "tour.factures.renvoyer.confirmer":
@@ -4700,7 +4700,7 @@ export const en: Dict = {
   "tour.facturation.motif": "Reason: {motif}",
   "tour.facturation.cabinets": "Accountants — monthly, in arrears",
   "tour.facturation.cabinets.aide":
-    "Every day, Malica issues each accounting firm's statement for the closed months that are missing: one per firm and per month, prorated by day, never two. The invoice is issued when it is paid.",
+    "Every day, Malica issues each accounting team's statement for the closed months that are missing: one per accounting team and per month, prorated by day, never two. The invoice is issued when it is paid.",
   "tour.facturation.cabinets.rattrapage": "Closed months examined on each run",
   "tour.facturation.cabinets.rattrapage.aide":
     "1: the month that has just closed. Beyond that, older months never invoiced will be.",
@@ -5019,16 +5019,15 @@ export const en: Dict = {
   "pme.reglages.org.cabinet.aucun": "no accountant",
   "pme.reglages.org.lectures": "Reads this month:",
   "pme.reglages.org.revocation":
-    "Only you can end this engagement. It ends the same day, and the accountant is informed.",
+    "Only you can end this mandate. It ends the same day, and the accountant is informed.",
   "pme.reglages.org.mandat.actif": "{nom} has kept your books since {date}.",
-  "pme.reglages.org.mandat.propose":
-    "{nom} proposed an engagement on {date}. It awaits your answer.",
+  "pme.reglages.org.mandat.propose": "{nom} proposed a mandate on {date}. It awaits your answer.",
   "pme.reglages.org.mandat.motif": "Why you are stopping",
   "pme.reglages.org.mandat.motif.aide":
     "{nom} will read this reason in its log. Documents already sent stay in its archive; new ones will no longer reach it.",
-  "pme.reglages.org.mandat.confirmer": "Confirm: end the engagement with {nom}",
+  "pme.reglages.org.mandat.confirmer": "Confirm: end the mandate with {nom}",
   "pme.reglages.org.mandat.revoque":
-    "Engagement ended. You can accept another one as soon as an accountant proposes it.",
+    "Mandate ended. You can accept another one as soon as an accountant proposes it.",
   "pme.reglages.offres.ttc": "That is {prix} {devise} incl. VAT per month, stamp duty included.",
   "pme.reglages.abo.ttc":
     "That is {ttc} {devise} incl. tax for a full month (VAT {tva}, stamp {timbre}).",
@@ -5065,7 +5064,7 @@ export const en: Dict = {
   "pme.reglages.annuel.ferme.deja_engage": "You are already committed yearly.",
   "pme.reglages.annuel.ferme.paiement_indisponible":
     "Online payment is not yet open for your company.",
-  "pme.reglages.org.voirMandat": "View the engagement",
+  "pme.reglages.org.voirMandat": "View the mandate",
   "pme.reglages.org.revoquer": "Revoke",
   "pme.reglages.siege.reprendre": "Take the seat back",
   "pme.reglages.siege.liberee":
@@ -5087,7 +5086,7 @@ export const en: Dict = {
     "Ten years. Even if you leave, even if you stop paying.",
   "pme.reglages.donnees.conservation.valeur": "10 years",
   "pme.reglages.note":
-    "The organisation is yours, always. A licence detaches, an engagement is revoked — the documents do not move.",
+    "The organisation is yours, always. A licence detaches, a mandate is revoked — the documents do not move.",
 
   /* ───────────────────────────────────── a document's file, on the SME side */
   "pme.piece.sens.inconnu": "Direction not settled",
@@ -5545,7 +5544,7 @@ export const en: Dict = {
 
   "pme.capture.travail.en_cours": "in progress",
   "pme.regler.barre": "My accounting",
-  "pme.regler.sansCabinet": "No accounting provider appointed",
+  "pme.regler.sansCabinet": "No mandated accounting team",
   "pme.regler.sousMandat": "They follow this file. What reaches them is what you send.",
   "pme.regler.sousSansMandat":
     "No one follows this file for now. You capture, you read, you export.",
@@ -5623,7 +5622,7 @@ export const en: Dict = {
   "pme.bienvenue.matricule.aide": "Typed by hand, once: it cannot be changed afterwards.",
   "pme.bienvenue.corriger": "Edit · type it in",
   "pme.bienvenue.pied":
-    "Next: choose your plan. Your accountant, if you invited them, has received your invitation; otherwise, invite them whenever you like. A company without an engagement works: you capture, you read, you export.",
+    "Next: choose your plan. Your accountant, if you invited them, has received your invitation; otherwise, invite them whenever you like. A company without a mandate works: you capture, you read, you export.",
   "pme.tva.barreGroupe": "Group VAT",
   "pme.tva.sous": "Your accountant files this return.",
   "pme.tva.sousSansCabinet":
@@ -5762,7 +5761,7 @@ export const en: Dict = {
   "pme.malica.avis.echec": "The request could not be sent. Try again",
   "pme.malica.suitePasEncore": "This request cannot be made from this screen yet",
   "pme.malica.suiteSansCabinet": "Ask an accountant for advice",
-  "pme.malica.suiteSansCabinetDetail": "No accountant is engaged on this file",
+  "pme.malica.suiteSansCabinetDetail": "No accountant is mandated on this file",
   "pme.malica.sous": "Ask your question: I answer and cite my sources.",
   "pme.malica.salut.jour": "Hello",
   "pme.malica.salut.soir": "Good evening",
@@ -5878,7 +5877,7 @@ export const en: Dict = {
   "cab.cli.kicker": "Portfolio",
   "cab.cli.titre": "Clients",
   "cab.cli.panel":
-    "One page per client: tax profile, owner and seats, engagement and fees, subscription. Nothing is billed until the owner joins.",
+    "One page per client: tax profile, owner and seats, mandate and fees, subscription. Nothing is billed until the owner joins.",
   "cab.cli.importer": "Import a list",
   "cab.cli.ajouter": "Add a client",
   "cab.cli.vue.clients": "Clients",
@@ -5893,14 +5892,14 @@ export const en: Dict = {
   "cab.cli.col.societe": "Company",
   "cab.cli.col.dirigeant": "Owner",
   "cab.cli.col.fiche": "Tax profile",
-  "cab.cli.col.mandat": "Engagement · fees",
+  "cab.cli.col.mandat": "Mandate · fees",
   "cab.cli.col.abo": "Subscription · seats",
   "cab.cli.ouvrir": "Open",
   "cab.cli.choisir": "Select {client}",
   "cab.cli.groupe.proprietaire": "main owner",
   "cab.cli.groupe.detail": "{offre} · {societes} companies · extra seats {places}",
   "cab.cli.a.superviser": "{count} to review",
-  "cab.cli.mandat.demande": "engagement requested",
+  "cab.cli.mandat.demande": "mandate requested",
   "cab.cli.mandat.attenteSociete": "awaiting the company",
   "cab.cli.dir.present": "Joined",
   "cab.cli.dir.rejoint": "joined",
@@ -5924,11 +5923,11 @@ export const en: Dict = {
   "cab.cli.abo.ligne.descente": "downgrade awaiting the owner",
   "cab.cli.vide.titre": "Bring in your clients",
   "cab.cli.vide.lede":
-    "Each client arrives with its owner invited, its engagement and its subscription. Nothing is billed until the owner joins.",
+    "Each client arrives with its owner invited, its mandate and its subscription. Nothing is billed until the owner joins.",
   "cab.cli.vide.importer":
     "Your spreadsheet, as is. Malica checks every row before creating anything.",
   "cab.cli.vide.ajouter": "A tax ID, a company name. The rest can wait.",
-  "cab.cli.reserve.expert": "Only the firm's chartered accountant can do this.",
+  "cab.cli.reserve.expert": "Only the accounting team's chartered accountant can do this.",
   "cab.cli.malica.titre": "What you pay Malica",
   "cab.cli.malica.lede":
     "The subscriptions you cover, at public price, on one monthly invoice, prorated by day. A file whose owner hasn't joined doesn't count.",
@@ -5939,18 +5938,18 @@ export const en: Dict = {
   "cab.cli.nouveau.creer": "Add and invite the owner",
   "cab.cli.nouveau.creer.sans": "Add the client",
   "cab.cli.nouveau.note":
-    "The file opens, the owner gets the invitation, and nothing is billed until they join. Next: engagement and subscription, on the same card.",
+    "The file opens, the owner gets the invitation, and nothing is billed until they join. Next: mandate and subscription, on the same card.",
   "cab.cli.nouveau.ok": "Client added · invitation sent to the owner",
   "cab.cli.nouveau.ok.lien": "Client added · copy the invitation link in the Owner and seats tab",
   "cab.cli.nouveau.ok.sans": "Client added · invite its owner whenever you like",
   "cab.cli.nouveau.existant":
-    "This company is already in Malica. Send it an engagement request: once accepted, its file joins you.",
-  "cab.cli.nouveau.demander": "Send an engagement request",
+    "This company is already in Malica. Send it a mandate request: once accepted, its file joins you.",
+  "cab.cli.nouveau.demander": "Send a mandate request",
   "cab.cli.nouveau.dejaCliente":
-    "This company is already one of your clients, or is awaiting your engagement request.",
+    "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":
     "The check letter does not match the digits of this tax ID: make sure it was not mistyped.",
-  "cab.cli.nouveau.mandat.ok": "Engagement request sent to {client}",
+  "cab.cli.nouveau.mandat.ok": "Mandate request sent to {client}",
   "cab.cli.champ.mf": "Tax ID",
   "cab.cli.champ.mf.aide": "Seven digits, a letter, then A/M/000 — as on the tax card.",
   "cab.cli.champ.mf.figeDepuis":
@@ -5962,13 +5961,13 @@ export const en: Dict = {
   "cab.cli.champ.adresse": "Head office address",
   "cab.cli.a.completer": "To complete",
   "cab.cli.bandeau.attente": "Active file · awaiting the owner · nothing billed",
-  "cab.cli.bandeau.mandat": "Engagement requested · the company must accept",
-  "cab.cli.bandeau.actif": "active engagement",
+  "cab.cli.bandeau.mandat": "Mandate requested · the company must accept",
+  "cab.cli.bandeau.actif": "active mandate",
   "cab.cli.ouvrir.dossier": "Open its accounting file",
   "cab.cli.pied": "Every change is logged; nothing is erased.",
   "cab.cli.onglet.societe": "Company and profile",
   "cab.cli.onglet.acces": "Owner and seats",
-  "cab.cli.onglet.mandat": "Engagement and fees",
+  "cab.cli.onglet.mandat": "Mandate and fees",
   "cab.cli.onglet.abo": "Subscription",
   "cab.cli.onglet.factures": "Invoices",
   "cab.cli.societe.note":
@@ -6055,7 +6054,7 @@ export const en: Dict = {
   "cab.cli.abo.ok.arrete": "Coverage stopped · the owner is notified",
   "cab.cli.factures.vide": "No fee invoices for this client.",
   "cab.cli.factures.note":
-    "Invoices come from the engagement; the Billing view issues them all at once.",
+    "Invoices come from the mandate; the Billing view issues them all at once.",
   "cab.cli.import.titre": "Import your clients",
   "cab.cli.import.e1": "File",
   "cab.cli.import.e2": "Check",
@@ -6079,7 +6078,7 @@ export const en: Dict = {
   "cab.cli.import.pretes": "{count} ready",
   "cab.cli.import.pretes#one": "{count} ready",
   "cab.cli.import.pretes#other": "{count} ready",
-  "cab.cli.import.existantes": "{count} already in Malica → engagement request",
+  "cab.cli.import.existantes": "{count} already in Malica → mandate request",
   "cab.cli.import.deja": "{count} already your clients",
   "cab.cli.import.deja#one": "{count} already your client",
   "cab.cli.import.deja#other": "{count} already your clients",
@@ -6088,7 +6087,7 @@ export const en: Dict = {
     "Fix the red rows right here, then check again — or continue without them.",
   "cab.cli.import.resultat": "Result",
   "cab.cli.import.r.pret": "Ready",
-  "cab.cli.import.r.existant": "Already in Malica ({nom}) → engagement request",
+  "cab.cli.import.r.existant": "Already in Malica ({nom}) → mandate request",
   "cab.cli.import.r.deja": "Already your client · skipped",
   "cab.cli.import.ligne.fausse": "Row to fix",
   "cab.cli.import.reverifier": "Check again",
@@ -6102,11 +6101,11 @@ export const en: Dict = {
   "cab.cli.import.collaborateur": "Default team member",
   "cab.cli.import.personne": "Nobody for now",
   "cab.cli.import.forfait": "Default monthly fees (excl. tax)",
-  "cab.cli.import.forfait.aide": "Empty: no engagement for now",
+  "cab.cli.import.forfait.aide": "Empty: no mandate for now",
   "cab.cli.import.offre": "Malica subscription",
   "cab.cli.import.offre.aucune": "The one in the file, otherwise none",
   "cab.cli.import.b.ouverts": "files opened",
-  "cab.cli.import.b.mandats": "engagement requests",
+  "cab.cli.import.b.mandats": "mandate requests",
   "cab.cli.import.b.invites": "owners invited",
   "cab.cli.import.b.rien": "billed before they join",
   "cab.cli.import.creer": "Create and invite ({count})",
@@ -6116,9 +6115,9 @@ export const en: Dict = {
   "cab.cli.import.fin.invites": "{count} owners received their invitation.",
   "cab.cli.import.fin.invites#one": "{count} owner received their invitation.",
   "cab.cli.import.fin.invites#other": "{count} owners received their invitation.",
-  "cab.cli.import.fin.mandats": "{count} companies received your engagement request.",
-  "cab.cli.import.fin.mandats#one": "{count} company received your engagement request.",
-  "cab.cli.import.fin.mandats#other": "{count} companies received your engagement request.",
+  "cab.cli.import.fin.mandats": "{count} companies received your mandate request.",
+  "cab.cli.import.fin.mandats#one": "{count} company received your mandate request.",
+  "cab.cli.import.fin.mandats#other": "{count} companies received your mandate request.",
   "cab.cli.import.fin.suite": "You'll see each switch to “joined” in the list.",
   "cab.cli.import.voir": "See my clients",
   "cab.cli.lot.choisis": "{count} selected",
@@ -6127,10 +6126,9 @@ export const en: Dict = {
   "cab.cli.lot.collab": "Assign a team member",
   "cab.cli.lot.collab.choisir": "Choose the person",
   "cab.cli.lot.collab.note": "Replaces the current assignment.",
-  "cab.cli.lot.mandat": "Apply a standard engagement",
+  "cab.cli.lot.mandat": "Apply a standard mandate",
   "cab.cli.lot.mandat.montant": "Monthly fixed fee excl. tax",
-  "cab.cli.lot.mandat.note":
-    "Monthly fixed fee, billed on the 1st; each engagement stays editable.",
+  "cab.cli.lot.mandat.note": "Monthly fixed fee, billed on the 1st; each mandate stays editable.",
   "cab.cli.lot.abo": "Offer a subscription",
   "cab.cli.lot.abo.choisir": "Choose the plan",
   "cab.cli.lot.abo.note": "Clients who already have one are left as is.",
@@ -6168,17 +6166,17 @@ export const en: Dict = {
   "refus.dossier.dirigeant_attendu": "Seats open once the owner has joined.",
   "refus.import.trop_de_lignes": "A list is checked 500 rows at most: split it.",
   "refus.import.matricule_en_double": "This tax ID already appears higher in the list.",
-  "notif.kind.acces.monte": "Your accounting firm upgraded your subscription",
+  "notif.kind.acces.monte": "Your accounting team upgraded your subscription",
   "notif.kind.acces.arrete":
-    "Your accounting firm no longer covers your subscription: it continues at your cost",
-  "notif.kind.acces.descente_demandee": "Your accounting firm proposes a lighter plan: your call",
-  "notif.kind.place.donnee": "Your accounting firm opened a seat in your team",
-  "notif.kind.place.suggeree": "Your accounting firm suggests inviting someone to your team",
+    "Your accounting team no longer covers your subscription: it continues at your cost",
+  "notif.kind.acces.descente_demandee": "Your accounting team proposes a lighter plan: your call",
+  "notif.kind.place.donnee": "Your accounting team opened a seat in your team",
+  "notif.kind.place.suggeree": "Your accounting team suggests inviting someone to your team",
   "cab.notif.kind.acces.descente_acceptee": "The client accepted the subscription downgrade.",
   "cab.notif.kind.acces.descente_refusee": "The client declined the subscription downgrade.",
-  "pme.descente.titre": "Your accounting firm proposes {offre}",
+  "pme.descente.titre": "Your accounting team proposes {offre}",
   "pme.descente.lede":
-    "A lighter plan, still paid by your accounting firm. Nothing changes without your consent.",
+    "A lighter plan, still paid by your accounting team. Nothing changes without your consent.",
   "pme.descente.accepter": "Accept",
   "pme.descente.refuser": "Keep my plan",
   "pme.descente.accepte": "Downgrade accepted: your answer has gone to your accountant.",
@@ -6194,7 +6192,7 @@ export const en: Dict = {
   "pme.reglages.offres.devis.periode":
     "To pay now: {ttc} {devise} incl. VAT and stamp duty, from {du} to {au}. Then: {plein} {devise} per month, VAT and stamp duty included.",
   "refus.abonnement.societe_inscrite_seule":
-    "This company signed up on its own: its subscription is its own. Only the accounting firm that invited it to Malica can assign it one.",
+    "This company signed up on its own: its subscription is its own. Only the accounting team that invited it to Malica can assign it one.",
   "refus.facturation.coordonnees_incompletes":
     "First complete the tax ID and address of the billed company: the invoice shows them.",
   "refus.cgv.non_acceptees": "Accept the terms of sale before paying.",
@@ -6236,7 +6234,7 @@ export const en: Dict = {
   "depart.etape.comptabilite": "Accounting",
   "portal.pme.aucune": "No company linked",
   "portal.pme.creer": "Create my company",
-  "portal.cabinet.aucun": "No accounting firm linked",
+  "portal.cabinet.aucun": "No accounting team linked",
   "onboarding.apercu": "Preview",
   "auth.parcours.photo": "Photo",
   "auth.parcours.photo.texte": "One photo, one gesture.",
@@ -6297,7 +6295,7 @@ export const en: Dict = {
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
   "tour.atraiter.porte_ailleurs":
-    "The door is elsewhere: the firm sets its time zone, or the operator fixes the key or the clock.",
+    "The door is elsewhere: the accounting team sets its time zone, or the operator fixes the key or the clock.",
   "refus.notification.sans_destinataire":
     "Nobody can receive this notice: the company has no recipient.",
   "refus.courriel.destinataire_ou_gabarit_absent":

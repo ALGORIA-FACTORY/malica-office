@@ -101,7 +101,7 @@ export const fr = {
   "auth.reset.title": "Nouveau mot de passe",
   "adresse.titre": "Adresse à confirmer",
   "adresse.texte":
-    "Un lien de confirmation vient de partir à l'adresse de votre compte. Tant qu'elle n'est pas confirmée, aucune invitation d'un cabinet ou d'une société ne s'ouvre ici.",
+    "Un lien de confirmation vient de partir à l'adresse de votre compte. Tant qu'elle n'est pas confirmée, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici.",
   "adresse.renvoyer": "Renvoyer le lien",
   "adresse.renvoye": "Lien renvoyé. Regardez aussi les courriers indésirables.",
   "adresse.page.titre": "Confirmer l'adresse",
@@ -148,7 +148,7 @@ export const fr = {
   "plan.tiers.dossier": "Dossier",
   "plan.tiers.chooseDossier": "Choisissez un dossier",
   "plan.tiers.noDossier":
-    "Choisissez un dossier : les tiers appartiennent aux livres d’une entreprise, pas à ceux de la comptabilité.",
+    "Choisissez un dossier : les tiers appartiennent aux livres d’une société, pas à ceux de la comptabilité.",
   "plan.tiers.raison": "Raison sociale",
   "plan.tiers.matricule": "Matricule fiscal",
   "plan.tiers.collectif": "Compte collectif",
@@ -1559,7 +1559,7 @@ export const fr = {
   "tour.assistant.plafond.borne": "Un montant positif, deux décimales au plus.",
   "tour.assistant.relecture": "Réponse à confirmer",
   "tour.assistant.relecture.aide":
-    "Ce que Malica fait quand un avis engage le dossier d'une société suivie par un cabinet, et quand les textes ne répondent pas à une question de droit.",
+    "Ce que Malica fait quand un avis engage le dossier d'une société suivie par une comptabilité, et quand les textes ne répondent pas à une question de droit.",
   "tour.assistant.relecture.enVigueur": "En vigueur depuis le {date} — {motif}",
   "tour.assistant.relecture.absente":
     "Aucune décision en base : la réponse est retenue et le chiffre sans source est retiré.",
@@ -2187,7 +2187,7 @@ export const fr = {
   "reglages.compta.arrete": "Réglage arrêté.",
   "reglages.compta.vide": "Aucun réglage comptable pour ce pack.",
   "cab.integ.lede":
-    "Ce qui entre et ce qui sort du Socle. Une intégration ne franchit jamais la frontière du tenant : c’est la base qui l’applique, pas la clé.",
+    "Ce qui entre et ce qui sort du Socle. Une intégration ne sort jamais du périmètre de la comptabilité : c’est la base qui l’applique, pas la clé.",
   "cab.integ.app.nom": "Application PME",
   "cab.integ.app.nature": "Entrée · Android et iOS",
   "cab.integ.app.note":
@@ -2231,7 +2231,7 @@ export const fr = {
   "cab.integ.etat.jamaisAppelee": "jamais appelée",
   "cab.integ.cle.titre": "Clé de la comptabilité",
   "cab.integ.cle.portee":
-    "Portée : lecture des écritures et dépôt de pièces, sur les mandats de la comptabilité uniquement. L’isolation du tenant est appliquée par la base, pas par la clé.",
+    "Portée : lecture des écritures et dépôt de pièces, sur les mandats de la comptabilité uniquement. L’isolation entre comptabilités est appliquée par la base, pas par la clé.",
   "cab.integ.cle.nouvelle":
     "Voici votre clé. Elle ne sera plus jamais affichée : copiez-la maintenant et rangez-la dans l’outil qui l’utilisera.",
   "cab.integ.cle.copier": "Copier",
@@ -2836,7 +2836,7 @@ export const fr = {
     "Le rattrapage compte au moins un mois : le mois qui vient de se clore.",
   "refus.fonction.inconnue": "La tour ne connaît pas cette fonction.",
   "refus.facturation_auto.perimetre_inconnu":
-    "Un périmètre de facturation est « cabinets » ou « pme ».",
+    "Un périmètre de facturation est « comptabilités » ou « PME ».",
   "refus.facturation.premier_du_mois": "Une période de facturation commence le premier du mois.",
   "refus.facturation.licence_sans_tarif":
     "L’offre {offre} n’a pas de prix au {le} : aucune période ne se chiffre ni ne se facture sans prix, et aucun tarif n’est inventé.",
@@ -4730,7 +4730,7 @@ export const fr = {
   "tour.atraiter.geste.rouvrir": "Rouvrir le périmètre",
   "refus.facturation.echeance_hors_fenetre":
     "Un mois de relevé est plus ancien que la fenêtre de rattrapage : demandez-le ou passez-le en pertes depuis la tour.",
-  "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de cabinet hors fenêtre",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de comptabilité hors fenêtre",
   "tour.atraiter.geste.echeance_demander": "Demander le relevé du mois",
   "tour.atraiter.geste.echeance_en_pertes": "Passer en pertes",
   "refus.facturation.licence_sans_societe":
@@ -5458,7 +5458,7 @@ export const fr = {
   "pme.capture.type.vente": "Facture de vente",
   "pme.capture.q.q": "{famille} — {montant} {devise} ce mois-ci.",
   "pme.capture.q.s":
-    "La base de comparaison est {base} {devise}. C’est exceptionnel, ou il y a quelque chose à vérifier ? Le seuil est une politique de votre entreprise, pas une règle que je peux lire.",
+    "La base de comparaison est {base} {devise}. C’est exceptionnel, ou il y a quelque chose à vérifier ? Le seuil est une politique de votre société, pas une règle que je peux lire.",
   "pme.capture.q.exceptionnel": "Exceptionnel",
   "pme.capture.q.exceptionnel.sous": "C’est normal pour ce mois-là, et je ne le redemanderai pas",
   "pme.capture.q.aVerifier": "À vérifier",
@@ -6528,7 +6528,7 @@ export const fr = {
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
   "tour.atraiter.porte_ailleurs":
-    "La porte est ailleurs : le cabinet définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
+    "La porte est ailleurs : la comptabilité définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
   "refus.notification.sans_destinataire":
     "Personne ne peut recevoir cet avis : la société n’a pas de destinataire.",
   "refus.courriel.destinataire_ou_gabarit_absent":
