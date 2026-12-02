@@ -15,6 +15,7 @@ import { construireReglement, type EntreeReglement } from "../ecriture-de-reglem
 import {
   constaterLaRetenue,
   lireLaQualification,
+  montantDeLaRetenueChoisie,
   reconnaitreLaRetenueImprimee,
   RetenueNonQualifiee,
 } from "../retenue-au-reglement.ts";
@@ -325,5 +326,79 @@ describe("la retenue imprimée sur la facture se reconnaît au référentiel", (
         ],
       ),
     ).toBeNull();
+  });
+});
+
+describe("la retenue choisie dans la liste du référentiel se calcule, elle ne se saisit pas", () => {
+  const IR = {
+    code: "RAS_3",
+    taux: "0.03",
+    libelle: "3 %",
+    base: "ttc" as const,
+    famille: "ir" as const,
+    seuil: null,
+  };
+  const TVA = {
+    code: "TVA_25",
+    taux: "0.25",
+    libelle: "25 %",
+    base: "tva" as const,
+    famille: "tva" as const,
+    seuil: "1000",
+  };
+
+  it("base TTC : 3 % de HT + TVA (400,000 + 76,000) = 14,280", () => {
+    expect(montantDeLaRetenueChoisie({ ht: "400.000", tva: "76.000", decimales: 3 }, IR)).toEqual({
+      cas: "calculee",
+      montant: "14.280",
+      assiette: "476.000",
+    });
+  });
+
+  it("base TVA : 25 % de la TVA (76,000) = 19,000", () => {
+    expect(montantDeLaRetenueChoisie({ ht: "1400.000", tva: "76.000", decimales: 3 }, TVA)).toEqual(
+      { cas: "calculee", montant: "19.000", assiette: "76.000" },
+    );
+  });
+
+  it("le montant a les décimales de la devise, arrondi comme le règlement", () => {
+    expect(
+      montantDeLaRetenueChoisie(
+        { ht: "100.50", tva: "19.10", decimales: 2 },
+        { ...IR, taux: "0.015" },
+      ),
+    ).toMatchObject({ montant: "1.79" });
+  });
+
+  it("sous le seuil du référentiel, rien n'est calculé", () => {
+    expect(montantDeLaRetenueChoisie({ ht: "500.000", tva: "76.000", decimales: 3 }, TVA)).toEqual({
+      cas: "sous_le_seuil",
+      seuil: "1000",
+    });
+  });
+
+  it("au seuil exactement, la retenue se calcule", () => {
+    expect(
+      montantDeLaRetenueChoisie({ ht: "924.000", tva: "76.000", decimales: 3 }, TVA),
+    ).toMatchObject({ cas: "calculee", montant: "19.000" });
+  });
+
+  it("une retenue de TVA sans TVA connue, ou une base nulle : rien n'est calculé", () => {
+    expect(montantDeLaRetenueChoisie({ ht: "400.000", tva: null, decimales: 3 }, TVA)).toEqual({
+      cas: "base_inconnue",
+    });
+    expect(montantDeLaRetenueChoisie({ ht: "0.000", tva: "0.000", decimales: 3 }, IR)).toEqual({
+      cas: "base_inconnue",
+    });
+  });
+
+  it("même calcul que la reconnaissance d'une retenue imprimée", () => {
+    const calcul = montantDeLaRetenueChoisie({ ht: "400.000", tva: "76.000", decimales: 3 }, IR);
+    expect(
+      reconnaitreLaRetenueImprimee(
+        { retenue: "14.280", ttc: "476.000", tva: "76.000", decimales: 3 },
+        [IR],
+      ),
+    ).toEqual({ code: "RAS_3", assiette: calcul.cas === "calculee" ? calcul.assiette : "" });
   });
 });

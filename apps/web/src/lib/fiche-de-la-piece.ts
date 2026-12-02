@@ -132,8 +132,14 @@ export function dateAEnregistrer(
  * non, une retenue se retranche »). La fiche, elle, disait « Retenue à la source -766,108 » dès que le
  * jugement ne rendait pas la retenue — ligne du cabinet, ou facture qui ne ferme pas : la même retenue
  * s'affichait avec ou sans signe selon la pièce. Sans valeur, rien.
+ *
+ * « Aucune retenue », choisie au crayon, s'inscrit comme un montant nul : ce n'est pas une retenue,
+ * la fiche ne montre rien (et la ligne vide garde son crayon).
  */
 export function retenueDeduite(valeur: string | null | undefined): string | null {
   const sansSigne = (valeur ?? "").trim().replace(/^[-−–]\s*/u, "");
-  return sansSigne === "" ? null : sansSigne;
+  return sansSigne === "" || /^0+(?:[.,]0*)?$/u.test(sansSigne) ? null : sansSigne;
 }
+
+/** Le chemin de citation de la retenue à la source : le crayon la fait choisir, pas saisir. */
+export const CHAMP_DE_LA_RETENUE = "totals.withholding";

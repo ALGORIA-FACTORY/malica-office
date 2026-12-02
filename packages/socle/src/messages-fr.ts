@@ -725,6 +725,15 @@ export const fr = {
   "pme.crayon.champQuantite": "Votre quantité",
   "pme.crayon.champTexte": "Libellé tel qu’imprimé",
   "pme.crayon.champCode": "Choisissez le code de TVA",
+  "pme.crayon.champRetenue": "Choisissez la retenue à la source",
+  "pme.crayon.retenue.aucune": "Aucune retenue à la source",
+  "pme.crayon.retenue.famille.ir": "Impôt sur le revenu",
+  "pme.crayon.retenue.famille.tva": "TVA retenue",
+  "pme.crayon.retenue.seuil": "à partir de {seuil} {devise}",
+  "pme.crayon.retenue.vide":
+    "Aucune retenue à la source n’est prévue au référentiel à la date de cette pièce.",
+  "pme.crayon.aideRetenue":
+    "Vous choisissez le taux, vous ne saisissez pas de montant : il est calculé d’après ce taux, puis la facture est contrôlée. Votre comptabilité valide.",
   "pme.crayon.ligne.designation": "Libellé",
   "pme.crayon.ligne.quantity": "Quantité",
   "pme.crayon.ligne.unit_price_ht": "Prix unitaire HT",
@@ -2896,6 +2905,11 @@ export const fr = {
   "refus.paiement.constat_reserve":
     "Un paiement reçu ne se constate que par le serveur, après la réponse du prestataire.",
   "refus.paiement.moyen_inconnu": "Ce moyen de paiement n’existe pas au paramétrage : {moyen}.",
+  "refus.retenue.taux_inconnu":
+    "Cette retenue à la source n’existe pas au référentiel à la date de la pièce.",
+  "refus.retenue.base_inconnue":
+    "La base et la TVA de la facture ne se lisent pas : corrigez-les d’abord, la retenue se calcule dessus.",
+  "refus.retenue.sous_le_seuil": "Le seuil de cette retenue n’est pas atteint ({seuil}).",
   "refus.paiement.deja_annulation": "Cette ligne est déjà une annulation.",
   "refus.paiement.deja_annule": "Ce paiement est déjà annulé.",
   "refus.recu.attestation": "Seul un reçu issu d’une pièce atteste des règlements.",

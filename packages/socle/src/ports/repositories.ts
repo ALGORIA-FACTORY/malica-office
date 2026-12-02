@@ -1501,9 +1501,27 @@ export interface JugementDUneCorrection {
     tva: string | null;
     droits: Array<string | null>;
     ttc: string | null;
+    /** La retenue à la source que le moteur retient (jamais nulle) ; absente sans retenue. */
+    retenue?: string | null;
   } | null;
   /** Les champs à vérifier, par chemin de citation, quand la facture ne ferme pas. */
   aVerifier: string[];
+}
+
+/** Une retenue à la source du référentiel, à choisir au crayon (`retenuesAChoisir`). */
+export interface ChoixDeRetenue {
+  code: string;
+  /** Une fraction : « 0.015 », jamais 1,5. */
+  taux: string;
+  /** Le libellé, dans la langue demandée (sans pourcentage : le taux se dit à part). */
+  libelle: string;
+  /** Le seuil TTC propre au taux, ou `null` sans seuil. */
+  seuil: string | null;
+  /** Ce sur quoi le taux s'applique : le TTC (HT + TVA) ou la TVA. */
+  base: "ttc" | "tva";
+  /** `ir` : impôt sur le revenu ; `tva` : TVA retenue. */
+  famille: "ir" | "tva";
+  sens: "tous" | "achat" | "vente";
 }
 
 /** HT, TVA, droits et TTC d'une pièce, tirés de l'écriture prise en charge. */
@@ -1989,6 +2007,26 @@ export interface CaptureRepository {
     pieceId: string,
     locale: string,
   ): Promise<Array<{ code: string; label: string; taux: string }>>;
+  /**
+   * Les retenues à la source qu'une personne peut choisir quand la lecture n'a pas lu la
+   * retenue : celles du référentiel en vigueur à la DATE de la pièce, dans son sens, avec leur
+   * libellé traduit, leur famille, leur base et leur seuil (R4 : jamais un taux saisi).
+   */
+  retenuesAChoisir(pieceId: string, locale: string): Promise<ChoixDeRetenue[]>;
+  /**
+   * Corriger la retenue en CHOISISSANT un taux du référentiel, ou « aucune retenue » (`null`).
+   * Le montant n'est jamais envoyé : le serveur le calcule d'après le taux, puis le moteur
+   * rejuge le net et le jugement revient, comme pour `corrigerLeChamp`.
+   */
+  corrigerLaRetenue(
+    pieceId: string,
+    code: string | null,
+  ): Promise<{
+    id: string | null;
+    champ: string;
+    valeur: string;
+    jugement: JugementDUneCorrection;
+  }>;
   /**
    * Rejuger la pièce après une précision : le verdict suit la réponse de la
    * personne. Sans ce geste, l'écran garderait le verdict d'avant.
