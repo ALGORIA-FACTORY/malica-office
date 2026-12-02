@@ -18,6 +18,7 @@ import {
   ouEnEstLaPiece,
   partageeAvecLeCabinet,
   raisonDeLecture,
+  retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 
 const suivi = (s: Partial<SuiviDEnvoi>): SuiviDEnvoi => ({
@@ -153,5 +154,29 @@ describe("la date donnée à la main (audit du 25 octobre 2026)", () => {
   it("une saisie incomplète n'écrit rien", () => {
     expect(dateAEnregistrer("", null, null)).toBeNull();
     expect(dateAEnregistrer("2026-10", null, null)).toBeNull();
+  });
+});
+
+describe("la retenue à la source se montre comme un montant déduit", () => {
+  // Une facture imprime sa retenue sans signe ou en négatif (« -14,280 ») : la lecture garde le signe
+  // imprimé (il est cité sur son jeton), mais la fiche dit « Retenue à la source » — un montant retranché.
+  it("imprimée en négatif, elle se montre sans signe", () => {
+    expect(retenueDeduite("-14.280")).toBe("14.280");
+    expect(retenueDeduite("-766,108")).toBe("766,108");
+    expect(retenueDeduite("\u221214.280")).toBe("14.280");
+    expect(retenueDeduite("\u201314.280")).toBe("14.280");
+    expect(retenueDeduite("- 14.280")).toBe("14.280");
+  });
+
+  it("imprimée sans signe, elle ne change pas", () => {
+    expect(retenueDeduite("14.280")).toBe("14.280");
+    expect(retenueDeduite("+14.280")).toBe("+14.280");
+  });
+
+  it("sans valeur, rien à montrer", () => {
+    expect(retenueDeduite(null)).toBeNull();
+    expect(retenueDeduite(undefined)).toBeNull();
+    expect(retenueDeduite("")).toBeNull();
+    expect(retenueDeduite("-")).toBeNull();
   });
 });
