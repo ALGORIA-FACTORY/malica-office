@@ -4746,6 +4746,10 @@ export const en: Dict = {
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
   "pme.abonnement.aPayer":
     "Your subscription is due for renewal: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
+  "pme.abonnement.aPayer.premiere":
+    "Your subscription is due: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "Your subscription is due: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
   "pme.abonnement.ferme.titre": "Your file is closed",

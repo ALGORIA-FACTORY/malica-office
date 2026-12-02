@@ -4861,6 +4861,11 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+  /**
+   * Aucune facture du titulaire n'est encore née : c'est son PREMIER paiement, pas un
+   * renouvellement (27 novembre 2026, ONB-01).
+   */
+  premiere: boolean;
 }
 
 /** Le solde créditeur du titulaire, tel que `public.mon_solde()` le rend. */

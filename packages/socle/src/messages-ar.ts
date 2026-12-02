@@ -4545,6 +4545,10 @@ export const ar: Dict = {
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
   "pme.abonnement.aPayer":
     "حان موعد تجديد اشتراككم: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+  "pme.abonnement.aPayer.premiere":
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",

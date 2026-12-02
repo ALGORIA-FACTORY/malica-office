@@ -4879,6 +4879,10 @@ export const fr = {
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
   "pme.abonnement.aPayer":
     "Votre abonnement est à renouveler : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
+  "pme.abonnement.aPayer.premiere":
+    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
