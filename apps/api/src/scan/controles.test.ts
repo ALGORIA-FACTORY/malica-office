@@ -401,6 +401,53 @@ describe("nature de la pièce", () => {
   it("nature inconnue : réserve", () => {
     assert.equal(statut(facture({ documentKind: null }), "nature_piece").statut, "reserve");
   });
+  /*
+   * UN TITRE DOUBLE EST UNE FACTURE (OCR-16, pilote du 27 novembre 2026). Un magasin imprime
+   * « Bon de Livraison/Facture » : la pièce porte son numéro, ses montants, sa TVA et son timbre,
+   * elle EST une facture d'achat — et se rejetait sur le seul mot « livraison ». Le motif du bon
+   * de livraison (`ref.titres_de_piece`) ne retient plus un titre qui se dit aussi facture ;
+   * un bon de livraison seul, lui, reste rejeté, comme une proforma ou un avoir d'un titre double.
+   */
+  it("un titre double « Bon de Livraison/Facture » est une facture : pas de rejet", () => {
+    for (const titre of [
+      "Bon de Livraison/Facture",
+      "BON DE LIVRAISON / FACTURE",
+      "Bon de livraison - Facture n° FAC-26M12LIV-266322",
+      "Facture / Bon de livraison",
+      "FACTURE ET BON DE LIVRAISON",
+    ]) {
+      const c = statut(facture({ titre }), "nature_piece");
+      assert.equal(c.statut, "conforme", `${titre} : ${c.motif}`);
+    }
+  });
+  it("un bon de livraison seul reste rejeté, même à côté d'un mot qui ne dit pas « facture »", () => {
+    for (const titre of [
+      "Bon de Livraison",
+      "BON DE LIVRAISON N° 12",
+      "Bon de livraison facturable",
+    ]) {
+      assert.equal(statut(facture({ titre }), "nature_piece").statut, "rejet", titre);
+    }
+  });
+  it("un titre double ne lève aucun autre refus : proforma, devis, avoir restent ce qu'ils sont", () => {
+    assert.equal(
+      statut(facture({ titre: "Bon de Livraison/Facture proforma" }), "nature_piece").statut,
+      "rejet",
+    );
+    assert.equal(
+      statut(facture({ titre: "Bon de livraison/Facture d'avoir" }), "nature_piece").statut,
+      "rejet",
+    );
+    const avoir = statut(
+      facture({
+        titre: "Bon de Livraison/Facture",
+        textePage: "Bon de Livraison/Facture Fournisseur SA Avoir n° AV-2026-12 Total TTC",
+      }),
+      "nature_piece",
+    );
+    assert.equal(avoir.statut, "anomalie", avoir.motif);
+    assert.equal(avoir.preuves["documentType"], "avoir");
+  });
   it("un titre qu'on n'a pas pu lire ne fait pas une facture : anomalie, jamais un achat", () => {
     // Le haut de l'avoir arabe du jeu synthétique (cas 047), tel que la couche
     // de texte de Chromium le relève : des glyphes sans correspondance Unicode.

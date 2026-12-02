@@ -358,6 +358,17 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     attendu: ACHAT_SIMPLE,
   },
   {
+    /*
+     * OCR-16, pilote du 27 novembre 2026 : un magasin titre sa pièce « Bon de Livraison/Facture ».
+     * Elle porte son numéro, sa TVA et son timbre : c'est une facture, et elle se rejetait sur le
+     * seul mot « livraison ». Un bon de livraison seul reste rejeté (`controles.test.ts`).
+     */
+    nom: "titrée « Bon de Livraison/Facture » : une facture, pas un refus",
+    provenance: "pilote, OCR-16 (outils/jeu-algoria, gabarit A)",
+    lecture: facture({ ...SIMPLE, titre: "Bon de Livraison/Facture" }),
+    attendu: ACHAT_SIMPLE,
+  },
+  {
     nom: "achat à deux taux et le timbre",
     provenance: "facture du 11 octobre 2026 (`un-total-illisible-n-efface-pas-la-facture.test.ts`)",
     lecture: facture(DEUX),

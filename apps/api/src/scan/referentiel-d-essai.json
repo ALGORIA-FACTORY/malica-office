@@ -185,7 +185,7 @@
       "portee": "titre"
     },
     {
-      "motif": "bon\\s+de\\s+livraison",
+      "motif": "(?<!facture\\b\\s*(?:[/\\\\–—+&-]|\\s+et\\s+)\\s*)bon\\s+de\\s+livraison(?!\\s*(?:[/\\\\–—+&-]|\\s+et\\s+)\\s*facture\\b(?!\\s*(?:pro\\s*-?\\s*forma|d['’]\\s*avoir)))",
       "documentType": "bon_livraison",
       "statut": "rejet",
       "refus": "Le document est un bon de livraison (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
