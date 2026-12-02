@@ -19,7 +19,11 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
+import { randomUUID } from "node:crypto";
+
 import type pg from "pg";
+
+import { personnesDEssai } from "../personne-d-essai.ts";
 
 import {
   ADMIN,
@@ -35,6 +39,7 @@ import {
   payerLesDus,
   type Pme,
 } from "./decor-d-avance.ts";
+import { uneOrganisation } from "./decor-de-facture.ts";
 
 async function echeance(db: pg.PoolClient, p: Pme): Promise<Record<string, unknown> | null> {
   await enPersonne(db, p.titulaire);
@@ -80,6 +85,34 @@ describe("l'échéance dit si elle est la première", { skip: !ADMIN }, () => {
       const e = await echeance(db, p);
       assert.ok(e, "la société doit le renouvellement");
       assert.equal(e["premiere"], false);
+    });
+  });
+
+  it("pendant un essai en cours, rien n'est dû : ni échéance ni « premier paiement » (UX-06)", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await enPersonne(db, s.operateur);
+      await db.query(
+        "select plateforme.abonnement_regler(1::smallint, true, 2::smallint, 14::smallint, 14::smallint, 14::smallint, 30::smallint, 'Essai gratuit')",
+      );
+      await db.query("reset role");
+
+      const titulaire = randomUUID();
+      await personnesDEssai(db, titulaire);
+      const tenant = await uneOrganisation(db, "pme", "Société en essai");
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [tenant, titulaire],
+      );
+      const { rows } = await db.query<{ l: string }>(
+        "select facturation.licence_naitre($1, $2, null, $3::date) as l",
+        [tenant, titulaire, await jourDe(db, -5)],
+      );
+      for (let d = -5; d <= 0; d++) await passer(db, await jourDe(db, d));
+
+      assert.deepEqual(await facturesDuTitulaire(db, rows[0]!.l), []);
+      assert.equal(await echeance(db, { titulaire, tenant, licence: rows[0]!.l }), null);
     });
   });
 });
