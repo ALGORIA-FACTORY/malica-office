@@ -164,8 +164,14 @@ export function buildExtractFromTokenPlan(params: {
   relever("totals.vat", selection.totals.vat);
   relever("totals.ttc", selection.totals.ttc);
   // La retenue déduite sur la facture : le total désigné est alors le net à
-  // payer, et elle entre dans son équation, imprimée en négatif.
+  // payer, et elle entre dans son équation avec le sens que la grille lui a donné
+  // (`withholding_sign`) : retranchée quand la variante la lit imprimée sans signe,
+  // additionnée avec son signe quand elle est imprimée en négatif. Sans sens, le
+  // signe imprimé décide — le moteur ne devine pas le sens d'un montant.
+  const retenueRetranchee = selection.withholding_sign === "deducted";
   const retenue = selection.totals.withholding ? ["totals.withholding"] : [];
+  const retenueEnPlus = retenueRetranchee ? [] : retenue;
+  const retenueEnMoins = retenueRetranchee ? retenue : [];
   if (selection.totals.withholding) relever("totals.withholding", selection.totals.withholding);
   selection.articles.forEach((a, j) => {
     relever(`articles[${j}].quantity`, a.quantity);
@@ -228,7 +234,8 @@ export function buildExtractFromTokenPlan(params: {
     {
       type: "somme",
       total: "totals.ttc",
-      parties: ["totals.base_ht", "totals.vat", ...droits, ...retenue],
+      parties: ["totals.base_ht", "totals.vat", ...droits, ...retenueEnPlus],
+      moins: retenueEnMoins,
     },
   ];
   selection.lines.forEach((_, i) =>
@@ -252,8 +259,9 @@ export function buildExtractFromTokenPlan(params: {
           // Même raison que ci-dessus : le TTC du pied porte les droits hors
           // TVA, que les lignes par taux, elles, ne portent pas — et, quand la
           // facture la déduit, la retenue (le total désigné est alors le net).
-          ...(champ === "ttc" ? [...droits, ...retenue] : []),
+          ...(champ === "ttc" ? [...droits, ...retenueEnPlus] : []),
         ],
+        moins: champ === "ttc" ? retenueEnMoins : [],
       });
     }
   }
@@ -655,12 +663,14 @@ export function buildExtractFromTokenPlan(params: {
     const texte = texteDuMontantCite(tokens, selection.totals.ttc);
     const mots = texte ? texte.split(/\s+/u).filter((m) => m.length > 0) : [];
     const lu = mots.length > 0 ? lireLeMontantEnLettres(mots, regles.lettres) : null;
-    // La retenue lue s'y ajoute avec son signe : imprimée en négatif, elle retranche.
+    // La retenue lue y entre avec le sens de la grille : retranchée quand elle est imprimée
+    // sans signe, additionnée avec son signe sinon (imprimée en négatif, elle retranche).
+    const retenueLue = D(totalRetenue ?? 0);
     const somme = otherCharges.reduce(
       (s, c) => s.plus(D(c["amount"]!)),
       D(totalBase)
         .plus(D(totalVat))
-        .plus(D(totalRetenue ?? 0)),
+        .plus(retenueRetranchee ? retenueLue.neg() : retenueLue),
     );
     if (lu && lu.devise === devise.code && lu.mots > 0) {
       const unite = 10 ** decimals;
@@ -732,7 +742,7 @@ export function buildExtractFromTokenPlan(params: {
       field: v.champ,
       code: "ARITHMETIQUE_INCOHERENTE",
       detail:
-        `${v.parties.join(v.operation === "produit" ? " × " : " + ")} donne ${depuisUniteMineure(v.calcule, decimals)}, ` +
+        `${v.parties.join(v.operation === "produit" ? " × " : " + ")}${(v.moins ?? []).map((m) => ` − ${m}`).join("")} donne ${depuisUniteMineure(v.calcule, decimals)}, ` +
         `la pièce porte ${depuisUniteMineure(v.lu, decimals)}`,
     });
   }

@@ -206,6 +206,15 @@ export type VisionSelection = Omit<
   lines: VisionLine[];
   articles: VisionArticle[];
   other_charges: VisionCharge[];
+  /**
+   * Le sens que la GRILLE donne à la retenue de `totals.withholding` dans l'équation du total,
+   * posé par le sudoku d'après la variante qui l'a prouvée — jamais par le modèle (le schéma de
+   * réponse ci-dessus ne le porte pas, il serait ôté) ni déduit du montant.
+   *   « deducted » : la variante retranche le montant imprimé (imprimé sans signe) ;
+   *   « printed »  : la variante additionne le montant avec son signe imprimé (en négatif).
+   * Absent : aucune preuve ne dit le sens, la retenue s'ajoute avec son signe imprimé.
+   */
+  withholding_sign?: "deducted" | "printed";
 };
 
 /**

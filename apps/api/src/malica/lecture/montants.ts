@@ -101,7 +101,17 @@ export interface ChampMontant {
  * posées par l'appelant — le solveur n'en connaît aucun.
  */
 export type Contrainte =
-  | { type: "somme"; total: string; parties: readonly string[] }
+  | {
+      type: "somme";
+      total: string;
+      parties: readonly string[];
+      /**
+       * Les champs RETRANCHÉS du total : leur valeur, telle que lue, se déduit de la somme. C'est
+       * le sens que la grille donne à un montant imprimé sans signe (une retenue à la source) ;
+       * il n'est jamais déduit du montant lui-même.
+       */
+      moins?: readonly string[];
+    }
   | { type: "produit"; total: string; quantite: string; unitaire: string };
 
 interface ValeurResolue {
@@ -134,6 +144,8 @@ interface Violation {
   operation: "somme" | "produit";
   /** Les champs dont il devrait être la somme, ou le produit. */
   parties: readonly string[];
+  /** Les champs que la somme retranche (`Contrainte.moins`) ; absent quand elle n'en retranche aucun. */
+  moins?: readonly string[];
   /** Ce que l'équation donne, en unités mineures. */
   calcule: number;
   /** Ce que la pièce imprime, en unités mineures. */
@@ -211,11 +223,25 @@ function evaluer(
   if (c.type === "somme") {
     const total = lu(c.total);
     const parties = c.parties.map(lu);
-    if (total === undefined || parties.some((p) => p === undefined)) return null;
-    const calcule = parties.reduce((s, p) => s! + p!, 0)!;
+    const retranchees = (c.moins ?? []).map(lu);
+    if (
+      total === undefined ||
+      parties.some((p) => p === undefined) ||
+      retranchees.some((p) => p === undefined)
+    )
+      return null;
+    const calcule =
+      parties.reduce((s, p) => s! + p!, 0)! - retranchees.reduce((s, p) => s! + p!, 0)!;
     return {
       ok: calcule === total,
-      violation: { champ: c.total, operation: "somme", parties: c.parties, calcule, lu: total },
+      violation: {
+        champ: c.total,
+        operation: "somme",
+        parties: c.parties,
+        ...(c.moins && c.moins.length > 0 ? { moins: c.moins } : {}),
+        calcule,
+        lu: total,
+      },
     };
   }
   const total = lu(c.total);

@@ -108,7 +108,17 @@ export interface ChampsDeLaGrille {
    * de la preuve `somme`, M04) : quand elle est imprimée, ce total est le net
    * à payer qu'elle laisse.
    */
-  readonly retenue: readonly { readonly variante: string | null; readonly champ: string }[];
+  readonly retenue: readonly {
+    readonly variante: string | null;
+    readonly champ: string;
+    /**
+     * Le sens que l'équation de la variante donne à la retenue, lu dans ses parties :
+     * « -montant » est retranchée (le montant s'imprime sans signe), « montant » est
+     * additionnée avec son signe imprimé. `null` quand la preuve ne la place pas dans ses
+     * parties : aucun sens n'est alors posé, jamais supposé.
+     */
+    readonly sens: "deducted" | "printed" | null;
+  }[];
   /** Le champ du montant en lettres (preuve `lettres`), s'il y en a une. */
   readonly lettres: string | null;
   /** Clé de la sortie du moteur (`quantite`, `prix`…) → code du champ de la grille. */
@@ -130,7 +140,19 @@ export function champsDeLaGrille(grille: Grille): ChampsDeLaGrille {
     }),
     retenue: preuves.flatMap(({ p, e }) => {
       const champ = e["op"] === "somme" && e["role"] === "ttc" ? nomDuChamp(e["retenue"]) : null;
-      return champ ? [{ variante: p.variante ?? null, champ }] : [];
+      if (!champ) return [];
+      const parties = Array.isArray(e["parties"]) ? (e["parties"] as unknown[]) : [];
+      const retranchee = parties.some(
+        (x) => typeof x === "string" && nomDuChamp(x) === `-${champ}`,
+      );
+      const additionnee = parties.some((x) => nomDuChamp(x) === champ);
+      return [
+        {
+          variante: p.variante ?? null,
+          champ,
+          sens: retranchee ? "deducted" : additionnee ? "printed" : null,
+        } as const,
+      ];
     }),
     lignes: Object.fromEntries(
       Object.entries(lignes ?? {}).flatMap(([cle, v]) => {
@@ -1013,10 +1035,11 @@ export function selectionParLeSudoku(
    * Sans elle, la chaîne recevait le net à payer comme TTC, et HT + TVA +
    * droits ne le faisaient jamais : la facture « ne tenait pas ».
    */
-  const retenue = roles.retenue
+  const retenueProuvee = roles.retenue
     .filter((t) => t.variante === null || t.variante === sortie.variante)
-    .map((t) => c[t.champ])
-    .find((lu) => lu?.statut === "prouve" && lu.refs.length > 0 && lu.valeur !== "0");
+    .map((t) => ({ lu: c[t.champ], sens: t.sens }))
+    .find((x) => x.lu?.statut === "prouve" && x.lu.refs.length > 0 && x.lu.valeur !== "0");
+  const retenue = retenueProuvee?.lu;
   const lettres = roles.lettres ? c[roles.lettres] : undefined;
   const ttc =
     ttcProuve && sortie.par_lettres === ttcProuve.champ
@@ -1036,6 +1059,8 @@ export function selectionParLeSudoku(
       ttc,
       ...(retenue ? { withholding: ref(retenue.refs) } : {}),
     },
+    // Le sens que la variante prouvée donne à la retenue : l'équation du total le suit.
+    ...(retenue && retenueProuvee?.sens ? { withholding_sign: retenueProuvee.sens } : {}),
   };
 }
 

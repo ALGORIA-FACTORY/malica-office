@@ -275,6 +275,8 @@ const GRILLE: Grille = {
     },
   ],
 };
+const expressionM04 = (p: Grille["preuves"][number]): Record<string, unknown> =>
+  p.expression as Record<string, unknown>;
 const CONTEXTE = { jour: "2026-09-01", grille: GRILLE, regles: REGLES_DE_LECTURE_D_ESSAI };
 const PIECE = { pieceId: "p", packId: "k" };
 
@@ -373,6 +375,53 @@ describe("sudoku — la sélection rendue", () => {
     );
     assert.deepEqual(avecRetenue.totals.ttc, { page: 1, ordinal: 116 });
     assert.deepEqual(avecRetenue.totals.withholding, { page: 1, ordinal: 118 });
+
+    /*
+     * LE SENS DE LA RETENUE VIENT DE LA GRILLE (1er décembre 2026). La preuve de la variante dit
+     * comment son équation prend la retenue : « -montant_retenue_source » est retranchée
+     * (imprimée sans signe), « montant_retenue_source » est additionnée avec son signe
+     * (imprimée en négatif). La sélection le porte (`withholding_sign`) pour que l'équation du
+     * total de la lecture ferme le net avec ce sens, jamais avec une supposition sur le montant.
+     */
+    const grilleDe = (parties: string[]): Grille => ({
+      ...GRILLE,
+      preuves: GRILLE.preuves.map((p) =>
+        p.code === "M04" ? { ...p, expression: { ...expressionM04(p), parties } } : p,
+      ),
+    });
+    const lueAvec = (grille: Grille, valeur: string) =>
+      selectionParLeSudoku(
+        cas.designation,
+        {
+          ...prouvee,
+          variante: "ttc_hors_timbre",
+          champs: {
+            ...prouvee.champs,
+            net_a_payer: { valeur: "462720", refs: ref(116), statut: "prouve" },
+            montant_retenue_source: { valeur, refs: ref(118), statut: "prouve" },
+          },
+        },
+        grille,
+        [],
+      );
+    assert.equal(
+      lueAvec(grilleDe(["total_ttc", "droit_timbre?", "-montant_retenue_source?"]), "14280")
+        .withholding_sign,
+      "deducted",
+      "la variante retranche la retenue imprimée sans signe",
+    );
+    assert.equal(
+      lueAvec(grilleDe(["total_ttc", "droit_timbre?", "montant_retenue_source?"]), "-14280")
+        .withholding_sign,
+      "printed",
+      "la variante additionne la retenue avec son signe imprimé",
+    );
+    assert.equal(
+      lueAvec(grilleDe([]), "-14280").withholding_sign,
+      undefined,
+      "une grille qui ne place pas la retenue dans ses parties ne donne aucun sens",
+    );
+    assert.equal(net.withholding_sign, undefined, "sans retenue lue, aucun sens à porter");
 
     // Une retenue que la variante prouvée ne porte pas ne passe pas.
     const autreVariante = selectionParLeSudoku(
@@ -1037,10 +1086,16 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         { variante: "ttc_avec_timbre", champ: "total_ttc" },
       ],
       retenue: [
-        { variante: "ttc_hors_timbre", champ: "montant_retenue_source" },
-        { variante: "ttc_avec_timbre_retenue", champ: "montant_retenue_source" },
-        { variante: "ttc_avec_timbre_retenue_signee", champ: "montant_retenue_source" },
-        { variante: "ttc_hors_timbre_retenue", champ: "montant_retenue_source" },
+        // Le sens que chaque variante donne à la retenue, lu dans ses parties : M04 et M09 la
+        // prennent avec son signe imprimé (en négatif), M07 et M11 la retranchent (sans signe).
+        { variante: "ttc_hors_timbre", champ: "montant_retenue_source", sens: "printed" },
+        { variante: "ttc_avec_timbre_retenue", champ: "montant_retenue_source", sens: "deducted" },
+        {
+          variante: "ttc_avec_timbre_retenue_signee",
+          champ: "montant_retenue_source",
+          sens: "printed",
+        },
+        { variante: "ttc_hors_timbre_retenue", champ: "montant_retenue_source", sens: "deducted" },
       ],
       lignes: {
         designation: "designation",
