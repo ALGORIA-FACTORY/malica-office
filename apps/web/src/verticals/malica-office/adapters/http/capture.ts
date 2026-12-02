@@ -333,6 +333,18 @@ export function creerCaptureHttp(): CaptureRepository {
       >;
     },
 
+    async retenuesAChoisir(pieceId: string, locale: string) {
+      return (await appeler("capture", "retenuesAChoisir", [pieceId, locale])) as Awaited<
+        ReturnType<CaptureRepository["retenuesAChoisir"]>
+      >;
+    },
+
+    async corrigerLaRetenue(pieceId: string, code: string | null) {
+      return (await appeler("capture", "corrigerLaRetenue", [pieceId, code])) as Awaited<
+        ReturnType<CaptureRepository["corrigerLaRetenue"]>
+      >;
+    },
+
     async analyser(pieceId: string): Promise<unknown> {
       return appeler("capture", "analyser", [pieceId]);
     },

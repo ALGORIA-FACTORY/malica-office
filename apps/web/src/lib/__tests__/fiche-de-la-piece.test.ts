@@ -173,6 +173,14 @@ describe("la retenue à la source se montre comme un montant déduit", () => {
     expect(retenueDeduite("+14.280")).toBe("+14.280");
   });
 
+  it("« aucune retenue » (un montant nul) n'est pas une retenue : rien à montrer", () => {
+    expect(retenueDeduite("0.000")).toBeNull();
+    expect(retenueDeduite("0,000")).toBeNull();
+    expect(retenueDeduite("0")).toBeNull();
+    expect(retenueDeduite("-0.000")).toBeNull();
+    expect(retenueDeduite("0.001")).toBe("0.001");
+  });
+
   it("sans valeur, rien à montrer", () => {
     expect(retenueDeduite(null)).toBeNull();
     expect(retenueDeduite(undefined)).toBeNull();

@@ -684,6 +684,15 @@ export const en: Dict = {
   "pme.crayon.champQuantite": "Your quantity",
   "pme.crayon.champTexte": "Label as printed",
   "pme.crayon.champCode": "Choose the VAT code",
+  "pme.crayon.champRetenue": "Choose the withholding tax",
+  "pme.crayon.retenue.aucune": "No withholding tax",
+  "pme.crayon.retenue.famille.ir": "Income tax",
+  "pme.crayon.retenue.famille.tva": "VAT withheld",
+  "pme.crayon.retenue.seuil": "from {seuil} {devise}",
+  "pme.crayon.retenue.vide":
+    "No withholding tax is set in the reference data for the date of this document.",
+  "pme.crayon.aideRetenue":
+    "You choose the rate, you do not type an amount: it is calculated from that rate, then the invoice is checked. Your accounting team validates.",
   "pme.crayon.ligne.designation": "Label",
   "pme.crayon.ligne.quantity": "Quantity",
   "pme.crayon.ligne.unit_price_ht": "Unit price excl. VAT",
@@ -2800,6 +2809,11 @@ export const en: Dict = {
   "refus.paiement.constat_reserve":
     "A received payment can only be recorded by the server, after the provider has answered.",
   "refus.paiement.moyen_inconnu": "This payment method does not exist in the settings: {moyen}.",
+  "refus.retenue.taux_inconnu":
+    "This withholding tax is not in the reference data for the date of the document.",
+  "refus.retenue.base_inconnue":
+    "The invoice base and VAT cannot be read: correct them first, the withholding is calculated on them.",
+  "refus.retenue.sous_le_seuil": "The threshold for this withholding tax is not reached ({seuil}).",
   "refus.paiement.deja_annulation": "This line is already a cancellation.",
   "refus.paiement.deja_annule": "This payment is already cancelled.",
   "refus.recu.attestation": "Only a receipt produced from a document attests payments.",

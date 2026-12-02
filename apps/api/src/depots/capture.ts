@@ -32,6 +32,7 @@ import {
 } from "@malica/socle/vue-de-la-lecture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
+import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
   RangementPrive,
@@ -47,9 +48,11 @@ import type { Requete } from "../db.ts";
 import {
   analyserPiece,
   exposantDeLaDevise,
+  jugerLaPiece,
   lireLesDevises,
   lireParametres,
 } from "../scan/analyse.ts";
+import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
 import {
   appliquerLesPrecisions,
@@ -239,7 +242,14 @@ function retenueJugee(
 ): { montant: string; totalTtc: string } | null {
   const mineure = juge?.["retenue_mineure"];
   const du = juge?.["du_mineur"];
-  if (juge?.["etat"] !== "tranche" || mineure == null || du == null || exposant == null)
+  // Une retenue de zéro (« aucune retenue », choisie au crayon) n'est pas une retenue.
+  if (
+    juge?.["etat"] !== "tranche" ||
+    mineure == null ||
+    Number(mineure) === 0 ||
+    du == null ||
+    exposant == null
+  )
     return null;
   const e = Number(exposant);
   return {
@@ -1730,6 +1740,8 @@ export const capture = {
             tva: enDecimales(n.montants.tva),
             droits: n.montants.autres.map(enDecimales),
             ttc: enDecimales(n.montants.ttc),
+            // Le montant que le moteur retient, jamais une retenue nulle.
+            ...(n.montants.retenue ? { retenue: enDecimales(n.montants.retenue) } : {}),
           };
     /*
      * Les lignes tiennent-elles ? Le jugement des montants tient le pied ; une
@@ -1824,6 +1836,89 @@ export const capture = {
       [piece.jurisdiction, piece.jour, locale],
     );
     return rows;
+  },
+
+  /**
+   * Les retenues à la source qu'une personne peut CHOISIR pour une pièce dont la lecture n'a
+   * pas lu la retenue (décision du dirigeant, 2 décembre 2026) : celles du référentiel en
+   * vigueur à la DATE de la pièce, dans son sens (la TVA retenue par un payeur public ne joue
+   * qu'à la vente), avec leur libellé traduit, leur famille, leur base et leur seuil. Aucun
+   * taux ni libellé n'est écrit ici (R4) ; le libellé se dit dans la langue demandée, à défaut
+   * en français.
+   */
+  async retenuesAChoisir(db: Requete, pieceId: string, locale: string) {
+    const piece = await jourDeLaPiece(db, pieceId);
+    // Le sens de la pièce : celui que la personne a dit, à défaut celui de la lecture.
+    const { rows: sens } = await db.query<{ sens: string | null }>(
+      `select coalesce(
+                (select q.valeur from capture.precisions q
+                  where q.piece_id = p.id and q.champ = 'sens'
+                  order by q.decided_at desc limit 1),
+                (select x.payload ->> 'document_kind' from capture.extractions x
+                  where x.piece_id = p.id order by x.created_at desc limit 1),
+                p.document_kind) as sens
+         from capture.pieces p where p.id = $1`,
+      [pieceId],
+    );
+    const court =
+      sens[0]?.sens === "facture_achat"
+        ? "achat"
+        : sens[0]?.sens === "facture_vente"
+          ? "vente"
+          : null;
+    const { rows } = await db.query<{
+      code: string;
+      taux: string;
+      libelle: string;
+      seuil: string | null;
+      base: "ttc" | "tva";
+      famille: "ir" | "tva";
+      sens: "tous" | "achat" | "vente";
+    }>(
+      `select r.code, r.taux::text as taux,
+              coalesce(demandee.value, francais.value, r.libelle) as libelle,
+              r.seuil::text as seuil, r.base, r.famille, r.sens
+         from ref.retenues_au_reglement($1, $2::date) r
+         left join ref_labels_v demandee
+           on demandee.ns = 'retenue_au_reglement' and demandee.key = r.code
+          and demandee.locale = $3
+         left join ref_labels_v francais
+           on francais.ns = 'retenue_au_reglement' and francais.key = r.code
+          and francais.locale = 'fr'
+        where $4::text is null or r.sens in ('tous', $4)
+        order by r.rang, r.code`,
+      [piece.jurisdiction, piece.jour, locale, court],
+    );
+    return rows;
+  },
+
+  /**
+   * Corriger la retenue à la source en CHOISISSANT un taux du référentiel (ou « aucune
+   * retenue », `code = null`) : la personne ne saisit jamais un montant.
+   *
+   * Le montant est CALCULÉ ici (`montantDeLaRetenueChoisie`, Socle) sur la base et la TVA que
+   * la pièce imprime, avec le taux et le seuil du référentiel à la date de la pièce ; il
+   * s'inscrit comme une précision de `totals.withholding` (R7), puis le moteur rejuge le net et
+   * le jugement revient, exactement comme pour tout champ du crayon. La saisie est une
+   * hypothèse (R3) : le moteur déterministe juge, le cabinet valide. Un code inconnu à la date de la
+   * pièce, un seuil non atteint ou une base illisible sont refusés, jamais devinés.
+   */
+  async corrigerLaRetenue(db: Requete, pieceId: string, code: string | null) {
+    const CHAMP = "totals.withholding";
+    // « Aucune retenue » : une décision, inscrite comme un montant nul.
+    if (code === null) return capture.corrigerLeChamp(db, pieceId, CHAMP, "0");
+    const refus = (cle: string, valeurs: Record<string, string> = {}) =>
+      Object.assign(new Error(refusAvecValeurs(cle, valeurs)), { code: "22023" });
+    const choix = (await capture.retenuesAChoisir(db, pieceId, "fr")).find((c) => c.code === code);
+    if (!choix) throw refus("refus.retenue.taux_inconnu");
+    const j = await jugerLaPiece(db, pieceId);
+    const devise = (await lireLesDevises(db)).find((d) => d.code === j.normalisation.devise);
+    if (!devise) throw refus("refus.retenue.base_inconnue");
+    const calcul = montantDeLaRetenueChoisie(baseDeLaRetenue(j.normalisation, devise), choix);
+    if (calcul.cas === "base_inconnue") throw refus("refus.retenue.base_inconnue");
+    if (calcul.cas === "sous_le_seuil")
+      throw refus("refus.retenue.sous_le_seuil", { seuil: calcul.seuil });
+    return capture.corrigerLeChamp(db, pieceId, CHAMP, calcul.montant);
   },
 
   /**

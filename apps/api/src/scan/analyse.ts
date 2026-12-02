@@ -923,7 +923,7 @@ export async function rejugerLaPiece(
   return { change: false, verifie: verifiee[0]!.inscrite };
 }
 
-async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
+export async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
   const { rows: pieces } = await db.query<{
     tenant_id: string;
     doublon_de: string | null;
