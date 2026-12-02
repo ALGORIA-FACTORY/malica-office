@@ -489,7 +489,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     let s_annule = |e: &Etat| {
         sans_groupe
             && modele.contraintes.iter().any(|cp| match &cp.c {
-                Contrainte::Lin { termes } => {
+                Contrainte::Lin { termes, .. } => {
                     let (mut plus, mut moins) = (Vec::new(), Vec::new());
                     for (u, coef) in termes {
                         if let modele::Unite::S(i) = u {
@@ -1096,7 +1096,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .contraintes
             .iter()
             .filter_map(|cp| match &cp.c {
-                Contrainte::Lin { termes } => match termes.first() {
+                Contrainte::Lin { termes, .. } => match termes.first() {
                     Some((modele::Unite::S(i), _)) => Some(*i),
                     _ => None,
                 },
