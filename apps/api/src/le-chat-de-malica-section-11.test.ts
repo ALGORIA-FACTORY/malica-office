@@ -457,6 +457,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     // mais plus aucune valeur de la mécanique (lot C, 10 novembre 2026).
     assert.deepEqual(Object.keys(r.corps).sort(), [
       "answer",
+      "auCabinet",
       "conseil",
       "controles",
       "conversationId",
@@ -470,6 +471,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       "tokensIn",
       "tokensOut",
     ]);
+    assert.equal(typeof r.corps["auCabinet"], "boolean");
     assert.equal(r.corps["model"], "");
     assert.equal(r.corps["latencyMs"], 0);
     assert.equal(r.corps["tokensIn"], null);
