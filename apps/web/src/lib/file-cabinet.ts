@@ -35,6 +35,23 @@ export function montantDeLaPiece(
 }
 
 /**
+ * Le montant que le titre d'une pièce ouverte dit (« ÉMETTEUR · montant »).
+ *
+ * Recette du 27 novembre 2026 (CAB-44) : la file disait « — » pour une pièce
+ * arabe et le bandeau de retour 8 741,284 — le total BRUT de la lecture, que
+ * le jugement n'avait pas retenu. Une pièce que la file connaît dit partout le
+ * montant de la file ; le brut ne sert que pour une pièce que la file ne
+ * montre pas (il n'y a alors rien à contredire).
+ */
+export function montantDuTitre(
+  dansLaFile: { montant: string | null; montantLu: string | null } | null,
+  totalLu: string | null | undefined,
+): string | null {
+  if (dansLaFile) return montantDeLaPiece(dansLaFile);
+  return totalLu ? totalLu : null;
+}
+
+/**
  * Le total d'un lot : la somme des montants connus, par la même règle que la
  * colonne de chaque pièce (recette du 27 novembre 2026 : l'en-tête disait
  * « Total — » quand la pièce du lot portait 1 375,668 en colonne). `null`

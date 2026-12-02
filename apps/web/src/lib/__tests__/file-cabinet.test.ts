@@ -17,6 +17,7 @@ import {
   feuDuStatut,
   joursDAttente,
   montantDeLaPiece,
+  montantDuTitre,
   prisesEnChargeDepuis,
   totalDesPieces,
   groupesDeLaPile,
@@ -194,5 +195,22 @@ describe("montantDeLaPiece et totalDesPieces (CAB-41)", () => {
 
   it("le total ne compte pas deux fois une pièce qui porte les deux montants", () => {
     expect(totalDesPieces([piece("100.000", "100.000")])).toBe("100.000");
+  });
+});
+
+describe("montantDuTitre (CAB-44)", () => {
+  const dansLaFile = (montant: string | null, montantLu: string | null) => ({ montant, montantLu });
+
+  it("la file connaît la pièce : son montant, jamais le brut de la lecture", () => {
+    // La pièce arabe de la recette : la file disait « — » et le bandeau 8 741,284.
+    expect(montantDuTitre(dansLaFile(null, null), "8741.284")).toBeNull();
+    expect(montantDuTitre(dansLaFile(null, "1375.668"), "8741.284")).toBe("1375.668");
+    expect(montantDuTitre(dansLaFile("100.000", "999.000"), "8741.284")).toBe("100.000");
+  });
+
+  it("la file ne connaît pas la pièce : le total tel que lu, comme avant", () => {
+    expect(montantDuTitre(null, "8741.284")).toBe("8741.284");
+    expect(montantDuTitre(null, null)).toBeNull();
+    expect(montantDuTitre(null, "")).toBeNull();
   });
 });
