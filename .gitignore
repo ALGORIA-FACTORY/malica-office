@@ -11,7 +11,7 @@
 # d'entre eux sont apparus non suivis le 18 octobre, au moment où plusieurs
 # agents typaient l'arbre en parallèle ; un « git add -A » les aurait commités.
 *.tsbuildinfo
-node_modules/
+node_modules
 dist/
 dist-ssr/
 .output/
