@@ -634,6 +634,21 @@
   border-radius: var(--r-sm);
 }
 
+/* Un champ de recherche ou de saisie qui se fond dans sa pastille retire son propre contour
+ * (`outline: none` sur l'input) : c'est la pastille qui porte alors le focus, au même trait que
+ * le reste de l'écran. Un retrait sans cette règle est refusé par `le-focus-ne-se-retire-jamais.test.ts`. */
+[data-surface="pme"] [data-ecran="chat"] .comp:focus-within,
+[data-surface="pme"] .selsoc .cherche:focus-within,
+[data-surface="pme"] [data-ecran="mes-societes"] .cherche:focus-within,
+[data-surface="pme"] [data-ecran="capture"] .pq-cherche:focus-within,
+[data-surface="pme"] [data-ecran="parametres"] .societes .cherche:focus-within,
+[data-surface="pme"] .rp-nom:focus-within,
+[data-surface="pme"] .rp-cherche:focus-within,
+[data-surface="pme"] form.rp-nouveau:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
 /* L'impression : un dirigeant imprime un dossier pour son classeur papier.
  * Le fond noir y consommerait une cartouche et rendrait le texte illisible. */
 @media print {
