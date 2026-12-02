@@ -21,7 +21,9 @@ vi.mock("../journal-atelier", () => ({
 
 import { direUnRefus, estIntrouvable, texteDeLErreur, vientDeNous } from "../erreur-lisible";
 import { estUnIdentifiant } from "../identifiant";
-import { ErreurApi } from "../transport/erreurs";
+import { MESSAGES } from "@malica/socle/messages";
+
+import { ErreurApi, ErreurReseau } from "../transport/erreurs";
 import { chargerLaLangue } from "@/i18n/dictionnaires";
 
 const DEFAUT = "Une erreur est survenue.";
@@ -196,5 +198,58 @@ describe("le journal se relit en clair", () => {
   it("une adresse tronquée n'est pas un identifiant : rien ne part à la base", () => {
     expect(estUnIdentifiant("829e3c34")).toBe(false);
     expect(estUnIdentifiant("829e3c34-c8ed-43ba-8599-8957c0a458c1")).toBe(true);
+  });
+});
+
+/*
+ * UX-06 (recette v29) — « hors ligne, erreur réseau, service interrompu : un message clair, une reprise, jamais
+ * une erreur brute ». Ni le réseau absent ni la passerelle qui ne répond pas ne sont une faute de l'écran : on
+ * le dit dans la langue de la personne, avec le geste de reprise que la phrase porte, et la seule panne qui
+ * part au journal est celle qui n'a pas de cause connue.
+ */
+describe("hors ligne et service interrompu se disent, dans les trois langues", () => {
+  const LANGUES = ["fr", "en", "ar"] as const;
+  const phrase = (l: (typeof LANGUES)[number], cle: string) =>
+    (MESSAGES[l] as Record<string, string>)[cle]!;
+
+  for (const langue of LANGUES) {
+    it(`${langue} : le réseau absent se dit sans référence ni journal, quelle qu'en soit la nature`, async () => {
+      await chargerLaLangue(langue);
+      window.localStorage.setItem("malica.locale", langue);
+      try {
+        for (const nature of ["hors_ligne", "injoignable"] as const) {
+          journal.notes.length = 0;
+          const dit = texteDeLErreur(new ErreurReseau(nature), "épreuve", DEFAUT);
+          expect(dit).toBe(phrase(langue, "common.horsLigne"));
+          expect(dit).not.toMatch(/common\.|\(réf\./);
+          expect(journal.notes).toEqual([]);
+        }
+      } finally {
+        window.localStorage.removeItem("malica.locale");
+      }
+    });
+
+    it(`${langue} : une passerelle qui ne répond pas (502, 503, 504) dit que le service s'est interrompu, et la panne part au journal`, async () => {
+      await chargerLaLangue(langue);
+      window.localStorage.setItem("malica.locale", langue);
+      try {
+        for (const statut of [502, 503, 504]) {
+          journal.notes.length = 0;
+          const dit = texteDeLErreur(new ErreurApi("upstream timeout", statut), "épreuve", DEFAUT);
+          expect(dit.startsWith(phrase(langue, "common.serviceInterrompu"))).toBe(true);
+          expect(dit).not.toContain("upstream timeout");
+          expect(journal.notes).toHaveLength(1);
+        }
+      } finally {
+        window.localStorage.removeItem("malica.locale");
+      }
+    });
+  }
+
+  it("la phrase du réseau absent dit quoi faire (le retour du réseau), pas seulement ce qui manque", () => {
+    expect(phrase("fr", "common.horsLigne")).toMatch(/retour du réseau/);
+    expect(phrase("en", "common.horsLigne")).toMatch(/network is back/);
+    expect(phrase("ar", "common.horsLigne")).toMatch(/عودة الشبكة/);
+    expect(phrase("fr", "common.serviceInterrompu")).toMatch(/réessay|nouveau|retent/i);
   });
 });
