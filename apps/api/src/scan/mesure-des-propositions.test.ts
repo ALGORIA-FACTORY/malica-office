@@ -70,6 +70,13 @@ describe("la mesure des propositions", () => {
     );
   });
 
+  it("un titre double « Bon de Livraison/Facture » reçoit l'écriture d'une facture (OCR-16)", () => {
+    assert.equal(
+      m.parCas["titrée « Bon de Livraison/Facture » : une facture, pas un refus"]?.type,
+      "exacte",
+    );
+  });
+
   it("les causes levées le 31 octobre (jeu synthétique) reçoivent une écriture exacte", () => {
     const levees = ["un FODEC dans la base de la TVA, comme le référentiel le dit"];
     assert.deepEqual(
