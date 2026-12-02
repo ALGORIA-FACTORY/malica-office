@@ -4755,7 +4755,7 @@ export const en: Dict = {
   "tour.abonnement.delai.aide":
     "Nothing is invoiced before payment. After this delay without payment, the company's file is closed, without debt; payment reopens it.",
   "tour.abonnement.delai.borne": "Between 1 and 90.",
-  "notif.kind.abonnement.a_payer": "Your subscription is due for renewal.",
+  "notif.kind.abonnement.a_payer": "Your subscription is due.",
   "notif.kind.abonnement.fermeture_proche": "Your file closes soon without payment.",
   "notif.kind.abonnement.ferme": "Your file is closed: a payment reopens it.",
   "tour.abonnement.annuel.offerts.borne": "Between 0 and 11.",

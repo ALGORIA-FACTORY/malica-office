@@ -4554,7 +4554,7 @@ export const ar: Dict = {
   "tour.abonnement.delai.aide":
     "لا تصدر أي فاتورة قبل الدفع. بعد هذا الأجل دون دفع، يُغلق ملف الشركة دون دين؛ والدفع يعيد فتحه.",
   "tour.abonnement.delai.borne": "بين 1 و90.",
-  "notif.kind.abonnement.a_payer": "حان موعد تجديد اشتراككم.",
+  "notif.kind.abonnement.a_payer": "اشتراككم مستحق الدفع.",
   "notif.kind.abonnement.fermeture_proche": "يُغلق ملفكم قريبًا دون دفع.",
   "notif.kind.abonnement.ferme": "أُغلق ملفكم: الدفع يعيد فتحه.",
   "tour.abonnement.annuel.offerts.borne": "بين 0 و11.",

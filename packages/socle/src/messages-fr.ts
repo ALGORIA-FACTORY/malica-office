@@ -4888,7 +4888,7 @@ export const fr = {
   "tour.abonnement.delai.aide":
     "Rien n'est facturé avant le paiement. Passé ce délai sans paiement, le dossier de la société est fermé, sans dette ; le paiement le rouvre.",
   "tour.abonnement.delai.borne": "Entre 1 et 90.",
-  "notif.kind.abonnement.a_payer": "Votre abonnement est à renouveler.",
+  "notif.kind.abonnement.a_payer": "Votre abonnement est à régler.",
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
