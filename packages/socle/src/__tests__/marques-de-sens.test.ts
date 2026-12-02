@@ -1,3 +1,11 @@
+/**
+ * Les marques de sens d'écriture se retirent d'un nombre lu en arabe — et rien d'autre.
+ *
+ * Garantit que chaque marque invisible (droite-gauche, gauche-droite, lettre arabe,
+ * encastrements, forçages, isolats) disparaît d'entre deux chiffres, et que chiffres
+ * arabes, lettres, espaces et séparateurs restent intacts : une transcription, pas une
+ * interprétation.
+ */
 import { describe, expect, it } from "vitest";
 
 import { sansMarquesDeSens } from "../marques-de-sens.ts";
