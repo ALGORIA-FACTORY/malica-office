@@ -27,7 +27,7 @@ describe("le récapitulatif du paiement", () => {
     const { container } = render(<RecapDuPaiement paiement={P} />);
     const lignes = [...container.querySelectorAll("dl > div")].map((d) => [
       d.querySelector("dt")!.textContent,
-      d.querySelector("dd")!.textContent!.replace(/[  \s]/g, " "),
+      d.querySelector("dd")!.textContent!.replace(/\s/g, " "),
     ]);
     expect(lignes.map((l) => l[0])).toEqual([
       "pme.payer.recap.ht",
