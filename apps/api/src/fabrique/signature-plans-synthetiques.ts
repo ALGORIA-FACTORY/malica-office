@@ -330,7 +330,7 @@ export const FACTURE_A_AUTRE_CLIENT = (): PageToken[] =>
  * Elle existe pour une raison mesurable. Le pied de ce plan boucle
  * 1 180,000 + 224,200 + 1,000 = 1 405,200 : sans le timbre, l'équation
  * « TTC = HT + TVA + droits » tombe à 1 404,200 et le contrat sort PARTIEL.
- * C'est exactement la limite n° 1 de `docs/fabrique-de-lecteurs/02-ce-qui-est-livre.md`,
+ * C'est exactement la limite n° 1 de `MEMOIRE-DU-PROJET.md`,
  * et c'est ce plan qui dit si elle est levée.
  */
 export const FACTURE_A_TIMBRE = (): PageToken[] =>

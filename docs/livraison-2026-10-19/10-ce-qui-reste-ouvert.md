@@ -369,7 +369,7 @@ tranché par R10 : **trois pièces distinctes d'un même format**, défaut livr�
 sous `fabrique.seuil.generation.pieces_min`, daté et surchargeable par cabinet
 sans déploiement. Le raisonnement est dans l'en-tête de
 `20261020180000_malica_propose_un_lecteur_au_troisieme_exemple.sql` et dans la
-limite 6 de `docs/fabrique-de-lecteurs/02-ce-qui-est-livre.md`.
+limite 6 de `MEMOIRE-DU-PROJET.md`.
 
 Ce qui reste ouvert, et qui n'est pas un arbitrage de code :
 
@@ -405,7 +405,7 @@ en attente (`20261023120000`).
 
 Les experts lisent en observation : rien ne change dans la lecture retenue, sauf
 une pièce dont les lettres contredisent les chiffres, qui n'est plus « prouvée »
-mais « signalée » (`docs/sudoku/contrat-du-moteur.md`, §2 et §7). Défauts retenus,
+mais « signalée » (`MEMOIRE-DU-PROJET.md`, §2 et §7). Défauts retenus,
 à arrêter par le dirigeant ou l'expertise :
 
 - **La lettre de contrôle du matricule avertit, ne bloque pas** (décision du
@@ -476,7 +476,7 @@ mesurer, sans bloquer la livraison :
 - **90 jours**, valeur de départ INCERTAINE (`observabilite.reglages`, migration 20261118130000) : un trimestre de recette et de support. Les traces nomment un
   acteur (son identifiant) et une pièce, jamais leur contenu. Le dirigeant
   arrête la durée ; la changer est une ligne en base, sans déploiement
-  (`docs/journalisation.md`).
+  (`MEMOIRE-DU-PROJET.md`).
 
 ## L'émission automatique des factures (livrée coupée le 4 novembre 2026)
 
@@ -668,7 +668,7 @@ les deux budgets épuisés la pièce est lue par le moteur Sudoku seul
   `tests/real/designation-cout.ts`). Un « second avis » Sonnet sur les pièces
   non prouvées n'est PAS câblé : c'est un troisième appel, à décider.
   Mesuré le 8 novembre 2026 en mode « Sudoku d'abord » sur 411 pièces
-  (`docs/mesure-claude-2026-11-08.md`) : ni Haiku, ni Sonnet, ni DeepSeek ne
+  (`MEMOIRE-DU-PROJET.md`) : ni Haiku, ni Sonnet, ni DeepSeek ne
   font prouver une pièce de plus que le moteur seul (283), et aucun faux n'est
   affirmé ; les valeurs non prouvées du modèle seraient fausses 7 à 15 fois sur 100. Le second avis Sonnet n'apporte rien au taux de pièces prouvées.
 - **Les sorties structurées (`output_config.format`) ne sont PAS activées.** Leur
@@ -803,13 +803,13 @@ migration ; R10 demande qu'elle se change sans migration).
 
 **Confirmé par le dirigeant le 11 novembre 2026** : le principe (la garde suit R3) est retenu. Restent
 ouverts la revue de la liste et du seuil par un expert-comptable, et la carte de la tour
-(`docs/validation-chat-malica/etat-fige-2026-11-11.md`, actions D3 et D4).
+(`MEMOIRE-DU-PROJET.md`, actions D3 et D4).
 
 ### M-9 — Malica répond toujours : que devient le chiffre sans texte
 
 **Consigne du dirigeant, 11 novembre 2026** : Malica répond toujours ; en cas de doute, elle le dit et
 annonce l'envoi à l'expert-comptable, qui confirme, corrige ou écarte
-(`docs/validation-chat-malica/strategie-corpus-2026-11-11.md`, section 6 bis).
+(`MEMOIRE-DU-PROJET.md`, section 6 bis).
 
 À trancher : quand aucun texte n'est trouvé, le chiffre que le modèle tire de sa mémoire est-il affiché avec
 la marque « non vérifié », ou retenu jusqu'au retour de l'expert. Aujourd'hui la garde le retire (R2, R3).
@@ -1009,7 +1009,7 @@ a tranchés à la revue de #388 :
 ### C-5 — Le moteur de notifications écrit une ligne par destinataire (13 novembre 2026)
 
 Tranché par le dirigeant : **remplacement total** de l'ancien fil (`collab.notifications`) par le
-moteur (`docs/moteur-de-notifications.md`). Ce que cela change pour le produit, à confirmer par Wissem
+moteur (`MEMOIRE-DU-PROJET.md`). Ce que cela change pour le produit, à confirmer par Wissem
 avant toute mise en production :
 
 - **Qui lit quoi est décidé une fois, à l'écriture.** Une personne qui obtient plus tard l'accès à une

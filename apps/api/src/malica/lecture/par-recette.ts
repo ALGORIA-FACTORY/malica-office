@@ -3,7 +3,7 @@
  *
  * ================================================================= POURQUOI
  *
- * `docs/fabrique-de-lecteurs/00-plan.md` ne laisse qu'une place à la fabrique
+ * `MEMOIRE-DU-PROJET.md` ne laisse qu'une place à la fabrique
  * de lecteurs :
  *
  *   relevé → plan de jetons → [ RECONNAISSANCE → recette applicable ? ]

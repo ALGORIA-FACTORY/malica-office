@@ -2,7 +2,7 @@
  * Un fil se relit dans l'ordre où il a été dit.
  *
  * Relevé le 9 novembre 2026 en revérifiant les constats du chat
- * (`docs/validation-chat-malica/constats.md`) : une question et sa réponse sont
+ * (`MEMOIRE-DU-PROJET.md`) : une question et sa réponse sont
  * rangées dans la même transaction, donc au même `created_at`. Le fil se triait
  * ensuite par `created_at, id` — un identifiant aléatoire — et une fois sur deux
  * la réponse revenait AVANT sa question : à l'écran d'un fil rouvert, et dans le

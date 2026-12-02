@@ -1555,7 +1555,7 @@ export interface NewPiece {
  * Le suivi d'une opération à travers ses appels : l'identifiant de trace né à
  * la capture (`x-malica-trace`), et la clé d'idempotence du pas (`x-malica-cle`)
  * — un renvoi après reconnexion réutilise les deux, et l'API ne le compte
- * qu'une fois. Voir `docs/journalisation-parcours.md`.
+ * qu'une fois. Voir `MEMOIRE-DU-PROJET.md`.
  */
 export interface SuiviDeTrace {
   trace: string;

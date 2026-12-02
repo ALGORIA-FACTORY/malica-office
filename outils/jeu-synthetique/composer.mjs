@@ -244,7 +244,7 @@ const EXPORT = [
 
 /* --------------------------------------------------- la matrice des 100 cas */
 
-/** Langue × rendu : 40/30/30 et 45/30/25, la matrice du README. */
+/** Langue × rendu : 40/30/30 et 45/30/25, la matrice de MEMOIRE-DU-PROJET.md. */
 const MATRICE = [
   ["fr", "pdf", 18],
   ["fr", "photo", 12],
@@ -397,7 +397,7 @@ function composer(rang, langue, rendu, j, scenario, defaut) {
   });
 
   // Le timbre : chaque facture en dinars, jamais une pièce en devise ni un
-  // avoir (INCERTAIN : la règle exacte est à confirmer, voir le README).
+  // avoir (INCERTAIN : la règle exacte est à confirmer, voir MEMOIRE-DU-PROJET.md).
   const timbreAttendu = devise === DEVISE_DU_DOSSIER && scenario !== "avoir_achat";
   const timbre = timbreAttendu ? versMineur(droit("DROIT_TIMBRE", sens).fixedAmount, exposant) : 0n;
   let ttc = ht + fodec + tva + timbre;

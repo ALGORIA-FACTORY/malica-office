@@ -3,7 +3,7 @@
  *
  * Tout passe par `sousIdentiteDuServeur`, donc par le rôle `authenticated` avec le
  * claim `sub` posé dans la transaction. C'est la quatrième règle du plan
- * (`docs/fabrique-de-lecteurs/00-plan.md`) : une preuve obtenue en
+ * (`MEMOIRE-DU-PROJET.md`) : une preuve obtenue en
  * superutilisateur ne prouve rien.
  *
  * ================================================= CE QUE CES ÉPREUVES TIENNENT

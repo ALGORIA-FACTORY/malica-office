@@ -16,7 +16,7 @@
  * Aucun fournisseur payant : le générateur reçoit un adaptateur SIMULÉ. Ce
  * que ce banc prouve, c'est le parcours et ses refus — pas la qualité du
  * modèle. Le vrai appel s'éprouve à la main, et la commande est dans
- * `docs/fabrique-de-lecteurs/01-generer-une-recette.md`.
+ * `MEMOIRE-DU-PROJET.md`.
  *
  *   node --experimental-strip-types --env-file-if-exists=.env \
  *     --env-file-if-exists=.env.test --import ./src/garde-base-de-test.ts \
@@ -154,7 +154,7 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
        * Le pack a livré `ancre_texte_min = 3` — « un point de départ à
        * mesurer, pas un relevé », disait-il — et il livre **2** depuis
        * `20261020200000`, parce que la longueur ne prédit pas ce qu'une ancre
-       * attrape (limite n° 4 de `02-ce-qui-est-livre.md`). La surcharge
+       * attrape (limite n° 4 de `MEMOIRE-DU-PROJET.md`). La surcharge
        * ci-dessous vaut donc aujourd'hui le défaut : elle n'est plus ce qui
        * rend ce format lisible, elle est ce qui le rend lisible SANS DÉPENDRE
        * du défaut. C'est ce qu'on veut d'un banc de cycle — la raison reste

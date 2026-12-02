@@ -347,7 +347,7 @@ rollback;
 --   - apps/api/src/verrous/integrite-de-la-base.json : retirer
 --     portes_sans_appel."billing.next_invoice_number" (l'audit d'intégrité
 --     rougit sinon : « 1 réglé(s) ») ;
---   - docs/audit-2026-11-06/base.md : marquer M2, M7, M8 (lot préparé) faits ;
+--   - MEMOIRE-DU-PROJET.md : marquer M2, M7, M8 (lot préparé) faits ;
 --   - db/verification/mesure.sql et db/registre.mjs : rien (ils ne les nomment pas).
 --
 -- 4.1 Le texte de la migration. Chaque garde refuse plutôt que de perdre une

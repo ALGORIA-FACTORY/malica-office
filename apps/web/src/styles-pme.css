@@ -1880,7 +1880,7 @@
 [data-surface="pme"] [data-famille="papiers"] .card .hd b{flex:1;font-size:.875rem;font-weight:600;letter-spacing:-.018em}
 [data-surface="pme"] [data-famille="papiers"] .card .hd span{font-family:var(--mono);font-size:.75rem;color:var(--t2)}
 [data-surface="pme"] [data-famille="papiers"] .card p{margin:0;font-size:.8125rem;line-height:1.5;color:var(--t2)}
-/* Deux gestes côte à côte, règle de « Malica sans blocage » (docs/sans-blocage.md §5) :
+/* Deux gestes côte à côte, règle de « Malica sans blocage » (MEMOIRE-DU-PROJET.md §5) :
  * même hauteur (48 px), même largeur, le principal plein à gauche, le secondaire
  * en contour à droite. Une grille à colonnes égales tient la largeur ; l'étirement
  * de la rangée tient la hauteur, même quand un libellé passe sur deux lignes. */

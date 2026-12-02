@@ -13,7 +13,7 @@
  * `pme.regler.tsx` porte le MEME dessin sur le volet des pieces retournees
  * (il appelle en plus `supervision.motifs`, `capture.listAvecLecture` et
  * `identite.monCabinet`). Les deux ecrans sont l'onglet « Echanges » du
- * cablage, livre en deux morceaux (`05-cablage-ecran-par-ecran.md`, tranche
+ * cablage, livre en deux morceaux (`MEMOIRE-DU-PROJET.md`, tranche
  * du 19 octobre) : celui-la montre les pieces a reprendre, celui-ci montre
  * tout ce que le cabinet a dit, lu ou non.
  *

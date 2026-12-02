@@ -3,8 +3,8 @@
  *
  * Le chat n'a pas de client injectable : `callDeepSeek` et l'encodeur du
  * corpus appellent `fetch` directement. On remplace donc `fetch` le temps
- * d'une épreuve, comme le faisait `docs/validation-chat-malica/preuves/
- * constats/scripts/intercepter.mjs` : DeepSeek et l'encodeur répondent une
+ * d'une épreuve, comme le faisait l'intercepteur des constats du chat
+ * (MEMOIRE-DU-PROJET.md) : DeepSeek et l'encodeur répondent une
  * réponse fabriquée, tout le reste (l'API locale) passe tel quel. Aucun appel
  * payant ne part.
  *

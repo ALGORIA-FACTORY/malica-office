@@ -1,7 +1,7 @@
 //! Le sudoku : attribuer les valeurs lues d'une pièce aux champs de sa grille
 //! par les seules relations de la grille et les paramètres du pack.
 //!
-//! Contrat : `docs/sudoku/contrat-du-moteur.md` (§2 langage des preuves, §3 entrée,
+//! Contrat : `MEMOIRE-DU-PROJET.md` (§2 langage des preuves, §3 entrée,
 //! §4 sortie). Le moteur ne lit aucun montant lui-même (il reçoit `montants`
 //! déjà lus par jeton) et ne porte aucune constante réglementaire (R4) : taux,
 //! charges, formats et libellés arrivent en entrée. Toute valeur rendue cite le

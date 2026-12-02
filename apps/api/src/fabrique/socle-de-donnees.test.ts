@@ -6,7 +6,7 @@
  * une requête réelle. Les écritures, qu'aucun client ne fait plus en direct
  * (lot 6), passent par `sousLaPorte` : le rôle des portes, soumis aux mêmes
  * politiques, avec la même identité. C'est la quatrième règle du plan
- * (`docs/fabrique-de-lecteurs/00-plan.md`) : une preuve obtenue en
+ * (`MEMOIRE-DU-PROJET.md`) : une preuve obtenue en
  * superutilisateur ne prouve rien, parce qu'un superutilisateur n'est arrêté
  * par aucune politique. Les sept désaccords du 17 octobre viennent tous de là.
  *

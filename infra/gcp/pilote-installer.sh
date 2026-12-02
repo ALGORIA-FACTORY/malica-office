@@ -6,7 +6,7 @@
 # (et non « curl | bash » : gh et gcloud lisent le clavier, pas le script)
 #
 # La machine existe déjà (pilote.sh). Ce script suit « Mettre un serveur en
-# service » de docs/exploitation.md, adapté à Google Cloud :
+# service » de MEMOIRE-DU-PROJET.md, adapté à Google Cloud :
 #
 #   1. l'identité du déploiement : Workload Identity pour CE dépôt et
 #      l'environnement GitHub « pilote » seulement, un compte de service qui
@@ -27,7 +27,7 @@ REGION=europe-west1
 MACHINE=malica-pilote
 DEPOT=ALGORIA-FACTORY/malica-office
 ENVIRONNEMENT=pilote
-STORAGE_BOX=u664122 # BX11 « malica-sauvegardes » (docs/exploitation.md)
+STORAGE_BOX=u664122 # BX11 « malica-sauvegardes » (MEMOIRE-DU-PROJET.md)
 PORT_TUNNEL=2222
 REGISTRE=ghcr.io/algoria-factory
 

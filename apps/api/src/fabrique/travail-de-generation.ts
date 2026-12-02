@@ -4,7 +4,7 @@
  *
  * ================================================================= POURQUOI
  *
- * `02-ce-qui-est-livre.md`, limite 6 : « Rien ne déclenche une génération en
+ * `MEMOIRE-DU-PROJET.md`, limite 6 : « Rien ne déclenche une génération en
  * production. La forme juste est un travail de la file, à côté de la
  * lecture. » Le générateur existait, éprouvé, et ne s'appelait que depuis
  * `tests/real/fabriquer-une-recette.ts`, à la main, par un humain qui pose

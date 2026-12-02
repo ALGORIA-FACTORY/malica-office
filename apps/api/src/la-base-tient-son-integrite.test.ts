@@ -519,7 +519,7 @@ describe("l'intégrité de la base", { skip: !BASE_CONFIGUREE }, () => {
   it("aucune fonction exécutable par PUBLIC que rien n'appelle", async () => {
     /*
      * Le pendant des portes mortes, hors `security definer`. Audit du
-     * 6 novembre 2026 (docs/audit-2026-11-06/base.md, § 3.3) :
+     * 6 novembre 2026 (MEMOIRE-DU-PROJET.md, § 3.3) :
      * `ref.parametre_fiscal` et `ref.appliquer_bareme` étaient exécutables par
      * tout rôle (droit par défaut de PUBLIC), sans un seul appelant — et la
      * première renvoyait vers une fonction qui n'a jamais existé. Une fonction

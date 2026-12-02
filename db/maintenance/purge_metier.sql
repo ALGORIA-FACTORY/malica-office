@@ -26,7 +26,7 @@
 -- éprouver les parcours d'onboarding et de scan sur une base propre. Le corpus
 -- juridique (`legal`) et le référentiel (`ref`, les tarifs des modèles, le seau
 -- de stockage, l'historique des migrations, le journal de plateforme) ne sont
--- PAS touchés. Inventaire et classement : docs/audit-avant-remise-a-zero.md.
+-- PAS touchés. Inventaire et classement : MEMOIRE-DU-PROJET.md.
 --
 -- `TRUNCATE` contourne les gardes R7 par construction : elles refusent le
 -- DELETE ligne à ligne, pas le TRUNCATE. C'est voulu. Les gardes empêchent
@@ -198,7 +198,7 @@ declare
 begin
   select count(*) into nombre from purge_tables;
   if nombre <> 64 then
-    raise exception 'Refus : % tables nommées, 64 attendues (docs/audit-avant-remise-a-zero.md, addendum du 14 novembre 2026, moins les 12 que retire 20261231290000).', nombre;
+    raise exception 'Refus : % tables nommées, 64 attendues (MEMOIRE-DU-PROJET.md, addendum du 14 novembre 2026, moins les 12 que retire 20261231290000).', nombre;
   end if;
 
   -- La fermeture : toutes les tables qu'un TRUNCATE … CASCADE de la liste atteindrait.

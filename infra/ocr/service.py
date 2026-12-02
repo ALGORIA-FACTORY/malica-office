@@ -17,7 +17,7 @@ seule « fausse » au sens du banc, la même pour les deux : 100/D-08, imprimée
 deux décimales, dont le Sudoku prouve les montants IMPRIMÉS (3,28 pour
 3,276). Le multilingue de RapidOCR, essayé aussi, prouve moins (110 / 81).
 D'où `OCR_MOTEUR=onnx` par défaut ; `paddle` reste pour la relecture de nuit.
-Chiffres complets et réserves : docs/exploitation.md, section OCR.
+Chiffres complets et réserves : MEMOIRE-DU-PROJET.md, section OCR.
 
 ================================================================== POURQUOI
 
@@ -29,7 +29,7 @@ se propose.
 Mesuré le même jour sur les treize pièces du staging : PaddleOCR trouve 20
 montants que la chaîne actuelle rate, et en rate 4 qu'elle trouve — dont deux
 vraies pertes. Cinq contre un. Assez pour en faire un RENFORT, jamais un
-remplacement (voir docs/mesure-paddleocr-2026-10-13.md).
+remplacement (voir MEMOIRE-DU-PROJET.md).
 
 =========================================================== CE QU'IL NE FAIT PAS
 
@@ -140,7 +140,7 @@ MODELE_LATIN = "+".join((DETECTION, RECONNAISSANCE)) + _SUFFIXE
 # trouves. MAIS l'image de ce depot installe paddlepaddle POUR PROCESSEUR :
 # « gpu:0 » n'y demarre pas. Le reglage n'a de sens qu'avec une image
 # construite sur paddlepaddle-gpu et un compose qui reserve la carte — ni
-# l'une ni l'autre n'existent encore (dit dans docs/exploitation.md).
+# l'une ni l'autre n'existent encore (dit dans MEMOIRE-DU-PROJET.md).
 APPAREIL = os.environ.get("OCR_APPAREIL", "cpu")
 
 # Le redressement de page reste COUPE, et c'est mesure le 24 octobre 2026
