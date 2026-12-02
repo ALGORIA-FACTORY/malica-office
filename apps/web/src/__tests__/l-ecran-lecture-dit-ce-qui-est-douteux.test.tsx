@@ -6,6 +6,7 @@
  * Le jugement ne nomme plus que les champs réellement douteux, avec leur raison, en mots simples ;
  * la confiance seulement globale se dit UNE fois, en tête, au lieu de s'accrocher à chaque ligne.
  */
+import { MESSAGES } from "@malica/socle/messages";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -162,5 +163,57 @@ describe("l'écran Lecture dit ce qui est réellement douteux", () => {
     expect(compte(html, "pme.citation.aVerifier")).toBe(1);
     expect(html).not.toContain("pme.lecture.raison.");
     expect(compte(html, "pme.lecture.globalePeuSure")).toBe(0);
+  });
+});
+
+/**
+ * OCR-42 (recette v29) — « libellé « TVA que vous récupérez » sur une vente ». Une vente ne récupère rien :
+ * la TVA qu'elle porte est collectée. Le libellé suit le CÔTÉ de la pièce — celui que la personne a dit, puis
+ * celui qu'on lui propose, puis celui de la lecture —, et jamais l'inverse.
+ */
+describe("la ligne de TVA dit le côté de la pièce (OCR-42)", () => {
+  const avecLeCote = (lu: string, precisions: Record<string, string> = {}) => {
+    const payload = dossier.extraction.payload;
+    const avant = [payload.document_kind, dossier.precisions] as const;
+    payload.document_kind = lu;
+    dossier.precisions = precisions as typeof dossier.precisions;
+    try {
+      return rendu({ champsAVerifier: [], raisonsDeLecture: {}, confianceGlobale: null });
+    } finally {
+      payload.document_kind = avant[0];
+      dossier.precisions = avant[1];
+    }
+  };
+
+  it("une vente lue : « TVA que vous avez collectée », jamais « récupérez »", () => {
+    const html = avecLeCote("facture_vente");
+    expect(compte(html, "pme.verifie.tvaCollectee")).toBeGreaterThan(0);
+    expect(compte(html, "pme.verifie.tvaRecuperee")).toBe(0);
+  });
+
+  it("un achat lu : « TVA que vous récupérez »", () => {
+    const html = avecLeCote("facture_achat");
+    expect(compte(html, "pme.verifie.tvaRecuperee")).toBeGreaterThan(0);
+    expect(compte(html, "pme.verifie.tvaCollectee")).toBe(0);
+  });
+
+  it("le côté dit l'emporte sur le côté lu : une pièce lue achat, déclarée vente, collecte", () => {
+    const html = avecLeCote("facture_achat", { sens: "facture_vente" });
+    expect(compte(html, "pme.verifie.tvaCollectee")).toBeGreaterThan(0);
+    expect(compte(html, "pme.verifie.tvaRecuperee")).toBe(0);
+  });
+
+  it("le côté proposé au cabinet l'emporte aussi sur le côté lu, tant que rien n'est dit", () => {
+    const html = avecLeCote("facture_achat", { sens_propose: "facture_vente" });
+    expect(compte(html, "pme.verifie.tvaCollectee")).toBeGreaterThan(0);
+  });
+
+  it("les deux libellés existent dans les trois langues, et aucun n'est celui de l'autre", () => {
+    for (const l of ["fr", "en", "ar"] as const) {
+      const d = MESSAGES[l] as Record<string, string>;
+      expect(d["pme.verifie.tvaCollectee"]).toBeTruthy();
+      expect(d["pme.verifie.tvaRecuperee"]).toBeTruthy();
+      expect(d["pme.verifie.tvaCollectee"]).not.toBe(d["pme.verifie.tvaRecuperee"]);
+    }
   });
 });
