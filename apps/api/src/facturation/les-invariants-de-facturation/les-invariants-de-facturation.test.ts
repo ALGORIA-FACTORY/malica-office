@@ -1,11 +1,11 @@
 /**
  * Les invariants de la facturation sous la RÈGLE SIMPLE, rejoués sur base neuve, pour TOUTES les
- * familles de scénarios (a à q : abonnement simple, montée, descente, comptabilité, résiliation,
+ * familles de scénarios (a à u : abonnement simple, montée, descente, comptabilité, résiliation,
  * essai, retard, annuel, demandes périmées, deux paiements le même jour, loi de finances, prix qui
- * change, référentiel manquant).
+ * change, référentiel manquant, société archivée).
  *
  * Voir `cas.ts` (les familles), `reference.ts` (le dû, période par période, calculé à part),
- * `invariants.ts` (les 21 invariants : I1 à I10 adaptés, I23 à I33 nouveaux) et
+ * `invariants.ts` (les 22 invariants : I1 à I10 adaptés, I23 à I34 nouveaux) et
  * `echecs-connus.json` (ce que le cœur P1 à P5 ne tient pas encore, et le lot qui le corrige).
  * `invariants.test.ts` éprouve le juge lui-même, sans base, par des fautes fabriquées.
  *
@@ -39,7 +39,7 @@ import { ajouterJours, echeanceDe, jours, prochaineAncre } from "./reference.ts"
 const PLEIN = process.env["INVARIANTS_BALAYAGE"] === "complet";
 /** Le jour de la plateforme, lu en base au démarrage : jamais l'horloge de la machine du test. */
 let aujourdhui = "";
-const FAMILLES = "abcdefghijklmnopqrst".split("");
+const FAMILLES = "abcdefghijklmnopqrstu".split("");
 const STRICT = process.env["INVARIANTS_STRICT"] === "1";
 /** Une expression sur l'identifiant des cas : pour rejouer un cas, jamais pour la réception. */
 const FILTRE = process.env["INVARIANTS_CAS"] ? new RegExp(process.env["INVARIANTS_CAS"]) : null;

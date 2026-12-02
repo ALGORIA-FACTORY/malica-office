@@ -4275,6 +4275,12 @@ export const en: Dict = {
   "tour.geste.suspendre.confirmer": "Suspend the licence",
   "tour.geste.reprendre.confirmer": "Resume the licence",
   "tour.geste.lectures.confirmer": "Grant the reads",
+  "tour.geste.archiver": "Archive",
+  "tour.geste.archiver.confirmer": "Archive the company",
+  "tour.geste.archiver.explication":
+    "The company no longer counts toward the licence places: its place is freed. It leaves the price at the next billing period; the period already billed does not change and nothing is refunded. Its accountant's access ends. Nothing is deleted.",
+  "tour.geste.archiver.fait":
+    "Company archived. Its place is freed; it leaves the price at the next billing period. The period already billed does not change.",
   "tour.geste.nombre": "Number",
   "tour.geste.mois": "Month",
   "tour.gerer": "Manage",

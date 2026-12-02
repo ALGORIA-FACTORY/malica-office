@@ -16,7 +16,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
@@ -43,12 +43,13 @@ const ACTES: Record<string, MessageKey> = {
   note: "tour.acte.note",
 };
 
-type Geste = "suspendre" | "reprendre" | "lectures";
+type Geste = "suspendre" | "reprendre" | "lectures" | "archiver";
 
 const GESTES: Record<Geste, { libelle: MessageKey; confirmer: MessageKey }> = {
   suspendre: { libelle: "tour.geste.suspendre", confirmer: "tour.geste.suspendre.confirmer" },
   reprendre: { libelle: "tour.geste.reprendre", confirmer: "tour.geste.reprendre.confirmer" },
   lectures: { libelle: "tour.geste.lectures", confirmer: "tour.geste.lectures.confirmer" },
+  archiver: { libelle: "tour.geste.archiver", confirmer: "tour.geste.archiver.confirmer" },
 };
 
 /** Le mois en cours, « AAAA-MM », à l'heure du poste : un défaut que l'opérateur change. */
@@ -181,7 +182,9 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const qc = useQueryClient();
   const suspendue = pme.statut === "suspendue";
   const gestes: Geste[] =
-    pme.statut === "resiliee" ? ["lectures"] : [suspendue ? "reprendre" : "suspendre", "lectures"];
+    pme.statut === "resiliee"
+      ? ["lectures", "archiver"]
+      : [suspendue ? "reprendre" : "suspendre", "lectures", "archiver"];
   const [voulu, setGeste] = useState<Geste>(gestes[0]!);
   // Après une suspension, « Suspendre » cède la place à « Reprendre ».
   const geste = gestes.includes(voulu) ? voulu : gestes[0]!;
@@ -189,6 +192,13 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const [nombre, setNombre] = useState("");
   const [mois, setMois] = useState(moisEnCours);
   const [retour, setRetour] = useState<{ ok: boolean; texte: string } | null>(null);
+  // Une société archivée sort de la liste : la liste ne se rafraîchit qu'à la fermeture de la fiche,
+  // pour que le message de l'archivage (ce qui change, ce qui ne change pas) reste lisible.
+  const [archivee, setArchivee] = useState(false);
+  useEffect(() => {
+    if (!archivee) return;
+    return () => void qc.invalidateQueries({ queryKey: CLE_CLIENTS });
+  }, [archivee, qc]);
 
   const historique = useQuery({
     queryKey: ["tour-interventions", licence],
@@ -203,9 +213,15 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
       const tour = office().tour;
       if (geste === "suspendre") return tour.suspendre(licence, motif.trim());
       if (geste === "reprendre") return tour.reprendre(licence, motif.trim());
+      if (geste === "archiver") return tour.archiverOrganisation(pme.id, motif.trim());
       return tour.accorderLectures(licence, Number(nombre), mois, motif.trim());
     },
     onSuccess: async () => {
+      if (geste === "archiver") {
+        setArchivee(true);
+        setRetour({ ok: true, texte: t("tour.geste.archiver.fait") });
+        return;
+      }
       setRetour({ ok: true, texte: t("tour.fait") });
       setMotif("");
       setNombre("");
@@ -225,87 +241,100 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
         <h3 id="gerer-titre" className="text-[13px] font-semibold">
           {t("tour.gerer")}
         </h3>
-        <div role="radiogroup" aria-label={t("tour.gerer")} className="flex flex-wrap gap-2">
-          {gestes.map((g) => (
-            <button
-              key={g}
-              type="button"
-              role="radio"
-              aria-checked={geste === g}
-              onClick={() => {
-                setGeste(g);
-                setRetour(null);
-              }}
-              className={cn(
-                "h-11 border px-3 text-[12.5px]",
-                FOCUS,
-                geste === g
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border bg-card hover:bg-accent",
-              )}
-            >
-              {t(GESTES[g].libelle)}
-            </button>
-          ))}
-        </div>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pret) agir.mutate();
-          }}
-        >
-          {geste === "lectures" ? (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-[11.5px] text-muted-foreground">
-                {t("tour.geste.nombre")}
-                <input
-                  inputMode="numeric"
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  className={cn(champ, "num mt-1 text-foreground")}
-                />
-              </label>
-              <label className="text-[11.5px] text-muted-foreground">
-                {t("tour.geste.mois")}
-                <input
-                  type="month"
-                  value={mois}
-                  onChange={(e) => setMois(e.target.value)}
-                  className={cn(champ, "num mt-1 text-foreground")}
-                />
-              </label>
+        {archivee ? (
+          <p role="status" className="text-[12.5px] text-etat-ok">
+            {retour?.texte}
+          </p>
+        ) : (
+          <>
+            <div role="radiogroup" aria-label={t("tour.gerer")} className="flex flex-wrap gap-2">
+              {gestes.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  role="radio"
+                  aria-checked={geste === g}
+                  onClick={() => {
+                    setGeste(g);
+                    setRetour(null);
+                  }}
+                  className={cn(
+                    "h-11 border px-3 text-[12.5px]",
+                    FOCUS,
+                    geste === g
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-card hover:bg-accent",
+                  )}
+                >
+                  {t(GESTES[g].libelle)}
+                </button>
+              ))}
             </div>
-          ) : null}
-          <label className="block text-[11.5px] text-muted-foreground">
-            {t("common.motif")}
-            <textarea
-              value={motif}
-              onChange={(e) => setMotif(e.target.value)}
-              rows={2}
-              required
-              className="mt-1 w-full border border-border bg-card px-3 py-2 text-[13px] text-foreground outline-none focus:border-foreground"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={!pret || agir.isPending}
-            className={cn(
-              "h-11 w-full bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40",
-              FOCUS,
-            )}
-          >
-            {agir.isPending ? t("common.loading") : t(GESTES[geste].confirmer)}
-          </button>
-          {retour ? (
-            <p
-              role={retour.ok ? "status" : "alert"}
-              className={cn("text-[12.5px]", retour.ok ? "text-etat-ok" : "text-etat-stop")}
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pret) agir.mutate();
+              }}
             >
-              {retour.texte}
-            </p>
-          ) : null}
-        </form>
+              {geste === "archiver" ? (
+                <p className="text-[12.5px] text-muted-foreground">
+                  {t("tour.geste.archiver.explication")}
+                </p>
+              ) : null}
+              {geste === "lectures" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11.5px] text-muted-foreground">
+                    {t("tour.geste.nombre")}
+                    <input
+                      inputMode="numeric"
+                      value={nombre}
+                      onChange={(e) => setNombre(e.target.value)}
+                      className={cn(champ, "num mt-1 text-foreground")}
+                    />
+                  </label>
+                  <label className="text-[11.5px] text-muted-foreground">
+                    {t("tour.geste.mois")}
+                    <input
+                      type="month"
+                      value={mois}
+                      onChange={(e) => setMois(e.target.value)}
+                      className={cn(champ, "num mt-1 text-foreground")}
+                    />
+                  </label>
+                </div>
+              ) : null}
+              <label className="block text-[11.5px] text-muted-foreground">
+                {t("common.motif")}
+                <textarea
+                  value={motif}
+                  onChange={(e) => setMotif(e.target.value)}
+                  rows={2}
+                  required
+                  className="mt-1 w-full border border-border bg-card px-3 py-2 text-[13px] text-foreground outline-none focus:border-foreground"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!pret || agir.isPending}
+                className={cn(
+                  "h-11 w-full bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40",
+                  FOCUS,
+                )}
+              >
+                {agir.isPending ? t("common.loading") : t(GESTES[geste].confirmer)}
+              </button>
+              {retour ? (
+                <p
+                  role={retour.ok ? "status" : "alert"}
+                  className={cn("text-[12.5px]", retour.ok ? "text-etat-ok" : "text-etat-stop")}
+                >
+                  {retour.texte}
+                </p>
+              ) : null}
+            </form>
+          </>
+        )}
       </section>
 
       <section aria-labelledby="historique-titre" className="space-y-2">

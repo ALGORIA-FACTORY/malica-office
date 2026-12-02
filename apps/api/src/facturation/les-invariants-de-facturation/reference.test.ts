@@ -887,6 +887,120 @@ describe("les règles par défaut proposées au CEO, chacune une décision nomm�
     assert.equal(a.periodes.length, 1);
   });
 
+  describe("SOC-05 : une société archivée libère sa place (chiffres à la main)", () => {
+    const REGLES = () =>
+      reglesAvecLimites({ organisationsIncluses: () => 2, prixOrganisation: () => 29_000 });
+    const archivee = (jour: string): Etape => ({ jour, quoi: "societe_archivee" });
+    const retablie = (jour: string): Etape => ({ jour, quoi: "societe_retablie" });
+    const base = [passage("2026-12-01"), societes("2026-12-10"), societes("2026-12-10")];
+
+    it("elle sort du prix à la période suivante ; la période facturée ne change pas", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [...base, archivee("2026-12-10"), passage("2027-01-10")],
+        },
+        REGLES(),
+      );
+      // Trois périodes : la première, la montée de la troisième société, le renouvellement.
+      assert.equal(a.periodes.length, 3);
+      const montee = a.periodes[1]!;
+      assert.deepEqual([montee.cause, montee.prixCycle, montee.ht], ["montee", 88_000, 46_129]);
+      // L'archivage n'a rien écrit : ni période, ni déduction, ni avoir.
+      assert.equal(a.periodes.filter((p) => p.cause === "montee").length, 1);
+      // Le renouvellement ne compte que deux sociétés, toutes deux incluses : 59 000 ; TVA 11 210.
+      const renouvellement = a.periodes[2]!;
+      assert.deepEqual(
+        [renouvellement.cause, renouvellement.du, renouvellement.prixCycle, renouvellement.ht],
+        ["renouvellement", "2027-01-10", 59_000, 59_000],
+      );
+      assert.deepEqual([renouvellement.tva, renouvellement.ttc], [11_210, 71_210]);
+    });
+
+    it("sans archivage, le même renouvellement porte la société payante (le témoin)", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [...base, passage("2027-01-10")],
+        },
+        REGLES(),
+      );
+      assert.deepEqual([a.periodes[2]!.prixCycle, a.periodes[2]!.ht], [88_000, 88_000]);
+      assert.deepEqual([a.periodes[2]!.tva, a.periodes[2]!.ttc], [16_720, 105_720]);
+    });
+
+    it("rétablie dans la période, elle ne relance rien : la période facturée la compte déjà", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [...base, archivee("2026-12-10"), retablie("2026-12-10"), passage("2027-01-10")],
+        },
+        REGLES(),
+      );
+      assert.equal(a.periodes.length, 3);
+      assert.deepEqual(
+        [a.periodes[2]!.cause, a.periodes[2]!.prixCycle],
+        ["renouvellement", 88_000],
+      );
+    });
+
+    it("la place libérée est reprise par une société qui arrive, sans montée ni avoir", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [...base, archivee("2026-12-10"), societes("2026-12-10"), passage("2027-01-10")],
+        },
+        REGLES(),
+      );
+      assert.equal(a.periodes.length, 3);
+      assert.equal(a.periodes[2]!.prixCycle, 88_000);
+    });
+
+    it("archivée puis rétablie dans une période qui ne la comptait pas : c'est une montée (D3)", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [...base, archivee("2026-12-10"), passage("2027-01-10"), retablie("2027-01-15")],
+        },
+        REGLES(),
+      );
+      // Le renouvellement du 10 janvier ne la compte pas ; le 15, elle revient comme une société en plus.
+      assert.deepEqual(
+        a.periodes.map((p) => [p.cause, p.prixCycle]),
+        [
+          ["naissance", 59_000],
+          ["montee", 88_000],
+          ["renouvellement", 59_000],
+          ["montee", 88_000],
+        ],
+      );
+    });
+
+    it("refuse un script incohérent : rien à archiver, rien à rétablir", () => {
+      assert.throws(
+        () =>
+          simuler(
+            { ancre: "2026-12-01", offre: "premium", etapes: [archivee("2026-12-10")] },
+            REGLES(),
+          ),
+        /aucune société en plus à archiver/,
+      );
+      assert.throws(
+        () =>
+          simuler(
+            { ancre: "2026-12-01", offre: "premium", etapes: [retablie("2026-12-10")] },
+            REGLES(),
+          ),
+        /aucune société archivée à rétablir/,
+      );
+    });
+  });
+
   it("C33 : la reprise ouvre une période neuve le jour même, sans rien déduire de l'ancien titulaire", () => {
     const a = simuler(
       {

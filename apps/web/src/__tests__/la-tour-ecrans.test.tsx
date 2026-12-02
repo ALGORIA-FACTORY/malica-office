@@ -112,6 +112,7 @@ const gestes = vi.hoisted(() => ({
   suspendre: vi.fn(async () => ({})),
   reprendre: vi.fn(async () => ({})),
   accorderLectures: vi.fn(async () => ({})),
+  archiverOrganisation: vi.fn(async () => ({})),
   reglerLesPannes: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
 }));
 const PANNES = vi.hoisted(() => [
@@ -347,7 +348,7 @@ describe("Tour › PME et leurs abonnements", () => {
     monter(ecran(Pme));
     const fiche = within(await screen.findByRole("dialog"));
     const radios = fiche.getAllByRole("radio").map((r) => r.textContent);
-    expect(radios).toEqual(["tour.geste.suspendre", "tour.geste.lectures"]);
+    expect(radios).toEqual(["tour.geste.suspendre", "tour.geste.lectures", "tour.geste.archiver"]);
     // Aucun faux bouton : ces gestes viennent avec le moteur commercial.
     for (const absent of [/offre/i, /remise/i, /essai/i, /rattacher/i, /mois offert/i])
       expect(fiche.queryByRole("button", { name: absent })).toBeNull();
@@ -370,6 +371,7 @@ describe("Tour › PME et leurs abonnements", () => {
     expect(fiche.getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "tour.geste.reprendre",
       "tour.geste.lectures",
+      "tour.geste.archiver",
     ]);
     fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.lectures" }));
     fireEvent.change(fiche.getByLabelText("tour.geste.nombre"), { target: { value: "50" } });
@@ -379,6 +381,33 @@ describe("Tour › PME et leurs abonnements", () => {
     await waitFor(() =>
       expect(gestes.accorderLectures).toHaveBeenCalledWith("lic-p4", 50, "2026-11", "Rattrapage"),
     );
+  });
+});
+
+// SOC-05 : une société archivée libère sa place ; l'écran le dit avant le geste et après.
+describe("Tour › Archiver une société", () => {
+  beforeEach(() => {
+    donnees.clients = { cabinets: [], pme: [pme("p2", "Atelier Samia")] };
+  });
+
+  it("dit que la place est libérée et que le prix suit à la prochaine période, avant d'archiver", async () => {
+    adresse.search = { pme: "p2" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.archiver" }));
+    // Le message est là AVANT le geste : le motif seul ne dit pas ce que l'archivage change.
+    expect(fiche.getByText("tour.geste.archiver.explication")).toBeTruthy();
+    const confirmer = fiche.getByRole("button", { name: "tour.geste.archiver.confirmer" });
+    expect((confirmer as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Doublon" } });
+    fireEvent.click(confirmer);
+    // La porte prend la SOCIÉTÉ (son id), pas sa licence.
+    await waitFor(() => expect(gestes.archiverOrganisation).toHaveBeenCalledWith("p2", "Doublon"));
+    // Après : le même message, en retour, et le geste ne se rejoue pas.
+    const retour = await fiche.findByText("tour.geste.archiver.fait");
+    expect(retour.getAttribute("role")).toBe("status");
+    expect(fiche.queryByRole("button", { name: "tour.geste.archiver.confirmer" })).toBeNull();
+    expect(fiche.queryByLabelText("common.motif")).toBeNull();
   });
 });
 
