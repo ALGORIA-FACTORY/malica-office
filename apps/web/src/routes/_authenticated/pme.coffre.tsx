@@ -535,11 +535,15 @@ function PmeCoffre() {
                   >
                     {t("pme.coffre.supprimer")}
                   </button>
-                  {choix.length > 0 ? (
-                    <button type="button" disabled={occupe} onClick={() => setRangerOuvert(true)}>
-                      {t("pme.prive.ranger")}
-                    </button>
-                  ) : null}
+                  {/* Visible dès l'ouverture, éteint tant que rien n'est choisi : un geste
+                      qui n'apparaît qu'après le choix ne se découvre pas (UX-15). */}
+                  <button
+                    type="button"
+                    disabled={choix.length === 0 || occupe}
+                    onClick={() => setRangerOuvert(true)}
+                  >
+                    {t("pme.prive.ranger")}
+                  </button>
                 </div>
               ) : null}
             </>

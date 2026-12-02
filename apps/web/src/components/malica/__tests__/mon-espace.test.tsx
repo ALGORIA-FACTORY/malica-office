@@ -143,6 +143,15 @@ describe("Mon espace", () => {
     expect(supprimer).toHaveProperty("disabled", false);
   });
 
+  it("« Ranger » se voit avant qu'un papier soit choisi, éteint, et s'allume au choix (UX-15)", async () => {
+    monter();
+    await screen.findByText("pme.coffre.compte:3");
+    const ranger = screen.getByRole("button", { name: "pme.prive.ranger" });
+    expect(ranger).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getAllByRole("button", { name: "pme.coffre.choisir" })[0]!);
+    expect(ranger).toHaveProperty("disabled", false);
+  });
+
   it("met les papiers choisis dans la société, le dit, puis peut les transmettre", async () => {
     monter();
     await screen.findByText("pme.coffre.compte:3");
