@@ -13,7 +13,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { InkCell, InkTable, InkTableRow, SignalLight } from "@/components/malica/office-ui";
 import { PastilleDAlerte } from "@/components/malica/pastille-d-alerte";
 import { useI18n } from "@/i18n";
-import { feuDuStatut, joursDAttente } from "@/lib/file-cabinet";
+import { feuDuStatut, joursDAttente, montantDeLaPiece } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { montant } from "@/lib/lisible";
@@ -124,11 +124,7 @@ export function QueueTable({ rows }: { rows: QueueItem[] }) {
             </InkCell>
             <InkCell numeric className="cab-file-montant" label={t("cab.queue.amount")}>
               {/* L'écriture d'abord ; sinon le TTC lu ; sinon rien (7 novembre 2026). */}
-              {row.montant
-                ? montant(row.montant, locale)
-                : row.montantLu
-                  ? montant(row.montantLu, locale)
-                  : "—"}
+              {montantDeLaPiece(row) ? montant(montantDeLaPiece(row)!, locale) : "—"}
             </InkCell>
             <InkCell className="cab-file-statut">
               <SignalLight tone={feuDuStatut(row.statut)} label={t(MOT_CABINET[row.statut])} />

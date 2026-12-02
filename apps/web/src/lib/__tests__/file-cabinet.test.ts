@@ -16,7 +16,9 @@ import {
   dansLeFiltre,
   feuDuStatut,
   joursDAttente,
+  montantDeLaPiece,
   prisesEnChargeDepuis,
+  totalDesPieces,
   groupesDeLaPile,
   pileDe,
 } from "../file-cabinet";
@@ -157,5 +159,40 @@ describe("les piles de la file", () => {
     });
     const g = groupesDeLaPile([p("a", "Soft"), p("a", "SOFT "), p("b", "Soft"), p("a", null)]);
     expect(g.map((x) => x.pieces.length)).toEqual([2, 1, 1]);
+  });
+});
+
+describe("montantDeLaPiece et totalDesPieces (CAB-41)", () => {
+  const piece = (montant: string | null, montantLu: string | null) => ({ montant, montantLu });
+
+  it("l'écriture d'abord ; sinon le TTC lu ; sinon rien", () => {
+    expect(montantDeLaPiece(piece("100.000", "999.000"))).toBe("100.000");
+    expect(montantDeLaPiece(piece(null, "1375.668"))).toBe("1375.668");
+    expect(montantDeLaPiece(piece(null, null))).toBeNull();
+  });
+
+  it("le total d'un lot compte le TTC lu des pièces sans écriture, comme la file", () => {
+    // Le lot de la recette : « Total — » alors que la pièce portait 1 375,668.
+    expect(totalDesPieces([piece(null, "1375.668")])).toBe("1375.668");
+    expect(totalDesPieces([piece("100.000", null), piece(null, "50.250")])).toBe("150.250");
+  });
+
+  it("un lot sans aucun montant connu n'a pas de total (« — » à l'écran)", () => {
+    expect(totalDesPieces([piece(null, null), piece(null, null)])).toBeNull();
+    expect(totalDesPieces([])).toBeNull();
+  });
+
+  it("sans écriture ni TTC lu, l'écriture proposée du lot ouvert donne le montant", () => {
+    const sansRien = piece(null, null);
+    expect(montantDeLaPiece(sansRien, "1375.668")).toBe("1375.668");
+    // Le repli ne passe jamais devant ce que la file sait déjà.
+    expect(montantDeLaPiece(piece("100.000", null), "1375.668")).toBe("100.000");
+    expect(montantDeLaPiece(piece(null, "50.000"), "1375.668")).toBe("50.000");
+    expect(totalDesPieces([sansRien, piece("10.000", null)], () => "1375.668")).toBe("1385.668");
+    expect(totalDesPieces([sansRien], () => null)).toBeNull();
+  });
+
+  it("le total ne compte pas deux fois une pièce qui porte les deux montants", () => {
+    expect(totalDesPieces([piece("100.000", "100.000")])).toBe("100.000");
   });
 });

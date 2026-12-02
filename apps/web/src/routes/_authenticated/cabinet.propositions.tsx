@@ -66,7 +66,7 @@ import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { CompteDuPlan, Ecriture, QueueItem } from "@malica/socle/ports/repositories";
-import { pileDe } from "@/lib/file-cabinet";
+import { montantDeLaPiece, pileDe, totalDesPieces } from "@/lib/file-cabinet";
 
 export const Route = createFileRoute("/_authenticated/cabinet/propositions")({
   head: () => ({
@@ -288,10 +288,10 @@ function CabinetPropositions() {
   });
 
   const pourcent = (v: number) => Math.round(v * 100);
-  /** Le total connu d'un lot, ou « — » : une pièce sans écriture n'a pas encore de montant posé. */
+  /** Le total connu d'un lot, ou « — » : écriture d'abord, TTC lu sinon (CAB-41). */
   const totalDe = (pieces: QueueItem[]) => {
-    const montants = pieces.map((p) => p.montant).filter((m): m is string => m !== null);
-    return montants.length > 0 ? montant(sommeDecimale(montants), locale) : "—";
+    const total = totalDesPieces(pieces);
+    return total !== null ? montant(total, locale) : "—";
   };
   const occupe = valider.isPending || forcer.isPending;
 
@@ -501,7 +501,6 @@ function CabinetPropositions() {
                   occupe={occupe || !superviseur}
                   valider={(pieces) => valider.mutate(pieces)}
                   forcer={(input) => forcer.mutate(input)}
-                  totalDe={totalDe}
                   locale={locale}
                 />
               ))}
@@ -559,7 +558,6 @@ function GroupeClient({
   occupe,
   valider,
   forcer,
-  totalDe,
   locale,
 }: {
   groupe: {
@@ -585,7 +583,6 @@ function GroupeClient({
     lots: Array<{ pieceId: string; base: EcritureEnSaisie }>;
     compte: CompteDuPlan;
   }) => void;
-  totalDe: (pieces: QueueItem[]) => string;
   locale: string;
 }) {
   const { t } = useI18n();
@@ -628,6 +625,12 @@ function GroupeClient({
         }
       : null;
   };
+  /** Les débits de l'écriture que le lot ouvert montre de la pièce : le repli du montant. */
+  const debitsDe = (p: QueueItem): string | null => {
+    const base = baseDe(p);
+    return base && base.lignes.length > 0 ? sommeDecimale(base.lignes.map((l) => l.debit)) : null;
+  };
+  const montantDuLot = (p: QueueItem) => montantDeLaPiece(p, ouvert ? debitsDe(p) : null);
   const ecritures = retenuesOuToutes.map(duLot).filter((e): e is EcritureDuLot => e !== null);
   const journalDuLot = retenuesOuToutes.map(baseDe).find((b) => b !== null)?.journal ?? "";
   const masse = useMemo(() => ecritureEnMasse(ecritures), [ecritures]);
@@ -688,7 +691,15 @@ function GroupeClient({
         </div>
         <div className="flex gap-6">
           <Chiffre label={t("cab.prop.groupe.pieces")} valeur={String(groupe.pieces.length)} />
-          <Chiffre label={t("cab.prop.groupe.total")} valeur={totalDe(groupe.pieces)} />
+          <Chiffre
+            label={t("cab.prop.groupe.total")}
+            valeur={(() => {
+              const total = ouvert
+                ? totalDesPieces(groupe.pieces, debitsDe)
+                : totalDesPieces(groupe.pieces);
+              return total !== null ? montant(total, locale) : "—";
+            })()}
+          />
           <Chiffre
             label={t("cab.prop.groupe.confiance")}
             valeur={
@@ -807,7 +818,7 @@ function GroupeClient({
                         {charge ? `${charge.accountCode} ${charge.libelle}` : "—"}
                       </span>
                       <span className="num text-[12.5px]">
-                        {p.montant ? montant(p.montant, locale) : "—"}
+                        {montantDuLot(p) ? montant(montantDuLot(p)!, locale) : "—"}
                       </span>
                       {/* Aucun pourcentage sur une lecture par recette : le
                           chiffre existerait, et il ne signifierait rien. */}

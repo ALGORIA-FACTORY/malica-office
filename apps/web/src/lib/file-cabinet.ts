@@ -3,6 +3,7 @@
  * que plusieurs écrans le lisent pareil et qu'une épreuve le fixe.
  */
 import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { codeDuVerdict, VERDICTS_COMPTABILISABLES } from "@malica/socle/verdicts";
 import {
   A_TRAITER,
@@ -17,6 +18,36 @@ import { FEU_DU_TON } from "@/lib/statut";
 /** Le feu d'un statut du cabinet : ambre à vous, bleu chez le client, vert pris en charge. */
 export function feuDuStatut(statut: StatutCabinet): Tone {
   return FEU_DU_TON[TON_CABINET[statut]];
+}
+
+/**
+ * Le montant que la file montre d'une pièce : la somme des débits de son
+ * écriture ; à défaut, le TTC que la lecture a rendu (7 novembre 2026) ; à
+ * défaut encore, le repli que l'appelant sait (la somme des débits de
+ * l'écriture proposée, quand le lot est ouvert) ; sinon rien. Jamais
+ * additionné ici : les chiffres viennent de l'API.
+ */
+export function montantDeLaPiece(
+  p: { montant: string | null; montantLu: string | null },
+  repli: string | null = null,
+): string | null {
+  return p.montant ?? p.montantLu ?? repli;
+}
+
+/**
+ * Le total d'un lot : la somme des montants connus, par la même règle que la
+ * colonne de chaque pièce (recette du 27 novembre 2026 : l'en-tête disait
+ * « Total — » quand la pièce du lot portait 1 375,668 en colonne). `null`
+ * quand aucune pièce n'a de montant : l'écran dit alors « — », il n'invente pas 0.
+ */
+export function totalDesPieces<P extends { montant: string | null; montantLu: string | null }>(
+  pieces: readonly P[],
+  repli: (p: P) => string | null = () => null,
+): string | null {
+  const montants = pieces
+    .map((p) => montantDeLaPiece(p, repli(p)))
+    .filter((m): m is string => m !== null);
+  return montants.length > 0 ? sommeDecimale(montants) : null;
 }
 
 const JOUR_MS = 86_400_000;
