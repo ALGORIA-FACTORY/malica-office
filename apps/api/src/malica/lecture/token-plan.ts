@@ -1,4 +1,5 @@
 import { enChiffresLatins } from "@malica/socle/chiffres";
+import { sansMarquesDeSens } from "@malica/socle/marques-de-sens";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { FieldCitation, PageToken, ReadFlag, TokenRef } from "@malica/socle/ports/malica";
@@ -144,7 +145,13 @@ function anneeComplete(y: string, convention: ConventionDeDate): string | null {
 export function normalizeDate(text: string, convention: ConventionDeDate): string | null {
   // Une facture tunisienne peut porter « ١٥ سبتمبر ٢٠٢٦ ». Les MONTANTS en
   // chiffres arabes, eux, ne se lisent pas au plan : voir `treillisMontant`.
-  const s = enChiffresLatins(text.trim());
+  // Les marques de sens d'un texte arabe ne s'impriment pas (OCR-37) ; les barres et tirets que la couche de
+  // texte écrit autrement (« ⁄ », « ∕ », « ／ », le « ٫ » arabe, tirets insécables) se ramènent à la barre, au
+  // point et au tiret d'une date. Écrits en échappements : une réécriture de fichier les perd.
+  const s = enChiffresLatins(sansMarquesDeSens(text).trim())
+    .replace(/[\u2044\u2215\uff0f]/gu, "/")
+    .replace(/\u066b/gu, ".")
+    .replace(/[\u2010-\u2015\u2212\uff0d]/gu, "-");
   const rendre = (y: string, m: string, d: string): string | null =>
     dateReelle(y, m, d) ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : null;
 
