@@ -66,7 +66,7 @@ const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva,
  * Le réglage de la tour (`public.paiement_reglage()`), joint à ce que la table
  * dit de son prestataire.
  */
-async function reglageEnVigueur(db: Requete): Promise<ReglagePaiement | null> {
+export async function reglageEnVigueur(db: Requete): Promise<ReglagePaiement | null> {
   const { rows } = await db.query<ReglagePaiement>(
     `select r ->> 'prestataire' as prestataire, r ->> 'url_api' as url_api,
             r ->> 'url_retour' as url_retour, p.adaptateur, p.ouvre_le_paiement, p.langue,
