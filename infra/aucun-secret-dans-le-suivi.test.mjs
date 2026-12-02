@@ -4,8 +4,8 @@
 // fichiers suivis en portaient : outils/comptes-de-parcours.json et un prompt).
 //
 // Le test relit tout ce que `git ls-files` liste et refuse :
-//   - une URL `schéma://utilisateur:motdepasse@hôte` (hôtes locaux et valeurs
-//     factices exceptés) ;
+//   - une URL qui porte utilisateur et mot de passe avant l'arobase (hôtes
+//     locaux et valeurs factices exceptés) ;
 //   - `password`, `mdp`, `motDePasse`, `PGPASSWORD`… = une valeur littérale ;
 //   - une clé privée PEM, une clé AWS, un jeton GitHub ou Slack.
 // Il n'imprime JAMAIS la valeur trouvée : le fichier, la ligne et le motif.
