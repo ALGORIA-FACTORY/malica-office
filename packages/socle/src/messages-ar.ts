@@ -4453,7 +4453,7 @@ export const ar: Dict = {
   "tour.soldes.doubles#other": "{count} من الروابط دُفعت مرتين",
   "tour.soldes.depuis": "منذ {date}",
   "pme.abonnement.aPayer.credit":
-    "حان تجديد اشتراككم: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.reglages.recharges.aPayer": "للدفع: تُفتح قراءاته عند الدفع.",
   "pme.reglages.recharges.auto.indisponible":
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
@@ -4544,7 +4544,7 @@ export const ar: Dict = {
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
   "pme.abonnement.aPayer":
-    "حان موعد تجديد اشتراككم: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
