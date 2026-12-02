@@ -1,3 +1,7 @@
+# Le mot de passe des comptes de parcours : un fichier local, jamais suivi
+# (le modèle suivi est comptes-de-parcours.exemple.json).
+outils/comptes-de-parcours.json
+
 # Secrets — jamais suivis. Le dépôt précédent suivait .env : les clés
 # n'étaient qu'un « git add -A » de la publication.
 .env

@@ -57,6 +57,10 @@ jobs:
       - name: Infra
         run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
 
+      # Les comptes de parcours : un modèle suivi, le vrai mot de passe jamais.
+      - name: Comptes de parcours
+        run: node --test outils/comptes-de-parcours.test.mjs
+
       # R9 : aucun code mort. Fichiers, exports et dépendances que rien
       # n'atteint — la configuration (knip.jsonc) dit ce qui est ignoré et pourquoi.
       - name: Code mort
@@ -173,6 +177,8 @@ jobs:
           - 5432:5432
 
     env:
+      # Base jetable seulement : le modèle suivi des comptes de parcours suffit.
+      MALICA_COMPTES_MODELE: "1"
       DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
       DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica
       JWT_SECRET: integration_continue_seulement_32_caracteres

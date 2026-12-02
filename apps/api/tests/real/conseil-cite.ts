@@ -29,6 +29,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { chargerComptes } from "../../../../outils/comptes-de-parcours.mjs";
+
 import type { ResultatDuConseilCite } from "../../src/malica/conseil/conseil-cite.ts";
 import {
   bilanDeLEpreuve,
@@ -38,9 +40,7 @@ import {
   type NoteDuCas,
 } from "../../src/malica/conseil/epreuve-conseil.ts";
 
-const COMPTES = JSON.parse(
-  readFileSync(new URL("../../../../outils/comptes-de-parcours.json", import.meta.url), "utf8"),
-) as { motDePasse: string; dirigeant: { email: string } };
+const COMPTES = chargerComptes();
 
 function argument(nom: string): string | null {
   const i = process.argv.indexOf(nom);

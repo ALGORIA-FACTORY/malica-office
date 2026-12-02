@@ -32,10 +32,10 @@
  *   Atelier Zitouna              mandat actif, personne physique, forfaitaire
  *   Nabeul Céramique             mandat PROPOSÉ, fiche incomplète
  *
- * Mot de passe de tous les comptes : celui de outils/comptes-de-parcours.json.
+ * Mot de passe de tous les comptes : celui de comptes-de-parcours.mjs (variable ou fichier local non suivi).
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { chargerComptes } from "./comptes-de-parcours.mjs";
 import { creerEpreuve, reglerLesNotesDHonoraires } from "./epreuves/socle.mjs";
 
 const e = creerEpreuve("le jeu de données", process.argv[2]);
@@ -64,9 +64,7 @@ function uuidDe(nom) {
 // Les comptes de parcours (le dirigeant de SOTUMAG, l'experte du cabinet) et
 // leur mot de passe, commun à tout le jeu : un seul fichier, lu aussi par
 // Playwright, Maestro et captures.mjs.
-const COMPTES = JSON.parse(
-  readFileSync(new URL("./comptes-de-parcours.json", import.meta.url), "utf8"),
-);
+const COMPTES = chargerComptes();
 const MOT_DE_PASSE = COMPTES.motDePasse;
 const JURIDICTION = "TN";
 

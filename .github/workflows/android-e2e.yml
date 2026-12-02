@@ -99,6 +99,8 @@ jobs:
           - 5432:5432
 
     env:
+      # Base jetable seulement : le modèle suivi suffit, aucun vrai mot de passe en CI.
+      MALICA_COMPTES_MODELE: "1"
       DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
       # Les jeux d'essai déposent des lectures toutes faites (base locale seulement).
       MALICA_PORTES_D_ESSAI: "1"
@@ -168,9 +170,9 @@ jobs:
       # Avant le jeu de données, qui imprime le mot de passe : il est masqué.
       - name: Les comptes de parcours
         run: |
-          mot_de_passe="$(node -p "require('./outils/comptes-de-parcours.json').motDePasse")"
+          mot_de_passe="$(node --input-type=module -e "import { chargerComptes } from './outils/comptes-de-parcours.mjs'; process.stdout.write(chargerComptes().motDePasse)")"
           echo "::add-mask::$mot_de_passe"
-          echo "MALICA_EMAIL=$(node -p "require('./outils/comptes-de-parcours.json').dirigeant.email")" >> "$GITHUB_ENV"
+          echo "MALICA_EMAIL=$(node --input-type=module -e "import { chargerComptes } from './outils/comptes-de-parcours.mjs'; process.stdout.write(chargerComptes().dirigeant.email)")" >> "$GITHUB_ENV"
           echo "MALICA_MOT_DE_PASSE=$mot_de_passe" >> "$GITHUB_ENV"
 
       - name: Peupler le jeu de données

@@ -48,6 +48,8 @@ jobs:
           - 5432:5432
 
     env:
+      # Base jetable seulement : le modèle suivi des comptes de parcours suffit.
+      MALICA_COMPTES_MODELE: "1"
       DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
       # Les jeux d'essai déposent des lectures toutes faites (base locale seulement).
       MALICA_PORTES_D_ESSAI: "1"
