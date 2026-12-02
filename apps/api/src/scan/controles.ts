@@ -35,6 +35,7 @@ import { enChiffresLatins } from "@malica/socle/chiffres";
 import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
 import { D } from "@malica/socle/domain/decimal";
+import { etatsDeLecture } from "@malica/socle/lecture-par-champ";
 
 import type { ChangeDuJugement } from "./cours-de-change.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
@@ -90,6 +91,13 @@ export interface PieceAControler {
    */
   tvaImprimeeParTaux?: ReadonlyArray<string | null>;
   confianceParChamp: Record<string, number>;
+  /**
+   * La confiance des seuls JETONS cités de chaque champ, sans celle de la désignation que
+   * `confianceParChamp` minimise avec : elle dit quel champ est réellement mal lu, et quel
+   * champ n'est abaissé que par la confiance GLOBALE (`lecture-par-champ.ts`). Absente
+   * (jugement d'avant) : la confiance du champ est prise pour la sienne, par prudence.
+   */
+  confianceDesJetons?: Record<string, number>;
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -1029,8 +1037,35 @@ function fermeParLArithmetique(p: PieceAControler, champ: string): boolean {
   return p.montants.etat === "tranche" && (p.montants.fermes ?? []).includes(champ);
 }
 
-function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function confiance(
+  p: PieceAControler,
+  ctx: ContexteControle,
+  dates: ResultatControle,
+  sens: ResultatControle,
+): ResultatControle {
   const entrees = Object.entries(p.confianceParChamp);
+  /*
+   * L'ÉTAT DE CHAQUE CHAMP (pilote, 1er décembre 2026). Le statut ci-dessous reste celui du
+   * champ le moins sûr — il protège. Mais la confiance GLOBALE de la désignation, minimisée avec
+   * celle de chaque jeton, faisait marquer quinze champs justes : l'écran dit désormais, par
+   * champ, prouvé ou à vérifier (et pourquoi), et la confiance globale UNE fois
+   * (`lecture-par-champ.ts`, règle pure ; seuil de réserve du pack).
+   */
+  const lecture = etatsDeLecture({
+    confiance: p.confianceParChamp,
+    ...(p.confianceDesJetons ? { propres: p.confianceDesJetons } : {}),
+    reserve: ctx.seuilConfianceReserve,
+    fermes: p.montants.etat === "tranche" ? (p.montants.fermes ?? []) : [],
+    arithmetique: p.montants.etat,
+    date: !p.date ? null : dates.statut === "conforme" ? "dans_la_periode" : "hors_periode",
+    // Une vente émise par le dossier lui-même, au même matricule : l'émetteur est recoupé. Un
+    // achat dit seulement que l'émetteur est un tiers, pas que son nom est bien lu.
+    emetteurRecoupe:
+      p.documentKind === "facture_vente" &&
+      sens.statut === "conforme" &&
+      typeof sens.preuves["matricule"] === "string",
+  });
+  const etats = { etats: lecture.champs, globale: lecture.globale };
   /*
    * 30 octobre 2026 : un seul champ sous le seuil bloquant faisait de toute
    * la pièce une anomalie, sans écriture — même un TTC que la TVA et la base
@@ -1049,8 +1084,13 @@ function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle 
       statut: "anomalie",
       motif: `Lecture trop incertaine pour ${bloquants.join(", ")} (sous ${ctx.seuilConfianceBloquant}).`,
       // `aRelire` : TOUS les champs sous le seuil de réserve, bloquants
-      // compris — l'écran les dit « à vérifier », pas seulement les pires.
-      preuves: { champs: bloquants, seuil: ctx.seuilConfianceBloquant, aRelire: reserves },
+      // compris — le jugement les nomme ; l'écran, lui, lit `etats`.
+      preuves: {
+        champs: bloquants,
+        seuil: ctx.seuilConfianceBloquant,
+        aRelire: reserves,
+        ...etats,
+      },
     };
   if (reserves.length > 0) {
     const fermes = reserves.filter(
@@ -1065,7 +1105,7 @@ function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle 
         (fermes.length > 0
           ? ` ${fermes.join(", ")} : vérifié par l'arithmétique de la facture.`
           : ""),
-      preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes },
+      preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes, ...etats },
     };
   }
   return {
@@ -1328,15 +1368,17 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
   const change = coursDeChange(p, ctx);
   const immobilisation = immobilisationATrancher(p, ctx);
   const tvaExclue = tvaExclueATrancher(p, ctx);
+  const sens = sensDeLaPiece(p, ctx);
+  const date = dates(p, ctx);
   return [
     arithmetique(p),
     mentions(p, ctx),
     nature(p, ctx),
     destinataire(p, ctx),
-    sensDeLaPiece(p, ctx),
+    sens,
     doublon(p, ctx),
-    dates(p, ctx),
-    confiance(p, ctx),
+    date,
+    confiance(p, ctx, date, sens),
     ...(change ? [change] : []),
     ...immobilisation,
     ...tvaExclue,

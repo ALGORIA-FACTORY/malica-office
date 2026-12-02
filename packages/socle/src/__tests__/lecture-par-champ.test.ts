@@ -1,0 +1,150 @@
+/**
+ * Un champ n'est « à vérifier » que s'il l'est vraiment (pilote, « Facture achat 2026/142 »).
+ *
+ * La confiance de la DÉSIGNATION (le modèle qui dit quel jeton est l'émetteur, la date, le TTC) était
+ * minimisée avec celle de chaque jeton : à 0,50 sous la réserve de 0,70, quinze champs sortaient « à
+ * vérifier », dont l'émetteur, la date et la TVA, qui étaient justes. L'écran collait l'étiquette sur
+ * chaque ligne sans dire laquelle était douteuse.
+ *
+ * Cette règle est déterministe (R3, aucun modèle) : un champ est PROUVÉ par le calcul, recoupé, ou
+ * cité d'un jeton bien lu ; sinon il est « à vérifier », avec sa raison. Une confiance qui n'est que
+ * GLOBALE se dit une fois, à part.
+ */
+import { describe, expect, it } from "vitest";
+
+import { etatsDeLecture, type FaitsParChamp } from "../lecture-par-champ.ts";
+
+const RESERVE = 0.7;
+
+/** Le cas du pilote : une désignation à 0,50, des jetons que le relevé a bien lus. */
+const globalementPeuSure = (sur: Partial<FaitsParChamp> = {}): FaitsParChamp => ({
+  confiance: {
+    issuer: 0.5,
+    document_date: 0.5,
+    "totals.vat": 0.5,
+    "totals.ttc": 0.5,
+  },
+  propres: { issuer: 0.98, document_date: 0.97, "totals.vat": 1, "totals.ttc": 1 },
+  reserve: RESERVE,
+  fermes: ["totals.base_ht", "totals.vat", "totals.ttc"],
+  arithmetique: "tranche",
+  date: "dans_la_periode",
+  emetteurRecoupe: false,
+  ...sur,
+});
+
+describe("l'état de lecture de chaque champ", () => {
+  it("ne marque rien « à vérifier » quand seule la désignation est peu sûre", () => {
+    const r = etatsDeLecture(globalementPeuSure());
+    expect(Object.values(r.champs).filter((c) => c.etat === "a_verifier")).toEqual([]);
+  });
+
+  it("dit la confiance globale UNE fois, avec sa valeur", () => {
+    expect(etatsDeLecture(globalementPeuSure()).globale).toBe(0.5);
+  });
+
+  it("prouve par le calcul un montant que l'arithmétique ferme, même sous la réserve", () => {
+    const r = etatsDeLecture(globalementPeuSure());
+    expect(r.champs["totals.vat"]).toEqual({ etat: "prouve", preuve: "calcul" });
+    expect(r.champs["totals.ttc"]).toEqual({ etat: "prouve", preuve: "calcul" });
+  });
+
+  it("prouve une date dans la période quand son jeton est bien lu", () => {
+    expect(etatsDeLecture(globalementPeuSure()).champs["document_date"]).toEqual({
+      etat: "prouve",
+      preuve: "periode",
+    });
+  });
+
+  it("prouve l'émetteur par son matricule quand il est recoupé", () => {
+    expect(etatsDeLecture(globalementPeuSure({ emetteurRecoupe: true })).champs["issuer"]).toEqual({
+      etat: "prouve",
+      preuve: "matricule",
+    });
+  });
+
+  it("prouve par sa source un champ cité d'un jeton bien lu", () => {
+    expect(etatsDeLecture(globalementPeuSure()).champs["issuer"]).toEqual({
+      etat: "prouve",
+      preuve: "source",
+    });
+  });
+
+  it("marque « à vérifier » un champ dont le jeton lui-même est mal lu, et dit pourquoi", () => {
+    const r = etatsDeLecture(
+      globalementPeuSure({
+        confiance: { issuer: 0.4, document_date: 0.5 },
+        propres: { issuer: 0.4, document_date: 0.97 },
+      }),
+    );
+    expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+    expect(r.champs["document_date"]?.etat).toBe("prouve");
+  });
+
+  it("marque « à vérifier » une date hors de la période, même bien lue", () => {
+    const r = etatsDeLecture(globalementPeuSure({ date: "hors_periode" }));
+    expect(r.champs["document_date"]).toEqual({ etat: "a_verifier", raison: "date_hors_periode" });
+  });
+
+  it("ne prouve pas une date dans la période dont le jeton est mal lu", () => {
+    const r = etatsDeLecture(
+      globalementPeuSure({
+        confiance: { document_date: 0.3 },
+        propres: { document_date: 0.3 },
+      }),
+    );
+    expect(r.champs["document_date"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+  });
+
+  it("marque « à vérifier » tout montant quand les montants ne ferment pas le total", () => {
+    const r = etatsDeLecture(globalementPeuSure({ arithmetique: "incoherent", fermes: [] }));
+    expect(r.champs["totals.vat"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+    expect(r.champs["totals.ttc"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+    // L'émetteur n'est pas un montant : le total en écart ne le met pas en cause.
+    expect(r.champs["issuer"]?.etat).toBe("prouve");
+  });
+
+  it("ne dit pas « globalement peu sûre » quand la désignation passe la réserve", () => {
+    const r = etatsDeLecture(
+      globalementPeuSure({
+        confiance: { issuer: 0.9, document_date: 0.9 },
+        propres: { issuer: 0.98, document_date: 0.97 },
+      }),
+    );
+    expect(r.globale).toBeNull();
+  });
+
+  it("ne dit pas « globalement » quand chaque champ est limité par son propre jeton", () => {
+    const r = etatsDeLecture(
+      globalementPeuSure({
+        confiance: { issuer: 0.4 },
+        propres: { issuer: 0.4 },
+      }),
+    );
+    expect(r.globale).toBeNull();
+  });
+
+  it("sans confiance des jetons seule, la confiance du champ est prise pour la sienne (prudence)", () => {
+    const r = etatsDeLecture({
+      confiance: { issuer: 0.5, "totals.vat": 0.9 },
+      reserve: RESERVE,
+      fermes: [],
+      arithmetique: "non_verifie",
+      date: null,
+      emetteurRecoupe: false,
+    });
+    expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+    expect(r.champs["totals.vat"]).toEqual({ etat: "prouve", preuve: "source" });
+    expect(r.globale).toBeNull();
+  });
+
+  it("un seuil de réserve plus haut (paramètre en base) marque plus de champs", () => {
+    const r = etatsDeLecture(
+      globalementPeuSure({
+        reserve: 0.99,
+        propres: { issuer: 0.98, document_date: 0.97, "totals.vat": 1, "totals.ttc": 1 },
+      }),
+    );
+    expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+  });
+});

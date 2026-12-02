@@ -623,6 +623,11 @@ export const en: Dict = {
   "pme.verifie.tvaCollectee": "VAT you collected",
   "pme.citation.source": "source",
   "pme.citation.aVerifier": "to check",
+  "pme.lecture.globalePeuSure":
+    "Reading is uncertain overall: compare with the document before approving.",
+  "pme.lecture.raison.lecture_peu_sure": "This field is hard to read on the document.",
+  "pme.lecture.raison.ne_ferme_pas": "The amounts do not add up to the total.",
+  "pme.lecture.raison.date_hors_periode": "This date does not fit when the document was received.",
   "pme.piece.retour": "Your documents",
   "pme.piece.voir": "View the invoice",
   "pme.detail.voir": "View the detail",

@@ -6,6 +6,7 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
  */
 
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
+import type { RaisonDeLecture } from "../lecture-par-champ.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
 import type { LigneSaisie } from "../ecriture-saisie.ts";
 import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-envoi.ts";
@@ -2255,11 +2256,24 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
-   * Les champs lus sous le seuil de réserve (`issuer`, `document_date`…),
-   * nommés par le contrôle `confiance_lecture` du dernier jugement de la
-   * dernière lecture. L'écran les dit « à vérifier » au lieu de « source ».
+   * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
+   * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
+   * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
+   * que seule la confiance GLOBALE abaisse n'y est pas (`confianceGlobale`).
+   * L'écran les dit « à vérifier » au lieu de « source ».
    */
   champsAVerifier?: string[];
+  /**
+   * Pourquoi chaque champ à vérifier l'est, en un mot que l'écran traduit
+   * (`lecture-par-champ.ts`). Absent d'un champ : le jugement ne le dit pas.
+   */
+  raisonsDeLecture?: Record<string, RaisonDeLecture>;
+  /**
+   * La confiance de la désignation quand c'est elle qui abaisse des champs sous la
+   * réserve : « lecture globalement peu sûre », dite une fois en tête de l'écran.
+   * `null` : rien de tel — ou un jugement qui ne le dit pas.
+   */
+  confianceGlobale?: number | null;
   /**
    * D'où vient le sens que la proposition retient : une déclaration de la PME, une lecture de
    * la pièce, ou une confirmation (PME ou comptabilité). `null` : aucun sens retenu.

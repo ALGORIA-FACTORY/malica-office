@@ -8,6 +8,7 @@
  * (`app.suivi_de_la_piece`). Le parcours « Lue · Confirmée · Comptée » et sa
  * pastille sont partis avec la confirmation du client.
  */
+import type { RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import type { Visibility } from "@malica/socle/ports/repositories";
 import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
@@ -74,6 +75,30 @@ export function etiquetteDeLecture(ligne: {
 }): EtiquetteDeLecture {
   if (!ligne.confianceConnue) return "inconnue";
   return ligne.aVerifier ? "aVerifier" : "source";
+}
+
+/**
+ * La clé du message qui dit, en mots simples, pourquoi un champ est « à vérifier » (fr, en, ar).
+ * Le jugement pose un mot (`RaisonDeLecture`) ; l'écran n'affiche jamais ce mot, il le traduit.
+ */
+export function raisonDeLecture(
+  raisons: Readonly<Record<string, RaisonDeLecture>> | undefined,
+  champ: string,
+): `pme.lecture.raison.${RaisonDeLecture}` | null {
+  const raison = raisons?.[champ];
+  return raison ? `pme.lecture.raison.${raison}` : null;
+}
+
+/**
+ * « Lecture globalement peu sûre », dite UNE fois en tête : la confiance de la désignation abaisse
+ * des champs que rien d'autre ne met en cause. Elle ne se colle à aucune ligne, et ne se dit pas
+ * tant que le jugement n'est pas arrivé — on ne dit rien de faux.
+ */
+export function lectureGlobalementPeuSure(p: {
+  confianceConnue: boolean;
+  confianceGlobale: number | null | undefined;
+}): boolean {
+  return p.confianceConnue && typeof p.confianceGlobale === "number";
 }
 
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;

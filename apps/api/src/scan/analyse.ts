@@ -55,6 +55,7 @@ import {
   type PieceAControler,
   type ResultatControle,
 } from "./controles.ts";
+import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
@@ -279,6 +280,12 @@ export interface LectureAJuger {
   date: string | null;
   recueLe: string;
   confianceParChamp: Record<string, number>;
+  /**
+   * La confiance des seuls jetons cités de chaque champ (`confianceParChamp` avec une
+   * désignation neutre) : ce qui distingue un champ mal lu d'un champ que seule la confiance
+   * globale abaisse. Absente : la confiance du champ est prise pour la sienne.
+   */
+  confianceDesJetons?: Record<string, number>;
   doublonDe: string | null;
   /** Les champs du pied qu'une personne a saisis (`capture.precisions`). */
   saisis?: ReadonlySet<string>;
@@ -714,6 +721,7 @@ export function jugerLaLecture(
     montants: normalisation,
     tvaImprimeeParTaux: (l.payload.lines ?? []).map((_, i) => l.imprime(`lines[${i}].vat_amount`)),
     confianceParChamp: l.confianceParChamp,
+    ...(l.confianceDesJetons ? { confianceDesJetons: l.confianceDesJetons } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -783,7 +791,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-01.d8ddcf45b3ea";
+export const REGLES_DU_JUGEMENT = "2026-12-01.c6f969f15f3b";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1063,9 +1071,9 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
         order by c.field, d.page, d.ordinal`,
       [pieceId, extraction.id],
     ),
-    db.query<PageToken>(
+    db.query<PageToken & { confidence: number | null }>(
       `select page, ordinal, text, x0::float8 as x0, y0::float8 as y0, x1::float8 as x1,
-              y1::float8 as y1
+              y1::float8 as y1, confidence::float8 as confidence
          from capture.token_plan
         where piece_id = $1 and coalesce(extraction_id, $2) = $2 order by page, ordinal`,
       [pieceId, extraction.id],
@@ -1171,6 +1179,8 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
     date: datePiece,
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
+    // Les jetons seuls, sans la désignation : la confiance de chaque champ, telle que le relevé la donne.
+    confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
   };

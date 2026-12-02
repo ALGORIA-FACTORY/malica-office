@@ -85,9 +85,11 @@ import { cn } from "@/lib/utils";
 import {
   dateAEnregistrer,
   etiquetteDeLecture,
+  lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
   partageeAvecLeCabinet,
+  raisonDeLecture,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
 import { carteDuRecu, demandeDuSiegeATrancher, etatDeMaDemande } from "@malica/socle/circuit";
@@ -1021,6 +1023,16 @@ function PieceScreen() {
   // Tant que le jugement n'est pas arrivé (chargement, échec), la confiance est
   // INCONNUE : ni coche « source », ni « à vérifier » — on ne dit rien de faux.
   const confianceConnue = propositionServeur.isSuccess;
+  /*
+   * Pilote, « Facture achat 2026/142 » : le jugement ne nomme plus que les champs réellement
+   * douteux, et dit pourquoi, en mots simples. Une confiance seulement GLOBALE (la désignation)
+   * se dit UNE fois, en tête de la lecture, au lieu de s'accrocher à chaque ligne.
+   */
+  const raisonsDeLecture = propositionServeur.data?.raisonsDeLecture;
+  const lectureGlobale = lectureGlobalementPeuSure({
+    confianceConnue,
+    confianceGlobale: propositionServeur.data?.confianceGlobale,
+  });
   // Le payload dont la proposition est tirée : la lecture, complétée de la
   // précision de la personne si la lecture n'avait pas su.
   const payloadDeLaProposition = dossier.data?.extraction?.payload ?? null;
@@ -2736,6 +2748,11 @@ function PieceScreen() {
             id="panneau-lecture"
             aria-labelledby="onglet-lecture"
           >
+            {lectureGlobale ? (
+              <p className="f-note am" role="status">
+                {t("pme.lecture.globalePeuSure")}
+              </p>
+            ) : null}
             <div className="f-carte">
               {lignesCitees.map((l) =>
                 l.cle === "date" &&
@@ -2809,8 +2826,15 @@ function PieceScreen() {
                             ) {
                               case "inconnue":
                                 return <span className="et">{t("pme.citation.show")}</span>;
-                              case "aVerifier":
-                                return <span className="et am">{t("pme.citation.aVerifier")}</span>;
+                              case "aVerifier": {
+                                const raison = raisonDeLecture(raisonsDeLecture, l.champ);
+                                return (
+                                  <>
+                                    <span className="et am">{t("pme.citation.aVerifier")}</span>
+                                    {raison ? <span className="rs">{t(raison)}</span> : null}
+                                  </>
+                                );
+                              }
                               case "source":
                                 return <span className="et ok">{t("pme.citation.source")}</span>;
                             }
