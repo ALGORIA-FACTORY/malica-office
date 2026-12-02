@@ -454,6 +454,8 @@ export const ar: Dict = {
   "pme.verif.alerte.total_non_verifie":
     "لا يوجد أي حساب يسمح بالتحقق من هذا المجموع. قارنوه بالوثيقة.",
   "pme.verif.alerte.avoir": "هذه الوثيقة إشعار دائن: لا تُسجَّل كعملية شراء. راجعوها مع محاسبكم.",
+  "pme.verif.alerte.autre_societe":
+    "هذه الوثيقة ليست باسم شركتكم: الأطراف المقروءة تخصّ شركة أخرى. تأكدوا من أنها تعنيكم قبل المتابعة.",
   "pme.verif.passer": "تخطّي هذه الوثيقة دون إرسالها",
   "pme.verif.confirme": "راجعتُ هذه الوثيقة وأؤكّد",
   "cab.file.alerte.non_lue": "غير مقروءة",
@@ -461,6 +463,7 @@ export const ar: Dict = {
   "cab.file.alerte.total_en_ecart": "المجموع غير مطابق",
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
   "cab.file.alerte.avoir": "إشعار دائن",
+  "cab.file.alerte.autre_societe": "شركة أخرى",
   "pme.capture.verif.bon": "صحيح",
   "pme.capture.pay.titre#one": "مدفوعة بالفعل؟",
   "pme.capture.pay.titre": "مدفوعة بالفعل؟",

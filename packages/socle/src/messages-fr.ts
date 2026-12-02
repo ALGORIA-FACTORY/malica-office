@@ -510,6 +510,8 @@ export const fr = {
     "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
   "pme.verif.alerte.avoir":
     "Cette pièce est un avoir : elle ne se comptabilise pas comme un achat. Vérifiez-la avec votre comptabilité.",
+  "pme.verif.alerte.autre_societe":
+    "Cette pièce n’est pas au nom de votre société : les parties lues sont d’une autre société. Vérifiez qu’elle vous concerne avant de continuer.",
   "pme.verif.passer": "Passer cette pièce, sans l’envoyer",
   "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
   "cab.file.alerte.non_lue": "Non lue",
@@ -517,6 +519,7 @@ export const fr = {
   "cab.file.alerte.total_en_ecart": "Total en écart",
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
+  "cab.file.alerte.autre_societe": "Autre société",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",

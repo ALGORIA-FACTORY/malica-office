@@ -471,6 +471,8 @@ export const en: Dict = {
     "No calculation can check this total. Compare it with the document.",
   "pme.verif.alerte.avoir":
     "This document is a credit note: it is not booked like a purchase. Check it with your accountant.",
+  "pme.verif.alerte.autre_societe":
+    "This document is not in your company’s name: the parties read belong to another company. Check that it concerns you before continuing.",
   "pme.verif.passer": "Skip this document, without sending it",
   "pme.verif.confirme": "I have checked this document, I confirm",
   "cab.file.alerte.non_lue": "Not read",
@@ -478,6 +480,7 @@ export const en: Dict = {
   "cab.file.alerte.total_en_ecart": "Total does not match",
   "cab.file.alerte.total_non_verifie": "Total unchecked",
   "cab.file.alerte.avoir": "Credit note",
+  "cab.file.alerte.autre_societe": "Other company",
   "pme.capture.verif.bon": "Looks right",
   "pme.capture.pay.titre#one": "Already paid?",
   "pme.capture.pay.titre": "Already paid?",

@@ -19,12 +19,12 @@
  * - `bloque` : il n'y a rien à confirmer (aucun total, aucune lecture). La personne corrige ou
  *   reprend la photo ; « C'est bon » ne s'offre pas.
  * - `confirmer` : une valeur existe mais rien ne la prouve (écart, aucune vérification possible)
- *   ou la pièce n'est pas une facture ordinaire (avoir). « C'est bon » ne part qu'après un
+ *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
  *   geste explicite de la personne, qui a regardé la pièce.
  */
 
 export type CodeAlerteDeLecture =
-  "non_lue" | "total_absent" | "avoir" | "total_en_ecart" | "total_non_verifie";
+  "non_lue" | "total_absent" | "avoir" | "autre_societe" | "total_en_ecart" | "total_non_verifie";
 
 export type NiveauDAlerte = "bloque" | "confirmer";
 
@@ -56,6 +56,11 @@ export interface FaitsDeLecture {
    * ce qu'elle a lu (émetteur, date) suffit à ne pas la dire « non lue ». Absent : une facture.
    */
   typeSansTotal?: boolean;
+  /**
+   * La pièce nomme des parties et aucune n'est la société du dossier (`auNomDeLaSociete`, OCR-38).
+   * Absent ou faux : rien à dire (titulaire reconnu, ou rien de lu à comparer).
+   */
+  autreSociete?: boolean;
 }
 
 /** Les états de normalisation qui disent « ce total n'est pas prouvé par le calcul ». */
@@ -65,14 +70,17 @@ const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu", "il
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   if (f.total === null && f.emetteur === null && f.dateDocument === null)
     return { code: "non_lue", niveau: "bloque" };
+  const autre: AlerteDeLecture = { code: "autre_societe", niveau: "confirmer" };
   if (f.total === null) {
-    if (f.typeSansTotal) return null;
+    if (f.typeSansTotal) return f.autreSociete ? autre : null;
     return { code: "total_absent", niveau: "bloque" };
   }
   const j = f.jugement;
-  if (!j) return null;
   // Un avoir se dit même quand la personne a dit le total : c'est la NATURE qui est en cause.
-  if (j.avoir || j.etat === "avoir") return { code: "avoir", niveau: "confirmer" };
+  if (j && (j.avoir || j.etat === "avoir")) return { code: "avoir", niveau: "confirmer" };
+  // Le titulaire aussi : la personne a pu confirmer le total d'une pièce qui n'est pas à la société.
+  if (f.autreSociete) return autre;
+  if (!j) return null;
   if (f.totalDitParLaPersonne) return null;
   if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
     return { code: "total_en_ecart", niveau: "confirmer" };
