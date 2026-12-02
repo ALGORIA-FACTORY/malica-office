@@ -4103,6 +4103,12 @@ export const ar: Dict = {
   "tour.geste.suspendre.confirmer": "تعليق الترخيص",
   "tour.geste.reprendre.confirmer": "استئناف الترخيص",
   "tour.geste.lectures.confirmer": "منح القراءات",
+  "tour.geste.archiver": "أرشفة",
+  "tour.geste.archiver.confirmer": "أرشفة الشركة",
+  "tour.geste.archiver.explication":
+    "لم تعد الشركة تُحتسب ضمن أماكن الترخيص: تحرّر مكانها. وستخرج من السعر عند فترة الفوترة القادمة؛ أما الفترة المفوترة سابقًا فلا تتغيّر ولا يُردّ أي مبلغ. ويُنهى وصول محاسبتها. لا يُحذف أي شيء.",
+  "tour.geste.archiver.fait":
+    "تمت أرشفة الشركة. تحرّر مكانها، وستخرج من السعر عند فترة الفوترة القادمة. لا تتغيّر الفترة المفوترة سابقًا.",
   "tour.geste.nombre": "العدد",
   "tour.geste.mois": "الشهر",
   "tour.gerer": "إدارة",

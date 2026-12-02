@@ -35,6 +35,11 @@
  *  I32 aucun taux de repli : sans prix, taux, timbre ni série, ni période ni facture, échec nommé.
  *  I33 associativité des montées d'un jour : k montées le même jour, somme des HT = prix cible
  *      moins la déduction de la première, à l'égalité stricte.
+ *  I34 une société archivée ne compte plus (SOC-05) : après chaque arrivée, archivage ou
+ *      rétablissement, les sociétés que la licence compte sont celles que le script dit vivantes ;
+ *      archiver n'écrit aucune facture. Le prix qui en découle (archivée avant le début d'une
+ *      période : non comptée ; archivée pendant une période déjà facturée : le facturé ne change
+ *      pas ; rétablie : elle recompte) est jugé période par période par I3, I25 et I28.
  *
  * NON COUVERTS ICI : I11 à I22 (les silences : une porte de reprise par état bloqué), qui jugent
  * `plateforme.a_traiter()` et les portes de la tour, pas la facturation d'une licence.
@@ -76,16 +81,18 @@ export const INVARIANTS = [
   "I31",
   "I32",
   "I33",
+  "I34",
 ] as const;
 export type Invariant = (typeof INVARIANTS)[number];
 
 /**
  * Un constat fait pendant le scénario, que le jugement final ne peut pas relire : quelle offre
  * était ouverte avant le paiement (I9), si un double clic a rendu la même demande (I8), combien de
- * factures la programmation d'une descente a fait naître (I30), le refus d'un taux manquant (I32).
+ * factures la programmation d'une descente a fait naître (I30), le refus d'un taux manquant (I32),
+ * les sociétés que la licence compte après un archivage (I34).
  */
 export interface Point {
-  invariant: "I5" | "I8" | "I9" | "I30" | "I32";
+  invariant: "I5" | "I8" | "I9" | "I30" | "I32" | "I34";
   etape: string;
   attendu: string;
   observe: string;
@@ -587,6 +594,13 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
   const i33 = faux33.length === 0;
   if (!i33) manque("I33", faux33.slice(0, 3).join(" ; "));
 
+  // ---- I34 : une société archivée ne compte plus, et l'archivage n'écrit rien.
+  const faux34: string[] = (exec.points ?? [])
+    .filter((x) => x.invariant === "I34" && x.attendu !== x.observe)
+    .map((x) => `${x.etape} : ${x.observe} au lieu de ${x.attendu}`);
+  const i34 = faux34.length === 0;
+  if (!i34) manque("I34", faux34.slice(0, 3).join(" ; "));
+
   return {
     invariants: {
       I1: i1,
@@ -610,6 +624,7 @@ export function juger(exec: Execution, obs: Observation, regles: Regles): Verdic
       I31: i31,
       I32: i32,
       I33: i33,
+      I34: i34,
     },
     details,
     mesures: { ecart, periodes: po.length, periodesAttendues: pe.length },

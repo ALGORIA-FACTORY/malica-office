@@ -22,7 +22,7 @@
  *   i l'essai gratuit              j le retard et la réactivation       k l'annuel
  *   l la demande périmée ou remplacée   m deux paiements le même jour (montées, places)
  *   n le double clic et le webhook rejoué   o la loi de finances        p le changement de prix
- *   q le référentiel manquant
+ *   q le référentiel manquant   u une société archivée libère sa place (SOC-05)
  *
  * Ce que ces cas ne couvrent PAS est dit dans l'en-tête de `les-invariants-de-facturation.test.ts`.
  */
@@ -1738,21 +1738,23 @@ function familleS(ctx: Contexte): Cas[] {
  * (titulaire ET comptabilité), un autre fuseau pour CHAQUE geste (montée, descente, résiliation,
  * place) et non plus la seule arrivée du cabinet. Mêmes DÉCISIONS PROPOSÉES AU CEO que la famille s.
  */
+/** Les gestes d'une licence à comptabilité, communs aux familles qui croisent la règle avec le cabinet. */
+const dateOk = (h: Heritee): void => {
+  if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
+    throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
+};
+const hybride = (offre: string) =>
+  ({ offre, cabinets: true, delai: DELAI_LARGE, dansLaPremierePeriode: true }) as const;
+const suite = (h: Heritee): Etape[] =>
+  passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2), ...premiersDuMois(h.T, ajouterMois(h.T, 3)));
+const enPlace = (h: Heritee): Etape => ({
+  jour: h.ancre,
+  quoi: "cabinet_en_place",
+  offre: "solo",
+});
+
 function familleT(ctx: Contexte): Cas[] {
   const ns = ctx.plein ? [0, 1, 14, 15, 29, 30] : [0, 15];
-  const dateOk = (h: Heritee): void => {
-    if (h.ancre < PREMIER_ACCES_DE_COMPTABILITE)
-      throw new NonJouable(`la base refuse une comptabilité datée du ${h.ancre}`);
-  };
-  const hybride = (offre: string) =>
-    ({ offre, cabinets: true, delai: DELAI_LARGE, dansLaPremierePeriode: true }) as const;
-  const suite = (h: Heritee): Etape[] =>
-    passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2), ...premiersDuMois(h.T, ajouterMois(h.T, 3)));
-  const enPlace = (h: Heritee): Etape => ({
-    jour: h.ancre,
-    quoi: "cabinet_en_place",
-    offre: "solo",
-  });
   const sensDuFuseau: Array<[string, string, string]> = [
     // La plateforme est au plus tard (Kiritimati, UTC+14), la session au plus tôt (UTC-11).
     ["session-en-retard", "Pacific/Kiritimati", "Pacific/Pago_Pago"],
@@ -1921,6 +1923,120 @@ function familleT(ctx: Contexte): Cas[] {
   ];
 }
 
+// ---------------------------------------------- (u) une société archivée libère sa place (SOC-05)
+
+/**
+ * Décision du CEO (SOC-05) : une société archivée ne compte plus dans le prix ni dans les places ;
+ * elle sort du prix à la PROCHAINE période, jamais d'une période déjà facturée. Les cas jouent la
+ * règle par la porte d'archivage de la plateforme (`plateforme_organisation_archiver`) et jugent,
+ * période par période, ce que la référence attend : une société archivée avant le début d'une
+ * période n'y est pas comptée ; archivée pendant une période déjà facturée, le facturé ne change
+ * pas ; rétablie, elle recompte. Les gestes sont datés d'aujourd'hui, le robot passe aux jours
+ * littéraux : une société rétablie APRÈS un renouvellement qui l'excluait n'est pas jouable ici.
+ */
+function familleU(ctx: Contexte): Cas[] {
+  const ns = ctx.plein ? [0, 1, 14, 15, 29, 30] : [0, 15];
+  const premium = { offre: "premium", delai: DELAI_LARGE, dansLaPremierePeriode: true } as const;
+  const D3 = { incertain: "D3-places-en-plus" };
+  const societe = (h: Heritee): Etape => ({ jour: h.T, quoi: "societe" });
+  const archivee = (h: Heritee): Etape => ({ jour: h.T, quoi: "societe_archivee" });
+  const retablie = (h: Heritee): Etape => ({ jour: h.T, quoi: "societe_retablie" });
+  return [
+    // Archivée pendant la période que sa montée vient de facturer : le facturé ne change pas, le
+    // renouvellement ne la compte plus (premium inclut deux sociétés : la troisième est payante).
+    ...heriteeDe(
+      ctx,
+      "u",
+      "archivee-pendant-la-periode-facturee",
+      ns,
+      premium,
+      (h) => [
+        passage(h.T),
+        societe(h),
+        societe(h),
+        archivee(h),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+      D3,
+    ),
+    // Deux sociétés payantes, deux archivées : le renouvellement ne porte plus aucun supplément.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "toutes-les-payantes-archivees",
+      ns,
+      premium,
+      (h) => [
+        passage(h.T),
+        societe(h),
+        societe(h),
+        societe(h),
+        archivee(h),
+        archivee(h),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+      D3,
+    ),
+    // Archivée avant toute société payante : rien à facturer de plus, rien à retirer.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "archivee-dans-l-inclus",
+      ns,
+      premium,
+      (h) => [passage(h.T), societe(h), archivee(h), ...passages(ajouterMois(h.T, 1))],
+      D3,
+    ),
+    // Rétablie dans la période : la période facturée la compte déjà, elle ne relance rien.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "retablie-dans-la-periode",
+      ns,
+      premium,
+      (h) => [
+        passage(h.T),
+        societe(h),
+        societe(h),
+        archivee(h),
+        retablie(h),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+      D3,
+    ),
+    // La place libérée est reprise par une société qui arrive : la capacité payée suffit, aucune montée.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "la-place-liberee-est-reprise",
+      ns,
+      premium,
+      (h) => [
+        passage(h.T),
+        societe(h),
+        societe(h),
+        archivee(h),
+        societe(h),
+        ...passages(ajouterMois(h.T, 1), ajouterMois(h.T, 2)),
+      ],
+      D3,
+    ),
+    // Croisé avec la comptabilité : la part du cabinet se plafonne au prix, qui baisse au renouvellement.
+    ...heriteeDe(
+      ctx,
+      "u",
+      "archivee-avec-comptabilite",
+      ns,
+      hybride("premium"),
+      (h) => {
+        dateOk(h);
+        return [enPlace(h), passage(h.T), societe(h), societe(h), archivee(h), ...suite(h)];
+      },
+      D3,
+    ),
+  ];
+}
+
 export function construireLesCas(ctx: Contexte): Cas[] {
   return [
     ...familleA(ctx),
@@ -1943,5 +2059,6 @@ export function construireLesCas(ctx: Contexte): Cas[] {
     ...familleR(),
     ...familleS(ctx),
     ...familleT(ctx),
+    ...familleU(ctx),
   ].filter((c) => ctx.plein || c.rapide);
 }

@@ -21,6 +21,7 @@ import {
 } from "../decor-d-avance.ts";
 
 import {
+  archiverUneSociete,
   auJourDeLaPlateforme,
   immediat,
   nombreDeFactures,
@@ -29,7 +30,9 @@ import {
   tour,
   payerDeuxFoisUnReleve,
   payerUneSecondeFois,
+  retablirUneSociete,
   retirerUnePlace,
+  societesComptees,
   uneSocieteDePlus,
   unNouveauDirigeant,
   unePlace,
@@ -95,6 +98,18 @@ export async function jouer(
   const photo = async () => photos.push(await photographier(db, p.licence));
   const lePointDeLOffre = async (etape: string, attendu: string): Promise<void> => {
     points.push({ invariant: "I9", etape, attendu, observe: await offreEnCours(db, p) });
+  };
+
+  // Les sociétés en plus que le script a ajoutées, dans l'ordre ; une archivée ne compte plus (SOC-05).
+  const societesEnPlus: Array<{ id: string; archivee: boolean }> = [];
+  const societesVivantes = (): number => 1 + societesEnPlus.filter((x) => !x.archivee).length;
+  const leCompteDesSocietes = async (etape: string): Promise<void> => {
+    points.push({
+      invariant: "I34",
+      etape,
+      attendu: String(societesVivantes()),
+      observe: String(await societesComptees(db, p.licence)),
+    });
   };
 
   let gestesDecales = 0;
@@ -209,13 +224,42 @@ export async function jouer(
           "select count(*)::int as n from facturation.licence_organisations where licence_id = $1",
           [p.licence],
         );
-        await uneSocieteDePlus(db, p.licence);
+        const id = await uneSocieteDePlus(db, p.licence);
+        societesEnPlus.push({ id, archivee: false });
         const apres = await compter(
           "select count(*)::int as n from facturation.licence_organisations where licence_id = $1",
           [p.licence],
         );
         temoin(apres === avant + 1, `la société en plus n'est pas rattachée (${avant} → ${apres})`);
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        await leCompteDesSocietes(`la société en plus du ${e.jour} est comptée`);
+        return;
+      }
+      case "societe_archivee": {
+        const vivante = [...societesEnPlus].reverse().find((x) => !x.archivee);
+        if (!vivante) throw new Error("aucune société en plus à archiver");
+        const avant = await nombreDeFactures(db, p.licence, cab?.cabinet);
+        await archiverUneSociete(db, s.operateur, vivante.id);
+        vivante.archivee = true;
+        // Archiver ne fait rien payer : si la base demandait un paiement, il serait réglé ici et
+        // la facture qui en naîtrait ferait tomber le point.
+        await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        await leCompteDesSocietes(`la société archivée le ${e.jour} ne compte plus`);
+        points.push({
+          invariant: "I34",
+          etape: `archiver la société le ${e.jour} n'écrit aucune facture`,
+          attendu: String(avant),
+          observe: String(await nombreDeFactures(db, p.licence, cab?.cabinet)),
+        });
+        return;
+      }
+      case "societe_retablie": {
+        const archivee = [...societesEnPlus].reverse().find((x) => x.archivee);
+        if (!archivee) throw new Error("aucune société archivée à rétablir");
+        await retablirUneSociete(db, archivee.id);
+        archivee.archivee = false;
+        await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
+        await leCompteDesSocietes(`la société rétablie le ${e.jour} recompte`);
         return;
       }
       case "place_retiree": {

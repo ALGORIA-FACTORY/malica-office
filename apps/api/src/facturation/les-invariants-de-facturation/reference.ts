@@ -36,6 +36,11 @@
  *     réactivation : période neuve, ancre neuve, aucun jour fermé n'est dû.
  *  8. L'annuel : 12 mois depuis la souscription, payé en une fois (12 − mois offerts) × prix, au
  *     taux du jour de souscription ; une montée sur l'annuel relance 12 mois.
+ *  9. Une société ARCHIVÉE ne compte ni dans le prix ni dans les places (décision du CEO, SOC-05) :
+ *     elle sort du prix à la PROCHAINE période, jamais d'une période déjà facturée (aucun avoir,
+ *     aucune facture, aucune montée : une baisse ne relance rien). La période facturée garde son
+ *     compte : une société qui arrive dans la capacité déjà payée ne relance rien non plus. Une
+ *     société rétablie recompte comme une société qui arrive.
  *
  * DÉCISIONS DU CEO que la référence applique (29 novembre 2026) : D2, un paiement tardif après la
  * fermeture ou une réactivation ouvre une période d'ancre neuve, les jours de fermeture sont
@@ -195,6 +200,8 @@ export type Etape =
   | { jour: Jour; quoi: "place" }
   | { jour: Jour; quoi: "place_retiree" }
   | { jour: Jour; quoi: "societe" }
+  | { jour: Jour; quoi: "societe_archivee" }
+  | { jour: Jour; quoi: "societe_retablie" }
   | { jour: Jour; quoi: "perimetre_coupe"; perimetre: "pme" | "cabinets" }
   | { jour: Jour; quoi: "transmettre" }
   | { jour: Jour; quoi: "releve_repaye" }
@@ -349,6 +356,8 @@ export function simuler(s: Scenario, r: Regles): Attendu {
   let ancre = s.essaiJusqua ?? s.ancre;
   let offre = s.offre;
   let societes = 1;
+  /** Les sociétés en plus archivées, que le script peut rétablir (une archivée ne compte plus). */
+  let archivees = 0;
   let membres = 0; // le titulaire n occupe aucune place (places_v l exclut)
   // DÉCISION PROPOSÉE AU CEO (C36, T17bis) : un périmètre coupé fige la facturation sans rien
   // facturer ; une montée sur un périmètre coupé est refusée par un refus nommé.
@@ -513,6 +522,30 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         ouvrir("reactivation", indexEtape, jour, jour, ajouterMois(jour, 1), offre, false, null);
       } else {
         ouvrir(cause, indexEtape, f, ancre, echeanceDe(ancre, f).fin, offre, false, null);
+      }
+    }
+  };
+
+  /**
+   * Une société de plus (arrivée ou rétablie) compte. DÉCISION PROPOSÉE AU CEO (C24, D3) : une société
+   * payante relance la période comme une montée. Elle se juge contre le compte de la période en
+   * cours, celui qu'elle a figé à son ouverture : une société qui entre dans la capacité déjà payée
+   * (la place d'une société archivée) ne relance rien.
+   */
+  const uneSocieteDePlus = (jour: Jour, indexEtape: number): void => {
+    societes += 1;
+    if (courante && courante.du <= jour && jour < courante.au && !resiliation) {
+      if (societesPayantes(courante.offre, jour) > courante.supplementSocietes) {
+        ouvrir(
+          "montee",
+          indexEtape,
+          jour,
+          jour,
+          ajouterMois(jour, 1),
+          courante.offre,
+          false,
+          courante,
+        );
       }
     }
   };
@@ -697,24 +730,22 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
         break;
       }
-      case "societe": {
-        // DÉCISION PROPOSÉE AU CEO (C24, D3) : une société payante relance la période comme une montée.
-        const avant = courante ? societesPayantes(courante.offre, e.jour) : 0;
-        societes += 1;
-        if (courante && courante.du <= e.jour && e.jour < courante.au) {
-          if (societesPayantes(courante.offre, e.jour) > avant && !resiliation) {
-            ouvrir(
-              "montee",
-              i,
-              e.jour,
-              e.jour,
-              ajouterMois(e.jour, 1),
-              courante.offre,
-              false,
-              courante,
-            );
-          }
-        }
+      case "societe":
+        uneSocieteDePlus(e.jour, i);
+        break;
+      case "societe_archivee": {
+        // SOC-05 : la société sort du compte, rien d'autre ne bouge : ni facture, ni avoir, ni période.
+        if (societes <= 1)
+          throw new Error(`scénario incohérent : aucune société en plus à archiver le ${e.jour}`);
+        societes -= 1;
+        archivees += 1;
+        break;
+      }
+      case "societe_retablie": {
+        if (archivees === 0)
+          throw new Error(`scénario incohérent : aucune société archivée à rétablir le ${e.jour}`);
+        archivees -= 1;
+        uneSocieteDePlus(e.jour, i);
         break;
       }
       case "place_retiree":

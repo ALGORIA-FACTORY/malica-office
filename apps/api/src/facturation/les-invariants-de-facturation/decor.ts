@@ -126,7 +126,7 @@ export async function unePlace(db: Db, tenant: string): Promise<void> {
 }
 
 /** Une société de plus rattachée à la licence (l'organisation en plus, au-delà de l'incluse). */
-export async function uneSocieteDePlus(db: Db, licence: string): Promise<void> {
+export async function uneSocieteDePlus(db: Db, licence: string): Promise<string> {
   const tenant = await uneOrganisation(db, "pme", "Société en plus");
   // Le titulaire dirige la nouvelle société : sans cela, le rattachement est illégitime.
   await db.query(
@@ -139,6 +139,46 @@ export async function uneSocieteDePlus(db: Db, licence: string): Promise<void> {
     [licence, tenant],
   );
   await immediat(db);
+  return tenant;
+}
+
+/**
+ * La plateforme archive la société par sa porte (motif obligatoire) : elle reste rattachée à sa
+ * licence (R7), elle ne compte plus (SOC-05). Un refus remonte, il n'est jamais avalé.
+ */
+export async function archiverUneSociete(db: Db, operateur: string, tenant: string): Promise<void> {
+  await enPersonne(db, operateur);
+  try {
+    await db.query(
+      "select public.plateforme_organisation_archiver($1, 'société archivée par l''épreuve')",
+      [tenant],
+    );
+  } finally {
+    await db.query("reset role");
+  }
+}
+
+/**
+ * Rétablir une société archivée : aucune porte ne le fait (INCERTAIN : le geste de rétablissement
+ * reste à décider), l'épreuve remet la donnée dans son état d'avant. Écriture directe du décor.
+ */
+export async function retablirUneSociete(db: Db, tenant: string): Promise<void> {
+  await db.query(
+    "update identity.organizations set archived_at = null, archived_reason = null where id = $1",
+    [tenant],
+  );
+  await immediat(db);
+}
+
+/** Les sociétés que la licence compte aujourd'hui : celles que `places_v` dit, les archivées en moins. */
+export async function societesComptees(db: Db, licence: string): Promise<number> {
+  await db.query("reset role");
+  return (
+    await db.query<{ n: number }>(
+      "select organisations as n from facturation.places_v where licence_id = $1",
+      [licence],
+    )
+  ).rows[0]!.n;
 }
 
 /** Une personne de moins dans la société : la dernière place occupée se libère. */

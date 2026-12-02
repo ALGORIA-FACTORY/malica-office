@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { INVARIANTS, juger, type Execution, type Invariant } from "./invariants.ts";
+import { INVARIANTS, juger, type Execution, type Invariant, type Point } from "./invariants.ts";
 import type {
   Facture,
   LigneDeLaTable,
@@ -46,6 +46,9 @@ const regles: Regles = {
   prix: (offre) => PRIX_DE_TEST[offre]!,
   siegesInclus: (offre) => (offre === "solo" ? 0 : 2),
   prixSiege: () => 5_000,
+  // SOC-05 : deux sociétés incluses, la troisième paie 29 000 (fixture, pas la grille de production).
+  organisationsIncluses: () => 2,
+  prixOrganisation: () => 29_000,
   moisOfferts: 2,
   fiscalite: (jour) => (jour >= LOI_DE_TEST.effet ? LOI_DE_TEST.apres : LOI_DE_TEST.avant),
   delaiDeFermeture: 14,
@@ -202,6 +205,31 @@ const SCENARIOS: Record<string, Scenario> = {
       { jour: "2027-04-01", quoi: "reactiver" },
     ],
   },
+  // SOC-05 : une société archivée pendant la période facturée sort du prix à la période suivante.
+  societeArchivee: {
+    ancre: "2026-12-01",
+    offre: "premium",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-10", quoi: "societe" },
+      { jour: "2026-12-10", quoi: "societe" },
+      { jour: "2026-12-10", quoi: "societe_archivee" },
+      passage("2027-01-10"),
+    ],
+  },
+  // SOC-05 : archivée puis rétablie dans la période, elle ne relance rien.
+  societeRetablie: {
+    ancre: "2026-12-01",
+    offre: "premium",
+    etapes: [
+      passage("2026-12-01"),
+      { jour: "2026-12-10", quoi: "societe" },
+      { jour: "2026-12-10", quoi: "societe" },
+      { jour: "2026-12-10", quoi: "societe_archivee" },
+      { jour: "2026-12-10", quoi: "societe_retablie" },
+      passage("2027-01-10"),
+    ],
+  },
   // C58 : un paiement en double, rendu par la plateforme.
   surplusRembourse: {
     ancre: "2026-12-01",
@@ -332,8 +360,30 @@ function observationParfaite(scenario: Scenario): { exec: Execution; obs: Observ
     mutations: { statut: true, montant: true, effacement: true },
     empreintes: new Map(factures.map((f) => [f.id, f.empreinte])),
   };
+  // Les constats de l'épreuve des sociétés (I34) : ce que la base dit après chaque geste, ici parfait.
+  const points: Point[] = [];
+  let vivantes = 1;
+  for (const e of scenario.etapes) {
+    if (e.quoi === "societe" || e.quoi === "societe_retablie") vivantes += 1;
+    else if (e.quoi === "societe_archivee") vivantes -= 1;
+    else continue;
+    points.push({
+      invariant: "I34",
+      etape: `${e.quoi} le ${e.jour}`,
+      attendu: String(vivantes),
+      observe: String(vivantes),
+    });
+    if (e.quoi === "societe_archivee")
+      points.push({
+        invariant: "I34",
+        etape: "aucune facture à l'archivage",
+        attendu: "2",
+        observe: "2",
+      });
+  }
   return {
     exec: execution(scenario, {
+      ...(points.length ? { points } : {}),
       etapesRefusees: attendu.refus.map((r) => r.indexEtape),
       ...(attendu.solde.rendu > 0 ? { remboursementsVoulus: 1 } : {}),
       ...(scenario.sansTarifALaNaissance ? { sansTarifDeclare: true } : {}),
@@ -586,6 +636,94 @@ describe("les mutations : chacune fait tomber l'invariant qui la voit", () => {
       scenario: "cabinet",
       attendu: ["I27"],
       muter: (e, o) => [e, { ...o, acces: o.acces.map((a) => ({ ...a, effetDu: "2026-12-10" })) }],
+    },
+    {
+      nom: "une société archivée que la licence compte encore (SOC-05)",
+      scenario: "societeArchivee",
+      attendu: ["I34"],
+      muter: (e, o) => [
+        {
+          ...e,
+          points: e.points!.map((x) =>
+            x.etape.startsWith("societe_archivee")
+              ? { ...x, observe: String(Number(x.observe) + 1) }
+              : x,
+          ),
+        },
+        o,
+      ],
+    },
+    {
+      nom: "une société rétablie que la licence ne recompte pas (SOC-05)",
+      scenario: "societeRetablie",
+      attendu: ["I34"],
+      muter: (e, o) => [
+        {
+          ...e,
+          points: e.points!.map((x) =>
+            x.etape.startsWith("societe_retablie")
+              ? { ...x, observe: String(Number(x.observe) - 1) }
+              : x,
+          ),
+        },
+        o,
+      ],
+    },
+    {
+      nom: "un archivage qui fait naître une facture (SOC-05)",
+      scenario: "societeArchivee",
+      attendu: ["I34"],
+      muter: (e, o) => [
+        {
+          ...e,
+          points: e.points!.map((x) =>
+            x.etape === "aucune facture à l'archivage" ? { ...x, observe: "3" } : x,
+          ),
+        },
+        o,
+      ],
+    },
+    {
+      nom: "le renouvellement qui compte encore la société archivée (SOC-05)",
+      scenario: "societeArchivee",
+      attendu: ["I3"],
+      muter: (e, o) => {
+        // Le renouvellement du 10 janvier est facturé 88 000 au lieu de 59 000 : la société compte encore.
+        const k = o.periodes.length - 1;
+        const ht = 88_000;
+        const tva = tvaDe(ht, o.factures[k]!.tauxMillionnieme);
+        return [
+          e,
+          avecLaFacture(
+            o,
+            k,
+            {
+              ht,
+              tva,
+              ttc: ht + tva + o.factures[k]!.timbre,
+              lignes: [{ libelle: "renouvellement", ht }],
+              sommeDesLignes: ht,
+            },
+            { prixCycle: ht },
+          ),
+        ];
+      },
+    },
+    {
+      nom: "une montée écrite quand la société est archivée (SOC-05)",
+      scenario: "societeArchivee",
+      attendu: ["I3"],
+      muter: (e, o) => [
+        e,
+        {
+          ...o,
+          periodes: [...o.periodes, { ...o.periodes[o.periodes.length - 1]!, du: "2026-12-10" }],
+          factures: [
+            ...o.factures,
+            { ...o.factures[o.factures.length - 1]!, id: "facture-en-trop" },
+          ],
+        },
+      ],
     },
     {
       nom: "une descente qui prend effet tout de suite",

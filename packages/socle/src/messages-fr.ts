@@ -4412,6 +4412,12 @@ export const fr = {
   "tour.geste.suspendre.confirmer": "Suspendre la licence",
   "tour.geste.reprendre.confirmer": "Reprendre la licence",
   "tour.geste.lectures.confirmer": "Accorder les lectures",
+  "tour.geste.archiver": "Archiver",
+  "tour.geste.archiver.confirmer": "Archiver la société",
+  "tour.geste.archiver.explication":
+    "La société ne compte plus dans les places de la licence : sa place est libérée. Elle sortira du prix à la prochaine période de facturation ; la période déjà facturée ne change pas et rien n'est remboursé. L'accès de sa comptabilité prend fin. Rien n'est supprimé.",
+  "tour.geste.archiver.fait":
+    "Société archivée. Sa place est libérée ; elle sortira du prix à la prochaine période de facturation. La période déjà facturée ne change pas.",
   "tour.geste.nombre": "Nombre",
   "tour.geste.mois": "Mois",
   "tour.gerer": "Gérer",
