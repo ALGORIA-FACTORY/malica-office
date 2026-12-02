@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  jourDeLaPiece,
   compteDuBadge,
   dateEnChiffres,
   enDebutDePhrase,
@@ -241,5 +242,12 @@ describe("le compte d'un badge", () => {
   it("plafonne à « 99+ » au-delà : trois chiffres débordent la pastille", () => {
     expect(compteDuBadge(100)).toBe("99+");
     expect(compteDuBadge(1234)).toBe("99+");
+  });
+});
+
+describe("la date d'une pièce lue", () => {
+  it("porte son année : « 01 février » seul ne dit pas de quelle année est la quittance (OCR-38)", () => {
+    expect(jourDeLaPiece("2026-02-01", "fr")).toMatch(/2026/);
+    expect(jourDeLaPiece("2026-02-01", "fr")).toMatch(/01/);
   });
 });

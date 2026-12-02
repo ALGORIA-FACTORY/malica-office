@@ -1657,6 +1657,12 @@ export interface PieceLue {
    */
   typeDeDocument: string | null;
   /**
+   * La grille du type que le sudoku a lu HORS FACTURE, d'après le titre imprimé (`pv_ago`,
+   * `releve_bancaire`, `recu_quittance`…) ; absent ou nul : une facture. L'écran s'en sert pour
+   * dire ce qu'est la pièce et ne pas lui réclamer un fournisseur ni un TTC.
+   */
+  typeLu?: string | null;
+  /**
    * Le montant de la pièce, chaîne décimale du Socle : le TTC, ou le net à payer quand une
    * retenue à la source est tranchée (même règle que la fiche).
    */

@@ -50,6 +50,12 @@ export interface FaitsDeLecture {
   totalDitParLaPersonne: boolean;
   /** `null` : aucune analyse n'existe pour cette pièce. */
   jugement: JugementDeLecture | null;
+  /**
+   * La pièce est d'un type hors facture dont la grille ne porte pas de total (relevé,
+   * procès-verbal : `ref.grille_en_tete`, aucun rôle « total »). Elle n'a pas de total à confirmer :
+   * ce qu'elle a lu (émetteur, date) suffit à ne pas la dire « non lue ». Absent : une facture.
+   */
+  typeSansTotal?: boolean;
 }
 
 /** Les états de normalisation qui disent « ce total n'est pas prouvé par le calcul ». */
@@ -59,7 +65,10 @@ const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu", "il
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   if (f.total === null && f.emetteur === null && f.dateDocument === null)
     return { code: "non_lue", niveau: "bloque" };
-  if (f.total === null) return { code: "total_absent", niveau: "bloque" };
+  if (f.total === null) {
+    if (f.typeSansTotal) return null;
+    return { code: "total_absent", niveau: "bloque" };
+  }
   const j = f.jugement;
   if (!j) return null;
   // Un avoir se dit même quand la personne a dit le total : c'est la NATURE qui est en cause.

@@ -22,7 +22,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
 import { nombre } from "@/lib/forfait";
-import { jourEtMois, jourOuInstant, momentDeLEnvoi, montant } from "@/lib/lisible";
+import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
 import {
   identifiantsDuLot,
@@ -1000,8 +1000,7 @@ function PmeCapturer() {
     setOu("societe");
   }
 
-  const jour = (iso: string | null) =>
-    iso === null ? null : jourOuInstant(iso, locale, { day: "2-digit", month: "long" });
+  const jour = (iso: string | null) => (iso === null ? null : jourDeLaPiece(iso, locale));
 
   /** La pièce montrée à « Vérifier » : une à la fois. */
   const enVerification = lues[Math.min(verifiee, Math.max(0, lues.length - 1))] ?? null;
