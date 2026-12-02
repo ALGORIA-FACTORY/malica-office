@@ -19,6 +19,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   groupesDeLaPile,
   joursDAttente,
+  montantDeLaPiece,
   pileDe,
   PILES,
   type PileDeLaFile,
@@ -77,7 +78,7 @@ function LigneDePiece({
     onError: (e: unknown) =>
       setErreur(texteDeLErreur(e, "components/malica/file-en-piles", t("common.error"))),
   });
-  const m = piece.montant ?? piece.montantLu;
+  const m = montantDeLaPiece(piece);
   const jours = joursDAttente(piece.envoyeeLe);
   return (
     <div>

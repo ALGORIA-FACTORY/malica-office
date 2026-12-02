@@ -4748,6 +4748,10 @@ export const en: Dict = {
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
   "pme.abonnement.aPayer":
     "Your subscription is due: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
+  "pme.abonnement.aPayer.premiere":
+    "Your subscription is due: {montant} incl. VAT to pay by {date}. The invoice is issued on payment.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "Your subscription is due: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
   "pme.abonnement.ferme.titre": "Your file is closed",
@@ -5178,6 +5182,9 @@ export const en: Dict = {
   "pme.prive.rayon.autres.sous": "Misc.",
   "pme.prive.rayon.aSoi": "My shelf",
   "pme.prive.rayon.nouveau": "New shelf",
+  "pme.prive.rayon.renommer": "Rename this shelf",
+  "pme.prive.rayon.renommer.nom": "New shelf name",
+  "pme.prive.rayon.renommer.valider": "Rename",
   "pme.prive.plutotSociete": "For the company instead",
   "pme.prive.papier": "Paper",
   "pme.prive.chercher": "Search a paper",

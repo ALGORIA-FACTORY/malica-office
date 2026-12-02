@@ -1791,6 +1791,11 @@ export interface CaptureRepository {
   /** Ranger un papier privé dont on est l'auteur : son rayon, et son nom s'il en a un. */
   rangerPrive(pieceId: string, rayon: string, nom: string | null): Promise<RangementPrive>;
   /**
+   * Renommer un rayon de son espace privé : le mot change sur tous ses rangements de la société,
+   * jamais sur ceux d'un autre. Renvoie combien de papiers ont changé de rayon.
+   */
+  renommerRayon(tenantId: string, ancien: string, nouveau: string): Promise<{ renommes: number }>;
+  /**
    * Les deux pas d'un dépôt, séparés pour que la file hors ligne reprenne
    * entre les deux : la ligne d'abord (même clé → même pièce), les octets
    * ensuite (redéposer remplace). Une application tuée au milieu rejoue le pas
@@ -4861,6 +4866,11 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+  /**
+   * Aucune facture du titulaire n'est encore née : c'est son PREMIER paiement, pas un
+   * renouvellement (27 novembre 2026, ONB-01).
+   */
+  premiere: boolean;
 }
 
 /** Le solde créditeur du titulaire, tel que `public.mon_solde()` le rend. */

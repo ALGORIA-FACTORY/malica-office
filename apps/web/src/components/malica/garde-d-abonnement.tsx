@@ -28,6 +28,17 @@ import { office } from "@/verticals/malica-office/composition";
 
 const OU = "pme.abonnement";
 
+/**
+ * Le mot de ce qui est dû : un PREMIER paiement ne se dit pas « à renouveler »
+ * (recette du 27 novembre 2026, ONB-01) ; c'est la base qui dit si c'en est un.
+ */
+function cleDeLEcheance(premiere: boolean, avecSolde: boolean) {
+  if (premiere) {
+    return avecSolde ? "pme.abonnement.aPayer.premiere.credit" : "pme.abonnement.aPayer.premiere";
+  }
+  return avecSolde ? "pme.abonnement.aPayer.credit" : "pme.abonnement.aPayer";
+}
+
 /** La page de paiement reste ouverte quand le dossier est fermé : c'est elle qui le rouvre. */
 const TOUJOURS_OUVERT = "/pme/payer/";
 
@@ -123,7 +134,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
       ? montantEtDevise(montant(d.credit_deduit, locale), d.devise)
       : null;
   const ligne = d
-    ? t(credit ? "pme.abonnement.aPayer.credit" : "pme.abonnement.aPayer", {
+    ? t(cleDeLEcheance(d.premiere, credit !== null), {
         montant: montantEtDevise(montant(d.montant_ttc, locale), d.devise),
         date: dateEnLettres(d.dernier_jour, locale),
         credit: credit ?? "",

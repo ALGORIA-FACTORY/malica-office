@@ -4546,6 +4546,10 @@ export const ar: Dict = {
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
   "pme.abonnement.aPayer":
     "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+  "pme.abonnement.aPayer.premiere":
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
@@ -4952,6 +4956,9 @@ export const ar: Dict = {
   "pme.prive.rayon.autres.sous": "متفرقات",
   "pme.prive.rayon.aSoi": "رفّي",
   "pme.prive.rayon.nouveau": "رف جديد",
+  "pme.prive.rayon.renommer": "إعادة تسمية هذا الرف",
+  "pme.prive.rayon.renommer.nom": "الاسم الجديد للرف",
+  "pme.prive.rayon.renommer.valider": "إعادة التسمية",
   "pme.prive.plutotSociete": "بل للشركة",
   "pme.prive.papier": "وثيقة",
   "pme.prive.chercher": "ابحث عن وثيقة",

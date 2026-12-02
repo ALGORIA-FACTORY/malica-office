@@ -73,7 +73,7 @@ import {
   valeurDuChamp,
   valeurLisible,
 } from "@/lib/champ-lisible";
-import { feuDuStatut } from "@/lib/file-cabinet";
+import { feuDuStatut, montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { MOT_CABINET } from "@/lib/statut";
@@ -620,10 +620,13 @@ function CabinetReviewDeLaPiece() {
   const luPourDecision = extraction?.payload as
     { issuer?: string; currency?: string; totals?: { ttc?: string | null } } | undefined;
   /** « ÉMETTEUR · montant devise », tel que lu — la décision et le panneau du retour. */
+  // Le montant est celui de la file quand elle connaît la pièce (CAB-44) : un
+  // seul chiffre, pas le total brut de la lecture que le jugement n'a pas retenu.
+  const montantDuTitreLu = montantDuTitre(dansLaFile, luPourDecision?.totals?.ttc);
   const titreDeLaPiece = [
     luPourDecision?.issuer,
-    luPourDecision?.totals?.ttc
-      ? `${montant(luPourDecision.totals.ttc, locale)} ${luPourDecision.currency ?? ""}`.trim()
+    montantDuTitreLu
+      ? `${montant(montantDuTitreLu, locale)} ${luPourDecision?.currency ?? ""}`.trim()
       : null,
   ]
     .filter(Boolean)

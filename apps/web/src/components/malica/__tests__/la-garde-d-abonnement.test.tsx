@@ -47,6 +47,7 @@ const DU: MonEcheance = {
   credit_deduit: "0",
   devise: "TND",
   titulaire: true,
+  premiere: false,
 };
 
 function monter() {
@@ -76,5 +77,26 @@ describe("la garde d'abonnement", () => {
     const ligne = await screen.findByText(/^pme\.abonnement\.aPayer\.credit /);
     expect(ligne.textContent).toContain("6,950\u00A0TND");
     expect(ligne.textContent).toContain("22,610\u00A0TND");
+  });
+
+  it("un premier paiement ne se dit jamais « à renouveler » (ONB-01, UX-06, REV-25)", async () => {
+    api.echeance = { ...DU, premiere: true };
+    monter();
+    expect(await screen.findByText(/^pme\.abonnement\.aPayer\.premiere /)).toBeTruthy();
+    expect(screen.queryByText(/^pme\.abonnement\.aPayer /)).toBeNull();
+  });
+
+  it("un premier paiement avec un solde déjà déduit se dit, lui aussi, sans « renouveler »", async () => {
+    api.echeance = { ...DU, premiere: true, credit_deduit: "6.950" };
+    monter();
+    const ligne = await screen.findByText(/^pme\.abonnement\.aPayer\.premiere\.credit /);
+    expect(ligne.textContent).toContain("6,950\u00A0TND");
+    expect(ligne.textContent).toContain("22,610\u00A0TND");
+  });
+
+  it("un renouvellement garde son mot", async () => {
+    api.echeance = { ...DU, premiere: false };
+    monter();
+    expect(await screen.findByText(/^pme\.abonnement\.aPayer /)).toBeTruthy();
   });
 });

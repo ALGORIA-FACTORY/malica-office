@@ -13,6 +13,8 @@ import { fr } from "@malica/socle/messages-fr";
 const CLES = [
   "pme.abonnement.aPayer",
   "pme.abonnement.aPayer.credit",
+  "pme.abonnement.aPayer.premiere",
+  "pme.abonnement.aPayer.premiere.credit",
   "notif.kind.abonnement.a_payer",
 ] as const;
 const RENOUVELLEMENT = { fr: /renouvel/i, en: /renew/i, ar: /تجديد/ };
