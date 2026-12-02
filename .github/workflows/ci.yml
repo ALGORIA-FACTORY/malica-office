@@ -57,6 +57,11 @@ jobs:
       - name: Infra
         run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
 
+      # Aucun secret avec sa valeur dans un fichier suivi par git : un secret
+      # commité reste dans l'historique, la seule défense est de ne pas le commiter.
+      - name: Aucun secret suivi
+        run: node --test infra/aucun-secret-dans-le-suivi.test.mjs
+
       # Les comptes de parcours : un modèle suivi, le vrai mot de passe jamais.
       - name: Comptes de parcours
         run: node --test outils/comptes-de-parcours.test.mjs
