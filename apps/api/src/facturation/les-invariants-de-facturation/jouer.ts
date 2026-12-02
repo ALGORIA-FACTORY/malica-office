@@ -256,7 +256,7 @@ export async function jouer(
       case "societe_retablie": {
         const archivee = [...societesEnPlus].reverse().find((x) => x.archivee);
         if (!archivee) throw new Error("aucune société archivée à rétablir");
-        await retablirUneSociete(db, archivee.id);
+        await retablirUneSociete(db, s.operateur, archivee.id);
         archivee.archivee = false;
         await payerCeQuiResteOuvert(db, p.licence, p.titulaire);
         await leCompteDesSocietes(`la société rétablie le ${e.jour} recompte`);

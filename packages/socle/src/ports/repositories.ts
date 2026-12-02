@@ -5428,6 +5428,20 @@ export interface PmeDeLaTour {
   echeance_le: string | null;
 }
 
+/**
+ * Une société archivée, vue de la tour : l'archivage la sort de la liste des PME et de leur fiche,
+ * c'est ici qu'on la retrouve pour la réactiver.
+ */
+export interface SocieteArchiveeDeLaTour {
+  id: string;
+  nom: string;
+  matricule: string | null;
+  juridiction: string;
+  /** L'instant de l'archivage, en ISO 8601. */
+  archivee_le: string;
+  motif: string | null;
+}
+
 /** Un geste de la tour sur une licence (`plateforme.interventions`). */
 export interface InterventionDeLaTour {
   id: string;
@@ -5939,6 +5953,13 @@ export interface TourRepository {
     organisationId: string,
     motif: string,
   ): Promise<{ organisation_id: string; archivee_le: string }>;
+  /** Rétablir une société archivée, motif à l'appui : elle recompte. Idempotent. */
+  reactiverOrganisation(
+    organisationId: string,
+    motif: string,
+  ): Promise<{ organisation_id: string; reactivee_le: string | null; deja_active: boolean }>;
+  /** Les sociétés archivées, de la plus récemment archivée : la liste des PME ne les montre plus. */
+  societesArchivees(): Promise<SocieteArchiveeDeLaTour[]>;
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;

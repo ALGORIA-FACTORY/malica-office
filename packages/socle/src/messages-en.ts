@@ -2416,6 +2416,7 @@ export const en: Dict = {
   "refus.organisation.deja_dirigee":
     "This company already has members: its managers invite people themselves.",
   "refus.archivage.motif_requis": "Say why this organisation is archived.",
+  "refus.reactivation.motif_requis": "Say why this company is reactivated.",
   "refus.organisation.emettrice":
     "This organisation issues Malica’s invoices: designate another issuer before archiving it.",
   "refus.introuvable.invitation": "Invitation not found, or you do not have access to it.",
@@ -4295,6 +4296,16 @@ export const en: Dict = {
     "The company no longer counts toward the licence places: its place is freed. It leaves the price at the next billing period; the period already billed does not change and nothing is refunded. Its accountant's access ends. Nothing is deleted.",
   "tour.geste.archiver.fait":
     "Company archived. Its place is freed; it leaves the price at the next billing period. The period already billed does not change.",
+  "tour.geste.reactiver": "Reactivate",
+  "tour.geste.reactiver.confirmer": "Reactivate the company",
+  "tour.geste.reactiver.explication":
+    "The company counts again, as of now, among the licence's companies and places. If the current subscription already counted it, nothing more is billed: it enters the price at the next billing period. If its place has been taken, or a period was renewed without it, and it exceeds the companies included in the plan, an extra-company invoice is requested, with the unused value of the current period deducted. Its accountant's former access does not come back. Nothing is deleted.",
+  "tour.geste.reactiver.fait":
+    "Company reactivated. It counts again, as of now, among the licence's companies and places. If it exceeds what the current period covers, an extra-company invoice is requested; otherwise it enters the price at the next billing period.",
+  "tour.geste.reactiver.deja": "This company was no longer archived: nothing has changed.",
+  "tour.archivees.titre": "Archived companies",
+  "tour.archivees.vide": "No archived company.",
+  "tour.archivees.le": "Archived on {date}",
   "tour.geste.nombre": "Number",
   "tour.geste.mois": "Month",
   "tour.gerer": "Manage",

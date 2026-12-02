@@ -981,6 +981,114 @@ describe("les règles par défaut proposées au CEO, chacune une décision nomm�
       );
     });
 
+    it("cas 1 : la place libérée est reprise, puis la société revient : une montée, pas la période suivante (D3)", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [
+            ...base,
+            archivee("2026-12-10"),
+            societes("2026-12-10"),
+            retablie("2026-12-10"),
+            passage("2027-01-10"),
+          ],
+        },
+        REGLES(),
+      );
+      // Deux sociétés payantes (4 sur 2 incluses) : 59 000 + 2 × 29 000, le même jour, dans la période.
+      assert.deepEqual(
+        a.periodes.map((p) => [p.cause, p.du, p.prixCycle]),
+        [
+          ["naissance", "2026-12-01", 59_000],
+          ["montee", "2026-12-10", 88_000],
+          ["montee", "2026-12-10", 117_000],
+          ["renouvellement", "2027-01-10", 117_000],
+        ],
+      );
+    });
+
+    it("cas 2 : rétablie après un renouvellement qui l'excluait, société payante : une montée le jour du retour (D3)", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [
+            ...base,
+            archivee("2026-12-10"),
+            passage("2027-01-10"),
+            retablie("2027-01-11"),
+            passage("2027-01-11"),
+            passage("2027-02-11"),
+          ],
+        },
+        REGLES(),
+      );
+      // La montée du 10 décembre a relancé la période : la frontière est le 10 janvier.
+      assert.deepEqual(
+        a.periodes.map((p) => [p.cause, p.du, p.prixCycle]),
+        [
+          ["naissance", "2026-12-01", 59_000],
+          ["montee", "2026-12-10", 88_000],
+          ["renouvellement", "2027-01-10", 59_000],
+          ["montee", "2027-01-11", 88_000],
+          ["renouvellement", "2027-02-11", 88_000],
+        ],
+      );
+    });
+
+    it("cas 2 : rétablie après un renouvellement, société incluse : aucune montée, le renouvellement suivant la compte", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [
+            passage("2026-12-01"),
+            societes("2026-12-10"),
+            archivee("2026-12-10"),
+            passage("2027-01-01"),
+            retablie("2027-01-02"),
+            passage("2027-01-02"),
+            passage("2027-02-01"),
+          ],
+        },
+        REGLES(),
+      );
+      // Deux sociétés, toutes deux incluses : le prix ne bouge jamais.
+      assert.deepEqual(
+        a.periodes.map((p) => [p.cause, p.du, p.prixCycle]),
+        [
+          ["naissance", "2026-12-01", 59_000],
+          ["renouvellement", "2027-01-01", 59_000],
+          ["renouvellement", "2027-02-01", 59_000],
+        ],
+      );
+    });
+
+    it("cas 3 : rétablie aussitôt, dans l'inclus, rien entre-temps : aucune période de plus", () => {
+      const a = simuler(
+        {
+          ancre: "2026-12-01",
+          offre: "premium",
+          etapes: [
+            passage("2026-12-01"),
+            societes("2026-12-10"),
+            archivee("2026-12-10"),
+            retablie("2026-12-10"),
+            passage("2027-01-01"),
+          ],
+        },
+        REGLES(),
+      );
+      assert.deepEqual(
+        a.periodes.map((p) => [p.cause, p.prixCycle]),
+        [
+          ["naissance", 59_000],
+          ["renouvellement", 59_000],
+        ],
+      );
+    });
+
     it("refuse un script incohérent : rien à archiver, rien à rétablir", () => {
       assert.throws(
         () =>

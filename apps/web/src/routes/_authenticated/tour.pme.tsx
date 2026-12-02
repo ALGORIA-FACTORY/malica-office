@@ -11,6 +11,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { FicheDeLaPme } from "@/components/malica/tour/fiche-pme";
 import { useClientsDeLaTour } from "@/components/malica/tour/donnees";
+import { SocietesArchivees } from "@/components/malica/tour/societes-archivees";
 import { TableDesPme } from "@/components/malica/tour/table-des-pme";
 import {
   BandeauDeChiffres,
@@ -148,6 +149,8 @@ function PmeDeLaTour() {
           )}
         </div>
       </div>
+
+      <SocietesArchivees />
 
       {ouverte ? <FicheDeLaPme key={ouverte.id} pme={ouverte} fermer={fermer} /> : null}
     </div>

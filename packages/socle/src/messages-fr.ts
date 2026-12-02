@@ -2494,6 +2494,7 @@ export const fr = {
   "refus.organisation.deja_dirigee":
     "Cette société a déjà des membres : ses dirigeants invitent eux-mêmes.",
   "refus.archivage.motif_requis": "Dites pourquoi cette organisation est archivée.",
+  "refus.reactivation.motif_requis": "Dites pourquoi cette société est réactivée.",
   "refus.organisation.emettrice":
     "Cette organisation émet les factures Malica : désignez un autre émetteur avant de l’archiver.",
   "refus.introuvable.invitation": "Invitation introuvable, ou vous n’y avez pas accès.",
@@ -4418,6 +4419,16 @@ export const fr = {
     "La société ne compte plus dans les places de la licence : sa place est libérée. Elle sortira du prix à la prochaine période de facturation ; la période déjà facturée ne change pas et rien n'est remboursé. L'accès de sa comptabilité prend fin. Rien n'est supprimé.",
   "tour.geste.archiver.fait":
     "Société archivée. Sa place est libérée ; elle sortira du prix à la prochaine période de facturation. La période déjà facturée ne change pas.",
+  "tour.geste.reactiver": "Réactiver",
+  "tour.geste.reactiver.confirmer": "Réactiver la société",
+  "tour.geste.reactiver.explication":
+    "La société recompte dès maintenant dans les sociétés et les places de la licence. Si l'abonnement en cours la comptait déjà, rien n'est facturé de plus : elle entre dans le prix à la prochaine période de facturation. Si sa place a été reprise, ou si une période a été renouvelée sans elle, et qu'elle dépasse les sociétés comprises dans l'offre, une facture de société en plus est demandée, la valeur non utilisée de la période en cours déduite. L'ancien accès de sa comptabilité ne revient pas. Rien n'est supprimé.",
+  "tour.geste.reactiver.fait":
+    "Société réactivée. Elle recompte dès maintenant dans les sociétés et les places de la licence. Si elle dépasse ce que la période en cours couvre, une facture de société en plus est demandée ; sinon elle entre dans le prix à la prochaine période de facturation.",
+  "tour.geste.reactiver.deja": "Cette société n'était déjà plus archivée : rien n'a changé.",
+  "tour.archivees.titre": "Sociétés archivées",
+  "tour.archivees.vide": "Aucune société archivée.",
+  "tour.archivees.le": "Archivée le {date}",
   "tour.geste.nombre": "Nombre",
   "tour.geste.mois": "Mois",
   "tour.gerer": "Gérer",

@@ -5,7 +5,11 @@
  *     ni dans les places occupées (sièges, invitations en attente, places de comptable) ;
  *   - la place est libérée tout de suite pour le plafond, le prix l'ignore à la PROCHAINE période :
  *     l'archivage n'écrit ni facture, ni avoir, ni période, ni paiement (R4 : aucun remboursement) ;
- *   - la société reste rattachée à sa licence (R7 : rien ne s'efface) : rétablie, elle recompte ;
+ *   - la société reste rattachée à sa licence (R7 : rien ne s'efface) : rétablie par la porte de la
+ *     plateforme (`plateforme_organisation_reactiver`), elle recompte ;
+ *   - le rétablissement est le miroir de l'archivage : plateforme seule, motif obligatoire, une
+ *     société seulement, journalisé, idempotent, sans fuite d'une société à l'autre, et il ne dépasse
+ *     jamais les plafonds de l'offre (sociétés, sièges) ni ne reprend un matricule déjà repris ;
  *   - une personne qui siège aussi dans une société vivante de la licence ne compte qu'une fois.
  *
  * Le jeu du prix sur plusieurs périodes (archivée avant le début, pendant une période déjà facturée,
@@ -56,18 +60,23 @@ async function personne(db: pg.PoolClient, tenant: string, role: string): Promis
   return u;
 }
 
-/** Une licence Premium à la grille du 17 octobre, avec `n` sociétés que son titulaire dirige. */
-async function decor(db: pg.PoolClient, n: number): Promise<Decor> {
+/**
+ * Une licence Premium à la grille du 17 octobre, avec `n` sociétés que son titulaire dirige. Une
+ * seconde licence du même monde (`voisine`) partage l'opérateur et l'émetteur de la première.
+ */
+async function decor(db: pg.PoolClient, n: number, voisine?: Decor): Promise<Decor> {
   const titulaire = randomUUID();
-  const operateur = randomUUID();
-  await personnesDEssai(db, titulaire, operateur);
-  await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-  const emetteur = await societe(db, "ALGORIA Factory d'essai");
-  await db.query(
-    `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-     values ($1, date '2026-01-01', $2)`,
-    [emetteur, operateur],
-  );
+  const operateur = voisine?.operateur ?? randomUUID();
+  await personnesDEssai(db, titulaire, ...(voisine ? [] : [operateur]));
+  if (!voisine) {
+    await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+    const emetteur = await societe(db, "ALGORIA Factory d'essai");
+    await db.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2)`,
+      [emetteur, operateur],
+    );
+  }
   const premiere = await societe(db, "Société 1");
   await db.query(
     "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
@@ -121,11 +130,25 @@ const archiver = (db: pg.PoolClient, d: Decor, tenant: string) =>
     db.query("select public.plateforme_organisation_archiver($1, 'société en double')", [tenant]),
   );
 
-const retablir = (db: pg.PoolClient, tenant: string) =>
-  db.query(
-    "update identity.organizations set archived_at = null, archived_reason = null where id = $1",
-    [tenant],
+const retablir = (db: pg.PoolClient, d: Decor, tenant: string, motif = "erreur d'archivage") =>
+  sous(db, d.operateur, () =>
+    db.query<{ r: { organisation_id: string; reactivee_le: string | null; deja_active: boolean } }>(
+      "select public.plateforme_organisation_reactiver($1, $2) as r",
+      [tenant, motif],
+    ),
   );
+
+/** L'état d'une société : archivée ou non, et ce que le journal en dit. */
+const etat = async (db: pg.PoolClient, tenant: string) =>
+  (
+    await db.query<{ archivee: boolean; motif: string | null; reactivations: number }>(
+      `select o.archived_at is not null as archivee, o.archived_reason as motif,
+              (select count(*)::int from audit.event_log a
+                where a.object_id = o.id and a.action = 'organisation.reactivee') as reactivations
+         from identity.organizations o where o.id = $1`,
+      [tenant],
+    )
+  ).rows[0]!;
 
 interface Comptes {
   organisations: number;
@@ -245,9 +268,190 @@ describe("une société archivée libère sa place", { skip: !ADMIN }, () => {
       const derniere = d.societes[d.societes.length - 1]!;
       await archiver(db, d, derniere);
       assert.equal((await comptes(db, d.licence)).organisations, g.incluses);
-      await retablir(db, derniere);
+      const argentAvant = await argent(db, d.licence);
+      const r = (await retablir(db, d, derniere, "archivée par erreur")).rows[0]!.r;
+      assert.equal(r.organisation_id, derniere);
+      assert.equal(r.deja_active, false);
+      assert.ok(r.reactivee_le, "le jour du rétablissement est rendu");
       assert.equal((await comptes(db, d.licence)).organisations, g.incluses + 1);
       assert.equal((await devis(db, d.licence)).societes, g.incluses + 1);
+      assert.deepEqual(await etat(db, derniere), {
+        archivee: false,
+        motif: null,
+        reactivations: 1,
+      });
+      assert.deepEqual(
+        await argent(db, d.licence),
+        argentAvant,
+        "sans période payée, rien n'est dû : le rétablissement n'écrit ni facture ni paiement",
+      );
+      const journal = await db.query<{ payload: { motif: string; nom: string } }>(
+        `select payload from audit.event_log
+          where object_id = $1 and action = 'organisation.reactivee'`,
+        [derniere],
+      );
+      assert.equal(journal.rows[0]!.payload.motif, "archivée par erreur");
+      assert.equal(journal.rows[0]!.payload.nom, `Société ${g.incluses + 1}`);
+    });
+  });
+
+  it("le rétablissement est idempotent : une société qui n'est pas archivée ne change pas et ne se journalise pas", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const d = await decor(db, g.incluses + 1);
+      const derniere = d.societes[d.societes.length - 1]!;
+      const argentAvant = await argent(db, d.licence);
+      // Jamais archivée : rien à faire.
+      const a = (await retablir(db, d, derniere)).rows[0]!.r;
+      assert.deepEqual([a.deja_active, a.reactivee_le], [true, null]);
+      assert.deepEqual(await etat(db, derniere), {
+        archivee: false,
+        motif: null,
+        reactivations: 0,
+      });
+      // Archivée, rétablie, rétablie encore : un seul rétablissement au journal.
+      await archiver(db, d, derniere);
+      assert.equal((await retablir(db, d, derniere)).rows[0]!.r.deja_active, false);
+      assert.equal((await retablir(db, d, derniere)).rows[0]!.r.deja_active, true);
+      assert.equal((await etat(db, derniere)).reactivations, 1);
+      assert.equal((await comptes(db, d.licence)).organisations, g.incluses + 1);
+      assert.deepEqual(await argent(db, d.licence), argentAvant);
+    });
+  });
+
+  it("le rétablissement est réservé à la plateforme, motivé, et ne touche qu'une société", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const d = await decor(db, g.incluses + 2);
+      const [a, b] = [d.societes[g.incluses]!, d.societes[g.incluses + 1]!];
+      await archiver(db, d, a);
+      await archiver(db, d, b);
+
+      // Le titulaire de la licence, dirigeant de la société archivée, n'est pas la plateforme.
+      await assert.rejects(
+        sous(db, d.titulaire, () =>
+          db.query("select public.plateforme_organisation_reactiver($1, 'je reviens')", [a]),
+        ),
+        /refus\.reserve\.plateforme/,
+      );
+      for (const motif of ["", "   "]) {
+        await assert.rejects(retablir(db, d, a, motif), /refus\.reactivation\.motif_requis/);
+      }
+      await assert.rejects(
+        retablir(db, d, "00000000-0000-0000-0000-000000000000"),
+        /refus\.introuvable\.organisation/,
+      );
+      const cabinet = (
+        await db.query<{ id: string }>(
+          `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id)
+           values ('cabinet', 'Cabinet d''essai', 'TN', 'TND', $1) returning id`,
+          [matriculeDEssai()],
+        )
+      ).rows[0]!.id;
+      await assert.rejects(retablir(db, d, cabinet), /refus\.organisation\.pas_une_societe/);
+      assert.equal((await etat(db, a)).archivee, true, "les refus n'ont rien rétabli");
+
+      // Un seul rétablissement : la voisine, archivée aussi, le reste.
+      await retablir(db, d, a);
+      assert.equal((await etat(db, a)).archivee, false);
+      assert.equal((await etat(db, b)).archivee, true, "aucune fuite d'une société à l'autre");
+      assert.equal((await comptes(db, d.licence)).organisations, g.incluses + 1);
+    });
+  });
+
+  it("une société d'une autre licence ne bouge pas, et ne se compte pas ailleurs", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const d = await decor(db, g.incluses + 1);
+      const autre = await decor(db, g.incluses + 1, d);
+      const [x, y] = [d.societes[g.incluses]!, autre.societes[g.incluses]!];
+      await archiver(db, d, x);
+      await archiver(db, autre, y);
+
+      await retablir(db, d, x);
+
+      assert.equal((await comptes(db, d.licence)).organisations, g.incluses + 1);
+      assert.equal((await comptes(db, autre.licence)).organisations, g.incluses, "l'autre licence");
+      assert.equal((await etat(db, y)).archivee, true);
+    });
+  });
+
+  it("le matricule repris entre-temps refuse le rétablissement, nommément", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const d = await decor(db, g.incluses + 1);
+      const derniere = d.societes[d.societes.length - 1]!;
+      await archiver(db, d, derniere);
+      const matricule = (
+        await db.query<{ legal_id: string }>(
+          "select legal_id from identity.organizations where id = $1",
+          [derniere],
+        )
+      ).rows[0]!.legal_id;
+      // Une autre société, vivante, a repris le matricule libéré par l'archivage.
+      await db.query(
+        `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id)
+         values ('pme', 'Reprise', 'TN', 'TND', $1)`,
+        [matricule],
+      );
+      await db.query("savepoint matricule");
+      await assert.rejects(retablir(db, d, derniere), /refus\.societe\.matricule_existant/);
+      await db.query("rollback to savepoint matricule");
+      assert.equal((await etat(db, derniere)).archivee, true);
+    });
+  });
+
+  it("le rétablissement ne dépasse pas les sociétés que l'offre porte", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const { max } = (
+        await db.query<{ max: number }>(
+          "select (ref.offre_a('premium', $1::date)).organisations_max as max",
+          [GRILLE],
+        )
+      ).rows[0]!;
+      const d = await decor(db, max);
+      const archivee = d.societes[max - 1]!;
+      await archiver(db, d, archivee);
+      // La place libérée est reprise par une société qui arrive : l'offre est de nouveau pleine.
+      const reprise = await societe(db, "Reprise de la place");
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [reprise, d.titulaire],
+      );
+      await db.query(
+        "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+        [d.licence, reprise],
+      );
+      assert.equal((await comptes(db, d.licence)).organisations, max);
+      assert.ok(g.incluses < max);
+
+      await db.query("savepoint plein");
+      await assert.rejects(retablir(db, d, archivee), /refus\.licence\.organisation_de_plus/);
+      await db.query("rollback to savepoint plein");
+
+      assert.equal((await etat(db, archivee)).archivee, true);
+      assert.equal((await comptes(db, d.licence)).organisations, max);
+    });
+  });
+
+  it("le rétablissement ne dépasse pas les sièges que l'offre porte", async () => {
+    await aBlanc(async (db) => {
+      const g = await grille(db);
+      const d = await decor(db, g.incluses);
+      const [vivante, archivee] = [d.societes[0]!, d.societes[d.societes.length - 1]!];
+      for (let i = 0; i < g.sieges_max; i++) await personne(db, archivee, "collaborateur");
+      await archiver(db, d, archivee);
+      // Les sièges libérés sont repris par la société vivante.
+      await personne(db, vivante, "collaborateur");
+      assert.equal(await occupees(db, d.licence), 1);
+
+      await db.query("savepoint plein");
+      await assert.rejects(retablir(db, d, archivee), /refus\.place\.offre_pleine/);
+      await db.query("rollback to savepoint plein");
+
+      assert.equal((await etat(db, archivee)).archivee, true);
+      assert.equal(await occupees(db, d.licence), 1, "rien n'a été rétabli à moitié");
     });
   });
 
