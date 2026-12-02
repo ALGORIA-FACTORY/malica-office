@@ -87,6 +87,13 @@ describe("PAY-27 : la grille se chiffre TTC aux cinq offres", { skip: !ADMIN }, 
           offre,
         );
       }
+      // Le millime, pas le centime : 12,345 × 19 % = 2,34555 → 2,346 (demi supérieur) ; TTC 12,345 + 2,346 + 1,000.
+      const millime = await db.query<{ r: Record<string, unknown> }>(
+        "select public.prix_ttc($1::numeric, $2::date) as r",
+        ["12.345", JOUR_DE_LA_GRILLE],
+      );
+      assert.equal(Number(millime.rows[0]!.r["tva"]), 2.346);
+      assert.equal(Number(millime.rows[0]!.r["ttc"]), 15.691);
       // L'année : dix mois payés sur douze, soit dix fois le prix Basic.
       const { rows } = await db.query<{ r: Record<string, unknown> }>(
         "select public.prix_ttc($1::numeric, $2::date) as r",
