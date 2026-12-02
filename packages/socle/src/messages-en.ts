@@ -5120,6 +5120,9 @@ export const en: Dict = {
   "pme.piece.elleEstPartie.texte":
     "A correction sends it back to your accountant as “to re-approve” — they do their work again, and that is normal. A deletion asks for their agreement, under their duty to retain: the decision is recorded in the log, whatever it is.",
   "pme.piece.demanderSuppression": "Request deletion",
+  "pme.piece.demanderSuppression.sur":
+    "Ask {qui} to approve deleting this document? It stays kept until the request is approved.",
+  "pme.piece.demanderSuppression.oui": "Yes, send the request",
   "pme.piece.mettreAuPrive": "Move it to my private space",
   "pme.piece.suppressionRefusee": "Deletion refused by your accountant.",
   "pme.piece.siege":

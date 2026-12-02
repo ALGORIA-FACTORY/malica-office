@@ -25,6 +25,7 @@ import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
+import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
 import { FeuilleDeCorrection, type GenreDeSaisie } from "@/components/malica/feuille-de-correction";
 import { LigneDeLecture } from "@/components/malica/ligne-de-lecture";
 import { PiedDeLecture, type EtatDuMontant } from "@/components/malica/pied-de-lecture";
@@ -1960,16 +1961,12 @@ function PieceScreen() {
           </>
         )}
         {chezLeCabinetNonLue && demanderLaSuppression ? (
-          <button
-            type="button"
-            disabled={demanderLaSuppression.isPending}
-            onClick={() => demanderLaSuppression.mutate()}
-            className="h-[48px] w-full text-[14px] font-medium text-signal-stop disabled:opacity-50"
-          >
-            {demanderLaSuppression.isPending
-              ? t("common.loading")
-              : t("pme.piece.demanderSuppression")}
-          </button>
+          <DemandeDeSuppression
+            variante="mobile"
+            qui={aQuiJeDemande}
+            enCours={demanderLaSuppression.isPending}
+            onConfirmer={() => demanderLaSuppression.mutate()}
+          />
         ) : null}
         {chezLeCabinetNonLue ? suiviDeLaSuppression : null}
         {/*
@@ -3391,20 +3388,12 @@ function PieceScreen() {
                   </button>
                 ) : null}
                 {demanderLaSuppression ? (
-                  <button
-                    type="button"
-                    className="f-ligne sup"
-                    disabled={demanderLaSuppression.isPending}
-                    onClick={() => demanderLaSuppression.mutate()}
-                  >
-                    <span className="bd">
-                      <span className="lb-a">
-                        {demanderLaSuppression.isPending
-                          ? t("common.loading")
-                          : t("pme.piece.demanderSuppression")}
-                      </span>
-                    </span>
-                  </button>
+                  <DemandeDeSuppression
+                    variante="dossier"
+                    qui={aQuiJeDemande}
+                    enCours={demanderLaSuppression.isPending}
+                    onConfirmer={() => demanderLaSuppression.mutate()}
+                  />
                 ) : null}
                 {/*
                  * Effacer : tant que la pièce n'est pas partie au cabinet ni

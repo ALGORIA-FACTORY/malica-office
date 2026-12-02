@@ -5261,6 +5261,9 @@ export const fr = {
   "pme.piece.elleEstPartie.texte":
     "Une correction la renvoie en « à revalider » chez votre comptabilité — elle refait son travail, et c’est normal. Une suppression lui demande son accord, au titre de sa conservation : la décision s’inscrit au journal, quelle qu’elle soit.",
   "pme.piece.demanderSuppression": "Demander la suppression",
+  "pme.piece.demanderSuppression.sur":
+    "Demander à {qui} d'accorder la suppression de cette pièce ? Elle reste conservée tant que la demande n'est pas accordée.",
+  "pme.piece.demanderSuppression.oui": "Oui, envoyer la demande",
   "pme.piece.mettreAuPrive": "La mettre dans mon espace privé",
   "pme.piece.suppressionRefusee": "Suppression refusée par votre comptabilité.",
   "pme.piece.siege":

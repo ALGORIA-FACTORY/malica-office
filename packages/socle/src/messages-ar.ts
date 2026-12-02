@@ -4896,6 +4896,9 @@ export const ar: Dict = {
   "pme.piece.elleEstPartie.texte":
     "التصحيح يُعيدها إلى حالة «في انتظار مصادقة جديدة» عند محاسبك — يعيد عمله، وهذا طبيعي. والحذف يستوجب موافقته بحكم واجب الحفظ: والقرار يُسجَّل في السجلّ، أيًّا كان.",
   "pme.piece.demanderSuppression": "طلب الحذف",
+  "pme.piece.demanderSuppression.sur":
+    "هل تطلبون من {qui} الموافقة على حذف هذه الوثيقة؟ تبقى محفوظة إلى أن يُوافَق على الطلب.",
+  "pme.piece.demanderSuppression.oui": "نعم، أرسل الطلب",
   "pme.piece.mettreAuPrive": "نقلها إلى فضائي الخاص",
   "pme.piece.suppressionRefusee": "رفض محاسبك الحذف.",
   "pme.piece.siege": "ترى هذا الملف لأنّك أدخلت إليه وثيقة. والمسيّر هو من يُرسل إلى المحاسبة.",
