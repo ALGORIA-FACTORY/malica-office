@@ -19,7 +19,7 @@
  * (l'intégration s'appelle ainsi), « jeton » / « token » (plan de jetons de la page, côté lecteurs ; longueur de
  * réponse de l'assistant, côté tour). Les remplacer est un choix de rédaction, laissé au dirigeant.
  *
- * Reste ouvert, dit (deux `it.todo`, visibles à chaque exécution) : côté PME l'arabe est déjà tenu par
+ * Reste ouvert, dit (un `it.todo`, visible à chaque exécution, et deux épreuves d'inventaire qui plafonnent la dérive) : côté PME l'arabe est déjà tenu par
  * `vocabulaire-de-la-pme.test.ts`, mais la tour et l'adresse disent encore « مكتب محاسبة » ; et l'arabe de « mandat » porte trois mots (التكليف, الوكالة, التفويض) — choix du mot et accords à
  * faire valider par un relecteur arabe.
  */
@@ -114,11 +114,50 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     expect(fautes).toEqual([]);
   });
 
-  it.todo(
-    "structure comptable — ar hors PME : « مكتب محاسبة » dit encore la comptabilité dans la tour et à l'adresse (8 clés) — mot et pluriel à faire valider par un relecteur arabe",
-  );
+  /*
+   * Arabe : le CHOIX du mot revient à un relecteur arabe (décision déclarée, jamais prise ici). Ces deux épreuves
+   * tiennent ce qui se tient sans lui : l'inventaire de ce qui reste dit autrement ne grossit pas. Ajouter une
+   * clé qui dit « مكتب محاسبة » ou un quatrième mot pour « mandat » fait rougir : on le décide alors, on ne le subit pas.
+   */
+  it("structure comptable — ar hors PME : « مكتب محاسبة » reste confiné aux quatre clés de la tour déjà recensées", () => {
+    const recensees = [
+      "tour.abonnement.releve.aide",
+      "tour.assistant.relecture.aide",
+      "tour.facturation.cabinets.aide",
+      "tour.factures.payeur.cabinet",
+    ];
+    const portent = Object.entries(dict("ar"))
+      .filter(([, v]) => SANS_VARIABLES(v).includes("مكتب محاسبة"))
+      .map(([k]) => k)
+      .sort();
+    expect(portent).toEqual(recensees);
+    // côté PME, jamais : « المكتب » est tenu par vocabulaire-de-la-pme.test.ts, et cette locution n'y entre pas non plus
+    expect(portent.filter((k) => k.startsWith("pme."))).toEqual([]);
+  });
+
+  it("mandat — ar : trois mots recensés (تكليف, وكالة, تفويض), et rien de plus dispersé qu'aujourd'hui", () => {
+    const MOTS = ["تكليف", "وكالة", "تفويض"] as const;
+    const portent = Object.keys(dict("fr")).filter((k) =>
+      MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)),
+    );
+    const parMot = Object.fromEntries(
+      MOTS.map((m) => [
+        m,
+        portent.filter((k) => SANS_VARIABLES(dict("ar")[k]!).includes(m)).length,
+      ]),
+    );
+    const sansAucun = portent.filter(
+      (k) => !MOTS.some((m) => SANS_VARIABLES(dict("ar")[k]!).includes(m)),
+    ).length;
+    // plafonds = l'état relevé le 02/12/2026 ; en dessous, c'est une unification en marche (bienvenue), au-dessus une dérive
+    expect(parMot["تكليف"]).toBeLessThanOrEqual(43);
+    expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
+    expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
+    expect(sansAucun).toBeLessThanOrEqual(29);
+    expect(portent.length).toBeGreaterThanOrEqual(1);
+  });
 
   it.todo(
-    "mandat — ar : un seul mot (التكليف 43 clés, الوكالة 49, التفويض 7) — choix et accords à faire valider par un relecteur arabe",
+    "mandat et structure comptable — ar : UN seul mot par notion — le choix (et les accords) à faire valider par un relecteur arabe avant de rien changer",
   );
 });

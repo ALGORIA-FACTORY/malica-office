@@ -376,4 +376,98 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       assert.ok(supplement.effet_au?.startsWith(mois), "la fenêtre se borne au mois choisi");
     });
   });
+  /**
+   * TOU-15 (recette v29) — « suspendre / reprendre depuis la Tour ». Le geste de l'opérateur est celui de
+   * la Tour (`plateforme.suspendre` / `reprendre`), pas une écriture directe de la licence : les épreuves
+   * de `un-impaye-suspend-transmission-et-export.test.ts` posent le statut à la main, celle-ci prouve que
+   * LE GESTE produit l'effet — la transmission et l'export se ferment avec leur clé, la reprise les rouvre
+   * et dit combien de pièces attendent, et le journal garde les deux actes (ajout seul).
+   */
+  it("la suspension posée par la Tour ferme la transmission et l'export ; la reprise les rouvre", async () => {
+    await aBlanc(async (db, m) => {
+      const message = async (appel: () => Promise<unknown>): Promise<string | null> => {
+        await db.query("savepoint essai");
+        try {
+          await appel();
+          await db.query("release savepoint essai");
+          return null;
+        } catch (e) {
+          await db.query("rollback to savepoint essai");
+          return (e as Error).message;
+        }
+      };
+      const transmettre = (cle: string) => () =>
+        db.query(`select public.capture_piece_register($1, 'pdf', $2, $2, null, 'partage')`, [
+          m.pmeDuCabinet,
+          `tour-15/${cle}.pdf`,
+        ]);
+      const exporter = () =>
+        db.query(
+          `select client_tenant_id from public.export_lignes_lire($1, $2, '2026-01-01', '2026-12-31')`,
+          [m.cabinet, m.pmeDuCabinet],
+        );
+      const gestes = async () => {
+        await db.query("reset role");
+        await sous(db, m.operateur);
+        return (await tour.interventions(db, m.licenceDuCabinet)).map((g) => g.acte).sort();
+      };
+
+      // Avant : tout part.
+      await sous(db, m.dirigeant);
+      assert.equal(await message(transmettre("avant")), null, "licence active : la pièce part");
+      await sous(db, m.expert);
+      assert.equal(await message(exporter), null, "licence active : le dossier s'exporte");
+
+      // La Tour suspend : le geste est rejouable sans effet, et l'écran le dit « suspendue ».
+      await db.query("reset role");
+      await sous(db, m.operateur);
+      assert.deepEqual(await tour.suspendre(db, m.licenceDuCabinet, "Impayé de deux mois"), {
+        licence_id: m.licenceDuCabinet,
+        change: true,
+        statut: "suspendue",
+      });
+      assert.equal(
+        ((await tour.suspendre(db, m.licenceDuCabinet, "Rejeu")) as { change: boolean }).change,
+        false,
+        "suspendre une licence déjà suspendue ne change rien et n'écrit rien",
+      );
+      assert.equal(
+        (await tour.clients(db)).pme.find((p) => p.id === m.pmeDuCabinet)!.statut,
+        "suspendue",
+      );
+
+      // Pendant : la base ferme par des clés, pour la société comme pour son cabinet.
+      await db.query("reset role");
+      await sous(db, m.dirigeant);
+      assert.match((await message(transmettre("pendant")))!, /refus\.licence\.transmission/);
+      await db.query("reset role");
+      await sous(db, m.expert);
+      assert.match((await message(exporter))!, /refus\.licence\.export/);
+
+      // La Tour reprend : elle dit combien de pièces de société attendent, et tout se rouvre.
+      await db.query("reset role");
+      await sous(db, m.operateur);
+      const reprise = (await tour.reprendre(db, m.licenceDuCabinet, "Règlement reçu")) as {
+        change: boolean;
+        statut: string;
+        pieces_en_attente: number;
+      };
+      assert.equal(reprise.change, true);
+      assert.equal(reprise.statut, "active");
+      assert.equal(
+        reprise.pieces_en_attente,
+        3,
+        "les deux pièces de la fixture + celle déposée avant : la privée n'attend rien",
+      );
+      await db.query("reset role");
+      await sous(db, m.dirigeant);
+      assert.equal(await message(transmettre("apres")), null, "reprise : la pièce part de nouveau");
+      await db.query("reset role");
+      await sous(db, m.expert);
+      assert.equal(await message(exporter), null, "reprise : le dossier s'exporte de nouveau");
+
+      // Le journal garde les deux actes : une suspension ne s'efface pas, elle se défait par une reprise.
+      assert.deepEqual(await gestes(), ["reprise", "suspension"]);
+    });
+  });
 });
