@@ -100,9 +100,11 @@ export const en: Dict = {
   "auth.reset.title": "New password",
   "adresse.titre": "Address to confirm",
   "adresse.texte":
-    "A confirmation link has just been sent to your account's address. Until it is confirmed, no invitation from an accounting team or a company opens here.",
+    "Your account's address is not confirmed yet. Until it is, no invitation from an accounting team or a company opens here. The confirmation link opens from the e-mail received at sign-up; you can send it again.",
   "adresse.renvoyer": "Resend the link",
   "adresse.renvoye": "Link sent again. Check your spam folder too.",
+  "adresse.nonEnvoye":
+    "No e-mail was sent: sending is not available right now. Try again later or contact support.",
   "adresse.page.titre": "Confirm the address",
   "adresse.page.confirmee": "Your address is confirmed. Your invitations can now open.",
   "adresse.page.expiree":

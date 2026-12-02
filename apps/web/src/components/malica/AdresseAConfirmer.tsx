@@ -19,7 +19,7 @@ import { office } from "@/verticals/malica-office/composition";
 
 export function AdresseAConfirmer() {
   const { t } = useI18n();
-  const [renvoye, setRenvoye] = useState(false);
+  const [renvoye, setRenvoye] = useState<boolean | null>(null);
   const adresse = useQuery({
     queryKey: ["adresse-confirmee"],
     queryFn: () => office().auth.adresseConfirmee(),
@@ -27,7 +27,7 @@ export function AdresseAConfirmer() {
   });
   const renvoyer = useMutation({
     mutationFn: () => office().auth.renvoyerConfirmation(),
-    onSuccess: () => setRenvoye(true),
+    onSuccess: (parti) => setRenvoye(parti),
   });
 
   if (adresse.data !== false) return null;
@@ -43,14 +43,19 @@ export function AdresseAConfirmer() {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={renvoyer.isPending || renvoye}
+          disabled={renvoyer.isPending || renvoye === true}
           onClick={() => renvoyer.mutate()}
           className="border border-border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
         >
           {t("adresse.renvoyer")}
         </button>
-        {renvoye ? (
+        {renvoye === true ? (
           <span className="text-[12.5px] text-muted-foreground">{t("adresse.renvoye")}</span>
+        ) : null}
+        {renvoye === false ? (
+          <span role="alert" className="text-[12.5px] text-signal-warn">
+            {t("adresse.nonEnvoye")}
+          </span>
         ) : null}
         {renvoyer.isError ? (
           <span role="alert" className="text-[12.5px] text-signal-stop">

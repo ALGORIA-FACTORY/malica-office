@@ -457,20 +457,25 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
   }
 });
 
-/** Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais. */
-async function envoyerLaConfirmation(userId: string): Promise<void> {
+/**
+ * Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais.
+ * Dit si un courrier est réellement parti : faux quand l'adresse est déjà
+ * prouvée, quand le courrier n'est pas configuré ou quand l'envoi échoue.
+ */
+async function envoyerLaConfirmation(userId: string): Promise<boolean> {
   try {
     const demande = await demanderConfirmationAdresse(userId);
-    if (!demande) return;
+    if (!demande) return false;
     let config: ReturnType<typeof configurationCourriel> = null;
     try {
       config = configurationCourriel(process.env);
     } catch (e) {
       console.error(`[confirmation] ${(e as Error).message}`);
     }
-    await envoyerConfirmationAdresse(demande, config);
+    return (await envoyerConfirmationAdresse(demande, config)) === "envoye";
   } catch (e) {
     console.error(`[confirmation] ${(e as Error).name} ${(e as Error).message}`);
+    return false;
   }
 }
 
@@ -486,7 +491,7 @@ app.get("/auth/adresse", exigerIdentite, async (req, res, next) => {
   }
 });
 
-/** Renvoie le lien de confirmation. Toujours 202 : rien n'est dit de plus. */
+/** Renvoie le lien de confirmation. Toujours 202 ; `envoye` dit si un courrier est parti. */
 app.post(
   "/auth/adresse/renvoyer",
   limiteAuth,
@@ -494,8 +499,8 @@ app.post(
   limiteRenvoiParCompte,
   async (req, res, next) => {
     try {
-      await envoyerLaConfirmation(req.utilisateur!.id);
-      res.status(202).json({ demande: "reçue" });
+      const envoye = await envoyerLaConfirmation(req.utilisateur!.id);
+      res.status(202).json({ demande: "reçue", envoye });
     } catch (erreur) {
       next(erreur);
     }

@@ -101,9 +101,11 @@ export const fr = {
   "auth.reset.title": "Nouveau mot de passe",
   "adresse.titre": "Adresse à confirmer",
   "adresse.texte":
-    "Un lien de confirmation vient de partir à l'adresse de votre compte. Tant qu'elle n'est pas confirmée, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici.",
+    "L'adresse de votre compte n'est pas encore confirmée. Tant qu'elle ne l'est pas, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici. Le lien de confirmation s'ouvre depuis le courrier reçu à l'inscription ; vous pouvez le renvoyer.",
   "adresse.renvoyer": "Renvoyer le lien",
   "adresse.renvoye": "Lien renvoyé. Regardez aussi les courriers indésirables.",
+  "adresse.nonEnvoye":
+    "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
   "adresse.page.titre": "Confirmer l'adresse",
   "adresse.page.confirmee":
     "Votre adresse est confirmée. Vos invitations peuvent maintenant s'ouvrir.",
