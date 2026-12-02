@@ -6004,6 +6004,7 @@ export const fr = {
   "pme.malica.avis.envoi": "Envoi en cours…",
   "pme.malica.avis.envoye": "Demande envoyée : sa réponse arrivera dans ce fil",
   "pme.malica.avis.deja": "Cette réponse est déjà chez votre comptabilité",
+  "pme.malica.avis.transmise": "Déjà transmise",
   "pme.malica.avis.sansReponse": "Posez d’abord votre question à Malica",
   "pme.malica.avis.echec": "La demande n’a pas pu partir. Réessayez",
   "pme.malica.suitePasEncore": "La demande n'est pas encore ouverte depuis cet écran",

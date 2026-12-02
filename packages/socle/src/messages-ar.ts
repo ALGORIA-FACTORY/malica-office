@@ -5540,6 +5540,7 @@ export const ar: Dict = {
   "pme.malica.avis.envoi": "جارٍ الإرسال…",
   "pme.malica.avis.envoye": "أُرسل الطلب: سيصل ردّها في هذه المحادثة",
   "pme.malica.avis.deja": "هذه الإجابة موجودة بالفعل لدى محاسبتكم",
+  "pme.malica.avis.transmise": "أُرسلت بالفعل",
   "pme.malica.avis.sansReponse": "اطرحوا سؤالكم على ماليكا أولًا",
   "pme.malica.avis.echec": "تعذّر إرسال الطلب. أعيدوا المحاولة",
   "pme.malica.suitePasEncore": "لا يمكن تقديم هذا الطلب من هذه الشاشة بعد",

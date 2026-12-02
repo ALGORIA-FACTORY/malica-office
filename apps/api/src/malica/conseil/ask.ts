@@ -628,7 +628,8 @@ export async function askMalica(
    * tenue, même sous mandat : le cabinet la consulte si elle la lui partage.
    * Voir `partAuCabinet`, et le défaut qu'elle corrige.
    */
-  if (cabinet && partAuCabinet(aRelire)) await deposerAuCabinet();
+  const auCabinet = Boolean(cabinet && partAuCabinet(aRelire));
+  if (auCabinet) await deposerAuCabinet();
 
   let controles: Verdict[] = [];
   let messageId: string | null = null;
@@ -690,6 +691,7 @@ export async function askMalica(
     controles,
     titre,
     retenue,
+    auCabinet,
     conseil: lu.conseil
       ? {
           conseil: true,

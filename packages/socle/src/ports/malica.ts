@@ -288,6 +288,11 @@ export interface ReponseDeMalica {
    * phrase qui le dit au client, pas la réponse elle-même.
    */
   retenue: boolean;
+  /**
+   * La réponse est entrée dans la file de la comptabilité (retenue, ou annoncée à la personne) :
+   * « Demander l'avis » n'a plus rien à poser. Absent : le serveur ne le dit pas.
+   */
+  auCabinet?: boolean;
   /** Ce que la question était, vue par Malica : conseil ou lecture du dossier. */
   conseil: {
     conseil: boolean;

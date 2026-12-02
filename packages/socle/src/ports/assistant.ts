@@ -221,6 +221,12 @@ export interface FinDeLaReponse {
   chiffresRetires: number;
   /** Le modèle de secours a répondu : sa réponse ne porte pas de citations. */
   sansCitations: boolean;
+  /**
+   * La réponse est DÉJÀ dans la file de la comptabilité (déposée par Malica, annoncée ou retenue) :
+   * l'écran ferme alors « Demander l'avis », que le serveur ne poserait qu'une fois de plus (`deja`).
+   * Faux quand rien n'y est entré, ou quand le dépôt a échoué ; absent d'un serveur plus ancien.
+   */
+  auCabinet: boolean;
 }
 
 export type EvenementDeLAssistant =

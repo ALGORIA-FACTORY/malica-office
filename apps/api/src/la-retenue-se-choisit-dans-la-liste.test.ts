@@ -243,6 +243,45 @@ describe("la retenue se choisit dans la liste du référentiel", { skip: !BASE_C
     assert.deepEqual(await precisions(id), [{ champ: "totals.withholding", valeur: "267.750" }]);
   });
 
+  it("le statut de la marge de la retenue de TVA ne change aucune retenue calculée", async () => {
+    // `rs_tva_exclusion_marge` est « à confirmer » (6 % ou 7 % selon les éditions) : le statut ne doit
+    // changer ni la TVA retenue sur une vente, ni la retenue sur une acquisition.
+    const calcule = async () => {
+      const achat = await choisit(
+        await lue({ ttc: ["17", "583,250"] }),
+        "RAS_MARCHES_ACQUISITIONS",
+      );
+      const vente = await choisit(
+        await lue({ ttc: ["17", "138,500"], kind: "facture_vente" }),
+        "rs_tva_publique",
+      );
+      return [achat, vente].map(({ champ, valeur, jugement }) => ({ champ, valeur, jugement }));
+    };
+    const statut = async () =>
+      (
+        await admin.query<{ confiance: string }>(
+          `select confiance from ref.fiscal_parameters where code = 'rs_tva_exclusion_marge'`,
+        )
+      ).rows[0]!.confiance;
+    const initial = await statut();
+    assert.equal(initial, "a_confirmer");
+    const tel = await calcule();
+    assert.equal(tel[1]!.valeur, "712.500", "25 % de la TVA de 2850,000");
+    assert.equal(tel[1]!.jugement.ferme, true, JSON.stringify(tel[1]!.jugement));
+    try {
+      await admin.query(
+        `update ref.fiscal_parameters set confiance = 'confirme' where code = 'rs_tva_exclusion_marge'`,
+      );
+      assert.deepEqual(await calcule(), tel);
+    } finally {
+      await admin.query(
+        `update ref.fiscal_parameters set confiance = $1 where code = 'rs_tva_exclusion_marge'`,
+        [initial],
+      );
+    }
+    assert.equal(await statut(), "a_confirmer");
+  });
+
   it("un taux dont le net ne ferme pas se dit, sans bloquer : la précision reste écrite", async () => {
     const id = await lue({ ttc: ["17", "583,250"] });
     const r = await choisit(id, "RAS_HONORAIRES_REEL");

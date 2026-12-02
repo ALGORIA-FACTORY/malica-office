@@ -60,6 +60,11 @@ export interface TourDeMalica {
   erreur?: unknown;
   /** Le message rangé au fil : ce que le cabinet juge. */
   messageId?: string | null | undefined;
+  /**
+   * La réponse est déjà dans la file de la comptabilité : « Demander l'avis » est fermé. Vrai
+   * seulement quand le serveur l'a dit à la fin du flux ; un fil rouvert ne le sait pas.
+   */
+  auCabinet?: boolean | undefined;
 }
 
 const ACTIONS: Record<PropositionDAction["action"], MessageKey> = {
@@ -185,6 +190,8 @@ export function useConversationMalica(
               retirees: ev.fin.chiffresRetires,
               repli: ev.fin.sansCitations,
               messageId: ev.fin.messageId,
+              // Un serveur plus ancien ne dit rien : rien ne se ferme.
+              auCabinet: ev.fin.auCabinet === true,
               enCours: false,
               outil: null,
             }));
