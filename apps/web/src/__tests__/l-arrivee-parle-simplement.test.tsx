@@ -66,6 +66,7 @@ vi.mock("@/components/malica/pme-context", () => ({
 }));
 
 const nav = vi.hoisted(() => ({ aller: vi.fn() }));
+const arrivee = vi.hoisted(() => ({ marquer: vi.fn(async (..._a: unknown[]) => true) }));
 const saisie = vi.hoisted(() => ({ definir: vi.fn(async (..._a: unknown[]) => ({})) }));
 const etapeDeLaSuite = vi.hoisted(() => ({ valeur: "forfait" as "forfait" | "comptabilite" }));
 
@@ -82,6 +83,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           definirOrganisation: saisie.definir,
           invitationDeMaComptabilite: async () => monde.invitation,
           monCabinet: async () => null,
+          marquerMonArriveeVue: arrivee.marquer,
         }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
         referential: depot({
@@ -326,6 +328,23 @@ describe("le matricule fiscal : l'écran ne dit « voici » que ce qu'il montre"
     expect(screen.queryByText("pme.bienvenue.ditTitre")).toBeNull();
     expect(screen.getByText("pme.bienvenue.ditSansMatricule")).toBeTruthy();
   });
+});
+
+describe("UX-06 / ONB-30 — l'arrivée vue s'écrit sur le compte, par chaque sortie", () => {
+  const sorties = [
+    ["c'est exact", { name: "pme.bienvenue.exact" }],
+    ["corriger", { name: "pme.bienvenue.corriger" }],
+    ["la flèche de retour", { name: "pme.regler.retour" }],
+  ] as const;
+  for (const [nom, bouton] of sorties) {
+    it(`${nom} l'écrit une fois sur le serveur, jamais dans le stockage de l'appareil`, async () => {
+      window.localStorage.clear();
+      rendre(composant(RouteBienvenue));
+      fireEvent.click(screen.getByRole("button", bouton));
+      await waitFor(() => expect(arrivee.marquer).toHaveBeenCalledTimes(1));
+      expect(window.localStorage.length).toBe(0);
+    });
+  }
 });
 
 describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", () => {

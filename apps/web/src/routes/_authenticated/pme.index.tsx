@@ -31,12 +31,12 @@ import {
 import { motDuStatut } from "@/lib/statut";
 import { statutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
-import { bienvenueDejaVue } from "@/components/malica/bienvenue";
 import { PastilleAEnvoyer } from "@/components/malica/file-locale";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
 import { AccueilConsolide } from "@/components/malica/accueil-consolide";
 import { usePme } from "@/components/malica/pme-context";
 import { useAccueil } from "@/hooks/use-accueil";
+import { arriveeAPresenter, useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useChiffreDeLaSociete } from "@/hooks/use-chiffres-par-societe";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
@@ -222,9 +222,10 @@ function PmeHome() {
    * L'arrivée, une seule fois.
    *
    * Deux conditions, et il faut les deux : un dossier qui n'a jamais reçu de
-   * pièce, ET une présentation jamais congédiée. Sans la seconde, « plus
-   * tard » ramènerait ici et la présentation reviendrait au rechargement —
-   * un écran dont on ne peut pas sortir.
+   * pièce, ET une présentation jamais congédiée PAR CE COMPTE (lu sur le
+   * serveur : elle ne revient ni à la reconnexion ni sur un autre appareil).
+   * Sans la seconde, « plus tard » ramènerait ici — un écran dont on ne peut
+   * pas sortir.
    *
    * On attend que les pièces soient chargées : rediriger pendant le
    * chargement montrerait l'arrivée à un dossier qui en a déjà cent.
@@ -234,12 +235,13 @@ function PmeHome() {
   // principal. Un co-propriétaire invité ne reconfirme pas un matricule que
   // le titulaire a déjà vérifié (recette du 11 novembre 2026, 4.3).
   const titulaire = pme.forfait.ligne?.titulaire === true;
+  const arrivee = useArriveeVue();
+  const presenterLArrivee = arriveeAPresenter({ dossierNeuf, titulaire, arrivee });
   useEffect(() => {
     // `replace` : revenir depuis l'accueil de bienvenue ne doit pas retomber
     // sur l'accueil qui renvoie aussitôt à la bienvenue.
-    if (dossierNeuf && titulaire && !bienvenueDejaVue())
-      void navigate({ to: "/pme/bienvenue", replace: true });
-  }, [dossierNeuf, titulaire, navigate]);
+    if (presenterLArrivee) void navigate({ to: "/pme/bienvenue", replace: true });
+  }, [presenterLArrivee, navigate]);
 
   // Le prénom de la personne, pour le salut ; écrit dans les réglages.
   const profil = useQuery({

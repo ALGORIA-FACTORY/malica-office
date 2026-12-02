@@ -334,6 +334,8 @@ export interface IdentityRepository {
   ecrireMonProfil(prenom: string | null, nom: string | null): Promise<MonProfil | null>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
+  /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */
+  marquerMonArriveeVue(): Promise<boolean>;
 }
 
 /** Le côté du bouton « + » : sous le pouce droit (par défaut) ou gauche. */
@@ -345,6 +347,8 @@ export interface MonProfil {
   display_name: string | null;
   /** Le côté du « + » (planche 5, 7 novembre 2026). */
   cote_du_plus: CoteDuPlus;
+  /** L'écran d'arrivée a déjà été vu sur ce compte (UX-06 / ONB-30). */
+  arrivee_vue: boolean;
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
