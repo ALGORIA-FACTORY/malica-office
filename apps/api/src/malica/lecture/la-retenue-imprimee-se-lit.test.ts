@@ -192,6 +192,27 @@ const CAS: Record<
       ttc: "9725.499",
       retenue: null,
     },
+  // Le signe change la preuve (2 décembre 2026) : une somme qui tombe juste par une lecture du
+  // signe que la pièce ne porte pas n'est pas une preuve.
+  "une retenue sans signe que le net AJOUTE n'est pas lue (la lecture « en négatif » ferme, pas le signe)": {
+    rangees: [
+      ...TTC_AVEC_TIMBRE,
+      ["Retenue à la source 1,5 %", "145,882"],
+      ["Net à payer", "9 871,381"],
+    ],
+    ttc: "9725.499",
+    retenue: null,
+  },
+  "une retenue imprimée en négatif que le net AJOUTE n'est pas lue (la lecture « sans signe » ferme, pas le signe)":
+    {
+      rangees: [
+        ...TTC_AVEC_TIMBRE,
+        ["Retenue à la source 1,5 %", "-145,882"],
+        ["Net à payer", "9 871,381"],
+      ],
+      ttc: "9725.499",
+      retenue: null,
+    },
   "une retenue que le net ne ferme pas n'est pas lue": {
     rangees: [
       ...TTC_AVEC_TIMBRE,
