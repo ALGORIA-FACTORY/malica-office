@@ -24,7 +24,7 @@ describe("la garde de « C'est bon »", () => {
   });
 
   it("ne s'offre qu'après la confirmation, quand une valeur est à vérifier", () => {
-    for (const code of ["total_en_ecart", "total_non_verifie", "avoir"] as const) {
+    for (const code of ["total_en_ecart", "total_non_verifie", "avoir", "autre_societe"] as const) {
       const alerte = { code, niveau: "confirmer" } as const;
       expect(gardeDeVerification(alerte, false)).toEqual({ offert: false, aConfirmer: true });
       expect(gardeDeVerification(alerte, true)).toEqual({ offert: true, aConfirmer: true });
@@ -33,7 +33,14 @@ describe("la garde de « C'est bon »", () => {
 
   it("dit chaque alerte par une clé de message", () => {
     expect(Object.keys(CLE_DE_L_ALERTE).sort()).toEqual(
-      ["avoir", "non_lue", "total_absent", "total_en_ecart", "total_non_verifie"].sort(),
+      [
+        "autre_societe",
+        "avoir",
+        "non_lue",
+        "total_absent",
+        "total_en_ecart",
+        "total_non_verifie",
+      ].sort(),
     );
   });
 });

@@ -27,6 +27,9 @@ const BASE_CONFIGUREE = Boolean(
 
 describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `entete-${Date.now()}`;
+  // Le dossier est celui dont les pièces sont lues : une pièce à un autre nom se dit « autre société »
+  // (`une-piece-typee-a-son-titulaire-et-sa-vue.test.ts`) ; ici, l'en-tête se lit dans les champs.
+  const nomDuDossier = `PME ${marque}`;
   const mdp = "MotDePasseTresLong2026!";
   const mf = matriculeDEssai("A", "M");
   let dirigeant: Utilisateur;
@@ -119,7 +122,7 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
     societe = await sousIdentite(dirigeant.id, async (db) => {
       const { rows } = await organisationDEssai(db, `$1, $2, $3, $4, 'TN', 'TND'`, [
         "pme",
-        `PME ${marque}`,
+        nomDuDossier,
         "mandate",
         mf,
       ]);
@@ -156,11 +159,11 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
   it("un PV d'AGO lu : émetteur, date, type ; aucun total réclamé", async () => {
     const id = await pieceVideDeFacture();
     await inscrire(id, "pv_ago", [
-      ["denomination", "NORVALINE SOLUTIONS SARL", "conforme"],
+      ["denomination", nomDuDossier, "conforme"],
       ["date_assemblee", "2026-06-23", "conforme"],
     ]);
     const p = await dansLaListe(id);
-    assert.equal(p.emetteur, "NORVALINE SOLUTIONS SARL");
+    assert.equal(p.emetteur, nomDuDossier);
     assert.equal(p.dateDocument, "2026-06-23");
     assert.equal(p.typeLu, "pv_ago");
     assert.equal(p.total, null);
@@ -170,7 +173,7 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
   it("une quittance lue : date, créancier, net reçu à la précision de la devise", async () => {
     const id = await pieceVideDeFacture();
     await inscrire(id, "recu_quittance", [
-      ["nom_creancier", "NORVALINE SOLUTIONS SARL", "prouve"],
+      ["nom_creancier", nomDuDossier, "prouve"],
       ["date_paiement", "2026-02-02", "conforme"],
       ["montant_recu", "49658681", "prouve"],
     ]);

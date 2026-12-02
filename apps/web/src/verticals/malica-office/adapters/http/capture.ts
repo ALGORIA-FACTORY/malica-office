@@ -38,6 +38,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import type { CorrectionDeLecture, SuiviDeTrace } from "@malica/socle/ports/repositories";
 import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
+import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
 import { ErreurApi } from "@/lib/transport/erreurs";
@@ -159,6 +160,10 @@ export function creerCaptureHttp(): CaptureRepository {
     // Une pièce qui accompagne : l'API rend déjà la forme du port.
     async lectureObservee(pieceId: string, locale: string) {
       return rpc<LectureObservee | null>("capture", "lectureObservee", [pieceId, locale]);
+    },
+
+    async vueDeLaLecture(pieceId: string) {
+      return rpc<VueDeLaLecture | null>("capture", "vueDeLaLecture", [pieceId]);
     },
 
     async retourDeLaPiece(pieceId: string, locale: string) {

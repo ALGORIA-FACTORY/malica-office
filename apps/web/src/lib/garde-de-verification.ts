@@ -18,6 +18,7 @@ export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
   total_en_ecart: "pme.verif.alerte.total_en_ecart",
   total_non_verifie: "pme.verif.alerte.total_non_verifie",
   avoir: "pme.verif.alerte.avoir",
+  autre_societe: "pme.verif.alerte.autre_societe",
 };
 
 /** La pastille courte d'une alerte, dans la file du cabinet. */
@@ -27,6 +28,7 @@ export const CLE_DE_LA_PASTILLE: Record<CodeAlerteDeLecture, MessageKey> = {
   total_en_ecart: "cab.file.alerte.total_en_ecart",
   total_non_verifie: "cab.file.alerte.total_non_verifie",
   avoir: "cab.file.alerte.avoir",
+  autre_societe: "cab.file.alerte.autre_societe",
 };
 
 /** Toutes les clés que la garde dit — pour l'épreuve de traduction. */

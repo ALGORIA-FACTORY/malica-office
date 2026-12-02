@@ -8,6 +8,7 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { RaisonDeLecture } from "../lecture-par-champ.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
+import type { VueDeLaLecture } from "../vue-de-la-lecture.ts";
 import type { LigneSaisie } from "../ecriture-saisie.ts";
 import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-envoi.ts";
 import type { CodeVerdict } from "../verdicts.ts";
@@ -1663,6 +1664,17 @@ export interface PieceLue {
    */
   typeLu?: string | null;
   /**
+   * Le même type, par son code de type de document (`pv_ago`, `releve_bancaire`,
+   * `recu_de_paiement`) : `referentiel.typesDeDocument` le nomme en fr, en et ar. Nul ou absent :
+   * une facture (ou un type que le référentiel ne nomme pas).
+   */
+  typeLuDocument?: string | null;
+  /**
+   * Le type lu hors facture ne porte pas de total dans sa grille (relevé, procès-verbal) : l'écran ne
+   * lui réclame ni total, ni base HT, ni TVA. Absent : une facture, ou un type qui attend un total.
+   */
+  typeSansTotal?: boolean;
+  /**
    * Le montant de la pièce, chaîne décimale du Socle : le TTC, ou le net à payer quand une
    * retenue à la source est tranchée (même règle que la fiche).
    */
@@ -1918,6 +1930,12 @@ export interface CaptureRepository {
    * l'appelant ne peut pas lire la pièce (RLS).
    */
   lectureObservee(pieceId: string, locale: string): Promise<LectureObservee | null>;
+  /**
+   * Ce que la dernière lecture d'une pièce typée (relevé, procès-verbal) a trouvé, regroupé pour
+   * être relu : soldes, lignes, résolutions, voix, et ce qui se ferme. `null` : une facture, ou une
+   * pièce que rien n'a lue sous une grille typée.
+   */
+  vueDeLaLecture(pieceId: string): Promise<VueDeLaLecture | null>;
   /**
    * Les octets d'une pièce seuls, pour son aperçu dans une liste — sans sa
    * lecture, ses citations ni ses jetons. `null` quand la ligne existe mais

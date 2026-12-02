@@ -1,0 +1,421 @@
+/**
+ * Une pièce typée dit à qui elle est et se laisse relire (OCR-26, OCR-27, OCR-38).
+ *
+ * Recette du 27 novembre 2026. Ici, sur la vraie base : le sudoku a inscrit les champs d'un PV, d'un
+ * relevé, d'une quittance sous leur grille (`capture.champs_lus`) ;
+ *
+ *  - la liste dit « autre société » quand les parties lues ne sont pas la société du dossier
+ *    (`ref.grille_parties` + `auNomDeLaSociete`), et le type lu par son code de type de document
+ *    (que `referentiel.typesDeDocument` traduit en fr, en et ar) ;
+ *  - `capture.vueDeLaLecture` rend les soldes, les lignes et la fermeture d'un relevé, les
+ *    résolutions et les voix d'un PV (`ref.grille_vue`), et rien à qui n'a pas le droit de lire.
+ *
+ * Noms, matricules et montants fictifs.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/scan/une-piece-typee-a-son-titulaire-et-sa-vue.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import { ar } from "@malica/socle/messages-ar";
+import { en } from "@malica/socle/messages-en";
+import { fr } from "@malica/socle/messages-fr";
+import pg from "pg";
+
+import { creerCompte, type Utilisateur } from "../auth.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../db.ts";
+import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { organisationDEssai } from "../organisation-d-essai.ts";
+import { executerRpc } from "../rpc.ts";
+import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./lecture-d-essai.ts";
+
+const BASE_CONFIGUREE = Boolean(
+  process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
+);
+
+type Champ = [champ: string, valeur: string, statut: string, rang?: number];
+
+describe(
+  "une pièce typée dit à qui elle est et se laisse relire",
+  { skip: !BASE_CONFIGUREE },
+  () => {
+    const marque = `vue-${Date.now()}`;
+    const mdp = "MotDePasseTresLong2026!";
+    const mf = matriculeDEssai("A", "M");
+    const nom = `ZELVARIA ${marque.toUpperCase()}`;
+    let dirigeant: Utilisateur;
+    let etranger: Utilisateur;
+    let societe = "";
+    let packId = "";
+    const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+
+    const rpc = (u: Utilisateur, methode: string, ...args: unknown[]) => {
+      const [depot, nomDeLaMethode] = methode.split(".") as [string, string];
+      return sousIdentite(u.id, (db) => executerRpc(db, { depot, methode: nomDeLaMethode, args }));
+    };
+    const serveur = (depot: string, methode: string, ...args: unknown[]) =>
+      sousIdentiteDuServeur(dirigeant.id, (db) =>
+        executerRpc(db, { depot, methode, args }, "serveur"),
+      );
+
+    let n = 0;
+    /** Une pièce dont la lecture de facture n'a rien lu : tout ce qu'elle dit vient de sa grille. */
+    async function pieceVideDeFacture() {
+      n += 1;
+      const p = (await rpc(dirigeant, "capture.enregistrer", {
+        tenantId: societe,
+        source: "pdf",
+        vis: "entite",
+        idempotencyKey: `${marque}-${n}`,
+        contentType: "application/pdf",
+        pageCount: 1,
+      })) as { id: string };
+      const l = lectureDEssai({ clientMf: mf, numero: `F-${n}` });
+      const extract = l.extract as Record<string, unknown>;
+      extract["issuer"] = null;
+      extract["document_date"] = null;
+      (extract["totals"] as Record<string, unknown>)["ttc"] = null;
+      extract["lines"] = (extract["lines"] as Array<Record<string, unknown>>).map((x) => ({
+        ...x,
+        ttc: null,
+      }));
+      const vides = new Set(["issuer", "document_date", "totals.ttc"]);
+      l.citations.splice(0, l.citations.length, ...l.citations.filter((c) => !vides.has(c.field)));
+      await serveur("capture", "persisterLecture", {
+        pieceId: p.id,
+        packId,
+        tokens: l.tokens,
+        contract: "extract.v1",
+        extract: l.extract,
+        citations: l.citations,
+        flags: [],
+        articles: [],
+        documentKind: "autre_document",
+        documentDate: null,
+        mode: "pdf-text",
+        confianceParChamp: {},
+      });
+      return p.id;
+    }
+
+    const inscrire = (pieceId: string, grille: string, champs: Champ[]) =>
+      serveur("capture", "inscrireChampsLus", {
+        pieceId,
+        packId,
+        jour: JOUR_D_ESSAI,
+        grille,
+        issue: "aucune",
+        champs: champs.map(([champ, valeur, statut, rang]) => ({
+          champ,
+          rang: rang ?? null,
+          instance: null,
+          valeur,
+          statut,
+          citations: [{ page: 1, ordinal: 0 }],
+        })),
+      });
+
+    const dansLaListe = async (id: string) => {
+      const [lot] = (await rpc(dirigeant, "capture.listAvecLectureDesSocietes", [
+        societe,
+      ])) as Array<{
+        pieces: Array<{
+          id: string;
+          typeLu?: string | null;
+          typeLuDocument?: string | null;
+          alerte?: { code: string; niveau: string } | null;
+        }>;
+      }>;
+      return lot!.pieces.find((x) => x.id === id)!;
+    };
+
+    before(async () => {
+      dirigeant = (await creerCompte(`dirigeant-${marque}@essai.local`, mdp))!;
+      etranger = (await creerCompte(`etranger-${marque}@essai.local`, mdp))!;
+      societe = await sousIdentite(dirigeant.id, async (db) => {
+        const { rows } = await organisationDEssai(db, `$1, $2, $3, $4, 'TN', 'TND'`, [
+          "pme",
+          nom,
+          "mandate",
+          mf,
+        ]);
+        return rows[0]!.id;
+      });
+      packId = (
+        await admin.query<{ id: string }>(
+          `select id from ref.jurisdiction_packs where jurisdiction = 'TN'
+          order by effective_from desc limit 1`,
+        )
+      ).rows[0]!.id;
+    });
+
+    after(async () => {
+      try {
+        await admin.query(
+          `update identity.organizations
+            set archived_at = now(), archived_reason = 'fixture de test automatisé'
+          where id = any($1::uuid[]) and archived_at is null`,
+          [[societe].filter(Boolean)],
+        );
+      } finally {
+        await admin.end();
+        await fermerLePool();
+      }
+    });
+
+    describe("à qui est la pièce (OCR-38)", () => {
+      const quittance = (parties: Champ[]): Champ[] => [
+        ["date_paiement", "2026-02-02", "conforme"],
+        ["montant_recu", "21913000", "prouve"],
+        ...parties,
+      ];
+
+      it("une quittance dont le créancier et le débiteur sont d'une autre société se dit, total lu", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(
+          id,
+          "recu_quittance",
+          quittance([
+            ["nom_creancier", "NORVALINE SOLUTIONS SARL", "prouve"],
+            ["nom_debiteur", "SELVANE COMMERCE SARL", "conforme"],
+            ["matricule_fiscal_debiteur", "1589037M/P/M/000", "conforme"],
+          ]),
+        );
+        const p = await dansLaListe(id);
+        assert.equal(p.typeLu, "recu_quittance");
+        assert.deepEqual(p.alerte, { code: "autre_societe", niveau: "confirmer" });
+      });
+
+      it("une quittance dont le débiteur est la société ne dit rien", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(
+          id,
+          "recu_quittance",
+          quittance([
+            ["nom_creancier", "NORVALINE SOLUTIONS SARL", "prouve"],
+            ["nom_debiteur", nom.replace("ZELVARIA", "Zelvaria"), "conforme"],
+          ]),
+        );
+        assert.equal((await dansLaListe(id)).alerte ?? null, null);
+      });
+
+      it("le matricule de la société, écrit comme l'œil l'a vu, la place au nom de la société", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(
+          id,
+          "recu_quittance",
+          quittance([
+            ["nom_creancier", "NORVALINE SOLUTIONS SARL", "prouve"],
+            ["nom_debiteur", "SOCIETE ILLISIBLE", "conforme"],
+            ["matricule_fiscal_debiteur", `MF : ${mf}`, "conforme"],
+          ]),
+        );
+        assert.equal((await dansLaListe(id)).alerte ?? null, null);
+      });
+
+      it("une quittance émise par la société (une vente) ne dit rien", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(
+          id,
+          "recu_quittance",
+          quittance([
+            ["nom_creancier", nom, "prouve"],
+            ["nom_debiteur", "SELVANE COMMERCE SARL", "conforme"],
+          ]),
+        );
+        assert.equal((await dansLaListe(id)).alerte ?? null, null);
+      });
+
+      it("un procès-verbal d'une autre société se dit ; le sien ne dit rien", async () => {
+        const autre = await pieceVideDeFacture();
+        await inscrire(autre, "pv_ago", [
+          ["denomination", "NORVALINE SOLUTIONS SARL", "conforme"],
+          ["date_assemblee", "2026-06-23", "conforme"],
+        ]);
+        assert.deepEqual((await dansLaListe(autre)).alerte, {
+          code: "autre_societe",
+          niveau: "confirmer",
+        });
+        const sien = await pieceVideDeFacture();
+        await inscrire(sien, "pv_ago", [
+          ["denomination", `${nom} Société à responsabilité limitée`, "conforme"],
+          ["date_assemblee", "2026-06-23", "conforme"],
+        ]);
+        assert.equal((await dansLaListe(sien)).alerte ?? null, null);
+      });
+
+      it("sans nom ni matricule de partie lu, la pièce ne dit pas « autre société »", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "recu_quittance", quittance([]));
+        assert.equal((await dansLaListe(id)).alerte ?? null, null);
+      });
+    });
+
+    describe("le type lu se nomme par le type de document (OCR-26)", () => {
+      it("rend le code du type de document de la grille lue : traduit par le référentiel", async () => {
+        const cas: Array<[string, string, Champ]> = [
+          ["pv_ago", "pv_ago", ["denomination", nom, "conforme"]],
+          ["releve_bancaire", "releve_bancaire", ["banque_nom", "CREDIT SELVANE", "conforme"]],
+          ["recu_quittance", "recu_de_paiement", ["nom_debiteur", nom, "conforme"]],
+        ];
+        const types = (await rpc(dirigeant, "referentiel.typesDeDocument", "ar")) as Array<{
+          code: string;
+          libelle: string;
+        }>;
+        for (const [grille, document, champ] of cas) {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, grille, [champ]);
+          const p = await dansLaListe(id);
+          assert.equal(p.typeLuDocument, document, grille);
+          assert.ok(
+            types.some((t) => t.code === document),
+            `${document} est nommé en arabe`,
+          );
+        }
+      });
+
+      it("une facture n'a pas de type lu", async () => {
+        const id = await pieceVideDeFacture();
+        assert.equal((await dansLaListe(id)).typeLuDocument ?? null, null);
+      });
+    });
+
+    describe("la vue d'un relevé et d'un procès-verbal", () => {
+      type Vue = {
+        grille: string;
+        groupes: Array<{
+          code: string;
+          valeurs: Array<{ role: string; valeur: string | null; sens: string | null }>;
+        }>;
+        colonnes: string[];
+        rangees: Array<{
+          rang: number;
+          statut: string;
+          valeurs: Array<{ role: string; valeur: string | null }>;
+        }>;
+        fermeture: { statut: string; rang: number | null; motif: string | null } | null;
+      };
+      const vue = (u: Utilisateur, id: string) =>
+        rpc(u, "capture.vueDeLaLecture", id) as Promise<Vue | null>;
+
+      const releve = (ecart: boolean): Champ[] => [
+        ["solde_initial", "1000000", "prouve"],
+        ["solde_initial_sens", "C", "conforme"],
+        ["total_credits", "300000", "prouve"],
+        ["total_debits", "100000", "prouve"],
+        ["solde_final", "1200000", "prouve"],
+        ["solde_final_sens", "C", "conforme"],
+        ["ligne_date_operation", "2026-04-02", "prouve", 1],
+        ["ligne_libelle", "VIR CLIENT", "prouve", 1],
+        ["ligne_credit", "300000", "prouve", 1],
+        ["ligne_solde_apres", "1300000", "prouve", 1],
+        ["ligne_date_operation", "2026-04-09", ecart ? "signale" : "prouve", 2],
+        ["ligne_libelle", "REGLEMENT FOURNISSEUR", ecart ? "signale" : "prouve", 2],
+        ["ligne_debit", "100000", ecart ? "signale" : "prouve", 2],
+        ["ligne_solde_apres", "1200000", ecart ? "signale" : "prouve", 2],
+        ["ligne_lien_piece", "0711", ecart ? "signale" : "prouve", 2],
+      ];
+
+      it("un relevé qui se ferme : soldes en décimal de la devise, lignes, numéro de facture", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", releve(false));
+        const v = (await vue(dirigeant, id))!;
+        assert.equal(v.grille, "releve_bancaire");
+        const soldes = v.groupes.find((g) => g.code === "soldes")!;
+        assert.deepEqual(
+          soldes.valeurs.map((x) => [x.role, x.valeur, x.sens]),
+          [
+            ["solde_initial", "1000.000", "C"],
+            ["total_credits", "300.000", null],
+            ["total_debits", "100.000", null],
+            ["solde_final", "1200.000", "C"],
+          ],
+        );
+        assert.deepEqual(v.colonnes, ["date", "libelle", "debit", "credit", "solde", "facture"]);
+        assert.deepEqual(
+          v.rangees.map((r) => r.rang),
+          [1, 2],
+        );
+        assert.equal(v.rangees[1]!.valeurs.at(-1)!.valeur, "0711");
+        assert.deepEqual(v.fermeture, { statut: "prouvee", rang: null, motif: null });
+      });
+
+      it("un relevé dont une ligne ne se déduit pas : écart signalé avec la ligne en cause", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", releve(true));
+        const v = (await vue(dirigeant, id))!;
+        assert.deepEqual(v.fermeture, { statut: "signalee", rang: 2, motif: "ligne" });
+        assert.equal(v.rangees[1]!.statut, "signale");
+      });
+
+      it("un procès-verbal : résolutions, voix et affectation lues", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "pv_ago", [
+          ["titres_presents_representes", "2000", "conforme"],
+          ["dividendes_total", "14000000", "conforme"],
+          ["resolution_numero", "1", "conforme", 1],
+          ["resolution_objet", "approbation des comptes", "conforme", 1],
+          ["resultat", "adoptée", "conforme", 1],
+          ["votes_pour", "2000", "prouve", 1],
+          ["votes_contre", "0", "prouve", 1],
+          ["abstentions", "0", "prouve", 1],
+        ]);
+        const v = (await vue(dirigeant, id))!;
+        assert.equal(v.grille, "pv_ago");
+        assert.equal(
+          v.groupes
+            .find((g) => g.code === "affectation")!
+            .valeurs.find((x) => x.role === "dividendes")!.valeur,
+          "14000.000",
+        );
+        assert.deepEqual(
+          v.rangees[0]!.valeurs.map((x) => x.valeur),
+          ["1", "approbation des comptes", "adoptée", "2000", "0", "0", null],
+        );
+        assert.deepEqual(v.fermeture, { statut: "prouvee", rang: null, motif: null });
+      });
+
+      it("une facture n'a pas de vue : rien n'a été lu sous une grille typée", async () => {
+        const id = await pieceVideDeFacture();
+        assert.equal(await vue(dirigeant, id), null);
+      });
+
+      it("qui n'a pas le droit de lire la pièce n'en voit rien", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", releve(false));
+        assert.equal(await vue(etranger, id), null);
+      });
+    });
+
+    describe("les rôles de la vue se disent dans les trois langues", () => {
+      it("chaque grille, groupe et rôle de ref.grille_vue a son texte en fr, en et ar", async () => {
+        const { rows } = await admin.query<{
+          grille_code: string;
+          groupe: string | null;
+          role: string;
+        }>(`select distinct grille_code, groupe, role from ref.grille_vue`);
+        assert.ok(rows.length > 0);
+        const manques: string[] = [];
+        for (const [langue, dico] of Object.entries({ fr, en, ar }) as Array<
+          [string, Record<string, string>]
+        >) {
+          for (const r of rows) {
+            const cles = [
+              `pme.vue.role.${r.role}`,
+              `pme.vue.rangee.${r.grille_code}`,
+              `pme.vue.rangees.${r.grille_code}`,
+              `pme.vue.note.${r.grille_code}`,
+              `pme.vue.fermeture.prouvee.${r.grille_code}`,
+              `pme.vue.fermeture.non_prouvee.${r.grille_code}`,
+              `pme.vue.fermeture.signalee.ligne.${r.grille_code}`,
+              ...(r.groupe ? [`pme.vue.groupe.${r.groupe}`] : []),
+            ];
+            for (const c of cles) if (!dico[c]?.trim()) manques.push(`${langue}:${c}`);
+          }
+        }
+        assert.deepEqual([...new Set(manques)], []);
+      });
+    });
+  },
+);
