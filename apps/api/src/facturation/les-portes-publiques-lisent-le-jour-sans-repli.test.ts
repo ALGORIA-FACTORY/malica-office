@@ -135,7 +135,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname not in ('pg_catalog', 'information_schema', 'extensions')
             and p.prosrc ~ 'plateforme\\.jour_de_la_plateforme'
-          order by 1`,
+          order by p.oid::regprocedure::text collate "C"`,
       );
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,

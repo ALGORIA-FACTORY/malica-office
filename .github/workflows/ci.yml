@@ -154,7 +154,10 @@ jobs:
           MALICA_API_PASSWORD: ci
 
       - name: Preuve d'isolation
-        run: npm run test --workspace @malica/api
+        # Un fichier à la fois : les épreuves partagent UNE base, et deux fichiers
+        # en parallèle se disputent les mêmes lignes de la plateforme (émetteur,
+        # réglages) — conflits de sérialisation et verrous mortels sans défaut du produit.
+        run: npm run test --workspace @malica/api -- --test-concurrency=1
         env:
           DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
           DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica

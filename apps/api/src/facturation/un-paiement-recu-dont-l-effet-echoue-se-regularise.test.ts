@@ -63,11 +63,17 @@ const evenements = async (db: pg.PoolClient, paiement: string) =>
     )
   ).rows.map((r) => r.etat);
 
-const laTour = (db: pg.PoolClient, operateur: string) =>
+/** Ce que la tour a à traiter pour CE paiement : la base de l'épreuve peut porter celui d'autres épreuves. */
+const laTour = (db: pg.PoolClient, operateur: string, paiement: string) =>
   enPersonne(
     db,
     operateur,
-    async () => (await db.query<DeLaTour>("select * from plateforme.a_traiter()")).rows,
+    async () =>
+      (
+        await db.query<DeLaTour>("select * from plateforme.a_traiter() where objet_id = $1", [
+          paiement,
+        ])
+      ).rows,
   );
 
 /** La série des factures disparaît ; rend de quoi la rétablir à l'identique. */
@@ -145,7 +151,7 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         [releve.paiement_id],
       );
       assert.equal(audit.rowCount, 1, "l'échec est écrit à l'audit");
-      const tour = await laTour(db, d.operateur);
+      const tour = await laTour(db, d.operateur, releve.paiement_id);
       assert.equal(tour.length, 1, "la tour le voit");
       assert.equal(tour[0]!.famille, "paiement_a_regulariser");
       assert.equal(tour[0]!.objet_id, releve.paiement_id);
@@ -170,7 +176,11 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         /refus\.facturation\.serie_absente/,
         "tant que la cause demeure, la reprise échoue nommément et ne change rien",
       );
-      assert.equal((await laTour(db, d.operateur)).length, 1, "l'état reste à traiter");
+      assert.equal(
+        (await laTour(db, d.operateur, releve.paiement_id)).length,
+        1,
+        "l'état reste à traiter",
+      );
 
       await retablir();
       const r = await reprendre(db, d.operateur, releve.paiement_id, "Série rétablie par la tour");
@@ -194,7 +204,11 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         Number(factures.rows[0]!.ttc),
         "l'argent reçu égale la facture, au millime",
       );
-      assert.equal((await laTour(db, d.operateur)).length, 0, "plus rien à traiter");
+      assert.equal(
+        (await laTour(db, d.operateur, releve.paiement_id)).length,
+        0,
+        "plus rien à traiter",
+      );
 
       await assert.rejects(
         () => reprendre(db, d.operateur, releve.paiement_id, "une seconde fois"),
@@ -265,7 +279,7 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         [demande.paiement_id],
       );
       assert.equal(Number(imputé.rows[0]!.total), Number(demande.ttc), "tout l'argent est imputé");
-      assert.equal((await laTour(db, s.operateur)).length, 0);
+      assert.equal((await laTour(db, s.operateur, demande.paiement_id)).length, 0);
       await assert.rejects(
         () => reprendre(db, s.operateur, demande.paiement_id, "encore"),
         /refus\.reprise\.rien_a_reprendre/,
@@ -313,7 +327,11 @@ describe("un paiement reçu dont l'effet échoue", { skip: !ADMIN }, () => {
         });
       const rendu = await rembourser("VIR-RETOUR-1");
       assert.equal(Number(rendu["montant"]), Number(demande.ttc), "l'argent rendu est celui reçu");
-      assert.equal((await laTour(db, s.operateur)).length, 0, "la ligne est close");
+      assert.equal(
+        (await laTour(db, s.operateur, demande.paiement_id)).length,
+        0,
+        "la ligne est close",
+      );
       await assert.rejects(
         () => rembourser("VIR-RETOUR-2"),
         /refus\.reprise\.rien_a_reprendre/,

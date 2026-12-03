@@ -208,9 +208,15 @@ describe("un échec de facturation", { skip: !ADMIN }, () => {
       await reparer(db, d.titulaire);
       await rejouer(d.operateur, "Nom rétabli");
       assert.equal(await demandeDue(db, d.licence), 1);
+      // La base de l'épreuve peut porter des levées d'autres épreuves : on lit celle de CE décor.
       const lever = await db.query<{ leve_par: string; issue: string }>(
-        "select leve_par, issue from facturation.blocages_leves",
+        `select l.leve_par, l.issue
+           from facturation.blocages_leves l
+           join facturation.blocages b on b.id = l.blocage_id
+          where b.objet = $1`,
+        [d.licence],
       );
+      assert.equal(lever.rows.length, 1, "une levée, pour cette licence");
       assert.equal(lever.rows[0]!.leve_par, d.operateur, "l'acte porte son auteur");
       assert.equal(lever.rows[0]!.issue, "rejoue");
       await assert.rejects(

@@ -472,7 +472,7 @@ describe("une société archivée libère sa place", { skip: !ADMIN }, () => {
       await db.query(
         `insert into identity.invitations (tenant_id, email, role, invited_by, token_hash, expires_at)
          values ($1, 'invite-' || gen_random_uuid() || '@essai.local', 'collaborateur', $2,
-                 encode(gen_random_bytes(16), 'hex'), now() + interval '7 days')`,
+                 encode(extensions.gen_random_bytes(16), 'hex'), now() + interval '7 days')`,
         [archivee, d.titulaire],
       );
       assert.ok(comptable);
