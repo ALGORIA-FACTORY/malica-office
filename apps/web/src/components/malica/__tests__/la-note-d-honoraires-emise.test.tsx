@@ -1,29 +1,46 @@
 // @vitest-environment jsdom
 /**
- * « Enregistrer l'encaissement » part une seule fois (recette du 3 décembre
- * 2026, E-01).
+ * L'écran d'une note d'honoraires émise (recette du 3 décembre 2026).
+ *
+ * E-01 — « Enregistrer l'encaissement » part une seule fois.
  *
  * Le bouton n'était grisé qu'au rendu qui suit `isPending` : un double clic
  * partait avant, et posait deux encaissements. La base refuse désormais le
  * second (verrou de la note) ; l'écran, lui, ne l'envoie plus : le bouton se
  * grise dès le premier clic, et un second envoi du formulaire ne part pas.
  * Après un refus, le geste redevient possible.
+ *
+ * E-02 — la note numérotée se télécharge en PDF, au nom de son numéro ; un
+ * brouillon n'a pas de bouton. Le dessin lui-même est éprouvé par
+ * `capabilities/__tests__/la-note-d-honoraires-en-pdf.test.ts`.
  */
 import type { FactureHonorairesDossier } from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const appels = vi.hoisted(() => ({
   encaisser: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
+  enregistrer: vi.fn(async (_: Blob, nom: string) => ({ chemin: nom })),
 }));
+const monde = vi.hoisted(() => ({ statut: "emise" }));
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (cle: string, v?: Record<string, unknown>) => (v ? `${cle} ${JSON.stringify(v)}` : cle),
     locale: "fr",
+    dir: "ltr",
   }),
+}));
+vi.mock("@/capabilities/facture-pdf", () => ({
+  rendreFactureEnPdf: async (f: { fichier: string }) => ({
+    blob: new Blob(["%PDF"]),
+    name: f.fichier,
+  }),
+}));
+vi.mock("@/capabilities/enregistrer-un-fichier", () => ({
+  enregistrerUnFichier: appels.enregistrer,
 }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
@@ -81,7 +98,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       {
         honoraires: depot({
           notesOuvertes: async () => true,
-          facture: async () => FACTURE,
+          facture: async () =>
+            monde.statut === "brouillon"
+              ? { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null }
+              : FACTURE,
           encaisser: appels.encaisser,
         }),
         referential: depot({ activePack: async () => null }),
@@ -94,13 +114,17 @@ import { Route } from "@/routes/_authenticated/cabinet.facture.$factureId";
 
 const Page = (Route as unknown as { options: { component: () => ReactNode } }).options.component;
 
-async function ouvrirLeFormulaire() {
+function rendre() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <Page />
     </QueryClientProvider>,
   );
+}
+
+async function ouvrirLeFormulaire() {
+  rendre();
   fireEvent.click(await screen.findByText("cab.hono.facture.encaisser"));
   return screen.getByText("cab.hono.encaisser.valider").closest("button")!;
 }
@@ -108,6 +132,7 @@ async function ouvrirLeFormulaire() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  monde.statut = "emise";
 });
 
 describe("le formulaire d'encaissement", () => {
@@ -138,5 +163,21 @@ describe("le formulaire d'encaissement", () => {
       formulaire.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(appels.encaisser).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("le PDF de la note", () => {
+  it("émise : « Télécharger en PDF » enregistre le fichier au nom du numéro", async () => {
+    rendre();
+    fireEvent.click(await screen.findByText("cab.hono.facture.pdf"));
+    await waitFor(() => expect(appels.enregistrer).toHaveBeenCalledTimes(1));
+    expect(appels.enregistrer.mock.calls[0]![1]).toBe("H-2026-0003.pdf");
+  });
+
+  it("brouillon : pas de bouton", async () => {
+    monde.statut = "brouillon";
+    rendre();
+    await screen.findByText("cab.hono.facture.emettre");
+    expect(screen.queryByText("cab.hono.facture.pdf")).toBeNull();
   });
 });

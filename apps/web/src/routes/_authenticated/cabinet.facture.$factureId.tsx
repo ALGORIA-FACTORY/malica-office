@@ -9,13 +9,16 @@
  * négatif. Les totaux viennent de la base à chaque enregistrement — l'écran
  * ne multiplie rien, n'additionne rien.
  *
- * Pas d'export PDF : aucun moteur ne le produit encore, donc aucun bouton.
+ * Numérotée, la note se télécharge en PDF (recette E-02) par la mise en page de la facture de
+ * Malica (`useTelechargerLaNoteDHonoraires`) : la comptabilité en est l'émetteur. L'envoi au
+ * client n'existe pas : c'est une décision à prendre, pas un bouton à inventer.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
@@ -201,6 +204,7 @@ function CabinetFacture() {
     },
     onError: surErreur,
   });
+  const { telecharger, erreur: erreurDuPdf } = useTelechargerLaNoteDHonoraires();
   const avoir = useMutation({
     mutationFn: () => office().honoraires.avoir(factureId),
     onSuccess: ({ id }) => {
@@ -351,6 +355,16 @@ function CabinetFacture() {
                 {t("cab.hono.facture.encaisser")}
               </button>
             ) : null}
+            {f.numero ? (
+              <button
+                type="button"
+                disabled={telecharger.isPending}
+                onClick={() => telecharger.mutate({ note: f, aujourdhui: today })}
+                className={BOUTON_PIERRE}
+              >
+                {t("cab.hono.facture.pdf")}
+              </button>
+            ) : null}
             {(f.statut === "emise" || f.statut === "payee") && !f.avoirDe ? (
               <button
                 type="button"
@@ -362,7 +376,9 @@ function CabinetFacture() {
             ) : null}
           </div>
         </div>
-        {erreur ? <p className="mt-2 text-[12px] text-signal-stop">{erreur}</p> : null}
+        {erreur || erreurDuPdf ? (
+          <p className="mt-2 text-[12px] text-signal-stop">{erreur ?? erreurDuPdf}</p>
+        ) : null}
         {brouillon && modifie ? (
           <p className="mt-2 text-[11px] text-marigold">{t("cab.hono.facture.nonEnregistre")}</p>
         ) : null}
