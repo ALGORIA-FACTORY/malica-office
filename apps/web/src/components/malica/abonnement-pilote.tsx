@@ -1337,13 +1337,17 @@ export function MesFactures() {
     onError: (e: unknown) => setErreur(refus(e, t)),
   });
 
-  if (!principal || !factures.data || factures.data.length === 0) return null;
+  if (!principal || !factures.data) return null;
 
   return (
     <div data-mes-factures>
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
+      {/* Vide, le bloc reste : il dit où la première facture arrivera (B-10). */}
+      {factures.data.length === 0 ? (
+        <p className="t-body">{t("pme.reglages.factures.vide")}</p>
+      ) : null}
       {solde.data ? (
         <p className="mt" data-solde-createur role="status">
           {t("pme.reglages.factures.solde", {

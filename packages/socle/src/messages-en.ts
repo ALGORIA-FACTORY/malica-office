@@ -4877,6 +4877,7 @@ export const en: Dict = {
     "The amount confirmed by the provider is not the payment amount: nothing was settled, and the ALGORIA team has been notified.",
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
+  "pme.reglages.factures.vide": "No invoices yet: the first one appears here as soon as you make your first payment.",
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
   "pme.reglages.factures.solde":
     "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",

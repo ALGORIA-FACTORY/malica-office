@@ -5013,6 +5013,7 @@ export const fr = {
     "Le montant confirmé par le prestataire n'est pas celui du paiement : rien n'a été réglé, l'équipe ALGORIA est prévenue.",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
+  "pme.reglages.factures.vide": "Aucune facture pour l'instant : la première apparaît ici dès votre premier paiement.",
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
   "pme.reglages.factures.solde":
     "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",

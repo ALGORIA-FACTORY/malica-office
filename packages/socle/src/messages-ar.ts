@@ -4673,6 +4673,7 @@ export const ar: Dict = {
     "المبلغ الذي أكّده المزوّد ليس مبلغ الدفع: لم تتم أي تسوية، وتم إعلام فريق ALGORIA.",
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
+  "pme.reglages.factures.vide": "لا فواتير بعد: تظهر الأولى هنا فور أول دفع.",
   "pme.reglages.factures.reste": "المتبقي للدفع: {montant} {devise} باعتبار كل الأداءات",
   "pme.reglages.factures.solde":
     "رصيد دائن: {montant} {devise}. يسدّد فترتك القادمة، أو يُردّ إليك عند الطلب.",
