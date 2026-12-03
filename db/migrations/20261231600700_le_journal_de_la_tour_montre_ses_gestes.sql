@@ -1,4 +1,4 @@
--- Le journal de la tour montre les gestes de la tour (G-01, recette du 3 décembre 2026).
+-- Le journal de la tour montre les gestes de la tour (G-01, recette du 3 décembre 2026 ; revu au retest).
 --
 -- `plateforme.journal_lire` lisait `audit.event_log` sous le seul tenant de l'émetteur en vigueur. Or un
 -- geste de la tour sur une société (archivage, réactivation, désignation de l'émetteur, renvoi d'une
@@ -6,26 +6,30 @@
 -- comme « tour » les actes métier des membres de l'émetteur (honoraires, réglages d'un cabinet). Et un
 -- réglage des factures (`plateforme.reglages_factures`) n'y figurait pas du tout.
 --
--- La cause se corrige à l'écriture : une ligne d'audit dit, quand elle naît, si elle naît d'une session de la
--- tour (`app.is_platform()` : un opérateur, hors de tout tenant et hors service). C'est la même règle qui
--- ouvre chaque porte de la tour : aucune liste d'actions à tenir à jour.
+-- Une ligne est « tour » quand le geste PASSE PAR LA PORTE DE LA TOUR, pas parce que son auteur est
+-- opérateur : sur le pilote, le dirigeant est opérateur ET membre d'une société, et ses actes de membre ne
+-- sont pas des gestes de la tour (retest G-01). L'API pose, pour un appel du dépôt `tour` admis
+-- (`apps/api/src/rpc.ts`), la marque de transaction `malica.porte = 'tour'` — comme `malica.origine`, un
+-- client ne la pose pas. La base la lit à l'insertion, avec `app.is_platform()`.
 --
---   audit.event_log.par_la_tour   posée par un déclencheur avant insertion, jamais par l'appelant.
---   Lignes d'avant : sont marquées celles dont l'auteur est opérateur de la plateforme. Approximation
---   assumée de l'histoire (un opérateur aussi membre d'une société a pu y agir en membre) ; la règle exacte
---   vaut pour toute ligne nouvelle.
+--   audit.event_log.par_la_tour   vrai : passé par la porte de la tour ; faux : non ; NULL : ligne d'avant
+--   cette migration, dont on ne sait pas d'où elle venait. Posée par un déclencheur avant insertion,
+--   jamais par l'appelant.
 --
---   plateforme.journal_lire       lit `event_log` où `par_la_tour`, quel que soit le tenant, nomme la
---   société visée, et ajoute les réglages de factures (`factures.reglees`, auteur et motif).
+--   plateforme.journal_lire       lit les lignes « tour » quel que soit le tenant, nomme la société visée,
+--   ajoute les réglages de factures (`factures.reglees`, auteur et motif). Les lignes d'avant se lisent
+--   COMME AVANT (sous le tenant de l'émetteur) : rien n'est deviné.
 --
 -- Gardé par apps/api/src/la-tour-lit-ses-journaux-ses-gabarits-ses-operateurs-et-son-catalogue.test.ts.
 
 begin;
 
-alter table audit.event_log add column if not exists par_la_tour boolean not null default false;
+-- Sans défaut à l'ajout : les lignes d'avant restent NULL (inconnu), sans réécriture de la table.
+alter table audit.event_log add column if not exists par_la_tour boolean;
 comment on column audit.event_log.par_la_tour is
-  'Vrai si la ligne est née d''une session de la tour (app.is_platform() à l''insertion). Posé par le '
-  'déclencheur event_log_dit_la_tour, jamais par l''appelant.';
+  'Vrai si le geste est passé par la porte de la tour (marque de transaction malica.porte = tour, posée '
+  'par l''API, et app.is_platform()) ; faux sinon ; NULL pour une ligne d''avant 20261231600700. Posé par '
+  'le déclencheur event_log_dit_la_tour, jamais par l''appelant.';
 
 create or replace function audit.event_log_dit_la_tour()
 returns trigger
@@ -34,7 +38,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  new.par_la_tour := coalesce(app.is_platform(), false);
+  new.par_la_tour := coalesce(current_setting('malica.porte', true), '') = 'tour'
+                     and coalesce(app.is_platform(), false);
   return new;
 end
 $$;
@@ -44,11 +49,6 @@ drop trigger if exists event_log_dit_la_tour on audit.event_log;
 create trigger event_log_dit_la_tour
   before insert on audit.event_log
   for each row execute function audit.event_log_dit_la_tour();
-
-update audit.event_log e
-   set par_la_tour = true
- where not e.par_la_tour
-   and exists (select 1 from app.platform_operators po where po.user_id = e.actor);
 
 create index if not exists event_log_par_la_tour_idx on audit.event_log (at desc) where par_la_tour;
 
@@ -83,6 +83,7 @@ begin
           left join auth.users u on u.id = e.actor
           left join identity.profiles pr on pr.user_id = e.actor
          where e.par_la_tour
+            or (e.par_la_tour is null and v_org is not null and e.tenant_id = v_org)
         union all
         select r.decide_le, 'tour'::text, 'factures.reglees'::text, u.email::text,
                pr.display_name::text, 'plateforme.reglages_factures'::text, r.motif,
@@ -112,7 +113,7 @@ begin
 end
 $$;
 comment on function plateforme.journal_lire(timestamptz, integer, text) is
-  'Le journal d''audit de la tour : gestes nés d''une session de la tour (quel que soit le tenant), '
+  'Le journal d''audit de la tour : gestes passés par la porte de la tour (quel que soit le tenant), '
   'réglages de factures, gestes sur une licence, actes sans tenant. Lecture seule, du plus récent ; '
   'opérateur seul.';
 

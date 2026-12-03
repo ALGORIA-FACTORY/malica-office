@@ -240,6 +240,7 @@ export async function executerRpc(
     throw new RpcIntrouvable();
   }
   const methode = depot[appel.methode] as (db: Requete, ...args: unknown[]) => Promise<unknown>;
+  let porteDeLaTour = false;
 
   if (
     DEPOTS_DE_LA_PLATEFORME.has(appel.depot) &&
@@ -254,6 +255,12 @@ export async function executerRpc(
       // Une clé, dite à l'écran dans la langue de la personne (R12).
       throw Object.assign(new Error("refus.reserve.plateforme"), { code: "42501" });
     }
+    // La porte de la tour, le temps de CET appel : la base la lit pour dire qu'une ligne d'audit est
+    // un geste de la tour (`audit.event_log.par_la_tour`, 20261231600700), et non un acte de
+    // l'opérateur comme membre de sa société (retest G-01). Refermée après l'appel : un geste suivant
+    // dans la même transaction n'en hérite pas.
+    porteDeLaTour = true;
+    await db.query("select set_config('malica.porte', 'tour', true)");
   }
 
   if (origine === "serveur") {
@@ -263,6 +270,7 @@ export async function executerRpc(
   }
   await noterLaPiece(db, appel);
   const resultat = await methode(db, ...appel.args);
+  if (porteDeLaTour) await db.query("select set_config('malica.porte', '', true)");
   await releverLesAudits(db);
   return resultat;
 }
