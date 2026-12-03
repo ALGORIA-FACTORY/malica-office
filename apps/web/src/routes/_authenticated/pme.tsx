@@ -16,6 +16,7 @@ import { CIBLE_COQUE, COMMERCE } from "@/capabilities/coque";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { BandeauHorsLigne } from "@/components/malica/bandeau-hors-ligne";
+import { BandeauSocieteArchivee } from "@/components/malica/bandeau-societe-archivee";
 import { EntetePme } from "@/components/malica/entete-pme";
 import { useAbonnementSuitLesAlertes } from "@/hooks/use-relire-l-abonnement";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -819,53 +820,56 @@ function PmeLayout() {
               </Link>
             </div>
           ) : (
-            <PmeProvider
-              value={{
-                tenantId: org.id,
-                entityId,
-                jurisdiction: org.jurisdiction,
-                currency: org.currency,
-                packId: packQuery.data?.id ?? null,
-                orgName: org.name,
-                matricule: org.legalId,
-                adresse: org.adresse ?? null,
-                dossiers: pmeOrgs.map((o) => ({
-                  id: o.id,
-                  name: o.name,
-                  matricule: o.legalId ?? null,
-                  role: o.role ?? null,
-                  jurisdiction: o.jurisdiction,
-                  currency: o.currency,
-                })),
-                choisirDossier: selectOrg,
-                societeAffichee,
-                afficherSociete,
-                aUnCabinet,
-                capture: (kind) => choisir.mutate(kind),
-                ouvrirScanner,
-                reprendreLaPhoto,
-                joindreA,
-                capturing: capture.isPending || choisir.isPending,
-                captureError,
-                file,
-                forfait: {
-                  ligne: forfaitQuery.data ?? null,
-                  enCours: forfaitQuery.isPending,
-                  illisible: forfaitQuery.isError,
-                  ouvertures: ouverturesDuForfait(forfaitQuery.data ?? null, catalogue),
-                },
-              }}
-            >
-              {GardeDAbonnement ? (
-                <Suspense fallback={null}>
-                  <GardeDAbonnement>
-                    <Outlet key={numeroAjout} />
-                  </GardeDAbonnement>
-                </Suspense>
-              ) : (
-                <Outlet key={numeroAjout} />
-              )}
-            </PmeProvider>
+            <>
+              <BandeauSocieteArchivee archiveeLe={org.archiveeLe} />
+              <PmeProvider
+                value={{
+                  tenantId: org.id,
+                  entityId,
+                  jurisdiction: org.jurisdiction,
+                  currency: org.currency,
+                  packId: packQuery.data?.id ?? null,
+                  orgName: org.name,
+                  matricule: org.legalId,
+                  adresse: org.adresse ?? null,
+                  dossiers: pmeOrgs.map((o) => ({
+                    id: o.id,
+                    name: o.name,
+                    matricule: o.legalId ?? null,
+                    role: o.role ?? null,
+                    jurisdiction: o.jurisdiction,
+                    currency: o.currency,
+                  })),
+                  choisirDossier: selectOrg,
+                  societeAffichee,
+                  afficherSociete,
+                  aUnCabinet,
+                  capture: (kind) => choisir.mutate(kind),
+                  ouvrirScanner,
+                  reprendreLaPhoto,
+                  joindreA,
+                  capturing: capture.isPending || choisir.isPending,
+                  captureError,
+                  file,
+                  forfait: {
+                    ligne: forfaitQuery.data ?? null,
+                    enCours: forfaitQuery.isPending,
+                    illisible: forfaitQuery.isError,
+                    ouvertures: ouverturesDuForfait(forfaitQuery.data ?? null, catalogue),
+                  },
+                }}
+              >
+                {GardeDAbonnement ? (
+                  <Suspense fallback={null}>
+                    <GardeDAbonnement>
+                      <Outlet key={numeroAjout} />
+                    </GardeDAbonnement>
+                  </Suspense>
+                ) : (
+                  <Outlet key={numeroAjout} />
+                )}
+              </PmeProvider>
+            </>
           )}
         </main>
 

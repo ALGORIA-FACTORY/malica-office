@@ -329,6 +329,10 @@ export const fr = {
   "common.cancel": "Annuler",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Société archivée le {date} : lecture seule.",
+  "pme.archivee.texte":
+    "Ses pièces et ses écritures sont conservées : vous pouvez les lire et les imprimer, mais plus les modifier. Pour la réactiver, contactez le support de Malica.",
+  "compte.confidentialite": "Mes données et confidentialité",
   "pme.noorg": "Aucune organisation PME. Créez-en une pour commencer.",
   "pme.capture.photo": "Photographier",
   "pme.list.transmettre.reste":
@@ -2555,6 +2559,9 @@ export const fr = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Seul le dirigeant de la société, ou la plateforme, fait naître une licence.",
   "refus.reserve.proprietaire": "Ce geste est réservé au propriétaire de la société.",
+  "refus.introuvable.membre": "Cette personne ne fait plus partie de l’équipe.",
+  "refus.equipe.expert_non_retirable":
+    "Un expert-comptable ne se retire pas de l’équipe par ce geste : contactez le support de Malica.",
   "refus.reserve.expert": "Ce geste est réservé à l’expert-comptable de la comptabilité.",
   "refus.reserve.expert_mandate":
     "Ce geste est réservé à l’expert-comptable de la comptabilité mandatée sur ce dossier.",
@@ -2732,6 +2739,10 @@ export const fr = {
     "Ce matricule fiscal a déjà un dossier : proposez-lui un mandat.",
   "refus.societe.matricule_existant":
     "Une société porte déjà ce matricule fiscal. Demandez l’accès à son dirigeant.",
+  "refus.societe.matricule_archive":
+    "Une société archivée porte ce matricule fiscal. Elle n’est pas recréée : demandez sa réactivation au support de Malica, son historique la suit.",
+  "refus.societe.archivee":
+    "Cette société est archivée : ses données se lisent, elles ne se modifient plus. Pour la réactiver, contactez le support de Malica.",
   "refus.dossier.a_son_dirigeant": "Ce dossier a déjà son dirigeant.",
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
@@ -3713,6 +3724,12 @@ export const fr = {
   "cab.settings.invitations": "Invitations en attente",
   "cab.settings.invitations.hint":
     "Une personne rejoint la comptabilité en se connectant avec l’adresse invitée.",
+  "cab.equipe.retirer.titre": "Retirer quelqu’un qui part",
+  "cab.equipe.retirer.aide":
+    "Il ne lira plus aucun dossier. Ses dossiers repassent sans collaborateur ; ce qu’il a fait reste.",
+  "cab.equipe.retirer": "Retirer",
+  "cab.equipe.retirer.confirmer": "Confirmer le retrait",
+  "cab.equipe.retire": "{nom} ne fait plus partie de l’équipe.",
   "cab.settings.inviter": "Inviter un collaborateur",
   "cab.journal.engagement.accepte": "Mandat accepté par le client",
   "cab.journal.engagement.refuse": "Mandat refusé par le client",
@@ -4056,7 +4073,7 @@ export const fr = {
   "cab.dos.sous.sansCloture":
     "Clôture de l’exercice non renseignée · mandat depuis {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "date inconnue",
-  "cab.dos.pack.inconnu": "pack non trouvé",
+  "cab.dos.pack.inconnu": "non trouvé",
   "cab.dos.superviser": "Superviser ({n})",
   "cab.dos.kpi.ca": "Chiffre d’affaires",
   "cab.dos.kpi.ca.ctx": "produits, cumul d’exercice",
@@ -6255,6 +6272,8 @@ export const fr = {
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
+  "cab.cli.nouveau.archivee":
+    "Une société archivée porte ce matricule. Elle ne se recrée pas : demandez sa réactivation au support de Malica, son historique la suit.",
   "cab.cli.nouveau.dejaCliente":
     "Cette société est déjà dans vos clients, ou attend votre demande de mandat.",
   "cab.cli.matricule.lettre":

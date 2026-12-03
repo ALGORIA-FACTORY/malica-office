@@ -321,6 +321,10 @@ export const ar: Dict = {
   "common.cancel": "إلغاء",
 
   "pme.nav.capture": "التقاط",
+  "pme.archivee.titre": "شركة مؤرشفة منذ {date}: للقراءة فقط.",
+  "pme.archivee.texte":
+    "وثائقها وقيودها محفوظة: يمكنك قراءتها وطباعتها، لا تعديلها. لإعادة تفعيلها، اتصل بدعم Malica.",
+  "compte.confidentialite": "بياناتي والخصوصية",
   "pme.noorg": "لا توجد مؤسسة بعد. أنشئ واحدة للبدء.",
   "pme.capture.photo": "التقاط صورة",
   "pme.list.transmettre.reste": "{count} وثائق للشركة لم تُرسل بعد إلى محاسبك.",
@@ -2404,6 +2408,9 @@ export const ar: Dict = {
   "refus.reserve.dirigeant": "هذا الإجراء مخصّص لمسيّر الشركة.",
   "refus.reserve.dirigeant_ou_plateforme": "وحده مسيّر الشركة، أو المنصة، يُنشئ رخصة.",
   "refus.reserve.proprietaire": "هذا الإجراء مخصّص لمالك الشركة.",
+  "refus.introuvable.membre": "لم يعد هذا الشخص ضمن الفريق.",
+  "refus.equipe.expert_non_retirable":
+    "لا يُسحب الخبير المحاسب من الفريق بهذه الطريقة: اتصل بدعم Malica.",
   "refus.reserve.expert": "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة.",
   "refus.reserve.expert_mandate":
     "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة المكلَّفة بهذا الملف.",
@@ -2560,6 +2567,10 @@ export const ar: Dict = {
   "refus.dossier.matricule_existant": "لهذا المعرّف الجبائي ملف مسبقًا: اقترح عليه تكليفًا.",
   "refus.societe.matricule_existant":
     "توجد شركة تحمل هذا المعرّف الجبائي مسبقًا. اطلب الوصول من مسيّرها.",
+  "refus.societe.matricule_archive":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
+  "refus.societe.archivee":
+    "هذه الشركة مؤرشفة: تُقرأ بياناتها ولا تُعدَّل. لإعادة تفعيلها، اتصل بدعم Malica.",
   "refus.dossier.a_son_dirigeant": "لهذا الملف مسيّره مسبقًا.",
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
@@ -3436,6 +3447,12 @@ export const ar: Dict = {
   "portal.invitations.expire": "صالحة حتى {date}",
   "cab.settings.invitations": "دعوات معلّقة",
   "cab.settings.invitations.hint": "ينضم الشخص إلى المحاسبة بتسجيل الدخول بالعنوان المدعو.",
+  "cab.equipe.retirer.titre": "سحب شخص يغادر",
+  "cab.equipe.retirer.aide":
+    "لن يطّلع بعد الآن على أي ملف. تعود ملفاته دون متعاون، ويبقى ما أنجزه.",
+  "cab.equipe.retirer": "سحب",
+  "cab.equipe.retirer.confirmer": "تأكيد السحب",
+  "cab.equipe.retire": "لم يعد {nom} ضمن الفريق.",
   "cab.settings.inviter": "دعوة متعاون",
   "cab.journal.engagement.accepte": "قبل الحريف الوكالة",
   "cab.journal.engagement.refuse": "رفض الحريف الوكالة",
@@ -3770,7 +3787,7 @@ export const ar: Dict = {
   "cab.dos.sous": "إقفال السنة {cloture} · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.sous.sansCloture": "إقفال السنة غير محدد · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.depuis.inconnu": "تاريخ غير معروف",
-  "cab.dos.pack.inconnu": "حزمة غير موجودة",
+  "cab.dos.pack.inconnu": "غير موجودة",
   "cab.dos.superviser": "الإشراف ({n})",
   "cab.dos.kpi.ca": "رقم المعاملات",
   "cab.dos.kpi.ca.ctx": "إيرادات، تراكم السنة",
@@ -5773,6 +5790,8 @@ export const ar: Dict = {
   "cab.cli.nouveau.existant":
     "هذه الشركة موجودة في Malica. أرسلوا لها طلب تكليف: عند قبوله ينضمّ ملفها إليكم.",
   "cab.cli.nouveau.demander": "إرسال طلب تكليف",
+  "cab.cli.nouveau.archivee":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
   "cab.cli.nouveau.dejaCliente":
     "هذه الشركة من عملائكم مسبقًا، أو في انتظار طلب التكليف الذي أرسلتموه.",
   "cab.cli.matricule.lettre":

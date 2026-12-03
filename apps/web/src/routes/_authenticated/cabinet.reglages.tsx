@@ -20,6 +20,7 @@ import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { IntegrationsEtApi } from "@/components/malica/integrations-panel";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
+import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { ReglagesComptables } from "@/components/malica/reglages-comptables";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import {
@@ -445,11 +446,14 @@ function CabinetEtEquipe() {
         <Groupe
           titre={t("cab.settings.g.equipe")}
           apres={
-            invitation ? (
-              <div id="inviter-l-equipe">
-                <InviterLEquipe fermer={() => setInvitation(false)} />
-              </div>
-            ) : undefined
+            <div className="space-y-3">
+              {invitation ? (
+                <div id="inviter-l-equipe">
+                  <InviterLEquipe fermer={() => setInvitation(false)} />
+                </div>
+              ) : null}
+              <RetirerDeLEquipe membres={membres.data ?? []} />
+            </div>
           }
           aides={[
             { texte: t("cab.settings.g.equipe.lede") },

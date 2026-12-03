@@ -23,6 +23,7 @@ import { LAbonnementApresLeMandat } from "@/components/malica/l-abonnement-apres
 import { InviterDansMonDossier } from "@/components/malica/inviter-dans-mon-dossier";
 import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
@@ -318,6 +319,7 @@ function PmeReglages() {
               <MonNom />
               {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
               <LienMonEspaceParti className="btn btn-sec mt-2" />
+              <LienConfidentialite className="btn btn-sec mt-2" />
               <SeDeconnecter className="btn btn-sec mt-2" />
             </div>
 

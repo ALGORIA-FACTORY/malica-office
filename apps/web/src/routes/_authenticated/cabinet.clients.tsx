@@ -291,12 +291,16 @@ function CabinetClients() {
       ) : chargement ? (
         <p role="status">{t("common.loading")}</p>
       ) : premierJour ? (
-        <PremierJour
-          expert={expert}
-          confie={Boolean(acces.data) && !expert}
-          importer={() => setImporter(true)}
-          ajouter={() => setNouveau(true)}
-        />
+        <div className="space-y-6">
+          <PremierJour
+            expert={expert}
+            confie={Boolean(acces.data) && !expert}
+            importer={() => setImporter(true)}
+            ajouter={() => setNouveau(true)}
+          />
+          {/* Plus aucun client actif : l'archive des mandats terminés reste à portée (F-07). */}
+          {termines.length > 0 ? <Termines termines={termines} /> : null}
+        </div>
       ) : (
         <>
           {/* ---- les deux vues */}

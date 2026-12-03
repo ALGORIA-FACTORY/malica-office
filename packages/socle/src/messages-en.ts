@@ -327,6 +327,10 @@ export const en: Dict = {
   "common.cancel": "Cancel",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Company archived on {date}: read only.",
+  "pme.archivee.texte":
+    "Its documents and entries are kept: you can read and print them, but no longer change them. To reactivate it, contact Malica support.",
+  "compte.confidentialite": "My data and privacy",
   "pme.noorg": "No SME organisation yet. Create one to start.",
   "pme.capture.photo": "Take a photo",
   "pme.list.transmettre.reste":
@@ -2477,6 +2481,9 @@ export const en: Dict = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Only the company’s manager, or the platform, can create a licence.",
   "refus.reserve.proprietaire": "This action is reserved for the company’s owner.",
+  "refus.introuvable.membre": "This person is no longer part of the team.",
+  "refus.equipe.expert_non_retirable":
+    "A chartered accountant cannot be removed from the team this way: contact Malica support.",
   "refus.reserve.expert": "This action is reserved for the accounting team’s chartered accountant.",
   "refus.reserve.expert_mandate":
     "This action is reserved for the chartered accountant of the accounting team mandated on this file.",
@@ -2649,6 +2656,10 @@ export const en: Dict = {
   "refus.dossier.matricule_existant": "This tax ID already has a file: offer it a mandate.",
   "refus.societe.matricule_existant":
     "A company already has this tax ID. Ask its manager for access.",
+  "refus.societe.matricule_archive":
+    "An archived company has this tax ID. It is not created again: ask Malica support to reactivate it, with its history.",
+  "refus.societe.archivee":
+    "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
@@ -3608,6 +3619,12 @@ export const en: Dict = {
   "cab.settings.invitations": "Pending invitations",
   "cab.settings.invitations.hint":
     "A person joins the accounting team by signing in with the invited address.",
+  "cab.equipe.retirer.titre": "Remove someone who is leaving",
+  "cab.equipe.retirer.aide":
+    "They will no longer read any file. Their files go back to having no assignee; their work stays.",
+  "cab.equipe.retirer": "Remove",
+  "cab.equipe.retirer.confirmer": "Confirm removal",
+  "cab.equipe.retire": "{nom} is no longer part of the team.",
   "cab.settings.inviter": "Invite a staff member",
   "cab.journal.engagement.accepte": "Mandate accepted by the client",
   "cab.journal.engagement.refuse": "Mandate declined by the client",
@@ -3948,7 +3965,7 @@ export const en: Dict = {
   "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · pack {pack}",
   "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "unknown date",
-  "cab.dos.pack.inconnu": "pack not found",
+  "cab.dos.pack.inconnu": "not found",
   "cab.dos.superviser": "Supervise ({n})",
   "cab.dos.kpi.ca": "Revenue",
   "cab.dos.kpi.ca.ctx": "income, year to date",
@@ -6029,6 +6046,8 @@ export const en: Dict = {
   "cab.cli.nouveau.existant":
     "This company is already in Malica. Send it a mandate request: once accepted, its file joins you.",
   "cab.cli.nouveau.demander": "Send a mandate request",
+  "cab.cli.nouveau.archivee":
+    "An archived company has this tax ID. It cannot be created again: ask Malica support to reactivate it, with its history.",
   "cab.cli.nouveau.dejaCliente":
     "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":

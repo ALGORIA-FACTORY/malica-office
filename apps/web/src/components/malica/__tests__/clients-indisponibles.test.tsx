@@ -10,7 +10,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ cle: "", pending: false, error: false, role: "expert" }));
+const etat = vi.hoisted(() => ({
+  cle: "",
+  pending: false,
+  error: false,
+  role: "expert",
+  clients: [] as unknown[],
+}));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
   useNavigate: () => vi.fn(),
@@ -20,7 +26,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
     const cible = queryKey[0] === etat.cle;
     return {
-      data: [],
+      data: queryKey[0] === "cab-clients" ? etat.clients : [],
       isPending: cible && etat.pending,
       isSuccess: !(cible && (etat.pending || etat.error)),
       error: cible && etat.error ? new Error("Réseau indisponible") : null,
@@ -47,7 +53,9 @@ const rendre = () =>
   );
 
 describe("la page Clients indisponible", () => {
-  beforeEach(() => Object.assign(etat, { cle: "", pending: false, error: false, role: "expert" }));
+  beforeEach(() =>
+    Object.assign(etat, { cle: "", pending: false, error: false, role: "expert", clients: [] }),
+  );
 
   for (const cle of ["cab-clients", "cab-etat-clients", "cab-hono-mandats"]) {
     it(`ne présente pas un portefeuille vide quand ${cle} échoue`, () => {
@@ -82,5 +90,22 @@ describe("la page Clients indisponible", () => {
     expect(html).toContain("cab.cli.vide.confie.titre");
     expect(html).not.toContain("cab.cli.vide.titre");
     expect(html).not.toContain("cab.cli.reserve.expert");
+  });
+
+  it("le premier jour garde les mandats terminés à portée (F-07)", () => {
+    etat.clients = [
+      {
+        tenantId: "ancien",
+        name: "Ancien client",
+        engagementStatus: "termine",
+        archive: true,
+        mandatDepuis: "2026-01-01",
+        mandatJusquau: "2026-11-30",
+      },
+    ];
+    const html = rendre();
+    expect(html).toContain("cab.cli.vide.titre");
+    expect(html).toContain("cab.clients.termines.titre");
+    expect(html).toContain("Ancien client");
   });
 });

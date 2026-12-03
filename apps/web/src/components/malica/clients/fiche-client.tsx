@@ -276,8 +276,14 @@ export function NouveauClient({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
+  // Une société archivée porte ce matricule (F-04) : elle se réactive par la Tour, ne se recrée pas.
+  const archivee = vu?.societe === "archivee";
   const pret =
-    mf.trim() !== "" && nom.trim() !== "" && !dejaDansMalica && vu?.societe !== "deja_cliente";
+    mf.trim() !== "" &&
+    nom.trim() !== "" &&
+    !dejaDansMalica &&
+    !archivee &&
+    vu?.societe !== "deja_cliente";
 
   return (
     <Tiroir
@@ -336,6 +342,15 @@ export function NouveauClient({
           {vu?.societe === "deja_cliente" ? (
             <p role="status" className="text-[12.5px] text-muted-foreground sm:col-span-2">
               {t("cab.cli.nouveau.dejaCliente")}
+            </p>
+          ) : null}
+          {archivee ? (
+            <p
+              role="status"
+              data-matricule-archive
+              className="text-[12.5px] text-marigold-on-paper sm:col-span-2"
+            >
+              {t("cab.cli.nouveau.archivee")}
             </p>
           ) : null}
           {/* Une société déjà dans Malica : aucun autre champ, une demande de mandat. */}
