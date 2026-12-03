@@ -1,3 +1,10 @@
+/**
+ * Ce que l'écran de la TVA dit sous son titre — qui dépose, et si c'est une estimation.
+ *
+ * Garantit que sans cabinet la phrase dit que la société dépose elle-même sans répéter la
+ * mention d'estimation, qu'avec un cabinet (ou tant qu'on ne le sait pas) la phrase du
+ * cabinet reste, et que sous « Toutes les sociétés » la phrase du groupe garde l'estimation.
+ */
 import { describe, expect, it } from "vitest";
 
 import { mentionsDeLaTva } from "./mentions-de-la-tva";
