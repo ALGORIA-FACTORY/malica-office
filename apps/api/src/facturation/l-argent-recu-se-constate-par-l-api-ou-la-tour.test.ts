@@ -299,6 +299,18 @@ describe("l'argent reçu ne se constate que par l'API ou la Tour", { skip: !ADMI
         );
         await db.query("select set_config('malica.paiement_simulateur', '', true)");
       });
+      // Tout le test tient dans une transaction : sans recul, le lien et le refus
+      // porteraient le même instant et l'état lu dépendrait du tirage des id.
+      await db.query(
+        "alter table facturation.paiement_evenements disable trigger paiement_evenements_ne_se_reecrit_pas",
+      );
+      await db.query(
+        "update facturation.paiement_evenements set le = le - interval '1 second' where paiement_id = $1",
+        [paiement],
+      );
+      await db.query(
+        "alter table facturation.paiement_evenements enable trigger paiement_evenements_ne_se_reecrit_pas",
+      );
       const lu = await sousLAPI(db, expert, () =>
         facturation.simulerPaiement(db, paiement, "refuse"),
       );
