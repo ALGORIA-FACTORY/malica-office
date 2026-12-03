@@ -5,8 +5,11 @@
  *
  * La comptabilité choisit l'offre et voit son prix ; le texte sous les offres
  * dit l'effet avant d'enregistrer : avant l'arrivée du dirigeant rien n'est
- * facturé (A2), une montée s'applique sur-le-champ, une descente attend son
- * accord, et arrêter la prise en charge rend l'abonnement au dirigeant.
+ * facturé (A2), une montée s'applique sur-le-champ — ou, quand la période du
+ * client court, à sa fin, le jour que la base rend (B-03) —, une descente
+ * attend son accord, et arrêter la prise en charge rend l'abonnement au
+ * dirigeant. Une montée qui attend sa date se voit, et rien d'autre ne se
+ * change avant (la base le refuserait).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -16,7 +19,7 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { Retour } from "@/components/malica/clients/fiche-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant, montantEtDevise } from "@/lib/lisible";
+import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
 import { effetDuChoix, offreActuelle, type EffetDuChoix } from "@/lib/etat-des-clients";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -98,6 +101,7 @@ export function OngletAbonnement({
         attente: "cab.cli.abo.ok.attente",
         proposition: etat?.dirigeantPresent ? "cab.cli.abo.ok.propose" : "cab.cli.abo.ok.attente",
         immediat: "cab.cli.abo.ok.montee",
+        frontiere: "cab.cli.abo.ok.frontiere",
         accord_attendu: "cab.cli.abo.ok.descente",
         inchange: "cab.cli.rien.change",
       };
@@ -131,6 +135,10 @@ export function OngletAbonnement({
     "";
 
   const actuelle = offreActuelle(etat, offres);
+  const le = (jour: string) => dateEnLettres(jour, locale);
+  // Une montée posée attend sa date : l'accès payé part à la frontière, rien d'autre ne se change.
+  const relai =
+    etat?.relaiOffre && etat.relaiLe ? { offre: etat.relaiOffre, le: etat.relaiLe } : null;
   const etatCourant = !etat?.accesStatut
     ? { titre: t("cab.cli.abo.aucun"), detail: t("cab.cli.abo.aucun.detail"), ton: "gris" }
     : etat.accesStatut === "propose"
@@ -149,12 +157,19 @@ export function OngletAbonnement({
                   client: libelle(actuelle),
                 })
               : t("cab.cli.abo.paye", { offre: libelle(etat.accesOffre) }),
-          detail: etat.descenteOffre
-            ? t("cab.cli.abo.descente.attente", { offre: libelle(etat.descenteOffre) })
-            : t("cab.cli.abo.paye.detail"),
-          ton: "actif",
+          detail: relai
+            ? t("cab.cli.abo.relai", { offre: libelle(relai.offre), date: le(relai.le) })
+            : etat.accesStatut === "accepte" && etat.relaiLe
+              ? t("cab.cli.abo.accepte.detail", { date: le(etat.relaiLe) })
+              : etat.descenteOffre
+                ? t("cab.cli.abo.descente.attente", { offre: libelle(etat.descenteOffre) })
+                : t("cab.cli.abo.paye.detail"),
+          ton: etat.accesStatut === "accepte" ? "attente" : "actif",
         };
   const effet = choix ? effetDuChoix(etat, choix, offres) : null;
+  // Une montée prend effet tout de suite, ou à la frontière de la période que la base rend.
+  const cleDeLEffet = (e: EffetDuChoix): MessageKey =>
+    e === "montee" && etat?.frontiere ? "cab.cli.abo.effet.montee.frontiere" : EFFET[e];
 
   // Couverte par la licence de son dirigeant, que la comptabilité paie déjà.
   if (parLaLicence && !etat?.accesStatut) {
@@ -198,41 +213,48 @@ export function OngletAbonnement({
         </span>
       </section>
 
+      {expert && relai ? (
+        <p className="rounded-xl bg-[#f7f8f7] p-3" data-relai>
+          {t("cab.cli.abo.relai.fige")}
+        </p>
+      ) : null}
       {expert ? (
         <>
-          <p className={ETIQUETTE}>{t("cab.cli.abo.choisir")}</p>
-          <div role="radiogroup" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {offres.map((o) => (
-              <button
-                key={o.code}
-                type="button"
-                role="radio"
-                aria-checked={choix === o.code}
-                onClick={() => {
-                  setChoix(o.code);
-                  setErreur(null);
-                }}
-                className={cn(
-                  "flex flex-col gap-0.5 rounded-xl border-[1.5px] p-3 text-start",
-                  choix === o.code
-                    ? "border-[#168b50] bg-[#f4f8f5]"
-                    : "border-border hover:border-text-2",
-                )}
-              >
-                <span className="text-[14px] font-semibold">{o.libelle}</span>
-                <span className="num text-[12px] text-muted-foreground">
-                  {t("cab.cli.abo.prix", { prix: prix(o.prix_mensuel_ht) })}
-                </span>
-                <span className="text-[11px] text-muted-foreground">
-                  {t("cab.cli.abo.inclus", {
-                    places: o.sieges_inclus,
-                    lectures: o.lectures_par_organisation,
-                  })}
-                </span>
-              </button>
-            ))}
-          </div>
-          {effet ? (
+          {relai ? null : <p className={ETIQUETTE}>{t("cab.cli.abo.choisir")}</p>}
+          {relai ? null : (
+            <div role="radiogroup" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {offres.map((o) => (
+                <button
+                  key={o.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={choix === o.code}
+                  onClick={() => {
+                    setChoix(o.code);
+                    setErreur(null);
+                  }}
+                  className={cn(
+                    "flex flex-col gap-0.5 rounded-xl border-[1.5px] p-3 text-start",
+                    choix === o.code
+                      ? "border-[#168b50] bg-[#f4f8f5]"
+                      : "border-border hover:border-text-2",
+                  )}
+                >
+                  <span className="text-[14px] font-semibold">{o.libelle}</span>
+                  <span className="num text-[12px] text-muted-foreground">
+                    {t("cab.cli.abo.prix", { prix: prix(o.prix_mensuel_ht) })}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {t("cab.cli.abo.inclus", {
+                      places: o.sieges_inclus,
+                      lectures: o.lectures_par_organisation,
+                    })}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {effet && !relai ? (
             <p
               className={cn(
                 "rounded-xl p-3",
@@ -245,28 +267,33 @@ export function OngletAbonnement({
                 effet === "actuelle" && "bg-[#f7f8f7]",
               )}
             >
-              {t(EFFET[effet], {
+              {t(cleDeLEffet(effet), {
                 prix: prix(offres.find((o) => o.code === choix)?.prix_mensuel_ht ?? "0"),
                 offre: libelle(actuelle),
+                date: etat?.frontiere ? le(etat.frontiere) : "",
               })}
             </p>
           ) : null}
-          <p className="leading-[1.5] text-muted-foreground">{t("cab.cli.abo.regle")}</p>
+          {relai ? null : (
+            <p className="leading-[1.5] text-muted-foreground">{t("cab.cli.abo.regle")}</p>
+          )}
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={!choix || effet === "actuelle" || enregistrer.isPending}
-              onClick={() => enregistrer.mutate()}
-              className="cab-button cab-button-primary"
-            >
-              {!etat?.accesId
-                ? t("cab.cli.abo.proposer")
-                : effet === "descente"
-                  ? t("cab.cli.abo.demander")
-                  : effet === "prise_en_charge"
-                    ? t("cab.cli.abo.prendre", { offre: libelle(choix) })
-                    : t("cab.cli.abo.appliquer")}
-            </button>
+            {relai ? null : (
+              <button
+                type="button"
+                disabled={!choix || effet === "actuelle" || enregistrer.isPending}
+                onClick={() => enregistrer.mutate()}
+                className="cab-button cab-button-primary"
+              >
+                {!etat?.accesId
+                  ? t("cab.cli.abo.proposer")
+                  : effet === "descente"
+                    ? t("cab.cli.abo.demander")
+                    : effet === "prise_en_charge"
+                      ? t("cab.cli.abo.prendre", { offre: libelle(choix) })
+                      : t("cab.cli.abo.appliquer")}
+              </button>
+            )}
             {etat?.accesId ? (
               <button
                 type="button"

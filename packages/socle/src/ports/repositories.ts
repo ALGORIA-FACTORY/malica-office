@@ -412,6 +412,15 @@ export interface EtatDuClient {
    * société est venue seule : son abonnement est le sien (20261231250000). Le nom est resté.
    */
   inviteeParNous: boolean;
+  /**
+   * Le jour où un changement fait aujourd'hui par la comptabilité prendrait effet ; `null` quand il
+   * serait immédiat (20261231600201). L'écran dit l'effet avant le geste.
+   */
+  frontiere: string | null;
+  /** L'offre de la comptabilité qui attend la frontière pour remplacer l'offre payée. */
+  relaiOffre: string | null;
+  /** Le jour où l'offre qui attend (relai, ou première prise en charge acceptée) prend effet. */
+  relaiLe: string | null;
 }
 
 /** Le résultat de la vérification d'une ligne à importer. */

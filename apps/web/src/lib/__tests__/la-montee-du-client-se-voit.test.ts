@@ -39,6 +39,9 @@ function etat(accesOffre: string, forfaitOffre: string): EtatDuClient {
     siegesInclus: 2,
     placesEnAttente: 0,
     inviteeParNous: true,
+    frontiere: null,
+    relaiOffre: null,
+    relaiLe: null,
   };
 }
 
