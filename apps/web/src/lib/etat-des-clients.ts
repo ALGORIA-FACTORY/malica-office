@@ -83,7 +83,8 @@ export function correspond(l: LigneClient, filtre: FiltreClients): boolean {
     case "fiche":
       return l.fiche !== undefined && !ficheComplete(l.fiche);
     case "sansmandat":
-      return !l.mandat && l.etat?.origine !== "interne";
+      // Ni en interne, ni avant l'acceptation du mandat : les honoraires ne s'y fixent pas.
+      return !l.mandat && l.etat?.origine !== "interne" && l.client.engagementStatus !== "propose";
     case "sansabo":
       return sansAbonnementCouvert(l.etat, l.parLaLicence);
     default:
