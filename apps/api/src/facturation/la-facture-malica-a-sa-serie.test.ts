@@ -32,7 +32,7 @@ import {
   type LigneDeCarte,
 } from "../relances/courriel-de-notification.ts";
 
-import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { factureDuCabinet, payerEnLigne } from "./decor-de-facture.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
@@ -493,8 +493,10 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const expert = randomUUID();
       await personnesDEssai(db, expert);
       const { rows: c } = await db.query<{ id: string }>(
-        `insert into identity.organizations (kind, name, jurisdiction, currency)
-         values ('cabinet', 'Cabinet du mois', 'TN', 'TND') returning id`,
+        `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+         values ('cabinet', 'Cabinet du mois', 'TN', 'TND', $1, $2) returning id`,
+        // La facture du mois porte le matricule et l'adresse du cabinet (20261231500100).
+        [matriculeDEssai(), ADRESSE_D_ESSAI],
       );
       const cabinet = c[0]!.id;
       await db.query(

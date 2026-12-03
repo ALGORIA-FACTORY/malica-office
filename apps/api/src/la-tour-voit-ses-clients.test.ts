@@ -26,6 +26,7 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 
 import { tour } from "./depots/tour.ts";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "./matricule-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
 import { sansLaGarde } from "./facturation/decor-de-garde-levee.ts";
@@ -60,9 +61,10 @@ async function aBlanc<T>(corps: (db: pg.PoolClient, m: Monde) => Promise<T>): Pr
 
 async function organisation(db: pg.PoolClient, kind: string, nom: string): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `insert into identity.organizations (kind, name, jurisdiction, currency)
-     values ($1, $2, 'TN', 'TND') returning id`,
-    [kind, nom],
+    // Une facture ne naît qu'avec le matricule et l'adresse du client (20261231500100).
+    `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+     values ($1, $2, 'TN', 'TND', $3, $4) returning id`,
+    [kind, nom, matriculeDEssai(), ADRESSE_D_ESSAI],
   );
   return rows[0]!.id;
 }

@@ -25,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import pg from "pg";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
@@ -42,9 +43,10 @@ async function abonner(db: pg.PoolClient, nom: string, ht: number): Promise<Abon
   const titulaire = randomUUID();
   const licence = randomUUID();
   const org = await db.query<{ id: string }>(
-    `insert into identity.organizations (kind, name, jurisdiction, currency)
-     values ('pme', $1, 'TN', 'TND') returning id`,
-    [`Abonné ${nom}`],
+    // Une facture ne naît qu'avec le matricule et l'adresse du client (20261231500100).
+    `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+     values ('pme', $1, 'TN', 'TND', $2, $3) returning id`,
+    [`Abonné ${nom}`, matriculeDEssai(), ADRESSE_D_ESSAI],
   );
   const tenant = org.rows[0]!.id;
   await personnesDEssai(db, titulaire);

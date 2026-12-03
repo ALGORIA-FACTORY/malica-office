@@ -4802,6 +4802,7 @@ export const en: Dict = {
   "notif.kind.abonnement.a_payer": "Your subscription is due.",
   "notif.kind.abonnement.fermeture_proche": "Your file closes soon without payment.",
   "notif.kind.abonnement.ferme": "Your file is closed: a payment reopens it.",
+  "notif.kind.licence.rattachee": "One more company is attached to your subscription.",
   "tour.abonnement.annuel.offerts.borne": "Between 0 and 11.",
   "tour.pannes": "The failure log",
   "tour.pannes.sous":

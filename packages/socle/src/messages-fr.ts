@@ -4936,6 +4936,7 @@ export const fr = {
   "notif.kind.abonnement.a_payer": "Votre abonnement est à régler.",
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
+  "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":

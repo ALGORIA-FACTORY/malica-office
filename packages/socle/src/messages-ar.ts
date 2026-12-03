@@ -4599,6 +4599,7 @@ export const ar: Dict = {
   "notif.kind.abonnement.a_payer": "اشتراككم مستحق الدفع.",
   "notif.kind.abonnement.fermeture_proche": "يُغلق ملفكم قريبًا دون دفع.",
   "notif.kind.abonnement.ferme": "أُغلق ملفكم: الدفع يعيد فتحه.",
+  "notif.kind.licence.rattachee": "أصبحت شركة إضافية مرتبطة باشتراككم.",
   "tour.abonnement.annuel.offerts.borne": "بين 0 و11.",
   "tour.pannes": "سجل الأعطال",
   "tour.pannes.sous":

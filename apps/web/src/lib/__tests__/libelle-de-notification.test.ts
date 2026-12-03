@@ -31,6 +31,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(seMontreIci("piece.retournee", true)).toBe(true);
     expect(seMontreIci("facture.emise.pme", true)).toBe(false);
     expect(seMontreIci("facture.emise.pme", false)).toBe(true);
+    // R-15 : le rattachement d'une société à la licence parle d'abonnement.
+    expect(seMontreIci("licence.rattachee", true)).toBe(false);
+    expect(seMontreIci("licence.rattachee", false)).toBe(true);
+  });
+
+  it("le rattachement d'une société à la licence a sa phrase et mène à l'abonnement (R-15)", () => {
+    expect(cleDuGenre("licence.rattachee")).toBe("notif.kind.licence.rattachee");
+    expect(gesteDeLaQuestion("licence.rattachee")).toBe("abonnement");
   });
 
   it("un genre inconnu a sa phrase par défaut", () => {
