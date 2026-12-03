@@ -19,7 +19,13 @@ import { after, describe, it } from "node:test";
 import type pg from "pg";
 
 import { ADMIN, pool, aBlanc, jourDe, socle } from "./decor-d-avance.ts";
-import { decor, enPersonne, ouvrirLePerimetrePme, passerEtPayer } from "./decor-de-facture.ts";
+import {
+  commeLApi,
+  decor,
+  enPersonne,
+  ouvrirLePerimetrePme,
+  passerEtPayer,
+} from "./decor-de-facture.ts";
 import { demander, ouvrirLeLien } from "./les-gestes-d-une-demande.ts";
 
 interface DeLaTour {
@@ -67,13 +73,16 @@ const signalerUneAnomalie = (
   reference: string,
   detail: Record<string, unknown>,
 ) =>
-  enPersonne(db, qui, async () => {
-    await db.query("select public.paiement_signaler_anomalie($1, 'clictopay', $2, $3::jsonb)", [
-      paiement,
-      reference,
-      JSON.stringify(detail),
-    ]);
-  });
+  // Le constat vient de l'API (RC-3) : la porte n'est accordée qu'à son rôle, sous les claims de la personne.
+  enPersonne(db, qui, () =>
+    commeLApi(db, async () => {
+      await db.query("select public.paiement_signaler_anomalie($1, 'clictopay', $2, $3::jsonb)", [
+        paiement,
+        reference,
+        JSON.stringify(detail),
+      ]);
+    }),
+  );
 
 const trancher = (
   db: pg.PoolClient,
@@ -366,12 +375,14 @@ describe("un argent chez le prestataire", { skip: !ADMIN }, () => {
       await db.query(
         "alter table facturation.paiement_evenements enable trigger paiement_evenements_ne_se_reecrit_pas",
       );
-      await enPersonne(db, d.titulaire, async () => {
-        await db.query(
-          "select public.paiement_inscrire($1, 'refuse', 'clictopay', 'REF-OUVERT', null, '{}'::jsonb, null)",
-          [paiement],
-        );
-      });
+      await enPersonne(db, d.titulaire, () =>
+        commeLApi(db, async () => {
+          await db.query(
+            "select public.paiement_refus_de_l_api($1, 'clictopay', 'REF-OUVERT', '{}'::jsonb)",
+            [paiement],
+          );
+        }),
+      );
       assert.equal(
         (await lister()).includes(paiement),
         false,

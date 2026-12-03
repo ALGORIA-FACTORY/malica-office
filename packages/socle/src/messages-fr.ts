@@ -2849,6 +2849,8 @@ export const fr = {
   "refus.relecture_nuit.passage_ferme": "Ce passage de nuit est fermé.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "Le rattrapage compte au moins un mois : le mois qui vient de se clore.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "Le rattrapage compte au plus {max} mois : au-delà, une période oubliée se rejoue par la tour, pas par une fenêtre élargie.",
   "refus.fonction.inconnue": "La tour ne connaît pas cette fonction.",
   "refus.facturation_auto.perimetre_inconnu":
     "Un périmètre de facturation est « comptabilités » ou « PME ».",
@@ -2906,7 +2908,7 @@ export const fr = {
   "refus.paiement.prestataire_inconnu": "Ce prestataire de paiement n’existe pas.",
   "refus.paiement.simulateur_ferme": "Le simulateur de paiement n’est pas ouvert ici.",
   "refus.paiement.constat_reserve":
-    "Un paiement reçu ne se constate que par le serveur, après la réponse du prestataire.",
+    "Un paiement reçu ou refusé ne se constate que par le serveur, après la réponse du prestataire : rien n’a été inscrit.",
   "refus.paiement.moyen_inconnu": "Ce moyen de paiement n’existe pas au paramétrage : {moyen}.",
   "refus.retenue.taux_inconnu":
     "Cette retenue à la source n’existe pas au référentiel à la date de la pièce.",

@@ -2648,6 +2648,8 @@ export const ar: Dict = {
   "refus.relecture_nuit.passage_ferme": "هذا المرور الليلي مغلق.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "يشمل الاستدراك شهراً واحداً على الأقل: الشهر الذي أُغلق للتو.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "يشمل الاستدراك {max} شهراً على الأكثر: وما بعد ذلك تُعاد الفترة المنسية عبر برج المراقبة لا بتوسيع النافذة.",
   "refus.fonction.inconnue": "هذه الوظيفة غير معروفة لدى برج المراقبة.",
   "refus.facturation_auto.perimetre_inconnu": "نطاق الفوترة هو «cabinets» أو «pme».",
   "refus.facturation.premier_du_mois": "تبدأ فترة الفوترة في أول الشهر.",
@@ -2694,7 +2696,8 @@ export const ar: Dict = {
   "refus.paiement.adresse_https": "يطلب هذا المزوّد عنوان https لواجهته البرمجية.",
   "refus.paiement.prestataire_inconnu": "مزوّد الدفع هذا غير موجود.",
   "refus.paiement.simulateur_ferme": "محاكي الدفع غير مفتوح هنا.",
-  "refus.paiement.constat_reserve": "لا يُثبَّت الدفع المستلم إلا من الخادم، بعد ردّ مزوّد الدفع.",
+  "refus.paiement.constat_reserve":
+    "لا يُثبَّت الدفع المستلم أو المرفوض إلا من الخادم، بعد ردّ مزوّد الدفع: لم يُسجَّل أي شيء.",
   "refus.paiement.moyen_inconnu": "وسيلة الدفع هذه غير موجودة في الإعدادات: {moyen}.",
   "refus.retenue.taux_inconnu": "هذا الخصم من المورد غير موجود في المرجع بتاريخ الوثيقة.",
   "refus.retenue.base_inconnue":

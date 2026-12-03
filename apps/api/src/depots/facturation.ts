@@ -210,12 +210,15 @@ async function constaterLesLiensOuverts(
     }
     if (r.etat === "anomalie") {
       console.error(`[paiement] ${l.prestataire} : réponse incohérente pour ${p.paiement_id}`);
-      await db.query(`select public.paiement_signaler_anomalie($1, $2, $3, $4::jsonb)`, [
-        p.paiement_id,
-        l.prestataire,
-        l.reference,
-        JSON.stringify(r.detail),
-      ]);
+      // Une anomalie du prestataire est un constat de l'API (RC-3) : la porte n'est accordée qu'à son rôle.
+      await enServiceDeLApi(db, () =>
+        db.query(`select public.paiement_signaler_anomalie($1, $2, $3, $4::jsonb)`, [
+          p.paiement_id,
+          l.prestataire,
+          l.reference,
+          JSON.stringify(r.detail),
+        ]),
+      );
       continue;
     }
     if (r.etat === "refuse" && l.dernier) {
@@ -241,6 +244,27 @@ async function hotesApi(db: Requete, codes: string[]): Promise<Map<string, strin
 }
 
 /**
+ * Ce que seul le serveur constate (l'argent reçu, un refus, une anomalie du prestataire) passe par une porte
+ * accordée au rôle de l'API et non aux rôles d'application : on quitte le rôle d'application le temps du
+ * constat, les claims de la personne restent. Le point de sauvegarde garde le vrai refus de la base lisible
+ * quand la porte échoue, au lieu d'une transaction avortée.
+ */
+async function enServiceDeLApi<T>(db: Requete, corps: () => Promise<T>): Promise<T> {
+  await db.query("savepoint service_de_l_api");
+  await db.query("reset role");
+  try {
+    const r = await corps();
+    await db.query("release savepoint service_de_l_api");
+    return r;
+  } catch (erreur) {
+    await db.query("rollback to savepoint service_de_l_api");
+    throw erreur;
+  } finally {
+    await db.query("set local role authenticated");
+  }
+}
+
+/**
  * Inscrire ce que le prestataire a dit. Pour le simulateur, l'API le DÉCLARE à
  * la transaction : la base ne l'admet qu'à cette condition, et l'API ne le
  * déclare que si la tour a ouvert le simulateur — dont les « payés » ne
@@ -261,19 +285,28 @@ async function inscrire(
   }
   if (etat === "paye" && !prestataire.simule) {
     // Un argent encaissé se constate par la porte de service de l'API, jamais sous le seul rôle du payeur
-    // (F-02) : on quitte le rôle d'application le temps du constat ; les claims de la personne restent.
-    await db.query("reset role");
-    try {
-      await db.query(`select public.paiement_constat_de_l_api($1, $2, $3, $4::jsonb, $5)`, [
+    // (F-02).
+    await enServiceDeLApi(db, () =>
+      db.query(`select public.paiement_constat_de_l_api($1, $2, $3, $4::jsonb, $5)`, [
         paiementId,
         prestataire.code,
         reference,
         JSON.stringify(detail),
         moyen,
-      ]);
-    } finally {
-      await db.query("set local role authenticated");
-    }
+      ]),
+    );
+    return lirePaiement(db, paiementId);
+  }
+  if (etat === "refuse") {
+    // Un refus est, lui aussi, ce que dit le prestataire : porte de service de l'API (RC-3).
+    await enServiceDeLApi(db, () =>
+      db.query(`select public.paiement_refus_de_l_api($1, $2, $3, $4::jsonb)`, [
+        paiementId,
+        prestataire.code,
+        reference,
+        JSON.stringify(detail),
+      ]),
+    );
     return lirePaiement(db, paiementId);
   }
   await db.query(`select public.paiement_inscrire($1, $2, $3, $4, $5, $6::jsonb, $7)`, [
