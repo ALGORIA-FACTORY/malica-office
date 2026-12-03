@@ -293,6 +293,7 @@ function CabinetClients() {
       ) : premierJour ? (
         <PremierJour
           expert={expert}
+          confie={Boolean(acces.data) && !expert}
           importer={() => setImporter(true)}
           ajouter={() => setNouveau(true)}
         />
@@ -499,14 +500,29 @@ function CabinetClients() {
 
 function PremierJour({
   expert,
+  confie,
   importer,
   ajouter,
 }: {
   expert: boolean;
+  /** Un membre qui n'est pas l'expert : ses dossiers lui sont confiés, il n'en fait pas entrer (D-12). */
+  confie: boolean;
   importer: () => void;
   ajouter: () => void;
 }) {
   const { t } = useI18n();
+  if (confie) {
+    return (
+      <div className="cab-entre flex flex-col items-center gap-3 py-12 text-center">
+        <h2 className="text-[22px] font-bold tracking-[-0.02em]">
+          {t("cab.cli.vide.confie.titre")}
+        </h2>
+        <p className="max-w-[560px] text-[15px] leading-[1.5] text-muted-foreground">
+          {t("cab.cli.vide.confie.lede")}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="cab-entre flex flex-col items-center gap-5 py-12 text-center">
       <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e8f6ed]">

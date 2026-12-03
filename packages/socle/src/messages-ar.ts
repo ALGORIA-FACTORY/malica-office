@@ -5715,6 +5715,9 @@ export const ar: Dict = {
   "cab.cli.abo.ligne.paye": "{offre} · تدفعونه أنتم",
   "cab.cli.abo.ligne.places": "{places} مقاعد إضافية",
   "cab.cli.abo.ligne.descente": "تخفيض في انتظار المسيّر",
+  "cab.cli.vide.confie.titre": "لم يُسند إليكم أي ملف بعد",
+  "cab.cli.vide.confie.lede":
+    "يُسند إليكم الخبير المحاسب في محاسبتكم الملفات التي تتابعونها: ستظهر هنا.",
   "cab.cli.vide.titre": "أدخلوا حرفاءكم",
   "cab.cli.vide.lede":
     "يصل كل حريف مع دعوة مسيّره وتكليفه واشتراكه. لا شيء يُفوتر قبل انضمام المسيّر.",
