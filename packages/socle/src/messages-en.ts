@@ -5972,6 +5972,7 @@ export const en: Dict = {
   "cab.cli.vide.confie.titre": "No client file has been assigned to you yet",
   "cab.cli.vide.confie.lede":
     "Your firm's chartered accountant assigns you the files you follow: they will appear here.",
+  "cab.cli.bandeau.interne": "in-house accounting",
   "cab.cli.vide.titre": "Bring in your clients",
   "cab.cli.vide.lede":
     "Each client arrives with its owner invited, its mandate and its subscription. Nothing is billed until the owner joins.",

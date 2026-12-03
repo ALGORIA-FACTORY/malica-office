@@ -440,12 +440,15 @@ export function FicheClient({
 
   // Le mandat demandé d'abord : la base ne dit rien du dirigeant tant que la
   // société n'a pas accepté (3.3).
+  // Le comptable interne n'a pas de mandat : l'en-tête dit la comptabilité interne (re-test D, D-03).
   const bandeau =
-    client.engagementStatus === "propose"
-      ? t("cab.cli.bandeau.mandat")
-      : !etat?.dirigeantPresent
-        ? t("cab.cli.bandeau.attente")
-        : `${client.legalId ?? ""} · ${t("cab.cli.bandeau.actif")}`;
+    etat?.origine === "interne"
+      ? `${client.legalId ?? ""} · ${t("cab.cli.bandeau.interne")}`
+      : client.engagementStatus === "propose"
+        ? t("cab.cli.bandeau.mandat")
+        : !etat?.dirigeantPresent
+          ? t("cab.cli.bandeau.attente")
+          : `${client.legalId ?? ""} · ${t("cab.cli.bandeau.actif")}`;
 
   return (
     <Tiroir

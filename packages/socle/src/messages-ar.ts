@@ -5718,6 +5718,7 @@ export const ar: Dict = {
   "cab.cli.vide.confie.titre": "لم يُسند إليكم أي ملف بعد",
   "cab.cli.vide.confie.lede":
     "يُسند إليكم الخبير المحاسب في محاسبتكم الملفات التي تتابعونها: ستظهر هنا.",
+  "cab.cli.bandeau.interne": "محاسبة داخلية",
   "cab.cli.vide.titre": "أدخلوا حرفاءكم",
   "cab.cli.vide.lede":
     "يصل كل حريف مع دعوة مسيّره وتكليفه واشتراكه. لا شيء يُفوتر قبل انضمام المسيّر.",

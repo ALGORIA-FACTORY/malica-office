@@ -6196,6 +6196,7 @@ export const fr = {
   "cab.cli.vide.confie.titre": "Aucun dossier ne vous est encore confié",
   "cab.cli.vide.confie.lede":
     "L'expert-comptable de votre comptabilité vous confie les dossiers que vous suivez : ils apparaîtront ici.",
+  "cab.cli.bandeau.interne": "comptabilité interne",
   "cab.cli.vide.titre": "Faites entrer vos clients",
   "cab.cli.vide.lede":
     "Chaque client arrive avec son dirigeant invité, son mandat et son abonnement. Rien n'est facturé tant que le dirigeant n'a pas rejoint.",
