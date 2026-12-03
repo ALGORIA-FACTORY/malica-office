@@ -241,11 +241,12 @@ describe(
           !actions.includes("honoraires.essai_g01"),
           "un acte métier de l'émetteur n'est pas un geste de la tour",
         );
-        const filtre = await tour.journal(db, null, 50, "organisation.");
-        assert.deepEqual([...new Set(filtre.map((l) => l.action))].sort(), [
-          "organisation.archivee",
-          "organisation.reactivee",
-        ]);
+        // Le filtre par préfixe garde les gestes sur une société, et seulement eux (la base partagée
+        // peut en porter d'autres épreuves : confiée, archivée…).
+        const filtre = (await tour.journal(db, null, 200, "organisation.")).map((l) => l.action);
+        assert.ok(filtre.every((a) => a.startsWith("organisation.")));
+        for (const a of ["organisation.archivee", "organisation.reactivee"])
+          assert.ok(filtre.includes(a), a);
       });
     });
 
