@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
+import { useUnSeulEnvoi } from "@/hooks/use-un-seul-envoi";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import {
@@ -379,7 +380,8 @@ export function ChangerDOffre() {
       // Payer d'abord : la montée mène droit à la page de paiement (22 novembre 2026),
       // au lieu de laisser chercher « Payer » plus bas.
       if (!r.change && r.paiement) {
-        await invalider();
+        // La page de paiement relit sa liste en arrivant : on n'attend pas les relectures.
+        void invalider();
         void navigate({
           to: "/pme/payer/$paiementId",
           params: { paiementId: r.paiement.paiement_id },
@@ -408,6 +410,7 @@ export function ChangerDOffre() {
       setRetour({ offre: code, texte: refus(e, t), refus: true });
     },
   });
+  const confirmer = useUnSeulEnvoi(changer);
 
   if (!principal) {
     return (
@@ -538,7 +541,7 @@ export function ChangerDOffre() {
                   className={cn("btn", armee !== o.code && "btn-sec")}
                   disabled={changer.isPending}
                   onClick={() =>
-                    armee === o.code ? changer.mutate(o.code) : (setArmee(o.code), setRetour(null))
+                    armee === o.code ? confirmer(o.code) : (setArmee(o.code), setRetour(null))
                   }
                 >
                   {armee === o.code
