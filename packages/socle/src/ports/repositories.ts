@@ -135,7 +135,7 @@ export type MatriculeExamine =
   | {
       complet: true;
       lettre: "conforme" | "discordante" | null;
-      societe: "nouvelle" | "existante" | "deja_cliente";
+      societe: "nouvelle" | "existante" | "deja_cliente" | "archivee";
     };
 
 export interface LettreAuConfrere {
@@ -148,7 +148,11 @@ export interface LettreAuConfrere {
 }
 
 export interface IdentityRepository {
-  listMyOrganizations(): Promise<Array<Organization & { role: string }>>;
+  /**
+   * Les organisations de la personne. Une société archivée par la Tour y reste, en lecture
+   * seule : `archiveeLe` porte l'instant de l'archivage (ISO 8601), `null` pour une vivante.
+   */
+  listMyOrganizations(): Promise<Array<Organization & { role: string; archiveeLe: string | null }>>;
   /**
    * Le cabinet qui suit ce dossier, vu depuis la PME.
    *

@@ -36,11 +36,11 @@ describe("la Tour confie et archive une organisation", { skip: !BASE_CONFIGUREE 
     const [depot, nom] = methode.split(".") as [string, string];
     return sousIdentiteDuServeur(u.id, (db) => executerRpc(db, { depot, methode: nom, args }));
   };
-  const orgSansMembre = async (mf: string) => {
+  const orgSansMembre = async (mf: string, archivee = false) => {
     const { rows } = await admin.query<{ id: string }>(
-      `insert into identity.organizations (kind, name, legal_id, jurisdiction, currency)
-       values ('pme', $1, $2, 'TN', 'TND') returning id`,
-      [`SOCIETE ${marque} ${crees.length}`, mf],
+      `insert into identity.organizations (kind, name, legal_id, jurisdiction, currency, archived_at)
+       values ('pme', $1, $2, 'TN', 'TND', case when $3 then now() end) returning id`,
+      [`SOCIETE ${marque} ${crees.length}`, mf, archivee],
     );
     crees.push(rows[0]!.id);
     return rows[0]!.id;
@@ -147,7 +147,7 @@ describe("la Tour confie et archive une organisation", { skip: !BASE_CONFIGUREE 
     );
   });
 
-  it("archiver termine le mandat et libère le matricule, sans rien effacer", async () => {
+  it("archiver termine le mandat et garde le matricule, sans rien effacer", async () => {
     const mf = matriculeDEssai();
     const org = await orgSansMembre(mf);
     await fait(plateforme, "tour.confierOrganisation", org, dirigeant.email);
@@ -178,9 +178,9 @@ describe("la Tour confie et archive une organisation", { skip: !BASE_CONFIGUREE 
       [org],
     );
     assert.deepEqual(rows[0], { archivee: true, mandat: "termine" });
-    // Le matricule est libre : une autre société le porte.
-    const autre = await orgSansMembre(mf);
-    assert.ok(autre);
+    // Le matricule reste à la société archivée (F-04) : la recréer est refusé, nommément ;
+    // elle se réactive par la Tour, avec son historique.
+    await assert.rejects(orgSansMembre(mf), /refus\.societe\.matricule_archive/);
     // Un cabinet ne s'archive pas par ce geste : ses mandats le lient.
     await assert.rejects(
       fait(plateforme, "tour.archiverOrganisation", cabinet, "essai"),
@@ -327,8 +327,12 @@ describe("la Tour confie et archive une organisation", { skip: !BASE_CONFIGUREE 
     const mf = matriculeDEssai();
     const org = await orgSansMembre(mf);
     await fait(plateforme, "tour.archiverOrganisation", org, "Matricule libéré");
-    const reprise = await orgSansMembre(mf);
-    assert.ok(reprise);
+    // Un doublon d'avant la règle du 3 décembre 2026 (F-04), qu'aucune création ne produit
+    // plus : il naît archivé, puis revit, comme ceux que les bases anciennes portent encore.
+    const reprise = await orgSansMembre(mf, true);
+    await admin.query("update identity.organizations set archived_at = null where id = $1", [
+      reprise,
+    ]);
     await assert.rejects(
       fait(plateforme, "tour.reactiverOrganisation", org, "Trop tard"),
       /refus\.societe\.matricule_existant/,

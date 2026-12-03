@@ -301,6 +301,9 @@ export const ar: Dict = {
   "common.cancel": "إلغاء",
 
   "pme.nav.capture": "التقاط",
+  "pme.archivee.titre": "شركة مؤرشفة منذ {date}: للقراءة فقط.",
+  "pme.archivee.texte":
+    "وثائقها وقيودها محفوظة: يمكنك قراءتها وطباعتها، لا تعديلها. لإعادة تفعيلها، اتصل بدعم Malica.",
   "pme.noorg": "لا توجد مؤسسة بعد. أنشئ واحدة للبدء.",
   "pme.capture.photo": "التقاط صورة",
   "pme.list.transmettre.reste": "{count} وثائق للشركة لم تُرسل بعد إلى محاسبك.",
@@ -2540,6 +2543,10 @@ export const ar: Dict = {
   "refus.dossier.matricule_existant": "لهذا المعرّف الجبائي ملف مسبقًا: اقترح عليه تكليفًا.",
   "refus.societe.matricule_existant":
     "توجد شركة تحمل هذا المعرّف الجبائي مسبقًا. اطلب الوصول من مسيّرها.",
+  "refus.societe.matricule_archive":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
+  "refus.societe.archivee":
+    "هذه الشركة مؤرشفة: تُقرأ بياناتها ولا تُعدَّل. لإعادة تفعيلها، اتصل بدعم Malica.",
   "refus.dossier.a_son_dirigeant": "لهذا الملف مسيّره مسبقًا.",
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
@@ -5736,6 +5743,8 @@ export const ar: Dict = {
   "cab.cli.nouveau.existant":
     "هذه الشركة موجودة في Malica. أرسلوا لها طلب تكليف: عند قبوله ينضمّ ملفها إليكم.",
   "cab.cli.nouveau.demander": "إرسال طلب تكليف",
+  "cab.cli.nouveau.archivee":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
   "cab.cli.nouveau.dejaCliente":
     "هذه الشركة من عملائكم مسبقًا، أو في انتظار طلب التكليف الذي أرسلتموه.",
   "cab.cli.matricule.lettre":

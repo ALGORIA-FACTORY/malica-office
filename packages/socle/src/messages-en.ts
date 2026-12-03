@@ -307,6 +307,9 @@ export const en: Dict = {
   "common.cancel": "Cancel",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Company archived on {date}: read only.",
+  "pme.archivee.texte":
+    "Its documents and entries are kept: you can read and print them, but no longer change them. To reactivate it, contact Malica support.",
   "pme.noorg": "No SME organisation yet. Create one to start.",
   "pme.capture.photo": "Take a photo",
   "pme.list.transmettre.reste":
@@ -2629,6 +2632,10 @@ export const en: Dict = {
   "refus.dossier.matricule_existant": "This tax ID already has a file: offer it a mandate.",
   "refus.societe.matricule_existant":
     "A company already has this tax ID. Ask its manager for access.",
+  "refus.societe.matricule_archive":
+    "An archived company has this tax ID. It is not created again: ask Malica support to reactivate it, with its history.",
+  "refus.societe.archivee":
+    "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
@@ -5991,6 +5998,8 @@ export const en: Dict = {
   "cab.cli.nouveau.existant":
     "This company is already in Malica. Send it a mandate request: once accepted, its file joins you.",
   "cab.cli.nouveau.demander": "Send a mandate request",
+  "cab.cli.nouveau.archivee":
+    "An archived company has this tax ID. It cannot be created again: ask Malica support to reactivate it, with its history.",
   "cab.cli.nouveau.dejaCliente":
     "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":

@@ -75,4 +75,15 @@ describe("ajouter un client déjà dans Malica", () => {
     expect(await screen.findByText("cab.cli.matricule.lettre")).toBeTruthy();
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(1);
   });
+
+  it("une société archivée porte le matricule : elle se dit, et rien ne se crée (F-04)", async () => {
+    examen = () => ({ complet: true, lettre: "conforme", societe: "archivee" });
+    ouvrir();
+    const champs = screen.getAllByRole("textbox");
+    fireEvent.change(champs[0]!, { target: { value: "1234567A/A/M/000" } });
+    expect(await screen.findByText("cab.cli.nouveau.archivee")).toBeTruthy();
+    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "Société" } });
+    const creer = screen.getByRole("button", { name: "cab.cli.nouveau.creer.sans" });
+    expect((creer as HTMLButtonElement).disabled).toBe(true);
+  });
 });

@@ -309,6 +309,9 @@ export const fr = {
   "common.cancel": "Annuler",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Société archivée le {date} : lecture seule.",
+  "pme.archivee.texte":
+    "Ses pièces et ses écritures sont conservées : vous pouvez les lire et les imprimer, mais plus les modifier. Pour la réactiver, contactez le support de Malica.",
   "pme.noorg": "Aucune organisation PME. Créez-en une pour commencer.",
   "pme.capture.photo": "Photographier",
   "pme.list.transmettre.reste":
@@ -2712,6 +2715,10 @@ export const fr = {
     "Ce matricule fiscal a déjà un dossier : proposez-lui un mandat.",
   "refus.societe.matricule_existant":
     "Une société porte déjà ce matricule fiscal. Demandez l’accès à son dirigeant.",
+  "refus.societe.matricule_archive":
+    "Une société archivée porte ce matricule fiscal. Elle n’est pas recréée : demandez sa réactivation au support de Malica, son historique la suit.",
+  "refus.societe.archivee":
+    "Cette société est archivée : ses données se lisent, elles ne se modifient plus. Pour la réactiver, contactez le support de Malica.",
   "refus.dossier.a_son_dirigeant": "Ce dossier a déjà son dirigeant.",
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
@@ -6217,6 +6224,8 @@ export const fr = {
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
+  "cab.cli.nouveau.archivee":
+    "Une société archivée porte ce matricule. Elle ne se recrée pas : demandez sa réactivation au support de Malica, son historique la suit.",
   "cab.cli.nouveau.dejaCliente":
     "Cette société est déjà dans vos clients, ou attend votre demande de mandat.",
   "cab.cli.matricule.lettre":
