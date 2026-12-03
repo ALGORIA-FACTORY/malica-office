@@ -257,10 +257,12 @@ export const en: Dict = {
   "pme.reglages.abo.etat.resiliee": "Cancelled",
   "pme.reglages.resilier": "Cancel the subscription",
   "pme.reglages.resilier.q": "Cancel your subscription?",
-  "pme.reglages.resilier.consequence": "It stops at the end of the period already paid, or today if nothing is paid (trial included); nothing is refunded and your data is kept.",
+  "pme.reglages.resilier.consequence":
+    "It stops at the end of the period already paid, or today if nothing is paid (trial included); nothing is refunded and your data is kept.",
   "pme.reglages.resilier.confirmer": "Confirm cancellation",
   "pme.reglages.resilier.garder": "Keep my subscription",
-  "pme.reglages.resilier.programmee": "Cancellation set for {date}: the subscription stays active until then.",
+  "pme.reglages.resilier.programmee":
+    "Cancellation set for {date}: the subscription stays active until then.",
   "pme.reglages.resilier.annuler": "Undo the cancellation",
   "pme.reglages.resilier.faite": "Subscription cancelled on {date}.",
   "pme.reglages.resilier.annulee": "Cancellation undone: the subscription continues.",
@@ -4850,7 +4852,8 @@ export const en: Dict = {
   "pme.reglages.paiement.factureReglee": "Paid, thank you: the invoice is settled.",
   "pme.reglages.paiement.simuleSansEffet":
     "Simulated payment: no money came in, the invoice is still due.",
-  "pme.reglages.paiement.simuleSansEffet.abonnement": "Simulated payment: no money came in, your subscription does not change.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "Simulated payment: no money came in, your subscription does not change.",
   "pme.reglages.paiement.refuse": "Payment declined. You can try again.",
   "pme.reglages.paiement.enAttente": "Payment being confirmed.",
   "pme.reglages.paiement.verifier": "Check the payment",
@@ -4877,7 +4880,8 @@ export const en: Dict = {
     "The amount confirmed by the provider is not the payment amount: nothing was settled, and the ALGORIA team has been notified.",
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
-  "pme.reglages.factures.vide": "No invoices yet: the first one appears here as soon as you make your first payment.",
+  "pme.reglages.factures.vide":
+    "No invoices yet: the first one appears here as soon as you make your first payment.",
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
   "pme.reglages.factures.solde":
     "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",
@@ -6106,7 +6110,8 @@ export const en: Dict = {
   "cab.cli.abo.ok.propose": "Plan offered · the owner answers",
   "cab.cli.abo.ok.attente": "Plan ready · it starts when the owner joins",
   "cab.cli.abo.ok.montee": "Plan upgraded · the owner is notified",
-  "cab.cli.abo.effet.montee.frontiere": "Upgrade on {date}, when the current period ends: the owner is only notified. Your invoice will then be {prix} excl. tax per month.",
+  "cab.cli.abo.effet.montee.frontiere":
+    "Upgrade on {date}, when the current period ends: the owner is only notified. Your invoice will then be {prix} excl. tax per month.",
   "cab.cli.abo.relai": "Switching to {offre} on {date}",
   "cab.cli.abo.relai.fige": "This change is saved: nothing else can be changed before that date.",
   "cab.cli.abo.accepte.detail": "Takes effect on {date}.",

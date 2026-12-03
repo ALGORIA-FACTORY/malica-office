@@ -259,10 +259,12 @@ export const fr = {
   "pme.reglages.abo.etat.resiliee": "Résiliée",
   "pme.reglages.resilier": "Résilier l'abonnement",
   "pme.reglages.resilier.q": "Résilier votre abonnement ?",
-  "pme.reglages.resilier.consequence": "Il s'arrête à la fin de la période déjà payée, ou dès aujourd'hui si rien n'est payé (essai compris) ; rien n'est remboursé et vos données sont conservées.",
+  "pme.reglages.resilier.consequence":
+    "Il s'arrête à la fin de la période déjà payée, ou dès aujourd'hui si rien n'est payé (essai compris) ; rien n'est remboursé et vos données sont conservées.",
   "pme.reglages.resilier.confirmer": "Confirmer la résiliation",
   "pme.reglages.resilier.garder": "Garder mon abonnement",
-  "pme.reglages.resilier.programmee": "Résiliation prévue le {date} : l'abonnement reste actif jusque-là.",
+  "pme.reglages.resilier.programmee":
+    "Résiliation prévue le {date} : l'abonnement reste actif jusque-là.",
   "pme.reglages.resilier.annuler": "Annuler la résiliation",
   "pme.reglages.resilier.faite": "Abonnement résilié le {date}.",
   "pme.reglages.resilier.annulee": "Résiliation annulée : l'abonnement continue.",
@@ -4984,7 +4986,8 @@ export const fr = {
   "pme.reglages.paiement.factureReglee": "Payé, merci : la facture est réglée.",
   "pme.reglages.paiement.simuleSansEffet":
     "Paiement simulé : aucun argent n'est entré, la facture reste due.",
-  "pme.reglages.paiement.simuleSansEffet.abonnement": "Paiement simulé : aucun argent n'est entré, votre abonnement ne change pas.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "Paiement simulé : aucun argent n'est entré, votre abonnement ne change pas.",
   "pme.reglages.paiement.refuse": "Paiement refusé. Vous pouvez réessayer.",
   "pme.reglages.paiement.enAttente": "Paiement en cours de confirmation.",
   "pme.reglages.paiement.verifier": "Vérifier le paiement",
@@ -5013,7 +5016,8 @@ export const fr = {
     "Le montant confirmé par le prestataire n'est pas celui du paiement : rien n'a été réglé, l'équipe ALGORIA est prévenue.",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
-  "pme.reglages.factures.vide": "Aucune facture pour l'instant : la première apparaît ici dès votre premier paiement.",
+  "pme.reglages.factures.vide":
+    "Aucune facture pour l'instant : la première apparaît ici dès votre premier paiement.",
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
   "pme.reglages.factures.solde":
     "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",
@@ -6335,11 +6339,14 @@ export const fr = {
   "cab.cli.abo.ok.propose": "Offre proposée · le dirigeant répond",
   "cab.cli.abo.ok.attente": "Offre prête · elle démarre à l'arrivée du dirigeant",
   "cab.cli.abo.ok.montee": "Offre montée · le dirigeant est prévenu",
-  "cab.cli.abo.effet.montee.frontiere": "Montée le {date}, à la fin de la période en cours : le dirigeant est seulement prévenu. Votre facture passera alors à {prix} HT par mois.",
+  "cab.cli.abo.effet.montee.frontiere":
+    "Montée le {date}, à la fin de la période en cours : le dirigeant est seulement prévenu. Votre facture passera alors à {prix} HT par mois.",
   "cab.cli.abo.relai": "Passage à {offre} le {date}",
-  "cab.cli.abo.relai.fige": "Ce changement est enregistré : rien d'autre ne se modifie avant cette date.",
+  "cab.cli.abo.relai.fige":
+    "Ce changement est enregistré : rien d'autre ne se modifie avant cette date.",
   "cab.cli.abo.accepte.detail": "Prend effet le {date}.",
-  "cab.cli.abo.ok.frontiere": "Changement enregistré · il prend effet à la fin de la période en cours",
+  "cab.cli.abo.ok.frontiere":
+    "Changement enregistré · il prend effet à la fin de la période en cours",
   "cab.cli.abo.ligne.relai": "passage à {offre} le {date}",
   "cab.cli.abo.ok.descente": "Descente demandée · le dirigeant doit accepter",
   "cab.cli.abo.ok.retiree": "Proposition retirée",

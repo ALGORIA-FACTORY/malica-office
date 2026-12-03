@@ -251,10 +251,12 @@ export const ar: Dict = {
   "pme.reglages.abo.etat.resiliee": "منتهية",
   "pme.reglages.resilier": "إنهاء الاشتراك",
   "pme.reglages.resilier.q": "إنهاء اشتراككم؟",
-  "pme.reglages.resilier.consequence": "يتوقف عند نهاية الفترة المدفوعة، أو اليوم إن لم يُدفع شيء (بما في ذلك فترة التجربة)؛ لا يُستردّ أي مبلغ وتُحفظ بياناتكم.",
+  "pme.reglages.resilier.consequence":
+    "يتوقف عند نهاية الفترة المدفوعة، أو اليوم إن لم يُدفع شيء (بما في ذلك فترة التجربة)؛ لا يُستردّ أي مبلغ وتُحفظ بياناتكم.",
   "pme.reglages.resilier.confirmer": "تأكيد الإنهاء",
   "pme.reglages.resilier.garder": "الإبقاء على اشتراكي",
-  "pme.reglages.resilier.programmee": "الإنهاء مقرّر يوم {date}: يبقى الاشتراك ساريًا إلى ذلك الحين.",
+  "pme.reglages.resilier.programmee":
+    "الإنهاء مقرّر يوم {date}: يبقى الاشتراك ساريًا إلى ذلك الحين.",
   "pme.reglages.resilier.annuler": "التراجع عن الإنهاء",
   "pme.reglages.resilier.faite": "أُنهي الاشتراك يوم {date}.",
   "pme.reglages.resilier.annulee": "أُلغي الإنهاء: يستمر الاشتراك.",
@@ -4646,7 +4648,8 @@ export const ar: Dict = {
   "pme.reglages.paiement.paye": "تم الدفع، شكرا. سيظهر في فاتورة الشهر.",
   "pme.reglages.paiement.factureReglee": "تم الدفع، شكرًا: سُدّدت الفاتورة.",
   "pme.reglages.paiement.simuleSansEffet": "دفع مُحاكى: لم يدخل أي مال، والفاتورة ما زالت مستحقة.",
-  "pme.reglages.paiement.simuleSansEffet.abonnement": "دفع مُحاكى: لم يدخل أي مال، ولا يتغيّر اشتراككم.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "دفع مُحاكى: لم يدخل أي مال، ولا يتغيّر اشتراككم.",
   "pme.reglages.paiement.refuse": "رُفض الدفع. يمكنك المحاولة مجددا.",
   "pme.reglages.paiement.enAttente": "الدفع قيد التأكيد.",
   "pme.reglages.paiement.verifier": "التحقق من الدفع",
@@ -5846,7 +5849,8 @@ export const ar: Dict = {
   "cab.cli.abo.ok.propose": "اقتُرح العرض · المسيّر يردّ",
   "cab.cli.abo.ok.attente": "العرض جاهز · يبدأ عند انضمام المسيّر",
   "cab.cli.abo.ok.montee": "رُقّي العرض · أُعلم المسيّر",
-  "cab.cli.abo.effet.montee.frontiere": "ترقية يوم {date}، عند نهاية الفترة الجارية: يُعلَم المسيّر فقط. تصبح فاتورتكم حينها {prix} دون اعتبار الأداءات شهرياً.",
+  "cab.cli.abo.effet.montee.frontiere":
+    "ترقية يوم {date}، عند نهاية الفترة الجارية: يُعلَم المسيّر فقط. تصبح فاتورتكم حينها {prix} دون اعتبار الأداءات شهرياً.",
   "cab.cli.abo.relai": "الانتقال إلى {offre} يوم {date}",
   "cab.cli.abo.relai.fige": "هذا التغيير مسجّل: لا يُعدَّل شيء آخر قبل هذا التاريخ.",
   "cab.cli.abo.accepte.detail": "يسري ابتداءً من {date}.",
