@@ -146,7 +146,11 @@ describe("la fiche : les trois sources d'« Ajouter des pièces »", () => {
     fireEvent.click(screen.getByRole("button", { name: "pme.capture.photo" }));
 
     await waitFor(() =>
-      expect(api.lireCarte).toHaveBeenCalledWith({ jurisdiction: "TN", fichier: prise }),
+      expect(api.lireCarte).toHaveBeenCalledWith({
+        jurisdiction: "TN",
+        tenantId: "t1",
+        fichier: prise,
+      }),
     );
     expect(api.capturer).toHaveBeenCalledWith(1);
     expect(screen.queryByText("cadrage-de-la-page")).toBeNull();
@@ -159,7 +163,11 @@ describe("la fiche : les trois sources d'« Ajouter des pièces »", () => {
     fireEvent.click(await screen.findByText("cadrage-de-la-page"));
 
     await waitFor(() =>
-      expect(api.lireCarte).toHaveBeenCalledWith({ jurisdiction: "TN", fichier: prise }),
+      expect(api.lireCarte).toHaveBeenCalledWith({
+        jurisdiction: "TN",
+        tenantId: "t1",
+        fichier: prise,
+      }),
     );
   });
 
@@ -176,7 +184,7 @@ describe("la fiche : les trois sources d'« Ajouter des pièces »", () => {
       fireEvent.click(screen.getByRole("button", { name: bouton }));
 
       await waitFor(() =>
-        expect(api.lireCarte).toHaveBeenCalledWith({ jurisdiction: "TN", fichier }),
+        expect(api.lireCarte).toHaveBeenCalledWith({ jurisdiction: "TN", tenantId: "t1", fichier }),
       );
       expect(api.choisir).toHaveBeenCalledWith(moyen, false);
     },

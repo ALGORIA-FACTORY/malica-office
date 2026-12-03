@@ -47,6 +47,7 @@ import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
+import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
 import { lireCarteFiscale } from "./malica/lecture/lire-carte.ts";
 import type { ConventionDeDate } from "./malica/lecture/token-plan.ts";
 import { LectureRefusee, readPieceFlow } from "./malica/lecture/read-flow.ts";
@@ -262,13 +263,26 @@ const TAILLE_MAX_CARTE = "12mb";
  *
  * Lire n'établit rien : la lecture propose ce qu'elle a vu, c'est l'expert
  * qui arrête la fiche (R10), par `identite.etablirFiche`.
+ *
+ * Elle appelle un modèle payant sur un corps de douze mégaoctets : elle passe
+ * donc par le même débit que « Parler à Malica » (quota du jour, rafale de la
+ * minute), APRÈS le refus d'un envoi vide et AVANT tout travail. Le plafond du
+ * mois et le journal des agents sont ceux d'un dossier : ils s'appliquent
+ * quand l'appelant nomme le sien (`tenantId`, que l'écran de la fiche envoie).
+ * Un appelant qui ne le nomme pas (une application installée plus ancienne)
+ * n'a ni plafond ni journal à toucher — le quota par personne reste, lui,
+ * toujours exigé.
  */
 malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, res, next) => {
   repondre(res, next, async () => {
     const jurisdiction = z.string().min(2).max(8).parse(req.query["jurisdiction"]);
     const octets = req.body as Buffer;
     if (!Buffer.isBuffer(octets) || octets.length === 0) throw new SaisieInvalide("carte.vide");
+    const dossier = Uuid.optional().parse(req.query["tenantId"]);
     const mime = req.headers["content-type"]?.split(";")[0]?.trim() || "image/jpeg";
+
+    await exigerLeDebit(req);
+    if (dossier) await api(req).rpc("conseil", "exigerBudget", [dossier]);
 
     // Les régimes viennent de la base AVANT la lecture : le désignateur
     // choisit dans une liste, il n'invente pas un intitulé.
@@ -287,6 +301,18 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       bytes: new Uint8Array(octets),
       regimes,
       dates,
+      ...(dossier
+        ? {
+            noter: (resultat, erreur) =>
+              journaliserUnAppel(api(req), {
+                tenantId: dossier,
+                agent: "malica.carte",
+                role: "reasoner",
+                resultat,
+                erreur,
+              }),
+          }
+        : {}),
     });
   });
 });
@@ -550,6 +576,10 @@ malica.post("/blocs/classeur", (req, res, next) => {
 malica.post("/pv", (req, res, next) => {
   repondre(res, next, async () => {
     const saisie = z.object({ pvId: Uuid, locale: Locale }).parse(req.body);
+    // Le même débit que « Parler à Malica » : la rédaction appelle un modèle
+    // payant. Le plafond du mois du cabinet et le journal sont tenus dans
+    // `redigerLePv`, qui connaît le cabinet du PV.
+    await exigerLeDebit(req);
     return redigerLePv(api(req), saisie);
   });
 });

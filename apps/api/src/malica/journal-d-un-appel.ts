@@ -1,0 +1,44 @@
+/**
+ * Le journal des agents pour un appel de modèle qui n'est pas le conseil : la
+ * rédaction du procès-verbal, la lecture d'une carte fiscale.
+ *
+ * Une ligne par appel, au tarif en vigueur dans `agents.model_pricing` (la base
+ * le calcule, R8). Écrite MÊME en cas d'échec : un appel qui a coûté un jeton
+ * laisse une trace. Son propre échec ne remonte pas — le journal ne masque
+ * jamais l'erreur qu'il journalise. Aucun contenu client n'y entre : ni la
+ * consigne, ni la réponse, ni le message de l'erreur — seul son nom sert de motif.
+ */
+
+import type { AppelApi } from "./appel-local.ts";
+import type { DeepSeekResult } from "./conseil/deepseek.ts";
+import { DEEPSEEK_MODELS } from "./modeles.ts";
+
+/** Ce que le journal retient d'un appel : le résultat s'il a abouti, sinon l'erreur. */
+export interface AppelAJournaliser {
+  tenantId: string;
+  /** Le nom de l'organe au journal (`malica.pv`, `malica.carte`). */
+  agent: string;
+  role: "chat" | "reasoner";
+  resultat: Pick<DeepSeekResult, "model" | "tokensIn" | "tokensOut" | "latencyMs"> | null;
+  erreur?: unknown;
+}
+
+export async function journaliserUnAppel(api: AppelApi, a: AppelAJournaliser): Promise<void> {
+  const motif = a.erreur instanceof Error ? a.erreur.name : a.erreur ? "erreur" : null;
+  await api
+    .rpc<string | null>("capture", "journaliserAgent", [
+      {
+        tenantId: a.tenantId,
+        agent: a.agent,
+        model: a.resultat?.model ?? DEEPSEEK_MODELS[a.role],
+        role: a.role,
+        status: a.resultat ? "ok" : "error",
+        latencyMs: a.resultat?.latencyMs ?? 0,
+        tokensIn: a.resultat?.tokensIn ?? null,
+        tokensOut: a.resultat?.tokensOut ?? null,
+        pieceId: null,
+        erreur: motif,
+      },
+    ])
+    .catch(() => null);
+}

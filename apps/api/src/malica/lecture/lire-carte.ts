@@ -30,7 +30,7 @@
 
 import { CarteFiscaleV1 } from "@malica/socle/contracts/carte-fiscale.v1";
 
-import { callDeepSeek } from "../conseil/deepseek.ts";
+import { callDeepSeek, type DeepSeekResult } from "../conseil/deepseek.ts";
 import {
   resolveFromTokenPlan,
   type ConventionDeDate,
@@ -107,6 +107,11 @@ export async function lireCarteFiscale(params: {
   regimes: ReadonlyArray<{ axe: "imposition" | "tva"; code: string; libelle: string }>;
   /** La convention de date du pack (`ref.conventions_de_date`). */
   dates: ConventionDeDate;
+  /**
+   * Reçoit l'appel au modèle désignateur, réussi ou non, pour le journal des
+   * agents. Absent, rien n'est journalisé (la carte d'une personne sans dossier).
+   */
+  noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
 }): Promise<LectureDeCarte> {
   const cle = process.env["DEEPSEEK_API_KEY"];
   if (!cle) throw new Error("DEEPSEEK_API_KEY absente : la carte ne peut pas être désignée");
@@ -134,23 +139,30 @@ export async function lireCarteFiscale(params: {
       .map((r) => `${r.code} — ${r.libelle}`)
       .join("\n") || "(aucun)";
 
-  const passe = await callDeepSeek({
-    apiKey: cle,
-    role: "reasoner",
-    messages: [
-      { role: "system", content: SYSTEM_CARTE },
-      {
-        role: "user",
-        content:
-          `Codes de régime d'imposition autorisés :\n${listeCodes("imposition")}\n\n` +
-          `Codes de régime de TVA autorisés :\n${listeCodes("tva")}\n\n` +
-          `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
-          `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
-          `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
-          `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${plan}`,
-      },
-    ],
-  });
+  let passe: DeepSeekResult;
+  try {
+    passe = await callDeepSeek({
+      apiKey: cle,
+      role: "reasoner",
+      messages: [
+        { role: "system", content: SYSTEM_CARTE },
+        {
+          role: "user",
+          content:
+            `Codes de régime d'imposition autorisés :\n${listeCodes("imposition")}\n\n` +
+            `Codes de régime de TVA autorisés :\n${listeCodes("tva")}\n\n` +
+            `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
+            `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
+            `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
+            `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${plan}`,
+        },
+      ],
+    });
+  } catch (erreur) {
+    await params.noter?.(null, erreur);
+    throw erreur;
+  }
+  await params.noter?.(passe);
 
   const design = DesignationCarte.parse(parseJsonLoose(passe.answer));
 
