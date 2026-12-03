@@ -3567,6 +3567,8 @@ export const en: Dict = {
   "pme.mandat.accepter": "Accept the mandate",
   "pme.mandat.refuser": "Decline",
   "pme.mandat.accepterEtQuitter": "Accept and leave {ancienne}",
+  "pme.mandat.abonnementApres":
+    "{cabinet} pays for your {offre} subscription today: after this change, you keep it and pay for it yourself, at the public price.",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",

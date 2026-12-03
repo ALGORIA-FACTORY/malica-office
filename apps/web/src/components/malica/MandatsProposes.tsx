@@ -18,6 +18,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
+import { LAbonnementApresLeMandat } from "./l-abonnement-apres-le-mandat";
 import { MalicaAvatar } from "./office-ui";
 
 /**
@@ -117,6 +118,11 @@ function MandatsProposes({
                 <p className="mt-2 text-[12.5px] leading-[1.5]">
                   {t("pme.mandat.quitter.aide", { ancienne: m.remplace, cabinet: m.cabinet })}
                 </p>
+                {/* Ce que devient l'abonnement qu'elle payait, avant de répondre (D-04). */}
+                <LAbonnementApresLeMandat
+                  tenantId={tenantId}
+                  className="mt-1 text-[12.5px] font-medium leading-[1.5]"
+                />
                 <input
                   value={motifs[m.id] ?? ""}
                   onChange={(e) => setMotifs((x) => ({ ...x, [m.id]: e.target.value }))}

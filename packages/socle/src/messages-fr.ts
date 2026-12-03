@@ -3672,6 +3672,8 @@ export const fr = {
   "pme.mandat.accepter": "Accepter le mandat",
   "pme.mandat.refuser": "Refuser",
   "pme.mandat.accepterEtQuitter": "Accepter et quitter {ancienne}",
+  "pme.mandat.abonnementApres":
+    "{cabinet} paie aujourd'hui votre abonnement {offre} : après ce changement, vous le gardez et le payez vous-même, au prix public.",
   "pme.mandat.quitter.aide":
     "{ancienne} tient aujourd’hui votre comptabilité. En acceptant, elle cesse ce jour et {cabinet} commence le même jour, sans interruption. {ancienne} est prévenue avec votre motif et garde son archive en lecture seule.",
   "pme.mandat.quitter.motif": "Pourquoi quittez-vous {ancienne} ?",
