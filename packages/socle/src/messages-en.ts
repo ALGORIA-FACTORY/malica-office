@@ -2790,6 +2790,8 @@ export const en: Dict = {
   "refus.facturation.periode_fermee": "This period is already closed: a correction is a new entry.",
   "refus.facturation.emetteur_futur": "An issuer is designated for today or later.",
   "refus.facturation.emetteur_deja": "This organisation is already the issuer on this date.",
+  "refus.facturation.emetteur_sans_matricule":
+    "This company has no tax ID: it cannot issue invoices. Complete its profile first.",
   "refus.facturation.serie_absente":
     "No invoice series is in force: the tower must set one (Invoices).",
   "refus.facturation.serie_epuisee":

@@ -2885,6 +2885,8 @@ export const fr = {
     "Cette période est déjà fermée : une correction est une écriture nouvelle.",
   "refus.facturation.emetteur_futur": "Un émetteur se désigne pour aujourd’hui ou plus tard.",
   "refus.facturation.emetteur_deja": "Cette organisation est déjà l’émetteur à cette date.",
+  "refus.facturation.emetteur_sans_matricule":
+    "Cette société n’a pas de matricule fiscal : elle ne peut pas émettre les factures. Complétez sa fiche d’abord.",
   "refus.facturation.serie_absente":
     "Aucune série de factures n’est en vigueur : la tour doit en régler une (Factures).",
   "refus.facturation.serie_epuisee":
