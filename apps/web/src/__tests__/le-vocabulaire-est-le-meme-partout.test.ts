@@ -154,7 +154,9 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     // porte ce mot, sans en ajouter un quatrième.
     // 46 depuis le 03/12/2026 (D-01) : l'origine exacte du client se dit
     // (cab.cli.abo.mandatNonAccepte, cab.cli.abo.ligne.apresMandat), avec ce même mot.
-    expect(parMot["تكليف"]).toBeLessThanOrEqual(46);
+    // 47 depuis le 03/12/2026 : la règle du comptable interne sous mandat externe se dit
+    // avant l'invitation (pme.inviterCompta.interneSousMandat), avec ce même mot.
+    expect(parMot["تكليف"]).toBeLessThanOrEqual(47);
     expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
     expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
     expect(sansAucun).toBeLessThanOrEqual(29);

@@ -3605,7 +3605,7 @@ export const en: Dict = {
   "pme.mandat.abonnementApres":
     "{cabinet} pays for your {offre} subscription today: after this change, you keep it and pay for it yourself, at the public price.",
   "pme.inviterCompta.interneSousMandat":
-    "Your external accounting firm keeps your books while its mandate is active: your in-house accountant can join, but will only get their accounting space when that mandate ends.",
+    "Your external accounting team keeps your books while its mandate is active: your in-house accountant can join, but will only get their accounting space when that mandate ends.",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",
