@@ -2,6 +2,7 @@
 /**
  * Recette de la tour du 3 décembre 2026 : un double clic sur « Archiver la société » ou « Réactiver »
  * envoyait deux appels ; le second échouait et l'écran disait une erreur après un geste réussi (G-02).
+ * Et la liste des sociétés archivées ne se rafraîchissait pas après un archivage (G-05).
  * Données d'essai manifestement fictives.
  */
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
@@ -27,6 +28,7 @@ const tour = vi.hoisted(() => ({
 
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ tour }) }));
 
+import { CLE_ARCHIVEES } from "../donnees";
 import { FicheDeLaPme } from "../fiche-pme";
 import { SocietesArchivees } from "../societes-archivees";
 
@@ -77,7 +79,8 @@ describe("un geste de la tour ne part qu'une fois", () => {
     const reponse = enAttente<unknown>();
     tour.archiverOrganisation.mockReturnValue(reponse.promesse);
     tour.societesArchivees.mockResolvedValue([]);
-    monter(<FicheDeLaPme pme={PME} fermer={() => {}} />);
+    const client = monter(<FicheDeLaPme pme={PME} fermer={() => {}} />);
+    client.setQueryData(CLE_ARCHIVEES, []);
     fireEvent.click(screen.getByRole("radio", { name: "tour.geste.archiver" }));
     fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Fermeture" } });
     const bouton = screen.getByRole("button", { name: "tour.geste.archiver.confirmer" });
@@ -86,6 +89,8 @@ describe("un geste de la tour ne part qu'une fois", () => {
     reponse.rendre({ organisation_id: PME.id });
     expect(await screen.findByText("tour.geste.archiver.fait")).toBeTruthy();
     expect(tour.archiverOrganisation).toHaveBeenCalledTimes(1);
+    // G-05 : la liste des sociétés archivées est à relire.
+    expect(client.getQueryState(CLE_ARCHIVEES)?.isInvalidated).toBe(true);
   });
 
   it("double clic sur « Réactiver » : un seul appel, et le message de la réactivation", async () => {

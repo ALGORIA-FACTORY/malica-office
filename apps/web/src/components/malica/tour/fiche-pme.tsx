@@ -29,7 +29,7 @@ import { montant, quantite } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
-import { CLE_CLIENTS, dateCourte } from "./donnees";
+import { CLE_ARCHIVEES, CLE_CLIENTS, dateCourte } from "./donnees";
 import { Consommation, FOCUS, PastilleDEtat } from "./ui";
 
 const OU = "components/malica/tour/fiche-pme";
@@ -221,6 +221,8 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
       if (geste === "archiver") {
         setArchivee(true);
         setRetour({ ok: true, texte: t("tour.geste.archiver.fait") });
+        // La liste des sociétés archivées la montre aussitôt (G-05) ; celle des PME attend la fermeture.
+        void qc.invalidateQueries({ queryKey: CLE_ARCHIVEES });
         return;
       }
       setRetour({ ok: true, texte: t("tour.fait") });
