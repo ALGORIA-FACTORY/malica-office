@@ -16,12 +16,14 @@
  *
  *   --relire <dossier>   renote les réponses déjà enregistrées, sans aucun appel.
  *
- * Le mot de passe du compte d'essai vient de `outils/comptes-de-parcours.json`
+ * Le mot de passe du compte d'essai vient de `outils/comptes-de-parcours.mjs`
  * (comptes fictifs du jeu de données) ; il n'est jamais affiché.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
+import { chargerComptes } from "../../../../outils/comptes-de-parcours.mjs";
 
 import {
   bilanDeLEpreuve,
@@ -151,9 +153,7 @@ if (!base.startsWith("https://")) throw new Error("--base : l'adresse https de l
 const sortie = values.sortie ?? "mesure-chat-reference";
 mkdirSync(sortie, { recursive: true });
 
-const comptes = JSON.parse(
-  readFileSync(new URL("outils/comptes-de-parcours.json", racine), "utf8"),
-) as { motDePasse: string; dirigeant: { email: string } };
+const comptes = chargerComptes();
 
 async function json<T>(chemin: string, init: RequestInit & { jeton?: string } = {}): Promise<T> {
   const r = await fetch(`${base}${chemin}`, {

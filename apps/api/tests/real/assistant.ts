@@ -50,10 +50,9 @@ import {
   type NoteDeConversation,
 } from "../../src/malica/assistant/epreuve-assistant.ts";
 import { DEFINITIONS, etapeDeLOutil } from "../../src/malica/assistant/outils.ts";
+import { chargerComptes } from "../../../../outils/comptes-de-parcours.mjs";
 
-const COMPTES = JSON.parse(
-  readFileSync(new URL("../../../../outils/comptes-de-parcours.json", import.meta.url), "utf8"),
-) as { motDePasse: string; dirigeant: { email: string } };
+const COMPTES = chargerComptes();
 
 function argument(nom: string): string | null {
   const i = process.argv.indexOf(nom);

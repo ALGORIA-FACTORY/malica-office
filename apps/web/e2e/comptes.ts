@@ -1,19 +1,13 @@
 /**
  * Les comptes du jeu de données (`outils/jeu-de-donnees.mjs`) — des
  * identités fixes, sur une base d'essai, jamais un compte réel. Ils vivent
- * dans `outils/comptes-de-parcours.json`, lu aussi par Maestro et captures.mjs.
+ * dans `outils/comptes-de-parcours.exemple.json` (le mot de passe vient de `outils/comptes-de-parcours.mjs`), lu aussi par Maestro et captures.mjs.
  */
-import { readFileSync } from "node:fs";
-
 import { expect, type Page } from "@playwright/test";
 
-const COMPTES = JSON.parse(
-  readFileSync(new URL("../../../outils/comptes-de-parcours.json", import.meta.url), "utf8"),
-) as {
-  motDePasse: string;
-  dirigeant: { email: string; dossier: string };
-  expert: { email: string; cabinet: string };
-};
+import { chargerComptes } from "../../../outils/comptes-de-parcours.mjs";
+
+const COMPTES = chargerComptes();
 
 const MOT_DE_PASSE = COMPTES.motDePasse;
 

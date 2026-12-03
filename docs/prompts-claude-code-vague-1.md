@@ -55,8 +55,8 @@ Convention de migration :
 Vérification obligatoire avant de dire que c'est fini — les trois, dans cet ordre :
 
   1. Rejeu complet sur une base neuve. Depuis la racine du dépôt, dans PowerShell :
-       $env:PGPASSWORD = 'malica_local_2026'
-       $env:MALICA_API_PASSWORD = 'api_local_2026'
+       $env:PGPASSWORD = '<MOT_DE_PASSE_LOCAL>'
+       $env:MALICA_API_PASSWORD = '<MOT_DE_PASSE_LOCAL>'
        .\db\local\charger.ps1 -Base malica_ci -Recreate
      Le rejeu doit se terminer avec ZÉRO ligne contenant "ERREUR" ou "ERROR".
      Il applique aujourd'hui 49 migrations et produit 88 tables, 54 vues, 220 politiques.
