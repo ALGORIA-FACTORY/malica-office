@@ -23,7 +23,7 @@ import { detailTechnique } from "../../refus.ts";
 import { EncodeurEnEchec, type CauseDeLEncodeur } from "../conseil/corpus.ts";
 import { JURIDICTION_ABSENTE } from "../conseil/conseil-cite.ts";
 
-export type CauseDuConseil = CauseDeLEncodeur | "plafond_du_mois" | "juridiction_absente" | "autre";
+type CauseDuConseil = CauseDeLEncodeur | "plafond_du_mois" | "juridiction_absente" | "autre";
 
 export interface CauseNommee {
   classe: CauseDuConseil;

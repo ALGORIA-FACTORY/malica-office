@@ -150,7 +150,9 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
       (k) => !MOTS.some((m) => SANS_VARIABLES(dict("ar")[k]!).includes(m)),
     ).length;
     // plafonds = l'état relevé le 02/12/2026 ; en dessous, c'est une unification en marche (bienvenue), au-dessus une dérive
-    expect(parMot["تكليف"]).toBeLessThanOrEqual(43);
+    // 44 depuis le 03/12/2026 : un refus nouveau (refus.abonnement.sans_mandat_accepte)
+    // porte ce mot, sans en ajouter un quatrième.
+    expect(parMot["تكليف"]).toBeLessThanOrEqual(44);
     expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
     expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
     expect(sansAucun).toBeLessThanOrEqual(29);
