@@ -10,9 +10,10 @@
  * rien de plus n'est facturé si la période en cours la comptait déjà ; sinon, et si elle dépasse
  * les sociétés de l'offre, une facture de société en plus est demandée.
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ export function SocietesArchivees() {
   const [motif, setMotif] = useState("");
   const [retour, setRetour] = useState<{ ok: boolean; texte: string } | null>(null);
 
-  const reactiver = useMutation({
+  const reactiver = useGesteUnique({
     mutationFn: (id: string) => office().tour.reactiverOrganisation(id, motif.trim()),
     onSuccess: async (r) => {
       setRetour({

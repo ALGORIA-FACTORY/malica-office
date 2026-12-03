@@ -14,12 +14,13 @@
  * remiser, prolonger l'essai, rattacher. Leurs portes viennent avec le moteur
  * commercial ; un bouton sans porte serait un faux bouton.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { auQuota, etatDeLaPme } from "@/lib/clients-de-la-tour";
@@ -208,7 +209,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const nombreValide = /^\d+$/.test(nombre.trim()) && Number(nombre) > 0;
   const pret = motif.trim() !== "" && (geste !== "lectures" || (nombreValide && mois !== ""));
 
-  const agir = useMutation({
+  const agir = useGesteUnique({
     mutationFn: () => {
       const tour = office().tour;
       if (geste === "suspendre") return tour.suspendre(licence, motif.trim());
