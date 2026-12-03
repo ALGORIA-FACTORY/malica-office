@@ -11,8 +11,12 @@
  *
  *   1. à l'ouverture d'une session, les lectures gardées sont remises dans le
  *      cache des requêtes (`hydrate`) ; l'écran les affiche aussitôt ;
- *   2. elles sont plus anciennes que la fraîcheur des requêtes : chaque écran
- *      les relit donc en arrière-plan, et remplace ce qui a changé ;
+ *   2. elles sont déclarées périmées dès leur remise, quel que soit leur âge :
+ *      chaque écran les relit donc en arrière-plan, et remplace ce qui a
+ *      changé. Une copie de l'appareil n'est jamais la vérité — le serveur
+ *      l'est (A-01, recette du 3 décembre 2026 : « C'est exact », puis un
+ *      rechargement dans les deux secondes, rejouait l'arrivée, parce que
+ *      la copie de 1 s, jugée fraîche, n'était pas relue) ;
  *   3. ce qui a été lu avec succès est réécrit sur l'appareil, au plus une
  *      fois toutes les deux secondes, et quand la page passe en arrière-plan.
  *
@@ -121,6 +125,14 @@ export async function restaurerLeCache(
     }
     if (!encoreValide()) return false;
     hydrate(qc, entree.etat);
+    // Seules les copies qui ont pris la place sont périmées : ce que la
+    // session a déjà lu, plus récent, reste frais.
+    for (const gardee of entree.etat.queries) {
+      const etat = qc.getQueryState(gardee.queryKey);
+      if (etat && etat.dataUpdatedAt === gardee.state.dataUpdatedAt) {
+        void qc.invalidateQueries({ queryKey: gardee.queryKey, exact: true, refetchType: "none" });
+      }
+    }
     return true;
   } catch {
     return false;
