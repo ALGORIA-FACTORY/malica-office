@@ -19,12 +19,23 @@ import type { MoyenDePaiement, PaiementEnLigne } from "@malica/socle/ports/repos
 /**
  * Ce qu'on dit d'un paiement constaté. Une facture payée est réglée — si de
  * l'argent est entré : un « payé » du simulateur ne s'inscrit sur rien
- * (`impute` faux), et la facture reste due. Une montée, une recharge ou
- * l'année sont des acomptes qui figureront sur la facture du mois.
+ * (`impute` faux), et la facture reste due. Un abonnement (essai converti,
+ * montée, année : `montee_demandee`) payé fait naître sa facture, réglée,
+ * au paiement (D7) ; un « payé » simulé n'ouvre rien (recette B-05). Une
+ * recharge ou un ancien acompte figureront sur la facture du mois.
  */
 function phraseDuPaye(p: Pick<PaiementEnLigne, "objet" | "impute">): MessageKey {
-  if (p.objet !== "facture") return "pme.reglages.paiement.paye";
-  return p.impute ? "pme.reglages.paiement.factureReglee" : "pme.reglages.paiement.simuleSansEffet";
+  if (p.objet === "facture") {
+    return p.impute
+      ? "pme.reglages.paiement.factureReglee"
+      : "pme.reglages.paiement.simuleSansEffet";
+  }
+  if (p.objet === "montee_demandee") {
+    return p.impute
+      ? "pme.reglages.paiement.factureReglee"
+      : "pme.reglages.paiement.simuleSansEffet.abonnement";
+  }
+  return "pme.reglages.paiement.paye";
 }
 
 /** Le paiement à régler, les moyens de la base, et le geste qui ouvre la page de carte. */

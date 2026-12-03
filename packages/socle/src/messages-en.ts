@@ -4850,6 +4850,7 @@ export const en: Dict = {
   "pme.reglages.paiement.factureReglee": "Paid, thank you: the invoice is settled.",
   "pme.reglages.paiement.simuleSansEffet":
     "Simulated payment: no money came in, the invoice is still due.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement": "Simulated payment: no money came in, your subscription does not change.",
   "pme.reglages.paiement.refuse": "Payment declined. You can try again.",
   "pme.reglages.paiement.enAttente": "Payment being confirmed.",
   "pme.reglages.paiement.verifier": "Check the payment",

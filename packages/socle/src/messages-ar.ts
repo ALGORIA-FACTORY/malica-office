@@ -4646,6 +4646,7 @@ export const ar: Dict = {
   "pme.reglages.paiement.paye": "تم الدفع، شكرا. سيظهر في فاتورة الشهر.",
   "pme.reglages.paiement.factureReglee": "تم الدفع، شكرًا: سُدّدت الفاتورة.",
   "pme.reglages.paiement.simuleSansEffet": "دفع مُحاكى: لم يدخل أي مال، والفاتورة ما زالت مستحقة.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement": "دفع مُحاكى: لم يدخل أي مال، ولا يتغيّر اشتراككم.",
   "pme.reglages.paiement.refuse": "رُفض الدفع. يمكنك المحاولة مجددا.",
   "pme.reglages.paiement.enAttente": "الدفع قيد التأكيد.",
   "pme.reglages.paiement.verifier": "التحقق من الدفع",

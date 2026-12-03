@@ -4984,6 +4984,7 @@ export const fr = {
   "pme.reglages.paiement.factureReglee": "Payé, merci : la facture est réglée.",
   "pme.reglages.paiement.simuleSansEffet":
     "Paiement simulé : aucun argent n'est entré, la facture reste due.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement": "Paiement simulé : aucun argent n'est entré, votre abonnement ne change pas.",
   "pme.reglages.paiement.refuse": "Paiement refusé. Vous pouvez réessayer.",
   "pme.reglages.paiement.enAttente": "Paiement en cours de confirmation.",
   "pme.reglages.paiement.verifier": "Vérifier le paiement",
