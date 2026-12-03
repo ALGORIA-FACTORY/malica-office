@@ -81,6 +81,8 @@ function MandatsProposes({
       await qc.invalidateQueries({ queryKey: ["mandats-proposes"] });
       await qc.invalidateQueries({ queryKey: cleMonCabinet(tenantId) });
       await qc.invalidateQueries({ queryKey: ["mon-mandat", tenantId] });
+      // L'alerte du mandat est tranchée : les compteurs « À traiter » se relisent (recette D, D-09).
+      await qc.invalidateQueries({ queryKey: ["notifications"] });
       // Un mandat vient de naître ou de se refuser : les clients de la comptabilité se relisent.
       await qc.invalidateQueries({ queryKey: ["cab-clients"] });
       await qc.invalidateQueries({ queryKey: ["cab-queue"] });
