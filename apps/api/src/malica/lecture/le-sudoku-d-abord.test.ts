@@ -32,6 +32,8 @@ import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import {
   GRILLE_DE_LA_LECTURE_CITEE,
   creerLeSudoku,
+  exigencesAConfirmer,
+  exigencesNonTenues,
   lireLeContexteDuSudoku,
   prouveePourLEcriture,
   selectionSansIa,
@@ -118,6 +120,39 @@ describe("la porte « Sudoku d'abord », la règle", () => {
 
   it("aucune exigence au pack : la porte ne s'ouvre pas sur un référentiel muet", () => {
     assert.equal(prouveePourLEcriture(sortie(), []), false);
+  });
+
+  it("une valeur proposée se confirme, une valeur absente se saisit (3 décembre 2026)", () => {
+    const base = sortie();
+    const s = sortie({
+      issue: "ambigue",
+      champs: {
+        numero_facture: { valeur: "x", refs: r(1), statut: "signale" },
+        date_emission: base.champs["date_emission"]!,
+      },
+      parties: {
+        ...base.parties!,
+        emetteur: {
+          ...base.parties!.emetteur,
+          nom: { valeur: "N", refs: r(4), statut: "signale" },
+        },
+      },
+    });
+    assert.deepEqual(exigencesNonTenues(s, EXIGENCES), ["montants", "emetteur_nom", "numero"]);
+    // les montants non prouvés n'ont rien à confirmer : ils se saisissent
+    assert.deepEqual(exigencesAConfirmer(s, EXIGENCES), ["emetteur_nom", "numero"]);
+  });
+
+  it("une exigence tenue par l'un de ses champs ne se confirme pas (la date d'opération OU d'émission)", () => {
+    const base = sortie();
+    const s = sortie({
+      champs: {
+        ...base.champs,
+        date_operation: { valeur: "2026-09-14", refs: r(2), statut: "signale" },
+      },
+    });
+    assert.deepEqual(exigencesNonTenues(s, EXIGENCES), []);
+    assert.deepEqual(exigencesAConfirmer(s, EXIGENCES), []);
   });
 
   it("la sélection sans IA ne porte que ce qui est tenu, cité dans le plan", () => {

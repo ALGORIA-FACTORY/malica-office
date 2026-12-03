@@ -73,6 +73,7 @@ import {
   champsDeLaGrille,
   jetonsDuSudoku,
   lireLeContexteDuSudoku,
+  exigencesAConfirmer,
   exigencesNonTenues,
   prouveePourLEcriture,
   relectureRetenue,
@@ -230,6 +231,11 @@ export interface MesureDeLaPiece {
     readonly relue: boolean;
     /** Les exigences de l'écriture que la pièce ne tient pas : pourquoi elle appelle un modèle. */
     readonly manque: readonly string[];
+    /**
+     * Parmi elles, celles dont une valeur est PROPOSÉE (à vérifier) : une confirmation de la
+     * personne suffit. Absent : mesure d'avant le 3 décembre 2026.
+     */
+    readonly aConfirmer?: readonly string[];
     readonly erreur?: string;
   } | null;
   readonly erreur?: string;
@@ -699,6 +705,7 @@ export async function mesurerLaPiece(
         sansIaAvantRelecture,
         relue,
         manque: exigencesNonTenues(s, exigences),
+        aConfirmer: exigencesAConfirmer(s, exigences),
       };
     } catch (e) {
       production = {
@@ -1597,6 +1604,7 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
     `${avant.length} sans la relecture des cellules ; ` +
     `${relues.length} relue(s) aux cellules` +
     (pannes.length ? ` ; ${pannes.length} en panne` : "") +
+    leCrayon(mesurees, sansIa.length) +
     `\n- Exigences non tenues en production (pièces) : ${
       [...manques]
         .sort((a, b) => b[1] - a[1])
@@ -1604,6 +1612,31 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
         .join(" · ") || "aucune"
     }` +
     seulesManquantes(mesurees)
+  );
+}
+
+/**
+ * Ce que la correction au crayon ajoute (décision du 3 décembre 2026) : les pièces dont CHAQUE
+ * exigence manquante a une valeur proposée, à vérifier, se valident d'une confirmation par
+ * exigence ; les autres ont au moins une valeur à saisir. Prouvées seules + après confirmation +
+ * à compléter = toutes les pièces mesurées.
+ */
+function leCrayon(mesurees: readonly MesureDeLaPiece[], seules: number): string {
+  const avecLaMesure = mesurees.filter((m) => m.production!.aConfirmer !== undefined);
+  if (avecLaMesure.length === 0) return "";
+  const aConfirmer = avecLaMesure.filter(
+    (m) =>
+      m.production!.manque.length > 0 &&
+      m.production!.aConfirmer!.length === m.production!.manque.length,
+  );
+  const confirmations = aConfirmer.reduce((n, m) => n + m.production!.manque.length, 0);
+  const aCompleter = avecLaMesure.filter(
+    (m) => m.production!.aConfirmer!.length < m.production!.manque.length,
+  );
+  return (
+    `\n- Avec le crayon : ${seules} prouvées seules · ${aConfirmer.length} après confirmation ` +
+    `(${confirmations} valeur(s) proposée(s) à confirmer) · ${aCompleter.length} à compléter ` +
+    `(au moins une valeur à saisir)`
   );
 }
 
