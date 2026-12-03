@@ -146,8 +146,10 @@ describe("Tour › Factures, le réglage", () => {
 
 describe("Tour › Factures, le double clic (G-12)", () => {
   it("un double clic sur « Enregistrer » n'enregistre qu'une version, et un refus se dit en erreur", async () => {
-    let rendre!: (v: unknown) => void;
-    tour.reglerFactures.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+    let rendre!: (v: Record<string, never>) => void;
+    tour.reglerFactures.mockReturnValueOnce(
+      new Promise<Record<string, never>>((r) => (rendre = r)),
+    );
     monter(ReglerLesFactures);
     await screen.findByText(/tour\.factures\.en_vigueur/);
     fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Série d'essai" } });
