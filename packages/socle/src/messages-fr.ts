@@ -398,7 +398,7 @@ export const fr = {
     "La lecture a pris trop de temps et je l’ai arrêtée. Réessayez ; si cela se reproduit, reprenez la photo plus près et bien à plat.",
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
-  "pme.piece.supprimee": "Cette pièce a été supprimée : elle n'est plus dans vos documents.",
+  "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
   "pme.piece.title": "Pièce",
   "pme.read.run": "Lire la pièce",
   /*

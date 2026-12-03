@@ -373,7 +373,7 @@ export const en: Dict = {
     "Reading took too long and I stopped it. Try again; if it happens again, retake the photo closer and flat.",
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
-  "pme.piece.supprimee": "This document has been deleted: it is no longer among your documents.",
+  "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
   "pme.piece.versLaSociete": "Move it to the company",
