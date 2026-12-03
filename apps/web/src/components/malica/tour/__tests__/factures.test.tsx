@@ -144,6 +144,29 @@ describe("Tour › Factures, le réglage", () => {
   });
 });
 
+describe("Tour › Factures, le double clic (G-12)", () => {
+  it("un double clic sur « Enregistrer » n'enregistre qu'une version, et un refus se dit en erreur", async () => {
+    let rendre!: (v: unknown) => void;
+    tour.reglerFactures.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+    monter(ReglerLesFactures);
+    await screen.findByText(/tour\.factures\.en_vigueur/);
+    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Série d'essai" } });
+    const enregistrer = screen.getByText("tour.enregistrer") as HTMLButtonElement;
+    fireEvent.click(enregistrer);
+    fireEvent.click(enregistrer);
+    rendre({});
+    const fait = await screen.findByText("tour.fait");
+    expect(tour.reglerFactures).toHaveBeenCalledTimes(1);
+    expect(fait.className).not.toContain("text-etat-stop");
+
+    tour.reglerFactures.mockRejectedValueOnce(new Error("refus.facturation.reglage_identique"));
+    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Encore" } });
+    fireEvent.click(screen.getByText("tour.enregistrer"));
+    const refus = await screen.findByRole("alert");
+    expect(refus.className).toContain("text-etat-stop");
+  });
+});
+
 describe("Tour › Factures émises", () => {
   it("chaque facture se télécharge ; seule celle d'une société se renvoie", async () => {
     monter(LesFacturesEmises);

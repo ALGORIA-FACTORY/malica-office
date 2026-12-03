@@ -18,6 +18,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
@@ -98,7 +99,7 @@ function enteteRevu(e: EnteteDeFacture, s: SaisieDesFactures): EnteteDeFacture {
 export function ReglerLesFactures() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-factures-reglage"],
     queryFn: () => office().tour.reglageFactures(),
@@ -123,7 +124,7 @@ export function ReglerLesFactures() {
     );
   }, [reglage.data]);
 
-  const regler = useMutation({
+  const regler = useGesteUnique({
     mutationFn: () => office().tour.reglerFactures(saisie, depuis, motif.trim()),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
@@ -264,7 +265,7 @@ export function ReglerLesFactures() {
         ) : null}
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}
