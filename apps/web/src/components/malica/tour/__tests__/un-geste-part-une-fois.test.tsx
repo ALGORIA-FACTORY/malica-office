@@ -50,11 +50,11 @@ const PME: PmeDeLaTour = {
   documents: 0,
   transmis_mois: 0,
   dernier_depot_le: null,
-  etat: "a_jour",
+  etat: null,
   reste_du: null,
   devise_du: null,
   echeance_le: null,
-} as PmeDeLaTour;
+};
 
 /** Une réponse qui n'arrive qu'à la demande : le double clic tombe pendant l'appel. */
 function enAttente<T>() {

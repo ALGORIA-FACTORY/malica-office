@@ -35,10 +35,10 @@ export function useGesteUnique<
   });
   const { mutate: envoyer } = geste;
   const mutate = useCallback<typeof envoyer>(
-    (variables, appel) => {
+    (...args) => {
       if (enCours.current) return;
       enCours.current = true;
-      envoyer(variables, appel);
+      envoyer(...args);
     },
     [envoyer],
   );
