@@ -1670,8 +1670,13 @@ impl<'a> Page<'a> {
                 continue;
             };
             let libelle = |l: &[usize]| {
-                l.iter()
-                    .any(|&t| self.etiquette(t, "").is_some() || self.j[t].texte.contains(':'))
+                // le libellé d'une partie collé à son nom par l'OCR (« الحريفمجمع مدران ») est
+                // un libellé : la rangée n'est pas un nom (algoria-109, 110 : client d'une vente)
+                l.iter().any(|&t| {
+                    self.etiquette(t, "").is_some()
+                        || self.libelle_colle(t).is_some()
+                        || self.j[t].texte.contains(':')
+                })
             };
             let chiffre = |l: &[usize]| {
                 l.iter()

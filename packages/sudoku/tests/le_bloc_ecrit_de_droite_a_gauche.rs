@@ -41,3 +41,16 @@ fn sans_adresse_lisible_sous_le_nom_rien_n_est_rendu() {
     // algoria-051 : la ligne sous le nom est lue « 8 », sans mot : la structure ne prouve rien
     assert!(nom_de_l_emetteur("algoria-051").is_null());
 }
+
+#[test]
+fn un_libelle_colle_au_nom_n_est_pas_un_nom() {
+    // algoria-109, une vente : le bloc aligné à droite du client commence par
+    // « الحريفمجمع مدران للتوزيع », son libellé « الحريف » collé à son nom par l'OCR
+    let o: Value = serde_json::from_str(&malica_sudoku::solve(&entree("algoria-109").to_string()))
+        .expect("sortie lisible");
+    assert!(
+        o["champs"]["nom_client"]["valeur"].is_null(),
+        "{}",
+        o["champs"]["nom_client"]
+    );
+}
