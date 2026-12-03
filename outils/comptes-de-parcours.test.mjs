@@ -48,6 +48,15 @@ test("le modèle ne porte qu'un mot de passe factice", () => {
   );
 });
 
+// Le modèle sert tel quel en CI (MALICA_COMPTES_MODELE=1) : l'inscription doit
+// l'accepter, sinon le jeu de données échoue à la première connexion.
+test("le mot de passe du modèle passe la règle d'inscription de l'API", () => {
+  const app = readFileSync(new URL("apps/api/src/app.ts", RACINE), "utf8");
+  const minimum = Number(/motDePasse: z\.string\(\)\.min\((\d+)/.exec(app)?.[1]);
+  assert.ok(minimum > 0, "règle d'inscription introuvable dans apps/api/src/app.ts");
+  assert.ok(chargerComptes({ MALICA_COMPTES_MODELE: "1" }).motDePasse.length >= minimum);
+});
+
 test("aucun fichier de code ne recopie un compte de parcours", () => {
   const suivis = execFileSync("git", ["ls-files"], { cwd: RACINE, encoding: "utf8" })
     .split("\n")
