@@ -6468,6 +6468,8 @@ export const fr = {
     "À régler maintenant : {ttc} {devise} TTC, timbre compris, du {du} au {au}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "refus.abonnement.societe_inscrite_seule":
     "Cette société s'est inscrite seule : son abonnement est le sien. Seule la comptabilité qui l'a invitée dans Malica peut lui en attribuer un.",
+  "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
+    "Cette licence a déjà sa comptabilité, et une licence n'en a qu'une à la fois. Refusez cette proposition, ou demandez d'abord à la comptabilité qui couvre la licence de se retirer.",
   "refus.facturation.coordonnees_incompletes":
     "Complétez d'abord le matricule fiscal et l'adresse de la société facturée : la facture les porte.",
   "refus.cgv.non_acceptees": "Acceptez les conditions générales de vente avant de payer.",

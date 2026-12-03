@@ -5969,6 +5969,8 @@ export const ar: Dict = {
     "للدفع الآن: {ttc} {devise} شاملة الأداء والطابع، من {du} إلى {au}. بعد ذلك: {plein} {devise} شهريًا، شاملة الأداء والطابع.",
   "refus.abonnement.societe_inscrite_seule":
     "سجّلت هذه الشركة بنفسها: اشتراكها ملكها. لا يمكن أن تُسند لها اشتراكًا إلا المحاسبة التي دعتها إلى Malica.",
+  "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
+    "لهذه الرخصة محاسبتها بالفعل، ولا تكون للرخصة إلا محاسبة واحدة في كل مرة. ارفضوا هذا الاقتراح، أو اطلبوا أولًا من المحاسبة التي تغطّي الرخصة أن تنسحب.",
   "refus.facturation.coordonnees_incompletes":
     "أكملوا أولًا المعرّف الجبائي وعنوان الشركة المفوترة: تحملهما الفاتورة.",
   "refus.cgv.non_acceptees": "اقبلوا الشروط العامة للبيع قبل الدفع.",
