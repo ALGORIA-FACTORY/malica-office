@@ -16,6 +16,12 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 export const OU = "components/malica/tour";
 export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
 export const CARTE = "space-y-2 border border-border bg-card p-5";
+/**
+ * La grille des cartes d'une section. Sa colonne est bornée : sans `minmax(0, 1fr)`, une colonne
+ * implicite `auto` prend la largeur du plus large tableau d'une carte, et la page déborde du
+ * téléphone (G-04, à gauche en arabe). Le tableau défile alors dans sa carte.
+ */
+export const GRILLE_DES_CARTES = "grid grid-cols-[minmax(0,1fr)] gap-6";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
 export const SECONDAIRE =
