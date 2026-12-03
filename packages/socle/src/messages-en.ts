@@ -2756,6 +2756,8 @@ export const en: Dict = {
   "refus.relecture_nuit.passage_ferme": "This night pass is closed.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "The catch-up covers at least one month: the month that has just closed.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "The catch-up covers at most {max} months: beyond that, a forgotten period is replayed from the control tower, not by widening the window.",
   "refus.fonction.inconnue": "The control tower does not know this feature.",
   "refus.facturation_auto.perimetre_inconnu": "An invoicing scope is “accounting teams” or “SMEs”.",
   "refus.facturation.premier_du_mois": "A billing period starts on the first of the month.",

@@ -2847,6 +2847,8 @@ export const fr = {
   "refus.relecture_nuit.passage_ferme": "Ce passage de nuit est fermé.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "Le rattrapage compte au moins un mois : le mois qui vient de se clore.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "Le rattrapage compte au plus {max} mois : au-delà, une période oubliée se rejoue par la tour, pas par une fenêtre élargie.",
   "refus.fonction.inconnue": "La tour ne connaît pas cette fonction.",
   "refus.facturation_auto.perimetre_inconnu":
     "Un périmètre de facturation est « comptabilités » ou « PME ».",

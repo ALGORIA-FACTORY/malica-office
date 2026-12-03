@@ -2647,6 +2647,8 @@ export const ar: Dict = {
   "refus.relecture_nuit.passage_ferme": "هذا المرور الليلي مغلق.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "يشمل الاستدراك شهراً واحداً على الأقل: الشهر الذي أُغلق للتو.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "يشمل الاستدراك {max} شهراً على الأكثر: وما بعد ذلك تُعاد الفترة المنسية عبر برج المراقبة لا بتوسيع النافذة.",
   "refus.fonction.inconnue": "هذه الوظيفة غير معروفة لدى برج المراقبة.",
   "refus.facturation_auto.perimetre_inconnu": "نطاق الفوترة هو «cabinets» أو «pme».",
   "refus.facturation.premier_du_mois": "تبدأ فترة الفوترة في أول الشهر.",
