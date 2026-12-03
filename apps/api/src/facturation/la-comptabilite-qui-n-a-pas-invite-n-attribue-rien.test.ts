@@ -31,13 +31,13 @@ async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
-async function inviteeParNous(db: pg.PoolClient, d: Decor, cabinet: string, expert: string) {
+async function origine(db: pg.PoolClient, d: Decor, cabinet: string, expert: string) {
   return enPersonne(db, expert, async () => {
-    const { rows } = await db.query<{ invitee_par_nous: boolean }>(
-      "select invitee_par_nous from public.clients_du_cabinet_etat($1) where tenant_id = $2",
+    const { rows } = await db.query<{ origine: string }>(
+      "select origine from public.clients_du_cabinet_etat($1) where tenant_id = $2",
       [cabinet, d.tenant],
     );
-    return rows[0]?.invitee_par_nous;
+    return rows[0]?.origine;
   });
 }
 
@@ -50,7 +50,7 @@ describe("la comptabilité qui n'a pas invité n'attribue rien", { skip: !ADMIN 
     await aBlanc(async (db) => {
       const d = await decor(db, "basic");
       const c = await uneComptabilite(db, d, { invitee: false });
-      assert.equal(await inviteeParNous(db, d, c.cabinet, c.expert), false);
+      assert.equal(await origine(db, d, c.cabinet, c.expert), "inscrite_seule");
       await assert.rejects(
         enPersonne(db, c.expert, () =>
           db.query("select public.acces_proposer($1, $2, 'team')", [c.cabinet, d.tenant]),
@@ -64,7 +64,7 @@ describe("la comptabilité qui n'a pas invité n'attribue rien", { skip: !ADMIN 
     await aBlanc(async (db) => {
       const d = await decor(db, "basic");
       const c = await uneComptabilite(db, d);
-      assert.equal(await inviteeParNous(db, d, c.cabinet, c.expert), true);
+      assert.equal(await origine(db, d, c.cabinet, c.expert), "invitee_par_nous");
       const id = await enPersonne(db, c.expert, async () => {
         const { rows } = await db.query<{ id: string }>(
           "select public.acces_proposer($1, $2, 'team') as id",

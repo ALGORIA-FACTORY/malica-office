@@ -6265,6 +6265,11 @@ export const en: Dict = {
   "pme.payer.cgv.lien": "terms of sale",
   "pme.payer.cgv.version": "(version of {version}).",
   "pme.payer.cgv.requise": "Tick the box above to choose a payment method.",
+  "cab.cli.abo.mandatNonAccepte":
+    "Your mandate has not yet been accepted by its manager: nothing can be assigned before then.",
+  "cab.cli.abo.ligne.sienne": "chosen by the company",
+  "cab.cli.abo.ligne.apresMandat": "once the mandate is accepted",
+  "cab.cli.interne.sansObjet": "Not applicable in-house",
   "cab.cli.abo.inscriteSeule":
     "This company signed up to Malica on its own: its subscription is its own, and it chooses it. You keep its books; you do not assign it a subscription.",
   "common.serviceInterrompu": "The service was briefly interrupted: try again in a few seconds.",

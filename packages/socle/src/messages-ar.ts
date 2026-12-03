@@ -5997,6 +5997,10 @@ export const ar: Dict = {
   "pme.payer.cgv.lien": "الشروط العامة للبيع",
   "pme.payer.cgv.version": "(نسخة {version}).",
   "pme.payer.cgv.requise": "أشّروا الخانة أعلاه لاختيار وسيلة الدفع.",
+  "cab.cli.abo.mandatNonAccepte": "لم يقبل مسيّرها تكليفكم بعد: لا يُسند شيء قبل ذلك.",
+  "cab.cli.abo.ligne.sienne": "تختاره الشركة",
+  "cab.cli.abo.ligne.apresMandat": "بعد قبول التكليف",
+  "cab.cli.interne.sansObjet": "لا ينطبق داخليًا",
   "cab.cli.abo.inscriteSeule":
     "سجّلت هذه الشركة في Malica بنفسها: اشتراكها ملكها وهي من تختاره. أنتم تمسكون حساباتها، ولا تُسندون لها اشتراكًا.",
   "common.serviceInterrompu": "انقطعت الخدمة لحظة: أعيدوا المحاولة بعد بضع ثوانٍ.",

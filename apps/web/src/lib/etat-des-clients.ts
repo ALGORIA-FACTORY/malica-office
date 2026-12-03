@@ -9,16 +9,42 @@ import type {
   FicheCourante,
   MandatHonoraires,
 } from "@malica/socle/ports/repositories";
+import type { MessageKey } from "@malica/socle/messages";
 
 export type FiltreClients = "tous" | "relancer" | "fiche" | "sansmandat" | "sansabo";
 
-export const FILTRES: readonly FiltreClients[] = [
-  "tous",
-  "relancer",
-  "fiche",
-  "sansmandat",
-  "sansabo",
-];
+const FILTRES: readonly FiltreClients[] = ["tous", "relancer", "fiche", "sansmandat", "sansabo"];
+
+/** Ce qui relève de la comptabilité externe (honoraires, abonnement) : hors de la comptabilité interne. */
+const FILTRES_DE_L_EXTERNE: readonly FiltreClients[] = ["sansmandat", "sansabo"];
+
+/** Les filtres de la page : la comptabilité interne ne tient ni honoraires ni abonnement (D-03). */
+export function filtresDe(interne: boolean): FiltreClients[] {
+  return FILTRES.filter((f) => !interne || !FILTRES_DE_L_EXTERNE.includes(f));
+}
+
+/**
+ * La comptabilité peut proposer de payer l'abonnement du client : elle l'a amené sur Malica, ou
+ * elle l'a repris sous mandat accepté (règles des 23 novembre et 3 décembre 2026). L'origine
+ * vient de la base (`facturation.origine_pour_la_comptabilite`), jamais d'une règle d'écran.
+ */
+export function peutAttribuer(e: Pick<EtatDuClient, "origine"> | undefined): boolean {
+  return e?.origine === "invitee_par_nous" || e?.origine === "reprise";
+}
+
+/** Pourquoi la comptabilité ne propose pas d'abonnement : le message exact de son état (D-01). */
+export function messageDeLOrigine(e: Pick<EtatDuClient, "origine"> | undefined): MessageKey | null {
+  switch (e?.origine) {
+    case "inscrite_seule":
+      return "cab.cli.abo.inscriteSeule";
+    case "sans_mandat_accepte":
+      return "refus.abonnement.sans_mandat_accepte";
+    case "mandat_non_accepte":
+      return "cab.cli.abo.mandatNonAccepte";
+    default:
+      return null;
+  }
+}
 
 /** Une fiche est complète quand le calendrier fiscal peut en naître. */
 export function ficheComplete(f: FicheCourante | null | undefined): boolean {
@@ -30,9 +56,12 @@ function aRelancer(e: EtatDuClient | undefined): boolean {
   return Boolean(e && !e.dirigeantPresent);
 }
 
-/** Aucun abonnement que la comptabilité paie ou propose, ni par la licence partagée. */
+/**
+ * Aucun abonnement que la comptabilité paie ou propose, ni par la licence partagée — et elle
+ * pourrait en proposer un : l'abonnement d'une société venue seule n'est pas à faire (D-01).
+ */
 function sansAbonnementCouvert(e: EtatDuClient | undefined, parLaLicence?: string | null): boolean {
-  return !e?.accesStatut && !parLaLicence;
+  return !e?.accesStatut && !parLaLicence && peutAttribuer(e);
 }
 
 export interface LigneClient {
@@ -54,7 +83,7 @@ export function correspond(l: LigneClient, filtre: FiltreClients): boolean {
     case "fiche":
       return l.fiche !== undefined && !ficheComplete(l.fiche);
     case "sansmandat":
-      return !l.mandat;
+      return !l.mandat && l.etat?.origine !== "interne";
     case "sansabo":
       return sansAbonnementCouvert(l.etat, l.parLaLicence);
     default:

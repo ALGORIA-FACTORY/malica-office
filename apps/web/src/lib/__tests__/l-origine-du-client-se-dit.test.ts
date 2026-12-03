@@ -1,0 +1,88 @@
+/**
+ * La page Clients dit l'origine exacte du client (recette D du 3 décembre 2026, D-01, D-03).
+ *
+ * D-01 — Un cabinet au mandat seulement demandé lisait « Cette société s'est inscrite seule » ;
+ *   l'état vient de la base (`clients_du_cabinet_etat.origine`) et chaque état a son message.
+ * D-03 — Le comptable interne comptait sa société « sans honoraires fixés » et « sans abonnement
+ *   couvert » : ces filtres ne le concernent pas.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { EtatDuClient, OrigineDuClient } from "@malica/socle/ports/repositories";
+
+import {
+  correspond,
+  filtresDe,
+  messageDeLOrigine,
+  peutAttribuer,
+  type LigneClient,
+} from "@/lib/etat-des-clients";
+
+function ligne(origine: OrigineDuClient): LigneClient {
+  const etat: EtatDuClient = {
+    tenantId: "pme",
+    adresse: null,
+    dirigeantPresent: true,
+    invitationEmail: null,
+    invitationEnvoyee: null,
+    invitationExpiree: false,
+    accesId: null,
+    accesStatut: null,
+    accesOffre: null,
+    descenteOffre: null,
+    licenceId: "l-1",
+    titulaireNom: "Samia Ben Salah",
+    forfaitOffre: "basic",
+    organisations: 1,
+    organisationsIncluses: 1,
+    siegesOccupes: 0,
+    siegesInclus: 0,
+    placesEnAttente: 0,
+    origine,
+  };
+  return {
+    client: { tenantId: "pme" } as LigneClient["client"],
+    etat,
+    fiche: null,
+    mandat: undefined,
+  };
+}
+
+describe("l'origine du client se dit", () => {
+  it("seules la comptabilité qui a amené la société et celle qui l'a reprise proposent de payer", () => {
+    expect(peutAttribuer(ligne("invitee_par_nous").etat)).toBe(true);
+    expect(peutAttribuer(ligne("reprise").etat)).toBe(true);
+    for (const o of [
+      "inscrite_seule",
+      "sans_mandat_accepte",
+      "mandat_non_accepte",
+      "interne",
+    ] as const)
+      expect(peutAttribuer(ligne(o).etat)).toBe(false);
+  });
+
+  it("D-01 : chaque état a son message, jamais « inscrite seule » à tort", () => {
+    expect(messageDeLOrigine(ligne("inscrite_seule").etat)).toBe("cab.cli.abo.inscriteSeule");
+    expect(messageDeLOrigine(ligne("sans_mandat_accepte").etat)).toBe(
+      "refus.abonnement.sans_mandat_accepte",
+    );
+    expect(messageDeLOrigine(ligne("mandat_non_accepte").etat)).toBe(
+      "cab.cli.abo.mandatNonAccepte",
+    );
+    expect(messageDeLOrigine(ligne("invitee_par_nous").etat)).toBeNull();
+    expect(messageDeLOrigine(ligne("reprise").etat)).toBeNull();
+  });
+
+  it("D-01 : une société dont l'abonnement n'est pas à nous ne compte pas « sans abonnement couvert »", () => {
+    expect(correspond(ligne("inscrite_seule"), "sansabo")).toBe(false);
+    expect(correspond(ligne("sans_mandat_accepte"), "sansabo")).toBe(false);
+    expect(correspond(ligne("invitee_par_nous"), "sansabo")).toBe(true);
+  });
+
+  it("D-03 : la comptabilité interne ne voit ni filtre d'honoraires ni filtre d'abonnement", () => {
+    expect(filtresDe(true)).toEqual(["tous", "relancer", "fiche"]);
+    expect(filtresDe(false)).toEqual(["tous", "relancer", "fiche", "sansmandat", "sansabo"]);
+    expect(correspond(ligne("interne"), "sansmandat")).toBe(false);
+    expect(correspond(ligne("interne"), "sansabo")).toBe(false);
+  });
+});

@@ -406,13 +406,27 @@ export interface EtatDuClient {
   /** Les invitations à une place, envoyées et pas encore acceptées. */
   placesEnAttente: number;
   /**
-   * La comptabilité peut attribuer un abonnement à la société (`facturation.refus_d_attribution`) :
-   * elle l'a invitée dans Malica (créé son dossier, ou invité son dirigeant), ou elle l'a reprise
-   * sous mandat accepté après qu'une autre comptabilité l'a invitée (20261231500400). Sinon, la
-   * société est venue seule : son abonnement est le sien (20261231250000). Le nom est resté.
+   * Ce que la comptabilité est pour la société, au regard de son abonnement
+   * (`facturation.origine_pour_la_comptabilite`, 20261231600400) — la même définition que le
+   * refus d'attribution. Elle peut proposer de payer : `invitee_par_nous`, `reprise`.
    */
-  inviteeParNous: boolean;
+  origine: OrigineDuClient;
 }
+
+/**
+ * L'origine d'un client pour sa comptabilité : elle l'a amené sur Malica (`invitee_par_nous`) ;
+ * elle l'a repris sous mandat accepté, une autre l'ayant amené (`reprise`) ; il s'est inscrit
+ * seul (`inscrite_seule`) ; une autre l'a amené et notre mandat n'est pas accepté
+ * (`sans_mandat_accepte`) ; notre mandat n'est pas accepté (`mandat_non_accepte`) ; ou c'est la
+ * société que la personne tient en comptable interne (`interne`).
+ */
+export type OrigineDuClient =
+  | "invitee_par_nous"
+  | "reprise"
+  | "inscrite_seule"
+  | "sans_mandat_accepte"
+  | "mandat_non_accepte"
+  | "interne";
 
 /** Le résultat de la vérification d'une ligne à importer. */
 export interface LigneVerifiee {

@@ -535,14 +535,14 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
     return { d, ancienne, nouvelle };
   }
 
-  /** Ce que la page Clients du cabinet lit (`invitee_par_nous` : la comptabilité peut attribuer). */
-  async function peutAttribuerSelonLaPage(db: pg.PoolClient, c: Comptabilite, tenant: string) {
+  /** Ce que la page Clients du cabinet lit (`origine`, 20261231600400). */
+  async function origineSelonLaPage(db: pg.PoolClient, c: Comptabilite, tenant: string) {
     return enPersonne(db, c.expert, async () => {
-      const { rows } = await db.query<{ invitee_par_nous: boolean }>(
-        "select invitee_par_nous from public.clients_du_cabinet_etat($1) where tenant_id = $2",
+      const { rows } = await db.query<{ origine: string }>(
+        "select origine from public.clients_du_cabinet_etat($1) where tenant_id = $2",
         [c.cabinet, tenant],
       );
-      return rows[0]?.invitee_par_nous;
+      return rows[0]?.origine;
     });
   }
 
@@ -575,7 +575,7 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
       await aBlanc(async (db) => {
         const { d, nouvelle } = await repriseParLesPortes(db, depart);
         // La page Clients du repreneur et la tour disent la même chose : il peut attribuer.
-        assert.equal(await peutAttribuerSelonLaPage(db, nouvelle, d.tenant), true);
+        assert.equal(await origineSelonLaPage(db, nouvelle, d.tenant), "reprise");
         assert.equal(await origineSelonLaTour(db, d), "reprise");
         const id = await proposer(db, nouvelle, d.tenant, "team");
         // Proposé n'est pas payé : rien ne court tant que la société n'a pas accepté.
@@ -641,7 +641,7 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
   it("société vraiment inscrite seule, reprise par un autre cabinet : toujours « inscrite seule »", async () => {
     await aBlanc(async (db) => {
       const { d, nouvelle } = await repriseParLesPortes(db, "revocation", { invitee: false });
-      assert.equal(await peutAttribuerSelonLaPage(db, nouvelle, d.tenant), false);
+      assert.equal(await origineSelonLaPage(db, nouvelle, d.tenant), "inscrite_seule");
       assert.equal(await origineSelonLaTour(db, d), "inscrite_seule");
       await assert.rejects(
         proposer(db, nouvelle, d.tenant, "team"),

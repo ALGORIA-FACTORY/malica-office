@@ -6498,6 +6498,11 @@ export const fr = {
   "pme.payer.cgv.lien": "conditions générales de vente",
   "pme.payer.cgv.version": "(version du {version}).",
   "pme.payer.cgv.requise": "Cochez la case ci-dessus pour choisir un moyen de paiement.",
+  "cab.cli.abo.mandatNonAccepte":
+    "Votre mandat n'est pas encore accepté par son dirigeant : rien ne s'attribue avant.",
+  "cab.cli.abo.ligne.sienne": "choisi par la société",
+  "cab.cli.abo.ligne.apresMandat": "après l'acceptation du mandat",
+  "cab.cli.interne.sansObjet": "Sans objet en interne",
   "cab.cli.abo.inscriteSeule":
     "Cette société s'est inscrite seule sur Malica : son abonnement est le sien, et c'est elle qui le choisit. Vous tenez ses livres ; vous ne lui attribuez pas d'abonnement.",
   "common.serviceInterrompu":

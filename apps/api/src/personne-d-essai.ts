@@ -37,11 +37,17 @@ export async function inviteeParLaComptabilite(
   membreDeLaComptabilite: string,
 ): Promise<void> {
   await db.query(
+    // Invitée POUR la comptabilité dont la personne est membre et qui suit la société : le fait
+    // de l'arrivée (`identity.invitations.pour_cabinet`, 20261231600400).
     `insert into identity.invitations
-       (tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at)
+       (tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, pour_cabinet)
      values ($1::uuid, 'dirigeant-' || $1::text || '@essai.local', 'dirigeant',
              encode(sha256(gen_random_uuid()::text::bytea), 'hex'), $2::uuid,
-             now() + interval '7 days', now())`,
+             now() + interval '7 days', now(),
+             (select e.cabinet_org_id from identity.engagements e
+                join identity.memberships m on m.tenant_id = e.cabinet_org_id and m.user_id = $2::uuid
+               where e.pme_org_id = $1::uuid
+               order by (e.status = 'actif') desc, e.created_at desc limit 1))`,
     [pme, membreDeLaComptabilite],
   );
 }
