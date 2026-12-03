@@ -74,8 +74,9 @@ begin
 end
 $function$;
 
-revoke all on function plateforme.facturation_auto_rattrapage_max() from public, anon;
-grant execute on function plateforme.facturation_auto_rattrapage_max() to authenticated;
+-- Lue seulement par facturation_auto_regler (security definer) : aucun compte
+-- ne l'appelle en direct, elle n'a donc pas à garder par app.is_platform().
+revoke all on function plateforme.facturation_auto_rattrapage_max() from public, anon, authenticated;
 comment on function plateforme.facturation_auto_rattrapage_max() is
   'Plafond en vigueur du rattrapage, en mois (plateforme.bornes_facturation_auto). R-11.';
 
