@@ -4048,7 +4048,7 @@ export const fr = {
   "cab.dos.sous.sansCloture":
     "Clôture de l’exercice non renseignée · mandat depuis {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "date inconnue",
-  "cab.dos.pack.inconnu": "pack non trouvé",
+  "cab.dos.pack.inconnu": "non trouvé",
   "cab.dos.superviser": "Superviser ({n})",
   "cab.dos.kpi.ca": "Chiffre d’affaires",
   "cab.dos.kpi.ca.ctx": "produits, cumul d’exercice",

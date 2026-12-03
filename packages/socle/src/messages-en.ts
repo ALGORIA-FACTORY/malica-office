@@ -3940,7 +3940,7 @@ export const en: Dict = {
   "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · pack {pack}",
   "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "unknown date",
-  "cab.dos.pack.inconnu": "pack not found",
+  "cab.dos.pack.inconnu": "not found",
   "cab.dos.superviser": "Supervise ({n})",
   "cab.dos.kpi.ca": "Revenue",
   "cab.dos.kpi.ca.ctx": "income, year to date",

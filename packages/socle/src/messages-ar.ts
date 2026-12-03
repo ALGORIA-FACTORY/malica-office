@@ -3762,7 +3762,7 @@ export const ar: Dict = {
   "cab.dos.sous": "إقفال السنة {cloture} · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.sous.sansCloture": "إقفال السنة غير محدد · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.depuis.inconnu": "تاريخ غير معروف",
-  "cab.dos.pack.inconnu": "حزمة غير موجودة",
+  "cab.dos.pack.inconnu": "غير موجودة",
   "cab.dos.superviser": "الإشراف ({n})",
   "cab.dos.kpi.ca": "رقم المعاملات",
   "cab.dos.kpi.ca.ctx": "إيرادات، تراكم السنة",
