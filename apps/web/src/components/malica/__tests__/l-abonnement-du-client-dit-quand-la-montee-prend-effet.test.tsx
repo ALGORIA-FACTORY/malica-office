@@ -9,7 +9,7 @@
  */
 import type { ClientSummary, EtatDuClient } from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({
@@ -25,9 +25,11 @@ vi.mock("@/components/malica/abonnements-du-cabinet", () => ({ AbonnementsDuCabi
 vi.mock("@/components/malica/clients/fiche-client", () => ({
   Retour: ({ texte }: { texte: string | null }) => (texte ? <p>{texte}</p> : null),
 }));
+const api = vi.hoisted(() => ({ proposerAbonnement: vi.fn() }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     facturation: {
+      proposerAbonnement: api.proposerAbonnement,
       offresDuCabinet: async () => [
         {
           code: "solo",
@@ -111,5 +113,19 @@ describe("l'abonnement du client, côté cabinet", () => {
     expect(await screen.findByText(/^cab\.cli\.abo\.relai /)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByText("cab.cli.abo.appliquer")).toBeNull();
+  });
+
+  it("un double clic sur « Proposer cette offre » n'envoie qu'une proposition (B-08)", async () => {
+    api.proposerAbonnement.mockReturnValue(new Promise(() => {}));
+    monter(etat({ accesId: null, accesStatut: null, accesOffre: null }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Team/ }));
+    const proposer = screen.getByText("cab.cli.abo.proposer");
+    act(() => {
+      proposer.click();
+      proposer.click();
+    });
+    await waitFor(() => expect(api.proposerAbonnement).toHaveBeenCalled());
+    await act(async () => {});
+    expect(api.proposerAbonnement).toHaveBeenCalledTimes(1);
   });
 });
