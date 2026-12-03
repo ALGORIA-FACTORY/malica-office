@@ -7,9 +7,10 @@
  * lui-même. La base reste juge de la désignation ; l'écran en transmet le geste et dit son
  * retour.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
@@ -39,7 +40,7 @@ export function DesignerLEmetteur() {
    */
   const [choisie, setChoisie] = useState<OrganisationEmettrice | null>(null);
   const [motif, setMotif] = useState("");
-  const designer = useMutation({
+  const designer = useGesteUnique({
     mutationFn: (o: OrganisationEmettrice) =>
       office().tour.designerEmetteur(o.organisation_id, depuis, motif.trim()),
     onSuccess: async () => {
