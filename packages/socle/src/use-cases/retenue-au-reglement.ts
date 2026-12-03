@@ -1,7 +1,7 @@
 /** Une retenue exige une qualification explicite ; le net seul ne prouve aucun impôt. */
 import { z } from "zod";
 
-import { D, toFixedStr } from "../domain/decimal.ts";
+import { D, toFixedStr, type Decimal } from "../domain/decimal.ts";
 
 /** Un taux de retenue possible, tel que le référentiel le rend. */
 export interface TauxDeRetenue {
@@ -108,6 +108,15 @@ function unSeuilEstAtteint(e: EntreeRetenue, ttc: string): boolean {
   });
 }
 
+/**
+ * Le montant d'un taux sur son assiette, aux décimales de la devise : LE calcul de la retenue,
+ * partagé par le constat d'un règlement, la reconnaissance d'une retenue imprimée et le choix
+ * d'un taux dans la liste du référentiel — un seul arrondi.
+ */
+function retenueSurAssiette(assiette: string | Decimal, taux: string, decimales: number): string {
+  return toFixedStr(D(assiette).times(D(taux)), decimales);
+}
+
 export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   const q = e.qualification;
   if (!q) return unSeuilEstAtteint(e, e.ttc) ? { cas: "a_confirmer" } : { cas: "sans_objet" };
@@ -156,7 +165,7 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
       if (base.lte(0) || base.gt(decimal(e.tva)) || base.gt(brut))
         return refuse("La TVA réglée dépasse la TVA de la facture ou la part brute.");
     }
-    const montant = toFixedStr(base.times(D(t.taux)), e.decimales);
+    const montant = retenueSurAssiette(base, t.taux, e.decimales);
     if (D(montant).lte(0)) return refuse("Le montant de retenue doit être positif.");
     return { code, taux: t.taux, libelle: t.libelle, famille, montant };
   });
@@ -207,8 +216,49 @@ export function reconnaitreLaRetenueImprimee(
   const tombent = taux.flatMap((t) => {
     const assiette = t.base === "tva" ? e.tva : e.ttc;
     if (assiette === null) return [];
-    const montant = toFixedStr(D(assiette).times(D(t.taux)), e.decimales);
+    const montant = retenueSurAssiette(assiette, t.taux, e.decimales);
     return D(montant).eq(imprimee) ? [{ code: t.code, assiette }] : [];
   });
   return tombent.length === 1 ? tombent[0]! : null;
+}
+
+/** Ce que la facture lue donne pour calculer une retenue : sa base HT et sa TVA. */
+export interface BaseDeLaRetenue {
+  /** La base HT de la pièce (somme de ses bases), `null` si elle ne se lit pas. */
+  ht: string | null;
+  /** La TVA de la pièce, `null` si elle ne se lit pas. */
+  tva: string | null;
+  decimales: number;
+}
+
+export type RetenueChoisie =
+  /** Le montant calculé, et l'assiette sur laquelle le taux s'est appliqué. */
+  | { cas: "calculee"; montant: string; assiette: string }
+  /** L'assiette (HT + TVA, ou la TVA) n'atteint pas le seuil que le référentiel porte. */
+  | { cas: "sous_le_seuil"; seuil: string }
+  /** La base ou la TVA manque (ou est nulle) : rien n'est calculé, rien n'est deviné. */
+  | { cas: "base_inconnue" };
+
+/**
+ * La retenue d'un taux CHOISI dans la liste du référentiel (décision du dirigeant, 2 décembre
+ * 2026) : quand la lecture n'a pas lu la retenue, la personne ne saisit pas un montant, elle
+ * désigne un taux ; le montant est CALCULÉ ici, jamais écrit à la main.
+ *
+ * Même convention que `reconnaitreLaRetenueImprimee` : l'assiette « ttc » est HT + TVA, hors
+ * droits (le timbre n'est pas un revenu du prestataire) ; l'assiette « tva » est la TVA. Le seuil
+ * du référentiel, quand le taux en porte un, se compare à cette assiette TTC (égal ou supérieur :
+ * `constaterLaRetenue`). Le moteur de jugement dira ensuite si le net imprimé se ferme.
+ */
+export function montantDeLaRetenueChoisie(b: BaseDeLaRetenue, t: TauxDeRetenue): RetenueChoisie {
+  if (b.ht === null || b.tva === null) return { cas: "base_inconnue" };
+  const ttc = D(b.ht).plus(D(b.tva));
+  if (!ttc.isFinite() || ttc.lte(0)) return { cas: "base_inconnue" };
+  if (t.seuil != null && ttc.lt(D(t.seuil))) return { cas: "sous_le_seuil", seuil: t.seuil };
+  const assiette = t.base === "tva" ? D(b.tva) : ttc;
+  if (!assiette.isFinite() || assiette.lte(0)) return { cas: "base_inconnue" };
+  return {
+    cas: "calculee",
+    montant: retenueSurAssiette(assiette, t.taux, b.decimales),
+    assiette: toFixedStr(assiette, b.decimales),
+  };
 }

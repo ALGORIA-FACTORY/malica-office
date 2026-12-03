@@ -60,7 +60,7 @@ services:
   #
   # Appele seulement quand la premiere lecture sort partielle. Mesure le
   # 13 octobre 2026 sur treize pieces reelles : 20 montants trouves par lui
-  # seul, 4 par la chaine actuelle seule (docs/mesure-paddleocr-2026-10-13.md).
+  # seul, 4 par la chaine actuelle seule (MEMOIRE-DU-PROJET.md).
   #
   # La LIMITE MEMOIRE n'est pas un ornement : les modeles « medium » ont fait
   # tuer le conteneur a 1,81 Go lors de la mesure, et c'est exactement ce
@@ -109,7 +109,7 @@ services:
       # Le moteur : « onnx » (defaut, premier lecteur depuis le 1er novembre
       # 2026, quatre fois plus rapide a preuves egales) ou « paddle » (le
       # lecteur d'avant, garde pour la relecture lourde de nuit). Memes poids,
-      # memes empreintes ; voir docs/exploitation.md.
+      # memes empreintes ; voir MEMOIRE-DU-PROJET.md.
       OCR_MOTEUR: ${OCR_MOTEUR:-onnx}
     deploy:
       resources:
@@ -134,7 +134,7 @@ services:
       STOCKAGE_RACINE: /pieces
       # Le fichier d'attente du journal d'observabilité : base injoignable ou
       # file pleine, les traces y attendent leur rejeu. Un volume, pour qu'un
-      # redémarrage du conteneur ne les emporte pas (docs/journalisation.md).
+      # redémarrage du conteneur ne les emporte pas (MEMOIRE-DU-PROJET.md).
       JOURNAL_ATTENTE: /journal
       CLIENT_MIN_VERSION: ${CLIENT_MIN_VERSION:-}
       AUTH_ESSAIS_PAR_MINUTE: ${AUTH_ESSAIS_PAR_MINUTE:-30}

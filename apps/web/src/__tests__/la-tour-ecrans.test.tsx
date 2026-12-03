@@ -7,7 +7,12 @@
  * Données d'essai fictives. Le routeur est remplacé par un double minimal :
  * l'adresse (`search`, `params`) se règle par épreuve, et `navigate` est espionné.
  */
-import type { CabinetDeLaTour, PmeDeLaTour } from "@malica/socle/ports/repositories";
+import { MESSAGES } from "@malica/socle/messages";
+import type {
+  CabinetDeLaTour,
+  PmeDeLaTour,
+  SocieteArchiveeDeLaTour,
+} from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
@@ -87,6 +92,7 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
   cabinet_id: null,
   cabinet_nom: null,
   paye_par_cabinet: false,
+  origine_abonnement: "direct",
   licence_id: `lic-${id}`,
   offre_code: "solo",
   offre_libelle: "Solo",
@@ -106,11 +112,22 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
 const donnees = vi.hoisted(() => ({
   plateforme: true,
   clients: { cabinets: [] as CabinetDeLaTour[], pme: [] as PmeDeLaTour[] },
+  archivees: [] as SocieteArchiveeDeLaTour[],
 }));
 const gestes = vi.hoisted(() => ({
   suspendre: vi.fn(async () => ({})),
   reprendre: vi.fn(async () => ({})),
   accorderLectures: vi.fn(async () => ({})),
+  archiverOrganisation: vi.fn(async () => ({})),
+  reactiverOrganisation: vi.fn(
+    async (
+      id: string,
+    ): Promise<{ organisation_id: string; reactivee_le: string | null; deja_active: boolean }> => ({
+      organisation_id: id,
+      reactivee_le: "2026-12-02T10:00:00.000Z",
+      deja_active: false,
+    }),
+  ),
   reglerLesPannes: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
 }));
 const PANNES = vi.hoisted(() => [
@@ -157,6 +174,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         return true;
       },
       clients: async () => donnees.clients,
+      societesArchivees: async () => donnees.archivees,
       interventions: async () => [],
       pannes: async () => PANNES,
       ...gestes,
@@ -189,6 +207,7 @@ function monter(Ecran: ComponentType) {
 beforeEach(() => {
   donnees.plateforme = true;
   donnees.clients = { cabinets: [], pme: [] };
+  donnees.archivees = [];
   adresse.search = {};
   adresse.params = {};
 });
@@ -320,12 +339,33 @@ describe("Tour › PME et leurs abonnements", () => {
     expect(search({})).toEqual({ pme: "p2" });
   });
 
+  /*
+   * AFF-34 (recette du 27 novembre 2026) : la tour disait « CABINET MAP · Basic » pour une société inscrite
+   * seule, quand la fiche du cabinet disait « son abonnement est le sien ». La fiche de la tour dit l'origine
+   * de l'abonnement, lue à la même source que celle du cabinet, en toutes lettres, à côté de la comptabilité.
+   */
+  it("la fiche dit d'où vient l'abonnement, comme la fiche du cabinet", async () => {
+    donnees.clients.pme = [
+      pme("n1", "Norvaline", {
+        cabinet_id: "c1",
+        cabinet_nom: "CABINET MAP",
+        origine_abonnement: "inscrite_seule",
+      }),
+    ];
+    adresse.search = { pme: "n1" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    expect(fiche.getByText("CABINET MAP")).toBeTruthy();
+    const ligne = fiche.getByText("tour.fiche.origine").closest("div")!;
+    expect(within(ligne).getByText("tour.fiche.origine.inscrite_seule")).toBeTruthy();
+  });
+
   it("« Gérer » ne propose que les gestes que la base porte, et exige un motif", async () => {
     adresse.search = { pme: "p2" };
     monter(ecran(Pme));
     const fiche = within(await screen.findByRole("dialog"));
     const radios = fiche.getAllByRole("radio").map((r) => r.textContent);
-    expect(radios).toEqual(["tour.geste.suspendre", "tour.geste.lectures"]);
+    expect(radios).toEqual(["tour.geste.suspendre", "tour.geste.lectures", "tour.geste.archiver"]);
     // Aucun faux bouton : ces gestes viennent avec le moteur commercial.
     for (const absent of [/offre/i, /remise/i, /essai/i, /rattacher/i, /mois offert/i])
       expect(fiche.queryByRole("button", { name: absent })).toBeNull();
@@ -348,6 +388,7 @@ describe("Tour › PME et leurs abonnements", () => {
     expect(fiche.getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "tour.geste.reprendre",
       "tour.geste.lectures",
+      "tour.geste.archiver",
     ]);
     fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.lectures" }));
     fireEvent.change(fiche.getByLabelText("tour.geste.nombre"), { target: { value: "50" } });
@@ -357,6 +398,162 @@ describe("Tour › PME et leurs abonnements", () => {
     await waitFor(() =>
       expect(gestes.accorderLectures).toHaveBeenCalledWith("lic-p4", 50, "2026-11", "Rattrapage"),
     );
+  });
+});
+
+// SOC-05 : une société archivée libère sa place ; l'écran le dit avant le geste et après.
+describe("Tour › Archiver une société", () => {
+  beforeEach(() => {
+    donnees.clients = { cabinets: [], pme: [pme("p2", "Atelier Samia")] };
+  });
+
+  it("dit que la place est libérée et que le prix suit à la prochaine période, avant d'archiver", async () => {
+    adresse.search = { pme: "p2" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.archiver" }));
+    // Le message est là AVANT le geste : le motif seul ne dit pas ce que l'archivage change.
+    expect(fiche.getByText("tour.geste.archiver.explication")).toBeTruthy();
+    const confirmer = fiche.getByRole("button", { name: "tour.geste.archiver.confirmer" });
+    expect((confirmer as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Doublon" } });
+    fireEvent.click(confirmer);
+    // La porte prend la SOCIÉTÉ (son id), pas sa licence.
+    await waitFor(() => expect(gestes.archiverOrganisation).toHaveBeenCalledWith("p2", "Doublon"));
+    // Après : le même message, en retour, et le geste ne se rejoue pas.
+    const retour = await fiche.findByText("tour.geste.archiver.fait");
+    expect(retour.getAttribute("role")).toBe("status");
+    expect(fiche.queryByRole("button", { name: "tour.geste.archiver.confirmer" })).toBeNull();
+    expect(fiche.queryByLabelText("common.motif")).toBeNull();
+  });
+});
+
+// SOC-05 (suite) : une société archivée sort de la liste ; la tour la retrouve et la réactive.
+describe("Tour › Réactiver une société archivée", () => {
+  const archivee = (id: string, nom: string): SocieteArchiveeDeLaTour => ({
+    id,
+    nom,
+    matricule: `MF-${id}`,
+    juridiction: "TN",
+    archivee_le: "2026-11-20T09:30:00.000Z",
+    motif: "Doublon",
+  });
+
+  beforeEach(() => {
+    donnees.clients = { cabinets: [], pme: [pme("p1", "Atelier Samia")] };
+    donnees.archivees = [archivee("a1", "Menuiserie Karim"), archivee("a2", "Boulangerie Nour")];
+  });
+
+  it("liste les sociétés archivées avec leur motif, là où la liste des PME ne les montre plus", async () => {
+    monter(ecran(Pme));
+    const section = within(await screen.findByRole("region", { name: "tour.archivees.titre" }));
+    expect(await section.findByText("Menuiserie Karim")).toBeTruthy();
+    expect(section.getByText("Boulangerie Nour")).toBeTruthy();
+    expect(section.getAllByText("Doublon").length).toBe(2);
+    // La liste des PME vivantes ne les porte pas : l'archivage les en a sorties.
+    expect(screen.queryByText("Menuiserie Karim", { selector: "td, a, button" })).toBeNull();
+  });
+
+  it("dit ce que la réactivation change AVANT le geste, puis réactive par l'id de la société", async () => {
+    monter(ecran(Pme));
+    const section = within(await screen.findByRole("region", { name: "tour.archivees.titre" }));
+    const ligne = within((await section.findByText("Menuiserie Karim")).closest("li")!);
+    fireEvent.click(ligne.getByRole("button", { name: "tour.geste.reactiver" }));
+    // Le message est là AVANT le geste : quand elle recompte, ce qui peut se facturer, ce qui ne revient pas.
+    expect(ligne.getByText("tour.geste.reactiver.explication")).toBeTruthy();
+    const confirmer = ligne.getByRole("button", { name: "tour.geste.reactiver.confirmer" });
+    expect((confirmer as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(ligne.getByLabelText("common.motif"), { target: { value: "  Erreur  " } });
+    // La base rend la liste sans elle dès que le geste est fait.
+    donnees.archivees = [archivee("a2", "Boulangerie Nour")];
+    fireEvent.click(confirmer);
+    await waitFor(() => expect(gestes.reactiverOrganisation).toHaveBeenCalledWith("a1", "Erreur"));
+    // Après : le retour reste lisible, la liste est relue, la société n'y est plus.
+    const retour = await section.findByText("tour.geste.reactiver.fait");
+    expect(retour.getAttribute("role")).toBe("status");
+    await waitFor(() => expect(section.queryByText("Menuiserie Karim")).toBeNull());
+    expect(section.getByText("Boulangerie Nour")).toBeTruthy();
+  });
+
+  it("dit qu'il n'y a rien à faire quand la société n'était déjà plus archivée", async () => {
+    gestes.reactiverOrganisation.mockResolvedValueOnce({
+      organisation_id: "a1",
+      reactivee_le: null,
+      deja_active: true,
+    });
+    monter(ecran(Pme));
+    const section = within(await screen.findByRole("region", { name: "tour.archivees.titre" }));
+    const ligne = within((await section.findByText("Menuiserie Karim")).closest("li")!);
+    fireEvent.click(ligne.getByRole("button", { name: "tour.geste.reactiver" }));
+    fireEvent.change(ligne.getByLabelText("common.motif"), { target: { value: "Encore" } });
+    fireEvent.click(ligne.getByRole("button", { name: "tour.geste.reactiver.confirmer" }));
+    expect(await section.findByText("tour.geste.reactiver.deja")).toBeTruthy();
+  });
+
+  it("dit le refus de la base, nommément, sans rien promettre", async () => {
+    gestes.reactiverOrganisation.mockRejectedValueOnce(
+      Object.assign(new Error("refus.societe.matricule_existant"), { code: "23505" }),
+    );
+    monter(ecran(Pme));
+    const section = within(await screen.findByRole("region", { name: "tour.archivees.titre" }));
+    const ligne = within((await section.findByText("Menuiserie Karim")).closest("li")!);
+    fireEvent.click(ligne.getByRole("button", { name: "tour.geste.reactiver" }));
+    fireEvent.change(ligne.getByLabelText("common.motif"), { target: { value: "Retour" } });
+    fireEvent.click(ligne.getByRole("button", { name: "tour.geste.reactiver.confirmer" }));
+    const alerte = await section.findByRole("alert");
+    expect(alerte.textContent).toBeTruthy();
+    expect(section.queryByText("tour.geste.reactiver.fait")).toBeNull();
+    // La société reste listée : rien n'a été réactivé.
+    expect(section.getByText("Menuiserie Karim")).toBeTruthy();
+  });
+
+  it("dit qu'aucune société n'est archivée quand la liste est vide", async () => {
+    donnees.archivees = [];
+    monter(ecran(Pme));
+    const section = within(await screen.findByRole("region", { name: "tour.archivees.titre" }));
+    expect(await section.findByText("tour.archivees.vide")).toBeTruthy();
+  });
+});
+
+describe("Tour › Réactiver : les messages disent ce que la facturation fait, en trois langues", () => {
+  const LANGUES = ["fr", "en", "ar"] as const;
+  const cle = (l: (typeof LANGUES)[number], k: string) =>
+    (MESSAGES[l] as Record<string, string>)[k] ?? "";
+  const CLES = [
+    "tour.geste.reactiver",
+    "tour.geste.reactiver.confirmer",
+    "tour.geste.reactiver.explication",
+    "tour.geste.reactiver.fait",
+    "tour.geste.reactiver.deja",
+    "tour.archivees.titre",
+    "tour.archivees.vide",
+    "tour.archivees.le",
+    "refus.reactivation.motif_requis",
+  ];
+
+  it("existent dans les trois langues, sans mot de mandat", () => {
+    for (const l of LANGUES)
+      for (const k of CLES) {
+        expect(cle(l, k).length, `${l} ${k}`).toBeGreaterThan(3);
+        expect(cle(l, k), `${l} ${k}`).not.toMatch(/mandat|mandate|تكليف|وكالة|تفويض/i);
+      }
+    for (const l of LANGUES) expect(cle(l, "tour.archivees.le")).toContain("{date}");
+  });
+
+  it("disent que la société recompte maintenant et entre dans le prix à la prochaine période, sans promettre plus", () => {
+    const PROCHAINE = {
+      fr: "prochaine période de facturation",
+      en: "next billing period",
+      ar: "فترة الفوترة القادمة",
+    } as const;
+    for (const l of LANGUES) {
+      for (const k of ["tour.geste.reactiver.explication", "tour.geste.reactiver.fait"])
+        expect(cle(l, k), `${l} ${k}`).toContain(PROCHAINE[l]);
+      // Une facture de société en plus peut être demandée : le message ne dit jamais « gratuit » ni « remboursé ».
+      expect(cle(l, "tour.geste.reactiver.explication")).not.toMatch(
+        /gratuit|free of charge|refund|rembours|مجان|استرداد/i,
+      );
+    }
   });
 });
 

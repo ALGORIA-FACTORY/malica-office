@@ -46,13 +46,24 @@ export interface BilanDuJour {
   jour: string;
   cabinets?: BilanDuPerimetre;
   pme?: BilanDuPerimetre;
+  /** Le cycle de vie du jour : résiliations appliquées, licences sans tarif (T18). */
+  cycle_de_vie?: {
+    resiliations_appliquees: number;
+    /** Licences vivantes dont aucune ligne de grille ne dit le prix : jamais facturées. */
+    sans_tarif: number;
+    /** Celles que ce passage a signalées pour la première fois (audit). */
+    sans_tarif_signalees: number;
+  };
 }
 
 const PERIMETRES = ["cabinets", "pme"] as const;
 
-/** Les erreurs des deux périmètres. */
-const erreursDu = (b: BilanDuJour | null) =>
-  PERIMETRES.reduce((n, p) => n + (b?.[p]?.erreurs ?? 0), 0);
+/**
+ * Les erreurs du passage : celles des deux périmètres, et les licences sans tarif — une licence
+ * que la grille ne sait pas chiffrer n'est jamais facturée, et le passage ne finit pas « ok ».
+ */
+export const erreursDuBilan = (b: BilanDuJour | null) =>
+  PERIMETRES.reduce((n, p) => n + (b?.[p]?.erreurs ?? 0), 0) + (b?.cycle_de_vie?.sans_tarif ?? 0);
 
 type Executer = <T>(travail: (db: Requete) => Promise<T>) => Promise<T>;
 
@@ -95,7 +106,7 @@ export function demarrerLaFacturation() {
         () => sousVerrouDeSession(cle, () => tourDeFacturation(horsRlsAuthentificationSeule)),
         {
           juger: (b) => ({
-            issue: erreursDu(b) > 0 ? "erreur" : "ok",
+            issue: erreursDuBilan(b) > 0 ? "erreur" : "ok",
             // Sans bilan : l'émission est coupée, ou une autre API tient le verrou.
             resultat: b ? b.etat : "sans_passage",
           }),

@@ -19,7 +19,6 @@ export interface Palette {
   fond: string;
   carte: string;
   bloc: string;
-  piste: string;
   texte: string;
   texte2: string;
   texte3: string;
@@ -42,21 +41,20 @@ export const CLAIR: Palette = {
   fond: "#EFF1F0",
   carte: "#FFFFFF",
   bloc: "#F5F5F5",
-  piste: "#E3E6E5",
   texte: "#0A0A0A",
   texte2: "#3C4450",
-  texte3: "#5F6673",
+  texte3: "#474E5A",
   filet: "#DCDFDE",
   accent: "#235340",
   surAccent: "#FFFFFF",
   fait: "#235340",
   faitFond: "#DCEFE3",
-  attend: "#8A5B00",
+  attend: "#6F4200",
   attendFond: "#F6EAC8",
-  retard: "#B23A1C",
+  retard: "#901500",
   retardFond: "#F8DED6",
   surRetard: "#FFFFFF",
-  info: "#1F6FB2",
+  info: "#004989",
   infoFond: "#D6E7F6",
 };
 
@@ -64,10 +62,9 @@ export const SOMBRE: Palette = {
   fond: "#0A0A0A",
   carte: "#141414",
   bloc: "#1E1E1E",
-  piste: "#2A2A2A",
   texte: "#FFFFFF",
-  texte2: "#A7A7AD",
-  texte3: "#8E8E97",
+  texte2: "#C2C2C8",
+  texte3: "#AFAFB8",
   filet: "#262626",
   accent: "#8FE3B1",
   surAccent: "#07210F",
@@ -75,7 +72,7 @@ export const SOMBRE: Palette = {
   faitFond: "#1B3326",
   attend: "#DFC078",
   attendFond: "#33290F",
-  retard: "#F08D72",
+  retard: "#FA967A",
   retardFond: "#3A1C14",
   surRetard: "#2A0D06",
   info: "#8CBCE8",

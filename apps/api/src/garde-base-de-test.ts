@@ -43,3 +43,6 @@ export function couperLeCourriel(env: Record<string, string | undefined>): void 
 
 refuserLaBaseDeTravail(process.env);
 couperLeCourriel(process.env);
+
+// Les envois de la cloche d'une société d'essai archivée ne lui survivent pas.
+import "./nettoyer-les-envois-de-test.ts";

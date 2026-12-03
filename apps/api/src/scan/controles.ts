@@ -35,6 +35,7 @@ import { enChiffresLatins } from "@malica/socle/chiffres";
 import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
 import { D } from "@malica/socle/domain/decimal";
+import { etatsDeLecture } from "@malica/socle/lecture-par-champ";
 
 import type { ChangeDuJugement } from "./cours-de-change.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
@@ -69,6 +70,12 @@ export interface PieceAControler {
   documentKind: string | null;
   /** Le titre imprimé (« FACTURE », « FACTURE PROFORMA », « DEVIS »…), tel que lu. */
   titre: string | null;
+  /**
+   * Tout le texte de la première page, où se cherchent les marques de nature à portée `page`
+   * (`ref.titres_de_piece.portee`) : un avoir dont la marque n'est pas dans le haut (OCR-23).
+   * Absent : seul le titre se lit.
+   */
+  textePage?: string | null;
   emetteur: { nom: string | null; identifiantFiscal: string | null };
   destinataire: { nom: string | null; identifiantFiscal: string | null };
   numero: string | null;
@@ -84,6 +91,13 @@ export interface PieceAControler {
    */
   tvaImprimeeParTaux?: ReadonlyArray<string | null>;
   confianceParChamp: Record<string, number>;
+  /**
+   * La confiance des seuls JETONS cités de chaque champ, sans celle de la désignation que
+   * `confianceParChamp` minimise avec : elle dit quel champ est réellement mal lu, et quel
+   * champ n'est abaissé que par la confiance GLOBALE (`lecture-par-champ.ts`). Absente
+   * (jugement d'avant) : la confiance du champ est prise pour la sienne, par prudence.
+   */
+  confianceDesJetons?: Record<string, number>;
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -119,6 +133,8 @@ export interface ContexteControle {
     documentType: string | null;
     statut: "rejet" | "anomalie";
     refus: string;
+    /** Où le motif se cherche : la bande du haut, ou toute la première page. */
+    portee: "titre" | "page";
   }>;
   /**
    * Les mots qui désignent un bien SUSCEPTIBLE d'être immobilisé
@@ -148,6 +164,11 @@ export interface ContexteControle {
    * du mois de sa date.
    */
   ecartDateJours: number;
+  /**
+   * Au-delà de combien de jours cet écart n'est plus un rattrapage : la date est
+   * demandée, rien ne se propose (`piece.ecart_date_max_jours`, au pack, R4).
+   */
+  ecartDateMaxJours: number;
   /**
    * La pièce arrivée avant celle-ci qu'elle répète, selon sa clé
    * (`cleDeDoublon`) et la règle de la base (`app.doublon_probable_de`), ou
@@ -491,7 +512,21 @@ const TYPE_AVOIR = "avoir";
  */
 function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
   const titre = p.titre;
-  const reconnu = titre ? ctx.titres.find((t) => new RegExp(t.motif, "iu").test(titre)) : undefined;
+  /*
+   * Le motif se cherche dans le titre (bande du haut) ou, pour une marque sans équivoque, sur
+   * toute la première page : un avoir dont la marque est imprimée plus bas ne se lit pas en
+   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — le titre,
+   * ou la marque trouvée —, celui que le refus nomme.
+   */
+  const trouve = ctx.titres
+    .map((t) => {
+      const texte = t.portee === "page" ? (p.textePage ?? titre) : titre;
+      const m = texte ? new RegExp(t.motif, "iu").exec(texte) : null;
+      return m ? { t, cite: t.portee === "page" ? m[0] : (titre ?? m[0]) } : null;
+    })
+    .find((x) => x !== null);
+  const reconnu = trouve?.t;
+  const cite = trouve?.cite ?? titre;
   /*
    * ============================================ L'AVOIR LIÉ À SA FACTURE (1er novembre 2026)
    *
@@ -503,25 +538,34 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    */
   const avoir = reconnu?.documentType === TYPE_AVOIR ? ctx.avoirs : null;
   const lu = avoir ? { reglages: avoir.lu } : {};
-  if (titre && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
+  if (cite && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: `Avoir (titre « ${titre} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
+      motif: `Avoir (« ${cite} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
       preuves: {
-        titre,
+        titre: cite,
         documentKind: p.documentKind,
         documentType: reconnu.documentType,
         avoir: true,
         ...lu,
       },
     };
-  if (titre && reconnu)
+  if (cite && reconnu)
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: reconnu.refus.replaceAll("{titre}", titre),
-      preuves: { titre, documentKind: p.documentKind, documentType: reconnu.documentType, ...lu },
+      motif: reconnu.refus.replaceAll("{titre}", cite),
+      preuves: {
+        titre: cite,
+        documentKind: p.documentKind,
+        documentType: reconnu.documentType,
+        ...lu,
+        // Un avoir reconnu hors du titre se dit : l'alerte de lecture le montre (OCR-23).
+        ...(reconnu.documentType === TYPE_AVOIR && reconnu.portee === "page"
+          ? { avoirHorsDuTitre: true }
+          : {}),
+      },
     };
   /*
    * ======================================= CE QU'ON N'A PAS LU NE DIT PAS « FACTURE »
@@ -941,6 +985,26 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    * c'est que personne ne le remarque. Le seuil vient du pack.
    */
   const ecart = joursEntre(p.date, p.reception.recueLe);
+  /*
+   * ============================ DIX ANS TROP TÔT : UNE DATE MAL LUE (OCR-42)
+   *
+   * Recette du 27 novembre 2026 : « 19/02/2026 » lu « 19/06/2016 », la pièce
+   * rangée en « Juin 2016 » avec une écriture à cette date. Un écart de quelques
+   * mois est un rattrapage, la réserve ci-dessous ; au-delà du seuil du pack
+   * c'est une date à demander, et l'écriture ne part pas.
+   */
+  if (ecart > ctx.ecartDateMaxJours)
+    return {
+      code: "coherence_dates",
+      statut: "anomalie",
+      motif: `Date à préciser : la pièce est datée du ${p.date}, ${ecart} jours avant sa réception le ${p.reception.recueLe} (au-delà de ${ctx.ecartDateMaxJours} jours) — une date mal lue, ou un exercice déjà clos.`,
+      preuves: {
+        date: p.date,
+        recueLe: p.reception.recueLe,
+        ecartJours: ecart,
+        seuilMaxJours: ctx.ecartDateMaxJours,
+      },
+    };
   if (ecart > ctx.ecartDateJours)
     return {
       code: "coherence_dates",
@@ -973,8 +1037,35 @@ function fermeParLArithmetique(p: PieceAControler, champ: string): boolean {
   return p.montants.etat === "tranche" && (p.montants.fermes ?? []).includes(champ);
 }
 
-function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function confiance(
+  p: PieceAControler,
+  ctx: ContexteControle,
+  dates: ResultatControle,
+  sens: ResultatControle,
+): ResultatControle {
   const entrees = Object.entries(p.confianceParChamp);
+  /*
+   * L'ÉTAT DE CHAQUE CHAMP (pilote, 1er décembre 2026). Le statut ci-dessous reste celui du
+   * champ le moins sûr — il protège. Mais la confiance GLOBALE de la désignation, minimisée avec
+   * celle de chaque jeton, faisait marquer quinze champs justes : l'écran dit désormais, par
+   * champ, prouvé ou à vérifier (et pourquoi), et la confiance globale UNE fois
+   * (`lecture-par-champ.ts`, règle pure ; seuil de réserve du pack).
+   */
+  const lecture = etatsDeLecture({
+    confiance: p.confianceParChamp,
+    ...(p.confianceDesJetons ? { propres: p.confianceDesJetons } : {}),
+    reserve: ctx.seuilConfianceReserve,
+    fermes: p.montants.etat === "tranche" ? (p.montants.fermes ?? []) : [],
+    arithmetique: p.montants.etat,
+    date: !p.date ? null : dates.statut === "conforme" ? "dans_la_periode" : "hors_periode",
+    // Une vente émise par le dossier lui-même, au même matricule : l'émetteur est recoupé. Un
+    // achat dit seulement que l'émetteur est un tiers, pas que son nom est bien lu.
+    emetteurRecoupe:
+      p.documentKind === "facture_vente" &&
+      sens.statut === "conforme" &&
+      typeof sens.preuves["matricule"] === "string",
+  });
+  const etats = { etats: lecture.champs, globale: lecture.globale };
   /*
    * 30 octobre 2026 : un seul champ sous le seuil bloquant faisait de toute
    * la pièce une anomalie, sans écriture — même un TTC que la TVA et la base
@@ -993,8 +1084,13 @@ function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle 
       statut: "anomalie",
       motif: `Lecture trop incertaine pour ${bloquants.join(", ")} (sous ${ctx.seuilConfianceBloquant}).`,
       // `aRelire` : TOUS les champs sous le seuil de réserve, bloquants
-      // compris — l'écran les dit « à vérifier », pas seulement les pires.
-      preuves: { champs: bloquants, seuil: ctx.seuilConfianceBloquant, aRelire: reserves },
+      // compris — le jugement les nomme ; l'écran, lui, lit `etats`.
+      preuves: {
+        champs: bloquants,
+        seuil: ctx.seuilConfianceBloquant,
+        aRelire: reserves,
+        ...etats,
+      },
     };
   if (reserves.length > 0) {
     const fermes = reserves.filter(
@@ -1009,7 +1105,7 @@ function confiance(p: PieceAControler, ctx: ContexteControle): ResultatControle 
         (fermes.length > 0
           ? ` ${fermes.join(", ")} : vérifié par l'arithmétique de la facture.`
           : ""),
-      preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes },
+      preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes, ...etats },
     };
   }
   return {
@@ -1272,15 +1368,17 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
   const change = coursDeChange(p, ctx);
   const immobilisation = immobilisationATrancher(p, ctx);
   const tvaExclue = tvaExclueATrancher(p, ctx);
+  const sens = sensDeLaPiece(p, ctx);
+  const date = dates(p, ctx);
   return [
     arithmetique(p),
     mentions(p, ctx),
     nature(p, ctx),
     destinataire(p, ctx),
-    sensDeLaPiece(p, ctx),
+    sens,
     doublon(p, ctx),
-    dates(p, ctx),
-    confiance(p, ctx),
+    date,
+    confiance(p, ctx, date, sens),
     ...(change ? [change] : []),
     ...immobilisation,
     ...tvaExclue,

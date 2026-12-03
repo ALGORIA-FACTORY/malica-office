@@ -11,6 +11,8 @@ import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
+import { PastilleDAlerte } from "@/components/malica/pastille-d-alerte";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -18,6 +20,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   groupesDeLaPile,
   joursDAttente,
+  montantDeLaPiece,
   pileDe,
   PILES,
   type PileDeLaFile,
@@ -76,7 +79,7 @@ function LigneDePiece({
     onError: (e: unknown) =>
       setErreur(texteDeLErreur(e, "components/malica/file-en-piles", t("common.error"))),
   });
-  const m = piece.montant ?? piece.montantLu;
+  const m = montantDeLaPiece(piece);
   const jours = joursDAttente(piece.envoyeeLe);
   return (
     <div>
@@ -110,10 +113,14 @@ function LigneDePiece({
             {t("cab.pile.doublon")}
           </span>
         ) : null}
+        {piece.alerte ? <PastilleDAlerte alerte={piece.alerte} /> : null}
         <span className="num text-[13px]" dir="ltr">
           {m ? montant(m, locale) : ""}
         </span>
       </Link>
+      {objet ? (
+        <MotifDeLaDemande motif={piece.demandeMotif} className="px-4 pb-2 text-[13px]" />
+      ) : null}
       {objet ? (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
           <button
@@ -128,6 +135,7 @@ function LigneDePiece({
             <>
               <input
                 autoFocus
+                dir="auto"
                 value={motif}
                 maxLength={limiteDuMotif}
                 onChange={(e) => setMotif(e.target.value)}

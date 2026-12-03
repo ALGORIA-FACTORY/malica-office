@@ -12,6 +12,7 @@ import pg from "pg";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { payerEnLigne, payerLesDus, uneOrganisation } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 export { payerLesDus };
 
@@ -68,12 +69,17 @@ export async function socle(db: pg.PoolClient): Promise<Socle> {
   const [operateur, intrus] = [randomUUID(), randomUUID()];
   await personnesDEssai(db, operateur, intrus);
   await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-  const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
-  await db.query(
-    `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-     values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
-    [emetteur, operateur],
+  const { rows: designe } = await db.query(
+    "select 1 from facturation.emetteurs where valide_des = date '2026-01-01'",
   );
+  if (designe.length === 0) {
+    const emetteur = await uneOrganisation(db, "pme", "Emetteur d'essai");
+    await db.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2)`,
+      [emetteur, operateur],
+    );
+  }
   return { operateur, intrus };
 }
 
@@ -101,6 +107,31 @@ export interface Pme {
   licence: string;
 }
 
+/** Une société et son dirigeant titulaire : la licence née le `depuis`, sur `offre` (une société sans licence est bloquée). */
+export async function licencier(
+  db: pg.PoolClient,
+  tenant: string,
+  titulaire: string,
+  depuis: string,
+  offre = "solo",
+): Promise<string> {
+  await db.query(
+    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant') on conflict do nothing",
+    [tenant, titulaire],
+  );
+  const licence = randomUUID();
+  await db.query(
+    `insert into facturation.licences (id, titulaire, offre_code, offre_depuis)
+     values ($1, $2, $3, $4::date)`,
+    [licence, titulaire, offre, depuis],
+  );
+  await db.query(
+    "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+    [licence, tenant],
+  );
+  return licence;
+}
+
 /** Une PME, son dirigeant titulaire, sa licence née le `depuis`, et `places` collaborateurs. */
 export async function unePme(
   db: pg.PoolClient,
@@ -115,20 +146,7 @@ export async function unePme(
     "Selim Ben Amor",
   ]);
   const tenant = await uneOrganisation(db, "pme", "PME anniversaire");
-  await db.query(
-    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
-    [tenant, titulaire],
-  );
-  const licence = randomUUID();
-  await db.query(
-    `insert into facturation.licences (id, titulaire, offre_code, offre_depuis)
-     values ($1, $2, $3, $4::date)`,
-    [licence, titulaire, offre, depuis],
-  );
-  await db.query(
-    "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
-    [licence, tenant],
-  );
+  const licence = await licencier(db, tenant, titulaire, depuis, offre);
   for (let i = 0; i < places; i++) await unePlace(db, tenant);
   return { titulaire, tenant, licence };
 }
@@ -145,9 +163,7 @@ async function unePlace(db: pg.PoolClient, tenant: string) {
 
 /** Le titulaire change d'offre, à la date `le`. */
 export async function changer(db: pg.PoolClient, p: Pme, offre: string, le: string) {
-  await enPersonne(db, p.titulaire);
-  await db.query("select public.forfait_changer($1, $2, $3::date)", [offre, p.tenant, le]);
-  await db.query("reset role");
+  await ouvrirLOffre(db, p.titulaire, p.tenant, offre, le);
 }
 
 export interface Facture {
@@ -233,6 +249,56 @@ export async function demander(db: pg.PoolClient, p: Pme, offre: string): Promis
   return rows[0]!.r;
 }
 
+/**
+ * Pose le jour de la plateforme à `jour` le temps de `geste`, puis rétablit les fonctions d'origine.
+ *
+ * Pourquoi : la base ne lit l'heure que par `now()`, qu'un test ne peut pas avancer. Un geste du
+ * client (réactivation, descente, montée) a lieu « ce jour » ; pour le jouer à une date littérale
+ * de l'épreuve, sans dépendre du jour où elle tourne, on remplace les deux lectures du jour de la
+ * plateforme : `facturation.jour_de_la_plateforme()` et `plateforme.jour_de_la_plateforme()`
+ * (deux points de lecture que le moteur garde, tous deux nommés ici). Le remplacement est local à
+ * la transaction du cas (elle est annulée avec lui) ; les définitions d'origine sont relues dans le
+ * catalogue, jamais recopiées, puis rejouées. Tout le reste du moteur est celui qui tourne. LIMITE
+ * dite : un moteur qui lirait `now()` ou `current_date` directement, au lieu du jour de la
+ * plateforme, échapperait à ce décalage.
+ */
+const LECTURES_DU_JOUR = [
+  "facturation.jour_de_la_plateforme()",
+  "plateforme.jour_de_la_plateforme()",
+] as const;
+
+export async function auJourDeLaPlateforme<T>(
+  db: pg.PoolClient,
+  jour: string,
+  geste: () => Promise<T>,
+): Promise<T> {
+  await db.query("reset role");
+  const origines: string[] = [];
+  for (const f of LECTURES_DU_JOUR) {
+    const { rows } = await db.query<{ def: string }>(
+      "select pg_get_functiondef($1::regprocedure) as def",
+      [f],
+    );
+    const def = rows[0]!.def;
+    if (!/jour_de_la_plateforme/.test(def)) throw new Error(`${f} introuvable`);
+    origines.push(def);
+  }
+  const litteral = jour.replace(/[^0-9-]/g, "");
+  for (const f of LECTURES_DU_JOUR) {
+    await db.query(
+      `create or replace function ${f.replace("()", "")}() returns date
+         language sql stable security definer set search_path = ''
+         as $$ select '${litteral}'::date $$`,
+    );
+  }
+  try {
+    return await geste();
+  } finally {
+    await db.query("reset role");
+    for (const def of origines) await db.query(def);
+  }
+}
+
 export async function offreEnCours(db: pg.PoolClient, p: Pme): Promise<string> {
   const { rows } = await db.query<{ o: string }>(
     "select offre_code as o from facturation.forfait_courant_v where licence_id = $1",
@@ -262,4 +328,38 @@ export async function resteDu(db: pg.PoolClient, facture: string): Promise<numbe
     [facture],
   );
   return Number(rows[0]!.r);
+}
+
+/**
+ * Un émetteur désigné, VALIDÉ en base, le temps d'un appel (retiré ensuite). Les portes `acces_*` datent leurs
+ * effets du jour de la plateforme et se refusent sans émetteur ; une épreuve qui travaille en base validée (pas
+ * dans une transaction annulée) et qui ne veut pas laisser d'émetteur aux autres désigne le sien ici.
+ */
+export async function leTempsDUnEmetteur<T>(
+  admin: pg.Pool,
+  organisation: string,
+  corps: () => Promise<T>,
+): Promise<T> {
+  const c = await admin.connect();
+  const operateur = randomUUID();
+  let pose = false;
+  try {
+    await personnesDEssai(c, operateur);
+    await c.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+    const { rowCount } = await c.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
+      [organisation, operateur],
+    );
+    pose = rowCount === 1;
+    return await corps();
+  } finally {
+    if (pose) {
+      await c.query("begin");
+      await c.query("set local session_replication_role = replica");
+      await c.query("delete from facturation.emetteurs where designe_par = $1", [operateur]);
+      await c.query("commit");
+    }
+    c.release();
+  }
 }

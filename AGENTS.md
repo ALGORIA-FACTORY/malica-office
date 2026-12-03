@@ -278,7 +278,7 @@ disparaît.
 **Ce que tu ne tranches pas seul.** Un arbitrage commercial (un prix, un
 plafond, qui paie quoi) ne se décide pas au fond d'une épreuve. Tranche par
 défaut pour ne pas t'arrêter, écris-le dans
-`docs/livraison-2026-10-19/10-ce-qui-reste-ouvert.md`, et continue. Le
+`MEMOIRE-DU-PROJET.md`, et continue. Le
 dirigeant tranche ; la conversation lui porte la question.
 
 ## Le cap, qu'aucun de vous deux ne perd de vue

@@ -7,7 +7,7 @@
 --     exec -T postgres psql -U postgres -d malica -v semaines=6 -f - < db/pilote/tableau-de-bord.sql
 --
 -- Chaque bloc rend une ligne par semaine (lundi) sur les :semaines dernières
--- semaines. Les seuils sont ceux de docs/pilote/revue-go-no-go.md.
+-- semaines. Les seuils sont ceux de MEMOIRE-DU-PROJET.md.
 --
 -- Ce que la base ne sait pas : les captures lancées mais jamais déposées
 -- (elles n'atteignent pas l'API — Sentry et les signalements les disent),

@@ -189,6 +189,26 @@ describe("les autres gestes", () => {
     expect(r.result.current.valeur.rendue).not.toBeNull();
   });
 
+  it("demander la suppression envoie le motif avec la demande ; un rappel n'en exige pas (LEC-15)", async () => {
+    api.demanderSurPiece.mockResolvedValue({ dejaDemandee: false });
+    const chezLeCabinet = piece({ vis: "partage", status: "capturee" });
+    const r = await pret(() => ({
+      rappel: useDemander("dossier", chezLeCabinet, "rappel"),
+      suppression: useDemander("dossier", chezLeCabinet, "suppression"),
+    }));
+    r.result.current.valeur.suppression!.mutate("Photo prise deux fois.");
+    await waitFor(() =>
+      expect(api.demanderSurPiece).toHaveBeenCalledWith(
+        "p1",
+        "suppression",
+        "Photo prise deux fois.",
+      ),
+    );
+    api.demanderSurPiece.mockClear();
+    r.result.current.valeur.rappel!.mutate();
+    await waitFor(() => expect(api.demanderSurPiece).toHaveBeenCalledWith("p1", "rappel", null));
+  });
+
   it("rappeler : pas une pièce prise en charge ; la suppression, elle, se demande encore", async () => {
     const prise = piece({
       vis: "partage",

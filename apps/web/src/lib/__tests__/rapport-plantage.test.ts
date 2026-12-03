@@ -18,6 +18,7 @@
  * perdu coûte une minute d'enquête ; un montant de facture parti sur le réseau
  * ne se rattrape pas.
  */
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { expurger } from "../rapport-plantage";
@@ -149,5 +150,47 @@ describe("ce que l'expurgation doit ÉPARGNER", () => {
   it("retire quand même un montant qui suit un deux-points", () => {
     // La protection vaut pour « ligne:colonne », pas pour « total: 1234567 ».
     expect(expurger("total: 1234567")).not.toContain("1234567");
+  });
+});
+
+describe("aucun secret de lien ne part dans un rapport (UX-12 : « aucun secret dans les journaux »)", () => {
+  /*
+   * Les secrets des liens (invitation, confirmation d'adresse, nouveau mot de passe) sont 32 octets en
+   * base64url : 43 caractères, tirets et soulignés compris. Le motif « blob » ne lisait que `[A-Za-z0-9+/]` :
+   * un secret portant un « - » ou un « _ » (sept sur dix) était coupé en deux morceaux de moins de quarante
+   * caractères, et partait en clair dans le rapport — donc dans le journal du serveur. La suite est
+   * déterministe : 200 secrets dérivés d'un compteur, jamais un tirage au hasard qui passerait un jour sur deux.
+   */
+  const secret = (i: number) => createHash("sha256").update(`lien-${i}`).digest("base64url");
+  const SECRETS = Array.from({ length: 200 }, (_, i) => secret(i));
+
+  it("la suite d'essai porte des tirets et des soulignés, sinon elle n'éprouve rien", () => {
+    expect(SECRETS.filter((s) => /[-_]/.test(s)).length).toBeGreaterThan(100);
+    expect(SECRETS.every((s) => s.length === 43)).toBe(true);
+  });
+
+  it("le fragment d'une adresse part tout entier, le chemin reste", () => {
+    for (const s of SECRETS) {
+      const sorti = expurger(`échec sur https://app.exemple.tn/invitation#${s}`);
+      expect(sorti).toContain("/invitation");
+      expect(sorti).not.toContain(s.slice(0, 10));
+      expect(sorti).not.toContain(s.slice(-10));
+    }
+  });
+
+  it("un secret de lien cité hors de toute adresse part aussi, tiret ou souligné compris", () => {
+    for (const s of SECRETS) {
+      const sorti = expurger(`lien refusé, secret ${s} inconnu ; Bearer ${s}`);
+      expect(sorti).not.toContain(s.slice(0, 10));
+      expect(sorti).not.toContain(s.slice(-10));
+    }
+  });
+
+  it("garde le nom d'un fichier de la pile, même long et à tirets : il dit où le code a cassé", () => {
+    const pile =
+      "at lire (/assets/la-liste-des-pieces-du-client-de-la-comptabilite-D54PbA5v.js:1420:37)";
+    expect(expurger(pile)).toContain(
+      "la-liste-des-pieces-du-client-de-la-comptabilite-D54PbA5v.js",
+    );
   });
 });

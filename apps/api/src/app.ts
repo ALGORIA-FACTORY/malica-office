@@ -44,6 +44,7 @@ import {
 import { configurationCourriel } from "./courriel/brevo.ts";
 import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
+import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { origineAutorisee } from "./origines.ts";
@@ -266,6 +267,33 @@ const limiteParCompte = rateLimit({
 });
 
 /**
+ * Les portes qui envoient un courriel (inscription, mot de passe oublié, renvoi du lien) sont limitées
+ * PAR ADRESSE, en plus de l'adresse IP (audit F-07) : changer d'adresse IP ne suffit plus à inonder
+ * la boîte d'un tiers ni à consommer le quota d'envoi. La clé est l'adresse saisie, en minuscules ; elle
+ * ne dit pas si le compte existe, une adresse inconnue s'épuise de la même façon et reçoit le même
+ * message. Chaque porte a son propre compteur. Réglable comme les autres limites.
+ */
+function limiteDeCourrielParAdresse(porte: string, cle: (req: Request) => string) {
+  return rateLimit({
+    windowMs: 60 * 60_000,
+    limit: Number(process.env["AUTH_COURRIELS_PAR_ADRESSE"] ?? 5),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    keyGenerator: (req) => `${porte}:${cle(req)}`,
+    message: { erreur: "trop de demandes pour cette adresse : réessayez plus tard" },
+  });
+}
+
+const adresseSaisie = (req: Request): string => {
+  const email = (req.body as { email?: unknown } | undefined)?.email;
+  return typeof email === "string" ? email.trim().toLowerCase() : "?";
+};
+
+const limiteInscriptionParAdresse = limiteDeCourrielParAdresse("inscription", adresseSaisie);
+const limiteOubliParAdresse = limiteDeCourrielParAdresse("oubli", adresseSaisie);
+const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", (req) => req.utilisateur!.id);
+
+/**
  * Le jeton de rafraîchissement, pour la coque seulement.
  *
  * Le navigateur garde son cookie de douze heures et ne reçoit rien de plus :
@@ -292,7 +320,7 @@ function poserCookie(res: Response, jeton: string): void {
   });
 }
 
-app.post("/auth/inscription", limiteAuth, async (req, res, next) => {
+app.post("/auth/inscription", limiteAuth, limiteInscriptionParAdresse, async (req, res, next) => {
   try {
     const saisie = Identifiants.safeParse(req.body);
     if (!saisie.success) {
@@ -380,7 +408,7 @@ app.post("/auth/rafraichir", limiteAuth, async (req, res, next) => {
  * ou non : le dire livrerait la liste des comptes. Le lien part par courriel,
  * jamais dans la réponse.
  */
-app.post("/auth/mot-de-passe-oublie", limiteAuth, async (req, res, next) => {
+app.post("/auth/mot-de-passe-oublie", limiteAuth, limiteOubliParAdresse, async (req, res, next) => {
   try {
     const saisie = z.object({ email: z.string().email() }).safeParse(req.body);
     if (!saisie.success) {
@@ -430,20 +458,25 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
   }
 });
 
-/** Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais. */
-async function envoyerLaConfirmation(userId: string): Promise<void> {
+/**
+ * Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais.
+ * Dit si un courrier est réellement parti : faux quand l'adresse est déjà
+ * prouvée, quand le courrier n'est pas configuré ou quand l'envoi échoue.
+ */
+async function envoyerLaConfirmation(userId: string): Promise<boolean> {
   try {
     const demande = await demanderConfirmationAdresse(userId);
-    if (!demande) return;
+    if (!demande) return false;
     let config: ReturnType<typeof configurationCourriel> = null;
     try {
       config = configurationCourriel(process.env);
     } catch (e) {
       console.error(`[confirmation] ${(e as Error).message}`);
     }
-    await envoyerConfirmationAdresse(demande, config);
+    return (await envoyerConfirmationAdresse(demande, config)) === "envoye";
   } catch (e) {
     console.error(`[confirmation] ${(e as Error).name} ${(e as Error).message}`);
+    return false;
   }
 }
 
@@ -459,15 +492,21 @@ app.get("/auth/adresse", exigerIdentite, async (req, res, next) => {
   }
 });
 
-/** Renvoie le lien de confirmation. Toujours 202 : rien n'est dit de plus. */
-app.post("/auth/adresse/renvoyer", limiteAuth, exigerIdentite, async (req, res, next) => {
-  try {
-    await envoyerLaConfirmation(req.utilisateur!.id);
-    res.status(202).json({ demande: "reçue" });
-  } catch (erreur) {
-    next(erreur);
-  }
-});
+/** Renvoie le lien de confirmation. Toujours 202 ; `envoye` dit si un courrier est parti. */
+app.post(
+  "/auth/adresse/renvoyer",
+  limiteAuth,
+  exigerIdentite,
+  limiteRenvoiParCompte,
+  async (req, res, next) => {
+    try {
+      const envoye = await envoyerLaConfirmation(req.utilisateur!.id);
+      res.status(202).json({ demande: "reçue", envoye });
+    } catch (erreur) {
+      next(erreur);
+    }
+  },
+);
 
 /** Confirme l'adresse contre le secret du lien. 410 pour un lien inconnu, expiré ou déjà utilisé. */
 app.post("/auth/adresse/confirmer", limiteAuth, async (req, res, next) => {
@@ -615,7 +654,17 @@ function noterLAppel(
   });
 }
 
-app.post("/rpc", exigerAppelant, async (req, res, next) => {
+/**
+ * `/rpc` est la porte de tous les gestes : sans mesure, une session ou une clé
+ * d'API valide pouvait la saturer. Limite par appelant (clé, sinon personne),
+ * posée APRÈS l'identité. Réglable : `RPC_APPELS_PAR_MINUTE`.
+ */
+const limiteRpc = limiteParAppelant({
+  porte: "rpc",
+  parMinute: entierDeLEnvironnement("RPC_APPELS_PAR_MINUTE", 1200),
+});
+
+app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
   try {
     const saisie = Appel.safeParse(req.body);
     if (!saisie.success) {

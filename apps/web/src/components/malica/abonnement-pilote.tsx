@@ -57,6 +57,7 @@ const FERMETURES: Record<string, MessageKey> = {
   paye_par_un_cabinet: "pme.reglages.annuel.ferme.paye_par_un_cabinet",
   licence_inactive: "pme.reglages.annuel.ferme.licence_inactive",
   deja_engage: "pme.reglages.annuel.ferme.deja_engage",
+  paiement_indisponible: "pme.reglages.annuel.ferme.paiement_indisponible",
 };
 
 /**
@@ -236,8 +237,9 @@ export function AbonnementDeLaComptabilite({
   const trancher = useMutation({
     mutationFn: (v: { id: string; accepte: boolean }) =>
       office().facturation.repondreDescente(v.id, v.accepte),
-    onSuccess: async () => {
-      setRetour(t("pme.descente.ok"));
+    onSuccess: async (_r, v) => {
+      // Recette du 27 novembre 2026 (UX-24) : le bandeau dit LAQUELLE des deux réponses est partie.
+      setRetour(t(v.accepte ? "pme.descente.accepte" : "pme.descente.refuse"));
       await invalider();
     },
     onError: (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error"))),
@@ -875,6 +877,14 @@ export function MesRecharges() {
               })
             : t("pme.reglages.recharges.auto.inactive")}
         </p>
+        {/* S21 : « active » qui ne peut pas s'acheter se dit, avec sa cause : les lectures s'épuisent. */}
+        {auto.data?.active && auto.data.inoperante ? (
+          <p className="t-body warn" role="alert" data-auto-inoperante>
+            {t("pme.reglages.recharges.auto.inoperante", {
+              cause: t(auto.data.inoperante as MessageKey),
+            })}
+          </p>
+        ) : null}
         {/* Payer d'avance (25 novembre 2026) : sans débit automatique (D4), elle ne se règle pas ;
             une recharge déjà active peut toujours s'arrêter. */}
         {!auto.data?.disponible ? (
@@ -1200,6 +1210,12 @@ export function MesFactures() {
     enabled: principal,
     retry: false,
   });
+  const solde = useQuery({
+    queryKey: ["mon-solde"],
+    queryFn: () => office().facturation.monSolde(),
+    enabled: principal,
+    retry: false,
+  });
   const payer = useMutation({
     mutationFn: (factureId: string) => office().facturation.payerFacture(factureId),
     onSuccess: async (p) => {
@@ -1218,6 +1234,14 @@ export function MesFactures() {
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
+      {solde.data ? (
+        <p className="mt" data-solde-createur role="status">
+          {t("pme.reglages.factures.solde", {
+            montant: montant(solde.data.solde, locale),
+            devise: solde.data.devise ?? "",
+          })}
+        </p>
+      ) : null}
       {factures.data.map((f) => {
         const due = f.etat === "a_echoir" || f.etat === "en_retard" || f.etat === "partielle";
         return (

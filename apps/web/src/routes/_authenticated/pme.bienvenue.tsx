@@ -14,9 +14,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
-import { marquerBienvenueVue } from "@/components/malica/bienvenue";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
 import { usePme } from "@/components/malica/pme-context";
+import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/pme/bienvenue")({
 /**
  * L'absence, dite d'un signe.
  *
- * Trois états et pas deux (`09-la-tache-ui.md`) : la valeur, le vide, et
+ * Trois états et pas deux (`MEMOIRE-DU-PROJET.md`) : la valeur, le vide, et
  * l'absence. Un champ que rien ne sert porte ce trait — il ne porte jamais
  * une valeur de maquette.
  */
@@ -114,8 +114,9 @@ function ouAbsent(valeur: string | null): string {
  *
  * ==================================================== ET ELLE NE REVIENT PAS
  *
- * `pme.index` renvoie ici tant que `dossierNeuf && !bienvenueDejaVue()`. Les
- * TROIS sorties — la flèche, « c'est exact », « corriger » — marquent donc
+ * `pme.index` renvoie ici tant que `dossierNeuf` et que le COMPTE n'a pas vu
+ * l'arrivée (lu sur le serveur : ni reconnexion ni autre appareil ne la
+ * rejouent). Les TROIS sorties — la flèche, « c'est exact », « corriger » — marquent donc
  * l'arrivée vue. Sans cela l'écran serait un écran dont on ne peut pas
  * sortir : on en part, et l'accueil y renvoie aussitôt.
  */
@@ -123,10 +124,11 @@ function Bienvenue() {
   const { t } = useI18n();
   const pme = usePme();
   const navigate = useNavigate();
+  const arrivee = useArriveeVue();
 
   /** La flèche : on s'en va, et l'arrivée a eu son tour. */
   const plusTard = () => {
-    marquerBienvenueVue();
+    arrivee.marquerVue();
     void navigate({ to: "/pme" });
   };
 
@@ -143,13 +145,13 @@ function Bienvenue() {
         return; // le message est déjà à l'écran ; l'arrivée n'est pas marquée vue
       }
     }
-    marquerBienvenueVue();
+    arrivee.marquerVue();
     void navigate({ to: promettreLaSuite ? "/pme/suite" : "/pme/capturer" });
   };
 
   /** « Corriger » : la fiche, seul écran qui écrit ces champs. */
   const corriger = () => {
-    marquerBienvenueVue();
+    arrivee.marquerVue();
     void navigate({ to: "/pme/fiche" });
   };
 

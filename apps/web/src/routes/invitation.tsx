@@ -10,7 +10,7 @@
  * Une session sur une autre adresse que l'invitation est signalée. Un lien introuvable ou
  * périmé le dit dans le titre comme dans le corps. Accepté, le contact entre dans `/pme`.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -74,6 +74,12 @@ function recupererJeton(): string | null {
 function Invitation() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  // L'acceptation change les organisations de la personne : ce qu'elle a lu avant (la liste des clients
+  // vide d'avant le mandat) est à relire, sauf la lecture de cette invitation, qui n'est plus valable
+  // une fois acceptée et ne doit pas se redire en passant (ONB-11).
+  const aRelire = () =>
+    void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "invitation-lue" });
   // undefined : pas encore lu. La lecture efface le fragment de l'adresse — un
   // effet de bord qui n'a pas sa place dans le rendu : le routeur réagit à
   // l'historique, et se mettrait à jour en plein rendu de cette page.
@@ -96,6 +102,7 @@ function Invitation() {
       } catch {
         /* rien à ranger */
       }
+      aRelire();
       void navigate({ to: "/pme", replace: true });
     },
   });
@@ -129,6 +136,7 @@ function Invitation() {
       } catch {
         /* rien à ranger */
       }
+      aRelire();
       void navigate({ to: "/cabinet/clients", replace: true });
     },
   });

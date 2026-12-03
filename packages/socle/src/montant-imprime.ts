@@ -92,6 +92,7 @@
  * mineures entières, ou rien. Module pur.
  */
 import { enChiffresLatins } from "./chiffres.ts";
+import { sansMarquesDeSens } from "./marques-de-sens.ts";
 
 /** Une marque imprimée (« D.T. », « € », « F CFA ») et la devise qu'elle désigne. */
 export interface MarqueDeDevise {
@@ -376,8 +377,10 @@ function lireLeTexte(nu: string, devise: DeviseLue): LectureDeMontant[] {
 
 /** Toutes les lectures admissibles d'un texte imprimé, selon les règles ci-dessus. */
 export function lireUnMontantImprime(texte: string, devise: DeviseLue): MontantImprime {
-  const latin = enChiffresLatins(texte);
-  const chiffresArabes = latin !== texte;
+  // Les marques de sens d'un texte arabe ne s'impriment pas : un montant qui en porte se lit comme sans.
+  const imprime = sansMarquesDeSens(texte);
+  const latin = enChiffresLatins(imprime);
+  const chiffresArabes = latin !== imprime;
   const rien: MontantImprime = {
     lectures: [],
     chiffresArabes,

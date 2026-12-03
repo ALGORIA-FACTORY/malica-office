@@ -1,16 +1,15 @@
 /**
- * Le courriel d'une notification — les 35 genres d'événement et les relances
- * d'impayé, dans le cadre commun (`courriel/cadre.ts`, maquettes du 13 novembre).
+ * Le courriel d'une notification — les 35 genres d'événement, dans le cadre commun (`courriel/cadre.ts`, maquettes du 13 novembre).
  *
  * Fonction pure. Le titre et le corps sont ceux que la base a rendus depuis le
  * gabarit `email` du genre, dans la langue de la personne. Le ton du gabarit
  * devient le signal de l'étiquette. Tous les autres textes (étiquette, pied,
- * frise, lien de secours, signature) viennent de `notif.libelles_courriel`,
+ * lien de secours, signature) viennent de `notif.libelles_courriel`,
  * dans la même langue : le code n'en écrit aucun.
  */
 import { LOCALES, type Locale } from "@malica/socle/messages";
 
-import { cadreDeCourriel, type Frise, type Signal } from "../courriel/cadre.ts";
+import { cadreDeCourriel, type Signal } from "../courriel/cadre.ts";
 import { echapper } from "../courriel/charte.ts";
 import { libelle, libelleSiPresent, type Libelles } from "../courriel/libelles.ts";
 
@@ -34,16 +33,6 @@ const SIGNAL_DU_TON: Record<Ton, Signal> = {
   neutre: "neutre",
 };
 
-/** Un palier de l'impayé, tel que la file le rend (`notif.paliers_impaye`). */
-export interface Palier {
-  code: string;
-  signal: "attend" | "retard";
-  /** Le jour du palier, tiré du calendrier de recouvrement en vigueur. */
-  jour: number | null;
-  /** À ce palier, on peut répondre plutôt que payer (E34). */
-  repondre: boolean;
-}
-
 export interface Notification {
   locale: string;
   /** Le genre de l'événement (`mandat.accepte`, `impaye.rappel`…). */
@@ -60,10 +49,6 @@ export interface Notification {
   libelles: Libelles;
   /** Ce que l'événement a porté (`notif.envois.donnees`) : numéro, montant, devise… */
   donnees?: Record<string, unknown> | null;
-  /** Les paliers de l'impayé, dans l'ordre ; absents pour les autres genres. */
-  frise?: readonly Palier[] | null;
-  /** L'adresse à laquelle on peut répondre (« Répondre à ce message »). */
-  repondreA?: string | null;
   /** L'objet du gabarit, avec ses jetons (`{{numero}}`) ; absent, l'objet est le titre. */
   sujet?: string | null;
   /** La carte du genre (offre, droits, montant) ; absente pour la plupart des genres. */
@@ -131,28 +116,6 @@ function objet(n: Notification): string {
   return /\{\{/.test(rempli) ? n.titre : rempli;
 }
 
-/** La carte de l'impayé : la facture, le reste dû, et où l'on en est des paliers. */
-function friseDImpaye(n: Notification, l: Libelles): Frise | null {
-  const paliers = n.frise ?? [];
-  const i = paliers.findIndex((p) => p.code === n.code);
-  const numero = valeur(n.donnees?.["numero"]);
-  const reste = valeur(n.donnees?.["reste"]);
-  const devise = valeur(n.donnees?.["devise"]);
-  if (i < 0 || !numero || !reste || !devise) return null;
-  return {
-    reference: `${numero} · ${libelle(l, "frise.resteDu")}`,
-    montant: reste,
-    devise,
-    etapes: paliers.map((p, k) => ({
-      libelle: libelle(l, `frise.${p.code}`),
-      jour: typeof p.jour === "number" ? `J+${p.jour}` : null,
-      atteinte: k <= i,
-      signal: p.signal,
-      courante: k === i,
-    })),
-  };
-}
-
 /** Le texte le plus propre : celui du genre, sinon celui de sa famille, sinon le général. */
 function propre(l: Libelles, prefixe: string, code: string, general: string): string {
   const famille = code.split(".")[0] ?? "";
@@ -197,9 +160,6 @@ export function courrielDeNotification(n: Notification): {
   const loc = langue(n.locale);
   const l = n.libelles;
   const signal = SIGNAL_DU_TON[tonConnu(n.ton)];
-  const palier = n.frise?.find((p) => p.code === n.code) ?? null;
-  // Dans les relances d'impayé, c'est Malica qui parle à la première personne : elle signe.
-  const parleMalica = palier !== null;
   // La raison et l'aperçu propres au genre, remplis par l'événement ; un jeton manque, le général.
   const raison =
     rempli(propre(l, "raison", n.code, "cadre.raison"), n.donnees) ?? libelle(l, "cadre.raison");
@@ -217,16 +177,10 @@ export function courrielDeNotification(n: Notification): {
     titre: n.titre,
     // Le corps vient de la base : échappé avant d'entrer dans le HTML.
     paragraphesHtml: [corpsHtml(n)],
-    frise: friseDImpaye(n, l),
     passage: carte.passage,
     montant: carte.montant,
     donnees: carte.donnees,
     action: n.action,
-    actionSecondaire:
-      palier?.repondre && n.repondreA
-        ? { libelle: libelle(l, "cadre.repondre"), url: `mailto:${n.repondreA}` }
-        : null,
-    signature: parleMalica,
     raison,
   });
 
@@ -237,7 +191,7 @@ export function courrielDeNotification(n: Notification): {
     ...(n.action ? ["", n.action.libelle, n.action.url] : []),
     "",
     raison,
-    libelle(l, parleMalica ? "cadre.signature" : "cadre.signatureTexte"),
+    libelle(l, "cadre.signatureTexte"),
   ].join("\n");
 
   return { sujet: objet(n), html, texte: corpsTexte };

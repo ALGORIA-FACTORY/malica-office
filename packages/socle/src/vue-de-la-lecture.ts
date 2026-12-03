@@ -1,0 +1,255 @@
+/**
+ * Ce que la lecture a trouvé dans une pièce typée, regroupé pour être RELU : les soldes et les
+ * lignes d'un relevé, les résolutions et les voix d'un procès-verbal.
+ *
+ * ================================================================== POURQUOI
+ *
+ * Recette du 27 novembre 2026 (OCR-26, OCR-27) : « Vérifier la lecture » ne montrait que
+ * l'émetteur, la date et le total. Un relevé dont le solde final était faux, un PV dont une voix
+ * était mal lue passaient sans que la personne puisse relire la somme. Le moteur inscrit déjà
+ * chaque valeur, avec son statut (`capture.champs_lus`) ; cette vue les REGROUPE.
+ *
+ * ================================================================ CE QU'ELLE FAIT
+ *
+ * - Les champs se regroupent par RÔLE (`ref.grille_vue`, R3/R4) : aucun code de champ n'est écrit
+ *   ici. Le résumé (soldes, quorum, affectation) vient par groupes ; les rangées (une par
+ *   mouvement, une par résolution) par colonnes de rôles.
+ * - Une valeur non lue reste NULLE : jamais zéro, jamais le silence.
+ * - La FERMETURE d'un relevé se recompte sur les valeurs inscrites, en entiers (unités mineures) :
+ *   ancien solde + crédits − débits = nouveau solde ; totaux imprimés = sommes des lignes ; et le
+ *   statut de chaque ligne dit si son solde se déduit du précédent (le moteur l'a prouvé, le signe
+ *   d'un solde de ligne n'étant pas inscrit). Pour un procès-verbal, elle reprend le statut de
+ *   chaque résolution (voix = titres présents ou représentés). Ce qui ne se ferme pas est SIGNALÉ
+ *   avec la ligne en cause : jamais corrigé, jamais deviné. Aucun verdict comptable ni juridique.
+ *
+ * Module pur : aucune base, aucun réseau. Les rôles qu'il connaît (`solde_initial`, `solde_final`,
+ * `total_credits`, `total_debits`, `debit`, `credit`) sont le vocabulaire de `ref.grille_vue`.
+ */
+
+export type StatutDuChamp = "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
+
+/** Une ligne de `ref.grille_vue` : le champ de la grille qui porte un rôle de la vue. */
+export interface RoleDeVue {
+  readonly section: "resume" | "rangee";
+  /** Le groupe du résumé (soldes, quorum…) ; nul pour une rangée. */
+  readonly groupe: string | null;
+  readonly role: string;
+  readonly champ: string;
+  /** Le champ qui dit le sens du montant (créditeur / débiteur), s'il y en a un. */
+  readonly sensChamp: string | null;
+  readonly ordre: number;
+  /** Le type du champ de la grille : `montant` se met en forme, le reste se rend tel quel. */
+  readonly type: string;
+}
+
+/** Un champ tel que `capture.champs_lus` l'a inscrit. */
+export interface ChampLuPourLaVue {
+  readonly champ: string;
+  readonly rang: number | null;
+  readonly valeur: string | null;
+  readonly statut: StatutDuChamp;
+}
+
+export interface ValeurDeLaVue {
+  readonly role: string;
+  /** Le type du champ de la grille : l'écran met en forme un montant, une date, un texte. */
+  readonly type: string;
+  /** Rendue pour l'écran (montant en décimal) ; nulle : non lue. */
+  readonly valeur: string | null;
+  /** Le sens du montant tel que la pièce le dit (« C », « D »), ou nul. */
+  readonly sens: string | null;
+  readonly statut: StatutDuChamp | null;
+}
+
+export interface RangeeDeLaVue {
+  readonly rang: number;
+  /** `signale` : le moteur a vu un écart ; `prouve` : une somme s'y ferme ; `lu` : ni l'un ni l'autre. */
+  readonly statut: "prouve" | "signale" | "lu";
+  /** Dans l'ordre de `colonnes`. */
+  readonly valeurs: readonly ValeurDeLaVue[];
+}
+
+export interface FermetureDeLaVue {
+  readonly statut: "prouvee" | "signalee" | "non_prouvee";
+  /** La rangée en cause (la première dont le moteur signale l'écart), ou nul. */
+  readonly rang: number | null;
+  /** Ce qui ne se ferme : une ligne, les totaux imprimés, le nouveau solde. */
+  readonly motif: "ligne" | "totaux" | "solde" | null;
+  /** Pour `solde` : le nouveau solde imprimé et celui que les lignes donnent. */
+  readonly attendu?: string;
+  readonly calcule?: string;
+}
+
+export interface VueDeLaLecture {
+  readonly grille: string;
+  readonly groupes: readonly {
+    readonly code: string;
+    readonly valeurs: readonly ValeurDeLaVue[];
+  }[];
+  readonly colonnes: readonly string[];
+  readonly rangees: readonly RangeeDeLaVue[];
+  /** Nulle : aucune rangée lue, rien à fermer. */
+  readonly fermeture: FermetureDeLaVue | null;
+}
+
+export interface MiseEnFormeDeLaVue {
+  /** Un montant en unités mineures (entier en chaîne) rendu en décimal de la devise. */
+  readonly montant: (mineure: string) => string;
+}
+
+const ENTIER = /^\d+$/u;
+
+/** +1 pour un solde créditeur (« C », « créditeur »), −1 pour un débiteur, nul sinon. */
+function signeDuSens(sens: string | null): 1n | -1n | null {
+  if (sens === null) return null;
+  if (/^\s*d/iu.test(sens)) return -1n;
+  if (/^\s*c/iu.test(sens)) return 1n;
+  return null;
+}
+
+export function construireLaVue(
+  grille: string,
+  roles: readonly RoleDeVue[],
+  lus: readonly ChampLuPourLaVue[],
+  mise: MiseEnFormeDeLaVue,
+): VueDeLaLecture {
+  const parOrdre = [...roles].sort((a, b) => a.ordre - b.ordre);
+  const enTete = new Map<string, ChampLuPourLaVue>();
+  const parRang = new Map<number, Map<string, ChampLuPourLaVue>>();
+  for (const c of lus) {
+    if (c.rang === null) enTete.set(c.champ, c);
+    else {
+      const m = parRang.get(c.rang) ?? new Map<string, ChampLuPourLaVue>();
+      m.set(c.champ, c);
+      parRang.set(c.rang, m);
+    }
+  }
+
+  const valeurDe = (role: RoleDeVue, lu: ChampLuPourLaVue | undefined, sens: string | null) => {
+    const brute = lu && lu.valeur !== null && lu.valeur !== "" ? lu.valeur : null;
+    const valeur =
+      brute !== null && role.type === "montant" && ENTIER.test(brute) ? mise.montant(brute) : brute;
+    return {
+      role: role.role,
+      type: role.type,
+      valeur,
+      sens: valeur === null ? null : sens,
+      statut: lu ? lu.statut : null,
+    } satisfies ValeurDeLaVue;
+  };
+  const brut = (m: Map<string, ChampLuPourLaVue> | undefined, champ: string): string | null => {
+    const v = m?.get(champ)?.valeur;
+    return v === undefined || v === null || v === "" ? null : v;
+  };
+
+  // Le résumé, par groupes dans l'ordre où ils apparaissent.
+  const groupes: { code: string; valeurs: ValeurDeLaVue[] }[] = [];
+  for (const role of parOrdre.filter((x) => x.section === "resume")) {
+    const code = role.groupe ?? "";
+    let g = groupes.find((x) => x.code === code);
+    if (!g) groupes.push((g = { code, valeurs: [] }));
+    const sens = role.sensChamp === null ? null : brut(enTete, role.sensChamp);
+    g.valeurs.push(valeurDe(role, enTete.get(role.champ), sens));
+  }
+
+  // Les rangées : une par rang où quelque chose a été lu.
+  const rolesDeRangee = parOrdre.filter((x) => x.section === "rangee");
+  const rangees: RangeeDeLaVue[] = [...parRang.keys()]
+    .sort((a, b) => a - b)
+    .map((rang) => {
+      const champs = parRang.get(rang)!;
+      const valeurs = rolesDeRangee.map((role) => valeurDe(role, champs.get(role.champ), null));
+      const statuts = valeurs.map((v) => v.statut);
+      const statut: RangeeDeLaVue["statut"] = statuts.includes("signale")
+        ? "signale"
+        : statuts.includes("prouve")
+          ? "prouve"
+          : "lu";
+      return { rang, statut, valeurs };
+    })
+    .filter((r) => r.valeurs.some((v) => v.valeur !== null));
+
+  return {
+    grille,
+    groupes,
+    colonnes: rolesDeRangee.map((x) => x.role),
+    rangees,
+    fermeture: fermer(parOrdre, enTete, parRang, rangees, mise),
+  };
+}
+
+function fermer(
+  roles: readonly RoleDeVue[],
+  enTete: Map<string, ChampLuPourLaVue>,
+  parRang: Map<number, Map<string, ChampLuPourLaVue>>,
+  rangees: readonly RangeeDeLaVue[],
+  mise: MiseEnFormeDeLaVue,
+): FermetureDeLaVue | null {
+  if (rangees.length === 0) return null;
+  const signalee = rangees.find((r) => r.statut === "signale");
+  const toutesProuvees = rangees.every((r) => r.statut === "prouve");
+  const ligne: FermetureDeLaVue = {
+    statut: "signalee",
+    rang: signalee?.rang ?? null,
+    motif: "ligne",
+  };
+
+  const champDuRole = (role: string, section: RoleDeVue["section"]) =>
+    roles.find((x) => x.role === role && x.section === section);
+  const final = champDuRole("solde_final", "resume");
+  const aDesSoldes =
+    final !== undefined &&
+    rangees.length > 0 &&
+    (champDuRole("debit", "rangee") !== undefined || champDuRole("credit", "rangee") !== undefined);
+  // Sans soldes (procès-verbal) : ce que le moteur a prouvé rangée par rangée.
+  if (!aDesSoldes) {
+    if (signalee) return ligne;
+    return toutesProuvees
+      ? { statut: "prouvee", rang: null, motif: null }
+      : { statut: "non_prouvee", rang: null, motif: null };
+  }
+  if (signalee) return ligne;
+
+  const entier = (v: string | null | undefined): bigint | null =>
+    v !== null && v !== undefined && ENTIER.test(v) ? BigInt(v) : null;
+  const dEnTete = (role: string): { v: bigint | null; sens: bigint | null } => {
+    const r = champDuRole(role, "resume");
+    if (!r) return { v: null, sens: null };
+    const v = enTete.get(r.champ)?.valeur ?? null;
+    const sensBrut = r.sensChamp === null ? null : (enTete.get(r.sensChamp)?.valeur ?? null);
+    return { v: entier(v), sens: signeDuSens(sensBrut) };
+  };
+  const somme = (role: string): bigint => {
+    const r = champDuRole(role, "rangee");
+    if (!r) return 0n;
+    let s = 0n;
+    for (const champs of parRang.values()) s += entier(champs.get(r.champ)?.valeur) ?? 0n;
+    return s;
+  };
+  const sCredits = somme("credit");
+  const sDebits = somme("debit");
+
+  // Les totaux imprimés se retrouvent dans les lignes.
+  const tc = dEnTete("total_credits").v;
+  const td = dEnTete("total_debits").v;
+  if ((tc !== null && tc !== sCredits) || (td !== null && td !== sDebits))
+    return { statut: "signalee", rang: null, motif: "totaux" };
+
+  const ini = dEnTete("solde_initial");
+  const fin = dEnTete("solde_final");
+  if (ini.v === null || ini.sens === null || fin.v === null || fin.sens === null)
+    return { statut: "non_prouvee", rang: null, motif: null };
+  const calcule = ini.v * ini.sens + sCredits - sDebits;
+  const attendu = fin.v * fin.sens;
+  if (calcule !== attendu)
+    return {
+      statut: "signalee",
+      rang: null,
+      motif: "solde",
+      attendu: mise.montant(attendu.toString()),
+      calcule: mise.montant(calcule.toString()),
+    };
+  return toutesProuvees
+    ? { statut: "prouvee", rang: null, motif: null }
+    : { statut: "non_prouvee", rang: null, motif: null };
+}

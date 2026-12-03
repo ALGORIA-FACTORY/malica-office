@@ -189,3 +189,87 @@ describe("la feuille du crayon pour une ligne", () => {
     expect(screen.getByRole("alert").textContent).toContain("saisie.refus.tropPrecis");
   });
 });
+
+describe("la feuille du crayon pour la retenue à la source non lue", () => {
+  afterEach(cleanup);
+
+  const retenues = [
+    {
+      code: "RAS_MARCHES_ACQUISITIONS",
+      taux: "0.015",
+      libelle: "Retenue sur acquisitions",
+      seuil: "1000.000",
+      base: "ttc" as const,
+      famille: "ir" as const,
+      sens: "tous" as const,
+    },
+    {
+      code: "rs_tva_publique",
+      taux: "0.25",
+      libelle: "TVA retenue par un payeur public",
+      seuil: null,
+      base: "tva" as const,
+      famille: "tva" as const,
+      sens: "vente" as const,
+    },
+  ];
+
+  it("le taux se choisit dans la liste du référentiel, jamais un montant saisi : pas de champ libre", () => {
+    monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const radios = screen.getAllByRole("radio");
+    // « Aucune retenue » d'abord, puis chaque taux du référentiel avec son libellé, son taux, sa famille.
+    expect(radios).toHaveLength(3);
+    expect(radios[0]!.textContent).toContain("pme.crayon.retenue.aucune");
+    expect(radios[1]!.textContent).toContain("Retenue sur acquisitions");
+    expect(radios[1]!.textContent).toMatch(/1,5\s?%/u);
+    expect(radios[1]!.textContent).toContain("pme.crayon.retenue.famille.ir");
+    expect(radios[1]!.textContent).toContain("pme.crayon.retenue.seuil");
+    expect(radios[2]!.textContent).toMatch(/25\s?%/u);
+    expect(radios[2]!.textContent).toContain("pme.crayon.retenue.famille.tva");
+    expect(radios[2]!.textContent).not.toContain("pme.crayon.retenue.seuil");
+  });
+
+  it("le groupe a un nom, et chaque choix un contour de focus visible", () => {
+    monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues });
+    expect(screen.getByRole("radiogroup").getAttribute("aria-label")).toBe(
+      "pme.crayon.champRetenue",
+    );
+    for (const r of screen.getAllByRole("radio"))
+      expect(r.className).toContain("focus-visible:outline");
+  });
+
+  it("rien n'est enregistrable avant un choix ; le code choisi part tel quel, sans montant", () => {
+    const g = monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues });
+    const enregistrer = screen.getByRole("button", {
+      name: "pme.crayon.enregistrer",
+    }) as HTMLButtonElement;
+    expect(enregistrer.disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("radio")[1]!);
+    expect(enregistrer.disabled).toBe(false);
+    fireEvent.click(enregistrer);
+    expect(g.onEnregistrer).toHaveBeenCalledWith("RAS_MARCHES_ACQUISITIONS");
+  });
+
+  it("« aucune retenue » se choisit aussi : la valeur vide, qu'aucun code du référentiel ne porte", () => {
+    const g = monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues });
+    fireEvent.click(screen.getAllByRole("radio")[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "pme.crayon.enregistrer" }));
+    expect(g.onEnregistrer).toHaveBeenCalledWith("");
+  });
+
+  it("la liste vide se dit, et « aucune retenue » reste possible ; en chargement, on le dit", () => {
+    monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues: [] });
+    expect(screen.getByText("pme.crayon.retenue.vide")).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    cleanup();
+    monter({ genre: "retenue", champ: "Retenue à la source", lu: null });
+    expect(screen.getByText("common.loading")).toBeTruthy();
+  });
+
+  it("l'aide dit que le montant est calculé, pas saisi", () => {
+    monter({ genre: "retenue", champ: "Retenue à la source", lu: null, retenues });
+    expect(screen.getByText("pme.crayon.aideRetenue")).toBeTruthy();
+    expect(screen.queryByText("pme.crayon.aide")).toBeNull();
+  });
+});

@@ -25,6 +25,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Users } from "lucide-react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import {
   EmptyState,
@@ -46,12 +47,14 @@ const OU = "components/malica/abonnements-du-cabinet";
 
 const STATUT: Record<string, MessageKey> = {
   propose: "cab.abo.statut.propose",
+  accepte: "cab.abo.statut.accepte",
   actif: "cab.abo.statut.actif",
   suspendu: "cab.abo.statut.suspendu",
   termine: "cab.abo.statut.termine",
 };
 const TON: Record<string, string> = {
   propose: "text-marigold",
+  accepte: "text-marigold",
   actif: "text-signal-ok",
   suspendu: "text-signal-warn",
   termine: "text-muted-foreground",
@@ -613,7 +616,12 @@ export function AbonnementsDuCabinet({
                         <dt>{t("cab.abo.col.effet")}</dt>
                         <dd>
                           {date(a.effet_du)}
-                          {a.effet_au ? ` → ${date(a.effet_au)}` : ""}
+                          {a.effet_au ? (
+                            <>
+                              {" "}
+                              <Fleche /> {date(a.effet_au)}
+                            </>
+                          ) : null}
                         </dd>
                       </div>
                     </dl>

@@ -154,6 +154,9 @@ export function mentionDeVigueur(
   return texte(locale, "pme.conseil.cite.enVigueurAu", { date: dateLisible(jour, locale), liste });
 }
 
+/** Le message de l'erreur « le dossier n'a pas de juridiction » : la panne se reconnaît à lui. */
+export const JURIDICTION_ABSENTE = "conseil.cite.juridiction_absente";
+
 const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
 
 /** Un texte sans ordre de lecture en base se lit après tous les autres. */
@@ -180,7 +183,7 @@ export async function conseilCite(
   const organisation = organisations.find((o) => o.id === input.tenantId);
   if (!organisation) throw new Error("organisation introuvable ou non autorisée");
   // R4 : aucune juridiction par défaut.
-  if (!organisation.jurisdiction) throw new Error("conseil.cite.juridiction_absente");
+  if (!organisation.jurisdiction) throw new Error(JURIDICTION_ABSENTE);
 
   // Avant tout appel payant — l'encodeur compris.
   await api.rpc("conseil", "exigerBudget", [input.tenantId]);

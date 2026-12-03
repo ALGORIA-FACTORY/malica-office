@@ -25,7 +25,9 @@ import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import pg from "pg";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -41,9 +43,10 @@ async function abonner(db: pg.PoolClient, nom: string, ht: number): Promise<Abon
   const titulaire = randomUUID();
   const licence = randomUUID();
   const org = await db.query<{ id: string }>(
-    `insert into identity.organizations (kind, name, jurisdiction, currency)
-     values ('pme', $1, 'TN', 'TND') returning id`,
-    [`Abonné ${nom}`],
+    // Une facture ne naît qu'avec le matricule et l'adresse du client (20261231500100).
+    `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+     values ('pme', $1, 'TN', 'TND', $2, $3) returning id`,
+    [`Abonné ${nom}`, matriculeDEssai(), ADRESSE_D_ESSAI],
   );
   const tenant = org.rows[0]!.id;
   await personnesDEssai(db, titulaire);
@@ -75,14 +78,18 @@ async function abonner(db: pg.PoolClient, nom: string, ht: number): Promise<Abon
     "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
     [licence, tenant],
   );
-  // En retard depuis longtemps : `a_relancer_v` la retient, à un palier.
-  await db.query(
-    `insert into facturation.factures
-       (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
-        sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise)
-     values ($1, $2, date '2024-12-01', date '2024-12-01', date '2025-01-15', 'solo', 1,
-             0, $3::numeric, 0.19, $3::numeric * 0.19, 1, $3::numeric * 1.19 + 1, 'TND')`,
-    [licence, `ESSAI-${nom}-${licence.slice(0, 8)}`, ht],
+  // En retard depuis longtemps : `encours_v` la retient, en retard. Datée de 2024, avant tout
+  // pack fiscal : la garde « une facture naît à la fiscalité de sa période » (20261231394000)
+  // n'a rien à lire à cette date, l'épreuve la lève le temps d'écrire cette fixture.
+  await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+    db.query(
+      `insert into facturation.factures
+         (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations,
+          sieges_payants, montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise)
+       values ($1, $2, date '2024-12-01', date '2024-12-01', date '2025-01-15', 'solo', 1,
+               0, $3::numeric, 0.19, $3::numeric * 0.19, 1, $3::numeric * 1.19 + 1, 'TND')`,
+      [licence, `ESSAI-${nom}-${licence.slice(0, 8)}`, ht],
+    ),
   );
   await db.query(
     `insert into plateforme.reclamations (licence_id, tenant_id, objet, sujet, corps, ouverte_par)
@@ -120,7 +127,6 @@ const PAR_LICENCE: Array<[string, string]> = [
   ["facturation.consommation_v", "licence_id"],
   ["facturation.droits_reels_v", "licence_id"],
   ["facturation.encours_v", "licence_id"],
-  ["facturation.a_relancer_v", "licence_id"],
   ["plateforme.clients_v", "licence_id"],
   ["plateforme.reclamations_v", "licence_id"],
 ];

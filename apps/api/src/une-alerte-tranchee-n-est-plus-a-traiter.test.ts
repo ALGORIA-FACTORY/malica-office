@@ -15,6 +15,7 @@ import { after, before, describe, it } from "node:test";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool } from "./db.ts";
+import { leTempsDUnEmetteur, pool } from "./facturation/decor-d-avance.ts";
 
 interface Alerte {
   id: string;
@@ -47,6 +48,7 @@ describe("une alerte tranchée n'est plus à traiter", { skip: !BASE_CONFIGUREE 
   after(async () => {
     await s.fermer();
     await fermerLePool();
+    await pool?.end();
   });
 
   it("l'alerte d'un retour attend tant que la pièce est retournée, plus après le renvoi", async () => {
@@ -85,19 +87,24 @@ describe("une alerte tranchée n'est plus à traiter", { skip: !BASE_CONFIGUREE 
 
   it("l'alerte d'une prise en charge dit qu'elle a démarré", async () => {
     await s.inviteeParLaComptabilite();
-    const { id } = (await s.fait(
-      "expert",
-      "facturation.proposerAbonnement",
+    // Les portes `acces_*` datent leurs effets du jour de la plateforme et se refusent sans émetteur : un
+    // émetteur existe le temps de la proposition (la base est validée, on ne laisse rien aux autres).
+    const { id } = await leTempsDUnEmetteur(
+      pool!,
       s.cabinet,
-      s.pme,
-      "solo",
-    )) as { id: string };
+      async () =>
+        (await s.fait("expert", "facturation.proposerAbonnement", s.cabinet, s.pme, "solo")) as {
+          id: string;
+        },
+    );
     const avant = (await alertes()).find(
       (a) => a.kind === "acces.propose" && a.payload.acces_id === id,
     );
     assert.equal(avant?.readAt, null);
     assert.equal(avant?.payload.tranchee, undefined);
-    await s.fait("amel", "facturation.repondreAbonnement", id, true);
+    await leTempsDUnEmetteur(pool!, s.cabinet, () =>
+      s.fait("amel", "facturation.repondreAbonnement", id, true),
+    );
     const apres = (await alertes()).find(
       (a) => a.kind === "acces.propose" && a.payload.acces_id === id,
     );

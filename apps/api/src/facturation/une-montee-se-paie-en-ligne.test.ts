@@ -1,6 +1,7 @@
 /**
- * Une montée d'offre se paie en ligne : la différence du mois, TVA comprise,
- * un acompte qui s'impute sur la facture du mois — une fois.
+ * Une montée d'offre se paie en ligne (règle simple du 28 novembre 2026, R1 et R2) : un cycle de
+ * l'offre neuve moins la valeur non utilisée, TVA et timbre compris, UN paiement = UNE facture née à
+ * l'encaissement — une fois.
  *
  * Les prix et la TVA se lisent dans la base ; rien n'est écrit ici. Tout se
  * passe dans une transaction annulée.
@@ -13,6 +14,8 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+
+import { payerEnLigne, uneMonteeAPayer } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -104,15 +107,14 @@ const lien = (db: pg.PoolClient, paiement: string, prestataire: string) =>
     [paiement, prestataire],
   );
 
+// Une montée se paie avant de s'ouvrir (règle simple du 28 novembre 2026) : la tour ouvre le périmètre,
+// le titulaire demande Team par la porte qui fait payer.
 const monter = (db: pg.PoolClient, d: Decor) =>
-  sous(db, d.principal, async () => {
-    await db.query("select public.forfait_changer('team', $1)", [d.tenant]);
-    const { rows } = await db.query<{ p: Paiement | null }>(
-      "select public.paiement_montee_preparer($1) as p",
-      [d.tenant],
-    );
-    return rows[0]!.p;
-  });
+  uneMonteeAPayer(
+    db,
+    { operateur: d.operateur, titulaire: d.principal, tenant: d.tenant, licence: d.licence },
+    "team",
+  );
 
 describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
   after(async () => {
@@ -130,19 +132,18 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
     }
   }
 
-  it("la différence du mois, au prorata des jours, TVA comprise, sans timbre", async () => {
+  it("un cycle de l'offre neuve moins la valeur non utilisée, TVA et timbre compris", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db);
       const p = await monter(db, d);
       assert.ok(p, "une montée prépare un paiement");
 
-      const attendu = await db.query<{ ht: string }>(
-        `select round(((ref.offre_a('team', current_date)).prix_mensuel_ht
-                     - (ref.offre_a('solo', current_date)).prix_mensuel_ht)
-                     * (extract(day from date_trunc('month', current_date) + interval '1 month'
-                                - interval '1 day') - extract(day from current_date) + 1)
-                     / extract(day from date_trunc('month', current_date) + interval '1 month'
-                               - interval '1 day'), 3)::text as ht`,
+      // La période Solo est payée aujourd'hui : r = n, la valeur non utilisée est son prix entier ;
+      // la montée vers Team coûte donc l'écart des prix, un cycle plein, sans prorata (R2).
+      const attendu = await db.query<{ ht: string; timbre: string }>(
+        `select ((ref.offre_a('team', current_date)).prix_mensuel_ht
+                 - (ref.offre_a('solo', current_date)).prix_mensuel_ht)::text as ht,
+                (select f.timbre::text from facturation.fiscalite_en_vigueur(current_date) f) as timbre`,
       );
       assert.equal(Number(p.montant_ht), Number(attendu.rows[0]!.ht));
       assert.ok(Number(p.montant_tva) > 0, "la TVA vient du pack de l'émetteur");
@@ -150,8 +151,10 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
         Number(p.montant_ttc),
         // Au millime : la somme de deux flottants n'est pas un montant
         // (le 21 octobre, 6,334 donnait 6,3340000000000005).
-        Math.round((Number(p.montant_ht) + Number(p.montant_tva)) * 1000) / 1000,
-        "pas de timbre : il est sur la facture",
+        Math.round(
+          (Number(p.montant_ht) + Number(p.montant_tva) + Number(attendu.rows[0]!.timbre)) * 1000,
+        ) / 1000,
+        "R1 : un paiement = une facture = un timbre ; le paiement vaut la facture",
       );
       assert.equal(p.etat, "a_payer");
 
@@ -172,13 +175,13 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
       const d = await decor(db);
       const premiere = await monter(db, d);
       assert.ok(premiere);
+      // R2 : la seconde demande remplace la première, jamais les deux à la fois (T08).
       const seconde = await sous(db, d.principal, async () => {
-        await db.query("select public.forfait_changer('premium', $1)", [d.tenant]);
-        const { rows } = await db.query<{ p: Paiement | null }>(
-          "select public.paiement_montee_preparer($1) as p",
+        const { rows } = await db.query<{ r: { paiement: Paiement | null } }>(
+          "select public.forfait_demander('premium', $1) as r",
           [d.tenant],
         );
-        return rows[0]!.p;
+        return rows[0]!.r.paiement;
       });
       assert.ok(seconde, "la seconde montée prépare son acompte");
       const etats = await sous(db, d.principal, async () => {
@@ -193,15 +196,22 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
     });
   });
 
-  it("sans émetteur désigné, rien ne se prépare : l'offre s'ouvre quand même", async () => {
+  it("sans émetteur désigné, la montée est refusée, nommée : l'offre reste (R8, jamais de montée gratuite)", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, false);
-      assert.equal(await monter(db, d), null);
+      await assert.rejects(
+        uneMonteeAPayer(
+          db,
+          { operateur: d.operateur, titulaire: d.principal, tenant: d.tenant },
+          "team",
+        ),
+        /refus\.forfait\.paiement_indisponible/,
+      );
       const f = await db.query<{ offre_code: string }>(
         "select offre_code from facturation.forfait_courant_v where licence_id = $1",
         [d.licence],
       );
-      assert.equal(f.rows[0]!.offre_code, "team");
+      assert.equal(f.rows[0]!.offre_code, "solo");
     });
   });
 
@@ -237,6 +247,8 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const d = await decor(db);
       const p = (await monter(db, d))!;
+      // Payée, la montée ouvre Team : la société a une place de plus pour un second propriétaire.
+      await payerEnLigne(db, d.principal, p.paiement_id);
       const proprietaire = randomUUID();
       await personnesDEssai(db, proprietaire);
       await db.query(
@@ -260,7 +272,7 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
     });
   });
 
-  it("un « payé » du simulateur ne fait entrer aucun argent : rien ne s'impute", async () => {
+  it("un « payé » du simulateur ne fait entrer aucun argent : rien ne s'ouvre, rien ne s'impute", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db);
       const p = (await monter(db, d))!;
@@ -271,49 +283,41 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
           p.paiement_id,
         ]);
       });
-      const periode = await db.query<{ p: string }>(
-        "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
+      // R1 : aucune facture ne naît d'un paiement qui n'a fait entrer aucun argent ; l'offre reste.
+      const f = await db.query<{ nature: string }>(
+        "select nature from facturation.factures where licence_id = $1 and nature = 'montee'",
+        [d.licence],
       );
-      const f = await sous(db, d.operateur, async () => {
-        const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-          "select facturation.emettre($1, $2::date) as r",
-          [d.licence, periode.rows[0]!.p],
-        );
-        return rows[0]!.r;
-      });
-      const enc = await db.query("select 1 from facturation.encaissements where facture_id = $1", [
-        f.factures[0]!.facture_id,
-      ]);
-      assert.equal(enc.rows.length, 0, "la facture reste due en entier");
+      assert.equal(f.rows.length, 0, "aucune facture de montée");
+      const enc = await db.query(
+        `select 1 from facturation.encaissements e join facturation.factures x on x.id = e.facture_id
+          where x.licence_id = $1 and e.reference like '%REF-0%'`,
+        [d.licence],
+      );
+      assert.equal(enc.rows.length, 0, "rien ne s'impute");
+      const o = await db.query<{ offre_code: string }>(
+        "select offre_code from facturation.forfait_courant_v where licence_id = $1",
+        [d.licence],
+      );
+      assert.equal(o.rows[0]!.offre_code, "solo");
     });
   });
 
-  it("payé, il s'impute sur la facture du mois comme encaissement par carte, une fois", async () => {
+  it("payé, il naît la facture de la montée, encaissée par carte, une fois (R1)", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db);
       const p = (await monter(db, d))!;
-      await sous(db, d.principal, async () => {
-        await lien(db, p.paiement_id, "clictopay");
-        await db.query(
-          "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-0', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [p.paiement_id],
-        );
-      });
+      await payerEnLigne(db, d.principal, p.paiement_id, "REF-0");
+      await db.query("set constraints all immediate");
 
-      const periode = await db.query<{ p: string }>(
-        "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
+      const f = await db.query<{ id: string }>(
+        "select id from facturation.factures where licence_id = $1 and nature = 'montee' and avoir_de is null",
+        [d.licence],
       );
-      const f = await sous(db, d.operateur, async () => {
-        const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-          "select facturation.emettre($1, $2::date) as r",
-          [d.licence, periode.rows[0]!.p],
-        );
-        return rows[0]!.r;
-      });
-      const facture = f.factures[0]!.facture_id;
+      assert.equal(f.rows.length, 1, "UNE facture, née du paiement");
       const enc = await db.query<{ montant: string; moyen: string; reference: string }>(
         "select montant, moyen, reference from facturation.encaissements where facture_id = $1",
-        [facture],
+        [f.rows[0]!.id],
       );
       assert.equal(enc.rows.length, 1);
       assert.equal(enc.rows[0]!.moyen, "carte");

@@ -224,18 +224,22 @@ export function useMettreDeCote(
 /**
  * Demander un rappel ou une suppression — au propriétaire (le siège), ou au
  * comptable. `a` dit à qui. `null` quand rien ne se demande ici.
+ *
+ * `mutate(motif)` : POURQUOI. Une suppression le dit (la base l'exige, le nettoie
+ * et le borne — LEC-15) ; un rappel peut s'en passer, `mutate()` reste valable.
  */
 export function useDemander(
   tenantId: string | null | undefined,
   piece: PieceDuCircuitWeb | null,
   objet: DemandeSurPiece,
-  options: Options<{ dejaDemandee: boolean }, void> = {},
-): (GesteOffert<{ dejaDemandee: boolean }> & { a: EtapeDeDemande }) | null {
+  options: Options<{ dejaDemandee: boolean }, string | void> = {},
+): (GesteOffert<{ dejaDemandee: boolean }, string | void> & { a: EtapeDeDemande }) | null {
   const { gestesDe } = useLeCircuit(tenantId);
   const id = piece?.id ?? null;
   const mutation = useMutation({
     ...options,
-    mutationFn: () => office().collab.demanderSurPiece(exiger(id), objet),
+    mutationFn: (motif: string | void) =>
+      office().collab.demanderSurPiece(exiger(id), objet, motif ?? null),
   });
   const g = piece ? gestesDe(piece) : null;
   const a = objet === "rappel" ? (g?.rappeler ?? null) : (g?.demanderA ?? null);

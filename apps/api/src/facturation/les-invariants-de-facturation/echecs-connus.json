@@ -1,0 +1,4 @@
+{
+  "commentaire": "Chaque ligne nomme un défaut connu de la facturation et le lot qui le corrige. Le test lit cette liste : un cas en échec hors liste échoue, un cas de la liste qui passe échoue aussi (retirer la ligne), un cas de la liste qui échoue sur un invariant non déclaré échoue. `lot` vaut « aucun lot » quand la correction attend une décision du CEO.",
+  "entrees": []
+}

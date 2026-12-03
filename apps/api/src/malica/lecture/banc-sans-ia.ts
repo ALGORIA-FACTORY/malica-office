@@ -81,6 +81,8 @@ import {
 } from "./sudoku.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 
+import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
+import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
 import { avecLesRelectures, cellulesContredites, type LectureDeCellule } from "./relecture.ts";
 import type { PageToken } from "./token-plan.ts";
@@ -207,6 +209,13 @@ export interface MesureDeLaPiece {
     readonly raison: string | null;
   };
   readonly champs: readonly MesureDuChamp[];
+  /**
+   * La grille que le TITRE imprimé désigne (`grilleDuTitre`), contre la grille du vrai type de
+   * la pièce : la classification que la production fait avant de lire un type hors facture.
+   */
+  readonly classification?: { readonly attendue: string | null; readonly lue: string | null };
+  /** La fermeture du relevé (ancien solde + crédits − débits = nouveau solde), quand il a des lignes. */
+  readonly fermeture?: PieceTypee["fermeture"] | null;
   /**
    * La pièce telle que la PRODUCTION la lit (24 novembre 2026) : la grille de la lecture
    * citée (`facture`) quel que soit le type, la relecture des cellules dans les conditions
@@ -760,7 +769,35 @@ export async function mesurerLaPiece(
       JSON.stringify({ sortie, tokens }),
     );
 
-  const champs = mesurerLesChamps(piece, contexte, devise.decimales, sortie);
+  // Un type hors facture : le moteur, les phrases de la grille et les lignes (`lecture-typee.ts`).
+  // La facture se lit comme avant, à l'octet près.
+  const typee =
+    contexte.grille.code !== GRILLE_DE_LA_LECTURE_CITEE
+      ? lireLaPieceTypee(
+          sortie,
+          jetonsDuSudoku(tokens, devise, contexte, releve.lecteur === "vision"),
+          contexte,
+          devise.decimales,
+        )
+      : null;
+  const mesuree: SortieDuSudoku = typee
+    ? {
+        ...sortie,
+        champs: {
+          ...sortie.champs,
+          ...Object.fromEntries(
+            Object.entries(typee.champs).map(([code, c]) => [
+              code,
+              { valeur: c.valeur, refs: c.refs, statut: c.statut },
+            ]),
+          ),
+        },
+      }
+    : sortie;
+  const champs = [
+    ...mesurerLesChamps(piece, contexte, devise.decimales, mesuree),
+    ...(typee ? mesurerLesRangeesTypees(piece, contexte, devise.decimales, typee) : []),
+  ];
   garder?.({
     contexte,
     devise,
@@ -797,12 +834,71 @@ export async function mesurerLaPiece(
       juste: piece.sens === null || sensLu === null ? null : piece.sens === sensLu,
       raison: sortie.parties?.raison ?? null,
     },
+    classification: {
+      attendue: piece.grille,
+      lue: grilleDuTitre(tokens, contexte.titresDeGrille ?? []),
+    },
+    fermeture: typee?.fermeture ?? null,
     champs: champs.map((c) =>
       c.issue === "silence"
         ? { ...c, normal: absenteDeLaLecture(c.attendu, c.type ?? "", tokens) }
         : c,
     ),
   };
+}
+
+/**
+ * Les rangées d'un type hors facture (mouvements d'un relevé, résolutions d'un PV), jugées contre
+ * la vérité de la pièce (`concepts.lignes`), champ par champ : `rangee.<champ>`.
+ */
+function mesurerLesRangeesTypees(
+  piece: PieceDuBanc,
+  contexte: ContexteDuSudoku,
+  exposant: number,
+  typee: PieceTypee,
+): MesureDuChamp[] {
+  const vraies = (piece.concepts["lignes"] ?? []) as readonly Record<string, unknown>[];
+  const codes = new Map(contexte.grille.champs.map((c) => [c.code, c]));
+  const out: MesureDuChamp[] = [];
+  const n = Math.max(vraies.length, typee.rangees.length);
+  for (let i = 0; i < n; i++) {
+    const v = vraies[i] ?? {};
+    const l = typee.rangees[i] ?? {};
+    for (const code of new Set([...Object.keys(v), ...Object.keys(l)])) {
+      const champ = codes.get(code);
+      if (!champ) continue;
+      const lu = l[code];
+      const attendu = v[code];
+      const pseudo = {
+        champs: lu ? { [code]: { valeur: lu.valeur, refs: lu.refs, statut: lu.statut } } : {},
+      } as unknown as SortieDuSudoku;
+      const r = comparer(champ, attendu ?? null, pseudo, contexte, exposant);
+      const imprime = attendu !== undefined && attendu !== null;
+      const signalee = r.lu !== null && lu?.statut === "signale";
+      const issue: Issue | null = signalee
+        ? "signale"
+        : imprime
+          ? r.lu === null
+            ? "silence"
+            : r.juste
+              ? "juste"
+              : "faux"
+          : r.lu === null
+            ? null
+            : "invente";
+      if (issue)
+        out.push({
+          champ: `rangee.${code}`,
+          expert: champ.expert ?? "?",
+          type: champ.type,
+          issue,
+          attendu: attendu ?? null,
+          lu: r.lu,
+          ...(signalee ? { signaleFaux: !imprime || !r.juste } : {}),
+        });
+    }
+  }
+  return out;
 }
 
 /** Ce que la pièce a donné au moteur : de quoi le rejouer sur d'autres jetons. */

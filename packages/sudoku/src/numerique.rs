@@ -237,7 +237,7 @@ impl<'a> Solveur<'a> {
     pub fn evaluer(&self, e: &Etat, c: &Contrainte) -> Eval {
         let tol = self.tol;
         match c {
-            Contrainte::Lin { termes } => {
+            Contrainte::Lin { termes, signes } => {
                 let mut s: i128 = 0;
                 for &(u, k) in termes {
                     match self.valeur(e, u) {
@@ -245,7 +245,14 @@ impl<'a> Solveur<'a> {
                         None => return Eval::Inconnu,
                     }
                 }
-                if s == 0 {
+                // Un champ de signe dit (retenue, acompte) imprimé de l'autre signe : la somme
+                // tombe juste par une lecture que la preuve n'autorise pas.
+                let signe_faux = signes.iter().any(|&(i, negatif)| {
+                    e.s[i]
+                        .filter(|x| !x.absent)
+                        .is_some_and(|x| if negatif { x.v > 0 } else { x.v < 0 })
+                });
+                if s == 0 && !signe_faux {
                     Eval::Ok
                 } else {
                     Eval::Echec
@@ -468,7 +475,7 @@ impl<'a> Solveur<'a> {
         let mut groupe_a_resoudre: Option<(usize, Option<i64>, Option<i64>)> = None;
         for cp in &modele.contraintes {
             match &cp.c {
-                Contrainte::Lin { termes } => {
+                Contrainte::Lin { termes, .. } => {
                     let inconnues: Vec<&(Unite, i64)> = termes
                         .iter()
                         .filter(|(u, _)| self.valeur(e, *u).is_none())
@@ -702,7 +709,7 @@ impl<'a> Solveur<'a> {
         let mut lo = i128::MIN;
         let mut hi = i128::MAX;
         for cp in &self.m.contraintes {
-            if let Contrainte::Lin { termes } = &cp.c {
+            if let Contrainte::Lin { termes, .. } = &cp.c {
                 let k_i: i64 = termes
                     .iter()
                     .filter(|(u, _)| *u == Unite::S(i))
@@ -1158,7 +1165,7 @@ fn produit_cartesien(
 /// Les unités qu'une contrainte emploie.
 pub fn unites(c: &Contrainte, m: &Modele) -> Vec<Unite> {
     match c {
-        Contrainte::Lin { termes } => termes.iter().map(|(u, _)| *u).collect(),
+        Contrainte::Lin { termes, .. } => termes.iter().map(|(u, _)| *u).collect(),
         Contrainte::Produit { total, facteurs } => std::iter::once(Unite::S(*total))
             .chain(facteurs.iter().map(|&f| Unite::S(f)))
             .collect(),

@@ -77,6 +77,17 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
     ).rows[0]!.id;
   const cabinet = await org("cabinet", "Comptabilité aux notes éteintes");
   const client = await org("pme", "Cliente aux notes éteintes");
+  // Le jour de la plateforme se lit chez l'émetteur désigné : une note naît ce jour-là (R4, I2).
+  const { rows: designe } = await db.query(
+    "select 1 from facturation.emetteurs where valide_des = date '2026-01-01'",
+  );
+  if (designe.length === 0) {
+    await db.query(
+      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+       values ($1, date '2026-01-01', $2)`,
+      [await org("pme", "Emetteur d'essai"), operateur],
+    );
+  }
   await db.query(
     "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
     [cabinet, expert],

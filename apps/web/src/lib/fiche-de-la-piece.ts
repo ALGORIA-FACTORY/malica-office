@@ -8,6 +8,7 @@
  * (`app.suivi_de_la_piece`). Le parcours « Lue · Confirmée · Comptée » et sa
  * pastille sont partis avec la confirmation du client.
  */
+import type { RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import type { Visibility } from "@malica/socle/ports/repositories";
 import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
@@ -76,6 +77,30 @@ export function etiquetteDeLecture(ligne: {
   return ligne.aVerifier ? "aVerifier" : "source";
 }
 
+/**
+ * La clé du message qui dit, en mots simples, pourquoi un champ est « à vérifier » (fr, en, ar).
+ * Le jugement pose un mot (`RaisonDeLecture`) ; l'écran n'affiche jamais ce mot, il le traduit.
+ */
+export function raisonDeLecture(
+  raisons: Readonly<Record<string, RaisonDeLecture>> | undefined,
+  champ: string,
+): `pme.lecture.raison.${RaisonDeLecture}` | null {
+  const raison = raisons?.[champ];
+  return raison ? `pme.lecture.raison.${raison}` : null;
+}
+
+/**
+ * « Lecture globalement peu sûre », dite UNE fois en tête : la confiance de la désignation abaisse
+ * des champs que rien d'autre ne met en cause. Elle ne se colle à aucune ligne, et ne se dit pas
+ * tant que le jugement n'est pas arrivé — on ne dit rien de faux.
+ */
+export function lectureGlobalementPeuSure(p: {
+  confianceConnue: boolean;
+  confianceGlobale: number | null | undefined;
+}): boolean {
+  return p.confianceConnue && typeof p.confianceGlobale === "number";
+}
+
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -98,3 +123,23 @@ export function dateAEnregistrer(
   if (saisie === enregistree || saisie === enCours) return null;
   return saisie;
 }
+
+/**
+ * La retenue à la source, comme la fiche la montre : un montant DÉDUIT, donc sans signe.
+ *
+ * Une facture l'imprime sans signe ou en négatif (« -14,280 »). La lecture garde le signe imprimé,
+ * cité sur son jeton ; le jugement des montants la relit en valeur absolue (« imprimée en négatif ou
+ * non, une retenue se retranche »). La fiche, elle, disait « Retenue à la source -766,108 » dès que le
+ * jugement ne rendait pas la retenue — ligne du cabinet, ou facture qui ne ferme pas : la même retenue
+ * s'affichait avec ou sans signe selon la pièce. Sans valeur, rien.
+ *
+ * « Aucune retenue », choisie au crayon, s'inscrit comme un montant nul : ce n'est pas une retenue,
+ * la fiche ne montre rien (et la ligne vide garde son crayon).
+ */
+export function retenueDeduite(valeur: string | null | undefined): string | null {
+  const sansSigne = (valeur ?? "").trim().replace(/^[-−–]\s*/u, "");
+  return sansSigne === "" || /^0+(?:[.,]0*)?$/u.test(sansSigne) ? null : sansSigne;
+}
+
+/** Le chemin de citation de la retenue à la source : le crayon la fait choisir, pas saisir. */
+export const CHAMP_DE_LA_RETENUE = "totals.withholding";

@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -1207,7 +1208,7 @@ function ReportsExceptionnels({
                 <p className="text-[13px] font-medium">
                   {r.libelle ?? r.code}{" "}
                   <span className="num text-[11px] font-normal text-muted-foreground">
-                    {r.periode} → {dateEnChiffres(r.nouvelleDate, locale)}
+                    {r.periode} <Fleche /> {dateEnChiffres(r.nouvelleDate, locale)}
                   </span>
                 </p>
                 <p className="text-[11px] text-muted-foreground">

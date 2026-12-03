@@ -85,6 +85,7 @@ export function repliParDeepSeek(
       messageId: r.messageId,
       titre: r.titre,
       retenue: r.retenue,
+      auCabinet: r.auCabinet === true,
     };
   };
 }

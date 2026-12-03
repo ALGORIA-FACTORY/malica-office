@@ -72,6 +72,7 @@ export function useCoteDuPlus() {
         nom: avant?.nom ?? null,
         display_name: avant?.display_name ?? null,
         cote_du_plus: cote,
+        arrivee_vue: avant?.arrivee_vue ?? false,
       });
       return { avant };
     },

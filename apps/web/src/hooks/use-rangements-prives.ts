@@ -25,6 +25,11 @@ export function useRangementsPrives(tenantId: string) {
     },
     onSettled: () => qc.invalidateQueries({ queryKey: cleRangementsPrives(tenantId) }),
   });
+  const renommer = useMutation({
+    mutationFn: (input: { ancien: string; nouveau: string }) =>
+      office().capture.renommerRayon(tenantId, input.ancien, input.nouveau),
+    onSettled: () => qc.invalidateQueries({ queryKey: cleRangementsPrives(tenantId) }),
+  });
   const parPiece = new Map((lecture.data ?? []).map((r) => [r.pieceId, r]));
-  return { lecture, ranger, parPiece };
+  return { lecture, ranger, renommer, parPiece };
 }

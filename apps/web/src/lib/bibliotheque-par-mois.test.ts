@@ -9,11 +9,15 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { MESSAGES } from "@malica/socle/messages";
+
 import {
   AUTRES,
   compter,
   etatDu,
   moisPrecedent,
+  partDeLEtat,
+  partSansMontant,
   rangerParMois,
   totalDu,
   typeRange,
@@ -80,6 +84,48 @@ describe("la bibliothèque rangée par mois", () => {
     expect(etatDu([piece("2026-01-01", { statut: undefined })])).toBe("neutre");
   });
 
+  /*
+   * CAB-49 (recette du 27 novembre 2026) : « Chez le client · TTC à saisir ·
+   * 3 pièces » sur un mois dont deux pièces étaient validées avec leur TTC.
+   * L'état d'un mois reste celui de sa pièce la plus pressante, mais il dit
+   * COMBIEN de pièces le portent : un mois ne se dit pas tout entier chez le
+   * client quand une seule l'est.
+   */
+  it("dit combien de pièces portent l'état du groupe quand ce n'est pas toutes", () => {
+    const mois = [
+      piece("2026-11-01", { statut: "validee" }),
+      piece("2026-11-02", { statut: "forcee" }),
+      piece("2026-11-03", { statut: "retournee", montant: null }),
+    ];
+    expect(etatDu(mois)).toBe("chez_le_client");
+    expect(partDeLEtat(mois)).toEqual({ n: 1, sur: 3 });
+    expect(partSansMontant(mois)).toEqual({ n: 1, sur: 3 });
+  });
+
+  it("ne compte rien quand toutes les pièces portent l'état, ou qu'il n'y en a qu'une", () => {
+    const toutes = [
+      piece("2026-11-01", { statut: "retournee" }),
+      piece("2026-11-02", { statut: "retournee" }),
+    ];
+    expect(partDeLEtat(toutes)).toBeNull();
+    expect(partDeLEtat([piece("2026-11-01", { statut: "vue" })])).toBeNull();
+    expect(partDeLEtat([piece("2026-11-01"), piece("2026-11-02")])).toBeNull(); // prêt : tout est pris
+    expect(partDeLEtat([piece("2026-11-01", { statut: undefined })])).toBeNull(); // neutre
+    expect(partSansMontant([piece("2026-11-01", { montant: null })])).toBeNull();
+    expect(partSansMontant([piece("2026-11-01"), piece("2026-11-02")])).toBeNull();
+  });
+
+  it("compte les pièces à valider quand le groupe est à valider", () => {
+    const mois = [
+      piece("2026-11-01", { statut: "vue" }),
+      piece("2026-11-02", { statut: "recue" }),
+      piece("2026-11-03", { statut: "retournee" }),
+      piece("2026-11-04", { statut: "validee" }),
+    ];
+    expect(etatDu(mois)).toBe("a_valider");
+    expect(partDeLEtat(mois)).toEqual({ n: 2, sur: 4 });
+  });
+
   it("compte ce qui attend, les mois vides et les mois prêts", () => {
     const r = rangerParMois([
       piece("2026-06-03", { statut: "vue", montant: null }),
@@ -94,5 +140,28 @@ describe("la bibliothèque rangée par mois", () => {
     expect(typeRange("facture_achat", connus)).toBe("facture_achat");
     expect(typeRange("inconnu", connus)).toBe(AUTRES);
     expect(typeRange(null, connus)).toBe(AUTRES);
+  });
+});
+
+describe("les mentions « n sur total » du mois se disent dans les trois langues", () => {
+  const CLES = [
+    "cab.biblio.etat.aValider.part",
+    "cab.biblio.etat.chezLeClient.part",
+    "cab.biblio.ttcASaisir.part",
+  ] as const;
+
+  it("chaque langue porte les trois mentions, avec les mêmes variables", () => {
+    for (const langue of ["fr", "en", "ar"] as const) {
+      for (const cle of CLES) {
+        const texte = MESSAGES[langue][cle];
+        expect(texte, `${langue} ${cle}`).toBeTruthy();
+        expect(texte.match(/\{[a-z]+\}/g)?.sort(), `${langue} ${cle}`).toEqual(["{n}", "{total}"]);
+      }
+    }
+  });
+
+  it("l'arabe dit la mention en arabe, sans reste de français ni d'anglais", () => {
+    for (const cle of CLES)
+      expect(MESSAGES.ar[cle].replace(/\{[a-z]+\}/g, "")).not.toMatch(/[A-Za-z]{2,}/);
   });
 });

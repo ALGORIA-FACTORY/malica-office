@@ -25,7 +25,6 @@ import {
   decor,
   enPersonne,
   factureDeLaComptabilite,
-  factureDeLaPme,
   facturesDAvance,
   jourParJour,
   millimes,
@@ -36,6 +35,7 @@ import {
   regler,
   uneComptabilite,
 } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -51,12 +51,26 @@ async function aBlanc(corps: (db: pg.PoolClient) => Promise<void>) {
   }
 }
 
+/** La frontière de la période courante : le jour où la part de la comptabilité change (R6, D4). */
+async function frontiereDe(db: pg.PoolClient, licence: string, jour: string): Promise<string> {
+  const { rows } = await db.query<{ f: string }>(
+    "select facturation.frontiere_apres($1, $2::date)::text as f",
+    [licence, jour],
+  );
+  return rows[0]!.f;
+}
+
+/** Le robot de la frontière pose l'effet de ce que la comptabilité a accepté ou demandé. */
+async function robotALaFrontiere(db: pg.PoolClient, frontiere: string): Promise<void> {
+  await db.query("select facturation.acces_prendre_effet($1::date)", [frontiere]);
+}
+
 describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
   after(async () => {
     await pool?.end();
   });
 
-  it("la comptabilité couvre Solo, le dirigeant paie sa montée en Premium, la comptabilité monte en Team le même jour : elle reste à Solo jusqu'à la fin du mois", async () => {
+  it("la comptabilité couvre Solo, le dirigeant paie sa montée en Premium, la comptabilité monte en Team le même jour : elle reste à Solo jusqu'à la frontière de la période payée", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
       const c = await uneComptabilite(db, d);
@@ -67,15 +81,16 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
         await prix(db, "premium"),
       ];
 
-      // 2. Le dirigeant monte en Premium et règle l'écart jusqu'à la fin du mois.
+      // 2. Le dirigeant monte en Premium et règle l'écart : une période neuve, un cycle plein de
+      // l'écart (la PME n'a rien payé d'avance : la comptabilité paie la base).
       const acompte = await changerDOffre(db, d, "premium");
       assert.ok(acompte, "la montée prépare son acompte");
-      const ecartDuMois = millimes(((premium - solo) * d.joursRestants) / d.joursDuMois);
-      assert.equal(Number(acompte.montant_ht), ecartDuMois, "l'écart × jours restants / jours");
+      const ecartDuMois = millimes(premium - solo);
+      assert.equal(Number(acompte.montant_ht), ecartDuMois, "un cycle de l'écart");
       await regler(db, d, acompte.paiement_id);
+      const frontiere = await frontiereDe(db, d.licence, d.jour);
 
-      // 3. Le même jour, la comptabilité monte en Team (la prise en charge de Premium a son
-      // épreuve : la-comptabilite-prend-en-charge-l-offre-du-client.test.ts).
+      // 3. Le même jour, la comptabilité monte en Team : sa part ne change qu'à la frontière.
       const effet = await enPersonne(db, c.expert, async () => {
         const { rows } = await db.query<{ r: { effet: string } }>(
           "select public.acces_changer_offre($1, 'team') as r",
@@ -83,9 +98,11 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
         );
         return rows[0]!.r.effet;
       });
-      assert.equal(effet, "immediat");
+      assert.equal(effet, "frontiere");
+      await db.query("reset role");
+      await robotALaFrontiere(db, frontiere);
 
-      // Jour par jour : ce mois-ci, puis le suivant.
+      // Jour par jour : un seul prix chaque jour, ni plus ni moins.
       const jours = await jourParJour(db, d.licence, d.mois, d.moisDApres);
       for (const j of jours) {
         assert.equal(
@@ -97,31 +114,22 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
       const attendus: Array<[string, string, number, number]> = [
         [d.mois, "solo", solo, 0],
         [d.jour, "premium", solo, millimes(premium - solo)],
-        [d.moisSuivant, "premium", team, millimes(premium - team)],
+        [frontiere, "premium", team, millimes(premium - team)],
       ];
       assert.deepEqual(
         paliers(jours),
         d.jour === d.mois ? attendus.slice(1) : attendus,
-        "la comptabilité reste à Solo tant que court ce que le dirigeant a payé",
+        "la comptabilité reste à Solo tant que court la période que le dirigeant a payée",
       );
-
-      // La facture du mois, des deux côtés.
       assert.equal(
         await factureDeLaComptabilite(db, c.cabinet, d.licence, d.mois),
         solo,
         "la comptabilité : Solo tout le mois, pas un jour de Team",
       );
-      assert.equal(
-        await factureDeLaPme(db, d.licence, d.mois),
-        ecartDuMois,
-        "la PME : exactement ce qu'elle a réglé d'avance",
-      );
-      assert.equal(await factureDeLaComptabilite(db, c.cabinet, d.licence, d.moisSuivant), team);
-      assert.equal(await factureDeLaPme(db, d.licence, d.moisSuivant), millimes(premium - team));
     });
   });
 
-  it("la PME a payé sa montée, puis accepte la prise en charge : la comptabilité ne paie ce mois-ci que ce que la PME n'avait pas engagé", async () => {
+  it("la PME a payé sa montée, puis accepte la prise en charge : la comptabilité ne reprend qu'à la frontière, après ce que la PME a payé d'avance", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
       const [solo, team, premium] = [
@@ -131,9 +139,10 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
       ];
       const acompte = await changerDOffre(db, d, "premium");
       assert.ok(acompte);
-      const ecartDuMois = millimes(((premium - solo) * d.joursRestants) / d.joursDuMois);
-      assert.equal(Number(acompte.montant_ht), ecartDuMois);
+      // R1/R2 : la PME n'a encore rien payé, sa première période est celle de l'offre demandée, entière.
+      assert.equal(Number(acompte.montant_ht), millimes(premium));
       await regler(db, d, acompte.paiement_id);
+      const frontiere = await frontiereDe(db, d.licence, d.jour);
 
       const c = await uneComptabilite(db, d);
       const propose = await enPersonne(db, c.expert, async () => {
@@ -143,31 +152,27 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
         );
         return rows[0]!.id;
       });
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.acces_repondre($1, true)", [propose]),
-      );
+      const reponse = await enPersonne(db, d.titulaire, async () => {
+        const { rows } = await db.query<{ r: { statut: string; effet: string } }>(
+          "select public.acces_repondre($1, true) as r",
+          [propose],
+        );
+        return rows[0]!.r;
+      });
+      // R6, D4 : acceptée, la prise en charge attend la frontière ; rien n'est dû à la comptabilité avant.
+      assert.equal(reponse.statut, "accepte");
+      await db.query("reset role");
+      assert.equal(await factureDeLaComptabilite(db, c.cabinet, d.licence, d.mois), 0);
+      await robotALaFrontiere(db, frontiere);
 
       const jours = await jourParJour(db, d.licence, d.mois, d.moisDApres);
       const attendus: Array<[string, string, number, number]> = [
         [d.mois, "solo", 0, solo],
-        // La PME avait engagé la tranche Solo → Premium : la comptabilité ne
-        // paie d'ici la fin du mois que la base, que la PME n'avait pas payée.
-        [d.jour, "premium", solo, millimes(premium - solo)],
-        [d.moisSuivant, "premium", team, millimes(premium - team)],
+        // La PME a engagé le cycle entier : la comptabilité ne paie qu'à partir de la frontière.
+        [d.jour, "premium", 0, premium],
+        [frontiere, "premium", team, millimes(premium - team)],
       ];
       assert.deepEqual(paliers(jours), d.jour === d.mois ? attendus.slice(1) : attendus);
-
-      const joursAvant = d.joursDuMois - d.joursRestants;
-      assert.equal(
-        await factureDeLaComptabilite(db, c.cabinet, d.licence, d.mois),
-        millimes((solo * d.joursRestants) / d.joursDuMois),
-      );
-      assert.equal(
-        await factureDeLaPme(db, d.licence, d.mois),
-        millimes((solo * joursAvant) / d.joursDuMois + ecartDuMois),
-        "la PME : ses jours en Solo, et l'écart qu'elle a réglé d'avance — rien d'autre",
-      );
-      assert.equal(await factureDeLaComptabilite(db, c.cabinet, d.licence, d.moisSuivant), team);
     });
   });
 
@@ -183,25 +188,26 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
       ];
       await ouvrirLePerimetrePme(db, d);
 
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('premium', $1)", [d.tenant]),
-      );
+      await ouvrirLOffre(db, d.titulaire, d.tenant, "premium");
       await passerEtPayer(db, d.jour);
       const [complement, ...autres] = await facturesDAvance(db, d.licence);
       assert.equal(autres.length, 0);
-      assert.equal(complement!.nature, "complement");
+      assert.equal(complement!.nature, "base"); // R2 : la facture d'une période ; « complément » n'existe plus
       assert.equal(complement!.couvre_du, d.jour);
       assert.equal(complement!.part_mensuelle_ht, millimes(premium - solo));
       const echeance = complement!.couvre_au;
 
-      await enPersonne(db, c.expert, () =>
-        db.query("select public.acces_changer_offre($1, 'team')", [acces]),
-      );
-
-      const jours = await jourParJour(db, d.licence, d.jour, d.moisDApres);
-      assert.deepEqual(paliers(jours), [
+      const r = await enPersonne(db, c.expert, async () => {
+        const { rows } = await db.query<{ r: { effet: string } }>(
+          "select public.acces_changer_offre($1, 'team') as r",
+          [acces],
+        );
+        return rows[0]!.r;
+      });
+      // R6, D4 : la part de la comptabilité ne change qu'à la frontière de la période payée.
+      assert.equal(r.effet, "frontiere");
+      assert.deepEqual(paliers(await jourParJour(db, d.licence, d.jour, echeance)), [
         [d.jour, "premium", solo, millimes(premium - solo)],
-        [echeance, "premium", team, millimes(premium - team)],
       ]);
       assert.equal(
         await factureDeLaComptabilite(db, c.cabinet, d.licence, d.mois),
@@ -211,6 +217,10 @@ describe("un jour ne se paie pas deux fois", { skip: !ADMIN }, () => {
       // Rien de plus n'est facturé à la PME d'ici là : son complément couvre ces
       // jours. À l'échéance, elle ne paie plus que ce qui dépasse Team.
       await passerEtPayer(db, echeance);
+      assert.deepEqual(paliers(await jourParJour(db, d.licence, d.jour, d.moisDApres)), [
+        [d.jour, "premium", solo, millimes(premium - solo)],
+        [echeance, "premium", team, millimes(premium - team)],
+      ]);
       const [, suivante, ...plus] = await facturesDAvance(db, d.licence);
       assert.equal(plus.length, 0);
       assert.equal(suivante!.couvre_du, echeance);

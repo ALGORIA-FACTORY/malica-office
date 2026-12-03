@@ -23,12 +23,15 @@ import { identite } from "../depots/identite.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
+import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
+
 import {
   payerEnLigne,
   releveDuCabinet,
   type ReleveEtabli,
   virementDuReleve,
 } from "./decor-de-facture.ts";
+import { confirmer } from "./les-gestes-d-une-demande.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -72,16 +75,19 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
     // La comptabilité a invité son client dans Malica : elle peut lui attribuer un abonnement.
     await inviteeParLaComptabilite(admin, pme, expert.id);
     // Le cabinet attribue Team ; la PME accepte : le cabinet devient payeur.
-    const acces = await sousIdentite(expert.id, async (db) => {
-      const { rows } = await db.query<{ id: string }>(
-        "select public.acces_proposer($1, $2, 'team') as id",
-        [cabinet, pme],
+    // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps des deux appels.
+    await leTempsDUnEmetteur(admin, cabinet, async () => {
+      const acces = await sousIdentite(expert.id, async (db) => {
+        const { rows } = await db.query<{ id: string }>(
+          "select public.acces_proposer($1, $2, 'team') as id",
+          [cabinet, pme],
+        );
+        return rows[0]!.id;
+      });
+      await sousIdentite(dirigeant.id, (db) =>
+        db.query("select public.acces_repondre($1, true)", [acces]),
       );
-      return rows[0]!.id;
     });
-    await sousIdentite(dirigeant.id, (db) =>
-      db.query("select public.acces_repondre($1, true)", [acces]),
-    );
   });
 
   after(async () => {
@@ -344,7 +350,9 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
         );
       });
       await virementDuReleve(db, op, releve.releve_id);
-      await payerEnLigne(db, expert.id, releve.paiement_id, "CAB-3");
+      // Le lien est déjà ouvert : l'argent qui en vient ne se refuse pas, mais la base ne rouvre
+      // pas un lien pour un relevé que le virement a remplacé (20261231393000).
+      await confirmer(db, { titulaire: expert.id, tenant: cabinet }, releve.paiement_id, "CAB-3");
       assert.equal((await facturesDuReleve(db, releve.releve_id)).length, 1);
       const { rows: d } = await db.query<{ montant: string; payeur_tenant_id: string }>(
         "select montant::text, payeur_tenant_id from facturation.paiements_en_double where paiement_id = $1",

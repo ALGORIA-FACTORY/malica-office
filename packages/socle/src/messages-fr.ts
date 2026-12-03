@@ -101,9 +101,11 @@ export const fr = {
   "auth.reset.title": "Nouveau mot de passe",
   "adresse.titre": "Adresse à confirmer",
   "adresse.texte":
-    "Un lien de confirmation vient de partir à l'adresse de votre compte. Tant qu'elle n'est pas confirmée, aucune invitation d'un cabinet ou d'une société ne s'ouvre ici.",
+    "L'adresse de votre compte n'est pas encore confirmée. Tant qu'elle ne l'est pas, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici. Le lien de confirmation s'ouvre depuis le courrier reçu à l'inscription ; vous pouvez le renvoyer.",
   "adresse.renvoyer": "Renvoyer le lien",
   "adresse.renvoye": "Lien renvoyé. Regardez aussi les courriers indésirables.",
+  "adresse.nonEnvoye":
+    "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
   "adresse.page.titre": "Confirmer l'adresse",
   "adresse.page.confirmee":
     "Votre adresse est confirmée. Vos invitations peuvent maintenant s'ouvrir.",
@@ -148,7 +150,7 @@ export const fr = {
   "plan.tiers.dossier": "Dossier",
   "plan.tiers.chooseDossier": "Choisissez un dossier",
   "plan.tiers.noDossier":
-    "Choisissez un dossier : les tiers appartiennent aux livres d’une entreprise, pas à ceux de la comptabilité.",
+    "Choisissez un dossier : les tiers appartiennent aux livres d’une société, pas à ceux de la comptabilité.",
   "plan.tiers.raison": "Raison sociale",
   "plan.tiers.matricule": "Matricule fiscal",
   "plan.tiers.collectif": "Compte collectif",
@@ -500,6 +502,26 @@ export const fr = {
   "pme.home.echecs.titre#one": "1 pièce n’a pas pu être lue",
   "pme.home.echecs.titre#other": "{count} pièces n’ont pas pu être lues",
   "pme.capture.verif.suivante": "C’est bon · suivante",
+  "pme.verif.alerte.non_lue":
+    "Rien n’a pu être lu sur cette pièce : elle n’est pas lue. Reprenez la photo, ou corrigez-la à la main.",
+  "pme.verif.alerte.total_absent":
+    "Le total n’a pas été lu. Corrigez-le d’après la pièce avant de continuer.",
+  "pme.verif.alerte.total_en_ecart":
+    "Le total lu ne correspond pas au calcul de la pièce (hors taxes, TVA, droits). Vérifiez-le sur la pièce.",
+  "pme.verif.alerte.total_non_verifie":
+    "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
+  "pme.verif.alerte.avoir":
+    "Cette pièce est un avoir : elle ne se comptabilise pas comme un achat. Vérifiez-la avec votre comptabilité.",
+  "pme.verif.alerte.autre_societe":
+    "Cette pièce n’est pas au nom de votre société : les parties lues sont d’une autre société. Vérifiez qu’elle vous concerne avant de continuer.",
+  "pme.verif.passer": "Passer cette pièce, sans l’envoyer",
+  "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
+  "cab.file.alerte.non_lue": "Non lue",
+  "cab.file.alerte.total_absent": "Total absent",
+  "cab.file.alerte.total_en_ecart": "Total en écart",
+  "cab.file.alerte.total_non_verifie": "Total non vérifié",
+  "cab.file.alerte.avoir": "Avoir",
+  "cab.file.alerte.autre_societe": "Autre société",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",
@@ -646,6 +668,11 @@ export const fr = {
   "pme.verifie.tvaCollectee": "TVA que vous avez collectée",
   "pme.citation.source": "source",
   "pme.citation.aVerifier": "à vérifier",
+  "pme.lecture.globalePeuSure":
+    "Lecture globalement peu sûre : comparez avec la pièce avant de valider.",
+  "pme.lecture.raison.lecture_peu_sure": "Ce champ est difficile à lire sur la pièce.",
+  "pme.lecture.raison.ne_ferme_pas": "Les montants ne retombent pas sur le total.",
+  "pme.lecture.raison.date_hors_periode": "Cette date ne cadre pas avec la réception de la pièce.",
   "pme.piece.retour": "Vos documents",
   "pme.piece.voir": "Voir la facture",
   "pme.detail.voir": "Voir le détail",
@@ -698,6 +725,15 @@ export const fr = {
   "pme.crayon.champQuantite": "Votre quantité",
   "pme.crayon.champTexte": "Libellé tel qu’imprimé",
   "pme.crayon.champCode": "Choisissez le code de TVA",
+  "pme.crayon.champRetenue": "Choisissez la retenue à la source",
+  "pme.crayon.retenue.aucune": "Aucune retenue à la source",
+  "pme.crayon.retenue.famille.ir": "Impôt sur le revenu",
+  "pme.crayon.retenue.famille.tva": "TVA retenue",
+  "pme.crayon.retenue.seuil": "à partir de {seuil} {devise}",
+  "pme.crayon.retenue.vide":
+    "Aucune retenue à la source n’est prévue au référentiel à la date de cette pièce.",
+  "pme.crayon.aideRetenue":
+    "Vous choisissez le taux, vous ne saisissez pas de montant : il est calculé d’après ce taux, puis la facture est contrôlée. Votre comptabilité valide.",
   "pme.crayon.ligne.designation": "Libellé",
   "pme.crayon.ligne.quantity": "Quantité",
   "pme.crayon.ligne.unit_price_ht": "Prix unitaire HT",
@@ -866,6 +902,12 @@ export const fr = {
   "pme.home.voix.aExporter": "{count} pièces attendent d’être remises à votre comptable.",
   "pme.home.voix.aExporter#one": "Une pièce attend d’être remise à votre comptable.",
   "pme.home.voix.aExporter#other": "{count} pièces attendent d’être remises à votre comptable.",
+  "pme.home.voix.chezLeCabinet":
+    "{count} pièces sont chez votre comptabilité : {mois} n’est pas encore bouclé.",
+  "pme.home.voix.chezLeCabinet#one":
+    "Une pièce est chez votre comptabilité : {mois} n’est pas encore bouclé.",
+  "pme.home.voix.chezLeCabinet#other":
+    "{count} pièces sont chez votre comptabilité : {mois} n’est pas encore bouclé.",
   "pme.home.ecart.simple": "{ecart} depuis {mois}.",
   "pme.home.ecart.suite": "{ecart} depuis {mois} — {suite} mois de suite.",
   "pme.home.ecart.inconnu": "Pas encore de quoi comparer.",
@@ -1437,7 +1479,7 @@ export const fr = {
   "pme.assistant.outil.conseil_fiscal": "Je cherche dans les textes fiscaux…",
   "pme.assistant.outil.calculer": "Je fais le calcul…",
   "pme.assistant.outil.action_proposer": "Je prépare une proposition…",
-  "pme.assistant.proposition.envoyer_au_cabinet": "Envoyer au cabinet",
+  "pme.assistant.proposition.envoyer_au_cabinet": "Envoyer à votre comptabilité",
   "pme.assistant.proposition.valider_ecriture": "Valider l'écriture",
   "pme.assistant.proposition.titre": "Malica propose — rien n'est fait sans vous",
   "pme.assistant.proposition.confirmer": "Confirmer",
@@ -1528,7 +1570,7 @@ export const fr = {
   "tour.assistant.plafond.borne": "Un montant positif, deux décimales au plus.",
   "tour.assistant.relecture": "Réponse à confirmer",
   "tour.assistant.relecture.aide":
-    "Ce que Malica fait quand un avis engage le dossier d'une société suivie par un cabinet, et quand les textes ne répondent pas à une question de droit.",
+    "Ce que Malica fait quand un avis engage le dossier d'une société suivie par une comptabilité, et quand les textes ne répondent pas à une question de droit.",
   "tour.assistant.relecture.enVigueur": "En vigueur depuis le {date} — {motif}",
   "tour.assistant.relecture.absente":
     "Aucune décision en base : la réponse est retenue et le chiffre sans source est retiré.",
@@ -1637,6 +1679,7 @@ export const fr = {
   "cab.abo.col.propose": "Proposé le",
   "cab.abo.col.effet": "En vigueur",
   "cab.abo.statut.propose": "En attente de sa réponse",
+  "cab.abo.statut.accepte": "Accepté, pris en charge au prochain renouvellement",
   "cab.abo.statut.actif": "Couvert par vous",
   "cab.abo.statut.suspendu": "Suspendu",
   "cab.abo.statut.termine": "Terminé",
@@ -1847,6 +1890,10 @@ export const fr = {
   "cab.notif.kind.piece.a_revalider": "Une pièce corrigée par le client est à revalider.",
   "cab.notif.kind.acces.propose": "Une prise en charge d'abonnement a été proposée au client.",
   "cab.notif.kind.acces.accepte": "Le client a accepté la prise en charge de son abonnement.",
+  "cab.notif.kind.acces.monte": "L'abonnement du client a été monté à une offre supérieure.",
+  "cab.notif.kind.acces.arrete": "La comptabilité ne prend plus en charge l'abonnement du client.",
+  "cab.notif.kind.acces.descente_demandee":
+    "Une descente d'abonnement a été demandée au client : il doit répondre.",
   "cab.notif.kind.acces.repris": "L'abonnement du client repasse à sa charge.",
   "cab.notif.kind.acces.refuse": "Le client a refusé la prise en charge de son abonnement.",
   "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue du siège.",
@@ -1866,6 +1913,7 @@ export const fr = {
   "cab.demande.accorder": "Accorder",
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
+  "cab.demande.motifDuClient": "Motif du client :",
   "cab.code.derive": "Calculé par le Socle à partir des valeurs citées.",
   "cab.code.sansCitation": "Aucun jeton de la pièce ne porte cette valeur.",
   "cab.code.jetonIntrouvable": "Le jeton désigné n'existe pas dans le plan de la page.",
@@ -2151,7 +2199,7 @@ export const fr = {
   "reglages.compta.arrete": "Réglage arrêté.",
   "reglages.compta.vide": "Aucun réglage comptable pour ce pack.",
   "cab.integ.lede":
-    "Ce qui entre et ce qui sort du Socle. Une intégration ne franchit jamais la frontière du tenant : c’est la base qui l’applique, pas la clé.",
+    "Ce qui entre et ce qui sort du Socle. Une intégration ne sort jamais du périmètre de la comptabilité : c’est la base qui l’applique, pas la clé.",
   "cab.integ.app.nom": "Application PME",
   "cab.integ.app.nature": "Entrée · Android et iOS",
   "cab.integ.app.note":
@@ -2195,7 +2243,7 @@ export const fr = {
   "cab.integ.etat.jamaisAppelee": "jamais appelée",
   "cab.integ.cle.titre": "Clé de la comptabilité",
   "cab.integ.cle.portee":
-    "Portée : lecture des écritures et dépôt de pièces, sur les mandats de la comptabilité uniquement. L’isolation du tenant est appliquée par la base, pas par la clé.",
+    "Portée : lecture des écritures et dépôt de pièces, sur les mandats de la comptabilité uniquement. L’isolation entre comptabilités est appliquée par la base, pas par la clé.",
   "cab.integ.cle.nouvelle":
     "Voici votre clé. Elle ne sera plus jamais affichée : copiez-la maintenant et rangez-la dans l’outil qui l’utilisera.",
   "cab.integ.cle.copier": "Copier",
@@ -2446,6 +2494,7 @@ export const fr = {
   "refus.organisation.deja_dirigee":
     "Cette société a déjà des membres : ses dirigeants invitent eux-mêmes.",
   "refus.archivage.motif_requis": "Dites pourquoi cette organisation est archivée.",
+  "refus.reactivation.motif_requis": "Dites pourquoi cette société est réactivée.",
   "refus.organisation.emettrice":
     "Cette organisation émet les factures Malica : désignez un autre émetteur avant de l’archiver.",
   "refus.introuvable.invitation": "Invitation introuvable, ou vous n’y avez pas accès.",
@@ -2500,6 +2549,8 @@ export const fr = {
   "refus.conversation.auteur_fixe": "Une conversation garde son auteur.",
   "refus.conversation.dossier_fixe": "Une conversation garde son dossier.",
   "refus.conversation.question_vide": "Écrivez votre question avant de l’envoyer.",
+  "refus.debit.trop_d_appels":
+    "Trop de demandes en peu de temps : patientez une minute, puis reprenez.",
   "refus.assistant.debit":
     "Vous posez vos questions très vite : attendez une minute, puis reprenez.",
   "refus.assistant.quota_du_jour":
@@ -2609,8 +2660,6 @@ export const fr = {
   "refus.referentiel.famille_absente":
     "Aucune famille du pack ne correspond à « {designation} » : le référentiel est incomplet.",
   "refus.referentiel.gabarit_absent": "Aucun modèle de message {code} pour le canal {canal}.",
-  "refus.relances.reglage_absent":
-    "Le réglage des relances n'est pas pris : aucun courriel ne part tant que l'exploitant ne l'a pas fixé.",
   "refus.referentiel.parametre_fiscal_absent":
     "Paramètre fiscal introuvable : {code} ({juridiction}) au {date}. Aucune valeur par défaut n’est appliquée.",
   "refus.referentiel.parametre_fiscal_non_etabli":
@@ -2747,11 +2796,37 @@ export const fr = {
   "refus.forfait.sans_trou":
     "Une période de forfait reprend le jour où la précédente s’arrête ({fin}), et non le {debut}.",
   "refus.forfait.empeche": "Ce changement d’offre n’est pas possible pour cette société.",
+  "refus.resiliation.deja_effective":
+    "La résiliation a déjà pris effet : réactivez l’abonnement pour le reprendre.",
+  "refus.resiliation.pas_resiliee": "Cet abonnement n’est pas résilié : il n’y a rien à réactiver.",
   "refus.annuel.ferme": "L’abonnement à l’année n’est pas ouvert pour cette société.",
+  "refus.annuel.resiliation_programmee":
+    "Une résiliation est programmée : annulez-la avant de souscrire à l'année.",
   "refus.recharge.palier_inconnu": "Ce palier de recharge n’existe pas.",
   "refus.recharge.offre_sans_recharge":
     "L’offre de cette société ne porte pas de recharge de lectures.",
   "refus.grille.trous": "La grille laisse des trous : {trous}.",
+  "refus.facture.figee":
+    "Une facture émise ne change jamais : une erreur se corrige par un avoir, émis à la main depuis la tour.",
+  "refus.avoir.facture_non_emise":
+    "Cette facture n’est pas une facture émise : aucun avoir ne peut la corriger.",
+  "refus.avoir.raison_trop_courte":
+    "Dites pourquoi : une raison d’au moins {min} caractères est requise.",
+  "refus.avoir.motif_deja_credite":
+    "Cette facture a déjà un avoir pour ce motif : un seul avoir par motif et par facture.",
+  "refus.avoir.montant_invalide":
+    "Le montant de l’avoir doit être strictement positif, avec les décimales de la devise.",
+  "refus.avoir.depasse_le_reste":
+    "L’avoir dépasse ce qui reste à créditer sur cette facture : {reste} {devise} HT au plus.",
+  "refus.avoir.creation_directe":
+    "Un avoir ne naît que par la porte de la tour : aucune création directe, aucun avoir automatique.",
+  "refus.avoir.societe_introuvable":
+    "La société de cette facture est introuvable : l’avoir ne peut pas être tracé.",
+  "refus.avoir.demande_introuvable": "Cette demande d’avoir est introuvable.",
+  "refus.avoir.demande_deja_validee": "Cette demande d’avoir est déjà validée.",
+  "refus.avoir.validation_par_un_autre":
+    "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
+  "refus.annonce.introuvable": "Cette annonce de changement de prix est introuvable.",
   "refus.lecture.refusee": "La lecture de cette pièce est refusée pour ce dossier.",
   "refus.lecture.champ_inconnu":
     "Ce champ ou cette grille n’existe pas au référentiel à la date de la pièce.",
@@ -2774,13 +2849,31 @@ export const fr = {
   "refus.relecture_nuit.passage_ferme": "Ce passage de nuit est fermé.",
   "refus.facturation_auto.rattrapage_hors_bornes":
     "Le rattrapage compte au moins un mois : le mois qui vient de se clore.",
+  "refus.facturation_auto.rattrapage_trop_long":
+    "Le rattrapage compte au plus {max} mois : au-delà, une période oubliée se rejoue par la tour, pas par une fenêtre élargie.",
   "refus.fonction.inconnue": "La tour ne connaît pas cette fonction.",
   "refus.facturation_auto.perimetre_inconnu":
-    "Un périmètre de facturation est « cabinets » ou « pme ».",
+    "Un périmètre de facturation est « comptabilités » ou « PME ».",
   "refus.facturation.premier_du_mois": "Une période de facturation commence le premier du mois.",
+  "refus.facturation.licence_sans_tarif":
+    "L’offre {offre} n’a pas de prix au {le} : aucune période ne se chiffre ni ne se facture sans prix, et aucun tarif n’est inventé.",
   "refus.facturation.destinataire_sans_nom":
     "Le destinataire {destinataire} n’a pas de nom : une facture sans destinataire n’est pas une facture.",
   "refus.facturation.rien_a_facturer": "Rien à facturer pour {periode}.",
+  "refus.facturation.fiscalite_perimee":
+    "La TVA ou le droit de timbre de cette facture ne sont pas ceux du premier jour de la période qu’elle couvre : elle ne s’émet pas au mauvais taux.",
+  "refus.referentiel.ambigu":
+    "Le référentiel porte deux valeurs fiscales pour le même jour : la plateforme doit corriger ses lignes datées.",
+  "refus.fiscalite.retroactive":
+    "Une loi de finances ne s’applique jamais à rebours : elle se saisit pour une date future, et un trou ne se comble que sur des jours où aucune facture n’est émise.",
+  "refus.fiscalite.deja_datee":
+    "Une ligne fiscale est déjà datée à cette date ou après : elle ne se réécrit pas.",
+  "refus.fiscalite.pas_un_trou":
+    "Une ligne fiscale couvre déjà une partie de ces jours : ce n’est pas un trou, et une ligne existante ne se modifie pas.",
+  "refus.fiscalite.reference_manquante":
+    "La référence légale est obligatoire : citez l’article de la loi de finances (et le JORT), puis recommencez.",
+  "refus.fiscalite.motif_manquant":
+    "Le motif est obligatoire : dites pourquoi cette période est saisie, puis recommencez.",
   "refus.facturation.deja_emise": "La facture de cette comptabilité pour {periode} existe déjà.",
   "refus.facturation.payeur_introuvable":
     "La licence {licence} est introuvable : le payeur d’une facture ne se devine pas.",
@@ -2799,6 +2892,12 @@ export const fr = {
   "refus.facturation.serie_invalide":
     "Série invalide : lettres capitales et chiffres séparés par des tirets, et un compteur de 4 à 9 chiffres.",
   "refus.facturation.reglage_date": "Un réglage des factures vaut pour aujourd’hui ou plus tard.",
+  "refus.facturation.echeance_invalide":
+    "L’échéance de paiement doit être un nombre entier de jours, de 0 à 365.",
+  "refus.facturation.echeance_a_dire":
+    "Aucune échéance de paiement n’est en vigueur : la décision doit la dire (jours_echeance).",
+  "refus.catalogue.confiance_inconnue":
+    "Ce niveau de confiance n’existe pas : choisissez confirmé, à confirmer ou non trouvé.",
   "refus.facturation.devise_inconnue": "Cette devise n’existe pas au référentiel.",
   "refus.facturation.renvoi_pme_seulement":
     "Seule la facture d’une société se renvoie par courriel.",
@@ -2808,7 +2907,14 @@ export const fr = {
   "refus.paiement.adresse_https": "Ce prestataire demande l’adresse https de son API.",
   "refus.paiement.prestataire_inconnu": "Ce prestataire de paiement n’existe pas.",
   "refus.paiement.simulateur_ferme": "Le simulateur de paiement n’est pas ouvert ici.",
+  "refus.paiement.constat_reserve":
+    "Un paiement reçu ou refusé ne se constate que par le serveur, après la réponse du prestataire : rien n’a été inscrit.",
   "refus.paiement.moyen_inconnu": "Ce moyen de paiement n’existe pas au paramétrage : {moyen}.",
+  "refus.retenue.taux_inconnu":
+    "Cette retenue à la source n’existe pas au référentiel à la date de la pièce.",
+  "refus.retenue.base_inconnue":
+    "La base et la TVA de la facture ne se lisent pas : corrigez-les d’abord, la retenue se calcule dessus.",
+  "refus.retenue.sous_le_seuil": "Le seuil de cette retenue n’est pas atteint ({seuil}).",
   "refus.paiement.deja_annulation": "Cette ligne est déjà une annulation.",
   "refus.paiement.deja_annule": "Ce paiement est déjà annulé.",
   "refus.recu.attestation": "Seul un reçu issu d’une pièce atteste des règlements.",
@@ -2898,6 +3004,7 @@ export const fr = {
   "refus.piece.aucune_demande": "Aucune demande n’est en attente sur cette pièce.",
   "refus.piece.motif_requis": "Un refus doit dire pourquoi : écrivez le motif.",
   "refus.piece.motif_trop_long": "Le motif est trop long : abrégez-le.",
+  "refus.demande.motif_requis": "Une demande de suppression doit dire pourquoi : écrivez le motif.",
   "refus.rattachement.motif": "Dites pourquoi vous détachez ce document.",
   "refus.rattachement.absent": "Ce document n’est pas rattaché à cette pièce.",
   "refus.rattachement.a_elle_meme": "Une pièce ne se rattache pas à elle-même.",
@@ -3556,6 +3663,8 @@ export const fr = {
   "notif.kind.acces.propose": "Votre comptabilité propose de prendre votre abonnement en charge",
   "notif.kind.acces.accepte":
     "Votre abonnement est désormais pris en charge par votre comptabilité",
+  "notif.kind.acces.retire":
+    "Votre comptabilité a retiré sa proposition de prise en charge de votre abonnement",
   "notif.kind.acces.repris": "Votre abonnement continue, désormais à votre charge",
   "pme.mandat.kicker": "Un mandat de comptabilité vous est proposé",
   "pme.mandat.texte":
@@ -4149,8 +4258,8 @@ export const fr = {
   "tour.menu.grille": "Grille et offres",
   "tour.menu.paiement": "Paiement en ligne",
   "tour.menu.emetteur": "Émetteur",
-  "tour.menu.relances": "Relances",
   "tour.menu.calendrier": "Calendrier fiscal",
+  "tour.menu.fiscalite": "Fiscalité",
   "tour.menu.pannes": "Journal des pannes",
   "tour.menu.licences": "Licences",
   "tour.menu.lecture": "Lecture",
@@ -4205,6 +4314,87 @@ export const fr = {
   "tour.fiche.payeur": "Payé par",
   "tour.fiche.payeur.cabinet": "La comptabilité",
   "tour.fiche.payeur.direct": "La PME",
+  "tour.fiche.origine": "Abonnement",
+  "tour.fiche.origine.direct": "Le sien : société en direct, sans comptabilité",
+  "tour.fiche.origine.inscrite_seule":
+    "Le sien : la société s'est inscrite seule, sa comptabilité ne lui attribue rien",
+  "tour.fiche.origine.invitee":
+    "Invitée par sa comptabilité : elle peut lui attribuer un abonnement",
+  "tour.fiche.origine.reprise":
+    "Reprise par sa comptabilité actuelle (invitée par une autre) : elle peut lui attribuer un abonnement",
+  "tour.fiche.origine.attribue": "Attribué par sa comptabilité",
+  "tour.menu.controle": "Contrôle",
+  "tour.menu.journal": "Journal d'audit",
+  "tour.menu.gabarits": "Gabarits de courriel",
+  "tour.menu.operateurs": "Opérateurs",
+  "tour.menu.support": "Support",
+  "tour.menu.catalogue": "Catalogue des références",
+  "tour.journal.titre": "Journal d'audit",
+  "tour.journal.aide":
+    "Tous les gestes de la plateforme, du plus récent : ceux de la tour, ceux sur une licence, les actes sans société. Lecture seule : une ligne ne se modifie pas et ne s'efface pas.",
+  "tour.journal.filtre": "Filtrer par début d'action (ex. licence.)",
+  "tour.journal.plusAncien": "Gestes plus anciens",
+  "tour.journal.vide": "Aucun geste à afficher",
+  "tour.journal.videAide": "Aucune ligne ne répond à ce filtre, ou rien n'a encore été journalisé.",
+  "tour.journal.sansAuteur": "Auteur non enregistré",
+  "tour.journal.source.tour": "Tour",
+  "tour.journal.source.licence": "Licence",
+  "tour.journal.source.plateforme": "Plateforme",
+  "tour.gabarits.titre": "Gabarits de courriel",
+  "tour.gabarits.aide":
+    "Le texte en vigueur de chaque courriel, par langue ; les variables sont en évidence. Lecture seule : une modification est une nouvelle version datée, posée par migration, jamais une ligne réécrite.",
+  "tour.gabarits.chercher": "Chercher une clé de courriel",
+  "tour.gabarits.vide": "Aucun gabarit",
+  "tour.gabarits.videAide":
+    "Aucune clé ne répond à cette recherche, ou aucun texte n'est en vigueur.",
+  "tour.gabarits.langueManquante": "Langue manquante : {langues}",
+  "tour.gabarits.variablesDifferentes":
+    "Variables qui ne sont pas dans toutes les langues : {variables}",
+  "tour.gabarits.versions": "{count} versions, en vigueur depuis le {depuis}",
+  "tour.gabarits.versions#one": "Une version, en vigueur depuis le {depuis}",
+  "tour.gabarits.versions#other": "{count} versions, en vigueur depuis le {depuis}",
+  "tour.operateurs.titre": "Opérateurs de la plateforme",
+  "tour.operateurs.roleUnique":
+    "Il n'existe qu'un seul rôle de plateforme : l'opérateur, qui a la main sur toute la tour. L'accès total, à toutes les organisations, s'accorde en plus, motif à l'appui.",
+  "tour.operateurs.vide": "Aucun opérateur",
+  "tour.operateurs.videAide": "Aucun compte n'est désigné opérateur.",
+  "tour.operateurs.depuis": "Depuis le {date}",
+  "tour.operateurs.par": "désigné par {email}",
+  "tour.operateurs.parInconnu": "auteur de la désignation non enregistré",
+  "tour.operateurs.accesTotal": "Accès total",
+  "tour.support.titre": "Support : voir un client",
+  "tour.support.aide":
+    "Cherchez une société, dites pourquoi vous la consultez : la base rend sa fiche en nombres (offre, effectifs, bibliothèque). Jamais un document, un nom de membre ni un montant de pièce.",
+  "tour.support.journalise": "Chaque consultation est journalisée, avec votre motif.",
+  "tour.support.chercher": "Chercher une société (nom ou matricule)",
+  "tour.support.consulter": "Consulter la fiche",
+  "tour.support.lectureSeule": "Lecture seule : vous voyez la société sans entrer dans son espace.",
+  "tour.support.licence": "Offre {offre}, licence {statut}",
+  "tour.support.sansLicence": "Aucune licence",
+  "tour.support.sansMembre": "Aucun membre",
+  "tour.support.bibliotheque":
+    "Bibliothèque : pièces {documents}, transmises ce mois {mois}, dernier dépôt le {dernier}",
+  "tour.catalogue.titre": "Catalogue des références",
+  "tour.catalogue.aide":
+    "Chaque taux, seuil ou paramètre que la base tient pour vrai, avec sa source, sa date d'effet et sa confiance. L'incertain s'affiche tel quel. Lecture seule : la TVA et le timbre se saisissent dans Fiscalité.",
+  "tour.catalogue.confiance": "Confiance",
+  "tour.catalogue.toutes": "Toutes les confiances",
+  "tour.catalogue.chercher": "Chercher par code ou libellé",
+  "tour.catalogue.total": "{count} références",
+  "tour.catalogue.total#one": "Une référence",
+  "tour.catalogue.total#other": "{count} références",
+  "tour.catalogue.vide": "Aucune référence",
+  "tour.catalogue.videAide": "Aucune ligne ne répond à ce filtre.",
+  "tour.catalogue.sansSource": "Source non renseignée",
+  "tour.catalogue.horsVigueur": "hors vigueur",
+  "tour.catalogue.suivant": "Suivantes",
+  "tour.catalogue.precedent": "Précédentes",
+  "tour.catalogue.confiance.confirme": "Confirmé",
+  "tour.catalogue.confiance.a_confirmer": "À confirmer",
+  "tour.catalogue.confiance.non_trouve": "Non trouvé",
+  "tour.catalogue.pack.depuis": "depuis le {date}",
+  "tour.catalogue.pack.ratifie": "ratifié le {date}",
+  "tour.catalogue.pack.nonRatifie": "Pack non ratifié par un humain",
   "tour.fiche.reste": "Reste dû",
   "tour.fiche.sansLicence": "Aucune licence : rien à gérer.",
   "tour.fermer": "Fermer",
@@ -4229,6 +4419,22 @@ export const fr = {
   "tour.geste.suspendre.confirmer": "Suspendre la licence",
   "tour.geste.reprendre.confirmer": "Reprendre la licence",
   "tour.geste.lectures.confirmer": "Accorder les lectures",
+  "tour.geste.archiver": "Archiver",
+  "tour.geste.archiver.confirmer": "Archiver la société",
+  "tour.geste.archiver.explication":
+    "La société ne compte plus dans les places de la licence : sa place est libérée. Elle sortira du prix à la prochaine période de facturation ; la période déjà facturée ne change pas et rien n'est remboursé. L'accès de sa comptabilité prend fin. Rien n'est supprimé.",
+  "tour.geste.archiver.fait":
+    "Société archivée. Sa place est libérée ; elle sortira du prix à la prochaine période de facturation. La période déjà facturée ne change pas.",
+  "tour.geste.reactiver": "Réactiver",
+  "tour.geste.reactiver.confirmer": "Réactiver la société",
+  "tour.geste.reactiver.explication":
+    "La société recompte dès maintenant dans les sociétés et les places de la licence. Si l'abonnement en cours la comptait déjà, rien n'est facturé de plus : elle entre dans le prix à la prochaine période de facturation. Si sa place a été reprise, ou si une période a été renouvelée sans elle, et qu'elle dépasse les sociétés comprises dans l'offre, une facture de société en plus est demandée, la valeur non utilisée de la période en cours déduite. L'ancien accès de sa comptabilité ne revient pas. Rien n'est supprimé.",
+  "tour.geste.reactiver.fait":
+    "Société réactivée. Elle recompte dès maintenant dans les sociétés et les places de la licence. Si elle dépasse ce que la période en cours couvre, une facture de société en plus est demandée ; sinon elle entre dans le prix à la prochaine période de facturation.",
+  "tour.geste.reactiver.deja": "Cette société n'était déjà plus archivée : rien n'a changé.",
+  "tour.archivees.titre": "Sociétés archivées",
+  "tour.archivees.vide": "Aucune société archivée.",
+  "tour.archivees.le": "Archivée le {date}",
   "tour.geste.nombre": "Nombre",
   "tour.geste.mois": "Mois",
   "tour.gerer": "Gérer",
@@ -4348,7 +4554,8 @@ export const fr = {
   "tour.emetteur.confirmer":
     "{nom} deviendra l'émetteur des factures de la plateforme. Dites pourquoi, puis enregistrez.",
   "tour.grille": "La grille",
-  "tour.grille.date": "Date d'effet (demain au plus tôt)",
+  "tour.grille.date":
+    "Date d'effet (le préavis s'applique : la vérification dit la première date permise)",
   "tour.grille.offres": "Offres",
   "tour.grille.recharges": "Recharges",
   "tour.grille.verifier": "Vérifier",
@@ -4391,6 +4598,26 @@ export const fr = {
   "tour.trou.paliers_non_croissants": "Les paliers ne montent pas : {detail}",
   "tour.trou.gros_palier_moins_avantageux":
     "Le plus gros palier n'est pas le plus avantageux : {detail}",
+  "tour.trou.preavis_insuffisant": "Un changement de prix se dit un mois avant : {detail}",
+  "tour.trou.preavis_non_regle": "Aucun préavis n’est réglé pour un changement de grille.",
+  "tour.trou.date_deja_publiee": "Une grille est déjà publiée pour cette date : {detail}",
+  "tour.factures.avoir": "Émettre un avoir",
+  "tour.factures.avoir.confirmer":
+    "Avoir sur la facture {numero} : dites pourquoi. Une facture émise ne change pas, l’avoir la corrige.",
+  "tour.factures.avoir.raison": "Raison de l’avoir",
+  "tour.factures.avoir.montant": "Montant HT (vide : tout ce qui reste)",
+  "tour.factures.avoir.emis": "L’avoir {numero} est émis. Rien n’est envoyé au client.",
+  "tour.factures.avoir.attente": "La demande d’avoir attend la validation d’une seconde personne.",
+  "tour.factures.est_un_avoir": "Avoir",
+  "tour.annonces": "Annonces de changement de prix",
+  "tour.annonces.aide":
+    "Un changement de prix se dit à tous au moins un mois avant sa date d’effet. L’alerte n’arrive que dans l’application ; une personne qui échoue reste à reprendre.",
+  "tour.annonces.aucune": "Aucune annonce à faire.",
+  "tour.annonces.ligne": "Prix du {date} · à dire avant le {avant} · {restants} à prévenir",
+  "tour.annonces.en_retard": "En retard",
+  "tour.annonces.faite": "Annoncée",
+  "tour.annonces.reprendre": "Annoncer",
+  "tour.annonces.reprise": "Prévenus : {emis} ; à reprendre : {erreurs}.",
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":
@@ -4448,16 +4675,6 @@ export const fr = {
   "tour.designation.motif.arret.budgets_epuises":
     "arrêt : les deux budgets sont épuisés, lecture par le Sudoku seul",
   "tour.designation.motif.arret.chaine_vide": "arrêt : aucune chaîne réglée",
-  "tour.relances": "Relances d'impayé",
-  "tour.relances.aide":
-    "Quand elles sont ouvertes, Malica écrit au titulaire d'une facture en retard : un rappel, une relance, un avis, puis l'annonce de la suspension. Un seul courriel par facture et par palier. Fermées, rien ne part.",
-  "tour.relances.actives": "Envoyer les relances",
-  "tour.relances.suspension": "Suspendre d'office la licence au dernier palier",
-  "tour.relances.suspension.aide":
-    "Sinon, la suspension reste votre geste, dans la liste des licences.",
-  "tour.relances.etat.fermees": "Fermées : aucune relance ne part.",
-  "tour.relances.etat.ouvertes": "Ouvertes depuis le {date}.",
-  "tour.relances.etat.suspension": "Ouvertes depuis le {date}, avec suspension automatique.",
   "tour.menu.facturation": "Facturation automatique",
   "tour.menu.factures": "Factures",
   "tour.factures": "Les factures de la plateforme",
@@ -4527,6 +4744,70 @@ export const fr = {
   "refus.virement.date":
     "La date du virement ne peut être ni à venir, ni antérieure au mois du relevé.",
   "refus.virement.reference": "Indiquez la référence du virement.",
+  "refus.paiement.notification_inconnue":
+    "Le prestataire a notifié un paiement que nous ne savons pas rattacher : vérifiez chez lui si de l’argent a été débité.",
+  "tour.atraiter.famille.notification_inconnue": "Notification de paiement inconnue",
+  "tour.atraiter.geste.notification_constatee": "Argent constaté",
+  "tour.atraiter.geste.notification_sans_argent": "Aucun argent débité",
+  "tour.atraiter.geste.passer_outre": "Toujours envoyer les factures",
+  "tour.atraiter.geste.respecter": "Respecter la préférence",
+  "refus.notification.canal_absent":
+    "Le courriel est fermé chez cette personne : la pièce due ne lui est pas parvenue.",
+  "refus.notification.cadence":
+    "Cette personne a choisi de ne recevoir aucun message : la pièce due ne lui est pas parvenue.",
+  "tour.atraiter.famille.courriel_transactionnel_abandonne": "Courriel de facture non envoyé",
+  "tour.atraiter.geste.courriel_transmettre": "Envoyer malgré la préférence",
+  "refus.facturation_auto.prerequis_manquant":
+    "La facturation ne peut pas s’ouvrir : il manque un prérequis (émetteur, série, fiscalité, grille ou fuseau).",
+  "refus.facturation_auto.perimetre_ferme":
+    "Ce périmètre de facturation est fermé : ouvrez-le d’abord.",
+  "refus.facturation_auto.perimetre_coupe":
+    "Ce périmètre de facturation est coupé alors que des abonnements sont dus : ouvrez-le puis rattrapez.",
+  "refus.facturation.emetteur_absent":
+    "Aucun émetteur n’est désigné : la facturation ne peut rien demander, l’opération est refusée.",
+  "tour.atraiter.famille.perimetre_coupe_pme": "Périmètre PME coupé",
+  "tour.atraiter.famille.perimetre_coupe_cabinets": "Périmètre des comptabilités coupé",
+  "tour.atraiter.geste.rattraper": "Repasser la facturation",
+  "tour.atraiter.geste.rouvrir": "Rouvrir le périmètre",
+  "refus.facturation.echeance_hors_fenetre":
+    "Un mois de relevé est plus ancien que la fenêtre de rattrapage : demandez-le ou passez-le en pertes depuis la tour.",
+  "tour.atraiter.famille.echeance_hors_fenetre": "Échéance de comptabilité hors fenêtre",
+  "tour.atraiter.geste.echeance_demander": "Demander le relevé du mois",
+  "tour.atraiter.geste.echeance_en_pertes": "Passer en pertes",
+  "refus.facturation.licence_sans_societe":
+    "Cette licence n’a plus de société à facturer : désignez la société depuis la tour pour que la demande à payer se pose.",
+  "refus.facturation.licence_introuvable": "Cette licence n’existe pas ou est résiliée.",
+  "tour.atraiter.famille.societe_sans_licence": "Société sans aucune licence (bloquée)",
+  "tour.atraiter.geste.ouvrir_licence": "Ouvrir la licence de la société",
+  "refus.licence.titulaire_introuvable":
+    "La société n’a pas un seul dirigeant : la tour ne peut pas désigner le titulaire de sa licence.",
+  "tour.atraiter.famille.licence_sans_societe": "Licence sans société",
+  "tour.atraiter.famille.licence_sans_titulaire": "Licence dont le titulaire ne peut être nommé",
+  "tour.atraiter.geste.rattacher": "Désigner la société",
+  "tour.atraiter.geste.designer_titulaire": "Désigner le titulaire",
+  "tour.atraiter.societe": "Identifiant de la société",
+  "tour.atraiter.titulaire": "Identifiant du nouveau titulaire",
+  "tour.atraiter.rattrapage": "Mois de rattrapage",
+  "refus.virement.montant_illisible":
+    "Le montant du virement doit être positif, au centime près de la devise : saisissez ce que la banque a crédité.",
+  "refus.releve.partiellement_regle":
+    "Ce relevé a reçu des virements qui ne couvrent pas le dû : inscrivez le virement du reste pour que la facture naisse.",
+  "tour.atraiter.famille.releve_partiel": "Relevé partiellement réglé",
+  "tour.atraiter.geste.constater_virement": "Inscrire un virement reçu",
+  "refus.abonnement.dossier_ferme_impaye":
+    "Ce dossier est fermé : la période due n’a pas été payée dans le délai. Inscrivez le règlement reçu hors ligne, ou prolongez le délai.",
+  "refus.virement.reference_deja_utilisee":
+    "Cette référence de virement est déjà constatée : elle ne se constate qu’une fois.",
+  "refus.demande.prolongation_inutile":
+    "Ce terme n’allonge pas le délai en vigueur, ou il est déjà passé : aucun délai n’est accordé.",
+  "refus.paiement.prestataire_hors_ligne":
+    "Un règlement hors ligne se constate par une porte de la tour : il ne se choisit pas comme prestataire du paiement en ligne.",
+  "tour.atraiter.famille.dossier_ferme_impaye": "Dossier fermé pour impayé",
+  "tour.atraiter.geste.regler_hors_ligne": "Inscrire le règlement reçu",
+  "tour.atraiter.geste.prolonger": "Prolonger le délai",
+  "tour.atraiter.montant": "Montant reçu",
+  "tour.atraiter.date": "Date de réception",
+  "tour.atraiter.jusqu_au": "Dernier jour ouvert",
   "refus.abonnement.releve_impaye":
     "Un relevé reste à régler : les nouvelles attributions sont fermées jusqu'à son paiement.",
   "tour.soldes.rembourser": "Inscrire un remboursement",
@@ -4534,6 +4815,10 @@ export const fr = {
   "tour.soldes.inscrire": "Inscrire",
   "tour.soldes.fait": "Remboursement inscrit : {montant}.",
   "refus.solde.aucun": "Aucun solde à rembourser.",
+  "refus.regularisation.effet_inconnu":
+    "Cet effet d’un paiement reçu n’est pas connu de la tour : il n’a ni nom ni porte de reprise.",
+  "refus.reprise.rien_a_reprendre":
+    "Ce paiement n’a rien à reprendre : tout ce qui lui était reproché est déjà régularisé.",
   "tour.soldes.titre": "Soldes créditeurs",
   "tour.soldes.aide":
     "L'argent reçu et pas encore imputé à une facture : un paiement plus grand que sa facture, un lien payé deux fois, un acompte d'avant. Celui d'une société se déduit de lui-même de sa facture suivante. Un solde que rien n'attend se rembourse à la banque ou chez le prestataire, puis s'inscrit ici.",
@@ -4543,10 +4828,15 @@ export const fr = {
   "tour.soldes.doubles#other": "{count} liens payés deux fois",
   "tour.soldes.depuis": "depuis le {date}",
   "pme.abonnement.aPayer.credit":
-    "Votre abonnement est à renouveler : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
+    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.reglages.recharges.aPayer": "À payer : ses lectures s'ouvrent au paiement.",
   "pme.reglages.recharges.auto.indisponible":
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
+  "pme.reglages.recharges.auto.inoperante":
+    "Votre recharge automatique est active mais ne peut pas s'acheter : {cause}",
+  "refus.recharge.deja_facturee":
+    "Cette recharge est déjà facturée : elle ne peut plus être refacturée.",
+  "refus.introuvable.recharge": "Recharge introuvable, ou vous n’y avez pas accès.",
   "refus.recharge.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : une recharge se paie d'avance, elle ne peut pas s'acheter pour l'instant.",
   "refus.recharge.automatique_sans_debit":
@@ -4631,7 +4921,11 @@ export const fr = {
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
   "pme.abonnement.aPayer":
-    "Votre abonnement est à renouveler : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
+    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}. La facture naît au paiement.",
+  "pme.abonnement.aPayer.premiere":
+    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
+  "pme.abonnement.aPayer.premiere.credit":
+    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
@@ -4641,9 +4935,10 @@ export const fr = {
   "tour.abonnement.delai.aide":
     "Rien n'est facturé avant le paiement. Passé ce délai sans paiement, le dossier de la société est fermé, sans dette ; le paiement le rouvre.",
   "tour.abonnement.delai.borne": "Entre 1 et 90.",
-  "notif.kind.abonnement.a_payer": "Votre abonnement est à renouveler.",
+  "notif.kind.abonnement.a_payer": "Votre abonnement est à régler.",
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
+  "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":
@@ -4691,7 +4986,8 @@ export const fr = {
   "pme.payer.recap": "À régler",
   "pme.payer.recap.ht": "Montant HT",
   "pme.payer.recap.tva": "TVA",
-  "pme.payer.recap.ttc": "Total TTC",
+  "pme.payer.recap.timbre": "Droit de timbre",
+  "pme.payer.recap.ttc": "Total à payer",
   "pme.payer.bientot": "Bientôt disponible",
   "pme.payer.indisponible": "Indisponible ici",
   "pme.payer.securise": "Paiement sécurisé par {prestataire}",
@@ -4708,6 +5004,8 @@ export const fr = {
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
+  "pme.reglages.factures.solde":
+    "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Télécharger la facture {numero} en PDF",
   "pme.reglages.factures.enregistree": "Facture enregistrée : {chemin}",
@@ -4787,6 +5085,23 @@ export const fr = {
     "{offre} s'ouvre dès que le paiement est reçu. Réglez la différence du mois ci-dessous.",
   "refus.forfait.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert : ce passage d'offre ne peut pas se régler pour l'instant.",
+  "refus.forfait.perimetre_coupe":
+    "Le changement d'offre est suspendu : la facturation des sociétés est coupée. Réessayez quand la plateforme l'aura rouverte.",
+  "refus.forfait.resiliation_programmee":
+    "Une résiliation est programmée : annulez-la avant de changer d'offre.",
+  "refus.periode.devis_inconnu":
+    "Ce devis n'est pas celui d'une période : il ne peut pas ouvrir d'abonnement.",
+  "refus.periode.devis_obsolete":
+    "Ce devis n'est plus valable : l'abonnement a changé depuis. Un nouveau montant sera demandé.",
+  "refus.periode.paiement_insuffisant":
+    "Le paiement reçu ne couvre pas la facture de la période : elle ne s'ouvre pas, la tour régularise.",
+  "refus.periode.chevauche":
+    "Cette période couvrirait un jour déjà payé : un jour ne se paie jamais deux fois.",
+  "refus.periode.remplacee_inconnue":
+    "La période que cette montée remplace n'existe pas pour cet abonnement.",
+  "refus.periode.remplacee_hors_jour": "La période remplacée ne couvre pas le jour de la montée.",
+  "refus.periode.introuvable": "Période introuvable.",
+  "refus.periode.jour_hors_periode": "Ce jour n'appartient pas à la période demandée.",
   "pme.reglages.recharges.aRegler":
     "Recharge réservée : ses lectures s'ouvrent dès son paiement. Réglez-la ci-dessous.",
   "pme.reglages.sansPlafond": "sans plafond",
@@ -4930,6 +5245,8 @@ export const fr = {
     "Une comptabilité paie une part de votre licence : l'année se règle avec elle.",
   "pme.reglages.annuel.ferme.licence_inactive": "Votre licence n'est pas active.",
   "pme.reglages.annuel.ferme.deja_engage": "Vous êtes déjà engagé à l'année.",
+  "pme.reglages.annuel.ferme.paiement_indisponible":
+    "Le paiement en ligne n'est pas encore ouvert pour votre société.",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
   "pme.reglages.siege.reprendre": "Reprendre la place",
@@ -4984,6 +5301,11 @@ export const fr = {
   "pme.piece.elleEstPartie.texte":
     "Une correction la renvoie en « à revalider » chez votre comptabilité — elle refait son travail, et c’est normal. Une suppression lui demande son accord, au titre de sa conservation : la décision s’inscrit au journal, quelle qu’elle soit.",
   "pme.piece.demanderSuppression": "Demander la suppression",
+  "pme.piece.demanderSuppression.sur":
+    "Demander à {qui} d'accorder la suppression de cette pièce ? Elle reste conservée tant que la demande n'est pas accordée.",
+  "pme.piece.demanderSuppression.oui": "Oui, envoyer la demande",
+  "pme.piece.demanderSuppression.motif":
+    "Pourquoi la supprimer ? Le destinataire de la demande le lira",
   "pme.piece.mettreAuPrive": "La mettre dans mon espace privé",
   "pme.piece.suppressionRefusee": "Suppression refusée par votre comptabilité.",
   "pme.piece.siege":
@@ -5026,7 +5348,7 @@ export const fr = {
   "pme.compta.rienTransmis": "Rien de transmis pour l'instant.",
   "pme.compta.mandatActif": "Mandat actif",
   "pme.type.plutot": "{porte} · c'est plutôt",
-  "pme.piece.sens.aConfirmer": "{dossier} · à confirmer par le cabinet",
+  "pme.piece.sens.aConfirmer": "{dossier} · à confirmer par votre comptabilité",
   "pme.reglages.sommaire.avecCompta": "{count} sociétés avec une comptabilité",
   "pme.reglages.sommaire.avecCompta#one": "{count} société avec une comptabilité",
   "pme.reglages.sommaire.avecCompta#other": "{count} sociétés avec une comptabilité",
@@ -5047,6 +5369,9 @@ export const fr = {
   "pme.prive.rayon.autres.sous": "Autre",
   "pme.prive.rayon.aSoi": "Mon rayon",
   "pme.prive.rayon.nouveau": "Nouveau rayon",
+  "pme.prive.rayon.renommer": "Renommer ce rayon",
+  "pme.prive.rayon.renommer.nom": "Nouveau nom du rayon",
+  "pme.prive.rayon.renommer.valider": "Renommer",
   "pme.prive.plutotSociete": "Plutôt pour la société",
   "pme.prive.papier": "Papier",
   "pme.prive.chercher": "Chercher un papier",
@@ -5106,12 +5431,81 @@ export const fr = {
   "pme.capture.lu.type": "Type",
   "pme.capture.lu.total": "Total",
   "pme.capture.lu.nonLu": "je n’ai pas lu",
+  "pme.vue.role.solde_initial": "Ancien solde",
+  "pme.vue.role.total_credits": "Total des crédits",
+  "pme.vue.role.total_debits": "Total des débits",
+  "pme.vue.role.solde_final": "Nouveau solde",
+  "pme.vue.role.date": "Date",
+  "pme.vue.role.libelle": "Libellé",
+  "pme.vue.role.debit": "Débit",
+  "pme.vue.role.credit": "Crédit",
+  "pme.vue.role.solde": "Solde",
+  "pme.vue.role.facture": "Facture",
+  "pme.vue.role.quorum_taux": "Quorum",
+  "pme.vue.role.titres_presents": "Titres présents ou représentés",
+  "pme.vue.role.titres_total": "Titres ayant droit de vote",
+  "pme.vue.role.total_bilan": "Total du bilan",
+  "pme.vue.role.resultat_exercice": "Résultat de l’exercice",
+  "pme.vue.role.resultat_a_affecter": "Résultat à affecter",
+  "pme.vue.role.reserve_legale": "Réserve légale",
+  "pme.vue.role.dividendes": "Dividendes",
+  "pme.vue.role.report_nouveau": "Nouveau report à nouveau",
+  "pme.vue.role.numero": "N°",
+  "pme.vue.role.objet": "Objet",
+  "pme.vue.role.resultat": "Résultat",
+  "pme.vue.role.pour": "Pour",
+  "pme.vue.role.contre": "Contre",
+  "pme.vue.role.abstentions": "Abstentions",
+  "pme.vue.role.exclues": "Voix exclues",
+  "pme.vue.groupe.soldes": "Soldes",
+  "pme.vue.groupe.quorum": "Présence et quorum",
+  "pme.vue.groupe.comptes": "Comptes",
+  "pme.vue.groupe.affectation": "Affectation du résultat",
+  "pme.vue.sens.C": "créditeur",
+  "pme.vue.sens.D": "débiteur",
+  "pme.vue.statut.prouve": "Se recoupe",
+  "pme.vue.statut.signale": "Écart",
+  "pme.vue.videDeLigne": "rien de lu dans cette case",
+  "pme.vue.statut": "Contrôle",
+  "pme.vue.titre": "Le détail de la lecture",
+  "pme.vue.rangee.releve_bancaire": "ligne {n}",
+  "pme.vue.rangee.pv_ago": "résolution {n}",
+  "pme.vue.rangees.releve_bancaire": "Lignes du relevé",
+  "pme.vue.rangees.pv_ago": "Résolutions et voix",
+  "pme.vue.note.releve_bancaire":
+    "Montants et lignes tels que lus sur la pièce. Ce que Malica prouve, c’est l’arithmétique du relevé.",
+  "pme.vue.note.pv_ago":
+    "Ce que le procès-verbal imprime, tel que lu. Malica ne dit pas si une décision est valable : c’est l’affaire de votre juriste ou de votre comptable.",
+  "pme.vue.fermeture.prouvee.releve_bancaire":
+    "Le relevé se ferme : ancien solde, mouvements et nouveau solde concordent.",
+  "pme.vue.fermeture.prouvee.pv_ago":
+    "Les voix de chaque résolution se recoupent avec les titres présents ou représentés.",
+  "pme.vue.fermeture.non_prouvee.releve_bancaire":
+    "La fermeture du relevé n’est pas établie : une valeur manque ou n’est pas prouvée. Relisez les soldes et les lignes sur la pièce.",
+  "pme.vue.fermeture.non_prouvee.pv_ago":
+    "Les voix ne sont pas recoupées avec les titres présents. Relisez-les sur la pièce.",
+  "pme.vue.fermeture.signalee.ligne.releve_bancaire":
+    "Écart signalé à la {rang} : son solde ne se déduit pas du précédent. Relisez-la sur la pièce.",
+  "pme.vue.fermeture.signalee.ligne.pv_ago":
+    "Écart signalé à la {rang} : ses voix ne se recoupent pas avec les titres présents. Relisez-la sur la pièce.",
+  "pme.vue.fermeture.signalee.totaux":
+    "Écart signalé : les totaux imprimés ne sont pas la somme des lignes lues. Relisez-les sur la pièce.",
+  "pme.vue.fermeture.signalee.solde":
+    "Écart signalé : le nouveau solde imprimé est {attendu}, les lignes donnent {calcule}. Relisez-les sur la pièce.",
+  "pme.lecture.hf.titre": "Je reconnais le type de document…",
+  "pme.lecture.hf.parties": "Je lis la société et la date…",
+  "pme.lecture.hf.contenu.pv_ago": "Je lis les résolutions et les voix…",
+  "pme.lecture.hf.contenu.releve_bancaire": "Je lis les opérations et les soldes…",
+  "pme.lecture.hf.contenu.recu_de_paiement": "Je lis le montant reçu et la facture réglée…",
+  "pme.lecture.hf.preuve.pv_ago": "Je vérifie que les voix se recoupent…",
+  "pme.lecture.hf.preuve.releve_bancaire": "Je vérifie que le relevé se ferme…",
+  "pme.lecture.hf.preuve.recu_de_paiement": "Je vérifie le montant reçu…",
   "pme.capture.lu.corriger": "Corriger",
   "pme.capture.type.achat": "Facture d’achat",
   "pme.capture.type.vente": "Facture de vente",
   "pme.capture.q.q": "{famille} — {montant} {devise} ce mois-ci.",
   "pme.capture.q.s":
-    "La base de comparaison est {base} {devise}. C’est exceptionnel, ou il y a quelque chose à vérifier ? Le seuil est une politique de votre entreprise, pas une règle que je peux lire.",
+    "La base de comparaison est {base} {devise}. C’est exceptionnel, ou il y a quelque chose à vérifier ? Le seuil est une politique de votre société, pas une règle que je peux lire.",
   "pme.capture.q.exceptionnel": "Exceptionnel",
   "pme.capture.q.exceptionnel.sous": "C’est normal pour ce mois-là, et je ne le redemanderai pas",
   "pme.capture.q.aVerifier": "À vérifier",
@@ -5153,6 +5547,9 @@ export const fr = {
     "Transmise à la comptabilité — la date de la facture range la TVA",
   "pme.capture.fin.transmises#other":
     "Transmises à la comptabilité — la date de la facture range la TVA",
+  "pme.capture.fin.aRevoir": "{count} pièces à revoir — elles restent chez vous",
+  "pme.capture.fin.aRevoir#one": "{count} pièce à revoir — elle reste chez vous",
+  "pme.capture.fin.aRevoir#other": "{count} pièces à revoir — elles restent chez vous",
   "pme.capture.fin.conservees": "Gardées — rien n’est parti",
   "pme.capture.fin.conservees#one": "Gardée — rien n’est parti",
   "pme.capture.fin.conservees#other": "Gardées — rien n’est parti",
@@ -5625,6 +6022,7 @@ export const fr = {
   "pme.malica.avis.envoi": "Envoi en cours…",
   "pme.malica.avis.envoye": "Demande envoyée : sa réponse arrivera dans ce fil",
   "pme.malica.avis.deja": "Cette réponse est déjà chez votre comptabilité",
+  "pme.malica.avis.transmise": "Déjà transmise",
   "pme.malica.avis.sansReponse": "Posez d’abord votre question à Malica",
   "pme.malica.avis.echec": "La demande n’a pas pu partir. Réessayez",
   "pme.malica.suitePasEncore": "La demande n'est pas encore ouverte depuis cet écran",
@@ -6059,7 +6457,8 @@ export const fr = {
     "Une offre plus légère, toujours réglée par votre comptabilité. Rien ne change sans votre accord.",
   "pme.descente.accepter": "Accepter",
   "pme.descente.refuser": "Garder mon offre",
-  "pme.descente.ok": "Réponse envoyée à votre comptabilité",
+  "pme.descente.accepte": "Descente acceptée : la réponse est partie à votre comptabilité.",
+  "pme.descente.refuse": "Offre conservée : la réponse est partie à votre comptabilité.",
   "pme.reglages.offres.descenteProgrammee":
     "C'est noté : vous passerez à {offre} le {date}. D'ici là, vous gardez l'offre que vous avez payée.",
   "pme.reglages.offres.descenteAnnulee": "C'est noté : vous restez en {offre}.",
@@ -6072,6 +6471,10 @@ export const fr = {
     "À régler maintenant : {ttc} {devise} TTC, timbre compris, du {du} au {au}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "refus.abonnement.societe_inscrite_seule":
     "Cette société s'est inscrite seule : son abonnement est le sien. Seule la comptabilité qui l'a invitée dans Malica peut lui en attribuer un.",
+  "refus.abonnement.sans_mandat_accepte":
+    "Une autre comptabilité a invité cette société sur Malica. Pour lui attribuer un abonnement, votre mandat doit d'abord être accepté par son dirigeant.",
+  "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
+    "Cette licence a déjà sa comptabilité, et une licence n'en a qu'une à la fois. Refusez cette proposition, ou demandez d'abord à la comptabilité qui couvre la licence de se retirer.",
   "refus.facturation.coordonnees_incompletes":
     "Complétez d'abord le matricule fiscal et l'adresse de la société facturée : la facture les porte.",
   "refus.cgv.non_acceptees": "Acceptez les conditions générales de vente avant de payer.",
@@ -6123,6 +6526,144 @@ export const fr = {
   "auth.parcours.lecture.texte": "Chaque montant cité.",
   "auth.parcours.comptable": "Comptable",
   "auth.parcours.comptable.texte": "Repris et validé.",
+  "refus.anomalie.decision_inconnue":
+    "Cette décision n’existe pas : choisissez « mettre en solde » ou « rembourser ».",
+  "refus.facturation.conflit_inattendu":
+    "Le passage du jour a rencontré un conflit d’unicité que rien n’explique : la ligne reste à traiter dans la tour, nommée, jusqu’à ce qu’une personne la rejoue.",
+  "refus.facturation_auto.coupee":
+    "La facturation automatique de ce périmètre est coupée : rouvrez-la avant de rejouer.",
+  "refus.paiement.reference_deja_constatee":
+    "Cette référence du prestataire est déjà constatée pour un autre paiement : elle ne se constate qu’une fois.",
+  "refus.paiement.reference_en_conflit":
+    "Cette référence du prestataire est déjà constatée avec un autre montant : rien n’est écrit, une personne doit trancher.",
+  "refus.paiement.unites_illisibles":
+    "Le montant encaissé chez le prestataire n’est pas lisible : saisissez-le, signé par un opérateur, avant de trancher.",
+  "refus.regularisation.cause_inconnue":
+    "La cause de cet échec n’a pas de clé nommée : elle reste à traiter, la tour la montre telle quelle.",
+  "refus.reprise.pas_d_argent_recu":
+    "Aucun argent n’est constaté pour ce paiement : il n’y a rien à reprendre ni à rembourser.",
+  "tour.menu.atraiter": "À traiter",
+  "tour.atraiter.titre": "À traiter",
+  "tour.atraiter.aide":
+    "Tout ce qui attend une personne : un paiement reçu dont l’effet a échoué, une demande qui ne s’est pas posée, une licence en erreur, un lien payé non constaté, un relevé non réglé, une descente refusée, une licence sans tarif, un solde créditeur. Chaque geste est nominatif, motivé et audité.",
+  "tour.atraiter.aucun": "Rien n’attend une personne.",
+  "tour.atraiter.compteur": "{count} à traiter",
+  "tour.atraiter.cause": "Cause",
+  "tour.atraiter.depuis": "Depuis le {date}",
+  "tour.atraiter.sans_porte": "Pas encore de geste dans la tour pour cet état.",
+  "tour.atraiter.reference": "Référence du prestataire ou du remboursement",
+  "tour.atraiter.unites": "Unités encaissées (millimes), signées par vous",
+  "tour.atraiter.valider": "Valider le geste",
+  "tour.atraiter.fait": "Le geste est inscrit et audité.",
+  "tour.atraiter.famille.paiement_a_regulariser": "Paiement reçu, effet à régulariser",
+  "tour.atraiter.famille.demande_non_posee": "Demande qui ne s’est pas posée",
+  "tour.atraiter.famille.passage_en_erreur": "Licence en erreur au passage du jour",
+  "tour.atraiter.famille.lien_non_constate": "Lien de paiement non constaté",
+  "tour.atraiter.famille.releve_non_regle": "Relevé non réglé",
+  "tour.atraiter.famille.descente_refusee": "Descente d’offre refusée",
+  "tour.atraiter.famille.licence_sans_tarif": "Licence sans tarif",
+  "tour.atraiter.famille.solde_crediteur": "Solde créditeur",
+  "tour.atraiter.geste.reprendre": "Reprendre l’effet",
+  "tour.atraiter.geste.rembourser": "Rembourser",
+  "tour.atraiter.geste.mettre_en_solde": "Mettre en solde",
+  "tour.atraiter.geste.constater": "Constater le paiement",
+  "tour.atraiter.geste.reposer": "Reposer la demande",
+  "tour.atraiter.geste.rejouer": "Rejouer",
+  "tour.atraiter.famille.notification_sans_destinataire": "Avis sans destinataire",
+  "tour.atraiter.famille.echeance_sans_fuseau": "Dossier sans fuseau horaire",
+  "tour.atraiter.famille.courriel_bloque": "Courriel décidé, retenu avant l’envoi",
+  "tour.atraiter.famille.recharge_automatique_inoperante":
+    "Recharge automatique qui ne peut pas s’acheter",
+  "tour.atraiter.famille.notification_paiement_rejetee": "Notifications de paiement rejetées",
+  "tour.atraiter.geste.clore": "Clore par une décision signée",
+  "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
+  "tour.atraiter.geste.clore_descente": "Clore la descente",
+  "tour.atraiter.geste.reposter": "Reposter le courriel",
+  "tour.atraiter.porte_ailleurs":
+    "La porte est ailleurs : la comptabilité définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
+  "refus.notification.sans_destinataire":
+    "Personne ne peut recevoir cet avis : la société n’a pas de destinataire.",
+  "refus.courriel.destinataire_ou_gabarit_absent":
+    "Le destinataire n’a pas d’adresse, ou le gabarit du courriel manque.",
+  "refus.courriel.non_remis": "Le courriel est décidé mais n’est pas parti.",
+  "refus.courriel.remise_en_echec": "Le transporteur a refusé le courriel.",
+  "refus.paiement.notifications_rejetees":
+    "Des notifications de paiement sont rejetées en nombre : vérifier la clé du prestataire et l’horloge du serveur.",
+  "tour.atraiter.famille.courriel_en_echec": "Courriel décidé, non parti",
+  "tour.fiscalite.vigueur.titre": "Fiscalité en vigueur",
+  "tour.fiscalite.vigueur.aide":
+    "Ce que la facture lira au jour de la plateforme : le taux de TVA normal et le droit de timbre, datés dans le référentiel du pack. Ils ne se saisissent que par cet écran, jamais en SQL ni dans le code.",
+  "tour.fiscalite.jour": "Au {jour}",
+  "tour.fiscalite.pack": "Pack {juridiction} {pack}",
+  "tour.fiscalite.taux": "TVA, taux normal",
+  "tour.fiscalite.timbre": "Droit de timbre",
+  "tour.fiscalite.code": "Code du taux normal",
+  "tour.fiscalite.trou_aujourdhui": "Aucune fiscalité lisible aujourd’hui : {cause}",
+  "tour.fiscalite.prochaine_echeance": "Prochaine échéance de la plateforme : {date}",
+  "tour.fiscalite.aucune_echeance": "Aucune échéance à venir : aucune licence active.",
+  "tour.fiscalite.verdict":
+    "Le moteur contrôle la continuité des dates (trous, chevauchements), jamais la conformité d’un taux ou d’un timbre à la loi : toute valeur et toute référence saisies se confirment auprès de l’expert-comptable, hors de cet écran.",
+  "tour.fiscalite.historique": "Historique des lignes datées",
+  "tour.fiscalite.aucune_ligne": "Aucune ligne datée dans le pack.",
+  "tour.fiscalite.col.nature": "Nature",
+  "tour.fiscalite.col.code": "Code",
+  "tour.fiscalite.col.valeur": "Valeur",
+  "tour.fiscalite.col.du": "Du",
+  "tour.fiscalite.col.au": "Au",
+  "tour.fiscalite.col.reference": "Référence légale",
+  "tour.fiscalite.nature.tva": "TVA (taux, en %)",
+  "tour.fiscalite.nature.parametre": "Paramètre de facture",
+  "tour.fiscalite.sans_fin": "sans fin",
+  "tour.fiscalite.a_confirmer":
+    "Référence légale à confirmer par l’expert-comptable (constaté le {jour}).",
+  "tour.fiscalite.publier.titre": "Publier une nouvelle période",
+  "tour.fiscalite.publier.aide":
+    "Saisissez une loi de finances AVANT sa date d’effet, jamais à rebours. Laissez vide ce qui ne change pas. La référence légale et le motif sont obligatoires. La période en cours est fermée la veille ; aucune facture émise n’est touchée.",
+  "tour.fiscalite.publier.date": "Date d’effet",
+  "tour.fiscalite.publier.taux": "Taux de TVA normal (%)",
+  "tour.fiscalite.publier.timbre": "Droit de timbre",
+  "tour.fiscalite.publier.code": "Nouveau code du taux normal (facultatif)",
+  "tour.fiscalite.publier.reference": "Référence légale (article, loi de finances, JORT)",
+  "tour.fiscalite.motif": "Motif de la saisie",
+  "tour.fiscalite.publier.valider": "Publier la période",
+  "tour.fiscalite.publier.fait":
+    "Période publiée à partir du {date}. Contrôlez la plage autour de cette date.",
+  "tour.fiscalite.saisie_invalide":
+    "Saisissez un taux en pourcentage (de 0 à 100) ou un timbre en dinars, au moins l’un des deux.",
+  "tour.fiscalite.controle.titre": "Contrôler et combler",
+  "tour.fiscalite.controle.aide":
+    "Lit chaque jour de la plage comme la facture le lira : un jour sans taux ni timbre est un trou, deux lignes le même jour sont un chevauchement. Un trou passé se comble ; un trou à venir se corrige en publiant.",
+  "tour.fiscalite.controle.du": "Du",
+  "tour.fiscalite.controle.au": "Au",
+  "tour.fiscalite.controle.lancer": "Contrôler la plage",
+  "tour.fiscalite.controle.sain": "Aucun trou, aucun chevauchement du {du} au {au}.",
+  "tour.fiscalite.controle.plage": "Du {du} au {au} ({jours} j)",
+  "tour.fiscalite.genre.trou": "Trou",
+  "tour.fiscalite.genre.chevauchement": "Chevauchement",
+  "tour.fiscalite.genre.autre": "Anomalie",
+  "tour.fiscalite.cause": "Cause",
+  "tour.fiscalite.detail_technique": "Détail technique (exploitant)",
+  "tour.fiscalite.echeance.ok": "La prochaine échéance ({jour}) est couverte.",
+  "tour.fiscalite.echeance.ko": "La prochaine échéance ({jour}) n’est PAS couverte : {cause}",
+  "tour.fiscalite.combler.ouvrir": "Combler ces jours",
+  "tour.fiscalite.combler.aide":
+    "Renseignez ce qui manque, d’après une source écrite. Une ligne existante n’est jamais modifiée ; tout est refusé si un jour reste illisible.",
+  "tour.fiscalite.combler.taux": "Taux de TVA manquant (%)",
+  "tour.fiscalite.combler.timbre": "Droit de timbre manquant",
+  "tour.fiscalite.combler.code": "Code du taux normal, s’il manque",
+  "tour.fiscalite.combler.valider": "Combler le trou",
+  "tour.fiscalite.combler.fait": "Trou comblé du {du} au {au}. Relancez le contrôle.",
+  "tour.fiscalite.combler.futur": "Un trou à venir ne se comble pas : publiez la période.",
+  "tour.fiscalite.combler.chevauchement":
+    "Un chevauchement ne se comble pas depuis la tour : une ligne existante ne s’y modifie jamais. Signalez-le à l’exploitant pour une correction tracée.",
+  "tour.fiscalite.journal.titre": "Journal des gestes",
+  "tour.fiscalite.journal.aucun": "Aucun geste enregistré.",
+  "tour.fiscalite.geste.publiee": "Période publiée",
+  "tour.fiscalite.geste.comblee": "Trou comblé",
+  "tour.fiscalite.geste.controlee": "Plage contrôlée",
+  "tour.fiscalite.journal.controle": "Du {du} au {au} : plages en défaut : {n}",
+  "tour.fiscalite.journal.source": "Source : {source}",
+  "tour.fiscalite.journal.motif": "Motif : {motif}",
   "pme.capture.etapes": "Étapes de l'ajout",
 } as const;
 

@@ -568,7 +568,7 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
           aria-live="polite"
           className={
             verdict.bon
-              ? "inline-flex items-center gap-2 bg-[#15331E] px-[13px] py-2 text-[13px] font-medium text-[#7EC492]"
+              ? "inline-flex items-center gap-2 bg-[#15331E] px-[13px] py-2 text-[13px] font-medium text-[#8ACB9C]"
               : "inline-flex items-center gap-2 bg-[#33260F] px-[13px] py-2 text-[13px] font-medium text-[#E3B75C]"
           }
         >

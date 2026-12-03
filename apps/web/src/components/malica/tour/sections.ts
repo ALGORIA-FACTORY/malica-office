@@ -1,14 +1,17 @@
 /**
  * Le menu de la tour, et ce que chaque entrée ouvre (2 novembre 2026).
  *
- * Trois groupes, dans l'ordre où un opérateur s'en sert : les CLIENTS
+ * Quatre groupes, dans l'ordre où un opérateur s'en sert : les CLIENTS
  * (cabinets, PME et leurs abonnements), la PLATEFORME (ce qui vaut pour tous),
- * la LECTURE (ce que les modèles coûtent et qui relit la nuit). Chaque section
+ * le CONTRÔLE (journal d'audit, gabarits, opérateurs, support, catalogue — tout en
+ * lecture seule, TOU-10 à TOU-14), la LECTURE (ce que les modèles coûtent et qui relit la nuit). Chaque section
  * de réglage est une carte déplacée de l'ancienne page unique, sans changement
  * de comportement ; seul le compte de service a sa carte propre.
  */
 import {
   BadgeCheck,
+  BookMarked,
+  Inbox,
   Building2,
   CalendarDays,
   CreditCard,
@@ -17,15 +20,19 @@ import {
   Gauge,
   KeyRound,
   LayoutGrid,
+  LifeBuoy,
+  Mail,
   MoonStar,
+  Percent,
   Receipt,
   MessagesSquare,
   Scale,
-  Send,
+  ScrollText,
   ShieldCheck,
   Store,
   ToggleRight,
   TriangleAlert,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -36,6 +43,7 @@ import type { CleDeSection } from "./cles-des-sections";
 
 import { ReglerLAbonnement } from "./abonnement";
 import { LAccesTotal } from "./acces-total";
+import { LesChosesATraiter } from "./a-traiter";
 import { LeCalendrierFiscal } from "./calendrier-fiscal";
 import {
   LaConsigneDeLAssistant,
@@ -43,6 +51,7 @@ import {
   LePlafondDeLAssistant,
   LeReglageDeLAssistant,
 } from "./assistant";
+import { LeCatalogueDeReferences } from "./catalogue";
 import { LaChaineDeDesignation } from "./chaine-de-designation";
 import { LaConsigneDuConseil, LeReglageDuConseil } from "./conseil-cite";
 import { DesignerLEmetteur } from "./emetteur";
@@ -53,14 +62,23 @@ import {
   LesSoldesCrediteurs,
   ReglerLesFactures,
 } from "./factures";
+import {
+  ControlerLaFiscalite,
+  LaFiscaliteEnVigueur,
+  LeJournalDeLaFiscalite,
+  PublierLaFiscalite,
+} from "./fiscalite";
 import { LesFonctionsDuProduit } from "./fonctions";
+import { LesGabaritsDeCourriel } from "./gabarits";
 import { LaGrille } from "./grille";
+import { LeJournalDAudit } from "./journal";
 import { LeJournalDesPannes } from "./journal-des-pannes";
 import { LesLicences } from "./licences";
+import { LesOperateurs } from "./operateurs";
 import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
-import { ReglerLesRelances } from "./relances";
+import { LeSupport } from "./support";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
 interface Section {
@@ -71,6 +89,7 @@ interface Section {
 
 /** Les sections de réglage, par leur segment d'adresse (`/tour/$section`). */
 export const SECTIONS = {
+  atraiter: { libelle: "tour.menu.atraiter", icone: Inbox, cartes: [LesChosesATraiter] },
   grille: { libelle: "tour.menu.grille", icone: LayoutGrid, cartes: [LaGrille, ReglerLAbonnement] },
   paiement: {
     libelle: "tour.menu.paiement",
@@ -88,12 +107,21 @@ export const SECTIONS = {
     icone: FileText,
     cartes: [ReglerLesFactures, LesRelevesAEncaisser, LesFacturesEmises, LesSoldesCrediteurs],
   },
+  fiscalite: {
+    libelle: "tour.menu.fiscalite",
+    icone: Percent,
+    cartes: [
+      LaFiscaliteEnVigueur,
+      PublierLaFiscalite,
+      ControlerLaFiscalite,
+      LeJournalDeLaFiscalite,
+    ],
+  },
   fonctions: {
     libelle: "tour.menu.fonctions",
     icone: ToggleRight,
     cartes: [LesFonctionsDuProduit],
   },
-  relances: { libelle: "tour.menu.relances", icone: Send, cartes: [ReglerLesRelances] },
   calendrier: {
     libelle: "tour.menu.calendrier",
     icone: CalendarDays,
@@ -124,6 +152,15 @@ export const SECTIONS = {
     ],
   },
   compte: { libelle: "tour.menu.compte", icone: KeyRound, cartes: [LeCompteDeService] },
+  journal: { libelle: "tour.menu.journal", icone: ScrollText, cartes: [LeJournalDAudit] },
+  gabarits: { libelle: "tour.menu.gabarits", icone: Mail, cartes: [LesGabaritsDeCourriel] },
+  operateurs: { libelle: "tour.menu.operateurs", icone: UsersRound, cartes: [LesOperateurs] },
+  support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport] },
+  catalogue: {
+    libelle: "tour.menu.catalogue",
+    icone: BookMarked,
+    cartes: [LeCatalogueDeReferences],
+  },
 } as const satisfies Record<CleDeSection, Section>;
 
 /** Une entrée du menu : une adresse de la tour, son libellé, son icône. */
@@ -144,7 +181,7 @@ const deSection = (section: CleDeSection): EntreeDuMenu => ({
   section,
 });
 
-/** Les trois groupes du menu, dans l'ordre de lecture. */
+/** Les quatre groupes du menu, dans l'ordre de lecture. */
 export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: EntreeDuMenu[] }> = [
   {
     cle: "clients",
@@ -159,18 +196,26 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
     libelle: "tour.menu.plateforme",
     entrees: (
       [
+        "atraiter",
         "grille",
         "paiement",
         "emetteur",
         "facturation",
         "factures",
+        "fiscalite",
         "fonctions",
-        "relances",
         "calendrier",
         "licences",
         "acces",
       ] as const
     ).map(deSection),
+  },
+  {
+    cle: "controle",
+    libelle: "tour.menu.controle",
+    entrees: (["journal", "gabarits", "operateurs", "support", "catalogue"] as const).map(
+      deSection,
+    ),
   },
   {
     cle: "lecture",

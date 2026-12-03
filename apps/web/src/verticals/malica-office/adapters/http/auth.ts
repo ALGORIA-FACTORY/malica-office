@@ -207,9 +207,11 @@ export function creerAuthHttp(): AuthPort {
       if (!reponse.ok) throw new EchecAuth("reseau", "confirmation impossible");
     },
 
-    async renvoyerConfirmation(): Promise<void> {
+    async renvoyerConfirmation(): Promise<boolean> {
       const reponse = await appeler("/auth/adresse/renvoyer", { methode: "POST" });
       if (!reponse.ok) throw new EchecAuth("reseau", "demande impossible");
+      const corps = (await reponse.json().catch(() => null)) as { envoye?: unknown } | null;
+      return corps?.envoye === true;
     },
   };
 }

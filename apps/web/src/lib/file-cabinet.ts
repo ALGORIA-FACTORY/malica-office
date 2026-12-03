@@ -2,6 +2,8 @@
  * Ce que la file du cabinet lit dans une pièce — hors de tout écran, pour
  * que plusieurs écrans le lisent pareil et qu'une épreuve le fixe.
  */
+import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { codeDuVerdict, VERDICTS_COMPTABILISABLES } from "@malica/socle/verdicts";
 import {
   A_TRAITER,
@@ -16,6 +18,53 @@ import { FEU_DU_TON } from "@/lib/statut";
 /** Le feu d'un statut du cabinet : ambre à vous, bleu chez le client, vert pris en charge. */
 export function feuDuStatut(statut: StatutCabinet): Tone {
   return FEU_DU_TON[TON_CABINET[statut]];
+}
+
+/**
+ * Le montant que la file montre d'une pièce : la somme des débits de son
+ * écriture ; à défaut, le TTC que la lecture a rendu (7 novembre 2026) ; à
+ * défaut encore, le repli que l'appelant sait (la somme des débits de
+ * l'écriture proposée, quand le lot est ouvert) ; sinon rien. Jamais
+ * additionné ici : les chiffres viennent de l'API.
+ */
+export function montantDeLaPiece(
+  p: { montant: string | null; montantLu: string | null },
+  repli: string | null = null,
+): string | null {
+  return p.montant ?? p.montantLu ?? repli;
+}
+
+/**
+ * Le montant que le titre d'une pièce ouverte dit (« ÉMETTEUR · montant »).
+ *
+ * Recette du 27 novembre 2026 (CAB-44) : la file disait « — » pour une pièce
+ * arabe et le bandeau de retour 8 741,284 — le total BRUT de la lecture, que
+ * le jugement n'avait pas retenu. Une pièce que la file connaît dit partout le
+ * montant de la file ; le brut ne sert que pour une pièce que la file ne
+ * montre pas (il n'y a alors rien à contredire).
+ */
+export function montantDuTitre(
+  dansLaFile: { montant: string | null; montantLu: string | null } | null,
+  totalLu: string | null | undefined,
+): string | null {
+  if (dansLaFile) return montantDeLaPiece(dansLaFile);
+  return totalLu ? totalLu : null;
+}
+
+/**
+ * Le total d'un lot : la somme des montants connus, par la même règle que la
+ * colonne de chaque pièce (recette du 27 novembre 2026 : l'en-tête disait
+ * « Total — » quand la pièce du lot portait 1 375,668 en colonne). `null`
+ * quand aucune pièce n'a de montant : l'écran dit alors « — », il n'invente pas 0.
+ */
+export function totalDesPieces<P extends { montant: string | null; montantLu: string | null }>(
+  pieces: readonly P[],
+  repli: (p: P) => string | null = () => null,
+): string | null {
+  const montants = pieces
+    .map((p) => montantDeLaPiece(p, repli(p)))
+    .filter((m): m is string => m !== null);
+  return montants.length > 0 ? sommeDecimale(montants) : null;
 }
 
 const JOUR_MS = 86_400_000;
@@ -92,6 +141,8 @@ export function pileDe(p: {
   ecritureId: string | null;
   doublonDe: string | null;
   verdict?: string | null;
+  /** Ce que la lecture doit dire : une pièce en alerte n'est jamais prête (CAB-42). */
+  alerte?: AlerteDeLecture | null;
   demandeEnAttente?: "rappel" | "suppression" | null;
   sensEtabli?: boolean;
 }): PileDeLaFile {
@@ -100,6 +151,12 @@ export function pileDe(p: {
   if (!A_TRAITER.has(p.statut)) return p.statut === "retournee" ? "retournees" : "prises";
   if (p.status === "capturee") return "lecture";
   if (p.doublonDe !== null) return "a_completer";
+  /*
+   * Une valeur que la lecture n'a pas pu prouver, ou un avoir lu comme un achat, ne se range pas
+   * « prête » : le verdict « avec réserve » comptabilise, il ne dit pas que le total est juste
+   * (audit du 1er décembre 2026, CAB-42).
+   */
+  if (p.alerte) return "a_completer";
   const code = codeDuVerdict(p.verdict);
   const jugeeBonne = code !== null && VERDICTS_COMPTABILISABLES.has(code);
   /*

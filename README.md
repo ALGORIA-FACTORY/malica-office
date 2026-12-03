@@ -63,7 +63,7 @@ db/
   local/      la couche d'authentification et de rôles, rejouable
   corpus/     le chargement du corpus juridique, qui s'alimente à part
   dev/        le jeu d'essai : un cabinet, deux dossiers, de quoi voir
-docs/       maquettes et marque
+docs/       marque, archive du corpus juridique et données d'outillage
 ```
 
 Un espace de travail npm, une seule règle de style à la racine. `packages/socle`
@@ -90,8 +90,8 @@ npm run coque:ouvrir    # Android Studio sur android/
 cd android && ./gradlew assemblePiloteDebug -PversionName=0.1.0   # un APK de débogage, sans Android Studio
 ```
 
-Voir [docs/coque-native.md](docs/coque-native.md) pour l'outillage (JDK 21,
-SDK), et [docs/exploitation.md](docs/exploitation.md) pour les serveurs.
+Voir [MEMOIRE-DU-PROJET.md](MEMOIRE-DU-PROJET.md) pour l'outillage (JDK 21,
+SDK) et pour les serveurs.
 
 Copiez `.env.example` en `apps/web/.env` et `apps/api/.env`, puis renseignez
 les valeurs. Aucun `.env` n'est suivi par git.

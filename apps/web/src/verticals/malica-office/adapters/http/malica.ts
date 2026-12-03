@@ -93,10 +93,16 @@ export function creerMalicaHttp(): MalicaPort {
       return { travailId, deja };
     },
 
-    lireCarte(input: { jurisdiction: string; fichier: Blob }): Promise<LectureDeCarte> {
-      return appelerRoute(`/carte?jurisdiction=${encodeURIComponent(input.jurisdiction)}`, {
-        octets: input.fichier,
+    lireCarte(input: {
+      jurisdiction: string;
+      tenantId: string;
+      fichier: Blob;
+    }): Promise<LectureDeCarte> {
+      const requete = new URLSearchParams({
+        jurisdiction: input.jurisdiction,
+        tenantId: input.tenantId,
       });
+      return appelerRoute(`/carte?${requete.toString()}`, { octets: input.fichier });
     },
 
     /*

@@ -23,10 +23,21 @@ import type { ReactNode } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnLettres } from "@/lib/lisible";
+import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "pme.abonnement";
+
+/**
+ * Le mot de ce qui est dû : un PREMIER paiement ne se dit pas « à renouveler »
+ * (recette du 27 novembre 2026, ONB-01) ; c'est la base qui dit si c'en est un.
+ */
+function cleDeLEcheance(premiere: boolean, avecSolde: boolean) {
+  if (premiere) {
+    return avecSolde ? "pme.abonnement.aPayer.premiere.credit" : "pme.abonnement.aPayer.premiere";
+  }
+  return avecSolde ? "pme.abonnement.aPayer.credit" : "pme.abonnement.aPayer";
+}
 
 /** La page de paiement reste ouverte quand le dossier est fermé : c'est elle qui le rouvre. */
 const TOUJOURS_OUVERT = "/pme/payer/";
@@ -108,7 +119,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
         <p className="mt-2 text-sm text-text-2">
           {t(corps, {
             date: dateEnLettres(date, locale),
-            montant: d ? `${d.montant_ttc} ${d.devise}` : "",
+            montant: d ? montantEtDevise(montant(d.montant_ttc, locale), d.devise) : "",
           })}
         </p>
         {bouton}
@@ -118,10 +129,13 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   }
 
   // Le solde déjà reçu se déduit, et se dit (comme le « solde appliqué » d'Anthropic).
-  const credit = d && Number(d.credit_deduit) > 0 ? `${d.credit_deduit} ${d.devise}` : null;
+  const credit =
+    d && Number(d.credit_deduit) > 0
+      ? montantEtDevise(montant(d.credit_deduit, locale), d.devise)
+      : null;
   const ligne = d
-    ? t(credit ? "pme.abonnement.aPayer.credit" : "pme.abonnement.aPayer", {
-        montant: `${d.montant_ttc} ${d.devise}`,
+    ? t(cleDeLEcheance(d.premiere, credit !== null), {
+        montant: montantEtDevise(montant(d.montant_ttc, locale), d.devise),
         date: dateEnLettres(d.dernier_jour, locale),
         credit: credit ?? "",
       })

@@ -3,7 +3,7 @@
  *
  * ================================================================= LE DÉFAUT
  *
- * Défaut 10 du 5 octobre 2026 (`docs/diagnostic-essai-reel-2-et-3.md`) : Malica
+ * Défaut 10 du 5 octobre 2026 (`MEMOIRE-DU-PROJET.md`) : Malica
  * a le chiffre et l'interdiction de s'en servir. `loadMalicaContext` transmet
  * `pieces: Record<string, number>` — pour quatre pièces lues, l'invite porte
  * littéralement `"pieces":{"lue":4}` — et la doctrine lui interdisait « aucune

@@ -41,6 +41,8 @@ interface PaiementLu {
   libelle: string;
   montant_ht: string;
   montant_tva: string;
+  /** Le droit de timbre que le paiement porte (compris dans `montant_ttc`). */
+  timbre: string;
   montant_ttc: string;
   devise: string;
   /**
@@ -57,14 +59,14 @@ interface PaiementLu {
   payeur_tenant_id: string | null;
 }
 
-const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, montant_ttc, devise,
+const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, timbre, montant_ttc, devise,
   etat, prestataire, reference, lien, impute, cree_le, payeur_tenant_id`;
 
 /**
  * Le réglage de la tour (`public.paiement_reglage()`), joint à ce que la table
  * dit de son prestataire.
  */
-async function reglageEnVigueur(db: Requete): Promise<ReglagePaiement | null> {
+export async function reglageEnVigueur(db: Requete): Promise<ReglagePaiement | null> {
   const { rows } = await db.query<ReglagePaiement>(
     `select r ->> 'prestataire' as prestataire, r ->> 'url_api' as url_api,
             r ->> 'url_retour' as url_retour, p.adaptateur, p.ouvre_le_paiement, p.langue,
@@ -208,12 +210,15 @@ async function constaterLesLiensOuverts(
     }
     if (r.etat === "anomalie") {
       console.error(`[paiement] ${l.prestataire} : réponse incohérente pour ${p.paiement_id}`);
-      await db.query(`select public.paiement_signaler_anomalie($1, $2, $3, $4::jsonb)`, [
-        p.paiement_id,
-        l.prestataire,
-        l.reference,
-        JSON.stringify(r.detail),
-      ]);
+      // Une anomalie du prestataire est un constat de l'API (RC-3) : la porte n'est accordée qu'à son rôle.
+      await enServiceDeLApi(db, () =>
+        db.query(`select public.paiement_signaler_anomalie($1, $2, $3, $4::jsonb)`, [
+          p.paiement_id,
+          l.prestataire,
+          l.reference,
+          JSON.stringify(r.detail),
+        ]),
+      );
       continue;
     }
     if (r.etat === "refuse" && l.dernier) {
@@ -239,6 +244,27 @@ async function hotesApi(db: Requete, codes: string[]): Promise<Map<string, strin
 }
 
 /**
+ * Ce que seul le serveur constate (l'argent reçu, un refus, une anomalie du prestataire) passe par une porte
+ * accordée au rôle de l'API et non aux rôles d'application : on quitte le rôle d'application le temps du
+ * constat, les claims de la personne restent. Le point de sauvegarde garde le vrai refus de la base lisible
+ * quand la porte échoue, au lieu d'une transaction avortée.
+ */
+async function enServiceDeLApi<T>(db: Requete, corps: () => Promise<T>): Promise<T> {
+  await db.query("savepoint service_de_l_api");
+  await db.query("reset role");
+  try {
+    const r = await corps();
+    await db.query("release savepoint service_de_l_api");
+    return r;
+  } catch (erreur) {
+    await db.query("rollback to savepoint service_de_l_api");
+    throw erreur;
+  } finally {
+    await db.query("set local role authenticated");
+  }
+}
+
+/**
  * Inscrire ce que le prestataire a dit. Pour le simulateur, l'API le DÉCLARE à
  * la transaction : la base ne l'admet qu'à cette condition, et l'API ne le
  * déclare que si la tour a ouvert le simulateur — dont les « payés » ne
@@ -256,6 +282,32 @@ async function inscrire(
 ): Promise<PaiementLu> {
   if (prestataire.simule) {
     await db.query(`select set_config('malica.paiement_simulateur', 'oui', true)`);
+  }
+  if (etat === "paye" && !prestataire.simule) {
+    // Un argent encaissé se constate par la porte de service de l'API, jamais sous le seul rôle du payeur
+    // (F-02).
+    await enServiceDeLApi(db, () =>
+      db.query(`select public.paiement_constat_de_l_api($1, $2, $3, $4::jsonb, $5)`, [
+        paiementId,
+        prestataire.code,
+        reference,
+        JSON.stringify(detail),
+        moyen,
+      ]),
+    );
+    return lirePaiement(db, paiementId);
+  }
+  if (etat === "refuse") {
+    // Un refus est, lui aussi, ce que dit le prestataire : porte de service de l'API (RC-3).
+    await enServiceDeLApi(db, () =>
+      db.query(`select public.paiement_refus_de_l_api($1, $2, $3, $4::jsonb)`, [
+        paiementId,
+        prestataire.code,
+        reference,
+        JSON.stringify(detail),
+      ]),
+    );
+    return lirePaiement(db, paiementId);
   }
   await db.query(`select public.paiement_inscrire($1, $2, $3, $4, $5, $6::jsonb, $7)`, [
     paiementId,
@@ -737,6 +789,15 @@ export const facturation = {
   },
 
   /**
+   * Le solde créditeur de l'appelant : l'argent d'un second paiement, gardé pour la période
+   * suivante (elle naît réglée par lui) ou rendu par la tour. `null` quand il n'y en a pas.
+   */
+  async monSolde(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select public.mon_solde() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /**
    * Passer à une offre, à la date du jour. Seul le propriétaire principal le
    * peut ; un refus revient en `refus.forfait.empeche?motif=<code>&chiffres=<chiffres>`.
    */
@@ -782,6 +843,32 @@ export const facturation = {
       [paiementId],
     );
     return rows[0]!.f;
+  },
+
+  /** Résilier : effet à la fin de la période payée, le jour même sans période payée (CGV, art. 8). */
+  async resilierAbonnement(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{
+      r: { resiliee: boolean; immediate: boolean; effet_le: string };
+    }>(`select public.abonnement_resilier($1) as r`, [tenantId ?? null]);
+    return rows[0]!.r;
+  },
+
+  /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
+  async annulerResiliation(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { annulee: boolean; effet_le: string } }>(
+      `select public.abonnement_resiliation_annuler($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Réactiver une licence résiliée : une ancre neuve, aucun jour d'arrêt facturé. */
+  async reactiverAbonnement(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { reactivee: boolean; le: string; demande: unknown } }>(
+      `select public.abonnement_reactiver($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]!.r;
   },
 
   /** Le titulaire revient sur sa descente programmée : son offre reste. */
@@ -903,7 +990,12 @@ export const facturation = {
   async payerEnLigne(db: Requete, paiementId: string, moyen: string, cgvId: string) {
     await verrouiller(db, paiementId);
     let p = await lirePaiement(db, paiementId);
-    if (p.etat === "paye") return { ouvert: true, lien: null, paiement: p };
+    if (p.etat === "paye") {
+      // Payer ce qui est payé n'est pas un geste neutre : la demande est refusée (pas de second lien)
+      // et dite à l'audit — jamais avalée sans trace (lot S1, C51/C52).
+      await db.query(`select public.paiement_second_refus($1)`, [paiementId]);
+      return { ouvert: true, lien: null, paiement: p };
+    }
     // Une montée remplacée par un autre changement d'offre ne se paie plus :
     // la facture du mois facture les jours réellement passés (20261117110000).
     if (p.etat === "remplace") throw new Error("refus.paiement.remplace");
@@ -1103,12 +1195,15 @@ export const facturation = {
   async maRechargeAutomatique(db: Requete) {
     // Toujours une réponse : sans réglage, la recharge est inactive ; `disponible` dit si
     // un débit automatique permet de la payer d'avance (D4).
+    // `inoperante` : la cause nommée d'une recharge « active » qui ne peut pas s'acheter (S21), sinon null.
     const { rows } = await db.query(
       `select coalesce(a.active, false) as active, a.recharge_code, a.plafond_mois_ht,
-              a.decide_le, facturation.debit_automatique_ouvert() as disponible
+              a.decide_le, facturation.debit_automatique_ouvert() as disponible,
+              case when a.active then facturation.recharge_automatique_inoperante(a.licence_id) end
+                as inoperante
          from (select 1) un
          left join lateral (
-           select active, recharge_code, plafond_mois_ht, decide_le
+           select active, recharge_code, plafond_mois_ht, decide_le, licence_id
              from facturation.recharge_automatique order by decide_le desc, id desc limit 1) a
            on true`,
     );

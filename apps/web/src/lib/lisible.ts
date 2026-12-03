@@ -144,6 +144,15 @@ export function jourOuInstant(
     : new Intl.DateTimeFormat(locale, forme).format(new Date(iso));
 }
 
+/**
+ * La date d'une pièce lue, en toutes lettres AVEC son année : une pièce de 2025 reçue en 2026 se
+ * reconnaît à l'année (recette du 27 novembre 2026, OCR-38 : « 01 février » sans année sur une
+ * quittance dont on ne voyait pas si elle était de cette année).
+ */
+export function jourDeLaPiece(iso: string, locale: string): string {
+  return jourOuInstant(iso, locale, { day: "2-digit", month: "long", year: "numeric" });
+}
+
 /** Le mois (`AAAA-MM`) d'un instant, à l'heure du lecteur — la même règle que son jour. */
 export function moisLocal(instant: Date): string {
   return `${instant.getFullYear()}-${String(instant.getMonth() + 1).padStart(2, "0")}`;

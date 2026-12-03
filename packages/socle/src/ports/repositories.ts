@@ -5,7 +5,10 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
+import type { RaisonDeLecture } from "../lecture-par-champ.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
+import type { VueDeLaLecture } from "../vue-de-la-lecture.ts";
 import type { LigneSaisie } from "../ecriture-saisie.ts";
 import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-envoi.ts";
 import type { CodeVerdict } from "../verdicts.ts";
@@ -331,6 +334,8 @@ export interface IdentityRepository {
   ecrireMonProfil(prenom: string | null, nom: string | null): Promise<MonProfil | null>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
+  /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */
+  marquerMonArriveeVue(): Promise<boolean>;
 }
 
 /** Le côté du bouton « + » : sous le pouce droit (par défaut) ou gauche. */
@@ -342,6 +347,8 @@ export interface MonProfil {
   display_name: string | null;
   /** Le côté du « + » (planche 5, 7 novembre 2026). */
   cote_du_plus: CoteDuPlus;
+  /** L'écran d'arrivée a déjà été vu sur ce compte (UX-06 / ONB-30). */
+  arrivee_vue: boolean;
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
@@ -399,9 +406,10 @@ export interface EtatDuClient {
   /** Les invitations à une place, envoyées et pas encore acceptées. */
   placesEnAttente: number;
   /**
-   * La comptabilité a invité la société dans Malica (elle a créé son dossier, ou invité son
-   * dirigeant). Sinon, la société est venue seule : son abonnement est le sien, la
-   * comptabilité ne lui en attribue pas (20261231250000).
+   * La comptabilité peut attribuer un abonnement à la société (`facturation.refus_d_attribution`) :
+   * elle l'a invitée dans Malica (créé son dossier, ou invité son dirigeant), ou elle l'a reprise
+   * sous mandat accepté après qu'une autre comptabilité l'a invitée (20261231500400). Sinon, la
+   * société est venue seule : son abonnement est le sien (20261231250000). Le nom est resté.
    */
   inviteeParNous: boolean;
 }
@@ -1498,9 +1506,27 @@ export interface JugementDUneCorrection {
     tva: string | null;
     droits: Array<string | null>;
     ttc: string | null;
+    /** La retenue à la source que le moteur retient (jamais nulle) ; absente sans retenue. */
+    retenue?: string | null;
   } | null;
   /** Les champs à vérifier, par chemin de citation, quand la facture ne ferme pas. */
   aVerifier: string[];
+}
+
+/** Une retenue à la source du référentiel, à choisir au crayon (`retenuesAChoisir`). */
+export interface ChoixDeRetenue {
+  code: string;
+  /** Une fraction : « 0.015 », jamais 1,5. */
+  taux: string;
+  /** Le libellé, dans la langue demandée (sans pourcentage : le taux se dit à part). */
+  libelle: string;
+  /** Le seuil TTC propre au taux, ou `null` sans seuil. */
+  seuil: string | null;
+  /** Ce sur quoi le taux s'applique : le TTC (HT + TVA) ou la TVA. */
+  base: "ttc" | "tva";
+  /** `ir` : impôt sur le revenu ; `tva` : TVA retenue. */
+  famille: "ir" | "tva";
+  sens: "tous" | "achat" | "vente";
 }
 
 /** HT, TVA, droits et TTC d'une pièce, tirés de l'écriture prise en charge. */
@@ -1530,7 +1556,7 @@ export interface NewPiece {
  * Le suivi d'une opération à travers ses appels : l'identifiant de trace né à
  * la capture (`x-malica-trace`), et la clé d'idempotence du pas (`x-malica-cle`)
  * — un renvoi après reconnexion réutilise les deux, et l'API ne le compte
- * qu'une fois. Voir `docs/journalisation-parcours.md`.
+ * qu'une fois. Voir `MEMOIRE-DU-PROJET.md`.
  */
 export interface SuiviDeTrace {
   trace: string;
@@ -1655,15 +1681,43 @@ export interface PieceLue {
    */
   typeDeDocument: string | null;
   /**
+   * La grille du type que le sudoku a lu HORS FACTURE, d'après le titre imprimé (`pv_ago`,
+   * `releve_bancaire`, `recu_quittance`…) ; absent ou nul : une facture. L'écran s'en sert pour
+   * dire ce qu'est la pièce et ne pas lui réclamer un fournisseur ni un TTC.
+   */
+  typeLu?: string | null;
+  /**
+   * Le même type, par son code de type de document (`pv_ago`, `releve_bancaire`,
+   * `recu_de_paiement`) : `referentiel.typesDeDocument` le nomme en fr, en et ar. Nul ou absent :
+   * une facture (ou un type que le référentiel ne nomme pas).
+   */
+  typeLuDocument?: string | null;
+  /**
+   * Le type lu hors facture ne porte pas de total dans sa grille (relevé, procès-verbal) : l'écran ne
+   * lui réclame ni total, ni base HT, ni TVA. Absent : une facture, ou un type qui attend un total.
+   */
+  typeSansTotal?: boolean;
+  /**
    * Le montant de la pièce, chaîne décimale du Socle : le TTC, ou le net à payer quand une
    * retenue à la source est tranchée (même règle que la fiche).
    */
   total: string | null;
   /** La retenue tranchée et le TTC avant elle ; `null` ou absent : aucune. */
   retenue?: { montant: string; totalTtc: string } | null;
+  /**
+   * La base HT et la TVA que la lecture a rendues, chaînes décimales du Socle ; `null` : non
+   * lues. L'étape « Vérifier la lecture » les montre, pour que la somme se relise (OCR-40).
+   */
+  ht?: string | null;
+  tva?: string | null;
   devise: string | null;
   /** Les décimales de `devise` au référentiel (`ref.devises`) ; `null` si elle n'y est pas. */
   decimales?: number | null;
+  /**
+   * Ce que la pièce doit DIRE avant de partir : un total absent, que rien ne prouve, un avoir
+   * (`alerteDeLecture`, une seule règle). `null` ou absent : rien à dire.
+   */
+  alerte?: AlerteDeLecture | null;
   /** Un côté proposé par la PME au cabinet qui tient les livres, pas encore tranché. */
   sensAConfirmer?: boolean;
   /**
@@ -1759,6 +1813,11 @@ export interface CaptureRepository {
   mesRangementsPrives(tenantId: string): Promise<RangementPrive[]>;
   /** Ranger un papier privé dont on est l'auteur : son rayon, et son nom s'il en a un. */
   rangerPrive(pieceId: string, rayon: string, nom: string | null): Promise<RangementPrive>;
+  /**
+   * Renommer un rayon de son espace privé : le mot change sur tous ses rangements de la société,
+   * jamais sur ceux d'un autre. Renvoie combien de papiers ont changé de rayon.
+   */
+  renommerRayon(tenantId: string, ancien: string, nouveau: string): Promise<{ renommes: number }>;
   /**
    * Les deux pas d'un dépôt, séparés pour que la file hors ligne reprenne
    * entre les deux : la ligne d'abord (même clé → même pièce), les octets
@@ -1900,6 +1959,12 @@ export interface CaptureRepository {
    */
   lectureObservee(pieceId: string, locale: string): Promise<LectureObservee | null>;
   /**
+   * Ce que la dernière lecture d'une pièce typée (relevé, procès-verbal) a trouvé, regroupé pour
+   * être relu : soldes, lignes, résolutions, voix, et ce qui se ferme. `null` : une facture, ou une
+   * pièce que rien n'a lue sous une grille typée.
+   */
+  vueDeLaLecture(pieceId: string): Promise<VueDeLaLecture | null>;
+  /**
    * Les octets d'une pièce seuls, pour son aperçu dans une liste — sans sa
    * lecture, ses citations ni ses jetons. `null` quand la ligne existe mais
    * pas son contenu (un dépôt interrompu).
@@ -1947,6 +2012,26 @@ export interface CaptureRepository {
     pieceId: string,
     locale: string,
   ): Promise<Array<{ code: string; label: string; taux: string }>>;
+  /**
+   * Les retenues à la source qu'une personne peut choisir quand la lecture n'a pas lu la
+   * retenue : celles du référentiel en vigueur à la DATE de la pièce, dans son sens, avec leur
+   * libellé traduit, leur famille, leur base et leur seuil (R4 : jamais un taux saisi).
+   */
+  retenuesAChoisir(pieceId: string, locale: string): Promise<ChoixDeRetenue[]>;
+  /**
+   * Corriger la retenue en CHOISISSANT un taux du référentiel, ou « aucune retenue » (`null`).
+   * Le montant n'est jamais envoyé : le serveur le calcule d'après le taux, puis le moteur
+   * rejuge le net et le jugement revient, comme pour `corrigerLeChamp`.
+   */
+  corrigerLaRetenue(
+    pieceId: string,
+    code: string | null,
+  ): Promise<{
+    id: string | null;
+    champ: string;
+    valeur: string;
+    jugement: JugementDUneCorrection;
+  }>;
   /**
    * Rejuger la pièce après une précision : le verdict suit la réponse de la
    * personne. Sans ce geste, l'écran garderait le verdict d'avant.
@@ -2243,11 +2328,24 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
-   * Les champs lus sous le seuil de réserve (`issuer`, `document_date`…),
-   * nommés par le contrôle `confiance_lecture` du dernier jugement de la
-   * dernière lecture. L'écran les dit « à vérifier » au lieu de « source ».
+   * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
+   * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
+   * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
+   * que seule la confiance GLOBALE abaisse n'y est pas (`confianceGlobale`).
+   * L'écran les dit « à vérifier » au lieu de « source ».
    */
   champsAVerifier?: string[];
+  /**
+   * Pourquoi chaque champ à vérifier l'est, en un mot que l'écran traduit
+   * (`lecture-par-champ.ts`). Absent d'un champ : le jugement ne le dit pas.
+   */
+  raisonsDeLecture?: Record<string, RaisonDeLecture>;
+  /**
+   * La confiance de la désignation quand c'est elle qui abaisse des champs sous la
+   * réserve : « lecture globalement peu sûre », dite une fois en tête de l'écran.
+   * `null` : rien de tel — ou un jugement qui ne le dit pas.
+   */
+  confianceGlobale?: number | null;
   /**
    * D'où vient le sens que la proposition retient : une déclaration de la PME, une lecture de
    * la pièce, ou une confirmation (PME ou comptabilité). `null` : aucun sens retenu.
@@ -2530,6 +2628,11 @@ export interface QueueItem {
   confiance: number | null;
   /** Le verdict de la dernière analyse : il dit si une écriture peut se proposer. */
   verdict?: string | null;
+  /**
+   * Ce que la lecture de la pièce doit dire avant qu'elle soit prête : un total absent ou en
+   * écart, un avoir (`alerteDeLecture`). Une pièce en alerte n'est jamais « prête » (CAB-42).
+   */
+  alerte?: AlerteDeLecture | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
   /**
@@ -2539,6 +2642,12 @@ export interface QueueItem {
    * chercher est une demande qui dort. `null` quand il n'y a rien à trancher.
    */
   demandeEnAttente: DemandeSurPiece | null;
+  /**
+   * POURQUOI le client le demande (LEC-15) : le motif de la demande en attente,
+   * tel que la base l'a conservé. Toujours exigé pour une suppression ; un
+   * rappel peut n'en porter aucun. `null` quand rien n'attend, ou sans motif.
+   */
+  demandeMotif?: string | null;
   /**
    * La pièce, arrivée avant, que celle-ci répète — même émetteur, même date,
    * même numéro, même montant : « Doublon probable ». `null` sinon. Un
@@ -3401,8 +3510,16 @@ export interface CollabRepository {
    * Une pièce partie ne revient pas d'elle-même : le cabinet travaille sur ce
    * qu'il a reçu, et une pièce qui disparaît de sa file sans un mot est pire
    * que l'état bloqué qu'on voulait défaire. Deux motifs, un mécanisme.
+   *
+   * `motif` : POURQUOI. Exigé pour une suppression, facultatif pour un rappel ;
+   * la base le nettoie, le borne (`limiteDuMotif`) et le conserve avec la
+   * demande, où le cabinet le lit (`EtatDeDemande.note`).
    */
-  demanderSurPiece(pieceId: string, objet: DemandeSurPiece): Promise<{ dejaDemandee: boolean }>;
+  demanderSurPiece(
+    pieceId: string,
+    objet: DemandeSurPiece,
+    motif?: string | null,
+  ): Promise<{ dejaDemandee: boolean }>;
   /**
    * Le cabinet tranche, ou le propriétaire pour un siège. Un accord de rappel
    * remet la pièce dans la société ; l'accord du propriétaire sur une pièce
@@ -4427,6 +4544,11 @@ export interface FacturationRepository {
   monEssai(tenantId: string): Promise<MonEssai | null>;
   /** Ce que la société doit et n'a pas encore payé, ou `null` (D7, D12). */
   monEcheance(tenantId: string): Promise<MonEcheance | null>;
+  /**
+   * Le solde créditeur de l'appelant : de l'argent reçu en trop (un second paiement), gardé pour la
+   * période suivante ou rendu par la tour ; `null` quand il n'y en a pas.
+   */
+  monSolde(): Promise<MonSolde | null>;
   /** L'année : en cours, ou proposée avec ce qui la ferme ; `null` hors propriétaire principal. */
   monAnnuel(tenantId?: string): Promise<MonAnnuel | null>;
   /**
@@ -4451,6 +4573,22 @@ export interface FacturationRepository {
   maDescente(tenantId?: string): Promise<DescenteProgrammee | null>;
   /** Le titulaire revient sur sa descente : son offre reste. */
   annulerDescente(tenantId?: string): Promise<boolean>;
+  /**
+   * Résilier : le propriétaire principal seul ; effet à la fin de la période payée (CGV, art. 8),
+   * le jour même sans période payée. Ni avoir ni remboursement : le client garde ce qu'il a payé.
+   */
+  resilierAbonnement(
+    tenantId?: string,
+  ): Promise<{ resiliee: boolean; immediate: boolean; effet_le: string }>;
+  /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
+  annulerResiliation(tenantId?: string): Promise<{ annulee: boolean; effet_le: string }>;
+  /**
+   * Réactiver une licence résiliée : une ancre neuve au jour de la réactivation, aucun jour d'arrêt
+   * facturé ; `demande` est ce que la base rend à payer, ou `null`.
+   */
+  reactiverAbonnement(
+    tenantId?: string,
+  ): Promise<{ reactivee: boolean; le: string; demande: unknown }>;
   /** À qui la facture de ce paiement s'adressera, et si ses coordonnées sont complètes. */
   payeurDuPaiement(paiementId: string): Promise<PayeurDuPaiement>;
 
@@ -4785,6 +4923,19 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+  /**
+   * Aucune facture du titulaire n'est encore née : c'est son PREMIER paiement, pas un
+   * renouvellement (27 novembre 2026, ONB-01).
+   */
+  premiere: boolean;
+}
+
+/** Le solde créditeur du titulaire, tel que `public.mon_solde()` le rend. */
+export interface MonSolde {
+  solde: string;
+  devise: string | null;
+  /** Le jour où le plus ancien paiement de ce solde est entré. */
+  depuis: string | null;
 }
 
 /** L'année, telle que `public.mon_annuel()` la rend. */
@@ -5003,6 +5154,39 @@ export interface FactureDeLaTour {
   montant_ttc: string;
   devise: string;
   etat: EtatDeFacture | null;
+  /** La facture d'origine, si cette ligne est un avoir (ses montants sont négatifs). */
+  avoir_de: string | null;
+}
+
+/**
+ * Ce que la base rend d'un avoir émis ou demandé. Les montants sont NÉGATIFS (décision D11).
+ * `en_attente` : la double validation est ouverte, la demande attend une seconde personne.
+ */
+export interface AvoirEmis {
+  avoir_id: string | null;
+  numero?: string;
+  origine_id: string;
+  montant_ht?: number;
+  montant_tva?: number;
+  montant_ttc?: number;
+  devise?: string;
+  mois_tva?: string;
+  en_attente: boolean;
+  demande_id?: string;
+}
+
+/** L'annonce d'un changement de prix : ce qui reste à dire aux utilisateurs avant la date d'effet. */
+export interface AnnonceDePrix {
+  grille_id: string;
+  effective_from: string;
+  a_annoncer_avant: string;
+  annoncee_le: string | null;
+  destinataires: number;
+  erreurs: number;
+  /** Les personnes qui n'ont pas encore reçu l'alerte. */
+  restants: number;
+  /** Pas encore annoncée, et le dernier jour pour le faire est passé. */
+  en_retard: boolean;
 }
 
 /** L'état d'une facture, déduit de ses encaissements (`facturation.encours_v`). */
@@ -5016,7 +5200,9 @@ export interface PaiementEnLigne {
   libelle: string;
   montant_ht: string;
   montant_tva: string;
-  /** TVA comprise, sans timbre : le timbre est celui de la facture du mois. */
+  /** Le droit de timbre du paiement : HT + TVA + timbre = TTC. */
+  timbre: string;
+  /** Tout compris : HT, TVA et timbre. */
   montant_ttc: string;
   devise: string;
   /** `remplace` : un acompte de montée que le forfait suivant a remplacé ; il ne se paie plus. */
@@ -5078,6 +5264,68 @@ export interface GrilleProposee {
   effective_from: string;
   offres: LigneDOffre[];
   recharges: LigneDeRecharge[];
+}
+
+/**
+ * Une ligne datée du référentiel fiscal du pack : un taux de TVA (`tva`) ou un paramètre de facture
+ * (`parametre`, dont le droit de timbre). `valeur` est la chaîne décimale de la base, jamais un nombre.
+ * `sans_source` : aucune référence légale écrite, à confirmer par l'expert-comptable.
+ */
+export interface LigneFiscaleDeLaTour {
+  nature: "tva" | "parametre";
+  code: string;
+  label: string;
+  valeur: string;
+  valide_du: string;
+  valide_au: string | null;
+  reference: string | null;
+  sans_source: boolean;
+  pack: string;
+}
+
+/** Ce qui est en vigueur au jour de la plateforme, lu comme la facture le lira ; `refus` : un trou, dit. */
+export interface FiscaliteEnVigueurDeLaTour {
+  taux?: string;
+  timbre?: string;
+  devise?: string;
+  code_tva?: string;
+  refus: string | null;
+}
+
+/** Un geste de la tour sur la fiscalité, tel que le journal l'a gardé : qui, quoi, d'après quelle source, pourquoi. */
+export interface GesteFiscalDeLaTour {
+  le: string;
+  par: string;
+  geste: "publiee" | "comblee" | "controlee";
+  motif: string | null;
+  source: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface FiscaliteDeLaTour {
+  jour: string;
+  juridiction: string;
+  pack: string;
+  en_vigueur: FiscaliteEnVigueurDeLaTour;
+  lignes: LigneFiscaleDeLaTour[];
+  prochaine_echeance: string | null;
+  journal: GesteFiscalDeLaTour[];
+}
+
+/** Des jours consécutifs sans taux, sans timbre ou en double : une plage, sa cause (clé de refus) et son détail. */
+export interface PlageFiscaleEnDefaut {
+  du: string;
+  au: string;
+  jours: number;
+  refus: string;
+  detail: string | null;
+}
+
+export interface ControleFiscalDeLaTour {
+  du: string;
+  au: string;
+  plages: PlageFiscaleEnDefaut[];
+  echeance: { jour: string; ok: boolean; refus: string | null; detail: string | null } | null;
 }
 
 export interface ReglagePaiementDeLaTour {
@@ -5142,6 +5390,9 @@ export interface CabinetDeLaTour {
   echeance_le: string | null;
 }
 
+/** L'origine d'un abonnement : la même pour la tour et pour la fiche du cabinet (AFF-34). */
+export type OrigineDAbonnement = "direct" | "inscrite_seule" | "invitee" | "reprise" | "attribue";
+
 /**
  * Une PME, vue de la tour, avec ou sans cabinet : son abonnement, sa
  * consommation, ses factures, et sa bibliothèque EN NOMBRES — jamais un papier.
@@ -5156,6 +5407,12 @@ export interface PmeDeLaTour {
   cabinet_nom: string | null;
   /** Vrai quand le cabinet paie son abonnement (accès actif du canal cabinet). */
   paye_par_cabinet: boolean;
+  /**
+   * D'où vient l'abonnement, comme la fiche du cabinet le dit (`plateforme.origine_d_abonnement`) :
+   * en direct, inscrite seule (l'abonnement est le sien), invitée par sa comptabilité, reprise par sa
+   * comptabilité actuelle (invitée par une autre, 3 décembre 2026), ou attribué par elle.
+   */
+  origine_abonnement: OrigineDAbonnement | null;
   licence_id: string | null;
   offre_code: string | null;
   offre_libelle: string | null;
@@ -5171,6 +5428,20 @@ export interface PmeDeLaTour {
   reste_du: string | null;
   devise_du: string | null;
   echeance_le: string | null;
+}
+
+/**
+ * Une société archivée, vue de la tour : l'archivage la sort de la liste des PME et de leur fiche,
+ * c'est ici qu'on la retrouve pour la réactiver.
+ */
+export interface SocieteArchiveeDeLaTour {
+  id: string;
+  nom: string;
+  matricule: string | null;
+  juridiction: string;
+  /** L'instant de l'archivage, en ISO 8601. */
+  archivee_le: string;
+  motif: string | null;
 }
 
 /** Un geste de la tour sur une licence (`plateforme.interventions`). */
@@ -5256,7 +5527,122 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
-export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation>;
+/**
+ * Une ligne du journal d'audit de la tour (TOU-10) : les gestes de la plateforme (`tour`), les gestes sur une
+ * licence (`licence`) et les actes sans tenant (`plateforme`), lus ensemble, du plus récent. En lecture seule.
+ */
+export interface LigneDuJournalDeLaTour {
+  /** L'instant, ISO 8601. */
+  le: string;
+  source: "tour" | "licence" | "plateforme";
+  action: string;
+  par_email: string | null;
+  par_nom: string | null;
+  objet: string | null;
+  motif: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** Le texte de courriel en vigueur pour une clé et une langue (TOU-11), et le nombre de ses versions. */
+export interface GabaritDeLaTour {
+  cle: string;
+  locale: "fr" | "en" | "ar";
+  texte: string;
+  /** La date d'effet de la version en vigueur, AAAA-MM-JJ. */
+  depuis: string;
+  versions: number;
+}
+
+/** Un opérateur de la plateforme (TOU-12). Il n'existe pas de rôle intermédiaire : l'opérateur l'est pour toute la tour. */
+export interface OperateurDeLaTour {
+  user_id: string;
+  email: string;
+  nom: string | null;
+  depuis: string;
+  par_email: string | null;
+  note: string | null;
+  acces_total: boolean;
+}
+
+/** Ce que dit la base d'une référence : « a_confirmer » et « non_trouve » ne se déguisent pas. */
+export type ConfianceDeReference = "confirme" | "a_confirmer" | "non_trouve";
+
+/** Une ligne du catalogue des références (TOU-14) : valeur, source, date d'effet, confiance. */
+export interface ReferenceDuCatalogue {
+  domaine: "parametre" | "tva";
+  juridiction: string;
+  code: string;
+  libelle: string;
+  valeur: string;
+  source: string;
+  autorite: string;
+  confiance: ConfianceDeReference;
+  depuis: string;
+  jusqu_au: string | null;
+  note: string | null;
+  en_vigueur: boolean;
+}
+
+/** Un pack de juridiction : sa version, et s'il a été ratifié par un humain (jamais par l'IA ni par le code). */
+export interface PackDuCatalogue {
+  juridiction: string;
+  version: string;
+  depuis: string;
+  jusqu_au: string | null;
+  source: string | null;
+  devise: string;
+  ratifie: boolean;
+  ratifie_le: string | null;
+}
+
+export interface CatalogueDeLaTour {
+  jour: string;
+  /** Le nombre de lignes qui répondent au filtre, toutes pages confondues. */
+  total: number;
+  par_confiance: Partial<Record<ConfianceDeReference, number>>;
+  packs: PackDuCatalogue[];
+  lignes: ReferenceDuCatalogue[];
+}
+
+export interface FiltreDuCatalogue {
+  juridiction?: string;
+  confiance?: ConfianceDeReference;
+  recherche?: string;
+  limite?: number;
+  decalage?: number;
+}
+
+/**
+ * Un client vu par le support (TOU-13) : l'identité de la société, son offre, ses effectifs et sa bibliothèque
+ * en nombres. Jamais un papier, un nom de membre ni un montant de pièce.
+ */
+export interface ClientVuParLeSupport {
+  organisation: {
+    id: string;
+    nom: string;
+    kind: string;
+    matricule: string | null;
+    juridiction: string;
+    devise: string;
+    archivee: boolean;
+  };
+  licence: { offre_code: string; statut: string } | null;
+  /** Le nombre de membres par rôle. */
+  membres: Record<string, number>;
+  bibliotheque: {
+    documents: number;
+    transmis_mois: number;
+    dernier_depot_le: string | null;
+  } | null;
+}
+
+export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation> & {
+  /**
+   * Les licences que la grille ne sait pas chiffrer (offre datée d'avant la grille du 17 octobre
+   * 2026) : jamais facturées, jamais demandées (T18). Le CEO tranche le tarif ; la tour les compte.
+   */
+  licences_sans_tarif?: { nombre: number; plus_ancienne_depuis: string | null };
+};
 
 /** Une fonction du produit que la tour allume ou éteint (`plateforme.reglages_fonctions`). */
 export type FonctionDuProduit = "notes_honoraires";
@@ -5507,6 +5893,32 @@ export interface TourRepository {
     recharges: LigneDeRecharge[],
     motif: string,
   ): Promise<unknown>;
+  /** La fiscalité en vigueur, son historique daté, la prochaine échéance et le journal des gestes. */
+  fiscaliteLire(): Promise<FiscaliteDeLaTour>;
+  /** Contrôle une plage de jours : les trous et les chevauchements, et la couverture de la prochaine échéance. */
+  fiscaliteControler(du: string, au: string): Promise<ControleFiscalDeLaTour>;
+  /**
+   * Publier une nouvelle période fiscale (taux en fraction décimale, timbre en dinars ; `null` = inchangé),
+   * à une date FUTURE ; la référence légale et le motif sont obligatoires (refus nommés).
+   */
+  fiscalitePublier(
+    aPartirDu: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string,
+    motif: string,
+  ): Promise<Record<string, unknown>>;
+  /** Combler un trou PASSÉ (jamais une ligne existante modifiée) ; mêmes obligations, tout ou rien. */
+  fiscaliteCombler(
+    du: string,
+    au: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string,
+    motif: string,
+  ): Promise<Record<string, unknown>>;
   licences(): Promise<LicenceVueDeLaTour[]>;
   reglagePaiement(): Promise<ReglagePaiementDeLaTour>;
   prestatairesDePaiement(locale: string): Promise<PrestataireDePaiement[]>;
@@ -5543,9 +5955,30 @@ export interface TourRepository {
     organisationId: string,
     motif: string,
   ): Promise<{ organisation_id: string; archivee_le: string }>;
+  /** Rétablir une société archivée, motif à l'appui : elle recompte. Idempotent. */
+  reactiverOrganisation(
+    organisationId: string,
+    motif: string,
+  ): Promise<{ organisation_id: string; reactivee_le: string | null; deja_active: boolean }>;
+  /** Les sociétés archivées, de la plus récemment archivée : la liste des PME ne les montre plus. */
+  societesArchivees(): Promise<SocieteArchiveeDeLaTour[]>;
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;
+  /** Le journal d'audit de la tour, du plus récent : `avant` (ISO) pour la page suivante, `prefixe` pour filtrer. */
+  journal(
+    avant: string | null,
+    limite: number,
+    prefixe: string | null,
+  ): Promise<LigneDuJournalDeLaTour[]>;
+  /** Les textes de courriel en vigueur, par clé et par langue. */
+  gabarits(): Promise<GabaritDeLaTour[]>;
+  /** Les opérateurs de la plateforme. */
+  operateurs(): Promise<OperateurDeLaTour[]>;
+  /** Le catalogue des références réglementaires : valeur, source, date, confiance. */
+  catalogue(filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour>;
+  /** Voir un client sans le devenir : en nombres, motif obligatoire, consultation journalisée. */
+  consulterUnClient(organisationId: string, motif: string): Promise<ClientVuParLeSupport>;
   /** Accorder l'accès total à un opérateur, soi compris, motif à l'appui. */
   accorderAccesTotal(
     email: string,
@@ -5639,16 +6072,6 @@ export interface TourRepository {
   publierConsigneDuConseil(texte: string, motif: string): Promise<unknown>;
   /** Régler le conseil cité : modèles, règle de difficulté, seuils de recherche. */
   reglerConseilCite(reglage: ReglageDuConseilCite, motif: string): Promise<unknown>;
-  /** Les relances d'impayé en vigueur ; `null` tant que la tour n'a rien décidé (fermées). */
-  reglageRelances(): Promise<{
-    actives: boolean;
-    suspension_automatique: boolean;
-    tentatives_max: number;
-    motif: string;
-    decide_le: string;
-  } | null>;
-  /** La tour ouvre ou ferme les relances d'impayé et la suspension automatique. */
-  reglerRelances(actives: boolean, suspensionAutomatique: boolean, motif: string): Promise<unknown>;
   /** Les factures : le réglage en vigueur (série, impression, banque) et ceux qui viennent. */
   reglageFactures(): Promise<{
     en_vigueur: ReglageDesFactures | null;
@@ -5670,6 +6093,85 @@ export interface TourRepository {
     reference: string,
     motif: string,
   ): Promise<{ montant: string; devise: string }>;
+  /** Tout ce qui attend une personne : une ligne par objet bloqué, sa cause, sa porte. */
+  aTraiter(): Promise<LigneATraiter[]>;
+  /** Le compteur de la tour : le total, le plus ancien, par famille. */
+  aTraiterResume(): Promise<ResumeATraiter>;
+  /** Reprendre l'effet d'un paiement reçu dont l'effet avait échoué (une fois, motif à l'appui). */
+  paiementReprendre(paiementId: string, motif: string): Promise<unknown>;
+  /** Rembourser ce qui reste d'un paiement dont l'effet ne peut plus se produire. */
+  paiementRembourser(paiementId: string, reference: string, motif: string): Promise<unknown>;
+  /** Trancher une anomalie du prestataire : `mettre_en_solde` ou `rembourser`. */
+  paiementTrancherAnomalie(
+    paiementId: string,
+    decision: "mettre_en_solde" | "rembourser",
+    motif: string,
+    reference: string | null,
+    unites: string | null,
+  ): Promise<unknown>;
+  /** Constater un argent reçu chez le prestataire que rien n'avait dit, au montant signé par la tour. */
+  paiementConstater(
+    paiementId: string,
+    reference: string,
+    unites: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Reposer la demande d'une licence dont la demande n'avait pas pu se poser. */
+  demandeReposer(licenceId: string, motif: string): Promise<unknown>;
+  /** Clore, par une décision signée, un blocage nommé qui n'a pas d'autre sortie (avis sans destinataire). */
+  blocageClore(famille: string, objetId: string, motif: string): Promise<unknown>;
+  /** Reposter le courriel d'une notification dont le canal a échoué. */
+  notificationReposter(envoiId: string, motif: string): Promise<unknown>;
+  /** Reprogrammer, aujourd'hui, la descente d'offre qu'une cause avait refusée. */
+  descenteReprogrammer(licenceId: string, motif: string): Promise<unknown>;
+  /** Clore, par une décision signée, la descente d'offre refusée. */
+  descenteClore(licenceId: string, motif: string): Promise<unknown>;
+  /** Rejouer une licence ou une comptabilité que le passage du jour a laissée en erreur. */
+  facturationRejouer(
+    perimetre: "pme" | "cabinets",
+    objetId: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Inscrire un règlement reçu hors ligne pour une demande due : même chemin que le paiement en ligne. */
+  demandeReglerHorsLigne(
+    demandeId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Accorder un délai exceptionnel à une demande due (dernier jour ouvert). */
+  demandeProlonger(demandeId: string, jusquAu: string, motif: string): Promise<unknown>;
+  /** Constater un virement reçu pour un relevé, quel qu'en soit le montant. */
+  virementConstater(
+    releveId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** Désigner la société d'une licence sans société. */
+  licenceRattacher(licenceId: string, societeId: string, motif: string): Promise<unknown>;
+  /** Ouvrir la licence d'une société qui n'en porte aucune. */
+  licenceOuvrir(societeId: string, motif: string): Promise<unknown>;
+  /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
+  licenceDesignerTitulaire(licenceId: string, titulaireId: string, motif: string): Promise<unknown>;
+  /** Demander le relevé d'un mois que la fenêtre de rattrapage avait laissé passer. */
+  echeanceDemander(cabinetId: string, periode: string, motif: string): Promise<unknown>;
+  /** Passer en pertes une échéance de cabinet hors fenêtre, par un acte signé. */
+  echeancePasserEnPertes(cabinetId: string, periode: string, motif: string): Promise<unknown>;
+  /** Repasser ce qu'une coupure du périmètre a laissé. */
+  facturationRattraper(perimetre: "pme" | "cabinets", motif: string): Promise<unknown>;
+  /** Envoyer une fois un courriel de facture que la préférence de la personne avait arrêté. */
+  courrielTransmettre(envoiId: string, motif: string): Promise<unknown>;
+  /** Décider si la catégorie du courriel d'un envoi abandonné passe outre les préférences (décision du CEO). */
+  reglerTransactionnel(envoiId: string, passerOutre: boolean, motif: string): Promise<unknown>;
+  /** Clore une notification de paiement inconnue : `constatee` ou `sans_argent`. */
+  notificationInconnueClasser(
+    notificationId: string,
+    decision: "constatee" | "sans_argent",
+    motif: string,
+  ): Promise<unknown>;
   /**
    * Renvoyer le courriel d'une facture de société déjà émise. `deja` : un courriel de cette
    * facture est déjà décidé dans la fenêtre du moteur, rien n'est reposé.
@@ -5678,6 +6180,27 @@ export interface TourRepository {
     factureId: string,
     motif: string,
   ): Promise<{ numero: string; deja: boolean; poste?: boolean; abandon?: string | null }>;
+  /**
+   * Émettre un avoir MANUEL sur une facture émise : la raison est obligatoire, le montant HT par
+   * défaut est tout ce qui reste à créditer. La base refuse l'avoir sans raison, au-delà du
+   * reste, ou un second pour le même motif. Rien n'est envoyé au client ni à TTN.
+   */
+  emettreAvoir(factureId: string, raison: string, montantHt?: number | null): Promise<AvoirEmis>;
+  /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
+  validerAvoir(demandeId: string): Promise<AvoirEmis>;
+  /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */
+  annoncesDePrix(): Promise<AnnonceDePrix[]>;
+  /**
+   * Annoncer (ou reprendre l'annonce de) un changement de prix : une alerte par personne, une
+   * seule fois ; une personne qui échoue reste à reprendre. Rien n'est envoyé hors de l'application.
+   */
+  reprendreAnnonceDePrix(grilleId: string): Promise<{
+    grille_id: string;
+    emis: number;
+    erreurs: number;
+    annoncee: boolean;
+    en_retard: boolean;
+  }>;
   /** L'émission automatique : pour chaque périmètre, la décision en vigueur et le dernier passage. */
   reglageFacturationAuto(): Promise<EtatFacturationAuto>;
   /** La tour ouvre ou coupe un périmètre de l'émission : daté, motivé, en ajout seul. */
@@ -5727,6 +6250,30 @@ export interface RechargeAutomatique {
    * automatique ne peut pas se payer d'avance : elle ne s'active pas.
    */
   disponible: boolean;
+  /**
+   * La cause, nommée (une clé de refus), d'une recharge automatique « active » qui ne peut pas s'acheter ;
+   * `null` quand elle est opérante ou arrêtée. Jamais un « active » qui ne dit pas qu'il ne fait rien.
+   */
+  inoperante: string | null;
+}
+
+/** Une ligne de « à traiter » : un objet qui attend une personne, et la porte qui le sort. */
+export interface LigneATraiter {
+  famille: string;
+  objet_id: string;
+  societe: string | null;
+  montant: string | null;
+  devise: string | null;
+  depuis: string | null;
+  cle_du_refus: string | null;
+  porte: string | null;
+}
+
+/** Le compteur de « à traiter » : le total, le plus ancien, le nombre par famille. */
+export interface ResumeATraiter {
+  n: number;
+  plus_ancien: string | null;
+  par_famille: Record<string, number>;
 }
 
 /** Un solde créditeur que la tour voit : de l'argent reçu, pas encore imputé à une facture. */

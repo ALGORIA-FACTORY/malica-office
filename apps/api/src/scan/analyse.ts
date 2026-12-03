@@ -55,15 +55,18 @@ import {
   type PieceAControler,
   type ResultatControle,
 } from "./controles.ts";
+import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
+  candidatsMontant,
   normaliserMontants,
   tauxNul,
   type EntreeMontants,
   type ResultatNormalisation,
 } from "./normaliser-montants.ts";
 import { appliquerLesPrecisions } from "./precisions-de-lecture.ts";
+import { retrouverLesTauxDesLignes } from "./taux-par-ligne.ts";
 import {
   lireLesReglagesComptables,
   reglageDesAvoirs,
@@ -84,6 +87,10 @@ const PARAMETRES = [
   // sans la lire, et une facture de janvier confirmee en mars part dans la
   // declaration de mars.
   "piece.ecart_date_jours",
+  // Au-dela de cet ecart, ce n'est plus un rattrapage mais une date mal lue (ou
+  // un exercice clos) : la date se demande, aucune ecriture ne se propose
+  // (OCR-42 : 19/02/2026 lu 19/06/2016).
+  "piece.ecart_date_max_jours",
 ] as const;
 
 /** La bande du haut de la première page, où s'imprime le titre du document. */
@@ -181,7 +188,7 @@ export async function exposantDuPack(db: Requete, pack: string): Promise<number>
  */
 export async function lireLesTitres(db: Requete): Promise<ContexteControle["titres"]> {
   const { rows } = await db.query<ContexteControle["titres"][number]>(
-    `select motif, document_type as "documentType", statut, refus
+    `select motif, document_type as "documentType", statut, refus, portee
        from ref.titres_de_piece order by rang`,
   );
   return rows;
@@ -265,12 +272,20 @@ export interface LectureAJuger {
   imprime: (champ: string) => string | null;
   /** Le haut de la première page, où s'imprime le titre du document. */
   titre: string | null;
+  /** Tout le texte de la première page : les marques de nature sans équivoque s'y cherchent. */
+  textePage?: string | null;
   /** Le sens CONFIRMÉ par une personne, s'il l'a été. */
   sensDit: string | null;
   /** La date de la pièce : lue, à défaut donnée par une personne. */
   date: string | null;
   recueLe: string;
   confianceParChamp: Record<string, number>;
+  /**
+   * La confiance des seuls jetons cités de chaque champ (`confianceParChamp` avec une
+   * désignation neutre) : ce qui distingue un champ mal lu d'un champ que seule la confiance
+   * globale abaisse. Absente : la confiance du champ est prise pour la sienne.
+   */
+  confianceDesJetons?: Record<string, number>;
   doublonDe: string | null;
   /** Les champs du pied qu'une personne a saisis (`capture.precisions`). */
   saisis?: ReadonlySet<string>;
@@ -551,11 +566,98 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       raison: `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
     };
   }
-  if (sansTaux)
+  /*
+   * ======================== PLUSIEURS LIGNES, DES CODES ABSENTS (OCR-44, 27 nov. 2026)
+   *
+   * Un achat manuscrit à quatre taux, lu juste, sortait « les montants ne se
+   * recoupent pas » : aucune ligne ne portait de code, et « taux inconnu »
+   * tenait lieu de raison. La facture imprime pourtant sa TVA et son total :
+   * un partage des taux entre les lignes sans code, UN SEUL, les fait tenir.
+   * Il se retrouve (`taux-par-ligne.ts`), se DIT (valeurs déduites, réserve au
+   * cabinet) et ne se devine jamais : deux partages possibles, ou aucun, et la
+   * pièce reste à préciser — pour la vraie raison.
+   */
+  if (sansTaux) {
+    const lireMineur = (texte: string | null): number | null => {
+      if (texte === null) return null;
+      const lectures = candidatsMontant(texte, lecture);
+      return lectures.length === 1 ? lectures[0]!.mineur : null;
+    };
+    const basesImprimees = lignes.map((_, i) => brut(`lines[${i}].base_ht`));
+    const tvaImprimee = brut("totals.vat");
+    const trouve = retrouverLesTauxDesLignes(
+      {
+        codes: lignes.map((x) => x.tax_code),
+        bases: basesImprimees.map(lireMineur),
+        tva: lireMineur(tvaImprimee),
+        taux: r.taux,
+        tolerance: lecture.toleranceMineure,
+      },
+      (codes) => {
+        const n = normaliserMontants(
+          {
+            bases: lignes.map((_, i) => ({
+              ht: basesImprimees[i] ?? null,
+              taux: r.taux.get(codes[i]!)!,
+            })),
+            htTotal: brut("totals.base_ht"),
+            tva: tvaImprimee,
+            autres,
+            ttc: brut("totals.ttc"),
+            retenue: brut("totals.withholding"),
+            chemins,
+          },
+          lecture,
+        );
+        // Comme pour une ligne seule : le taux se prouve par une TVA et un total LUS.
+        return n.etat === "tranche" &&
+          n.deduits.length === 0 &&
+          n.totalNonLu === null &&
+          n.montants.tva !== null
+          ? n
+          : null;
+      },
+    );
+    if (trouve.issue === "un") {
+      const { codes, normalisation: n } = trouve;
+      const deduits = lignes.flatMap((x, i) =>
+        x.tax_code && r.taux.has(x.tax_code)
+          ? []
+          : [
+              {
+                champ: `lines[${i}].tax_code`,
+                valeur: codes[i]!,
+                formule: `taux de la ligne : seul partage des taux du paramétrage au ${dateRef} entre les lignes sans code qui fait tenir la TVA et le total imprimés`,
+                operandes: {
+                  base: basesImprimees[i] ?? "",
+                  tva: tvaImprimee ?? "",
+                  ttc: brut("totals.ttc") ?? "",
+                  imprime: x.tax_code ?? "",
+                },
+              },
+            ],
+      );
+      return {
+        ...n,
+        deduits,
+        raison: `${n.raison} ; les taux des lignes sans code sont déduits de la TVA et du total imprimés`,
+      };
+    }
+    if (trouve.issue === "aucun")
+      return rien(
+        `taux de TVA à préciser : aucun partage des taux du paramétrage au ${dateRef} entre les lignes sans code ne fait tenir la TVA et le total imprimés`,
+        devise,
+      );
+    if (trouve.issue === "plusieurs")
+      return rien(
+        `taux de TVA à préciser : plusieurs répartitions des taux entre les lignes sans code font tenir la TVA et le total imprimés`,
+        devise,
+      );
     return rien(
       `taux « ${sansTaux.tax_code ?? "—"} » inconnu du paramétrage au ${dateRef}`,
       devise,
     );
+  }
 
   const entree: EntreeMontants = {
     bases: lignes.map((x, i) => ({
@@ -608,6 +710,7 @@ export function jugerLaLecture(
   const aControler: PieceAControler = {
     documentKind: sensRetenu(l),
     titre: l.titre,
+    textePage: l.textePage ?? null,
     emetteur: {
       nom: l.payload.issuer || null,
       identifiantFiscal: refs[NOM_MATRICULE_EMETTEUR] ?? null,
@@ -618,6 +721,7 @@ export function jugerLaLecture(
     montants: normalisation,
     tvaImprimeeParTaux: (l.payload.lines ?? []).map((_, i) => l.imprime(`lines[${i}].vat_amount`)),
     confianceParChamp: l.confianceParChamp,
+    ...(l.confianceDesJetons ? { confianceDesJetons: l.confianceDesJetons } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -649,6 +753,7 @@ export function jugerLaLecture(
     seuilConfianceReserve: r.parametres["lecture.confiance_reserve"],
     seuilConfianceBloquant: r.parametres["lecture.confiance_bloquante"],
     ecartDateJours: r.parametres["piece.ecart_date_jours"],
+    ecartDateMaxJours: r.parametres["piece.ecart_date_max_jours"],
     doublonProbable: r.doublonProbable,
     deviseDuDossier: r.deviseDuDossier,
     change: r.change,
@@ -686,7 +791,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-11-21.739d178a851a";
+export const REGLES_DU_JUGEMENT = "2026-12-02.6088cf609ce5";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -818,7 +923,7 @@ export async function rejugerLaPiece(
   return { change: false, verifie: verifiee[0]!.inscrite };
 }
 
-async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
+export async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
   const { rows: pieces } = await db.query<{
     tenant_id: string;
     doublon_de: string | null;
@@ -966,9 +1071,9 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
         order by c.field, d.page, d.ordinal`,
       [pieceId, extraction.id],
     ),
-    db.query<PageToken>(
+    db.query<PageToken & { confidence: number | null }>(
       `select page, ordinal, text, x0::float8 as x0, y0::float8 as y0, x1::float8 as x1,
-              y1::float8 as y1
+              y1::float8 as y1, confidence::float8 as confidence
          from capture.token_plan
         where piece_id = $1 and coalesce(extraction_id, $2) = $2 order by page, ordinal`,
       [pieceId, extraction.id],
@@ -988,6 +1093,16 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
         and y0 <= $2
       order by y0, x0`,
     [pieceId, HAUT_DE_PAGE, extraction.id],
+  );
+
+  // Tout le texte de la première page : un avoir dont la marque n'est pas dans le haut (OCR-23).
+  const { rows: pageUne } = await db.query<{ text: string }>(
+    `select text from capture.token_plan
+      where piece_id = $1 and coalesce(extraction_id, $2) = $2
+        and page = (select min(page) from capture.token_plan
+                     where piece_id = $1 and coalesce(extraction_id, $2) = $2)
+      order by y0, x0, ordinal`,
+    [pieceId, extraction.id],
   );
 
   /*
@@ -1059,10 +1174,13 @@ async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaP
     payload: corrige?.payload ?? payloadJuge,
     imprime: corrige?.imprime ?? ((champ) => imprime.get(champ)?.join(" ") ?? null),
     titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
+    textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
     date: datePiece,
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
+    // Les jetons seuls, sans la désignation : la confiance de chaque champ, telle que le relevé la donne.
+    confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
   };

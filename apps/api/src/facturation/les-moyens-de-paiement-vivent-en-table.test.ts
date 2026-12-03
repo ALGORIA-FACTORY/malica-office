@@ -21,6 +21,8 @@ import { ADAPTATEURS } from "../paiement/prestataires.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { constaterLArgent, uneMonteeAPayer } from "./decor-de-facture.ts";
+
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 const PUBLIC = new URL("../../../web/public", import.meta.url);
@@ -92,14 +94,8 @@ async function unPaiement(db: pg.PoolClient) {
      values ($1, date '2026-01-01', $2)`,
     [e.rows[0]!.id, operateur],
   );
-  const p = await sous(db, principal, async () => {
-    await db.query("select public.forfait_changer('team', $1)", [tenant]);
-    const { rows } = await db.query<{ p: { paiement_id: string } }>(
-      "select public.paiement_montee_preparer($1) as p",
-      [tenant],
-    );
-    return rows[0]!.p;
-  });
+  // Une montée se paie avant de s'ouvrir : la tour ouvre le périmètre, le titulaire demande Team.
+  const p = await uneMonteeAPayer(db, { operateur, titulaire: principal, tenant }, "team");
   return { principal, operateur, licence: l.rows[0]!.id, paiement: p.paiement_id };
 }
 
@@ -209,24 +205,15 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
       const d = await unPaiement(db);
       await sous(db, d.principal, async () => {
         await lien(db, d.paiement, "clictopay", "mastercard");
-        await db.query(
-          "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-1', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [d.paiement],
-        );
+        await constaterLArgent(db, d.paiement, "REF-1");
       });
-      const periode = await db.query<{ p: string }>(
-        "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
-      );
-      const f = await sous(db, d.operateur, async () => {
-        const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-          "select facturation.emettre($1, $2::date) as r",
-          [d.licence, periode.rows[0]!.p],
-        );
-        return rows[0]!.r;
-      });
+      // R1 (règle simple du 28 novembre 2026) : la facture naît au paiement ; il n'y a plus d'émission
+      // ensuite. L'encaissement est celui que le paiement a posé sur sa propre facture.
       const enc = await db.query<{ moyen: string }>(
-        "select moyen from facturation.encaissements where facture_id = $1",
-        [f.factures[0]!.facture_id],
+        `select en.moyen from facturation.encaissements en
+           join facturation.paiement_imputations i on i.encaissement_id = en.id
+          where i.paiement_id = $1`,
+        [d.paiement],
       );
       const attendu = await db.query<{ m: string }>(
         "select moyen_encaissement as m from facturation.moyens_paiement where code = 'mastercard'",
@@ -241,11 +228,7 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
   it("« payé » ne se constate que chez le prestataire qui a créé le lien", async () => {
     await aBlanc(async (db) => {
       const d = await unPaiement(db);
-      const paye = (prestataire: string) =>
-        db.query(
-          "select public.paiement_inscrire($1, 'paye', $2, 'REF-1', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [d.paiement, prestataire],
-        );
+      const paye = (prestataire: string) => constaterLArgent(db, d.paiement, "REF-1", prestataire);
       await assert.rejects(
         sous(db, d.principal, () => paye("clictopay")),
         /paiement\.prestataire_du_lien/,

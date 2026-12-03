@@ -31,6 +31,7 @@ import { documentsLies } from "./bibliotheque.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
+import { uneOrganisation } from "./facturation/decor-de-facture.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
 
 const CONFIGUREE = Boolean(
@@ -444,6 +445,42 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
           where lo.licence_id = l.id and lo.tenant_id = $1`,
         [societe, statut],
       );
+    // Un changement de statut d'une licence se date du jour de la plateforme, lu au fuseau de
+    // l'émetteur : sans émetteur il n'y a pas de jour (R8, plus de repli sur UTC). On en désigne un
+    // pour la durée de l'épreuve, et on le retire : les autres épreuves ne le trouvent pas.
+    const designer = async () => {
+      const c = await admin.connect();
+      try {
+        await c.query("begin");
+        const emetteur = await uneOrganisation(c, "pme", "Emetteur d'essai de l'impression");
+        await c.query(
+          `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
+           values ($1, date '2026-01-02', $2)`,
+          [emetteur, expert.id],
+        );
+        await c.query("commit");
+        return emetteur;
+      } finally {
+        c.release();
+      }
+    };
+    const retirer = async (emetteur: string) => {
+      const c = await admin.connect();
+      try {
+        await c.query("begin");
+        await c.query("set local session_replication_role = replica");
+        await c.query("delete from facturation.emetteurs where organisation_id = $1", [emetteur]);
+        // La société qui émettait n'a pas de licence : archivée, elle ne reste pas listée « sans licence ».
+        await c.query(
+          "update identity.organizations set archived_at = now(), archived_reason = 'épreuve' where id = $1",
+          [emetteur],
+        );
+        await c.query("commit");
+      } finally {
+        c.release();
+      }
+    };
+    const emetteurDeLEpreuve = await designer();
     await licence("suspendue");
     try {
       const avant = (await journal(expert.id)).length;
@@ -455,6 +492,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
       assert.equal((await journal(expert.id)).length, avant, "un refus ne s'inscrit pas");
     } finally {
       await licence("active");
+      await retirer(emetteurDeLEpreuve);
     }
     // Licence active, sans se nommer : le même dossier que sous son mandat.
     const reponse = await imprimer(expert, { pieces: [facture] });

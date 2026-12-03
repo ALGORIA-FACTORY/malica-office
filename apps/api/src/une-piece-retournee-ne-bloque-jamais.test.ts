@@ -30,6 +30,7 @@ import { office } from "./depots/office.ts";
 import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -273,7 +274,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
 
       it("une suppression demandée puis accordée aboutit, sans jamais être acceptée puis impossible", async () => {
         const id = await retournee(cas);
-        await pmeFait("collab.demanderSurPiece", id, "suppression");
+        await pmeFait("collab.demanderSurPiece", id, "suppression", "Pièce en double.");
         await cabinetFait("collab.repondreSurPiece", id, "suppression", true, null);
         const apres = await etat(id);
         if (cas === "avant écriture") assert.equal(apres, null);
@@ -474,7 +475,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
      */
     const id = await transmiseLue();
     await priseEnCharge(id);
-    await pmeFait("collab.demanderSurPiece", id, "suppression");
+    await pmeFait("collab.demanderSurPiece", id, "suppression", "Pièce en double.");
     await cabinetFait("collab.repondreSurPiece", id, "suppression", true, null);
     assert.ok((await etat(id))?.archivee_le, "archivée, jamais effacée");
     assert.equal(await ecrituresVivantes(id), 0, "son écriture est contre-passée");
@@ -526,7 +527,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
       /refus\.piece\.remplacee/,
     );
     await assert.rejects(
-      pmeFait("collab.demanderSurPiece", ancienne, "suppression"),
+      pmeFait("collab.demanderSurPiece", ancienne, "suppression", "Pièce en double."),
       /refus\.piece\.remplacee/,
     );
     assert.ok(await etat(ancienne), "toujours là");
@@ -1022,7 +1023,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
       /refus\.rappel\.inscrite/,
     );
     await assert.rejects(
-      pmeFait("collab.demanderSurPiece", nouvelle, "suppression"),
+      pmeFait("collab.demanderSurPiece", nouvelle, "suppression", "Pièce en double."),
       /refus\.suppression\.inscrite/,
     );
   });
@@ -1249,20 +1250,55 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
 
   /* ============ revue indépendante de #127 (29 octobre 2026) */
 
-  const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /**
    * Inscrit l'écriture dans une transaction qui reste ouverte : `pris` se
-   * résout quand l'inscription est faite (ses verrous tenus), `fin` au commit.
+   * résout quand l'inscription est faite (ses verrous tenus), `fin` au commit,
+   * que `relacher` déclenche. La transaction ne se referme pas sur un délai :
+   * un délai trop court la fermait avant que le concurrent n'arrive (machine
+   * chargée) et l'épreuve ne croisait plus rien ; trop long, il ralentit tout.
    */
   const inscrireSansCommettre = (ecriture: string) => {
     let tenu: () => void = () => undefined;
+    let relacher: () => void = () => undefined;
     const pris = new Promise<void>((r) => (tenu = r));
+    const libre = new Promise<void>((r) => (relacher = r));
     const fin = sousIdentiteDuServeur(expert.id, async (db) => {
       await office.book(db, ecriture);
       tenu();
-      await dormir(400);
+      await libre;
     });
-    return { pris: Promise.race([pris, fin]), fin };
+    return { pris: Promise.race([pris, fin]), fin, relacher };
+  };
+
+  /**
+   * Attend que le concurrent soit ARRIVÉ au verrou que l'inscription tient (une requête de cette
+   * base en attente d'un verrou), ou qu'il ait fini sans l'attendre ; puis relâche l'inscription.
+   * Le croisement est ainsi certain, quelle que soit la charge de la machine : rend `true` si le
+   * concurrent a bien attendu le verrou.
+   */
+  const croiser = async (
+    inscription: { relacher: () => void },
+    concurrent: Promise<unknown>,
+  ): Promise<boolean> => {
+    let fini = false;
+    void concurrent.then(
+      () => (fini = true),
+      () => (fini = true),
+    );
+    const limite = performance.now() + 30_000;
+    try {
+      while (!fini && performance.now() < limite) {
+        const { rows } = await admin.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if (rows[0]!.n > 0) return true;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return false;
+    } finally {
+      inscription.relacher();
+    }
   };
 
   it("une version remplacée ne se lit plus : refus définitif, travail clos, octets refusés", async () => {
@@ -1326,6 +1362,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     const inscription = inscrireSansCommettre(ecriture);
     await inscription.pris;
     const reprise = remplacer(nouvelle);
+    assert.ok(await croiser(inscription, reprise), "la reprise attend le verrou de l'inscription");
     const [ins, rep] = await Promise.allSettled([inscription.fin, reprise]);
     assert.equal(ins.status, "fulfilled", String((ins as PromiseRejectedResult).reason));
     assert.equal(rep.status, "rejected", "la reprise attend l'inscription, puis la voit");
@@ -1343,10 +1380,14 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     );
     const ecriture = (await cabinetFait("office.proposerLeReglement", paiement)) as string;
     // La suppression passe par l'accord du cabinet, qui l'exécute aussitôt.
-    await pmeFait("collab.demanderSurPiece", nouvelle, "suppression");
+    await pmeFait("collab.demanderSurPiece", nouvelle, "suppression", "Pièce en double.");
     const inscription = inscrireSansCommettre(ecriture);
     await inscription.pris;
     const suppression = cabinetFait("collab.repondreSurPiece", nouvelle, "suppression", true, null);
+    assert.ok(
+      await croiser(inscription, suppression),
+      "la suppression attend le verrou de l'inscription",
+    );
     const [ins, sup] = await Promise.allSettled([inscription.fin, suppression]);
     assert.equal(ins.status, "fulfilled", String((ins as PromiseRejectedResult).reason));
     assert.equal(sup.status, "rejected", "la suppression attend l'inscription, puis la voit");
@@ -1529,9 +1570,7 @@ describe("une pièce retournée ne bloque jamais", { skip: !BASE_CONFIGUREE }, (
     const siege = await creerCompte(`siege-${marque}@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(siege);
     // Une offre qui ouvre les sièges, par la vraie porte.
-    await sousIdentiteDuServeur(dirigeant.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-    );
+    await ouvrirLOffreEnBase(dirigeant.id, pme, "team");
     await admin.query(
       `insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')`,
       [pme, siege.id],

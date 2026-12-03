@@ -33,6 +33,13 @@ describe("les échéances suivent le calendrier", { skip: !BASE_CONFIGUREE }, ()
   let pme = "";
   let cabinet = "";
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+  /**
+   * Le jour de la plateforme, LU DE LA BASE (son fuseau), jamais de l'horloge de la machine :
+   * `new Date().toISOString()` rend le jour UTC, que la base devance d'un jour entre minuit et
+   * l'heure de son décalage (Tunis : de 00 h à 01 h) — la fiche ouverte « aujourd'hui » tombait
+   * alors sur celle de la veille et la base refusait le chevauchement.
+   */
+  let aujourdhui = "";
 
   const ouvrable = async (jour: string) =>
     (
@@ -68,11 +75,12 @@ describe("les échéances suivent le calendrier", { skip: !BASE_CONFIGUREE }, ()
     await sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, legalId));
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
+    aujourdhui = (await admin.query<{ d: string }>(`select current_date::text as d`)).rows[0]!.d;
     // Une personne morale, au dépôt papier : RS_PM, le 28 de chaque mois.
     await admin.query(
       `insert into identity.fiches_fiscales (tenant_id, forme_juridique, mode_depot, source, valid_from, created_by)
-       values ($1, 'morale', 'papier', 'saisie', current_date - 1, $2)`,
-      [pme, expert.id],
+       values ($1, 'morale', 'papier', 'saisie', $3::date - 1, $2)`,
+      [pme, expert.id, aujourdhui],
     );
     await admin.query(
       `insert into app.platform_operators (user_id, note)
@@ -236,7 +244,7 @@ describe("les échéances suivent le calendrier", { skip: !BASE_CONFIGUREE }, ()
         formeJuridique: "morale",
         modeDepot: "papier",
         source: "saisie",
-        validFrom: new Date().toISOString().slice(0, 10),
+        validFrom: aujourdhui,
       }),
     );
     const apres = await echeances();

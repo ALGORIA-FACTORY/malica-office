@@ -10,7 +10,7 @@ import type {
   LigneDOffre,
 } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
 
 /** Les colonnes d'une offre qu'on règle, dans l'ordre de lecture, et leur libellé. */
 const CHAMPS_OFFRE: Array<[string, MessageKey, "nombre" | "nombre_vide" | "case"]> = [
@@ -34,6 +34,9 @@ const CHAMPS_RECHARGE: Array<[string, MessageKey]> = [
 
 /** Les trous que la base nomme, et leur phrase. */
 const TROUS: Record<string, MessageKey> = {
+  preavis_insuffisant: "tour.trou.preavis_insuffisant",
+  preavis_non_regle: "tour.trou.preavis_non_regle",
+  date_deja_publiee: "tour.trou.date_deja_publiee",
   date_passee: "tour.trou.date_passee",
   offres_absentes: "tour.trou.offres_absentes",
   offre_manquante: "tour.trou.offre_manquante",
@@ -59,7 +62,7 @@ function demain(): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function LaGrille() {
+function LaGrilleProposee() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const { retour, setRetour, echec } = useRetour();
@@ -227,6 +230,77 @@ export function LaGrille() {
           {retour}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Les annonces de changement de prix : un prix publié se dit à tous au moins un mois avant sa
+ * date d'effet. L'alerte n'arrive que dans l'application ; une personne qui échoue se reprend.
+ */
+function LesAnnoncesDePrix() {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { retour, setRetour, echec } = useRetour();
+  const annonces = useQuery({
+    queryKey: ["tour-annonces-de-prix"],
+    queryFn: () => office().tour.annoncesDePrix(),
+  });
+  const reprendre = useMutation({
+    mutationFn: (grilleId: string) => office().tour.reprendreAnnonceDePrix(grilleId),
+    onSuccess: (r) => {
+      setRetour(t("tour.annonces.reprise", { emis: r.emis, erreurs: r.erreurs }));
+      void qc.invalidateQueries({ queryKey: ["tour-annonces-de-prix"] });
+    },
+    onError: echec,
+  });
+  const liste = annonces.data ?? [];
+  return (
+    <div className={CARTE}>
+      <h2 className={TITRE}>{t("tour.annonces")}</h2>
+      <p className={TEXTE}>{t("tour.annonces.aide")}</p>
+      {annonces.isSuccess && liste.length === 0 ? (
+        <p className={TEXTE}>{t("tour.annonces.aucune")}</p>
+      ) : null}
+      <ul className="divide-y divide-border">
+        {liste.map((a) => (
+          <li key={a.grille_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+            <span className={`${TEXTE} min-w-[200px] flex-1`}>
+              {t("tour.annonces.ligne", {
+                date: a.effective_from,
+                avant: a.a_annoncer_avant,
+                restants: a.restants,
+              })}
+              {a.en_retard ? ` · ${t("tour.annonces.en_retard")}` : ""}
+              {a.annoncee_le && a.restants === 0 ? ` · ${t("tour.annonces.faite")}` : ""}
+            </span>
+            {a.restants > 0 ? (
+              <button
+                type="button"
+                className={SECONDAIRE}
+                disabled={reprendre.isPending}
+                onClick={() => reprendre.mutate(a.grille_id)}
+              >
+                {t("tour.annonces.reprendre")}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {retour ? (
+        <p className={TEXTE} aria-live="polite">
+          {retour}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function LaGrille() {
+  return (
+    <div className="space-y-4">
+      <LaGrilleProposee />
+      <LesAnnoncesDePrix />
     </div>
   );
 }

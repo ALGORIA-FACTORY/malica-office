@@ -251,7 +251,7 @@
     {
       "objet": "capture.rangements_prives",
       "privilege": "UPDATE",
-      "chemins": ["public.piece_privee_ranger"]
+      "chemins": ["public.piece_privee_ranger", "public.rayon_renommer"]
     },
     {
       "objet": "capture.rattachements",
@@ -472,6 +472,7 @@
       "privilege": "INSERT",
       "chemins": [
         "public.ma_photo_ecrire",
+        "public.mon_arrivee_marquer_vue",
         "public.mon_cote_du_plus_ecrire",
         "public.mon_profil_ecrire"
       ]
@@ -481,6 +482,7 @@
       "privilege": "UPDATE",
       "chemins": [
         "public.ma_photo_ecrire",
+        "public.mon_arrivee_marquer_vue",
         "public.mon_cote_du_plus_ecrire",
         "public.mon_profil_ecrire"
       ]

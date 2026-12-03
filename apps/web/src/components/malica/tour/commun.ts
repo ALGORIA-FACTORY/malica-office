@@ -18,6 +18,8 @@ export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background
 export const CARTE = "space-y-2 border border-border bg-card p-5";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
+export const SECONDAIRE =
+  "h-[34px] border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
 export const ALERTE = "text-[12.5px] text-signal-warn";
 export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";
@@ -29,3 +31,24 @@ export function useRetour() {
   const echec = (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error")));
   return { retour, setRetour, echec };
 }
+
+/**
+ * Une date de la base (AAAA-MM-JJ) ou un instant, écrits JJ/MM/AAAA [HH:MM] avec des chiffres latins, quelle que
+ * soit la langue : le formateur arabe y glisse des marques de sens (U+200F) qui retournent la date dans une
+ * cellule lue de gauche à droite (relevé au contrôle visuel du 1er décembre 2026).
+ */
+export function dateLisible(iso: string, avecHeure = false): string {
+  if (iso.length === 10) return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const f = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+  return (avecHeure ? f : f.slice(0, 10)).replace(",", "");
+}
+
+/** Un fragment de gauche à droite dans une phrase écrite de droite à gauche : une date, un montant, un taux. */
+export const ltr = (s: string) => `⁦${s}⁩`;

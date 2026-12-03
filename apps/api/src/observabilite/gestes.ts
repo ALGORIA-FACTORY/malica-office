@@ -17,7 +17,7 @@
  * Le référentiel se relit toutes les `JOURNAL_REFERENTIEL_MS` (cinq minutes) :
  * une ligne ajoutée par migration est servie sans redémarrage. Base
  * injoignable, le dernier connu vaut ; jamais lu, aucun geste ne s'émet (l'étape
- * `rpc` reste) — c'est dit dans `docs/journalisation-parcours.md`.
+ * `rpc` reste) — c'est dit dans `MEMOIRE-DU-PROJET.md`.
  */
 import { lireLeReferentielDuJournal, type Requete } from "../db.ts";
 import { consigner, type Issue } from "./journal.ts";

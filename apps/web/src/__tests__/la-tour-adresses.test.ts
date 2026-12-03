@@ -56,18 +56,20 @@ describe("les adresses de la tour", () => {
       [
         "plateforme",
         [
+          "atraiter",
           "grille",
           "paiement",
           "emetteur",
           "facturation",
           "factures",
+          "fiscalite",
           "fonctions",
-          "relances",
           "calendrier",
           "licences",
           "acces",
         ],
       ],
+      ["controle", ["journal", "gabarits", "operateurs", "support", "catalogue"]],
       ["lecture", ["pannes", "nuit", "modeles", "conseil", "assistant", "compte"]],
     ]);
   });

@@ -17,6 +17,8 @@ import pg from "pg";
 import { facturation } from "../depots/facturation.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
+import { constaterLArgent } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -89,17 +91,34 @@ async function uneFacture(db: pg.PoolClient) {
      values ($1, date '2026-01-01', $2)`,
     [e.rows[0]!.id, operateur],
   );
-  const periode = await db.query<{ p: string }>(
-    "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
+  // Plus aucune porte n'émet une facture impayée (I4, R1) : la porte de paiement d'une facture reste, et se juge
+  // sur une facture due posée en base, comme le fait la fixture « en retard » des vues accordées. Datée du
+  // premier du mois, avant la garde de fiscalité que l'épreuve lève le temps d'écrire cette ligne.
+  const f = await sansLaGarde(db, "une_facture_nait_a_la_fiscalite_de_sa_periode", () =>
+    db.query<{ id: string }>(
+      `insert into facturation.factures
+         (licence_id, numero, periode, emise_le, echeance_le, offre_code, organisations, sieges_payants,
+          montant_ht, taux_tva, montant_tva, timbre, montant_ttc, devise, payeur_type, payeur_personne,
+          destinataire_nom, couvre_du, couvre_au, client_nom)
+       select $1, $2, date_trunc('month', current_date)::date, current_date, current_date + 15, 'solo', 1, 0,
+              o.prix_mensuel_ht, 0.19, round(o.prix_mensuel_ht::numeric * 0.19, 3), 1,
+              round(o.prix_mensuel_ht::numeric * 1.19, 3) + 1, 'TND', 'titulaire', $3,
+              'Facture d''essai', date_trunc('month', current_date)::date,
+              (date_trunc('month', current_date) + interval '1 month')::date, 'Facture d''essai'
+         from ref.offres o
+        where o.code = 'solo' and o.effective_from <= current_date
+        order by o.effective_from desc limit 1
+       returning id`,
+      [licence, `ESSAI-${randomUUID().slice(0, 12)}`, principal],
+    ),
   );
-  const r = await sous(db, operateur, async () => {
-    const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-      "select facturation.emettre($1, $2::date) as r",
-      [licence, periode.rows[0]!.p],
-    );
-    return rows[0]!.r;
-  });
-  return { principal, operateur, licence, facture: r.factures[0]!.facture_id };
+  const facture = f.rows[0]!.id;
+  await db.query(
+    `insert into facturation.facture_lignes (facture_id, ordinal, libelle, prix_unitaire, montant_ht, licence_id, tenant_id)
+     select id, 1, 'Abonnement d''essai', montant_ht, montant_ht, licence_id, $2 from facturation.factures where id = $1`,
+    [facture, tenant],
+  );
+  return { principal, operateur, licence, facture };
 }
 
 type Paiement = { paiement_id: string; montant_ttc: string; etat: string; objet: string };
@@ -122,10 +141,7 @@ const lienPuisPaye = (db: pg.PoolClient, qui: string, paiement: string, prestata
       "with cgv as (select public.paiement_cgv_accepter($1, (plateforme.cgv_en_vigueur()).id)) select public.paiement_inscrire($1, 'lien_cree', $2, 'REF-9', 'https://test.clictopay.com/pay/REF-9', '{}', 'visa') from cgv",
       [paiement, prestataire],
     );
-    await db.query(
-      "select public.paiement_inscrire($1, 'paye', $2, 'REF-9', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-      [paiement, prestataire],
-    );
+    await constaterLArgent(db, paiement, "REF-9", prestataire);
   });
 
 const encours = async (db: pg.PoolClient, facture: string) =>
@@ -199,12 +215,7 @@ describe("une facture se paie en ligne", { skip: !ADMIN }, () => {
          values ($1, 1, 'virement', 'acompte manuel', current_date, $2)`,
         [d.facture, d.operateur],
       );
-      await sous(db, d.principal, () =>
-        db.query(
-          "select public.paiement_inscrire($1, 'paye', 'clictopay', 'REF-9', null, jsonb_build_object('unites_encaissees', (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text from facturation.paiements_en_ligne_v v join ref.devises d on d.code = v.devise where v.paiement_id = $1)))",
-          [p.paiement_id],
-        ),
-      );
+      await sous(db, d.principal, () => constaterLArgent(db, p.paiement_id, "REF-9"));
       const j = await db.query<{ payload: { trop_percu: string } }>(
         "select payload from audit.event_log where object_id = $1 and action = 'paiement.trop_percu'",
         [p.paiement_id],
@@ -280,10 +291,13 @@ describe("une facture se paie en ligne", { skip: !ADMIN }, () => {
   it("suspendue pour impayé, la licence reprend quand plus aucune facture n'est en retard", async () => {
     await aBlanc(async (db) => {
       const d = await uneFacture(db);
-      await db.query(
-        `update facturation.factures
-            set emise_le = current_date - 30, echeance_le = current_date - 15 where id = $1`,
-        [d.facture],
+      // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
+      await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+        db.query(
+          `update facturation.factures
+              set emise_le = current_date - 30, echeance_le = current_date - 15 where id = $1`,
+          [d.facture],
+        ),
       );
       await db.query(
         `update facturation.licences

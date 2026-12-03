@@ -22,6 +22,9 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { after, before, describe, it } from "node:test";
 
+import { licencier } from "./facturation/decor-d-avance.ts";
+import { personnesDEssai } from "./personne-d-essai.ts";
+
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 
 describe("le modèle de la capture", { skip: !ADMIN }, () => {
@@ -55,6 +58,10 @@ describe("le modèle de la capture", { skip: !ADMIN }, () => {
        values ('pme', $1, 'TN', 'TND') returning id`,
       [nom],
     );
+    // Une société sans licence est bloquée (décision du CEO du 30/11/2026) : elle porte la sienne.
+    const titulaire = randomUUID();
+    await personnesDEssai(c, titulaire);
+    await licencier(c, rows[0]!.id, titulaire, "2026-01-01");
     return rows[0]!.id;
   }
 

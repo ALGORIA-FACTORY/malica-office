@@ -1,18 +1,22 @@
 /**
- * L'abonnement annuel (décidé le 19 octobre 2026, réglable par la tour).
+ * L'abonnement annuel (décidé le 19 octobre 2026, réglable par la tour ; règle simple du 28 novembre
+ * 2026, D5).
  *
- * Douze mois à partir du premier du mois suivant ; (12 − offerts) × le prix
- * de l'offre, payé en ligne ; le mois où l'année commence porte la ligne, une
- * fois ; un mois couvert sans rien d'autre ne produit aucune facture ; l'offre
- * ne descend pas pendant l'année (elle monte : `la-montee-pendant-l-annee.test.ts`). Les prix et les mois offerts se lisent dans
- * la base, jamais ici. Tout se passe dans une transaction annulée.
+ * Douze mois à partir du jour où l'année se paie ; (12 − offerts) × le prix de l'offre, moins la valeur
+ * non utilisée de la période en cours, payé en ligne ; passer à l'annuel en cours de période est une
+ * MONTÉE : la période repart ce jour-là, une seule facture, un seul timbre ; un jour couvert par l'année
+ * ne produit aucune facture ; l'offre ne descend pas pendant l'année (elle monte :
+ * `la-montee-pendant-l-annee.test.ts`). Les prix et les mois offerts se lisent dans la base, jamais ici.
+ * Tout se passe dans une transaction annulée.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import pg from "pg";
+import { matriculeDEssai, ADRESSE_D_ESSAI } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { payerEnLigne } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -52,8 +56,9 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
   async function societeSolo(db: pg.PoolClient) {
     const principal = randomUUID();
     const o = await db.query<{ id: string }>(
-      `insert into identity.organizations (kind, name, jurisdiction, currency)
-       values ('pme', 'Annuel d''essai', 'TN', 'TND') returning id`,
+      `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+       values ('pme', 'Annuel d''essai', 'TN', 'TND', $1, $2) returning id`,
+      [matriculeDEssai(), ADRESSE_D_ESSAI],
     );
     const tenant = o.rows[0]!.id;
     await personnesDEssai(db, principal);
@@ -83,8 +88,9 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
     await personnesDEssai(db, operateur);
     await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
     const em = await db.query<{ id: string }>(
-      `insert into identity.organizations (kind, name, jurisdiction, currency)
-       values ('pme', 'Emetteur d''essai', 'TN', 'TND') returning id`,
+      `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+       values ('pme', 'Emetteur d''essai', 'TN', 'TND', $1, $2) returning id`,
+      [matriculeDEssai(), ADRESSE_D_ESSAI],
     );
     await db.query(
       `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
@@ -94,18 +100,17 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
     return operateur;
   }
 
-  const mois = async (db: pg.PoolClient, k: number) =>
-    (
-      await db.query<{ m: string }>(
-        `select (date_trunc('month', current_date) + make_interval(months => $1))::date::text as m`,
-        [k],
-      )
-    ).rows[0]!.m;
+  /** La tour ouvre le périmètre « PME » : sans lui, aucun paiement de période n'est possible. */
+  const ouvrir = (db: pg.PoolClient, operateur: string) =>
+    sous(db, operateur, () =>
+      db.query("select plateforme.facturation_auto_regler('pme', true, 1, 'Essai : année')"),
+    );
 
-  it("l'année se propose, se souscrit sans rien payer d'avance, et ferme la descente", async () => {
+  it("l'année se propose, se souscrit comme une montée payée, et la descente attend sa fin", async () => {
     await aBlanc(async (db) => {
       const s = await societeSolo(db);
       const operateur = await emetteur(db);
+      await ouvrir(db, operateur);
       const prix = Number(
         (
           await db.query<{ p: string }>(
@@ -120,6 +125,10 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
           )
         ).rows[0]!.r.annuel_mois_offerts,
       );
+      const { rows: j } = await db.query<{ jour: string }>(
+        "select (now() at time zone plateforme.fuseau_de_la_plateforme())::date::text as jour",
+      );
+      const jour = j[0]!.jour;
 
       const avant = await sous(db, s.principal, async () => {
         const { rows } = await db.query<{
@@ -131,25 +140,28 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         return rows[0]!.r;
       });
       assert.equal(avant.ferme, null);
-      assert.equal(avant.proposition.du, await mois(db, 1), "l'année commence le mois prochain");
+      assert.equal(avant.proposition.du, jour, "D5 : l'année repart le jour où elle se paie");
+      // Aucune période n'est payée : rien à déduire, l'année entière au prix du jour.
       assert.equal(Number(avant.proposition.montant_ht), prix * (12 - offerts));
       assert.ok(avant.proposition.ttc !== null, "le TTC vient de la fiscalité de la facture");
 
       const r = await sous(db, s.principal, async () => {
-        const { rows } = await db.query<{ r: { engagement: string; du: string } }>(
+        const { rows } = await db.query<{ r: { paiement: string; du: string } }>(
           "select public.annuel_souscrire($1) as r",
           [s.tenant],
         );
         return rows[0]!.r;
       });
       assert.equal(r.du, avant.proposition.du, "l'année commence où elle était proposée");
-      // D7 (25 novembre 2026) : rien ne se paie à la souscription. L'année se paie à son
-      // début, avec le renouvellement, et sa facture naît de ce paiement, au même montant (1.6).
-      const { rows: acomptes } = await db.query(
-        "select 1 from facturation.paiements_en_ligne where engagement_id = $1",
-        [r.engagement],
+      // R1 : rien n'est facturé avant le paiement ; la demande attend son argent.
+      const { rows: avantPaiement } = await db.query(
+        "select 1 from facturation.factures where licence_id = $1",
+        [s.licence],
       );
-      assert.equal(acomptes.length, 0, "aucun acompte annuel");
+      assert.equal(avantPaiement.length, 0, "aucune facture avant le paiement");
+
+      await payerEnLigne(db, s.principal, r.paiement);
+      await db.query("set constraints all immediate");
       const enCours = await sous(db, s.principal, async () => {
         const { rows } = await db.query<{ r: { en_cours: { ttc: string } } }>(
           "select public.mon_annuel($1) as r",
@@ -163,12 +175,21 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         sous(db, s.principal, () => db.query("select public.annuel_souscrire($1)", [s.tenant])),
         /refus\.annuel\.ferme\?motif=deja_engage$/,
       );
-      await assert.rejects(
-        sous(db, s.principal, () =>
-          db.query("select public.forfait_changer('basic', $1)", [s.tenant]),
-        ),
-        /refus\.forfait\.empeche\?motif=engagement_annuel&/,
+      // La descente n'est plus refusée : elle est programmée à la fin de l'année payée (règle 3), l'offre
+      // de l'année ne bouge pas et rien ne se facture.
+      const descente = await sous(db, s.principal, async () => {
+        const { rows } = await db.query<{ r: { change: boolean; descente?: { le: string } } }>(
+          "select public.forfait_demander('basic', $1) as r",
+          [s.tenant],
+        );
+        return rows[0]!.r;
+      });
+      assert.equal(descente.change, false);
+      const { rows: fin } = await db.query<{ fin: string }>(
+        "select max(au_exclu)::text as fin from facturation.periodes_payees where licence_id = $1",
+        [s.licence],
       );
+      assert.equal(descente.descente?.le, fin[0]!.fin, "elle prend effet à la fin de l'année");
       const basic = await sous(db, s.principal, async () => {
         const { rows } = await db.query<{ e: string | null }>(
           "select empechement as e from public.mes_offres($1) where code = 'basic'",
@@ -176,48 +197,29 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         );
         return rows[0]!.e;
       });
-      assert.equal(basic, "engagement_annuel", "l'écran le dit avant le geste : la descente");
+      assert.equal(basic, null, "l'écran propose la descente : elle attend la fin de l'année");
 
-      const emettre = (periode: string) =>
-        sous(db, operateur, async () => {
-          const { rows } = await db.query<{
-            r: { factures: Array<{ facture_id: string }>; couvert_par?: string };
-          }>("select facturation.emettre($1, $2::date) as r", [s.licence, periode]);
-          return rows[0]!.r;
-        });
-      const lignes = async (factureId: string) =>
-        (
-          await db.query<{ libelle: string; montant_ht: string }>(
-            "select libelle, montant_ht from facturation.facture_lignes where facture_id = $1 order by ordinal",
-            [factureId],
-          )
-        ).rows;
-
-      // Le mois en cours reste au mois.
-      const ce = await emettre(await mois(db, 0));
-      const l0 = await lignes(ce.factures[0]!.facture_id);
-      assert.match(l0[0]!.libelle, /^Abonnement solo/);
-
-      // Le premier mois de l'année porte la ligne annuelle, et rien de mensuel.
-      const debut = await emettre(await mois(db, 1));
-      const l1 = await lignes(debut.factures[0]!.facture_id);
+      // Une facture, une ligne : l'année, au TTC annoncé ; rien de plus à régler.
+      const { rows: f } = await db.query<{ id: string; ttc: string; nature: string }>(
+        "select id, montant_ttc::text as ttc, nature from facturation.factures where licence_id = $1",
+        [s.licence],
+      );
+      assert.equal(f.length, 1, "une seule facture, un seul timbre");
+      const { rows: l1 } = await db.query<{ libelle: string; montant_ht: string }>(
+        "select libelle, montant_ht from facturation.facture_lignes where facture_id = $1 order by ordinal",
+        [f[0]!.id],
+      );
       assert.equal(l1.length, 1);
-      assert.match(l1[0]!.libelle, /^Abonnement annuel solo/);
+      assert.match(l1[0]!.libelle, /^Abonnement annuel solo/i);
       assert.equal(Number(l1[0]!.montant_ht), prix * (12 - offerts));
-      const ttc = await db.query<{ t: string }>(
-        "select montant_ttc::text as t from facturation.factures where id = $1",
-        [debut.factures[0]!.facture_id],
-      );
-      assert.equal(
-        Number(ttc.rows[0]!.t),
-        Number(avant.proposition.ttc),
-        "la facture qui porte l'année a le TTC annoncé : rien de plus à régler",
-      );
+      assert.equal(Number(f[0]!.ttc), Number(avant.proposition.ttc));
 
-      // Un mois couvert, sans rien d'autre : aucune facture.
-      const couvert = await emettre(await mois(db, 2));
-      assert.equal(couvert.couvert_par, "annuel");
-      assert.equal(couvert.factures.length, 0);
+      // Un jour couvert par l'année, sans rien d'autre : rien n'est dû, aucune facture.
+      const { rows: due } = await db.query<{ d: unknown }>(
+        "select facturation.periode_due($1, ($2::date + 45)) as d",
+        [s.licence, jour],
+      );
+      assert.equal(due[0]!.d, null, "l'année couvre ce jour-là");
     });
   });
 

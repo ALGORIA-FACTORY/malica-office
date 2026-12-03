@@ -15,24 +15,32 @@
 import { useEffect, useState } from "react";
 
 import { useI18n } from "@/i18n";
-import { ETAPES_DE_LECTURE, etapeMontree } from "@/lib/pendant-la-lecture";
+import { etapesDeLecture, etapeMontree } from "@/lib/pendant-la-lecture";
 
 /** Ce que fait Malica, sur la ligne d'une pièce en cours de lecture. */
-export function LectureEnCours({ demandeLe }: { demandeLe: string | null }) {
+export function LectureEnCours({
+  demandeLe,
+  typeDeDocument,
+}: {
+  demandeLe: string | null;
+  /** Le type déclaré à l'import : un procès-verbal ne « trouve » pas de fournisseur (OCR-26). */
+  typeDeDocument?: string | null;
+}) {
   const { t } = useI18n();
   const [maintenant, setMaintenant] = useState(() => Date.now());
   useEffect(() => {
     const h = window.setInterval(() => setMaintenant(Date.now()), 500);
     return () => window.clearInterval(h);
   }, []);
-  const i = etapeMontree(demandeLe, maintenant);
+  const etapes = etapesDeLecture(typeDeDocument);
+  const i = etapeMontree(demandeLe, maintenant, etapes.length);
   return (
     <span className="pl" aria-live="polite">
       <b key={i} className="pl-etape">
-        <span>{t(ETAPES_DE_LECTURE[i]!)}</span>
+        <span>{t(etapes[i]!)}</span>
       </b>
       <span className="pl-points" aria-hidden>
-        {ETAPES_DE_LECTURE.map((cle, k) => (
+        {etapes.map((cle, k) => (
           <i key={cle} className={k === i ? "cour" : undefined} />
         ))}
       </span>

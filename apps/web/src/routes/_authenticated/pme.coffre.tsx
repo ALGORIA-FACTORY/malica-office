@@ -41,6 +41,7 @@ import { useRevenir } from "@/hooks/use-revenir";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
+import { RenommerUnRayon } from "@/components/malica/renommer-un-rayon";
 import { libelleDuRayon, RAYONS_PROPOSES, rayonsASoi } from "@/lib/rayons-prives";
 import { plier } from "@/lib/mes-societes";
 
@@ -451,6 +452,25 @@ function PmeCoffre() {
           </div>
         ) : null}
 
+        {rayonVu !== null ? (
+          <RenommerUnRayon
+            key={rayonVu}
+            libelle={libelleDuRayon(rayonVu, t)}
+            occupe={rangements.renommer.isPending}
+            erreur={
+              rangements.renommer.isError && rangements.renommer.variables?.ancien === rayonVu
+                ? texteDeLErreur(rangements.renommer.error, OU, t("common.error"))
+                : null
+            }
+            onRenommer={(nouveau) =>
+              rangements.renommer.mutate(
+                { ancien: rayonVu, nouveau },
+                { onSuccess: () => setRayonVu(nouveau) },
+              )
+            }
+          />
+        ) : null}
+
         <div className="pv-corps">
           {/* Hors ligne, l'écran le dit — même quand il montre ce qu'il gardait
             déjà : la session connue (8 novembre 2026) ne fait plus échouer
@@ -535,11 +555,15 @@ function PmeCoffre() {
                   >
                     {t("pme.coffre.supprimer")}
                   </button>
-                  {choix.length > 0 ? (
-                    <button type="button" disabled={occupe} onClick={() => setRangerOuvert(true)}>
-                      {t("pme.prive.ranger")}
-                    </button>
-                  ) : null}
+                  {/* Visible dès l'ouverture, éteint tant que rien n'est choisi : un geste
+                      qui n'apparaît qu'après le choix ne se découvre pas (UX-15). */}
+                  <button
+                    type="button"
+                    disabled={choix.length === 0 || occupe}
+                    onClick={() => setRangerOuvert(true)}
+                  >
+                    {t("pme.prive.ranger")}
+                  </button>
                 </div>
               ) : null}
             </>

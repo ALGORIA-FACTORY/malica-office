@@ -41,6 +41,7 @@ import {
   payerEnLigne,
   uneComptabilite,
 } from "./decor-de-facture.ts";
+import { confirmer, ouvrirLeLien } from "./les-gestes-d-une-demande.ts";
 
 interface PaiementLu {
   paiement_id: string;
@@ -404,6 +405,9 @@ describe("l'argent reçu a sa facture, ou un solde créditeur", { skip: !ADMIN }
           )
         ).rows[0];
       const ancienne = (await due())!;
+      // Sa page de paiement s'ouvre chez le prestataire AVANT que l'échéance ne se rechiffre : la
+      // base refuse d'ouvrir un lien pour une demande remplacée (20261231393000).
+      await ouvrirLeLien(db, p, ancienne.paiement_id, "ANCIEN");
 
       // Ce qui est dû change (une offre plus chère) : l'échéance se rechiffre.
       await changer(db, p, "team", jour);
@@ -412,7 +416,7 @@ describe("l'argent reçu a sa facture, ou un solde créditeur", { skip: !ADMIN }
       assert.notEqual(nouvelle.paiement_id, ancienne.paiement_id);
 
       // La page de l'ancienne demande, restée ouverte, est payée quand même.
-      await payerEnLigne(db, p.titulaire, ancienne.paiement_id, "ANCIEN");
+      await confirmer(db, p, ancienne.paiement_id, "ANCIEN");
       await db.query("set constraints all immediate");
       assert.deepEqual(await facturesDuTitulaire(db, p.licence), [], "rien à un montant périmé");
       const reste = (await due())!;

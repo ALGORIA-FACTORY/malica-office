@@ -446,65 +446,46 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
     });
   });
 
-  it("la facture du mois porte la recharge, sous un seul timbre, et une seule fois", async () => {
+  it("la recharge payée a sa facture, réglée, sous un seul timbre, et une seule fois", async () => {
     await dansUneTransaction(async (db) => {
       const s = await societe(db, "solo");
-      // Une recharge d'avant « payer d'avance » : sans paiement, la facture du mois la porte.
-      await acheter(db, s, PALIER.code, { payer: false });
-      const operateur = randomUUID();
-      await personnesDEssai(db, operateur);
-      await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-      const em = { rows: [{ id: await uneOrganisation(db, "pme", "Emetteur d'essai") }] };
-      await db.query(
-        `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-         values ($1, date '2026-01-01', $2) on conflict (valide_des) do nothing`,
-        [em.rows[0]!.id, operateur],
+      // R04 : une recharge payée a sa facture au paiement (nature `recharge`) ; aucune facture du mois ne la porte.
+      await acheter(db, s, PALIER.code);
+      const factures = await db.query<{ id: string; ht: string; timbre: string; somme: string }>(
+        `select f.id, f.montant_ht as ht, f.timbre,
+                (select sum(montant_ht) from facturation.facture_lignes where facture_id = f.id) as somme
+           from facturation.factures f
+          where f.licence_id = $1 and f.nature = 'recharge' and f.avoir_de is null`,
+        [s.licence],
       );
-
-      const periode = await db.query<{ p: string }>(
-        "select to_char(date_trunc('month', current_date), 'YYYY-MM-DD') as p",
-      );
-      const emettre = () =>
-        sous(db, operateur, async () => {
-          const { rows } = await db.query<{ r: { factures: Array<{ facture_id: string }> } }>(
-            "select facturation.emettre($1, $2::date) as r",
-            [s.licence, periode.rows[0]!.p],
-          );
-          return rows[0]!.r;
-        });
-
-      const f = await emettre();
-      const id = f.factures[0]!.facture_id;
+      assert.equal(factures.rows.length, 1, "une seule facture de recharge");
+      const id = factures.rows[0]!.id;
       const lignes = await db.query<{ libelle: string; montant_ht: string }>(
         "select libelle, montant_ht from facturation.facture_lignes where facture_id = $1 order by ordinal",
         [id],
       );
-      assert.equal(lignes.rows.length, 2, "l'abonnement, puis la recharge");
-      assert.match(lignes.rows[1]!.libelle, /^Recharge /);
-      assert.equal(Number(lignes.rows[1]!.montant_ht), PALIER.prix);
-
-      const facture = await db.query<{ ht: string; timbre: string; somme: string }>(
-        `select f.montant_ht as ht, f.timbre,
-                (select sum(montant_ht) from facturation.facture_lignes where facture_id = f.id) as somme
-           from facturation.factures f where f.id = $1`,
-        [id],
-      );
+      assert.equal(lignes.rows.length, 1, "la recharge seule");
+      assert.match(lignes.rows[0]!.libelle, /^Recharge /);
+      assert.equal(Number(lignes.rows[0]!.montant_ht), PALIER.prix);
       assert.equal(
-        Number(facture.rows[0]!.ht),
-        Number(facture.rows[0]!.somme),
+        Number(factures.rows[0]!.ht),
+        Number(factures.rows[0]!.somme),
         "le HT est la somme des lignes",
       );
-      assert.ok(Number(facture.rows[0]!.timbre) > 0, "un timbre, un seul : celui de la facture");
-
+      assert.ok(Number(factures.rows[0]!.timbre) > 0, "un timbre, un seul : celui de la facture");
+      const reste = await db.query<{ reste_du: string }>(
+        "select reste_du::text from facturation.encours_v where facture_id = $1",
+        [id],
+      );
+      assert.ok(
+        reste.rows.length === 0 || Number(reste.rows[0]!.reste_du) === 0,
+        "née du paiement, la facture est réglée",
+      );
       const liens = await db.query(
         "select 1 from facturation.facture_recharges where facture_id = $1",
         [id],
       );
-      assert.equal(
-        liens.rows.length,
-        1,
-        "la recharge est rattachée à sa facture, et une seule fois",
-      );
+      assert.equal(liens.rows.length, 1, "la recharge est rattachée à sa facture, une seule fois");
     });
   });
 });

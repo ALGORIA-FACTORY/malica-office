@@ -1,0 +1,194 @@
+/**
+ * Un type hors facture a son en-tête dans ses champs (OCR-26, OCR-27, OCR-38).
+ *
+ * La liste (et l'écran « Vérifier la lecture ») ne connaissait que l'en-tête d'une facture : un
+ * procès-verbal lu disait « Pièce non lue », une quittance n'avait ni date ni total. Ici, sur la
+ * vraie base : la lecture de facture ne dit rien (émetteur, date, total nuls), le sudoku a inscrit
+ * les champs du type sous sa grille, et la liste lit l'en-tête par `ref.grille_en_tete`.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/scan/un-type-hors-facture-a-son-en-tete.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import pg from "pg";
+
+import { creerCompte, type Utilisateur } from "../auth.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../db.ts";
+import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { organisationDEssai } from "../organisation-d-essai.ts";
+import { executerRpc } from "../rpc.ts";
+import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./lecture-d-essai.ts";
+
+const BASE_CONFIGUREE = Boolean(
+  process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
+);
+
+describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () => {
+  const marque = `entete-${Date.now()}`;
+  // Le dossier est celui dont les pièces sont lues : une pièce à un autre nom se dit « autre société »
+  // (`une-piece-typee-a-son-titulaire-et-sa-vue.test.ts`) ; ici, l'en-tête se lit dans les champs.
+  const nomDuDossier = `PME ${marque}`;
+  const mdp = "MotDePasseTresLong2026!";
+  const mf = matriculeDEssai("A", "M");
+  let dirigeant: Utilisateur;
+  let societe = "";
+  let packId = "";
+  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+
+  const rpc = (u: Utilisateur, methode: string, ...args: unknown[]) => {
+    const [depot, nom] = methode.split(".") as [string, string];
+    return sousIdentite(u.id, (db) => executerRpc(db, { depot, methode: nom, args }));
+  };
+  const serveur = (depot: string, methode: string, ...args: unknown[]) =>
+    sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(db, { depot, methode, args }, "serveur"),
+    );
+
+  let n = 0;
+  /** Une pièce DONT LA LECTURE DE FACTURE N'A RIEN LU : ni émetteur, ni date, ni total. */
+  async function pieceVideDeFacture() {
+    n += 1;
+    const p = (await rpc(dirigeant, "capture.enregistrer", {
+      tenantId: societe,
+      source: "pdf",
+      vis: "entite",
+      idempotencyKey: `${marque}-${n}`,
+      contentType: "application/pdf",
+      pageCount: 1,
+    })) as { id: string };
+    const l = lectureDEssai({ clientMf: mf, numero: `F-${n}` });
+    const extract = l.extract as Record<string, unknown>;
+    extract["issuer"] = null;
+    extract["document_date"] = null;
+    (extract["totals"] as Record<string, unknown>)["ttc"] = null;
+    extract["lines"] = (extract["lines"] as Array<Record<string, unknown>>).map((x) => ({
+      ...x,
+      ttc: null,
+    }));
+    const vides = new Set(["issuer", "document_date", "totals.ttc"]);
+    l.citations.splice(0, l.citations.length, ...l.citations.filter((c) => !vides.has(c.field)));
+    await serveur("capture", "persisterLecture", {
+      pieceId: p.id,
+      packId,
+      tokens: l.tokens,
+      contract: "extract.v1",
+      extract: l.extract,
+      citations: l.citations,
+      flags: [],
+      articles: [],
+      documentKind: "autre_document",
+      documentDate: null,
+      mode: "pdf-text",
+      confianceParChamp: {},
+    });
+    return p.id;
+  }
+
+  const inscrire = (pieceId: string, grille: string, champs: Array<[string, string, string]>) =>
+    serveur("capture", "inscrireChampsLus", {
+      pieceId,
+      packId,
+      jour: JOUR_D_ESSAI,
+      grille,
+      issue: "aucune",
+      champs: champs.map(([champ, valeur, statut]) => ({
+        champ,
+        rang: null,
+        instance: null,
+        valeur,
+        statut,
+        citations: [{ page: 1, ordinal: 0 }],
+      })),
+    });
+
+  const dansLaListe = async (id: string) => {
+    const [lot] = (await rpc(dirigeant, "capture.listAvecLectureDesSocietes", [societe])) as Array<{
+      pieces: Array<{
+        id: string;
+        emetteur: string | null;
+        dateDocument: string | null;
+        total: string | null;
+        typeLu?: string | null;
+        alerte?: { code: string; niveau: string } | null;
+      }>;
+    }>;
+    return lot!.pieces.find((x) => x.id === id)!;
+  };
+
+  before(async () => {
+    dirigeant = (await creerCompte(`dirigeant-${marque}@essai.local`, mdp))!;
+    societe = await sousIdentite(dirigeant.id, async (db) => {
+      const { rows } = await organisationDEssai(db, `$1, $2, $3, $4, 'TN', 'TND'`, [
+        "pme",
+        nomDuDossier,
+        "mandate",
+        mf,
+      ]);
+      return rows[0]!.id;
+    });
+    packId = (
+      await admin.query<{ id: string }>(
+        `select id from ref.jurisdiction_packs where jurisdiction = 'TN'
+          order by effective_from desc limit 1`,
+      )
+    ).rows[0]!.id;
+  });
+
+  after(async () => {
+    try {
+      await admin.query(
+        `update identity.organizations
+            set archived_at = now(), archived_reason = 'fixture de test automatisé'
+          where id = any($1::uuid[]) and archived_at is null`,
+        [[societe].filter(Boolean)],
+      );
+    } finally {
+      await admin.end();
+      await fermerLePool();
+    }
+  });
+
+  it("une facture dont rien n'est lu reste « non lue » : le sudoku n'a rien inscrit hors facture", async () => {
+    const p = await dansLaListe(await pieceVideDeFacture());
+    assert.equal(p.typeLu ?? null, null);
+    assert.deepEqual(p.alerte, { code: "non_lue", niveau: "bloque" });
+  });
+
+  it("un PV d'AGO lu : émetteur, date, type ; aucun total réclamé", async () => {
+    const id = await pieceVideDeFacture();
+    await inscrire(id, "pv_ago", [
+      ["denomination", nomDuDossier, "conforme"],
+      ["date_assemblee", "2026-06-23", "conforme"],
+    ]);
+    const p = await dansLaListe(id);
+    assert.equal(p.emetteur, nomDuDossier);
+    assert.equal(p.dateDocument, "2026-06-23");
+    assert.equal(p.typeLu, "pv_ago");
+    assert.equal(p.total, null);
+    assert.equal(p.alerte ?? null, null, "un PV n'a pas de total à confirmer");
+  });
+
+  it("une quittance lue : date, créancier, net reçu à la précision de la devise", async () => {
+    const id = await pieceVideDeFacture();
+    await inscrire(id, "recu_quittance", [
+      ["nom_creancier", nomDuDossier, "prouve"],
+      ["date_paiement", "2026-02-02", "conforme"],
+      ["montant_recu", "49658681", "prouve"],
+    ]);
+    const p = await dansLaListe(id);
+    assert.equal(p.typeLu, "recu_quittance");
+    assert.equal(p.total, "49658.681");
+    assert.equal(p.dateDocument, "2026-02-02");
+    assert.equal(p.alerte ?? null, null);
+  });
+
+  it("une quittance dont le net reçu n'est pas lu reste bloquée : un type qui attend un total le réclame", async () => {
+    const id = await pieceVideDeFacture();
+    await inscrire(id, "recu_quittance", [["date_paiement", "2026-02-02", "conforme"]]);
+    const p = await dansLaListe(id);
+    assert.equal(p.total, null);
+    assert.deepEqual(p.alerte, { code: "total_absent", niveau: "bloque" });
+  });
+});

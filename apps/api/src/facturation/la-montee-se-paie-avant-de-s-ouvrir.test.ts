@@ -1,5 +1,8 @@
 /**
- * La montée se paie avant de s'ouvrir (décision du 22 novembre 2026).
+ * La montée se paie avant de s'ouvrir (décision du 22 novembre 2026 ; règle simple du 28 novembre 2026).
+ *
+ * Une montée remplace la période payée en cours (R2) : il faut donc une période payée. Chaque épreuve
+ * part d'un abonné qui a payé sa période (`unAbonne`). La descente, elle, attend le renouvellement (R3).
  *
  * L'oracle est écrit à partir de la décision, pas de la fonction :
  *
@@ -7,7 +10,7 @@
  *     rend un paiement à régler, et l'offre reste celle d'avant ;
  *   - le paiement confirmé ouvre l'offre demandée, et ne se repaie pas ;
  *   - sans paiement possible (aucun émetteur), la montée est refusée ;
- *   - une descente s'applique tout de suite, comme avant.
+ *   - une descente ne s'applique qu'au prochain renouvellement, sans facture ni avoir (R3).
  *
  * Tout se passe dans une transaction annulée.
  */
@@ -21,10 +24,20 @@ import {
   enPersonne,
   millimes,
   ouvrirLePerimetrePme,
+  passerEtPayer,
   prix,
   regler,
+  souscrireLAnnee,
   type Decor,
 } from "./decor-de-facture.ts";
+
+/** Un abonné qui a payé sa période en cours : le périmètre « PME » ouvert, le robot passé, l'argent entré. */
+async function unAbonne(db: pg.PoolClient, offre = "solo"): Promise<Decor> {
+  const d = await decor(db, offre);
+  await ouvrirLePerimetrePme(db, d);
+  await passerEtPayer(db, d.jour);
+  return d;
+}
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -69,7 +82,7 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
 
   it("la montée rend un paiement à régler, et l'offre ne bouge pas", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db);
       const r = await demander(db, d, "team");
       assert.equal(r.change, false);
       assert.equal(r.paiement?.objet, "montee_demandee");
@@ -81,7 +94,7 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
 
   it("la même demande, encore à payer, rend le même paiement", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db);
       const a = await demander(db, d, "team");
       const b = await demander(db, d, "team");
       assert.equal(b.paiement?.paiement_id, a.paiement?.paiement_id);
@@ -90,7 +103,7 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
 
   it("le paiement confirmé ouvre l'offre, et elle ne se repaie pas", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db);
       const r = await demander(db, d, "team");
       await regler(db, d, r.paiement!.paiement_id);
       assert.equal(await offreCourante(db, d), "team");
@@ -102,7 +115,7 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
       );
       assert.equal(ouverte[0]?.refus, null);
       assert.ok(ouverte[0]?.forfait_id);
-      // Relue par la préparation d'une montée, elle rend le paiement déjà réglé.
+      // Relue par la préparation d'une montée, plus rien n'est à payer : elle ne se repaie pas (R1).
       const relue = await enPersonne(db, d.titulaire, async () => {
         const { rows } = await db.query<{ p: { paiement_id: string; etat: string } | null }>(
           "select public.paiement_montee_preparer($1) as p",
@@ -110,11 +123,10 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
         );
         return rows[0]!.p;
       });
-      assert.equal(relue?.paiement_id, r.paiement!.paiement_id);
-      assert.equal(relue?.etat, "paye");
+      assert.equal(relue, null, "plus rien à payer");
       const { rows: n } = await db.query<{ n: number }>(
-        "select count(*)::int as n from facturation.paiements_en_ligne where licence_id = $1",
-        [d.licence],
+        "select count(*)::int as n from facturation.paiements_en_ligne where licence_id = $1 and objet = 'montee_demandee' and montee_demandee_id = (select montee_demandee_id from facturation.paiements_en_ligne where id = $2)",
+        [d.licence, r.paiement!.paiement_id],
       );
       assert.equal(n[0]!.n, 1, "un seul paiement pour la montée");
     });
@@ -122,7 +134,7 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
 
   it("une demande remplacée par une autre ne se paie plus", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db);
       const a = await demander(db, d, "team");
       await demander(db, d, "premium");
       const { rows } = await db.query<{ etat: string }>(
@@ -157,33 +169,29 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
     });
   });
 
-  // Payer d'abord, partout (22 novembre 2026) : pendant l'année, le montant de l'année.
-  it("pendant l'année, la montée paie l'écart de l'année d'abord, puis s'ouvre", async () => {
+  // Payer d'abord, partout (22 novembre 2026) : pendant l'année, la montée repart d'une année neuve (R2, D4).
+  it("pendant l'année, la montée paie l'année neuve moins la valeur de l'année payée, puis s'ouvre", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.annuel_souscrire($1)", [d.tenant]),
-      );
+      const d = await unAbonne(db);
+      await souscrireLAnnee(db, d);
       const { rows: o } = await db.query<{ n: number }>(
         "select (public.abonnement_reglage() ->> 'annuel_mois_offerts')::int as n",
       );
-      const [solo, premium] = [await prix(db, "solo"), await prix(db, "premium")];
+      const { rows: payee } = await db.query<{ cycle: string }>(
+        `select prix_cycle_ht::text as cycle from facturation.periode_effective($1, current_date)`,
+        [d.licence],
+      );
+      const premium = (await prix(db, "premium")) * (12 - o[0]!.n);
       const r = await demander(db, d, "premium");
       assert.equal(r.change, false);
       assert.equal(r.paiement?.objet, "montee_demandee");
-      const duMois = millimes(((premium - solo) * d.joursRestants) / d.joursDuMois);
-      const deLAnnee = (premium - solo) * (12 - o[0]!.n);
       const { rows: ht } = await db.query<{ ht: string }>(
         "select montant_ht::text as ht from facturation.paiements_en_ligne where id = $1",
         [r.paiement!.paiement_id],
       );
-      assert.equal(Number(ht[0]!.ht), millimes(duMois + deLAnnee));
+      // Le jour même, r = n : la valeur non utilisée est toute l'année payée (BRUT).
+      assert.equal(Number(ht[0]!.ht), millimes(premium - Number(payee[0]!.cycle)));
       assert.equal(await offreCourante(db, d), "solo", "rien ne s'ouvre avant le paiement");
-      const { rows: m } = await db.query(
-        "select 1 from facturation.engagement_montees where licence_id = $1",
-        [d.licence],
-      );
-      assert.equal(m.length, 0, "le calcul de l'année est défait");
 
       await regler(db, d, r.paiement!.paiement_id);
       assert.equal(await offreCourante(db, d), "premium");
@@ -202,17 +210,26 @@ describe("la montée se paie avant de s'ouvrir", { skip: !ADMIN }, () => {
         );
         return rows[0]!.p;
       });
-      assert.equal(relue?.paiement_id, r.paiement!.paiement_id, "elle ne se repaie pas");
+      assert.equal(relue, null, "elle ne se repaie pas : plus rien n'est à payer");
     });
   });
 
-  it("une descente s'applique tout de suite", async () => {
+  it("une descente attend le prochain renouvellement : ni facture, ni avoir, ni paiement (R3)", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db);
+      const { rows: avant } = await db.query<{ n: number }>(
+        "select count(*)::int as n from facturation.factures where licence_id = $1",
+        [d.licence],
+      );
       const r = await demander(db, d, "basic");
-      assert.equal(r.change, true);
+      assert.equal(r.change, false);
       assert.equal(r.paiement, null);
-      assert.equal(await offreCourante(db, d), "basic");
+      assert.equal(await offreCourante(db, d), "solo", "la période payée reste à son offre");
+      const { rows: apres } = await db.query<{ n: number }>(
+        "select count(*)::int as n from facturation.factures where licence_id = $1",
+        [d.licence],
+      );
+      assert.equal(apres[0]!.n, avant[0]!.n, "aucune facture, aucun avoir");
     });
   });
 });

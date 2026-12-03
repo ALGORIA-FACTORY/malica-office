@@ -1,0 +1,92 @@
+/**
+ * La pièce typée : le moteur arithmétique, les phrases et les lignes, réunis ; ce qui se ferme est
+ * « prouvé », ce qui n'est que lu derrière sa phrase est « conforme », le reste est refusé.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/malica/lecture/hors-facture/lecture-typee.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import pg from "pg";
+
+import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
+import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
+import { chargerLePlan, contexteDeLaGrille, lireAvecLaGrille, type NomDePlan } from "./jeu.ts";
+import { lireLaPieceTypee } from "./lecture-typee.ts";
+
+const BASE = process.env["DATABASE_URL_ADMIN"];
+
+describe("la pièce typée", { skip: !BASE }, () => {
+  let pool: pg.Pool;
+  const contextes = new Map<string, ContexteDuSudoku>();
+  before(async () => {
+    pool = new pg.Pool({ connectionString: BASE });
+    for (const g of ["pv_ago", "releve_bancaire"])
+      contextes.set(g, (await contexteDeLaGrille(pool, g)).contexte);
+  });
+  after(async () => {
+    await pool.end();
+  });
+  const lire = (
+    grille: string,
+    plan: NomDePlan,
+    modifier?: (p: ReturnType<typeof chargerLePlan>) => ReturnType<typeof chargerLePlan>,
+  ) => {
+    const contexte = contextes.get(grille)!;
+    const p = chargerLePlan(plan);
+    const tokens = modifier ? modifier(p) : p;
+    const sortie = lireAvecLaGrille(tokens, contexte);
+    const jetons = jetonsDuSudoku(tokens, deviseDEssai(3), contexte, false);
+    return lireLaPieceTypee(sortie, jetons, contexte, 3);
+  };
+
+  it("PV : les voix de chaque résolution se ferment sur les titres présents : prouvées", () => {
+    const t = lire("pv_ago", "pv-ago");
+    assert.equal(t.rangees.length, 4);
+    for (const r of t.rangees) {
+      assert.equal(r["votes_pour"]?.statut, "prouve");
+      assert.equal(r["votes_contre"]?.statut, "prouve");
+      assert.equal(r["abstentions"]?.statut, "prouve");
+    }
+  });
+
+  it("PV : une voix qui ne se ferme pas est signalée, la ligne en écart seule", () => {
+    let n = 0;
+    const t = lire("pv_ago", "pv-ago", (p) =>
+      p.map((x) => (x.text === "2000" && ++n === 6 ? { ...x, text: "1900" } : x)),
+    );
+    const statuts = t.rangees.map((r) => r["votes_pour"]?.statut);
+    assert.equal(statuts.filter((s) => s === "signale").length, 1);
+    assert.equal(statuts.filter((s) => s === "prouve").length, 3);
+  });
+
+  it("PV : l'affectation se ferme (à affecter = bénéfice + report ; nouveau report)", () => {
+    const t = lire("pv_ago", "pv-ago");
+    assert.equal(t.champs["resultat_a_affecter"]?.valeur, "107929934");
+    assert.equal(t.champs["resultat_a_affecter"]?.statut, "prouve");
+    assert.equal(t.champs["report_a_nouveau_nouveau"]?.valeur, "89178743");
+    assert.equal(t.champs["report_a_nouveau_nouveau"]?.statut, "prouve");
+  });
+
+  it("PV : une phrase sans preuve est « conforme », jamais « prouvée »", () => {
+    const t = lire("pv_ago", "pv-ago");
+    assert.equal(t.champs["date_assemblee"]?.valeur, "2026-06-23");
+    assert.equal(t.champs["date_assemblee"]?.statut, "conforme");
+    assert.equal(
+      t.champs["exercice_concerne"],
+      undefined,
+      "le début de l'exercice n'est pas imprimé : refusé",
+    );
+  });
+
+  it("relevé : l'en-tête du moteur est gardé, les phrases le complètent, les lignes s'ajoutent", () => {
+    const t = lire("releve_bancaire", "releve-credits");
+    assert.equal(t.champs["solde_initial"]?.statut, "prouve");
+    assert.equal(t.champs["solde_initial"]?.valeur, "60991172");
+    assert.equal(t.champs["periode_fin"]?.valeur, "2026-03-31");
+    assert.equal(t.rangees.length, 7);
+    assert.equal(t.rangees[3]!["ligne_lien_piece"]?.valeur, "0711");
+    assert.equal(t.fermeture?.statut, "prouve");
+  });
+});

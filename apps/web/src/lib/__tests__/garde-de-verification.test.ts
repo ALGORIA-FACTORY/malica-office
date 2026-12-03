@@ -1,0 +1,46 @@
+/**
+ * La garde du bouton « C'est bon » (audit du 1er décembre 2026 : OCR-34).
+ *
+ * Le bouton n'avait aucune condition : un total non lu, un total que rien ne prouve, un avoir
+ * lu comme un achat, tout passait. La garde est une fonction pure du Socle (`alerteDeLecture`)
+ * et de ce que la personne a fait : rien à confirmer, elle ne s'offre pas ; une valeur à
+ * vérifier, elle ne s'offre qu'après un geste explicite.
+ */
+import { describe, expect, it } from "vitest";
+
+import { gardeDeVerification, CLE_DE_L_ALERTE } from "../garde-de-verification";
+
+describe("la garde de « C'est bon »", () => {
+  it("laisse passer une pièce sans alerte, sans rien demander", () => {
+    expect(gardeDeVerification(null, false)).toEqual({ offert: true, aConfirmer: false });
+    expect(gardeDeVerification(undefined, false)).toEqual({ offert: true, aConfirmer: false });
+  });
+
+  it("ne s'offre pas quand il n'y a rien à confirmer (total absent, rien de lu)", () => {
+    for (const code of ["non_lue", "total_absent"] as const) {
+      const g = gardeDeVerification({ code, niveau: "bloque" }, true);
+      expect(g).toEqual({ offert: false, aConfirmer: false });
+    }
+  });
+
+  it("ne s'offre qu'après la confirmation, quand une valeur est à vérifier", () => {
+    for (const code of ["total_en_ecart", "total_non_verifie", "avoir", "autre_societe"] as const) {
+      const alerte = { code, niveau: "confirmer" } as const;
+      expect(gardeDeVerification(alerte, false)).toEqual({ offert: false, aConfirmer: true });
+      expect(gardeDeVerification(alerte, true)).toEqual({ offert: true, aConfirmer: true });
+    }
+  });
+
+  it("dit chaque alerte par une clé de message", () => {
+    expect(Object.keys(CLE_DE_L_ALERTE).sort()).toEqual(
+      [
+        "autre_societe",
+        "avoir",
+        "non_lue",
+        "total_absent",
+        "total_en_ecart",
+        "total_non_verifie",
+      ].sort(),
+    );
+  });
+});

@@ -34,8 +34,22 @@ import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { fabrique, fabriquerMiniature, limitesDuRenduPdf } from "./miniature.ts";
 import { executerRpc } from "./rpc.ts";
 import { disque } from "./stockage.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
+
+/**
+ * Le temps de CALCUL du processus (tous ses fils, le rendu des PDF compris), en millisecondes.
+ *
+ * Les budgets de ce fichier gardent un TRAVAIL borné (une image au-delà du plafond n'est pas
+ * décodée, un temps linéaire et non quadratique, un refus à l'en-tête) : ils se mesurent en temps
+ * de calcul, pas en temps d'horloge. L'horloge compte aussi les tours que la machine donne à
+ * d'autres processus — sur un poste occupé, le même refus d'en-tête passait de 1 ms à plus de 200.
+ */
+const calcul = () => {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+};
 
 /** Une « photo » de page, à la taille d'un téléphone : 1200 × 1600. */
 async function photo(largeur = 1200, hauteur = 1600): Promise<Buffer> {
@@ -258,7 +272,7 @@ describe("fabriquer une miniature", () => {
     it("une page immense : rendue dans la boîte, et l'image hors plafond jamais décodée", async () => {
       const cote = 7100;
       const noire = deflateSync(Buffer.alloc(Math.ceil(cote / 8) * cote));
-      const t0 = Date.now();
+      const t0 = calcul();
       const mini = await fabriquerMiniature(
         unePage({
           boite: "0 0 14400 14400",
@@ -279,7 +293,7 @@ describe("fabriquer une miniature", () => {
       const { largeur, hauteur, sombres } = await lire(mini);
       assert.deepEqual([largeur, hauteur], [360, 360]);
       assert.equal(sombres, 0, "l'image au-delà du plafond n'a pas été décodée");
-      assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+      assert.ok(calcul() - t0 < 5000, `${Math.round(calcul() - t0)} ms de calcul`);
     });
 
     /*
@@ -291,7 +305,7 @@ describe("fabriquer une miniature", () => {
     it("une image RGB très haute se rend en temps linéaire", async () => {
       const [largeur, hauteur] = [400, 12_000];
       const grise = deflateSync(Buffer.alloc(largeur * hauteur * 3, 0x40));
-      const t0 = Date.now();
+      const t0 = calcul();
       const mini = await fabriquerMiniature(
         unePage({
           contenu: "q 595 0 0 842 0 0 cm /Im1 Do Q\n",
@@ -307,10 +321,10 @@ describe("fabriquer une miniature", () => {
           ],
         }),
       );
-      const duree = Date.now() - t0;
+      const duree = Math.round(calcul() - t0);
       assert.ok(mini);
       assert.ok((await lire(mini)).sombres > 100_000, "l'image grise est dessinée");
-      assert.ok(duree < 2500, `${duree} ms`);
+      assert.ok(duree < 2500, `${duree} ms de calcul`);
     });
 
     /*
@@ -323,12 +337,12 @@ describe("fabriquer une miniature", () => {
       const delai = limitesDuRenduPdf.delaiMs;
       limitesDuRenduPdf.delaiMs = 100;
       try {
-        const t0 = Date.now();
+        const t0 = calcul();
         const mini = await fabriquerMiniature(
           unePage({ contenu: "0 0 m 595 842 l 0 842 l h f\n".repeat(400_000) }),
         );
         assert.equal(mini, null);
-        assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+        assert.ok(calcul() - t0 < 2000, `${Math.round(calcul() - t0)} ms de calcul`);
       } finally {
         limitesDuRenduPdf.delaiMs = delai;
       }
@@ -474,9 +488,9 @@ describe("fabriquer une miniature", () => {
       const png = Buffer.from(await createCanvas(10, 10).encode("png"));
       png.writeUInt32BE(60_000, 16);
       png.writeUInt32BE(60_000, 20);
-      const t0 = Date.now();
+      const t0 = calcul();
       assert.equal(await fabriquerMiniature(new Uint8Array(png)), null);
-      assert.ok(Date.now() - t0 < 200, "refusé à l'en-tête, sans décodage");
+      assert.ok(calcul() - t0 < 200, "refusé à l'en-tête, sans décodage");
     });
 
     it("un JPEG qui annonce 65 000 × 65 000 n'est pas décodé", async () => {
@@ -594,9 +608,7 @@ describe("la route de la miniature", { skip: !BASE_CONFIGUREE }, () => {
     pme = await organisation(dirigeant, `PAPETERIE ESSAI ${marque}`);
     autre = await organisation(tiers, `QUINCAILLERIE ESSAI ${marque}`);
     // Une licence Team ouvre les sièges ; la société passe par la vraie porte.
-    await sousIdentiteDuServeur(dirigeant.id, (db) =>
-      db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-    );
+    await ouvrirLOffreEnBase(dirigeant.id, pme, "team");
     await admin((p) =>
       p.query(
         "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",

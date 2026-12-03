@@ -78,10 +78,18 @@ export function TelechargerDossierComptable({
     setProgression(null);
     dialogue.current?.showModal();
   };
+  /*
+   * Dite seulement quand il y a une panne à dire. Calculée à chaque rendu, elle passait `error === null` à
+   * `texteDeLErreur`, qui tient tout ce qu'on lui donne pour une panne : une « Panne d'écran bibliothèque » au
+   * journal de la tour par carte et par rendu (recette du 27 novembre 2026, TOU-22).
+   */
+  const panne = telecharger.isError && !arret.current?.signal.aborted ? telecharger.error : null;
   const message =
-    telecharger.error instanceof Error && telecharger.error.message.startsWith("cab.biblio.")
-      ? t(telecharger.error.message as MessageKey)
-      : texteDeLErreur(telecharger.error, "bibliothèque", t("cab.biblio.error"));
+    panne === null
+      ? null
+      : panne instanceof Error && panne.message.startsWith("cab.biblio.")
+        ? t(panne.message as MessageKey)
+        : texteDeLErreur(panne, "bibliothèque", t("cab.biblio.error"));
   return (
     <>
       <button
@@ -128,7 +136,7 @@ export function TelechargerDossierComptable({
             {t("cab.biblio.progress", progression)}
           </p>
         ) : null}
-        {telecharger.isError && !arret.current?.signal.aborted ? (
+        {message !== null ? (
           <p role="alert" className="my-4 text-signal-stop">
             {message}
           </p>

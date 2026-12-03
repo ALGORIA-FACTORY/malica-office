@@ -174,6 +174,46 @@ describe("l'accueil et la liste classent par la même règle", () => {
  * « Tout est en ordre. octobre est bouclé. ». Les deux phrases de l'accueil
  * se dérivent d'UN état.
  */
+/*
+ * Recette du 27 novembre 2026 (UX-18) : « Tout est en ordre : novembre est bouclé » alors que 2 pièces de novembre
+ * étaient chez le cabinet. Une pièce envoyée ou vue, que le cabinet n'a pas prise en charge, n'est ni à envoyer ni
+ * close : le mois n'est pas bouclé.
+ */
+describe("une pièce chez le cabinet n'est pas un mois bouclé (UX-18)", () => {
+  const suivi = (vueLe: string | null) => ({
+    envoyeeLe: "2026-11-20T08:00:00.000Z",
+    vueLe,
+    vuePar: null,
+    corrigeeLe: null,
+    priseLe: null,
+    prise: null,
+    prisePar: null,
+  });
+  const chez = (vueLe: string | null) => ({
+    vis: "partage",
+    status: "lue",
+    gardeeLe: null,
+    suivi: suivi(vueLe),
+  });
+  it("compte les pièces envoyées ou vues, et pas les autres", () => {
+    const liste = [
+      chez(null),
+      chez("2026-11-21T08:00:00.000Z"),
+      { vis: "entite", status: "lue", gardeeLe: null, suivi: null },
+    ] as Parameters<typeof avancementDeLaListe>[0];
+    expect(avancementDeLaListe(liste)).toMatchObject({ chezLeCabinet: 2, enAttente: 1 });
+  });
+  it("l'accueil ne dit pas « en ordre » tant que des pièces sont chez le cabinet", () => {
+    const base = { avancement: 0.5, enAttente: 0, retournees: 0, enRetard: 0, aExporter: 0 };
+    expect(etatDeLAccueil({ ...base, chezLeCabinet: 2 })).toBe("chez_le_cabinet");
+    expect(etatDeLAccueil({ ...base, chezLeCabinet: 0 })).toBe("en_ordre");
+    // Un retard ou une remise à faire passent avant : ils attendent la personne.
+    expect(etatDeLAccueil({ ...base, enRetard: 1, chezLeCabinet: 2 })).toBe("en_retard");
+    expect(etatDeLAccueil({ ...base, aExporter: 1, chezLeCabinet: 2 })).toBe("a_exporter");
+    expect(etatDeLAccueil({ ...base, enAttente: 1, chezLeCabinet: 2 })).toBe("a_envoyer");
+  });
+});
+
 describe("l'état de l'accueil", () => {
   it("un retour du cabinet n'est jamais « en ordre », même sans rien à envoyer", () => {
     expect(etatDeLAccueil({ avancement: 0.5, enAttente: 0, retournees: 3 })).toBe("a_regler");
@@ -271,5 +311,39 @@ describe("à exporter (G5)", () => {
         { remiseLe: null },
       ]),
     ).toBe("2026-11-20T09:00:00.000Z");
+  });
+});
+
+describe("une pièce où rien n'a été lu ne se dit pas « lue » (OCR-26)", () => {
+  it("le mot est « pas lue », en rouge, avec sa raison et le geste de relire", () => {
+    expect(presentation({ kind: "lue" }, { code: "non_lue", niveau: "bloque" })).toEqual({
+      ton: "ko",
+      mot: "pme.lecture.pasLue",
+      raison: "pme.verif.alerte.non_lue",
+      geste: "relire",
+    });
+  });
+
+  it("une pièce lue dont une valeur est à vérifier dit pourquoi, en ambre, sans changer de mot", () => {
+    for (const code of ["total_absent", "total_en_ecart", "total_non_verifie", "avoir"] as const) {
+      const v = presentation(
+        { kind: "lue" },
+        { code, niveau: code === "total_absent" ? "bloque" : "confirmer" },
+      );
+      expect(v.mot).toBe("pme.capture.lire.lue");
+      expect(v.ton).toBe("att");
+      expect(v.raison).toBe(`pme.verif.alerte.${code}`);
+      expect(v.geste).toBeNull();
+    }
+  });
+
+  it("sans alerte, « lue » reste « lue »", () => {
+    expect(presentation({ kind: "lue" }, null)).toEqual({
+      ton: "ok",
+      mot: "pme.capture.lire.lue",
+      raison: null,
+      geste: null,
+    });
+    expect(presentation({ kind: "lue" })).toMatchObject({ ton: "ok" });
   });
 });

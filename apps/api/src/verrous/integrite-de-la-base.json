@@ -23,7 +23,8 @@
     "facturation.lectures.piece_id": "Trace de facturation : une lecture reste comptée quand la pièce lue est supprimée (20261022270000_une_piece_lue_se_supprime_et_sa_lecture_reste).",
     "observabilite.evenements.piece_id": "Journal d'observabilité (20261118130000) : l'étape d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester lisible ; la pièce peut n'avoir jamais existé en base.",
     "observabilite.traces.parente_id": "Journal d'observabilité (20261118130000) : une trace parente peut arriver après l'enfant (rejeu du fichier d'attente) ou être purgée avant lui par la rétention.",
-    "observabilite.traces.piece_id": "Journal d'observabilité (20261118130000) : la trace d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester ; la pièce peut n'avoir jamais existé en base."
+    "observabilite.traces.piece_id": "Journal d'observabilité (20261118130000) : la trace d'une pièce refusée, annulée par rollback ou supprimée ensuite doit rester ; la pièce peut n'avoir jamais existé en base.",
+    "facturation.notifications_inconnues.paiement_id": "La notification d'un prestataire nomme un paiement que nous ne connaissons peut-être pas : c'est précisément ce que la ligne constate (S02). Une clé étrangère la rendrait impossible à écrire."
   },
   "libelles": {
     "avertissement_lecture": "select code from ref.avertissements_de_lecture",
@@ -39,6 +40,7 @@
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
     "immo_categorie": "select code from ref.immo_categories",
+    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_au_reglement(j.jurisdiction, dd.d) r",
     "stock_categorie": "select code from ref.stock_categories",
     "journal": "select code from ref.journals",
     "justificatif_du_moyen": "select code from ref.payment_means where role_achat is not null",
@@ -73,10 +75,14 @@
   },
   "messages_bruts": {},
   "refus_calcules": {
+    "plateforme.fiscalite_completer": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée, pas un trou) levée par plateforme.fiscalite_combler sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
+    "plateforme.fiscalite_saisir": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée) ou refus.referentiel.ambigu levée par plateforme.fiscalite_publier sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
     "public.cabinet_ouvrir_dossier": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs (migration 20261130110000), comme public.create_organization.",
     "public.cabinet_modifier_dossier": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.cabinet_ouvrir_dossier (migration 20261208093000).",
     "public.create_organization": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs (migration 20261110090400).",
-    "public.organisation_definir": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.create_organization (migration 20261227100000)."
+    "public.organisation_definir": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.create_organization (migration 20261227100000).",
+    "public.acces_proposer": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, une seule définition du droit d'attribuer (migration 20261231500400).",
+    "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400)."
   },
   "portes_que_personne_n_appelle": {
     "app.enable_tenant_rls": "Outil de migration : chaque migration qui crée une table de tenant l'appelle (select app.enable_tenant_rls(...)), jamais l'exécution."
@@ -176,16 +182,16 @@
     "apps/api/src/scan/mesure-des-propositions.ts": {
       "raison": "Banc de mesure (#153) : chaque écriture ATTENDUE est calculée à la main depuis ce que la pièce imprime, comptes du pack compris — c'est l'oracle, il ne peut pas lire le référentiel qu'il juge.",
       "litteraux": {
-        "compte 401": 22,
+        "compte 401": 23,
         "devise USD": 5,
         "compte 2282": 1,
-        "compte 4366": 25,
+        "compte 4366": 27,
         "compte 4371": 5,
         "compte 701": 1,
         "compte 4367": 6,
-        "compte 6654": 9,
+        "compte 6654": 10,
         "devise TND": 1,
-        "compte 601": 23,
+        "compte 601": 24,
         "compte 411": 6,
         "devise EUR": 8,
         "devise XOF": 4,

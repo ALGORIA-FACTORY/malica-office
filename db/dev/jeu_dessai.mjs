@@ -255,10 +255,11 @@ async function offreQuiAccueilleDeuxSocietes(pme) {
   if (!cible) throw new Error("aucune offre n'accueille deux sociétés sans supplément");
   // Payer d'abord (22 novembre 2026) : une montée rend un paiement à régler ; le jeu
   // d'essai le règle par le simulateur, qui n'existe que là où la tour l'a ouvert.
-  // Sans paiement possible (base locale sans émetteur), il joue le serveur : la porte
+  // Sans paiement possible (base locale sans émetteur, ou dont la tour n'a pas ouvert
+  // la facturation automatique : périmètre coupé), il joue le serveur : la porte
   // d'essai, ouverte seulement sur une base locale (`rpc.ts`, `origineDEssai`).
   const r = await rpc("facturation", "changerForfait", [cible.code, pme]).catch((e) => {
-    if (!/refus\.forfait\.paiement_indisponible/.test(e.message)) throw e;
+    if (!/refus\.forfait\.(paiement_indisponible|perimetre_coupe)/.test(e.message)) throw e;
     return rpc("facturation", "ouvrirForfaitDEssai", [cible.code, pme]);
   });
   if (!r.change && r.paiement) {

@@ -1,3 +1,10 @@
+/**
+ * Les cases d'un mois en calendrier — le lundi en tête, février selon l'année.
+ *
+ * Garantit que la grille commence le lundi (cases vides avant le premier du mois, aucune
+ * quand il tombe un lundi), qu'elle s'arrête au dernier jour, que février compte 28 ou 29
+ * jours selon l'année, et qu'un jour par colonne est rendu du lundi au dimanche.
+ */
 import { describe, expect, it } from "vitest";
 
 import { casesDuMois, unJourParColonne } from "./calendrier-du-mois";

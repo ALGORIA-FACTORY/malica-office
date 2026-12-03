@@ -33,6 +33,7 @@ import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import { REFERENCES_QUI_TRANCHENT_LE_SENS } from "../../fabrique/recette.ts";
 
 import { resoudreFacture, type Contrainte } from "./montants.ts";
+import { nomSousUnRepereDuClient } from "./repere-du-client.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
   lireMontantDuPlan,
@@ -97,6 +98,13 @@ export function buildExtractFromTokenPlan(params: {
    * absent, ils ne se lisent pas.
    */
   lecteur?: Lecteur;
+  /**
+   * Les repères imprimés qui nomment le CLIENT d'une facture (« السيد », « Client »,
+   * « Livré à ») : ceux de la grille `facture` en base, les champs du client à
+   * l'exclusion de ceux que le fournisseur emploie aussi. Absents, la lecture est
+   * celle d'avant (`nomSousUnRepereDuClient`).
+   */
+  reperesDuClient?: readonly string[];
 }): BuiltRead {
   const { tokens, selection, devises, deviseDuDossier, lecteur, regles } = params;
   const citations: FieldCitation[] = [];
@@ -156,8 +164,14 @@ export function buildExtractFromTokenPlan(params: {
   relever("totals.vat", selection.totals.vat);
   relever("totals.ttc", selection.totals.ttc);
   // La retenue déduite sur la facture : le total désigné est alors le net à
-  // payer, et elle entre dans son équation, imprimée en négatif.
+  // payer, et elle entre dans son équation avec le sens que la grille lui a donné
+  // (`withholding_sign`) : retranchée quand la variante la lit imprimée sans signe,
+  // additionnée avec son signe quand elle est imprimée en négatif. Sans sens, le
+  // signe imprimé décide — le moteur ne devine pas le sens d'un montant.
+  const retenueRetranchee = selection.withholding_sign === "deducted";
   const retenue = selection.totals.withholding ? ["totals.withholding"] : [];
+  const retenueEnPlus = retenueRetranchee ? [] : retenue;
+  const retenueEnMoins = retenueRetranchee ? retenue : [];
   if (selection.totals.withholding) relever("totals.withholding", selection.totals.withholding);
   selection.articles.forEach((a, j) => {
     relever(`articles[${j}].quantity`, a.quantity);
@@ -220,7 +234,8 @@ export function buildExtractFromTokenPlan(params: {
     {
       type: "somme",
       total: "totals.ttc",
-      parties: ["totals.base_ht", "totals.vat", ...droits, ...retenue],
+      parties: ["totals.base_ht", "totals.vat", ...droits, ...retenueEnPlus],
+      moins: retenueEnMoins,
     },
   ];
   selection.lines.forEach((_, i) =>
@@ -244,8 +259,9 @@ export function buildExtractFromTokenPlan(params: {
           // Même raison que ci-dessus : le TTC du pied porte les droits hors
           // TVA, que les lignes par taux, elles, ne portent pas — et, quand la
           // facture la déduit, la retenue (le total désigné est alors le net).
-          ...(champ === "ttc" ? [...droits, ...retenue] : []),
+          ...(champ === "ttc" ? [...droits, ...retenueEnPlus] : []),
         ],
+        moins: champ === "ttc" ? retenueEnMoins : [],
       });
     }
   }
@@ -343,7 +359,22 @@ export function buildExtractFromTokenPlan(params: {
     if (m.citation) citations.push(m.citation);
   };
 
-  const issuer = take("issuer", selection.issuer, "text", "entete", "piece.emetteur");
+  /*
+   * LE NOM SOUS LE REPÈRE DU CLIENT N'EST PAS UN ÉMETTEUR (OCR-43, 27 nov. 2026).
+   *
+   * Imprimé après « السيد » ou « Client », sur la ligne du client, le nom
+   * désigné comme émetteur est celui du client : le retenir faisait d'un achat
+   * une vente, cohérente dans son inversion. Il n'est pas retenu, et le sens se
+   * demande (`repere-du-client.ts`).
+   */
+  const repereDuNom =
+    selection.issuer && params.reperesDuClient?.length
+      ? nomSousUnRepereDuClient(tokens, selection.issuer, params.reperesDuClient)
+      : null;
+  const issuer =
+    repereDuNom === null
+      ? take("issuer", selection.issuer, "text", "entete", "piece.emetteur")
+      : null;
   const documentDate = take(
     "document_date",
     selection.document_date,
@@ -377,10 +408,33 @@ export function buildExtractFromTokenPlan(params: {
 
   const totalBase = montant("totals.base_ht", selection.totals.base_ht, "totaux", "piece.total.ht");
   let totalVat = montant("totals.vat", selection.totals.vat, "totaux", "piece.total.tva");
-  const totalTtc = montant("totals.ttc", selection.totals.ttc, "totaux", "piece.total.ttc");
+  const totalDesigne = montant("totals.ttc", selection.totals.ttc, "totaux", "piece.total.ttc");
   const totalRetenue = selection.totals.withholding
     ? montant("totals.withholding", selection.totals.withholding, "totaux", "piece.total.retenue")
     : null;
+
+  /*
+   * UN NET DONT LA RETENUE N'EST PAS LUE N'EST PAS UN TTC (rejeu OCR réel, 2 décembre 2026).
+   *
+   * Quand une retenue est désignée, le total désigné est le NET qu'elle laisse. Si la retenue ne
+   * se lit pas — illisible, ou « 145.882 » à deux lectures sans que l'arithmétique ferme —, ce net
+   * sortait quand même en `totals.ttc` : 9 579,617 posé comme TTC là où HT + TVA + timbre font
+   * 9 725,499. Une valeur fausse portée comme TTC, d'où une TVA « TTC − HT » fausse en aval.
+   *
+   * Le net n'est donc pas porté ; la citation reste (le jugement relit les textes imprimés cités et
+   * décide seul), et le drapeau dit pourquoi. Le moteur n'ajoute rien : il ne devine pas la retenue.
+   */
+  const netSansRetenue =
+    selection.totals.withholding != null && totalRetenue === null && totalDesigne !== null;
+  const totalTtc = netSansRetenue ? null : totalDesigne;
+  if (netSansRetenue)
+    flags.push({
+      field: "totals.ttc",
+      code: "ARITHMETIQUE_INCOHERENTE",
+      detail:
+        "le total désigné est un net à payer et sa retenue n'est pas lue : " +
+        "il n'est pas porté comme TTC, qu'aucune équation ne vérifie sans elle",
+    });
 
   /*
    * ======================== LA TVA D'UNE FACTURE À PLUSIEURS TAUX (recette du 11 novembre 2026)
@@ -571,6 +625,17 @@ export function buildExtractFromTokenPlan(params: {
     });
   }
 
+  if (repereDuNom !== null) {
+    flags.push({
+      field: "document_kind",
+      code: "SENS_A_CONFIRMER",
+      detail:
+        `Le nom désigné comme émetteur est imprimé sous le repère « ${repereDuNom} », celui du client : ` +
+        `il n'a pas été retenu comme émetteur, et le sens de la pièce n'a pas été déduit. ` +
+        `Indiquez s'il s'agit d'un achat ou d'une vente.`,
+    });
+  }
+
   /*
    * UN NOM EMPRUNTÉ NE LAISSE PAS LE MODÈLE DÉCIDER À SA PLACE.
    *
@@ -613,6 +678,7 @@ export function buildExtractFromTokenPlan(params: {
   let ttcRetenu = totalTtc;
   if (
     ttcRetenu === null &&
+    !netSansRetenue &&
     totalBase !== null &&
     totalVat !== null &&
     selection.totals.ttc &&
@@ -621,12 +687,14 @@ export function buildExtractFromTokenPlan(params: {
     const texte = texteDuMontantCite(tokens, selection.totals.ttc);
     const mots = texte ? texte.split(/\s+/u).filter((m) => m.length > 0) : [];
     const lu = mots.length > 0 ? lireLeMontantEnLettres(mots, regles.lettres) : null;
-    // La retenue lue s'y ajoute avec son signe : imprimée en négatif, elle retranche.
+    // La retenue lue y entre avec le sens de la grille : retranchée quand elle est imprimée
+    // sans signe, additionnée avec son signe sinon (imprimée en négatif, elle retranche).
+    const retenueLue = D(totalRetenue ?? 0);
     const somme = otherCharges.reduce(
       (s, c) => s.plus(D(c["amount"]!)),
       D(totalBase)
         .plus(D(totalVat))
-        .plus(D(totalRetenue ?? 0)),
+        .plus(retenueRetranchee ? retenueLue.neg() : retenueLue),
     );
     if (lu && lu.devise === devise.code && lu.mots > 0) {
       const unite = 10 ** decimals;
@@ -676,7 +744,7 @@ export function buildExtractFromTokenPlan(params: {
      * la question. C'est exactement ce qu'on veut : pas de choix silencieux sur
      * le sens d'une pièce.
      */
-    document_kind: referencesEmpruntees.length > 0 ? null : sens.sens,
+    document_kind: referencesEmpruntees.length > 0 || repereDuNom !== null ? null : sens.sens,
   };
 
   /*
@@ -698,7 +766,7 @@ export function buildExtractFromTokenPlan(params: {
       field: v.champ,
       code: "ARITHMETIQUE_INCOHERENTE",
       detail:
-        `${v.parties.join(v.operation === "produit" ? " × " : " + ")} donne ${depuisUniteMineure(v.calcule, decimals)}, ` +
+        `${v.parties.join(v.operation === "produit" ? " × " : " + ")}${(v.moins ?? []).map((m) => ` − ${m}`).join("")} donne ${depuisUniteMineure(v.calcule, decimals)}, ` +
         `la pièce porte ${depuisUniteMineure(v.lu, decimals)}`,
     });
   }

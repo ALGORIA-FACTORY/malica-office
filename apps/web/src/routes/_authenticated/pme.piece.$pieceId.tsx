@@ -25,7 +25,12 @@ import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
-import { FeuilleDeCorrection, type GenreDeSaisie } from "@/components/malica/feuille-de-correction";
+import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
+import {
+  AUCUNE_RETENUE,
+  FeuilleDeCorrection,
+  type GenreDeSaisie,
+} from "@/components/malica/feuille-de-correction";
 import { LigneDeLecture } from "@/components/malica/ligne-de-lecture";
 import { PiedDeLecture, type EtatDuMontant } from "@/components/malica/pied-de-lecture";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
@@ -83,11 +88,15 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import { RAISON_LONGUE } from "@/lib/lecture";
 import { cn } from "@/lib/utils";
 import {
+  CHAMP_DE_LA_RETENUE,
   dateAEnregistrer,
   etiquetteDeLecture,
+  lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
   partageeAvecLeCabinet,
+  raisonDeLecture,
+  retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
 import { carteDuRecu, demandeDuSiegeATrancher, etatDeMaDemande } from "@malica/socle/circuit";
@@ -238,15 +247,19 @@ interface ExtractPayload {
   articles?: ExtractArticle[];
   other_charges?: Array<{ code: string; label: string; amount: string }>;
   references?: Record<string, string>;
-  totals?: { base_ht: string; vat: string; ttc: string };
+  totals?: { base_ht: string; vat: string; ttc: string; withholding?: string | null };
 }
 
 /** Les composantes d'une ligne que le crayon corrige, et leur chemin de citation. */
 type ChampDeLigne = "designation" | "quantity" | "unit_price_ht" | "total_ht" | "tax_code";
 const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
 
-/** Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, ou un montant. */
+/**
+ * Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, un montant —
+ * ou, pour la retenue à la source, un taux CHOISI dans la liste du référentiel (le montant se calcule).
+ */
 function genreDeSaisie(champ: string): GenreDeSaisie {
+  if (champ === CHAMP_DE_LA_RETENUE) return "retenue";
   const ligne = ARTICLE.exec(champ);
   if (!ligne) return "montant";
   return ligne[2] === "designation"
@@ -731,9 +744,18 @@ function PieceScreen() {
     queryFn: () => office().capture.codesDeTva(pieceId, locale),
     enabled: crayon !== null && genreDeSaisie(crayon.champ) === "code",
   });
+  /** Les retenues à la source du référentiel à la date de la pièce — lues seulement quand on en choisit une. */
+  const retenuesAChoisir = useQuery({
+    queryKey: ["retenues-a-choisir", pieceId, locale],
+    queryFn: () => office().capture.retenuesAChoisir(pieceId, locale),
+    enabled: crayon !== null && genreDeSaisie(crayon.champ) === "retenue",
+  });
   const corrigerUnChamp = useMutation({
+    // La retenue ne se saisit pas : on envoie le taux choisi (ou « aucune »), le serveur calcule le montant.
     mutationFn: (v: { champ: string; valeur: string }) =>
-      office().capture.corrigerLeChamp(pieceId, v.champ, v.valeur),
+      v.champ === CHAMP_DE_LA_RETENUE
+        ? office().capture.corrigerLaRetenue(pieceId, v.valeur === AUCUNE_RETENUE ? null : v.valeur)
+        : office().capture.corrigerLeChamp(pieceId, v.champ, v.valeur),
     onSuccess: async () => {
       setError(null);
       // La proposition suit le jugement : sans cela, l'écran garderait celle d'avant.
@@ -1021,6 +1043,16 @@ function PieceScreen() {
   // Tant que le jugement n'est pas arrivé (chargement, échec), la confiance est
   // INCONNUE : ni coche « source », ni « à vérifier » — on ne dit rien de faux.
   const confianceConnue = propositionServeur.isSuccess;
+  /*
+   * Pilote, « Facture achat 2026/142 » : le jugement ne nomme plus que les champs réellement
+   * douteux, et dit pourquoi, en mots simples. Une confiance seulement GLOBALE (la désignation)
+   * se dit UNE fois, en tête de la lecture, au lieu de s'accrocher à chaque ligne.
+   */
+  const raisonsDeLecture = propositionServeur.data?.raisonsDeLecture;
+  const lectureGlobale = lectureGlobalementPeuSure({
+    confianceConnue,
+    confianceGlobale: propositionServeur.data?.confianceGlobale,
+  });
   // Le payload dont la proposition est tirée : la lecture, complétée de la
   // précision de la personne si la lecture n'avait pas su.
   const payloadDeLaProposition = dossier.data?.extraction?.payload ?? null;
@@ -1183,6 +1215,7 @@ function PieceScreen() {
     if (ligne) return articles[Number(ligne[1])]?.[ligne[2] as ChampDeLigne] ?? null;
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.montant ?? null;
+    if (champ === CHAMP_DE_LA_RETENUE) return payload?.totals?.withholding ?? null;
     return champ === "totals.base_ht"
       ? (totaux?.base_ht ?? null)
       : champ === "totals.vat"
@@ -1205,7 +1238,11 @@ function PieceScreen() {
     const v = valeurLueDe(champ);
     if (v === null) return null;
     const genre = genreDeSaisie(champ);
-    return genre === "quantite" ? quantite(v, locale) : genre === "montant" ? lisible(v) : v;
+    return genre === "quantite"
+      ? quantite(v, locale)
+      : genre === "montant" || genre === "retenue"
+        ? lisible(retenueDeduite(v))
+        : v;
   };
   /** Le nom d'un champ du pied, dans la langue de la personne. */
   const libelleDuChampDuPied = (champ: string): string => {
@@ -1217,6 +1254,7 @@ function PieceScreen() {
       });
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.libelle ?? champ;
+    if (champ === CHAMP_DE_LA_RETENUE) return t("pme.extract.retenue");
     return champ === "totals.base_ht"
       ? t("pme.extract.base")
       : champ === "totals.vat"
@@ -1613,17 +1651,18 @@ function PieceScreen() {
                   etat: etatDuChamp("totals.ttc"),
                 }}
                 retenue={{
-                  champ: "totals.withholding",
+                  champ: CHAMP_DE_LA_RETENUE,
                   libelle: t("pme.extract.retenue"),
                   valeur: lisible(
-                    dossier.data.retenue?.montant ??
-                      corrections.get("totals.withholding")?.valeur ??
-                      (payload?.totals as { withholding?: string | null } | undefined)
-                        ?.withholding ??
-                      null,
+                    retenueDeduite(
+                      dossier.data.retenue?.montant ??
+                        corrections.get(CHAMP_DE_LA_RETENUE)?.valeur ??
+                        payload?.totals?.withholding ??
+                        null,
+                    ),
                   ),
-                  aUneSource: byField.has("totals.withholding"),
-                  etat: etatDuChamp("totals.withholding"),
+                  aUneSource: byField.has(CHAMP_DE_LA_RETENUE),
+                  etat: etatDuChamp(CHAMP_DE_LA_RETENUE),
                 }}
                 totalAvantRetenue={lisible(dossier.data.retenue?.totalTtc ?? null)}
                 devise={deviseDeLaPiece}
@@ -1670,6 +1709,7 @@ function PieceScreen() {
             champ={crayon.libelle}
             genre={genreDeSaisie(crayon.champ)}
             choix={codesDeTva.data ?? []}
+            retenues={retenuesAChoisir.data}
             lu={luPourLaFeuille(crayon.champ)}
             devise={deviseDeLaPiece}
             decimales={decimalesDeLaPiece}
@@ -1757,7 +1797,7 @@ function PieceScreen() {
     ) : demanderSuppression?.isError ? (
       <PasEncoreParti
         qui={aQuiJeDemande}
-        reessayer={() => demanderSuppression.mutate()}
+        reessayer={() => demanderSuppression.mutate(demanderSuppression.variables)}
         enCours={demanderSuppression.isPending}
       />
     ) : noteSuppression === "refusee" ? (
@@ -1945,16 +1985,12 @@ function PieceScreen() {
           </>
         )}
         {chezLeCabinetNonLue && demanderLaSuppression ? (
-          <button
-            type="button"
-            disabled={demanderLaSuppression.isPending}
-            onClick={() => demanderLaSuppression.mutate()}
-            className="h-[48px] w-full text-[14px] font-medium text-signal-stop disabled:opacity-50"
-          >
-            {demanderLaSuppression.isPending
-              ? t("common.loading")
-              : t("pme.piece.demanderSuppression")}
-          </button>
+          <DemandeDeSuppression
+            variante="mobile"
+            qui={aQuiJeDemande}
+            enCours={demanderLaSuppression.isPending}
+            onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
+          />
         ) : null}
         {chezLeCabinetNonLue ? suiviDeLaSuppression : null}
         {/*
@@ -2736,6 +2772,11 @@ function PieceScreen() {
             id="panneau-lecture"
             aria-labelledby="onglet-lecture"
           >
+            {lectureGlobale ? (
+              <p className="f-note am" role="status">
+                {t("pme.lecture.globalePeuSure")}
+              </p>
+            ) : null}
             <div className="f-carte">
               {lignesCitees.map((l) =>
                 l.cle === "date" &&
@@ -2809,8 +2850,15 @@ function PieceScreen() {
                             ) {
                               case "inconnue":
                                 return <span className="et">{t("pme.citation.show")}</span>;
-                              case "aVerifier":
-                                return <span className="et am">{t("pme.citation.aVerifier")}</span>;
+                              case "aVerifier": {
+                                const raison = raisonDeLecture(raisonsDeLecture, l.champ);
+                                return (
+                                  <>
+                                    <span className="et am">{t("pme.citation.aVerifier")}</span>
+                                    {raison ? <span className="rs">{t(raison)}</span> : null}
+                                  </>
+                                );
+                              }
                               case "source":
                                 return <span className="et ok">{t("pme.citation.source")}</span>;
                             }
@@ -3364,20 +3412,12 @@ function PieceScreen() {
                   </button>
                 ) : null}
                 {demanderLaSuppression ? (
-                  <button
-                    type="button"
-                    className="f-ligne sup"
-                    disabled={demanderLaSuppression.isPending}
-                    onClick={() => demanderLaSuppression.mutate()}
-                  >
-                    <span className="bd">
-                      <span className="lb-a">
-                        {demanderLaSuppression.isPending
-                          ? t("common.loading")
-                          : t("pme.piece.demanderSuppression")}
-                      </span>
-                    </span>
-                  </button>
+                  <DemandeDeSuppression
+                    variante="dossier"
+                    qui={aQuiJeDemande}
+                    enCours={demanderLaSuppression.isPending}
+                    onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
+                  />
                 ) : null}
                 {/*
                  * Effacer : tant que la pièce n'est pas partie au cabinet ni

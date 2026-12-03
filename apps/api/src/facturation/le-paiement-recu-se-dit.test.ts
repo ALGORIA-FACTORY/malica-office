@@ -55,6 +55,9 @@ describe("le paiement reçu se dit", { skip: !ADMIN }, () => {
       await regler(db, s, "pme", true);
       const p = await unePme(db, ancre, "basic");
       await passer(db, ancre);
+      // R1 : la période en cours est payée avant que la montée la remplace (sans quoi il n'y a rien à
+      // remplacer, et la facture de ce paiement serait la première de la licence).
+      await payerLesDus(db);
       const r = await demander(db, p, "solo");
       await payer(db, p, r.paiement!.paiement_id);
 
@@ -66,8 +69,9 @@ describe("le paiement reçu se dit", { skip: !ADMIN }, () => {
         "un paiement, un courriel",
       );
 
+      // R2 (règle simple du 28 novembre 2026) : la facture née d'une montée est de nature « montee ».
       const complement = (await facturesDuTitulaire(db, p.licence)).find(
-        (x) => x.nature === "complement",
+        (x) => x.nature === "montee",
       )!;
       const avis = e.filter((x) => x.donnees["numero"] === complement.numero);
       assert.deepEqual(
@@ -78,7 +82,10 @@ describe("le paiement reçu se dit", { skip: !ADMIN }, () => {
       assert.equal(avis[0]!.donnees["offre"], "Solo");
       assert.equal(avis[0]!.donnees["reference"], "clictopay REF-1", "la référence du paiement");
       assert.ok(!(avis[0]!.corps_rendu ?? "").includes("{{"), "jetons rendus");
-      assert.match(complement.libelle, /Complément d'abonnement Solo/);
+      assert.match(
+        complement.libelle,
+        /^Abonnement Solo — du .* \| Valeur non utilisée de l.offre Basic/,
+      );
     });
   });
 

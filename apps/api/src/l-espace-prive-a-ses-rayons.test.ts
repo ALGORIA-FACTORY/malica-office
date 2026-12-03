@@ -107,4 +107,92 @@ describe("l'espace privé a ses rayons", { skip: !BASE_CONFIGUREE }, () => {
     await assert.rejects(rpc(amel, "rangerPrive", privee, "   ", null));
     await assert.rejects(rpc(amel, "rangerPrive", privee, "x".repeat(41), null));
   });
+
+  /*
+   * Renommer un rayon (UX-15, recette du 27 novembre 2026 : « aucun moyen de
+   * renommer un rayon »). Un rayon n'a pas de fiche : c'est le mot que portent
+   * les rangements de la personne. Renommer, c'est changer ce mot sur TOUS ses
+   * rangements de la société — les siens, jamais ceux d'un autre.
+   */
+  describe("renommer un rayon", () => {
+    let deuxieme = "";
+    let troisieme = "";
+    let patronRange = "";
+
+    before(async () => {
+      deuxieme = await piece(amel, "personnel");
+      troisieme = await piece(amel, "personnel");
+      patronRange = await piece(patron, "personnel");
+      await rpc(amel, "rangerPrive", privee, "Voyage", "Billets");
+      await rpc(amel, "rangerPrive", deuxieme, "Voyage", null);
+      await rpc(amel, "rangerPrive", troisieme, "sante", null);
+      await rpc(patron, "rangerPrive", patronRange, "Voyage", null);
+    });
+
+    const rayons = async (qui: string) =>
+      Object.fromEntries(
+        (
+          (await rpc(qui, "mesRangementsPrives", tenant)) as Array<{
+            pieceId: string;
+            rayon: string;
+          }>
+        ).map((r) => [r.pieceId, r.rayon]),
+      );
+
+    it("change le mot sur tous ses rangements de ce rayon, et dit combien", async () => {
+      const r = (await rpc(amel, "renommerRayon", tenant, "Voyage", " Vacances ")) as {
+        renommes: number;
+      };
+      assert.equal(r.renommes, 2);
+      const miens = await rayons(amel);
+      assert.equal(miens[privee], "Vacances");
+      assert.equal(miens[deuxieme], "Vacances");
+      assert.equal(miens[troisieme], "sante", "un autre rayon ne bouge pas");
+    });
+
+    it("garde le nom que la personne a donné à chaque papier", async () => {
+      const r = (await rpc(amel, "mesRangementsPrives", tenant)) as Array<{
+        pieceId: string;
+        nom: string | null;
+      }>;
+      assert.equal(r.find((x) => x.pieceId === privee)?.nom, "Billets");
+    });
+
+    it("ne touche jamais le rayon d'un autre, même de même nom", async () => {
+      assert.equal((await rayons(patron))[patronRange], "Voyage");
+      const r = (await rpc(patron, "renommerRayon", tenant, "Vacances", "Autre")) as {
+        renommes: number;
+      };
+      assert.equal(r.renommes, 0, "le dirigeant n'a pas de rayon « Vacances »");
+      assert.equal((await rayons(amel))[privee], "Vacances");
+    });
+
+    it("peut renommer un rayon proposé (son code) en un mot à soi", async () => {
+      const r = (await rpc(amel, "renommerRayon", tenant, "sante", "Médecin")) as {
+        renommes: number;
+      };
+      assert.equal(r.renommes, 1);
+      assert.equal((await rayons(amel))[troisieme], "Médecin");
+    });
+
+    it("refuse un mot vide, trop long, ou identique ; un rayon absent renomme zéro", async () => {
+      await assert.rejects(rpc(amel, "renommerRayon", tenant, "Vacances", "   "));
+      await assert.rejects(rpc(amel, "renommerRayon", tenant, "Vacances", "x".repeat(41)));
+      await assert.rejects(rpc(amel, "renommerRayon", tenant, "Vacances", "Vacances"));
+      const r = (await rpc(amel, "renommerRayon", tenant, "Inexistant", "Autre")) as {
+        renommes: number;
+      };
+      assert.equal(r.renommes, 0);
+    });
+
+    it("sans société dont on est membre, rien ne se renomme", async () => {
+      const etranger = randomUUID();
+      await personnesDEssai(admin, etranger);
+      const r = (await rpc(etranger, "renommerRayon", tenant, "Vacances", "Autre")) as {
+        renommes: number;
+      };
+      assert.equal(r.renommes, 0);
+      assert.equal((await rayons(amel))[privee], "Vacances");
+    });
+  });
 });

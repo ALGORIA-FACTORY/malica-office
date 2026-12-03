@@ -8,7 +8,7 @@
  * appelé pour fabriquer une recette, et il est isolé pour une raison simple :
  * AUCUNE ÉPREUVE AUTOMATIQUE NE DOIT LE TOUCHER. Les épreuves branchent un
  * adaptateur simulé ; le vrai appel s'éprouve à la main, et la commande est
- * écrite dans `docs/fabrique-de-lecteurs/01-generer-une-recette.md`.
+ * écrite dans `MEMOIRE-DU-PROJET.md`.
  *
  * ============================================================= R8 — LE COUPLE
  *

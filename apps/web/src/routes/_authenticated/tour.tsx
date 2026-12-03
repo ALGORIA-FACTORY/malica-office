@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { COMMERCE } from "@/capabilities/coque";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import { MarqueRg } from "@/components/malica/office-ui";
+import { PastilleATraiter } from "@/components/malica/tour/pastille-a-traiter";
 import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/sections";
 import { FOCUS, Squelette } from "@/components/malica/tour/ui";
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -196,6 +197,7 @@ function Rail({ actif, fermer }: { actif: EntreeDuMenu | null; fermer?: () => vo
                     />
                     <Icone size={16} strokeWidth={1.9} aria-hidden className="shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{t(e.libelle)}</span>
+                    {e.section === "atraiter" ? <PastilleATraiter /> : null}
                   </>
                 );
                 return (

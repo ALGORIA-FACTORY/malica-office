@@ -6,6 +6,7 @@
 import { Children, isValidElement, type ReactNode, type ComponentPropsWithoutRef } from "react";
 import { Link } from "@tanstack/react-router";
 
+import { Fleche } from "@/components/malica/fleche";
 import marqueAlgoria from "@/assets/algoria-mark.svg";
 import marqueRg from "@/assets/rg-mark.svg";
 import malica from "@/assets/malica.webp";
@@ -532,7 +533,7 @@ export function MalicaPanel({
         <div className="border-t border-border px-4 py-3">
           <div className="flex items-center justify-between border border-border px-3 py-2 text-[12px] text-muted-foreground">
             <span>{ask}</span>
-            <span aria-hidden>→</span>
+            <Fleche />
           </div>
         </div>
       ) : null}

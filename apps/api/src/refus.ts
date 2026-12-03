@@ -45,6 +45,13 @@ const CODES_DE_REFUS = new Set([
 ]);
 
 /**
+ * Les SQLSTATE applicatifs qui ne portent un refus QUE par sa clé : `MLM05` (les refus de fiscalité) et `P0003`
+ * (`refus.referentiel.ambigu`). Ils ne passent que si le message est une clé `refus.*` : un `P0003` du moteur
+ * (« query returned more than one row ») n'est pas un refus, c'est une panne, et ne se montre pas.
+ */
+const CODES_DE_REFUS_PAR_CLE = new Set(["MLM05", "P0003"]);
+
+/**
  * Les règles de la base qui se nomment dans leur message, et la clé qui les
  * dit (`@malica/socle/messages`, en fr, en et ar).
  */
@@ -130,6 +137,9 @@ export function refusLisible(erreur: unknown): string | null {
   const traduire = TRADUCTIONS[e.code];
   if (traduire) return traduire(e);
 
+  if (CODES_DE_REFUS_PAR_CLE.has(e.code))
+    return estUnRefusParCle(e.message ?? "") ? e.message! : null;
+
   if (!CODES_DE_REFUS.has(e.code)) return null;
 
   /*
@@ -188,7 +198,7 @@ export function refusLisible(erreur: unknown): string | null {
 /**
  * Ce que le journal garde d'une erreur que l'écran ne voit pas : son SQLSTATE
  * et son NOM — jamais son message, qui peut citer une valeur de pièce
- * (docs/journalisation.md). Rien n'en est rendu à l'appelant.
+ * (MEMOIRE-DU-PROJET.md). Rien n'en est rendu à l'appelant.
  */
 export function detailTechnique(erreur: unknown): { code_pg: string | null; erreur: string } {
   const code = (erreur as { code?: unknown } | null)?.code;

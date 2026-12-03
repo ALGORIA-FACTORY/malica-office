@@ -33,7 +33,7 @@ const BAS = HAUTEUR - MARGE - 60;
 
 /* La charte : 80 % d'encre, de papier et de gris ; la couleur ne sert qu'à dire. */
 const ENCRE = "#0A0A0A";
-const GRIS = "#5F6673";
+const GRIS = "#474E5A";
 const GRIS_CLAIR = "#9AA0A9";
 const FILET = "#D9DBDF";
 const ACCENT = "#D97757";

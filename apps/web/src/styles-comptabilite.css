@@ -460,27 +460,32 @@
   --secondary: #edf0f3;
   --secondary-foreground: #344054;
   --muted: #edf0f3;
-  --muted-foreground: #667085;
+  --muted-foreground: #464f63;
   --accent: #f0f2f5;
   --accent-foreground: #182230;
   --border: #e5e8ed;
   --input: #d4dae3;
   --ring: #996b08;
   --sidebar: #ffffff;
-  --text-2: #475467;
+  --text-2: #435063;
   --line-strong: #d4dae3;
   --marigold: #936600;
   --marigold-on-ink: #f4c75b;
-  --signal-ok: #14745b;
-  --signal-warn: #99620c;
-  --signal-stop: #bb3b40;
+  --signal-ok: #005b44;
+  --signal-warn: #774200;
+  --signal-stop: #9b1926;
   /* Azure de la marque : « chez l'autre » (une pièce retournée au client). */
-  --signal-info: #2968a5;
+  --signal-info: #0c518c;
   --signal-soft: #fff7e7;
   color-scheme: light;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  --destructive: oklch(0.448 0.160 25);
+  --etat-ok: #195b30;
+  --etat-warn: #694a00;
+  --etat-stop: #942809;
+  --etat-info: #0c518c;
 }
 .cabinet-workspace :focus-visible {
   outline: 2px solid var(--ring);
@@ -559,7 +564,7 @@
   background: #f4f5f7;
 }
 .cabinet-workspace .cab-rail .mb-4 > p {
-  color: #7b8492;
+  color: #48505d;
   font-size: 11px;
   font-weight: 500;
   padding-block: 6px;
@@ -572,7 +577,7 @@
   min-height: 44px;
   padding: 8px 10px;
   font-size: 11px;
-  color: #667085;
+  color: #464f63;
 }
 .cab-tools-toggle:hover {
   background: #f4f5f7;
@@ -589,7 +594,7 @@
   border: 0;
   min-height: 32px;
   font-weight: 500;
-  color: #667085;
+  color: #464f63;
 }
 .cabinet-workspace .cab-rail-footer .bg-foreground {
   border-radius: 50%;
@@ -614,7 +619,7 @@
   border: 1px solid var(--border);
 }
 .cabinet-workspace [data-cab-header="encre"] .text-background\/80 {
-  color: #667085;
+  color: #464f63;
 }
 .cabinet-workspace .cab-section-title {
   border: 0;
@@ -664,7 +669,7 @@
   padding: 5px 8px;
   white-space: nowrap;
   background: #f0f2f5;
-  color: #475467;
+  color: #435063;
 }
 .cabinet-workspace .cab-signal > span {
   font-size: 10px;
@@ -679,15 +684,15 @@
 }
 .cabinet-workspace .cab-signal[data-tone="ok"] {
   background: #ecf7f1;
-  color: #14745b;
+  color: #005b44;
 }
 .cabinet-workspace .cab-signal[data-tone="warn"] {
   background: #fff4dc;
-  color: #89590b;
+  color: #734500;
 }
 .cabinet-workspace .cab-signal[data-tone="stop"] {
   background: #fff0f0;
-  color: #b43740;
+  color: #9a1b2b;
 }
 /*
  * « Ce que le lecteur a lu » : la couleur ne tient que le point du statut ;
@@ -785,7 +790,7 @@
  */
 .cab-eyebrow {
   font-size: 12px;
-  color: #667085;
+  color: #464f63;
 }
 .cab-day-header h1 {
   margin-top: 7px;
@@ -795,7 +800,7 @@
   letter-spacing: -0.045em;
 }
 .cab-day-summary {
-  color: #667085;
+  color: #464f63;
   margin-top: 10px;
   font-size: 14px;
   max-width: 65ch;
@@ -867,11 +872,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #667085;
+  color: #464f63;
   font-size: 12px;
 }
 .cab-metric-top svg {
-  color: #98a2b3;
+  color: #47505f;
 }
 .cab-metric-value {
   display: block;
@@ -887,13 +892,13 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
-  color: #667085;
+  color: #464f63;
 }
 .cab-metric[data-tone="review"] .cab-metric-top svg {
-  color: #a27213;
+  color: #734500;
 }
 .cab-metric[data-tone="done"] .cab-metric-top svg {
-  color: #14745b;
+  color: #005b44;
 }
 .cab-day-columns {
   display: grid;
@@ -919,7 +924,7 @@
   min-height: 42px;
   padding: 8px 0 11px;
   border-radius: 0;
-  color: #667085;
+  color: #464f63;
   background: transparent;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
@@ -936,7 +941,7 @@
   padding: 2px 5px;
   border-radius: 4px;
   background: #edf0f3;
-  color: #475467;
+  color: #435063;
   font-size: 10px;
 }
 .cabinet-workspace .cab-list-search {
@@ -966,7 +971,7 @@
 .cabinet-workspace .cab-assignees .bg-foreground {
   border-radius: 50%;
   background: #edf0f3;
-  color: #475467;
+  color: #435063;
 }
 .cab-worklist-empty {
   display: flex;
@@ -987,7 +992,7 @@
   justify-content: center;
   border-radius: 18px;
   background: #f3f5f7;
-  color: #667085;
+  color: #464f63;
   margin-bottom: 18px;
 }
 .cab-worklist-empty h3 {
@@ -998,7 +1003,7 @@
 .cab-worklist-empty p {
   font-size: 13px;
   line-height: 1.7;
-  color: #667085;
+  color: #464f63;
   max-width: 38ch;
   margin: 8px 0 20px;
 }
@@ -1007,7 +1012,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #846017;
+  color: #6b4800;
   min-height: 36px;
 }
 .cab-day-aside > section {
@@ -1111,7 +1116,7 @@
 }
 .cabinet-workspace .cab-rail a[aria-current="page"] {
   background: #e8f6ed;
-  color: #126b3c;
+  color: #005c2e;
 }
 .cabinet-workspace .cab-rail a[aria-current="page"] > span:first-child {
   background: #168b50;
@@ -1229,7 +1234,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #526158;
+  color: #44534a;
   font-size: 13px;
   letter-spacing: 0;
   font-weight: 550;
@@ -1311,7 +1316,7 @@
 }
 .cab-client-plan {
   margin: 4px 4px 16px;
-  color: #667369;
+  color: #465249;
   font-size: 13px;
 }
 .cab-client-dates {
@@ -1319,7 +1324,7 @@
   gap: 6px;
   padding: 12px 4px 0;
   border-top: 1px solid #eef1ee;
-  color: #5b695f;
+  color: #455248;
   font-size: 11px;
 }
 .cab-client-dates > div {
@@ -1330,7 +1335,7 @@
 }
 .cab-client-legal {
   margin: 8px 4px 0;
-  color: #667369;
+  color: #465249;
   font-size: 11px;
 }
 .cab-filter-chip {
@@ -1393,7 +1398,7 @@
   margin-top: 16px;
   border-top: 1px solid #e8ede9;
   padding-top: 12px;
-  color: #526158;
+  color: #44534a;
   font-size: 12px;
 }
 .cab-chart-data summary {
@@ -1544,7 +1549,7 @@
 }
 .cabinet-workspace .cab-start-panel > p {
   max-width: 46ch;
-  color: #667369;
+  color: #465249;
   font-size: 13px;
   line-height: 1.7;
 }

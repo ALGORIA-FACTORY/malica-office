@@ -22,12 +22,17 @@ import { ErreurApi } from "@/lib/transport/erreurs";
 
 const PROPRIETAIRE = ["societe.tout_voir", "envoi.cabinet", "piece.garder", "circuit.recevoir"];
 const SIEGE = ["envoi.proprietaire"];
-const base = vi.hoisted(() => ({ pieces: [] as Partial<PieceLue>[], droits: [] as string[] }));
+const base = vi.hoisted(() => ({
+  pieces: [] as Partial<PieceLue>[],
+  droits: [] as string[],
+  rangements: [] as Array<{ pieceId: string; rayon: string; nom: string | null }>,
+}));
 const api = vi.hoisted(() => ({
   setPieceVis: vi.fn(),
   transmettreLesPieces: vi.fn(),
   supprimer: vi.fn(),
   navigate: vi.fn(),
+  renommerRayon: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -55,6 +60,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       listAvecLecture: async () => base.pieces.map((p) => ({ ...p })),
       miniature: async () => null,
       supprimer: api.supprimer,
+      mesRangementsPrives: async () => base.rangements.map((r) => ({ ...r })),
+      renommerRayon: api.renommerRayon,
     },
     collab: { setPieceVis: api.setPieceVis, transmettreLesPieces: api.transmettreLesPieces },
     identity: {
@@ -100,6 +107,18 @@ describe("Mon espace", () => {
       piece("d", "2026-10-21", "entite"),
     ];
     base.droits = PROPRIETAIRE;
+    base.rangements = [];
+    api.renommerRayon
+      .mockReset()
+      .mockImplementation(async (_t: string, ancien: string, nouveau: string) => {
+        let n = 0;
+        for (const r of base.rangements)
+          if (r.rayon === ancien) {
+            r.rayon = nouveau;
+            n += 1;
+          }
+        return { renommes: n };
+      });
     api.setPieceVis.mockReset().mockImplementation(async (id: string, vis: PieceLue["vis"]) => {
       const p = base.pieces.find((x) => x.id === id)!;
       p.vis = vis;
@@ -141,6 +160,38 @@ describe("Mon espace", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "pme.coffre.choisir" })[0]!);
     expect(mettre).toHaveProperty("disabled", false);
     expect(supprimer).toHaveProperty("disabled", false);
+  });
+
+  it("« Ranger » se voit avant qu'un papier soit choisi, éteint, et s'allume au choix (UX-15)", async () => {
+    monter();
+    await screen.findByText("pme.coffre.compte:3");
+    const ranger = screen.getByRole("button", { name: "pme.prive.ranger" });
+    expect(ranger).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getAllByRole("button", { name: "pme.coffre.choisir" })[0]!);
+    expect(ranger).toHaveProperty("disabled", false);
+  });
+
+  it("renomme un rayon sur place : le mot change, le rayon reste ouvert sous son nouveau nom (UX-15)", async () => {
+    base.rangements = [
+      { pieceId: "a", rayon: "Voyage", nom: null },
+      { pieceId: "b", rayon: "Voyage", nom: null },
+    ];
+    monter();
+    await screen.findByText("pme.coffre.compte:3");
+    // Aucun rayon ouvert : rien à renommer.
+    expect(screen.queryByRole("button", { name: "pme.prive.rayon.renommer" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /Voyage$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pme.prive.rayon.renommer" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "pme.prive.rayon.renommer.nom" }), {
+      target: { value: "Vacances" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "pme.prive.rayon.renommer.valider" }));
+    await waitFor(() =>
+      expect(api.renommerRayon).toHaveBeenCalledExactlyOnceWith("dossier", "Voyage", "Vacances"),
+    );
+    const tuile = await screen.findByRole("button", { name: /Vacances$/ });
+    expect(tuile.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Voyage$/ })).toBeNull();
   });
 
   it("met les papiers choisis dans la société, le dit, puis peut les transmettre", async () => {

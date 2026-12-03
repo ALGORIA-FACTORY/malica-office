@@ -140,6 +140,27 @@ export async function reglerLesNotesDHonoraires(base, actif) {
   return !refus;
 }
 
+/**
+ * Une base d'essai neuve n'a pas d'émetteur : la tour désigne ici le premier,
+ * par `outils/emetteur-d-essai.mjs`, sur une instance locale seulement. Rend
+ * faux contre un hôte distant, où l'émetteur est déjà désigné.
+ */
+export async function designerLEmetteurDEssai(base, organisationId) {
+  const tour = creerEpreuve("la tour désigne l'émetteur d'une base neuve", base);
+  if (!estUneInstanceLocale(tour.BASE)) return false;
+  await tour.inscrireOuConnecter(OPERATEUR_EPREUVE, "Opérateur d'épreuve");
+  const fait = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("../emetteur-d-essai.mjs", import.meta.url)),
+      organisationId,
+      OPERATEUR_EPREUVE.email,
+    ],
+    { stdio: "inherit" },
+  );
+  return fait.status === 0;
+}
+
 export function creerEpreuve(nom, base = process.env["MALICA_BASE"] ?? "http://localhost:8080") {
   const BASE = base.replace(/\/+$/, "");
   tolererLeCertificatLocal(BASE);

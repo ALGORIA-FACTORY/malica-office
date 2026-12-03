@@ -57,10 +57,22 @@ jobs:
       - name: Infra
         run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
 
+      # Aucun secret avec sa valeur dans un fichier suivi par git : un secret
+      # commité reste dans l'historique, la seule défense est de ne pas le commiter.
+      - name: Aucun secret suivi
+        run: node --test infra/aucun-secret-dans-le-suivi.test.mjs
+
+      # Les comptes de parcours : un modèle suivi, le vrai mot de passe jamais.
+      - name: Comptes de parcours
+        run: node --test outils/comptes-de-parcours.test.mjs
+
       # R9 : aucun code mort. Fichiers, exports et dépendances que rien
       # n'atteint — la configuration (knip.jsonc) dit ce qui est ignoré et pourquoi.
       - name: Code mort
         run: npm run code-mort
+        env:
+          # knip charge playwright.config.ts, qui lit les comptes de parcours : le modèle suffit.
+          MALICA_COMPTES_MODELE: "1"
 
   # Le socle partagé, puis l'application web et ses suites.
   web:
@@ -142,7 +154,10 @@ jobs:
           MALICA_API_PASSWORD: ci
 
       - name: Preuve d'isolation
-        run: npm run test --workspace @malica/api
+        # Un fichier à la fois : les épreuves partagent UNE base, et deux fichiers
+        # en parallèle se disputent les mêmes lignes de la plateforme (émetteur,
+        # réglages) — conflits de sérialisation et verrous mortels sans défaut du produit.
+        run: npm run test --workspace @malica/api -- --test-concurrency=1
         env:
           DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
           DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica
@@ -173,6 +188,8 @@ jobs:
           - 5432:5432
 
     env:
+      # Base jetable seulement : le modèle suivi des comptes de parcours suffit.
+      MALICA_COMPTES_MODELE: "1"
       DATABASE_URL: postgres://malica_api:ci@localhost:5432/malica
       DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica
       JWT_SECRET: integration_continue_seulement_32_caracteres

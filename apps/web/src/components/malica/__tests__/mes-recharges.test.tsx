@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   mesRecharges: vi.fn(),
+  auto: vi.fn(),
   noter: vi.fn(),
   offre: { code: "solo" },
   catalogue: undefined as unknown,
@@ -42,13 +43,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     facturation: {
       paliersDeRecharge: async () => [],
       mesRecharges: api.mesRecharges,
-      maRechargeAutomatique: async () => ({
-        active: false,
-        recharge_code: null,
-        plafond_mois_ht: null,
-        decide_le: null,
-        disponible: false,
-      }),
+      maRechargeAutomatique: api.auto,
     },
   }),
 }));
@@ -86,6 +81,14 @@ describe("mes recharges", () => {
     vi.resetAllMocks();
     api.offre.code = "solo";
     api.catalogue = undefined;
+    api.auto.mockResolvedValue({
+      active: false,
+      recharge_code: null,
+      plafond_mois_ht: null,
+      decide_le: null,
+      disponible: false,
+      inoperante: null,
+    });
   });
   afterEach(cleanup);
 
@@ -134,5 +137,22 @@ describe("mes recharges", () => {
     expect(await screen.findByText("pme.reglages.recharges.aPayer")).toBeTruthy();
     expect(await screen.findByText("pme.reglages.recharges.auto.indisponible")).toBeTruthy();
     expect(screen.queryByText("pme.reglages.recharges.auto.activer")).toBeNull();
+  });
+
+  it("S21 : une recharge automatique qui ne peut pas s'acheter le dit, avec sa cause", async () => {
+    api.mesRecharges.mockResolvedValue([]);
+    api.auto.mockResolvedValue({
+      active: true,
+      recharge_code: "recharge_20",
+      plafond_mois_ht: "20.000",
+      decide_le: "2026-11-01",
+      disponible: true,
+      inoperante: "refus.recharge.automatique_sans_debit",
+    });
+    monter();
+    const alerte = await screen.findByRole("alert");
+    expect(alerte.hasAttribute("data-auto-inoperante")).toBe(true);
+    expect(alerte.textContent).toContain("pme.reglages.recharges.auto.inoperante");
+    expect(alerte.textContent).toContain("refus.recharge.automatique_sans_debit");
   });
 });

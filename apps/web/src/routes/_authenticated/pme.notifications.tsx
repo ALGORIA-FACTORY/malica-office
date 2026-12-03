@@ -13,8 +13,8 @@
  * `pme.regler.tsx` porte le MEME dessin sur le volet des pieces retournees
  * (il appelle en plus `supervision.motifs`, `capture.listAvecLecture` et
  * `identite.monCabinet`). Les deux ecrans sont l'onglet « Echanges » du
- * cablage, livre en deux morceaux (`05-cablage-ecran-par-ecran.md`, tranche
- * du 19 octobre) : celui-la montre les pieces a reprendre, celui-ci montre
+ * cablage, livre en deux morceaux le 19 octobre
+ * (MEMOIRE-DU-PROJET.md) : celui-la montre les pieces a reprendre, celui-ci montre
  * tout ce que le cabinet a dit, lu ou non.
  *
  * ================================================= POURQUOI CARTE OU LIGNE
@@ -110,6 +110,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant } from "@/lib/lisible";
 import {
   compteurs,
+  lireDansLeCache,
   ongletDOuverture,
   sourceDe,
   trier,
@@ -186,25 +187,16 @@ function PmeNotifications() {
    * serveur, et revient si le serveur refuse. Le préfixe `notifications`
    * rafraîchit ensuite cet écran ET la cloche.
    */
-  const cle = ["notifications", "toutes", ...societes];
   const lire = useMutation({
     mutationFn: async (ids: string[]) => {
       for (let i = 0; i < ids.length; i += 500)
         await office().collab.markAllRead(ids.slice(i, i + 500));
     },
     onMutate: async (ids) => {
-      await qc.cancelQueries({ queryKey: cle });
-      const avant = qc.getQueryData<Notification[]>(cle);
-      const maintenant = new Date().toISOString();
-      const lues = new Set(ids);
-      qc.setQueryData<Notification[]>(cle, (l) =>
-        l?.map((n) => (lues.has(n.id) && !n.readAt ? { ...n, readAt: maintenant } : n)),
-      );
-      return { avant };
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      return { annuler: lireDansLeCache(qc, ids, new Date().toISOString()) };
     },
-    onError: (_e, _ids, ctx) => {
-      if (ctx?.avant) qc.setQueryData(cle, ctx.avant);
-    },
+    onError: (_e, _ids, ctx) => ctx?.annuler(),
     onSettled: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 

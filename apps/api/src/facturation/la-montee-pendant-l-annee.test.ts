@@ -1,13 +1,13 @@
 /**
- * La montée reste ouverte pendant l'année (décision du 12 novembre 2026,
- * 7.5 ; recette du 11 novembre, 3.6 ; migration 20261218110000).
+ * La montée reste ouverte pendant l'année (décision du 12 novembre 2026, 7.5 ; recette du 11 novembre,
+ * 3.6) — sous la règle simple du 28 novembre 2026 (R2, D4, D5).
  *
- * Avant le début de l'année, l'engagement passe sur la nouvelle offre au prix
- * annuel correspondant ; pendant l'année, l'écart se règle pour les jours qui
- * restent ; la descente reste fermée. Les gestes passent par les vraies
- * portes, sous le dirigeant titulaire ; les factures du mois sont émises par
- * la plateforme, périmètre « PME » coupé (l'état du staging) ; le prix couvert
- * par l'année est relu jour par jour. Les prix viennent de la grille.
+ * Une montée pendant l'année est une période NEUVE de douze mois : elle repart le jour de la demande,
+ * au prix annuel de l'offre neuve, moins la valeur non utilisée de l'année en cours (floor((2·P·r+n)/(2·n))
+ * sur le prix BRUT P de l'année qu'elle remplace). UNE facture, UN timbre ; la facture précédente reste
+ * intacte ; la déduction est une LIGNE. La descente attend la fin de l'année. Les gestes passent par les
+ * vraies portes, sous le dirigeant titulaire ; les prix viennent de la grille ; la valeur non utilisée est
+ * recalculée ici sans le SQL (BigInt).
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/facturation/la-montee-pendant-l-annee.test.ts
@@ -22,8 +22,11 @@ import {
   decor,
   enPersonne,
   millimes,
+  monterLe,
+  ouvrirLePerimetrePme,
+  passerEtPayer,
   prix,
-  regler,
+  souscrireLAnnee,
   type Decor,
 } from "./decor-de-facture.ts";
 
@@ -48,48 +51,76 @@ const moisOfferts = async (db: pg.PoolClient) =>
     )
   ).rows[0]!.n;
 
-interface Emise {
-  ht: number;
-  lignes: string[];
-  couvert: boolean;
+/** Le prix annuel HT d'une offre : (12 − offerts) mois au prix du jour, lus dans la grille. */
+const prixAnnuel = async (db: pg.PoolClient, offre: string) =>
+  (await prix(db, offre)) * (12 - (await moisOfferts(db)));
+
+/** La valeur non utilisée (R2), en millièmes, recalculée sans le SQL : floor((2·P·r + n) / (2·n)). */
+const vnu = (brut: number, restants: number, jours: number) => {
+  const p = BigInt(Math.round(brut * 1000));
+  return Number((2n * p * BigInt(restants) + BigInt(jours)) / (2n * BigInt(jours))) / 1000;
+};
+
+interface Periode {
+  id: string;
+  offre_code: string;
+  du: string;
+  au_exclu: string;
+  annuelle: boolean;
+  prix_cycle_ht: string;
+  remplace_id: string | null;
+  jours_restants: number | null;
+  jours_du_cycle: number | null;
+  deduction_ht: string;
+  montant_ht: string;
+  nb_lignes: number;
 }
 
-/** La plateforme émet la facture du mois `periode` (la licence n'a qu'un payeur, le titulaire). */
-async function emettre(db: pg.PoolClient, d: Decor, periode: string): Promise<Emise> {
-  const r = await enPersonne(db, d.operateur, async () => {
-    const { rows } = await db.query<{
-      r: { factures: Array<{ facture_id: string; ht: string }>; couvert_par?: string };
-    }>("select facturation.emettre($1, $2::date) as r", [d.licence, periode]);
-    return rows[0]!.r;
-  });
-  const f = r.factures[0];
-  if (!f) return { ht: 0, lignes: [], couvert: r.couvert_par === "annuel" };
-  const { rows } = await db.query<{ libelle: string }>(
-    "select libelle from facturation.facture_lignes where facture_id = $1 order by ordinal",
-    [f.facture_id],
-  );
-  return { ht: Number(f.ht), lignes: rows.map((l) => l.libelle), couvert: false };
-}
-
-const refusDescente = (db: pg.PoolClient, d: Decor, offre: string) =>
-  assert.rejects(
-    changerDOffre(db, d, offre),
-    /refus\.forfait\.empeche\?motif=engagement_annuel&/,
-    `${offre} : la descente reste fermée par l'année`,
-  );
-
-/** Chaque jour de [du, au[ : l'offre due et le prix que l'année couvre ce jour-là. */
-async function couvertJourParJour(db: pg.PoolClient, d: Decor, du: string, au: string) {
-  const { rows } = await db.query<{ jour: string; du_ht: string; couvert: string | null }>(
-    `select j::date::text as jour, pv.prix_offre_ht::text as du_ht,
-            (facturation.annuel_de($1, j::date)).prix_mensuel_ht::text as couvert
-       from generate_series($2::date, $3::date - 1, interval '1 day') j
-       join facturation.periodes_v pv
-         on pv.licence_id = $1 and pv.du <= j::date and (pv.au_exclu is null or pv.au_exclu > j::date)
-      order by 1`,
-    [d.licence, du, au],
+/** Les périodes payées de la licence, avec leur facture, dans l'ordre où elles ont été payées. */
+async function periodes(db: pg.PoolClient, d: Decor): Promise<Periode[]> {
+  const { rows } = await db.query<Periode>(
+    `select p.id, p.offre_code, p.du::text, p.au_exclu::text, p.annuelle, p.prix_cycle_ht::text,
+            p.remplace_id, p.jours_restants, p.jours_du_cycle, p.deduction_ht::text,
+            f.montant_ht::text,
+            (select count(*)::int from facturation.facture_lignes l where l.facture_id = f.id) as nb_lignes
+       from facturation.periodes_payees p
+       join facturation.factures f on f.id = p.facture_id
+      where p.licence_id = $1
+      order by p.cree_le`,
+    [d.licence],
   );
   return rows;
+}
+
+/**
+ * Une descente demandée pendant l'année n'est pas refusée : elle est programmée à la fin EFFECTIVE de
+ * la période payée qui court aujourd'hui (règle 3), sans rien facturer ; la montée suivante l'annule.
+ */
+const descenteALaFinDeLAnnee = async (db: pg.PoolClient, d: Decor, offre: string) => {
+  const { rows } = await db.query<{ fin: string }>(
+    `select (facturation.periode_effective($1, plateforme.jour_de_la_plateforme())).fin_effective::text as fin`,
+    [d.licence],
+  );
+  const avant = (await periodes(db, d)).length;
+  await changerDOffre(db, d, offre);
+  const { rows: prog } = await db.query<{ offre_code: string; effet_le: string }>(
+    `select offre_code, effet_le::text from facturation.descentes_programmees
+      where licence_id = $1 and statut = 'programmee'`,
+    [d.licence],
+  );
+  assert.deepEqual(
+    prog,
+    [{ offre_code: offre, effet_le: rows[0]!.fin }],
+    `${offre} : la descente attend la fin de l'année`,
+  );
+  assert.equal((await periodes(db, d)).length, avant, "ni période ni facture");
+};
+
+/** Une année payée aujourd'hui (la première période mensuelle, puis l'année par-dessus, D5). */
+async function uneAnnee(db: pg.PoolClient, d: Decor) {
+  await ouvrirLePerimetrePme(db, d);
+  await passerEtPayer(db, d.jour);
+  await souscrireLAnnee(db, d);
 }
 
 describe("la montée pendant l'année", { skip: !ADMIN }, () => {
@@ -97,22 +128,37 @@ describe("la montée pendant l'année", { skip: !ADMIN }, () => {
     await pool?.end();
   });
 
-  it("avant le début : la montée passe l'engagement au prix annuel de Premium ; la descente reste fermée", async () => {
+  it("le jour de l'année : la montée relance douze mois, au prix annuel de Premium, moins la valeur non utilisée", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      const offerts = await moisOfferts(db);
-      const [solo, premium] = [await prix(db, "solo"), await prix(db, "premium")];
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.annuel_souscrire($1)", [d.tenant]),
-      );
+      await uneAnnee(db, d);
+      const [annee0] = (await periodes(db, d)).slice(-1);
+      assert.ok(annee0!.annuelle, "l'année est payée");
 
-      await refusDescente(db, d, "basic");
-      const acompte = await changerDOffre(db, d, "premium");
-      assert.ok(acompte, "la montée se règle le jour même");
-      const duMois = millimes(((premium - solo) * d.joursRestants) / d.joursDuMois);
-      const deLAnnee = (premium - solo) * (12 - offerts);
-      assert.equal(Number(acompte.montant_ht), millimes(duMois + deLAnnee));
-      await refusDescente(db, d, "team");
+      await descenteALaFinDeLAnnee(db, d, "basic");
+      await monterLe(db, d, "premium", d.jour);
+      await descenteALaFinDeLAnnee(db, d, "team");
+
+      const toutes = await periodes(db, d);
+      const montee = toutes[toutes.length - 1]!;
+      assert.equal(montee.annuelle, true, "la montée relance une année");
+      assert.equal(montee.offre_code, "premium");
+      assert.equal(montee.remplace_id, annee0!.id, "elle remplace l'année en cours (R2)");
+      assert.equal(montee.du, d.jour, "elle repart le jour de la demande");
+      // Le jour même : r = n, la valeur non utilisée est l'année entière déjà payée (BRUT).
+      const n = montee.jours_du_cycle!;
+      assert.equal(montee.jours_restants, n);
+      const deduit = vnu(Number(annee0!.prix_cycle_ht), n, n);
+      assert.equal(Number(montee.deduction_ht), deduit);
+      assert.equal(
+        Number(montee.montant_ht),
+        millimes((await prixAnnuel(db, "premium")) - deduit),
+        "un cycle annuel de Premium moins la valeur non utilisée de l'année Solo",
+      );
+      assert.ok(montee.nb_lignes >= 2, "la déduction est une ligne de la facture");
+      // L'année précédente reste intacte (R7) : même facture, même montant.
+      assert.equal(toutes.length, 3, "mensuel, année, montée : une facture par paiement");
+      assert.equal(toutes[1]!.montant_ht, annee0!.montant_ht);
 
       const etat = await enPersonne(db, d.titulaire, async () => {
         const { rows } = await db.query<{ r: { en_cours: { offre: string } } }>(
@@ -122,142 +168,92 @@ describe("la montée pendant l'année", { skip: !ADMIN }, () => {
         return rows[0]!.r.en_cours;
       });
       assert.equal(etat.offre, "premium", "l'année est en Premium");
-
-      // Ce mois-ci : les jours au mois (Solo puis Premium), et l'écart de l'année.
-      const ce = await emettre(db, d, d.mois);
-      const joursAvant = d.joursDuMois - d.joursRestants;
-      assert.equal(
-        ce.ht,
-        millimes(
-          millimes((solo * joursAvant + premium * d.joursRestants) / d.joursDuMois) + deLAnnee,
-        ),
-      );
-      assert.ok(ce.lignes.some((l) => l.startsWith("Abonnement annuel : passage Solo → Premium")));
-      // Le premier mois de l'année : la ligne de l'année Solo, et rien d'autre.
-      const debut = await emettre(db, d, d.moisSuivant);
-      assert.equal(debut.ht, solo * (12 - offerts));
-      assert.equal(debut.lignes.length, 1);
-      assert.equal(
-        millimes(debut.ht + deLAnnee),
-        premium * (12 - offerts),
-        "au total, l'année Premium au prix annuel",
-      );
-      // Ensuite : couvert, chaque jour, au prix de Premium.
-      assert.equal((await emettre(db, d, d.moisDApres)).couvert, true);
-      for (const j of await couvertJourParJour(db, d, d.moisSuivant, d.moisDApres)) {
-        assert.equal(Number(j.couvert), Number(j.du_ht), `${j.jour} : couvert par l'année`);
-      }
     });
   });
 
-  it("pendant l'année : l'écart des jours qui restent, le jour même, puis l'année continue en Premium", async () => {
+  it("pendant l'année : la montée le 92e jour repart d'une année neuve ; l'écart se déduit sur les jours qui restent", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      const offerts = await moisOfferts(db);
-      const [solo, premium] = [await prix(db, "solo"), await prix(db, "premium")];
-      // Une année qui a commencé le premier du mois (souscrite le mois dernier).
-      const { rows: e } = await db.query<{ au: string; jr: number; ja: number }>(
-        `insert into facturation.engagements_annuels
-           (licence_id, offre_code, du, au, prix_mensuel_ht, mois_offerts, montant_ht, souscrit_par)
-         values ($1, 'solo', $2::date, ($2::date + interval '1 year - 1 day')::date, $3::numeric, $4::int,
-                 $3::numeric * (12 - $4::int), $5)
-         returning au::text, (au + 1 - current_date) as jr, (au + 1 - du) as ja`,
-        [d.licence, d.mois, solo, offerts, d.titulaire],
-      );
-      const { jr, ja } = e[0]!;
+      await uneAnnee(db, d);
+      const [annee0] = (await periodes(db, d)).slice(-1);
+      const { rows: j } = await db.query<{ le: string }>("select ($1::date + 92)::text as le", [
+        d.jour,
+      ]);
+      await monterLe(db, d, "premium", j[0]!.le);
 
-      const acompte = await changerDOffre(db, d, "premium");
-      assert.ok(acompte);
-      const ecart = millimes(((premium - solo) * 12 * jr) / ja);
-      assert.equal(
-        Number(acompte.montant_ht),
-        ecart,
-        "l'écart × 12 × jours restants / jours de l'année",
+      const toutes = await periodes(db, d);
+      const montee = toutes[toutes.length - 1]!;
+      assert.equal(montee.du, j[0]!.le, "l'année neuve repart ce jour-là");
+      assert.equal(montee.remplace_id, annee0!.id);
+      const n = montee.jours_du_cycle!;
+      assert.equal(montee.jours_restants, n - 92, "92 jours consommés, le reste se déduit");
+      const deduit = vnu(Number(annee0!.prix_cycle_ht), n - 92, n);
+      assert.equal(Number(montee.deduction_ht), deduit);
+      assert.equal(Number(montee.montant_ht), millimes((await prixAnnuel(db, "premium")) - deduit));
+      // Aucun jour n'est couvert deux fois : l'année de départ s'arrête le jour de la montée.
+      const { rows: eff } = await db.query<{ fin: string }>(
+        "select fin_effective::text as fin from facturation.periodes_effectives_v where id = $1",
+        [annee0!.id],
       );
-      await refusDescente(db, d, "team");
-
-      // Le mois en cours : la ligne de l'année Solo et la montée ; aucun jour au mois.
-      const ce = await emettre(db, d, d.mois);
-      assert.equal(ce.ht, millimes(solo * (12 - offerts) + ecart));
-      assert.equal(ce.lignes.length, 2);
-      assert.ok(ce.lignes[1]!.includes(`(${jr}/${ja} jours)`), ce.lignes[1]);
-      // Chaque jour du mois, puis du suivant : l'offre due est couverte par l'année.
-      for (const j of await couvertJourParJour(db, d, d.mois, d.moisDApres)) {
-        assert.equal(Number(j.couvert), Number(j.du_ht), `${j.jour} : couvert par l'année`);
-      }
-      assert.equal((await emettre(db, d, d.moisSuivant)).couvert, true, "rien de plus ensuite");
+      assert.equal(eff[0]!.fin, j[0]!.le);
+      await descenteALaFinDeLAnnee(db, d, "team");
     });
   });
 
-  it("pendant l'année, deux montées avant d'avoir réglé la première : « À régler » porte les deux écarts, la facture aussi, une fois", async () => {
+  it("pendant l'année, deux montées avant d'avoir réglé la première : « À régler » ne porte que la seconde, calculée sur l'année payée", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      const offerts = await moisOfferts(db);
-      const [solo, team, premium] = [
-        await prix(db, "solo"),
-        await prix(db, "team"),
-        await prix(db, "premium"),
-      ];
-      const { rows: e } = await db.query<{ jr: number; ja: number }>(
-        `insert into facturation.engagements_annuels
-           (licence_id, offre_code, du, au, prix_mensuel_ht, mois_offerts, montant_ht, souscrit_par)
-         values ($1, 'solo', $2::date, ($2::date + interval '1 year - 1 day')::date, $3::numeric,
-                 $4::int, $3::numeric * (12 - $4::int), $5)
-         returning (au + 1 - current_date) as jr, (au + 1 - du) as ja`,
-        [d.licence, d.mois, solo, offerts, d.titulaire],
-      );
-      const { jr, ja } = e[0]!;
-      const ecart1 = millimes(((team - solo) * 12 * jr) / ja);
-      const ecart2 = millimes(((premium - team) * 12 * jr) / ja);
+      await uneAnnee(db, d);
+      const [annee0] = (await periodes(db, d)).slice(-1);
 
       const premiere = await changerDOffre(db, d, "team");
-      assert.equal(Number(premiere!.montant_ht), ecart1);
+      assert.ok(premiere);
       const seconde = await changerDOffre(db, d, "premium");
       assert.ok(seconde);
 
-      // « À régler », tel que la page le lit : ni payé, ni remplacé.
+      // « À régler », tel que la page le lit : ni payé, ni remplacé. La première est remplacée (T08) ;
+      // la seconde se chiffre sur l'année PAYÉE, jamais sur la première montée qui n'a rien payé.
       const ouverts = await enPersonne(db, d.titulaire, async () => {
-        const { rows } = await db.query<{ montant_ht: string }>(
-          `select montant_ht::text from facturation.paiements_en_ligne_v
+        const { rows } = await db.query<{ montant_ht: string; paiement_id: string }>(
+          `select montant_ht::text, paiement_id::text from facturation.paiements_en_ligne_v
             where licence_id = $1 and etat not in ('paye', 'remplace')`,
           [d.licence],
         );
-        return rows.map((r) => Number(r.montant_ht));
+        return rows;
       });
-      assert.deepEqual(
-        ouverts,
-        [millimes(ecart1 + ecart2)],
-        "aucun écart caché, aucun compté deux fois",
+      assert.equal(ouverts.length, 1, "aucun écart caché, aucun compté deux fois");
+      assert.equal(ouverts[0]!.paiement_id, seconde.paiement_id);
+      const n = Number(annee0!.jours_du_cycle ?? 0) || 365;
+      assert.ok(n > 0);
+      const { rows: devis } = await db.query<{ ht: string }>(
+        "select (devis ->> 'ht') as ht from facturation.montees_demandees where id = (select montee_demandee_id from facturation.paiements_en_ligne where id = $1)",
+        [seconde.paiement_id],
       );
-
-      const ce = await emettre(db, d, d.mois);
-      assert.equal(ce.ht, millimes(solo * (12 - offerts) + ecart1 + ecart2));
-      assert.equal(ce.lignes.length, 3, "l'année, et une ligne par montée");
+      assert.equal(Number(ouverts[0]!.montant_ht), Number(devis[0]!.ht));
+      assert.ok(
+        Number(ouverts[0]!.montant_ht) > 0 &&
+          Number(ouverts[0]!.montant_ht) < (await prixAnnuel(db, "premium")),
+        "l'année Premium moins la valeur de l'année payée",
+      );
     });
   });
 
-  it("pendant l'année, la première montée déjà réglée : la seconde ne porte que son écart", async () => {
+  it("pendant l'année, la première montée déjà réglée : la seconde le même jour ne porte que son écart", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      const offerts = await moisOfferts(db);
-      const [solo, team, premium] = [
-        await prix(db, "solo"),
-        await prix(db, "team"),
-        await prix(db, "premium"),
-      ];
-      const { rows: e } = await db.query<{ jr: number; ja: number }>(
-        `insert into facturation.engagements_annuels
-           (licence_id, offre_code, du, au, prix_mensuel_ht, mois_offerts, montant_ht, souscrit_par)
-         values ($1, 'solo', $2::date, ($2::date + interval '1 year - 1 day')::date, $3::numeric,
-                 $4::int, $3::numeric * (12 - $4::int), $5)
-         returning (au + 1 - current_date) as jr, (au + 1 - du) as ja`,
-        [d.licence, d.mois, solo, offerts, d.titulaire],
+      await uneAnnee(db, d);
+      await monterLe(db, d, "team", d.jour);
+      await monterLe(db, d, "premium", d.jour);
+
+      const toutes = await periodes(db, d);
+      const [equipe, premium] = toutes.slice(-2) as [Periode, Periode];
+      assert.equal(premium.remplace_id, equipe.id, "la seconde remplace la première, payée");
+      // Le jour même, r = n : la déduction est l'année Équipe entière (BRUT), donc l'écart seul.
+      assert.equal(Number(premium.deduction_ht), Number(equipe.prix_cycle_ht));
+      assert.equal(
+        Number(premium.montant_ht),
+        millimes((await prixAnnuel(db, "premium")) - Number(equipe.prix_cycle_ht)),
       );
-      const { jr, ja } = e[0]!;
-      const premiere = await changerDOffre(db, d, "team");
-      await regler(db, d, premiere!.paiement_id);
-      const seconde = await changerDOffre(db, d, "premium");
-      assert.equal(Number(seconde!.montant_ht), millimes(((premium - team) * 12 * jr) / ja));
     });
   });
 });

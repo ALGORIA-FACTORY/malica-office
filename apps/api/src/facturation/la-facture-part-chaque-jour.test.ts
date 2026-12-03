@@ -306,11 +306,13 @@ describe("la facture part chaque jour", { skip: !ADMIN }, () => {
       await db.query("reset role");
       assert.deepEqual(await facturesDe(db, "f.licence_id", m.licence), []);
       await payerLesDus(db);
+      // R1/R9 (règle simple du 28 novembre 2026) : la première période commence le jour de naissance de
+      // la licence (le 20 du mois d'avant), à la grille de CE jour-là ; elle n'est plus « rattrapée »
+      // par l'échéance qui contient aujourd'hui. Le robot demande la suivante au passage suivant.
       const { rows: e } = await db.query<{ debut: string; ht: string }>(
-        `select to_char(e.debut, 'DD/MM/YYYY') as debut,
-                (ref.offre_a('solo', $1::date)).prix_mensuel_ht::text as ht
-           from facturation.echeance_de($1::date, $2::date) e`,
-        [m.depuis, m.jour],
+        `select to_char($1::date, 'DD/MM/YYYY') as debut,
+                (ref.offre_a('solo', $1::date)).prix_mensuel_ht::text as ht`,
+        [m.depuis],
       );
       const [f, ...autres] = await facturesDe(db, "f.licence_id", m.licence);
       assert.equal(autres.length, 0, "une facture pour la période en cours");
@@ -399,64 +401,68 @@ describe("la facture part chaque jour", { skip: !ADMIN }, () => {
     });
   });
 
-  it("le rattrapage facture au cabinet les mois clos jamais facturés, dans la fenêtre réglée", async () => {
-    await aBlanc(async (db) => {
-      // La grille ne commence qu'en octobre 2026 : plutôt qu'un cabinet qui
-      // paie avant elle, la base passe un jour DEUX MOIS plus tard. Le cabinet
-      // qui paie depuis le 22 du mois clos a alors trois mois clos : le sien
-      // et les deux suivants. (Le rattrapage des PME compte des échéances :
-      // `la-pme-paie-d-avance-a-sa-date-anniversaire.test.ts`.)
-      const m = await monter(db);
-      await db.query("reset role");
-      const { rows: d } = await db.query<{ jour: string; avant: string; dernier: string }>(
-        `select ($1::date + interval '2 months')::date::text as jour,
+  // La fenêtre ne borne que le PREMIER relevé d'un cabinet : une fois un mois établi, les suivants
+  // partent de lui, sans plancher (T15 : un relevé manqué s'établit à la première occasion, une fois).
+  // Chaque fenêtre se joue donc sur une base neuve.
+  for (const fenetre of [1, 3]) {
+    it(`le rattrapage facture au cabinet les mois clos jamais facturés, dans la fenêtre réglée (${fenetre} mois)`, async () => {
+      await aBlanc(async (db) => {
+        // La grille ne commence qu'en octobre 2026 : plutôt qu'un cabinet qui
+        // paie avant elle, la base passe un jour DEUX MOIS plus tard. Le cabinet
+        // qui paie depuis le 22 du mois clos a alors trois mois clos : le sien
+        // et les deux suivants. (Le rattrapage des PME compte des échéances :
+        // `la-pme-paie-d-avance-a-sa-date-anniversaire.test.ts`.)
+        const m = await monter(db);
+        await db.query("reset role");
+        const { rows: d } = await db.query<{ jour: string; avant: string; dernier: string }>(
+          `select ($1::date + interval '2 months')::date::text as jour,
                 ($2::date + interval '1 month')::date::text as avant,
                 ($2::date + interval '2 months')::date::text as dernier`,
-        [m.jour, m.mois],
-      );
-      const { jour, avant, dernier } = d[0]!;
-      const passer = async () => {
-        await enApi(db);
-        const { rows } = await db.query<{ r: BilanDuJour }>(
-          "select fabrique.facturation_du_jour($1::date) as r",
-          [jour],
+          [m.jour, m.mois],
         );
-        return rows[0]!.r;
-      };
+        const { jour, avant, dernier } = d[0]!;
+        const passer = async () => {
+          await enApi(db);
+          const { rows } = await db.query<{ r: BilanDuJour }>(
+            "select fabrique.facturation_du_jour($1::date) as r",
+            [jour],
+          );
+          return rows[0]!.r;
+        };
 
-      // Un mois de rattrapage : le dernier mois clos seulement, au plein mois.
-      await regler(db, m, true, 1, ["cabinets"]);
-      assert.equal((await passer()).etat, "passee");
-      assert.deepEqual(
-        (await relevesDe(db, m.cabinet)).map((f) => f.periode),
-        [dernier],
-      );
-
-      // Trois : les deux mois plus anciens partent, le premier au prorata ; le
-      // dernier, déjà facturé, ne repart pas.
-      await regler(db, m, true, 3, ["cabinets"]);
-      assert.equal((await passer()).etat, "passee");
-      const factures = await relevesDe(db, m.cabinet);
-      assert.deepEqual(
-        factures.map((f) => f.periode),
-        [m.mois, avant, dernier],
-      );
-      assert.equal(
-        factures[0]!.montant_ht,
-        (await prorata(db, "solo", m.depuisCabinet, m.mois)).ht,
-      );
-      assert.equal(
-        factures[1]!.montant_ht,
-        (await prorata(db, "solo", avant, avant)).ht,
-        "un mois entier, au prix plein",
-      );
-      assert.deepEqual(
-        await facturesDe(db, "f.licence_id", m.licence),
-        [],
-        "le périmètre PME est resté coupé : le titulaire n'a rien",
-      );
+        await regler(db, m, true, fenetre, ["cabinets"]);
+        assert.equal((await passer()).etat, "passee");
+        const factures = await relevesDe(db, m.cabinet);
+        if (fenetre === 1) {
+          // Un mois de rattrapage : le dernier mois clos seulement, au plein mois.
+          assert.deepEqual(
+            factures.map((f) => f.periode),
+            [dernier],
+          );
+          return;
+        }
+        // Trois : les trois mois clos partent, le premier au prorata.
+        assert.deepEqual(
+          factures.map((f) => f.periode),
+          [m.mois, avant, dernier],
+        );
+        assert.equal(
+          factures[0]!.montant_ht,
+          (await prorata(db, "solo", m.depuisCabinet, m.mois)).ht,
+        );
+        assert.equal(
+          factures[1]!.montant_ht,
+          (await prorata(db, "solo", avant, avant)).ht,
+          "un mois entier, au prix plein",
+        );
+        assert.deepEqual(
+          await facturesDe(db, "f.licence_id", m.licence),
+          [],
+          "le périmètre PME est resté coupé : le titulaire n'a rien",
+        );
+      });
     });
-  });
+  }
 
   it("seule la plateforme règle l'émission, et seule l'API la fait passer", async () => {
     await aBlanc(async (db) => {
@@ -474,16 +480,8 @@ describe("la facture part chaque jour", { skip: !ADMIN }, () => {
       );
       await refuse("select plateforme.facturation_auto_etat()", [], /refus\.reserve\.plateforme$/);
       await refuse("select fabrique.facturation_du_jour($1::date)", [m.jour], /permission denied/);
-      await refuse(
-        "select facturation.emission_de_la_licence($1, $2::date)",
-        [m.licence, m.mois],
-        /permission denied/,
-      );
-      await refuse(
-        "select facturation.emettre($1, $2::date)",
-        [m.licence, m.mois],
-        /refus\.reserve\.plateforme$/,
-      );
+      // I4 : plus aucune porte n'émet une facture avant l'encaissement (voir « aucun chemin ne crée une facture
+      // impayée »), il n'y a donc plus à refuser `emettre` ni `emission_de_la_licence` à l'intrus.
 
       // L'opérateur règle, mais ne fait pas passer le robot à sa place.
       await enPersonne(db, m.operateur);

@@ -25,6 +25,7 @@ import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
+import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
 
@@ -110,9 +111,7 @@ describe(
       pme = await organisation(dirigeant, `PAPETERIE ESSAI ${marque}`);
       autre = await organisation(tiers, `QUINCAILLERIE ESSAI ${marque}`);
       // Une licence Team ouvre les sièges, par la vraie porte.
-      await sousIdentiteDuServeur(dirigeant.id, (db) =>
-        db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
-      );
+      await ouvrirLOffreEnBase(dirigeant.id, pme, "team");
       await admin((p) =>
         p.query(
           "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",

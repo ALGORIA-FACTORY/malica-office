@@ -1,0 +1,89 @@
+/**
+ * Ce qu'une pièce lue doit DIRE avant de partir — UNE règle, pour l'écran de vérification, pour
+ * la liste et pour la file du cabinet.
+ *
+ * ================================================================== POURQUOI
+ *
+ * Audit du 1er décembre 2026 (OCR-34, CAB-42, OCR-26, OCR-23) : le bouton « C'est bon » ne posait
+ * aucune condition. Un total non lu, un total que rien ne prouve, un avoir lu comme un achat,
+ * une pièce dont rien n'a été lu et que l'écran disait « Lue » : une valeur fausse partait en
+ * écriture sans qu'aucun écran ne l'ait dit, et le cabinet la recevait comme « prête ».
+ *
+ * Cette fonction est PURE et déterministe (R3) : elle lit ce que la base a jugé
+ * (`capture.analyses`) et ce que la lecture a rendu ; elle ne calcule aucun montant et ne
+ * tranche aucun verdict comptable. Le jugement reste celui du moteur ; elle ne fait que
+ * l'empêcher de se taire.
+ *
+ * ====================================================================== NIVEAUX
+ *
+ * - `bloque` : il n'y a rien à confirmer (aucun total, aucune lecture). La personne corrige ou
+ *   reprend la photo ; « C'est bon » ne s'offre pas.
+ * - `confirmer` : une valeur existe mais rien ne la prouve (écart, aucune vérification possible)
+ *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
+ *   geste explicite de la personne, qui a regardé la pièce.
+ */
+
+export type CodeAlerteDeLecture =
+  "non_lue" | "total_absent" | "avoir" | "autre_societe" | "total_en_ecart" | "total_non_verifie";
+
+export type NiveauDAlerte = "bloque" | "confirmer";
+
+export interface AlerteDeLecture {
+  code: CodeAlerteDeLecture;
+  niveau: NiveauDAlerte;
+}
+
+/** Ce que le dernier jugement de la dernière lecture a établi (`capture.analyses`). */
+export interface JugementDeLecture {
+  /** L'état de la normalisation des montants (`tranche`, `non_verifie`, `incoherent`…). */
+  etat: string | null;
+  /** Le contrôle de nature a reconnu un avoir (titre, ou marque imprimée hors du titre). */
+  avoir: boolean;
+}
+
+export interface FaitsDeLecture {
+  /** Le montant que l'écran montre, ou `null`. */
+  total: string | null;
+  emetteur: string | null;
+  dateDocument: string | null;
+  /** La personne a dit le TTC elle-même (R7) : elle l'a vérifié sur la pièce. */
+  totalDitParLaPersonne: boolean;
+  /** `null` : aucune analyse n'existe pour cette pièce. */
+  jugement: JugementDeLecture | null;
+  /**
+   * La pièce est d'un type hors facture dont la grille ne porte pas de total (relevé,
+   * procès-verbal : `ref.grille_en_tete`, aucun rôle « total »). Elle n'a pas de total à confirmer :
+   * ce qu'elle a lu (émetteur, date) suffit à ne pas la dire « non lue ». Absent : une facture.
+   */
+  typeSansTotal?: boolean;
+  /**
+   * La pièce nomme des parties et aucune n'est la société du dossier (`auNomDeLaSociete`, OCR-38).
+   * Absent ou faux : rien à dire (titulaire reconnu, ou rien de lu à comparer).
+   */
+  autreSociete?: boolean;
+}
+
+/** Les états de normalisation qui disent « ce total n'est pas prouvé par le calcul ». */
+const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu", "illisible"]);
+
+/** L'alerte la plus grave d'une pièce, ou `null` si rien ne doit se dire. */
+export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
+  if (f.total === null && f.emetteur === null && f.dateDocument === null)
+    return { code: "non_lue", niveau: "bloque" };
+  const autre: AlerteDeLecture = { code: "autre_societe", niveau: "confirmer" };
+  if (f.total === null) {
+    if (f.typeSansTotal) return f.autreSociete ? autre : null;
+    return { code: "total_absent", niveau: "bloque" };
+  }
+  const j = f.jugement;
+  // Un avoir se dit même quand la personne a dit le total : c'est la NATURE qui est en cause.
+  if (j && (j.avoir || j.etat === "avoir")) return { code: "avoir", niveau: "confirmer" };
+  // Le titulaire aussi : la personne a pu confirmer le total d'une pièce qui n'est pas à la société.
+  if (f.autreSociete) return autre;
+  if (!j) return null;
+  if (f.totalDitParLaPersonne) return null;
+  if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
+    return { code: "total_en_ecart", niveau: "confirmer" };
+  if (j.etat === "non_verifie") return { code: "total_non_verifie", niveau: "confirmer" };
+  return null;
+}

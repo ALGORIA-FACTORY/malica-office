@@ -288,6 +288,11 @@ export interface ReponseDeMalica {
    * phrase qui le dit au client, pas la réponse elle-même.
    */
   retenue: boolean;
+  /**
+   * La réponse est entrée dans la file de la comptabilité (retenue, ou annoncée à la personne) :
+   * « Demander l'avis » n'a plus rien à poser. Absent : le serveur ne le dit pas.
+   */
+  auCabinet?: boolean;
   /** Ce que la question était, vue par Malica : conseil ou lecture du dossier. */
   conseil: {
     conseil: boolean;
@@ -404,8 +409,16 @@ export interface MalicaPort {
     droiteAGauche: boolean;
     feuille: FeuilleDeBloc;
   }): Promise<Blob>;
-  /** L'œil lit la carte d'identification fiscale ; l'écran propose, l'expert arrête (R10). */
-  lireCarte(input: { jurisdiction: string; fichier: Blob }): Promise<LectureDeCarte>;
+  /**
+   * L'œil lit la carte d'identification fiscale ; l'écran propose, l'expert arrête (R10).
+   * `tenantId` est le dossier dont la carte est lue : son plafond du mois est exigé et
+   * l'appel au modèle s'inscrit à son journal des agents.
+   */
+  lireCarte(input: {
+    jurisdiction: string;
+    tenantId: string;
+    fichier: Blob;
+  }): Promise<LectureDeCarte>;
   demander(question: QuestionAMalica): Promise<ReponseDeMalica>;
   /** La question libre de l'expert au corpus — même moteur, sans dossier ni arbitrage. */
   repondreAuCabinet(input: {

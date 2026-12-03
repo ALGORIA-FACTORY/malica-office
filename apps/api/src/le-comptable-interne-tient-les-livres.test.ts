@@ -352,7 +352,7 @@ describe("le comptable interne tient les livres", { skip: !BASE_CONFIGUREE }, ()
     assert.match(
       await refus(
         sousIdentiteDuServeur(comptable.id, (db) =>
-          db.query("select public.forfait_changer('team', $1, current_date)", [pme]),
+          db.query("select public.forfait_demander('team', $1)", [pme]),
         ),
       ),
       /refus\./,

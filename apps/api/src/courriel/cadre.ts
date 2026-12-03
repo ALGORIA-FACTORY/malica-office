@@ -9,8 +9,7 @@
  *   5. bloc de données : une carte arrondie (montant, ligne, échéance…) ;
  *   6. bouton : une pilule pleine, un verbe ;
  *   7. lien de secours : l'adresse en clair, si le bouton ne s'ouvre pas ;
- *   8. signature : « — Malica » quand c'est elle qui parle ;
- *   9. pied : pourquoi ce message, et où régler ses alertes.
+ *   8. pied : pourquoi ce message, et où régler ses alertes.
  *
  * Fonction pure : des valeurs entrent, le HTML sort.
  * Le HTML suit les contraintes des messageries, pas celles d'un navigateur :
@@ -44,27 +43,6 @@ interface LigneDeDonnees {
   mono?: boolean;
 }
 
-/** Une étape de la frise d'impayé : son nom, son jour, et où l'on en est. */
-interface EtapeDeFrise {
-  libelle: string;
-  /** « J+15 » : le jour, tel que le calendrier de recouvrement le fixe. */
-  jour: string | null;
-  /** L'étape est passée ou en cours : sa barre prend la couleur de l'étape. */
-  atteinte: boolean;
-  /** La couleur de l'étape : l'échéance et la relance attendent, l'avis et la suspension sont en retard. */
-  signal: Signal;
-  /** L'étape où l'on est : son nom en gras. */
-  courante: boolean;
-}
-
-/** La carte d'un impayé : la facture, le reste dû, et la frise des paliers. */
-export interface Frise {
-  reference: string;
-  montant: string;
-  devise: string;
-  etapes: EtapeDeFrise[];
-}
-
 /** La société en tête du bloc de données : ses initiales, son nom, son matricule. */
 interface Entite {
   nom: string;
@@ -86,7 +64,6 @@ export interface Cadre {
   /** Le texte : un ou deux paragraphes, déjà échappés ou écrits en HTML sûr. */
   paragraphesHtml: string[];
   donnees?: LigneDeDonnees[];
-  frise?: Frise | null;
   action?: { libelle: string; url: string } | null;
   /** La société en tête du bloc de données (maquettes E06, E07). */
   entite?: Entite | null;
@@ -94,12 +71,8 @@ export interface Cadre {
   passage?: { de: string; a: string } | null;
   /** Une somme mise en avant, et son unité (« 0,000 » « TND pour vous »). */
   montant?: { valeur: string; unite: string } | null;
-  /** Un second geste, en lien, à côté du bouton (« Répondre à ce message »). */
-  actionSecondaire?: { libelle: string; url: string } | null;
   /** Une précision sous un filet, après le bouton (un lien personnel, une demande à ignorer). */
   noteHtml?: string | null;
-  /** « — Malica » : quand c'est Malica qui parle à la première personne. */
-  signature?: boolean;
   /** Pourquoi ce message arrive, en tête du pied. */
   raison: string;
 }
@@ -160,7 +133,6 @@ body { margin: 0; padding: 0; }
   .m-t3 { color: ${s.texte3} !important; }
   .m-signal { color: ${couleurDuSignal(s, signal)} !important; }
   .m-point { background: ${couleurDuSignal(s, signal)} !important; }
-  .m-piste { background: ${s.piste} !important; }
   .m-bouton { background: ${signal === "retard" ? s.retard : s.accent} !important; }
   .m-bouton a { color: ${signal === "retard" ? s.surRetard : s.surAccent} !important; }
 ${SIGNAUX.map((x) => `  .m-s-${x} { background: ${couleurDuSignal(s, x)} !important; }`).join("\n")}
@@ -192,8 +164,6 @@ function repere(urlPublique: string, nom: string, taille: number, opacite = 1): 
 export function cadreDeCourriel(c: Cadre): string {
   if (c.action && !/^https?:\/\//i.test(c.action.url)) throw new Error("lien d'action invalide");
   if (!/^https?:\/\//i.test(c.urlPublique)) throw new Error("adresse publique invalide");
-  if (c.actionSecondaire && !/^(https?:\/\/|mailto:)/i.test(c.actionSecondaire.url))
-    throw new Error("lien secondaire invalide");
   if (!(SIGNAUX as readonly string[]).includes(c.etiquette.signal))
     throw new Error(`signal de courriel inconnu : ${c.etiquette.signal}`);
 
@@ -271,42 +241,12 @@ ${c.donnees
 </td></tr>`
       : "";
 
-  const frise = c.frise
-    ? `<tr><td class="m-pad" style="padding:22px 36px 0 36px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-bloc" style="background:${p.bloc};border:1px solid ${p.filet};border-radius:18px;">
-<tr><td style="padding:20px 22px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="m-t2" style="font-family:${police};font-size:14px;color:${p.texte2};text-align:${debut};vertical-align:bottom;">${echapper(c.frise.reference)}</td>
-<td class="m-tx" style="font-family:${POLICE_MONO};font-size:22px;font-weight:600;color:${p.texte};text-align:${fin};white-space:nowrap;vertical-align:bottom;" dir="ltr">${echapper(c.frise.montant)} <span class="m-t3" style="font-size:12px;color:${p.texte3};">${echapper(c.frise.devise)}</span></td>
-</tr></table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;"><tr>
-${c.frise.etapes
-  .map(
-    (
-      e,
-      i,
-    ) => `<td width="${Math.floor(100 / c.frise!.etapes.length)}%" style="vertical-align:top;${i > 0 ? (dir === "rtl" ? "padding-right:8px;" : "padding-left:8px;") : ""}">
-<div class="${e.atteinte ? `m-s-${e.signal}` : "m-piste"}" style="height:6px;border-radius:999px;background:${e.atteinte ? couleurDuSignal(p, e.signal) : p.piste};font-size:0;line-height:0;">&nbsp;</div>
-<div class="${e.courante ? "m-tx" : "m-t3"}" style="margin-top:8px;font-family:${police};font-size:12px;font-weight:${e.courante ? 600 : 500};color:${e.courante ? p.texte : p.texte3};">${echapper(e.libelle)}</div>
-${e.jour ? `<div class="m-t3" style="margin-top:2px;font-family:${POLICE_MONO};font-size:11px;color:${p.texte3};" dir="ltr">${echapper(e.jour)}</div>` : ""}
-</td>`,
-  )
-  .join("\n")}
-</tr></table>
-</td></tr></table>
-</td></tr>`
-    : "";
-
   const bouton = c.action
     ? `<tr><td class="m-pad" style="padding:28px 36px 0 36px;" align="${debut}">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="m-bouton-plein"><tr>
 <td class="m-bouton" style="background:${retard ? p.retard : p.accent};border-radius:999px;">
 <a href="${echapper(c.action.url)}" style="display:inline-block;padding:15px 28px;font-family:${police};font-size:16px;line-height:22px;font-weight:600;color:${retard ? p.surRetard : p.surAccent};text-decoration:none;border-radius:999px;">${echapper(c.action.libelle)}&nbsp;&nbsp;${dir === "rtl" ? "&larr;" : "&rarr;"}</a>
-</td>${
-        c.actionSecondaire
-          ? `<td style="padding:0 22px;font-family:${police};font-size:15px;font-weight:600;"><a class="m-tx" href="${echapper(c.actionSecondaire.url)}" style="color:${p.texte};text-decoration:underline;">${echapper(c.actionSecondaire.libelle)}</a></td>`
-          : ""
-      }</tr></table>
+</td></tr></table>
 </td></tr>
 <tr><td class="m-pad" style="padding:18px 36px 0 36px;font-family:${police};text-align:${debut};">
 <p class="m-t3" style="margin:0;font-size:12px;line-height:1.5;color:${p.texte3};">${echapper(libelle(l, "cadre.lienSecours"))}</p>
@@ -318,15 +258,6 @@ ${e.jour ? `<div class="m-t3" style="margin-top:2px;font-family:${POLICE_MONO};f
     ? `<tr><td class="m-pad" style="padding:22px 36px 0 36px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td class="m-t3 m-filet" style="border-top:1px solid ${p.filet};padding-top:18px;font-family:${police};font-size:14px;line-height:1.6;color:${p.texte3};text-align:${debut};">${c.noteHtml}</td>
-</tr></table>
-</td></tr>`
-    : "";
-
-  const signature = c.signature
-    ? `<tr><td class="m-pad" style="padding:24px 36px 0 36px;text-align:${debut};">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="m-initiale" width="30" height="30" align="center" style="width:30px;height:30px;border-radius:999px;background:${p.faitFond};">${repere(base, libelle(l, "cadre.produit"), 14, 0.9)}</td>
-<td class="m-t2" style="padding:0 10px;font-family:${police};font-size:14px;color:${p.texte2};">${echapper(libelle(l, "cadre.signature"))}</td>
 </tr></table>
 </td></tr>`
     : "";
@@ -365,10 +296,8 @@ ${feuille(c.etiquette.signal)}
 ${c.paragraphesHtml.map((h) => `<p class="m-t2" style="margin:16px 0 0 0;font-size:16px;line-height:1.6;color:${p.texte2};">${h}</p>`).join("\n")}
 </td></tr>
 ${donnees}
-${frise}
 ${bouton}
 ${note}
-${signature}
 <tr><td style="height:34px;font-size:0;line-height:0;">&nbsp;</td></tr>
 </table>
 </td></tr>

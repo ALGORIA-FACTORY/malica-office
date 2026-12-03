@@ -8,6 +8,7 @@
  * `issueDeLecture` (Socle) et ses mots par les tables ci-dessous — trois
  * copies d'une règle divergent au premier changement.
  */
+import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import {
   demandeUnGeste,
   issueDeLecture,
@@ -17,6 +18,8 @@ import {
 import type { MessageKey } from "@malica/socle/messages";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 import { statutPme, TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
+
+import { CLE_DE_L_ALERTE } from "./garde-de-verification";
 
 /**
  * Le rythme auquel un écran redemande l'état d'une lecture qui tourne.
@@ -152,9 +155,31 @@ export interface PresentationDeLecture {
   geste: "relire" | "lire" | null;
 }
 
-export function presentation(i: IssueDeLecture): PresentationDeLecture {
+export function presentation(
+  i: IssueDeLecture,
+  alerte?: AlerteDeLecture | null,
+): PresentationDeLecture {
   switch (i.kind) {
     case "lue":
+      /*
+       * « Lue » ne se dit pas d'une pièce où rien n'a été lu (OCR-26, audit du 1er décembre
+       * 2026) : un procès-verbal ou un relevé que la lecture ne prend pas en charge portait
+       * le mot « Lue » en vert. Une valeur à vérifier se dit à côté du mot, en ambre.
+       */
+      if (alerte?.code === "non_lue")
+        return {
+          ton: "ko",
+          mot: "pme.lecture.pasLue",
+          raison: CLE_DE_L_ALERTE[alerte.code],
+          geste: "relire",
+        };
+      if (alerte)
+        return {
+          ton: "att",
+          mot: "pme.capture.lire.lue",
+          raison: CLE_DE_L_ALERTE[alerte.code],
+          geste: null,
+        };
       return { ton: "ok", mot: "pme.capture.lire.lue", raison: null, geste: null };
     case "en_cours":
       return { ton: "neutre", mot: "pme.capture.travail.en_cours", raison: null, geste: null };
@@ -205,6 +230,11 @@ export function avancementDeLaListe(liste: ReadonlyArray<LigneDeLaListe>) {
     documentsNonLus: liste.length - lues.length,
     jamaisRienDepose: liste.length === 0,
     retournees: liste.filter((p) => statutDeLaPieceLue(p) === "retour").length,
+    /** Les pièces envoyées ou vues que le cabinet n'a pas encore prises en charge : le mois n'est pas bouclé (UX-18). */
+    chezLeCabinet: lues.filter((p) => {
+      const statut = statutDeLaPieceLue(p);
+      return statut === "envoyee" || statut === "vue";
+    }).length,
   };
 }
 
@@ -224,14 +254,25 @@ export function etatDeLAccueil(a: {
   enRetard?: number | null;
   /** Les pièces d'une société sans comptabilité qu'aucun export n'a remises. */
   aExporter?: number;
+  /** Les pièces chez le cabinet, pas encore prises en charge (recette du 27 novembre 2026, UX-18). */
+  chezLeCabinet?: number;
 }):
-  "vide" | "a_regler" | "a_envoyer" | "en_retard" | "a_exporter" | "echeances_a_lire" | "en_ordre" {
+  | "vide"
+  | "a_regler"
+  | "a_envoyer"
+  | "en_retard"
+  | "a_exporter"
+  | "chez_le_cabinet"
+  | "echeances_a_lire"
+  | "en_ordre" {
   if (a.avancement === null) return "vide";
   if (a.retournees > 0) return "a_regler";
   if (a.enAttente > 0) return "a_envoyer";
   // « En ordre » ne se dit pas par-dessus une échéance dépassée ni des pièces à remettre.
   if ((a.enRetard ?? 0) > 0) return "en_retard";
   if ((a.aExporter ?? 0) > 0) return "a_exporter";
+  // Recette du 27 novembre 2026 : « novembre est bouclé » avec 2 pièces encore chez le cabinet.
+  if ((a.chezLeCabinet ?? 0) > 0) return "chez_le_cabinet";
   // Local, 24 novembre 2026 : « novembre est bouclé » au-dessus d'échéances encore « — ».
   if (a.enRetard === null) return "echeances_a_lire";
   return "en_ordre";

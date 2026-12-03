@@ -9,8 +9,10 @@ import "dotenv/config";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 
 import { app } from "./app.ts";
+import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { fermerLePool, fermerLePoolDuJournal } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
+import { demarrerLaReconciliation } from "./facturation/demarrer-la-reconciliation.ts";
 import { demarrerLaNuit } from "./malica/lecture/demarrer-la-nuit.ts";
 import { demarrerLesEcheancesQuiApprochent } from "./notifications/demarrer-les-echeances-qui-approchent.ts";
 import {
@@ -50,6 +52,10 @@ racine();
 exigerLeFichierDAttente();
 demarrerLeJournal();
 
+// Le calcul lourd d'un module (les lexiques de lecture) se fait maintenant, avant d'écouter :
+// la première requête n'a pas à l'attendre dans sa transaction.
+faireLesPreparatifs();
+
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();
 
@@ -58,6 +64,9 @@ demarrerLaNuit();
 
 // Les factures mensuelles : rien ne s'émet tant que la tour n'a pas ouvert l'émission.
 demarrerLaFacturation();
+
+// L'argent entré chez le prestataire sans que rien ne le dise : interrogé, constaté ou nommé.
+demarrerLaReconciliation();
 
 // L'échéance qui approche : une alerte par société et par jour, une seule fois.
 demarrerLesEcheancesQuiApprochent();

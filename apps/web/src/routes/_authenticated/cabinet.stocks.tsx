@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ClientPicker } from "@/components/malica/ClientPicker";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
@@ -979,7 +980,7 @@ function CabinetStocks() {
                             {montantSigne(i.variation, locale)}
                           </span>
                           <span className="block text-[10.5px] text-muted-foreground">
-                            {montant(i.initial, locale)} → {montant(i.final, locale)}
+                            {montant(i.initial, locale)} <Fleche /> {montant(i.final, locale)}
                           </span>
                         </span>
                       </li>

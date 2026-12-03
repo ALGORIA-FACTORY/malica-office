@@ -119,6 +119,47 @@ export function etatDu(pieces: readonly Pick<DocumentComptable, "statut">[]): Et
   return "neutre";
 }
 
+/** Combien de pièces d'un groupe portent une marque, sur combien. */
+export interface PartDuGroupe {
+  n: number;
+  sur: number;
+}
+
+/**
+ * Combien de pièces portent l'état du groupe, quand ce n'est pas toutes.
+ *
+ * L'état d'un groupe est celui de sa pièce la plus pressante : « Chez le
+ * client » dit qu'au moins une pièce y est, pas que le mois entier y est
+ * (recette du 27 novembre 2026, CAB-49 : trois pièces dont deux validées,
+ * et un mois dit « Chez le client »). Le décompte rend l'état fidèle sans
+ * le changer. `null` : toutes les pièces le portent (ou l'état n'en dit pas).
+ */
+export function partDeLEtat(
+  pieces: readonly Pick<DocumentComptable, "statut">[],
+): PartDuGroupe | null {
+  const etat = etatDu(pieces);
+  const porte = (p: Pick<DocumentComptable, "statut">): boolean =>
+    etat === "a_valider"
+      ? Boolean(p.statut && A_TRAITER.has(p.statut))
+      : etat === "chez_le_client"
+        ? Boolean(p.statut && TON_CABINET[p.statut] === "az")
+        : false;
+  if (etat !== "a_valider" && etat !== "chez_le_client") return null;
+  const n = pieces.filter(porte).length;
+  return n < pieces.length ? { n, sur: pieces.length } : null;
+}
+
+/**
+ * Combien de pièces n'ont pas de montant lu, quand ce n'est pas toutes :
+ * « TTC à saisir » d'un mois dit ce qui manque, pas que rien n'est lu.
+ */
+export function partSansMontant(
+  pieces: readonly Pick<DocumentComptable, "montant">[],
+): PartDuGroupe | null {
+  const n = pieces.filter((p) => p.montant === null).length;
+  return n > 0 && n < pieces.length ? { n, sur: pieces.length } : null;
+}
+
 /** Ce que la ligne de contrôle compte, sur le dossier entier. */
 export function compter<T extends Pick<DocumentComptable, "dateDeClassement" | "statut">>(
   rangees: readonly Rangee<T>[],

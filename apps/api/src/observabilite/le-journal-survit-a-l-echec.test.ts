@@ -26,6 +26,7 @@ import { consignerEnBase, fermerLePool, sousIdentite, sousIdentiteDuServeur } fr
 import { consigner, mesurer, tracerUnTravail, type Evenement } from "./journal.ts";
 import { nouvelleTrace, noterLObjet, sousLaTrace } from "./trace.ts";
 import { accueillirUneSocieteDePlus, organisationDEssai } from "../organisation-d-essai.ts";
+import { attendreLeJournal } from "./attendre-le-journal.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["DATABASE_URL_ADMIN"] && process.env["JWT_SECRET"],
@@ -82,20 +83,6 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
 
   const lire = async <T extends pg.QueryResultRow>(sql: string, valeurs: unknown[] = []) =>
     (await admin.query<T>(sql, valeurs)).rows;
-
-  /** Le journal écrit par lots, après coup : on attend qu'il l'ait fait. */
-  async function attendre<T>(
-    lecture: () => Promise<T | null | undefined>,
-    quoi: string,
-  ): Promise<T> {
-    const limite = Date.now() + 10_000;
-    for (;;) {
-      const valeur = await lecture();
-      if (valeur) return valeur;
-      if (Date.now() > limite) assert.fail(`le journal n'a pas écrit : ${quoi}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
 
   const evenementsDe = (trace: string) =>
     lire<{
@@ -282,7 +269,7 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
     // La pièce n'existe pas : la transaction est annulée…
     assert.deepEqual(await lire("select 1 from capture.pieces where id = $1", [piece]), []);
     // … et sa trace est là, avec le dossier et la pièce qu'elle nommait.
-    const [ligne] = await attendre(async () => {
+    const [ligne] = await attendreLeJournal(async () => {
       const r = await lire<{ tenant_id: string; piece_id: string; issue: string }>(
         `select t.tenant_id, t.piece_id, e.issue::text
            from observabilite.traces t join observabilite.evenements e on e.trace_id = t.id
@@ -378,7 +365,7 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
     );
     assert.equal(refuse.status, 400);
 
-    const lignes = await attendre(async () => {
+    const lignes = await attendreLeJournal(async () => {
       const r = await evenementsDe(trace);
       return r.filter((e) => e.etape === "rpc").length === 2 ? r : null;
     }, "les deux étapes rpc");
@@ -420,7 +407,7 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
       [{ kind: "pas-un-genre", name: "x", jurisdiction: "TN", currency: "TND" }],
       "creer-2",
     );
-    await attendre(async () => {
+    await attendreLeJournal(async () => {
       const r = await evenementsDe(trace);
       return r.some((e) => e.cle === "creer-2" && e.etape === "rpc" && e.repetitions === 1)
         ? r
@@ -462,7 +449,7 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
       evenement({ id: randomUUID(), piece: randomUUID() }, "affiche", "ecran"),
     ]);
 
-    const chronologie = await attendre(async () => {
+    const chronologie = await attendreLeJournal(async () => {
       const c = await admin.connect();
       try {
         await c.query("begin; set local role malica_exploitation");

@@ -3,7 +3,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
+import { DetailDeLaPiece } from "@/components/malica/detail-de-la-piece";
+import { GardeDuBon } from "@/components/malica/garde-du-bon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
+import { CLE_DU_TYPE } from "@/lib/cle-du-type";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
@@ -19,7 +22,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
 import { nombre } from "@/lib/forfait";
-import { jourEtMois, jourOuInstant, momentDeLEnvoi, montant } from "@/lib/lisible";
+import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
 import {
   identifiantsDuLot,
@@ -301,7 +304,7 @@ function PmeCapturer() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const lotDemande = Route.useSearch();
-  const { parCode: dossierParCode } = useDossiers();
+  const { parCode: dossierParCode, types: typesDeDocument } = useDossiers();
   /** La ligne « d'où l'on vient » (planche 9) ; `null` depuis la barre du bas. */
   const contexte = (() => {
     const d = dossierParCode(lotDemande.dossier);
@@ -507,6 +510,18 @@ function PmeCapturer() {
    * l'étape 3, avec sa raison et son geste, et ne se règle pas à l'aveugle.
    */
   const lues = useMemo(() => retenues.filter((p) => issueDeLecture(p).kind === "lue"), [retenues]);
+  /*
+   * Ce qui peut partir : une pièce lue SANS alerte, ou dont l'alerte a été confirmée d'un geste
+   * explicite à « Vérifier » (`GardeDuBon`). Un total absent, une pièce où rien n'a été lu ne
+   * partent jamais d'ici : ils restent chez la société, à corriger (audit du 1er décembre 2026,
+   * OCR-34). La confirmation est locale : un rechargement la perd, et la pièce attend sa fiche.
+   */
+  const [confirmees, setConfirmees] = useState<ReadonlySet<string>>(() => new Set());
+  const aEnvoyer = useMemo(
+    () =>
+      lues.filter((p) => !p.alerte || (p.alerte.niveau === "confirmer" && confirmees.has(p.id))),
+    [lues, confirmees],
+  );
 
   /** Ce qui attend encore de partir, sur l'appareil. La capture ne s'arrête
    *  jamais, même sans réseau : ces pièces existent avant toute API. */
@@ -724,7 +739,7 @@ function PmeCapturer() {
        * combien restent à régler sur leur fiche.
        */
       let surLaFiche = 0;
-      for (const p of lues.filter((x) => x.total !== null)) {
+      for (const p of aEnvoyer.filter((x) => x.total !== null)) {
         try {
           await office().capture.enregistrerPaiement({
             pieceId: p.id,
@@ -742,7 +757,7 @@ function PmeCapturer() {
           throw e;
         }
       }
-      return surLaFiche + lues.filter((x) => x.total === null).length;
+      return surLaFiche + aEnvoyer.filter((x) => x.total === null).length;
     },
     onSuccess: async (surLaFiche) => {
       setErreur(null);
@@ -760,7 +775,7 @@ function PmeCapturer() {
     mutationFn: async (partager: boolean) => {
       // « Garder » est la décision de qui transmet au comptable ; le siège
       // termine sans rien décider pour le propriétaire (`useMettreDeCote`).
-      await garder.mutateAsync(lues);
+      await garder.mutateAsync(aEnvoyer);
       return partager;
     },
     onSuccess: async (partager) => {
@@ -873,7 +888,7 @@ function PmeCapturer() {
   const vide6 =
     sansDate.isSuccess &&
     (sansDate.data?.pieces ?? 0) === 0 &&
-    lues.every((p) => p.dateDocument !== null);
+    aEnvoyer.every((p) => p.dateDocument !== null);
   useEffect(() => {
     if (etape === 5 && vide5) setEtape(6);
     else if (etape === 6 && vide6) setEtape(7);
@@ -985,8 +1000,10 @@ function PmeCapturer() {
     setOu("societe");
   }
 
-  const jour = (iso: string | null) =>
-    iso === null ? null : jourOuInstant(iso, locale, { day: "2-digit", month: "long" });
+  const jour = (iso: string | null) => (iso === null ? null : jourDeLaPiece(iso, locale));
+  /** Le nom, dans la langue de la personne, du type que la lecture a reconnu hors facture. */
+  const libelleDuTypeLu = (code: string | null | undefined) =>
+    code ? (typesDeDocument.find((x) => x.code === code)?.libelle ?? null) : null;
 
   /** La pièce montrée à « Vérifier » : une à la fois. */
   const enVerification = lues[Math.min(verifiee, Math.max(0, lues.length - 1))] ?? null;
@@ -1475,7 +1492,7 @@ function PmeCapturer() {
                  * est toujours écrit.
                  */
                 const issue = issueDeLecture(p);
-                const vue = presentation(issue);
+                const vue = presentation(issue, p.alerte);
                 const raison =
                   issue.kind === "refusee"
                     ? libelleDuRefus(issue.motif, t)
@@ -1491,7 +1508,10 @@ function PmeCapturer() {
                       <span className="nom">
                         {issue.kind === "en_cours" ? (
                           // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
-                          <LectureEnCours demandeLe={p.lecture?.demandeLe ?? p.createdAt} />
+                          <LectureEnCours
+                            demandeLe={p.lecture?.demandeLe ?? p.createdAt}
+                            typeDeDocument={p.typeDeDocument}
+                          />
                         ) : (
                           <>
                             <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
@@ -1508,7 +1528,8 @@ function PmeCapturer() {
                             ? [
                                 {
                                   cle: t("pme.lecture.trouve.date"),
-                                  v: jourEtMois(p.dateDocument, locale),
+                                  // L'année se dit : « 01/02 » ne dit pas laquelle (OCR-38).
+                                  v: jourDeLaPiece(p.dateDocument, locale),
                                 },
                               ]
                             : []),
@@ -1586,7 +1607,12 @@ function PmeCapturer() {
                 <ApercuDePiece pieceId={enVerification.id} />
               </button>
               <div className="qui">
-                {enVerification.kind ? (
+                {enVerification.typeLu ? (
+                  // Un type lu hors facture se nomme (procès-verbal, relevé…) : jamais achat ni vente.
+                  <span className="k">
+                    {libelleDuTypeLu(enVerification.typeLuDocument) ?? enVerification.typeLu}
+                  </span>
+                ) : enVerification.kind ? (
                   <span className="k">{t(CLE_DU_TYPE[enVerification.kind])}</span>
                 ) : null}
                 <h1>{enVerification.emetteur ?? t("pme.capture.pieceNonLue")}</h1>
@@ -1598,48 +1624,37 @@ function PmeCapturer() {
                 ) : null}
               </div>
             </div>
-            {(() => {
-              const p = enVerification;
-              const corriger = () =>
-                void navigate({ to: "/pme/piece/$pieceId", params: { pieceId: p.id } });
-              return (
-                <div className="lu">
-                  <LigneLue k={t("pme.extract.issuer")} v={p.emetteur} onCorriger={corriger} />
-                  <LigneLue
-                    k={t("pme.extract.date")}
-                    v={jour(p.dateDocument)}
-                    onCorriger={corriger}
-                  />
-                  <LigneLue
-                    k={t("pme.capture.lu.type")}
-                    v={p.kind === null ? null : t(CLE_DU_TYPE[p.kind])}
-                    onCorriger={corriger}
-                  />
-                  <LigneLue
-                    k={t("pme.capture.lu.total")}
-                    v={
-                      p.total === null
-                        ? null
-                        : `${montant(p.total, locale)} ${p.devise ?? pme.currency}`
-                    }
-                    mono
-                    onCorriger={corriger}
-                  />
-                </div>
-              );
-            })()}
+            <DetailDeLaPiece
+              pieceId={enVerification.id}
+              piece={enVerification}
+              devise={pme.currency}
+              jour={jour}
+              libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
+              onCorriger={() =>
+                void navigate({
+                  to: "/pme/piece/$pieceId",
+                  params: { pieceId: enVerification.id },
+                })
+              }
+            />
             <div className="go">
-              <button
-                type="button"
-                className="pr"
-                onClick={() =>
+              {/*
+               * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a
+               * été lu ; sur une valeur que rien ne prouve, seulement après confirmation.
+               */}
+              <GardeDuBon
+                pieceId={enVerification.id}
+                alerte={enVerification.alerte}
+                derniere={verifiee + 1 >= lues.length}
+                onBon={() => {
+                  setConfirmees((avant) => new Set(avant).add(enVerification.id));
+                  if (verifiee + 1 < lues.length) setVerifiee(verifiee + 1);
+                  else setEtape(5);
+                }}
+                onPasser={() =>
                   verifiee + 1 < lues.length ? setVerifiee(verifiee + 1) : setEtape(5)
                 }
-              >
-                {verifiee + 1 < lues.length
-                  ? t("pme.capture.verif.suivante")
-                  : t("pme.capture.verif.bon")}
-              </button>
+              />
               {aRelire.length > 0 ? (
                 <button
                   type="button"
@@ -1761,9 +1776,9 @@ function PmeCapturer() {
                   </span>
                 </div>
               ) : null}
-              {lues.filter((p) => p.dateDocument === null).length > 0 ? (
+              {aEnvoyer.filter((p) => p.dateDocument === null).length > 0 ? (
                 <div className="lu">
-                  {lues
+                  {aEnvoyer
                     .filter((p) => p.dateDocument === null)
                     .map((p) => (
                       <button
@@ -1796,8 +1811,8 @@ function PmeCapturer() {
             chaque pièce garde son règlement ouvert, sur sa fiche. */}
         {!plusTard && etape === 7 ? (
           <>
-            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: lues.length })}</h1>
-            <p className="c-sous">{t("pme.capture.fin.lues", { count: lues.length })}</p>
+            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: aEnvoyer.length })}</h1>
+            <p className="c-sous">{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</p>
             <div className="c-seg">
               <button
                 type="button"
@@ -1954,7 +1969,7 @@ function PmeCapturer() {
               <span className="rond">
                 <Icone d={G.ok} />
               </span>
-              <h1>{t("pme.capture.fin.lues", { count: lues.length })}</h1>
+              <h1>{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</h1>
               {restantes !== null ? (
                 <p>{t("pme.capture.fin.reste", { count: restantes })}</p>
               ) : null}
@@ -1962,6 +1977,11 @@ function PmeCapturer() {
             <div className="fin">
               {exclues.length > 0 ? (
                 <Fin>{t("pme.capture.fin.gardees", { count: exclues.length })}</Fin>
+              ) : null}
+              {lues.length > aEnvoyer.length ? (
+                <Fin am>
+                  {t("pme.capture.fin.aRevoir", { count: lues.length - aEnvoyer.length })}
+                </Fin>
               ) : null}
               {paye && moyenChoisi ? (
                 <Fin>
@@ -1979,19 +1999,19 @@ function PmeCapturer() {
                 <Fin am>{t("pme.capture.fin.questions", { count: aRepondre.length })}</Fin>
               ) : null}
               {transmis === true ? (
-                <Fin>{t("pme.capture.fin.transmises", { count: lues.length })}</Fin>
+                <Fin>{t("pme.capture.fin.transmises", { count: aEnvoyer.length })}</Fin>
               ) : transmis === false ? (
-                <Fin>{t("pme.capture.fin.conservees", { count: lues.length })}</Fin>
+                <Fin>{t("pme.capture.fin.conservees", { count: aEnvoyer.length })}</Fin>
               ) : null}
             </div>
 
             {transmis === null ? (
-              destination && lues.some(envoyer.reste) ? (
+              destination && aEnvoyer.some(envoyer.reste) ? (
                 <div className="c-envoi">
                   <b>
                     {destination === "proprietaire"
-                      ? t("pme.capture.fin.envoyer.q.proprietaire", { count: lues.length })
-                      : t("pme.capture.fin.envoyer.q", { count: lues.length })}
+                      ? t("pme.capture.fin.envoyer.q.proprietaire", { count: aEnvoyer.length })
+                      : t("pme.capture.fin.envoyer.q", { count: aEnvoyer.length })}
                   </b>
                   {envoiDuLot && envoiDuLot.parties.length === 0 ? (
                     /* Rien n'est parti : une phrase, et réessayer. */
@@ -2007,7 +2027,7 @@ function PmeCapturer() {
                         disabled={terminer.isPending || envoyer.isPending}
                         onClick={() => terminer.mutate(false)}
                       >
-                        {lues.some(garder.peut)
+                        {aEnvoyer.some(garder.peut)
                           ? t("pme.capture.fin.garder")
                           : t("pme.capture.fin.terminer")}
                       </button>
@@ -2015,7 +2035,7 @@ function PmeCapturer() {
                         type="button"
                         className="pr"
                         disabled={terminer.isPending || envoyer.isPending}
-                        onClick={() => envoyer.mutate(lues)}
+                        onClick={() => envoyer.mutate(aEnvoyer)}
                       >
                         {envoyer.isPending ? t("common.loading") : t("pme.capture.fin.envoyer")}
                       </button>
@@ -2087,50 +2107,3 @@ function PmeCapturer() {
     </div>
   );
 }
-
-/**
- * Une ligne de ce que Malica a lu.
- *
- * Trois états, et non deux : la valeur, le vide, et l'absence. `null` est
- * ambre et se dit « je n'ai pas lu » — pas « 0 ». Confondre les deux sur une
- * pièce comptable est la pire chose que cet écran puisse faire.
- */
-function LigneLue({
-  k,
-  v,
-  mono,
-  onCorriger,
-}: {
-  k: string;
-  v: string | null;
-  mono?: boolean;
-  onCorriger?: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <button
-      type="button"
-      onClick={onCorriger}
-      aria-label={`${k} — ${t("pme.capture.lu.corriger")}`}
-    >
-      <span className="k">{k}</span>
-      <span className={["v", mono ? "mono" : "", v === null ? "am" : ""].filter(Boolean).join(" ")}>
-        {v ?? t("pme.capture.lu.nonLu")}
-      </span>
-      <span className="ed" aria-hidden>
-        <svg viewBox="0 0 24 24" className="g">
-          <path d="M4 20h4L19 9l-4-4L4 16z" />
-        </svg>
-      </span>
-    </button>
-  );
-}
-
-/** Les deux seuls types que la lecture rend aujourd'hui. Le référentiel en
- *  porte douze, et `referentiel.typesDeDocument` les nomme ; `PieceLue.kind`,
- *  lui, n'en porte que deux. On n'affiche donc que ce qu'on reçoit — et par
- *  une clé, jamais par le code de la base. */
-const CLE_DU_TYPE: Record<"facture_achat" | "facture_vente", MessageKey> = {
-  facture_achat: "pme.capture.type.achat",
-  facture_vente: "pme.capture.type.vente",
-};

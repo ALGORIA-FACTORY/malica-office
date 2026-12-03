@@ -123,6 +123,7 @@ const CONTEXTE: ContexteControle = {
   // Soixante jours, comme le pack tunisien : au-delà, l'écart entre la date de
   // la pièce et celle de sa réception est signalé.
   ecartDateJours: 60,
+  ecartDateMaxJours: 366,
   doublonProbable: null,
   deviseDuDossier: DEVISE_D_ESSAI,
   // Les cours de change s'éprouvent à part (`le-cours-de-change.test.ts`).
@@ -400,6 +401,53 @@ describe("nature de la pièce", () => {
   it("nature inconnue : réserve", () => {
     assert.equal(statut(facture({ documentKind: null }), "nature_piece").statut, "reserve");
   });
+  /*
+   * UN TITRE DOUBLE EST UNE FACTURE (OCR-16, pilote du 27 novembre 2026). Un magasin imprime
+   * « Bon de Livraison/Facture » : la pièce porte son numéro, ses montants, sa TVA et son timbre,
+   * elle EST une facture d'achat — et se rejetait sur le seul mot « livraison ». Le motif du bon
+   * de livraison (`ref.titres_de_piece`) ne retient plus un titre qui se dit aussi facture ;
+   * un bon de livraison seul, lui, reste rejeté, comme une proforma ou un avoir d'un titre double.
+   */
+  it("un titre double « Bon de Livraison/Facture » est une facture : pas de rejet", () => {
+    for (const titre of [
+      "Bon de Livraison/Facture",
+      "BON DE LIVRAISON / FACTURE",
+      "Bon de livraison - Facture n° FAC-26M12LIV-266322",
+      "Facture / Bon de livraison",
+      "FACTURE ET BON DE LIVRAISON",
+    ]) {
+      const c = statut(facture({ titre }), "nature_piece");
+      assert.equal(c.statut, "conforme", `${titre} : ${c.motif}`);
+    }
+  });
+  it("un bon de livraison seul reste rejeté, même à côté d'un mot qui ne dit pas « facture »", () => {
+    for (const titre of [
+      "Bon de Livraison",
+      "BON DE LIVRAISON N° 12",
+      "Bon de livraison facturable",
+    ]) {
+      assert.equal(statut(facture({ titre }), "nature_piece").statut, "rejet", titre);
+    }
+  });
+  it("un titre double ne lève aucun autre refus : proforma, devis, avoir restent ce qu'ils sont", () => {
+    assert.equal(
+      statut(facture({ titre: "Bon de Livraison/Facture proforma" }), "nature_piece").statut,
+      "rejet",
+    );
+    assert.equal(
+      statut(facture({ titre: "Bon de livraison/Facture d'avoir" }), "nature_piece").statut,
+      "rejet",
+    );
+    const avoir = statut(
+      facture({
+        titre: "Bon de Livraison/Facture",
+        textePage: "Bon de Livraison/Facture Fournisseur SA Avoir n° AV-2026-12 Total TTC",
+      }),
+      "nature_piece",
+    );
+    assert.equal(avoir.statut, "anomalie", avoir.motif);
+    assert.equal(avoir.preuves["documentType"], "avoir");
+  });
   it("un titre qu'on n'a pas pu lire ne fait pas une facture : anomalie, jamais un achat", () => {
     // Le haut de l'avoir arabe du jeu synthétique (cas 047), tel que la couche
     // de texte de Chromium le relève : des glyphes sans correspondance Unicode.
@@ -412,6 +460,54 @@ describe("nature de la pièce", () => {
       statut(facture({ titre: "FACTURE PROFORMA \u0000ﺢ" }), "nature_piece").statut,
       "rejet",
     );
+  });
+  /*
+   * UN AVOIR NE SE LIT PAS EN ACHAT PARCE QUE SON TITRE EST AILLEURS (audit du 1er décembre 2026,
+   * OCR-23). Le titre se cherchait dans la bande du haut de la première page : un avoir titré
+   * plus bas, ou dont le haut n'a pas été relevé, se jugeait « facture » aux montants positifs,
+   * et l'écriture partait inversée. Les marques d'avoir sans équivoque (`ref.titres_de_piece`,
+   * portée `page`) se cherchent sur toute la page.
+   */
+  it("une marque d'avoir imprimée hors du titre fait un avoir : jamais un achat", () => {
+    const c = statut(
+      facture({
+        titre: "FACTURE",
+        textePage: "FACTURE Fournisseur SA Avoir n° AV-2026-12 Total TTC",
+      }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "anomalie");
+    assert.match(c.motif, /avoir/i);
+  });
+  it("la marque d'un avoir arabe, imprimée hors du haut, se reconnaît aussi", () => {
+    const c = statut(
+      facture({ titre: null, textePage: "فاتورة المورد إشعار دائن عدد 12 المجموع" }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "anomalie");
+  });
+  it("le mot « avoir » dans une phrase ne fait pas un avoir", () => {
+    const c = statut(
+      facture({ titre: "FACTURE", textePage: "FACTURE Le paiement doit avoir lieu sous 30 jours" }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "conforme");
+  });
+  it("un avoir reconnu hors du titre se lie à sa facture quand le cabinet le traite ainsi", () => {
+    const c = statut(
+      facture({ titre: "FACTURE", textePage: "FACTURE Facture d'avoir n° 9" }),
+      "nature_piece",
+      {
+        ...CONTEXTE,
+        avoirs: {
+          traitement: "lie_facture",
+          ecriture: "extourne",
+          lu: { pack: "pack", jour: "2026-09-10", valeurs: {} },
+        },
+      },
+    );
+    assert.equal(c.statut, "reserve");
+    assert.equal(c.preuves["avoir"], true);
   });
   it("aucun titre relevé : la nature se propose, mais en réserve, nommée", () => {
     const c = statut(facture({ titre: null }), "nature_piece");

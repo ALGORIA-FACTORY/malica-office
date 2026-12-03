@@ -32,14 +32,27 @@ import {
   type LigneDeCarte,
 } from "../relances/courriel-de-notification.ts";
 
-import { factureDuCabinet } from "./decor-de-facture.ts";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
+import { factureDuCabinet, payerEnLigne } from "./decor-de-facture.ts";
+import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 3 }) : null;
+const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 4 }) : null;
 
 /** Le jour que le robot facture : un littéral, comme les autres épreuves de la facturation. */
 const JOUR = "2026-11-20";
-const ANNEE = JOUR.slice(0, 4);
+
+/**
+ * L'année du numéro : celle du jour de la plateforme — la facture naît le jour où l'on l'encaisse, pas
+ * le `JOUR` du décor (`facturation.jour_de_la_plateforme()`). Un littéral d'année ici faisait échouer
+ * l'épreuve dès le 1er janvier 2027 : elle suit l'horloge de la plateforme, comme le numéro.
+ */
+async function anneeDuNumero(db: pg.PoolClient): Promise<string> {
+  const { rows } = await db.query<{ annee: string }>(
+    "select extract(year from plateforme.jour_de_la_plateforme())::int::text as annee",
+  );
+  return rows[0]!.annee;
+}
 
 /** Une banque manifestement fausse : jamais une vraie coordonnée dans le dépôt. */
 const BANQUE_D_ESSAI = {
@@ -123,9 +136,9 @@ async function unePme(db: pg.PoolClient, nom = "PME facturée"): Promise<Pme> {
     "Dirigeante d'essai",
   ]);
   const { rows: o } = await db.query<{ id: string }>(
-    `insert into identity.organizations (kind, name, jurisdiction, currency, adresse)
-     values ('pme', $1, 'TN', 'TND', 'Adresse de la PME') returning id`,
-    [nom],
+    `insert into identity.organizations (kind, name, jurisdiction, currency, adresse, legal_id)
+     values ('pme', $1, 'TN', 'TND', 'Adresse de la PME', $2) returning id`,
+    [nom, matriculeDEssai()],
   );
   const tenant = o[0]!.id;
   await db.query(
@@ -150,14 +163,20 @@ async function unePme(db: pg.PoolClient, nom = "PME facturée"): Promise<Pme> {
  * paiement) ; rend sa facture de base. La série se juge ici, pas le paiement.
  */
 async function facturer(db: pg.PoolClient, s: Socle, p: Pme) {
-  await enAdmin(db);
-  await db.query("select set_config('malica.paye_d_abord_le', $1, true)", [JOUR]);
-  await db.query("select facturation.facturation_du_titulaire($1, $2::date, 1, $3)", [
-    p.licence,
-    JOUR,
-    s.operateur,
+  // R1 (règle simple du 28 novembre 2026) : la facture naît au paiement. La tour ouvre le
+  // périmètre « PME », le robot chiffre la première période, la PME la paie, la facture naît réglée.
+  await enPersonne(db, s.operateur);
+  await db.query("select plateforme.facturation_auto_regler('pme', true, 1, $1)", [
+    "Essai : la série se juge ici",
   ]);
-  await db.query("select set_config('malica.paye_d_abord_le', '', true)");
+  await enAdmin(db);
+  await db.query("select facturation.du_a_payer($1, $2::date, $3)", [p.licence, JOUR, s.operateur]);
+  const { rows: dus } = await db.query<{ paiement: string }>(
+    "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+    [p.licence],
+  );
+  assert.ok(dus[0], "la première période est due");
+  await payerEnLigne(db, p.titulaire, dus[0].paiement);
   const { rows } = await db.query<{ id: string; numero: string }>(
     `select id, numero from facturation.factures
       where licence_id = $1 and payeur_type = 'titulaire' order by created_at, numero`,
@@ -179,8 +198,9 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const s = await socle(db);
       const a = await facturer(db, s, await unePme(db, "PME A"));
       const b = await facturer(db, s, await unePme(db, "PME B"));
-      assert.match(a.numero, new RegExp(`^MO-TN-I11-${ANNEE}-\\d{6}$`));
-      assert.match(b.numero, new RegExp(`^MO-TN-I11-${ANNEE}-\\d{6}$`));
+      const annee = await anneeDuNumero(db);
+      assert.match(a.numero, new RegExp(`^MO-TN-I11-${annee}-\\d{6}$`));
+      assert.match(b.numero, new RegExp(`^MO-TN-I11-${annee}-\\d{6}$`));
       assert.equal(rang(b.numero), rang(a.numero) + 1, "sans trou");
     });
   });
@@ -207,6 +227,25 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       db
         .query<{ n: string }>("select facturation.numero_de_facture($1::date) as n", [annee])
         .then((r) => r.rows[0]!.n);
+    // Le numéro de processus de B se lit AVANT qu'il ne tire : sa connexion sera occupée à attendre.
+    const pidDeB = (await b.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid;
+    /**
+     * Attend que B soit ARRIVÉ au verrou que A tient (la base le dit : `wait_event_type = 'Lock'`).
+     * Un délai fixe ne prouvait rien sur une machine chargée : B n'était parfois pas encore arrivé,
+     * et A validait ou s'annulait avant lui.
+     */
+    const attendreLeVerrou = async () => {
+      for (let i = 0; i < 3000; i += 1) {
+        const { rows: en } = await pool!.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+            where pid = $1 and wait_event_type = 'Lock'`,
+          [pidDeB],
+        );
+        if (en[0]!.n > 0) return;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.fail("B n'est jamais arrivé au verrou de A");
+    };
     try {
       // A tire et s'annule : B, qui attendait, prend le MÊME numéro — aucun trou.
       await a.query("begin");
@@ -214,7 +253,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const premier = await tirer(a);
       let fini = false;
       const enAttente = tirer(b).then((n) => ((fini = true), n));
-      await new Promise((r) => setTimeout(r, 150));
+      await attendreLeVerrou();
       assert.equal(fini, false, "B attend le verrou de A");
       await a.query("rollback");
       assert.equal(await enAttente, premier, "le numéro d'une émission annulée est repris");
@@ -225,7 +264,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       await b.query("begin");
       const valide = await tirer(a);
       const suivant = tirer(b);
-      await new Promise((r) => setTimeout(r, 100));
+      await attendreLeVerrou();
       await a.query("commit");
       assert.equal(rang(await suivant), rang(valide) + 1);
       await b.query("rollback");
@@ -244,10 +283,13 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const s = await socle(db);
       const ancienne = await facturer(db, s, await unePme(db, "PME d'avant"));
       // Une facture de l'ancienne série, telle que le pilote en porte.
-      await db.query("update facturation.factures set numero = $2 where id = $1", [
-        ancienne.id,
-        "ALG-202611-90001",
-      ]);
+      // Fixture only: ageing an issued invoice is what the freeze forbids; the test rolls back.
+      await sansLaGarde(db, "une_facture_emise_ne_change_jamais", () =>
+        db.query("update facturation.factures set numero = $2 where id = $1", [
+          ancienne.id,
+          "ALG-202611-90001",
+        ]),
+      );
       const neuve = await facturer(db, s, await unePme(db, "PME d'après"));
       assert.match(neuve.numero, /^MO-TN-I11-/);
       const { rows } = await db.query<{ numero: string }>(
@@ -304,7 +346,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       await refuse(db, () => db.query("update plateforme.reglages_factures set serie = 'X'"), /R7/);
       // La série nouvelle numérote la facture suivante.
       const f = await facturer(db, s, p);
-      assert.match(f.numero, new RegExp(`^MO-TN-I12-${ANNEE}-\\d{6}$`));
+      assert.match(f.numero, new RegExp(`^MO-TN-I12-${await anneeDuNumero(db)}-\\d{6}$`));
     });
   });
 
@@ -451,8 +493,10 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const expert = randomUUID();
       await personnesDEssai(db, expert);
       const { rows: c } = await db.query<{ id: string }>(
-        `insert into identity.organizations (kind, name, jurisdiction, currency)
-         values ('cabinet', 'Cabinet du mois', 'TN', 'TND') returning id`,
+        `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id, adresse)
+         values ('cabinet', 'Cabinet du mois', 'TN', 'TND', $1, $2) returning id`,
+        // La facture du mois porte le matricule et l'adresse du cabinet (20261231500100).
+        [matriculeDEssai(), ADRESSE_D_ESSAI],
       );
       const cabinet = c[0]!.id;
       await db.query(
@@ -563,6 +607,12 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const p = await unePme(db);
       // Le courriel est fermé à l'émission, comme les factures émises avant ce courriel. Le
       // renvoi dit l'état du jour (réglée ou à régler) : le code suit l'encaissement.
+      // La préférence prime sur ce courriel dans cette épreuve (décision du CEO du 30/11/2026 : par défaut la
+      // facture passe outre ; l'état « respecter » se règle en base par catégorie).
+      await db.query(
+        `insert into notif.reglages_transactionnels (categorie, passer_outre_preferences, motif)
+         values ('facture_paiement', false, 'Épreuve : la préférence prime')`,
+      );
       await db.query(
         `insert into notif.preferences (user_id, email_actif) values ($1, false)
          on conflict (user_id) do update set email_actif = false`,

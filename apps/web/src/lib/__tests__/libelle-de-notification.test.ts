@@ -31,6 +31,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(seMontreIci("piece.retournee", true)).toBe(true);
     expect(seMontreIci("facture.emise.pme", true)).toBe(false);
     expect(seMontreIci("facture.emise.pme", false)).toBe(true);
+    // R-15 : le rattachement d'une société à la licence parle d'abonnement.
+    expect(seMontreIci("licence.rattachee", true)).toBe(false);
+    expect(seMontreIci("licence.rattachee", false)).toBe(true);
+  });
+
+  it("le rattachement d'une société à la licence a sa phrase et mène à l'abonnement (R-15)", () => {
+    expect(cleDuGenre("licence.rattachee")).toBe("notif.kind.licence.rattachee");
+    expect(gesteDeLaQuestion("licence.rattachee")).toBe("abonnement");
   });
 
   it("un genre inconnu a sa phrase par défaut", () => {
@@ -43,6 +51,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(cleDuGenre("acces.propose", { acces_id: "a", tranchee: "actif" })).toBe(
       "notif.kind.acces.accepte",
     );
+  });
+
+  it("une proposition que le cabinet a retirée se dit retirée, pas « proposée » (AFF-12)", () => {
+    expect(cleDuGenre("acces.propose", { acces_id: "a", tranchee: "termine" })).toBe(
+      "notif.kind.acces.retire",
+    );
+    // Elle ne promet plus de proposition à répondre : elle mène à l'abonnement.
+    expect(gesteDeLaQuestion("acces.propose", { tranchee: "termine" })).toBe("abonnement");
   });
 
   it("« Voir la proposition » ne s'offre que sur une proposition encore ouverte", () => {

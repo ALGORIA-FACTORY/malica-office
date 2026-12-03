@@ -37,6 +37,7 @@ import { EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
@@ -73,7 +74,7 @@ import {
   valeurDuChamp,
   valeurLisible,
 } from "@/lib/champ-lisible";
-import { feuDuStatut } from "@/lib/file-cabinet";
+import { feuDuStatut, montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { MOT_CABINET } from "@/lib/statut";
@@ -620,10 +621,13 @@ function CabinetReviewDeLaPiece() {
   const luPourDecision = extraction?.payload as
     { issuer?: string; currency?: string; totals?: { ttc?: string | null } } | undefined;
   /** « ÉMETTEUR · montant devise », tel que lu — la décision et le panneau du retour. */
+  // Le montant est celui de la file quand elle connaît la pièce (CAB-44) : un
+  // seul chiffre, pas le total brut de la lecture que le jugement n'a pas retenu.
+  const montantDuTitreLu = montantDuTitre(dansLaFile, luPourDecision?.totals?.ttc);
   const titreDeLaPiece = [
     luPourDecision?.issuer,
-    luPourDecision?.totals?.ttc
-      ? `${montant(luPourDecision.totals.ttc, locale)} ${luPourDecision.currency ?? ""}`.trim()
+    montantDuTitreLu
+      ? `${montant(montantDuTitreLu, locale)} ${luPourDecision?.currency ?? ""}`.trim()
       : null,
   ]
     .filter(Boolean)
@@ -781,6 +785,7 @@ function CabinetReviewDeLaPiece() {
               client: dansLaFile?.clientName ?? "",
             })}
           </p>
+          <MotifDeLaDemande motif={dansLaFile?.demandeMotif} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -791,6 +796,7 @@ function CabinetReviewDeLaPiece() {
               {t("cab.demande.accorder")}
             </button>
             <input
+              dir="auto"
               value={noteDeRefus}
               onChange={(e) => setNoteDeRefus(e.target.value)}
               maxLength={limiteDuMotif}

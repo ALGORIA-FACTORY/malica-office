@@ -23,8 +23,16 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  * les données et persiste le résultat ; elle ne pense pas à leur place.
  */
 
+import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import {
+  construireLaVue,
+  type ChampLuPourLaVue,
+  type RoleDeVue,
+  type VueDeLaLecture,
+} from "@malica/socle/vue-de-la-lecture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
+import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
   RangementPrive,
@@ -40,9 +48,11 @@ import type { Requete } from "../db.ts";
 import {
   analyserPiece,
   exposantDeLaDevise,
+  jugerLaPiece,
   lireLesDevises,
   lireParametres,
 } from "../scan/analyse.ts";
+import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
 import {
   appliquerLesPrecisions,
@@ -61,6 +71,7 @@ import {
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
   COLONNES_DU_CIRCUIT,
@@ -231,7 +242,14 @@ function retenueJugee(
 ): { montant: string; totalTtc: string } | null {
   const mineure = juge?.["retenue_mineure"];
   const du = juge?.["du_mineur"];
-  if (juge?.["etat"] !== "tranche" || mineure == null || du == null || exposant == null)
+  // Une retenue de zéro (« aucune retenue », choisie au crayon) n'est pas une retenue.
+  if (
+    juge?.["etat"] !== "tranche" ||
+    mineure == null ||
+    Number(mineure) === 0 ||
+    du == null ||
+    exposant == null
+  )
     return null;
   const e = Number(exposant);
   return {
@@ -485,6 +503,27 @@ async function piecesLuesDe(
               -- Le nom de l'émetteur corrigé par une personne (R7 : la lecture
               -- reste telle quelle), que la liste préfère au nom lu.
               h.emetteur_dit,
+              -- L'en-tête d'une pièce d'un type HORS FACTURE (procès-verbal, relevé, quittance) :
+              -- les champs que le sudoku a lus sous la grille de son type, par le rôle que
+              -- ref.grille_en_tete leur donne (émetteur, date, total). Une facture n'en a pas.
+              (select jsonb_object_agg(t.role, t.valeur)
+                 from (select distinct on (e.role) e.role, l.valeur
+                         from capture.champs_lus l
+                         join ref.grille_en_tete e
+                           on e.grille_code = l.grille_code and e.champ_code = l.champ_code
+                        where l.piece_id = p.id and l.valeur is not null and l.rang is null
+                          and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                               where x.piece_id = p.id
+                                               order by x.created_at desc limit 1)
+                        order by e.role, e.ordre) t) as en_tete,
+              (select x.grille_code from capture.champs_lus x
+                where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
+              (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
+              not exists (select 1 from ref.grille_en_tete e
+                           where e.role = 'total'
+                             and e.grille_code = (select x.grille_code from capture.champs_lus x
+                                                   where x.piece_id = p.id
+                                                   order by x.created_at desc limit 1)) as type_sans_total,
               case when h.a_une_lecture then null else ${REFUS_DE_LECTURE} end as lecture_refusee,
               w.etat as lecture_etat, w.dernier_motif as lecture_motif,
               w.prenable_a as lecture_reessaie_le, w.demande_le as lecture_demande_le,
@@ -576,31 +615,88 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur
+        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
                     a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur
+                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                    -- Le contrôle de nature a reconnu un avoir (titre, ou marque hors du
+                    -- titre) : l'alerte de lecture le dit (audit du 1er décembre 2026).
+                    exists (select 1 from jsonb_array_elements(a.controles) c
+                             where c ->> 'code' = 'nature_piece'
+                               and (c -> 'preuves' ->> 'avoir' = 'true'
+                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
                  on e.id = a.extraction_id
               where a.piece_id = t.id
               order by a.created_at desc limit 1
-           ) j
-          where j.retenue_mineure is not null`,
+           ) j`,
         [ids],
       )
     : { rows: [] };
   const jugesParPiece = new Map(
     (juges as Record<string, unknown>[]).map((j) => [String(j["piece_id"]).toLowerCase(), j]),
   );
+  /*
+   * À QUI SONT LES PIÈCES TYPÉES (OCR-38). Une quittance, un PV, un relevé dont les parties lues ne
+   * sont pas la société du dossier se disent « autre société » : la règle est celle du Socle, les
+   * champs qui nomment une partie viennent de `ref.grille_parties`. Une facture n'est pas concernée.
+   */
+  const typees = (rows as Record<string, unknown>[])
+    .filter((r) => r["grille_lue"] !== null && r["grille_lue"] !== "facture")
+    .map((r) => r["id"] as string);
+  const titulaires = await auNomDeLaSocieteParPiece(db, typees);
+  /*
+   * LE TYPE LU, PAR SON CODE DE TYPE DE DOCUMENT (recu_quittance -> recu_de_paiement) : le référentiel
+   * le nomme en fr, en et ar (`referentiel.typesDeDocument`). Une requête pour la liste, seulement
+   * pour les grilles typées lues — jamais une sous-requête par pièce (budget de lecture de la liste).
+   */
+  const typesDeDocument = new Map<string, string>();
+  if (typees.length > 0) {
+    const grilles = [
+      ...new Set(
+        (rows as Record<string, unknown>[])
+          .map((r) => r["grille_lue"] as string | null)
+          .filter((g): g is string => g !== null && g !== "facture"),
+      ),
+    ];
+    const { rows: documents } = await db.query<{
+      tenant_id: string;
+      grille: string;
+      document_type: string | null;
+    }>(
+      `select o.id as tenant_id, g.code as grille, g.document_type
+         from organizations_v o
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grilles g on g.pack_version_id = jp.id
+        where o.id = any($1::uuid[]) and g.code = any($2::text[]) and g.document_type is not null
+        order by jp.effective_from`,
+      [
+        [...new Set((rows as Record<string, unknown>[]).map((r) => r["tenant_id"] as string))],
+        grilles,
+      ],
+    );
+    for (const d of documents)
+      typesDeDocument.set(`${d.tenant_id.toLowerCase()}/${d.grille}`, d.document_type!);
+  }
   for (const r of rows as Record<string, unknown>[]) {
-    const juge = jugesParPiece.get(String(r["id"]).toLowerCase());
+    const id = String(r["id"]).toLowerCase();
     parSociete
       .get((r["tenant_id"] as string).toLowerCase())
-      ?.push(versPieceLue(r, exposants, juge));
+      ?.push(
+        versPieceLue(
+          r,
+          exposants,
+          jugesParPiece.get(id),
+          titulaires.get(id) ?? null,
+          typesDeDocument.get(
+            `${String(r["tenant_id"]).toLowerCase()}/${String(r["grille_lue"])}`,
+          ) ?? null,
+        ),
+      );
   }
   return tenantIds.map((tenantId) => ({
     tenantId,
@@ -617,6 +713,10 @@ function versPieceLue(
   r: Record<string, unknown>,
   exposants: ReadonlyMap<string, number>,
   juge?: Record<string, unknown>,
+  /** `false` : les parties lues d'une pièce typée ne sont pas la société du dossier. */
+  auNomDeLaSociete: boolean | null = null,
+  /** Le code de type de document de la grille lue (le référentiel le nomme dans la langue de l'écran). */
+  typeLuDocument: string | null = null,
 ) {
   /*
    * CE QUE LA PERSONNE A CORRIGÉ VAUT DANS LA LISTE COMME SUR LA FICHE (pilote, 22 novembre
@@ -631,10 +731,57 @@ function versPieceLue(
     document_date?: string;
     document_kind?: string;
     currency?: string;
-    totals?: { ttc?: string };
+    totals?: { ttc?: string; base_ht?: string; vat?: string };
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
+  /*
+   * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). L'en-tête d'un procès-verbal, d'un relevé, d'une
+   * quittance se lit dans les champs de sa grille (`ref.grille_en_tete`), pas dans la désignation
+   * d'une facture. Il ne passe qu'APRÈS ce que la lecture de facture et la personne ont dit : il
+   * ne remplace jamais une valeur, il remplit un vide. Le total d'une quittance est son net reçu,
+   * en unités mineures dans le champ : il se rend à la précision de la devise du dossier.
+   */
+  const grilleLue = (r["grille_lue"] as string | null) ?? null;
+  const typee = grilleLue !== null && grilleLue !== "facture";
+  const enTete = typee
+    ? ((r["en_tete"] ?? {}) as { emetteur?: string; date?: string; total?: string })
+    : {};
+  const deviseDossier = (r["devise_dossier"] as string | null) ?? null;
+  const decimalesDossier = deviseDossier === null ? undefined : exposants.get(deviseDossier);
+  const totalTypee =
+    enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
+      ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
+      : null;
   const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
+  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
+  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
+  const dateDocument =
+    cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date ?? enTete.date ?? null, dit.date);
+  /*
+   * CE QUE LA PIÈCE DOIT DIRE AVANT DE PARTIR (audit du 1er décembre 2026 : OCR-34, CAB-42).
+   * La même règle du Socle pour l'écran de vérification et la file du cabinet. Une pièce qui
+   * n'est pas encore lue, ou qui n'a pas à l'être (reçu, document joint), n'a rien à dire.
+   */
+  const alerte =
+    r["status"] === "capturee" || Boolean(r["accompagne"]) || Boolean(r["jointe"])
+      ? null
+      : alerteDeLecture({
+          total,
+          emetteur,
+          dateDocument,
+          // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
+          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
+          ...(typee
+            ? {
+                typeSansTotal: r["type_sans_total"] === true,
+                autreSociete: auNomDeLaSociete === false,
+              }
+            : {}),
+          jugement: juge
+            ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
+            : null,
+        });
   return {
     id: r["id"] as string,
     status: r["status"] as string,
@@ -647,9 +794,9 @@ function versPieceLue(
     jointe: Boolean(r["jointe"]),
     comptabilite: Boolean(r["comptabilite"]),
     remiseLe: r["remise_le"] ? new Date(r["remise_le"] as string).toISOString() : null,
-    emetteur: (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? null,
+    emetteur,
     // La date donnée à la main complète une date non lue, comme sur la fiche.
-    dateDocument: cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date, dit.date),
+    dateDocument,
     kind:
       cab?.documentKind ??
       // Le côté dit l'emporte sur le côté lu : la personne sait si elle a
@@ -664,12 +811,21 @@ function versPieceLue(
       sensDeclare(r["document_kind"]),
     // Le TTC corrigé l'emporte sur le TTC lu, comme sur la fiche ; l'écriture du cabinet sur les deux.
     // Une retenue tranchée : le net à payer (TTC − retenue), la même règle que la fiche.
-    total: cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? null,
+    total,
     // Le TTC avant retenue et la retenue, que la ligne dit sous le net (`null` : aucune).
     retenue: cab || !retenue ? null : { montant: retenue.montant, totalTtc: retenue.totalTtc },
+    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40).
+    ht: lu?.totals?.base_ht ?? null,
+    tva: lu?.totals?.vat ?? null,
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
+    // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
+    typeLu: typee ? grilleLue : null,
+    // Le même type, par son code de type de document : l'écran le nomme dans la langue de la personne.
+    typeLuDocument: typee ? typeLuDocument : null,
+    typeSansTotal: typee ? r["type_sans_total"] === true : false,
+    alerte,
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
     suivi: versSuivi(r),
@@ -878,6 +1034,26 @@ export const capture = {
     );
     const r = rows[0]!.r;
     return { pieceId: r.piece_id, rayon: r.rayon, nom: r.nom };
+  },
+
+  /**
+   * Renommer un rayon de son espace privé : le mot change sur tous ses rangements de la
+   * société, jamais sur ceux d'un autre (UX-15). Renvoie combien de papiers ont changé de rayon.
+   */
+  async renommerRayon(
+    db: Requete,
+    tenantId: string,
+    ancien: string,
+    nouveau: string,
+  ): Promise<{ renommes: number }> {
+    for (const mot of [ancien, nouveau])
+      if (typeof mot !== "string" || mot.trim().length === 0 || mot.length > 40)
+        throw new Error("rangement.invalide");
+    const { rows } = await db.query<{ r: { renommes: number } }>(
+      `select public.rayon_renommer($1, $2, $3) as r`,
+      [tenantId, ancien, nouveau],
+    );
+    return { renommes: Number(rows[0]!.r.renommes) };
   },
 
   async lister(db: Requete, tenantId: string) {
@@ -1423,6 +1599,92 @@ export const capture = {
   },
 
   /**
+   * Ce que la dernière lecture d'une pièce TYPÉE (relevé, procès-verbal) a trouvé, regroupé pour être
+   * relu à « Vérifier la lecture » : les soldes et les lignes d'un relevé, le quorum, l'affectation, les
+   * résolutions et leurs voix d'un procès-verbal, et ce qui se ferme (OCR-26, OCR-27).
+   *
+   * Les rôles de la vue (quel champ de la grille est « solde initial », « votes pour »…) sont ceux de
+   * `ref.grille_vue` pour la juridiction du dossier (R4) ; le regroupement et la fermeture sont ceux du
+   * Socle (`construireLaVue`, pur). Les montants sont rendus à la précision de la devise du dossier.
+   * Rien n'est écrit ; la lecture passe sous l'identité de l'appelant : qui ne peut pas lire la pièce
+   * n'en voit rien. `null` : aucune lecture typée (une facture, une pièce non lue).
+   */
+  async vueDeLaLecture(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+    const { rows: lus } = await db.query<{
+      grille_code: string;
+      champ_code: string;
+      rang: number | null;
+      valeur: string | null;
+      statut: ChampLuPourLaVue["statut"];
+    }>(
+      `with derniere as (
+         select l.lecture_id
+           from capture.champs_lus l
+          where l.piece_id = $1
+          order by l.created_at desc, l.lecture_id
+          limit 1)
+       select l.grille_code, l.champ_code, l.rang, l.valeur, l.statut
+         from capture.champs_lus l
+         join derniere d on d.lecture_id = l.lecture_id
+        where l.piece_id = $1 and l.champ_code is not null and l.statut is not null`,
+      [pieceId],
+    );
+    const grille = lus[0]?.grille_code;
+    if (!grille) return null;
+    const { rows: roles } = await db.query<{
+      section: RoleDeVue["section"];
+      groupe: string | null;
+      role: string;
+      champ_code: string;
+      sens_champ_code: string | null;
+      ordre: number;
+      type: string | null;
+      devise: string;
+    }>(
+      `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
+              o.currency as devise
+         from pieces_v pv
+         join organizations_v o on o.id = pv.tenant_id
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grille_vue v on v.pack_version_id = jp.id and v.grille_code = $2
+         left join ref.grilles g on g.pack_version_id = v.pack_version_id and g.code = v.grille_code
+         left join ref.grille_champs gc on gc.grille_id = g.id and gc.code = v.champ_code
+        where pv.id = $1
+          and v.valid_from <= current_date and (v.valid_to is null or v.valid_to >= current_date)
+        order by v.ordre`,
+      [pieceId, grille],
+    );
+    if (roles.length === 0) return null;
+    const { rows: devises } = await db.query<{ exposant: number }>(
+      `select exposant from ref.devises where code = $1`,
+      [roles[0]!.devise],
+    );
+    const decimales = devises[0] ? Number(devises[0].exposant) : undefined;
+    // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
+    const montant = (mineure: string) =>
+      decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);
+    return construireLaVue(
+      grille,
+      roles.map((r) => ({
+        section: r.section,
+        groupe: r.groupe,
+        role: r.role,
+        champ: r.champ_code,
+        sensChamp: r.sens_champ_code,
+        ordre: Number(r.ordre),
+        type: r.type ?? "texte",
+      })),
+      lus.map((l) => ({
+        champ: l.champ_code,
+        rang: l.rang === null ? null : Number(l.rang),
+        valeur: l.valeur,
+        statut: l.statut,
+      })),
+      { montant },
+    );
+  },
+
+  /**
    * Persiste le résultat de la lecture, et les articles cités qui en découlent.
    *
    * Les deux RPC sont ici dans UNE transaction, là où l'ancien flux les appelait
@@ -1478,6 +1740,8 @@ export const capture = {
             tva: enDecimales(n.montants.tva),
             droits: n.montants.autres.map(enDecimales),
             ttc: enDecimales(n.montants.ttc),
+            // Le montant que le moteur retient, jamais une retenue nulle.
+            ...(n.montants.retenue ? { retenue: enDecimales(n.montants.retenue) } : {}),
           };
     /*
      * Les lignes tiennent-elles ? Le jugement des montants tient le pied ; une
@@ -1572,6 +1836,89 @@ export const capture = {
       [piece.jurisdiction, piece.jour, locale],
     );
     return rows;
+  },
+
+  /**
+   * Les retenues à la source qu'une personne peut CHOISIR pour une pièce dont la lecture n'a
+   * pas lu la retenue (décision du dirigeant, 2 décembre 2026) : celles du référentiel en
+   * vigueur à la DATE de la pièce, dans son sens (la TVA retenue par un payeur public ne joue
+   * qu'à la vente), avec leur libellé traduit, leur famille, leur base et leur seuil. Aucun
+   * taux ni libellé n'est écrit ici (R4) ; le libellé se dit dans la langue demandée, à défaut
+   * en français.
+   */
+  async retenuesAChoisir(db: Requete, pieceId: string, locale: string) {
+    const piece = await jourDeLaPiece(db, pieceId);
+    // Le sens de la pièce : celui que la personne a dit, à défaut celui de la lecture.
+    const { rows: sens } = await db.query<{ sens: string | null }>(
+      `select coalesce(
+                (select q.valeur from capture.precisions q
+                  where q.piece_id = p.id and q.champ = 'sens'
+                  order by q.decided_at desc limit 1),
+                (select x.payload ->> 'document_kind' from capture.extractions x
+                  where x.piece_id = p.id order by x.created_at desc limit 1),
+                p.document_kind) as sens
+         from capture.pieces p where p.id = $1`,
+      [pieceId],
+    );
+    const court =
+      sens[0]?.sens === "facture_achat"
+        ? "achat"
+        : sens[0]?.sens === "facture_vente"
+          ? "vente"
+          : null;
+    const { rows } = await db.query<{
+      code: string;
+      taux: string;
+      libelle: string;
+      seuil: string | null;
+      base: "ttc" | "tva";
+      famille: "ir" | "tva";
+      sens: "tous" | "achat" | "vente";
+    }>(
+      `select r.code, r.taux::text as taux,
+              coalesce(demandee.value, francais.value, r.libelle) as libelle,
+              r.seuil::text as seuil, r.base, r.famille, r.sens
+         from ref.retenues_au_reglement($1, $2::date) r
+         left join ref_labels_v demandee
+           on demandee.ns = 'retenue_au_reglement' and demandee.key = r.code
+          and demandee.locale = $3
+         left join ref_labels_v francais
+           on francais.ns = 'retenue_au_reglement' and francais.key = r.code
+          and francais.locale = 'fr'
+        where $4::text is null or r.sens in ('tous', $4)
+        order by r.rang, r.code`,
+      [piece.jurisdiction, piece.jour, locale, court],
+    );
+    return rows;
+  },
+
+  /**
+   * Corriger la retenue à la source en CHOISISSANT un taux du référentiel (ou « aucune
+   * retenue », `code = null`) : la personne ne saisit jamais un montant.
+   *
+   * Le montant est CALCULÉ ici (`montantDeLaRetenueChoisie`, Socle) sur la base et la TVA que
+   * la pièce imprime, avec le taux et le seuil du référentiel à la date de la pièce ; il
+   * s'inscrit comme une précision de `totals.withholding` (R7), puis le moteur rejuge le net et
+   * le jugement revient, exactement comme pour tout champ du crayon. La saisie est une
+   * hypothèse (R3) : le moteur déterministe juge, le cabinet valide. Un code inconnu à la date de la
+   * pièce, un seuil non atteint ou une base illisible sont refusés, jamais devinés.
+   */
+  async corrigerLaRetenue(db: Requete, pieceId: string, code: string | null) {
+    const CHAMP = "totals.withholding";
+    // « Aucune retenue » : une décision, inscrite comme un montant nul.
+    if (code === null) return capture.corrigerLeChamp(db, pieceId, CHAMP, "0");
+    const refus = (cle: string, valeurs: Record<string, string> = {}) =>
+      Object.assign(new Error(refusAvecValeurs(cle, valeurs)), { code: "22023" });
+    const choix = (await capture.retenuesAChoisir(db, pieceId, "fr")).find((c) => c.code === code);
+    if (!choix) throw refus("refus.retenue.taux_inconnu");
+    const j = await jugerLaPiece(db, pieceId);
+    const devise = (await lireLesDevises(db)).find((d) => d.code === j.normalisation.devise);
+    if (!devise) throw refus("refus.retenue.base_inconnue");
+    const calcul = montantDeLaRetenueChoisie(baseDeLaRetenue(j.normalisation, devise), choix);
+    if (calcul.cas === "base_inconnue") throw refus("refus.retenue.base_inconnue");
+    if (calcul.cas === "sous_le_seuil")
+      throw refus("refus.retenue.sous_le_seuil", { seuil: calcul.seuil });
+    return capture.corrigerLeChamp(db, pieceId, CHAMP, calcul.montant);
   },
 
   /**

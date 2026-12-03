@@ -58,7 +58,7 @@ test("le Caddyfile route vers l'API les mêmes chemins que le relais de dévelop
 
 /*
  * Audit de sécurité du 6 novembre 2026, constats S1 et S12
- * (`docs/audit-2026-11-06/securite.md`) : `/exports/:id/contenu` partait au
+ * (`MEMOIRE-DU-PROJET.md`) : `/exports/:id/contenu` partait au
  * serveur web, et la CSP de Caddy, posée sur toute réponse, aurait écrasé la
  * CSP `sandbox` que l'API pose sur les octets d'une pièce ou d'un export.
  */

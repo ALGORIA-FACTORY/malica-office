@@ -172,7 +172,7 @@ describe("trois rôles autour d'une licence", { skip: !ADMIN }, () => {
       const proprietaire = await membre(db, s.tenant, "dirigeant");
       await assert.rejects(
         sous(db, proprietaire, () =>
-          db.query("select public.forfait_changer('basic', $1, current_date)", [s.tenant]),
+          db.query("select public.forfait_demander('basic', $1)", [s.tenant]),
         ),
         /refus\.forfait\.empeche\?motif=pas_de_licence&/,
       );

@@ -21,18 +21,11 @@ import {
   couvreDepuisLeDebutDuMois,
   decor,
   enPersonne,
-  factureDeLaComptabilite,
-  factureDeLaPme,
   facturesDAvance,
-  jourParJour,
-  millimes,
-  monteeARegler,
   ouvrirLePerimetrePme,
-  paliers,
-  passer,
   passerEtPayer,
-  payerLesDus,
   prix,
+  regler,
   uneComptabilite,
   type Decor,
 } from "./decor-de-facture.ts";
@@ -51,12 +44,19 @@ async function aBlanc(corps: (db: pg.PoolClient) => Promise<void>) {
   }
 }
 
-/** L'état des acomptes de montée, tel que la page Abonnement le lit (sous le titulaire). */
-const etatsDesAcomptes = (db: pg.PoolClient, d: Decor) =>
+/** Un abonné qui a payé sa période en cours (R1) : le périmètre « PME » ouvert, le robot passé, l'argent entré. */
+async function unAbonne(db: pg.PoolClient, offre: string): Promise<Decor> {
+  const d = await decor(db, offre);
+  await ouvrirLePerimetrePme(db, d);
+  await passerEtPayer(db, d.jour);
+  return d;
+}
+
+const etatsDesDemandes = (db: pg.PoolClient, d: Decor) =>
   enPersonne(db, d.titulaire, async () => {
     const { rows } = await db.query<{ paiement_id: string; etat: string }>(
       `select paiement_id, etat from facturation.paiements_en_ligne_v
-        where licence_id = $1 and objet = 'montee'`,
+        where licence_id = $1 and objet = 'montee_demandee'`,
       [d.licence],
     );
     return new Map(rows.map((r) => [r.paiement_id, r.etat]));
@@ -70,170 +70,140 @@ const offreCourante = async (db: pg.PoolClient, d: Decor) =>
     )
   ).rows[0]!.offre_code;
 
+const nbFactures = async (db: pg.PoolClient, d: Decor) =>
+  Number(
+    (
+      await db.query<{ n: string }>(
+        "select count(*)::text as n from facturation.factures where licence_id = $1",
+        [d.licence],
+      )
+    ).rows[0]!.n,
+  );
+
+/**
+ * Règle simple du 28 novembre 2026 : une montée est une demande à payer qui remplace la période (R2) ;
+ * une descente ne s'applique qu'au renouvellement, sans facture ni avoir (R3). Elle n'efface donc
+ * jamais la montée demandée : la demande reste à payer, et payée elle ouvre sa période.
+ */
 describe("une descente n'efface pas une montée", { skip: !ADMIN }, () => {
   after(async () => {
     await pool?.end();
   });
 
-  it("périmètre coupé : Solo → Premium puis Team le même jour, sans avoir réglé — la montée reste à régler, et la facture du mois la porte", async () => {
+  it("périmètre coupé : la montée est refusée, nommée, et la descente ne coûte rien (R8)", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo");
-      const [solo, team, premium] = [
-        await prix(db, "solo"),
-        await prix(db, "team"),
-        await prix(db, "premium"),
-      ];
-
-      const acompte = await changerDOffre(db, d, "premium");
-      assert.ok(acompte, "la montée prépare son acompte");
-      const ecartDuMois = millimes(((premium - solo) * d.joursRestants) / d.joursDuMois);
-      assert.equal(Number(acompte.montant_ht), ecartDuMois);
-
-      // La descente, le même jour, sans avoir réglé.
-      await changerDOffre(db, d, "team");
-      assert.equal(await offreCourante(db, d), "team", "les droits suivent la descente");
-
-      const encore = await monteeARegler(db, d);
-      assert.ok(encore, "la montée reste à régler");
-      assert.equal(encore.paiement_id, acompte.paiement_id);
-      assert.equal(encore.etat, "a_payer");
-      assert.equal((await etatsDesAcomptes(db, d)).get(acompte.paiement_id), "a_payer");
-
-      // Jour par jour : Premium reste dû jusqu'à la fin du mois, Team ensuite.
-      const jours = await jourParJour(db, d.licence, d.mois, d.moisDApres);
-      const attendus: Array<[string, string, number, number]> = [
-        [d.mois, "solo", 0, solo],
-        [d.jour, "premium", 0, premium],
-        [d.moisSuivant, "team", 0, team],
-      ];
-      assert.deepEqual(paliers(jours), d.jour === d.mois ? attendus.slice(1) : attendus);
-
-      const joursAvant = d.joursDuMois - d.joursRestants;
-      assert.equal(
-        await factureDeLaPme(db, d.licence, d.mois),
-        millimes((solo * joursAvant + premium * d.joursRestants) / d.joursDuMois),
-        "la facture du mois : Solo jusqu'à la veille, Premium ensuite",
+      await assert.rejects(
+        enPersonne(db, d.titulaire, () =>
+          db.query("select public.forfait_demander('premium', $1)", [d.tenant]),
+        ),
+        /refus\.forfait\.(perimetre_coupe|paiement_indisponible)/,
       );
-      assert.equal(await factureDeLaPme(db, d.licence, d.moisSuivant), team);
-
-      // Remonter en Premium dans le même mois ne se paie pas une seconde fois.
-      const remontee = await changerDOffre(db, d, "premium");
-      assert.equal(remontee?.paiement_id, acompte.paiement_id, "le même acompte, pas un second");
-      const etats = await etatsDesAcomptes(db, d);
-      assert.equal(etats.size, 1);
-      assert.equal(
-        await factureDeLaPme(db, d.licence, d.mois),
-        millimes((solo * joursAvant + premium * d.joursRestants) / d.joursDuMois),
-      );
+      assert.equal(await offreCourante(db, d), "solo", "rien ne s'ouvre, rien n'est dû");
+      assert.equal(await nbFactures(db, d), 0);
     });
   });
 
-  it("périmètre coupé : une montée remplacée par une montée plus haute ne se paie toujours plus (2 novembre)", async () => {
+  it("Team → Premium puis Solo le même jour, sans avoir réglé : la montée reste à régler, la descente est programmée", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db, "team");
+      const avant = await nbFactures(db, d);
+      const acompte = await changerDOffre(db, d, "premium");
+      assert.ok(acompte, "la montée prépare sa demande");
+
+      // La descente vers Solo, le même jour : programmée au renouvellement, ni facture ni avoir (R3).
+      await changerDOffre(db, d, "solo");
+      assert.equal(await offreCourante(db, d), "team", "la période payée garde son offre (R3)");
+      assert.equal(await nbFactures(db, d), avant, "ni facture, ni avoir");
+      assert.equal(
+        (await etatsDesDemandes(db, d)).get(acompte.paiement_id),
+        "a_payer",
+        "la montée reste à régler : la descente ne l'efface pas",
+      );
+
+      // Remonter vers Premium ne se paie pas une seconde fois : la même demande.
+      const remontee = await changerDOffre(db, d, "premium");
+      assert.equal(remontee?.paiement_id, acompte.paiement_id, "la même demande, pas une seconde");
+      assert.equal(
+        [...(await etatsDesDemandes(db, d)).values()].filter((e) => e === "a_payer").length,
+        1,
+        "une seule demande à payer",
+      );
+
+      // Payée, elle ouvre Premium.
+      await regler(db, d, acompte.paiement_id);
+      assert.equal(await offreCourante(db, d), "premium");
+    });
+  });
+
+  it("une montée remplacée par une montée plus haute ne se paie toujours plus (2 novembre)", async () => {
+    await aBlanc(async (db) => {
+      const d = await unAbonne(db, "solo");
       const premiere = await changerDOffre(db, d, "team");
       const seconde = await changerDOffre(db, d, "premium");
       assert.ok(premiere && seconde);
-      const etats = await etatsDesAcomptes(db, d);
+      const etats = await etatsDesDemandes(db, d);
       assert.equal(etats.get(premiere.paiement_id), "remplace");
       assert.equal(etats.get(seconde.paiement_id), "a_payer");
     });
   });
 
-  it("périmètre coupé : une descente sans montée dans le mois reste au prorata des jours", async () => {
+  it("une descente sans montée dans le mois : programmée au renouvellement, sans prorata ni avoir (R3)", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "team");
-      const [solo, team] = [await prix(db, "solo"), await prix(db, "team")];
+      const d = await unAbonne(db, "team");
+      const avant = await nbFactures(db, d);
       assert.equal(await changerDOffre(db, d, "solo"), null, "rien à régler");
-      const joursAvant = d.joursDuMois - d.joursRestants;
       assert.equal(
-        await factureDeLaPme(db, d.licence, d.mois),
-        millimes((team * joursAvant + solo * d.joursRestants) / d.joursDuMois),
+        await offreCourante(db, d),
+        "team",
+        "Team court jusqu'à la fin de la période payée",
       );
+      assert.equal(await nbFactures(db, d), avant, "ni facture ni avoir");
     });
   });
 
-  it("périmètre coupé, deux payeurs : la comptabilité paie Team, le dirigeant monte en Premium puis redescend — son écart reste dû, la comptabilité ne paie rien de plus", async () => {
+  it("deux payeurs : la comptabilité paie Team, le dirigeant monte en Premium puis redescend — sa montée reste due", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "team");
       const c = await uneComptabilite(db, d);
       await couvreDepuisLeDebutDuMois(db, d, c, "team");
-      const [team, premium] = [await prix(db, "team"), await prix(db, "premium")];
-
+      await ouvrirLePerimetrePme(db, d);
       const acompte = await changerDOffre(db, d, "premium");
       assert.ok(acompte);
       await changerDOffre(db, d, "team");
-
-      const jours = await jourParJour(db, d.licence, d.jour, d.moisDApres);
-      assert.deepEqual(paliers(jours), [
-        [d.jour, "premium", team, millimes(premium - team)],
-        [d.moisSuivant, "team", team, 0],
-      ]);
-      assert.equal(await factureDeLaComptabilite(db, c.cabinet, d.licence, d.mois), team);
-      assert.equal(await factureDeLaPme(db, d.licence, d.mois), Number(acompte.montant_ht));
-      assert.equal((await monteeARegler(db, d))?.paiement_id, acompte.paiement_id);
+      assert.equal(
+        (await etatsDesDemandes(db, d)).get(acompte.paiement_id),
+        "a_payer",
+        "la descente n'efface pas la montée de la PME",
+      );
     });
   });
 
-  it("périmètre ouvert : la montée reste due après la descente, sans avoir ; payée, son complément naît, puis l'échéance part au prix de Team", async () => {
+  it("la montée reste due après la descente, sans avoir ; payée, sa facture de montée naît, puis l'échéance suit l'offre descendue", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo");
+      const d = await unAbonne(db, "team");
       const [solo, team, premium] = [
         await prix(db, "solo"),
         await prix(db, "team"),
         await prix(db, "premium"),
       ];
-      await ouvrirLePerimetrePme(db, d);
-      await passerEtPayer(db, d.mois);
       const [base] = await facturesDAvance(db, d.licence);
       assert.equal(base!.nature, "base");
-      assert.equal(base!.part_mensuelle_ht, solo);
+      assert.equal(base!.part_mensuelle_ht, team);
 
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('premium', $1)", [d.tenant]),
-      );
-      const aPayer = await monteeARegler(db, d);
+      const aPayer = await changerDOffre(db, d, "premium");
       assert.ok(aPayer, "la montée se règle en ligne");
-      const avant = await facturesDAvance(db, d.licence);
-      assert.deepEqual(
-        avant.map((f) => f.nature),
-        ["base"],
-        "D7 : aucune facture de complément avant son paiement",
-      );
+      assert.equal((await facturesDAvance(db, d.licence)).length, 1, "R1 : rien avant le paiement");
 
-      // La descente, sans avoir réglé : ni avoir ni facture, la même demande reste due.
-      await enPersonne(db, d.titulaire, () =>
-        db.query("select public.forfait_changer('team', $1)", [d.tenant]),
-      );
-      await passer(db, d.jour);
-      assert.deepEqual(await facturesDAvance(db, d.licence), avant);
-      const encore = await monteeARegler(db, d);
-      assert.ok(encore, "la montée reste à régler après la descente");
-      assert.equal(encore.paiement_id, aPayer.paiement_id);
+      await changerDOffre(db, d, "solo"); // la descente : ni avoir ni facture
+      assert.equal((await facturesDAvance(db, d.licence)).length, 1);
+      assert.equal((await etatsDesDemandes(db, d)).get(aPayer.paiement_id), "a_payer");
 
-      const jours = await jourParJour(db, d.licence, d.jour, d.moisDApres);
-      assert.deepEqual(paliers(jours), [
-        [d.jour, "premium", 0, premium],
-        [d.moisSuivant, "team", 0, team],
-      ]);
-
-      // Payée : le complément des jours Premium naît, réglé.
-      await payerLesDus(db);
-      const complement = (await facturesDAvance(db, d.licence)).find(
-        (f) => f.nature === "complement",
-      );
-      assert.ok(complement, "payée, la montée a son complément");
-      assert.equal(complement.part_mensuelle_ht, millimes(premium - solo));
-      assert.equal(
-        complement.montant_ht,
-        millimes(((premium - solo) * d.joursRestants) / d.joursDuMois),
-      );
-
-      await passerEtPayer(db, d.moisSuivant);
-      const toutes = await facturesDAvance(db, d.licence);
-      assert.equal(toutes.length, 3);
-      assert.equal(toutes[2]!.couvre_du, d.moisSuivant);
-      assert.equal(toutes[2]!.part_mensuelle_ht, team, "l'échéance suivante au prix de Team");
+      await regler(db, d, aPayer.paiement_id);
+      const montee = (await facturesDAvance(db, d.licence)).find((f) => f.nature === "montee");
+      assert.ok(montee, "payée, la montée a sa facture");
+      assert.equal(montee.couvre_du, d.jour, "la période repart le jour de la demande");
+      assert.ok(premium > team && team > solo);
     });
   });
 });

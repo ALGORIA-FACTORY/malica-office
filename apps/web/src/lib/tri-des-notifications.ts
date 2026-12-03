@@ -14,6 +14,8 @@
  *
  * Fonctions pures : l'écran les appelle, le test les juge.
  */
+import type { QueryClient } from "@tanstack/react-query";
+
 import { attendUnGeste } from "./libelle-de-notification";
 
 export type Onglet = "aTraiter" | "comptabilite" | "malica" | "tout";
@@ -152,4 +154,27 @@ export function compteurs(
  */
 export function ongletDOuverture(nombres: Record<Onglet, number>): Onglet {
   return nombres.aTraiter > 0 || nombres.tout === 0 ? "aTraiter" : "tout";
+}
+
+/**
+ * Lire se voit PARTOUT, aussitôt : la ligne passe en lue dans TOUTES les listes d'alertes en cache (l'écran, la
+ * cloche de l'en-tête, la synthèse des sociétés), pas seulement dans celle de l'écran qui a reçu le geste — la
+ * cloche lit une autre clé et gardait son ancien chiffre jusqu'à la fin de l'aller-retour. Rend l'annulation,
+ * à appeler si le serveur refuse.
+ */
+export function lireDansLeCache(
+  qc: QueryClient,
+  ids: Iterable<string>,
+  instant: string,
+): () => void {
+  const lues = new Set(ids);
+  const avant = qc.getQueriesData<NotificationTriee[]>({ queryKey: ["notifications"] });
+  qc.setQueriesData<NotificationTriee[]>({ queryKey: ["notifications"] }, (liste) =>
+    Array.isArray(liste)
+      ? liste.map((n) => (lues.has(n.id) && n.readAt === null ? { ...n, readAt: instant } : n))
+      : liste,
+  );
+  return () => {
+    for (const [cle, donnees] of avant) qc.setQueryData(cle, donnees);
+  };
 }

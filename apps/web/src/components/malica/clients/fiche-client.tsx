@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
@@ -462,9 +463,9 @@ export function FicheClient({
           <Link
             to="/cabinet/dossier/$clientId"
             params={{ clientId: client.tenantId }}
-            className="text-[12.5px] font-semibold hover:text-[#168b50]"
+            className="text-[12.5px] font-semibold hover:text-etat-ok"
           >
-            {t("cab.cli.ouvrir.dossier")} →
+            {t("cab.cli.ouvrir.dossier")} <Fleche />
           </Link>
         </div>
       }

@@ -38,7 +38,7 @@ export interface AuthPort {
   confirmerAdresse(secret: string): Promise<void>;
 
   /** Renvoie le lien de confirmation à l'adresse du compte connecté. */
-  renvoyerConfirmation(): Promise<void>;
+  renvoyerConfirmation(): Promise<boolean>;
 }
 
 /**

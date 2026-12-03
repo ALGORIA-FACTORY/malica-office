@@ -33,6 +33,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { ConversionRefusee } from "@malica/socle/engines/fx/convertir-l-extrait";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
+import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
   type DroitDeLaFacture,
@@ -151,18 +152,34 @@ interface ArticleDAchat {
   compte: string | null;
 }
 
+/** Ce que le dernier jugement de la dernière lecture dit de la confiance, champ par champ. */
+export interface LectureDesChamps {
+  champsAVerifier: string[];
+  raisons: Record<string, RaisonDeLecture>;
+  confianceGlobale: number | null;
+}
+
+const RIEN_A_DIRE: LectureDesChamps = { champsAVerifier: [], raisons: {}, confianceGlobale: null };
+
 /**
- * Les champs dont la lecture est sous le seuil de réserve, tels que le DERNIER
- * jugement de la DERNIÈRE lecture les a nommés (contrôle `confiance_lecture`).
+ * Les champs à vérifier, tels que le DERNIER jugement de la DERNIÈRE lecture les a posés (contrôle
+ * `confiance_lecture`), avec leur raison, et la confiance globale quand c'est elle qui abaisse des
+ * champs.
  *
- * ANO-025 : un émetteur mal lu s'affichait avec la coche « source », sans
- * aucun signal. Le moteur savait — le contrôle le nommait dans ses preuves —
- * mais l'écran ne le recevait pas. Rien n'est recalculé ici : on rend ce que
- * le jugement déterministe a posé, seuils de la base compris. Un jugement
- * d'une lecture plus ancienne ne dit rien de la lecture courante : il est
- * ignoré.
+ * ANO-025 : un émetteur mal lu s'affichait avec la coche « source », sans aucun signal. Le moteur
+ * savait — le contrôle le nommait dans ses preuves — mais l'écran ne le recevait pas.
+ *
+ * Pilote, « Facture achat 2026/142 » : l'inverse. La confiance globale de la désignation (0,50, sous
+ * la réserve) faisait nommer quinze champs, dont l'émetteur, la date et la TVA, qui étaient justes.
+ * Le jugement dit désormais l'état de chaque champ (`etats`, `lecture-par-champ.ts`) : prouvé par le
+ * calcul, recoupé, ou cité d'un jeton bien lu ; sinon à vérifier, avec sa raison. Seuls ceux-là
+ * sortent ; la confiance globale sort à part.
+ *
+ * Rien n'est recalculé ici : on rend ce que le jugement déterministe a posé, seuils de la base
+ * compris. Un jugement d'une lecture plus ancienne ne dit rien de la lecture courante : il est
+ * ignoré. Un jugement posé avant `etats` garde sa liste — par prudence, rien n'est caché.
  */
-export async function champsAVerifier(db: Requete, pieceId: string): Promise<string[]> {
+export async function lectureDesChamps(db: Requete, pieceId: string): Promise<LectureDesChamps> {
   const { rows } = await db.query<{ controles: unknown }>(
     `select a.controles
        from capture.analyses a
@@ -174,16 +191,60 @@ export async function champsAVerifier(db: Requete, pieceId: string): Promise<str
     [pieceId],
   );
   const controles = rows[0]?.controles;
-  if (!Array.isArray(controles)) return [];
+  if (!Array.isArray(controles)) return RIEN_A_DIRE;
   const confiance = controles.find(
-    (c): c is { statut: string; preuves?: { champs?: unknown; aRelire?: unknown } } =>
+    (
+      c,
+    ): c is {
+      statut: string;
+      preuves?: { champs?: unknown; aRelire?: unknown; etats?: unknown; globale?: unknown };
+    } =>
       typeof c === "object" && c !== null && (c as { code?: unknown }).code === "confiance_lecture",
   );
-  if (!confiance || confiance.statut === "conforme") return [];
+  if (!confiance || confiance.statut === "conforme") return RIEN_A_DIRE;
+  const preuves = confiance.preuves;
+  const confianceGlobale = typeof preuves?.globale === "number" ? preuves.globale : null;
+  const etats = preuves?.etats;
+  if (typeof etats === "object" && etats !== null && !Array.isArray(etats)) {
+    const aVerifier = Object.entries(etats as Record<string, unknown>).filter(
+      ([, e]) =>
+        typeof e === "object" && e !== null && (e as { etat?: unknown }).etat === "a_verifier",
+    );
+    return {
+      champsAVerifier: aVerifier.map(([champ]) => champ),
+      raisons: Object.fromEntries(
+        aVerifier.flatMap(([champ, e]) => {
+          const raison = (e as { raison?: unknown }).raison;
+          return estUneRaisonDeLecture(raison) ? [[champ, raison]] : [];
+        }),
+      ),
+      confianceGlobale,
+    };
+  }
   // Une anomalie nomme ses champs bloquants dans `champs`, et TOUS les champs
   // sous la réserve dans `aRelire` (jugements posés depuis le 22 octobre 2026).
-  const champs = confiance.preuves?.aRelire ?? confiance.preuves?.champs;
-  return Array.isArray(champs) ? champs.filter((x): x is string => typeof x === "string") : [];
+  const champs = preuves?.aRelire ?? preuves?.champs;
+  return {
+    champsAVerifier: Array.isArray(champs)
+      ? champs.filter((x): x is string => typeof x === "string")
+      : [],
+    raisons: {},
+    confianceGlobale,
+  };
+}
+
+/** Les champs à vérifier du dernier jugement (voir `lectureDesChamps`). */
+export async function champsAVerifier(db: Requete, pieceId: string): Promise<string[]> {
+  return (await lectureDesChamps(db, pieceId)).champsAVerifier;
+}
+
+/** Ce que la proposition rend de la confiance de lecture : seulement ce qui se dit. */
+function lecturePourLEcran(l: LectureDesChamps) {
+  return {
+    champsAVerifier: l.champsAVerifier,
+    raisonsDeLecture: l.raisons,
+    confianceGlobale: l.confianceGlobale,
+  };
 }
 
 export async function propositionDePiece(
@@ -194,7 +255,7 @@ export async function propositionDePiece(
   let resultat: PropositionDePiece;
   try {
     const r = await proposerDepuisLeJugement(db, pieceId, dateSaisie);
-    resultat = { ...r, champsAVerifier: await champsAVerifier(db, pieceId) };
+    resultat = { ...r, ...lecturePourLEcran(await lectureDesChamps(db, pieceId)) };
   } catch (e) {
     if (e instanceof PackUnavailable) resultat = await propositionHorsDuReferentiel(db, pieceId, e);
     else throw e;
@@ -265,7 +326,7 @@ export async function propositionHorsDuReferentiel(
     raison: `Aucune écriture ne se propose : aucun pack n'est en vigueur au ${e.at}, la date de la pièce est à vérifier.`,
     raisonCode: "date_hors_referentiel",
     dateHorsReferentiel: e.at,
-    champsAVerifier: await champsAVerifier(db, pieceId),
+    ...lecturePourLEcran(await lectureDesChamps(db, pieceId)),
   };
 }
 
@@ -517,17 +578,22 @@ export function composerLaProposition(
    * posée, ou son code corrigé — jamais en silence, la déduction est au
    * jugement et sa réserve au verdict.
    */
-  const tauxDeduit = (n.deduits ?? []).find((d) => d.champ === "lines[0].tax_code");
-  const libelleDuTaux = r.taxRates.find((t) => t.code === tauxDeduit?.valeur)?.label;
-  const lignesLues = tauxDeduit
-    ? [
-        {
-          ...payload.lines?.[0],
-          label: payload.lines?.[0]?.["label"] || libelleDuTaux || tauxDeduit.valeur,
-          tax_code: tauxDeduit.valeur,
-        },
-      ]
-    : (payload.lines ?? []);
+  const tauxDeduit = (i: number) =>
+    (n.deduits ?? []).find((d) => d.champ === `lines[${i}].tax_code`);
+  /*
+   * Une ligne seule dont le taux se déduit est POSÉE même si la lecture n'en a
+   * aucune ; plusieurs lignes sans code reçoivent chacune le leur
+   * (`taux-par-ligne.ts`, OCR-44). Les lignes lues gardent tout le reste.
+   */
+  const lignesBrutes = payload.lines ?? [];
+  const lignesLues = (lignesBrutes.length === 0 && tauxDeduit(0) ? [{}] : lignesBrutes).map(
+    (l, i) => {
+      const d = tauxDeduit(i);
+      if (!d) return l;
+      const libelleDuTaux = r.taxRates.find((t) => t.code === d.valeur)?.label;
+      return { ...l, label: l["label"] || libelleDuTaux || d.valeur, tax_code: d.valeur };
+    },
+  );
   const droits = payload.other_charges ?? [];
   if (m.bases.length !== lignesLues.length || m.bases.some((b) => b.ht === null))
     return {

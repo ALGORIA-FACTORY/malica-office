@@ -1,0 +1,12 @@
+{
+  "_": "Modèle des comptes de parcours : créés par outils/jeu-de-donnees.mjs sur une base d'essai, lus via outils/comptes-de-parcours.mjs par Playwright, Maestro (android-e2e.yml les passe en -e), captures.mjs et les épreuves. Le vrai mot de passe n'est JAMAIS suivi par git : mettez-le dans outils/comptes-de-parcours.json (ignoré par git, même forme que ce modèle) ou dans la variable MALICA_COMPTES_MOT_DE_PASSE. Jamais un compte réel.",
+  "motDePasse": "CHANGE_ME-essai-jetable",
+  "dirigeant": {
+    "email": "contact@sotumag.tn",
+    "dossier": "SOTUMAG"
+  },
+  "expert": {
+    "email": "leila.bensalah@bensalah.tn",
+    "cabinet": "Ben Salah"
+  }
+}

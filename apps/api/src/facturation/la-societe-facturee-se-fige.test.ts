@@ -15,7 +15,7 @@ import { after, describe, it } from "node:test";
 
 import { facturation } from "../depots/facturation.ts";
 import { ADMIN, aBlanc, pool } from "./decor-d-avance.ts";
-import { decor } from "./decor-de-facture.ts";
+import { decor, laFactureDeBase } from "./decor-de-facture.ts";
 
 interface Client {
   nom: string;
@@ -31,11 +31,7 @@ describe("la société facturée se fige", { skip: !ADMIN }, () => {
   it("une facture émise ne change pas quand la société modifie sa fiche", async () => {
     await aBlanc(async (db) => {
       const d = await decor(db, "solo", "2026-11-01");
-      const { rows: e } = await db.query<{ r: { facture_id: string } }>(
-        "select facturation.emission_de_la_licence($1, date '2026-11-01') as r",
-        [d.licence],
-      );
-      const facture = e[0]!.r.facture_id;
+      const facture = await laFactureDeBase(db, d, "2026-11-01");
       const { rows: avant } = await db.query<{ name: string; legal_id: string; adresse: string }>(
         "select name, legal_id, adresse from identity.organizations where id = $1",
         [d.tenant],

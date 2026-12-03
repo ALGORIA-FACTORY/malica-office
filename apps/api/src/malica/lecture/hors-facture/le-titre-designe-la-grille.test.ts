@@ -1,0 +1,75 @@
+/**
+ * Le titre imprimé en tête d'une pièce désigne la grille de son type (OCR-26, OCR-27, OCR-38).
+ *
+ * Les titres viennent de la base (`grille_du_titre`) ; ici, on éprouve le classeur pur sur les
+ * plans fictifs NORVALINE, puis la base sur les mêmes plans.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/malica/lecture/hors-facture/le-titre-designe-la-grille.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import pg from "pg";
+
+import { chargerLePlan, contexteDeLaGrille } from "./jeu.ts";
+import { grilleDuTitre, type TitreDeGrille } from "./le-titre-designe-la-grille.ts";
+
+const BASE = process.env["DATABASE_URL_ADMIN"];
+
+const TITRES: readonly TitreDeGrille[] = [
+  { grille: "releve_bancaire", forme: "Relevé de compte" },
+  { grille: "pv_ago", forme: "Procès-verbal de l'assemblée générale ordinaire" },
+  { grille: "pv_age", forme: "Procès-verbal de l'assemblée générale extraordinaire" },
+  { grille: "recu_quittance", forme: "Quittance" },
+];
+
+describe("le titre imprimé désigne la grille", () => {
+  it("un relevé de compte", () => {
+    assert.equal(grilleDuTitre(chargerLePlan("releve-debits"), TITRES), "releve_bancaire");
+  });
+  it("un procès-verbal d'assemblée ordinaire, titre en capitales et apostrophe droite", () => {
+    assert.equal(grilleDuTitre(chargerLePlan("pv-ago"), TITRES), "pv_ago");
+  });
+  it("une quittance", () => {
+    assert.equal(grilleDuTitre(chargerLePlan("quittance-retenue"), TITRES), "recu_quittance");
+  });
+  it("une pièce sans titre connu ne désigne rien", () => {
+    const plan = chargerLePlan("pv-ago").filter((t) => t.ordinal > 120);
+    assert.equal(grilleDuTitre(plan, TITRES), null);
+  });
+  it("le mot cité dans le corps d'une pièce n'est pas son titre", () => {
+    const corps = [
+      { page: 1, ordinal: 0, text: "FACTURE", x0: 0.1, y0: 0.05, x1: 0.2, y1: 0.07 },
+      { page: 1, ordinal: 1, text: "Règlement", x0: 0.1, y0: 0.3, x1: 0.2, y1: 0.32 },
+      { page: 1, ordinal: 2, text: "par", x0: 0.21, y0: 0.3, x1: 0.24, y1: 0.32 },
+      { page: 1, ordinal: 3, text: "quittance", x0: 0.25, y0: 0.3, x1: 0.3, y1: 0.32 },
+    ];
+    assert.equal(grilleDuTitre(corps, TITRES), null);
+  });
+  it("deux grilles à la fois : aucune (le moteur ne choisit pas)", () => {
+    const deux = [
+      ...chargerLePlan("releve-debits"),
+      { page: 1, ordinal: 9000, text: "Quittance", x0: 0.1, y0: 0.9, x1: 0.2, y1: 0.92 },
+    ];
+    assert.equal(grilleDuTitre(deux, TITRES), null);
+  });
+});
+
+describe("les titres de la base", { skip: !BASE }, () => {
+  let pool: pg.Pool;
+  before(() => {
+    pool = new pg.Pool({ connectionString: BASE });
+  });
+  after(async () => {
+    await pool.end();
+  });
+  it("sont lus avec le contexte de la grille", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "facture");
+    assert.ok(
+      (contexte.titresDeGrille ?? []).some((t) => t.grille === "pv_ago"),
+      "le contexte porte les titres des grilles hors facture",
+    );
+    assert.equal(grilleDuTitre(chargerLePlan("pv-ago"), contexte.titresDeGrille ?? []), "pv_ago");
+  });
+});

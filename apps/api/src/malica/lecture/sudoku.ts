@@ -10,7 +10,7 @@
  * elle remplace la désignation des montants. Aucune ou plusieurs : rien ne
  * change, et la pièce garde la désignation du modèle avec ses contrôles.
  *
- * Contrat : `docs/sudoku/contrat-du-moteur.md`. Moteur : `@malica/sudoku`.
+ * Contrat : `MEMOIRE-DU-PROJET.md`. Moteur : `@malica/sudoku`.
  *
  * ========================================================= CE QU'IL NE FAIT PAS
  *
@@ -34,6 +34,9 @@
  * telle qu'il l'a reçue. La seule décision de repli est vers le chemin éprouvé.
  */
 
+import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
+import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -68,6 +71,7 @@ import {
   type PageToken,
   type TokenRef,
 } from "./token-plan.ts";
+import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import { octetsDuDataUrl, type Releve, type VisionRead, type VisionSelection } from "./vision.ts";
 import { jetonDouteux } from "./lexique.ts";
 
@@ -107,7 +111,17 @@ export interface ChampsDeLaGrille {
    * de la preuve `somme`, M04) : quand elle est imprimée, ce total est le net
    * à payer qu'elle laisse.
    */
-  readonly retenue: readonly { readonly variante: string | null; readonly champ: string }[];
+  readonly retenue: readonly {
+    readonly variante: string | null;
+    readonly champ: string;
+    /**
+     * Le sens que l'équation de la variante donne à la retenue, lu dans ses parties :
+     * « -montant » est retranchée (le montant s'imprime sans signe), « montant » est
+     * additionnée avec son signe imprimé. `null` quand la preuve ne la place pas dans ses
+     * parties : aucun sens n'est alors posé, jamais supposé.
+     */
+    readonly sens: "deducted" | "printed" | null;
+  }[];
   /** Le champ du montant en lettres (preuve `lettres`), s'il y en a une. */
   readonly lettres: string | null;
   /** Clé de la sortie du moteur (`quantite`, `prix`…) → code du champ de la grille. */
@@ -129,7 +143,19 @@ export function champsDeLaGrille(grille: Grille): ChampsDeLaGrille {
     }),
     retenue: preuves.flatMap(({ p, e }) => {
       const champ = e["op"] === "somme" && e["role"] === "ttc" ? nomDuChamp(e["retenue"]) : null;
-      return champ ? [{ variante: p.variante ?? null, champ }] : [];
+      if (!champ) return [];
+      const parties = Array.isArray(e["parties"]) ? (e["parties"] as unknown[]) : [];
+      const retranchee = parties.some(
+        (x) => typeof x === "string" && nomDuChamp(x) === `-${champ}`,
+      );
+      const additionnee = parties.some((x) => nomDuChamp(x) === champ);
+      return [
+        {
+          variante: p.variante ?? null,
+          champ,
+          sens: retranchee ? "deducted" : additionnee ? "printed" : null,
+        } as const,
+      ];
     }),
     lignes: Object.fromEntries(
       Object.entries(lignes ?? {}).flatMap(([cle, v]) => {
@@ -310,6 +336,17 @@ export interface ContexteDuSudoku {
    * (`ref.lecture_sans_ia`). Absent ou vide : la porte ne s'ouvre jamais.
    */
   readonly exigencesSansIa?: readonly ExigenceSansIa[];
+  /**
+   * Les titres imprimés qui désignent la grille d'un type hors facture
+   * (`ref.formes_des_valeurs`, domaine `grille_du_titre`) : la pièce se lit par la grille de
+   * son titre, la grille « facture » à défaut.
+   */
+  readonly titresDeGrille?: readonly { readonly grille: string; readonly forme: string }[];
+  /**
+   * Les motifs de lecture de la grille (`ref.grille_motifs`) : ce que le moteur arithmétique
+   * ne lit pas, une phrase l'écrit (`hors-facture/lecture-par-motifs.ts`).
+   */
+  readonly motifsDeLecture?: readonly MotifDeLecture[];
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -367,6 +404,9 @@ export async function lireLeContexteDuSudoku(
     formes,
     regles,
     sansIa,
+    retenues,
+    titres,
+    motifs,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -472,6 +512,35 @@ export async function lireLeContexteDuSudoku(
         order by exigence, champ`,
       [packId, grilleCode, jour],
     ),
+    // Les taux de retenue à la source qui se règlent sur le TTC d'une facture, au jour dit
+    // (`ref.retenues_au_reglement`) : le barème qui fait lire une retenue sans signe sans la
+    // confondre avec le net à payer (la preuve « taux » des variantes de retenue).
+    db.query<{ code: string; taux: string }>(
+      `select r.code, r.taux::text as taux
+         from ref.retenues_au_reglement(
+                (select jurisdiction from ref_packs_v where id = $1), $2::date) r
+        where r.base = 'ttc' and r.taux > 0
+        order by r.rang, r.code`,
+      [packId, jour],
+    ),
+    // Les titres imprimés qui désignent une grille hors facture (migration 20261231420100).
+    db.query<{ grille: string; forme: string }>(
+      `select code as grille, forme from ref_valeurs_des_domaines_v
+        where domaine = 'grille_du_titre' order by code, forme`,
+    ),
+    // Les motifs de lecture de la grille (migration 20261231420200).
+    db.query<{
+      ordre: number;
+      motif: string;
+      repete: boolean;
+      traductions: MotifDeLecture["traductions"];
+    }>(
+      `select ordre::int as ordre, motif, repete, traductions from ref.grille_motifs
+        where pack_version_id = $1 and grille_code = $2
+          and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)
+        order by ordre`,
+      [packId, grilleCode, jour],
+    ),
   ]);
 
   const param = (code: string): number => {
@@ -565,6 +634,11 @@ export async function lireLeContexteDuSudoku(
         tva: taux.rows
           .filter((t) => ppm(t.rate) > 0)
           .map((t) => ({ code: t.code, ppm: ppm(t.rate) })),
+        // Sans taux de retenue au référentiel, pas de barème : une preuve qui le nomme n'est pas
+        // exécutée, jamais une retenue lue contre un barème vide.
+        ...(retenues.rows.length > 0
+          ? { retenue: retenues.rows.map((t) => ({ code: t.code, ppm: ppm(t.taux) })) }
+          : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
       charges: [...parCode.values()],
@@ -584,6 +658,8 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     exigencesSansIa: sansIa.rows,
+    titresDeGrille: titres.rows,
+    motifsDeLecture: motifs.rows,
   };
 }
 
@@ -767,7 +843,23 @@ export function resoudreLaPiece(
     ...(texteExact ? { texte_exact: true } : {}),
     ...(lecteurGeneratif ? { lecteur_generatif: true } : {}),
   };
-  const noms = [...new Set(grille.preuves.flatMap((p) => (p.variante ? [p.variante] : [])))].sort();
+  // Une preuve peut nommer le champ (`si_annoncee`) dont le libellé doit se lire sur la pièce pour
+  // que sa variante serve : sans lui, la variante prouverait ce que sa jumelle prouve déjà, et la
+  // jouer ne ferait que doubler le temps de résolution. Dans le doute (aucun repère en base), on joue.
+  const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const texteDeLaPiece = sansAccent(jetons.map((j) => j.texte).join(" "));
+  const annoncee = (champ: string): boolean => {
+    const repere = grille.champs.find((c) => c.code === champ);
+    const reperes = [...(repere?.reperes_fr ?? []), ...(repere?.reperes_ar ?? [])];
+    return reperes.length === 0 || reperes.some((r) => texteDeLaPiece.includes(sansAccent(r)));
+  };
+  const attendue = (p: (typeof grille.preuves)[number]): boolean => {
+    const champ = (p.expression as Record<string, unknown> | null)?.["si_annoncee"];
+    return typeof champ !== "string" || annoncee(champ);
+  };
+  const noms = [
+    ...new Set(grille.preuves.flatMap((p) => (p.variante && attendue(p) ? [p.variante] : []))),
+  ].sort();
   if (noms.length === 0) return moteur({ jetons, grille, pack, ...avecConnus });
 
   const jouees = noms.map((variante) => ({
@@ -830,7 +922,21 @@ export function resoudreLaPiece(
     }
     return (entieres[0] ?? jouees[0]!).sortie;
   }
-  const premiere = prouvees[0]!;
+  /*
+   * À preuve égale, la variante qui LIT la retenue imprimée l'emporte : les variantes de retenue
+   * (M06 à M11) prouvent aussi, sans retenue, ce que `ttc_avec_timbre` ou `ttc_hors_timbre`
+   * prouvent, et l'ordre des noms ne doit pas décider si le net à payer se lit ou se perd
+   * (OCR-22, OCR-35, OCR-43).
+   */
+  const litLaRetenue = (j: (typeof prouvees)[number]) =>
+    roles.retenue.some(
+      (t) =>
+        (t.variante === null || t.variante === j.variante) &&
+        j.sortie.champs[t.champ]?.statut === "prouve" &&
+        (j.sortie.champs[t.champ]?.refs.length ?? 0) > 0 &&
+        j.sortie.champs[t.champ]?.valeur !== "0",
+    );
+  const premiere = prouvees.find(litLaRetenue) ?? prouvees[0]!;
   if (prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie))) {
     return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
   }
@@ -965,10 +1071,11 @@ export function selectionParLeSudoku(
    * Sans elle, la chaîne recevait le net à payer comme TTC, et HT + TVA +
    * droits ne le faisaient jamais : la facture « ne tenait pas ».
    */
-  const retenue = roles.retenue
+  const retenueProuvee = roles.retenue
     .filter((t) => t.variante === null || t.variante === sortie.variante)
-    .map((t) => c[t.champ])
-    .find((lu) => lu?.statut === "prouve" && lu.refs.length > 0 && lu.valeur !== "0");
+    .map((t) => ({ lu: c[t.champ], sens: t.sens }))
+    .find((x) => x.lu?.statut === "prouve" && x.lu.refs.length > 0 && x.lu.valeur !== "0");
+  const retenue = retenueProuvee?.lu;
   const lettres = roles.lettres ? c[roles.lettres] : undefined;
   const ttc =
     ttcProuve && sortie.par_lettres === ttcProuve.champ
@@ -988,6 +1095,8 @@ export function selectionParLeSudoku(
       ttc,
       ...(retenue ? { withholding: ref(retenue.refs) } : {}),
     },
+    // Le sens que la variante prouvée donne à la retenue : l'équation du total le suit.
+    ...(retenue && retenueProuvee?.sens ? { withholding_sign: retenueProuvee.sens } : {}),
   };
 }
 
@@ -1215,6 +1324,55 @@ export function champsLusAInscrire(
   };
 }
 
+/**
+ * Les champs d'une pièce d'un type hors facture, à inscrire sous la grille de son type : chaque
+ * valeur citée, une rangée par mouvement ou par résolution (`rang`). L'issue dit ce que la pièce a
+ * FERMÉ : « prouvee » quand une somme se ferme et qu'aucune ne casse, « signalee » quand une somme
+ * casse, « aucune » quand rien n'est fermé (des valeurs lues derrière leur phrase, sans preuve).
+ */
+function champsLusDeLaPieceTypee(
+  piece: { readonly pieceId: string; readonly packId: string },
+  contexte: Pick<ContexteDuSudoku, "jour" | "grille" | "regles">,
+  lue: PieceTypee,
+): ChampsLusAInscrire {
+  const champs: ChampLuAInscrire[] = [];
+  const ajouter = (champ: string, c: PieceTypee["champs"][string], rang: number | null): void => {
+    champs.push({
+      champ,
+      rang,
+      instance: null,
+      valeur: c.refs.length > 0 ? c.valeur : null,
+      statut: c.statut,
+      citations: c.refs,
+      ...avertissementDe(champ, c.refs.length > 0 ? c.valeur : null, contexte),
+    });
+  };
+  for (const [champ, c] of Object.entries(lue.champs)) ajouter(champ, c, null);
+  lue.rangees.forEach((r, i) => {
+    for (const [champ, c] of Object.entries(r)) ajouter(champ, c, i + 1);
+  });
+  const statuts = champs.map((c) => c.statut);
+  const issue: ChampsLusAInscrire["issue"] =
+    champs.length === 0
+      ? "aucune"
+      : statuts.includes("signale")
+        ? "signalee"
+        : statuts.includes("prouve")
+          ? "prouvee"
+          : "aucune";
+  return {
+    pieceId: piece.pieceId,
+    packId: piece.packId,
+    jour: contexte.jour,
+    grille: contexte.grille.code,
+    issue,
+    champs:
+      champs.length > 0
+        ? champs
+        : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
+  };
+}
+
 /* ================================================ LE MODE, PAR UN RÉGLAGE === */
 
 /** Le réglage qui branche le sudoku, et ses deux options (`ref.reglages_comptables`). */
@@ -1356,6 +1514,13 @@ export interface Sudoku {
     tokens: readonly PageToken[],
     releve: Pick<Releve, "lecteur" | "marques" | "pages">,
   ): Promise<RelectureDesCellules>;
+  /**
+   * Les repères imprimés qui nomment le client d'une facture, lus de la grille du pack
+   * (`reperesQuiNommentLeClient`) : ils servent à ne pas retenir comme émetteur le nom que
+   * la pièce imprime sous « السيد » ou « Client » (OCR-43). Ne lève jamais : sans devise, ou
+   * sur une panne, aucun repère — la lecture est alors celle d'avant.
+   */
+  reperesDuClient(): Promise<readonly string[]>;
   /** Ce que le sudoku a rendu de cette lecture, pour le journal ; rien s'il ne l'a pas vue. */
   verdict(lecture: VisionRead): VerdictDuSudoku | null;
   /**
@@ -1449,19 +1614,28 @@ export function creerLeSudoku(
   const verdicts = new WeakMap<VisionRead, VerdictDuSudoku>();
   const lignes = new WeakMap<VisionRead, EtatDesLignes>();
   /** Le contexte du jour, gardé : la même pièce se rejoue au même jour sans relire la base. */
-  const contexteDuJour = (jour: string, devise: DeviseLue): Promise<ContexteDuSudokuBranche> => {
-    let contexte = contextes.get(jour);
+  const contexteDuJour = (
+    jour: string,
+    devise: DeviseLue,
+    grille: string = GRILLE_DE_LA_LECTURE_CITEE,
+  ): Promise<ContexteDuSudokuBranche> => {
+    const cle = `${grille}|${jour}`;
+    let contexte = contextes.get(cle);
     if (!contexte) {
       contexte = api.rpc<ContexteDuSudokuBranche>("capture", "contexteSudoku", [
         piece.dossierId,
         piece.packId,
-        GRILLE_DE_LA_LECTURE_CITEE,
+        grille,
         devise.code,
         jour,
       ]);
-      contextes.set(jour, contexte);
+      contextes.set(cle, contexte);
     }
     return contexte;
+  };
+  /** Une panne : tout contexte de ce jour (toutes grilles) se relira. */
+  const oublier = (jour: string) => {
+    for (const cle of [...contextes.keys()]) if (cle.endsWith(`|${jour}`)) contextes.delete(cle);
   };
   /** Le moteur, sur un plan, aux règles d'un jour. */
   const resoudreAuJour = async (
@@ -1469,8 +1643,9 @@ export function creerLeSudoku(
     jour: string,
     devise: DeviseLue,
     lecture?: Pick<VisionRead, "marques" | "lecteur">,
+    grille: string = GRILLE_DE_LA_LECTURE_CITEE,
   ) => {
-    const ctx = await contexteDuJour(jour, devise);
+    const ctx = await contexteDuJour(jour, devise, grille);
     const connus: Connus = {
       dossier: piece.dossier.matricule
         ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raisonSociale }
@@ -1499,6 +1674,18 @@ export function creerLeSudoku(
       generatif,
     );
     return { ctx, jetons, sortie };
+  };
+  /**
+   * La grille que le TITRE imprimé désigne, hors facture (`ref.formes_des_valeurs`, domaine
+   * `grille_du_titre`) ; nulle : la pièce se lit comme avant, par la grille « facture ».
+   */
+  const grilleDuType = async (
+    tokens: readonly PageToken[],
+    jour: string,
+    devise: DeviseLue,
+  ): Promise<string | null> => {
+    const g = grilleDuTitre(tokens, (await contexteDuJour(jour, devise)).titresDeGrille ?? []);
+    return g !== null && g !== GRILLE_DE_LA_LECTURE_CITEE ? g : null;
   };
   return {
     async relireLesCellules(tokens, releve) {
@@ -1539,7 +1726,7 @@ export function creerLeSudoku(
           ? rendre("retenue", relus, { cellules: indices.length, changees })
           : rendre("ecartee", tokens, { cellules: indices.length, changees });
       } catch (e: unknown) {
-        contextes.delete(jour);
+        oublier(jour);
         console.error(
           `relecture des cellules : plan gardé — pièce ${piece.pieceId} : ${message(e)}`,
         );
@@ -1560,6 +1747,9 @@ export function creerLeSudoku(
         // d'un lecteur génératif sont douteux — sans le dire, le Sudoku d'abord affirmait
         // un texte que le modèle de vision avait pu récrire.
         jour = piece.recueLe;
+        // Un relevé, un procès-verbal, une quittance ne sont pas des factures : aucune preuve de
+        // facture ne les « prouve » (la grille de leur type les lit, `lire`).
+        if ((await grilleDuType(tokens, jour, piece.devise)) !== null) return null;
         let r = await resoudreAuJour(tokens, jour, piece.devise, releve);
         const exigences = r.ctx.exigencesSansIa ?? [];
         const champsDeDate = exigences.filter((e) => e.exigence === "date" && e.champ);
@@ -1580,7 +1770,7 @@ export function creerLeSudoku(
           ex,
         );
       } catch (e: unknown) {
-        if (jour !== null) contextes.delete(jour);
+        if (jour !== null) oublier(jour);
         console.error(`sudoku d'abord : pas de preuve — pièce ${piece.pieceId} : ${message(e)}`);
         return null;
       }
@@ -1597,6 +1787,30 @@ export function creerLeSudoku(
           piece.devise,
           lecture,
         );
+        /*
+         * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
+         * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
+         * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
+         * affirmée. La lecture rendue est celle du lecteur, telle quelle.
+         */
+        const grilleTypee = grilleDuTitre(lecture.tokens, ctx.titresDeGrille ?? []);
+        if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+          const typee = await resoudreAuJour(
+            lecture.tokens,
+            jour,
+            piece.devise,
+            lecture,
+            grilleTypee,
+          );
+          const lue = lireLaPieceTypee(
+            typee.sortie,
+            typee.jetons,
+            typee.ctx,
+            piece.devise.decimales,
+          );
+          lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
+          return lecture;
+        }
         const aInscrire = champsLusAInscrire(piece, ctx, sortie);
 
         /*
@@ -1631,7 +1845,7 @@ export function creerLeSudoku(
         );
         return rendue;
       } catch (e: unknown) {
-        if (jour !== null) contextes.delete(jour);
+        if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;
@@ -1648,6 +1862,20 @@ export function creerLeSudoku(
       await api.rpc<void>("capture", "inscrireChampsLus", [aInscrire]).catch((e: unknown) => {
         console.error(`sudoku : champs NON inscrits — pièce ${piece.pieceId} : ${message(e)}`);
       });
+    },
+
+    async reperesDuClient() {
+      if (!piece.devise) return [];
+      try {
+        return reperesQuiNommentLeClient(
+          (await contexteDuJour(piece.recueLe, piece.devise)).grille.champs,
+        );
+      } catch (e) {
+        console.error(
+          `sudoku : repères du client illisibles — pièce ${piece.pieceId} : ${message(e)}`,
+        );
+        return [];
+      }
     },
 
     prouvee(lecture) {

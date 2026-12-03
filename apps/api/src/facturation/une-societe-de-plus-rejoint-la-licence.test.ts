@@ -22,6 +22,7 @@ import pg from "pg";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 import { enPersonne } from "./decor-de-facture.ts";
+import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -73,9 +74,7 @@ const grille = async (db: pg.PoolClient, offre: string) =>
 
 /** Une licence Premium au nom du propriétaire, par la porte (la naissance est Basic). */
 async function enPremium(db: pg.PoolClient, qui: string, tenant: string) {
-  await enPersonne(db, qui, () =>
-    db.query("select public.forfait_changer('premium', $1)", [tenant]),
-  );
+  await ouvrirLOffre(db, qui, tenant, "premium");
 }
 
 describe("une société de plus rejoint la licence de son propriétaire", { skip: !ADMIN }, () => {

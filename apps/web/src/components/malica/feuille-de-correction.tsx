@@ -26,15 +26,23 @@ import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
-import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
+import type { ChoixDeRetenue, JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
 /**
  * Ce que la saisie est : un montant (les décimales de la devise du référentiel),
- * une quantité, un libellé, ou un code de TVA CHOISI dans la liste du
- * référentiel à la date de la pièce — jamais un taux saisi (R4).
+ * une quantité, un libellé, un code de TVA CHOISI dans la liste du référentiel
+ * à la date de la pièce — jamais un taux saisi (R4) —, ou une retenue à la source
+ * CHOISIE dans la liste du référentiel (un taux, ou « aucune retenue ») : le
+ * montant s'en calcule côté serveur, la personne ne le saisit pas.
  */
-export type GenreDeSaisie = "montant" | "quantite" | "texte" | "code";
+export type GenreDeSaisie = "montant" | "quantite" | "texte" | "code" | "retenue";
+
+/**
+ * La valeur que `onEnregistrer` rend pour « aucune retenue » : vide, qu'aucun code du
+ * référentiel ne porte.
+ */
+export const AUCUNE_RETENUE = "";
 
 /** Les décimales d'une quantité : la borne que la base pose (`precision_de_lecture`). */
 const DECIMALES_DE_QUANTITE = 6;
@@ -50,6 +58,7 @@ export function FeuilleDeCorrection({
   champ,
   genre = "montant",
   choix = [],
+  retenues,
   lu,
   devise,
   decimales,
@@ -69,6 +78,11 @@ export function FeuilleDeCorrection({
   genre?: GenreDeSaisie;
   /** Les codes de TVA parmi lesquels choisir (`genre = "code"`) ; vide tant qu'ils se chargent. */
   choix?: readonly ChoixDeTva[];
+  /**
+   * Les retenues à la source du référentiel à la date de la pièce (`genre = "retenue"`) ;
+   * absent tant qu'elles se chargent, vide quand le référentiel n'en porte aucune.
+   */
+  retenues?: readonly ChoixDeRetenue[] | undefined;
   /** Ce que la lecture a lu, tel qu'on l'affiche ; `null` si rien n'a été lu. */
   lu: string | null;
   devise: string;
@@ -96,15 +110,56 @@ export function FeuilleDeCorrection({
   useSuperposition(true, onFermer, feuille);
 
   const [choisi, setChoisi] = useState<string | null>(null);
+  const aUneListe = genre === "code" || genre === "retenue";
   const bornes = genre === "quantite" ? DECIMALES_DE_QUANTITE : decimales;
   const decimal = genre === "montant" || genre === "quantite";
   const canonique = decimal
     ? saisieDecimale(saisie)
-    : genre === "code"
+    : aUneListe
       ? choisi
       : saisie.replace(/\s+/g, " ").trim() || null;
   const refus = decimal ? phraseDuRefus(saisie, bornes) : null;
   const peutEnregistrer = !enCours && canonique !== null && refus === null;
+  const pourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 3 });
+  const montantDuSeuil = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  });
+  /** Les choix de la liste : un code de TVA, ou « aucune retenue » puis chaque retenue du référentiel. */
+  const options: Array<{ cle: string; contenu: ReactNode }> =
+    genre === "code"
+      ? choix.map((c) => ({
+          cle: c.code,
+          contenu: (
+            <>
+              <span className="num font-semibold">{c.code}</span>
+              <span className="text-text-2"> · {c.label}</span>
+            </>
+          ),
+        }))
+      : genre === "retenue"
+        ? [
+            { cle: AUCUNE_RETENUE, contenu: t("pme.crayon.retenue.aucune") },
+            ...(retenues ?? []).map((r) => ({
+              cle: r.code,
+              contenu: (
+                <>
+                  <span>{r.libelle}</span>
+                  <span className="num font-semibold"> · {pourcent.format(Number(r.taux))}</span>
+                  <span className="block text-[12px] font-normal text-text-2">
+                    {t(`pme.crayon.retenue.famille.${r.famille}`)}
+                    {r.seuil !== null
+                      ? ` · ${t("pme.crayon.retenue.seuil", {
+                          seuil: montantDuSeuil.format(Number(r.seuil)),
+                          devise,
+                        })}`
+                      : ""}
+                  </span>
+                </>
+              ),
+            })),
+          ]
+        : [];
 
   return (
     <FeuilleDuBas
@@ -126,36 +181,43 @@ export function FeuilleDeCorrection({
               if (peutEnregistrer && canonique !== null) onEnregistrer(canonique);
             }}
           >
-            {genre === "code" ? (
+            {aUneListe ? (
               <div
                 role="radiogroup"
-                aria-label={t("pme.crayon.champCode")}
+                aria-label={
+                  genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")
+                }
                 className="grid gap-1.5"
               >
-                <p className="text-[12px] font-semibold text-text-2">{t("pme.crayon.champCode")}</p>
-                {choix.map((c) => (
+                <p className="text-[12px] font-semibold text-text-2">
+                  {genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")}
+                </p>
+                {options.map((o) => (
                   <button
-                    key={c.code}
+                    key={o.cle}
                     type="button"
                     role="radio"
-                    aria-checked={choisi === c.code}
+                    aria-checked={choisi === o.cle}
                     disabled={enCours}
-                    onClick={() => setChoisi(c.code)}
-                    className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border px-3 text-start text-[14px] ${
-                      choisi === c.code
+                    onClick={() => setChoisi(o.cle)}
+                    className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border px-3 py-1.5 text-start text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${
+                      choisi === o.cle
                         ? "border-2 border-foreground font-semibold"
                         : "border-border"
                     }`}
                   >
-                    <span>
-                      <span className="num font-semibold">{c.code}</span>
-                      <span className="text-text-2"> · {c.label}</span>
-                    </span>
-                    <span aria-hidden>{choisi === c.code ? "●" : "○"}</span>
+                    <span>{o.contenu}</span>
+                    <span aria-hidden>{choisi === o.cle ? "●" : "○"}</span>
                   </button>
                 ))}
-                {choix.length === 0 ? (
+                {genre === "code" && choix.length === 0 ? (
                   <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
+                ) : null}
+                {genre === "retenue" && retenues === undefined ? (
+                  <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
+                ) : null}
+                {genre === "retenue" && retenues?.length === 0 ? (
+                  <p className="text-[12.5px] text-text-2">{t("pme.crayon.retenue.vide")}</p>
                 ) : null}
               </div>
             ) : (
@@ -187,7 +249,7 @@ export function FeuilleDeCorrection({
               </>
             )}
             <p id="valeur-corrigee-aide" className="text-[12.5px] leading-[1.45] text-text-2">
-              {t("pme.crayon.aide")}
+              {genre === "retenue" ? t("pme.crayon.aideRetenue") : t("pme.crayon.aide")}
             </p>
             {refus !== null ? (
               <p

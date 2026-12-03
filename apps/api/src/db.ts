@@ -21,6 +21,7 @@
 import pg from "pg";
 import type { PoolClient } from "pg";
 
+import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { ATTENTE_MAX_EN_TRANSACTION_MS } from "./delais.ts";
 
 /*
@@ -184,6 +185,9 @@ async function sousClaims<T>(
   claimsOuLecture: Record<string, string> | ((db: Requete) => Promise<Record<string, string>>),
   travail: (db: Requete) => Promise<T>,
 ): Promise<T> {
+  // Le calcul lourd d'un module (les lexiques de lecture) se fait ici, avant de prendre une
+  // connexion : dans la transaction, il la laisserait muette assez longtemps pour que la base la tue.
+  faireLesPreparatifs();
   const client = await pool.connect();
   try {
     await client.query("begin");

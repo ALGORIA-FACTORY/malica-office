@@ -25,6 +25,7 @@ import pg from "pg";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { origineQwen } from "../../packages/socle/src/origine-qwen.ts";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -101,18 +102,15 @@ async function encoder(client, question) {
   const modele = tarif.rows[0]?.model;
   if (!modele) throw new Error("aucun modele d'empreinte en vigueur");
 
-  const rep = await fetch(
-    `${WEB["QWEN_BASE_URL"].replace(/\/+$/, "")}/compatible-mode/v1/embeddings`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${WEB["QWEN_API_KEY"]}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ model: modele, input: [question], dimensions: 1024 }),
-      signal: AbortSignal.timeout(20000),
+  const rep = await fetch(`${origineQwen(WEB["QWEN_BASE_URL"])}/compatible-mode/v1/embeddings`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${WEB["QWEN_API_KEY"]}`,
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({ model: modele, input: [question], dimensions: 1024 }),
+    signal: AbortSignal.timeout(20000),
+  });
   if (!rep.ok) throw new Error(`encodage : ${rep.status} ${await rep.text()}`);
   return (await rep.json()).data[0].embedding;
 }

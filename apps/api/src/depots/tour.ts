@@ -16,9 +16,16 @@ import { z } from "zod";
 
 import type {
   CabinetDeLaTour,
+  CatalogueDeLaTour,
+  ClientVuParLeSupport,
+  FiltreDuCatalogue,
+  GabaritDeLaTour,
   InterventionDeLaTour,
+  LigneDuJournalDeLaTour,
+  OperateurDeLaTour,
   PanneDeLaTour,
   PmeDeLaTour,
+  SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
@@ -60,6 +67,13 @@ const Id = z.string().uuid();
 /** Un motif se lit un an après devant un client : jamais vide. */
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
+/** Un taux de TVA : une fraction décimale de 0 à 1, six décimales au plus (`numeric(9,6)`). */
+const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
+/** Un texte libre court (référence légale, motif) ; son vide est refusé par la porte, par une clé nommée. */
+const TexteLibre = z.string().max(1000).nullable();
+const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
 const Lectures = z.number().int().positive().max(100_000);
 
 /** Une saisie que la porte refuserait : dite par une clé, jamais par une phrase brute. */
@@ -95,6 +109,8 @@ export const tour = {
          select o.id, o.name as nom, o.legal_id as matricule, o.currency as devise,
                 c.id as cabinet_id, c.name as cabinet_nom,
                 coalesce(a.statut = 'actif', false) as paye_par_cabinet,
+                -- La même lecture que la fiche du cabinet (AFF-34) : une seule source, en base.
+                plateforme.origine_d_abonnement(o.id) as origine_abonnement,
                 l.licence_id, l.offre_code,
                 -- Une licence née avant la grille de son offre n'a pas de libellé
                 -- daté : celui de la dernière grille, jamais le code brut.
@@ -251,6 +267,77 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
+  /**
+   * La fiscalité en vigueur (lue comme la facture la lira), son historique daté, la prochaine échéance
+   * et le journal des gestes de la tour. Rien n'est calculé ici : la base le dit.
+   */
+  async fiscaliteLire(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.fiscalite_lire() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /** Les trous et les chevauchements d'une plage de jours, et la couverture de la prochaine échéance. */
+  async fiscaliteControler(db: Requete, du: string, au: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_controle($1::date, $2::date) as r`,
+      [saisie(Jour, du), saisie(Jour, au)],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Publier une nouvelle période fiscale : refusée par la base si la date n'est pas future, si une
+   * période est déjà facturée, si la référence légale ou le motif manquent (refus nommés).
+   */
+  async fiscalitePublier(
+    db: Requete,
+    aPartirDu: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string | null,
+    motif: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_saisir($1::date, $2::numeric, $3::numeric, $4, $5, $6) as r`,
+      [
+        saisie(Jour, aPartirDu),
+        saisie(Taux.nullable(), taux),
+        saisie(Montant.nullable(), timbre),
+        saisie(TexteLibre, reference),
+        saisie(TexteLibre, motif),
+        saisie(CodeDeTaux, code),
+      ],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /** Combler un trou passé, tout ou rien, jamais une ligne existante modifiée (refus nommés). */
+  async fiscaliteCombler(
+    db: Requete,
+    du: string,
+    au: string,
+    taux: string | null,
+    timbre: string | null,
+    code: string | null,
+    reference: string | null,
+    motif: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fiscalite_completer($1::date, $2::date, $3::numeric, $4::numeric, $5, $6, $7) as r`,
+      [
+        saisie(Jour, du),
+        saisie(Jour, au),
+        saisie(Taux.nullable(), taux),
+        saisie(Montant.nullable(), timbre),
+        saisie(CodeDeTaux, code),
+        saisie(TexteLibre, reference),
+        saisie(TexteLibre, motif),
+      ],
+    );
+    return rows[0]?.r ?? null;
+  },
+
   /** Les licences : des compteurs, jamais des papiers. */
   async licences(db: Requete) {
     const { rows } = await db.query(
@@ -292,6 +379,8 @@ export const tour = {
          left join ref_labels_v francais
            on francais.ns = 'prestataire_paiement' and francais.key = p.code
           and francais.locale = 'fr'
+        -- Un prestataire hors ligne (virement) ne se choisit pas comme prestataire du paiement en ligne.
+        where not p.hors_ligne
         order by p.rang`,
       [locale],
     );
@@ -591,15 +680,6 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
-  /** Les relances d'impayé : la dernière décision de la tour, ou `null` (fermées). */
-  async reglageRelances(db: Requete) {
-    const { rows } = await db.query<{ r: Record<string, unknown> | null }>(
-      `select (select to_jsonb(r) - 'decide_par' - 'rang' from plateforme.reglages_relances r
-                order by r.decide_le desc, r.rang desc limit 1) as r`,
-    );
-    return rows[0]?.r ?? null;
-  },
-
   /**
    * Les factures (23 novembre 2026) : le réglage en vigueur — série, ce que la facture imprime,
    * la banque — et ceux qui viennent. La RLS ne les ouvre qu'à l'opérateur.
@@ -632,7 +712,8 @@ export const tour = {
   async facturesEmises(db: Requete) {
     const { rows } = await db.query(
       `select f.id as facture_id, f.numero, f.emise_le::text, f.payeur_type,
-              f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat
+              f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat,
+              f.avoir_de
          from facturation.factures f
          left join facturation.encours_v e on e.facture_id = f.id
         where (select app.is_platform())
@@ -666,6 +747,289 @@ export const tour = {
     return rows[0]!.r;
   },
 
+  /**
+   * Tout ce qui attend une personne (R8, aucun silence) : une ligne par objet bloqué, sa cause
+   * nommée, la porte qui le sort. La base la liste ; ce dépôt la relaie.
+   */
+  async aTraiter(db: Requete) {
+    const { rows } = await db.query(
+      `select famille, objet_id, societe, montant::text, devise, depuis, cle_du_refus, porte
+         from plateforme.a_traiter()`,
+    );
+    return rows;
+  },
+
+  /** Le compteur de la tour : combien, le plus ancien, par famille. */
+  async aTraiterResume(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.a_traiter_resume() as r`);
+    return rows[0]!.r;
+  },
+
+  /** Reprendre l'effet d'un paiement reçu qui avait échoué, une seule fois, motif à l'appui. */
+  async paiementReprendre(db: Requete, paiementId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_reprendre($1, $2) as r`,
+      [saisie(Id, paiementId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Rembourser ce qui reste d'un paiement dont l'effet ne peut plus se produire. */
+  async paiementRembourser(db: Requete, paiementId: string, reference: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_rembourser($1, $2, $3) as r`,
+      [saisie(Id, paiementId), saisie(Motif, reference), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Trancher une anomalie du prestataire : mettre en solde ou rembourser. */
+  async paiementTrancherAnomalie(
+    db: Requete,
+    paiementId: string,
+    decision: string,
+    motif: string,
+    reference: string | null,
+    unites: string | null,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_trancher_anomalie($1, $2, $3, $4, $5::bigint) as r`,
+      [
+        saisie(Id, paiementId),
+        saisie(Motif, decision),
+        saisie(Motif, motif),
+        reference === null ? null : saisie(Motif, reference),
+        unites === null ? null : saisie(z.string().regex(/^\d{1,15}$/), unites),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Constater un argent reçu chez le prestataire que ni le retour ni le webhook n'ont dit. */
+  async paiementConstater(
+    db: Requete,
+    paiementId: string,
+    reference: string,
+    unites: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.paiement_constater($1, $2, $3::bigint, $4) as r`,
+      [
+        saisie(Id, paiementId),
+        saisie(Motif, reference),
+        saisie(z.string().regex(/^\d{1,15}$/), unites),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reposer la demande d'une licence dont la demande n'avait pas pu se poser. */
+  async demandeReposer(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_reposer($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Clore, par une décision signée, un blocage nommé qui n'a pas d'autre sortie. */
+  async blocageClore(db: Requete, famille: string, objetId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.blocage_clore($1, $2, $3) as r`,
+      [saisie(z.string().min(1).max(64), famille), saisie(Id, objetId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reposter le courriel d'une notification dont le canal a échoué. */
+  async notificationReposter(db: Requete, envoiId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.notification_reposter($1, $2) as r`,
+      [saisie(Id, envoiId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Reprogrammer, aujourd'hui, une descente d'offre refusée. */
+  async descenteReprogrammer(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.descente_reprogrammer($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Clore, par une décision signée, une descente d'offre refusée. */
+  async descenteClore(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.descente_clore($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Rejouer une licence (PME) ou une comptabilité (cabinets) que le passage du jour a laissée en erreur. */
+  async facturationRejouer(db: Requete, perimetre: string, objetId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.facturation_rejouer($1, $2, $3) as r`,
+      [saisie(z.enum(["pme", "cabinets"]), perimetre), saisie(Id, objetId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Inscrire un règlement reçu hors ligne (virement) pour une demande due : même chemin que le paiement en ligne. */
+  async demandeReglerHorsLigne(
+    db: Requete,
+    demandeId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5) as r`,
+      [
+        saisie(Id, demandeId),
+        saisie(Montant, montant),
+        saisie(Jour, le),
+        saisie(Motif, reference),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Accorder un délai exceptionnel à une demande due : écrit, daté, signé, en ajout seul. */
+  async demandeProlonger(db: Requete, demandeId: string, jusquAu: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_prolonger($1, $2::date, $3) as r`,
+      [saisie(Id, demandeId), saisie(Jour, jusquAu), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Constater un virement reçu pour un relevé, quel qu'en soit le montant : complet, partiel ou excédent. */
+  async virementConstater(
+    db: Requete,
+    releveId: string,
+    montant: string,
+    le: string,
+    reference: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.virement_constater($1, $2::numeric, $3::date, $4, $5) as r`,
+      [
+        saisie(Id, releveId),
+        saisie(Montant, montant),
+        saisie(Jour, le),
+        saisie(Motif, reference),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Désigner la société d'une licence que le passage n'a pu facturer faute de société. */
+  async licenceRattacher(db: Requete, licenceId: string, societeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_rattacher($1, $2, $3) as r`,
+      [saisie(Id, licenceId), saisie(Id, societeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Ouvrir la licence d'une société qui n'en porte aucune (bloquée tant qu'elle n'en a pas, S23). */
+  async licenceOuvrir(db: Requete, societeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_ouvrir($1, $2) as r`,
+      [saisie(Id, societeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Désigner un autre titulaire quand l'actuel ne peut être nommé sur aucune facture. */
+  async licenceDesignerTitulaire(
+    db: Requete,
+    licenceId: string,
+    titulaireId: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_designer_titulaire($1, $2, $3) as r`,
+      [saisie(Id, licenceId), saisie(Id, titulaireId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Demander le relevé d'un mois que la fenêtre de rattrapage avait laissé passer. */
+  async echeanceDemander(db: Requete, cabinetId: string, periode: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.echeance_demander($1, $2::date, $3) as r`,
+      [saisie(Id, cabinetId), saisie(Jour, periode), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Passer en pertes une échéance de cabinet hors fenêtre : un acte signé, motivé, en ajout seul. */
+  async echeancePasserEnPertes(db: Requete, cabinetId: string, periode: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.echeance_passer_en_pertes($1, $2::date, $3) as r`,
+      [saisie(Id, cabinetId), saisie(Jour, periode), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Repasser ce qu'une coupure du périmètre a laissé (le même passage que le robot). */
+  async facturationRattraper(db: Requete, perimetre: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.facturation_rattraper($1, $2) as r`,
+      [saisie(z.enum(["pme", "cabinets"]), perimetre), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Envoyer une fois un courriel de facture que la préférence de la personne avait arrêté. */
+  async courrielTransmettre(db: Requete, envoiId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.courriel_transmettre($1, $2) as r`,
+      [saisie(Id, envoiId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /**
+   * Décider si la catégorie du courriel d'un envoi abandonné passe outre les préférences : datée, motivée, en
+   * ajout seul. La catégorie se lit en base, par le code de l'envoi (jamais un nom de gabarit ici).
+   */
+  async reglerTransactionnel(db: Requete, envoiId: string, passerOutre: boolean, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.transactionnel_regler(plateforme.transactionnel_categorie_du_courriel($1), $2, $3) as r`,
+      [saisie(Id, envoiId), saisie(z.boolean(), passerOutre), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Clore une notification de paiement inconnue : l'argent est constaté, ou rien n'a été débité. */
+  async notificationInconnueClasser(
+    db: Requete,
+    notificationId: string,
+    decision: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.notification_inconnue_classer($1, $2, $3) as r`,
+      [
+        saisie(Id, notificationId),
+        saisie(z.enum(["constatee", "sans_argent"]), decision),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
   /** Renvoyer le courriel d'une facture de société : une fois par facture dans la fenêtre. */
   async renvoyerFacture(db: Requete, factureId: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
@@ -675,18 +1039,43 @@ export const tour = {
     return rows[0]!.r;
   },
 
-  /** La tour ouvre ou ferme les relances, et la suspension automatique : daté et motivé. */
-  async reglerRelances(
-    db: Requete,
-    actives: boolean,
-    suspensionAutomatique: boolean,
-    motif: string,
-  ) {
+  /**
+   * Un avoir MANUEL sur une facture émise : la base refuse sans raison, au-delà du reste, pour
+   * un motif déjà crédité. Aucun autre chemin n'en émet.
+   */
+  async emettreAvoir(db: Requete, factureId: string, raison: string, montantHt?: number | null) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.relances_regler($1, $2, $3) as r`,
-      [actives, suspensionAutomatique, motif],
+      `select plateforme.avoir_emettre($1, $2, $3::numeric) as r`,
+      [saisie(Id, factureId), saisie(Motif, raison), montantHt ?? null],
     );
-    return rows[0]?.r ?? null;
+    return rows[0]!.r;
+  },
+
+  /** La seconde personne valide la demande d'avoir d'une autre (double validation ouverte). */
+  async validerAvoir(db: Requete, demandeId: string) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.avoir_valider($1) as r`, [
+      saisie(Id, demandeId),
+    ]);
+    return rows[0]!.r;
+  },
+
+  /** Les annonces de changement de prix, la plus lointaine d'abord. */
+  async annoncesDePrix(db: Requete) {
+    const { rows } = await db.query(
+      `select grille_id, effective_from::text, a_annoncer_avant::text, annoncee_le::text,
+              destinataires, erreurs, restants, en_retard
+         from plateforme.annonces_de_prix_lire()`,
+    );
+    return rows;
+  },
+
+  /** Reprendre l'annonce d'un changement de prix : idempotent, jamais d'envoi hors application. */
+  async reprendreAnnonceDePrix(db: Requete, grilleId: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.annonce_de_prix_reprendre($1) as r`,
+      [saisie(Id, grilleId)],
+    );
+    return rows[0]!.r;
   },
 
   /**
@@ -865,6 +1254,36 @@ export const tour = {
   },
 
   /**
+   * Réactiver une société archivée, motif à l'appui : elle recompte dans les sociétés et les places
+   * de sa licence. Le mandat et l'accès de son cabinet, terminés à l'archivage, ne reviennent pas.
+   * Idempotent : une société qui n'est pas archivée reste telle qu'elle est.
+   */
+  async reactiverOrganisation(db: Requete, organisationId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select public.plateforme_organisation_reactiver($1, $2) as r`,
+      [organisationId, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Les sociétés archivées, de la plus récemment archivée : `clients` ne les montre plus, et sans
+   * cette liste il n'y aurait aucun endroit d'où les réactiver. Comme `clients`, la lecture passe
+   * par la RLS de l'appelant et porte `(select app.is_platform())`. `archivee_le` reste un instant :
+   * il part en ISO 8601, que tout navigateur lit.
+   */
+  async societesArchivees(db: Requete): Promise<SocieteArchiveeDeLaTour[]> {
+    const { rows } = await db.query<SocieteArchiveeDeLaTour>(
+      `select o.id, o.name as nom, o.legal_id as matricule, o.jurisdiction as juridiction,
+              o.archived_at as archivee_le, o.archived_reason as motif
+         from identity.organizations o
+        where o.kind = 'pme' and o.archived_at is not null and (select app.is_platform())
+        order by o.archived_at desc, o.id`,
+    );
+    return rows;
+  },
+
+  /**
    * Qui a l'accès total à toutes les organisations (décision du 5 novembre
    * 2026) : depuis quand, pourquoi, et qui l'a donné.
    */
@@ -875,6 +1294,79 @@ export const tour = {
          from plateforme.acces_total_en_vigueur()`,
     );
     return rows;
+  },
+
+  /** Le journal d'audit de la tour : les trois journaux de la plateforme, lus ensemble, du plus récent. */
+  async journal(
+    db: Requete,
+    avant: string | null,
+    limite: number,
+    prefixe: string | null,
+  ): Promise<LigneDuJournalDeLaTour[]> {
+    const { rows } = await db.query<LigneDuJournalDeLaTour>(
+      `select le, source, action, par_email, par_nom, objet, motif, detail
+         from plateforme.journal_lire($1::timestamptz, $2::int, $3::text)`,
+      [
+        avant === null ? null : saisie(z.string().datetime({ offset: true }), avant),
+        saisie(z.number().int().min(1).max(200), limite),
+        prefixe === null ? null : saisie(z.string().trim().max(80), prefixe),
+      ],
+    );
+    return rows;
+  },
+
+  /** Les textes de courriel en vigueur, par clé et par langue, avec le nombre de leurs versions. */
+  async gabarits(db: Requete): Promise<GabaritDeLaTour[]> {
+    const { rows } = await db.query<GabaritDeLaTour>(
+      `select cle, locale, texte, depuis::text as depuis, versions from plateforme.gabarits_lire()`,
+    );
+    return rows;
+  },
+
+  /** Les opérateurs de la plateforme : depuis quand, par qui, avec ou sans accès total. */
+  async operateurs(db: Requete): Promise<OperateurDeLaTour[]> {
+    const { rows } = await db.query<OperateurDeLaTour>(
+      `select user_id, email, nom, depuis, par_email, note, acces_total from plateforme.operateurs_lire()`,
+    );
+    return rows;
+  },
+
+  /** Le catalogue des références : la base filtre, pagine et dit la confiance de chaque ligne. */
+  async catalogue(db: Requete, filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour> {
+    const f = saisie(
+      z.object({
+        juridiction: z.string().trim().min(1).max(10).optional(),
+        confiance: z.string().max(20).optional(),
+        recherche: z.string().trim().max(80).optional(),
+        limite: z.number().int().min(1).max(500).optional(),
+        decalage: z.number().int().min(0).max(100_000).optional(),
+      }),
+      filtre,
+    );
+    const { rows } = await db.query<{ r: CatalogueDeLaTour }>(
+      `select plateforme.catalogue_lire($1, $2, $3, $4, $5) as r`,
+      [
+        f.juridiction ?? null,
+        f.confiance ?? null,
+        f.recherche ?? null,
+        f.limite ?? 100,
+        f.decalage ?? 0,
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Voir un client sans le devenir : en nombres, motif obligatoire, la consultation s'inscrit au journal. */
+  async consulterUnClient(
+    db: Requete,
+    organisationId: string,
+    motif: string,
+  ): Promise<ClientVuParLeSupport> {
+    const { rows } = await db.query<{ r: ClientVuParLeSupport }>(
+      `select plateforme.support_consulter($1, $2) as r`,
+      [saisie(Id, organisationId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
   },
 
   /** Accorder l'accès total à un opérateur (soi compris), motif à l'appui : journalisé. */

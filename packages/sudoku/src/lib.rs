@@ -1,8 +1,8 @@
 //! Le sudoku : attribuer les valeurs lues d'une pièce aux champs de sa grille
 //! par les seules relations de la grille et les paramètres du pack.
 //!
-//! Contrat : `docs/sudoku/contrat-du-moteur.md` (§2 langage des preuves, §3 entrée,
-//! §4 sortie). Le moteur ne lit aucun montant lui-même (il reçoit `montants`
+//! Contrat (langage des preuves, entrée, sortie) : `MEMOIRE-DU-PROJET.md`.
+//! Le moteur ne lit aucun montant lui-même (il reçoit `montants`
 //! déjà lus par jeton) et ne porte aucune constante réglementaire (R4) : taux,
 //! charges, formats et libellés arrivent en entrée. Toute valeur rendue cite le
 //! jeton qui la porte (R2).
@@ -489,7 +489,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     let s_annule = |e: &Etat| {
         sans_groupe
             && modele.contraintes.iter().any(|cp| match &cp.c {
-                Contrainte::Lin { termes } => {
+                Contrainte::Lin { termes, .. } => {
                     let (mut plus, mut moins) = (Vec::new(), Vec::new());
                     for (u, coef) in termes {
                         if let modele::Unite::S(i) = u {
@@ -1096,7 +1096,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .contraintes
             .iter()
             .filter_map(|cp| match &cp.c {
-                Contrainte::Lin { termes } => match termes.first() {
+                Contrainte::Lin { termes, .. } => match termes.first() {
                     Some((modele::Unite::S(i), _)) => Some(*i),
                     _ => None,
                 },

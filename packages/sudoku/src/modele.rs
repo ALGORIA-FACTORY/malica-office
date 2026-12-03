@@ -21,9 +21,13 @@ pub enum Unite {
 }
 
 pub enum Contrainte {
-    /// Σ coef × unité = 0, exactement.
+    /// Σ coef × unité = 0, exactement. `signes` : des champs que la preuve dit imprimés d'un
+    /// signe — `true` : négatifs (« imprimés en négatif »), `false` : positifs (« imprimés sans
+    /// signe, retranchés ») ; un champ de l'autre signe ne ferme pas l'équation, même si la somme
+    /// tombe juste : l'équation ne se prouve que si UNE seule lecture du signe la ferme.
     Lin {
         termes: Vec<(Unite, i64)>,
+        signes: Vec<(usize, bool)>,
     },
     Produit {
         total: usize,
@@ -379,8 +383,20 @@ pub fn construire(entree: &Entree) -> Modele {
                         let r = lire_ref(&p);
                         termes.push((b.unite(&r)?, -r.signe));
                     }
+                    // Les champs dont la preuve dit le signe imprimé (clés facultatives).
+                    let mut signes = Vec::new();
+                    for (cle, negatif) in [("imprimes_negatifs", true), ("imprimes_positifs", false)] {
+                        if e.get(cle).is_some() {
+                            for n in liste(e, cle)? {
+                                match b.unite(&lire_ref(&n))? {
+                                    Unite::S(i) => signes.push((i, negatif)),
+                                    _ => return Err(format!("clé « {cle} » : « {n} » n'est pas un champ scalaire")),
+                                }
+                            }
+                        }
+                    }
                     contraintes.push(ContraintePreuve {
-                        c: Contrainte::Lin { termes },
+                        c: Contrainte::Lin { termes, signes },
                         preuve: i,
                     });
                 }
@@ -390,6 +406,7 @@ pub fn construire(entree: &Entree) -> Modele {
                     contraintes.push(ContraintePreuve {
                         c: Contrainte::Lin {
                             termes: vec![(a, 1), (c, -1)],
+                            signes: Vec::new(),
                         },
                         preuve: i,
                     });
