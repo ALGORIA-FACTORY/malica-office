@@ -2460,6 +2460,9 @@ export const en: Dict = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Only the company’s manager, or the platform, can create a licence.",
   "refus.reserve.proprietaire": "This action is reserved for the company’s owner.",
+  "refus.introuvable.membre": "This person is no longer part of the team.",
+  "refus.equipe.expert_non_retirable":
+    "A chartered accountant cannot be removed from the team this way: contact Malica support.",
   "refus.reserve.expert": "This action is reserved for the accounting team’s chartered accountant.",
   "refus.reserve.expert_mandate":
     "This action is reserved for the chartered accountant of the accounting team mandated on this file.",
@@ -3591,6 +3594,12 @@ export const en: Dict = {
   "cab.settings.invitations": "Pending invitations",
   "cab.settings.invitations.hint":
     "A person joins the accounting team by signing in with the invited address.",
+  "cab.equipe.retirer.titre": "Remove someone who is leaving",
+  "cab.equipe.retirer.aide":
+    "They will no longer read any file. Their files go back to having no assignee; their work stays.",
+  "cab.equipe.retirer": "Remove",
+  "cab.equipe.retirer.confirmer": "Confirm removal",
+  "cab.equipe.retire": "{nom} is no longer part of the team.",
   "cab.settings.inviter": "Invite a staff member",
   "cab.journal.engagement.accepte": "Mandate accepted by the client",
   "cab.journal.engagement.refuse": "Mandate declined by the client",

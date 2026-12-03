@@ -2387,6 +2387,9 @@ export const ar: Dict = {
   "refus.reserve.dirigeant": "هذا الإجراء مخصّص لمسيّر الشركة.",
   "refus.reserve.dirigeant_ou_plateforme": "وحده مسيّر الشركة، أو المنصة، يُنشئ رخصة.",
   "refus.reserve.proprietaire": "هذا الإجراء مخصّص لمالك الشركة.",
+  "refus.introuvable.membre": "لم يعد هذا الشخص ضمن الفريق.",
+  "refus.equipe.expert_non_retirable":
+    "لا يُسحب الخبير المحاسب من الفريق بهذه الطريقة: اتصل بدعم Malica.",
   "refus.reserve.expert": "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة.",
   "refus.reserve.expert_mandate":
     "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة المكلَّفة بهذا الملف.",
@@ -3419,6 +3422,12 @@ export const ar: Dict = {
   "portal.invitations.expire": "صالحة حتى {date}",
   "cab.settings.invitations": "دعوات معلّقة",
   "cab.settings.invitations.hint": "ينضم الشخص إلى المحاسبة بتسجيل الدخول بالعنوان المدعو.",
+  "cab.equipe.retirer.titre": "سحب شخص يغادر",
+  "cab.equipe.retirer.aide":
+    "لن يطّلع بعد الآن على أي ملف. تعود ملفاته دون متعاون، ويبقى ما أنجزه.",
+  "cab.equipe.retirer": "سحب",
+  "cab.equipe.retirer.confirmer": "تأكيد السحب",
+  "cab.equipe.retire": "لم يعد {nom} ضمن الفريق.",
   "cab.settings.inviter": "دعوة متعاون",
   "cab.journal.engagement.accepte": "قبل الحريف الوكالة",
   "cab.journal.engagement.refuse": "رفض الحريف الوكالة",

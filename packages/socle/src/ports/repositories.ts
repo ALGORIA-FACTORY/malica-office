@@ -3436,6 +3436,11 @@ export interface CollabRepository {
   }): Promise<string>;
   /** Retirer l'affectation active d'un dossier : il redevient sans collaborateur. */
   desaffecter(input: { cabinetTenantId: string; clientTenantId: string }): Promise<string>;
+  /** Retirer un collaborateur ou un assistant qui part : il ne lit plus rien (F-11). */
+  retirerCollaborateur(
+    cabinetTenantId: string,
+    membreId: string,
+  ): Promise<{ retire: boolean; affectations: number }>;
   pvList(cabinetTenantId: string): Promise<PvReunion[]>;
   /** Seulement les PV publiés de ce client ; les brouillons ne franchissent pas la RLS. */
   pvDuClient(

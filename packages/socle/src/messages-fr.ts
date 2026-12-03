@@ -2538,6 +2538,9 @@ export const fr = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Seul le dirigeant de la société, ou la plateforme, fait naître une licence.",
   "refus.reserve.proprietaire": "Ce geste est réservé au propriétaire de la société.",
+  "refus.introuvable.membre": "Cette personne ne fait plus partie de l’équipe.",
+  "refus.equipe.expert_non_retirable":
+    "Un expert-comptable ne se retire pas de l’équipe par ce geste : contactez le support de Malica.",
   "refus.reserve.expert": "Ce geste est réservé à l’expert-comptable de la comptabilité.",
   "refus.reserve.expert_mandate":
     "Ce geste est réservé à l’expert-comptable de la comptabilité mandatée sur ce dossier.",
@@ -3696,6 +3699,12 @@ export const fr = {
   "cab.settings.invitations": "Invitations en attente",
   "cab.settings.invitations.hint":
     "Une personne rejoint la comptabilité en se connectant avec l’adresse invitée.",
+  "cab.equipe.retirer.titre": "Retirer quelqu’un qui part",
+  "cab.equipe.retirer.aide":
+    "Il ne lira plus aucun dossier. Ses dossiers repassent sans collaborateur ; ce qu’il a fait reste.",
+  "cab.equipe.retirer": "Retirer",
+  "cab.equipe.retirer.confirmer": "Confirmer le retrait",
+  "cab.equipe.retire": "{nom} ne fait plus partie de l’équipe.",
   "cab.settings.inviter": "Inviter un collaborateur",
   "cab.journal.engagement.accepte": "Mandat accepté par le client",
   "cab.journal.engagement.refuse": "Mandat refusé par le client",
