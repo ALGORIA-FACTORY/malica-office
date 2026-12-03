@@ -312,6 +312,7 @@ export const fr = {
   "pme.archivee.titre": "Société archivée le {date} : lecture seule.",
   "pme.archivee.texte":
     "Ses pièces et ses écritures sont conservées : vous pouvez les lire et les imprimer, mais plus les modifier. Pour la réactiver, contactez le support de Malica.",
+  "compte.confidentialite": "Mes données et confidentialité",
   "pme.noorg": "Aucune organisation PME. Créez-en une pour commencer.",
   "pme.capture.photo": "Photographier",
   "pme.list.transmettre.reste":

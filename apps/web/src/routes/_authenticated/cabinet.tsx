@@ -65,6 +65,7 @@ import {
 import { PanneauCabinet } from "@/components/malica/panneau-cabinet";
 import { usePanneauMalica } from "@/components/malica/panneau-malica";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
@@ -803,6 +804,9 @@ function Rail({
           >
             {t("portal.switch")}
           </Link>
+        ) : null}
+        {!replie ? (
+          <LienConfidentialite className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent" />
         ) : null}
         {!replie ? (
           <SeDeconnecter className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent disabled:opacity-60" />

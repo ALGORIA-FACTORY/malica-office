@@ -304,6 +304,7 @@ export const ar: Dict = {
   "pme.archivee.titre": "شركة مؤرشفة منذ {date}: للقراءة فقط.",
   "pme.archivee.texte":
     "وثائقها وقيودها محفوظة: يمكنك قراءتها وطباعتها، لا تعديلها. لإعادة تفعيلها، اتصل بدعم Malica.",
+  "compte.confidentialite": "بياناتي والخصوصية",
   "pme.noorg": "لا توجد مؤسسة بعد. أنشئ واحدة للبدء.",
   "pme.capture.photo": "التقاط صورة",
   "pme.list.transmettre.reste": "{count} وثائق للشركة لم تُرسل بعد إلى محاسبك.",

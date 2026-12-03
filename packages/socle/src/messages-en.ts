@@ -310,6 +310,7 @@ export const en: Dict = {
   "pme.archivee.titre": "Company archived on {date}: read only.",
   "pme.archivee.texte":
     "Its documents and entries are kept: you can read and print them, but no longer change them. To reactivate it, contact Malica support.",
+  "compte.confidentialite": "My data and privacy",
   "pme.noorg": "No SME organisation yet. Create one to start.",
   "pme.capture.photo": "Take a photo",
   "pme.list.transmettre.reste":
