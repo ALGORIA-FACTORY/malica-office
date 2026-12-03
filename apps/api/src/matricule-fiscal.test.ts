@@ -73,15 +73,23 @@ describe("le format du matricule fiscal", { skip: !BASE_CONFIGUREE }, () => {
     const c = await creerCompte(`${marque}@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(c);
     u = c;
+    // Une base déjà jouée garde les sociétés d'essai archivées des passes
+    // précédentes, matricule compris : elles le rendent ici.
+    await admin.query(
+      `update identity.organizations set legal_id = null
+        where archived_reason = 'fixture de test automatisé' and legal_id is not null`,
+    );
   });
 
   // Les sociétés d'essai s'archivent par l'administration : aucune porte
   // n'archive une organisation, et un client n'écrit plus une table.
+  // Une société archivée garde son matricule, qui ne se recrée pas (F-04,
+  // 20261231600610) : la fixture le retire pour rejouer la même forme.
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
   async function archiver(): Promise<void> {
     if (creees.length === 0) return;
     await admin.query(
-      `update identity.organizations set archived_at = now(),
+      `update identity.organizations set archived_at = now(), legal_id = null,
               archived_reason = 'fixture de test automatisé'
         where id = any($1::uuid[]) and archived_at is null`,
       [creees],
