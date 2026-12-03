@@ -566,6 +566,113 @@ export function ChangerDOffre() {
   );
 }
 
+/* ------------------------------------------------------------ la résiliation */
+
+/**
+ * Résilier, depuis l'abonnement (recette B-04 du 3 décembre 2026 ; CGV, art. 8). Le propriétaire
+ * principal seul ; un geste discret, confirmé, ses conséquences dites en une phrase. La base décide
+ * de la date (fin de ce qui est payé, ou le jour même) : l'écran la dit, rien n'est calculé ici.
+ * Une résiliation programmée se dit avec sa date et s'annule. Aucune règle neuve.
+ */
+export function Resilier() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const invalider = useRelireLAbonnement();
+  const principal = useEstPrincipal();
+  const active = pme.forfait.ligne?.statut !== "resiliee";
+  const [armee, setArmee] = useState(false);
+  const [retour, setRetour] = useState<{ texte: string; refus: boolean } | null>(null);
+  const programmee = useQuery({
+    queryKey: ["ma-resiliation", pme.tenantId],
+    queryFn: () => office().facturation.maResiliation(pme.tenantId),
+    enabled: principal && active,
+    retry: false,
+  });
+  const resilier = useMutation({
+    mutationFn: () => office().facturation.resilierAbonnement(pme.tenantId),
+    onSuccess: async (r) => {
+      setArmee(false);
+      setRetour(
+        r.immediate
+          ? {
+              texte: t("pme.reglages.resilier.faite", { date: dateEnLettres(r.effet_le, locale) }),
+              refus: false,
+            }
+          : null,
+      );
+      await invalider();
+    },
+    onError: (e: unknown) => {
+      setArmee(false);
+      setRetour({ texte: refus(e, t), refus: true });
+    },
+  });
+  const annuler = useMutation({
+    mutationFn: () => office().facturation.annulerResiliation(pme.tenantId),
+    onSuccess: async () => {
+      setRetour({ texte: t("pme.reglages.resilier.annulee"), refus: false });
+      await invalider();
+    },
+    onError: (e: unknown) => setRetour({ texte: refus(e, t), refus: true }),
+  });
+  const confirmer = useUnSeulEnvoi(resilier);
+
+  if (!principal || !active || programmee.isPending) return null;
+  const effet = programmee.data?.effet_le ?? null;
+
+  return (
+    <div className="card" data-resiliation>
+      {effet ? (
+        <>
+          <p className="t-body" role="status">
+            {t("pme.reglages.resilier.programmee", { date: dateEnLettres(effet, locale) })}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sec"
+            disabled={annuler.isPending}
+            onClick={() => annuler.mutate()}
+          >
+            {t("pme.reglages.resilier.annuler")}
+          </button>
+        </>
+      ) : armee ? (
+        <div role="group" aria-labelledby="resilier-q">
+          <b id="resilier-q">{t("pme.reglages.resilier.q")}</b>
+          <p className="t-body">{t("pme.reglages.resilier.consequence")}</p>
+          <button
+            type="button"
+            className="btn"
+            disabled={resilier.isPending}
+            onClick={() => confirmer(undefined)}
+          >
+            {resilier.isPending ? t("common.loading") : t("pme.reglages.resilier.confirmer")}
+          </button>
+          <button type="button" className="btn btn-sec" onClick={() => setArmee(false)}>
+            {t("pme.reglages.resilier.garder")}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-sec"
+          onClick={() => {
+            setArmee(true);
+            setRetour(null);
+          }}
+        >
+          {t("pme.reglages.resilier")}
+        </button>
+      )}
+      {retour ? (
+        <p className={retour.refus ? "warn" : "t-body"} role={retour.refus ? "alert" : "status"}>
+          {retour.texte}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- l'année */
 
 /**

@@ -25,6 +25,7 @@ const CLES = [
   ["descente-pour-moi"],
   ["mon-report"],
   ["mes-factures"],
+  ["ma-resiliation"],
 ];
 
 export function useRelireLAbonnement() {

@@ -853,6 +853,15 @@ export const facturation = {
     return rows[0]!.r;
   },
 
+  /** La résiliation programmée (sa date d'effet), pour le propriétaire principal ; sinon `null`. */
+  async maResiliation(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { effet_le: string } | null }>(
+      `select public.ma_resiliation($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]?.r ?? null;
+  },
+
   /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
   async annulerResiliation(db: Requete, tenantId?: string) {
     const { rows } = await db.query<{ r: { annulee: boolean; effet_le: string } }>(

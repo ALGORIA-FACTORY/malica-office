@@ -48,6 +48,7 @@ export const METHODES_COMMERCIALES: ReadonlySet<string> = new Set([
   "maDescente",
   "annulerDescente",
   "resilierAbonnement",
+  "maResiliation",
   "annulerResiliation",
   "reactiverAbonnement",
   "payeurDuPaiement",
