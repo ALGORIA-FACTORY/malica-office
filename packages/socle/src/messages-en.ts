@@ -2808,7 +2808,7 @@ export const en: Dict = {
   "refus.paiement.prestataire_inconnu": "This payment provider does not exist.",
   "refus.paiement.simulateur_ferme": "The payment simulator is not open here.",
   "refus.paiement.constat_reserve":
-    "A received payment can only be recorded by the server, after the provider has answered.",
+    "A received or declined payment can only be recorded by the server, after the provider has answered: nothing was recorded.",
   "refus.paiement.moyen_inconnu": "This payment method does not exist in the settings: {moyen}.",
   "refus.retenue.taux_inconnu":
     "This withholding tax is not in the reference data for the date of the document.",

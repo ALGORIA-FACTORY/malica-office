@@ -2904,7 +2904,7 @@ export const fr = {
   "refus.paiement.prestataire_inconnu": "Ce prestataire de paiement n’existe pas.",
   "refus.paiement.simulateur_ferme": "Le simulateur de paiement n’est pas ouvert ici.",
   "refus.paiement.constat_reserve":
-    "Un paiement reçu ne se constate que par le serveur, après la réponse du prestataire.",
+    "Un paiement reçu ou refusé ne se constate que par le serveur, après la réponse du prestataire : rien n’a été inscrit.",
   "refus.paiement.moyen_inconnu": "Ce moyen de paiement n’existe pas au paramétrage : {moyen}.",
   "refus.retenue.taux_inconnu":
     "Cette retenue à la source n’existe pas au référentiel à la date de la pièce.",
