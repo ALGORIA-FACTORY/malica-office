@@ -537,35 +537,6 @@
   [data-surface="pme"] [data-ecran="paiement"] .corps > .du b {
     font-size: 1.25rem;
   }
-  [data-surface="pme"] [data-ecran="paiement"] .recap {
-    display: grid;
-    gap: 0.5rem;
-    margin: 0.75rem 0 0;
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .recap div {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    font-size: 0.875rem;
-    color: var(--t2);
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .recap dd {
-    margin: 0;
-    font-family: var(--mono);
-    color: var(--tx);
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .recap .tot {
-    margin-top: 0.25rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--dl);
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--tx);
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .recap .tot dd {
-    font-size: 1.125rem;
-    font-weight: 600;
-  }
   [data-surface="pme"] [data-ecran="paiement"] .moyens .moyen {
     min-height: 72px;
     padding: 1rem 1.25rem;

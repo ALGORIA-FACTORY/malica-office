@@ -215,13 +215,7 @@ export function PayerEnLigneSociete() {
             <div className="du">
               <span className="kick rg-bureau-seul">{t("pme.payer.recap")}</span>
               <b>{libelleDuPaiement(paiement, t)}</b>
-              <span className="px rg-mobile-seul">
-                {t("pme.reglages.paiement.montant", {
-                  ttc: montant(paiement.montant_ttc, locale),
-                  devise: paiement.devise,
-                })}
-              </span>
-              {/* Sur ordinateur, le détail que la base a calculé, sans rien recalculer. */}
+              {/* Le détail que la base a calculé, sans rien recalculer, jusqu'au total. */}
               <RecapDuPaiement paiement={paiement} />
             </div>
 
