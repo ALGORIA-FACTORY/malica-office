@@ -14,7 +14,7 @@ import pg from "pg";
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { identite } from "../depots/identite.ts";
-import { matriculeDEssai } from "../matricule-d-essai.ts";
+import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
 import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
@@ -243,6 +243,12 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
         `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
          values ($1, date '2026-01-01', $2)`,
         [cabinet, op],
+      );
+      // La facture naît avec le matricule et l'adresse du cabinet (20261231500100) : il les
+      // complète d'abord (le matricule reste facultatif à la création, R10).
+      await db.query(
+        "update identity.organizations set legal_id = $2, adresse = $3 where id = $1",
+        [cabinet, matriculeDEssai(), ADRESSE_D_ESSAI],
       );
       // D8 : le mois se dit par un relevé ; la tour inscrit son virement, la facture naît.
       const { rows: m } = await db.query<{ mois: string }>(
