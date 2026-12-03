@@ -79,7 +79,7 @@ export const fr = {
   "auth.error.weakPassword":
     "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins {n} caractères, non réutilisé ailleurs.",
   "auth.error.invalidCredentials": "E-mail ou mot de passe incorrect.",
-  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Entrer.",
+  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Connexion.",
   "auth.password.hint": "Au moins {n} caractères, non réutilisé ailleurs.",
   // A-02 / A-08 (recette du 3 décembre 2026) : trop d'essais, longueur contrôlée à la saisie.
   "auth.error.tooMany":

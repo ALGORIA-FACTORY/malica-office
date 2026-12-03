@@ -57,3 +57,11 @@ describe("la longueur du mot de passe, pendant la saisie", () => {
     expect(caracteresManquants("x".repeat(40))).toBe(0);
   });
 });
+
+describe("l'adresse déjà prise (A-05)", () => {
+  it("renvoie à l'onglet de connexion sous son vrai nom, dans chaque langue", () => {
+    for (const m of [fr, en, ar] as Array<Record<string, string>>) {
+      expect(m["auth.error.userExists"]).toContain(m["auth.tab.signin"]);
+    }
+  });
+});
