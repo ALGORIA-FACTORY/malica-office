@@ -9,13 +9,16 @@
  * négatif. Les totaux viennent de la base à chaque enregistrement — l'écran
  * ne multiplie rien, n'additionne rien.
  *
- * Pas d'export PDF : aucun moteur ne le produit encore, donc aucun bouton.
+ * Numérotée, la note se télécharge en PDF (recette E-02) par la mise en page de la facture de
+ * Malica (`useTelechargerLaNoteDHonoraires`) : la comptabilité en est l'émetteur. L'envoi au
+ * client n'existe pas : c'est une décision à prendre, pas un bouton à inventer.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
@@ -201,6 +204,7 @@ function CabinetFacture() {
     },
     onError: surErreur,
   });
+  const { telecharger, erreur: erreurDuPdf } = useTelechargerLaNoteDHonoraires();
   const avoir = useMutation({
     mutationFn: () => office().honoraires.avoir(factureId),
     onSuccess: ({ id }) => {
@@ -351,6 +355,16 @@ function CabinetFacture() {
                 {t("cab.hono.facture.encaisser")}
               </button>
             ) : null}
+            {f.numero ? (
+              <button
+                type="button"
+                disabled={telecharger.isPending}
+                onClick={() => telecharger.mutate({ note: f, aujourdhui: today })}
+                className={BOUTON_PIERRE}
+              >
+                {t("cab.hono.facture.pdf")}
+              </button>
+            ) : null}
             {(f.statut === "emise" || f.statut === "payee") && !f.avoirDe ? (
               <button
                 type="button"
@@ -362,7 +376,9 @@ function CabinetFacture() {
             ) : null}
           </div>
         </div>
-        {erreur ? <p className="mt-2 text-[12px] text-signal-stop">{erreur}</p> : null}
+        {erreur || erreurDuPdf ? (
+          <p className="mt-2 text-[12px] text-signal-stop">{erreur ?? erreurDuPdf}</p>
+        ) : null}
         {brouillon && modifie ? (
           <p className="mt-2 text-[11px] text-marigold">{t("cab.hono.facture.nonEnregistre")}</p>
         ) : null}
@@ -747,6 +763,17 @@ function FormulaireEncaissement({
   const [date, setDate] = useState(today);
   const [moyen, setMoyen] = useState("virement");
   const [reference, setReference] = useState("");
+  /*
+   * Un encaissement part une fois (recette E-01) : `isPending` ne grise le
+   * bouton qu'au rendu suivant, et un double clic partait avant. Le verrou
+   * se pose dans le geste même ; il se lève sur un refus, pour corriger.
+   */
+  const parti = useRef(false);
+  const [enCours, setEnCours] = useState(false);
+  const relacher = () => {
+    parti.current = false;
+    setEnCours(false);
+  };
 
   const encaisser = useMutation({
     mutationFn: () =>
@@ -758,13 +785,19 @@ function FormulaireEncaissement({
         reference: reference.trim() || null,
       }),
     onSuccess: onFait,
-    onError: onErreur,
+    onError: (e) => {
+      relacher();
+      onErreur(e);
+    },
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (parti.current) return;
+        parti.current = true;
+        setEnCours(true);
         encaisser.mutate();
       }}
       className="border-b border-border bg-card p-4"
@@ -820,7 +853,7 @@ function FormulaireEncaissement({
         </label>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={encaisser.isPending} className={BOUTON_ENCRE}>
+        <button type="submit" disabled={enCours} className={BOUTON_ENCRE}>
           {t("cab.hono.encaisser.valider")}
         </button>
         <span className="text-[11px] text-muted-foreground">{t("cab.hono.encaisser.note")}</span>

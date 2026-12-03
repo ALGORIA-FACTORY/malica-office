@@ -12,12 +12,20 @@
  *
  * Une facture sans émetteur au jour de son émission ne s'imprime pas : on le dit, on ne met
  * pas un émetteur de repli (R4).
+ *
+ * La note d'honoraires d'une comptabilité (`noteDHonorairesImprimable`, recette E-02) passe par
+ * la même mise en page : l'émetteur est la comptabilité, pas ALGORIA — ni monogramme, ni RIB
+ * de Malica. Elle n'imprime que ce que la note porte en base : aucune mention n'est ajoutée.
  */
 import type { MessageKey } from "@/i18n";
 import { jourOuInstant, montant, quantite } from "@/lib/lisible";
 import type { LangueDesLettres } from "@malica/socle/montant-ecrit-en-lettres";
 import { ecrireLeMontantEnLettres } from "@malica/socle/montant-ecrit-en-lettres";
-import type { EtatDeFacture, FactureDetaillee } from "@malica/socle/ports/repositories";
+import type {
+  EtatDeFacture,
+  FactureDetaillee,
+  FactureHonorairesDossier,
+} from "@malica/socle/ports/repositories";
 import { enUnitesExactes, sommeDecimale } from "@malica/socle/somme-decimale";
 
 type Traduire = (cle: MessageKey, valeurs?: Record<string, string | number>) => string;
@@ -96,6 +104,18 @@ const isole = (v: string): string => `⁦${v}⁩`;
 const nonVides = (xs: readonly (string | null | undefined)[]): string[] =>
   xs.map((x) => (x ?? "").trim()).filter((x) => x.length > 0);
 
+/** Une date « AAAA-MM-JJ » lue de gauche à droite, sans les marques de direction d'`Intl`. */
+function jourImprimable(iso: string, locale: string): string {
+  // Le canevas déplacerait les marques qu'`Intl` pose en arabe (« 232026/11/ »).
+  return jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }).replace(
+    /[‎‏؜]/g,
+    "",
+  );
+}
+
+/** Le moyen d'un encaissement ou d'un règlement, dit dans la langue du lecteur. */
+const moyenDit = (t: Traduire, moyen: string) => t(MOYEN[moyen] ?? "facture.pdf.moyen.autre");
+
 /** La facture prête à dessiner ; lève `facture.pdf.sans_emetteur` sans émetteur. */
 export function factureImprimable(
   d: FactureDetaillee,
@@ -106,13 +126,7 @@ export function factureImprimable(
   const e = d.entete.emetteur;
   if (!e) throw new Error("facture.pdf.sans_emetteur");
   const exposant = d.entete.exposant ?? 3;
-  // Une date se dessine de gauche à droite : sans les marques de direction qu'`Intl` pose en
-  // arabe, que le canevas déplacerait (« 232026/11/ »).
-  const jour = (iso: string) =>
-    jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }).replace(
-      /[‎‏؜]/g,
-      "",
-    );
+  const jour = (iso: string) => jourImprimable(iso, locale);
   const somme = (v: string) => montant(v, locale);
 
   const noms = d.entete.lettres?.[langueDesLettres(locale)];
@@ -131,7 +145,7 @@ export function factureImprimable(
   const reglements = (d.reglements ?? []).map((r) =>
     t(r.reference ? "facture.pdf.reglee.ref" : "facture.pdf.reglee", {
       date: jour(r.le),
-      moyen: t(MOYEN[r.moyen] ?? "facture.pdf.moyen.autre"),
+      moyen: moyenDit(t, r.moyen),
       ...(r.reference ? { reference: r.reference } : {}),
     }),
   );
@@ -251,6 +265,111 @@ export function factureImprimable(
     },
     fichier: `${d.numero}.pdf`,
     specimen: specimen ? t("facture.pdf.specimen") : null,
+  };
+}
+
+/**
+ * La note d'honoraires d'une comptabilité, prête à dessiner (recette E-02).
+ *
+ * Seulement une note numérotée : un brouillon ne s'imprime pas. Les montants, le taux et le
+ * droit fixe sont ceux que la base a figés à l'émission ; rien n'est recalculé, sinon le « Total
+ * TTC hors timbre », somme exacte du HT et de la TVA, comme sur la facture de Malica.
+ * `aujourdhui` (« AAAA-MM-JJ ») ne sert qu'à la couleur du point : à échoir ou en retard.
+ */
+export function noteDHonorairesImprimable(
+  f: FactureHonorairesDossier,
+  t: Traduire,
+  locale: string,
+  aujourdhui: string,
+): FactureImprimable {
+  if (!f.numero || !f.emiseLe) throw new Error("facture.pdf.note.non_emise");
+  const jour = (iso: string) => jourImprimable(iso, locale);
+  const somme = (v: string) => montant(v, locale);
+  const avoir = f.avoirDe !== null;
+  const signal: SignalDeFacture =
+    f.statut === "payee"
+      ? "succes"
+      : f.statut === "annulee" || avoir
+        ? "neutre"
+        : f.echeanceLe !== null && f.echeanceLe < aujourdhui
+          ? "erreur"
+          : "alerte";
+  const encaissements = f.encaissements.map((r) =>
+    t(r.reference ? "facture.pdf.reglee.ref" : "facture.pdf.reglee", {
+      date: jour(r.encaisseLe),
+      moyen: moyenDit(t, r.moyen),
+      ...(r.reference ? { reference: r.reference } : {}),
+    }),
+  );
+  const identite = (legalId: string | null) =>
+    legalId ? [t("facture.pdf.mf", { mf: isole(legalId) })] : [];
+
+  return {
+    numero: f.numero,
+    signal,
+    marque: f.cabinet.name,
+    surtitre: t(avoir ? "facture.pdf.note.avoir.surtitre" : "facture.pdf.note.surtitre"),
+    titre: t(avoir ? "facture.pdf.note.avoir.titre" : "facture.pdf.note.titre"),
+    net: { libelle: t("facture.pdf.net"), montant: somme(f.totalTtc), devise: f.devise },
+    meta: [
+      { libelle: t("facture.pdf.date"), valeur: jour(f.emiseLe) },
+      { libelle: t("facture.pdf.echeance"), valeur: f.echeanceLe ? jour(f.echeanceLe) : "—" },
+      { libelle: t("facture.pdf.devise"), valeur: f.devise },
+    ],
+    de: { titre: t("facture.pdf.de"), nom: f.cabinet.name, lignes: identite(f.cabinet.legalId) },
+    a: { titre: t("facture.pdf.a"), nom: f.client.name, lignes: identite(f.client.legalId) },
+    colonnes: {
+      designation: t("facture.pdf.designation"),
+      quantite: t("facture.pdf.qte"),
+      prixUnitaire: t("facture.pdf.pu"),
+      montant: t("facture.pdf.montantHt"),
+    },
+    lignes: f.lignes.map((l) => ({
+      libelle: l.libelle,
+      quantite: quantite(l.quantite, locale),
+      prixUnitaire: somme(l.prixUnitaire),
+      montant: somme(l.montantHt),
+    })),
+    totaux: [
+      { libelle: t("facture.pdf.totalHt"), valeur: somme(f.totalHt) },
+      {
+        libelle: t("facture.pdf.tva", { taux: montant(pourcentDuTaux(f.tauxTva), locale) }),
+        valeur: somme(f.totalTva),
+      },
+      {
+        libelle: t("facture.pdf.totalTtc"),
+        valeur: somme(sommeDecimale([f.totalHt, f.totalTva])),
+      },
+      { libelle: f.droitsLibelle ?? t("facture.pdf.timbre"), valeur: somme(f.droitsFixes) },
+      {
+        libelle: t("facture.pdf.netAPayer", { devise: f.devise }),
+        valeur: somme(f.totalTtc),
+        fort: true,
+      },
+    ],
+    // Les noms de la devise ne voyagent pas avec la note : pas de montant en lettres inventé.
+    arretee: null,
+    objet: {
+      titre: t("facture.pdf.objet"),
+      texte: t("facture.pdf.note.objet", { du: jour(f.periodeDu), au: jour(f.periodeAu) }),
+    },
+    conditions: {
+      titre: t("facture.pdf.conditions"),
+      lignes:
+        f.statut === "emise" && !avoir && f.echeanceLe
+          ? [...encaissements, t("facture.pdf.conditions.echeance", { date: jour(f.echeanceLe) })]
+          : encaissements,
+    },
+    banque: null,
+    pied: {
+      gauche: nonVides([
+        f.cabinet.name,
+        f.cabinet.legalId ? t("facture.pdf.mf", { mf: isole(f.cabinet.legalId) }) : null,
+      ]).join(" · "),
+      droite: "",
+    },
+    fichier: `${f.numero}.pdf`,
+    specimen: null,
   };
 }
 

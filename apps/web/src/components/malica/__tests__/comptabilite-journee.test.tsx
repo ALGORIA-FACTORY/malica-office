@@ -126,6 +126,16 @@ describe("une journée de comptabilité compréhensible et actionnable", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.queryByText("Votre file est à jour")).toBeNull();
   });
+  it("la poignée flottante de Malica laisse sous le travail la place de ne rien couvrir (E-12)", () => {
+    const { container } = render(interfaceReelle());
+    const travail = container.querySelector(".cab-content")!;
+    // Panneau fermé : la poignée flotte en bas, la dernière action défile au-dessus d'elle.
+    expect(screen.getAllByRole("button", { name: "Parler à Malica" }).length).toBeGreaterThan(0);
+    expect(travail.className).toContain("lg:pb-24");
+    // Panneau ouvert : plus de poignée flottante, plus de réserve.
+    fireEvent.click(screen.getAllByRole("button", { name: "Parler à Malica" })[0]!);
+    expect(container.querySelector(".cab-content")!.className).not.toContain("lg:pb-24");
+  });
   it("le rendu serveur reprend les composants de production pour la revue visuelle", async () => {
     const html = renderToStaticMarkup(interfaceReelle());
     expect(html).toContain('data-surface="comptabilite"');

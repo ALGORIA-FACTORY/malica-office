@@ -3995,6 +3995,7 @@ export const fr = {
   "cab.hono.facture.emettre": "Émettre",
   "cab.hono.facture.encaisser": "Encaisser",
   "cab.hono.facture.avoir": "Annuler par un avoir",
+  "cab.hono.facture.pdf": "Télécharger en PDF",
   "cab.hono.facture.nonEnregistre":
     "Modifications non enregistrées : les totaux se recalculeront à l’enregistrement.",
   "cab.hono.facture.avoir.lede":
@@ -5072,6 +5073,12 @@ export const fr = {
     "Aucun émetteur n’était désigné à la date de cette facture : elle ne s’imprime pas.",
   "facture.pdf.canevas_indisponible": "Ce navigateur ne sait pas dessiner la facture.",
   "facture.pdf.encodage_impossible": "La facture n’a pas pu être mise en PDF.",
+  "facture.pdf.note.surtitre": "NOTE D’HONORAIRES · ORIGINAL",
+  "facture.pdf.note.titre": "Note d’honoraires",
+  "facture.pdf.note.avoir.surtitre": "AVOIR · ORIGINAL",
+  "facture.pdf.note.avoir.titre": "Avoir",
+  "facture.pdf.note.objet": "Honoraires du {du} au {au}.",
+  "facture.pdf.note.non_emise": "Seule une note émise se télécharge.",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
   "pme.reglages.factures.etat.en_retard": "En retard",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
