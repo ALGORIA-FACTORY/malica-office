@@ -204,6 +204,52 @@ describe(
       });
     });
 
+    it("G-01 : le journal montre les gestes de la tour sur une société et les réglages de factures, jamais les actes métier de l'émetteur", async () => {
+      await aBlanc(async (db, m) => {
+        // Un acte métier d'un membre de l'émetteur, sous son tenant : ce n'est pas un geste de la tour.
+        const emetteur = (
+          await db.query<{ id: string }>(
+            "select organisation_id as id from facturation.emetteurs order by valide_des desc limit 1",
+          )
+        ).rows[0]!.id;
+        await db.query(
+          `insert into audit.event_log (tenant_id, actor, action, object_schema, object_table, payload)
+           values ($1, $2, 'honoraires.essai_g01', 'cabinet', 'honoraires', '{}'::jsonb)`,
+          [emetteur, m.expert],
+        );
+        const jour = (
+          await db.query<{ j: string }>("select plateforme.jour_de_la_plateforme()::text as j")
+        ).rows[0]!.j;
+        await sous(db, m.operateur);
+        await tour.archiverOrganisation(db, m.pme, "Fermeture demandée");
+        await tour.reactiverOrganisation(db, m.pme, "Erreur d'archivage");
+        await tour.reglerFactures(db, { serie: "ESSAI-G01", chiffres: 6 }, jour, "Nouvelle série");
+
+        const lignes = await tour.journal(db, null, 200, null);
+        const actions = lignes.map((l) => l.action);
+        for (const a of ["organisation.archivee", "organisation.reactivee", "factures.reglees"])
+          assert.ok(actions.includes(a), `${a} figure au journal`);
+        const archivage = lignes.find((l) => l.action === "organisation.archivee")!;
+        assert.equal(archivage.source, "tour");
+        assert.equal(archivage.motif, "Fermeture demandée");
+        assert.equal(archivage.par_email, m.courriel);
+        assert.ok(archivage.objet?.includes("PME du support"), "la société est nommée");
+        const reglage = lignes.find((l) => l.action === "factures.reglees")!;
+        assert.equal(reglage.motif, "Nouvelle série");
+        assert.equal(reglage.par_email, m.courriel);
+        assert.ok(
+          !actions.includes("honoraires.essai_g01"),
+          "un acte métier de l'émetteur n'est pas un geste de la tour",
+        );
+        // Le filtre par préfixe garde les gestes sur une société, et seulement eux (la base partagée
+        // peut en porter d'autres épreuves : confiée, archivée…).
+        const filtre = (await tour.journal(db, null, 200, "organisation.")).map((l) => l.action);
+        assert.ok(filtre.every((a) => a.startsWith("organisation.")));
+        for (const a of ["organisation.archivee", "organisation.reactivee"])
+          assert.ok(filtre.includes(a), a);
+      });
+    });
+
     it("TOU-11 : le texte de courriel en vigueur, par clé et par langue, avec ses versions", async () => {
       await aBlanc(async (db, m) => {
         await db.query(
