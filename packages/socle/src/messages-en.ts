@@ -6233,6 +6233,8 @@ export const en: Dict = {
     "To pay now: {ttc} {devise} incl. VAT and stamp duty, from {du} to {au}. Then: {plein} {devise} per month, VAT and stamp duty included.",
   "refus.abonnement.societe_inscrite_seule":
     "This company signed up on its own: its subscription is its own. Only the accounting team that invited it to Malica can assign it one.",
+  "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
+    "This licence already has its accounting team, and a licence has only one at a time. Decline this proposal, or first ask the accounting team that covers the licence to step back.",
   "refus.facturation.coordonnees_incompletes":
     "First complete the tax ID and address of the billed company: the invoice shows them.",
   "refus.cgv.non_acceptees": "Accept the terms of sale before paying.",
