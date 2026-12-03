@@ -23,7 +23,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { FactureImprimable } from "@/lib/facture-imprimable";
 import type { EnteteDeFacture, FactureHonorairesDossier } from "@malica/socle/ports/repositories";
 
-export interface DemandeDeFacture {
+interface DemandeDeFacture {
   factureId: string;
   /** L'aperçu de la tour : l'en-tête lu, revu par ce qu'elle est en train de saisir. */
   apercu?: (entete: EnteteDeFacture) => EnteteDeFacture;
@@ -99,7 +99,7 @@ export function useTelechargerLaFacture() {
 }
 
 /** La note telle que l'écran l'a lue, et le jour de l'écran (la couleur du point). */
-export interface DemandeDeNoteDHonoraires {
+interface DemandeDeNoteDHonoraires {
   note: FactureHonorairesDossier;
   aujourdhui: string;
 }
