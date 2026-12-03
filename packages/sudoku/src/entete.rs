@@ -1600,6 +1600,109 @@ impl<'a> Page<'a> {
         None
     }
 
+    /// Le segment de la rangée `r` qui se ferme au bord droit `x1` (à `MARGE` près) : ses
+    /// mots contigus, sans mot collé à sa droite. Le miroir de `segment_a`, pour un bloc
+    /// écrit de droite à gauche.
+    fn segment_fini_a(&self, r: usize, x1: f64) -> Option<Vec<usize>> {
+        let rg = &self.rangs[r];
+        let k1 = rg
+            .iter()
+            .rposition(|&t| (self.j[t].x1 - x1).abs() <= MARGE)?;
+        if k1 + 1 < rg.len() && self.ecart(rg[k1], rg[k1 + 1]) <= ECART_SEGMENT * self.h(rg[k1]) {
+            return None;
+        }
+        let mut debut = k1;
+        while debut > 0 && self.ecart(rg[debut - 1], rg[debut]) <= ECART_SEGMENT * self.h(rg[debut])
+        {
+            debut -= 1;
+        }
+        Some(rg[debut..=k1].to_vec())
+    }
+
+    /// La tête d'un bloc écrit de DROITE À GAUCHE : le miroir de `tete_de_bloc`, aligné sur
+    /// le bord droit du segment du matricule (« المعرف الجبائي : 1399012W/A/M/000 »). Banc du
+    /// 3 décembre 2026, sens déclaré : 14 factures arabes ne manquaient que le nom de leur
+    /// émetteur (« قصارين للنقل », « مطبعة دارفان »), imprimé en tête d'un bloc aligné à
+    /// droite, que la règle du bord gauche ne voit pas. La même structure, ou rien :
+    /// - le nom est la PREMIÈRE rangée du bloc, en écriture de droite à gauche, faite de
+    ///   mots, sans chiffre, sans libellé, sans deux-points ;
+    /// - dessous, une adresse d'une ou deux lignes de mots qui porte un numéro, puis des
+    ///   lignes à libellé jusqu'au matricule.
+    ///
+    /// Les mots du nom se rendent dans leur ordre de lecture, de droite à gauche.
+    fn tete_de_bloc_rtl(&self, occs: &[&Occ]) -> Option<Vec<usize>> {
+        for o in occs {
+            let i = o.jetons[0];
+            let (r0, k0) = self.ou[i];
+            let rang = &self.rangs[r0];
+            // le bord droit du segment qui porte le matricule, libellé arabe compris
+            let mut f = k0 + o.jetons.len().saturating_sub(1);
+            while f + 1 < rang.len()
+                && self.ecart(rang[f], rang[f + 1]) <= ECART_SEGMENT * self.h(rang[f])
+            {
+                f += 1;
+            }
+            if !(k0..=f).any(|k| self.rtl[rang[k]]) {
+                continue;
+            }
+            let x1 = self.j[rang[f]].x1;
+            let jo = &self.j[i];
+            let h = self.h(i);
+            let mut bloc: Vec<Vec<usize>> = Vec::new();
+            let mut bas = jo.y0;
+            for r in (0..r0).rev() {
+                let a = &self.j[self.rangs[r][0]];
+                if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
+                    break;
+                }
+                let Some(seg) = self.segment_fini_a(r, x1) else {
+                    continue;
+                };
+                let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
+                if bas - y1 > DESSUS * h {
+                    break;
+                }
+                bas = seg.iter().map(|&t| self.j[t].y0).fold(f64::MAX, f64::min);
+                bloc.push(seg);
+            }
+            bloc.reverse();
+            let Some(nom) = bloc.first() else {
+                continue;
+            };
+            let libelle = |l: &[usize]| {
+                l.iter()
+                    .any(|&t| self.etiquette(t, "").is_some() || self.j[t].texte.contains(':'))
+            };
+            let chiffre = |l: &[usize]| {
+                l.iter()
+                    .any(|&t| self.j[t].texte.chars().any(|c| c.is_ascii_digit()))
+            };
+            let mots = |l: &[usize]| {
+                l.iter()
+                    .any(|&t| self.j[t].texte.chars().any(char::is_alphabetic))
+            };
+            if !nom.iter().all(|&t| self.rtl[t]) || libelle(nom) || chiffre(nom) || !mots(nom) {
+                continue;
+            }
+            let mut k = 1;
+            while k < bloc.len() && k < 3 && !libelle(&bloc[k]) {
+                k += 1;
+            }
+            let adresse = &bloc[1..k];
+            if adresse.is_empty()
+                || !adresse.iter().any(|l| chiffre(l))
+                || !adresse.iter().all(|l| mots(l))
+                || !bloc[k..].iter().all(|l| libelle(l))
+            {
+                continue;
+            }
+            let mut lu = nom.clone();
+            lu.reverse();
+            return Some(lu);
+        }
+        None
+    }
+
     /// Le contact d'une partie : les lignes de SON bloc qui s'ouvrent sur un repère du champ
     /// `champ` (« Tél : 00 38 356 183 », « E-mail : vente@… », « Tél:71 … » collé). Leur
     /// reste, mis bout à bout. Une valeur sans chiffre ni « @ » n'en est pas une.
@@ -2480,6 +2583,7 @@ pub fn prouver(
         };
         cote_autre.nom = page
             .tete_de_bloc(&occs_autre)
+            .or_else(|| page.tete_de_bloc_rtl(&occs_autre))
             .map(|j| {
                 let statut = if assure(&j) { "conforme" } else { "signale" };
                 valeur(&page, &j, page.texte(&j), statut)
