@@ -147,4 +147,49 @@ describe("l'état de lecture de chaque champ", () => {
     );
     expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
   });
+
+  describe("la correction au crayon valide (décision du 3 décembre 2026)", () => {
+    const malLu = {
+      confiance: { issuer: 0.3, document_date: 0.3 },
+      propres: { issuer: 0.3, document_date: 0.3 },
+    };
+
+    it("un nom d'émetteur donné par la personne est prouvé, même si le logo était mal lu", () => {
+      const r = etatsDeLecture(globalementPeuSure({ ...malLu, donnes: ["issuer"] }));
+      expect(r.champs["issuer"]).toEqual({ etat: "prouve", preuve: "personne" });
+    });
+
+    it("sans correction, le même nom mal lu reste à vérifier", () => {
+      const r = etatsDeLecture(globalementPeuSure(malLu));
+      expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+    });
+
+    it("le calcul garde le dernier mot : une date donnée hors de la période reste à vérifier", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({ ...malLu, date: "hors_periode", donnes: ["document_date"] }),
+      );
+      expect(r.champs["document_date"]).toEqual({
+        etat: "a_verifier",
+        raison: "date_hors_periode",
+      });
+    });
+
+    it("une date donnée dans la période est prouvée par la personne", () => {
+      const r = etatsDeLecture(globalementPeuSure({ ...malLu, donnes: ["document_date"] }));
+      expect(r.champs["document_date"]).toEqual({ etat: "prouve", preuve: "personne" });
+    });
+
+    it("un montant ne se prouve jamais par la personne : il se juge par le calcul", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({
+          confiance: { "totals.ttc": 0.3 },
+          propres: { "totals.ttc": 0.3 },
+          fermes: [],
+          arithmetique: "incoherent",
+          donnes: ["totals.ttc"],
+        }),
+      );
+      expect(r.champs["totals.ttc"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+    });
+  });
 });
