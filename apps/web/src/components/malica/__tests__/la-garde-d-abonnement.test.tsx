@@ -5,12 +5,17 @@
  * d'Anthropic, 25 novembre 2026).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MonEcheance } from "@malica/socle/ports/repositories";
 
-const api = vi.hoisted(() => ({ echeance: null as unknown }));
+const api = vi.hoisted(() => ({
+  echeance: null as unknown,
+  essai: null as unknown,
+  navigate: vi.fn(),
+  changerForfait: vi.fn(),
+}));
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -19,7 +24,7 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => api.navigate,
   useRouterState: () => "/pme",
 }));
 vi.mock("@/components/malica/pme-context", () => ({
@@ -28,9 +33,9 @@ vi.mock("@/components/malica/pme-context", () => ({
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     facturation: {
-      monEssai: async () => null,
+      monEssai: async () => api.essai,
       monEcheance: async () => api.echeance,
-      changerForfait: vi.fn(),
+      changerForfait: api.changerForfait,
     },
   }),
 }));
@@ -50,9 +55,9 @@ const DU: MonEcheance = {
   premiere: false,
 };
 
-function monter() {
+function monter(client = new QueryClient()) {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <GardeDAbonnement>
         <p>contenu</p>
       </GardeDAbonnement>
@@ -60,7 +65,11 @@ function monter() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  api.echeance = null;
+  api.essai = null;
+});
 
 describe("la garde d'abonnement", () => {
   it("ce qui est dû se dit, avec son bouton de paiement, et la page reste lisible", async () => {
@@ -98,5 +107,27 @@ describe("la garde d'abonnement", () => {
     api.echeance = { ...DU, premiere: false };
     monter();
     expect(await screen.findByText(/^pme\.abonnement\.aPayer /)).toBeTruthy();
+  });
+
+  it("« Passer à l'abonnement » relit ce qui est à régler avant d'ouvrir la page de paiement (B-01)", async () => {
+    api.essai = {
+      etat: "en_cours",
+      debut: "2026-12-03",
+      dernier_jour: "2026-12-16",
+      jours: 14,
+      jours_restants: 14,
+      titulaire: true,
+    };
+    api.changerForfait.mockResolvedValue({ paiement: { paiement_id: "p-neuf" } });
+    const client = new QueryClient();
+    client.setQueryData(["mes-paiements"], []);
+    let perimeeALArrivee: boolean | undefined;
+    api.navigate.mockImplementation(() => {
+      perimeeALArrivee = client.getQueryState(["mes-paiements"])?.isInvalidated;
+    });
+    monter(client);
+    fireEvent.click(await screen.findByText("pme.essai.passer"));
+    await waitFor(() => expect(api.navigate).toHaveBeenCalled());
+    expect(perimeeALArrivee).toBe(true);
   });
 });

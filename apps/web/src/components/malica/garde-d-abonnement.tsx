@@ -21,6 +21,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { usePme } from "@/components/malica/pme-context";
+import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
@@ -65,9 +66,14 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   const offre = pme.forfait.ligne?.offre ?? null;
   const allerPayer = (paiementId: string) =>
     void navigate({ to: "/pme/payer/$paiementId", params: { paiementId } });
+  const relire = useRelireLAbonnement();
   const passer = useMutation({
     mutationFn: () => office().facturation.changerForfait(offre!, pme.tenantId),
+    // Le paiement neuf rend caduques les lectures de l'abonnement, dont la liste que la
+    // page de paiement lit (B-01) : elles sont marquées périmées avant d'y aller, et la
+    // relecture n'attend pas pour ouvrir la page.
     onSuccess: (r) => {
+      void relire();
       if (r.paiement) allerPayer(r.paiement.paiement_id);
     },
   });

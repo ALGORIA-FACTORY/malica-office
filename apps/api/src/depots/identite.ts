@@ -254,7 +254,7 @@ export const identite = {
               invitation_envoyee::text, invitation_expiree, acces_id, acces_statut,
               acces_offre, descente_offre, licence_id, titulaire_nom, forfait_offre,
               organisations, organisations_incluses, sieges_occupes, sieges_inclus,
-              places_en_attente, origine
+              places_en_attente, origine, frontiere::text, relai_offre, relai_le::text
          from public.clients_du_cabinet_etat($1)`,
       [cabinetId],
     );
@@ -278,6 +278,9 @@ export const identite = {
       siegesInclus: (r["sieges_inclus"] as number | null) ?? null,
       placesEnAttente: (r["places_en_attente"] as number | null) ?? 0,
       origine: r["origine"] as OrigineDuClient,
+      frontiere: (r["frontiere"] as string | null) ?? null,
+      relaiOffre: (r["relai_offre"] as string | null) ?? null,
+      relaiLe: (r["relai_le"] as string | null) ?? null,
     }));
   },
 

@@ -39,6 +39,9 @@ function ligne(origine: OrigineDuClient): LigneClient {
     siegesInclus: 0,
     placesEnAttente: 0,
     origine,
+    frontiere: null,
+    relaiOffre: null,
+    relaiLe: null,
   };
   return {
     client: { tenantId: "pme" } as LigneClient["client"],

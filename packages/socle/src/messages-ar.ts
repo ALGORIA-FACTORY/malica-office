@@ -258,6 +258,17 @@ export const ar: Dict = {
   "pme.reglages.abo.etat.active": "نشطة",
   "pme.reglages.abo.etat.suspendue": "معلّقة",
   "pme.reglages.abo.etat.resiliee": "منتهية",
+  "pme.reglages.resilier": "إنهاء الاشتراك",
+  "pme.reglages.resilier.q": "إنهاء اشتراككم؟",
+  "pme.reglages.resilier.consequence":
+    "يتوقف عند نهاية الفترة المدفوعة، أو اليوم إن لم يُدفع شيء (بما في ذلك فترة التجربة)؛ لا يُستردّ أي مبلغ وتُحفظ بياناتكم.",
+  "pme.reglages.resilier.confirmer": "تأكيد الإنهاء",
+  "pme.reglages.resilier.garder": "الإبقاء على اشتراكي",
+  "pme.reglages.resilier.programmee":
+    "الإنهاء مقرّر يوم {date}: يبقى الاشتراك ساريًا إلى ذلك الحين.",
+  "pme.reglages.resilier.annuler": "التراجع عن الإنهاء",
+  "pme.reglages.resilier.faite": "أُنهي الاشتراك يوم {date}.",
+  "pme.reglages.resilier.annulee": "أُلغي الإنهاء: يستمر الاشتراك.",
   "pme.tva.sansDateCompte": "{count} وثائق دون شهر",
   "pme.tva.sansDateCompte#one": "وثيقة واحدة دون شهر",
   "pme.tva.sansDateCompte#other": "{count} وثائق دون شهر",
@@ -4651,6 +4662,8 @@ export const ar: Dict = {
   "pme.reglages.paiement.paye": "تم الدفع، شكرا. سيظهر في فاتورة الشهر.",
   "pme.reglages.paiement.factureReglee": "تم الدفع، شكرًا: سُدّدت الفاتورة.",
   "pme.reglages.paiement.simuleSansEffet": "دفع مُحاكى: لم يدخل أي مال، والفاتورة ما زالت مستحقة.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "دفع مُحاكى: لم يدخل أي مال، ولا يتغيّر اشتراككم.",
   "pme.reglages.paiement.refuse": "رُفض الدفع. يمكنك المحاولة مجددا.",
   "pme.reglages.paiement.enAttente": "الدفع قيد التأكيد.",
   "pme.reglages.paiement.verifier": "التحقق من الدفع",
@@ -4677,6 +4690,7 @@ export const ar: Dict = {
     "المبلغ الذي أكّده المزوّد ليس مبلغ الدفع: لم تتم أي تسوية، وتم إعلام فريق ALGORIA.",
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
+  "pme.reglages.factures.vide": "لا فواتير بعد: تظهر الأولى هنا فور أول دفع.",
   "pme.reglages.factures.reste": "المتبقي للدفع: {montant} {devise} باعتبار كل الأداءات",
   "pme.reglages.factures.solde":
     "رصيد دائن: {montant} {devise}. يسدّد فترتك القادمة، أو يُردّ إليك عند الطلب.",
@@ -5858,6 +5872,13 @@ export const ar: Dict = {
   "cab.cli.abo.ok.propose": "اقتُرح العرض · المسيّر يردّ",
   "cab.cli.abo.ok.attente": "العرض جاهز · يبدأ عند انضمام المسيّر",
   "cab.cli.abo.ok.montee": "رُقّي العرض · أُعلم المسيّر",
+  "cab.cli.abo.effet.montee.frontiere":
+    "ترقية يوم {date}، عند نهاية الفترة الجارية: يُعلَم المسيّر فقط. تصبح فاتورتكم حينها {prix} دون اعتبار الأداءات شهرياً.",
+  "cab.cli.abo.relai": "الانتقال إلى {offre} يوم {date}",
+  "cab.cli.abo.relai.fige": "هذا التغيير مسجّل: لا يُعدَّل شيء آخر قبل هذا التاريخ.",
+  "cab.cli.abo.accepte.detail": "يسري ابتداءً من {date}.",
+  "cab.cli.abo.ok.frontiere": "سُجّل التغيير · يسري عند نهاية الفترة الجارية",
+  "cab.cli.abo.ligne.relai": "الانتقال إلى {offre} يوم {date}",
   "cab.cli.abo.ok.descente": "طُلب التخفيض · على المسيّر القبول",
   "cab.cli.abo.ok.retiree": "سُحب الاقتراح",
   "cab.cli.abo.ok.arrete": "أُوقفت التغطية · أُعلم المسيّر",

@@ -411,6 +411,15 @@ export interface EtatDuClient {
    * refus d'attribution. Elle peut proposer de payer : `invitee_par_nous`, `reprise`.
    */
   origine: OrigineDuClient;
+  /**
+   * Le jour où un changement fait aujourd'hui par la comptabilité prendrait effet ; `null` quand il
+   * serait immédiat (20261231600201). L'écran dit l'effet avant le geste.
+   */
+  frontiere: string | null;
+  /** L'offre de la comptabilité qui attend la frontière pour remplacer l'offre payée. */
+  relaiOffre: string | null;
+  /** Le jour où l'offre qui attend (relai, ou première prise en charge acceptée) prend effet. */
+  relaiLe: string | null;
 }
 
 /**
@@ -4594,6 +4603,8 @@ export interface FacturationRepository {
   resilierAbonnement(
     tenantId?: string,
   ): Promise<{ resiliee: boolean; immediate: boolean; effet_le: string }>;
+  /** La résiliation programmée (sa date d'effet), pour le propriétaire principal ; sinon `null`. */
+  maResiliation(tenantId?: string): Promise<{ effet_le: string } | null>;
   /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
   annulerResiliation(tenantId?: string): Promise<{ annulee: boolean; effet_le: string }>;
   /**

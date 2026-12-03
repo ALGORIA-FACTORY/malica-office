@@ -12,6 +12,7 @@ import {
   MesRecharges,
   MonNom,
   PayerALAnnee,
+  Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { Aide } from "@/components/malica/aide";
@@ -498,6 +499,8 @@ function PmeReglages() {
                   </h2>
                 </div>
                 <MesRecharges />
+                {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
+                <Resilier />
               </>
             ) : null}
           </>

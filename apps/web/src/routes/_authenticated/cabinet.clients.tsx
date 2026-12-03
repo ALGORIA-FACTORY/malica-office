@@ -683,13 +683,19 @@ function Ligne({
               }
             : {
                 texte: t("cab.cli.abo.ligne.paye", { offre }),
-                sous: etat.descenteOffre
-                  ? t("cab.cli.abo.ligne.descente")
-                  : (etat.siegesInclus ?? 0) === 0
-                    ? t("cab.cli.places.seul")
-                    : t("cab.cli.abo.ligne.places", {
-                        places: `${etat.siegesOccupes ?? 0} / ${etat.siegesInclus ?? 0}`,
-                      }),
+                sous:
+                  etat.relaiOffre && etat.relaiLe
+                    ? t("cab.cli.abo.ligne.relai", {
+                        offre: libelleOffre(etat.relaiOffre),
+                        date: date(etat.relaiLe),
+                      })
+                    : etat.descenteOffre
+                      ? t("cab.cli.abo.ligne.descente")
+                      : (etat.siegesInclus ?? 0) === 0
+                        ? t("cab.cli.places.seul")
+                        : t("cab.cli.abo.ligne.places", {
+                            places: `${etat.siegesOccupes ?? 0} / ${etat.siegesInclus ?? 0}`,
+                          }),
                 ton: "",
               };
 

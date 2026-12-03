@@ -19,12 +19,23 @@ import type { MoyenDePaiement, PaiementEnLigne } from "@malica/socle/ports/repos
 /**
  * Ce qu'on dit d'un paiement constaté. Une facture payée est réglée — si de
  * l'argent est entré : un « payé » du simulateur ne s'inscrit sur rien
- * (`impute` faux), et la facture reste due. Une montée, une recharge ou
- * l'année sont des acomptes qui figureront sur la facture du mois.
+ * (`impute` faux), et la facture reste due. Un abonnement (essai converti,
+ * montée, année : `montee_demandee`) payé fait naître sa facture, réglée,
+ * au paiement (D7) ; un « payé » simulé n'ouvre rien (recette B-05). Une
+ * recharge ou un ancien acompte figureront sur la facture du mois.
  */
 function phraseDuPaye(p: Pick<PaiementEnLigne, "objet" | "impute">): MessageKey {
-  if (p.objet !== "facture") return "pme.reglages.paiement.paye";
-  return p.impute ? "pme.reglages.paiement.factureReglee" : "pme.reglages.paiement.simuleSansEffet";
+  if (p.objet === "facture") {
+    return p.impute
+      ? "pme.reglages.paiement.factureReglee"
+      : "pme.reglages.paiement.simuleSansEffet";
+  }
+  if (p.objet === "montee_demandee") {
+    return p.impute
+      ? "pme.reglages.paiement.factureReglee"
+      : "pme.reglages.paiement.simuleSansEffet.abonnement";
+  }
+  return "pme.reglages.paiement.paye";
 }
 
 /** Le paiement à régler, les moyens de la base, et le geste qui ouvre la page de carte. */
@@ -32,10 +43,14 @@ export function useChoixDuMoyen(paiementId: string, ou: string) {
   const { t, locale } = useI18n();
   const [message, setMessage] = useState<string | null>(null);
 
+  // Relue à chaque arrivée, même fraîche : le paiement qu'on vient de créer ailleurs
+  // (« Passer à l'abonnement », une montée, une facture) n'est pas dans la liste gardée
+  // en cache (recette B-01 du 3 décembre 2026).
   const paiements = useQuery({
     queryKey: ["mes-paiements"],
     queryFn: () => office().facturation.mesPaiements(),
     retry: false,
+    refetchOnMount: "always",
   });
   const choix = useQuery({
     queryKey: ["moyens-de-paiement", locale],
@@ -96,10 +111,15 @@ export function useChoixDuMoyen(paiementId: string, ou: string) {
   const empechement = (m: MoyenDePaiement): string | null =>
     !m.actif ? t("pme.payer.bientot") : !m.accepte ? t("pme.payer.indisponible") : null;
 
+  const paiement = paiements.data?.find((p) => p.paiement_id === paiementId) ?? null;
+  // Tant que la relecture court, une liste sans ce paiement ne prouve rien : on attend.
+  const attente = paiements.isPending || choix.isPending || (!paiement && paiements.isFetching);
+
   return {
     paiements,
     choix,
-    paiement: paiements.data?.find((p) => p.paiement_id === paiementId) ?? null,
+    attente,
+    paiement,
     prestataire: choix.data?.prestataire ?? null,
     payer,
     message,
