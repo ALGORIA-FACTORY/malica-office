@@ -4,7 +4,11 @@
  * 2026, point 7, décision 2) : honoraires et abonnement restent VISIBLES mais
  * grisés, avec la raison affichée. Les autres onglets ne changent pas.
  */
-import type { ClientSummary, MandatHonoraires } from "@malica/socle/ports/repositories";
+import type {
+  ClientSummary,
+  EtatDuClient,
+  MandatHonoraires,
+} from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -60,13 +64,13 @@ const CLIENT = {
   engagementStatus: "actif",
 } as unknown as ClientSummary;
 
-function rendre(ongletInitial: "societe" | "mandat" | "abo") {
+function rendre(ongletInitial: "societe" | "mandat" | "abo", etat?: EtatDuClient) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <FicheClient
         client={CLIENT}
-        etat={undefined}
+        etat={etat}
         mandat={undefined as MandatHonoraires | undefined}
         offres={[]}
         expert={false}
@@ -119,5 +123,16 @@ describe("comptabilité interne : honoraires et abonnement grisés", () => {
       (screen.getByRole("tab", { name: "cab.cli.onglet.abo" }) as HTMLButtonElement).disabled,
     ).toBe(false);
     expect(screen.queryByText("cab.cli.grise.externe")).toBeNull();
+  });
+
+  // Re-test D du 3 décembre 2026 (D-03, reste) : l'en-tête disait « · mandat actif » au
+  // comptable interne, qui n'a pas de mandat.
+  it("l'en-tête de la fiche dit la comptabilité interne, jamais un mandat", () => {
+    rendre("societe", {
+      dirigeantPresent: true,
+      origine: "interne",
+    } as EtatDuClient);
+    expect(screen.queryByText(/cab\.cli\.bandeau\.actif/)).toBeNull();
+    expect(screen.getByText(/cab\.cli\.bandeau\.interne/)).toBeTruthy();
   });
 });

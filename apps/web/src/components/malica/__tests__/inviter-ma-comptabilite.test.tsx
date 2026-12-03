@@ -100,4 +100,17 @@ describe("inviter ma comptabilité", () => {
     await waitFor(() => expect(container.querySelector("input")).toBeNull());
     expect(screen.queryByText("pme.inviterCompta.envoyer")).toBeNull();
   });
+
+  // Re-test D du 3 décembre 2026 : sous mandat externe actif, le comptable interne invité
+  // rejoignait puis était renvoyé sans un mot (règle 20261226110000). La règle se dit avant.
+  it("un mandat actif : la règle du comptable interne se dit avant l'invitation", async () => {
+    afficher(true);
+    expect(await screen.findByText("pme.inviterCompta.interneSousMandat")).toBeTruthy();
+  });
+
+  it("sans mandat : pas de mise en garde", async () => {
+    afficher(false);
+    await screen.findByText("pme.inviterCompta.interne");
+    expect(screen.queryByText("pme.inviterCompta.interneSousMandat")).toBeNull();
+  });
 });

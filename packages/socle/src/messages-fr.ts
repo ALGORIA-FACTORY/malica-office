@@ -3707,6 +3707,8 @@ export const fr = {
   "pme.mandat.accepterEtQuitter": "Accepter et quitter {ancienne}",
   "pme.mandat.abonnementApres":
     "{cabinet} paie aujourd'hui votre abonnement {offre} : après ce changement, vous le gardez et le payez vous-même, au prix public.",
+  "pme.inviterCompta.interneSousMandat":
+    "Votre comptabilité externe tient vos livres tant que son mandat est actif : votre comptable interne pourra rejoindre, mais n'aura son espace de comptabilité qu'à la fin de ce mandat.",
   "pme.mandat.quitter.aide":
     "{ancienne} tient aujourd’hui votre comptabilité. En acceptant, elle cesse ce jour et {cabinet} commence le même jour, sans interruption. {ancienne} est prévenue avec votre motif et garde son archive en lecture seule.",
   "pme.mandat.quitter.motif": "Pourquoi quittez-vous {ancienne} ?",
@@ -6246,6 +6248,7 @@ export const fr = {
   "cab.cli.vide.confie.titre": "Aucun dossier ne vous est encore confié",
   "cab.cli.vide.confie.lede":
     "L'expert-comptable de votre comptabilité vous confie les dossiers que vous suivez : ils apparaîtront ici.",
+  "cab.cli.bandeau.interne": "comptabilité interne",
   "cab.cli.vide.titre": "Faites entrer vos clients",
   "cab.cli.vide.lede":
     "Chaque client arrive avec son dirigeant invité, son mandat et son abonnement. Rien n'est facturé tant que le dirigeant n'a pas rejoint.",

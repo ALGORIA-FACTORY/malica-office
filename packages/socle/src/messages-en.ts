@@ -3602,6 +3602,8 @@ export const en: Dict = {
   "pme.mandat.accepterEtQuitter": "Accept and leave {ancienne}",
   "pme.mandat.abonnementApres":
     "{cabinet} pays for your {offre} subscription today: after this change, you keep it and pay for it yourself, at the public price.",
+  "pme.inviterCompta.interneSousMandat":
+    "Your external accounting firm keeps your books while its mandate is active: your in-house accountant can join, but will only get their accounting space when that mandate ends.",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",
@@ -6022,6 +6024,7 @@ export const en: Dict = {
   "cab.cli.vide.confie.titre": "No client file has been assigned to you yet",
   "cab.cli.vide.confie.lede":
     "The chartered accountant of your accounting team assigns you the files you follow: they will appear here.",
+  "cab.cli.bandeau.interne": "in-house accounting",
   "cab.cli.vide.titre": "Bring in your clients",
   "cab.cli.vide.lede":
     "Each client arrives with its owner invited, its mandate and its subscription. Nothing is billed until the owner joins.",

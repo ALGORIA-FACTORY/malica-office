@@ -88,4 +88,14 @@ describe("l'origine du client se dit", () => {
     expect(correspond(ligne("interne"), "sansmandat")).toBe(false);
     expect(correspond(ligne("interne"), "sansabo")).toBe(false);
   });
+
+  // Re-test D : les honoraires ne se fixent pas avant l'acceptation du mandat.
+  it("un mandat seulement demandé ne compte pas « sans honoraires fixés »", () => {
+    const demande = ligne("mandat_non_accepte");
+    demande.client = { tenantId: "pme", engagementStatus: "propose" } as LigneClient["client"];
+    expect(correspond(demande, "sansmandat")).toBe(false);
+    const actif = ligne("invitee_par_nous");
+    actif.client = { tenantId: "pme", engagementStatus: "actif" } as LigneClient["client"];
+    expect(correspond(actif, "sansmandat")).toBe(true);
+  });
 });
