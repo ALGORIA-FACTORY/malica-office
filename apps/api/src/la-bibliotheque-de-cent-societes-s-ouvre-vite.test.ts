@@ -449,18 +449,29 @@ describe("la bibliothèque de cent sociétés s'ouvre vite", { skip: !BASE_CONFI
 
   it(`une cloche de ${NOTIFICATIONS} notifications : un appel, au plus ${BUDGET_CLOCHE_PAGES_PAR_NOTIFICATION} pages par notification`, async () => {
     const dossiers = societes.slice(0, 60);
-    // Le ticket d'entrée : le même appel sur des sociétés sans aucune notification (même
-    // personne, mêmes accès à résoudre). Mesuré deux fois ; seule la seconde compte, la première
-    // chauffe les mêmes chemins pour les deux mesures.
+    // Le ticket d'entrée : le même appel sur des sociétés sans autre notification que l'avis de
+    // leur rattachement à la licence (R-15, une par société ; même personne, mêmes accès à
+    // résoudre). Mesuré deux fois ; seule la seconde compte, la première chauffe les mêmes
+    // chemins pour les deux mesures. Le coût par notification se compte hors de ces avis-là.
     const sansNotification = societes.slice(60);
     await mesure(s, "amel", "collab.notifications", sansNotification);
     const entree = await mesure(s, "amel", "collab.notifications", sansNotification);
-    assert.deepEqual(entree.rendu, [], "ces sociétés n'ont aucune notification");
+    const avisDEntree = entree.rendu as Array<{ kind: string; tenantId: string }>;
+    assert.ok(
+      avisDEntree.every((n) => n.kind === "licence.rattachee"),
+      "ces sociétés n'ont que l'avis de leur rattachement",
+    );
+    assert.equal(
+      new Set(avisDEntree.map((n) => n.tenantId)).size,
+      avisDEntree.length,
+      "un avis par société, pas plus",
+    );
 
     await mesure(s, "amel", "collab.notifications", dossiers);
     const { rendu, travail } = await mesure(s, "amel", "collab.notifications", dossiers);
     const lues = rendu as unknown[];
-    const parNotification = (travail.pages - entree.travail.pages) / lues.length;
+    const parNotification =
+      (travail.pages - entree.travail.pages) / (lues.length - avisDEntree.length);
     console.log(
       `  ${lues.length} notifications : ${travail.pages} pages dont ${entree.travail.pages} d'entrée, ${parNotification.toFixed(1)} par notification`,
     );
