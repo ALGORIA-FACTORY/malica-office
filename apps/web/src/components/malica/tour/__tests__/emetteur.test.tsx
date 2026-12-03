@@ -3,6 +3,8 @@
  * Tour › Émetteur (retest du 3 décembre 2026) :
  *   G-11  un double clic sur « Enregistrer » envoyait deux désignations ; la seconde, refusée, effaçait le
  *         « C'est enregistré. » de la première ;
+ *   G-03  le refus (société sans matricule) s'affichait en gris, comme un succès : il se dit dans la couleur
+ *         d'erreur de la charte (jeton `etat-stop`, Vermilion).
  * Données d'essai manifestement fictives.
  */
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
@@ -70,7 +72,17 @@ describe("Tour › Émetteur", () => {
     fireEvent.click(enregistrer);
     fireEvent.click(enregistrer);
     rendre({ emetteur_id: "e-essai" });
-    expect(await screen.findByText("tour.fait")).toBeTruthy();
+    const succes = await screen.findByText("tour.fait");
+    expect(succes.className).not.toContain("text-etat-stop");
     expect(tour.designerEmetteur).toHaveBeenCalledTimes(1);
+  });
+
+  it("G-03 : le refus se dit dans la couleur d'erreur, et le succès non", async () => {
+    tour.designerEmetteur.mockRejectedValue(new Error("refus.facturation.emetteur_sans_matricule"));
+    monter();
+    fireEvent.click(await choisirEtMotiver());
+    const refus = await screen.findByText(/emetteur_sans_matricule|Cette société|common\.error/);
+    expect(refus.className).toContain("text-etat-stop");
+    expect(refus.getAttribute("role")).toBe("alert");
   });
 });

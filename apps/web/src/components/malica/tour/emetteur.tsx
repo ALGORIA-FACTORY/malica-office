@@ -20,7 +20,7 @@ import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emetteur = useQuery({
     queryKey: ["tour-emetteur"],
     queryFn: () => office().tour.emetteur(),
@@ -138,7 +138,7 @@ export function DesignerLEmetteur() {
         ) : null}
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}
