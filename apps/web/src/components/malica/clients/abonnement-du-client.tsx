@@ -17,7 +17,13 @@ import { Retour } from "@/components/malica/clients/fiche-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant, montantEtDevise } from "@/lib/lisible";
-import { effetDuChoix, offreActuelle, type EffetDuChoix } from "@/lib/etat-des-clients";
+import {
+  effetDuChoix,
+  messageDeLOrigine,
+  offreActuelle,
+  peutAttribuer,
+  type EffetDuChoix,
+} from "@/lib/etat-des-clients";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -168,13 +174,18 @@ export function OngletAbonnement({
     );
   }
 
-  // Venue seule sur Malica, la société garde son abonnement : la comptabilité tient ses livres,
-  // elle ne lui en attribue pas (20261231250000). Un abonnement déjà pris en charge reste
-  // visible plus bas : on peut le rendre, pas le faire monter.
-  if (etat && !etat.inviteeParNous && !etat.accesId) {
+  // Sans droit sur l'abonnement, l'écran dit l'état exact que la base rend (D-01) : inscrite
+  // seule (20261231250000), invitée par une autre sans mandat accepté (20261231500400), ou mandat
+  // pas encore accepté. Un abonnement déjà pris en charge reste visible plus bas : on peut le
+  // rendre, pas le faire monter.
+  const sansDroit = etat && !peutAttribuer(etat) && !etat.accesId ? messageDeLOrigine(etat) : null;
+  if (sansDroit) {
     return (
-      <section className="rounded-xl border border-border p-4 text-[13px]" data-inscrite-seule>
-        <span className="text-muted-foreground">{t("cab.cli.abo.inscriteSeule")}</span>
+      <section
+        className="rounded-xl border border-border p-4 text-[13px]"
+        data-origine={etat?.origine}
+      >
+        <span className="text-muted-foreground">{t(sansDroit)}</span>
       </section>
     );
   }

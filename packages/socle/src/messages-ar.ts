@@ -359,7 +359,7 @@ export const ar: Dict = {
     "استغرقت القراءة وقتًا طويلًا فأوقفتها. أعد المحاولة؛ وإن تكرّر ذلك فأعد التقاط الصورة عن قرب وبشكل مستوٍ.",
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
-  "pme.piece.supprimee": "حُذفت هذه الوثيقة: لم تعد ضمن وثائقك.",
+  "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
   "pme.piece.versLaSociete": "نقلها إلى الشركة",
@@ -3398,6 +3398,8 @@ export const ar: Dict = {
   "pme.mandat.accepter": "قبول الوكالة",
   "pme.mandat.refuser": "رفض",
   "pme.mandat.accepterEtQuitter": "قبول ومغادرة {ancienne}",
+  "pme.mandat.abonnementApres":
+    "تدفع {cabinet} اليوم اشتراككم {offre}: بعد هذا التغيير، تحتفظون به وتدفعونه بأنفسكم، بالسعر العام.",
   "pme.mandat.quitter.aide":
     "تمسك {ancienne} محاسبتكم حاليًا. بالقبول تنتهي مهمتها اليوم وتبدأ {cabinet} في اليوم نفسه دون انقطاع. تُعلَم {ancienne} بسببكم وتحتفظ بأرشيفها للقراءة فقط.",
   "pme.mandat.quitter.motif": "لماذا تغادرون {ancienne}؟",
@@ -5715,6 +5717,9 @@ export const ar: Dict = {
   "cab.cli.abo.ligne.paye": "{offre} · تدفعونه أنتم",
   "cab.cli.abo.ligne.places": "{places} مقاعد إضافية",
   "cab.cli.abo.ligne.descente": "تخفيض في انتظار المسيّر",
+  "cab.cli.vide.confie.titre": "لم يُسند إليكم أي ملف بعد",
+  "cab.cli.vide.confie.lede":
+    "يُسند إليكم الخبير المحاسب في محاسبتكم الملفات التي تتابعونها: ستظهر هنا.",
   "cab.cli.vide.titre": "أدخلوا حرفاءكم",
   "cab.cli.vide.lede":
     "يصل كل حريف مع دعوة مسيّره وتكليفه واشتراكه. لا شيء يُفوتر قبل انضمام المسيّر.",
@@ -5999,6 +6004,10 @@ export const ar: Dict = {
   "pme.payer.cgv.lien": "الشروط العامة للبيع",
   "pme.payer.cgv.version": "(نسخة {version}).",
   "pme.payer.cgv.requise": "أشّروا الخانة أعلاه لاختيار وسيلة الدفع.",
+  "cab.cli.abo.mandatNonAccepte": "لم يقبل مسيّرها تكليفكم بعد: لا يُسند شيء قبل ذلك.",
+  "cab.cli.abo.ligne.sienne": "تختاره الشركة",
+  "cab.cli.abo.ligne.apresMandat": "بعد قبول التكليف",
+  "cab.cli.interne.sansObjet": "لا ينطبق داخليًا",
   "cab.cli.abo.inscriteSeule":
     "سجّلت هذه الشركة في Malica بنفسها: اشتراكها ملكها وهي من تختاره. أنتم تمسكون حساباتها، ولا تُسندون لها اشتراكًا.",
   "common.serviceInterrompu": "انقطعت الخدمة لحظة: أعيدوا المحاولة بعد بضع ثوانٍ.",

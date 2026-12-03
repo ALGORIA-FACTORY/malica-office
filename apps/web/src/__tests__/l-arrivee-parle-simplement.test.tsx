@@ -22,6 +22,7 @@ const monde = vi.hoisted(() => ({
   forfait: null as null | { titulaire: boolean; pris_en_charge_par: string | null },
   matricule: "1234567A/A/M/000" as string | null,
   invitation: null as null | { statut: string; email: string; envoyeeLe: string },
+  invitationsRecues: [] as unknown[],
 }));
 const appels = vi.hoisted(() => ({
   creer: vi.fn(async (..._a: unknown[]) => "org-1"),
@@ -86,6 +87,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           marquerMonArriveeVue: arrivee.marquer,
         }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
+        collab: depot({ invitationsPourMoi: async () => monde.invitationsRecues }),
         referential: depot({
           activePack: appels.pack,
           juridictions: async () => [{ jurisdiction: "TN", currency: "TND" }],
@@ -133,6 +135,7 @@ afterEach(() => {
     forfait: null,
     matricule: "1234567A/A/M/000",
     invitation: null,
+    invitationsRecues: [],
   });
 });
 
@@ -171,6 +174,25 @@ describe("4.1 — choisissez votre espace", () => {
     );
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
     expect(nav.aller).not.toHaveBeenCalledWith({ to: "/onboarding", replace: true });
+  });
+
+  // Recette D du 3 décembre 2026 (D-05) : la dirigeante d'une société, invitée comme
+  // collaboratrice d'un cabinet, était renvoyée dans sa société sans jamais voir l'invitation.
+  it("une dirigeante invitée par un cabinet reste ici pour lire son invitation", async () => {
+    monde.orgs = [SOCIETE];
+    monde.invitationsRecues = [
+      { id: "inv-1", organisation: "Cabinet Gamma", role: "collaborateur" },
+    ];
+    rendre(composant(RouteOffice));
+    await screen.findByText("landing.surfaces.pme.title");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(nav.aller).not.toHaveBeenCalledWith({ to: "/pme" });
+  });
+
+  it("sans invitation, la dirigeante d'une seule société entre dans sa société", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOffice));
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
   });
 
   it("une dirigeante ne voit ni rôle, ni mode de validation, ni juridiction", async () => {

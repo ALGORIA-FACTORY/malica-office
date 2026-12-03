@@ -373,7 +373,7 @@ export const en: Dict = {
     "Reading took too long and I stopped it. Try again; if it happens again, retake the photo closer and flat.",
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
-  "pme.piece.supprimee": "This document has been deleted: it is no longer among your documents.",
+  "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
   "pme.piece.versLaSociete": "Move it to the company",
@@ -3569,6 +3569,8 @@ export const en: Dict = {
   "pme.mandat.accepter": "Accept the mandate",
   "pme.mandat.refuser": "Decline",
   "pme.mandat.accepterEtQuitter": "Accept and leave {ancienne}",
+  "pme.mandat.abonnementApres":
+    "{cabinet} pays for your {offre} subscription today: after this change, you keep it and pay for it yourself, at the public price.",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",
@@ -5969,6 +5971,9 @@ export const en: Dict = {
   "cab.cli.abo.ligne.paye": "{offre} · paid by you",
   "cab.cli.abo.ligne.places": "{places} extra seats",
   "cab.cli.abo.ligne.descente": "downgrade awaiting the owner",
+  "cab.cli.vide.confie.titre": "No client file has been assigned to you yet",
+  "cab.cli.vide.confie.lede":
+    "Your firm's chartered accountant assigns you the files you follow: they will appear here.",
   "cab.cli.vide.titre": "Bring in your clients",
   "cab.cli.vide.lede":
     "Each client arrives with its owner invited, its mandate and its subscription. Nothing is billed until the owner joins.",
@@ -6267,6 +6272,11 @@ export const en: Dict = {
   "pme.payer.cgv.lien": "terms of sale",
   "pme.payer.cgv.version": "(version of {version}).",
   "pme.payer.cgv.requise": "Tick the box above to choose a payment method.",
+  "cab.cli.abo.mandatNonAccepte":
+    "Your mandate has not yet been accepted by its manager: nothing can be assigned before then.",
+  "cab.cli.abo.ligne.sienne": "chosen by the company",
+  "cab.cli.abo.ligne.apresMandat": "once the mandate is accepted",
+  "cab.cli.interne.sansObjet": "Not applicable in-house",
   "cab.cli.abo.inscriteSeule":
     "This company signed up to Malica on its own: its subscription is its own, and it chooses it. You keep its books; you do not assign it a subscription.",
   "common.serviceInterrompu": "The service was briefly interrupted: try again in a few seconds.",

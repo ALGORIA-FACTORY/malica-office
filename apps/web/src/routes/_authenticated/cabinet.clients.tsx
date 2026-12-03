@@ -44,7 +44,8 @@ import {
   correspond,
   couverturesParLicence,
   ficheComplete,
-  FILTRES,
+  filtresDe,
+  peutAttribuer,
   regrouperParProprietaire,
   type FiltreClients,
   type LigneClient,
@@ -292,6 +293,7 @@ function CabinetClients() {
       ) : premierJour ? (
         <PremierJour
           expert={expert}
+          confie={Boolean(acces.data) && !expert}
           importer={() => setImporter(true)}
           ajouter={() => setNouveau(true)}
         />
@@ -329,7 +331,7 @@ function CabinetClients() {
           {vue === "clients" ? (
             <div className="cab-entre space-y-3">
               <div className="flex flex-wrap gap-2" role="group" aria-label={t("cab.cli.filtres")}>
-                {FILTRES.map((f) => {
+                {filtresDe(interne).map((f) => {
                   const n = lignes.filter((l) => correspond(l, f)).length;
                   const on = filtre === f;
                   return (
@@ -498,14 +500,29 @@ function CabinetClients() {
 
 function PremierJour({
   expert,
+  confie,
   importer,
   ajouter,
 }: {
   expert: boolean;
+  /** Un membre qui n'est pas l'expert : ses dossiers lui sont confiés, il n'en fait pas entrer (D-12). */
+  confie: boolean;
   importer: () => void;
   ajouter: () => void;
 }) {
   const { t } = useI18n();
+  if (confie) {
+    return (
+      <div className="cab-entre flex flex-col items-center gap-3 py-12 text-center">
+        <h2 className="text-[22px] font-bold tracking-[-0.02em]">
+          {t("cab.cli.vide.confie.titre")}
+        </h2>
+        <p className="max-w-[560px] text-[15px] leading-[1.5] text-muted-foreground">
+          {t("cab.cli.vide.confie.lede")}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="cab-entre flex flex-col items-center gap-5 py-12 text-center">
       <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e8f6ed]">
@@ -617,46 +634,64 @@ function Ligne({
       : ficheComplete(fiche)
         ? regime || t("cab.cli.fiche.complete")
         : t("cab.cli.fiche.completer");
-  const mandatTexte = mandat
-    ? mandat.forfait
-      ? t("cab.cli.mandat.forfait", {
-          montant: `${montant(mandat.forfait, locale)} ${org.currency}`,
-        })
-      : t("cab.cli.mandat.temps", {
-          montant: `${montant(mandat.tauxHoraire ?? "0", locale)} ${org.currency}`,
-        })
-    : t("cab.cli.mandat.aucun");
-  const abo = l.parLaLicence
-    ? {
-        texte: t("cab.cli.abo.ligne.licence", { offre: libelleOffre(l.parLaLicence) }),
-        sous: t("cab.cli.abo.ligne.licence.sous"),
-        ton: "",
-      }
-    : !etat?.accesStatut
+  // La comptabilité interne ne tient ni honoraires ni abonnement : rien à fixer, rien à proposer (D-03).
+  const interne = etat?.origine === "interne";
+  const mandatTexte = interne
+    ? t("cab.cli.interne.sansObjet")
+    : mandat
+      ? mandat.forfait
+        ? t("cab.cli.mandat.forfait", {
+            montant: `${montant(mandat.forfait, locale)} ${org.currency}`,
+          })
+        : t("cab.cli.mandat.temps", {
+            montant: `${montant(mandat.tauxHoraire ?? "0", locale)} ${org.currency}`,
+          })
+      : t("cab.cli.mandat.aucun");
+  // Sans droit sur l'abonnement, la ligne ne dit pas « à proposer » (D-01) : elle dit pourquoi.
+  const aboSansDroit =
+    etat !== undefined && !etat.accesStatut && !l.parLaLicence && !peutAttribuer(etat);
+  const abo = interne
+    ? { texte: t("cab.cli.interne.sansObjet"), sous: "", ton: "text-muted-foreground" }
+    : aboSansDroit
       ? {
           texte: t("cab.cli.abo.ligne.aucun"),
-          sous: t("cab.cli.abo.ligne.proposer"),
+          sous:
+            etat?.origine === "inscrite_seule"
+              ? t("cab.cli.abo.ligne.sienne")
+              : t("cab.cli.abo.ligne.apresMandat"),
           ton: "text-muted-foreground",
         }
-      : etat.accesStatut === "propose"
+      : l.parLaLicence
         ? {
-            texte: t("cab.cli.abo.ligne.propose", { offre }),
-            sous: etat.dirigeantPresent
-              ? t("cab.cli.abo.ligne.reponse")
-              : t("cab.cli.abo.ligne.rien"),
-            ton: "text-marigold",
-          }
-        : {
-            texte: t("cab.cli.abo.ligne.paye", { offre }),
-            sous: etat.descenteOffre
-              ? t("cab.cli.abo.ligne.descente")
-              : (etat.siegesInclus ?? 0) === 0
-                ? t("cab.cli.places.seul")
-                : t("cab.cli.abo.ligne.places", {
-                    places: `${etat.siegesOccupes ?? 0} / ${etat.siegesInclus ?? 0}`,
-                  }),
+            texte: t("cab.cli.abo.ligne.licence", { offre: libelleOffre(l.parLaLicence) }),
+            sous: t("cab.cli.abo.ligne.licence.sous"),
             ton: "",
-          };
+          }
+        : !etat?.accesStatut
+          ? {
+              texte: t("cab.cli.abo.ligne.aucun"),
+              sous: t("cab.cli.abo.ligne.proposer"),
+              ton: "text-muted-foreground",
+            }
+          : etat.accesStatut === "propose"
+            ? {
+                texte: t("cab.cli.abo.ligne.propose", { offre }),
+                sous: etat.dirigeantPresent
+                  ? t("cab.cli.abo.ligne.reponse")
+                  : t("cab.cli.abo.ligne.rien"),
+                ton: "text-marigold",
+              }
+            : {
+                texte: t("cab.cli.abo.ligne.paye", { offre }),
+                sous: etat.descenteOffre
+                  ? t("cab.cli.abo.ligne.descente")
+                  : (etat.siegesInclus ?? 0) === 0
+                    ? t("cab.cli.places.seul")
+                    : t("cab.cli.abo.ligne.places", {
+                        places: `${etat.siegesOccupes ?? 0} / ${etat.siegesInclus ?? 0}`,
+                      }),
+                ton: "",
+              };
 
   return (
     <div className="cab-ligne grid grid-cols-[34px_1fr_auto] items-center gap-x-2 gap-y-1 border-b border-[#eef0f3] px-4 py-3 text-[13px] lg:grid-cols-[34px_2fr_1.6fr_1.1fr_1.3fr_1.6fr_84px]">

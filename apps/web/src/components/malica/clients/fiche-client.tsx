@@ -512,7 +512,8 @@ export function FicheClient({
             expert={expert}
             annoncer={annoncer}
           />
-        ) : onglet === "acces" && client.engagementStatus === "propose" ? (
+        ) : (onglet === "acces" || onglet === "mandat") && client.engagementStatus === "propose" ? (
+          // Un mandat seulement demandé : ni accès ni honoraires avant l'acceptation (D-08).
           <p className="text-[13px] text-muted-foreground">
             {t("cab.cli.mandat.demande")} · {t("cab.cli.mandat.attenteSociete")}
           </p>
@@ -594,7 +595,8 @@ function OngletSociete({
   const fige = useQuery({
     queryKey: ["matricule-fige", org.id, client.tenantId],
     queryFn: () => office().identity.matriculeFige(org.id, client.tenantId),
-    enabled: expert,
+    // Un mandat seulement demandé ne dit rien du dossier : la base refuserait (D-08).
+    enabled: expert && client.engagementStatus !== "propose",
   });
   const matriculeFige = fige.data !== false;
 

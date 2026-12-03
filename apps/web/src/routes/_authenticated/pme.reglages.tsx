@@ -18,6 +18,7 @@ import { Aide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
 import { InviterMaComptabilite } from "@/components/malica/inviter-ma-comptabilite";
+import { LAbonnementApresLeMandat } from "@/components/malica/l-abonnement-apres-le-mandat";
 import { InviterDansMonDossier } from "@/components/malica/inviter-dans-mon-dossier";
 import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
@@ -1525,6 +1526,8 @@ export function LeMandat({
         <div className="mt-2">
           {/* Ce que la révocation fait se dit au moment du geste, pas en permanence. */}
           <p className="t-body">{t("pme.reglages.org.revocation")}</p>
+          {/* Ce que devient l'abonnement qu'elle payait, avant le geste (D-04). */}
+          <LAbonnementApresLeMandat tenantId={tenantId} className="t-body" />
           <p className="t-body">
             {t("pme.reglages.org.mandat.motif.aide", { nom: m.comptabilite })}
           </p>
