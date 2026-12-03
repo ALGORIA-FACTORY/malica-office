@@ -1,4 +1,5 @@
 import { METHODES_COMMERCIALES } from "@malica/socle/commerce";
+import { LOCALES } from "@malica/socle/messages-langues";
 import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 /**
  * L'API Malica Office — les routes, sans l'écoute.
@@ -235,6 +236,8 @@ const Identifiants = z.object({
     .string()
     .min(LONGUEUR_MIN_DU_MOT_DE_PASSE, `${LONGUEUR_MIN_DU_MOT_DE_PASSE} caractères minimum`),
   nom: z.string().trim().min(1).max(120).optional(),
+  // La langue de l'écran d'inscription : elle reste au compte, et ses courriels la suivent (A-04).
+  langue: z.enum(LOCALES).optional(),
 });
 
 /**
@@ -358,7 +361,12 @@ function poserCookie(res: Response, jeton: string): void {
 app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
-    const utilisateur = await creerCompte(saisie.email, saisie.motDePasse, saisie.nom);
+    const utilisateur = await creerCompte(
+      saisie.email,
+      saisie.motDePasse,
+      saisie.nom,
+      saisie.langue,
+    );
     if (!utilisateur) {
       // Même réponse que pour un mot de passe faux : dire « cette adresse
       // existe » livrerait la liste de vos clients à qui la demande.

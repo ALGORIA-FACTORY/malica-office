@@ -103,7 +103,8 @@ function AuthPage() {
         // L'inscription ouvre la session dans le même geste : il n'existe pas
         // de vérification par courriel, et faire attendre une confirmation qui
         // n'arrivera jamais serait mentir à l'utilisateur.
-        await office().auth.inscription(email, password, displayName || undefined);
+        // La langue de l'écran reste au compte : ses courriels la suivront (A-04).
+        await office().auth.inscription(email, password, displayName || undefined, locale);
       } else {
         await office().auth.connexion(email, password);
       }

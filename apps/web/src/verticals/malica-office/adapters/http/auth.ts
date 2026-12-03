@@ -150,10 +150,15 @@ export function creerAuthHttp(): AuthPort {
       return enVol;
     },
 
-    async inscription(email: string, motDePasse: string, nom?: string): Promise<Compte> {
+    async inscription(
+      email: string,
+      motDePasse: string,
+      nom?: string,
+      langue?: string,
+    ): Promise<Compte> {
       const reponse = await appeler("/auth/inscription", {
         methode: "POST",
-        corps: { email, motDePasse, ...(nom ? { nom } : {}) },
+        corps: { email, motDePasse, ...(nom ? { nom } : {}), ...(langue ? { langue } : {}) },
       });
       refuserSiTropDEssais(reponse);
       if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");

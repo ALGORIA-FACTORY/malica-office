@@ -18,8 +18,11 @@ export interface AuthPort {
   /** Le compte connecté, ou `null`. Appelé à chaque navigation : doit rester bon marché. */
   session(): Promise<Compte | null>;
 
-  /** Crée un compte et ouvre la session dans le même geste. */
-  inscription(email: string, motDePasse: string, nom?: string): Promise<Compte>;
+  /**
+   * Crée un compte et ouvre la session dans le même geste. `langue` : celle de l'écran, gardée
+   * par le compte pour ses courriels (A-04).
+   */
+  inscription(email: string, motDePasse: string, nom?: string, langue?: string): Promise<Compte>;
 
   connexion(email: string, motDePasse: string): Promise<Compte>;
 
