@@ -2792,6 +2792,8 @@ export const en: Dict = {
   "refus.facturation.emetteur_deja": "This organisation is already the issuer on this date.",
   "refus.facturation.emetteur_sans_matricule":
     "This company has no tax ID: it cannot issue invoices. Complete its profile first.",
+  "refus.facturation.reglage_identique":
+    "These settings already apply on this date: nothing changed.",
   "refus.facturation.serie_absente":
     "No invoice series is in force: the tower must set one (Invoices).",
   "refus.facturation.serie_epuisee":
