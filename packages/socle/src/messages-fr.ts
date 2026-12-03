@@ -77,10 +77,19 @@ export const fr = {
   "auth.error.unreachable":
     "Le service ne répond pas. Vos identifiants ne sont pas en cause — réessayez dans un instant.",
   "auth.error.weakPassword":
-    "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins 12 caractères, non réutilisé ailleurs.",
+    "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins {n} caractères, non réutilisé ailleurs.",
   "auth.error.invalidCredentials": "E-mail ou mot de passe incorrect.",
-  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Entrer.",
-  "auth.password.hint": "Au moins 12 caractères, non réutilisé ailleurs.",
+  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Connexion.",
+  "auth.password.hint": "Au moins {n} caractères, non réutilisé ailleurs.",
+  // A-02 / A-08 (recette du 3 décembre 2026) : trop d'essais, longueur contrôlée à la saisie.
+  "auth.error.tooMany":
+    "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez dans {delai}.",
+  "auth.error.tooMany.sansDelai":
+    "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez un peu plus tard.",
+  "auth.error.passwordTooShort": "Le mot de passe doit compter au moins {n} caractères.",
+  "auth.password.remaining#one": "Encore {count} caractère.",
+  "auth.password.remaining#other": "Encore {count} caractères.",
+  "auth.password.remaining": "Encore {count} caractères.",
   "auth.eyebrow": "Traçabilité des écritures",
   "auth.hero.1": "Chaque écriture",
   "auth.hero.2": "remonte à sa pièce.",

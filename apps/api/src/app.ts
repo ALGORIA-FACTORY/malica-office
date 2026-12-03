@@ -1,4 +1,6 @@
 import { METHODES_COMMERCIALES } from "@malica/socle/commerce";
+import { LOCALES } from "@malica/socle/messages-langues";
+import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 /**
  * L'API Malica Office — les routes, sans l'écoute.
  *
@@ -113,7 +115,9 @@ app.use(
   cors({
     // Le navigateur ne laisse lire au script que les en-têtes exposés : la
     // trace rendue en est un, pour qu'un écran puisse la citer au support.
-    exposedHeaders: ["x-malica-trace"],
+    // `Retry-After` aussi : un refus pour trop d'essais dit à l'écran combien
+    // de temps attendre (A-02).
+    exposedHeaders: ["x-malica-trace", "retry-after"],
     /*
      * Liste explicite : un `*` avec cookies serait refusé par le navigateur, et
      * le refléter aveuglément reviendrait à n'avoir aucune restriction.
@@ -228,8 +232,12 @@ app.use("/malica", malica);
 
 const Identifiants = z.object({
   email: z.string().email(),
-  motDePasse: z.string().min(12, "12 caractères minimum"),
+  motDePasse: z
+    .string()
+    .min(LONGUEUR_MIN_DU_MOT_DE_PASSE, `${LONGUEUR_MIN_DU_MOT_DE_PASSE} caractères minimum`),
   nom: z.string().trim().min(1).max(120).optional(),
+  // La langue de l'écran d'inscription : elle reste au compte, et ses courriels la suivent (A-04).
+  langue: z.enum(LOCALES).optional(),
 });
 
 /**
@@ -291,6 +299,36 @@ const adresseSaisie = (req: Request): string => {
 
 const limiteInscriptionParAdresse = limiteDeCourrielParAdresse("inscription", adresseSaisie);
 const limiteOubliParAdresse = limiteDeCourrielParAdresse("oubli", adresseSaisie);
+
+/**
+ * La saisie se valide AVANT les limiteurs par adresse et par compte (recette du 3 décembre 2026,
+ * A-02). Un mot de passe trop court consommait un des cinq essais de l'heure : au sixième, un mot de
+ * passe valable était refusé. Un refus de saisie ne vérifie aucun mot de passe et n'envoie aucun
+ * courriel — il n'apprend rien à qui force, et ne coûte rien. La limite par adresse IP reste devant :
+ * elle borne aussi les requêtes mal formées. Ce qui est lu est rangé dans `res.locals.saisie`.
+ */
+function saisieValide<T>(schema: z.ZodType<T>, message?: (erreur: z.ZodError) => string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const saisie = schema.safeParse(req.body);
+    if (!saisie.success) {
+      res.status(400).json({ erreur: message?.(saisie.error) ?? "saisie invalide" });
+      return;
+    }
+    res.locals["saisie"] = saisie.data;
+    next();
+  };
+}
+
+const premierProbleme = (e: z.ZodError) => e.issues[0]?.message ?? "saisie invalide";
+const AdresseSeule = z.object({ email: z.string().email() });
+
+const avantInscription = [
+  limiteAuth,
+  saisieValide(Identifiants, premierProbleme),
+  limiteInscriptionParAdresse,
+];
+const avantConnexion = [limiteAuth, saisieValide(Identifiants), limiteParCompte];
+const avantOubli = [limiteAuth, saisieValide(AdresseSeule), limiteOubliParAdresse];
 const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", (req) => req.utilisateur!.id);
 
 /**
@@ -320,17 +358,14 @@ function poserCookie(res: Response, jeton: string): void {
   });
 }
 
-app.post("/auth/inscription", limiteAuth, limiteInscriptionParAdresse, async (req, res, next) => {
+app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
-    const saisie = Identifiants.safeParse(req.body);
-    if (!saisie.success) {
-      res.status(400).json({ erreur: saisie.error.issues[0]?.message ?? "saisie invalide" });
-      return;
-    }
+    const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
     const utilisateur = await creerCompte(
-      saisie.data.email,
-      saisie.data.motDePasse,
-      saisie.data.nom,
+      saisie.email,
+      saisie.motDePasse,
+      saisie.nom,
+      saisie.langue,
     );
     if (!utilisateur) {
       // Même réponse que pour un mot de passe faux : dire « cette adresse
@@ -349,14 +384,10 @@ app.post("/auth/inscription", limiteAuth, limiteInscriptionParAdresse, async (re
   }
 });
 
-app.post("/auth/connexion", limiteAuth, limiteParCompte, async (req, res, next) => {
+app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
   try {
-    const saisie = Identifiants.safeParse(req.body);
-    if (!saisie.success) {
-      res.status(400).json({ erreur: "saisie invalide" });
-      return;
-    }
-    const utilisateur = await verifierCompte(saisie.data.email, saisie.data.motDePasse);
+    const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
+    const utilisateur = await verifierCompte(saisie.email, saisie.motDePasse);
     if (!utilisateur) {
       res.status(401).json({ erreur: "identifiants invalides" });
       return;
@@ -408,14 +439,10 @@ app.post("/auth/rafraichir", limiteAuth, async (req, res, next) => {
  * ou non : le dire livrerait la liste des comptes. Le lien part par courriel,
  * jamais dans la réponse.
  */
-app.post("/auth/mot-de-passe-oublie", limiteAuth, limiteOubliParAdresse, async (req, res, next) => {
+app.post("/auth/mot-de-passe-oublie", ...avantOubli, async (_req, res, next) => {
   try {
-    const saisie = z.object({ email: z.string().email() }).safeParse(req.body);
-    if (!saisie.success) {
-      res.status(400).json({ erreur: "saisie invalide" });
-      return;
-    }
-    const demande = await demanderReinitialisation(saisie.data.email);
+    const { email } = res.locals["saisie"] as z.infer<typeof AdresseSeule>;
+    const demande = await demanderReinitialisation(email);
     if (demande) {
       let config: ReturnType<typeof configurationCourriel> = null;
       try {
@@ -437,7 +464,9 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
     const saisie = z
       .object({
         secret: z.string().min(16).max(200),
-        motDePasse: z.string().min(12, "12 caractères minimum"),
+        motDePasse: z
+          .string()
+          .min(LONGUEUR_MIN_DU_MOT_DE_PASSE, `${LONGUEUR_MIN_DU_MOT_DE_PASSE} caractères minimum`),
       })
       .safeParse(req.body);
     if (!saisie.success) {

@@ -9,7 +9,9 @@
  * Le serveur est la seule mémoire. Il n'y a pas de copie dans le stockage de
  * l'appareil : elle redonnerait l'écran à qui change d'appareil, ce que cette
  * décision supprime. Tant que le serveur n'a pas répondu (chargement, échec),
- * `chargee` vaut faux et on ne présente rien : on ne devine pas.
+ * `chargee` vaut faux et on ne présente rien : on ne devine pas. Une copie
+ * remise par le cache de l'appareil, périmée par construction, ne compte pas
+ * comme une réponse : on attend sa relecture (A-01).
  *
  * L'écriture se fait une fois. Elle est vue aussitôt dans le cache partagé,
  * pour que l'accueil ne renvoie pas à l'arrivée pendant que la requête part ;
@@ -36,7 +38,7 @@ export function useArriveeVue(): ArriveeVue & { marquerVue: () => void } {
     queryFn: () => office().identity.monProfil(),
     staleTime: 5 * 60_000,
   });
-  const chargee = profil.isSuccess;
+  const chargee = profil.isSuccess && !profil.isStale;
   const vue = profil.data?.arrivee_vue === true;
 
   const ecrire = useMutation({

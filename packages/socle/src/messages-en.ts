@@ -76,10 +76,19 @@ export const en: Dict = {
   "auth.error.unreachable":
     "The service is not responding. Your credentials are not the problem — try again in a moment.",
   "auth.error.weakPassword":
-    "Check your e-mail address, and choose a password of at least 12 characters, not reused elsewhere.",
+    "Check your e-mail address, and choose a password of at least {n} characters, not reused elsewhere.",
   "auth.error.invalidCredentials": "Wrong email or password.",
   "auth.error.userExists": "An access already exists for this email. Use the Sign in tab.",
-  "auth.password.hint": "At least 12 characters, not reused elsewhere.",
+  "auth.password.hint": "At least {n} characters, not reused elsewhere.",
+  // A-02 / A-08 (QA of 3 December 2026): too many attempts, length checked while typing.
+  "auth.error.tooMany":
+    "Too many attempts. For your security, access is paused: try again in {delai}.",
+  "auth.error.tooMany.sansDelai":
+    "Too many attempts. For your security, access is paused: try again a little later.",
+  "auth.error.passwordTooShort": "The password must be at least {n} characters long.",
+  "auth.password.remaining#one": "{count} more character.",
+  "auth.password.remaining#other": "{count} more characters.",
+  "auth.password.remaining": "{count} more characters.",
   "auth.eyebrow": "Entry traceability",
   "auth.hero.1": "Every entry",
   "auth.hero.2": "traces back to its document.",
