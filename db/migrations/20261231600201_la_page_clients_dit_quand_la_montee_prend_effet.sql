@@ -8,7 +8,8 @@
 --
 -- Aucune règle ne change. `clients_du_cabinet_etat` rend en plus, quand le mandat est accepté :
 --   * `frontiere`   : le jour où un changement fait AUJOURD'HUI prendrait effet (`frontiere_apres`), nul
---                     quand il serait immédiat — l'écran dit l'effet avant le geste ;
+--                     quand il serait immédiat, ou sans émetteur (la plateforme n'a alors pas de jour, et
+--                     aucun changement ne passe) — l'écran dit l'effet avant le geste ;
 --   * `relai_offre` : l'offre de la comptabilité qui attend la frontière pour remplacer l'offre payée ;
 --   * `relai_le`    : le jour où le robot la fera entrer (`acces_prendre_effet` : `frontiere_apres` du jour
 --                     de l'accord). Le même jour vaut pour une première prise en charge `accepte`.
@@ -52,7 +53,7 @@ AS $function$
                               and i.expires_at > now())
               else 0 end,
          facturation.refus_d_attribution(p_cabinet, o.id) is null,
-         case when m and lo.licence_id is not null
+         case when m and lo.licence_id is not null and j.jour is not null
                    and facturation.prise_d_effet_de_la_comptabilite(lo.licence_id, j.jour) = 'frontiere'
               then facturation.frontiere_apres(lo.licence_id, j.jour) end,
          case when m then r.offre_code end,
@@ -69,7 +70,8 @@ AS $function$
          and i.role = 'dirigeant'
        order by i.created_at desc limit 1
     ) inv on true
-    cross join lateral (select facturation.jour_de_la_plateforme() as jour) j
+    -- Sans émetteur, la plateforme n'a pas de jour (`fuseau_de_la_plateforme`) : rien ne se date.
+    cross join lateral (select facturation.jour_de_la_plateforme_ou_null() as jour) j
     left join lateral (
       select x.id, x.statut, x.offre_code, x.repondu_le, x.fin_demandee_le
         from facturation.acces x
