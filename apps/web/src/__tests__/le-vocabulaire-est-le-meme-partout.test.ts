@@ -152,7 +152,9 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     // plafonds = l'état relevé le 02/12/2026 ; en dessous, c'est une unification en marche (bienvenue), au-dessus une dérive
     // 44 depuis le 03/12/2026 : un refus nouveau (refus.abonnement.sans_mandat_accepte)
     // porte ce mot, sans en ajouter un quatrième.
-    expect(parMot["تكليف"]).toBeLessThanOrEqual(44);
+    // 46 depuis le 03/12/2026 (D-01) : l'origine exacte du client se dit
+    // (cab.cli.abo.mandatNonAccepte, cab.cli.abo.ligne.apresMandat), avec ce même mot.
+    expect(parMot["تكليف"]).toBeLessThanOrEqual(46);
     expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
     expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
     expect(sansAucun).toBeLessThanOrEqual(29);
