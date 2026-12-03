@@ -6,7 +6,7 @@
  * pour un relevé de qualité du modèle. Elles prouvent ce que le générateur
  * REFUSE, ce qu'il accepte, et sur quoi il se cale — pas que DeepSeek écrit
  * de bonnes recettes. Le vrai appel s'éprouve à la main
- * (`docs/fabrique-de-lecteurs/01-generer-une-recette.md`).
+ * (`MEMOIRE-DU-PROJET.md`).
  *
  *   node --experimental-strip-types --env-file-if-exists=.env \
  *     --env-file-if-exists=.env.test --import ./src/garde-base-de-test.ts \
@@ -336,8 +336,8 @@ describe("le générateur de recettes", () => {
      * lui-même « un point de départ à mesurer, pas un relevé ». Il a été
      * mesuré, et il est livré à **2** depuis `20261020200000` : la longueur ne
      * prédit pas ce qu'une ancre attrape — « HT » en `exact` attrape un jeton,
-     * « Total » en attrape trois pour cinq caractères. La limite n° 4 de
-     * `docs/fabrique-de-lecteurs/02-ce-qui-est-livre.md` porte le relevé.
+     * « Total » en attrape trois pour cinq caractères. Le relevé est dans
+     * MEMOIRE-DU-PROJET.md.
      *
      * Ce que cette épreuve fige n'a pas changé : À 3, aucune recette ne peut
      * désigner le total hors taxe de ce format, parce que ce qui sépare les

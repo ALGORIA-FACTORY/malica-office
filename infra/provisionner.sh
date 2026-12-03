@@ -7,7 +7,7 @@
 # casser ce qui est en place. Il installe Docker, ferme tout sauf SSH, HTTP
 # et HTTPS, crée l'utilisateur de déploiement et l'arborescence, et clone le
 # dépôt si l'URL est donnée (la clé de lecture doit déjà être en place, voir
-# docs/exploitation.md).
+# MEMOIRE-DU-PROJET.md).
 #
 # Ce que ce script ne fait pas, et qui reste à la main : .env, la clé SSH de
 # la CI dans ~malica/.ssh/authorized_keys, la clé de la Storage Box.

@@ -2,7 +2,7 @@
 name = "malica-sudoku"
 version = "0.1.0"
 edition = "2021"
-description = "Le sudoku : lecture prouvée des pièces par les relations de leur grille (contrat docs/sudoku/contrat-du-moteur.md)"
+description = "Le sudoku : lecture prouvée des pièces par les relations de leur grille (contrat MEMOIRE-DU-PROJET.md)"
 publish = false
 
 [lib]

@@ -10,7 +10,7 @@
  * elle remplace la désignation des montants. Aucune ou plusieurs : rien ne
  * change, et la pièce garde la désignation du modèle avec ses contrôles.
  *
- * Contrat : `docs/sudoku/contrat-du-moteur.md`. Moteur : `@malica/sudoku`.
+ * Contrat : `MEMOIRE-DU-PROJET.md`. Moteur : `@malica/sudoku`.
  *
  * ========================================================= CE QU'IL NE FAIT PAS
  *

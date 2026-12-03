@@ -65,7 +65,7 @@ repeter() {
   tables=$(charger "$dump" malica_restauree)
   local duree=$(($(date +%s) - debut))
   echo "[$(maintenant)] malica_restauree : $tables tables, restaurée en $duree s depuis $(basename "$dump")"
-  echo "À consigner dans docs/exploitation.md (registre des répétitions), puis :"
+  echo "À consigner dans MEMOIRE-DU-PROJET.md (registre des répétitions), puis :"
   echo "  docker compose run --rm sauvegarde psql -h postgres -U postgres -c 'drop database malica_restauree'"
 }
 

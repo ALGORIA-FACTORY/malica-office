@@ -40,7 +40,7 @@ Produit par \`node --experimental-strip-types outils/jeu-synthetique/mesurer.mjs
 éditer à la main : relancer.
 
 Chaîne mesurée : relevé de production (\`relever\`) → désignation ATTENDUE (désignateur
-idéal, voir le README) → relecture au plan → jugement → proposition du Socle.
+idéal, voir MEMOIRE-DU-PROJET.md) → relecture au plan → jugement → proposition du Socle.
 
 ${nonMesures.length > 0 ? `**${nonMesures.length} cas non mesurés** : ${raisons.join(" ; ")}.\n` : ""}
 ## Tableau

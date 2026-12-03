@@ -1,8 +1,8 @@
 /**
  * Le chargeur du sudoku — le moteur Rust, servi en WebAssembly.
  *
- * Le moteur est SANS ÉTAT : un JSON entre (contrat §3), un JSON sort
- * (contrat §4, `docs/sudoku/contrat-du-moteur.md`). Il ne lit aucun texte de
+ * Le moteur est SANS ÉTAT : un JSON entre, un JSON sort (contrat du
+ * moteur, MEMOIRE-DU-PROJET.md). Il ne lit aucun texte de
  * montant et ne porte aucune constante réglementaire : tout ce qu'il sait lui
  * est donné ici, par l'appelant, depuis la base.
  *

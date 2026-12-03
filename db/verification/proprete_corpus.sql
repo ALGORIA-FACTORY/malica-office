@@ -73,8 +73,8 @@ union all
 -- s'ajoute, l'en-tête vieillit sans que rien ne le signale. Ce contrôle le
 -- signale — et la réponse est de réencoder les fragments concernés.
 --
--- DÉFAUT CONNU, ACCEPTÉ NOMMÉMENT le 15 septembre 2026 (docs/etat-staging.md,
--- constat 10) : le corpus a été encodé avec une version antérieure de
+-- DÉFAUT CONNU, ACCEPTÉ NOMMÉMENT le 15 septembre 2026
+-- (MEMOIRE-DU-PROJET.md) : le corpus a été encodé avec une version antérieure de
 -- `legal.entete_de_fragment`, qui écrivait « , opposable à » là où la migration
 -- 20260902140000 écrit « , opposable à : ». La base de travail portait cette
 -- version d'avant (registre adopté le 8 septembre, sans être joué). L'écart est

@@ -1,6 +1,6 @@
 /**
  * Une pièce se lit, elle ne s'exécute jamais — audit de sécurité du
- * 6 novembre 2026, constat S1 (`docs/audit-2026-11-06/securite.md`).
+ * 6 novembre 2026, constat S1 (`MEMOIRE-DU-PROJET.md`).
  *
  * Le scénario reproduit : un collaborateur enregistre une « pièce » de type
  * `text/html`, y dépose une page qui porte un script, et quiconque l'ouvre

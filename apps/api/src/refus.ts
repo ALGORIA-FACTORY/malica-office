@@ -198,7 +198,7 @@ export function refusLisible(erreur: unknown): string | null {
 /**
  * Ce que le journal garde d'une erreur que l'écran ne voit pas : son SQLSTATE
  * et son NOM — jamais son message, qui peut citer une valeur de pièce
- * (docs/journalisation.md). Rien n'en est rendu à l'appelant.
+ * (MEMOIRE-DU-PROJET.md). Rien n'en est rendu à l'appelant.
  */
 export function detailTechnique(erreur: unknown): { code_pg: string | null; erreur: string } {
   const code = (erreur as { code?: unknown } | null)?.code;

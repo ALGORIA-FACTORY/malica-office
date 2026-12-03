@@ -62,7 +62,7 @@ const ECARTS_ACCEPTES = [
     raison:
       "Le staging (glibc) est en en_US.utf8, le poste (Windows) en French_Tunisia.1252 : " +
       "la base se crée avec la locale de son serveur, aucune migration ne la pose. " +
-      "Conséquence connue : `legal.chunks.recherche` diffère sur 791 fragments (docs/etat-staging.md, B.1).",
+      "Conséquence connue : `legal.chunks.recherche` diffère sur 791 fragments (MEMOIRE-DU-PROJET.md).",
     retrait:
       "Le jour où poste et staging portent la même locale (ou le même fournisseur ICU) : " +
       "l'écart disparaît, cette exception devient périmée et le contrôle rougit — la retirer alors.",

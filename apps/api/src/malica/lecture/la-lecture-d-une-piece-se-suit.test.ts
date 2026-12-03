@@ -58,7 +58,7 @@ const BASE_CONFIGUREE = Boolean(
 
 /**
  * LA requête de diagnostic d'une pièce : chaque question du cas, une colonne.
- * C'est celle de `docs/journalisation.md`.
+ * C'est celle de `MEMOIRE-DU-PROJET.md`.
  */
 const DIAGNOSTIC = `
 select max(detail ->> 'ttc') filter (where etape = 'extraction' and detail ->> 'passe' = 'premiere')

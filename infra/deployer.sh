@@ -33,7 +33,7 @@
 # journaux s'affichent et le code de sortie le dit.
 #
 # Revenir en arrière est le même geste avec la version d'avant — tant que les
-# migrations restent « expansion puis contraction » (docs/exploitation.md).
+# migrations restent « expansion puis contraction » (MEMOIRE-DU-PROJET.md).
 #
 # Lancé par la CI à travers porte-ssh.sh, ou à la main par l'utilisateur
 # malica. Un seul déploiement à la fois.

@@ -6,7 +6,7 @@
  * Le chemin de repli (`askMalica`) lisait un instantané du dossier et rendait
  * sa réponse d'un bloc : sur la même question, la même minute, DeepSeek disait
  * « 23 pièces à lire » quand Claude disait « 114 pièces en attente » (lot A,
- * `docs/validation-chat-malica/lot-a-parite.md`). Deux moteurs qui ne
+ * `MEMOIRE-DU-PROJET.md`). Deux moteurs qui ne
  * regardent pas les mêmes données ne donnent pas le même résultat.
  *
  * Le point d'accès au format Messages de DeepSeek parle le même flux que

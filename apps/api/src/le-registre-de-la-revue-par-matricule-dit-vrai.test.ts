@@ -5,8 +5,9 @@
  * ================================================================= POURQUOI
  *
  * SOC-05 (matrice de recette v28) : « chaque trou fermé ou marqué ouvert dans
- * le registre ». Le registre est le § « Lot 0 de la revue » de
- * `docs/livraison-2026-10-19/10-ce-qui-reste-ouvert.md`. Un trou y est :
+ * le registre ». Le registre est le § « Lot 0 de la revue », tenu comme
+ * donnée de test dans `registre-de-la-revue-par-matricule.donnees.md`, à côté
+ * de cette épreuve. Un trou y est :
  *
  *   — barré (`~~T1 …~~`) : fermé, et alors l'épreuve qui le garde est nommée
  *     ci-dessous, existe, et porte le repère du trou dans son texte ;
@@ -24,12 +25,12 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
-const REGISTRE = resolve(ICI, "../../../docs/livraison-2026-10-19/10-ce-qui-reste-ouvert.md");
+const REGISTRE = join(ICI, "registre-de-la-revue-par-matricule.donnees.md");
 
 /** Les trous que la revue a numérotés. */
 const TROUS = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"] as const;

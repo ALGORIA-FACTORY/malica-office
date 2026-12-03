@@ -4,7 +4,7 @@ Produit par `node --experimental-strip-types outils/jeu-synthetique/mesurer.mjs`
 éditer à la main : relancer.
 
 Chaîne mesurée : relevé de production (`relever`) → désignation ATTENDUE (désignateur
-idéal, voir le README) → relecture au plan → jugement → proposition du Socle.
+idéal, voir MEMOIRE-DU-PROJET.md) → relecture au plan → jugement → proposition du Socle.
 
 **82 cas non mesurés** : image : PaddleOCR non joignable (OCR_URL absente) ; PDF au texte perdu (glyphes sans Unicode), relu en image : PaddleOCR non joignable (OCR_URL absente).
 

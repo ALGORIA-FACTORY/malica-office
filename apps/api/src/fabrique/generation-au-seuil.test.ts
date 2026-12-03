@@ -1,7 +1,7 @@
 /**
  * Ce qui met la fabrique EN MARCHE — éprouvé, pas relu.
  *
- * `02-ce-qui-est-livre.md`, limite 6 : « Rien ne déclenche une génération en
+ * Limite connue de la fabrique (MEMOIRE-DU-PROJET.md) : « Rien ne déclenche une génération en
  * production. » Ce banc est la preuve que ce n'est plus vrai, et il porte les
  * quatre garanties que la limite réclamait :
  *
