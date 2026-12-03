@@ -53,7 +53,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/malica/InvitationsPourMoi", () => ({ InvitationsPourMoi: () => null }));
 vi.mock("@/components/malica/LanguageSwitcher", () => ({ LanguageSwitcher: () => null }));
 vi.mock("@/components/malica/mon-espace-parti", () => ({ LienMonEspaceParti: () => null }));
-vi.mock("@/components/malica/se-deconnecter", () => ({ SeDeconnecter: () => null }));
+vi.mock("@/components/malica/se-deconnecter", () => ({
+  SeDeconnecter: () => <button type="button">app.signout</button>,
+}));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({
     matricule: monde.matricule,
@@ -220,6 +222,17 @@ describe("4.1 — choisissez votre espace", () => {
     expect(option.textContent).toContain("Tunisie");
     expect(option.textContent).toContain("dinar tunisien");
     expect(screen.queryByText("TN — TND")).toBeNull();
+  });
+});
+
+describe("A-03 — partir avant d'avoir créé sa société", () => {
+  // Recette du 3 décembre 2026 : un compte sans société arrivait ici sans aucun moyen de se
+  // déconnecter (le logo mène au portail, qui renvoie ici). Sur un poste partagé, la session
+  // restait ouverte.
+  it("la création de la société offre « Se déconnecter »", async () => {
+    rendre(composant(RouteOnboarding));
+    await screen.findByText(/onboarding\.jurisdiction\.option/);
+    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
   });
 });
 
