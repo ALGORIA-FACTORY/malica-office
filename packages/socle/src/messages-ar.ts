@@ -3398,6 +3398,8 @@ export const ar: Dict = {
   "pme.mandat.accepterEtQuitter": "قبول ومغادرة {ancienne}",
   "pme.mandat.abonnementApres":
     "تدفع {cabinet} اليوم اشتراككم {offre}: بعد هذا التغيير، تحتفظون به وتدفعونه بأنفسكم، بالسعر العام.",
+  "pme.inviterCompta.interneSousMandat":
+    "تمسك محاسبتكم الخارجية حساباتكم ما دام تكليفها ساريًا: يمكن لمحاسبكم الداخلي الانضمام، لكنه لن يحصل على فضاء المحاسبة إلا عند انتهاء هذا التكليف.",
   "pme.mandat.quitter.aide":
     "تمسك {ancienne} محاسبتكم حاليًا. بالقبول تنتهي مهمتها اليوم وتبدأ {cabinet} في اليوم نفسه دون انقطاع. تُعلَم {ancienne} بسببكم وتحتفظ بأرشيفها للقراءة فقط.",
   "pme.mandat.quitter.motif": "لماذا تغادرون {ancienne}؟",
