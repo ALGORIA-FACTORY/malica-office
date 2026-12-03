@@ -2471,6 +2471,7 @@ export const en: Dict = {
   "refus.conversation.auteur_fixe": "A conversation keeps its author.",
   "refus.conversation.dossier_fixe": "A conversation keeps its file.",
   "refus.conversation.question_vide": "Write your question before sending it.",
+  "refus.debit.trop_d_appels": "Too many requests in a short time: wait a minute, then carry on.",
   "refus.assistant.debit": "You are asking very quickly: wait a minute, then carry on.",
   "refus.assistant.quota_du_jour":
     "You have reached today’s number of questions. Malica resumes tomorrow.",

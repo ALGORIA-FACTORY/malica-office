@@ -44,6 +44,7 @@ import {
 import { configurationCourriel } from "./courriel/brevo.ts";
 import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
+import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { origineAutorisee } from "./origines.ts";
@@ -653,7 +654,17 @@ function noterLAppel(
   });
 }
 
-app.post("/rpc", exigerAppelant, async (req, res, next) => {
+/**
+ * `/rpc` est la porte de tous les gestes : sans mesure, une session ou une clé
+ * d'API valide pouvait la saturer. Limite par appelant (clé, sinon personne),
+ * posée APRÈS l'identité. Réglable : `RPC_APPELS_PAR_MINUTE`.
+ */
+const limiteRpc = limiteParAppelant({
+  porte: "rpc",
+  parMinute: entierDeLEnvironnement("RPC_APPELS_PAR_MINUTE", 1200),
+});
+
+app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
   try {
     const saisie = Appel.safeParse(req.body);
     if (!saisie.success) {

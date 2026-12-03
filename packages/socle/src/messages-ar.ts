@@ -2395,6 +2395,7 @@ export const ar: Dict = {
   "refus.conversation.auteur_fixe": "تحتفظ المحادثة بصاحبها.",
   "refus.conversation.dossier_fixe": "تحتفظ المحادثة بملفّها.",
   "refus.conversation.question_vide": "اكتب سؤالك قبل إرساله.",
+  "refus.debit.trop_d_appels": "طلبات كثيرة في وقت قصير: انتظروا دقيقة ثم واصلوا.",
   "refus.assistant.debit": "تطرحون أسئلتكم بسرعة كبيرة: انتظروا دقيقة ثم واصلوا.",
   "refus.assistant.quota_du_jour": "بلغتم عدد أسئلة اليوم. تستأنف ماليكا غدا.",
   "refus.assistant.debit_absent": "لم تُضبط ماليكا للإجابة بعد. أعيدوا المحاولة بعد قليل.",

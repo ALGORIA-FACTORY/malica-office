@@ -47,6 +47,7 @@ import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
+import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
 import { lireCarteFiscale } from "./malica/lecture/lire-carte.ts";
 import type { ConventionDeDate } from "./malica/lecture/token-plan.ts";
@@ -59,6 +60,19 @@ import { exigerIdentite } from "./session.ts";
 
 export const malica = Router();
 malica.use(exigerIdentite);
+/**
+ * Limite par personne de toute la porte `/malica` : chaque geste d'ici peut
+ * appeler un modèle payant ou lire un fichier de plusieurs mégaoctets. Posée
+ * APRÈS l'identité. Elle borne un script ; le quota du jour et le plafond du
+ * mois, eux, bornent la dépense (`exigerLeDebit`). Réglable :
+ * `MALICA_APPELS_PAR_MINUTE`.
+ */
+malica.use(
+  limiteParAppelant({
+    porte: "malica",
+    parMinute: entierDeLEnvironnement("MALICA_APPELS_PAR_MINUTE", 600),
+  }),
+);
 
 /** Une saisie que la route refuse avant tout travail — un refus, pas une panne. */
 class SaisieInvalide extends Error {}
