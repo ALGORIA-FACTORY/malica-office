@@ -36,7 +36,11 @@
  */
 import { createHash } from "node:crypto";
 import { chargerComptes } from "./comptes-de-parcours.mjs";
-import { creerEpreuve, reglerLesNotesDHonoraires } from "./epreuves/socle.mjs";
+import {
+  creerEpreuve,
+  designerLEmetteurDEssai,
+  reglerLesNotesDHonoraires,
+} from "./epreuves/socle.mjs";
 
 const e = creerEpreuve("le jeu de données", process.argv[2]);
 
@@ -1314,6 +1318,9 @@ for (const [cle, m] of Object.entries(MANDATS)) {
 // allume par la tour, comme un opérateur. Là où la base n'est pas à portée (le
 // staging), elles restent éteintes et le jeu s'arrête aux mandats.
 const notesAllumees = await reglerLesNotesDHonoraires(e.BASE, true);
+// Une note se date au jour de la plateforme, lu au fuseau de l'émetteur : une
+// base neuve n'en a pas encore, la tour désigne alors le cabinet du jeu.
+if (notesAllumees) await designerLEmetteurDEssai(e.BASE, cabinet.id);
 if (!notesAllumees)
   e.sansObjet(
     "les notes d'honoraires du jeu",
