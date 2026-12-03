@@ -31,7 +31,7 @@ export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";
 
 /** Un refus de la base, à l'écran : l'encre d'erreur de la charte (Vermilion, jeton `etat-stop`). */
-export const TEXTE_EN_ERREUR = "text-[13px] leading-[1.5] text-etat-stop";
+const TEXTE_EN_ERREUR = "text-[13px] leading-[1.5] text-etat-stop";
 
 /**
  * Le retour d'un geste : la phrase de la base, ou son refus dit dans la langue. `enErreur` dit lequel,
