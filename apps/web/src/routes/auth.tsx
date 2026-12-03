@@ -16,9 +16,11 @@ import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { useI18n } from "@/i18n";
+import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
+import { caracteresManquants } from "@/lib/longueur-du-mot-de-passe";
 import { lireSuite, type SuiteApresConnexion } from "@/lib/suite-apres-connexion";
 import { office } from "@/verticals/malica-office/composition";
-import { EchecAuth } from "@malica/socle/ports/auth";
+import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -45,7 +47,7 @@ export const Route = createFileRoute("/auth")({
 type Mode = "signin" | "signup" | "forgot";
 
 function AuthPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { suite, mode: modeInitial } = Route.useSearch();
@@ -56,6 +58,8 @@ function AuthPage() {
   const [displayName, setDisplayName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Le champ en cause : un mot de passe trop court ne met pas l'adresse en erreur (A-08).
+  const [motDePasseSeul, setMotDePasseSeul] = useState(false);
   const [lienDemande, setLienDemande] = useState(false);
   const [voir, setVoir] = useState(false);
   const [majuscules, setMajuscules] = useState(false);
@@ -77,8 +81,16 @@ function AuthPage() {
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setPending(true);
     setError(null);
+    setMotDePasseSeul(false);
+    // La longueur se contrôle ici, sans aller au serveur (A-02/A-08) : l'erreur la plus courante
+    // ne coûte plus un aller-retour, et dit exactement ce qui manque.
+    if (mode === "signup" && caracteresManquants(password) > 0) {
+      setError(t("auth.error.passwordTooShort", { n: LONGUEUR_MIN_DU_MOT_DE_PASSE }));
+      setMotDePasseSeul(true);
+      return;
+    }
+    setPending(true);
     try {
       if (mode === "forgot") {
         // La réponse est la même que l'adresse existe ou non : on ne navigue
@@ -102,13 +114,15 @@ function AuthPage() {
       queryClient.removeQueries({ queryKey: ["compte"] });
       await navigate({ to: destination, replace: true });
     } catch (err) {
-      setError(explain(err, t));
+      setError(texteDeLEchecAuth(err, t, locale));
     } finally {
       setPending(false);
     }
   }
 
   const invalide = error ? true : undefined;
+  const adresseInvalide = error && !motDePasseSeul ? true : undefined;
+  const manquants = caracteresManquants(password);
   const titre = mode === "forgot" ? t("auth.forgot.link") : t("auth.title");
 
   return (
@@ -171,8 +185,8 @@ function AuthPage() {
             required
             autoFocus
             autoComplete="email"
-            aria-invalid={invalide}
-            aria-describedby={error ? "cx-erreur" : undefined}
+            aria-invalid={adresseInvalide}
+            aria-describedby={adresseInvalide ? "cx-erreur" : undefined}
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
@@ -205,8 +219,19 @@ function AuthPage() {
                 required
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 aria-invalid={invalide}
-                aria-describedby={error ? "cx-erreur" : undefined}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-describedby={
+                  [error ? "cx-erreur" : null, mode === "signup" ? "cx-mdp-aide" : null]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  // Corrigé pendant la saisie : l'erreur de longueur n'a plus lieu d'être.
+                  if (motDePasseSeul && caracteresManquants(e.target.value) === 0) {
+                    setError(null);
+                    setMotDePasseSeul(false);
+                  }
+                }}
                 onKeyUp={(e) => setMajuscules(e.getModifierState("CapsLock"))}
                 onBlur={() => setMajuscules(false)}
               />
@@ -239,7 +264,13 @@ function AuthPage() {
                 {t("auth.caps")}
               </p>
             )}
-            {mode === "signup" && <p className="cx-hint">{t("auth.password.hint")}</p>}
+            {mode === "signup" && (
+              <p id="cx-mdp-aide" className="cx-hint" aria-live="polite">
+                {password.length > 0 && manquants > 0
+                  ? t("auth.password.remaining", { count: manquants })
+                  : t("auth.password.hint", { n: LONGUEUR_MIN_DU_MOT_DE_PASSE })}
+              </p>
+            )}
           </div>
         )}
 
@@ -294,39 +325,4 @@ function AuthPage() {
       </form>
     </CadreConnexion>
   );
-}
-
-/**
- * Traduit un échec d'authentification en langage clair.
- *
- * Elle lisait auparavant des messages en anglais du fournisseur — « invalid
- * login », « already registered » — c'est-à-dire qu'elle dépendait de la
- * formulation d'un tiers. Le port expose désormais un motif typé : le jour où
- * un motif s'ajoute, le compilateur le signale.
- *
- * ============================================ NE PAS ACCUSER L'INNOCENT
- *
- * Le motif « reseau » rendait le même message que « identifiants » :
- * « Connexion impossible. Vérifiez vos identifiants. » Quand le service
- * d'authentification est arrêté, on disait donc à la personne de vérifier son
- * mot de passe — un mot de passe juste, qu'elle a alors retapé trois fois.
- *
- * Le port distinguait pourtant les deux cas depuis toujours. C'est l'écran qui
- * les confondait, et cette confusion a coûté du temps réel à des gens qui
- * cherchaient une faute chez eux.
- */
-function explain(err: unknown, t: ReturnType<typeof useI18n>["t"]): string {
-  if (!(err instanceof EchecAuth)) return t("auth.error.generic");
-  switch (err.motif) {
-    case "identifiants":
-      return t("auth.error.invalidCredentials");
-    case "adresse_prise":
-      return t("auth.error.userExists");
-    case "saisie":
-      return t("auth.error.weakPassword");
-    case "reseau":
-      return t("auth.error.unreachable");
-    case "lien_expire":
-      return t("auth.reset.expired");
-  }
 }

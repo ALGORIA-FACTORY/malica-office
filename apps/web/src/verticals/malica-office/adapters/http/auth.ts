@@ -36,6 +36,20 @@ async function appeler(
   }
 }
 
+/**
+ * Trop d'essais (429) : ni une panne, ni des identifiants faux (A-02). Le délai
+ * vient de `Retry-After`, en secondes ; illisible, il reste inconnu.
+ */
+function refuserSiTropDEssais(reponse: Response): void {
+  if (reponse.status !== 429) return;
+  const attente = Number.parseInt(reponse.headers.get("Retry-After") ?? "", 10);
+  throw new EchecAuth(
+    "trop_d_essais",
+    "trop d'essais",
+    Number.isFinite(attente) && attente > 0 ? attente : null,
+  );
+}
+
 interface SessionOuverte {
   utilisateur: Compte;
   jeton: string;
@@ -141,6 +155,7 @@ export function creerAuthHttp(): AuthPort {
         methode: "POST",
         corps: { email, motDePasse, ...(nom ? { nom } : {}) },
       });
+      refuserSiTropDEssais(reponse);
       if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "inscription impossible");
@@ -152,6 +167,7 @@ export function creerAuthHttp(): AuthPort {
         methode: "POST",
         corps: { email, motDePasse },
       });
+      refuserSiTropDEssais(reponse);
       if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "connexion impossible");
@@ -175,6 +191,7 @@ export function creerAuthHttp(): AuthPort {
         methode: "POST",
         corps: { email },
       });
+      refuserSiTropDEssais(reponse);
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "demande impossible");
     },
@@ -184,6 +201,7 @@ export function creerAuthHttp(): AuthPort {
         methode: "POST",
         corps: { secret, motDePasse },
       });
+      refuserSiTropDEssais(reponse);
       if (reponse.status === 410) throw new EchecAuth("lien_expire", "lien expiré");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "réinitialisation impossible");
@@ -202,6 +220,7 @@ export function creerAuthHttp(): AuthPort {
         methode: "POST",
         corps: { secret },
       });
+      refuserSiTropDEssais(reponse);
       if (reponse.status === 410) throw new EchecAuth("lien_expire", "lien expiré");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "confirmation impossible");
@@ -209,6 +228,7 @@ export function creerAuthHttp(): AuthPort {
 
     async renvoyerConfirmation(): Promise<boolean> {
       const reponse = await appeler("/auth/adresse/renvoyer", { methode: "POST" });
+      refuserSiTropDEssais(reponse);
       if (!reponse.ok) throw new EchecAuth("reseau", "demande impossible");
       const corps = (await reponse.json().catch(() => null)) as { envoye?: unknown } | null;
       return corps?.envoye === true;

@@ -47,15 +47,35 @@ export interface AuthPort {
  * `identifiants` couvre aussi bien un mot de passe faux qu'une adresse
  * inconnue : les séparer dirait à un attaquant lesquelles existent.
  */
-export type MotifEchecAuth = "identifiants" | "adresse_prise" | "saisie" | "reseau" | "lien_expire";
+export type MotifEchecAuth =
+  | "identifiants"
+  | "adresse_prise"
+  | "saisie"
+  | "reseau"
+  | "lien_expire"
+  /**
+   * Trop d'essais : la porte est fermée pour un temps (A-02). Ni une panne, ni
+   * des identifiants faux — l'écran le dit, avec le délai quand il est connu.
+   */
+  | "trop_d_essais";
 
 export class EchecAuth extends Error {
-  // Champ déclaré puis affecté : Node décape les types sans compiler, et une
+  // Champs déclarés puis affectés : Node décape les types sans compiler, et une
   // propriété de paramètre est la seule syntaxe qu'il ne sait pas effacer.
   readonly motif: MotifEchecAuth;
-  constructor(motif: MotifEchecAuth, message: string) {
+  /** Pour `trop_d_essais` : les secondes à attendre, quand le serveur les dit. */
+  readonly attenteSecondes: number | null;
+  constructor(motif: MotifEchecAuth, message: string, attenteSecondes: number | null = null) {
     super(message);
     this.name = "EchecAuth";
     this.motif = motif;
+    this.attenteSecondes = attenteSecondes;
   }
 }
+
+/**
+ * La longueur minimale d'un mot de passe : une seule valeur, lue par l'API qui
+ * la fait respecter et par l'écran qui la contrôle pendant la saisie. Changer
+ * la politique (longueur, complexité) est une décision de la direction.
+ */
+export const LONGUEUR_MIN_DU_MOT_DE_PASSE = 12;
