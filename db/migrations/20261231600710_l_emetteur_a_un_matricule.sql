@@ -3,7 +3,7 @@
 -- Le matricule de l'émetteur est une mention obligatoire de la facture. `plateforme.emetteur_designer`
 -- acceptait une société sans matricule, et aucune porte d'émission ne relit l'émetteur : la facture
 -- naissait, et son en-tête (`facturation.entete_de_facture`) l'imprimait sans matricule (preuve en
--- transaction annulée : /home/claude/qa/G/g03-preuve-emission.sql).
+-- transaction annulée, recette du 3 décembre 2026).
 --
 -- La règle tient à UN endroit, la désignation : une société sans matricule (absent ou blanc) n'est pas
 -- désignée — `refus.facturation.emetteur_sans_matricule`. Le reste de la fonction est inchangé

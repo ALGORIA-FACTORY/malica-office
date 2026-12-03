@@ -3,7 +3,7 @@
  * La grille des cartes d'une section avait une colonne implicite `auto` : le tableau large (défilant)
  * d'une carte imposait sa largeur à TOUTE la colonne, et en RTL le débordement partait à gauche.
  * La colonne est bornée (`minmax(0, 1fr)`) : le tableau défile dans sa carte, la page tient.
- * Preuve dans un vrai navigateur : /home/claude/qa/G/correcteurs/g04-preuve.mjs.
+ * Preuve faite dans un vrai navigateur à 360 px en arabe (recette du 3 décembre 2026).
  */
 import { describe, expect, it } from "vitest";
 
