@@ -30,7 +30,9 @@ const CLES = [
 export function useRelireLAbonnement() {
   const qc = useQueryClient();
   return useCallback(async () => {
-    for (const queryKey of CLES) await qc.invalidateQueries({ queryKey });
+    // Toutes marquées périmées d'un coup, relues en parallèle : un geste n'attend pas
+    // quatorze relectures à la file.
+    await Promise.all(CLES.map((queryKey) => qc.invalidateQueries({ queryKey })));
   }, [qc]);
 }
 

@@ -169,6 +169,7 @@ export function PayerEnLigneSociete() {
   const {
     paiements,
     choix,
+    attente,
     paiement,
     prestataire,
     payer,
@@ -199,7 +200,7 @@ export function PayerEnLigneSociete() {
       </div>
 
       <div className="corps">
-        {paiements.isPending || choix.isPending ? (
+        {attente ? (
           <p className="et" aria-busy>
             {t("common.loading")}
           </p>
@@ -301,6 +302,7 @@ export function PayerEnLigneCabinet() {
   const {
     paiements,
     choix,
+    attente,
     paiement,
     prestataire,
     payer,
@@ -343,7 +345,7 @@ export function PayerEnLigneCabinet() {
         }
       />
 
-      {paiements.isPending || choix.isPending ? (
+      {attente ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : paiements.isError || choix.isError ? (
         <p className="text-sm text-signal-warn" role="alert">

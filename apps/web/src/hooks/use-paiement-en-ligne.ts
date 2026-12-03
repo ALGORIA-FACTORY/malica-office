@@ -32,10 +32,14 @@ export function useChoixDuMoyen(paiementId: string, ou: string) {
   const { t, locale } = useI18n();
   const [message, setMessage] = useState<string | null>(null);
 
+  // Relue à chaque arrivée, même fraîche : le paiement qu'on vient de créer ailleurs
+  // (« Passer à l'abonnement », une montée, une facture) n'est pas dans la liste gardée
+  // en cache (recette B-01 du 3 décembre 2026).
   const paiements = useQuery({
     queryKey: ["mes-paiements"],
     queryFn: () => office().facturation.mesPaiements(),
     retry: false,
+    refetchOnMount: "always",
   });
   const choix = useQuery({
     queryKey: ["moyens-de-paiement", locale],
@@ -96,10 +100,15 @@ export function useChoixDuMoyen(paiementId: string, ou: string) {
   const empechement = (m: MoyenDePaiement): string | null =>
     !m.actif ? t("pme.payer.bientot") : !m.accepte ? t("pme.payer.indisponible") : null;
 
+  const paiement = paiements.data?.find((p) => p.paiement_id === paiementId) ?? null;
+  // Tant que la relecture court, une liste sans ce paiement ne prouve rien : on attend.
+  const attente = paiements.isPending || choix.isPending || (!paiement && paiements.isFetching);
+
   return {
     paiements,
     choix,
-    paiement: paiements.data?.find((p) => p.paiement_id === paiementId) ?? null,
+    attente,
+    paiement,
     prestataire: choix.data?.prestataire ?? null,
     payer,
     message,
