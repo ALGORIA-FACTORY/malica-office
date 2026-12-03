@@ -404,8 +404,12 @@
       "Piège : le titre « BON DE LIVRAISON » est rangé en rejet par ref.titres_de_piece (« ce n'est pas une pièce comptable ») — et c'est juste : la pièce EST un bon de livraison, sans TVA ni total. Le refus est l'issue attendue ; les champs de la grille bon_livraison restent à lire."
     ],
     "non_imprimes": [
+      "montant_en_lettres",
+      "montant_tva",
       "ref_facture",
-      "ref_facture_electronique_transport"
+      "ref_facture_electronique_transport",
+      "total_ht",
+      "total_ttc"
     ]
   }
 }

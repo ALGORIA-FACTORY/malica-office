@@ -18,6 +18,16 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "avoir_deduit",
+      "concept": "avoir_deduit",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "charges",
       "concept": "charges",
       "role": null,
@@ -92,6 +102,16 @@
       "concept": "mode_paiement",
       "role": null,
       "type": "liste",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "libelle",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "montant_en_lettres",
+      "concept": "montant_en_lettres",
+      "role": null,
+      "type": "texte",
       "obligatoire": "non",
       "parcelle": "Montants",
       "expert": "libelle",
@@ -198,6 +218,16 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "retenue_source_reglement",
+      "concept": "retenue_source",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "signature_creancier",
       "concept": "signature_cachet",
       "role": "creancier",
@@ -206,6 +236,36 @@
       "parcelle": "Signature",
       "expert": "presence",
       "porteSurUnePartie": true
+    },
+    {
+      "code": "total_ht",
+      "concept": "total_ht",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "total_ttc",
+      "concept": "total_ttc",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "ttc_facture_reglee",
+      "concept": "total_ttc",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Montants",
+      "expert": "montant",
+      "porteSurUnePartie": false
     },
     {
       "code": "tva_loyer",
