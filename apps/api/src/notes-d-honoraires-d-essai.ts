@@ -27,20 +27,20 @@ export interface MondeDesNotes {
   taux: string;
 }
 
-export async function enPersonne(db: pg.ClientBase, id: string): Promise<void> {
+export async function enPersonne(db: pg.PoolClient, id: string): Promise<void> {
   await db.query("reset role");
   await db.query("set local role authenticated");
   await db.query("select set_config('request.jwt.claim.sub', $1, true)", [id]);
 }
 
 export const rpc = <T = unknown>(
-  db: pg.ClientBase,
+  db: pg.PoolClient,
   depot: string,
   methode: string,
   args: unknown[] = [],
 ) => executerRpc(db, { depot, methode, args }) as Promise<T>;
 
-export async function monterLeMondeDesNotes(db: pg.ClientBase): Promise<MondeDesNotes> {
+export async function monterLeMondeDesNotes(db: pg.PoolClient): Promise<MondeDesNotes> {
   const [operateur, expert, intrus] = [1, 2, 3].map(() => randomUUID()) as [string, string, string];
   await personnesDEssai(db, operateur, expert, intrus);
   await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
@@ -97,7 +97,7 @@ export async function monterLeMondeDesNotes(db: pg.ClientBase): Promise<MondeDes
 
 /** La tour allume ou éteint les notes, sous l'opérateur. */
 export async function reglerLesNotes(
-  db: pg.ClientBase,
+  db: pg.PoolClient,
   m: MondeDesNotes,
   actif: boolean,
 ): Promise<unknown> {
@@ -122,7 +122,7 @@ export function brouillonDEssai(m: MondeDesNotes) {
 
 /** Le refus tel que la frontière de l'API le dit : la clé, rien d'autre. */
 export async function refusDuGeste(
-  db: pg.ClientBase,
+  db: pg.PoolClient,
   geste: () => Promise<unknown>,
 ): Promise<string | null> {
   await db.query("savepoint geste");
