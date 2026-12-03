@@ -32,7 +32,13 @@ import type { AppelApi } from "../appel-local.ts";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 import { lireSections, misEnForme, texteDesSections } from "./redaction.ts";
-import { callDeepSeek, DeepSeekError, type DeepSeekMessage } from "../conseil/deepseek.ts";
+import {
+  callDeepSeek,
+  DeepSeekError,
+  type DeepSeekMessage,
+  type DeepSeekResult,
+} from "../conseil/deepseek.ts";
+import { journaliserUnAppel } from "../journal-d-un-appel.ts";
 import { nombresEtrangers } from "../conseil/redaction.ts";
 import type {
   ClientSummary,
@@ -351,7 +357,15 @@ export function consigne(input: {
   ];
 }
 
-async function demander(apiKey: string, messages: DeepSeekMessage[]): Promise<string> {
+/**
+ * Un appel au modèle de rédaction, avec un seul réessai. `noter` reçoit CHAQUE
+ * tentative, réussie ou non : chacune a coûté, chacune se journalise.
+ */
+async function demander(
+  apiKey: string,
+  messages: DeepSeekMessage[],
+  noter: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>,
+): Promise<string> {
   let derniere: unknown = null;
   for (let essai = 0; essai < 2; essai += 1) {
     try {
@@ -362,8 +376,10 @@ async function demander(apiKey: string, messages: DeepSeekMessage[]): Promise<st
         messages,
         signal: AbortSignal.timeout(DELAI_REDACTION_MS),
       });
+      await noter(r);
       return r.answer;
     } catch (e) {
+      await noter(null, e);
       derniere = e;
       const reessayable = e instanceof DeepSeekError ? e.retryable : true;
       if (!reessayable || essai === 1) break;
@@ -406,6 +422,11 @@ export async function redigerLePv(
     return { ok: false, raison: "indisponible", pv: sansTexte };
   }
 
+  // Avant tout appel payant : la base dit si le plafond du mois le permet pour le
+  // cabinet. Un refus sort en 400 avec sa phrase ; rien n'est appelé. Les
+  // chiffres, eux, sont déjà calculés mais pas rangés : le PV reste à rédiger.
+  await api.rpc("conseil", "exigerBudget", [pv.cabinetTenantId]);
+
   const faits = chiffresEnFaits(chiffres, input.locale);
   const messages = consigne({
     locale: input.locale,
@@ -423,7 +444,15 @@ export async function redigerLePv(
   for (let tentative = 0; tentative < TENTATIVES && !sections; tentative += 1) {
     let reponse: string;
     try {
-      reponse = await demander(apiKey, messages);
+      reponse = await demander(apiKey, messages, (resultat, erreur) =>
+        journaliserUnAppel(api, {
+          tenantId: pv.cabinetTenantId,
+          agent: "malica.pv",
+          role: "chat",
+          resultat,
+          erreur,
+        }),
+      );
     } catch {
       raison = "indisponible";
       break;

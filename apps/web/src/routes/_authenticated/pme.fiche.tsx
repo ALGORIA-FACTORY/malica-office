@@ -252,7 +252,11 @@ function FicheFiscale() {
     // Les octets partent tels quels : l'œil les reçoit par leur propre route,
     // sans passer par une adresse de données de plusieurs mégaoctets.
     mutationFn: (blob: Blob) =>
-      office().malica.lireCarte({ jurisdiction: pme.jurisdiction, fichier: blob }),
+      office().malica.lireCarte({
+        jurisdiction: pme.jurisdiction,
+        tenantId: pme.tenantId,
+        fichier: blob,
+      }),
     onSuccess: (res) => {
       setErreur(null);
       const c = res.carte;

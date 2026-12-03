@@ -2549,6 +2549,8 @@ export const fr = {
   "refus.conversation.auteur_fixe": "Une conversation garde son auteur.",
   "refus.conversation.dossier_fixe": "Une conversation garde son dossier.",
   "refus.conversation.question_vide": "Écrivez votre question avant de l’envoyer.",
+  "refus.debit.trop_d_appels":
+    "Trop de demandes en peu de temps : patientez une minute, puis reprenez.",
   "refus.assistant.debit":
     "Vous posez vos questions très vite : attendez une minute, puis reprenez.",
   "refus.assistant.quota_du_jour":

@@ -37,12 +37,33 @@ import type { AppelApi } from "../appel-local.ts";
  */
 export class EncodeurEnEchec extends Error {
   readonly diagnostic: string;
-  constructor(message: string, diagnostic: string) {
+  /** La classe de cause, nommée au journal du serveur (voir `assistant/cause-de-la-panne.ts`). */
+  readonly classe: CauseDeLEncodeur;
+  /** Le statut HTTP du refus, seul morceau de la réponse du fournisseur que le journal garde. */
+  readonly statut: number | null;
+  /**
+   * Le NOM de l'erreur réseau sous-jacente (`TimeoutError` pour le délai,
+   * `TypeError` pour un hôte injoignable) : il sépare les deux sans rien citer.
+   */
+  readonly erreur: string | null;
+  constructor(
+    message: string,
+    diagnostic: string,
+    classe: CauseDeLEncodeur,
+    precision: { statut?: number; erreur?: string } = {},
+  ) {
     super(message);
     this.name = "EncodeurEnEchec";
     this.diagnostic = diagnostic;
+    this.classe = classe;
+    this.statut = precision.statut ?? null;
+    this.erreur = precision.erreur ?? null;
   }
 }
+
+/** Pourquoi l'encodeur a échoué : une classe par réglage ou par panne à vérifier. */
+export type CauseDeLEncodeur =
+  "encodeur_non_configure" | "encodeur_injoignable" | "encodeur_refus_http" | "encodeur_dimension";
 
 /** Un fragment de texte de loi, avec ce qui permet de le peser. */
 export interface FragmentDeDroit {
@@ -119,6 +140,7 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
       "corpus : l'encodeur n'est pas configuré (QWEN_BASE_URL, QWEN_API_KEY) — " +
         "je ne peux pas chercher dans le droit",
       "encodeur du corpus non configuré : QWEN_BASE_URL ou QWEN_API_KEY absente du serveur",
+      "encodeur_non_configure",
     );
   }
 
@@ -141,15 +163,19 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
     throw new EncodeurEnEchec(
       `corpus : encodeur injoignable (${cause})`,
       "encodeur du corpus injoignable ou trop lent (12 s) : vérifier QWEN_BASE_URL et le réseau du serveur",
+      "encodeur_injoignable",
+      { erreur: cause },
     );
   }
 
   if (!reponse.ok) {
-    // Le corps part au journal, débarrassé de la clé si le fournisseur la cite.
-    const detail = (await reponse.text().catch(() => "")).split(cle).join("[clé]");
+    // Le corps de la réponse ne part NULLE PART : un fournisseur peut y répéter
+    // la question posée (donnée client). Le statut dit l'essentiel.
     throw new EncodeurEnEchec(
-      `corpus : encodage refusé (${reponse.status}) ${detail.slice(0, 200)}`,
+      `corpus : encodage refusé (${reponse.status})`,
       `encodeur du corpus : refusé (HTTP ${reponse.status}) : vérifier QWEN_BASE_URL (origine ou …/compatible-mode/v1) et QWEN_API_KEY`,
+      "encodeur_refus_http",
+      { statut: reponse.status },
     );
   }
 
@@ -160,6 +186,7 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
       `corpus : empreinte de dimension ${Array.isArray(vecteur) ? vecteur.length : "?"} — ` +
         `le corpus en attend ${modele.dimensions}`,
       "encodeur du corpus : empreinte de dimension inattendue (modèle ou dimension à vérifier en base)",
+      "encodeur_dimension",
     );
   }
   return vecteur as number[];

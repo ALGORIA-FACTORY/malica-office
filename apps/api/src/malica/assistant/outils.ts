@@ -55,7 +55,7 @@ import {
   moisEnClair,
   montant,
 } from "./blocs.ts";
-import { EncodeurEnEchec } from "../conseil/corpus.ts";
+import { nommerLaCause } from "./cause-de-la-panne.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { PORTEES, type ReponseDeConseil } from "../conseil/conseil.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
@@ -1611,11 +1611,12 @@ export async function executerOutil(
   try {
     return await executant(ctx, entree ?? {});
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    console.error(`[assistant] outil ${nom} en échec : ${detail}`);
-    // Seul `diagnostic` sort : une cause et un réglage, jamais la clé, l'adresse
-    // ni le corps de la réponse du fournisseur (ils restent au journal).
-    const cause = e instanceof EncodeurEnEchec ? ` (${e.diagnostic})` : "";
+    // Le journal nomme la CLASSE de la cause, jamais le message de l'erreur (il
+    // peut citer la question ou une valeur du dossier) : voir `cause-de-la-panne.ts`.
+    const nommee = nommerLaCause(e);
+    console.error(`[assistant] outil ${nom} en échec : ${nommee.journal}`);
+    // Seul `diagnostic` sort : une cause connue et sans secret, ou rien.
+    const cause = nommee.diagnostic ? ` (${nommee.diagnostic})` : "";
     return erreur(
       `La lecture a échoué côté serveur${cause}. Dis à la personne que tu n'as pas pu consulter cette information pour l'instant, sans inventer.`,
     );

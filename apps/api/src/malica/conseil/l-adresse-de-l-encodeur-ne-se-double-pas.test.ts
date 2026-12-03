@@ -91,6 +91,8 @@ describe("l'adresse de l'encodeur du corpus", () => {
         throw new EncodeurEnEchec(
           "corpus : encodage refusé (404) Bearer cle-secrete-xyz https://dashscope-intl.aliyuncs.com",
           "encodeur du corpus : refusé (HTTP 404) : vérifier QWEN_BASE_URL",
+          "encodeur_refus_http",
+          { statut: 404 },
         );
       },
     } as unknown as ContexteDesOutils;
