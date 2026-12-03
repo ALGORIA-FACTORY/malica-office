@@ -2918,6 +2918,8 @@ export const fr = {
   "refus.facturation.emetteur_deja": "Cette organisation est déjà l’émetteur à cette date.",
   "refus.facturation.emetteur_sans_matricule":
     "Cette société n’a pas de matricule fiscal : elle ne peut pas émettre les factures. Complétez sa fiche d’abord.",
+  "refus.facturation.reglage_identique":
+    "Ce réglage est déjà en vigueur à cette date : rien n’a changé.",
   "refus.facturation.serie_absente":
     "Aucune série de factures n’est en vigueur : la tour doit en régler une (Factures).",
   "refus.facturation.serie_epuisee":

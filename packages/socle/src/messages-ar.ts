@@ -2711,6 +2711,8 @@ export const ar: Dict = {
   "refus.facturation.emetteur_deja": "هذه المؤسسة هي المُصدِر مسبقًا في هذا التاريخ.",
   "refus.facturation.emetteur_sans_matricule":
     "ليس لهذه المؤسسة معرّف جبائي: لا يمكنها إصدار الفواتير. أكمل بياناتها أولًا.",
+  "refus.facturation.reglage_identique":
+    "هذا الإعداد ساري المفعول مسبقًا في هذا التاريخ: لم يتغيّر شيء.",
   "refus.facturation.serie_absente": "لا توجد سلسلة فواتير سارية: يجب أن يضبطها البرج (الفواتير).",
   "refus.facturation.serie_epuisee":
     "عدّاد السلسلة ممتلئ لهذه السنة: يجب أن يوسّع البرج عدد أرقامه.",

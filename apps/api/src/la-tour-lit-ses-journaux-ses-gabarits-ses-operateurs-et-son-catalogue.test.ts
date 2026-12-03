@@ -165,7 +165,11 @@ describe(
         // Trois gestes, trois journaux : une suspension (sur une licence), un accès total (sous l'émetteur),
         // une consultation du support (acte sans tenant).
         await db.query("select plateforme.suspendre($1, 'Impayé de deux mois')", [m.licence]);
-        await db.query("select plateforme.acces_total_accorder($1, 'recette')", [m.courriel]);
+        await executerRpc(db, {
+          depot: "tour",
+          methode: "accorderAccesTotal",
+          args: [m.courriel, "recette"],
+        });
         await tour.consulterUnClient(db, m.pme, "Appel du client");
 
         const lignes = await tour.journal(db, null, 50, null);
@@ -217,13 +221,42 @@ describe(
            values ($1, $2, 'honoraires.essai_g01', 'cabinet', 'honoraires', '{}'::jsonb)`,
           [emetteur, m.expert],
         );
+        // Deux lignes d'avant la marque (`par_la_tour` inconnu, NULL) : elles se lisent comme avant, sous
+        // le tenant de l'émetteur seulement — on ne devine pas d'où elles venaient. Le journal ne se
+        // modifie pas (R7) : on les écrit le temps de lever le déclencheur qui pose la marque.
+        await db.query("alter table audit.event_log disable trigger event_log_dit_la_tour");
+        await db.query(
+          `insert into audit.event_log (tenant_id, actor, action, object_schema, object_table, payload)
+           values ($1, $3, 'ancien.sous_emetteur', 'essai', 'essai', '{}'::jsonb),
+                  ($2, $3, 'ancien.sous_societe', 'essai', 'essai', '{}'::jsonb)`,
+          [emetteur, m.pme, m.operateur],
+        );
+        await db.query("alter table audit.event_log enable trigger event_log_dit_la_tour");
         const jour = (
           await db.query<{ j: string }>("select plateforme.jour_de_la_plateforme()::text as j")
         ).rows[0]!.j;
         await sous(db, m.operateur);
-        await tour.archiverOrganisation(db, m.pme, "Fermeture demandée");
-        await tour.reactiverOrganisation(db, m.pme, "Erreur d'archivage");
-        await tour.reglerFactures(db, { serie: "ESSAI-G01", chiffres: 6 }, jour, "Nouvelle série");
+        // Les gestes passent par la porte de la tour (le dépôt `tour`), comme depuis l'écran.
+        const porte = (methode: string, ...args: unknown[]) =>
+          executerRpc(db, { depot: "tour", methode, args });
+        await porte("archiverOrganisation", m.pme, "Fermeture demandée");
+        await porte("reactiverOrganisation", m.pme, "Erreur d'archivage");
+        await porte("reglerFactures", { serie: "ESSAI-G01", chiffres: 6 }, jour, "Nouvelle série");
+        // L'opératrice crée SA société, hors de la tour (écran d'arrivée) : un acte de membre, pas un
+        // geste de la tour, même si elle est opératrice (retest G-01, 3 décembre 2026).
+        await executerRpc(db, {
+          depot: "identite",
+          methode: "createOrganization",
+          args: [
+            {
+              kind: "pme",
+              name: "Société de l'opératrice",
+              validationMode: "autonome",
+              jurisdiction: "TN",
+              currency: "TND",
+            },
+          ],
+        });
 
         const lignes = await tour.journal(db, null, 200, null);
         const actions = lignes.map((l) => l.action);
@@ -240,6 +273,12 @@ describe(
         assert.ok(
           !actions.includes("honoraires.essai_g01"),
           "un acte métier de l'émetteur n'est pas un geste de la tour",
+        );
+        assert.ok(actions.includes("ancien.sous_emetteur"), "une ligne d'avant se lit comme avant");
+        assert.ok(!actions.includes("ancien.sous_societe"), "une ligne d'avant ne se devine pas");
+        assert.ok(
+          !actions.includes("organization.created"),
+          "un acte de l'opératrice hors de la tour n'est pas un geste de la tour",
         );
         // Le filtre par préfixe garde les gestes sur une société, et seulement eux (la base partagée
         // peut en porter d'autres épreuves : confiée, archivée…).
@@ -295,7 +334,11 @@ describe(
           undefined,
           "un expert n'est pas opérateur",
         );
-        await db.query("select plateforme.acces_total_accorder($1, 'recette')", [m.courriel]);
+        await executerRpc(db, {
+          depot: "tour",
+          methode: "accorderAccesTotal",
+          args: [m.courriel, "recette"],
+        });
         ops = await tour.operateurs(db);
         assert.equal(ops.find((o) => o.user_id === m.operateur)!.acces_total, true);
       });
