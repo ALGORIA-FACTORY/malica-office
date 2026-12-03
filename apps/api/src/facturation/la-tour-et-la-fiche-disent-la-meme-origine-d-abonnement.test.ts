@@ -11,6 +11,8 @@
  *   direct          aucune comptabilité sous mandat ;
  *   inscrite_seule  une comptabilité tient les livres, mais n'a pas invité : l'abonnement est le sien ;
  *   invitee         la comptabilité l'a invitée, aucun abonnement attribué ;
+ *   reprise         la comptabilité sous mandat l'a reprise d'une autre qui l'avait invitée (3 décembre 2026) ;
+ *                   éprouvé dans une-licence-n-a-qu-une-comptabilite.test.ts (« le cabinet repreneur ») ;
  *   attribue        un abonnement pris en charge par la comptabilité (accès du canal cabinet).
  *
  * Sous les vrais rôles ; un refus se tait (`null`) pour qui n'est pas opérateur.

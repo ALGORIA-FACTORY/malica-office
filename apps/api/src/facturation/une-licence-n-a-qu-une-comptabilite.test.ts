@@ -452,20 +452,57 @@ describe("une licence n'a qu'une comptabilité", { skip: !ADMIN }, () => {
 });
 
 /**
- * Le cabinet qui reprend un dossier (revue R-14), de bout en bout par les portes du produit : le nouveau
- * cabinet propose son mandat (`mandat_proposer`), la société l'accepte (`mandat_repondre`, qui révoque
- * l'ancien mandat et termine l'accès de l'ancienne comptabilité), puis le nouveau cabinet propose un accès.
+ * Le cabinet qui reprend un dossier (revue R-14 ; décision du dirigeant du 3 décembre 2026), de bout en
+ * bout par les portes du produit : le nouveau cabinet propose son mandat (`mandat_proposer`), la société
+ * l'accepte (`mandat_repondre`, qui révoque l'ancien mandat et termine l'accès de l'ancienne comptabilité),
+ * puis le nouveau cabinet propose de payer l'abonnement (`acces_proposer`) et la société répond
+ * (`acces_repondre`).
  *
- * Verdict : il est refusé, nommément (`refus.abonnement.societe_inscrite_seule`). Ce n'est pas un défaut de
- * code : c'est la règle du 23 novembre 2026 appliquée à la lettre — seule la comptabilité qui a INVITÉ la
- * société peut lui attribuer un abonnement — et le produit n'offre au repreneur aucun moyen d'inviter une
- * société qui a déjà son dirigeant. Rien d'autre ne le retient : ni l'accès de l'ancienne, ni la garde de la
- * licence (preuve par le contrefactuel, où l'invitation est écrite en base).
+ * Jusqu'au 3 décembre, le repreneur était refusé avec `refus.abonnement.societe_inscrite_seule` — un message
+ * faux, la société ayant été invitée (par l'ancienne). La règle est maintenant : le cabinet qui détient le
+ * mandat accepté et en vigueur d'une société invitée par une comptabilité peut lui proposer de payer son
+ * abonnement, par le même circuit que la comptabilité qui l'a invitée ; rien ne se paie sans l'accord de la
+ * société. La société vraiment inscrite seule garde son abonnement (`societe_inscrite_seule`, inchangé) ; un
+ * cabinet sans mandat accepté sur une société invitée par une autre est refusé nommément
+ * (`refus.abonnement.sans_mandat_accepte`). Une seule définition en base : `facturation.refus_d_attribution`.
  */
 describe("le cabinet repreneur", { skip: !ADMIN }, () => {
-  async function repriseParLesPortes(db: pg.PoolClient, depart: "revocation" | "fin_demandee") {
+  /** Un cabinet et son expert, sans aucun lien avec la société (ni mandat, ni invitation). */
+  async function unCabinetSansLien(db: pg.PoolClient, nom: string): Promise<Comptabilite> {
+    const expert = randomUUID();
+    await personnesDEssai(db, expert);
+    const cabinet = await uneOrganisation(db, "cabinet", nom);
+    await db.query(
+      "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
+      [cabinet, expert],
+    );
+    return { cabinet, expert };
+  }
+
+  /** Le cabinet propose son mandat à la société, par la porte du produit. */
+  async function proposerSonMandat(db: pg.PoolClient, c: Comptabilite, d: Decor) {
+    const { rows: org } = await db.query<{ legal_id: string }>(
+      "select legal_id from identity.organizations where id = $1",
+      [d.tenant],
+    );
+    const mandat = await enPersonne(db, c.expert, async () => {
+      const { rows } = await db.query<{ r: { id: string; status: string } }>(
+        "select public.mandat_proposer($1, $2) as r",
+        [c.cabinet, org[0]!.legal_id],
+      );
+      return rows[0]!.r;
+    });
+    assert.equal(mandat.status, "propose");
+    return mandat.id;
+  }
+
+  async function repriseParLesPortes(
+    db: pg.PoolClient,
+    depart: "revocation" | "fin_demandee",
+    { invitee = true }: { invitee?: boolean } = {},
+  ) {
     const d = await decor(db, "team");
-    const ancienne = await uneComptabilite(db, d);
+    const ancienne = await uneComptabilite(db, d, { invitee });
     if (depart === "fin_demandee") await laFactureDeBase(db, d, d.mois);
     const accesAncien = await couvreDepuisLeDebutDuMois(db, d, ancienne, "team");
     if (depart === "fin_demandee") {
@@ -480,30 +517,10 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
       assert.equal(arret.effet, "frontiere", "la fin de l'ancien accès est demandée, pas faite");
     }
     // Le nouveau cabinet : un expert, aucun mandat, aucune invitation.
-    const expert = randomUUID();
-    await personnesDEssai(db, expert);
-    const cabinet = await uneOrganisation(db, "cabinet", "Comptabilité repreneuse d'essai");
-    await db.query(
-      "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
-      [cabinet, expert],
-    );
-    const nouvelle: Comptabilite = { cabinet, expert };
-    const { rows: org } = await db.query<{ legal_id: string }>(
-      "select legal_id from identity.organizations where id = $1",
-      [d.tenant],
-    );
-    const mandat = await enPersonne(db, expert, async () => {
-      const { rows } = await db.query<{ r: { id: string; status: string } }>(
-        "select public.mandat_proposer($1, $2) as r",
-        [cabinet, org[0]!.legal_id],
-      );
-      return rows[0]!.r;
-    });
-    assert.equal(mandat.status, "propose");
+    const nouvelle = await unCabinetSansLien(db, "Comptabilité repreneuse d'essai");
+    const mandat = await proposerSonMandat(db, nouvelle, d);
     await enPersonne(db, d.titulaire, () =>
-      db.query("select public.mandat_repondre($1, true, 'changement de comptabilité')", [
-        mandat.id,
-      ]),
+      db.query("select public.mandat_repondre($1, true, 'changement de comptabilité')", [mandat]),
     );
     const { rows } = await db.query<{ cabinet: string; statut: string; motif_fin: string }>(
       `select cabinet_tenant_id as cabinet, statut, motif_fin from facturation.acces
@@ -515,39 +532,122 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
       [{ cabinet: ancienne.cabinet, statut: "termine", motif_fin: "revocation_client" }],
       "l'accès de l'ancienne comptabilité est terminé : rien ne reste sur la société",
     );
-    return { d, nouvelle };
+    return { d, ancienne, nouvelle };
+  }
+
+  /** Ce que la page Clients du cabinet lit (`invitee_par_nous` : la comptabilité peut attribuer). */
+  async function peutAttribuerSelonLaPage(db: pg.PoolClient, c: Comptabilite, tenant: string) {
+    return enPersonne(db, c.expert, async () => {
+      const { rows } = await db.query<{ invitee_par_nous: boolean }>(
+        "select invitee_par_nous from public.clients_du_cabinet_etat($1) where tenant_id = $2",
+        [c.cabinet, tenant],
+      );
+      return rows[0]?.invitee_par_nous;
+    });
+  }
+
+  /** L'origine de l'abonnement, telle que la tour la lit, sous le rôle d'un opérateur. */
+  async function origineSelonLaTour(db: pg.PoolClient, d: Decor) {
+    const operateur = randomUUID();
+    await personnesDEssai(db, operateur);
+    await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+    return enPersonne(db, operateur, async () => {
+      const { rows } = await db.query<{ o: string | null }>(
+        "select plateforme.origine_d_abonnement($1) as o",
+        [d.tenant],
+      );
+      return rows[0]?.o;
+    });
+  }
+
+  /** Les accès de la société qui ne sont pas terminés. */
+  async function accesNonTermines(db: pg.PoolClient, tenant: string) {
+    const { rows } = await db.query<{ cabinet: string; statut: string; licence: string | null }>(
+      `select cabinet_tenant_id as cabinet, statut, licence_id as licence from facturation.acces
+        where tenant_id = $1 and statut <> 'termine'`,
+      [tenant],
+    );
+    return rows;
   }
 
   for (const depart of ["revocation", "fin_demandee"] as const) {
-    it(`R-14 (${depart}) : le repreneur ne peut pas proposer d'accès, refusé par la règle du 23 novembre, nommément`, async () => {
+    it(`R-14 (${depart}) : le repreneur propose de payer, la société accepte, il paie l'abonnement`, async () => {
       await aBlanc(async (db) => {
         const { d, nouvelle } = await repriseParLesPortes(db, depart);
-        await assert.rejects(
-          proposer(db, nouvelle, d.tenant, "team"),
-          /refus\.abonnement\.societe_inscrite_seule/,
-        );
-        // Et le produit ne lui ouvre aucune invitation : la société a déjà son dirigeant.
-        await assert.rejects(
-          enPersonne(db, nouvelle.expert, () =>
-            db.query("select public.dossier_inviter_contact($1, 'dirigeant@essai.local')", [
-              d.tenant,
-            ]),
-          ),
-          /refus\.dossier\.a_son_dirigeant/,
-        );
+        // La page Clients du repreneur et la tour disent la même chose : il peut attribuer.
+        assert.equal(await peutAttribuerSelonLaPage(db, nouvelle, d.tenant), true);
+        assert.equal(await origineSelonLaTour(db, d), "reprise");
+        const id = await proposer(db, nouvelle, d.tenant, "team");
+        // Proposé n'est pas payé : rien ne court tant que la société n'a pas accepté.
+        assert.deepEqual(await accesNonTermines(db, d.tenant), [
+          { cabinet: nouvelle.cabinet, statut: "propose", licence: null },
+        ]);
+        assert.equal(await accesVivants(db, d.licence), 0);
+        const r = await repondre(db, d.titulaire, id);
+        assert.ok(["actif", "accepte"].includes(r.statut), r.statut);
+        assert.deepEqual(await accesNonTermines(db, d.tenant), [
+          { cabinet: nouvelle.cabinet, statut: r.statut, licence: d.licence },
+        ]);
+        assert.equal(await accesVivants(db, d.licence), 1, "une seule comptabilité sur la licence");
       });
     });
   }
 
-  it("contrefactuel : si le repreneur avait invité la société, ni l'ancien accès ni la garde de la licence ne le retiendraient", async () => {
+  it("R-14 : le repreneur dont l'abonnement est accepté le fait monter, comme la comptabilité qui a invité", async () => {
     await aBlanc(async (db) => {
       const { d, nouvelle } = await repriseParLesPortes(db, "revocation");
-      // Écrit en base : aucune porte du produit ne le permet (voir le test précédent).
-      await inviteeParLaComptabilite(db, d.tenant, nouvelle.expert);
       const id = await proposer(db, nouvelle, d.tenant, "team");
-      const r = await repondre(db, d.titulaire, id);
-      assert.ok(["actif", "accepte"].includes(r.statut));
-      assert.equal(await accesVivants(db, d.licence), 1);
+      await repondre(db, d.titulaire, id);
+      const r = await enPersonne(db, nouvelle.expert, async () => {
+        const { rows } = await db.query<{ r: { effet: string } }>(
+          "select public.acces_changer_offre($1, 'premium') as r",
+          [id],
+        );
+        return rows[0]!.r;
+      });
+      assert.ok(["immediat", "frontiere"].includes(r.effet), r.effet);
+    });
+  });
+
+  it("R-14 : la société refuse la proposition du repreneur, rien ne se paie ni ne s'attribue", async () => {
+    await aBlanc(async (db) => {
+      const { d, nouvelle } = await repriseParLesPortes(db, "revocation");
+      const id = await proposer(db, nouvelle, d.tenant, "team");
+      const r = await repondre(db, d.titulaire, id, false);
+      assert.equal(r.statut, "termine");
+      assert.deepEqual(await accesNonTermines(db, d.tenant), []);
+      assert.equal(await accesVivants(db, d.licence), 0);
+    });
+  });
+
+  it("R-14 : un cabinet dont le mandat n'est pas accepté est refusé nommément, l'ancienne aussi", async () => {
+    await aBlanc(async (db) => {
+      const { d, ancienne } = await repriseParLesPortes(db, "revocation");
+      const autre = await unCabinetSansLien(db, "Comptabilité au mandat en attente");
+      await proposerSonMandat(db, autre, d);
+      await assert.rejects(
+        proposer(db, autre, d.tenant, "team"),
+        /refus\.abonnement\.sans_mandat_accepte/,
+      );
+      // L'ancienne comptabilité a invité la société, mais son mandat a pris fin.
+      await assert.rejects(proposer(db, ancienne, d.tenant, "team"), /refus\.mandat\.hors_cabinet/);
+      // Un cabinet sans aucun lien n'apprend rien de la société.
+      const etranger = await unCabinetSansLien(db, "Comptabilité étrangère");
+      await assert.rejects(proposer(db, etranger, d.tenant, "team"), /refus\.mandat\.hors_cabinet/);
+      assert.deepEqual(await accesNonTermines(db, d.tenant), []);
+    });
+  });
+
+  it("société vraiment inscrite seule, reprise par un autre cabinet : toujours « inscrite seule »", async () => {
+    await aBlanc(async (db) => {
+      const { d, nouvelle } = await repriseParLesPortes(db, "revocation", { invitee: false });
+      assert.equal(await peutAttribuerSelonLaPage(db, nouvelle, d.tenant), false);
+      assert.equal(await origineSelonLaTour(db, d), "inscrite_seule");
+      await assert.rejects(
+        proposer(db, nouvelle, d.tenant, "team"),
+        /refus\.abonnement\.societe_inscrite_seule/,
+      );
+      assert.deepEqual(await accesNonTermines(db, d.tenant), []);
     });
   });
 });

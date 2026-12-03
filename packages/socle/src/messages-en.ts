@@ -4198,6 +4198,8 @@ export const en: Dict = {
     "Its own: the company signed up alone, its accountant assigns it nothing",
   "tour.fiche.origine.invitee":
     "Invited by its accountant: the accountant can assign it a subscription",
+  "tour.fiche.origine.reprise":
+    "Taken over by its current accountant (invited by another): the accountant can assign it a subscription",
   "tour.fiche.origine.attribue": "Assigned by its accountant",
   "tour.menu.controle": "Oversight",
   "tour.menu.journal": "Audit log",
@@ -6237,6 +6239,8 @@ export const en: Dict = {
     "To pay now: {ttc} {devise} incl. VAT and stamp duty, from {du} to {au}. Then: {plein} {devise} per month, VAT and stamp duty included.",
   "refus.abonnement.societe_inscrite_seule":
     "This company signed up on its own: its subscription is its own. Only the accounting team that invited it to Malica can assign it one.",
+  "refus.abonnement.sans_mandat_accepte":
+    "Another accounting team invited this company to Malica. To assign it a subscription, your mandate must first be accepted by its manager.",
   "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
     "This licence already has its accounting team, and a licence has only one at a time. Decline this proposal, or first ask the accounting team that covers the licence to step back.",
   "refus.facturation.coordonnees_incompletes":

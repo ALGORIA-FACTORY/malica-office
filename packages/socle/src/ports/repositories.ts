@@ -406,9 +406,10 @@ export interface EtatDuClient {
   /** Les invitations à une place, envoyées et pas encore acceptées. */
   placesEnAttente: number;
   /**
-   * La comptabilité a invité la société dans Malica (elle a créé son dossier, ou invité son
-   * dirigeant). Sinon, la société est venue seule : son abonnement est le sien, la
-   * comptabilité ne lui en attribue pas (20261231250000).
+   * La comptabilité peut attribuer un abonnement à la société (`facturation.refus_d_attribution`) :
+   * elle l'a invitée dans Malica (créé son dossier, ou invité son dirigeant), ou elle l'a reprise
+   * sous mandat accepté après qu'une autre comptabilité l'a invitée (20261231500400). Sinon, la
+   * société est venue seule : son abonnement est le sien (20261231250000). Le nom est resté.
    */
   inviteeParNous: boolean;
 }
@@ -5390,7 +5391,7 @@ export interface CabinetDeLaTour {
 }
 
 /** L'origine d'un abonnement : la même pour la tour et pour la fiche du cabinet (AFF-34). */
-export type OrigineDAbonnement = "direct" | "inscrite_seule" | "invitee" | "attribue";
+export type OrigineDAbonnement = "direct" | "inscrite_seule" | "invitee" | "reprise" | "attribue";
 
 /**
  * Une PME, vue de la tour, avec ou sans cabinet : son abonnement, sa
@@ -5408,7 +5409,8 @@ export interface PmeDeLaTour {
   paye_par_cabinet: boolean;
   /**
    * D'où vient l'abonnement, comme la fiche du cabinet le dit (`plateforme.origine_d_abonnement`) :
-   * en direct, inscrite seule (l'abonnement est le sien), invitée par sa comptabilité, ou attribué par elle.
+   * en direct, inscrite seule (l'abonnement est le sien), invitée par sa comptabilité, reprise par sa
+   * comptabilité actuelle (invitée par une autre, 3 décembre 2026), ou attribué par elle.
    */
   origine_abonnement: OrigineDAbonnement | null;
   licence_id: string | null;

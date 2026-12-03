@@ -4320,6 +4320,8 @@ export const fr = {
     "Le sien : la société s'est inscrite seule, sa comptabilité ne lui attribue rien",
   "tour.fiche.origine.invitee":
     "Invitée par sa comptabilité : elle peut lui attribuer un abonnement",
+  "tour.fiche.origine.reprise":
+    "Reprise par sa comptabilité actuelle (invitée par une autre) : elle peut lui attribuer un abonnement",
   "tour.fiche.origine.attribue": "Attribué par sa comptabilité",
   "tour.menu.controle": "Contrôle",
   "tour.menu.journal": "Journal d'audit",
@@ -6469,6 +6471,8 @@ export const fr = {
     "À régler maintenant : {ttc} {devise} TTC, timbre compris, du {du} au {au}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "refus.abonnement.societe_inscrite_seule":
     "Cette société s'est inscrite seule : son abonnement est le sien. Seule la comptabilité qui l'a invitée dans Malica peut lui en attribuer un.",
+  "refus.abonnement.sans_mandat_accepte":
+    "Une autre comptabilité a invité cette société sur Malica. Pour lui attribuer un abonnement, votre mandat doit d'abord être accepté par son dirigeant.",
   "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
     "Cette licence a déjà sa comptabilité, et une licence n'en a qu'une à la fois. Refusez cette proposition, ou demandez d'abord à la comptabilité qui couvre la licence de se retirer.",
   "refus.facturation.coordonnees_incompletes":

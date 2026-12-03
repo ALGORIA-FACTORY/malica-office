@@ -4013,6 +4013,8 @@ export const ar: Dict = {
   "tour.fiche.origine.inscrite_seule":
     "اشتراكها الخاص: سجّلت المؤسسة نفسها بنفسها، ومحاسبتها لا تمنحها أي اشتراك",
   "tour.fiche.origine.invitee": "دعتها محاسبتها: يمكن للمحاسبة أن تمنحها اشتراكاً",
+  "tour.fiche.origine.reprise":
+    "تولّتها محاسبتها الحالية (دعتها محاسبة أخرى): يمكن للمحاسبة أن تمنحها اشتراكاً",
   "tour.fiche.origine.attribue": "اشتراك ممنوح من محاسبتها",
   "tour.menu.controle": "الرقابة",
   "tour.menu.journal": "سجل التدقيق",
@@ -5970,6 +5972,8 @@ export const ar: Dict = {
     "للدفع الآن: {ttc} {devise} شاملة الأداء والطابع، من {du} إلى {au}. بعد ذلك: {plein} {devise} شهريًا، شاملة الأداء والطابع.",
   "refus.abonnement.societe_inscrite_seule":
     "سجّلت هذه الشركة بنفسها: اشتراكها ملكها. لا يمكن أن تُسند لها اشتراكًا إلا المحاسبة التي دعتها إلى Malica.",
+  "refus.abonnement.sans_mandat_accepte":
+    "دعت محاسبةٌ أخرى هذه الشركة إلى Malica. لكي تُسند لها اشتراكًا، يجب أولًا أن يقبل مسيّرها تكليفك.",
   "refus.abonnement.couvert_par_la_licence.deja_une_comptabilite":
     "لهذه الرخصة محاسبتها بالفعل، ولا تكون للرخصة إلا محاسبة واحدة في كل مرة. ارفضوا هذا الاقتراح، أو اطلبوا أولًا من المحاسبة التي تغطّي الرخصة أن تنسحب.",
   "refus.facturation.coordonnees_incompletes":
