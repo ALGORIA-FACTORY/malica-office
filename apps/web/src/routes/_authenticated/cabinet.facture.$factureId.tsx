@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
@@ -747,6 +747,17 @@ function FormulaireEncaissement({
   const [date, setDate] = useState(today);
   const [moyen, setMoyen] = useState("virement");
   const [reference, setReference] = useState("");
+  /*
+   * Un encaissement part une fois (recette E-01) : `isPending` ne grise le
+   * bouton qu'au rendu suivant, et un double clic partait avant. Le verrou
+   * se pose dans le geste même ; il se lève sur un refus, pour corriger.
+   */
+  const parti = useRef(false);
+  const [enCours, setEnCours] = useState(false);
+  const relacher = () => {
+    parti.current = false;
+    setEnCours(false);
+  };
 
   const encaisser = useMutation({
     mutationFn: () =>
@@ -758,13 +769,19 @@ function FormulaireEncaissement({
         reference: reference.trim() || null,
       }),
     onSuccess: onFait,
-    onError: onErreur,
+    onError: (e) => {
+      relacher();
+      onErreur(e);
+    },
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (parti.current) return;
+        parti.current = true;
+        setEnCours(true);
         encaisser.mutate();
       }}
       className="border-b border-border bg-card p-4"
@@ -820,7 +837,7 @@ function FormulaireEncaissement({
         </label>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={encaisser.isPending} className={BOUTON_ENCRE}>
+        <button type="submit" disabled={enCours} className={BOUTON_ENCRE}>
           {t("cab.hono.encaisser.valider")}
         </button>
         <span className="text-[11px] text-muted-foreground">{t("cab.hono.encaisser.note")}</span>
