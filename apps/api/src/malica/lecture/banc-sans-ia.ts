@@ -74,6 +74,7 @@ import {
   jetonsDuSudoku,
   lireLeContexteDuSudoku,
   exigencesNonTenues,
+  selectionSansIa,
   prouveePourLEcriture,
   relectureRetenue,
   resoudreLaPiece,
@@ -81,6 +82,7 @@ import {
 } from "./sudoku.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 
+import { resolveFromTokenPlan } from "./token-plan.ts";
 import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
 import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
@@ -230,6 +232,12 @@ export interface MesureDeLaPiece {
     readonly relue: boolean;
     /** Les exigences de l'écriture que la pièce ne tient pas : pourquoi elle appelle un modèle. */
     readonly manque: readonly string[];
+    /**
+     * Le nom de l'émetteur que la production AFFIRMERAIT sans IA (la sélection du Sudoku
+     * d'abord), jugé contre la vérité : `juste` nul sans vérité. Le banc ne jugeait que le
+     * champ du centre ; la production prend aussi le nom des parties (anneau 2).
+     */
+    readonly emetteur?: { readonly lu: string | null; readonly juste: boolean | null };
     readonly erreur?: string;
   } | null;
   readonly erreur?: string;
@@ -694,8 +702,28 @@ export async function mesurerLaPiece(
           }
         }
       }
+      const sansIa = prouveePourLEcriture(s, exigences);
+      let emetteur: { lu: string | null; juste: boolean | null } | undefined;
+      if (sansIa) {
+        const sel = selectionSansIa(
+          s,
+          cf.grille,
+          cf.pack.charges.map((ch) => ch.code),
+          exigences,
+        );
+        const lu = resolveFromTokenPlan(t, "issuer", sel.issuer, "text").value;
+        const vrai = piece.concepts["raison_sociale_emetteur"];
+        emetteur = {
+          lu: lu ?? null,
+          juste:
+            vrai === undefined || vrai === null || lu === null || lu === undefined
+              ? null
+              : nomNormal(lu, cf) === nomNormal(vrai, cf),
+        };
+      }
       production = {
-        sansIa: prouveePourLEcriture(s, exigences),
+        ...(emetteur ? { emetteur } : {}),
+        sansIa,
         sansIaAvantRelecture,
         relue,
         manque: exigencesNonTenues(s, exigences),
@@ -1571,6 +1599,20 @@ function seulesManquantes(mesurees: readonly MesureDeLaPiece[]): string {
  * production les lit (grille de la lecture citée, relecture des cellules, exigences de
  * l'écriture). C'est le chiffre à comparer au « prouvee » des issues, qui est le plafond.
  */
+/** Le nom de l'émetteur que les pièces lues sans IA affirment : juste, faux, ou sans vérité. */
+function lEmetteurAffirme(sansIa: readonly MesureDeLaPiece[]): string {
+  const e = sansIa.map((m) => ({ m, x: m.production!.emetteur }));
+  const faux = e.filter(({ x }) => x?.juste === false);
+  return (
+    `\n- Émetteur affirmé par les pièces lues sans IA : ${e.filter(({ x }) => x?.juste).length} juste(s), ` +
+    `${faux.length} faux` +
+    (faux.length
+      ? ` (${faux.map(({ m, x }) => `${m.corpus}/${m.id} « ${x!.lu} »`).join(", ")})`
+      : "") +
+    `, ${e.filter(({ x }) => x?.juste === null || !x).length} sans vérité ou sans nom`
+  );
+}
+
 function enProduction(mesures: readonly MesureDeLaPiece[]): string {
   const mesurees = mesures.filter((m) => m.production);
   if (mesurees.length === 0) return "";
@@ -1597,6 +1639,7 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
     `${avant.length} sans la relecture des cellules ; ` +
     `${relues.length} relue(s) aux cellules` +
     (pannes.length ? ` ; ${pannes.length} en panne` : "") +
+    lEmetteurAffirme(sansIa) +
     `\n- Exigences non tenues en production (pièces) : ${
       [...manques]
         .sort((a, b) => b[1] - a[1])
@@ -1880,6 +1923,9 @@ async function principal(): Promise<void> {
         .filter((c) => c.issue === "faux" || c.issue === "invente")
         .map((c) => `${m.corpus} ${m.id} ${c.champ} : ${c.issue} (lu ${c.lu})`),
       ...(m.sens.juste === false ? [`${m.corpus} ${m.id} : parties échangées`] : []),
+      ...(m.production?.emetteur?.juste === false
+        ? [`${m.corpus} ${m.id} : émetteur affirmé sans IA faux (lu ${m.production.emetteur.lu})`]
+        : []),
     ]);
     if (fautes.length > 0) {
       console.error(
