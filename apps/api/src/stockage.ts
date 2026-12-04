@@ -332,7 +332,17 @@ export async function originauxDesPieces(
  * tiennent dessous. Au-delà, ce n'est plus une pièce comptable — et sans
  * borne, un seul envoi remplirait le disque de tout le monde.
  */
-const TAILLE_MAX_PIECE = 40 * 1024 * 1024;
+const MEGAOCTET = 1024 * 1024;
+export const TAILLE_MAX_PIECE = 40 * MEGAOCTET;
+
+/**
+ * Le refus d'une pièce au-delà de la borne : une clé, et la borne qu'elle
+ * cite, en mégaoctets — lue de `TAILLE_MAX_PIECE`, jamais réécrite. Un texte
+ * revenait « Une erreur est survenue » à l'écran (recette H-21).
+ */
+export const REFUS_PIECE_TROP_VOLUMINEUSE = `refus.piece.trop_volumineuse?${new URLSearchParams({
+  limite: String(TAILLE_MAX_PIECE / MEGAOCTET),
+})}`;
 
 export class PieceTropGrosse extends Error {}
 
@@ -457,7 +467,7 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
     await rm(provisoire, { force: true });
     if (erreur instanceof PieceTropGrosse) {
       etape("refus", { statut: "trop_grosse" });
-      res.status(413).json({ erreur: "pièce trop volumineuse" });
+      res.status(413).json({ erreur: REFUS_PIECE_TROP_VOLUMINEUSE });
       return;
     }
     // Des octets qui démentent le type de la pièce, ou un type hors liste :

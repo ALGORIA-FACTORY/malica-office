@@ -50,6 +50,7 @@ import pg from "pg";
 import { creerCompte, emettreJeton, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { executerRpc } from "../rpc.ts";
+import { REFUS_PIECE_TROP_VOLUMINEUSE, TAILLE_MAX_PIECE } from "../stockage.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
 
@@ -221,5 +222,39 @@ describe("deux dépôts simultanés ne se marchent pas dessus", { skip: !BASE_CO
 
     assert.equal(premiere.doublonDe, null, "la première est l'original");
     assert.equal(seconde.doublonDe, une, "la réponse du dépôt nomme l'original");
+  });
+
+  /*
+   * Recette H-21 et H-20 (4 décembre 2026). Une pièce au-delà de la borne
+   * revenait « Une erreur est survenue » : l'API répondait un texte. Elle
+   * répond une clé qui cite la borne. Et la ligne née à l'enregistrement,
+   * restée sans contenu, s'efface par le geste que la file appelle à
+   * l'abandon (`capture.supprimer`) : plus de pièce vide comptée.
+   */
+  it("un dépôt au-delà de la borne se refuse par une clé qui la cite, et la pièce vide s'efface", async () => {
+    const piece = (await enregistrer("trop-lourde")).id;
+    const lourde = Buffer.alloc(TAILLE_MAX_PIECE + 1, 0x20);
+    lourde.write("%PDF-1.4\n");
+    const refus = await deposer(piece, lourde);
+    assert.equal(refus.status, 413);
+    const corps = (await refus.json()) as { erreur: string };
+    assert.equal(corps.erreur, REFUS_PIECE_TROP_VOLUMINEUSE);
+    assert.equal(
+      corps.erreur,
+      `refus.piece.trop_volumineuse?limite=${TAILLE_MAX_PIECE / (1024 * 1024)}`,
+    );
+
+    const effacee = await sousIdentite(u.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "supprimer", args: [piece] }),
+    );
+    assert.equal(effacee, true);
+    const restantes = (await sousIdentite(u.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "list", args: [org] }),
+    )) as Array<{ id: string }>;
+    assert.equal(
+      restantes.some((p) => p.id === piece),
+      false,
+      "la pièce vide n'est plus comptée",
+    );
   });
 });

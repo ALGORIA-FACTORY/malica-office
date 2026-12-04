@@ -200,6 +200,31 @@ describe("le journal se relit en clair", () => {
     );
   });
 
+  /*
+   * Recette H-21 (4 décembre 2026) : une pièce de 41 Mo revenait « Refusée —
+   * Une erreur est survenue. » — l'API répondait un texte, pas une clé. La
+   * personne apprend pourquoi, et la borne que l'API lui cite.
+   */
+  it("une pièce trop lourde dit la borne que l'API cite, dans chaque langue", async () => {
+    const refus = "refus.piece.trop_volumineuse?limite=40";
+    for (const [langue, attendu] of [
+      ["fr", /40 Mo/],
+      ["en", /40 MB/],
+      ["ar", /40/],
+    ] as const) {
+      await chargerLaLangue(langue);
+      window.localStorage.setItem("malica.locale", langue);
+      try {
+        const phrase = direUnRefus(refus);
+        expect(phrase).toMatch(attendu);
+        expect(phrase).not.toContain("refus.");
+        expect(phrase).not.toContain("{limite}");
+      } finally {
+        window.localStorage.removeItem("malica.locale");
+      }
+    }
+  });
+
   it("une ligne du journal qui n'est pas une clé se dit par la phrase prévue, avec sa référence", async () => {
     await chargerLaLangue("fr");
     // Le journal garde le détail ; l'écran de réglages n'en montre rien.

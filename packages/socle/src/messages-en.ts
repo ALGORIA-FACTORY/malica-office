@@ -2944,6 +2944,8 @@ export const en: Dict = {
     "The reading cites field {champ} at a place where no word was read.",
   "refus.piece.empreinte": "This document’s fingerprint is not valid.",
   "refus.piece.scellee": "This document’s content is sealed: it cannot be replaced.",
+  "refus.piece.trop_volumineuse":
+    "This file is over {limite} MB: send it in several parts, or photograph the document page by page.",
   "refus.piece.type_de_contenu":
     "This file type is not a document: upload a PDF or a photo (JPEG, PNG, WebP, HEIC).",
   "refus.piece.non_partagee": "This document is not shared with the accountant.",
