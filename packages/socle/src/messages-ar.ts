@@ -5522,8 +5522,6 @@ export const ar: Dict = {
   "pme.suite.titre": "اختاروا باقتكم، ثم محاسبكم.",
   "pme.suite.etape1": "١ · باقتكم",
   "pme.suite.etape1.sous": "تغيير الباقة ممكن في أي وقت من الإعدادات.",
-  "pme.suite.forfait.voir": "عرض الباقات",
-  "pme.suite.forfait.aide": "كل باقة تبيّن ما تشمله وما تكلّفه.",
   "pme.suite.continuer": "متابعة",
   "pme.suite.etape2": "٢ · محاسبكم",
   "pme.suite.etape2.sous": "يمسك دفاتركم إن شئتم ذلك.",

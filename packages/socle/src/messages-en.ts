@@ -5767,8 +5767,6 @@ export const en: Dict = {
   "pme.suite.titre": "Choose your plan, then your accountant.",
   "pme.suite.etape1": "1 · Your plan",
   "pme.suite.etape1.sous": "You can change plan at any time in Settings.",
-  "pme.suite.forfait.voir": "See the plans",
-  "pme.suite.forfait.aide": "Each plan says what it includes and what it costs.",
   "pme.suite.continuer": "Continue",
   "pme.suite.etape2": "2 · Your accountant",
   "pme.suite.etape2.sous": "They keep your books, if you wish.",
