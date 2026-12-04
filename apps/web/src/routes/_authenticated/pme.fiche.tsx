@@ -171,6 +171,8 @@ const OU = "routes/_authenticated/pme.fiche";
 function FicheFiscale() {
   const { t, locale } = useI18n();
   const pme = usePme();
+  /** Société archivée : la fiche se lit, rien ne s'y choisit ni ne s'y saisit (re-test F-21). */
+  const archivee = pme.archivee === true;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const revenir = useRevenir();
@@ -449,7 +451,8 @@ function FicheFiscale() {
             </span>
           </div>
           <div className="pan">
-            <p>{t("pme.fiche.panCarte")}</p>
+            {/* Sans « Photographier » ni « Importer », la phrase n'a plus d'objet (re-test F-21). */}
+            {archivee ? null : <p>{t("pme.fiche.panCarte")}</p>}
             {lecture.isPending ? <p role="status">{t("fiche.lecture")}</p> : null}
           </div>
           {/*
@@ -457,7 +460,7 @@ function FicheFiscale() {
            * à remplir, elles n'engagent rien : l'engagement reste en bas, en `.go .pr`.
            */}
           {/* Une société archivée se lit, elle ne s'écrit plus (re-test F-21). */}
-          {pme.archivee ? null : (
+          {archivee ? null : (
             <SourcesDeCapture
               occupe={occupe}
               onPhotographier={prise.photographier}
@@ -488,6 +491,7 @@ function FicheFiscale() {
           </div>
           <div className="pan">
             <Axe
+              lecture={archivee}
               label={t("fiche.champ.imposition")}
               options={parAxe("imposition")}
               valeur={regimeImposition}
@@ -499,6 +503,7 @@ function FicheFiscale() {
             <Fondement texte={fondementDe("imposition", regimeImposition)} />
 
             <Axe
+              lecture={archivee}
               label={t("fiche.champ.tva")}
               options={parAxe("tva")}
               valeur={regimeTva}
@@ -515,6 +520,7 @@ function FicheFiscale() {
               refuse ailleurs, l'écran ne le propose donc pas ailleurs. */}
             {regimeTva === PARTIEL ? (
               <Champ
+                lecture={archivee}
                 label={t("fiche.champ.prorata")}
                 valeur={prorata}
                 onChange={setProrata}
@@ -533,6 +539,7 @@ function FicheFiscale() {
             {/* La forme et le mode de dépôt décident des délais : sans les deux,
               Malica ne dérive aucune échéance — et le dit. */}
             <Axe
+              lecture={archivee}
               label={t("fiche.champ.forme")}
               options={choixDe("forme")}
               valeur={forme}
@@ -540,6 +547,7 @@ function FicheFiscale() {
               vide={t("fiche.nonRenseigne")}
             />
             <Axe
+              lecture={archivee}
               label={t("fiche.champ.mode")}
               options={choixDe("mode")}
               valeur={mode}
@@ -548,6 +556,7 @@ function FicheFiscale() {
             />
             <p>{t("fiche.aide.forme")}</p>
             <Champ
+              lecture={archivee}
               label={t("fiche.champ.secteur")}
               valeur={secteur}
               onChange={setSecteur}
@@ -562,6 +571,7 @@ function FicheFiscale() {
           </div>
           <div className="pan">
             <Champ
+              lecture={archivee}
               label={t("fiche.champ.debut")}
               valeur={debut}
               onChange={setDebut}
@@ -569,6 +579,7 @@ function FicheFiscale() {
               marque={luDeLaCarte.has("debut_activite") ? marque : undefined}
             />
             <Champ
+              lecture={archivee}
               label={t("fiche.champ.cloture")}
               valeur={cloture}
               onChange={setCloture}
@@ -607,7 +618,7 @@ function FicheFiscale() {
            * `arr` crée la société. `.go .sc2` n'est pas rendu : aucune seconde
            * action de bas de page n'est vraie ici, et `.top .bk` fait le retour.
            */}
-          {pme.archivee ? null : (
+          {archivee ? null : (
             <div className="go">
               <button
                 type="button"
@@ -697,6 +708,7 @@ function Axe({
   onChange,
   vide,
   marque,
+  lecture = false,
 }: {
   label: string;
   options: ReadonlyArray<{ code: string; libelle: string }>;
@@ -704,7 +716,18 @@ function Axe({
   onChange: (v: string) => void;
   vide: string;
   marque?: string | undefined;
+  /** Société archivée (re-test F-21) : la valeur se lit, elle ne se choisit plus. */
+  lecture?: boolean;
 }) {
+  if (lecture)
+    return (
+      <>
+        <p>
+          <b>{label}</b>
+        </p>
+        <p>{options.find((o) => o.code === valeur)?.libelle ?? vide}</p>
+      </>
+    );
   return (
     <>
       {/*
@@ -749,6 +772,7 @@ function Champ({
   type,
   aide,
   marque,
+  lecture = false,
 }: {
   label: string;
   valeur: string;
@@ -756,6 +780,8 @@ function Champ({
   type?: string | undefined;
   aide?: string | undefined;
   marque?: string | undefined;
+  /** Société archivée (re-test F-21) : la valeur se lit, elle ne se saisit plus. */
+  lecture?: boolean;
 }) {
   const id = useId();
   return (
@@ -776,6 +802,7 @@ function Champ({
         className="champ"
         type={type ?? "text"}
         value={valeur}
+        readOnly={lecture}
         onChange={(e) => onChange(e.target.value)}
       />
       {aide ? <p>{aide}</p> : null}

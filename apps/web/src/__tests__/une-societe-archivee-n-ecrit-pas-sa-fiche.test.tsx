@@ -99,6 +99,24 @@ describe("la fiche d'une société archivée (F-21)", () => {
       for (const cle of GESTES_DE_LA_FICHE) expect(screen.queryByText(cle)).toBeNull();
     });
   });
+
+  it("société archivée : ni la phrase « Photographiez la carte », ni choix ni saisie", async () => {
+    etat.archivee = true;
+    monter(ecran(RouteFiche));
+    expect(await screen.findByText("fiche.titre")).toBeTruthy();
+    expect(screen.queryByText("pme.fiche.panCarte")).toBeNull();
+    // Les régimes, la forme et le mode se lisent : aucun bouton de choix.
+    expect(screen.queryAllByRole("group")).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    for (const champ of screen.getAllByRole("textbox"))
+      expect((champ as HTMLInputElement).readOnly).toBe(true);
+  });
+
+  it("société vivante : la phrase et les choix restent offerts", async () => {
+    monter(ecran(RouteFiche));
+    expect(await screen.findByText("pme.fiche.panCarte")).toBeTruthy();
+    expect(screen.getAllByRole("group").length).toBeGreaterThan(0);
+  });
 });
 
 describe("l'arrivée d'une société archivée (F-21)", () => {
