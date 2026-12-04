@@ -4938,6 +4938,21 @@ export const en: Dict = {
   "refus.paiement.hote_non_autorise": "This address does not belong to this payment provider.",
   "refus.paiement.montant_different":
     "The amount confirmed by the provider is not the payment amount: nothing was settled, and the ALGORIA team has been notified.",
+  "pme.paiement.detail.abonnement": "{offre} subscription — {du} to {au}",
+  "pme.paiement.detail.annuel": "{offre} annual subscription — {du} to {au}",
+  "pme.paiement.detail.annuelOffert":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.annuelOffert#one":
+    "{offre} annual subscription — {du} to {au}, including 1 free month",
+  "pme.paiement.detail.annuelOffert#other":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.recharge": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.recharge#one": "Top-up of 1 read — {le}",
+  "pme.paiement.detail.recharge#other": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Automatic top-up of 1 read — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.releve": "Statement for {mois}",
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
   "pme.reglages.factures.vide":

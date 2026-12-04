@@ -5073,6 +5073,21 @@ export const fr = {
     "Cette adresse n'appartient pas à ce prestataire de paiement.",
   "refus.paiement.montant_different":
     "Le montant confirmé par le prestataire n'est pas celui du paiement : rien n'a été réglé, l'équipe ALGORIA est prévenue.",
+  "pme.paiement.detail.abonnement": "Abonnement {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuel": "Abonnement annuel {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuelOffert":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.annuelOffert#one":
+    "Abonnement annuel {offre} — du {du} au {au}, dont un mois offert",
+  "pme.paiement.detail.annuelOffert#other":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.recharge": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.recharge#one": "Recharge d’une lecture — {le}",
+  "pme.paiement.detail.recharge#other": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Recharge automatique d’une lecture — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.releve": "Relevé de {mois}",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
   "pme.reglages.factures.vide":

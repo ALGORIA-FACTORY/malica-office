@@ -5231,6 +5231,21 @@ export type EtatDeFacture =
   "a_echoir" | "en_retard" | "partielle" | "payee" | "annulee" | "irrecouvrable";
 
 /** Un paiement en ligne — une montée, une recharge, l'année, une facture — tel que la base le rend. */
+/**
+ * Les faits d'un paiement (`facturation.detail_du_paiement`), que l'écran dit dans la langue de
+ * la personne ; le libellé, lui, reste celui de la facture, en français (recette H-02).
+ */
+export type DetailDuPaiement =
+  | {
+      nature: "abonnement" | "annuel";
+      offre: string;
+      du: string;
+      au: string;
+      mois_offerts: number | null;
+    }
+  | { nature: "recharge"; lectures: number; automatique: boolean; le: string }
+  | { nature: "releve"; periode: string };
+
 export interface PaiementEnLigne {
   paiement_id: string;
   objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve";
@@ -5251,6 +5266,8 @@ export interface PaiementEnLigne {
   cree_le: string;
   /** Le cabinet qui paie (une facture de cabinet) ; `null` pour une société. */
   payeur_tenant_id: string | null;
+  /** Les faits du paiement, quand la base sait les dire ; sinon l'écran garde `libelle`. */
+  detail?: DetailDuPaiement | null;
 }
 
 /** Un moyen de paiement en ligne (`facturation.moyens_paiement_v`), nommé dans la langue demandée. */

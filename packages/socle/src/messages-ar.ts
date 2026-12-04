@@ -4733,6 +4733,21 @@ export const ar: Dict = {
   "refus.paiement.hote_non_autorise": "هذا العنوان لا يخص مزوّد الدفع هذا.",
   "refus.paiement.montant_different":
     "المبلغ الذي أكّده المزوّد ليس مبلغ الدفع: لم تتم أي تسوية، وتم إعلام فريق ALGORIA.",
+  "pme.paiement.detail.abonnement": "اشتراك {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuel": "اشتراك سنوي {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuelOffert":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.annuelOffert#one":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها شهر مجاني واحد",
+  "pme.paiement.detail.annuelOffert#other":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.recharge": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.recharge#one": "رصيد قراءة واحدة — {le}",
+  "pme.paiement.detail.recharge#other": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "رصيد تلقائي قراءة واحدة — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.releve": "كشف {mois}",
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
   "pme.reglages.factures.vide": "لا فواتير بعد: تظهر الأولى هنا فور أول دفع.",
