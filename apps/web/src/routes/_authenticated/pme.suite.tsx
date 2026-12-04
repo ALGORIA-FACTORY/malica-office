@@ -15,16 +15,26 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
-import { ChangerDOffre } from "@/components/malica/abonnement-pilote";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
 import { usePme } from "@/components/malica/pme-context";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useI18n } from "@/i18n";
 import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 type Etape = "forfait" | "comptabilite";
+
+/**
+ * Le choix d'offre, commerce seulement : la coque Android ne vend rien. `__COMMERCE__` est écrit
+ * directement (et non la constante importée) pour que l'import différé disparaisse du paquet
+ * de la coque avant le découpage en morceaux — vérifié en CI par `outils/coque-sans-commerce.mjs`.
+ */
+const ChangerDOffre = __COMMERCE__
+  ? lazy(() =>
+      import("@/components/malica/abonnement-pilote").then((m) => ({ default: m.ChangerDOffre })),
+    )
+  : null;
 
 export const Route = createFileRoute("/_authenticated/pme/suite")({
   // L'étape vit dans l'adresse : la flèche des Réglages y ramène à la même étape.
@@ -84,8 +94,13 @@ function Suite() {
              * Les offres se choisissent ICI, sans détour par les Réglages : c'est le même
              * composant que Réglages › Abonnement (aucun doublon d'écran), qui mène droit au
              * paiement. « Continuer » garde l'offre en cours (l'essai, s'il y en a un).
+             * La coque Android, qui ne vend rien, garde « Continuer » seul.
              */}
-            <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
+            {ChangerDOffre ? (
+              <Suspense fallback={null}>
+                <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
+              </Suspense>
+            ) : null}
             <div className="go">
               <button
                 type="button"
