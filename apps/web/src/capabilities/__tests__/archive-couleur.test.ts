@@ -28,7 +28,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { etirerEnGardantLaCouleur, PAGE_BYTES_BUDGET } from "../scanner";
+import { PAGE_BYTES_BUDGET } from "../pdf-d-images";
+import { etirerEnGardantLaCouleur } from "../scanner";
 
 /** Une image fabriquée : `n` pixels, chacun donné en RVB. */
 function image(pixels: ReadonlyArray<readonly [number, number, number]>): ImageData {

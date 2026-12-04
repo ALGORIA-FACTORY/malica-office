@@ -16,6 +16,12 @@
  *   lecture_demandee   la lecture est lancée — l'élément est purgé aussitôt
  *   echec_definitif    l'API a refusé (4xx lisible) : on garde, on montre, la personne décide
  *
+ * Et, à côté de l'état, une marque : `abandonneLe`. La personne a abandonné
+ * l'élément, mais sa pièce, née vide sur le serveur, n'est pas encore effacée
+ * (réseau coupé, 5xx). L'élément reste dans la file jusqu'à l'effacement —
+ * sans plus jamais rien envoyer — pour que sa pièce reste hors du lot et des
+ * compteurs, et que l'effacement se reprenne (recette H-24).
+ *
  * Chaque pas est rejouable, parce que le serveur l'est : `enregistrer` avec
  * la même clé rend le même identifiant, et redéposer les octets remplace.
  * Une application tuée entre deux pas reprend au pas persisté, sans doublon.
@@ -92,6 +98,13 @@ export interface ElementDeFile {
   trace?: string;
   /** ISO : la première fois que l'élément a attendu le réseau. Absente s'il ne l'a jamais attendu. */
   horsLigneLe?: string | null;
+  /**
+   * ISO : la personne a abandonné l'élément, et l'effacement de sa pièce vide
+   * attend son issue (recette H-24). Absente : l'élément n'est pas abandonné.
+   * Un élément marqué n'envoie plus rien ; `tentatives` et `prochainEssaiLe`
+   * comptent alors les essais d'effacement.
+   */
+  abandonneLe?: string | null;
   tentatives: number;
   /** ISO, ou `null` : dès que possible. */
   prochainEssaiLe: string | null;
@@ -121,6 +134,8 @@ export type Evenement =
   | { type: "lecture_demandee" }
   | { type: "echec"; nature: "reseau" | "serveur" | "refus"; message: string }
   | { type: "reessayer" }
+  /** La personne abandonne l'élément ; reste à effacer sa pièce vide (H-24). */
+  | { type: "abandonner" }
   /** Une reprise refusée repart vers une autre cible : la version actuelle, ou aucune. */
   | { type: "recibler"; remplace: string | null };
 
@@ -176,7 +191,15 @@ export function nouvelElement(entree: NouvelElement, maintenant: number): Elemen
  * fait pas reculer.
  */
 export function transition(e: ElementDeFile, evt: Evenement, maintenant: number): ElementDeFile {
+  if (estAbandonne(e)) return transitionDeLAbandon(e, evt, maintenant);
   switch (evt.type) {
+    case "abandonner":
+      return {
+        ...e,
+        abandonneLe: new Date(maintenant).toISOString(),
+        tentatives: 0,
+        prochainEssaiLe: null,
+      };
     case "enregistree":
       if (e.etat !== "a_envoyer") return e;
       return { ...e, etat: "enregistree", pieceId: evt.pieceId, derniereErreur: null };
@@ -233,17 +256,52 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
 }
 
 /**
+ * Un élément abandonné n'avance plus : il n'a plus qu'un pas, l'effacement de
+ * sa pièce vide. Une panne passagère le recule (1 s, 2 s, 4 s… cinq minutes
+ * au plus) ; « réessayer » le relance tout de suite ; rien d'autre ne le
+ * fait repartir vers l'envoi. Un refus de la base, lui, n'est pas repris :
+ * le vidage retire l'élément.
+ */
+function transitionDeLAbandon(e: ElementDeFile, evt: Evenement, maintenant: number): ElementDeFile {
+  switch (evt.type) {
+    case "abandonner":
+    case "reessayer":
+      return { ...e, prochainEssaiLe: null };
+    case "echec": {
+      if (evt.nature === "refus") return e;
+      const tentatives = e.tentatives + 1;
+      return {
+        ...e,
+        tentatives,
+        prochainEssaiLe: new Date(maintenant + delaiAvantEssai(tentatives)).toISOString(),
+      };
+    }
+    default:
+      return e;
+  }
+}
+
+/** L'élément est abandonné ; il attend l'effacement de sa pièce vide (H-24). */
+export function estAbandonne(e: ElementDeFile): boolean {
+  return Boolean(e.abandonneLe);
+}
+
+/**
  * L'API a refusé l'élément pour de bon (un 4xx lisible : société archivée,
  * pièce trop lourde…). Il n'attend plus le réseau : un écran qui le compte
  * parmi « ce qui partira seul » promet un envoi qui n'aura pas lieu (recette
  * H-16). Il reste sur l'appareil, refus dit, jusqu'à ce que la personne décide.
+ * Abandonné, il n'est plus un refus à trancher : il attend son effacement.
  */
 export function estRefuse(e: ElementDeFile): boolean {
-  return e.etat === "echec_definitif";
+  return e.etat === "echec_definitif" && !estAbandonne(e);
 }
 
 /** Vrai si l'élément a quelque chose à faire maintenant. */
 export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
+  if (estAbandonne(e)) {
+    return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
+  }
   if (e.etat === "echec_definitif" || e.etat === "lecture_demandee") return false;
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
 }

@@ -32,6 +32,7 @@ import type { DepotDeFile } from "./depot";
 import {
   delaiAvantEssai,
   ESSAIS_D_EFFACEMENT,
+  estAbandonne,
   estADeclencher,
   nouvelElement,
   PLAFOND_ELEMENTS,
@@ -46,6 +47,21 @@ export class FilePleine extends Error {
   constructor() {
     super("file.pleine");
     this.name = "FilePleine";
+  }
+}
+
+/**
+ * L'abandon est retenu, mais la pièce vide n'est pas encore effacée : le
+ * réseau ou le service n'a pas répondu, reprises du geste épuisées (H-24).
+ * L'élément reste dans la file, marqué, et la file reprend l'effacement
+ * seule ; « Abandonner » le relance. `cause` : la dernière panne.
+ */
+export class EffacementReporte extends Error {
+  readonly pieceId: string;
+  constructor(pieceId: string, cause: unknown) {
+    super("file.effacement_reporte", { cause });
+    this.name = "EffacementReporte";
+    this.pieceId = pieceId;
   }
 }
 
@@ -107,7 +123,9 @@ export interface Vidage {
   recibler(cle: string, remplace: string | null): Promise<void>;
   /**
    * Retire l'élément. Rend la pièce vide effacée du serveur (`null` : aucune
-   * à effacer) ; lève si elle y reste, reprises épuisées (H-23).
+   * à effacer). Si l'effacement est en panne, reprises épuisées, l'élément
+   * reste, marqué abandonné, et l'abandon lève `EffacementReporte` : la file
+   * reprendra (H-24). Un refus de la base retire l'élément et remonte tel quel.
    */
   abandonner(cle: string): Promise<string | null>;
   elements(): Promise<ElementDeFile[]>;
@@ -211,6 +229,28 @@ export function creerVidage(deps: {
   const abandonnees = new Set<string>();
 
   /**
+   * Les éléments dont un abandon efface la pièce en ce moment, au rythme du
+   * geste : la passe ne les reprend pas en même temps.
+   */
+  const effacementsEnCours = new Set<string>();
+
+  const aDeclencher = (e: ElementDeFile) =>
+    estADeclencher(e, maintenant()) && !effacementsEnCours.has(e.cle);
+
+  /** Retire l'élément — lui, pas un nouveau dépôt rangé depuis sous la même clé. */
+  async function retirer(e: ElementDeFile): Promise<void> {
+    const present = (await deps.depot.lister()).find((x) => x.cle === e.cle);
+    if (present && present.creeLe === e.creeLe) await deps.depot.supprimer(e.cle);
+    await publier();
+  }
+
+  /** La panne est-elle de celles qui passent (réseau, 5xx) ? */
+  function passagere(erreur: unknown): boolean {
+    const nature = natureDe(erreur);
+    return nature !== "arreter" && nature.type === "echec" && nature.nature !== "refus";
+  }
+
+  /**
    * Effacer la pièce vide d'un élément abandonné (H-20). Une panne passagère
    * (réseau, 5xx) se reprend au rythme de la file, `ESSAIS_D_EFFACEMENT` fois
    * au plus (recette H-23 : un 502 juste après le refus laissait la pièce vide,
@@ -223,10 +263,7 @@ export function creerVidage(deps: {
         await deps.ports.effacerLaPieceVide(pieceId);
         return;
       } catch (erreur) {
-        const nature = natureDe(erreur);
-        const passagere =
-          nature !== "arreter" && nature.type === "echec" && nature.nature !== "refus";
-        if (!passagere || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
+        if (!passagere(erreur) || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
         await patienter(delaiAvantEssai(essai));
       }
     }
@@ -285,6 +322,7 @@ export function creerVidage(deps: {
 
   /** Un pas pour un élément. Rend `true` si la passe peut continuer. */
   async function avancer(e: ElementDeFile): Promise<boolean> {
+    if (estAbandonne(e)) return reprendreLEffacement(e);
     try {
       if (e.etat === "a_envoyer") {
         const pieceId = await deps.ports.enregistrer(e);
@@ -376,17 +414,41 @@ export function creerVidage(deps: {
     }
   }
 
+  /**
+   * Un élément abandonné dont la pièce vide n'est pas encore effacée (H-24) :
+   * un essai, à son heure. Effacée, l'élément s'en va ; une panne passagère le
+   * recule ; un refus de la base ne se reprend pas — l'élément s'en va, la
+   * pièce reste. Rend `true` si la passe peut continuer.
+   */
+  async function reprendreLEffacement(e: ElementDeFile): Promise<boolean> {
+    try {
+      if (e.pieceId) await deps.ports.effacerLaPieceVide(e.pieceId);
+      await retirer(e);
+      return true;
+    } catch (erreur) {
+      const evt = natureDe(erreur);
+      if (evt === "arreter") return false;
+      if (!passagere(erreur)) {
+        await retirer(e);
+        return true;
+      }
+      await deps.depot.ecrire(transition(e, evt, maintenant()));
+      await publier();
+      return false;
+    }
+  }
+
   async function unePasse(): Promise<void> {
     if (!deps.enLigne()) return;
     for (;;) {
-      const candidats = (await elementsTries()).filter((e) => estADeclencher(e, maintenant()));
+      const candidats = (await elementsTries()).filter(aDeclencher);
       const e = candidats[0];
       if (!e) return;
       // Un élément avance jusqu'à partir ou échouer ; on relit toujours l'état
       // persisté, jamais une copie, pour que « tuée entre deux pas » et
       // « vidée d'un trait » suivent le même chemin.
       let courant: ElementDeFile | undefined = e;
-      while (courant && estADeclencher(courant, maintenant())) {
+      while (courant && aDeclencher(courant)) {
         const continuer = await avancer(courant);
         if (!continuer) return;
         courant = (await deps.depot.lister()).find((x) => x.cle === e.cle);
@@ -479,17 +541,50 @@ export function creerVidage(deps: {
       // L'élément abandonné, pas sa clé : un nouveau dépôt sous la même clé
       // (un reçu regénéré pour les mêmes règlements) repart normalement.
       const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (e) abandonnees.add(`${cle}@${e.creeLe}`);
-      await deps.depot.supprimer(cle);
-      await publier();
+      if (!e) return null;
+      abandonnees.add(`${cle}@${e.creeLe}`);
       /*
        * Recette H-20 : refusée au dépôt de ses octets (trop lourde, mauvais
        * type), la pièce existait déjà sur le serveur, vide — comptée, et sa
        * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
        * partis (un refus de la lecture) reste : elle est entière.
        */
-      if (!e?.pieceId || e.octetsDeposes !== false) return null;
-      await effacerLaPieceVide(e.pieceId);
+      if (!e.pieceId || e.octetsDeposes !== false) {
+        await deps.depot.supprimer(cle);
+        await publier();
+        return null;
+      }
+      /*
+       * Recette H-24 : l'élément était retiré AVANT l'effacement. Pendant les
+       * reprises, et pour de bon après leur échec, sa pièce vide revenait dans
+       * le lot (« Suivant (1) ») et dans « À lire », sans plus aucun geste pour
+       * la retirer. Il reste donc dans la file, marqué, jusqu'à l'effacement.
+       */
+      const marque = transition(e, { type: "abandonner" }, maintenant());
+      await deps.depot.ecrire(marque);
+      await publier();
+      effacementsEnCours.add(cle);
+      try {
+        await effacerLaPieceVide(e.pieceId);
+      } catch (erreur) {
+        const evt = natureDe(erreur);
+        // Un refus de la base ne se reprend pas : l'élément s'en va, la pièce reste.
+        if (evt !== "arreter" && !passagere(erreur)) {
+          await retirer(marque);
+          throw erreur;
+        }
+        // La panne dure (ou la session est à refaire) : la file reprendra
+        // l'effacement seule, à la suite des essais du geste.
+        if (evt !== "arreter") {
+          const essais = { ...marque, tentatives: ESSAIS_D_EFFACEMENT - 1 };
+          await deps.depot.ecrire(transition(essais, evt, maintenant()));
+          await publier();
+        }
+        throw new EffacementReporte(e.pieceId, erreur);
+      } finally {
+        effacementsEnCours.delete(cle);
+      }
+      await retirer(marque);
       return e.pieceId;
     },
 

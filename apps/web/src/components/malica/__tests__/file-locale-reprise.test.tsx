@@ -80,3 +80,32 @@ describe("une reprise refusée dans la file", () => {
     expect(html).not.toContain("pme.file.reprise.libre");
   });
 });
+
+/*
+ * Recette H-24 : un abandon dont l'effacement est en panne disparaissait de la
+ * file, et plus rien ne permettait de le reprendre. Il reste, dit qu'il
+ * s'effacera seul, et garde « Abandonner » pour relancer tout de suite.
+ */
+describe("un abandon en attente d'effacement dans la file (H-24)", () => {
+  beforeEach(() => {
+    etat.elements = [];
+  });
+
+  const abandon = (): ElementDeFile => ({
+    ...refusee("refus.piece.trop_volumineuse?limite=40", null),
+    pieceId: "p",
+    abandonneLe: "2026-12-04T18:00:00.000Z",
+  });
+
+  it("dit que la pièce vide s'effacera seule, et garde le seul geste d'abandon", () => {
+    etat.elements = [abandon()];
+    const html = rendre();
+    expect(html).toContain("data-abandon-en-attente");
+    expect(html).toContain("pme.file.etat.abandon");
+    expect(html).toContain("pme.file.abandonner");
+    // Ni « Réessayer » (rien ne repart), ni le refus d'avant, ni « à envoyer ».
+    expect(html).not.toContain("pme.file.reessayer");
+    expect(html).not.toContain("pme.file.etat.echec_definitif");
+    expect(html).not.toContain("pme.file.pastille");
+  });
+});

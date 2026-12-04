@@ -30,6 +30,7 @@ import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
 import { useI18n } from "@/i18n";
 import { motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
 import { piecesALire, statutDeLaPieceLue } from "@/lib/lecture";
+import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { statutDuCircuit, TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
 import { MOT_PME, motDuStatut } from "@/lib/statut";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -256,7 +257,12 @@ function Bibliotheque() {
 
   const lues = usePiecesLues();
   const brutes = useMemo(() => lues.data ?? [], [lues.data]);
-  const aLire = useMemo(() => piecesALire(brutes), [brutes]);
+  // Une pièce que la file tient (refusée, ou abandonnée en attente d'effacement : H-24)
+  // n'est pas à lire.
+  const aLire = useMemo(
+    () => aLireHorsDeLaFile(piecesALire(brutes), pme.file.elements),
+    [brutes, pme.file.elements],
+  );
   const { toutes, parSiege, parSociete, nomDeSociete, chargement, parSieges, ouvrirSaSociete } =
     usePiecesDesSocietes();
   // Les sociétés d'un lot à exporter, avec le nombre de pièces de chacune : la feuille

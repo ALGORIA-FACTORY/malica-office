@@ -24,7 +24,12 @@
  */
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
-import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
+import {
+  estAbandonne,
+  estRefuse,
+  PLAFOND_ELEMENTS,
+  type ElementDeFile,
+} from "@/lib/hors-ligne/file";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export interface LotDeCapture {
@@ -174,6 +179,24 @@ export function ecarterLesRefusees<P extends { id: string }>(
  */
 export function piecesDesRefus(refusees: readonly { pieceId: string | null }[]): string {
   return refusees.flatMap((e) => (e.pieceId ? [e.pieceId] : [])).join(",");
+}
+
+/**
+ * Les pièces que la file TIENT : celles d'un envoi refusé, pas encore tranché,
+ * et celles d'un abandon dont l'effacement n'a pas encore abouti (recette
+ * H-24). Aucune n'est à destiner ni à lire — ni le lot, ni « À lire » ne les
+ * comptent. Même forme que `piecesDesRefus`.
+ */
+export function piecesTenuesParLaFile(elements: readonly ElementDeFile[]): string {
+  return piecesDesRefus(elements.filter((e) => estRefuse(e) || estAbandonne(e)));
+}
+
+/** Les pièces à lire, sans celles que la file tient (`piecesTenuesParLaFile`). */
+export function aLireHorsDeLaFile<P extends { id: string }>(
+  aLire: P[],
+  elements: readonly ElementDeFile[],
+): P[] {
+  return ecarterLesRefusees(aLire, identifiantsDuLot(piecesTenuesParLaFile(elements)));
 }
 
 /**
