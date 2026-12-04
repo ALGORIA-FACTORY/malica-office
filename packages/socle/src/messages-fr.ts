@@ -4220,6 +4220,8 @@ export const fr = {
   "pme.file.etat.enregistree": "Envoi…",
   "pme.file.etat.deposee": "Envoi…",
   "pme.file.etat.echec_definitif": "Refusée — {raison}",
+  "pme.file.etat.abandon":
+    "Abandonnée — la pièce vide sera effacée automatiquement, dès que possible.",
   "pme.file.reessayer": "Réessayer",
   "pme.file.abandonner": "Abandonner",
   "pme.file.reprise.etat": "La photo n'a pas pu remplacer l'ancienne",

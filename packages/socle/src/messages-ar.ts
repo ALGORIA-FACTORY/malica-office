@@ -3928,6 +3928,7 @@ export const ar: Dict = {
   "pme.file.etat.enregistree": "جارٍ الإرسال…",
   "pme.file.etat.deposee": "جارٍ الإرسال…",
   "pme.file.etat.echec_definitif": "مرفوضة — {raison}",
+  "pme.file.etat.abandon": "تم التجاهل — ستُحذف الوثيقة الفارغة تلقائيًا في أقرب وقت.",
   "pme.file.reessayer": "أعد المحاولة",
   "pme.file.abandonner": "تجاهل",
   "pme.file.reprise.etat": "تعذّر أن تحلّ الصورة محلّ القديمة",

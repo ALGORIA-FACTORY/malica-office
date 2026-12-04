@@ -11,10 +11,23 @@ import { describe, expect, it } from "vitest";
 import { ErreurApi, ErreurReseau } from "@/lib/transport/erreurs";
 
 import { depotMemoire } from "../depot";
-import { delaiAvantEssai, ESSAIS_D_EFFACEMENT, nouvelElement, PLAFOND_ELEMENTS } from "../file";
+import {
+  delaiAvantEssai,
+  ESSAIS_D_EFFACEMENT,
+  estAbandonne,
+  estRefuse,
+  nouvelElement,
+  PLAFOND_ELEMENTS,
+} from "../file";
 import type { EtapeDeLAppareil, SuiviDeTrace } from "@malica/socle/ports/repositories";
 
-import { creerVidage, FilePleine, suiviDuPas, type PortsDuVidage } from "../vidage";
+import {
+  creerVidage,
+  EffacementReporte,
+  FilePleine,
+  suiviDuPas,
+  type PortsDuVidage,
+} from "../vidage";
 
 /*
  * ============================ POURQUOI L'ENTRÉE TYPE N'EST PLUS « PERSONNEL »
@@ -433,9 +446,211 @@ describe("les échecs pendant une passe", () => {
     });
     await v.deposer({ ...ENTREE, cle: "panne" }, octets());
     await v.vider();
-    await expect(v.abandonner("panne")).rejects.toBeInstanceOf(ErreurReseau);
+    const echec = await v.abandonner("panne").catch((e: unknown) => e);
+    expect(echec).toBeInstanceOf(EffacementReporte);
+    expect((echec as EffacementReporte).pieceId).toBe("piece-panne");
+    expect((echec as EffacementReporte).cause).toBeInstanceOf(ErreurReseau);
     expect(r.appels.filter((a) => a === "effacer:piece-panne")).toHaveLength(ESSAIS_D_EFFACEMENT);
-    expect(await depot.lister()).toEqual([]);
+  });
+
+  /*
+   * Recette H-24 (re-test 4 de H-23) : l'élément était retiré de la file AVANT
+   * l'effacement. Pendant les reprises, puis pour de bon après leur échec, la
+   * pièce vide revenait dans le lot (« Suivant (1) ») et dans « À lire », et
+   * plus aucun geste ne relançait l'effacement. L'élément reste, marqué
+   * abandonné, jusqu'à ce que la pièce soit effacée.
+   */
+  describe("un abandon dont l'effacement est en panne (H-24)", () => {
+    const LOURDE = () => new ErreurApi("refus.piece.trop_volumineuse?limite=40", 413);
+
+    it("pendant les reprises du geste, l'élément reste dans la file, abandonné", async () => {
+      const depot = depotMemoire();
+      let pannes = 2;
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => (pannes-- > 0 ? new ErreurReseau("injoignable") : null),
+      });
+      const pendant: unknown[] = [];
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        patienter: async () => {
+          pendant.push(await depot.lister());
+        },
+      });
+      await v.deposer({ ...ENTREE, cle: "attente" }, octets());
+      await v.vider();
+      expect(await v.abandonner("attente")).toBe("piece-attente");
+      expect(pendant).toHaveLength(2);
+      for (const liste of pendant as Array<Array<Parameters<typeof estAbandonne>[0]>>) {
+        expect(liste).toHaveLength(1);
+        expect(estAbandonne(liste[0]!)).toBe(true);
+        expect(liste[0]!.pieceId).toBe("piece-attente");
+        // Ce n'est plus un refus à trancher : rien ne le propose à « Réessayer ».
+        expect(estRefuse(liste[0]!)).toBe(false);
+      }
+      expect(await depot.lister()).toEqual([]);
+    });
+
+    it("reprises épuisées, l'élément reste, abandonné, et attend son prochain essai", async () => {
+      const t = Date.UTC(2026, 11, 4, 18, 0, 0);
+      const depot = depotMemoire();
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => new ErreurReseau("injoignable"),
+      });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        maintenant: () => t,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "reste" }, octets());
+      await v.vider();
+      await expect(v.abandonner("reste")).rejects.toBeInstanceOf(EffacementReporte);
+      const [e] = await depot.lister();
+      expect(e).toMatchObject({ cle: "reste", pieceId: "piece-reste" });
+      expect(estAbandonne(e!)).toBe(true);
+      expect(e!.prochainEssaiLe).toBe(
+        new Date(t + delaiAvantEssai(ESSAIS_D_EFFACEMENT)).toISOString(),
+      );
+      // Avant son heure, la passe ne le touche pas.
+      const avant = r.appels.length;
+      await v.vider();
+      expect(r.appels).toHaveLength(avant);
+    });
+
+    it("la file reprend seule l'effacement, au retour du réseau, puis retire l'élément", async () => {
+      let t = Date.UTC(2026, 11, 4, 18, 0, 0);
+      let enLigne = true;
+      let panne = true;
+      const depot = depotMemoire();
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => (panne ? new ErreurReseau("injoignable") : null),
+      });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => enLigne,
+        maintenant: () => t,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "retour" }, octets());
+      await v.vider();
+      await expect(v.abandonner("retour")).rejects.toBeInstanceOf(EffacementReporte);
+
+      // Hors ligne, rien ne part.
+      enLigne = false;
+      t += 60_000;
+      const avant = r.appels.length;
+      await v.vider();
+      expect(r.appels).toHaveLength(avant);
+
+      // Le réseau revient : la passe efface la pièce, et l'élément s'en va.
+      enLigne = true;
+      panne = false;
+      await v.vider();
+      expect(r.appels.slice(avant)).toEqual(["effacer:piece-retour"]);
+      expect(await depot.lister()).toEqual([]);
+      // Jamais d'envoi ni de nouvel enregistrement pour un élément abandonné.
+      expect(r.appels.filter((a) => a === "enregistrer:retour")).toHaveLength(1);
+      expect(r.appels.filter((a) => a === "deposer:piece-retour")).toHaveLength(1);
+    });
+
+    it("une panne à la reprise recule l'élément, sans rien envoyer", async () => {
+      let t = Date.UTC(2026, 11, 4, 18, 0, 0);
+      const depot = depotMemoire();
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => new ErreurApi("passerelle", 502),
+      });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        maintenant: () => t,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "recule" }, octets());
+      await v.vider();
+      await expect(v.abandonner("recule")).rejects.toBeInstanceOf(EffacementReporte);
+      t += delaiAvantEssai(ESSAIS_D_EFFACEMENT);
+      await v.vider();
+      const [e] = await depot.lister();
+      expect(estAbandonne(e!)).toBe(true);
+      expect(e!.tentatives).toBe(ESSAIS_D_EFFACEMENT + 1);
+      expect(e!.prochainEssaiLe).toBe(
+        new Date(t + delaiAvantEssai(ESSAIS_D_EFFACEMENT + 1)).toISOString(),
+      );
+      expect(r.appels.filter((a) => a.startsWith("deposer"))).toHaveLength(1);
+    });
+
+    it("« Abandonner » de nouveau relance l'effacement tout de suite", async () => {
+      let panne = true;
+      const depot = depotMemoire();
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => (panne ? new ErreurReseau("injoignable") : null),
+      });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "encore" }, octets());
+      await v.vider();
+      await expect(v.abandonner("encore")).rejects.toBeInstanceOf(EffacementReporte);
+      panne = false;
+      expect(await v.abandonner("encore")).toBe("piece-encore");
+      expect(await depot.lister()).toEqual([]);
+    });
+
+    it("« Réessayer » sur un élément abandonné ne le renvoie pas", async () => {
+      const depot = depotMemoire();
+      const r = ports({
+        deposerOctets: LOURDE,
+        effacerLaPieceVide: () => new ErreurReseau("injoignable"),
+      });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "fige" }, octets());
+      await v.vider();
+      await expect(v.abandonner("fige")).rejects.toBeInstanceOf(EffacementReporte);
+      await v.reessayer("fige");
+      await v.vider();
+      expect(r.appels.filter((a) => a === "enregistrer:fige")).toHaveLength(1);
+      expect(r.appels.filter((a) => a === "deposer:piece-fige")).toHaveLength(1);
+      expect(estAbandonne((await depot.lister())[0]!)).toBe(true);
+    });
+
+    it("un refus de la base à la reprise retire l'élément : rien ne se reprend plus", async () => {
+      let t = Date.UTC(2026, 11, 4, 18, 0, 0);
+      let reponse: () => Error | null = () => new ErreurReseau("injoignable");
+      const depot = depotMemoire();
+      const r = ports({ deposerOctets: LOURDE, effacerLaPieceVide: () => reponse() });
+      const v = creerVidage({
+        depot,
+        ports: r.ports,
+        enLigne: () => true,
+        maintenant: () => t,
+        patienter: async () => {},
+      });
+      await v.deposer({ ...ENTREE, cle: "interdite" }, octets());
+      await v.vider();
+      await expect(v.abandonner("interdite")).rejects.toBeInstanceOf(EffacementReporte);
+      reponse = () => new ErreurApi("refus.suppression.interdite", 403);
+      t += delaiAvantEssai(ESSAIS_D_EFFACEMENT);
+      await v.vider();
+      expect(await depot.lister()).toEqual([]);
+    });
   });
 
   it("un refus de la base à l'effacement ne se reprend pas", async () => {
@@ -454,6 +669,7 @@ describe("les échecs pendant une passe", () => {
     await v.vider();
     await expect(v.abandonner("refusee")).rejects.toBeInstanceOf(ErreurApi);
     expect(r.appels.filter((a) => a === "effacer:piece-refusee")).toHaveLength(1);
+    expect(await depot.lister()).toEqual([]);
   });
 
   it("une pièce dont les octets sont partis ne s'efface jamais, même par la reprise", async () => {

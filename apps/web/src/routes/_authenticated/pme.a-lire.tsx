@@ -17,6 +17,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { piecesALire } from "@/lib/lecture";
+import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { jourOuInstant } from "@/lib/lisible";
 import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
 import { office } from "@/verticals/malica-office/composition";
@@ -61,7 +62,8 @@ function ALire() {
 
   const lues = usePiecesLues();
 
-  const aLire = piecesALire(lues.data ?? []);
+  // Sans les pièces que la file tient : refusées, ou abandonnées (H-24).
+  const aLire = aLireHorsDeLaFile(piecesALire(lues.data ?? []), pme.file.elements);
   const cochee = (id: string, i: number) => i < PLAFOND_ELEMENTS !== inversees.has(id);
   const choisies = aLire.filter((p, i) => cochee(p.id, i));
   const toutes = choisies.length === Math.min(aLire.length, PLAFOND_ELEMENTS);

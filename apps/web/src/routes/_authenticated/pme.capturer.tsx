@@ -22,7 +22,8 @@ import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
 import { direUnRefus, texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
-import { estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
+import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
+import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
@@ -31,8 +32,8 @@ import {
   identifiantsDuLot,
   lireLotDeCapture,
   type LotDeCapture,
-  piecesDesRefus,
   piecesDuLot,
+  piecesTenuesParLaFile,
   retirerDuLot,
   urlDeLaReprise,
   suiteDuPassage,
@@ -476,8 +477,10 @@ function PmeCapturer() {
    * (`refus.societe.archivee`). Le bandeau ne compte que ce qui partira ; un refus se dit,
    * traduit, avec le geste d'abandonner. Une reprise refusée garde ses choix dans la liste.
    */
-  const enAttente = enFile.filter((e) => !estRefuse(e));
+  const enAttente = enFile.filter((e) => !estRefuse(e) && !estAbandonne(e));
   const refusees = enFile.filter(estRefuse);
+  /* Abandonnées, leur pièce vide attend son effacement (H-24) : elles se disent, sans compter. */
+  const abandons = enFile.filter(estAbandonne);
   const duPassage = useMemo(() => identifiantsDuLot(lotDemande.pieces), [lotDemande.pieces]);
   // Les pièces demandées peuvent n'être pas encore visibles de la liste (la
   // requête est antérieure au dépôt) : on ne retombe alors pas sur tout le
@@ -485,7 +488,8 @@ function PmeCapturer() {
   // qu'un écran qui patiente. Une pièce déjà gardée pour soi n'en est pas
   // (G2) : `piecesDuLot` la laisse là où la personne l'a rangée.
   // Une pièce que la file tient refusée n'en est pas (H-23) : le refus se tranche d'abord.
-  const cleDesRefus = piecesDesRefus(refusees);
+  // Abandonnée, elle n'en est pas non plus tant que son effacement n'a pas abouti (H-24).
+  const cleDesRefus = piecesTenuesParLaFile(enFile);
   const candidats = useMemo(
     () =>
       ecarterLesRefusees(piecesDuLot(pieces.data ?? [], duPassage), identifiantsDuLot(cleDesRefus)),
@@ -857,16 +861,26 @@ function PmeCapturer() {
    * « Abandonner » un envoi refusé (recette H-23) : sa pièce vide, effacée du
    * serveur, sort aussi du lot — de l'URL (`?pieces=`) et du lot figé. Sans
    * cela, « Suivant (1) » menait à « Lire la pièce », et la base répondait
-   * « Pièce introuvable ». Si l'effacement échoue, reprises épuisées, on le dit.
+   * « Pièce introuvable ».
+   *
+   * Recette H-24 : si l'effacement est en panne, l'abandon est retenu quand
+   * même — la file garde l'élément, marqué, et reprendra seule. La pièce sort
+   * donc du lot pareil, et le bandeau de l'abandon dit ce qui se passe : pas
+   * d'alerte qui promettrait un geste à refaire. Un refus de la base, lui, se dit.
    */
+  const sortirDuLot = (effacee: string | null) => {
+    if (!effacee) return;
+    setFige((f) => (f === null ? f : f.filter((id) => id !== effacee)));
+    const search = retirerDuLot(lotDemande, effacee);
+    if (search !== lotDemande) void navigate({ to: "/pme/capturer", search, replace: true });
+  };
   const abandonner = (cle: string) => {
     setErreur(null);
-    void pme.file.abandonner(cle).then((effacee) => {
-      if (!effacee) return;
-      setFige((f) => (f === null ? f : f.filter((id) => id !== effacee)));
-      const search = retirerDuLot(lotDemande, effacee);
-      if (search !== lotDemande) void navigate({ to: "/pme/capturer", search, replace: true });
-    }, echoue);
+    void pme.file
+      .abandonner(cle)
+      .then(sortirDuLot, (raison: unknown) =>
+        raison instanceof EffacementReporte ? sortirDuLot(raison.pieceId) : echoue(raison),
+      );
   };
 
   const [aRelire, setARelire] = useState<readonly string[]>([]);
@@ -1287,6 +1301,19 @@ function PmeCapturer() {
                     <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
                   </div>
                 ) : null}
+                {abandons.map((e) => (
+                  <div key={e.cle} className="flag" role="status" data-abandon-en-attente>
+                    <i />
+                    <span>{t("pme.file.etat.abandon")}</span>
+                    <button
+                      type="button"
+                      onClick={() => abandonner(e.cle)}
+                      className="min-h-[44px] shrink-0 px-2 text-[11px] font-medium uppercase tracking-wider"
+                    >
+                      {t("pme.file.abandonner")}
+                    </button>
+                  </div>
+                ))}
                 {refusees.map((e) => (
                   <div key={e.cle} className="flag" role="alert" data-refusee>
                     <i />

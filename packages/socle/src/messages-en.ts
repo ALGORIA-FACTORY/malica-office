@@ -4110,6 +4110,8 @@ export const en: Dict = {
   "pme.file.etat.enregistree": "Sending…",
   "pme.file.etat.deposee": "Sending…",
   "pme.file.etat.echec_definitif": "Refused — {raison}",
+  "pme.file.etat.abandon":
+    "Discarded — the empty document will be deleted automatically, as soon as possible.",
   "pme.file.reessayer": "Retry",
   "pme.file.abandonner": "Discard",
   "pme.file.reprise.etat": "The photo could not replace the old one",
