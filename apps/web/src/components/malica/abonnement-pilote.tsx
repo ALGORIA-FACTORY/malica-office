@@ -1228,7 +1228,7 @@ export function ARegler() {
       </div>
       {ouverts.map((p) => (
         <div key={p.paiement_id} className="ln" data-paiement={p.paiement_id}>
-          <b>{libelleDuPaiement(p, t)}</b>
+          <b>{libelleDuPaiement(p, t, locale)}</b>
           <span className="mt">{montantEtDevise(montant(p.montant_ttc, locale), p.devise)}</span>
           {/* Le verdict qu'on vient de recevoir se dit une fois, sous la carte. */}
           {p.etat === "non_abouti" ? (

@@ -248,6 +248,7 @@ export const ar: Dict = {
   "pack.ratified": "مرجع مصادق عليه",
   "pack.none": "لا يوجد مرجع محمّل لهذه الولاية.",
 
+  "common.allerAuContenu": "الانتقال إلى المحتوى",
   "common.loading": "جارٍ التحميل…",
   "common.aide": "اعرف المزيد",
   "common.lireLaSuite": "قراءة المزيد",
@@ -337,6 +338,11 @@ export const ar: Dict = {
   "pme.list.transmettre.confirmer#other": "تأكيد: إرسال {count} وثائق",
   "pme.list.transmettre.fait#one": "أُرسلت وثيقة واحدة إلى محاسبك.",
   "pme.list.transmettre.fait#other": "أُرسلت {count} وثائق إلى محاسبك.",
+  "pme.list.toutes": "كلّ الوثائق",
+  "libelle.remarque.court": "قصير جدًا لتحديد العملية.",
+  "libelle.remarque.indistinct": "لا يميّز هذا القيد عن قيد آخر في اليوم نفسه.",
+  "libelle.remarque.montant": "يكرّر مبلغًا تحمله الأسطر أصلًا.",
+  "libelle.remarque.long": "يتجاوز {max} حرفًا وسيُقطع في ميزان المراجعة.",
   "pme.list.empty": "لا توجد وثيقة.",
   "pme.list.nonLue": "لم تُقرأ بعد",
   "pme.list.sansEmetteur": "لم يُعثر على المُصدِر",
@@ -2203,6 +2209,8 @@ export const ar: Dict = {
   "cab.settings.defauts": "هذه إعدادات السوكل الافتراضية: لم تضبط المحاسبة شيئًا بعد.",
   "cab.settings.cal.lede":
     "التواريخ تأتي من حزمة الاختصاص. يقول هذا الجدول أيّها ينطبق على أي قطاع ولأي سنة — وهو ما يغذّي تبويب الآجال في كل ملف.",
+  "cab.settings.lectureSeule":
+    "يدير الخبير إعدادات المحاسبة وفريقها. يمكنك الاطّلاع عليها؛ لأيّ تغيير، توجّه إليه.",
   "cab.settings.cal.lectureSeule":
     "يضبط الخبير رزنامة المحاسبة. يمكنك الاطّلاع عليها؛ لأيّ تغيير أو تأجيل، توجّه إليه.",
   "cab.settings.cal.exercice": "السنة",
@@ -2628,7 +2636,8 @@ export const ar: Dict = {
   "refus.export.trop_de_demandes": "يجري بالفعل تحضير تصدير لهذه الشركة. أعد المحاولة بعد لحظة.",
   "refus.export.originaux_absents": "لا يوجد أصل مقروء لهذه الوثائق: لم يُصدَّر شيء.",
   "refus.export.reglage_absent": "لم تُضبط حدود التصدير بعد: التصدير غير متاح حاليًا.",
-  "refus.place.offre_pleine": "كلّ مقاعد هذه الباقة مشغولة ({places} في المجموع).",
+  "refus.place.offre_pleine":
+    "كلّ مقاعد هذه الباقة مشغولة ({places} في المجموع). يمكن للمالك الرئيسي تغيير الباقة أو تحرير مقعد.",
   "refus.abonnement.deja_propose": "اشتراك مقترح أو مُسند مسبقًا لهذا الملف من محاسبة.",
   "refus.abonnement.deja_l_offre_du_client":
     "لدى الحريف هذا العرض مسبقًا على نفقته: لا شيء للترقية.",
@@ -3219,6 +3228,11 @@ export const ar: Dict = {
   "pme.echeances.source": "تواريخ مستخرجة من حزمة الاختصاص السارية.",
   "fiche.champ.forme": "الشكل القانوني",
   "fiche.champ.mode": "طريقة الإيداع",
+  "fiche.regime.imposition.reel": "النظام الحقيقي",
+  "fiche.regime.imposition.forfaitaire": "النظام التقديري",
+  "fiche.regime.tva.assujetti": "خاضع للأداء على القيمة المضافة",
+  "fiche.regime.tva.non_assujetti": "غير خاضع للأداء على القيمة المضافة",
+  "fiche.regime.tva.partiel": "خاضع جزئيًا (نسبة الطرح)",
   "fiche.forme.physique": "شخص طبيعي",
   "fiche.forme.morale": "شخص معنوي",
   "fiche.mode.papier": "إيداع ورقي",
@@ -4287,6 +4301,9 @@ export const ar: Dict = {
   "tour.grille": "جدول الأسعار",
   "tour.grille.date": "تاريخ السريان (تُطبَّق مهلة الإشعار: يذكر التحقق أول تاريخ مسموح)",
   "tour.grille.offres": "الباقات",
+  "tour.grille.recharge": "رصيد {count} قراءة",
+  "tour.grille.recharge#one": "رصيد قراءة واحدة",
+  "tour.grille.recharge#other": "رصيد {count} قراءة",
   "tour.grille.recharges": "الأرصدة",
   "tour.grille.verifier": "تحقق",
   "tour.grille.publier": "نشر",
@@ -4720,6 +4737,21 @@ export const ar: Dict = {
   "refus.paiement.hote_non_autorise": "هذا العنوان لا يخص مزوّد الدفع هذا.",
   "refus.paiement.montant_different":
     "المبلغ الذي أكّده المزوّد ليس مبلغ الدفع: لم تتم أي تسوية، وتم إعلام فريق ALGORIA.",
+  "pme.paiement.detail.abonnement": "اشتراك {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuel": "اشتراك سنوي {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuelOffert":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.annuelOffert#one":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها شهر مجاني واحد",
+  "pme.paiement.detail.annuelOffert#other":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.recharge": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.recharge#one": "رصيد قراءة واحدة — {le}",
+  "pme.paiement.detail.recharge#other": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "رصيد تلقائي قراءة واحدة — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.releve": "كشف {mois}",
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
   "pme.reglages.factures.vide": "لا فواتير بعد: تظهر الأولى هنا فور أول دفع.",

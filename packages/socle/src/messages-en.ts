@@ -254,6 +254,7 @@ export const en: Dict = {
   "pack.ratified": "Reference set ratified",
   "pack.none": "No reference set loaded for this jurisdiction.",
 
+  "common.allerAuContenu": "Skip to content",
   "common.loading": "Loading…",
   "common.aide": "Learn more",
   "common.lireLaSuite": "Read more",
@@ -346,6 +347,12 @@ export const en: Dict = {
   "pme.list.transmettre.confirmer#other": "Confirm: send {count} documents",
   "pme.list.transmettre.fait#one": "One document has been sent to your accountant.",
   "pme.list.transmettre.fait#other": "{count} documents have been sent to your accountant.",
+  "pme.list.toutes": "All documents",
+  "libelle.remarque.court": "Too short to identify the transaction.",
+  "libelle.remarque.indistinct":
+    "Does not distinguish this entry from another one on the same day.",
+  "libelle.remarque.montant": "Repeats an amount the lines already carry.",
+  "libelle.remarque.long": "Longer than {max} characters: it will be cut in the trial balance.",
   "pme.list.empty": "No document yet.",
   "pme.list.nonLue": "Not read yet",
   "pme.list.sansEmetteur": "Issuer not found",
@@ -2260,6 +2267,8 @@ export const en: Dict = {
   "cab.settings.defauts": "These are the Socle defaults: the accountant has not set anything yet.",
   "cab.settings.cal.lede":
     "Dates come from the jurisdiction pack. This table says which apply to which sector, and for which year — it feeds the Deadlines tab of every file.",
+  "cab.settings.lectureSeule":
+    "The settings and the team are managed by the chartered accountant. You can consult them; for a change, ask them.",
   "cab.settings.cal.lectureSeule":
     "The accounting calendar is set by the chartered accountant. You can consult it; for a change or an extension, ask them.",
   "cab.settings.cal.exercice": "Year",
@@ -2726,7 +2735,8 @@ export const en: Dict = {
     "None of these documents has a readable original: nothing was exported.",
   "refus.export.reglage_absent":
     "The export limits are not set yet: exporting is not available for now.",
-  "refus.place.offre_pleine": "All the seats of this plan are taken ({places} in total).",
+  "refus.place.offre_pleine":
+    "All the seats of this plan are taken ({places} in total). The main owner can change plan or free a seat.",
   "refus.abonnement.deja_propose":
     "A subscription is already offered to or assigned to this file by an accountant.",
   "refus.abonnement.deja_l_offre_du_client":
@@ -3383,6 +3393,11 @@ export const en: Dict = {
   "pme.echeances.source": "Dates derived from the active jurisdiction pack.",
   "fiche.champ.forme": "Legal form",
   "fiche.champ.mode": "Filing mode",
+  "fiche.regime.imposition.reel": "Actual-profit regime",
+  "fiche.regime.imposition.forfaitaire": "Flat-rate regime",
+  "fiche.regime.tva.assujetti": "Liable to VAT",
+  "fiche.regime.tva.non_assujetti": "Not liable to VAT",
+  "fiche.regime.tva.partiel": "Partially liable (deduction ratio)",
   "fiche.forme.physique": "Natural person",
   "fiche.forme.morale": "Legal entity",
   "fiche.mode.papier": "Paper filing",
@@ -4481,6 +4496,9 @@ export const en: Dict = {
   "tour.grille.date":
     "Effective date (the notice period applies: the check gives the first allowed date)",
   "tour.grille.offres": "Plans",
+  "tour.grille.recharge": "Top-up of {count} reads",
+  "tour.grille.recharge#one": "Top-up of 1 read",
+  "tour.grille.recharge#other": "Top-up of {count} reads",
   "tour.grille.recharges": "Top-ups",
   "tour.grille.verifier": "Check",
   "tour.grille.publier": "Publish",
@@ -4925,6 +4943,21 @@ export const en: Dict = {
   "refus.paiement.hote_non_autorise": "This address does not belong to this payment provider.",
   "refus.paiement.montant_different":
     "The amount confirmed by the provider is not the payment amount: nothing was settled, and the ALGORIA team has been notified.",
+  "pme.paiement.detail.abonnement": "{offre} subscription — {du} to {au}",
+  "pme.paiement.detail.annuel": "{offre} annual subscription — {du} to {au}",
+  "pme.paiement.detail.annuelOffert":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.annuelOffert#one":
+    "{offre} annual subscription — {du} to {au}, including 1 free month",
+  "pme.paiement.detail.annuelOffert#other":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.recharge": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.recharge#one": "Top-up of 1 read — {le}",
+  "pme.paiement.detail.recharge#other": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Automatic top-up of 1 read — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.releve": "Statement for {mois}",
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
   "pme.reglages.factures.vide":

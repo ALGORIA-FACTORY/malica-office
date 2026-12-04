@@ -3,19 +3,56 @@
  *
  * La base nomme un paiement de facture par le NUMÉRO de la facture
  * (`public.paiement_facture_preparer`) : un numéro ne se traduit pas, la
- * phrase qui l'entoure si. Les autres paiements gardent le libellé que la
- * base leur donne.
+ * phrase qui l'entoure si. Les autres paiements portent un libellé composé en
+ * français, celui de la future ligne de facture : l'écran ne le recopie pas, il
+ * dit les faits que la base rend à côté (`detail` : la nature, l'offre, la
+ * période, les lectures) dans la langue de la personne (recette H-02). Sans
+ * faits, le libellé de la base reste.
  */
 import type { MessageKey } from "@/i18n";
 import type { EtatDeFacture, PaiementEnLigne } from "@malica/socle/ports/repositories";
 
+import { dateEnChiffres } from "./lisible";
+
 export function libelleDuPaiement(
-  p: Pick<PaiementEnLigne, "objet" | "libelle">,
+  p: Pick<PaiementEnLigne, "objet" | "libelle" | "detail">,
   t: (k: MessageKey, v?: Record<string, string | number>) => string,
+  locale: string,
 ): string {
-  return p.objet === "facture"
-    ? t("pme.reglages.paiement.facture", { numero: p.libelle })
-    : p.libelle;
+  if (p.objet === "facture") return t("pme.reglages.paiement.facture", { numero: p.libelle });
+  const d = p.detail;
+  if (!d) return p.libelle;
+  const jour = (iso: string) => dateEnChiffres(iso, locale);
+  switch (d.nature) {
+    case "abonnement":
+      return t("pme.paiement.detail.abonnement", {
+        offre: d.offre,
+        du: jour(d.du),
+        au: jour(d.au),
+      });
+    case "annuel":
+      return d.mois_offerts
+        ? t("pme.paiement.detail.annuelOffert", {
+            offre: d.offre,
+            du: jour(d.du),
+            au: jour(d.au),
+            count: d.mois_offerts,
+          })
+        : t("pme.paiement.detail.annuel", { offre: d.offre, du: jour(d.du), au: jour(d.au) });
+    case "recharge":
+      return t(
+        d.automatique ? "pme.paiement.detail.rechargeAuto" : "pme.paiement.detail.recharge",
+        { count: d.lectures, le: jour(d.le) },
+      );
+    case "releve":
+      return t("pme.paiement.detail.releve", {
+        mois: new Intl.DateTimeFormat(locale, {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(`${d.periode.slice(0, 10)}T00:00:00Z`)),
+      });
+  }
 }
 
 /** L'état d'une facture (`facturation.encours_v`), dit dans la langue de la personne. */

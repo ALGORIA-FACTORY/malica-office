@@ -175,7 +175,13 @@ function LaGrilleProposee() {
       {grille.recharges.map((r, i) => (
         <fieldset key={r.code} className="mt-2" data-recharge={r.code}>
           <legend>
-            <b>{String(r["libelle"] ?? r.code)}</b>
+            {/* Le nom se compose du nombre de lectures, dans la langue de l'écran : le
+                libellé de `ref.recharges` n'existe qu'en français (recette H-02). */}
+            <b>
+              {Number.isFinite(Number(r["lectures"]))
+                ? t("tour.grille.recharge", { count: Number(r["lectures"]) })
+                : r.code}
+            </b>
           </legend>
           <div className="grid grid-cols-3 gap-2">
             {CHAMPS_RECHARGE.map(([cle, libelle]) => (

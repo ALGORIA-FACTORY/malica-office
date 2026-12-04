@@ -59,8 +59,8 @@ describe("retirer quelqu'un de l'équipe", () => {
         />
       </QueryClientProvider>,
     );
-    expect(screen.getAllByText(/cab\.onb\.role\.collaborateur/)).toHaveLength(1);
-    expect(screen.getAllByText(/cab\.onb\.role\.assistant/)).toHaveLength(1);
+    expect(screen.getAllByText(/cab\.rail\.role\.collaborateur/)).toHaveLength(1);
+    expect(screen.getAllByText(/cab\.rail\.role\.assistant/)).toHaveLength(1);
     expect(screen.queryByText(/pme\.membres\.role/)).toBeNull();
   });
 

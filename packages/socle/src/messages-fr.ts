@@ -256,6 +256,7 @@ export const fr = {
   "pack.ratified": "Référentiel ratifié",
   "pack.none": "Aucun référentiel chargé pour cette juridiction.",
 
+  "common.allerAuContenu": "Aller au contenu",
   "common.loading": "Chargement…",
   "common.aide": "En savoir plus",
   "common.lireLaSuite": "Lire la suite",
@@ -348,6 +349,11 @@ export const fr = {
   "pme.list.transmettre.confirmer#other": "Confirmer : transmettre {count} pièces",
   "pme.list.transmettre.fait#one": "Une pièce est partie chez votre comptabilité.",
   "pme.list.transmettre.fait#other": "{count} pièces sont parties chez votre comptabilité.",
+  "pme.list.toutes": "Toutes les pièces",
+  "libelle.remarque.court": "Trop court pour identifier l'opération.",
+  "libelle.remarque.indistinct": "Ne distingue pas cette écriture d'une autre du même jour.",
+  "libelle.remarque.montant": "Répète un montant que les lignes portent déjà.",
+  "libelle.remarque.long": "Dépasse {max} caractères et se coupera en balance.",
   "pme.list.empty": "Aucune pièce déposée.",
   "pme.list.nonLue": "Pas encore lue",
   "pme.list.sansEmetteur": "Émetteur non trouvé",
@@ -2336,6 +2342,8 @@ export const fr = {
   "cab.settings.defauts": "Ce sont les défauts du Socle : la comptabilité n’a encore rien réglé.",
   "cab.settings.cal.lede":
     "Les dates viennent du pack de juridiction. Ce tableau dit lesquelles s’appliquent à quel secteur, et pour quelle année — c’est ce qui alimente l’onglet Échéances de chaque dossier.",
+  "cab.settings.lectureSeule":
+    "Les réglages et l'équipe de la comptabilité sont gérés par l'expert. Vous les consultez ; pour un changement, adressez-vous à lui.",
   "cab.settings.cal.lectureSeule":
     "Le calendrier de la comptabilité est réglé par l'expert. Vous le consultez ; pour un changement ou un report, adressez-vous à lui.",
   "cab.settings.cal.exercice": "Exercice",
@@ -2814,7 +2822,8 @@ export const fr = {
     "Aucun original de ces pièces n'est lisible : rien n'a été exporté.",
   "refus.export.reglage_absent":
     "Les limites d'un export ne sont pas encore réglées : l'export n'est pas disponible pour l'instant.",
-  "refus.place.offre_pleine": "Toutes les places de cette offre sont prises ({places} au total).",
+  "refus.place.offre_pleine":
+    "Toutes les places de cette offre sont prises ({places} au total). Le propriétaire principal peut changer d’offre ou libérer une place.",
   "refus.abonnement.deja_propose":
     "Un abonnement est déjà proposé ou attribué à ce dossier par une comptabilité.",
   "refus.abonnement.deja_l_offre_du_client":
@@ -3482,6 +3491,11 @@ export const fr = {
   "pme.echeances.source": "Dates dérivées du pack de juridiction en vigueur.",
   "fiche.champ.forme": "Forme juridique",
   "fiche.champ.mode": "Mode de dépôt",
+  "fiche.regime.imposition.reel": "Régime réel",
+  "fiche.regime.imposition.forfaitaire": "Régime forfaitaire",
+  "fiche.regime.tva.assujetti": "Assujetti à la TVA",
+  "fiche.regime.tva.non_assujetti": "Non assujetti à la TVA",
+  "fiche.regime.tva.partiel": "Assujetti partiel (prorata de déduction)",
   "fiche.forme.physique": "Personne physique",
   "fiche.forme.morale": "Personne morale",
   "fiche.mode.papier": "Dépôt papier",
@@ -4606,6 +4620,9 @@ export const fr = {
   "tour.grille.date":
     "Date d'effet (le préavis s'applique : la vérification dit la première date permise)",
   "tour.grille.offres": "Offres",
+  "tour.grille.recharge": "Recharge de {count} lectures",
+  "tour.grille.recharge#one": "Recharge d’une lecture",
+  "tour.grille.recharge#other": "Recharge de {count} lectures",
   "tour.grille.recharges": "Recharges",
   "tour.grille.verifier": "Vérifier",
   "tour.grille.publier": "Publier",
@@ -5061,6 +5078,21 @@ export const fr = {
     "Cette adresse n'appartient pas à ce prestataire de paiement.",
   "refus.paiement.montant_different":
     "Le montant confirmé par le prestataire n'est pas celui du paiement : rien n'a été réglé, l'équipe ALGORIA est prévenue.",
+  "pme.paiement.detail.abonnement": "Abonnement {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuel": "Abonnement annuel {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuelOffert":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.annuelOffert#one":
+    "Abonnement annuel {offre} — du {du} au {au}, dont un mois offert",
+  "pme.paiement.detail.annuelOffert#other":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.recharge": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.recharge#one": "Recharge d’une lecture — {le}",
+  "pme.paiement.detail.recharge#other": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Recharge automatique d’une lecture — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.releve": "Relevé de {mois}",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
   "pme.reglages.factures.vide":

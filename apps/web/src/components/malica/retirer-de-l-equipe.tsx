@@ -11,7 +11,7 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { roleDuCabinetLisible } from "@/lib/role-lisible";
+import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { CabinetMember } from "@malica/socle/ports/repositories";
 
@@ -64,7 +64,7 @@ export function RetirerDeLEquipe({ membres }: { membres: readonly CabinetMember[
             >
               <span className="min-w-0 text-[13px]">
                 <span className="font-medium">{m.nom ?? m.email}</span>
-                <span className="text-text-2"> · {roleDuCabinetLisible(m.role, t)}</span>
+                <span className="text-text-2"> · {roleDuCabinet(m.role, t)}</span>
               </span>
               {aConfirmer === m.userId ? (
                 <span className="flex gap-2">

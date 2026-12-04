@@ -26,6 +26,7 @@ import { ficheComplete } from "@/lib/etat-des-clients";
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { cn } from "@/lib/utils";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   ClientSummary,
@@ -755,7 +756,7 @@ function OngletSociete({
                 .filter((r) => r.axe === axe)
                 .map((r) => (
                   <option key={r.code} value={r.code}>
-                    {r.libelle}
+                    {libelleDuRegime(r, t)}
                   </option>
                 ))}
             </select>

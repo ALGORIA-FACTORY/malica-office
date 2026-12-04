@@ -2341,7 +2341,7 @@
 [data-surface="pme"] [data-ecran="accueil"] .echec b{font-size:1.0625rem;font-weight:700}
 [data-surface="pme"] [data-ecran="accueil"] .echec .bd span{font-size:.875rem;color:var(--ve)}
 [data-surface="pme"] [data-ecran="accueil"] .echec .voir{flex:none;min-height:40px;padding:0 1rem;display:grid;place-items:center;border-radius:999px;background:var(--tx);color:var(--bg);font-size:.875rem;font-weight:600}
-[data-surface="pme"] [data-ecran="bibliotheque"] .fil .alire{flex:none;white-space:nowrap;display:inline-flex;align-items:center;min-height:34px;padding:0 .875rem;border-radius:999px; background:var(--am-d);color:var(--am);font-size:.8125rem;font-weight:700;text-decoration:none}
+[data-surface="pme"] [data-ecran="bibliotheque"] .fil .alire{flex:none;white-space:nowrap;display:inline-flex;align-items:center;min-height:34px;padding:0 .875rem;border-radius:999px; background:var(--am);color:var(--bg);font-size:.8125rem;font-weight:700;text-decoration:none}
 [data-surface="pme"] [data-ecran="alire"] .tete{display:flex;align-items:center;gap:.75rem;padding:1rem var(--gout) .5rem}
 [data-surface="pme"] [data-ecran="alire"] .tete .bk{width:44px;height:44px;border-radius:50%;border:0;background:var(--d2);color:var(--tx); display:grid;place-items:center;cursor:pointer;flex:none}
 [data-surface="pme"] [data-ecran="alire"] .tete .bk svg{width:20px;height:20px;stroke-width:2}

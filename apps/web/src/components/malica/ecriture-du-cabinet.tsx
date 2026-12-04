@@ -780,7 +780,7 @@ export function EcritureDuCabinet({
             // écrit, mais il voit ce qu'un contrôleur verra.
             <ul className="space-y-0.5 text-[11px] text-signal-warn">
               {remarques.map((r) => (
-                <li key={r}>{r}</li>
+                <li key={r.cle}>{t(r.cle, r.valeurs)}</li>
               ))}
             </ul>
           ) : null}
