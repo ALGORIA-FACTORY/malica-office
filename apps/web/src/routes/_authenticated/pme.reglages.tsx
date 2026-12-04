@@ -1541,8 +1541,12 @@ export function LeMandat({
         <div className="mt-2">
           {/* Ce que la révocation fait se dit au moment du geste, pas en permanence. */}
           <p className="t-body">{t("pme.reglages.org.revocation")}</p>
-          {/* Ce que devient l'abonnement qu'elle payait, avant le geste (D-04). */}
-          <LAbonnementApresLeMandat tenantId={tenantId} className="t-body" />
+          {/* Ce que devient l'abonnement qu'elle payait, avant le geste (D-04).
+              Web et PWA seulement : la coque ne parle pas d'abonnement.
+              `__COMMERCE__`, plié avant le découpage (`capabilities/coque.ts`). */}
+          {__COMMERCE__ ? (
+            <LAbonnementApresLeMandat tenantId={tenantId} className="t-body" />
+          ) : null}
           <p className="t-body">
             {t("pme.reglages.org.mandat.motif.aide", { nom: m.comptabilite })}
           </p>

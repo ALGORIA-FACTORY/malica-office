@@ -120,11 +120,15 @@ function MandatsProposes({
                 <p className="mt-2 text-[12.5px] leading-[1.5]">
                   {t("pme.mandat.quitter.aide", { ancienne: m.remplace, cabinet: m.cabinet })}
                 </p>
-                {/* Ce que devient l'abonnement qu'elle payait, avant de répondre (D-04). */}
-                <LAbonnementApresLeMandat
-                  tenantId={tenantId}
-                  className="mt-1 text-[12.5px] font-medium leading-[1.5]"
-                />
+                {/* Ce que devient l'abonnement qu'elle payait, avant de répondre (D-04).
+                    Web et PWA seulement : la coque ne parle pas d'abonnement.
+                    `__COMMERCE__`, plié avant le découpage (`capabilities/coque.ts`). */}
+                {__COMMERCE__ ? (
+                  <LAbonnementApresLeMandat
+                    tenantId={tenantId}
+                    className="mt-1 text-[12.5px] font-medium leading-[1.5]"
+                  />
+                ) : null}
                 <input
                   value={motifs[m.id] ?? ""}
                   onChange={(e) => setMotifs((x) => ({ ...x, [m.id]: e.target.value }))}
