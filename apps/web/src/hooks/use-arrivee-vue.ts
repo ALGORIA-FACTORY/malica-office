@@ -68,14 +68,23 @@ export function useArriveeVue(): ArriveeVue & { marquerVue: () => void } {
 }
 
 /**
- * Faut-il présenter l'arrivée ? Trois conditions, et il faut toutes les
- * réunir : un dossier qui n'a jamais reçu de pièce, tenu par son titulaire, et
- * une présentation que CE COMPTE n'a jamais écartée — lue sur le serveur.
+ * Faut-il présenter l'arrivée ? Quatre conditions, et il faut toutes les
+ * réunir : un dossier qui n'a jamais reçu de pièce, tenu par son titulaire,
+ * une présentation que CE COMPTE n'a jamais écartée — lue sur le serveur —, et
+ * une société qui n'est pas archivée : l'arrivée mène à des gestes d'écriture
+ * qu'une archive ne propose plus (re-test F-21).
  */
 export function arriveeAPresenter(etat: {
   dossierNeuf: boolean;
   titulaire: boolean;
+  archivee: boolean;
   arrivee: ArriveeVue;
 }): boolean {
-  return etat.dossierNeuf && etat.titulaire && etat.arrivee.chargee && !etat.arrivee.vue;
+  return (
+    etat.dossierNeuf &&
+    etat.titulaire &&
+    !etat.archivee &&
+    etat.arrivee.chargee &&
+    !etat.arrivee.vue
+  );
 }

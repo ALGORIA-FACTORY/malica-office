@@ -14,6 +14,7 @@
  */
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 
+import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
 import { usePme } from "@/components/malica/pme-context";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
@@ -27,7 +28,12 @@ export const Route = createFileRoute("/_authenticated/pme/suite")({
   validateSearch: (s: Record<string, unknown>): { etape: Etape } => ({
     etape: s["etape"] === "comptabilite" ? "comptabilite" : "forfait",
   }),
-  component: Suite,
+  // Une société archivée ne se voit pas offrir l'arrivée (re-test F-21).
+  component: () => (
+    <HorsDeLArchive>
+      <Suite />
+    </HorsDeLArchive>
+  ),
 });
 
 function Suite() {

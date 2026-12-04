@@ -137,6 +137,7 @@ describe("quand présenter l'arrivée", () => {
   const etat = (o: Partial<Parameters<typeof arriveeAPresenter>[0]> = {}) => ({
     dossierNeuf: true,
     titulaire: true,
+    archivee: false,
     arrivee: { chargee: true, vue: false },
     ...o,
   });
@@ -152,5 +153,8 @@ describe("quand présenter l'arrivée", () => {
   it("jamais pour un dossier qui a déjà des pièces, ni pour un non-titulaire", () => {
     expect(arriveeAPresenter(etat({ dossierNeuf: false }))).toBe(false);
     expect(arriveeAPresenter(etat({ titulaire: false }))).toBe(false);
+  });
+  it("jamais pour une société archivée (re-test F-21)", () => {
+    expect(arriveeAPresenter(etat({ archivee: true }))).toBe(false);
   });
 });

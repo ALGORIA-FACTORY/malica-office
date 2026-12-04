@@ -8,6 +8,10 @@
  * réactive. La base refuse toute écriture (`refus.societe.archivee`) ; le bandeau prévient,
  * il ne protège pas.
  */
+import { Navigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+
+import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { dateEnLettres } from "@/lib/lisible";
 
@@ -26,4 +30,15 @@ export function BandeauSocieteArchivee({ archiveeLe }: { archiveeLe: string | nu
       <p className="mt-1 text-text-2">{t("pme.archivee.texte")}</p>
     </div>
   );
+}
+
+/**
+ * Le parcours d'arrivée (`/pme/bienvenue`, `/pme/suite`) n'est pas offert à une société
+ * archivée : il mène à des gestes d'écriture (confirmer le matricule, souscrire, inviter sa
+ * comptabilité) que l'archive ne propose plus. Ouvert par son adresse, il ramène à l'accueil,
+ * qui porte le bandeau (re-test F-21).
+ */
+export function HorsDeLArchive({ children }: { children: ReactNode }) {
+  const { archivee } = usePme();
+  return archivee ? <Navigate to="/pme" replace /> : children;
 }
