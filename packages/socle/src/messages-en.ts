@@ -3978,6 +3978,7 @@ export const en: Dict = {
   "cab.dos.mois": "Month",
   "cab.dos.panel":
     "I read this file through its booked entries: the income statement and VAT come from the Socle engines, with their period. I compute nothing myself.",
+  "cab.dos.horsPerimetre":
     "This file is not assigned to you, or is not a client of your accounting firm.",
   "cab.pil.panel":
     "I read the accounting team’s workload in its assignments and delays. I assign nobody: I show where the queue piles up.",

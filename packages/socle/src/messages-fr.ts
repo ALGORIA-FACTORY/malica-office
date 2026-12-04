@@ -4086,6 +4086,7 @@ export const fr = {
   "cab.dos.mois": "Mois",
   "cab.dos.panel":
     "Je lis ce dossier dans ses écritures comptabilisées : le compte de résultat et la TVA viennent des moteurs du Socle, avec leur période. Je ne calcule rien moi-même.",
+  "cab.dos.horsPerimetre":
     "Ce dossier ne vous est pas confié, ou n’est pas un client de votre comptabilité.",
   "cab.pil.panel":
     "Je lis la charge de la comptabilité dans ses affectations et ses délais. Je n’affecte personne : je montre où la file s’accumule.",
