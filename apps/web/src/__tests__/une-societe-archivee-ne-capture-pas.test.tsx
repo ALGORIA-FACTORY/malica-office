@@ -16,6 +16,7 @@ import { fr } from "@malica/socle/messages-fr";
 const monde = vi.hoisted(() => ({
   archivee: false,
   elements: [] as unknown[],
+  pieces: [] as unknown[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -33,7 +34,7 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 vi.mock("@/hooks/use-pieces-lues", () => ({
   clePiecesLues: (t: string) => ["pieces-lues", t],
-  usePiecesLues: () => ({ data: [], isPending: false, isSuccess: true }),
+  usePiecesLues: () => ({ data: monde.pieces, isPending: false, isSuccess: true }),
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
   useDossiers: () => ({
@@ -146,6 +147,7 @@ describe("une société archivée ne capture pas (H-16)", () => {
   beforeEach(() => {
     monde.archivee = false;
     monde.elements = [];
+    monde.pieces = [];
   });
 
   it("la tuile vide d'une société archivée n'ouvre pas la capture et ne dit pas « + Ajouter »", () => {
@@ -185,5 +187,45 @@ describe("une société archivée ne capture pas (H-16)", () => {
     const html = capture();
     expect(html).toContain(dire("pme.capture.file.attente#one", { count: 1 }));
     expect(html).not.toContain(dire("pme.capture.file.attente#other", { count: 2 }));
+  });
+});
+
+/*
+ * Recette H-23 : la pièce d'un envoi refusé (413, vide sur le serveur) comptait
+ * dans le lot — « 1 pièce », « Suivant (1) » — pendant le refus, et menait à
+ * « Lire la pièce » sur une pièce que l'abandon allait effacer.
+ */
+describe("un envoi refusé ne compte pas dans le lot (H-23)", () => {
+  const VIDE = "0b6f1d2e-3c4a-4b5c-8d9e-0f1a2b3c4d5e";
+  const pieceVide = {
+    id: VIDE,
+    status: "capturee",
+    createdAt: "2026-12-04T10:00:00Z",
+    auteurId: null,
+    vis: "entite",
+  };
+
+  beforeEach(() => {
+    monde.archivee = false;
+    monde.elements = [];
+    monde.pieces = [pieceVide];
+  });
+
+  it("sans refus, la pièce capturée se propose : « Suivant (1) »", () => {
+    expect(capture()).toContain(dire("pme.capture.repondre", { count: 1 }));
+  });
+
+  it("tenue refusée par la file, elle n'est ni comptée ni proposée", () => {
+    monde.elements = [
+      {
+        ...element("lourde", "echec_definitif", "refus.piece.trop_volumineuse?limite=40"),
+        pieceId: VIDE,
+        octetsDeposes: false,
+      },
+    ];
+    const html = capture();
+    expect(html).not.toContain(dire("pme.capture.repondre", { count: 1 }));
+    expect(html).not.toContain(dire("pme.capture.lot.nonLues#one", { count: 1 }));
+    expect(html).toContain(fr["pme.file.abandonner"]);
   });
 });

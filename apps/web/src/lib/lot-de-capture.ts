@@ -151,3 +151,43 @@ export function urlDeLaReprise(
     ...(identifiants.length > 0 && etape >= 1 && etape <= 7 ? { etape } : {}),
   };
 }
+
+/**
+ * Le lot sans les pièces que la file tient REFUSÉES (recette H-23). Un envoi
+ * refusé (trop lourd, mauvais type) a déjà sa pièce sur le serveur, vide : elle
+ * n'est pas à destiner ni à lire tant que le refus n'est pas tranché — et,
+ * abandonnée, elle est effacée. « Suivant (1) » ne la compte pas.
+ */
+export function ecarterLesRefusees<P extends { id: string }>(
+  pieces: P[],
+  refusees: readonly string[],
+): P[] {
+  if (refusees.length === 0) return pieces;
+  const ecartees = new Set(refusees);
+  return pieces.filter((p) => !ecartees.has(p.id));
+}
+
+/**
+ * Les pièces des éléments refusés de la file, en une clé d'URL : stable d'un
+ * rendu à l'autre (la file publie un tableau neuf à chaque fois), et relue par
+ * `identifiantsDuLot`.
+ */
+export function piecesDesRefus(refusees: readonly { pieceId: string | null }[]): string {
+  return refusees.flatMap((e) => (e.pieceId ? [e.pieceId] : [])).join(",");
+}
+
+/**
+ * L'URL du lot sans une pièce — celle qu'un abandon vient d'effacer (recette
+ * H-23 : l'URL gardait son identifiant, et « Lire la pièce » tombait sur
+ * « Pièce introuvable »). Le dernier parti, l'écran revient à ce qu'il était
+ * avant la photo : le contexte reste, l'étape et le départ s'en vont avec le
+ * lot (`lireLotDeCapture` ne les garde qu'avec lui).
+ */
+export function retirerDuLot(lot: LotDeCapture, pieceId: string): LotDeCapture {
+  const avant = identifiantsDuLot(lot.pieces);
+  if (!avant.includes(pieceId)) return lot;
+  const reste = avant.filter((id) => id !== pieceId);
+  if (reste.length > 0) return { ...lot, pieces: reste.join(",") };
+  const { pieces: _p, depart: _d, etape: _e, ...contexte } = lot;
+  return contexte;
+}

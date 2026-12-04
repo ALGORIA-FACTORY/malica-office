@@ -43,6 +43,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 }));
 
 import {
+  effacerUnDepotAvorte,
   useDemander,
   useEnvoyer,
   useEnvoyerEnLot,
@@ -52,6 +53,7 @@ import {
   useSupprimer,
   type PieceDuCircuitWeb,
 } from "@/hooks/use-gestes-du-circuit";
+import { ErreurApi, ErreurReseau } from "@/lib/transport/erreurs";
 
 const PROPRIETAIRE = [
   "societe.tout_voir",
@@ -229,5 +231,25 @@ describe("les autres gestes", () => {
     }));
     expect(r.result.current.valeur.rappel).toBeNull();
     expect(r.result.current.valeur.suppression?.a).toBe("cabinet");
+  });
+});
+
+/*
+ * Recette H-23 : l'effacement d'un dépôt avorté avalait toute erreur — une
+ * panne passagère laissait la pièce vide sans que personne ne le sache. Une
+ * pièce déjà partie n'est rien à effacer ; une panne remonte, pour être reprise.
+ */
+describe("effacer un dépôt avorté (H-23)", () => {
+  it("une pièce effacée, ou déjà partie, est réglée", async () => {
+    await expect(effacerUnDepotAvorte("p1")).resolves.toBeUndefined();
+    api.supprimer.mockRejectedValue(new ErreurApi("refus.introuvable.piece", 404));
+    await expect(effacerUnDepotAvorte("p1")).resolves.toBeUndefined();
+  });
+
+  it("une panne (réseau, 5xx) remonte : l'appelant la reprend", async () => {
+    api.supprimer.mockRejectedValue(new ErreurApi("passerelle", 502));
+    await expect(effacerUnDepotAvorte("p1")).rejects.toBeInstanceOf(ErreurApi);
+    api.supprimer.mockRejectedValue(new ErreurReseau("injoignable"));
+    await expect(effacerUnDepotAvorte("p1")).rejects.toBeInstanceOf(ErreurReseau);
   });
 });

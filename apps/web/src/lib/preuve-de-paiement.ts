@@ -70,6 +70,10 @@ export async function photographierUnePreuve(p: {
   // L'abandon efface aussi la pièce née sans ses octets — même celle d'un
   // enregistrement encore en vol, à son retour (`vidage.abandonner`, H-20) :
   // rien ne reste vide sur le serveur.
-  await vidage().abandonner(cle);
+  // L'erreur dite reste celle du geste : un effacement qui échoue après ses
+  // reprises ne la masque pas.
+  await vidage()
+    .abandonner(cle)
+    .catch(() => null);
   throw new ErreurReseau("hors_ligne");
 }

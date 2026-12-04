@@ -150,6 +150,13 @@ export function delaiAvantEssai(tentatives: number): number {
   return Math.min(2 ** Math.max(0, tentatives - 1) * 1000, 5 * 60 * 1000);
 }
 
+/**
+ * L'effacement de la pièce vide d'un abandon (H-20, H-23) : quatre essais au
+ * plus, au rythme de `delaiAvantEssai` (1 s, 2 s, 4 s). Au-delà, l'abandon le
+ * dit au lieu d'insister — la personne attend la réponse de son geste.
+ */
+export const ESSAIS_D_EFFACEMENT = 4;
+
 export function nouvelElement(entree: NouvelElement, maintenant: number): ElementDeFile {
   return {
     ...entree,
