@@ -33,6 +33,8 @@ describe("une société archivée se lit et ne s'écrit plus", { skip: !BASE_CON
   let traitee = "";
   let ecriture = "";
   let matricule = "";
+  let bien = "";
+  let dotation = "";
 
   const tour = (methode: string, ...args: unknown[]) =>
     sousIdentiteDuServeur(operateur.id, (db) => executerRpc(db, { depot: "tour", methode, args }));
@@ -51,6 +53,34 @@ describe("une société archivée se lit et ne s'écrit plus", { skip: !BASE_CON
     await s.fait("sami", "collab.envoyer", traitee);
     await s.fait("amel", "collab.envoyer", traitee);
     ecriture = await s.priseEnCharge(traitee);
+    // Une immobilisation de la société, et sa dotation constatée par la comptabilité.
+    const annee = new Date().getUTCFullYear();
+    const categorie = (
+      await s.admin.query<{ id: string }>(
+        `select id from ref.immo_categories
+          where pack_version_id = $1 and valid_to is null order by code limit 1`,
+        [s.pack],
+      )
+    ).rows[0]!;
+    bien = await sousIdentiteDuServeur(s.gens.amel.id, async (db) => {
+      const r = await db.query<{ id: string }>(
+        `select public.immo_bien_creer($1, null, 'partage', null, $2, 'Vitrine', $3::date,
+                                       1000, 0, 'lineaire', 4::smallint, 1, 'TND', $4) as id`,
+        [s.pme, categorie.id, `${annee}-01-01`, s.pack],
+      );
+      return r.rows[0]!.id;
+    });
+    dotation = (
+      (await s.fait("expert", "immo.constaterDotation", {
+        assetId: bien,
+        exercice: annee,
+        months: 12,
+        dotation: "250.000",
+        cumul: "250.000",
+        vnc: "750.000",
+        packVersionId: s.pack,
+      })) as { ecritureId: string }
+    ).ecritureId;
     matricule = (
       await s.admin.query<{ legal_id: string }>(
         `select legal_id from identity.organizations where id = $1`,
@@ -168,6 +198,30 @@ describe("une société archivée se lit et ne s'écrit plus", { skip: !BASE_CON
     assert.deepEqual(
       ecritures.map((e) => e.id),
       [ecriture],
+    );
+  });
+
+  it("F-05 : la comptabilité relit le registre des immobilisations qu'elle a tenu", async () => {
+    const biens = (await s.fait("expert", "immo.listAssets", s.pme)) as Array<{ id: string }>;
+    assert.deepEqual(
+      biens.map((b) => b.id),
+      [bien],
+    );
+    const dotations = (await s.fait("expert", "immo.dotations", s.pme)) as Array<{
+      ecritureId: string | null;
+    }>;
+    assert.deepEqual(
+      dotations.map((d) => d.ecritureId),
+      [dotation],
+    );
+    // Lecture seule : rien ne s'y ajoute.
+    await assert.rejects(
+      sousIdentiteDuServeur(s.gens.expert.id, (db) =>
+        db.query(`update immo.assets set label = 'Modifiée' where id = $1`, [bien]),
+      ).then((r) => {
+        throw new Error(r.rowCount ? "modifiée en archive" : "aucune ligne");
+      }),
+      /refus\.societe\.archivee|permission denied|aucune ligne/,
     );
   });
 

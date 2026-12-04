@@ -535,7 +535,9 @@ function CabinetImmobilisations() {
     setError(null);
   }, [client?.tenantId]);
 
-  const canEdit = assetDotations.length === 0;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (règle 10, F-05 ; la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
+  const canEdit = assetDotations.length === 0 && !lectureSeule;
   const dateLisible = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
       day: "2-digit",
@@ -708,16 +710,25 @@ function CabinetImmobilisations() {
                     ))}
                   </select>
                 </label>
-                <ActionButton
-                  variant="ink"
-                  disabled={!pack.data}
-                  onClick={() => {
-                    setAssetId(null);
-                    setForm(emptyForm());
-                  }}
-                >
-                  {t("cab.immo.new")}
-                </ActionButton>
+                {lectureSeule ? (
+                  <span
+                    data-immo-lecture-seule
+                    className="pb-2 text-[11px] font-semibold text-muted-foreground"
+                  >
+                    {t("cab.archive.badge")}
+                  </span>
+                ) : (
+                  <ActionButton
+                    variant="ink"
+                    disabled={!pack.data}
+                    onClick={() => {
+                      setAssetId(null);
+                      setForm(emptyForm());
+                    }}
+                  >
+                    {t("cab.immo.new")}
+                  </ActionButton>
+                )}
               </div>
             ) : null}
           </>
@@ -884,7 +895,7 @@ function CabinetImmobilisations() {
                               ) : (
                                 <button
                                   type="button"
-                                  disabled={record.isPending}
+                                  disabled={record.isPending || lectureSeule}
                                   onClick={() => record.mutate({ assetId: a.id, exercice })}
                                   className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
                                 >
@@ -997,7 +1008,7 @@ function CabinetImmobilisations() {
                               ) : asset.status === "en_service" ? (
                                 <button
                                   type="button"
-                                  disabled={record.isPending}
+                                  disabled={record.isPending || lectureSeule}
                                   onClick={() =>
                                     record.mutate({ assetId: asset.id, exercice: l.exercice })
                                   }
@@ -1103,7 +1114,7 @@ function CabinetImmobilisations() {
                           <ActionButton
                             variant="ink"
                             onClick={() => sortir.mutate()}
-                            disabled={!cession || sortir.isPending}
+                            disabled={!cession || sortir.isPending || lectureSeule}
                           >
                             {t(`cab.immo.cession.record.${sortMotif}`)}
                           </ActionButton>
@@ -1188,7 +1199,8 @@ function CabinetImmobilisations() {
                           disabled={
                             !depreciation ||
                             estNul(depreciation.mouvement, decimals) ||
-                            recordDep.isPending
+                            recordDep.isPending ||
+                            lectureSeule
                           }
                         >
                           {/* Le signe se lit sur la chaîne : aucun flottant sur un montant. */}
