@@ -3738,6 +3738,7 @@ export const ar: Dict = {
   "cab.hono.facture.kicker.brouillon": "مسودة · قابلة للتعديل",
   "cab.hono.facture.titre": "الفاتورة {numero}",
   "cab.hono.facture.titre.brouillon": "فاتورة في طور المسودة",
+  "cab.hono.facture.titre.avoir": "إشعار دائن {numero}",
   "cab.hono.facture.supprimer": "حذف المسودة",
   "cab.hono.facture.enregistrer": "حفظ",
   "cab.hono.facture.emettre": "إصدار",
@@ -3843,6 +3844,7 @@ export const ar: Dict = {
   "cab.dos.mois": "الشهر",
   "cab.dos.panel":
     "أقرأ هذا الملف من قيوده المحاسَبة: حساب النتيجة والأداء يأتيان من محرّكات السوكل مع فترتهما. لا أحسب شيئًا بنفسي.",
+  "cab.dos.horsPerimetre": "هذا الملف غير مُسنَد إليك، أو ليس من حرفاء محاسبتك.",
   "cab.pil.panel":
     "أقرأ عبء المحاسبة في توزيعاتها وآجالها. لا أوزّع أحدًا: أُظهر أين تتراكم القائمة.",
   "cab.pv.title": "محاضر الجلسات",

@@ -495,15 +495,7 @@ function Coquille({
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
-        {/* Panneau fermé, la poignée de Malica flotte en bas à droite : la réserve
-            du bas laisse la dernière action (« Valider ») défiler au-dessus d'elle
-            plutôt que dessous (recette E-12). */}
-        <div
-          className={cn(
-            "cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-9 lg:py-7",
-            !panneauOuvert && "lg:pb-24",
-          )}
-        >
+        <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-9 lg:py-7">
           <Outlet />
           {panneauOuvert ? (
             <section className="mt-8 border border-border bg-card lg:hidden">
@@ -543,14 +535,10 @@ function Coquille({
             {panel ? <div className="mt-5 border-t border-border pt-4">{panel}</div> : null}
           </MalicaPanel>
         </div>
-      ) : (
-        <MalicaPoignee
-          nom={t("cab.malica.title")}
-          libelle={t("malica.panneau.ouvrir")}
-          onOuvrir={ouvrirPanneau}
-          className="fixed bottom-5 end-5 hidden lg:flex"
-        />
-      )}
+      ) : null}
+      {/* Panneau fermé, aucune poignée ne flotte au bureau : elle recouvrait la dernière
+          action de l'écran (« Valider », recette E-12, en fr, en et ar). Le bouton Malica
+          de la barre du haut ouvre le fil. */}
     </SurfaceComptabilite>
   );
 }

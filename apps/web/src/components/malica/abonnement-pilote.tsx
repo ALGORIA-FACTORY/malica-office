@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
-import { useUnSeulEnvoi } from "@/hooks/use-un-seul-envoi";
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import {
@@ -370,7 +370,7 @@ export function ChangerDOffre() {
     retry: false,
   });
 
-  const changer = useMutation({
+  const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
     onSuccess: async (r, code) => {
       setArmee(null);
@@ -410,7 +410,6 @@ export function ChangerDOffre() {
       setRetour({ offre: code, texte: refus(e, t), refus: true });
     },
   });
-  const confirmer = useUnSeulEnvoi(changer);
 
   if (!principal) {
     return (
@@ -541,7 +540,7 @@ export function ChangerDOffre() {
                   className={cn("btn", armee !== o.code && "btn-sec")}
                   disabled={changer.isPending}
                   onClick={() =>
-                    armee === o.code ? confirmer(o.code) : (setArmee(o.code), setRetour(null))
+                    armee === o.code ? changer.mutate(o.code) : (setArmee(o.code), setRetour(null))
                   }
                 >
                   {armee === o.code
@@ -588,7 +587,7 @@ export function Resilier() {
     enabled: principal && active,
     retry: false,
   });
-  const resilier = useMutation({
+  const resilier = useGesteUnique({
     mutationFn: () => office().facturation.resilierAbonnement(pme.tenantId),
     onSuccess: async (r) => {
       setArmee(false);
@@ -615,7 +614,6 @@ export function Resilier() {
     },
     onError: (e: unknown) => setRetour({ texte: refus(e, t), refus: true }),
   });
-  const confirmer = useUnSeulEnvoi(resilier);
 
   if (!principal || !active || programmee.isPending) return null;
   // Une résiliation déjà appliquée se dit dans la garde (B-17) : ici, seule la programmée.
@@ -652,7 +650,7 @@ export function Resilier() {
             type="button"
             className="btn btn-sec btn-sup"
             disabled={resilier.isPending}
-            onClick={() => confirmer(undefined)}
+            onClick={() => resilier.mutate()}
           >
             {resilier.isPending ? t("common.loading") : t("pme.reglages.resilier.confirmer")}
           </button>

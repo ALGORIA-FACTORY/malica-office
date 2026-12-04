@@ -23,6 +23,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const appels = vi.hoisted(() => ({
   encaisser: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
   enregistrer: vi.fn(async (_: Blob, nom: string) => ({ chemin: nom })),
+  avoir: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
+  facture: vi.fn(async (_: unknown) => null as unknown),
 }));
 const monde = vi.hoisted(() => ({ statut: "emise" }));
 
@@ -98,11 +100,9 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       {
         honoraires: depot({
           notesOuvertes: async () => true,
-          facture: async () =>
-            monde.statut === "brouillon"
-              ? { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null }
-              : FACTURE,
+          facture: appels.facture,
           encaisser: appels.encaisser,
+          avoir: appels.avoir,
         }),
         referential: depot({ activePack: async () => null }),
       } as Record<string, unknown>,
@@ -112,9 +112,19 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 
 import { Route } from "@/routes/_authenticated/cabinet.facture.$factureId";
 
+/** La note telle que la base la rend, selon l'état du monde. */
+function noteDuMonde(): FactureHonorairesDossier {
+  if (monde.statut === "brouillon")
+    return { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null };
+  if (monde.statut === "avoir")
+    return { ...FACTURE, numero: "H-2026-0008", avoirDe: "f0", totalTtc: "-849.470" };
+  return FACTURE;
+}
+
 const Page = (Route as unknown as { options: { component: () => ReactNode } }).options.component;
 
 function rendre() {
+  appels.facture.mockImplementation(async () => noteDuMonde());
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -179,5 +189,55 @@ describe("le PDF de la note", () => {
     rendre();
     await screen.findByText("cab.hono.facture.emettre");
     expect(screen.queryByText("cab.hono.facture.pdf")).toBeNull();
+  });
+});
+
+describe("après la recette du 4 décembre", () => {
+  it("N-02 : un double clic sur « Émettre l'avoir » n'envoie qu'un avoir, et le bouton se grise", async () => {
+    rendre();
+    fireEvent.click(await screen.findByText("cab.hono.facture.avoir"));
+    const bouton = screen.getByText("cab.hono.facture.avoir.confirmer").closest("button")!;
+    act(() => {
+      bouton.click();
+      bouton.click();
+    });
+    expect(bouton.hasAttribute("disabled")).toBe(true);
+    await act(async () => undefined);
+    expect(appels.avoir).toHaveBeenCalledTimes(1);
+  });
+
+  it("N-01 : après un refus d'encaissement, la note est relue", async () => {
+    appels.encaisser.mockImplementationOnce(() =>
+      Promise.reject(new Error("refus.honoraires.encaissable")),
+    );
+    const bouton = await ouvrirLeFormulaire();
+    const lectures = appels.facture.mock.calls.length;
+    await act(async () => {
+      bouton
+        .closest("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => expect(appels.facture.mock.calls.length).toBeGreaterThan(lectures));
+  });
+
+  it("au-delà du reste dû, l'écran le dit lui-même et rien ne part", async () => {
+    const bouton = await ouvrirLeFormulaire();
+    const champ = bouton.closest("form")!.querySelector<HTMLInputElement>('input[type="number"]')!;
+    fireEvent.change(champ, { target: { value: "900" } });
+    await act(async () => {
+      bouton
+        .closest("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(appels.encaisser).not.toHaveBeenCalled();
+    expect(screen.getByText(/refus\.honoraires\.trop_percu/)).toBeTruthy();
+    expect(bouton.closest("form")!.noValidate).toBe(true);
+  });
+
+  it("N-05 : un avoir s'intitule « Avoir », sans échéance", async () => {
+    monde.statut = "avoir";
+    rendre();
+    expect(await screen.findByText(/cab\.hono\.facture\.titre\.avoir/)).toBeTruthy();
+    expect(screen.queryByText(/cab\.hono\.facture\.echeance/)).toBeNull();
   });
 });

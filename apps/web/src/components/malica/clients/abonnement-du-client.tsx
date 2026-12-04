@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { AbonnementsDuCabinet } from "@/components/malica/abonnements-du-cabinet";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { Retour } from "@/components/malica/clients/fiche-client";
-import { useUnSeulEnvoi } from "@/hooks/use-un-seul-envoi";
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
@@ -91,7 +91,7 @@ export function OngletAbonnement({
       qc.invalidateQueries({ queryKey: ["cab-abo-attribues", org.id] }),
     ]);
   };
-  const enregistrer = useMutation({
+  const enregistrer = useGesteUnique({
     mutationFn: async () => {
       if (!etat?.accesId) {
         await office().facturation.proposerAbonnement(org.id, client.tenantId, choix);
@@ -124,7 +124,6 @@ export function OngletAbonnement({
   });
   // Un double clic ne propose pas deux fois (B-08) : la base refusait le second, l'écran
   // affichait alors le succès et le refus ensemble.
-  const envoyer = useUnSeulEnvoi(enregistrer);
   const arreter = useMutation({
     mutationFn: () => office().facturation.arreterAbonnement(etat!.accesId!),
     onSuccess: async (r) => {
@@ -297,7 +296,7 @@ export function OngletAbonnement({
               <button
                 type="button"
                 disabled={!choix || effet === "actuelle" || enregistrer.isPending}
-                onClick={() => envoyer(undefined)}
+                onClick={() => enregistrer.mutate()}
                 className="cab-button cab-button-primary"
               >
                 {!etat?.accesId
