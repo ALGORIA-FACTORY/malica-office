@@ -69,6 +69,7 @@ import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
+import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { initialesDe } from "@/lib/initiales";
@@ -288,6 +289,20 @@ function Coquille({
   const { t } = useI18n();
   const navigate = useNavigate();
   const dossierCourant = useDossierCourant();
+  /*
+   * Ouvert par la poignée, le panneau prend le focus (recette H-12) — celui qui se voit à cette
+   * largeur : le téléphone et le bureau ont chacun le leur. Ouvert d'office, il ne le vole pas.
+   */
+  const bureau = useBureau();
+  const [ouvertParGeste, setOuvertParGeste] = useState(false);
+  const ouvrirParGeste = useCallback(() => {
+    setOuvertParGeste(true);
+    ouvrirPanneau();
+  }, [ouvrirPanneau]);
+  const fermerParGeste = useCallback(() => {
+    setOuvertParGeste(false);
+    fermerPanneau();
+  }, [fermerPanneau]);
 
   const [replie, setReplie] = useState(false);
   useEffect(() => setReplie(railReplieAuDepart()), []);
@@ -477,7 +492,7 @@ function Coquille({
           detail={fil.detail}
           nonLues={nonLues}
           panneauOuvert={panneauOuvert}
-          basculerPanneau={panneauOuvert ? fermerPanneau : ouvrirPanneau}
+          basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
           clients={clients.data ?? []}
           groupes={groupesDeRecherche}
@@ -512,8 +527,9 @@ function Coquille({
                 status={t("cab.malica.status")}
                 footer={<MalicaChat tenantId={org.id} technique />}
                 framed={false}
-                onFermer={fermerPanneau}
+                onFermer={fermerParGeste}
                 fermerLibelle={t("malica.panneau.fermer")}
+                focusALOuverture={ouvertParGeste && !bureau}
               >
                 <PanneauCabinet />
                 {panel ? <div className="mt-5 border-t border-border pt-4">{panel}</div> : null}
@@ -523,7 +539,7 @@ function Coquille({
             <MalicaPoignee
               nom={t("cab.malica.title")}
               libelle={t("malica.panneau.ouvrir")}
-              onOuvrir={ouvrirPanneau}
+              onOuvrir={ouvrirParGeste}
               className="mt-8 lg:hidden"
             />
           )}
@@ -536,8 +552,9 @@ function Coquille({
             title={t("cab.malica.title")}
             status={t("cab.malica.status")}
             footer={<MalicaChat tenantId={org.id} technique />}
-            onFermer={fermerPanneau}
+            onFermer={fermerParGeste}
             fermerLibelle={t("malica.panneau.fermer")}
+            focusALOuverture={ouvertParGeste && bureau}
           >
             <PanneauCabinet />
             {panel ? <div className="mt-5 border-t border-border pt-4">{panel}</div> : null}
@@ -547,7 +564,7 @@ function Coquille({
         <MalicaPoignee
           nom={t("cab.malica.title")}
           libelle={t("malica.panneau.ouvrir")}
-          onOuvrir={ouvrirPanneau}
+          onOuvrir={ouvrirParGeste}
           className="fixed bottom-5 end-5 hidden lg:flex"
         />
       )}

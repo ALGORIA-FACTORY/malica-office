@@ -3,7 +3,14 @@
  * produit, réaligné sur la doctrine Edition One : monochrome, coins nets,
  * élévation par bordures, aucune ombre. La couleur est un signal rare.
  */
-import { Children, isValidElement, type ReactNode, type ComponentPropsWithoutRef } from "react";
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useRef,
+  type ReactNode,
+  type ComponentPropsWithoutRef,
+} from "react";
 import { Link } from "@tanstack/react-router";
 
 import { Fleche } from "@/components/malica/fleche";
@@ -487,6 +494,7 @@ export function MalicaPanel({
   framed = true,
   onFermer,
   fermerLibelle,
+  focusALOuverture = false,
 }: {
   title: string;
   status?: string;
@@ -498,9 +506,23 @@ export function MalicaPanel({
   /** Absent : le panneau ne se ferme pas. */
   onFermer?: () => void;
   fermerLibelle?: string;
+  /**
+   * Ouvert par un geste, le panneau reçoit le focus : au clavier, on sait qu'il est ouvert
+   * (recette H-12). Ouvert d'office au chargement, il ne le vole pas.
+   */
+  focusALOuverture?: boolean;
 }) {
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusALOuverture) region.current?.focus();
+  }, [focusALOuverture]);
   return (
-    <aside className={cn("flex h-full flex-col bg-card", framed && "border-s border-border")}>
+    <aside
+      ref={region}
+      aria-label={title}
+      tabIndex={-1}
+      className={cn("flex h-full flex-col bg-card", framed && "border-s border-border")}
+    >
       <div className="flex items-center gap-3 border-b border-border px-4 py-4">
         <MalicaAvatar size={40} alt={title} />
         <div className="min-w-0 flex-1">
