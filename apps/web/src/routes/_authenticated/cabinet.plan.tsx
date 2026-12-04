@@ -38,6 +38,7 @@ import {
 } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { dateEnChiffres } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -838,6 +839,7 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
       setMatricule("");
       setErreur(null);
       await queryClient.invalidateQueries({ queryKey: ["tiers", dossier, nature] });
+      await queryClient.invalidateQueries({ queryKey: ["tiers-suggeres", dossier] });
     },
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
@@ -888,6 +890,20 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
       await queryClient.invalidateQueries({ queryKey: ["tiers", dossier, nature] });
     },
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
+  /*
+   * ======================================= CE QUE LES PIÈCES FONT CONNAÎTRE
+   *
+   * Décision du 4 décembre 2026 : les corrections des utilisateurs apprennent au moteur. Un
+   * fournisseur nommé au crayon sur un achat lu avec son matricule, et absent du fichier, se
+   * propose ici ; inscrit, ses pièces suivantes ont nom et matricule PROUVÉS, sans IA. La
+   * proposition préremplit le formulaire : le comptable choisit le code et le compte collectif.
+   */
+  const suggeres = useQuery({
+    queryKey: ["tiers-suggeres", dossier],
+    queryFn: () => office().tiers.suggeres(dossier),
+    enabled: Boolean(dossier) && estFournisseur,
   });
 
   const basculer = useMutation({
@@ -952,6 +968,47 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
               </button>
             ))}
           </div>
+
+          {estFournisseur && (suggeres.data ?? []).length > 0 ? (
+            <section
+              aria-label={t("plan.tiers.suggeres.titre")}
+              className="border border-border bg-card p-3"
+            >
+              <p className={ETIQUETTE}>{t("plan.tiers.suggeres.titre")}</p>
+              <p className="mb-2 text-[12px] text-muted-foreground">
+                {t("plan.tiers.suggeres.aide")}
+              </p>
+              <ul className="grid gap-1">
+                {(suggeres.data ?? []).map((x) => (
+                  <li
+                    key={x.identifiantFiscal}
+                    className="flex flex-wrap items-center justify-between gap-2 text-[12px]"
+                  >
+                    <span>
+                      {x.raisonSociale} · <span className="num">{x.identifiantFiscal}</span> ·{" "}
+                      <span className="text-muted-foreground">
+                        {t("plan.tiers.suggeres.pieces", {
+                          count: x.pieces,
+                          date: dateEnChiffres(x.derniere, locale),
+                        })}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEnEdition(null);
+                        setRaison(x.raisonSociale);
+                        setMatricule(x.identifiantFiscal);
+                      }}
+                      className={cn(BOUTON, "py-1")}
+                    >
+                      {t("plan.tiers.suggeres.preremplir")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <form
             onSubmit={(e) => {

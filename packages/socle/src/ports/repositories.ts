@@ -961,8 +961,22 @@ export interface CompteCollectif {
   exigeAuxiliaire: boolean;
 }
 
+/**
+ * Un fournisseur qu'une personne a nommé au crayon sur un achat lu avec un matricule, et que
+ * le fichier des tiers du dossier ne porte pas encore : une proposition, jamais une écriture.
+ */
+export interface TiersSuggere {
+  raisonSociale: string;
+  identifiantFiscal: string;
+  /** Le nombre d'achats qui le nomment. */
+  pieces: number;
+  /** Le jour du plus récent. */
+  derniere: string;
+}
+
 export interface TiersRepository {
   lister(tenantId: string, nature: NatureTiers | null): Promise<Tiers[]>;
+  suggeres(tenantId: string): Promise<TiersSuggere[]>;
   comptesCollectifs(): Promise<CompteCollectif[]>;
   creer(input: {
     tenantId: string;

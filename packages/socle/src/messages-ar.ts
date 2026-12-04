@@ -149,6 +149,13 @@ export const ar: Dict = {
   "plan.tiers.bareme": "جدول معلوم الطابع",
   "plan.tiers.bareme.nonClasse": "غير مصنّف",
   "plan.tiers.add": "إضافة",
+  "plan.tiers.suggeres.titre": "موردون للتسجيل، حسب الوثائق",
+  "plan.tiers.suggeres.aide":
+    "سُمّيت بالقلم في شراء قُرئ معرّفه الجبائي. بعد تسجيلها، يُثبت الاسم والمعرّف في وثائقها اللاحقة دون ذكاء اصطناعي.",
+  "plan.tiers.suggeres.pieces": "{count} وثائق، آخرها في {date}",
+  "plan.tiers.suggeres.pieces#one": "وثيقة واحدة، في {date}",
+  "plan.tiers.suggeres.pieces#other": "{count} وثائق، آخرها في {date}",
+  "plan.tiers.suggeres.preremplir": "ملء مسبق",
   "plan.tiers.inactive": "غير نشط",
   "plan.tiers.deactivate": "تعطيل",
   "plan.tiers.edit": "تعديل",
