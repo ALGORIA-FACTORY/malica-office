@@ -16,6 +16,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     referential: { regleDeChange: api.lire },
     parametrage: { arreterReglagesComptables: api.arreter },
+    // La portée « toute la comptabilité » est celle de l'expert (H-17).
+    acces: { monAcces: async () => ({ role: "expert", droits: [] }) },
   }),
 }));
 

@@ -11,6 +11,12 @@
  * dossier (« un défaut se dit »). Deux boutons côte à côte, 48 px, même
  * largeur : le principal (ce dossier) plein, le secondaire (tout le cabinet)
  * en contour. Une valeur sans liste (un nombre de jours) se saisit.
+ *
+ * « Pour toute la comptabilité » n'est offert qu'à l'expert : la base le lui
+ * réserve (`app.peut_arreter_le_parametrage`), et le collaborateur ou
+ * l'assistant ne découvrait le refus qu'après le clic (recette H-17). La
+ * garde est celle des réglages du cabinet (H-01) ; rien n'est promis tant que
+ * le rôle n'est pas lu. Sans portée offerte, la valeur se consulte.
  */
 import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -19,6 +25,7 @@ import type { OrigineDuParametrage } from "@malica/socle/ports/repositories";
 
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { ConfirmationSurPlace } from "@/components/malica/envoye";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 
@@ -45,17 +52,20 @@ export interface ValeurAArreter {
 type Portee = "dossier" | "cabinet";
 
 export function ArreterUnParametrage({
+  cabinetId,
   titre,
   aide,
   aConfirmer = null,
   valeurs,
   arretee,
   arreter: enregistrer,
-  portees = ["dossier", "cabinet"],
+  portees: porteesDemandees = ["dossier", "cabinet"],
   disponible,
   invalider,
   contexte,
 }: {
+  /** La comptabilité qui arrête : le rôle qu'on y tient décide des portées offertes. */
+  cabinetId: string;
   titre: string;
   aide: ParagrapheDAide[];
   /** La puce « à confirmer » à côté du titre, quand un défaut n'est pas arrêté. */
@@ -89,6 +99,10 @@ export function ArreterUnParametrage({
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
+  const acces = useMonAcces(cabinetId);
+  const expert = acces.data?.role === "expert";
+  const portees = porteesDemandees.filter((p) => p !== "cabinet" || expert);
+  const consultation = portees.length === 0;
   const [choix, setChoix] = useState<Record<string, string>>({});
   const choisie = (v: ValeurAArreter) => choix[v.cle] ?? v.valeur;
   const choisies = Object.fromEntries(valeurs.map((v) => [v.cle, choisie(v)]));
@@ -138,6 +152,7 @@ export function ArreterUnParametrage({
               {v.options ? (
                 <select
                   value={choisie(v)}
+                  disabled={consultation}
                   onChange={(e) => choisir(v.cle, e.target.value)}
                   // Une option longue (en arabe surtout) ne doit pas élargir la colonne.
                   className={champ}
@@ -154,6 +169,7 @@ export function ArreterUnParametrage({
                   inputMode="decimal"
                   dir="ltr"
                   value={choisie(v)}
+                  disabled={consultation}
                   onChange={(e) => choisir(v.cle, e.target.value)}
                   className={`num text-end ${champ}`}
                 />
@@ -166,6 +182,12 @@ export function ArreterUnParametrage({
       </ul>
       {mutation.isSuccess ? (
         <ConfirmationSurPlace titre={arretee.titre} detail={arretee.detail} />
+      ) : consultation ? (
+        acces.data ? (
+          <p role="status" className="mt-3 text-[12px] text-muted-foreground">
+            {t("cab.settings.lectureSeule")}
+          </p>
+        ) : null
       ) : (
         <div className="mt-3 flex gap-2">
           {portees.map((portee, i) => (

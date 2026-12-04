@@ -14,7 +14,11 @@ import type { DeclarationTva } from "@malica/socle/ports/repositories";
 const api = vi.hoisted(() => ({ arreter: vi.fn() }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 vi.mock("@/verticals/malica-office/composition", () => ({
-  office: () => ({ parametrage: { arreterDeclarationTva: api.arreter } }),
+  office: () => ({
+    parametrage: { arreterDeclarationTva: api.arreter },
+    // La portée « toute la comptabilité » est celle de l'expert (H-17).
+    acces: { monAcces: async () => ({ role: "expert", droits: [] }) },
+  }),
 }));
 
 import { ArreterLaDeclaration } from "../arreter-la-declaration";

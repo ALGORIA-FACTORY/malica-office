@@ -52,6 +52,7 @@ export function ArreterLaRegleDeChange({
   return (
     <section className="border border-border bg-card p-4">
       <ArreterUnParametrage
+        cabinetId={cabinetId}
         titre={t("change.regle.titre")}
         aide={[{ texte: t("change.regle.aide") }, { texte: t("tva.affectation.aide.portee") }]}
         valeurs={valeurs.map((v) => ({

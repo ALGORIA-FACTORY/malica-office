@@ -12,7 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReglagesComptables as Reglages } from "@malica/socle/ports/repositories";
 
-const api = vi.hoisted(() => ({ lire: vi.fn(), arreter: vi.fn(), clients: vi.fn() }));
+const api = vi.hoisted(() => ({
+  lire: vi.fn(),
+  arreter: vi.fn(),
+  clients: vi.fn(),
+  acces: vi.fn(),
+}));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (cle: string, v?: Record<string, string>) => (v?.["date"] ? `${cle} ${v["date"]}` : cle),
@@ -25,6 +30,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     parametrage: { reglagesComptables: api.lire, arreterReglagesComptables: api.arreter },
     supervision: { listClients: api.clients },
+    acces: { monAcces: api.acces },
   }),
 }));
 
@@ -142,6 +148,7 @@ describe("réglages comptabilité", () => {
     );
     api.arreter.mockResolvedValue({ decisions: 1 });
     api.clients.mockResolvedValue([{ tenantId: "d1", name: "Dossier d'essai" }]);
+    api.acces.mockResolvedValue({ role: "expert", droits: [] });
   });
   afterEach(cleanup);
 
@@ -283,5 +290,56 @@ describe("réglages comptabilité", () => {
     api.lire.mockRejectedValue(new Error("refus.reglage_comptable.droits"));
     render(vue());
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+/*
+ * Recette H-17 : « Pour toute la comptabilité » était offert au collaborateur
+ * et à l'assistant ; la base refusait après le clic (`refus.reglage_comptable.droits`).
+ * La portée cabinet suit la garde de l'expert (H-01).
+ */
+describe("la portée « toute la comptabilité » suit le rôle (H-17)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.lire.mockImplementation((_c: string, dossier: string | null) =>
+      Promise.resolve(dossier ? DU_DOSSIER : DU_CABINET),
+    );
+    api.clients.mockResolvedValue([{ tenantId: "d1", name: "Dossier d'essai" }]);
+  });
+  afterEach(cleanup);
+
+  it.each(["collaborateur", "assistant"])(
+    "le %s consulte : pas de « Pour toute la comptabilité », des champs figés",
+    async (role) => {
+      api.acces.mockResolvedValue({ role, droits: [] });
+      render(vue());
+      const immo = await ligneDu("Sujet immobilisation");
+      await within(immo).findByText("cab.settings.lectureSeule");
+      expect(
+        screen.queryAllByRole("button", { name: "tva.affectation.pourLeCabinet" }),
+      ).toHaveLength(0);
+      expect((within(immo).getByDisplayValue("200") as HTMLInputElement).disabled).toBe(true);
+    },
+  );
+
+  it("sur un dossier, le collaborateur garde « Pour ce dossier » seulement", async () => {
+    api.acces.mockResolvedValue({ role: "collaborateur", droits: [] });
+    render(vue());
+    await auDossier();
+    const immo = await ligneDu("Sujet immobilisation");
+    expect(
+      within(immo).getByRole("button", { name: "tva.affectation.pourLeDossier" }),
+    ).toBeTruthy();
+    expect(
+      within(immo).queryByRole("button", { name: "tva.affectation.pourLeCabinet" }),
+    ).toBeNull();
+  });
+
+  it("l'expert garde « Pour toute la comptabilité »", async () => {
+    api.acces.mockResolvedValue({ role: "expert", droits: [] });
+    render(vue());
+    const immo = await ligneDu("Sujet immobilisation");
+    await within(immo).findByRole("button", { name: "tva.affectation.pourLeCabinet" });
+    expect(screen.queryByText("cab.settings.lectureSeule")).toBeNull();
   });
 });

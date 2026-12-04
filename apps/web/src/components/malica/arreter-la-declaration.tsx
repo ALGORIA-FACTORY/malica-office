@@ -40,6 +40,7 @@ export function ArreterLaDeclaration({
 
   return (
     <ArreterUnParametrage
+      cabinetId={cabinetId}
       titre={t("tva.affectation.titre")}
       aide={[{ texte: t("tva.affectation.aide") }, { texte: t("tva.affectation.aide.portee") }]}
       valeurs={declaration.affectations.map((a) => ({
