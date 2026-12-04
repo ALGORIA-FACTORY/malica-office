@@ -70,6 +70,24 @@ describe("banc sans IA — le rapport", () => {
     assert.match(r, /\| tous les champs \| 1 \| 1 \| 1 \| 0 \| 1 \| 0 \| 0 \| 33\.3 % \|/u);
     assert.match(r, /échangés : 1/u);
   });
+
+  it("nomme l'émetteur faux qu'une pièce lue sans IA affirmerait", () => {
+    const avec = (id: string, juste: boolean) => ({
+      ...piece(id, []),
+      production: {
+        sansIa: true,
+        sansIaAvantRelecture: true,
+        relue: false,
+        manque: [],
+        emetteur: { lu: juste ? "Papeterie El Kiteb" : "Client: ALGORIA FACTORY SARL", juste },
+      },
+    });
+    const r = rapport([avec("1", true), avec("2", false)]);
+    assert.match(
+      r,
+      /Émetteur affirmé par les pièces lues sans IA : 1 juste\(s\), 1 faux \(essai\/2 « Client: ALGORIA FACTORY SARL »\)/u,
+    );
+  });
 });
 
 describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
