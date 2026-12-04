@@ -12,13 +12,18 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const reseau = vi.hoisted(() => ({ statut: 200 }));
+const reseau = vi.hoisted(() => ({ statut: 200, erreur: null as string | null }));
 vi.mock("@/lib/transport", () => ({
   transport: () => ({
     appeler: async () =>
-      new Response(reseau.statut === 200 ? new Blob(["jpeg"], { type: "image/jpeg" }) : null, {
-        status: reseau.statut,
-      }),
+      new Response(
+        reseau.statut === 200
+          ? new Blob(["jpeg"], { type: "image/jpeg" })
+          : reseau.erreur
+            ? JSON.stringify({ erreur: reseau.erreur })
+            : null,
+        { status: reseau.statut },
+      ),
   }),
 }));
 
@@ -45,5 +50,22 @@ describe("la miniature, vue par l'adaptateur", () => {
       expect(erreur).toBeInstanceOf(ErreurApi);
       expect((erreur as ErreurApi).statut).toBe(statut);
     }
+  });
+
+  it("404 « pièce introuvable » : la pièce n'existe plus — un refus définitif (H-23)", async () => {
+    reseau.statut = 404;
+    reseau.erreur = "pièce introuvable";
+    const erreur = await capture.miniature("p").catch((e: unknown) => e);
+    reseau.erreur = null;
+    expect(erreur).toBeInstanceOf(ErreurApi);
+    expect((erreur as ErreurApi).message).toBe("refus.introuvable.piece");
+  });
+
+  it("404 « contenu absent » : la pièce attend ses octets — rien de définitif", async () => {
+    reseau.statut = 404;
+    reseau.erreur = "contenu absent";
+    const erreur = await capture.miniature("p").catch((e: unknown) => e);
+    reseau.erreur = null;
+    expect((erreur as ErreurApi).message).toBe("contenu absent");
   });
 });

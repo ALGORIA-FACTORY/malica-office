@@ -41,3 +41,14 @@ export class ErreurVersion extends Error {
     this.versionMinimale = versionMinimale;
   }
 }
+
+/**
+ * La pièce n'existe plus, ou plus pour vous : la clé du dictionnaire que
+ * l'API lève (`refus.introuvable.piece`). C'est définitif — rien à reprendre,
+ * rien à réessayer (recette H-23).
+ */
+export const REFUS_PIECE_INTROUVABLE = "refus.introuvable.piece";
+
+export function pieceIntrouvable(erreur: unknown): boolean {
+  return erreur instanceof ErreurApi && erreur.message === REFUS_PIECE_INTROUVABLE;
+}

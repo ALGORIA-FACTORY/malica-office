@@ -138,6 +138,17 @@ describe("l'aperçu d'une pièce", () => {
     expect(api.miniature).toHaveBeenCalledTimes(2);
   });
 
+  it("une pièce introuvable (404, effacée) ne se réessaie pas — H-23", async () => {
+    // Abandonnée après un refus, la pièce vide a été effacée : elle ne reviendra pas.
+    api.miniature.mockRejectedValue(new ErreurApi("refus.introuvable.piece", 404));
+    const { container } = monter(<ApercuDePiece pieceId="p6x" />);
+    act(() => ObservateurDEssai.tous[0]!.approcher());
+    await waitFor(() => expect(api.miniature).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(api.miniature).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".esq")).not.toBeNull();
+  });
+
   it("un échec passager du serveur (503) se réessaie, puis l'image paraît", async () => {
     api.miniature
       .mockRejectedValueOnce(new ErreurApi("miniature.indisponible", 503))

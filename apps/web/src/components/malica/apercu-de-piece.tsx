@@ -31,10 +31,10 @@
  * répond 404 « contenu absent » tant que la file ne les a pas déposés. Ce
  * 404-là n'est pas définitif — l'aperçu réessaie, à intervalles croissants et
  * bornés, et la file le relance dès qu'elle a déposé (`rafraichirLApercu`).
- * Un 5xx (la fabrication a échoué un instant) se réessaie de même. Seul un
- * 204 — « ce document n'a pas de miniature » — est gardé pour définitif ; une
- * erreur ne l'est jamais : réessais épuisés, l'aperçu redemande à son
- * prochain affichage.
+ * Un 5xx (la fabrication a échoué un instant) se réessaie de même. Un 204 —
+ * « ce document n'a pas de miniature » — est gardé pour définitif ; une pièce
+ * introuvable (effacée) ne se réessaie pas. Les autres erreurs, réessais
+ * épuisés, se redemandent au prochain affichage.
  *
  * ============================================================ CE QU'IL DIT
  *
@@ -50,7 +50,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { pagesJpegDuPdf } from "@/capabilities/pages-du-pdf";
-import { ErreurApi } from "@/lib/transport/erreurs";
+import { ErreurApi, pieceIntrouvable } from "@/lib/transport/erreurs";
 import { office } from "@/verticals/malica-office/composition";
 
 /** La teinte du point d'état : celle du statut de la pièce. */
@@ -59,9 +59,15 @@ type TonDeLaPiece = TonDuStatut;
 /** Quatre reprises, après 2, 4, 8 puis 16 s : octets pas encore là, ou échec passager. */
 const REPRISES = 4;
 
-/** Ce qui peut changer d'un instant à l'autre : pas d'octets encore (404), une panne (5xx). */
+/**
+ * Ce qui peut changer d'un instant à l'autre : pas d'octets encore (404), une
+ * panne (5xx). Une pièce introuvable — effacée, comme celle d'un envoi refusé
+ * puis abandonné (recette H-23) — ne reviendra pas : pas de reprise.
+ */
 const passagere = (erreur: unknown) =>
-  erreur instanceof ErreurApi && (erreur.statut === 404 || erreur.statut >= 500);
+  erreur instanceof ErreurApi &&
+  !pieceIntrouvable(erreur) &&
+  (erreur.statut === 404 || erreur.statut >= 500);
 
 /** L'image de la page entière, ou `null` : le contenu n'en donne pas. */
 async function pageDe(pieceId: string): Promise<Blob | null> {
