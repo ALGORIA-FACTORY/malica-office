@@ -28,7 +28,13 @@ import { I18nProvider } from "@/i18n";
 
 import { CameraScanner } from "../CameraScanner";
 
-const { noterAuJournal } = vi.hoisted(() => ({ noterAuJournal: vi.fn() }));
+const { noterAuJournal, module } = vi.hoisted(() => ({
+  noterAuJournal: vi.fn(),
+  /** Le morceau `scanner` ne se charge pas (H-27 B) : chaque appel lève comme l'import. */
+  module: { indisponible: false },
+}));
+
+const MORCEAU_ABSENT = "Failed to fetch dynamically imported module";
 
 vi.mock("@/lib/journal-atelier", () => ({
   noterAuJournal: (...args: unknown[]) => noterAuJournal(...args),
@@ -40,21 +46,27 @@ vi.mock("@/capabilities/cadrage", () => ({
 }));
 
 vi.mock("@/capabilities/scanner", () => ({
-  analyzeFrame: vi.fn(() => ({
-    quad: null,
-    coverage: 0.6,
-    sharpness: 1,
-    inkRatio: 0.1,
-    blank: false,
-    petitCotePx: 800,
-    ok: true,
-    reason: "ok",
-  })),
-  preparePage: vi.fn(async () => ({
-    jpeg: new Uint8Array([0xff, 0xd8, 0xff]),
-    cropped: true,
-    cadrage: { coins: null, certitude: 0.9, origine: "modele" },
-  })),
+  analyzeFrame: vi.fn(() => {
+    if (module.indisponible) throw new TypeError(MORCEAU_ABSENT);
+    return {
+      quad: null,
+      coverage: 0.6,
+      sharpness: 1,
+      inkRatio: 0.1,
+      blank: false,
+      petitCotePx: 800,
+      ok: true,
+      reason: "ok",
+    };
+  }),
+  preparePage: vi.fn(async () => {
+    if (module.indisponible) throw new TypeError(MORCEAU_ABSENT);
+    return {
+      jpeg: new Uint8Array([0xff, 0xd8, 0xff]),
+      cropped: true,
+      cadrage: { coins: null, certitude: 0.9, origine: "modele" },
+    };
+  }),
 }));
 
 /** Un flux caméra : ce que le composant en touche, et rien de plus. */
@@ -97,6 +109,7 @@ beforeEach(() => {
   flux = fluxFactice();
   getUserMedia = vi.fn(async () => flux);
   noterAuJournal.mockClear();
+  module.indisponible = false;
 
   definir(window, "isSecureContext", { value: true });
   definir(navigator, "mediaDevices", { value: { getUserMedia } });
@@ -119,14 +132,10 @@ function video(): HTMLVideoElement | null {
   return document.querySelector("video");
 }
 
-function monter() {
+function monter(onDone: (pages: Blob[]) => void = () => undefined) {
   return render(
     <I18nProvider>
-      <CameraScanner
-        onDone={() => undefined}
-        onCancel={() => undefined}
-        onFallback={() => undefined}
-      />
+      <CameraScanner onDone={onDone} onCancel={() => undefined} onFallback={() => undefined} />
     </I18nProvider>,
   );
 }
@@ -163,5 +172,40 @@ describe("l'écran de capture", () => {
       ([ou]) => typeof ou === "string" && ou.includes("prise"),
     );
     expect(prisesVides).toEqual([]);
+  });
+});
+
+/*
+ * Re-test H-27 (4 décembre 2026), cas B : en ligne, le morceau `scanner` indisponible. La caméra
+ * s'ouvrait, mais toute prise exigeait une analyse qui ne venait jamais (« Un instant : je
+ * regarde encore le cadre. »), « Prendre quand même » n'apparaissait pas, 667 rejets non gérés
+ * en console, et une pièce de plusieurs pages était impossible.
+ */
+describe("l'écran de capture sans module d'analyse (H-27 B)", () => {
+  it("prend les pages sans cadrage, sans boucle d'erreurs, et en garde plusieurs", async () => {
+    module.indisponible = true;
+    const onDone = vi.fn();
+    monter(onDone);
+    await waitFor(() => expect(video()?.srcObject).toBe(flux));
+
+    // L'analyse a échoué : on le note UNE fois, et la boucle cesse de la relancer.
+    await waitFor(() => expect(noterAuJournal).toHaveBeenCalledTimes(1));
+    const { analyzeFrame } = await import("@/capabilities/scanner");
+    const appels = vi.mocked(analyzeFrame).mock.calls.length;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(vi.mocked(analyzeFrame).mock.calls.length).toBe(appels);
+
+    // Première page : prise à la main, sans « je regarde encore le cadre ».
+    fireEvent.click(screen.getByRole("button", { name: "Prendre la page" }));
+    expect(await screen.findByText("Ajouter une page")).toBeTruthy();
+    expect(screen.queryByText("Un instant : je regarde encore le cadre.")).toBeNull();
+    expect(screen.getByText("Photo entière — bords non trouvés")).toBeTruthy();
+
+    // Seconde page, puis « Lire le document » : les deux partent, dans l'ordre.
+    fireEvent.click(screen.getByText("Ajouter une page"));
+    fireEvent.click(await screen.findByRole("button", { name: "Prendre la page" }));
+    fireEvent.click(await screen.findByText("Lire le document"));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone.mock.calls[0]![0]).toHaveLength(2);
   });
 });

@@ -4090,6 +4090,8 @@ export const en: Dict = {
   "scan.cam.occupee": "Another app is using the camera. Close it, or take the photo directly.",
   "scan.cam.inconnu":
     "I cannot open the camera, and I do not know why. Take the photo directly: the result is the same.",
+  "scan.cam.cadrage":
+    "Assisted framing could not load. Take the photo directly: it will be the same.",
   "scan.reject.attente": "One moment: I am still reading the frame.",
   "scan.reject.image": "I could not grab the image. Try again.",
   "scan.malgreTout": "Take it anyway",
