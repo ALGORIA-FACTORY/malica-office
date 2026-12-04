@@ -7,3 +7,15 @@ export function roleLisible(code: string, t: (k: MessageKey) => string): string 
   if (code === "comptable") return t("pme.membres.role.comptable");
   return code;
 }
+
+/**
+ * Le rôle d'une personne dans une comptabilité, dit en mots (re-test F-16 : un collaborateur
+ * se lisait « Utilisateur », libellé de la PME, et un assistant gardait son code). Les mots
+ * sont ceux de l'invitation ; un rôle inconnu garde son code.
+ */
+export function roleDuCabinetLisible(code: string, t: (k: MessageKey) => string): string {
+  if (code === "expert") return t("cab.onb.role.expert");
+  if (code === "collaborateur") return t("cab.onb.role.collaborateur");
+  if (code === "assistant") return t("cab.onb.role.assistant");
+  return code;
+}
