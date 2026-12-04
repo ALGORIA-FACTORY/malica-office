@@ -10,15 +10,17 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
+import { nouvelElement, PLAFOND_ELEMENTS, type ElementDeFile } from "@/lib/hors-ligne/file";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 import {
+  aLireHorsDeLaFile,
   ecarterLesRefusees,
   identifiantsDuLot,
   lireLotDeCapture,
   piecesDesRefus,
   piecesDuLot,
+  piecesTenuesParLaFile,
   retirerDuLot,
   suiteDuPassage,
   urlDeLaReprise,
@@ -200,5 +202,52 @@ describe("un envoi refusé, puis abandonné, sort du lot (H-23)", () => {
   it("un identifiant absent du lot ne change rien", () => {
     const lot = { pieces: UN, dossier: "achats" };
     expect(retirerDuLot(lot, DEUX)).toBe(lot);
+  });
+});
+
+/*
+ * Recette H-24 : l'abandon dont l'effacement est en panne retirait l'élément de
+ * la file ; sa pièce vide revenait dans le lot (« Suivant (1) ») et dans
+ * « À lire ». Un élément abandonné tient sa pièce comme un refus.
+ */
+describe("la file tient les pièces refusées et abandonnées (H-24)", () => {
+  const element = (cle: string, autre: Partial<ElementDeFile>): ElementDeFile => ({
+    ...nouvelElement(
+      {
+        cle,
+        tenantId: "t",
+        entityId: null,
+        source: "photo",
+        vis: "entite",
+        contentType: "application/pdf",
+        nomFichier: `${cle}.pdf`,
+        taille: 1,
+      },
+      Date.UTC(2026, 11, 4),
+    ),
+    ...autre,
+  });
+
+  it("refusée ou abandonnée, la pièce est tenue ; en route, elle ne l'est pas", () => {
+    const elements = [
+      element("refus", { etat: "echec_definitif", pieceId: UN }),
+      element("abandon", {
+        etat: "echec_definitif",
+        pieceId: DEUX,
+        abandonneLe: "2026-12-04T18:00:00.000Z",
+      }),
+      element("route", { etat: "enregistree", pieceId: "33333333-2222-4333-8444-555555555555" }),
+    ];
+    expect(identifiantsDuLot(piecesTenuesParLaFile(elements))).toEqual([UN, DEUX]);
+  });
+
+  it("« À lire » ne compte pas la pièce vide d'un abandon en attente d'effacement", () => {
+    const abandon = element("abandon", {
+      etat: "echec_definitif",
+      pieceId: DEUX,
+      abandonneLe: "2026-12-04T18:00:00.000Z",
+    });
+    const aLire = aLireHorsDeLaFile([piece(UN), piece(DEUX)], [abandon]);
+    expect(aLire.map((p) => p.id)).toEqual([UN]);
   });
 });

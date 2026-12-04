@@ -92,6 +92,7 @@ vi.mock("@/components/malica/pme-context", () => ({
     orgName: "Société",
     forfait: { ligne: null, ouvertures: { sieges: false } },
     choisirDossier: vi.fn(),
+    file: { elements: [] },
   }),
 }));
 vi.mock("@/hooks/use-pieces-lues", () => ({

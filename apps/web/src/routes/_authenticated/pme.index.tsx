@@ -28,6 +28,7 @@ import {
   raisonCourte,
   statutDeLaPieceLue,
 } from "@/lib/lecture";
+import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { motDuStatut } from "@/lib/statut";
 import { statutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
@@ -443,7 +444,8 @@ function PmeHome() {
    * retrouvait ces pièces. Elles restent `personnel` jusqu'à « Pour qui ? »
    * (B6), d'où le filtre sur le statut et non sur la visibilité.
    */
-  const aLire = piecesALire(lues.data ?? []);
+  // Sans les pièces que la file tient : refusées, ou abandonnées (H-24).
+  const aLire = aLireHorsDeLaFile(piecesALire(lues.data ?? []), pme.file.elements);
   /*
    * À EXPORTER (G5, maquette pme-export-bibliotheque) — pour la seule société
    * SANS comptabilité : ses pièces n'ont personne à qui partir, elle les remet

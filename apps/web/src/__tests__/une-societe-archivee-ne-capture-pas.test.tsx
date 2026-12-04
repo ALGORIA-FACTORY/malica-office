@@ -229,3 +229,45 @@ describe("un envoi refusé ne compte pas dans le lot (H-23)", () => {
     expect(html).toContain(fr["pme.file.abandonner"]);
   });
 });
+
+/*
+ * Recette H-24 : l'effacement d'un abandon en panne retirait l'élément de la
+ * file ; la pièce vide revenait dans le lot, « Suivant (1) », pour de bon. Elle
+ * reste écartée, et l'écran dit que l'effacement se fera seul.
+ */
+describe("un abandon en attente d'effacement ne revient pas dans le lot (H-24)", () => {
+  const VIDE = "0b6f1d2e-3c4a-4b5c-8d9e-0f1a2b3c4d5e";
+
+  beforeEach(() => {
+    monde.archivee = false;
+    monde.pieces = [
+      {
+        id: VIDE,
+        status: "capturee",
+        createdAt: "2026-12-04T10:00:00Z",
+        auteurId: null,
+        vis: "entite",
+      },
+    ];
+    monde.elements = [
+      {
+        ...element("lourde", "echec_definitif", "refus.piece.trop_volumineuse?limite=40"),
+        pieceId: VIDE,
+        octetsDeposes: false,
+        abandonneLe: "2026-12-04T18:00:00.000Z",
+      },
+    ];
+  });
+
+  it("la pièce n'est ni comptée ni proposée, et l'abandon se dit, sans alerte de refus", () => {
+    const html = capture();
+    expect(html).not.toContain(dire("pme.capture.repondre", { count: 1 }));
+    expect(html).not.toContain(dire("pme.capture.lot.nonLues#one", { count: 1 }));
+    expect(html).toContain("data-abandon-en-attente");
+    expect(html).toContain(fr["pme.file.etat.abandon"]);
+    expect(html).toContain(fr["pme.file.abandonner"]);
+    expect(html).not.toContain("data-refusee");
+    // Ce n'est pas une pièce qui « attend le réseau » pour partir.
+    expect(html).not.toContain(dire("pme.capture.file.attente#one", { count: 1 }));
+  });
+});

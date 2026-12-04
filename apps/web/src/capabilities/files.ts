@@ -4,6 +4,7 @@
  */
 
 import { numeriseurDeLAppareil } from "./numerisation";
+import { pdfSansCadrage } from "./pdf-d-images";
 /*
  * Le cadrage (1 450 lignes de géométrie d'image) ne se charge qu'au premier
  * geste qui l'emploie : `files` est lu par l'écran PME à son ouverture, et
@@ -11,6 +12,24 @@ import { numeriseurDeLAppareil } from "./numerisation";
  * caméra ne découpait alors plus rien (avertissement INEFFECTIVE_DYNAMIC_IMPORT).
  */
 import type { DefautDePhoto, OptionsDePreparation } from "./scanner";
+import type * as Scanner from "./scanner";
+
+/**
+ * Le module de cadrage, ou `null` s'il ne se charge pas.
+ *
+ * Recette H-25 (4 décembre 2026) : hors ligne, avant le premier geste de la
+ * session, son téléchargement échoue — le service worker ne garde rien en
+ * cache (ANO-033). L'import levait, l'écran disait « Une erreur est
+ * survenue », et la photo était perdue. Sans lui, la photo entre quand même,
+ * non cadrée (`pdfSansCadrage`) : la capture ne s'arrête jamais.
+ */
+async function leCadrage(): Promise<typeof Scanner | null> {
+  try {
+    return await import("./scanner");
+  } catch {
+    return null;
+  }
+}
 
 export interface PickedFile {
   blob: Blob;
@@ -139,8 +158,13 @@ async function cadrerLesImages(choisis: readonly PickedFile[]): Promise<PickedFi
       continue;
     }
     const base = picked.name.replace(/\.[^.]+$/, "") || "piece";
-    const { scanToPdf } = await import("./scanner");
-    const scanned = await scanToPdf(picked.blob, base);
+    const cadrage = await leCadrage();
+    if (!cadrage) {
+      const brute = await pdfSansCadrage([picked.blob], base);
+      prets.push({ blob: brute.blob, name: brute.name, source: "photo", cropped: false });
+      continue;
+    }
+    const scanned = await cadrage.scanToPdf(picked.blob, base);
     prets.push({
       blob: scanned.blob,
       name: scanned.name,
@@ -190,8 +214,10 @@ async function scanPages(
   baseName = "piece",
 ): Promise<PickedFile | null> {
   if (pages.length === 0) return null;
-  const { scanPagesToPdf } = await import("./scanner");
-  const scanned = await scanPagesToPdf(pages, baseName, options);
+  const cadrage = await leCadrage();
+  const scanned = cadrage
+    ? await cadrage.scanPagesToPdf(pages, baseName, options)
+    : await pdfSansCadrage(pages, baseName);
   return { blob: scanned.blob, name: scanned.name, source: "photo", cropped: scanned.cropped };
 }
 
