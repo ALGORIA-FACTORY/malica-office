@@ -4615,6 +4615,9 @@ export const fr = {
   "tour.grille.date":
     "Date d'effet (le préavis s'applique : la vérification dit la première date permise)",
   "tour.grille.offres": "Offres",
+  "tour.grille.recharge": "Recharge de {count} lectures",
+  "tour.grille.recharge#one": "Recharge d’une lecture",
+  "tour.grille.recharge#other": "Recharge de {count} lectures",
   "tour.grille.recharges": "Recharges",
   "tour.grille.verifier": "Vérifier",
   "tour.grille.publier": "Publier",

@@ -4491,6 +4491,9 @@ export const en: Dict = {
   "tour.grille.date":
     "Effective date (the notice period applies: the check gives the first allowed date)",
   "tour.grille.offres": "Plans",
+  "tour.grille.recharge": "Top-up of {count} reads",
+  "tour.grille.recharge#one": "Top-up of 1 read",
+  "tour.grille.recharge#other": "Top-up of {count} reads",
   "tour.grille.recharges": "Top-ups",
   "tour.grille.verifier": "Check",
   "tour.grille.publier": "Publish",
