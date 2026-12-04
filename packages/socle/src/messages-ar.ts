@@ -337,6 +337,7 @@ export const ar: Dict = {
   "pme.list.transmettre.confirmer#other": "تأكيد: إرسال {count} وثائق",
   "pme.list.transmettre.fait#one": "أُرسلت وثيقة واحدة إلى محاسبك.",
   "pme.list.transmettre.fait#other": "أُرسلت {count} وثائق إلى محاسبك.",
+  "pme.list.toutes": "كلّ الوثائق",
   "pme.list.empty": "لا توجد وثيقة.",
   "pme.list.nonLue": "لم تُقرأ بعد",
   "pme.list.sansEmetteur": "لم يُعثر على المُصدِر",

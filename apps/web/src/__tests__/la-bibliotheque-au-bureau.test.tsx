@@ -7,7 +7,8 @@
  * TVA n'est inventée, la liste ne les portant pas ; que chaque mois porte son total et
  * le tableau le total général ; que « Avec retenue » et les puces de dossier filtrent ;
  * et qu'imprimer ou exporter porte la sélection quand il y en a une, sinon tout ce que
- * les filtres montrent. Sous 1024 px, le tableau n'est pas rendu.
+ * les filtres montrent. Sous 1024 px, les cartes du téléphone restent, et les mêmes
+ * filtres, impression, export et liste suivent (recette H-08).
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
@@ -245,7 +246,37 @@ describe("la Bibliothèque au bureau", () => {
   it("sous 1024 px, garde les cartes du téléphone", () => {
     bureau = false;
     render(<Bibliotheque />);
-    expect(document.querySelector(".b-biblio")).toBeNull();
     expect(screen.getByText("rail")).toBeTruthy();
+  });
+
+  /*
+   * Recette famille H, H-08 : à 360 px, la Bibliothèque n'avait ni filtres, ni
+   * « Tout imprimer », ni « Exporter pour le comptable », ni liste des pièces.
+   * Le téléphone garde ses cartes ET reçoit les mêmes outils que le bureau.
+   */
+  it("au téléphone, garde les filtres, l'impression, l'export et la liste des pièces", () => {
+    bureau = false;
+    render(<Bibliotheque />);
+    expect(screen.getByRole("group", { name: "pme.list.bureau.filtres" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "pme.list.toutes" })).toBeTruthy();
+    const actions = within(document.querySelector(".b-actions") as HTMLElement)
+      .getAllByRole("button")
+      .map((b) => [b.textContent, b.getAttribute("data-lot")]);
+    expect(actions).toEqual([
+      ['cab.biblio.imprimer.tout {"n":3}', "honoraires,loyer,vente"],
+      ["pme.list.bureau.exporter", "honoraires,loyer,vente"],
+    ]);
+    expect(lignes()).toEqual([
+      "MANAGEMENT & AUDIT PARTNERS",
+      "PHOENIX NETWORK INVEST SARL",
+      "CLIENT SA",
+    ]);
+    // Chaque montant dit sa colonne : au téléphone, l'en-tête du tableau ne se voit pas.
+    const ligne = screen.getByText("MANAGEMENT & AUDIT PARTNERS").closest("tr")!;
+    expect([...ligne.querySelectorAll("td.nb")].map((td) => td.getAttribute("data-col"))).toEqual([
+      "pme.extract.ttc",
+      "pme.extract.retenue",
+      "pme.extract.netAPayer",
+    ]);
   });
 });

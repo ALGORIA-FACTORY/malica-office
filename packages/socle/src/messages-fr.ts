@@ -348,6 +348,7 @@ export const fr = {
   "pme.list.transmettre.confirmer#other": "Confirmer : transmettre {count} pièces",
   "pme.list.transmettre.fait#one": "Une pièce est partie chez votre comptabilité.",
   "pme.list.transmettre.fait#other": "{count} pièces sont parties chez votre comptabilité.",
+  "pme.list.toutes": "Toutes les pièces",
   "pme.list.empty": "Aucune pièce déposée.",
   "pme.list.nonLue": "Pas encore lue",
   "pme.list.sansEmetteur": "Émetteur non trouvé",

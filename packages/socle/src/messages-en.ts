@@ -346,6 +346,7 @@ export const en: Dict = {
   "pme.list.transmettre.confirmer#other": "Confirm: send {count} documents",
   "pme.list.transmettre.fait#one": "One document has been sent to your accountant.",
   "pme.list.transmettre.fait#other": "{count} documents have been sent to your accountant.",
+  "pme.list.toutes": "All documents",
   "pme.list.empty": "No document yet.",
   "pme.list.nonLue": "Not read yet",
   "pme.list.sansEmetteur": "Issuer not found",
