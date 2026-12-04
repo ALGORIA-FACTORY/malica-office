@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { ErreurApi, ErreurReseau } from "@/lib/transport/erreurs";
 
 import { depotMemoire } from "../depot";
-import { PLAFOND_ELEMENTS } from "../file";
+import { nouvelElement, PLAFOND_ELEMENTS } from "../file";
 import type { EtapeDeLAppareil, SuiviDeTrace } from "@malica/socle/ports/repositories";
 
 import { creerVidage, FilePleine, suiviDuPas, type PortsDuVidage } from "../vidage";
@@ -386,6 +386,23 @@ describe("les échecs pendant une passe", () => {
     await v.vider();
     expect(await depot.lister()).toMatchObject([{ cle: "lue", etat: "echec_definitif" }]);
     await v.abandonner("lue");
+    expect(r.appels.filter((a) => a.startsWith("effacer"))).toEqual([]);
+    expect(await depot.lister()).toEqual([]);
+  });
+
+  it("un élément rangé avant que la file retienne ses octets ne s'efface pas à l'abandon", async () => {
+    const depot = depotMemoire();
+    const r = ports();
+    const v = creerVidage({ depot, ports: r.ports, enLigne: () => false });
+    const ancien = {
+      ...nouvelElement({ ...ENTREE, cle: "ancien", taille: 10 }, Date.UTC(2026, 10, 1)),
+      etat: "echec_definitif" as const,
+      pieceId: "piece-ancien",
+      derniereErreur: "refus.lecture.quota",
+    };
+    delete (ancien as { octetsDeposes?: boolean }).octetsDeposes;
+    await depot.ecrire(ancien, octets());
+    await v.abandonner("ancien");
     expect(r.appels.filter((a) => a.startsWith("effacer"))).toEqual([]);
     expect(await depot.lister()).toEqual([]);
   });

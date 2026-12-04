@@ -80,7 +80,8 @@ export interface ElementDeFile {
   /**
    * L'API a reçu les octets au moins une fois. Un refus qui suit (la lecture)
    * laisse une pièce pleine ; un refus avant (413, 415) une pièce vide, que
-   * l'abandon efface (recette H-20). Absent : jamais déposés.
+   * l'abandon efface (recette H-20). Absent : un élément rangé avant que la
+   * file le retienne — on ne sait pas, et rien ne s'efface.
    */
   octetsDeposes?: boolean;
   /**
@@ -155,6 +156,7 @@ export function nouvelElement(entree: NouvelElement, maintenant: number): Elemen
     creeLe: new Date(maintenant).toISOString(),
     etat: "a_envoyer",
     pieceId: null,
+    octetsDeposes: false,
     tentatives: 0,
     prochainEssaiLe: null,
     derniereErreur: null,

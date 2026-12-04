@@ -453,7 +453,7 @@ export function creerVidage(deps: {
        * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
        * partis (un refus de la lecture) reste : elle est entière.
        */
-      if (e?.pieceId && !e.octetsDeposes) await deps.ports.effacerLaPieceVide(e.pieceId);
+      if (e?.pieceId && e.octetsDeposes === false) await deps.ports.effacerLaPieceVide(e.pieceId);
     },
 
     elements: elementsTries,
