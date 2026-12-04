@@ -273,6 +273,11 @@ export interface ValeurLue {
   readonly valeur: string;
   readonly refs: readonly RefDeJeton[];
   readonly statut: "prouve" | "conforme" | "signale";
+  /**
+   * Un identifiant INVALIDE (la forme du pack sans son motif) : jamais prouvé, montré à
+   * vérifier ; l'écriture ne l'attend pas d'un modèle.
+   */
+  readonly invalide?: boolean;
 }
 
 export interface SortieDuSudoku {

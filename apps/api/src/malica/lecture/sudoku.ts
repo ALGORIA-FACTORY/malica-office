@@ -735,7 +735,12 @@ function exigencesAuMieux(
       case "sens":
         return parties && parties.sens !== null ? "prouve" : "absent";
       case "emetteur_matricule":
-        return parties?.emetteur.matricule?.statut ?? "absent";
+        // Un matricule INVALIDE (la forme du pack sans son motif) tient l'exigence : aucun
+        // modèle ne le rendrait valide, il se montre à vérifier et rien ne bloque (décision du
+        // 4 décembre 2026 : l'utilisateur le corrige au crayon et continue).
+        return parties?.emetteur.matricule?.invalide
+          ? e.minimum
+          : (parties?.emetteur.matricule?.statut ?? "absent");
       case "emetteur_nom":
         return parties?.emetteur.nom?.statut ?? "absent";
       case "numero":

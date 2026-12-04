@@ -68,6 +68,11 @@ pub struct Valeur {
     pub valeur: String,
     pub refs: Vec<RefJeton>,
     pub statut: String,
+    /// Un identifiant INVALIDE : la forme du pack sans son motif. Il ne se prouve jamais ;
+    /// l'écriture ne l'attend pas d'un modèle (rien ne le rendrait valide), elle le montre à
+    /// vérifier.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub invalide: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -2055,6 +2060,7 @@ fn valeur(page: &Page, jetons: &[usize], v: String, statut: &str) -> Valeur {
         valeur: v,
         refs: page.cite(jetons),
         statut: statut.into(),
+        invalide: false,
     }
 }
 
@@ -2640,12 +2646,15 @@ pub fn prouver(
         let valeurs: BTreeSet<&str> = siens.iter().map(|o| o.valeur.as_str()).collect();
         if valeurs.len() == 1 {
             let occs_partie = par_hauteur(&page, siens);
-            cote_autre.matricule = Some(valeur(
-                &page,
-                &occs_partie[0].jetons,
-                occs_partie[0].valeur.clone(),
-                "signale",
-            ));
+            cote_autre.matricule = Some(Valeur {
+                invalide: true,
+                ..valeur(
+                    &page,
+                    &occs_partie[0].jetons,
+                    occs_partie[0].valeur.clone(),
+                    "signale",
+                )
+            });
             if cote_autre.nom.is_none() {
                 let libelle = occs_partie.iter().find_map(|o| {
                     camp_de(o)
