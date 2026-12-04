@@ -15,11 +15,14 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
+import { ChangerDOffre } from "@/components/malica/abonnement-pilote";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
 import { usePme } from "@/components/malica/pme-context";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useI18n } from "@/i18n";
+import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
+import { useState } from "react";
 
 type Etape = "forfait" | "comptabilite";
 
@@ -44,6 +47,8 @@ function Suite() {
   const cabinet = useMonCabinet(tenantId);
   const invitation = useInvitationDeMaComptabilite(tenantId);
   const dejaInvitee = Boolean(cabinet.data) || invitation.data?.statut === "en_attente";
+  // L'offre cliquée sur le site, lue une fois : sa carte s'ouvre armée, prête à payer.
+  const [offreDuSite] = useState(() => lireLOffreDuSite());
 
   return (
     <div
@@ -75,27 +80,24 @@ function Suite() {
               <h2>{t("pme.suite.etape1")}</h2>
               <span>{t("pme.suite.etape1.sous")}</span>
             </div>
-            <Link
-              to="/pme/reglages"
-              search={{ page: "abonnement", depuis: "forfait" }}
-              className="rw"
-            >
-              <span className="bd">
-                <b>{t("pme.suite.forfait.voir")}</b>
-                <span>{t("pme.suite.forfait.aide")}</span>
-              </span>
-            </Link>
+            {/*
+             * Les offres se choisissent ICI, sans détour par les Réglages : c'est le même
+             * composant que Réglages › Abonnement (aucun doublon d'écran), qui mène droit au
+             * paiement. « Continuer » garde l'offre en cours (l'essai, s'il y en a un).
+             */}
+            <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
             <div className="go">
               <button
                 type="button"
                 className="pr"
-                onClick={() =>
+                onClick={() => {
+                  oublierLOffreDuSite();
                   void navigate(
                     dejaInvitee
                       ? { to: "/pme/capturer" }
                       : { to: "/pme/suite", search: { etape: "comptabilite" } },
-                  )
-                }
+                  );
+                }}
               >
                 {t("pme.suite.continuer")}
               </button>

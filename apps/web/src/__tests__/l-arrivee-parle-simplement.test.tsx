@@ -23,6 +23,7 @@ const monde = vi.hoisted(() => ({
   matricule: "1234567A/A/M/000" as string | null,
   invitation: null as null | { statut: string; email: string; envoyeeLe: string },
   invitationsRecues: [] as unknown[],
+  offres: [] as unknown[],
 }));
 const appels = vi.hoisted(() => ({
   creer: vi.fn(async (..._a: unknown[]) => "org-1"),
@@ -90,6 +91,11 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
         collab: depot({ invitationsPourMoi: async () => monde.invitationsRecues }),
+        facturation: depot({
+          mesOffres: async () => monde.offres,
+          maDescente: async () => null,
+          monteeDevis: async () => null,
+        }),
         referential: depot({
           activePack: appels.pack,
           juridictions: async () => [{ jurisdiction: "TN", currency: "TND" }],
@@ -408,10 +414,39 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
   it("la suite montre le forfait, puis la comptabilité ou « sans comptabilité »", () => {
     etapeDeLaSuite.valeur = "forfait";
     rendre(composant(RouteSuite));
-    expect(screen.getByText("pme.suite.forfait.voir")).toBeTruthy();
     expect(screen.queryByText("pme.suite.compta.sans")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "comptabilite" } });
+  });
+
+  it("les offres se choisissent dans l'étape, et l'offre cliquée sur le site s'ouvre armée", async () => {
+    etapeDeLaSuite.valeur = "forfait";
+    monde.forfait = { titulaire: true, pris_en_charge_par: null };
+    const offre = (code: string, courant = false) => ({
+      code,
+      libelle: code,
+      courant,
+      empechement: null,
+      prix_mensuel_ht: "19.000",
+      prix_ttc: "23.610",
+      lectures_par_organisation: 70,
+      sieges_inclus: 0,
+      organisations_incluses: 1,
+    });
+    monde.offres = [offre("basic", true), offre("solo"), offre("team")];
+    window.sessionStorage.setItem("malica.offre-du-site", "solo");
+    const { container } = rendre(composant(RouteSuite));
+    await waitFor(() =>
+      expect(container.querySelector('[data-offre="solo"]')?.className).toContain("arme"),
+    );
+    // L'offre en cours ne se répète pas, l'autre reste au repos : rien n'est souscrit d'office.
+    expect(container.querySelector('[data-offre="basic"]')).toBeNull();
+    expect(container.querySelector('[data-offre="team"]')?.className).not.toContain("arme");
+    // « Continuer » garde l'offre en cours et oublie la suggestion.
+    fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
+    expect(window.sessionStorage.getItem("malica.offre-du-site")).toBeNull();
+    monde.offres = [];
+    monde.forfait = null;
   });
 
   it("la comptabilité invitée à la création ne se redemande pas", async () => {
