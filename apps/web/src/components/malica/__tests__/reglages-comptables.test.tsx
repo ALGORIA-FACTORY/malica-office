@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   arreter: vi.fn(),
   clients: vi.fn(),
   acces: vi.fn(),
+  peut: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -30,7 +31,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     parametrage: { reglagesComptables: api.lire, arreterReglagesComptables: api.arreter },
     supervision: { listClients: api.clients },
-    acces: { monAcces: api.acces },
+    acces: { monAcces: api.acces, peutArreterLeParametrage: api.peut },
   }),
 }));
 
@@ -149,6 +150,7 @@ describe("réglages comptabilité", () => {
     api.arreter.mockResolvedValue({ decisions: 1 });
     api.clients.mockResolvedValue([{ tenantId: "d1", name: "Dossier d'essai" }]);
     api.acces.mockResolvedValue({ role: "expert", droits: [] });
+    api.peut.mockResolvedValue(true);
   });
   afterEach(cleanup);
 
@@ -324,6 +326,7 @@ describe("la portée « toute la comptabilité » suit le rôle (H-17)", () => {
 
   it("sur un dossier, le collaborateur garde « Pour ce dossier » seulement", async () => {
     api.acces.mockResolvedValue({ role: "collaborateur", droits: [] });
+    api.peut.mockResolvedValue(true);
     render(vue());
     await auDossier();
     const immo = await ligneDu("Sujet immobilisation");
@@ -341,5 +344,63 @@ describe("la portée « toute la comptabilité » suit le rôle (H-17)", () => {
     const immo = await ligneDu("Sujet immobilisation");
     await within(immo).findByRole("button", { name: "tva.affectation.pourLeCabinet" });
     expect(screen.queryByText("cab.settings.lectureSeule")).toBeNull();
+  });
+});
+
+/*
+ * Recette H-19 : l'assistante affectée voyait « Pour ce dossier », et la base
+ * refusait au clic (`refus.tva.affectation.droits`). La portée « dossier » est
+ * celle de l'expert et du collaborateur affecté : l'écran la demande à la base
+ * (`acces.peutArreterLeParametrage`) au lieu de la promettre.
+ */
+describe("la portée « ce dossier » suit la base (H-19)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.lire.mockImplementation((_c: string, dossier: string | null) =>
+      Promise.resolve(dossier ? DU_DOSSIER : DU_CABINET),
+    );
+    api.clients.mockResolvedValue([{ tenantId: "d1", name: "Dossier d'essai" }]);
+  });
+  afterEach(cleanup);
+
+  it.each([
+    ["assistant", "l'assistante affectée"],
+    ["collaborateur", "le collaborateur non affecté"],
+  ])("%s refusé par la base (%s) : ni « Pour ce dossier », ni champ actif", async (role) => {
+    api.acces.mockResolvedValue({ role, droits: [] });
+    api.peut.mockResolvedValue(false);
+    render(vue());
+    await auDossier();
+    const immo = await ligneDu("Sujet immobilisation");
+    await within(immo).findByText("cab.settings.lectureSeule");
+    expect(screen.queryAllByRole("button", { name: "tva.affectation.pourLeDossier" })).toHaveLength(
+      0,
+    );
+    expect((within(immo).getByDisplayValue("500") as HTMLInputElement).disabled).toBe(true);
+    expect(api.peut).toHaveBeenCalledWith("c1", "dossier", "d1");
+  });
+
+  it("rien n'est promis tant que la base n'a pas répondu", async () => {
+    api.acces.mockResolvedValue({ role: "assistant", droits: [] });
+    api.peut.mockReturnValue(new Promise(() => undefined));
+    render(vue());
+    await auDossier();
+    const immo = await ligneDu("Sujet immobilisation");
+    expect(
+      within(immo).queryByRole("button", { name: "tva.affectation.pourLeDossier" }),
+    ).toBeNull();
+    expect(within(immo).queryByText("cab.settings.lectureSeule")).toBeNull();
+  });
+
+  it("l'expert, que la base accepte, garde les deux portées", async () => {
+    api.acces.mockResolvedValue({ role: "expert", droits: [] });
+    api.peut.mockResolvedValue(true);
+    render(vue());
+    await auDossier();
+    const immo = await ligneDu("Sujet immobilisation");
+    await within(immo).findByRole("button", { name: "tva.affectation.pourLeDossier" });
+    expect(
+      within(immo).getByRole("button", { name: "tva.affectation.pourLeCabinet" }),
+    ).toBeTruthy();
   });
 });

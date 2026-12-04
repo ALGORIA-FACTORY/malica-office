@@ -16,7 +16,10 @@
  * réserve (`app.peut_arreter_le_parametrage`), et le collaborateur ou
  * l'assistant ne découvrait le refus qu'après le clic (recette H-17). La
  * garde est celle des réglages du cabinet (H-01) ; rien n'est promis tant que
- * le rôle n'est pas lu. Sans portée offerte, la valeur se consulte.
+ * le rôle n'est pas lu. « Pour ce dossier » n'est offert que si la base
+ * l'accepte pour CE dossier — l'expert et le collaborateur affecté, pas
+ * l'assistant (recette H-19) : la question lui est posée, rien n'est déduit
+ * du rôle. Sans portée offerte, la valeur se consulte.
  */
 import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -25,7 +28,7 @@ import type { OrigineDuParametrage } from "@malica/socle/ports/repositories";
 
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { ConfirmationSurPlace } from "@/components/malica/envoye";
-import { useMonAcces } from "@/hooks/use-mon-acces";
+import { useMonAcces, usePeutArreterPourLeDossier } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 
@@ -53,6 +56,7 @@ type Portee = "dossier" | "cabinet";
 
 export function ArreterUnParametrage({
   cabinetId,
+  dossierId = null,
   titre,
   aide,
   aConfirmer = null,
@@ -66,6 +70,8 @@ export function ArreterUnParametrage({
 }: {
   /** La comptabilité qui arrête : le rôle qu'on y tient décide des portées offertes. */
   cabinetId: string;
+  /** Le dossier de la portée « dossier » ; sans lui, elle n'est pas offerte. */
+  dossierId?: string | null;
   titre: string;
   aide: ParagrapheDAide[];
   /** La puce « à confirmer » à côté du titre, quand un défaut n'est pas arrêté. */
@@ -101,8 +107,14 @@ export function ArreterUnParametrage({
   const qc = useQueryClient();
   const acces = useMonAcces(cabinetId);
   const expert = acces.data?.role === "expert";
-  const portees = porteesDemandees.filter((p) => p !== "cabinet" || expert);
+  const dossierDemande = porteesDemandees.includes("dossier") ? dossierId : null;
+  const pourLeDossier = usePeutArreterPourLeDossier(cabinetId, dossierDemande);
+  const offerte = (p: Portee) =>
+    p === "cabinet" ? expert : Boolean(dossierDemande) && pourLeDossier.data === true;
+  const portees = porteesDemandees.filter(offerte);
   const consultation = portees.length === 0;
+  // La lecture seule se dit une fois les réponses lues, jamais avant.
+  const reponsesLues = Boolean(acces.data) && (!dossierDemande || pourLeDossier.isSuccess);
   const [choix, setChoix] = useState<Record<string, string>>({});
   const choisie = (v: ValeurAArreter) => choix[v.cle] ?? v.valeur;
   const choisies = Object.fromEntries(valeurs.map((v) => [v.cle, choisie(v)]));
@@ -183,7 +195,7 @@ export function ArreterUnParametrage({
       {mutation.isSuccess ? (
         <ConfirmationSurPlace titre={arretee.titre} detail={arretee.detail} />
       ) : consultation ? (
-        acces.data ? (
+        reponsesLues ? (
           <p role="status" className="mt-3 text-[12px] text-muted-foreground">
             {t("cab.settings.lectureSeule")}
           </p>

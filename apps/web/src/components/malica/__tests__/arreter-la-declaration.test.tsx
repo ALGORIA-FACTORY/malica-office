@@ -11,13 +11,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DeclarationTva } from "@malica/socle/ports/repositories";
 
-const api = vi.hoisted(() => ({ arreter: vi.fn() }));
+const api = vi.hoisted(() => ({ arreter: vi.fn(), peut: vi.fn(), role: { valeur: "expert" } }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     parametrage: { arreterDeclarationTva: api.arreter },
     // La portée « toute la comptabilité » est celle de l'expert (H-17).
-    acces: { monAcces: async () => ({ role: "expert", droits: [] }) },
+    acces: {
+      monAcces: async () => ({ role: api.role.valeur, droits: [] }),
+      // La portée « ce dossier » est celle que la base accepte (H-19).
+      peutArreterLeParametrage: api.peut,
+    },
   }),
 }));
 
@@ -75,6 +79,8 @@ describe("arrêter la déclaration de TVA", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.arreter.mockResolvedValue({ decisions: 2 });
+    api.peut.mockResolvedValue(true);
+    api.role.valeur = "expert";
   });
   afterEach(cleanup);
 
@@ -105,5 +111,24 @@ describe("arrêter la déclaration de TVA", () => {
     await enregistrer();
     rerender(vue("2026-10", "d2"));
     expect(await pourCeDossier()).toBeTruthy();
+  });
+
+  /*
+   * Recette H-19 : sur l'écran du dossier, l'assistante affectée voyait
+   * « Pour ce dossier » ; la base refusait au clic. L'écran demande la portée
+   * à la base, pour CE dossier.
+   */
+  it("l'assistante que la base refuse consulte : aucune portée, la lecture seule dite", async () => {
+    api.role.valeur = "assistant";
+    api.peut.mockResolvedValue(false);
+    client.clear();
+    render(vue("2026-10", "d7"));
+    await screen.findByText("cab.settings.lectureSeule");
+    expect(screen.queryByRole("button", { name: "tva.affectation.pourLeDossier" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "tva.affectation.pourLeCabinet" })).toBeNull();
+    expect(screen.getAllByRole("combobox").every((c) => (c as HTMLSelectElement).disabled)).toBe(
+      true,
+    );
+    expect(api.peut).toHaveBeenCalledWith("c1", "dossier", "d7");
   });
 });

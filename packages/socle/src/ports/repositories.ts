@@ -766,6 +766,18 @@ export interface MonAcces {
 
 export interface AccesRepository {
   monAcces(tenantId: string): Promise<MonAcces>;
+  /**
+   * Puis-je arrêter un paramétrage (R10) à cette portée ? La règle de la base
+   * (`app.peut_arreter_le_parametrage`), lue telle quelle : pour un dossier,
+   * l'expert ou le collaborateur qui y est affecté ; pour tout le cabinet,
+   * son expert. L'écran n'offre que ce qu'elle accepte (recette H-19) ; la
+   * porte refait le contrôle.
+   */
+  peutArreterLeParametrage(
+    cabinetId: string,
+    portee: "dossier" | "cabinet",
+    porteeId: string,
+  ): Promise<boolean>;
 }
 
 /**
