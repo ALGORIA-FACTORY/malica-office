@@ -12,6 +12,9 @@
 -- Choix des formes (pratique : titre imprimé en tête de la pièce) :
 --   - des titres de plusieurs mots seulement. Un mot seul (« Chèque », « Reçu », « Statuts »,
 --     « Bilan ») commence aussi des lignes du corps d'une facture (« Chèque n° … ») : non semés ;
+--   - « Certificat de retenue » seul commence une phrase du pied d'une facture (« Certificat de
+--     retenue à établir au nom du cabinet… », dirigeant 100/B-02, désignée à tort au banc du
+--     4 décembre 2026) : la forme porte « d'impôt », comme le titre du certificat ;
 --   - la famille de la facture (avoir, bon de livraison, devis, ticket, bon de commande) reste
 --     lue par la grille « facture » et son domaine `titre_de_piece` : son comportement ne change
 --     pas ici ;
@@ -37,7 +40,7 @@ select p.id, 'grille_du_titre', f.code, f.forme, 'pratique : titre imprimé en t
    ('acompte_provisionnel', 'Déclaration de l''acompte provisionnel'),
    ('carte_identification_fiscale', 'Carte d''identification fiscale'),
    ('carte_identification_fiscale', 'Attestation d''immatriculation fiscale'),
-   ('certificat_retenue_source', 'Certificat de retenue'),
+   ('certificat_retenue_source', 'Certificat de retenue d''impôt'),
    ('extrait_rne', 'Extrait du registre national des entreprises'),
    ('decision_gerant', 'Décision du gérant'),
    ('attestation_travail', 'Attestation de travail'),

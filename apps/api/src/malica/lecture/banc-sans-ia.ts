@@ -1659,6 +1659,7 @@ function laClassification(mesures: readonly MesureDeLaPiece[]): string {
   if (classees.length === 0) return "";
   const parGrille = new Map<string, { justes: number; facture: number; total: number }>();
   const aTort: string[] = [];
+  const muettes: string[] = [];
   for (const m of classees) {
     const { attendue, lue } = m.classification!;
     const x = parGrille.get(attendue!) ?? { justes: 0, facture: 0, total: 0 };
@@ -1666,8 +1667,10 @@ function laClassification(mesures: readonly MesureDeLaPiece[]): string {
     // Une facture sans titre désigné se lit, comme il se doit, par la grille de la facture.
     if (lue === attendue || (lue === null && attendue === GRILLE_DE_LA_LECTURE_CITEE))
       x.justes += 1;
-    else if (lue === null) x.facture += 1;
-    else aTort.push(`${m.corpus}/${m.id} (${attendue} → ${lue})`);
+    else if (lue === null) {
+      x.facture += 1;
+      muettes.push(`${m.corpus}/${m.id} (${attendue})`);
+    } else aTort.push(`${m.corpus}/${m.id} (${attendue} → ${lue})`);
     parGrille.set(attendue!, x);
   }
   const justes = [...parGrille.values()].reduce((n, x) => n + x.justes, 0);
@@ -1679,7 +1682,10 @@ function laClassification(mesures: readonly MesureDeLaPiece[]): string {
   return (
     `- Classification par le titre : ${justes} / ${classees.length} pièces désignées juste` +
     (designees ? ` (${designees})` : "") +
-    ` ; désignées à tort : ${aTort.length ? `${aTort.length} — ${aTort.join(", ")}` : "aucune"}`
+    ` ; désignées à tort : ${aTort.length ? `${aTort.length} — ${aTort.join(", ")}` : "aucune"}` +
+    (muettes.length
+      ? `\n- Hors facture, lues par la grille « facture » : ${muettes.join(", ")}`
+      : "")
   );
 }
 
