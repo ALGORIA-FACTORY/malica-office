@@ -15,9 +15,10 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
@@ -25,7 +26,7 @@ import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
-import { sommeDecimale } from "@malica/socle/somme-decimale";
+import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -205,6 +206,8 @@ function CabinetFacture() {
     onError: surErreur,
   });
   const { telecharger, erreur: erreurDuPdf } = useTelechargerLaNoteDHonoraires();
+  // L'avoir part une fois (N-02) : le verrou se pose au clic, il se lève sur un refus.
+  const gesteAvoir = useGesteUnique();
   const avoir = useMutation({
     mutationFn: () => office().honoraires.avoir(factureId),
     onSuccess: ({ id }) => {
@@ -212,7 +215,11 @@ function CabinetFacture() {
       setConfirmerAvoir(false);
       void navigate({ to: "/cabinet/facture/$factureId", params: { factureId: id } });
     },
-    onError: surErreur,
+    onError: (e) => {
+      gesteAvoir.relacher();
+      surErreur(e);
+      rafraichir();
+    },
   });
 
   const dateLongue = (iso: string) =>
@@ -306,7 +313,9 @@ function CabinetFacture() {
             </p>
             <h1 className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] sm:text-[30px]">
               {f.numero
-                ? t("cab.hono.facture.titre", { numero: f.numero })
+                ? t(f.avoirDe ? "cab.hono.facture.titre.avoir" : "cab.hono.facture.titre", {
+                    numero: f.numero,
+                  })
                 : t("cab.hono.facture.titre.brouillon")}
             </h1>
           </div>
@@ -395,8 +404,8 @@ function CabinetFacture() {
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={avoir.isPending}
-              onClick={() => avoir.mutate()}
+              disabled={gesteAvoir.enCours}
+              onClick={() => gesteAvoir.lancer(() => avoir.mutate())}
               className="border border-signal-stop bg-signal-stop px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
             >
               {t("cab.hono.facture.avoir.confirmer")}
@@ -421,7 +430,11 @@ function CabinetFacture() {
             setEncaisser(false);
             rafraichir();
           }}
-          onErreur={surErreur}
+          onErreur={(e) => {
+            // Un refus dit que la note a pu changer ailleurs (soldée, annulée) : on la relit (N-01).
+            surErreur(e);
+            rafraichir();
+          }}
         />
       ) : null}
 
@@ -447,10 +460,11 @@ function CabinetFacture() {
               <p className="num mt-2 text-[11.5px] leading-[1.65] text-text-2">
                 {f.emiseLe ? t("cab.hono.facture.emiseLe", { date: dateLongue(f.emiseLe) }) : ""}
                 {f.emiseLe ? <br /> : null}
-                {f.echeanceLe
+                {/* Un avoir n'attend aucun règlement : pas d'échéance (N-05). */}
+                {f.echeanceLe && !f.avoirDe
                   ? t("cab.hono.facture.echeance", { date: dateLongue(f.echeanceLe) })
                   : ""}
-                {f.echeanceLe ? <br /> : null}
+                {f.echeanceLe && !f.avoirDe ? <br /> : null}
                 {t("cab.hono.facture.periode", {
                   du: dateLongue(f.periodeDu),
                   au: dateLongue(f.periodeAu),
@@ -744,6 +758,21 @@ function CabinetFacture() {
   );
 }
 
+/**
+ * Ce que l'écran refuse avant d'envoyer : un montant nul ou négatif, ou au-delà du
+ * reste dû. La base refuse les mêmes (`refus.honoraires.*`) ; une saisie illisible
+ * part telle quelle et c'est elle qui la refuse.
+ */
+function refusDuMontant(saisi: string, reste: string): "positif" | "trop" | null {
+  try {
+    if (estNul(saisi) || sommeDecimale([saisi]).startsWith("-")) return "positif";
+    const ecart = sommeDecimale([saisi, `-${reste}`]);
+    return !ecart.startsWith("-") && !estNul(ecart) ? "trop" : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Un encaissement : un fait daté, qui s'ajoute et ne se corrige pas. */
 function FormulaireEncaissement({
   facture,
@@ -763,17 +792,10 @@ function FormulaireEncaissement({
   const [date, setDate] = useState(today);
   const [moyen, setMoyen] = useState("virement");
   const [reference, setReference] = useState("");
-  /*
-   * Un encaissement part une fois (recette E-01) : `isPending` ne grise le
-   * bouton qu'au rendu suivant, et un double clic partait avant. Le verrou
-   * se pose dans le geste même ; il se lève sur un refus, pour corriger.
-   */
-  const parti = useRef(false);
-  const [enCours, setEnCours] = useState(false);
-  const relacher = () => {
-    parti.current = false;
-    setEnCours(false);
-  };
+  // Un encaissement part une fois (E-01) : le verrou se pose au clic, il se lève sur un refus.
+  const { enCours, lancer, relacher } = useGesteUnique();
+  // L'écran dit lui-même un montant hors limites, dans sa langue : pas la bulle du navigateur.
+  const [horsLimites, setHorsLimites] = useState<string | null>(null);
 
   const encaisser = useMutation({
     mutationFn: () =>
@@ -795,11 +817,24 @@ function FormulaireEncaissement({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (parti.current) return;
-        parti.current = true;
-        setEnCours(true);
-        encaisser.mutate();
+        const refus = refusDuMontant(montantSaisi, reste);
+        if (refus === "positif") {
+          setHorsLimites(t("refus.honoraires.montant_positif"));
+          return;
+        }
+        if (refus === "trop") {
+          setHorsLimites(
+            t("refus.honoraires.trop_percu", {
+              montant: montant(montantSaisi, locale),
+              reste: montant(reste, locale),
+            }),
+          );
+          return;
+        }
+        setHorsLimites(null);
+        lancer(() => encaisser.mutate());
       }}
+      noValidate
       className="border-b border-border bg-card p-4"
     >
       <p className={ETIQUETTE}>
@@ -858,6 +893,11 @@ function FormulaireEncaissement({
         </button>
         <span className="text-[11px] text-muted-foreground">{t("cab.hono.encaisser.note")}</span>
       </div>
+      {horsLimites ? (
+        <p role="alert" className="mt-2 text-[12px] text-signal-stop">
+          {horsLimites}
+        </p>
+      ) : null}
     </form>
   );
 }

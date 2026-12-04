@@ -3693,6 +3693,7 @@ export const ar: Dict = {
   "cab.hono.facture.kicker.brouillon": "مسودة · قابلة للتعديل",
   "cab.hono.facture.titre": "الفاتورة {numero}",
   "cab.hono.facture.titre.brouillon": "فاتورة في طور المسودة",
+  "cab.hono.facture.titre.avoir": "إشعار دائن {numero}",
   "cab.hono.facture.supprimer": "حذف المسودة",
   "cab.hono.facture.enregistrer": "حفظ",
   "cab.hono.facture.emettre": "إصدار",
