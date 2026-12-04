@@ -2735,7 +2735,8 @@ export const en: Dict = {
     "None of these documents has a readable original: nothing was exported.",
   "refus.export.reglage_absent":
     "The export limits are not set yet: exporting is not available for now.",
-  "refus.place.offre_pleine": "All the seats of this plan are taken ({places} in total).",
+  "refus.place.offre_pleine":
+    "All the seats of this plan are taken ({places} in total). The main owner can change plan or free a seat.",
   "refus.abonnement.deja_propose":
     "A subscription is already offered to or assigned to this file by an accountant.",
   "refus.abonnement.deja_l_offre_du_client":

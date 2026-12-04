@@ -2822,7 +2822,8 @@ export const fr = {
     "Aucun original de ces pièces n'est lisible : rien n'a été exporté.",
   "refus.export.reglage_absent":
     "Les limites d'un export ne sont pas encore réglées : l'export n'est pas disponible pour l'instant.",
-  "refus.place.offre_pleine": "Toutes les places de cette offre sont prises ({places} au total).",
+  "refus.place.offre_pleine":
+    "Toutes les places de cette offre sont prises ({places} au total). Le propriétaire principal peut changer d’offre ou libérer une place.",
   "refus.abonnement.deja_propose":
     "Un abonnement est déjà proposé ou attribué à ce dossier par une comptabilité.",
   "refus.abonnement.deja_l_offre_du_client":
