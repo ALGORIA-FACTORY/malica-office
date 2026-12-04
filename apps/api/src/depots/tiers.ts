@@ -44,6 +44,25 @@ export const tiers = {
   },
 
   /**
+   * Les fournisseurs qu'une personne a nommés au crayon sur un achat lu avec un matricule, et
+   * que le fichier des tiers du dossier ne porte pas encore (`public.tiers_suggeres`). Rien ne
+   * s'écrit : la proposition préremplit le formulaire, le comptable inscrit.
+   */
+  async suggeres(db: Requete, tenantId: string) {
+    const { rows } = await db.query(
+      `select raison_sociale, identifiant_fiscal, pieces, derniere::text as derniere
+         from public.tiers_suggeres($1)`,
+      [tenantId],
+    );
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      raisonSociale: r["raison_sociale"] as string,
+      identifiantFiscal: r["identifiant_fiscal"] as string,
+      pieces: Number(r["pieces"]),
+      derniere: r["derniere"] as string,
+    }));
+  },
+
+  /**
    * Les catégories d'émetteur d'un barème (le timbre : standard, grandes
    * surfaces), nommées dans la langue demandée (`ref.categories_de_bareme`).
    */

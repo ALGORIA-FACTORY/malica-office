@@ -166,6 +166,13 @@ export const fr = {
   "plan.tiers.bareme": "Barème du timbre",
   "plan.tiers.bareme.nonClasse": "Non classé",
   "plan.tiers.add": "Ajouter",
+  "plan.tiers.suggeres.titre": "Fournisseurs à inscrire, d’après les pièces",
+  "plan.tiers.suggeres.aide":
+    "Nommés au crayon sur un achat dont le matricule est lu. Inscrits, leurs pièces suivantes ont le nom et le matricule prouvés, sans IA.",
+  "plan.tiers.suggeres.pieces": "{count} pièces, la dernière le {date}",
+  "plan.tiers.suggeres.pieces#one": "{count} pièce, le {date}",
+  "plan.tiers.suggeres.pieces#other": "{count} pièces, la dernière le {date}",
+  "plan.tiers.suggeres.preremplir": "Préremplir",
   "plan.tiers.inactive": "inactif",
   "plan.tiers.deactivate": "Désactiver",
   "plan.tiers.edit": "Modifier",

@@ -128,6 +128,16 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "date_cloture_exercice",
+      "concept": "date_cloture_exercice",
+      "role": null,
+      "type": "date",
+      "obligatoire": "selon_cas",
+      "parcelle": "Identification de la société et de la séance",
+      "expert": "date",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "date_convocation",
       "concept": "date_convocation",
       "role": null,

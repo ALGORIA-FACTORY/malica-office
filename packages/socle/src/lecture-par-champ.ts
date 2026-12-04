@@ -19,6 +19,12 @@
  * période), ou par sa source (un jeton cité, bien lu). Une confiance qui n'est que GLOBALE ne
  * s'accroche à aucune ligne : elle se dit une fois (`globale`).
  *
+ * LA CORRECTION AU CRAYON VALIDE (décision du dirigeant, 3 décembre 2026). Un champ que la
+ * personne a donné elle-même (le nom de l'émetteur corrigé, une date saisie) est prouvé PAR LA
+ * PERSONNE : la mauvaise lecture du jeton qu'il remplace ne le dit plus « à vérifier ». Le calcul
+ * garde le dernier mot : une date donnée hors de la période reste à vérifier, et un montant saisi
+ * n'est prouvé que si l'arithmétique de la pièce le ferme.
+ *
  * ================================================================ CE QUE C'EST
  *
  * Une règle PURE et déterministe (R1, R3) : elle reçoit des faits que le jugement a posés et le seuil
@@ -28,7 +34,7 @@
  */
 
 /** Ce qui prouve un champ. */
-export type PreuveDeLecture = "calcul" | "periode" | "matricule" | "source";
+export type PreuveDeLecture = "calcul" | "periode" | "matricule" | "source" | "personne";
 
 /** Pourquoi un champ est à vérifier, en un mot que l'écran traduit (`pme.lecture.raison.<mot>`). */
 export const RAISONS_DE_LECTURE = [
@@ -75,6 +81,11 @@ export interface FaitsParChamp {
   date: "dans_la_periode" | "hors_periode" | null;
   /** Le matricule de l'émetteur recoupe celui du dossier (le jugement du sens le dit). */
   emetteurRecoupe: boolean;
+  /**
+   * Les champs que la personne a donnés elle-même, au crayon (chemins de citation : `issuer`,
+   * `document_date`). Un montant n'y figure pas : saisi, il se juge par le calcul.
+   */
+  donnes?: readonly string[];
 }
 
 export interface LectureParChamp {
@@ -98,6 +109,8 @@ export function etatsDeLecture(f: FaitsParChamp): LectureParChamp {
       champs[champ] = { etat: "a_verifier", raison: "date_hors_periode" };
     } else if (champ === CHAMP_EMETTEUR && f.emetteurRecoupe) {
       champs[champ] = { etat: "prouve", preuve: "matricule" };
+    } else if (!MONTANT.test(champ) && f.donnes?.includes(champ)) {
+      champs[champ] = { etat: "prouve", preuve: "personne" };
     } else if (MONTANT.test(champ) && NE_FERMENT_PAS.has(f.arithmetique)) {
       champs[champ] = { etat: "a_verifier", raison: "ne_ferme_pas" };
     } else if (!bienLu) {

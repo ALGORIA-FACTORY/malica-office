@@ -316,7 +316,9 @@
     "non_imprimes": [
       "caisse_caissier",
       "droit_timbre",
-      "montant_recu_rendu"
+      "montant_en_lettres",
+      "montant_recu_rendu",
+      "total_ht"
     ]
   }
 }

@@ -122,6 +122,7 @@ describe("les dépôts portés répondent", { skip: !BASE_CONFIGUREE }, () => {
 
       ["tiers", "lister", [pme, null]],
       ["tiers", "lister", [pme, "client"]],
+      ["tiers", "suggeres", [pme]],
       ["tiers", "comptesCollectifs", []],
       ["capture", "contexteAssistant", [pme, null]],
       ["capture", "contexteAssistant", [pme, NEANT]],

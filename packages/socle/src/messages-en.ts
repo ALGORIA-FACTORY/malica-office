@@ -164,6 +164,13 @@ export const en: Dict = {
   "plan.tiers.bareme": "Stamp duty scale",
   "plan.tiers.bareme.nonClasse": "Not classified",
   "plan.tiers.add": "Add",
+  "plan.tiers.suggeres.titre": "Suppliers to add, from the documents",
+  "plan.tiers.suggeres.aide":
+    "Named with the pencil on a purchase whose tax ID was read. Once added, their next documents have the name and tax ID proven, without AI.",
+  "plan.tiers.suggeres.pieces": "{count} documents, the latest on {date}",
+  "plan.tiers.suggeres.pieces#one": "{count} document, on {date}",
+  "plan.tiers.suggeres.pieces#other": "{count} documents, the latest on {date}",
+  "plan.tiers.suggeres.preremplir": "Prefill",
   "plan.tiers.inactive": "inactive",
   "plan.tiers.deactivate": "Deactivate",
   "plan.tiers.edit": "Edit",

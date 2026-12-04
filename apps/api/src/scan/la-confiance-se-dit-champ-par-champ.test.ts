@@ -176,4 +176,18 @@ describe("la confiance se dit champ par champ", () => {
       raison: "lecture_peu_sure",
     });
   });
+
+  it("un nom d'émetteur corrigé au crayon est prouvé et ne bloque plus la pièce (3 décembre 2026)", () => {
+    const malLu = {
+      confianceParChamp: { ...toutA(0.98), issuer: 0.1 },
+      confianceDesJetons: { ...toutA(0.98), issuer: 0.1 },
+    };
+    // sans correction : l'émetteur lu à 0,1 bloque la pièce
+    assert.equal(confiance(pilote(malLu)).statut, "anomalie");
+    // corrigé par la personne : prouvé par elle, plus rien à relire, la pièce ne bloque plus
+    assert.equal(
+      confiance(pilote({ ...malLu, donnesParLaPersonne: ["issuer"] })).statut,
+      "conforme",
+    );
+  });
 });

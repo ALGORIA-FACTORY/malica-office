@@ -62,6 +62,7 @@ import type { DeviseLue } from "@malica/socle/montant-imprime";
 import {
   resoudre,
   type ChampDeGrille,
+  type ChampLu,
   type EntreeDuSudoku,
   type SortieDuSudoku,
 } from "@malica/sudoku";
@@ -73,6 +74,7 @@ import {
   champsDeLaGrille,
   jetonsDuSudoku,
   lireLeContexteDuSudoku,
+  exigencesAConfirmer,
   exigencesNonTenues,
   selectionSansIa,
   prouveePourLEcriture,
@@ -238,6 +240,11 @@ export interface MesureDeLaPiece {
      * champ du centre ; la production prend aussi le nom des parties (anneau 2).
      */
     readonly emetteur?: { readonly lu: string | null; readonly juste: boolean | null };
+    /**
+     * Parmi elles, celles dont une valeur est PROPOSÉE (à vérifier) : une confirmation de la
+     * personne suffit. Absent : mesure d'avant le 3 décembre 2026.
+     */
+    readonly aConfirmer?: readonly string[];
     readonly erreur?: string;
   } | null;
   readonly erreur?: string;
@@ -339,7 +346,21 @@ function comparer(
   contexte: ContexteDuSudoku,
   exposant: number,
 ): Lecture {
-  const c = sortie.champs[champ.code];
+  // La remise globale que les lignes ont fermée, quand le centre ne l'a pas lue : la production
+  // l'inscrit sous son champ (`champsLusAInscrire`), le banc la juge donc aussi.
+  const remiseDesLignes: ChampLu | undefined =
+    sortie.lignes?.remise_globale &&
+    champsDeLaGrille(contexte.grille).lignes["remise_globale"] === champ.code
+      ? {
+          valeur: sortie.lignes.remise_globale.valeur,
+          refs: sortie.lignes.remise_globale.refs,
+          statut: sortie.lignes.statut,
+        }
+      : undefined;
+  const c =
+    sortie.champs[champ.code]?.statut === "absent" || !sortie.champs[champ.code]
+      ? (remiseDesLignes ?? sortie.champs[champ.code])
+      : sortie.champs[champ.code];
   // Un champ par taux : la vérité est { "19": "159.951" }, la lecture ses instances.
   if (
     c?.instances !== undefined ||
@@ -727,6 +748,7 @@ export async function mesurerLaPiece(
         sansIaAvantRelecture,
         relue,
         manque: exigencesNonTenues(s, exigences),
+        aConfirmer: exigencesAConfirmer(s, exigences),
       };
     } catch (e) {
       production = {
@@ -1640,6 +1662,7 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
     `${relues.length} relue(s) aux cellules` +
     (pannes.length ? ` ; ${pannes.length} en panne` : "") +
     lEmetteurAffirme(sansIa) +
+    leCrayon(mesurees, sansIa.length) +
     `\n- Exigences non tenues en production (pièces) : ${
       [...manques]
         .sort((a, b) => b[1] - a[1])
@@ -1647,6 +1670,31 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
         .join(" · ") || "aucune"
     }` +
     seulesManquantes(mesurees)
+  );
+}
+
+/**
+ * Ce que la correction au crayon ajoute (décision du 3 décembre 2026) : les pièces dont CHAQUE
+ * exigence manquante a une valeur proposée, à vérifier, se valident d'une confirmation par
+ * exigence ; les autres ont au moins une valeur à saisir. Prouvées seules + après confirmation +
+ * à compléter = toutes les pièces mesurées.
+ */
+function leCrayon(mesurees: readonly MesureDeLaPiece[], seules: number): string {
+  const avecLaMesure = mesurees.filter((m) => m.production!.aConfirmer !== undefined);
+  if (avecLaMesure.length === 0) return "";
+  const aConfirmer = avecLaMesure.filter(
+    (m) =>
+      m.production!.manque.length > 0 &&
+      m.production!.aConfirmer!.length === m.production!.manque.length,
+  );
+  const confirmations = aConfirmer.reduce((n, m) => n + m.production!.manque.length, 0);
+  const aCompleter = avecLaMesure.filter(
+    (m) => m.production!.aConfirmer!.length < m.production!.manque.length,
+  );
+  return (
+    `\n- Avec le crayon : ${seules} prouvées seules · ${aConfirmer.length} après confirmation ` +
+    `(${confirmations} valeur(s) proposée(s) à confirmer) · ${aCompleter.length} à compléter ` +
+    `(au moins une valeur à saisir)`
   );
 }
 
@@ -1690,6 +1738,46 @@ function sensNonDit(mesures: readonly MesureDeLaPiece[]): string {
       );
     });
   return `- Sens non dit (${non.length} pièces), par raison :\n${lignes.join("\n")}`;
+}
+
+/**
+ * La classification par le titre imprimé (`grilleDuTitre`), contre la grille du vrai type : par
+ * grille attendue, les pièces désignées juste, celles lues par la grille « facture » (aucun titre
+ * connu), et celles désignées À TORT — une faute de classement, qui doit rester à zéro.
+ */
+function laClassification(mesures: readonly MesureDeLaPiece[]): string {
+  const classees = mesures.filter((m) => m.classification?.attendue);
+  if (classees.length === 0) return "";
+  const parGrille = new Map<string, { justes: number; facture: number; total: number }>();
+  const aTort: string[] = [];
+  const muettes: string[] = [];
+  for (const m of classees) {
+    const { attendue, lue } = m.classification!;
+    const x = parGrille.get(attendue!) ?? { justes: 0, facture: 0, total: 0 };
+    x.total += 1;
+    // Une facture sans titre désigné se lit, comme il se doit, par la grille de la facture.
+    if (lue === attendue || (lue === null && attendue === GRILLE_DE_LA_LECTURE_CITEE))
+      x.justes += 1;
+    else if (lue === null) {
+      x.facture += 1;
+      muettes.push(`${m.corpus}/${m.id} (${attendue})`);
+    } else aTort.push(`${m.corpus}/${m.id} (${attendue} → ${lue})`);
+    parGrille.set(attendue!, x);
+  }
+  const justes = [...parGrille.values()].reduce((n, x) => n + x.justes, 0);
+  const designees = [...parGrille]
+    .filter(([, x]) => x.justes > 0)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([g, x]) => `${g} ${x.justes}/${x.total}`)
+    .join(" · ");
+  return (
+    `- Classification par le titre : ${justes} / ${classees.length} pièces désignées juste` +
+    (designees ? ` (${designees})` : "") +
+    ` ; désignées à tort : ${aTort.length ? `${aTort.length} — ${aTort.join(", ")}` : "aucune"}` +
+    (muettes.length
+      ? `\n- Hors facture, lues par la grille « facture » : ${muettes.join(", ")}`
+      : "")
+  );
 }
 
 export function rapport(mesures: readonly MesureDeLaPiece[]): string {
@@ -1748,6 +1836,7 @@ export function rapport(mesures: readonly MesureDeLaPiece[]): string {
       ? `- Pièces prouvées dès le tableau (premier temps) : ${auTableau.length}, en ${auTableau[Math.floor(auTableau.length / 2)]} ms médians`
       : "",
     enProduction(mesures),
+    laClassification(mesures),
     sensNonDit(mesures),
     ...tete("Total"),
     ligne("tous les champs", total),
