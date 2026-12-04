@@ -42,6 +42,7 @@ import { remplirLeGabarit } from "@malica/socle/gabarit";
 import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
 import { localeRangee } from "@/i18n";
+import { montant } from "@/lib/lisible";
 import { dictionnaireCharge, dictionnaireDeRepli } from "@/i18n/dictionnaires";
 
 import { noterAuJournal } from "./journal-atelier";
@@ -83,11 +84,28 @@ function avecReference(defaut: string, ref: string): string {
   return `${defaut} ${remplirLeGabarit(dictionnaire()["common.erreur.reference"] ?? "common.erreur.reference", { ref })}`;
 }
 
+/**
+ * Les valeurs citées qui sont des montants : la base les écrit au format brut
+ * (« 239.000 ») ; l'écran les dit à sa façon (« 239,000 » en français, recette
+ * N-01). Dans chaque refus qui les cite, `montant` et `reste` sont des sommes.
+ */
+const VALEURS_MONTANTS = new Set(["montant", "reste"]);
+const DECIMAL_BRUT = /^-?\d+(\.\d+)?$/;
+
+function valeursLisibles(valeurs: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(valeurs).map(([nom, v]) => [
+      nom,
+      VALEURS_MONTANTS.has(nom) && DECIMAL_BRUT.test(v) ? montant(v, localeRangee()) : v,
+    ]),
+  );
+}
+
 /** La phrase d'une clé connue du dictionnaire, ou `null`. */
 function phraseDeLaCle(message: string): string | null {
   const { cle, valeurs } = lireUnRefus(message);
   const gabarit = dictionnaire()[cle];
-  return gabarit === undefined ? null : remplirLeGabarit(gabarit, valeurs);
+  return gabarit === undefined ? null : remplirLeGabarit(gabarit, valeursLisibles(valeurs));
 }
 
 /*
