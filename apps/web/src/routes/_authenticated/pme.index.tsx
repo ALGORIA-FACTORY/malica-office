@@ -636,8 +636,9 @@ function PmeHome() {
                     {a.tva.solde === null ? "—" : montant(a.tva.solde.replace(/^-/, ""), locale)}
                   </b>
                   {/* En chargement, aucun sens : « à confirmer » serait déjà un état. */}
+                  {/* La devise suit le montant : sans solde, pas de « TND » orphelin (recette H-14). */}
                   <u>
-                    {a.devise}{" "}
+                    {a.tva.solde === null ? null : `${a.devise} `}
                     {a.tvaEnCours
                       ? null
                       : a.tva.aucunePiece
