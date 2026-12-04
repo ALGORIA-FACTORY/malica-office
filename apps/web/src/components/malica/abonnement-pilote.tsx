@@ -219,7 +219,9 @@ export function AbonnementDeLaComptabilite({
     queryKey: ["abonnements-pour-moi", tenantId],
     queryFn: () => office().facturation.abonnementsPourMoi(tenantId),
   });
-  const repondre = useMutation({
+  // Une réponse, un appel : un double clic n'en envoie pas une seconde, dont le refus
+  // (« plus en attente ») écrasait le message de succès (re-test B-19).
+  const repondre = useGesteUnique({
     mutationFn: (v: { accesId: string; accepte: boolean }) =>
       office().facturation.repondreAbonnement(v.accesId, v.accepte),
     onSuccess: async (_r, v) => {
@@ -235,7 +237,7 @@ export function AbonnementDeLaComptabilite({
     queryKey: ["descente-pour-moi", tenantId],
     queryFn: () => office().facturation.descentePourMoi(tenantId),
   });
-  const trancher = useMutation({
+  const trancher = useGesteUnique({
     mutationFn: (v: { id: string; accepte: boolean }) =>
       office().facturation.repondreDescente(v.id, v.accepte),
     onSuccess: async (_r, v) => {
