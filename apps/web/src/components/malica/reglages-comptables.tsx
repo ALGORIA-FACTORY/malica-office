@@ -116,6 +116,8 @@ export function ReglagesComptables({
           {(reglages.data?.sujets ?? []).map((s) => (
             <li key={s.code} className="min-w-0 border border-border bg-card px-4 pb-4">
               <ArreterUnParametrage
+                cabinetId={cabinetId}
+                dossierId={dossier || null}
                 titre={s.titre}
                 aide={aideDuSujet(s, { t, locale })}
                 aConfirmer={

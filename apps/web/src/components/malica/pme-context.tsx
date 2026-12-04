@@ -36,7 +36,11 @@ export interface FileDAttente {
   reessayer: (cle: string) => void;
   /** Une reprise refusée repart vers la version actuelle, ou sans lien (`null`). */
   recibler: (cle: string, remplace: string | null) => void;
-  abandonner: (cle: string) => void;
+  /**
+   * Retire l'élément ; rend la pièce vide qu'il a effacée du serveur (`null` :
+   * aucune), la liste des pièces déjà relue. Rejette si elle y reste (H-23).
+   */
+  abandonner: (cle: string) => Promise<string | null>;
 }
 
 /**

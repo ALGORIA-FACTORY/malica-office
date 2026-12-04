@@ -10,6 +10,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { rafraichirLApercu } from "@/lib/rafraichir-l-apercu";
 import type { FileDAttente } from "@/components/malica/pme-context";
 import { vidage } from "@/lib/hors-ligne";
@@ -69,7 +70,26 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
     (cle: string, remplace: string | null) => void vidage().recibler(cle, remplace),
     [],
   );
-  const abandonner = useCallback((cle: string) => void vidage().abandonner(cle), []);
+  /*
+   * Recette H-23 : la pièce vide effacée par l'abandon restait dans les listes
+   * (le lot de la capture, « À lire ») jusqu'au prochain chargement. Effacée
+   * ou non, la liste se relit : elle dit ce que la base a gardé.
+   */
+  const abandonner = useCallback(
+    async (cle: string) => {
+      try {
+        return await vidage().abandonner(cle);
+      } finally {
+        if (tenantId) {
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: clePiecesLues(tenantId) }),
+            qc.invalidateQueries({ queryKey: ["pieces", tenantId] }),
+          ]);
+        }
+      }
+    },
+    [qc, tenantId],
+  );
 
   return {
     elements: tenantId ? elements.filter((e) => e.tenantId === tenantId) : [],

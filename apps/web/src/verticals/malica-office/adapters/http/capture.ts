@@ -41,8 +41,11 @@ import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi } from "@/lib/transport/erreurs";
+import { ErreurApi, REFUS_PIECE_INTROUVABLE } from "@/lib/transport/erreurs";
 import { appeler } from "./rpc";
+
+/** Le 404 des routes de pièce quand la pièce n'est pas (ou plus) visible — `apps/api/src/stockage.ts`. */
+const PIECE_INTROUVABLE_DU_STOCKAGE = "pièce introuvable";
 
 /**
  * Le même appel que le mandataire générique, typé.
@@ -305,9 +308,15 @@ export function creerCaptureHttp(): CaptureRepository {
       // 404 (pas d'octets ENCORE) et 5xx (fabrication en échec un instant) :
       // des erreurs, que l'aperçu sait réessayer — jamais un `null` qui se
       // garderait pour toujours.
+      // Recette H-23 : le 404 d'une pièce qui n'existe plus (« pièce
+      // introuvable », `apps/api/src/stockage.ts`) est définitif — il porte
+      // la clé du refus, que l'aperçu ne réessaie pas.
       const reponse = await transport().appeler(`/pieces/${pieceId}/miniature`);
       if (reponse.status === 404 || reponse.status >= 500) {
         const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
+        if (reponse.status === 404 && corps?.erreur === PIECE_INTROUVABLE_DU_STOCKAGE) {
+          throw new ErreurApi(REFUS_PIECE_INTROUVABLE, 404);
+        }
         throw new ErreurApi(corps?.erreur ?? "contenu absent", reponse.status);
       }
       return reponse.status === 200 ? await reponse.blob() : null;

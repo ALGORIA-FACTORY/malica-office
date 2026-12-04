@@ -30,6 +30,8 @@ import { lectureInterdite } from "@/lib/visibilite-a-la-capture";
 
 import type { DepotDeFile } from "./depot";
 import {
+  delaiAvantEssai,
+  ESSAIS_D_EFFACEMENT,
   estADeclencher,
   nouvelElement,
   PLAFOND_ELEMENTS,
@@ -59,6 +61,13 @@ export interface PortsDuVidage {
   ): Promise<void>;
   /** `/malica/lectures/:id?attendre=0` : la lecture part, on n'attend pas. */
   demanderLaLecture(pieceId: string, suivi: SuiviDeTrace | null): Promise<void>;
+  /**
+   * `capture.supprimer` : la pièce née à l'enregistrement d'un élément
+   * abandonné avant que ses octets ne partent. Se règle quand elle n'est plus
+   * là (effacée, ou déjà partie) ; lève sinon — une panne passagère (réseau,
+   * 5xx), que la file reprend, ou un refus de la base.
+   */
+  effacerLaPieceVide(pieceId: string): Promise<void>;
 }
 
 /** Ce que la file dit du parcours d'une pièce — `lib/parcours`, ou rien dans une épreuve. */
@@ -96,7 +105,11 @@ export interface Vidage {
    * lien (`null`) — la photo devient une pièce à part. Rien ne se perd.
    */
   recibler(cle: string, remplace: string | null): Promise<void>;
-  abandonner(cle: string): Promise<void>;
+  /**
+   * Retire l'élément. Rend la pièce vide effacée du serveur (`null` : aucune
+   * à effacer) ; lève si elle y reste, reprises épuisées (H-23).
+   */
+  abandonner(cle: string): Promise<string | null>;
   elements(): Promise<ElementDeFile[]>;
   surChangement(cb: (elements: ElementDeFile[]) => void): () => void;
 }
@@ -119,8 +132,12 @@ export function creerVidage(deps: {
   maintenant?: () => number;
   parcours?: ParcoursDeLaFile;
   nouvelleTrace?: () => string;
+  /** L'attente entre deux essais d'effacement ; un minuteur, sauf dans une épreuve. */
+  patienter?: (ms: number) => Promise<void>;
 }): Vidage {
   const maintenant = deps.maintenant ?? (() => Date.now());
+  const patienter =
+    deps.patienter ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const nouvelleTrace = deps.nouvelleTrace ?? (() => crypto.randomUUID());
 
   /**
@@ -193,9 +210,43 @@ export function creerVidage(deps: {
    */
   const abandonnees = new Set<string>();
 
+  /**
+   * Effacer la pièce vide d'un élément abandonné (H-20). Une panne passagère
+   * (réseau, 5xx) se reprend au rythme de la file, `ESSAIS_D_EFFACEMENT` fois
+   * au plus (recette H-23 : un 502 juste après le refus laissait la pièce vide,
+   * sans message ni reprise) ; un refus de la base, non. Reprises épuisées,
+   * l'erreur remonte : l'appelant le dit.
+   */
+  async function effacerLaPieceVide(pieceId: string): Promise<void> {
+    for (let essai = 1; ; essai += 1) {
+      try {
+        await deps.ports.effacerLaPieceVide(pieceId);
+        return;
+      } catch (erreur) {
+        const nature = natureDe(erreur);
+        const passagere =
+          nature !== "arreter" && nature.type === "echec" && nature.nature !== "refus";
+        if (!passagere || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
+        await patienter(delaiAvantEssai(essai));
+      }
+    }
+  }
+
   async function appliquer(e: ElementDeFile, evt: Evenement): Promise<ElementDeFile> {
     const suivant = transition(e, evt, maintenant());
-    if (abandonnees.has(`${e.cle}@${e.creeLe}`)) return suivant;
+    if (abandonnees.has(`${e.cle}@${e.creeLe}`)) {
+      // Abandonné pendant son enregistrement : la pièce qui vient de naître
+      // n'aura jamais d'octets. Elle ne reste pas vide sur le serveur (H-20) —
+      // sauf si un nouveau dépôt sous la même clé (un reçu regénéré) l'attend :
+      // le serveur la lui rendra.
+      if (suivant.pieceId && !e.pieceId) {
+        const reprise = (await deps.depot.lister()).some((x) => x.cle === e.cle);
+        // Personne n'attend ici de réponse : reprises épuisées, la pièce reste,
+        // et la passe continue pour les autres.
+        if (!reprise) await effacerLaPieceVide(suivant.pieceId).catch(() => undefined);
+      }
+      return suivant;
+    }
     if (suivant.trace) {
       if (suivant.pieceId && !e.pieceId) deps.parcours?.retenir([suivant.pieceId], suivant.trace);
       if (suivant.horsLigneLe && !e.horsLigneLe) signalerLaCapture(suivant);
@@ -431,6 +482,15 @@ export function creerVidage(deps: {
       if (e) abandonnees.add(`${cle}@${e.creeLe}`);
       await deps.depot.supprimer(cle);
       await publier();
+      /*
+       * Recette H-20 : refusée au dépôt de ses octets (trop lourde, mauvais
+       * type), la pièce existait déjà sur le serveur, vide — comptée, et sa
+       * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
+       * partis (un refus de la lecture) reste : elle est entière.
+       */
+      if (!e?.pieceId || e.octetsDeposes !== false) return null;
+      await effacerLaPieceVide(e.pieceId);
+      return e.pieceId;
     },
 
     elements: elementsTries,

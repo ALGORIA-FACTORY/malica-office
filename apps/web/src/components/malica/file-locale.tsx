@@ -13,9 +13,12 @@ import { Fleche } from "@/components/malica/fleche";
 import { Aide } from "@/components/malica/aide";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
-import { direUnRefus } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { CODE_DEJA_REMPLACEE, repriseRefusee, type ElementDeFile } from "@/lib/hors-ligne/file";
 import { office } from "@/verticals/malica-office/composition";
+
+/** « Abandonner » un élément : la section porte le geste, et ce qu'il en advient. */
+type Abandon = (cle: string) => void;
 
 function tailleLisible(octets: number, locale: string): string {
   const mo = octets / (1024 * 1024);
@@ -35,7 +38,7 @@ const POURQUOI_LA_REPRISE: Record<string, MessageKey> = {
  * l'ancienne a seulement été remplacée entre-temps, remplacer la version
  * actuelle. Abandonner reste possible, en dernier.
  */
-function LigneDeReprise({ e }: { e: ElementDeFile }) {
+function LigneDeReprise({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon }) {
   const { t } = useI18n();
   const { file } = usePme();
   const [erreur, setErreur] = useState(false);
@@ -90,7 +93,7 @@ function LigneDeReprise({ e }: { e: ElementDeFile }) {
         ) : null}
         <button
           type="button"
-          onClick={() => file.abandonner(e.cle)}
+          onClick={() => abandonner(e.cle)}
           className="min-h-[44px] px-2 text-[11px] uppercase tracking-wider text-muted-foreground"
         >
           {t("pme.file.abandonner")}
@@ -105,12 +108,12 @@ function LigneDeReprise({ e }: { e: ElementDeFile }) {
   );
 }
 
-function Ligne({ e }: { e: ElementDeFile }) {
-  if (repriseRefusee(e)) return <LigneDeReprise e={e} />;
-  return <LigneDEnvoi e={e} />;
+function Ligne({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon }) {
+  if (repriseRefusee(e)) return <LigneDeReprise e={e} abandonner={abandonner} />;
+  return <LigneDEnvoi e={e} abandonner={abandonner} />;
 }
 
-function LigneDEnvoi({ e }: { e: ElementDeFile }) {
+function LigneDEnvoi({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon }) {
   const { t, locale } = useI18n();
   const { file } = usePme();
   const etat = t(`pme.file.etat.${e.etat}` as MessageKey, {
@@ -138,7 +141,7 @@ function LigneDEnvoi({ e }: { e: ElementDeFile }) {
           </button>
           <button
             type="button"
-            onClick={() => file.abandonner(e.cle)}
+            onClick={() => abandonner(e.cle)}
             className="min-h-[44px] px-2 text-[11px] uppercase tracking-wider text-muted-foreground"
           >
             {t("pme.file.abandonner")}
@@ -158,20 +161,41 @@ export function FileLocale({ vis }: { vis?: ElementDeFile["vis"] }) {
   const { t } = useI18n();
   const { file } = usePme();
   const elements = vis ? file.elements.filter((e) => e.vis === vis) : file.elements;
-  if (elements.length === 0) return null;
+  /*
+   * L'abandon retire la ligne tout de suite ; l'effacement de la pièce vide
+   * suit, repris en cas de panne. S'il échoue pour de bon (H-23), on le dit
+   * ici — la ligne n'est plus là pour le porter.
+   */
+  const [erreur, setErreur] = useState<string | null>(null);
+  const abandonner: Abandon = (cle) => {
+    setErreur(null);
+    file
+      .abandonner(cle)
+      .catch((raison: unknown) =>
+        setErreur(texteDeLErreur(raison, "components/malica/file-locale", t("common.error"))),
+      );
+  };
+  if (elements.length === 0 && !erreur) return null;
   return (
     <div>
-      <div className="mt-1.5 flex items-baseline justify-between gap-2.5 border-t border-foreground pb-[5px] pt-2.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">
-          {t("pme.file.titre")}
-        </span>
-        <span className="text-[10px] text-muted-foreground">
-          {t("pme.file.pastille", { count: elements.length })}
-        </span>
-      </div>
+      {elements.length > 0 ? (
+        <div className="mt-1.5 flex items-baseline justify-between gap-2.5 border-t border-foreground pb-[5px] pt-2.5">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">
+            {t("pme.file.titre")}
+          </span>
+          <span className="text-[10px] text-muted-foreground">
+            {t("pme.file.pastille", { count: elements.length })}
+          </span>
+        </div>
+      ) : null}
       {elements.map((e) => (
-        <Ligne key={e.cle} e={e} />
+        <Ligne key={e.cle} e={e} abandonner={abandonner} />
       ))}
+      {erreur ? (
+        <p role="alert" className="text-[11px] text-signal-warn">
+          {erreur}
+        </p>
+      ) : null}
     </div>
   );
 }

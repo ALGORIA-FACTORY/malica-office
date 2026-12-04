@@ -27,6 +27,25 @@ export function useMonAcces(tenantId: string | null | undefined) {
   });
 }
 
+/**
+ * La base accepterait-elle que j'arrête ce paramétrage pour ce dossier
+ * (`app.peut_arreter_le_parametrage`) ? L'expert et le collaborateur affecté,
+ * pas l'assistant ni un collaborateur à qui le dossier n'est pas confié : une
+ * règle de la base, posée telle quelle, jamais recopiée d'après le rôle
+ * (recette H-19). Sans dossier, rien n'est demandé.
+ */
+export function usePeutArreterPourLeDossier(
+  cabinetId: string,
+  dossierId: string | null | undefined,
+) {
+  return useQuery({
+    queryKey: ["peut-arreter-le-parametrage", cabinetId, "dossier", dossierId] as const,
+    queryFn: () => office().acces.peutArreterLeParametrage(cabinetId, "dossier", dossierId!),
+    enabled: Boolean(cabinetId && dossierId),
+    staleTime: DIX_MINUTES,
+  });
+}
+
 /** Le droit est-il ouvert ? Faux tant que l'accès n'est pas lu : rien n'est promis. */
 export function aLeDroit(acces: MonAcces | null | undefined, droit: Droit): boolean {
   return acces?.droits.includes(droit) ?? false;

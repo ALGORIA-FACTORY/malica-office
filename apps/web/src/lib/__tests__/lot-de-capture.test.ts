@@ -14,9 +14,12 @@ import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 import {
+  ecarterLesRefusees,
   identifiantsDuLot,
   lireLotDeCapture,
+  piecesDesRefus,
   piecesDuLot,
+  retirerDuLot,
   suiteDuPassage,
   urlDeLaReprise,
 } from "@/lib/lot-de-capture";
@@ -160,5 +163,42 @@ describe("la progression survit au rechargement (G6b) — dans l'URL", () => {
   it("à l'étape 0, ou sans lot, il n'y a rien à reprendre", () => {
     expect(urlDeLaReprise(0, [UN], null)).toEqual({ pieces: UN });
     expect(urlDeLaReprise(3, [], null)).toEqual({});
+  });
+});
+
+/*
+ * Recette H-23 (4 décembre 2026) : après « Abandonner » un envoi refusé, sa
+ * pièce vide était effacée du serveur mais restait dans le lot (« 1 pièce »,
+ * « Suivant (1) »), et « Lire la pièce » tombait sur « Pièce introuvable ».
+ */
+describe("un envoi refusé, puis abandonné, sort du lot (H-23)", () => {
+  it("une pièce que la file tient refusée n'est pas comptée dans le lot", () => {
+    const refus = piecesDesRefus([{ pieceId: DEUX }, { pieceId: null }]);
+    expect(refus).toBe(DEUX);
+    const lot = ecarterLesRefusees([piece(UN), piece(DEUX)], identifiantsDuLot(refus));
+    expect(lot.map((p) => p.id)).toEqual([UN]);
+  });
+
+  it("sans refus, le lot est rendu tel quel", () => {
+    const pieces = [piece(UN)];
+    expect(ecarterLesRefusees(pieces, [])).toBe(pieces);
+  });
+
+  it("l'abandon retire la pièce du lot de l'URL, et garde le reste", () => {
+    expect(retirerDuLot({ pieces: `${UN},${DEUX}`, dossier: "achats" }, DEUX)).toEqual({
+      pieces: UN,
+      dossier: "achats",
+    });
+  });
+
+  it("le dernier identifiant parti, l'écran revient à ce qu'il était avant la photo", () => {
+    expect(
+      retirerDuLot({ pieces: UN, depart: "destination", etape: 2, dossier: "achats" }, UN),
+    ).toEqual({ dossier: "achats" });
+  });
+
+  it("un identifiant absent du lot ne change rien", () => {
+    const lot = { pieces: UN, dossier: "achats" };
+    expect(retirerDuLot(lot, DEUX)).toBe(lot);
   });
 });

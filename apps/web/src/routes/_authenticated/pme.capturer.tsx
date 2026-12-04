@@ -13,6 +13,7 @@ import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { RAYON_PAR_DEFAUT, rayonsASoi } from "@/lib/rayons-prives";
 import { Aide } from "@/components/malica/aide";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { usePme } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
@@ -20,15 +21,19 @@ import { BandeauDEtapes } from "@/components/malica/etapes-du-depart";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
-import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { nombre } from "@/lib/forfait";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
 import {
+  ecarterLesRefusees,
   identifiantsDuLot,
   lireLotDeCapture,
   type LotDeCapture,
+  piecesDesRefus,
   piecesDuLot,
+  retirerDuLot,
   urlDeLaReprise,
   suiteDuPassage,
 } from "@/lib/lot-de-capture";
@@ -118,7 +123,16 @@ export const Route = createFileRoute("/_authenticated/pme/capturer")({
     ],
   }),
   validateSearch: (search: Record<string, unknown>): LotDeCapture => lireLotDeCapture(search),
-  component: PmeCapturer,
+  /*
+   * Une société archivée ne reçoit plus de pièce : la base refuse
+   * (`refus.societe.archivee`). Ouverte par son adresse, la capture ramène à
+   * l'accueil, qui porte le bandeau — comme le parcours d'arrivée (re-test H-16).
+   */
+  component: () => (
+    <HorsDeLArchive>
+      <PmeCapturer />
+    </HorsDeLArchive>
+  ),
 });
 
 /**
@@ -453,15 +467,29 @@ function PmeCapturer() {
    * Sans ce filtre, une seule photo prise sur le dossier d'atelier demandait
    * la destination de trente et une pièces d'un coup.
    */
+  /** Ce qui attend encore de partir, sur l'appareil. La capture ne s'arrête
+   *  jamais, même sans réseau : ces pièces existent avant toute API. */
+  const enFile = pme.file.elements;
+  /*
+   * Un refus définitif de l'API n'attend pas le réseau (re-test H-16) : « 1 pièce attend le
+   * réseau, elle partira seule » s'affichait sur une pièce que la base avait refusée
+   * (`refus.societe.archivee`). Le bandeau ne compte que ce qui partira ; un refus se dit,
+   * traduit, avec le geste d'abandonner. Une reprise refusée garde ses choix dans la liste.
+   */
+  const enAttente = enFile.filter((e) => !estRefuse(e));
+  const refusees = enFile.filter(estRefuse);
   const duPassage = useMemo(() => identifiantsDuLot(lotDemande.pieces), [lotDemande.pieces]);
   // Les pièces demandées peuvent n'être pas encore visibles de la liste (la
   // requête est antérieure au dépôt) : on ne retombe alors pas sur tout le
   // dossier, on attend. Un écran qui élargit tout seul la question est pire
   // qu'un écran qui patiente. Une pièce déjà gardée pour soi n'en est pas
   // (G2) : `piecesDuLot` la laisse là où la personne l'a rangée.
+  // Une pièce que la file tient refusée n'en est pas (H-23) : le refus se tranche d'abord.
+  const cleDesRefus = piecesDesRefus(refusees);
   const candidats = useMemo(
-    () => piecesDuLot(pieces.data ?? [], duPassage),
-    [pieces.data, duPassage],
+    () =>
+      ecarterLesRefusees(piecesDuLot(pieces.data ?? [], duPassage), identifiantsDuLot(cleDesRefus)),
+    [pieces.data, duPassage, cleDesRefus],
   );
 
   /*
@@ -522,10 +550,6 @@ function PmeCapturer() {
       lues.filter((p) => !p.alerte || (p.alerte.niveau === "confirmer" && confirmees.has(p.id))),
     [lues, confirmees],
   );
-
-  /** Ce qui attend encore de partir, sur l'appareil. La capture ne s'arrête
-   *  jamais, même sans réseau : ces pièces existent avant toute API. */
-  const enFile = pme.file.elements;
 
   /*
    * ======================================= L'ÉTAT DE LA LECTURE VIENT DE LA LISTE
@@ -828,6 +852,22 @@ function PmeCapturer() {
       echoue(raison);
     },
   });
+
+  /*
+   * « Abandonner » un envoi refusé (recette H-23) : sa pièce vide, effacée du
+   * serveur, sort aussi du lot — de l'URL (`?pieces=`) et du lot figé. Sans
+   * cela, « Suivant (1) » menait à « Lire la pièce », et la base répondait
+   * « Pièce introuvable ». Si l'effacement échoue, reprises épuisées, on le dit.
+   */
+  const abandonner = (cle: string) => {
+    setErreur(null);
+    void pme.file.abandonner(cle).then((effacee) => {
+      if (!effacee) return;
+      setFige((f) => (f === null ? f : f.filter((id) => id !== effacee)));
+      const search = retirerDuLot(lotDemande, effacee);
+      if (search !== lotDemande) void navigate({ to: "/pme/capturer", search, replace: true });
+    }, echoue);
+  };
 
   const [aRelire, setARelire] = useState<readonly string[]>([]);
   /*
@@ -1241,12 +1281,31 @@ function PmeCapturer() {
                   </>
                 ) : null}
 
-                {enFile.length > 0 ? (
+                {enAttente.length > 0 ? (
                   <div className="flag">
                     <i />
-                    <span>{t("pme.capture.file.attente", { count: enFile.length })}</span>
+                    <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
                   </div>
                 ) : null}
+                {refusees.map((e) => (
+                  <div key={e.cle} className="flag" role="alert" data-refusee>
+                    <i />
+                    <span>
+                      {t("pme.file.etat.echec_definitif", {
+                        raison: direUnRefus(e.derniereErreur ?? ""),
+                      })}
+                    </span>
+                    {repriseRefusee(e) ? null : (
+                      <button
+                        type="button"
+                        onClick={() => abandonner(e.cle)}
+                        className="min-h-[44px] shrink-0 px-2 text-[11px] font-medium uppercase tracking-wider"
+                      >
+                        {t("pme.file.abandonner")}
+                      </button>
+                    )}
+                  </div>
+                ))}
 
                 {lot.length > 0 ? (
                   <div className="go">

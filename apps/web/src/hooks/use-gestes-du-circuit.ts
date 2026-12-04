@@ -34,6 +34,7 @@ import type {
 import { statutDuCircuit, type FaitsDeLaPiece } from "@malica/socle/statut-d-envoi";
 
 import type { EtatDeLEnvoi, Restee } from "@/lib/envoi";
+import { pieceIntrouvable } from "@/lib/transport/erreurs";
 import { unParUn } from "@/lib/un-par-un";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -257,14 +258,21 @@ async function supprimerUne(id: string): Promise<void> {
  * Effacer le dépôt qu'un geste vient de faire et qui n'a pas abouti — un
  * remplacement de justificatif refusé, une photo arrivée après l'abandon. Ce
  * n'est pas un geste de l'écran : la pièce est la sienne, née à l'instant,
- * jamais partie, et la base refait le contrôle. L'appelant relance l'erreur du
- * geste qui a échoué ; celle-ci ne la masque pas.
+ * jamais partie, et la base refait le contrôle.
+ *
+ * Se règle quand la pièce n'est plus là : effacée, ou déjà partie (refus
+ * « introuvable », ou `false` : elle n'est plus visible). Toute autre erreur
+ * remonte (recette H-23 : un 502 avalé laissait la pièce vide sans que
+ * personne ne le sache) — la file la reprend ; un geste qui relance sa propre
+ * erreur l'ignore, pour ne pas la masquer.
  */
 export async function effacerUnDepotAvorte(id: string): Promise<void> {
-  // Déjà partie (refus « introuvable ») : rien à effacer, et l'erreur du geste reste la sienne.
-  await office()
-    .capture.supprimer(id)
-    .catch(() => false);
+  try {
+    await office().capture.supprimer(id);
+  } catch (erreur) {
+    if (pieceIntrouvable(erreur)) return;
+    throw erreur;
+  }
 }
 
 /** Supprimer une pièce sans rien demander. `null` quand elle se demande. */

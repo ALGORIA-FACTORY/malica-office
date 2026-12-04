@@ -78,6 +78,13 @@ export interface ElementDeFile {
   etat: EtatElement;
   pieceId: string | null;
   /**
+   * L'API a reçu les octets au moins une fois. Un refus qui suit (la lecture)
+   * laisse une pièce pleine ; un refus avant (413, 415) une pièce vide, que
+   * l'abandon efface (recette H-20). Absent : un élément rangé avant que la
+   * file le retienne — on ne sait pas, et rien ne s'efface.
+   */
+  octetsDeposes?: boolean;
+  /**
    * L'opération née à la capture (`x-malica-trace`) : chaque pas, chaque
    * renvoi, chaque reprise la porte, et l'API rattache tout à cette capture.
    * Absente d'un élément rangé avant qu'elle existe : il part sans suivi.
@@ -126,7 +133,7 @@ export type Evenement =
  * alors comme une pièce à part, ou remplace la version actuelle.
  */
 export function repriseRefusee(e: ElementDeFile): boolean {
-  if (!e.remplace || e.etat !== "echec_definitif") return false;
+  if (!e.remplace || !estRefuse(e)) return false;
   const code = e.derniereErreur ?? "";
   return code === CODE_DEJA_REMPLACEE || code.startsWith("refus.remplacement.");
 }
@@ -143,12 +150,20 @@ export function delaiAvantEssai(tentatives: number): number {
   return Math.min(2 ** Math.max(0, tentatives - 1) * 1000, 5 * 60 * 1000);
 }
 
+/**
+ * L'effacement de la pièce vide d'un abandon (H-20, H-23) : quatre essais au
+ * plus, au rythme de `delaiAvantEssai` (1 s, 2 s, 4 s). Au-delà, l'abandon le
+ * dit au lieu d'insister — la personne attend la réponse de son geste.
+ */
+export const ESSAIS_D_EFFACEMENT = 4;
+
 export function nouvelElement(entree: NouvelElement, maintenant: number): ElementDeFile {
   return {
     ...entree,
     creeLe: new Date(maintenant).toISOString(),
     etat: "a_envoyer",
     pieceId: null,
+    octetsDeposes: false,
     tentatives: 0,
     prochainEssaiLe: null,
     derniereErreur: null,
@@ -167,7 +182,7 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
       return { ...e, etat: "enregistree", pieceId: evt.pieceId, derniereErreur: null };
     case "deposee":
       if (e.etat !== "enregistree") return e;
-      return { ...e, etat: "deposee", derniereErreur: null };
+      return { ...e, etat: "deposee", octetsDeposes: true, derniereErreur: null };
     case "lecture_demandee":
       if (e.etat !== "deposee") return e;
       return { ...e, etat: "lecture_demandee", derniereErreur: null };
@@ -215,6 +230,16 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
         derniereErreur: null,
       };
   }
+}
+
+/**
+ * L'API a refusé l'élément pour de bon (un 4xx lisible : société archivée,
+ * pièce trop lourde…). Il n'attend plus le réseau : un écran qui le compte
+ * parmi « ce qui partira seul » promet un envoi qui n'aura pas lieu (recette
+ * H-16). Il reste sur l'appareil, refus dit, jusqu'à ce que la personne décide.
+ */
+export function estRefuse(e: ElementDeFile): boolean {
+  return e.etat === "echec_definitif";
 }
 
 /** Vrai si l'élément a quelque chose à faire maintenant. */

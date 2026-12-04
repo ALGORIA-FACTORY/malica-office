@@ -28,4 +28,22 @@ export const acces = {
       droits: rows[0]?.droits ?? [],
     };
   },
+
+  /**
+   * La règle qui garde les portes du paramétrage (déclaration de TVA, règle
+   * de change, réglages comptables), posée à l'appelant : l'écran n'offre une
+   * portée que si la porte l'accepterait (recette H-19). Rien n'est recopié.
+   */
+  async peutArreterLeParametrage(
+    db: Requete,
+    cabinetId: string,
+    portee: "dossier" | "cabinet",
+    porteeId: string,
+  ): Promise<boolean> {
+    const { rows } = await db.query<{ peut: boolean }>(
+      `select app.peut_arreter_le_parametrage($1, $2, $3) as peut`,
+      [cabinetId, portee, porteeId],
+    );
+    return rows[0]?.peut === true;
+  },
 };

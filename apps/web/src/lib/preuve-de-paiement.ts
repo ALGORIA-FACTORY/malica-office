@@ -16,7 +16,6 @@
  */
 import { files } from "@/capabilities/files";
 import { vidage } from "@/lib/hors-ligne";
-import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { ErreurReseau } from "@/lib/transport/erreurs";
 import type { Visibility } from "@malica/socle/ports/repositories";
 
@@ -68,13 +67,13 @@ export async function photographierUnePreuve(p: {
   const element = await vidage().attendre(cle, 30_000, "deposee");
   if (element && (element.etat === "deposee" || element.etat === "lecture_demandee"))
     return element.pieceId;
-  // Un enregistrement encore en vol se laisse aboutir : sa pièce, si elle
-  // naît, est supprimée ci-dessous plutôt que laissée vide sur le serveur.
-  const pose =
-    element && element.pieceId === null && element.etat === "a_envoyer"
-      ? await vidage().attendre(cle, 30_000)
-      : element;
-  await vidage().abandonner(cle);
-  if (pose?.pieceId) await effacerUnDepotAvorte(pose.pieceId).catch(() => undefined);
+  // L'abandon efface aussi la pièce née sans ses octets — même celle d'un
+  // enregistrement encore en vol, à son retour (`vidage.abandonner`, H-20) :
+  // rien ne reste vide sur le serveur.
+  // L'erreur dite reste celle du geste : un effacement qui échoue après ses
+  // reprises ne la masque pas.
+  await vidage()
+    .abandonner(cle)
+    .catch(() => null);
   throw new ErreurReseau("hors_ligne");
 }
