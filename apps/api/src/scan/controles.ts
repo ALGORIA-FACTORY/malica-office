@@ -98,6 +98,12 @@ export interface PieceAControler {
    * (jugement d'avant) : la confiance du champ est prise pour la sienne, par prudence.
    */
   confianceDesJetons?: Record<string, number>;
+  /**
+   * Les champs que la personne a donnés elle-même au crayon (`issuer`, `document_date`) : ils
+   * remplacent la lecture, et la confiance du jeton qu'ils remplacent ne les juge plus (décision
+   * du 3 décembre 2026, `lecture-par-champ.ts`). Absent : aucun.
+   */
+  donnesParLaPersonne?: readonly string[];
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -1064,6 +1070,7 @@ function confiance(
       p.documentKind === "facture_vente" &&
       sens.statut === "conforme" &&
       typeof sens.preuves["matricule"] === "string",
+    ...(p.donnesParLaPersonne ? { donnes: p.donnesParLaPersonne } : {}),
   });
   const etats = { etats: lecture.champs, globale: lecture.globale };
   /*
@@ -1074,10 +1081,25 @@ function confiance(
    * (l'émetteur, la date, le numéro, un montant d'une facture qui ne tient
    * pas) bloque toujours.
    */
+  /*
+   * 3 décembre 2026 : un champ que la personne a donné au crayon n'est plus jugé par la lecture
+   * qu'il remplace. Un nom d'émetteur corrigé restait « à vérifier », et bloquait la pièce quand
+   * le logo avait été très mal lu. Prouvé par la personne, sauf ce que le calcul contredit
+   * (une date hors période reste à vérifier, `lecture-par-champ.ts`).
+   */
+  const prouveParLaPersonne = (k: string) => {
+    const e = lecture.champs[k];
+    return e?.etat === "prouve" && e.preuve === "personne";
+  };
   const bloquants = entrees
-    .filter(([k, c]) => c < ctx.seuilConfianceBloquant && !fermeParLArithmetique(p, k))
+    .filter(
+      ([k, c]) =>
+        c < ctx.seuilConfianceBloquant && !fermeParLArithmetique(p, k) && !prouveParLaPersonne(k),
+    )
     .map(([k]) => k);
-  const reserves = entrees.filter(([, c]) => c < ctx.seuilConfianceReserve).map(([k]) => k);
+  const reserves = entrees
+    .filter(([k, c]) => c < ctx.seuilConfianceReserve && !prouveParLaPersonne(k))
+    .map(([k]) => k);
   if (bloquants.length > 0)
     return {
       code: "confiance_lecture",

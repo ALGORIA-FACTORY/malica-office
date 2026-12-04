@@ -14,6 +14,7 @@ mod lettres;
 mod lignes;
 mod modele;
 mod numerique;
+mod remise;
 mod reperes;
 mod textuel;
 mod valeurs;
@@ -1257,6 +1258,38 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         }
     }
 
+    // ---------- La remise globale, par le seul bloc des totaux ----------
+    // Les lignes ne l'ont pas fermée (elles ne se lisent pas, ou sans elle) : B − R = HT
+    // prouvé, sur les rangées libellées de la remise et du brut (`remise.rs`).
+    let mut remise_des_totaux: Vec<String> = Vec::new();
+    if issue == "prouvee"
+        && sortie_lignes
+            .as_ref()
+            .is_none_or(|l| l.remise_globale.is_none())
+    {
+        let op = grille
+            .preuves
+            .iter()
+            .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+            .filter_map(|p| p.expression.as_ref())
+            .find(|e| e.get("op").and_then(|o| o.as_str()) == Some(lignes::OP))
+            .and_then(|e| lignes::lire_op(grille, e).ok());
+        if let Some(r) = op.and_then(|op| remise::prouver(entree, &op, &champs)) {
+            for (code, v, k) in std::iter::once(r.remise).chain(r.brut) {
+                champs.insert(
+                    code.clone(),
+                    ChampSortie {
+                        valeur: Some(v.to_string()),
+                        refs: vec![remise::cite(entree, k)],
+                        statut: "prouve".into(),
+                        instances: None,
+                    },
+                );
+                remise_des_totaux.push(code);
+            }
+        }
+    }
+
     // ---------- L'identité du dossier : un seul rôle par pièce ----------
     identite::exclusive(entree, &mut champs);
 
@@ -1290,6 +1323,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .filter(|c| !c.valeurs.is_empty())
             .map(|c| c.code.as_str()),
     );
+    garantis.extend(remise_des_totaux.iter().map(String::as_str));
     identite::assurance(entree, &mut champs, &garantis);
 
     // ---------- Un lecteur génératif : ses chiffres ne se prouvent pas seuls ----------

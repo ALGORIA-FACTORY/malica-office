@@ -695,6 +695,33 @@ export function exigencesNonTenues(
   sortie: SortieDuSudoku,
   exigences: readonly ExigenceSansIa[],
 ): string[] {
+  return exigencesAuMieux(sortie, exigences)
+    .filter(([, rang, minimum]) => rang < minimum)
+    .map(([e]) => e);
+}
+
+/**
+ * Parmi les exigences non tenues, celles dont le moteur PROPOSE une valeur (lue, mais à vérifier :
+ * statut `signale` au moins) : une confirmation de la personne suffit à les tenir (décision du
+ * 3 décembre 2026, « la correction au crayon valide »). Les autres sont à saisir.
+ */
+export function exigencesAConfirmer(
+  sortie: SortieDuSudoku,
+  exigences: readonly ExigenceSansIa[],
+): string[] {
+  return exigencesAuMieux(sortie, exigences)
+    .filter(([, rang, minimum]) => rang < minimum && rang >= (RANG_DU_STATUT["signale"] ?? 1))
+    .map(([e]) => e);
+}
+
+/**
+ * Chaque exigence, une fois, avec le meilleur rang qu'un de ses champs atteint et le rang que
+ * l'écriture exige (le plus bas de ses lignes : la date d'émission OU d'opération).
+ */
+function exigencesAuMieux(
+  sortie: SortieDuSudoku,
+  exigences: readonly ExigenceSansIa[],
+): [string, number, number][] {
   const parties = sortie.parties?.statut === "prouve" ? sortie.parties : null;
   const statutDe = (e: ExigenceSansIa): string => {
     switch (e.exigence) {
@@ -711,12 +738,21 @@ export function exigencesNonTenues(
         return e.champ ? (sortie.champs[e.champ]?.statut ?? "absent") : "absent";
     }
   };
-  const tenue = (e: ExigenceSansIa) =>
-    (RANG_DU_STATUT[statutDe(e)] ?? 0) >= (RANG_DU_STATUT[e.minimum] ?? 99);
-  const parExigence = new Map<string, boolean>();
-  for (const e of exigences)
-    parExigence.set(e.exigence, (parExigence.get(e.exigence) ?? false) || tenue(e));
-  return [...parExigence].filter(([, ok]) => !ok).map(([e]) => e);
+  const parExigence = new Map<string, [number, number]>();
+  for (const e of exigences) {
+    const rang = RANG_DU_STATUT[statutDe(e)] ?? 0;
+    const minimum = RANG_DU_STATUT[e.minimum] ?? 99;
+    const avant = parExigence.get(e.exigence);
+    // tenue par l'un de ses champs : celui qui la tient ; sinon le mieux lu
+    const mieux: [number, number] =
+      !avant ||
+      (rang >= minimum && avant[0] < avant[1]) ||
+      (avant[0] < avant[1] && rang < minimum && rang > avant[0])
+        ? [rang, minimum]
+        : avant;
+    parExigence.set(e.exigence, mieux);
+  }
+  return [...parExigence].map(([e, [rang, minimum]]) => [e, rang, minimum]);
 }
 
 /** Une sélection vide : aucune désignation, aucune valeur. */

@@ -10,11 +10,15 @@ import {
   enUnites,
   gardeDuReleve,
   lecteurDuBanc,
+  mesurerLesChamps,
   plafonnerLesAppels,
   rapport,
   releveAccepte,
   type MesureDeLaPiece,
+  type PieceDuBanc,
 } from "./banc-sans-ia.ts";
+import type { ContexteDuSudoku } from "./sudoku.ts";
+import type { SortieDuSudoku } from "@malica/sudoku";
 
 describe("banc sans IA — la vérité, convertie sans flottant", () => {
   it("un montant décimal en unités de l'exposant, chiffres orientaux compris", () => {
@@ -88,6 +92,23 @@ describe("banc sans IA — le rapport", () => {
       /Émetteur affirmé par les pièces lues sans IA : 1 juste\(s\), 1 faux \(essai\/2 « Client: ALGORIA FACTORY SARL »\)/u,
     );
   });
+
+  it("compte la classification par le titre, et nomme la pièce désignée à tort", () => {
+    const classee = (id: string, attendue: string, lue: string | null) => ({
+      ...piece(id, []),
+      grille: attendue,
+      classification: { attendue, lue },
+    });
+    const r = rapport([
+      classee("f", "facture", null),
+      classee("b", "bulletin_paie", "bulletin_paie"),
+      classee("n", "note_frais", null),
+      classee("v", "virement", "avis_debit"),
+    ]);
+    assert.match(r, /Classification par le titre : 2 \/ 4 pièces désignées juste/u);
+    assert.match(r, /bulletin_paie 1\/1 · facture 1\/1/u);
+    assert.match(r, /désignées à tort : 1 — essai\/v \(virement → avis_debit\)/u);
+  });
 });
 
 describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
@@ -128,5 +149,38 @@ describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
     await assert.rejects(p.fetch("https://exemple.invalid/3"), /plafond d'appels atteint \(2\)/u);
     assert.equal(emis, 2);
     assert.equal(p.appels(), 2);
+  });
+});
+
+describe("banc sans IA — la remise globale fermée par les lignes", () => {
+  it("se juge comme la production l'inscrit, sous son champ", () => {
+    const contexte = {
+      grille: {
+        champs: [{ code: "remise_globale", type: "montant", expert: "montant" }],
+        preuves: [
+          {
+            code: "L01",
+            statut: "defaut_a_valider",
+            expression: { op: "lignes", remise_globale: "remise_globale?" },
+          },
+        ],
+      },
+    } as unknown as ContexteDuSudoku;
+    const piece = {
+      concepts: { remise_globale: "27.250" },
+      confondus: {},
+      verite: "complete",
+    } as unknown as PieceDuBanc;
+    const sortie = {
+      champs: {},
+      lignes: {
+        statut: "prouve",
+        instances: [],
+        remise_globale: { valeur: "27250", refs: [{ page: 1, ordinal: 9 }] },
+      },
+    } as unknown as SortieDuSudoku;
+    const [m] = mesurerLesChamps(piece, contexte, 3, sortie);
+    assert.equal(m?.champ, "remise_globale");
+    assert.equal(m?.issue, "juste");
   });
 });

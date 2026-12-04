@@ -281,6 +281,7 @@
       "montant_retenue_source",
       "montant_tva_suspendue",
       "net_a_payer",
+      "numero_serie_ligne",
       "penalites_retard",
       "periode_prestation",
       "prix_unitaire_ttc",

@@ -72,4 +72,47 @@ describe("les titres de la base", { skip: !BASE }, () => {
     );
     assert.equal(grilleDuTitre(chargerLePlan("pv-ago"), contexte.titresDeGrille ?? []), "pv_ago");
   });
+  it("une phrase du pied d'une facture n'est pas le titre d'un certificat (dirigeant 100/B-02)", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "facture");
+    const phrase = "Certificat de retenue a établir au nom du cabinet avant le 28 du mois"
+      .split(" ")
+      .map((text, i) => ({
+        page: 1,
+        ordinal: i,
+        text,
+        x0: 0.05 + i * 0.05,
+        y0: 0.8,
+        x1: 0.09 + i * 0.05,
+        y1: 0.82,
+      }));
+    const plan = [
+      { page: 1, ordinal: 100, text: "FACTURE", x0: 0.1, y0: 0.05, x1: 0.2, y1: 0.07 },
+      ...phrase,
+    ];
+    assert.equal(grilleDuTitre(plan, contexte.titresDeGrille ?? []), null);
+  });
+  it("chaque titre désigne sa seule grille, et une grille qui existe", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "facture");
+    const titres = contexte.titresDeGrille ?? [];
+    const { rows } = await pool.query<{ code: string }>("select distinct code from ref.grilles");
+    const grilles = new Set(rows.map((r) => r.code));
+    for (const t of titres) {
+      assert.ok(grilles.has(t.grille), `« ${t.forme} » désigne une grille absente : ${t.grille}`);
+      // Le titre seul, en capitales, sur la première ligne : une forme qui en commencerait une
+      // autre d'une AUTRE grille la rendrait muette (deux grilles désignées = aucune).
+      const plan = t.forme
+        .toUpperCase()
+        .split(" ")
+        .map((text, i) => ({
+          page: 1,
+          ordinal: i,
+          text,
+          x0: 0.1 + i * 0.1,
+          y0: 0.05,
+          x1: 0.18 + i * 0.1,
+          y1: 0.07,
+        }));
+      assert.equal(grilleDuTitre(plan, titres), t.grille, `« ${t.forme} »`);
+    }
+  });
 });

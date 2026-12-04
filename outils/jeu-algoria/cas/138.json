@@ -301,7 +301,9 @@
     ],
     "non_imprimes": [
       "droit_timbre",
-      "ref_transaction_carte"
+      "montant_en_lettres",
+      "ref_transaction_carte",
+      "total_ht"
     ]
   }
 }

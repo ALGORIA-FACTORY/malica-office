@@ -210,15 +210,21 @@
     ],
     "non_imprimes": [
       "adresse_bien_loue",
+      "avoir_deduit",
       "charges",
       "droit_timbre",
       "identifiant_bailleur_personne_physique",
       "matricule_fiscal_debiteur",
+      "montant_en_lettres",
       "montant_loyer_principal",
       "periode_loyer",
       "ref_contrat_bail",
       "ref_facture_reglee",
       "retenue_source_loyer",
+      "retenue_source_reglement",
+      "total_ht",
+      "total_ttc",
+      "ttc_facture_reglee",
       "tva_loyer"
     ]
   }

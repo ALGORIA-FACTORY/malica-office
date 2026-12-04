@@ -720,7 +720,8 @@
           "ligne_libelle": "VIR RECU GROUPE MEDRANE DISTRIBUTION SA",
           "ligne_libelle_complementaire": "FACT F-2026-2452",
           "ligne_credit": "75336.383",
-          "ligne_solde_apres": "214198.868"
+          "ligne_solde_apres": "214198.868",
+          "ligne_lien_piece": "F-2026-2452"
         },
         {
           "ligne_sens": "debit",
@@ -734,7 +735,7 @@
           "ligne_sens": "debit",
           "ligne_date_operation": "2026-10-09",
           "ligne_date_valeur": "2026-10-09",
-          "ligne_libelle": "VIR EMIS TAZRANE CLIMATISATION SUARL",
+          "ligne_libelle": "VIR EMIS TAZRANE CLIMATISATION SUARL OV-2026-182",
           "ligne_reference": "OV-2026-182",
           "ligne_debit": "15456.142",
           "ligne_solde_apres": "195047.726"
@@ -833,7 +834,6 @@
       "ligne_contrepartie_rib",
       "ligne_cours_change",
       "ligne_devise_origine",
-      "ligne_lien_piece",
       "mention_sbf",
       "mentions_legales_banque",
       "nombres_debiteurs",
