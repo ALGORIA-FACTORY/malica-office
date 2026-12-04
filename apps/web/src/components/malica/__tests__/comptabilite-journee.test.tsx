@@ -126,6 +126,18 @@ describe("une journée de comptabilité compréhensible et actionnable", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.queryByText("Votre file est à jour")).toBeNull();
   });
+  it("aucune poignée de Malica ne flotte sur le travail : la barre du haut l'ouvre (E-12)", () => {
+    const { container } = render(interfaceReelle());
+    // Panneau fermé : rien de fixe ne recouvre la dernière action (« Valider »), en aucune langue.
+    for (const poignee of screen.getAllByRole("button", { name: "Parler à Malica" })) {
+      expect(poignee.className).not.toMatch(/(^|\s)fixed(\s|$)/);
+    }
+    expect(container.querySelector(".cab-content")!.className).not.toContain("lg:pb-24");
+    // Le bouton Malica de la barre du haut ouvre le fil.
+    const bouton = screen.getByRole("button", { name: "Malica", pressed: false });
+    fireEvent.click(bouton);
+    expect(screen.getByRole("button", { name: "Malica", pressed: true })).toBeTruthy();
+  });
   it("le rendu serveur reprend les composants de production pour la revue visuelle", async () => {
     const html = renderToStaticMarkup(interfaceReelle());
     expect(html).toContain('data-surface="comptabilite"');

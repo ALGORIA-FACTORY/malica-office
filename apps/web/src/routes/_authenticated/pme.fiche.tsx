@@ -22,6 +22,7 @@ import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -206,7 +207,9 @@ function FicheFiscale() {
   });
 
   const parAxe = (axe: RegimeDisponible["axe"]) =>
-    (regimes.data ?? []).filter((r) => r.axe === axe);
+    (regimes.data ?? [])
+      .filter((r) => r.axe === axe)
+      .map((r) => ({ ...r, libelle: libelleDuRegime(r, t) }));
 
   /**
    * Le fondement légal du régime choisi, tel que la base le porte.
@@ -453,11 +456,14 @@ function FicheFiscale() {
            * Les trois sources d'« Ajouter des pièces », à l'identique. Elles AIDENT
            * à remplir, elles n'engagent rien : l'engagement reste en bas, en `.go .pr`.
            */}
-          <SourcesDeCapture
-            occupe={occupe}
-            onPhotographier={prise.photographier}
-            onImporter={importer.mutate}
-          />
+          {/* Une société archivée se lit, elle ne s'écrit plus (re-test F-21). */}
+          {pme.archivee ? null : (
+            <SourcesDeCapture
+              occupe={occupe}
+              onPhotographier={prise.photographier}
+              onImporter={importer.mutate}
+            />
+          )}
 
           {luDeLaCarte.size > 0 ? (
             <div className="mur">
@@ -601,16 +607,18 @@ function FicheFiscale() {
            * `arr` crée la société. `.go .sc2` n'est pas rendu : aucune seconde
            * action de bas de page n'est vraie ici, et `.top .bk` fait le retour.
            */}
-          <div className="go">
-            <button
-              type="button"
-              className="pr"
-              disabled={rien || enregistrement.isPending}
-              onClick={() => enregistrement.mutate()}
-            >
-              {t("fiche.enregistrer")}
-            </button>
-          </div>
+          {pme.archivee ? null : (
+            <div className="go">
+              <button
+                type="button"
+                className="pr"
+                disabled={rien || enregistrement.isPending}
+                onClick={() => enregistrement.mutate()}
+              >
+                {t("fiche.enregistrer")}
+              </button>
+            </div>
+          )}
 
           {/*
            * La phrase de clôture, en `.foot` comme le dessin.

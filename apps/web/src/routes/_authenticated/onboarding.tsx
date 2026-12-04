@@ -21,6 +21,7 @@ import { useState } from "react";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import { AdresseAConfirmer } from "@/components/malica/AdresseAConfirmer";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
+import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrgKind } from "@malica/socle/ports/repositories";
@@ -124,12 +125,16 @@ function Onboarding() {
   return (
     <div className="bp-org min-h-screen bg-background text-foreground">
       <header className="rule-b">
-        <div className="flex w-full items-center justify-between px-4 py-4 sm:px-6 lg:px-9">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-9">
           <Link to="/office" className="text-sm font-semibold uppercase tracking-[0.18em]">
             {t("brand.name")}
           </Link>
           {kind === "pme" ? <EtapesDuDepart courante="organisation" /> : null}
-          <LanguageSwitcher />
+          {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
+          <div className="flex items-center gap-4">
+            <LanguageSwitcher />
+            <SeDeconnecter className="border border-border px-3 py-2 text-xs uppercase tracking-wide transition-colors hover:bg-accent" />
+          </div>
         </div>
       </header>
 
@@ -248,7 +253,10 @@ function Onboarding() {
             </label>
 
             {error && (
-              <p className="border border-signal-stop px-3 py-2 text-xs text-signal-stop lg:col-span-2">
+              <p
+                role="alert"
+                className="border border-signal-stop px-3 py-2 text-xs text-signal-stop lg:col-span-2"
+              >
                 {error}
               </p>
             )}

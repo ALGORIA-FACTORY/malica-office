@@ -61,6 +61,24 @@ describe("l'état de l'arrivée, lu sur le compte", () => {
     expect(result.current.vue).toBe(true);
   });
 
+  it("une copie remise par l'appareil ne décide pas : on attend le serveur (A-01)", async () => {
+    // Rechargement 1 s après « C'est exact » : l'appareil garde encore
+    // « non vue », le serveur dit « vue ».
+    let repondre: (p: unknown) => void = () => {};
+    api.lire.mockReturnValue(new Promise((r) => (repondre = r)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["mon-profil"], profil(false));
+    await client.invalidateQueries({ queryKey: ["mon-profil"], refetchType: "none" });
+    const enveloppe = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useArriveeVue(), { wrapper: enveloppe });
+    expect(result.current.chargee).toBe(false);
+    await act(async () => repondre(profil(true)));
+    await waitFor(() => expect(result.current.chargee).toBe(true));
+    expect(result.current.vue).toBe(true);
+  });
+
   it("une lecture en échec ne présente rien et n'invente rien", async () => {
     api.lire.mockRejectedValue(new Error("réseau"));
     const { result } = monter();
@@ -119,6 +137,7 @@ describe("quand présenter l'arrivée", () => {
   const etat = (o: Partial<Parameters<typeof arriveeAPresenter>[0]> = {}) => ({
     dossierNeuf: true,
     titulaire: true,
+    archivee: false,
     arrivee: { chargee: true, vue: false },
     ...o,
   });
@@ -134,5 +153,8 @@ describe("quand présenter l'arrivée", () => {
   it("jamais pour un dossier qui a déjà des pièces, ni pour un non-titulaire", () => {
     expect(arriveeAPresenter(etat({ dossierNeuf: false }))).toBe(false);
     expect(arriveeAPresenter(etat({ titulaire: false }))).toBe(false);
+  });
+  it("jamais pour une société archivée (re-test F-21)", () => {
+    expect(arriveeAPresenter(etat({ archivee: true }))).toBe(false);
   });
 });

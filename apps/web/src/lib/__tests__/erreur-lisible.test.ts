@@ -157,6 +157,23 @@ describe("ce qu'on montre d'une erreur", () => {
     }
   });
 
+  it("un montant cité par un refus se dit au format de l'écran, pas au format brut (N-01)", async () => {
+    const refus = new ErreurApi("refus.honoraires.trop_percu?montant=239.000&reste=189.000", 400);
+    expect(texteDeLErreur(refus, "épreuve", DEFAUT)).toBe(
+      "L’encaissement (239,000) dépasse le reste dû (189,000) : un trop-perçu ne se pose pas sur cette facture.",
+    );
+    await chargerLaLangue("en");
+    window.localStorage.setItem("malica.locale", "en");
+    try {
+      expect(texteDeLErreur(refus, "épreuve", DEFAUT)).toMatch(/\(239\.000\).*\(189\.000\)/);
+      // Une valeur qui n'est pas un nombre reste telle quelle.
+      const brut = new ErreurApi("refus.honoraires.trop_percu?montant=abc&reste=189.000", 400);
+      expect(texteDeLErreur(brut, "épreuve", DEFAUT)).toContain("(abc)");
+    } finally {
+      window.localStorage.removeItem("malica.locale");
+    }
+  });
+
   it("reconnaît ce qui vient de nous", () => {
     expect(vientDeNous(new ErreurApi("refus", 400))).toBe(true);
     expect(vientDeNous(new Error("autre chose"))).toBe(false);

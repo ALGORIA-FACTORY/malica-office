@@ -50,6 +50,10 @@ const LUES = [
   "mes-paiements",
   "abonnements-pour-moi",
   "descente-pour-moi",
+  // Le bandeau de la garde (« à régler », essai) : il disait encore « à payer » après
+  // l'acceptation (recette B-06 du 3 décembre 2026).
+  "mon-echeance",
+  "mon-essai",
 ];
 
 function monter() {

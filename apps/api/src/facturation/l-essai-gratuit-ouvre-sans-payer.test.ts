@@ -49,7 +49,7 @@ async function reglerLEssai(db: pg.PoolClient, s: Socle, jours: number) {
 }
 
 /** Une PME qui s'inscrit seule, née le `le` par la porte de naissance. */
-async function uneEntree(db: pg.PoolClient, le: string, creePar?: string): Promise<Pme> {
+async function uneEntree(db: pg.PoolClient, le: string, ameneePar?: string): Promise<Pme> {
   const titulaire = randomUUID();
   await personnesDEssai(db, titulaire);
   // La facture nomme son destinataire : le titulaire a un nom.
@@ -58,9 +58,10 @@ async function uneEntree(db: pg.PoolClient, le: string, creePar?: string): Promi
     "Amira Trabelsi",
   ]);
   const tenant = await uneOrganisation(db, "pme", "Nouvelle entrée");
-  if (creePar) {
-    await db.query("update identity.organizations set created_by = $1 where id = $2", [
-      creePar,
+  // Le dossier ouvert par une comptabilité : le fait de l'arrivée (20261231600400).
+  if (ameneePar) {
+    await db.query("update identity.organizations set amenee_par = $1 where id = $2", [
+      ameneePar,
       tenant,
     ]);
   }
@@ -219,7 +220,7 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
         "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
         [cabinet, expert],
       );
-      const amenee = await uneEntree(db, jour, expert);
+      const amenee = await uneEntree(db, jour, cabinet);
       assert.equal(await essai(db, amenee.licence), null);
 
       const seule = await uneEntree(db, jour);

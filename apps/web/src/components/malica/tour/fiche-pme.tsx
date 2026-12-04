@@ -14,12 +14,13 @@
  * remiser, prolonger l'essai, rattacher. Leurs portes viennent avec le moteur
  * commercial ; un bouton sans porte serait un faux bouton.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { auQuota, etatDeLaPme } from "@/lib/clients-de-la-tour";
@@ -28,7 +29,7 @@ import { montant, quantite } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
-import { CLE_CLIENTS, dateCourte } from "./donnees";
+import { CLE_ARCHIVEES, CLE_CLIENTS, dateCourte } from "./donnees";
 import { Consommation, FOCUS, PastilleDEtat } from "./ui";
 
 const OU = "components/malica/tour/fiche-pme";
@@ -208,7 +209,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const nombreValide = /^\d+$/.test(nombre.trim()) && Number(nombre) > 0;
   const pret = motif.trim() !== "" && (geste !== "lectures" || (nombreValide && mois !== ""));
 
-  const agir = useMutation({
+  const agir = useGesteUnique({
     mutationFn: () => {
       const tour = office().tour;
       if (geste === "suspendre") return tour.suspendre(licence, motif.trim());
@@ -220,6 +221,8 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
       if (geste === "archiver") {
         setArchivee(true);
         setRetour({ ok: true, texte: t("tour.geste.archiver.fait") });
+        // La liste des sociétés archivées la montre aussitôt (G-05) ; celle des PME attend la fermeture.
+        void qc.invalidateQueries({ queryKey: CLE_ARCHIVEES });
         return;
       }
       setRetour({ ok: true, texte: t("tour.fait") });

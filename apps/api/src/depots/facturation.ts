@@ -16,6 +16,7 @@
  */
 
 import type {
+  DetailDuPaiement,
   EtatDeFacture,
   PayeurDuPaiement,
   PlaceComptable,
@@ -57,10 +58,13 @@ interface PaiementLu {
   cree_le: string;
   /** Le cabinet qui paie (une facture de cabinet) ; `null` pour une société. */
   payeur_tenant_id: string | null;
+  /** Les faits du paiement, dits par l'écran dans la langue de la personne (recette H-02). */
+  detail: DetailDuPaiement | null;
 }
 
 const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, timbre, montant_ttc, devise,
-  etat, prestataire, reference, lien, impute, cree_le, payeur_tenant_id`;
+  etat, prestataire, reference, lien, impute, cree_le, payeur_tenant_id,
+  facturation.detail_du_paiement(paiement_id) as detail`;
 
 /**
  * Le réglage de la tour (`public.paiement_reglage()`), joint à ce que la table
@@ -851,6 +855,15 @@ export const facturation = {
       r: { resiliee: boolean; immediate: boolean; effet_le: string };
     }>(`select public.abonnement_resilier($1) as r`, [tenantId ?? null]);
     return rows[0]!.r;
+  },
+
+  /** La résiliation programmée, ou celle d'une licence résiliée (`appliquee`), pour le titulaire. */
+  async maResiliation(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: { effet_le: string; appliquee: boolean } | null }>(
+      `select public.ma_resiliation($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]?.r ?? null;
   },
 
   /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */

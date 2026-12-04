@@ -15,7 +15,11 @@ import {
   type StatutCourriel,
 } from "../courriel/invitation.ts";
 import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
-import type { LettreAuConfrere, MatriculeExamine } from "@malica/socle/ports/repositories";
+import type {
+  LettreAuConfrere,
+  MatriculeExamine,
+  OrigineDuClient,
+} from "@malica/socle/ports/repositories";
 import type { Requete } from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
@@ -250,7 +254,7 @@ export const identite = {
               invitation_envoyee::text, invitation_expiree, acces_id, acces_statut,
               acces_offre, descente_offre, licence_id, titulaire_nom, forfait_offre,
               organisations, organisations_incluses, sieges_occupes, sieges_inclus,
-              places_en_attente, invitee_par_nous
+              places_en_attente, origine, frontiere::text, relai_offre, relai_le::text
          from public.clients_du_cabinet_etat($1)`,
       [cabinetId],
     );
@@ -273,7 +277,10 @@ export const identite = {
       siegesOccupes: (r["sieges_occupes"] as number | null) ?? null,
       siegesInclus: (r["sieges_inclus"] as number | null) ?? null,
       placesEnAttente: (r["places_en_attente"] as number | null) ?? 0,
-      inviteeParNous: Boolean(r["invitee_par_nous"]),
+      origine: r["origine"] as OrigineDuClient,
+      frontiere: (r["frontiere"] as string | null) ?? null,
+      relaiOffre: (r["relai_offre"] as string | null) ?? null,
+      relaiLe: (r["relai_le"] as string | null) ?? null,
     }));
   },
 
@@ -344,11 +351,15 @@ export const identite = {
 
   async listMyOrganizations(db: Requete) {
     const { rows } = await db.query(
+      // Une société archivée reste à ses membres, en lecture seule (F-02) ; un cabinet
+      // ne s'archive pas par le produit (`pas_une_societe`), il ne se liste que vivant.
+      // Les vivantes d'abord : la première est celle qui s'ouvre par défaut.
       `select o.id, o.kind, o.name, o.legal_id, o.jurisdiction, o.currency,
-              o.validation_mode, o.adresse, m.role
+              o.validation_mode, o.adresse, m.role, o.archived_at
          from organizations_v o
          join mes_adhesions_v m on m.tenant_id = o.id
-        order by o.name`,
+        where o.archived_at is null or o.kind = 'pme'
+        order by o.archived_at is not null, o.name`,
     );
     return rows.map((r) => {
       const row = r as Record<string, unknown>;
@@ -362,6 +373,9 @@ export const identite = {
         validationMode: row["validation_mode"] as string,
         adresse: (row["adresse"] as string | null) ?? null,
         role: (row["role"] as string) ?? "membre",
+        archiveeLe: row["archived_at"]
+          ? new Date(row["archived_at"] as string).toISOString()
+          : null,
       };
     });
   },

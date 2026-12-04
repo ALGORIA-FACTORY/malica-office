@@ -77,10 +77,19 @@ export const fr = {
   "auth.error.unreachable":
     "Le service ne répond pas. Vos identifiants ne sont pas en cause — réessayez dans un instant.",
   "auth.error.weakPassword":
-    "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins 12 caractères, non réutilisé ailleurs.",
+    "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins {n} caractères, non réutilisé ailleurs.",
   "auth.error.invalidCredentials": "E-mail ou mot de passe incorrect.",
-  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Entrer.",
-  "auth.password.hint": "Au moins 12 caractères, non réutilisé ailleurs.",
+  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez l'onglet Connexion.",
+  "auth.password.hint": "Au moins {n} caractères, non réutilisé ailleurs.",
+  // A-02 / A-08 (recette du 3 décembre 2026) : trop d'essais, longueur contrôlée à la saisie.
+  "auth.error.tooMany":
+    "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez dans {delai}.",
+  "auth.error.tooMany.sansDelai":
+    "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez un peu plus tard.",
+  "auth.error.passwordTooShort": "Le mot de passe doit compter au moins {n} caractères.",
+  "auth.password.remaining#one": "Encore {count} caractère.",
+  "auth.password.remaining#other": "Encore {count} caractères.",
+  "auth.password.remaining": "Encore {count} caractères.",
   "auth.eyebrow": "Traçabilité des écritures",
   "auth.hero.1": "Chaque écriture",
   "auth.hero.2": "remonte à sa pièce.",
@@ -254,6 +263,7 @@ export const fr = {
   "pack.ratified": "Référentiel ratifié",
   "pack.none": "Aucun référentiel chargé pour cette juridiction.",
 
+  "common.allerAuContenu": "Aller au contenu",
   "common.loading": "Chargement…",
   "common.aide": "En savoir plus",
   "common.lireLaSuite": "Lire la suite",
@@ -264,6 +274,17 @@ export const fr = {
   "pme.reglages.abo.etat.active": "Active",
   "pme.reglages.abo.etat.suspendue": "Suspendue",
   "pme.reglages.abo.etat.resiliee": "Résiliée",
+  "pme.reglages.resilier": "Résilier l'abonnement",
+  "pme.reglages.resilier.q": "Résilier votre abonnement ?",
+  "pme.reglages.resilier.consequence":
+    "Il s'arrête à la fin de la période déjà payée, ou dès aujourd'hui si rien n'est payé (essai compris) ; rien n'est remboursé et vos données sont conservées.",
+  "pme.reglages.resilier.confirmer": "Confirmer la résiliation",
+  "pme.reglages.resilier.garder": "Garder mon abonnement",
+  "pme.reglages.resilier.programmee":
+    "Résiliation prévue le {date} : l'abonnement reste actif jusque-là.",
+  "pme.reglages.resilier.annuler": "Annuler la résiliation",
+  "pme.reglages.resilier.faite": "Abonnement résilié le {date}.",
+  "pme.reglages.resilier.annulee": "Résiliation annulée : l'abonnement continue.",
   "pme.tva.sansDateCompte": "{count} pièces sans mois",
   "pme.tva.sansDateCompte#one": "{count} pièce sans mois",
   "pme.tva.sansDateCompte#other": "{count} pièces sans mois",
@@ -316,6 +337,10 @@ export const fr = {
   "common.cancel": "Annuler",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Société archivée le {date} : lecture seule.",
+  "pme.archivee.texte":
+    "Ses pièces et ses écritures sont conservées : vous pouvez les lire et les imprimer, mais plus les modifier. Pour la réactiver, contactez le support de Malica.",
+  "compte.confidentialite": "Mes données et confidentialité",
   "pme.noorg": "Aucune organisation PME. Créez-en une pour commencer.",
   "pme.capture.photo": "Photographier",
   "pme.list.transmettre.reste":
@@ -331,6 +356,11 @@ export const fr = {
   "pme.list.transmettre.confirmer#other": "Confirmer : transmettre {count} pièces",
   "pme.list.transmettre.fait#one": "Une pièce est partie chez votre comptabilité.",
   "pme.list.transmettre.fait#other": "{count} pièces sont parties chez votre comptabilité.",
+  "pme.list.toutes": "Toutes les pièces",
+  "libelle.remarque.court": "Trop court pour identifier l'opération.",
+  "libelle.remarque.indistinct": "Ne distingue pas cette écriture d'une autre du même jour.",
+  "libelle.remarque.montant": "Répète un montant que les lignes portent déjà.",
+  "libelle.remarque.long": "Dépasse {max} caractères et se coupera en balance.",
   "pme.list.empty": "Aucune pièce déposée.",
   "pme.list.nonLue": "Pas encore lue",
   "pme.list.sansEmetteur": "Émetteur non trouvé",
@@ -405,7 +435,7 @@ export const fr = {
     "La lecture a pris trop de temps et je l’ai arrêtée. Réessayez ; si cela se reproduit, reprenez la photo plus près et bien à plat.",
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
-  "pme.piece.supprimee": "Cette pièce a été supprimée : elle n'est plus dans vos documents.",
+  "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
   "pme.piece.title": "Pièce",
   "pme.read.run": "Lire la pièce",
   /*
@@ -2319,6 +2349,8 @@ export const fr = {
   "cab.settings.defauts": "Ce sont les défauts du Socle : la comptabilité n’a encore rien réglé.",
   "cab.settings.cal.lede":
     "Les dates viennent du pack de juridiction. Ce tableau dit lesquelles s’appliquent à quel secteur, et pour quelle année — c’est ce qui alimente l’onglet Échéances de chaque dossier.",
+  "cab.settings.lectureSeule":
+    "Les réglages et l'équipe de la comptabilité sont gérés par l'expert. Vous les consultez ; pour un changement, adressez-vous à lui.",
   "cab.settings.cal.lectureSeule":
     "Le calendrier de la comptabilité est réglé par l'expert. Vous le consultez ; pour un changement ou un report, adressez-vous à lui.",
   "cab.settings.cal.exercice": "Exercice",
@@ -2542,6 +2574,9 @@ export const fr = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Seul le dirigeant de la société, ou la plateforme, fait naître une licence.",
   "refus.reserve.proprietaire": "Ce geste est réservé au propriétaire de la société.",
+  "refus.introuvable.membre": "Cette personne ne fait plus partie de l’équipe.",
+  "refus.equipe.expert_non_retirable":
+    "Un expert-comptable ne se retire pas de l’équipe par ce geste : contactez le support de Malica.",
   "refus.reserve.expert": "Ce geste est réservé à l’expert-comptable de la comptabilité.",
   "refus.reserve.expert_mandate":
     "Ce geste est réservé à l’expert-comptable de la comptabilité mandatée sur ce dossier.",
@@ -2719,6 +2754,10 @@ export const fr = {
     "Ce matricule fiscal a déjà un dossier : proposez-lui un mandat.",
   "refus.societe.matricule_existant":
     "Une société porte déjà ce matricule fiscal. Demandez l’accès à son dirigeant.",
+  "refus.societe.matricule_archive":
+    "Une société archivée porte ce matricule fiscal. Elle n’est pas recréée : demandez sa réactivation au support de Malica, son historique la suit.",
+  "refus.societe.archivee":
+    "Cette société est archivée : ses données se lisent, elles ne se modifient plus. Pour la réactiver, contactez le support de Malica.",
   "refus.dossier.a_son_dirigeant": "Ce dossier a déjà son dirigeant.",
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
@@ -2790,7 +2829,8 @@ export const fr = {
     "Aucun original de ces pièces n'est lisible : rien n'a été exporté.",
   "refus.export.reglage_absent":
     "Les limites d'un export ne sont pas encore réglées : l'export n'est pas disponible pour l'instant.",
-  "refus.place.offre_pleine": "Toutes les places de cette offre sont prises ({places} au total).",
+  "refus.place.offre_pleine":
+    "Toutes les places de cette offre sont prises ({places} au total). Le propriétaire principal peut changer d’offre ou libérer une place.",
   "refus.abonnement.deja_propose":
     "Un abonnement est déjà proposé ou attribué à ce dossier par une comptabilité.",
   "refus.abonnement.deja_l_offre_du_client":
@@ -2892,6 +2932,10 @@ export const fr = {
     "Cette période est déjà fermée : une correction est une écriture nouvelle.",
   "refus.facturation.emetteur_futur": "Un émetteur se désigne pour aujourd’hui ou plus tard.",
   "refus.facturation.emetteur_deja": "Cette organisation est déjà l’émetteur à cette date.",
+  "refus.facturation.emetteur_sans_matricule":
+    "Cette société n’a pas de matricule fiscal : elle ne peut pas émettre les factures. Complétez sa fiche d’abord.",
+  "refus.facturation.reglage_identique":
+    "Ce réglage est déjà en vigueur à cette date : rien n’a changé.",
   "refus.facturation.serie_absente":
     "Aucune série de factures n’est en vigueur : la tour doit en régler une (Factures).",
   "refus.facturation.serie_epuisee":
@@ -3454,6 +3498,11 @@ export const fr = {
   "pme.echeances.source": "Dates dérivées du pack de juridiction en vigueur.",
   "fiche.champ.forme": "Forme juridique",
   "fiche.champ.mode": "Mode de dépôt",
+  "fiche.regime.imposition.reel": "Régime réel",
+  "fiche.regime.imposition.forfaitaire": "Régime forfaitaire",
+  "fiche.regime.tva.assujetti": "Assujetti à la TVA",
+  "fiche.regime.tva.non_assujetti": "Non assujetti à la TVA",
+  "fiche.regime.tva.partiel": "Assujetti partiel (prorata de déduction)",
   "fiche.forme.physique": "Personne physique",
   "fiche.forme.morale": "Personne morale",
   "fiche.mode.papier": "Dépôt papier",
@@ -3679,6 +3728,10 @@ export const fr = {
   "pme.mandat.accepter": "Accepter le mandat",
   "pme.mandat.refuser": "Refuser",
   "pme.mandat.accepterEtQuitter": "Accepter et quitter {ancienne}",
+  "pme.mandat.abonnementApres":
+    "{cabinet} paie aujourd'hui votre abonnement {offre} : après ce changement, vous le gardez et le payez vous-même, au prix public.",
+  "pme.inviterCompta.interneSousMandat":
+    "Votre comptabilité externe tient vos livres tant que son mandat est actif : votre comptable interne pourra rejoindre, mais n'aura son espace de comptabilité qu'à la fin de ce mandat.",
   "pme.mandat.quitter.aide":
     "{ancienne} tient aujourd’hui votre comptabilité. En acceptant, elle cesse ce jour et {cabinet} commence le même jour, sans interruption. {ancienne} est prévenue avec votre motif et garde son archive en lecture seule.",
   "pme.mandat.quitter.motif": "Pourquoi quittez-vous {ancienne} ?",
@@ -3696,6 +3749,12 @@ export const fr = {
   "cab.settings.invitations": "Invitations en attente",
   "cab.settings.invitations.hint":
     "Une personne rejoint la comptabilité en se connectant avec l’adresse invitée.",
+  "cab.equipe.retirer.titre": "Retirer quelqu’un qui part",
+  "cab.equipe.retirer.aide":
+    "Il ne lira plus aucun dossier. Ses dossiers repassent sans collaborateur ; ce qu’il a fait reste.",
+  "cab.equipe.retirer": "Retirer",
+  "cab.equipe.retirer.confirmer": "Confirmer le retrait",
+  "cab.equipe.retire": "{nom} ne fait plus partie de l’équipe.",
   "cab.settings.inviter": "Inviter un collaborateur",
   "cab.journal.engagement.accepte": "Mandat accepté par le client",
   "cab.journal.engagement.refuse": "Mandat refusé par le client",
@@ -3984,11 +4043,13 @@ export const fr = {
   "cab.hono.facture.kicker.brouillon": "Brouillon · modifiable",
   "cab.hono.facture.titre": "Facture {numero}",
   "cab.hono.facture.titre.brouillon": "Facture en brouillon",
+  "cab.hono.facture.titre.avoir": "Avoir {numero}",
   "cab.hono.facture.supprimer": "Supprimer le brouillon",
   "cab.hono.facture.enregistrer": "Enregistrer",
   "cab.hono.facture.emettre": "Émettre",
   "cab.hono.facture.encaisser": "Encaisser",
   "cab.hono.facture.avoir": "Annuler par un avoir",
+  "cab.hono.facture.pdf": "Télécharger en PDF",
   "cab.hono.facture.nonEnregistre":
     "Modifications non enregistrées : les totaux se recalculeront à l’enregistrement.",
   "cab.hono.facture.avoir.lede":
@@ -4038,7 +4099,7 @@ export const fr = {
   "cab.dos.sous.sansCloture":
     "Clôture de l’exercice non renseignée · mandat depuis {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "date inconnue",
-  "cab.dos.pack.inconnu": "pack non trouvé",
+  "cab.dos.pack.inconnu": "non trouvé",
   "cab.dos.superviser": "Superviser ({n})",
   "cab.dos.kpi.ca": "Chiffre d’affaires",
   "cab.dos.kpi.ca.ctx": "produits, cumul d’exercice",
@@ -4091,6 +4152,8 @@ export const fr = {
   "cab.dos.mois": "Mois",
   "cab.dos.panel":
     "Je lis ce dossier dans ses écritures comptabilisées : le compte de résultat et la TVA viennent des moteurs du Socle, avec leur période. Je ne calcule rien moi-même.",
+  "cab.dos.horsPerimetre":
+    "Ce dossier ne vous est pas confié, ou n’est pas un client de votre comptabilité.",
   "cab.pil.panel":
     "Je lis la charge de la comptabilité dans ses affectations et ses délais. Je n’affecte personne : je montre où la file s’accumule.",
   "cab.pv.title": "PV de réunion",
@@ -4564,6 +4627,9 @@ export const fr = {
   "tour.grille.date":
     "Date d'effet (le préavis s'applique : la vérification dit la première date permise)",
   "tour.grille.offres": "Offres",
+  "tour.grille.recharge": "Recharge de {count} lectures",
+  "tour.grille.recharge#one": "Recharge d’une lecture",
+  "tour.grille.recharge#other": "Recharge de {count} lectures",
   "tour.grille.recharges": "Recharges",
   "tour.grille.verifier": "Vérifier",
   "tour.grille.publier": "Publier",
@@ -4935,6 +5001,15 @@ export const fr = {
     "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
+  "pme.abonnement.resiliee.titre": "Votre abonnement est résilié",
+  "pme.abonnement.resiliee.corps":
+    "Il a pris fin le {date}. Vos données et vos pièces sont conservées : vos réglages et vos factures restent consultables, mais aucune pièce ne s'ajoute ni ne se lit.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "Vos données et vos pièces sont conservées : vos réglages et vos factures restent consultables, mais aucune pièce ne s'ajoute ni ne se lit.",
+  "pme.abonnement.resiliee.repartir":
+    "Pour repartir, écrivez-nous depuis Réglages › « Signaler un problème » : nous rouvrons votre abonnement avec vous.",
+  "pme.abonnement.resiliee.voir": "Voir mon abonnement",
+  "pme.nav.resiliee": "Abonnement résilié",
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
   "pme.abonnement.ferme.corps":
     "Votre renouvellement n'a pas été réglé au plus tard le {date}. Vos données et vos pièces sont conservées, et aucune facture ni dette n'a été créée : un paiement de {montant} TTC rouvre votre dossier.",
@@ -4982,6 +5057,8 @@ export const fr = {
   "pme.reglages.paiement.factureReglee": "Payé, merci : la facture est réglée.",
   "pme.reglages.paiement.simuleSansEffet":
     "Paiement simulé : aucun argent n'est entré, la facture reste due.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "Paiement simulé : aucun argent n'est entré, votre abonnement ne change pas.",
   "pme.reglages.paiement.refuse": "Paiement refusé. Vous pouvez réessayer.",
   "pme.reglages.paiement.enAttente": "Paiement en cours de confirmation.",
   "pme.reglages.paiement.verifier": "Vérifier le paiement",
@@ -5008,8 +5085,25 @@ export const fr = {
     "Cette adresse n'appartient pas à ce prestataire de paiement.",
   "refus.paiement.montant_different":
     "Le montant confirmé par le prestataire n'est pas celui du paiement : rien n'a été réglé, l'équipe ALGORIA est prévenue.",
+  "pme.paiement.detail.abonnement": "Abonnement {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuel": "Abonnement annuel {offre} — du {du} au {au}",
+  "pme.paiement.detail.annuelOffert":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.annuelOffert#one":
+    "Abonnement annuel {offre} — du {du} au {au}, dont un mois offert",
+  "pme.paiement.detail.annuelOffert#other":
+    "Abonnement annuel {offre} — du {du} au {au}, dont {count} mois offerts",
+  "pme.paiement.detail.recharge": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.recharge#one": "Recharge d’une lecture — {le}",
+  "pme.paiement.detail.recharge#other": "Recharge de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Recharge automatique d’une lecture — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.releve": "Relevé de {mois}",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
+  "pme.reglages.factures.vide":
+    "Aucune facture pour l'instant : la première apparaît ici dès votre premier paiement.",
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
   "pme.reglages.factures.solde":
     "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",
@@ -5066,6 +5160,12 @@ export const fr = {
     "Aucun émetteur n’était désigné à la date de cette facture : elle ne s’imprime pas.",
   "facture.pdf.canevas_indisponible": "Ce navigateur ne sait pas dessiner la facture.",
   "facture.pdf.encodage_impossible": "La facture n’a pas pu être mise en PDF.",
+  "facture.pdf.note.surtitre": "NOTE D’HONORAIRES · ORIGINAL",
+  "facture.pdf.note.titre": "Note d’honoraires",
+  "facture.pdf.note.avoir.surtitre": "AVOIR · ORIGINAL",
+  "facture.pdf.note.avoir.titre": "Avoir",
+  "facture.pdf.note.objet": "Honoraires du {du} au {au}.",
+  "facture.pdf.note.non_emise": "Seule une note émise se télécharge.",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
   "pme.reglages.factures.etat.en_retard": "En retard",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
@@ -6198,6 +6298,10 @@ export const fr = {
   "cab.cli.abo.ligne.paye": "{offre} · payé par vous",
   "cab.cli.abo.ligne.places": "{places} places en plus",
   "cab.cli.abo.ligne.descente": "descente en attente du dirigeant",
+  "cab.cli.vide.confie.titre": "Aucun dossier ne vous est encore confié",
+  "cab.cli.vide.confie.lede":
+    "L'expert-comptable de votre comptabilité vous confie les dossiers que vous suivez : ils apparaîtront ici.",
+  "cab.cli.bandeau.interne": "comptabilité interne",
   "cab.cli.vide.titre": "Faites entrer vos clients",
   "cab.cli.vide.lede":
     "Chaque client arrive avec son dirigeant invité, son mandat et son abonnement. Rien n'est facturé tant que le dirigeant n'a pas rejoint.",
@@ -6224,6 +6328,8 @@ export const fr = {
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
+  "cab.cli.nouveau.archivee":
+    "Une société archivée porte ce matricule. Elle ne se recrée pas : demandez sa réactivation au support de Malica, son historique la suit.",
   "cab.cli.nouveau.dejaCliente":
     "Cette société est déjà dans vos clients, ou attend votre demande de mandat.",
   "cab.cli.matricule.lettre":
@@ -6331,6 +6437,15 @@ export const fr = {
   "cab.cli.abo.ok.propose": "Offre proposée · le dirigeant répond",
   "cab.cli.abo.ok.attente": "Offre prête · elle démarre à l'arrivée du dirigeant",
   "cab.cli.abo.ok.montee": "Offre montée · le dirigeant est prévenu",
+  "cab.cli.abo.effet.montee.frontiere":
+    "Montée le {date}, à la fin de la période en cours : le dirigeant est seulement prévenu. Votre facture passera alors à {prix} HT par mois.",
+  "cab.cli.abo.relai": "Passage à {offre} le {date}",
+  "cab.cli.abo.relai.fige":
+    "Ce changement est enregistré : rien d'autre ne se modifie avant cette date.",
+  "cab.cli.abo.accepte.detail": "Prend effet le {date}.",
+  "cab.cli.abo.ok.frontiere":
+    "Changement enregistré · il prend effet à la fin de la période en cours",
+  "cab.cli.abo.ligne.relai": "passage à {offre} le {date}",
   "cab.cli.abo.ok.descente": "Descente demandée · le dirigeant doit accepter",
   "cab.cli.abo.ok.retiree": "Proposition retirée",
   "cab.cli.abo.ok.arrete": "Prise en charge arrêtée · le dirigeant est prévenu",
@@ -6505,6 +6620,11 @@ export const fr = {
   "pme.payer.cgv.lien": "conditions générales de vente",
   "pme.payer.cgv.version": "(version du {version}).",
   "pme.payer.cgv.requise": "Cochez la case ci-dessus pour choisir un moyen de paiement.",
+  "cab.cli.abo.mandatNonAccepte":
+    "Votre mandat n'est pas encore accepté par son dirigeant : rien ne s'attribue avant.",
+  "cab.cli.abo.ligne.sienne": "choisi par la société",
+  "cab.cli.abo.ligne.apresMandat": "après l'acceptation du mandat",
+  "cab.cli.interne.sansObjet": "Sans objet en interne",
   "cab.cli.abo.inscriteSeule":
     "Cette société s'est inscrite seule sur Malica : son abonnement est le sien, et c'est elle qui le choisit. Vous tenez ses livres ; vous ne lui attribuez pas d'abonnement.",
   "common.serviceInterrompu":

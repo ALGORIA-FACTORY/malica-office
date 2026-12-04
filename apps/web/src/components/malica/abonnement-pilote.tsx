@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dateEnLettres, montant, montantEtDevise, quantite } from "@/lib/lisible";
-import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
+import { ETAT_DE_FACTURE, libelleDuPaiement, paiementOuvert } from "@/lib/paiement";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
@@ -218,7 +219,9 @@ export function AbonnementDeLaComptabilite({
     queryKey: ["abonnements-pour-moi", tenantId],
     queryFn: () => office().facturation.abonnementsPourMoi(tenantId),
   });
-  const repondre = useMutation({
+  // Une réponse, un appel : un double clic n'en envoie pas une seconde, dont le refus
+  // (« plus en attente ») écrasait le message de succès (re-test B-19).
+  const repondre = useGesteUnique({
     mutationFn: (v: { accesId: string; accepte: boolean }) =>
       office().facturation.repondreAbonnement(v.accesId, v.accepte),
     onSuccess: async (_r, v) => {
@@ -234,7 +237,7 @@ export function AbonnementDeLaComptabilite({
     queryKey: ["descente-pour-moi", tenantId],
     queryFn: () => office().facturation.descentePourMoi(tenantId),
   });
-  const trancher = useMutation({
+  const trancher = useGesteUnique({
     mutationFn: (v: { id: string; accepte: boolean }) =>
       office().facturation.repondreDescente(v.id, v.accepte),
     onSuccess: async (_r, v) => {
@@ -369,7 +372,7 @@ export function ChangerDOffre() {
     retry: false,
   });
 
-  const changer = useMutation({
+  const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
     onSuccess: async (r, code) => {
       setArmee(null);
@@ -379,7 +382,8 @@ export function ChangerDOffre() {
       // Payer d'abord : la montée mène droit à la page de paiement (22 novembre 2026),
       // au lieu de laisser chercher « Payer » plus bas.
       if (!r.change && r.paiement) {
-        await invalider();
+        // La page de paiement relit sa liste en arrivant : on n'attend pas les relectures.
+        void invalider();
         void navigate({
           to: "/pme/payer/$paiementId",
           params: { paiementId: r.paiement.paiement_id },
@@ -559,6 +563,117 @@ export function ChangerDOffre() {
           );
         })}
       {offres.error ? <p className="warn">{refus(offres.error, t)}</p> : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ la résiliation */
+
+/**
+ * Résilier, depuis l'abonnement (recette B-04 du 3 décembre 2026 ; CGV, art. 8). Le propriétaire
+ * principal seul ; un geste discret, confirmé, ses conséquences dites en une phrase. La base décide
+ * de la date (fin de ce qui est payé, ou le jour même) : l'écran la dit, rien n'est calculé ici.
+ * Une résiliation programmée se dit avec sa date et s'annule. Aucune règle neuve.
+ */
+export function Resilier() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const invalider = useRelireLAbonnement();
+  const principal = useEstPrincipal();
+  const active = pme.forfait.ligne?.statut !== "resiliee";
+  const [armee, setArmee] = useState(false);
+  const [retour, setRetour] = useState<{ texte: string; refus: boolean } | null>(null);
+  const programmee = useQuery({
+    queryKey: ["ma-resiliation", pme.tenantId],
+    queryFn: () => office().facturation.maResiliation(pme.tenantId),
+    enabled: principal && active,
+    retry: false,
+  });
+  const resilier = useGesteUnique({
+    mutationFn: () => office().facturation.resilierAbonnement(pme.tenantId),
+    onSuccess: async (r) => {
+      setArmee(false);
+      setRetour(
+        r.immediate
+          ? {
+              texte: t("pme.reglages.resilier.faite", { date: dateEnLettres(r.effet_le, locale) }),
+              refus: false,
+            }
+          : null,
+      );
+      await invalider();
+    },
+    onError: (e: unknown) => {
+      setArmee(false);
+      setRetour({ texte: refus(e, t), refus: true });
+    },
+  });
+  const annuler = useMutation({
+    mutationFn: () => office().facturation.annulerResiliation(pme.tenantId),
+    onSuccess: async () => {
+      setRetour({ texte: t("pme.reglages.resilier.annulee"), refus: false });
+      await invalider();
+    },
+    onError: (e: unknown) => setRetour({ texte: refus(e, t), refus: true }),
+  });
+
+  if (!principal || !active || programmee.isPending) return null;
+  // Une résiliation déjà appliquée se dit dans la garde (B-17) : ici, seule la programmée.
+  const effet = programmee.data && !programmee.data.appliquee ? programmee.data.effet_le : null;
+
+  return (
+    <div className="card" data-resiliation>
+      {effet ? (
+        <>
+          <p className="t-body" role="status">
+            {t("pme.reglages.resilier.programmee", { date: dateEnLettres(effet, locale) })}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sec"
+            disabled={annuler.isPending}
+            onClick={() => annuler.mutate()}
+          >
+            {t("pme.reglages.resilier.annuler")}
+          </button>
+        </>
+      ) : armee ? (
+        <div role="group" aria-labelledby="resilier-q">
+          <b id="resilier-q">{t("pme.reglages.resilier.q")}</b>
+          <p className="t-body">{t("pme.reglages.resilier.consequence")}</p>
+          {/*
+           * Le geste sûr est le bouton plein ; celui qui détruit porte le style de la charte
+           * (`btn-sup` : neutre, vermillon au survol), jamais l'Evergreen du succès.
+           */}
+          <button type="button" className="btn" onClick={() => setArmee(false)}>
+            {t("pme.reglages.resilier.garder")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sec btn-sup"
+            disabled={resilier.isPending}
+            onClick={() => resilier.mutate()}
+          >
+            {resilier.isPending ? t("common.loading") : t("pme.reglages.resilier.confirmer")}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-sec"
+          onClick={() => {
+            setArmee(true);
+            setRetour(null);
+          }}
+        >
+          {t("pme.reglages.resilier")}
+        </button>
+      )}
+      {retour ? (
+        <p className={retour.refus ? "warn" : "t-body"} role={retour.refus ? "alert" : "status"}>
+          {retour.texte}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1073,10 +1188,8 @@ export function ARegler() {
 
   if (!principal) return null;
   // Ceux de la société : une facture de cabinet se paie depuis la console du cabinet.
-  const ouverts = (paiements.data ?? []).filter(
-    // Ni payé, ni remplacé par un changement d'offre suivant (20261117110000).
-    (p) => p.etat !== "paye" && p.etat !== "remplace" && p.payeur_tenant_id === null,
-  );
+  // Ni payé, ni remplacé par un changement d'offre suivant (20261117110000).
+  const ouverts = (paiements.data ?? []).filter(paiementOuvert);
   if (ouverts.length === 0 && !retour) return null;
   // Tout est réglé : le verdict du prestataire seul, sans « 0 opération en
   // attente » (recette du 11 novembre 2026, 3.5).
@@ -1117,7 +1230,7 @@ export function ARegler() {
       </div>
       {ouverts.map((p) => (
         <div key={p.paiement_id} className="ln" data-paiement={p.paiement_id}>
-          <b>{libelleDuPaiement(p, t)}</b>
+          <b>{libelleDuPaiement(p, t, locale)}</b>
           <span className="mt">{montantEtDevise(montant(p.montant_ttc, locale), p.devise)}</span>
           {/* Le verdict qu'on vient de recevoir se dit une fois, sous la carte. */}
           {p.etat === "non_abouti" ? (
@@ -1227,13 +1340,17 @@ export function MesFactures() {
     onError: (e: unknown) => setErreur(refus(e, t)),
   });
 
-  if (!principal || !factures.data || factures.data.length === 0) return null;
+  if (!principal || !factures.data) return null;
 
   return (
     <div data-mes-factures>
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
+      {/* Vide, le bloc reste : il dit où la première facture arrivera (B-10). */}
+      {factures.data.length === 0 ? (
+        <p className="t-body">{t("pme.reglages.factures.vide")}</p>
+      ) : null}
       {solde.data ? (
         <p className="mt" data-solde-createur role="status">
           {t("pme.reglages.factures.solde", {

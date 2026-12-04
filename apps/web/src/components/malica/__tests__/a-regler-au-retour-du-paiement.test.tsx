@@ -89,4 +89,25 @@ describe("« À régler » au retour du paiement", () => {
     await waitFor(() => expect(screen.queryByText("pme.reglages.paiement.combien")).toBeNull());
     expect(screen.queryByText("pme.reglages.paiement.titre")).toBeNull();
   });
+
+  it("un « payé » simulé d'un abonnement ne promet aucune facture (B-05)", async () => {
+    const simule = { ...paiement("paye"), objet: "montee_demandee", impute: false };
+    api.mesPaiements.mockResolvedValueOnce([{ ...simule, etat: "lien_cree" }]);
+    api.mesPaiements.mockResolvedValue([simule]);
+    api.simulerPaiement.mockResolvedValue(simule);
+    monter();
+    fireEvent.click(await screen.findByText("pme.reglages.paiement.simuler.payer"));
+    await screen.findByText("pme.reglages.paiement.simuleSansEffet.abonnement");
+    expect(screen.queryByText("pme.reglages.paiement.paye")).toBeNull();
+  });
+
+  it("un abonnement vraiment payé dit sa facture réglée, pas « la facture du mois » (B-05)", async () => {
+    const paye = { ...paiement("paye"), objet: "montee_demandee", impute: true };
+    api.mesPaiements.mockResolvedValueOnce([{ ...paye, etat: "lien_cree" }]);
+    api.mesPaiements.mockResolvedValue([paye]);
+    api.simulerPaiement.mockResolvedValue(paye);
+    monter();
+    fireEvent.click(await screen.findByText("pme.reglages.paiement.simuler.payer"));
+    await screen.findByText("pme.reglages.paiement.factureReglee");
+  });
 });

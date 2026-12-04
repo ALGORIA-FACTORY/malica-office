@@ -14,6 +14,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
+import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
 import { usePme } from "@/components/malica/pme-context";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
@@ -38,7 +39,12 @@ export const Route = createFileRoute("/_authenticated/pme/bienvenue")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Bienvenue,
+  // Une société archivée ne se voit pas offrir l'arrivée (re-test F-21).
+  component: () => (
+    <HorsDeLArchive>
+      <Bienvenue />
+    </HorsDeLArchive>
+  ),
 });
 
 /**

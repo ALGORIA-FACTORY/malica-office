@@ -135,7 +135,7 @@ export type MatriculeExamine =
   | {
       complet: true;
       lettre: "conforme" | "discordante" | null;
-      societe: "nouvelle" | "existante" | "deja_cliente";
+      societe: "nouvelle" | "existante" | "deja_cliente" | "archivee";
     };
 
 export interface LettreAuConfrere {
@@ -148,7 +148,11 @@ export interface LettreAuConfrere {
 }
 
 export interface IdentityRepository {
-  listMyOrganizations(): Promise<Array<Organization & { role: string }>>;
+  /**
+   * Les organisations de la personne. Une société archivée par la Tour y reste, en lecture
+   * seule : `archiveeLe` porte l'instant de l'archivage (ISO 8601), `null` pour une vivante.
+   */
+  listMyOrganizations(): Promise<Array<Organization & { role: string; archiveeLe: string | null }>>;
   /**
    * Le cabinet qui suit ce dossier, vu depuis la PME.
    *
@@ -406,13 +410,36 @@ export interface EtatDuClient {
   /** Les invitations à une place, envoyées et pas encore acceptées. */
   placesEnAttente: number;
   /**
-   * La comptabilité peut attribuer un abonnement à la société (`facturation.refus_d_attribution`) :
-   * elle l'a invitée dans Malica (créé son dossier, ou invité son dirigeant), ou elle l'a reprise
-   * sous mandat accepté après qu'une autre comptabilité l'a invitée (20261231500400). Sinon, la
-   * société est venue seule : son abonnement est le sien (20261231250000). Le nom est resté.
+   * Ce que la comptabilité est pour la société, au regard de son abonnement
+   * (`facturation.origine_pour_la_comptabilite`, 20261231600400) — la même définition que le
+   * refus d'attribution. Elle peut proposer de payer : `invitee_par_nous`, `reprise`.
    */
-  inviteeParNous: boolean;
+  origine: OrigineDuClient;
+  /**
+   * Le jour où un changement fait aujourd'hui par la comptabilité prendrait effet ; `null` quand il
+   * serait immédiat (20261231600201). L'écran dit l'effet avant le geste.
+   */
+  frontiere: string | null;
+  /** L'offre de la comptabilité qui attend la frontière pour remplacer l'offre payée. */
+  relaiOffre: string | null;
+  /** Le jour où l'offre qui attend (relai, ou première prise en charge acceptée) prend effet. */
+  relaiLe: string | null;
 }
+
+/**
+ * L'origine d'un client pour sa comptabilité : elle l'a amené sur Malica (`invitee_par_nous`) ;
+ * elle l'a repris sous mandat accepté, une autre l'ayant amené (`reprise`) ; il s'est inscrit
+ * seul (`inscrite_seule`) ; une autre l'a amené et notre mandat n'est pas accepté
+ * (`sans_mandat_accepte`) ; notre mandat n'est pas accepté (`mandat_non_accepte`) ; ou c'est la
+ * société que la personne tient en comptable interne (`interne`).
+ */
+export type OrigineDuClient =
+  | "invitee_par_nous"
+  | "reprise"
+  | "inscrite_seule"
+  | "sans_mandat_accepte"
+  | "mandat_non_accepte"
+  | "interne";
 
 /** Le résultat de la vérification d'une ligne à importer. */
 export interface LigneVerifiee {
@@ -3446,6 +3473,11 @@ export interface CollabRepository {
   }): Promise<string>;
   /** Retirer l'affectation active d'un dossier : il redevient sans collaborateur. */
   desaffecter(input: { cabinetTenantId: string; clientTenantId: string }): Promise<string>;
+  /** Retirer un collaborateur ou un assistant qui part : il ne lit plus rien (F-11). */
+  retirerCollaborateur(
+    cabinetTenantId: string,
+    membreId: string,
+  ): Promise<{ retire: boolean; affectations: number }>;
   pvList(cabinetTenantId: string): Promise<PvReunion[]>;
   /** Seulement les PV publiés de ce client ; les brouillons ne franchissent pas la RLS. */
   pvDuClient(
@@ -4594,6 +4626,11 @@ export interface FacturationRepository {
   resilierAbonnement(
     tenantId?: string,
   ): Promise<{ resiliee: boolean; immediate: boolean; effet_le: string }>;
+  /**
+   * La résiliation programmée (sa date d'effet, `appliquee` faux), ou celle d'une licence déjà
+   * résiliée (`appliquee` vrai), pour le propriétaire principal ; sinon `null`.
+   */
+  maResiliation(tenantId?: string): Promise<{ effet_le: string; appliquee: boolean } | null>;
   /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
   annulerResiliation(tenantId?: string): Promise<{ annulee: boolean; effet_le: string }>;
   /**
@@ -5208,6 +5245,21 @@ export type EtatDeFacture =
   "a_echoir" | "en_retard" | "partielle" | "payee" | "annulee" | "irrecouvrable";
 
 /** Un paiement en ligne — une montée, une recharge, l'année, une facture — tel que la base le rend. */
+/**
+ * Les faits d'un paiement (`facturation.detail_du_paiement`), que l'écran dit dans la langue de
+ * la personne ; le libellé, lui, reste celui de la facture, en français (recette H-02).
+ */
+export type DetailDuPaiement =
+  | {
+      nature: "abonnement" | "annuel";
+      offre: string;
+      du: string;
+      au: string;
+      mois_offerts: number | null;
+    }
+  | { nature: "recharge"; lectures: number; automatique: boolean; le: string }
+  | { nature: "releve"; periode: string };
+
 export interface PaiementEnLigne {
   paiement_id: string;
   objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve";
@@ -5228,6 +5280,8 @@ export interface PaiementEnLigne {
   cree_le: string;
   /** Le cabinet qui paie (une facture de cabinet) ; `null` pour une société. */
   payeur_tenant_id: string | null;
+  /** Les faits du paiement, quand la base sait les dire ; sinon l'écran garde `libelle`. */
+  detail?: DetailDuPaiement | null;
 }
 
 /** Un moyen de paiement en ligne (`facturation.moyens_paiement_v`), nommé dans la langue demandée. */

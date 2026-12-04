@@ -692,6 +692,30 @@ function Bibliotheque() {
                 {tout ? t("pme.list.replier") : t("pme.list.voirTout", { n: mois.length })}
               </button>
             ) : null}
+
+            {/*
+             * Toutes les pièces, avec les filtres, « Tout imprimer » et « Exporter
+             * pour le comptable » du bureau (recette H-08) : au téléphone, rien de
+             * ce que l'ordinateur permet ne manque. Le même composant, empilé.
+             */}
+            {ici.length > 0 ? (
+              <>
+                <div className="sec">
+                  <h2>{t("pme.list.toutes")}</h2>
+                  <span>{ici.length}</span>
+                </div>
+                <TableauDuBureau
+                  pieces={ici}
+                  sommes={sommes}
+                  nomDuMois={nomDuMois}
+                  nomDe={nomDe}
+                  etatDe={etatDe}
+                  jour={jour}
+                  societesDuLot={societesDuLot}
+                  ouvrirSaSociete={ouvrirSaSociete}
+                />
+              </>
+            ) : null}
           </>
         )}
 
@@ -715,7 +739,8 @@ function VignetteDeLaPiece({ piece }: { piece: PieceLue }) {
  * La Bibliothèque au bureau (maquette « Bibliothèque — desktop », validée par le
  * dirigeant) : les dossiers en puces, une barre de filtres, un tableau dense par
  * mois — total par mois et total général —, la sélection multiple et le résumé
- * à droite.
+ * à droite. Au téléphone, le même tableau suit les cartes, ses lignes empilées
+ * (recette H-08) : les filtres, l'impression et l'export n'y manquent plus.
  *
  * Les colonnes sont celles que la liste porte : le net à payer (le montant de la
  * pièce), et, quand une retenue est tranchée, le TTC avant elle et la retenue.
@@ -986,16 +1011,26 @@ function TableauDuBureau({
                               </span>
                             </Link>
                           </td>
-                          <td className="dt">{jour(p)}</td>
-                          <td className="nb">{chiffre(p.retenue ? p.retenue.totalTtc : net)}</td>
-                          <td className={cn("nb", p.retenue && "ras")}>
+                          <td className="dt" data-col={t("pme.extract.date")}>
+                            {jour(p)}
+                          </td>
+                          <td className="nb" data-col={t("pme.extract.ttc")}>
+                            {chiffre(p.retenue ? p.retenue.totalTtc : net)}
+                          </td>
+                          <td
+                            className={cn("nb", p.retenue && "ras")}
+                            data-col={t("pme.extract.retenue")}
+                          >
                             {p.retenue ? (
                               <span dir="ltr">−{montant(p.retenue.montant, locale)}</span>
                             ) : (
                               "—"
                             )}
                           </td>
-                          <td className={cn("nb net", p.kind === "facture_vente" && "rec")}>
+                          <td
+                            className={cn("nb net", p.kind === "facture_vente" && "rec")}
+                            data-col={t("pme.extract.netAPayer")}
+                          >
                             {chiffre(net)}
                           </td>
                         </tr>

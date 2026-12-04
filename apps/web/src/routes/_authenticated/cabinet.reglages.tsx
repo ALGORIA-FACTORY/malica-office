@@ -20,6 +20,7 @@ import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { IntegrationsEtApi } from "@/components/malica/integrations-panel";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
+import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { ReglagesComptables } from "@/components/malica/reglages-comptables";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import {
@@ -229,6 +230,11 @@ function CabinetEtEquipe() {
   const enAttente = (invitations.data ?? []).filter(
     (i) => !i.acceptedAt && i.expiresAt > new Date().toISOString(),
   );
+  // Régler, inviter, retirer : la base les réserve à l'expert
+  // (`refus.reserve.expert`). L'écran suit la même garde (recette H-01) :
+  // rien n'est promis tant que le rôle n'est pas lu.
+  const acces = useMonAcces(org.id);
+  const expert = acces.data?.role === "expert";
 
   /* ---- le formulaire, semé une fois depuis la base */
   const [invitation, setInvitation] = useState(false);
@@ -327,9 +333,13 @@ function CabinetEtEquipe() {
     <div className="space-y-8">
       <div className="flex items-center justify-between gap-3">
         <p role="status" className="text-sm text-muted-foreground">
-          {t(edition ? "relation.edition" : "relation.consultation")}
+          {expert
+            ? t(edition ? "relation.edition" : "relation.consultation")
+            : acces.data
+              ? t("cab.settings.lectureSeule")
+              : null}
         </p>
-        {!edition ? (
+        {expert && !edition ? (
           <button
             type="button"
             className="border border-foreground px-4 py-2 text-sm font-semibold"
@@ -445,11 +455,14 @@ function CabinetEtEquipe() {
         <Groupe
           titre={t("cab.settings.g.equipe")}
           apres={
-            invitation ? (
-              <div id="inviter-l-equipe">
-                <InviterLEquipe fermer={() => setInvitation(false)} />
-              </div>
-            ) : undefined
+            <div className="space-y-3">
+              {expert && invitation ? (
+                <div id="inviter-l-equipe">
+                  <InviterLEquipe fermer={() => setInvitation(false)} />
+                </div>
+              ) : null}
+              {expert ? <RetirerDeLEquipe membres={membres.data ?? []} /> : null}
+            </div>
           }
           aides={[
             { texte: t("cab.settings.g.equipe.lede") },
@@ -477,18 +490,20 @@ function CabinetEtEquipe() {
                * Un lien, pas un bouton : inviter ne règle rien, et le verrou
                * des réglages (un `fieldset` désactivé) ne doit pas l'empêcher.
                */}
-              <a
-                href="#inviter-l-equipe"
-                role="button"
-                aria-expanded={invitation}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setInvitation(!invitation);
-                }}
-                className="cab-cible border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground"
-              >
-                {t("cab.settings.inviter")}
-              </a>
+              {expert ? (
+                <a
+                  href="#inviter-l-equipe"
+                  role="button"
+                  aria-expanded={invitation}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setInvitation(!invitation);
+                  }}
+                  className="cab-cible border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground"
+                >
+                  {t("cab.settings.inviter")}
+                </a>
+              ) : null}
             </span>
           </Ligne>
           <Ligne label={t("cab.settings.doubleValidation")}>
@@ -520,7 +535,7 @@ function CabinetEtEquipe() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        {edition ? (
+        {expert && edition ? (
           <>
             <button
               type="button"

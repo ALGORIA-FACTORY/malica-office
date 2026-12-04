@@ -74,12 +74,12 @@ describe("l'origine d'un abonnement se dit une seule fois", { skip: !ADMIN }, ()
       const d = await decor(db, "basic");
       const c = await uneComptabilite(db, d, { invitee: false });
       const { rows } = await enPersonne(db, c.expert, () =>
-        db.query<{ invitee_par_nous: boolean; acces_id: string | null }>(
-          "select invitee_par_nous, acces_id from public.clients_du_cabinet_etat($1) where tenant_id = $2",
+        db.query<{ origine: string; acces_id: string | null }>(
+          "select origine, acces_id from public.clients_du_cabinet_etat($1) where tenant_id = $2",
           [c.cabinet, d.tenant],
         ),
       );
-      assert.equal(rows[0]?.invitee_par_nous, false);
+      assert.equal(rows[0]?.origine, "inscrite_seule");
       assert.equal(rows[0]?.acces_id, null);
       const op = await unOperateur(db, d);
       assert.equal(await origineVueParLaTour(db, d, op), "inscrite_seule");

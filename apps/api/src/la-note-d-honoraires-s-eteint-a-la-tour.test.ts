@@ -16,20 +16,24 @@
  *     --test src/la-note-d-honoraires-s-eteint-a-la-tour.test.ts
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import { MESSAGES } from "@malica/socle/messages";
 import pg from "pg";
 
-import { personnesDEssai } from "./personne-d-essai.ts";
-import { refusLisible } from "./refus.ts";
-import { executerRpc } from "./rpc.ts";
+import {
+  brouillonDEssai as brouillon,
+  enPersonne,
+  FONCTION_NOTES as FONCTION,
+  monterLeMondeDesNotes as monter,
+  refusDuGeste as refuse,
+  reglerLesNotes as regler,
+  rpc,
+} from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 
-const FONCTION = "notes_honoraires";
 const REFUS = "refus.honoraires.notes_eteintes";
 
 async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -40,117 +44,6 @@ async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {
   } finally {
     await db.query("rollback");
     db.release();
-  }
-}
-
-async function enPersonne(db: pg.PoolClient, id: string): Promise<void> {
-  await db.query("reset role");
-  await db.query("set local role authenticated");
-  await db.query("select set_config('request.jwt.claim.sub', $1, true)", [id]);
-}
-
-interface Monde {
-  operateur: string;
-  expert: string;
-  intrus: string;
-  cabinet: string;
-  client: string;
-  taux: string;
-}
-
-async function monter(db: pg.PoolClient): Promise<Monde> {
-  const [operateur, expert, intrus] = [1, 2, 3].map(() => randomUUID()) as [string, string, string];
-  await personnesDEssai(db, operateur, expert, intrus);
-  await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
-  const org = async (kind: string, nom: string) =>
-    (
-      await db.query<{ id: string }>(
-        `insert into identity.organizations (kind, name, jurisdiction, currency)
-         select $1, $2, o.jurisdiction, o.currency
-           from (select p.jurisdiction, p.currency from ref.jurisdiction_packs p
-                  where p.effective_from <= current_date
-                    and (p.effective_to is null or p.effective_to > current_date)
-                  order by p.jurisdiction limit 1) o
-         returning id`,
-        [kind, nom],
-      )
-    ).rows[0]!.id;
-  const cabinet = await org("cabinet", "Comptabilité aux notes éteintes");
-  const client = await org("pme", "Cliente aux notes éteintes");
-  // Le jour de la plateforme se lit chez l'émetteur désigné : une note naît ce jour-là (R4, I2).
-  const { rows: designe } = await db.query(
-    "select 1 from facturation.emetteurs where valide_des = date '2026-01-01'",
-  );
-  if (designe.length === 0) {
-    await db.query(
-      `insert into facturation.emetteurs (organisation_id, valide_des, designe_par)
-       values ($1, date '2026-01-01', $2)`,
-      [await org("pme", "Emetteur d'essai"), operateur],
-    );
-  }
-  await db.query(
-    "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
-    [cabinet, expert],
-  );
-  await db.query(
-    `insert into identity.engagements (pme_org_id, cabinet_org_id, status, starts_on)
-     values ($1, $2, 'actif', current_date)`,
-    [client, cabinet],
-  );
-  // Un taux du pack en vigueur du cabinet : lu, jamais écrit ici (R4).
-  const { rows } = await db.query<{ code: string }>(
-    `select t.code
-       from identity.organizations o
-       join ref.jurisdiction_packs p on p.jurisdiction = o.jurisdiction
-        and p.effective_from <= current_date
-        and (p.effective_to is null or p.effective_to > current_date)
-       join ref.tva_rates t on t.pack_version_id = p.id
-        and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)
-      where o.id = $1
-      order by t.rate desc limit 1`,
-    [cabinet],
-  );
-  return { operateur, expert, intrus, cabinet, client, taux: rows[0]!.code };
-}
-
-const rpc = <T = unknown>(
-  db: pg.PoolClient,
-  depot: string,
-  methode: string,
-  args: unknown[] = [],
-) => executerRpc(db, { depot, methode, args }) as Promise<T>;
-
-/** La tour allume ou éteint, sous l'opérateur. */
-async function regler(db: pg.PoolClient, m: Monde, actif: boolean): Promise<unknown> {
-  await enPersonne(db, m.operateur);
-  return rpc(db, "tour", "reglerFonction", [
-    FONCTION,
-    actif,
-    actif ? "Essai : rallumage sur une base de test" : "Essai : extinction",
-  ]);
-}
-
-function brouillon(m: Monde) {
-  return {
-    cabinetTenantId: m.cabinet,
-    clientTenantId: m.client,
-    periodeDu: "2026-11-01",
-    periodeAu: "2026-11-30",
-    tauxTvaCode: m.taux,
-    lignes: [{ libelle: "Forfait mensuel", quantite: "1", prixUnitaire: "250" }],
-  };
-}
-
-/** Le refus tel que la frontière de l'API le dit : la clé, rien d'autre. */
-async function refuse(db: pg.PoolClient, geste: () => Promise<unknown>): Promise<string | null> {
-  await db.query("savepoint geste");
-  try {
-    await geste();
-    await db.query("release savepoint geste");
-    return null;
-  } catch (erreur) {
-    await db.query("rollback to savepoint geste");
-    return refusLisible(erreur) ?? `non dit : ${(erreur as Error).message}`;
   }
 }
 

@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { useI18n } from "@/i18n";
+import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
-import { EchecAuth } from "@malica/socle/ports/auth";
+import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 /**
  * Le nouveau mot de passe, depuis le lien reçu par courriel.
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/reinitialiser")({
 });
 
 function Reinitialiser() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [secret, setSecret] = useState<string | null>(null);
   const [motDePasse, setMotDePasse] = useState("");
@@ -53,13 +54,7 @@ function Reinitialiser() {
       await office().auth.reinitialiser(secret, motDePasse);
       await navigate({ to: "/office", replace: true });
     } catch (err) {
-      if (err instanceof EchecAuth && err.motif === "lien_expire")
-        setError(t("auth.reset.expired"));
-      else if (err instanceof EchecAuth && err.motif === "saisie")
-        setError(t("auth.error.weakPassword"));
-      else if (err instanceof EchecAuth && err.motif === "reseau")
-        setError(t("auth.error.unreachable"));
-      else setError(t("auth.error.generic"));
+      setError(texteDeLEchecAuth(err, t, locale));
     } finally {
       setPending(false);
     }
@@ -92,7 +87,9 @@ function Reinitialiser() {
               onChange={setConfirmation}
               erreur={Boolean(error)}
             />
-            <p className="cx-hint">{t("auth.password.hint")}</p>
+            <p className="cx-hint">
+              {t("auth.password.hint", { n: LONGUEUR_MIN_DU_MOT_DE_PASSE })}
+            </p>
 
             {error && (
               <p id="cx-erreur" role="alert" className="cx-msg cx-err">
@@ -146,7 +143,7 @@ function ChampMotDePasse({
         type="password"
         value={value}
         required
-        minLength={12}
+        minLength={LONGUEUR_MIN_DU_MOT_DE_PASSE}
         autoComplete="new-password"
         aria-invalid={erreur || undefined}
         aria-describedby={erreur ? "cx-erreur" : undefined}

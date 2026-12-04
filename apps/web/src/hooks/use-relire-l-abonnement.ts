@@ -25,12 +25,18 @@ const CLES = [
   ["descente-pour-moi"],
   ["mon-report"],
   ["mes-factures"],
+  ["ma-resiliation"],
+  // Le bandeau de la garde : ce qui est dû et l'essai changent avec qui paie (B-06).
+  ["mon-echeance"],
+  ["mon-essai"],
 ];
 
 export function useRelireLAbonnement() {
   const qc = useQueryClient();
   return useCallback(async () => {
-    for (const queryKey of CLES) await qc.invalidateQueries({ queryKey });
+    // Toutes marquées périmées d'un coup, relues en parallèle : un geste n'attend pas
+    // quatorze relectures à la file.
+    await Promise.all(CLES.map((queryKey) => qc.invalidateQueries({ queryKey })));
   }, [qc]);
 }
 

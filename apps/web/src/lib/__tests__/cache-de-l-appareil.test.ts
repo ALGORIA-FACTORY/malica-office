@@ -84,4 +84,21 @@ describe("le cache de l'appareil", () => {
     await restaurerLeCache(qc, "amel", "1.0.0");
     expect(qc.getQueryData(["pieces-lues", "societe-a"])).toHaveLength(2);
   });
+
+  it("ce qui est remis n'est jamais tenu pour frais : chaque écran le relit (A-01)", async () => {
+    await remplir(client(), "amel");
+    const qc = client();
+    await restaurerLeCache(qc, "amel", "1.0.0");
+    // Lu il y a quelques millisecondes, mais sur l'appareil : le serveur
+    // peut avoir changé depuis (un geste fait juste avant un rechargement).
+    expect(qc.getQueryState(["pieces-lues", "societe-a"])?.isInvalidated).toBe(true);
+  });
+
+  it("ce qui est déjà en mémoire n'est pas déclaré périmé par la restauration", async () => {
+    await remplir(client(), "amel");
+    const qc = client();
+    qc.setQueryData(["pieces-lues", "societe-a"], [{ id: "p1" }, { id: "p2" }]);
+    await restaurerLeCache(qc, "amel", "1.0.0");
+    expect(qc.getQueryState(["pieces-lues", "societe-a"])?.isInvalidated).toBe(false);
+  });
 });

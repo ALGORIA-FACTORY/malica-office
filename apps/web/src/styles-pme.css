@@ -2341,7 +2341,7 @@
 [data-surface="pme"] [data-ecran="accueil"] .echec b{font-size:1.0625rem;font-weight:700}
 [data-surface="pme"] [data-ecran="accueil"] .echec .bd span{font-size:.875rem;color:var(--ve)}
 [data-surface="pme"] [data-ecran="accueil"] .echec .voir{flex:none;min-height:40px;padding:0 1rem;display:grid;place-items:center;border-radius:999px;background:var(--tx);color:var(--bg);font-size:.875rem;font-weight:600}
-[data-surface="pme"] [data-ecran="bibliotheque"] .fil .alire{flex:none;white-space:nowrap;display:inline-flex;align-items:center;min-height:34px;padding:0 .875rem;border-radius:999px; background:var(--am-d);color:var(--am);font-size:.8125rem;font-weight:700;text-decoration:none}
+[data-surface="pme"] [data-ecran="bibliotheque"] .fil .alire{flex:none;white-space:nowrap;display:inline-flex;align-items:center;min-height:34px;padding:0 .875rem;border-radius:999px; background:var(--am);color:var(--bg);font-size:.8125rem;font-weight:700;text-decoration:none}
 [data-surface="pme"] [data-ecran="alire"] .tete{display:flex;align-items:center;gap:.75rem;padding:1rem var(--gout) .5rem}
 [data-surface="pme"] [data-ecran="alire"] .tete .bk{width:44px;height:44px;border-radius:50%;border:0;background:var(--d2);color:var(--tx); display:grid;place-items:center;cursor:pointer;flex:none}
 [data-surface="pme"] [data-ecran="alire"] .tete .bk svg{width:20px;height:20px;stroke-width:2}
@@ -2877,6 +2877,12 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="paiement"] .du{background:var(--d1);border-radius:20px;padding:1rem;display:grid;gap:.25rem}
 [data-surface="pme"] [data-ecran="paiement"] .du b{font-size:1.0625rem;font-weight:600;letter-spacing:-.02em;color:var(--tx)}
 [data-surface="pme"] [data-ecran="paiement"] .du .px{font-family:var(--mono);font-size:.9375rem;font-weight:600;letter-spacing:-.03em;color:var(--t2)}
+/* Le détail HT, TVA, timbre, total : au téléphone aussi (recette B-12 du 3 décembre 2026). */
+[data-surface="pme"] [data-ecran="paiement"] .recap{display:grid;gap:.5rem;margin:.75rem 0 0}
+[data-surface="pme"] [data-ecran="paiement"] .recap div{display:flex;justify-content:space-between;gap:1rem;font-size:.875rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="paiement"] .recap dd{margin:0;font-family:var(--mono);color:var(--tx)}
+[data-surface="pme"] [data-ecran="paiement"] .recap .tot{margin-top:.25rem;padding-top:.75rem;border-top:1px solid var(--dl);font-size:1rem;font-weight:600;color:var(--tx)}
+[data-surface="pme"] [data-ecran="paiement"] .recap .tot dd{font-size:1.125rem;font-weight:600}
 /* À qui la facture s'adressera : le payeur, repris de son compte ; ce qui manque se saisit ici. */
 [data-surface="pme"] [data-ecran="paiement"] .payeur{background:var(--d1);border-radius:20px;padding:1rem;display:grid;gap:.25rem;font-size:.875rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="paiement"] .payeur .kick{font-size:.6875rem;letter-spacing:.06em;text-transform:uppercase;color:var(--t2)}

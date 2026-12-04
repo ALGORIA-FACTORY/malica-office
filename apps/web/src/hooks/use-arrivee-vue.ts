@@ -9,7 +9,9 @@
  * Le serveur est la seule mémoire. Il n'y a pas de copie dans le stockage de
  * l'appareil : elle redonnerait l'écran à qui change d'appareil, ce que cette
  * décision supprime. Tant que le serveur n'a pas répondu (chargement, échec),
- * `chargee` vaut faux et on ne présente rien : on ne devine pas.
+ * `chargee` vaut faux et on ne présente rien : on ne devine pas. Une copie
+ * remise par le cache de l'appareil, périmée par construction, ne compte pas
+ * comme une réponse : on attend sa relecture (A-01).
  *
  * L'écriture se fait une fois. Elle est vue aussitôt dans le cache partagé,
  * pour que l'accueil ne renvoie pas à l'arrivée pendant que la requête part ;
@@ -36,7 +38,7 @@ export function useArriveeVue(): ArriveeVue & { marquerVue: () => void } {
     queryFn: () => office().identity.monProfil(),
     staleTime: 5 * 60_000,
   });
-  const chargee = profil.isSuccess;
+  const chargee = profil.isSuccess && !profil.isStale;
   const vue = profil.data?.arrivee_vue === true;
 
   const ecrire = useMutation({
@@ -66,14 +68,23 @@ export function useArriveeVue(): ArriveeVue & { marquerVue: () => void } {
 }
 
 /**
- * Faut-il présenter l'arrivée ? Trois conditions, et il faut toutes les
- * réunir : un dossier qui n'a jamais reçu de pièce, tenu par son titulaire, et
- * une présentation que CE COMPTE n'a jamais écartée — lue sur le serveur.
+ * Faut-il présenter l'arrivée ? Quatre conditions, et il faut toutes les
+ * réunir : un dossier qui n'a jamais reçu de pièce, tenu par son titulaire,
+ * une présentation que CE COMPTE n'a jamais écartée — lue sur le serveur —, et
+ * une société qui n'est pas archivée : l'arrivée mène à des gestes d'écriture
+ * qu'une archive ne propose plus (re-test F-21).
  */
 export function arriveeAPresenter(etat: {
   dossierNeuf: boolean;
   titulaire: boolean;
+  archivee: boolean;
   arrivee: ArriveeVue;
 }): boolean {
-  return etat.dossierNeuf && etat.titulaire && etat.arrivee.chargee && !etat.arrivee.vue;
+  return (
+    etat.dossierNeuf &&
+    etat.titulaire &&
+    !etat.archivee &&
+    etat.arrivee.chargee &&
+    !etat.arrivee.vue
+  );
 }

@@ -16,6 +16,7 @@ import { CIBLE_COQUE, COMMERCE } from "@/capabilities/coque";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { BandeauHorsLigne } from "@/components/malica/bandeau-hors-ligne";
+import { BandeauSocieteArchivee } from "@/components/malica/bandeau-societe-archivee";
 import { EntetePme } from "@/components/malica/entete-pme";
 import { useAbonnementSuitLesAlertes } from "@/hooks/use-relire-l-abonnement";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -37,6 +38,7 @@ import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleHorsArbre } from "@/i18n/dictionnaires";
 import { LIBELLE_DE_RUBRIQUE, lettreDuRaccourci, rubriqueDuChemin } from "@/lib/coque-du-bureau";
+import { licenceOuverte, licenceResiliee } from "@/lib/etat-de-la-licence";
 import { nombre, ouverturesDuForfait } from "@/lib/forfait";
 import { roleLisible } from "@/lib/role-lisible";
 import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
@@ -150,6 +152,8 @@ function PmeLayout() {
   const pmeOrgs = (orgsQuery.data ?? []).filter((o) => o.kind === "pme");
   const [activeId, setActiveId] = useState<string | null>(() => readActiveOrgId());
   const org = pmeOrgs.find((o) => o.id === activeId) ?? pmeOrgs[0] ?? null;
+  // Archivée par la Tour : lecture seule, aucun geste d'écriture ni d'abonnement (F-02, F-18).
+  const archivee = Boolean(org?.archiveeLe);
 
   // Les plantages se regroupent par dossier — un uuid, jamais un nom.
   useEffect(() => etiqueterLeDossier(org?.id ?? null), [org?.id]);
@@ -719,9 +723,13 @@ function PmeLayout() {
       search: path.startsWith("/pme/coffre") ? { pour: "moi" } : {},
     });
   };
+  // La base n'écrit que pour une licence active (`app.licence_active`) : ailleurs, aucun
+  // « Ajouter une pièce » ne se propose (re-test B-17 du 4 décembre 2026).
+  const licence = forfaitQuery.data?.statut;
+  const ajoutOuvert = licenceOuverte(licence);
   useRaccourcisDuBureau(
     { ajouter: ouvrirLAjout, malica: () => void navigate({ to: "/pme/malica" }) },
-    Boolean(org) && !capture.isPending,
+    Boolean(org) && !capture.isPending && ajoutOuvert && !archivee,
   );
 
   // Les lectures du mois, comptées comme l'accueil et les Réglages : restantes sur le droit.
@@ -819,53 +827,57 @@ function PmeLayout() {
               </Link>
             </div>
           ) : (
-            <PmeProvider
-              value={{
-                tenantId: org.id,
-                entityId,
-                jurisdiction: org.jurisdiction,
-                currency: org.currency,
-                packId: packQuery.data?.id ?? null,
-                orgName: org.name,
-                matricule: org.legalId,
-                adresse: org.adresse ?? null,
-                dossiers: pmeOrgs.map((o) => ({
-                  id: o.id,
-                  name: o.name,
-                  matricule: o.legalId ?? null,
-                  role: o.role ?? null,
-                  jurisdiction: o.jurisdiction,
-                  currency: o.currency,
-                })),
-                choisirDossier: selectOrg,
-                societeAffichee,
-                afficherSociete,
-                aUnCabinet,
-                capture: (kind) => choisir.mutate(kind),
-                ouvrirScanner,
-                reprendreLaPhoto,
-                joindreA,
-                capturing: capture.isPending || choisir.isPending,
-                captureError,
-                file,
-                forfait: {
-                  ligne: forfaitQuery.data ?? null,
-                  enCours: forfaitQuery.isPending,
-                  illisible: forfaitQuery.isError,
-                  ouvertures: ouverturesDuForfait(forfaitQuery.data ?? null, catalogue),
-                },
-              }}
-            >
-              {GardeDAbonnement ? (
-                <Suspense fallback={null}>
-                  <GardeDAbonnement>
-                    <Outlet key={numeroAjout} />
-                  </GardeDAbonnement>
-                </Suspense>
-              ) : (
-                <Outlet key={numeroAjout} />
-              )}
-            </PmeProvider>
+            <>
+              <BandeauSocieteArchivee archiveeLe={org.archiveeLe} />
+              <PmeProvider
+                value={{
+                  tenantId: org.id,
+                  entityId,
+                  jurisdiction: org.jurisdiction,
+                  currency: org.currency,
+                  packId: packQuery.data?.id ?? null,
+                  orgName: org.name,
+                  matricule: org.legalId,
+                  adresse: org.adresse ?? null,
+                  archivee,
+                  dossiers: pmeOrgs.map((o) => ({
+                    id: o.id,
+                    name: o.name,
+                    matricule: o.legalId ?? null,
+                    role: o.role ?? null,
+                    jurisdiction: o.jurisdiction,
+                    currency: o.currency,
+                  })),
+                  choisirDossier: selectOrg,
+                  societeAffichee,
+                  afficherSociete,
+                  aUnCabinet,
+                  capture: (kind) => choisir.mutate(kind),
+                  ouvrirScanner,
+                  reprendreLaPhoto,
+                  joindreA,
+                  capturing: capture.isPending || choisir.isPending,
+                  captureError,
+                  file,
+                  forfait: {
+                    ligne: forfaitQuery.data ?? null,
+                    enCours: forfaitQuery.isPending,
+                    illisible: forfaitQuery.isError,
+                    ouvertures: ouverturesDuForfait(forfaitQuery.data ?? null, catalogue),
+                  },
+                }}
+              >
+                {GardeDAbonnement && !archivee ? (
+                  <Suspense fallback={null}>
+                    <GardeDAbonnement>
+                      <Outlet key={numeroAjout} />
+                    </GardeDAbonnement>
+                  </Suspense>
+                ) : (
+                  <Outlet key={numeroAjout} />
+                )}
+              </PmeProvider>
+            </>
           )}
         </main>
 
@@ -924,17 +936,19 @@ function PmeLayout() {
               {COMMERCE && offre ? <span>{offre}</span> : null}
             </div>
           </div>
-          <button
-            type="button"
-            className="nav-desktop ajouter"
-            disabled={!org || capture.isPending}
-            aria-keyshortcuts={lettreDuRaccourci("ajouter")}
-            onClick={ouvrirLAjout}
-          >
-            <Plus aria-hidden />
-            {t("pme.nav.add")}
-            <kbd aria-hidden>{lettreDuRaccourci("ajouter")}</kbd>
-          </button>
+          {archivee ? null : (
+            <button
+              type="button"
+              className="nav-desktop ajouter"
+              disabled={!org || capture.isPending || !ajoutOuvert}
+              aria-keyshortcuts={lettreDuRaccourci("ajouter")}
+              onClick={ouvrirLAjout}
+            >
+              <Plus aria-hidden />
+              {t("pme.nav.add")}
+              <kbd aria-hidden>{lettreDuRaccourci("ajouter")}</kbd>
+            </button>
+          )}
           <NavItem {...navItems[0]} />
           <NavItem
             to="/pme/list"
@@ -977,13 +991,20 @@ function PmeLayout() {
           </div>
           <div className="nav-desktop pied">
             <div className="lectures">
-              <span className="ln">
-                <span>{t("pme.home.lectures")}</span>
-                <b>
-                  {lecturesRestantes ?? "—"} / {lecturesDroit ?? "—"}
-                </b>
-              </span>
-              {lecturesRestantes !== null && lecturesDroit ? (
+              {/* Résiliée : plus aucune lecture n'est servie, le compteur ne se montre plus. */}
+              {licenceResiliee(licence) ? (
+                <span className="ln">
+                  <span>{t("pme.nav.resiliee")}</span>
+                </span>
+              ) : (
+                <span className="ln">
+                  <span>{t("pme.home.lectures")}</span>
+                  <b>
+                    {lecturesRestantes ?? "—"} / {lecturesDroit ?? "—"}
+                  </b>
+                </span>
+              )}
+              {!licenceResiliee(licence) && lecturesRestantes !== null && lecturesDroit ? (
                 <span className="bar">
                   <i
                     style={{
@@ -992,7 +1013,7 @@ function PmeLayout() {
                   />
                 </span>
               ) : null}
-              {COMMERCE ? (
+              {COMMERCE && !archivee ? (
                 <Link to="/pme/reglages" search={{ page: "abonnement" }}>
                   {t("pme.reglages.offres")}
                 </Link>
@@ -1009,14 +1030,14 @@ function PmeLayout() {
               <LanguageSwitcher />
             </div>
           </div>
-          <div className="ajout">
+          <div className="ajout" hidden={archivee}>
             {/*
              * L'obturateur ne porte que sa géométrie en utilitaires : la cible
              * et le centrage. Sa PEAU est dans la feuille, sous `.obtur`.
              */}
             <button
               type="button"
-              disabled={!org || capture.isPending}
+              disabled={!org || capture.isPending || !ajoutOuvert}
               onPointerDown={() => {
                 lacherLAppui();
                 appuiLong.current.parti = false;

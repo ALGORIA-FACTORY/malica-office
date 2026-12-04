@@ -215,8 +215,11 @@ export async function creerCompte(
   email: string,
   motDePasse: string,
   nom?: string,
+  /** La langue de l'inscription : le profil naît avec elle (`identity.profil_naissant`, A-04). */
+  langue?: string,
 ): Promise<Utilisateur | null> {
   const empreinte = await bcrypt.hash(motDePasse, COUT_BCRYPT);
+  const meta = { ...(nom ? { display_name: nom } : {}), ...(langue ? { locale: langue } : {}) };
   return horsRlsAuthentificationSeule(async (db) => {
     const { rows } = await db.query<Utilisateur>(
       // Pas de colonne de confirmation : il n'existe pas de flux de
@@ -226,7 +229,7 @@ export async function creerCompte(
          values ($1, $2, $3)
          on conflict (email) do nothing
        returning id, email`,
-      [email.toLowerCase(), empreinte, JSON.stringify(nom ? { display_name: nom } : {})],
+      [email.toLowerCase(), empreinte, JSON.stringify(meta)],
     );
     // Aucune ligne : l'adresse existe déjà. L'appelant décidera quoi en dire —
     // et il dira la même chose que pour un mot de passe faux.

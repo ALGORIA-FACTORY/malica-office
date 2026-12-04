@@ -59,14 +59,17 @@ async function deviseDuDossier(
   db: Requete,
   tenantId: string,
 ): Promise<{ code: string; exposant: number }> {
-  const { rows } = await db.query<{ code: string; exposant: number }>(
+  const { rows } = await db.query<{ code: string; exposant: number | null }>(
     `select o.currency as code, d.exposant
-       from organizations_v o join ref.devises d on d.code = o.currency
+       from organizations_v o left join ref.devises d on d.code = o.currency
       where o.id = $1`,
     [tenantId],
   );
   const d = rows[0];
-  if (!d) throw new Error(`dossier introuvable, ou devise inconnue du référentiel : ${tenantId}`);
+  // Un dossier que l'appelant ne voit pas (celui d'une autre société, ou aucun) est un refus, pas
+  // une panne : 404, sans rien dire de son existence (recette D du 3 décembre 2026, D-07).
+  if (!d) throw Object.assign(new Error("refus.introuvable.dossier"), { code: "42501" });
+  if (d.exposant === null) throw new Error(`devise inconnue du référentiel : ${d.code}`);
   return { code: d.code, exposant: Number(d.exposant) };
 }
 
