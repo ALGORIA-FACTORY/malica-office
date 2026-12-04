@@ -256,6 +256,7 @@ export const fr = {
   "pack.ratified": "Référentiel ratifié",
   "pack.none": "Aucun référentiel chargé pour cette juridiction.",
 
+  "common.allerAuContenu": "Aller au contenu",
   "common.loading": "Chargement…",
   "common.aide": "En savoir plus",
   "common.lireLaSuite": "Lire la suite",

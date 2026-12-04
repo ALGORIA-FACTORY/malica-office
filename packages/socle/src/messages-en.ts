@@ -254,6 +254,7 @@ export const en: Dict = {
   "pack.ratified": "Reference set ratified",
   "pack.none": "No reference set loaded for this jurisdiction.",
 
+  "common.allerAuContenu": "Skip to content",
   "common.loading": "Loading…",
   "common.aide": "Learn more",
   "common.lireLaSuite": "Read more",

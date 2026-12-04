@@ -248,6 +248,7 @@ export const ar: Dict = {
   "pack.ratified": "مرجع مصادق عليه",
   "pack.none": "لا يوجد مرجع محمّل لهذه الولاية.",
 
+  "common.allerAuContenu": "الانتقال إلى المحتوى",
   "common.loading": "جارٍ التحميل…",
   "common.aide": "اعرف المزيد",
   "common.lireLaSuite": "قراءة المزيد",
