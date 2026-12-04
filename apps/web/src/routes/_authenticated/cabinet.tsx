@@ -1103,7 +1103,7 @@ function BarreDuHaut({
           // chiffres n'y tiennent pas, « 99+ » si, sur une ligne.
           <span
             aria-hidden
-            className="num absolute -end-px -top-px min-w-[14px] max-w-[calc(100%+2px)] whitespace-nowrap bg-marigold px-[3px] text-center text-[9px] font-semibold leading-[14px] tracking-[-0.02em] text-foreground"
+            className="num absolute -end-px -top-px min-w-[14px] max-w-[calc(100%+2px)] whitespace-nowrap bg-marigold px-[3px] text-center text-[9px] font-semibold leading-[14px] tracking-[-0.02em] text-primary-foreground"
           >
             {compteDuBadge(nonLues)}
           </span>
