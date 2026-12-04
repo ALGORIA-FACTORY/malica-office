@@ -30,6 +30,10 @@ on:
         description: "Grand côté maximal de l'image lue par l'OCR, en pixels (OCR_COTE_MAX) ; vide : le défaut du service"
         required: false
         default: ""
+      sens_declare:
+        description: "Le sens de chaque pièce est celui que la personne déclare, comme en production (--sens-declare)"
+        type: boolean
+        default: false
 
 concurrency:
   group: banc-moteur-${{ github.ref }}
@@ -121,6 +125,7 @@ jobs:
           mkdir -p sortie/releves
           cas=""
           [ -n "${{ inputs.cas }}" ] && cas="--cas ${{ inputs.cas }}"
+          [ "${{ inputs.sens_declare }}" = "true" ] && cas="$cas --sens-declare"
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \
