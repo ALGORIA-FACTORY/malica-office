@@ -323,6 +323,11 @@ pub struct Pack {
     pub charges: Vec<ChargePack>,
     #[serde(default)]
     pub formats: HashMap<String, String>,
+    /// La FORME d'un identifiant, plus large que son motif (`pattern_apparent`), par code de
+    /// format : un texte qui l'a sans tenir le motif est un identifiant INVALIDE, qui désigne
+    /// sa partie sans jamais se prouver.
+    #[serde(default)]
+    pub apparences: HashMap<String, String>,
     /// La règle de la lettre de contrôle d'un format (`ref.identifiant_controles`), par
     /// code de format : un identifiant imprimé SANS sa lettre se compare par la lettre
     /// calculée. Absente, il ne se compare qu'à l'identique.

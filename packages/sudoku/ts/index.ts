@@ -145,6 +145,12 @@ export interface PackDuSudoku {
     assiette_tva: boolean;
   }[];
   readonly formats: Readonly<Record<string, string>>;
+  /**
+   * La FORME d'un identifiant, plus large que son motif (`pattern_apparent`), par code de
+   * format : un texte qui l'a sans tenir le motif est un identifiant invalide, qui désigne
+   * sa partie sans jamais se prouver.
+   */
+  readonly apparences?: Readonly<Record<string, string>>;
   /** La règle de la lettre de contrôle, par code de format (`ref.identifiant_controles`). */
   readonly controles?: Readonly<
     Record<string, { poids: readonly number[]; modulo: number; alphabet: string }>

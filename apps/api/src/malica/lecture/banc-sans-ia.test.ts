@@ -10,6 +10,7 @@ import {
   enUnites,
   gardeDuReleve,
   lecteurDuBanc,
+  matriculePiege,
   mesurerLesChamps,
   plafonnerLesAppels,
   rapport,
@@ -17,6 +18,7 @@ import {
   type MesureDeLaPiece,
   type PieceDuBanc,
 } from "./banc-sans-ia.ts";
+import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import type { ContexteDuSudoku } from "./sudoku.ts";
 import type { SortieDuSudoku } from "@malica/sudoku";
 
@@ -155,6 +157,8 @@ describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
 describe("banc sans IA — la remise globale fermée par les lignes", () => {
   it("se juge comme la production l'inscrit, sous son champ", () => {
     const contexte = {
+      regles: REGLES_DE_LECTURE_D_ESSAI,
+      pack: { formats: {} },
       grille: {
         champs: [{ code: "remise_globale", type: "montant", expert: "montant" }],
         preuves: [
@@ -182,5 +186,29 @@ describe("banc sans IA — la remise globale fermée par les lignes", () => {
     const [m] = mesurerLesChamps(piece, contexte, 3, sortie);
     assert.equal(m?.champ, "remise_globale");
     assert.equal(m?.issue, "juste");
+  });
+});
+
+describe("banc sans IA — le matricule piège", () => {
+  const contexte = {
+    regles: REGLES_DE_LECTURE_D_ESSAI,
+    pack: {
+      formats: {
+        [REGLES_DE_LECTURE_D_ESSAI.codeDuMatricule]:
+          "[0-9]{7}[A-Za-z]?/[ABPDNabpdn]/[MCPNEmcpne]/[0-9]{3}",
+      },
+    },
+  } as unknown as Pick<ContexteDuSudoku, "regles" | "pack">;
+
+  it("reconnaît les codes que le pack refuse et l'identifiant étranger", () => {
+    assert.equal(matriculePiege("1176339/K/T/000", contexte), true);
+    assert.equal(matriculePiege("EIN 91-1234567", contexte), true);
+  });
+
+  it("ne prend pas pour piège un matricule valide, avec ou sans sa lettre", () => {
+    assert.equal(matriculePiege("1958330V/A/M/000", contexte), false);
+    assert.equal(matriculePiege("0774123/D/N/000", contexte), false);
+    // une lettre que le calcul ne confirme pas n'est pas un piège (DEC-SOC-06)
+    assert.equal(matriculePiege("0234598J/A/M/000", contexte), false);
   });
 });
