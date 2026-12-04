@@ -383,7 +383,8 @@
     "creer",
     "desactiver",
     "lister",
-    "modifier"
+    "modifier",
+    "suggeres"
   ],
   "tour": [
     "aTraiter",
