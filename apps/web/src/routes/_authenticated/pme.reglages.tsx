@@ -38,6 +38,7 @@ import { plier } from "@/lib/mes-societes";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
 import { useI18n, LOCALES, LOCALE_NAMES, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { licenceResiliee } from "@/lib/etat-de-la-licence";
 import { dateEnLettres, quantite } from "@/lib/lisible";
 import { nombre as entier, ouverturesDuForfait, utilisateursInclus } from "@/lib/forfait";
 import { identitePourAffichage } from "@/lib/nom-de-la-personne";
@@ -437,30 +438,33 @@ function PmeReglages() {
                 </div>
               </div>
 
-              <div className="q">
-                <span className="hd">
-                  <u>{t("pme.reglages.abo.consommees")}</u>
-                  <b>
-                    {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
-                  </b>
-                </span>
-                {/*
-                 * La barre ne se remplit que si les deux nombres existent. Une barre
-                 * vide se lit « zéro lecture ce mois » — un fait, et il serait faux.
-                 * Sans la ligne, on montre la piste nue et on dit pourquoi.
-                 */}
-                {f ? (
-                  <span className={cn("bar", bientot !== null && "hot")}>
-                    <i style={{ width: `${remplissage(f)}%` }} />
+              {/* Résiliée (B-17) : plus aucune lecture servie, le compteur ne se montre plus. */}
+              {licenceResiliee(f?.statut) ? null : (
+                <div className="q">
+                  <span className="hd">
+                    <u>{t("pme.reglages.abo.consommees")}</u>
+                    <b>
+                      {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
+                    </b>
                   </span>
-                ) : (
-                  <span className="bar" aria-hidden />
-                )}
-                {bientot !== null ? (
-                  <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
-                ) : null}
-                {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
-              </div>
+                  {/*
+                   * La barre ne se remplit que si les deux nombres existent. Une barre
+                   * vide se lit « zéro lecture ce mois » — un fait, et il serait faux.
+                   * Sans la ligne, on montre la piste nue et on dit pourquoi.
+                   */}
+                  {f ? (
+                    <span className={cn("bar", bientot !== null && "hot")}>
+                      <i style={{ width: `${remplissage(f)}%` }} />
+                    </span>
+                  ) : (
+                    <span className="bar" aria-hidden />
+                  )}
+                  {bientot !== null ? (
+                    <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
+                  ) : null}
+                  {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
+                </div>
+              )}
             </div>
 
             {/* ──────────────────────────── changer d'offre, et les recharges */}
@@ -469,7 +473,12 @@ function PmeReglages() {
              * direct ») : une phrase y écrasait le titre en colonne d'une lettre,
              * relevé sur l'appareil le 19 octobre. La phrase va dessous.
              */}
-            {COMMERCE ? (
+            {/*
+             * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
+             * se change ici. Les factures, elles, restent consultables.
+             */}
+            {COMMERCE && licenceResiliee(f?.statut) ? <MesFactures /> : null}
+            {COMMERCE && !licenceResiliee(f?.statut) ? (
               <>
                 {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
                 <ARegler />

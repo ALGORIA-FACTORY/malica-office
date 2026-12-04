@@ -38,6 +38,7 @@ import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleHorsArbre } from "@/i18n/dictionnaires";
 import { LIBELLE_DE_RUBRIQUE, lettreDuRaccourci, rubriqueDuChemin } from "@/lib/coque-du-bureau";
+import { licenceOuverte, licenceResiliee } from "@/lib/etat-de-la-licence";
 import { nombre, ouverturesDuForfait } from "@/lib/forfait";
 import { roleLisible } from "@/lib/role-lisible";
 import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
@@ -720,9 +721,13 @@ function PmeLayout() {
       search: path.startsWith("/pme/coffre") ? { pour: "moi" } : {},
     });
   };
+  // La base n'écrit que pour une licence active (`app.licence_active`) : ailleurs, aucun
+  // « Ajouter une pièce » ne se propose (re-test B-17 du 4 décembre 2026).
+  const licence = forfaitQuery.data?.statut;
+  const ajoutOuvert = licenceOuverte(licence);
   useRaccourcisDuBureau(
     { ajouter: ouvrirLAjout, malica: () => void navigate({ to: "/pme/malica" }) },
-    Boolean(org) && !capture.isPending,
+    Boolean(org) && !capture.isPending && ajoutOuvert,
   );
 
   // Les lectures du mois, comptées comme l'accueil et les Réglages : restantes sur le droit.
@@ -931,7 +936,7 @@ function PmeLayout() {
           <button
             type="button"
             className="nav-desktop ajouter"
-            disabled={!org || capture.isPending}
+            disabled={!org || capture.isPending || !ajoutOuvert}
             aria-keyshortcuts={lettreDuRaccourci("ajouter")}
             onClick={ouvrirLAjout}
           >
@@ -981,13 +986,20 @@ function PmeLayout() {
           </div>
           <div className="nav-desktop pied">
             <div className="lectures">
-              <span className="ln">
-                <span>{t("pme.home.lectures")}</span>
-                <b>
-                  {lecturesRestantes ?? "—"} / {lecturesDroit ?? "—"}
-                </b>
-              </span>
-              {lecturesRestantes !== null && lecturesDroit ? (
+              {/* Résiliée : plus aucune lecture n'est servie, le compteur ne se montre plus. */}
+              {licenceResiliee(licence) ? (
+                <span className="ln">
+                  <span>{t("pme.nav.resiliee")}</span>
+                </span>
+              ) : (
+                <span className="ln">
+                  <span>{t("pme.home.lectures")}</span>
+                  <b>
+                    {lecturesRestantes ?? "—"} / {lecturesDroit ?? "—"}
+                  </b>
+                </span>
+              )}
+              {!licenceResiliee(licence) && lecturesRestantes !== null && lecturesDroit ? (
                 <span className="bar">
                   <i
                     style={{
@@ -1020,7 +1032,7 @@ function PmeLayout() {
              */}
             <button
               type="button"
-              disabled={!org || capture.isPending}
+              disabled={!org || capture.isPending || !ajoutOuvert}
               onPointerDown={() => {
                 lacherLAppui();
                 appuiLong.current.parti = false;

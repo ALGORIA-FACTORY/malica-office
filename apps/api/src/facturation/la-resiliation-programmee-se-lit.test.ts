@@ -4,6 +4,8 @@
  *
  * `public.ma_resiliation(p_tenant)` : la date d'effet de la résiliation programmée de la licence de
  * la société, pour le propriétaire principal seul (comme `abonnement_resilier`) ; `null` sinon.
+ * B-17 (re-test du 4 décembre 2026) : une licence déjà résiliée rend la date de sa résiliation
+ * appliquée (`appliquee: true`).
  * Aucune règle neuve : la résiliation et son annulation restent `abonnement_resilier` et
  * `abonnement_resiliation_annuler`.
  *
@@ -56,13 +58,25 @@ describe("B-04 : la résiliation programmée se lit", { skip: !ADMIN }, () => {
          values ($1, $2::date, $3)`,
         [d.licence, d.moisDApres, d.titulaire],
       );
-      assert.deepEqual(await lire(d.titulaire), { effet_le: d.moisDApres });
+      assert.deepEqual(await lire(d.titulaire), { effet_le: d.moisDApres, appliquee: false });
       assert.equal(await lire(collegue), null, "le propriétaire principal seul");
 
       await enPersonne(db, d.titulaire, () =>
         db.query("select public.abonnement_resiliation_annuler($1)", [d.tenant]),
       );
       assert.equal(await lire(d.titulaire), null, "annulée, elle ne se lit plus");
+
+      // B-17 : une résiliation effective (rien de payé qui court : le jour même) se lit aussi,
+      // avec sa date, pour que l'écran dise l'état réel de la licence.
+      const { rows: r } = await enPersonne(db, d.titulaire, () =>
+        db.query<{ r: { immediate: boolean; effet_le: string } }>(
+          "select public.abonnement_resilier($1) as r",
+          [d.tenant],
+        ),
+      );
+      assert.equal(r[0]!.r.immediate, true, "sans période payée, la résiliation vaut le jour même");
+      assert.deepEqual(await lire(d.titulaire), { effet_le: r[0]!.r.effet_le, appliquee: true });
+      assert.equal(await lire(collegue), null, "toujours le propriétaire principal seul");
     } finally {
       await db.query("rollback");
       db.release();

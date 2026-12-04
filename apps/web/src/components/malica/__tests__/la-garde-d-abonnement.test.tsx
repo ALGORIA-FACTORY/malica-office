@@ -36,6 +36,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       monEssai: async () => api.essai,
       monEcheance: async () => api.echeance,
       changerForfait: api.changerForfait,
+      mesPaiements: async () => [],
     },
   }),
 }));

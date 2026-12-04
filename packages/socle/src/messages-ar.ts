@@ -4637,6 +4637,15 @@ export const ar: Dict = {
     "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
+  "pme.abonnement.resiliee.titre": "تمّ إنهاء اشتراككم",
+  "pme.abonnement.resiliee.corps":
+    "انتهى يوم {date}. تُحفظ بياناتكم ووثائقكم: تبقى إعداداتكم وفواتيركم متاحة للاطّلاع، لكن لا تُضاف أي وثيقة ولا تُقرأ.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "تُحفظ بياناتكم ووثائقكم: تبقى إعداداتكم وفواتيركم متاحة للاطّلاع، لكن لا تُضاف أي وثيقة ولا تُقرأ.",
+  "pme.abonnement.resiliee.repartir":
+    "للعودة، راسلونا من الإعدادات › «الإبلاغ عن مشكلة»: نعيد فتح اشتراككم معكم.",
+  "pme.abonnement.resiliee.voir": "عرض اشتراكي",
+  "pme.nav.resiliee": "الاشتراك منتهٍ",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
   "pme.abonnement.ferme.corps":
     "لم يُدفع تجديدكم في أجل أقصاه {date}. بياناتكم ووثائقكم محفوظة، ولم تُنشأ أي فاتورة أو دين: دفع {montant} باعتبار كل الأداءات يعيد فتح ملفكم.",

@@ -853,9 +853,9 @@ export const facturation = {
     return rows[0]!.r;
   },
 
-  /** La résiliation programmée (sa date d'effet), pour le propriétaire principal ; sinon `null`. */
+  /** La résiliation programmée, ou celle d'une licence résiliée (`appliquee`), pour le titulaire. */
   async maResiliation(db: Requete, tenantId?: string) {
-    const { rows } = await db.query<{ r: { effet_le: string } | null }>(
+    const { rows } = await db.query<{ r: { effet_le: string; appliquee: boolean } | null }>(
       `select public.ma_resiliation($1) as r`,
       [tenantId ?? null],
     );

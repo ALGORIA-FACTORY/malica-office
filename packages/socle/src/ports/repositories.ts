@@ -4612,8 +4612,11 @@ export interface FacturationRepository {
   resilierAbonnement(
     tenantId?: string,
   ): Promise<{ resiliee: boolean; immediate: boolean; effet_le: string }>;
-  /** La résiliation programmée (sa date d'effet), pour le propriétaire principal ; sinon `null`. */
-  maResiliation(tenantId?: string): Promise<{ effet_le: string } | null>;
+  /**
+   * La résiliation programmée (sa date d'effet, `appliquee` faux), ou celle d'une licence déjà
+   * résiliée (`appliquee` vrai), pour le propriétaire principal ; sinon `null`.
+   */
+  maResiliation(tenantId?: string): Promise<{ effet_le: string; appliquee: boolean } | null>;
   /** Le titulaire revient sur une résiliation programmée : l'abonnement continue. */
   annulerResiliation(tenantId?: string): Promise<{ annulee: boolean; effet_le: string }>;
   /**
