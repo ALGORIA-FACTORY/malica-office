@@ -275,10 +275,16 @@
       "INCERTAIN — retenue à la source sur loyers au taux relevé (RAS_HONORAIRES_COMMISSIONS_COURTAGES_LOYERS, 10 %), assise ici sur le loyer HT : l'assiette (HT ou TTC) n'a pas été relue."
     ],
     "non_imprimes": [
+      "avoir_deduit",
       "droit_timbre",
       "identifiant_bailleur_personne_physique",
+      "montant_en_lettres",
       "objet_paiement",
-      "ref_facture_reglee"
+      "ref_facture_reglee",
+      "retenue_source_reglement",
+      "total_ht",
+      "total_ttc",
+      "ttc_facture_reglee"
     ]
   }
 }

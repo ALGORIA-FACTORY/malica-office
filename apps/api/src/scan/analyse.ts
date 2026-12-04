@@ -289,6 +289,12 @@ export interface LectureAJuger {
   doublonDe: string | null;
   /** Les champs du pied qu'une personne a saisis (`capture.precisions`). */
   saisis?: ReadonlySet<string>;
+  /**
+   * Les champs hors montants que la personne a donnés au crayon et qui remplacent la lecture : le
+   * nom de l'émetteur corrigé (`issuer`), la date saisie d'une pièce dont la date n'a pas été lue
+   * (`document_date`). Absent : aucun.
+   */
+  donnes?: readonly string[];
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -722,6 +728,7 @@ export function jugerLaLecture(
     tvaImprimeeParTaux: (l.payload.lines ?? []).map((_, i) => l.imprime(`lines[${i}].vat_amount`)),
     confianceParChamp: l.confianceParChamp,
     ...(l.confianceDesJetons ? { confianceDesJetons: l.confianceDesJetons } : {}),
+    ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -1183,6 +1190,14 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
+    // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
+    // corrigé, la date d'une pièce dont la date n'a pas été lue.
+    donnes: [
+      ...(nomDit ? ["issuer"] : []),
+      ...(datePiece !== null && dateDeLaPiece(payload.document_date, null) === null
+        ? ["document_date"]
+        : []),
+    ],
   };
 
   // Tous les taux en vigueur à la date de la pièce : ceux que la lecture

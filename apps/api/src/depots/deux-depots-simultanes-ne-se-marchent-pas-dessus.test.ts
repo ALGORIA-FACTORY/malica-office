@@ -249,7 +249,7 @@ describe("deux dépôts simultanés ne se marchent pas dessus", { skip: !BASE_CO
     );
     assert.equal(effacee, true);
     const restantes = (await sousIdentite(u.id, (db) =>
-      executerRpc(db, { depot: "capture", methode: "list", args: [org] }),
+      executerRpc(db, { depot: "capture", methode: "lister", args: [org] }),
     )) as Array<{ id: string }>;
     assert.equal(
       restantes.some((p) => p.id === piece),
