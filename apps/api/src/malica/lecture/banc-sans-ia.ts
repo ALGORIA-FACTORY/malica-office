@@ -62,6 +62,7 @@ import type { DeviseLue } from "@malica/socle/montant-imprime";
 import {
   resoudre,
   type ChampDeGrille,
+  type ChampLu,
   type EntreeDuSudoku,
   type SortieDuSudoku,
 } from "@malica/sudoku";
@@ -331,7 +332,21 @@ function comparer(
   contexte: ContexteDuSudoku,
   exposant: number,
 ): Lecture {
-  const c = sortie.champs[champ.code];
+  // La remise globale que les lignes ont fermée, quand le centre ne l'a pas lue : la production
+  // l'inscrit sous son champ (`champsLusAInscrire`), le banc la juge donc aussi.
+  const remiseDesLignes: ChampLu | undefined =
+    sortie.lignes?.remise_globale &&
+    champsDeLaGrille(contexte.grille).lignes["remise_globale"] === champ.code
+      ? {
+          valeur: sortie.lignes.remise_globale.valeur,
+          refs: sortie.lignes.remise_globale.refs,
+          statut: sortie.lignes.statut,
+        }
+      : undefined;
+  const c =
+    sortie.champs[champ.code]?.statut === "absent" || !sortie.champs[champ.code]
+      ? (remiseDesLignes ?? sortie.champs[champ.code])
+      : sortie.champs[champ.code];
   // Un champ par taux : la vérité est { "19": "159.951" }, la lecture ses instances.
   if (
     c?.instances !== undefined ||
