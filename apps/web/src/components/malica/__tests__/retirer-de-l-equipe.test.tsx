@@ -30,6 +30,7 @@ const membres = [
   { tenantId: "cabinet", userId: "e", role: "expert", email: "e@x.tn", nom: "Kamel" },
   { tenantId: "cabinet", userId: "c", role: "collaborateur", email: "c@x.tn", nom: "Sami" },
 ];
+let resoudre: (v: { retire: boolean; affectations: number }) => void = () => undefined;
 
 describe("retirer quelqu'un de l'équipe", () => {
   it("propose le collaborateur, pas l'expert, et retire après confirmation", async () => {
@@ -45,5 +46,49 @@ describe("retirer quelqu'un de l'équipe", () => {
     fireEvent.click(screen.getByRole("button", { name: "cab.equipe.retirer.confirmer" }));
     await waitFor(() => expect(retirer).toHaveBeenCalledWith("cabinet", "c"));
     expect(await screen.findByText("cab.equipe.retire|Sami")).toBeTruthy();
+  });
+
+  it("dit le rôle avec les mots du cabinet, et un assistant n'a pas son code brut (F-16)", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RetirerDeLEquipe
+          membres={[
+            ...membres,
+            { tenantId: "cabinet", userId: "a", role: "assistant", email: "a@x.tn", nom: "Amel" },
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText(/cab\.onb\.role\.collaborateur/)).toHaveLength(1);
+    expect(screen.getAllByText(/cab\.onb\.role\.assistant/)).toHaveLength(1);
+    expect(screen.queryByText(/pme\.membres\.role/)).toBeNull();
+  });
+
+  it("un double clic n'envoie qu'un retrait, et la confirmation reste quand la liste se vide (F-17)", async () => {
+    retirer.mockClear();
+    retirer.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resoudre = r;
+        }),
+    );
+    const { rerender } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RetirerDeLEquipe membres={membres} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "cab.equipe.retirer" }));
+    const confirmer = screen.getByRole("button", { name: "cab.equipe.retirer.confirmer" });
+    fireEvent.click(confirmer);
+    fireEvent.click(confirmer);
+    await waitFor(() => expect(retirer).toHaveBeenCalledTimes(1));
+    resoudre({ retire: true, affectations: 0 });
+    expect(await screen.findByText("cab.equipe.retire|Sami")).toBeTruthy();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <RetirerDeLEquipe membres={membres.filter((m) => m.role === "expert")} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("cab.equipe.retire|Sami")).toBeTruthy();
   });
 });

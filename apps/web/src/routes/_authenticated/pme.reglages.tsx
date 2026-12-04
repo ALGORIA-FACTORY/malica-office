@@ -476,9 +476,10 @@ function PmeReglages() {
             {/*
              * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
              * se change ici. Les factures, elles, restent consultables.
+             * Archivée : rien ne se souscrit ni ne se paie (F-18) ; la base le refuse aussi.
              */}
             {COMMERCE && licenceResiliee(f?.statut) ? <MesFactures /> : null}
-            {COMMERCE && !licenceResiliee(f?.statut) ? (
+            {COMMERCE && !licenceResiliee(f?.statut) && !pme.archivee ? (
               <>
                 {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
                 <ARegler />

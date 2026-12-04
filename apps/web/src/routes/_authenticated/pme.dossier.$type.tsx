@@ -275,6 +275,7 @@ function Dossier() {
           <button
             type="button"
             className="plus"
+            hidden={pme.archivee}
             aria-label={t("pme.nav.add")}
             disabled={pme.capturing}
             onClick={() => void navigate({ to: "/pme/capturer", search: { dossier: type } })}

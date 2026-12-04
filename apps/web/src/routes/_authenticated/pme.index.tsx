@@ -799,7 +799,7 @@ function PmeHome() {
                       {t("doc.open")}
                       <FlecheDroite />
                     </button>
-                  ) : (
+                  ) : pme.archivee ? null : (
                     <button
                       type="button"
                       className="cta"

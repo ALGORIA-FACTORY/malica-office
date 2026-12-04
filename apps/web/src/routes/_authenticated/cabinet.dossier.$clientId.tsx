@@ -78,6 +78,8 @@ function CabinetClient() {
     queryFn: () => office().supervision.listClients(org.id),
   });
   const client = (clients.data ?? []).find((c) => c.tenantId === clientId) ?? null;
+  // Mandat terminé : l'archive se relit ; rien ne s'y arrête (re-test F-06, règle 10).
+  const enArchive = client !== null && client.engagementStatus !== "actif";
 
   useEffect(() => {
     if (client) ecrireDossierCourant({ id: client.tenantId, name: client.name });
@@ -594,13 +596,15 @@ function CabinetClient() {
                * Le cabinet arrête — ou confirme — la ligne de chaque nature,
                * même un mois sans TVA (R10). La base dit qui en a le droit.
                */}
-              <ArreterLaDeclaration
-                cabinetId={org.id}
-                dossierId={clientId}
-                packId={synthese.pack.id}
-                periode={periode}
-                declaration={synthese.declaration}
-              />
+              {enArchive ? null : (
+                <ArreterLaDeclaration
+                  cabinetId={org.id}
+                  dossierId={clientId}
+                  packId={synthese.pack.id}
+                  periode={periode}
+                  declaration={synthese.declaration}
+                />
+              )}
             </section>
           ) : null}
 
@@ -608,7 +612,7 @@ function CabinetClient() {
            * ---- la règle de change du dossier (R10 ; revue de #148) : le même
            * geste que la déclaration, la même résolution dossier → cabinet → pack.
            */}
-          {synthese.pack ? (
+          {synthese.pack && !enArchive ? (
             <ArreterLaRegleDeChange
               cabinetId={org.id}
               dossierId={clientId}
