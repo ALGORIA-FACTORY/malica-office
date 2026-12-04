@@ -53,6 +53,7 @@ import {
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { cn } from "@/lib/utils";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
@@ -235,10 +236,10 @@ function CabinetClients() {
 
   const libelleOffre = (code: string | null) =>
     (offres.data ?? []).find((o) => o.code === code)?.libelle ?? code ?? "";
-  const libelleRegime = (code: string | null | undefined) =>
-    (regimes.data ?? []).find((r) => r.axe === "imposition" && r.code === code)?.libelle ??
-    code ??
-    "";
+  const libelleRegime = (code: string | null | undefined) => {
+    const r = (regimes.data ?? []).find((x) => x.axe === "imposition" && x.code === code);
+    return r ? libelleDuRegime(r, t) : (code ?? "");
+  };
 
   const sources = [clients, etats, mandats];
   const panne = sources.find((s) => s.error)?.error;

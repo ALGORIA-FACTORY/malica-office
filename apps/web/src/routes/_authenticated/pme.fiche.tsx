@@ -22,6 +22,7 @@ import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -206,7 +207,9 @@ function FicheFiscale() {
   });
 
   const parAxe = (axe: RegimeDisponible["axe"]) =>
-    (regimes.data ?? []).filter((r) => r.axe === axe);
+    (regimes.data ?? [])
+      .filter((r) => r.axe === axe)
+      .map((r) => ({ ...r, libelle: libelleDuRegime(r, t) }));
 
   /**
    * Le fondement légal du régime choisi, tel que la base le porte.
