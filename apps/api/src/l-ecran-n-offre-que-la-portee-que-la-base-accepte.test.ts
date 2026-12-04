@@ -53,13 +53,19 @@ describe("l'écran n'offre que la portée que la base accepte", { skip: !pool },
           [m.cabinet, qui, role],
         );
       }
-      for (const qui of [affecte, assistante]) {
+      // Un dossier n'a qu'une affectation active à la fois (`assignments_active_uq`).
+      const affecter = async (qui: string) => {
+        await db.query(
+          "update collab.assignments set active = false where cabinet_tenant_id = $1 and client_tenant_id = $2 and active",
+          [m.cabinet, m.client],
+        );
         await db.query(
           `insert into collab.assignments (cabinet_tenant_id, client_tenant_id, collaborator_id, decided_by)
            values ($1, $2, $3, $4)`,
           [m.cabinet, m.client, qui, m.expert],
         );
-      }
+      };
+      await affecter(affecte);
 
       const peut = async (qui: string) => {
         await enPersonne(db, qui);
@@ -88,6 +94,7 @@ describe("l'écran n'offre que la portée que la base accepte", { skip: !pool },
         { dossier: false, cabinet: false },
         "le collaborateur non affecté",
       );
+      await affecter(assistante);
       assert.deepEqual(
         await peut(assistante),
         { dossier: false, cabinet: false },
