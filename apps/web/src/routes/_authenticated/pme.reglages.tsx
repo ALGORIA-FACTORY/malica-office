@@ -467,7 +467,8 @@ function PmeReglages() {
              * direct ») : une phrase y écrasait le titre en colonne d'une lettre,
              * relevé sur l'appareil le 19 octobre. La phrase va dessous.
              */}
-            {COMMERCE ? (
+            {/* Archivée : rien ne se souscrit ni ne se paie (F-18) ; la base le refuse aussi. */}
+            {COMMERCE && !pme.archivee ? (
               <>
                 {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
                 <ARegler />

@@ -78,6 +78,11 @@ export interface PmeContextValue {
   /** L'adresse du siège, quand elle est connue — l'accueil la montre au lieu d'un trait. */
   adresse: string | null;
   /**
+   * La société est archivée par la Tour : lecture seule (F-02, F-18). Les gestes d'écriture
+   * (ajouter une pièce, souscrire, changer d'offre) ne se proposent pas ; la base les refuse.
+   */
+  archivee?: boolean;
+  /**
    * Les dossiers de cet utilisateur, et de quoi en changer.
    *
    * Ils descendent du shell parce que l'accueil porte désormais le bandeau :

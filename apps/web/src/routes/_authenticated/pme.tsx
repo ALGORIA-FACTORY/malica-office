@@ -151,6 +151,8 @@ function PmeLayout() {
   const pmeOrgs = (orgsQuery.data ?? []).filter((o) => o.kind === "pme");
   const [activeId, setActiveId] = useState<string | null>(() => readActiveOrgId());
   const org = pmeOrgs.find((o) => o.id === activeId) ?? pmeOrgs[0] ?? null;
+  // Archivée par la Tour : lecture seule, aucun geste d'écriture ni d'abonnement (F-02, F-18).
+  const archivee = Boolean(org?.archiveeLe);
 
   // Les plantages se regroupent par dossier — un uuid, jamais un nom.
   useEffect(() => etiqueterLeDossier(org?.id ?? null), [org?.id]);
@@ -722,7 +724,7 @@ function PmeLayout() {
   };
   useRaccourcisDuBureau(
     { ajouter: ouvrirLAjout, malica: () => void navigate({ to: "/pme/malica" }) },
-    Boolean(org) && !capture.isPending,
+    Boolean(org) && !capture.isPending && !archivee,
   );
 
   // Les lectures du mois, comptées comme l'accueil et les Réglages : restantes sur le droit.
@@ -832,6 +834,7 @@ function PmeLayout() {
                   orgName: org.name,
                   matricule: org.legalId,
                   adresse: org.adresse ?? null,
+                  archivee,
                   dossiers: pmeOrgs.map((o) => ({
                     id: o.id,
                     name: o.name,
@@ -859,7 +862,7 @@ function PmeLayout() {
                   },
                 }}
               >
-                {GardeDAbonnement ? (
+                {GardeDAbonnement && !archivee ? (
                   <Suspense fallback={null}>
                     <GardeDAbonnement>
                       <Outlet key={numeroAjout} />
@@ -928,17 +931,19 @@ function PmeLayout() {
               {COMMERCE && offre ? <span>{offre}</span> : null}
             </div>
           </div>
-          <button
-            type="button"
-            className="nav-desktop ajouter"
-            disabled={!org || capture.isPending}
-            aria-keyshortcuts={lettreDuRaccourci("ajouter")}
-            onClick={ouvrirLAjout}
-          >
-            <Plus aria-hidden />
-            {t("pme.nav.add")}
-            <kbd aria-hidden>{lettreDuRaccourci("ajouter")}</kbd>
-          </button>
+          {archivee ? null : (
+            <button
+              type="button"
+              className="nav-desktop ajouter"
+              disabled={!org || capture.isPending}
+              aria-keyshortcuts={lettreDuRaccourci("ajouter")}
+              onClick={ouvrirLAjout}
+            >
+              <Plus aria-hidden />
+              {t("pme.nav.add")}
+              <kbd aria-hidden>{lettreDuRaccourci("ajouter")}</kbd>
+            </button>
+          )}
           <NavItem {...navItems[0]} />
           <NavItem
             to="/pme/list"
@@ -996,7 +1001,7 @@ function PmeLayout() {
                   />
                 </span>
               ) : null}
-              {COMMERCE ? (
+              {COMMERCE && !archivee ? (
                 <Link to="/pme/reglages" search={{ page: "abonnement" }}>
                   {t("pme.reglages.offres")}
                 </Link>
@@ -1013,7 +1018,7 @@ function PmeLayout() {
               <LanguageSwitcher />
             </div>
           </div>
-          <div className="ajout">
+          <div className="ajout" hidden={archivee}>
             {/*
              * L'obturateur ne porte que sa géométrie en utilitaires : la cible
              * et le centrage. Sa PEAU est dans la feuille, sous `.obtur`.
