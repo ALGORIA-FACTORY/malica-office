@@ -22,7 +22,10 @@ const ROLES_DU_CABINET: Readonly<Record<string, MessageKey>> = {
   assistant: "cab.rail.role.assistant",
 };
 
-export function roleDuCabinet(code: string | null | undefined, t: (k: MessageKey) => string): string {
+export function roleDuCabinet(
+  code: string | null | undefined,
+  t: (k: MessageKey) => string,
+): string {
   const cle = code ? ROLES_DU_CABINET[code] : undefined;
   return t(cle ?? "cab.rail.role.aucun");
 }
