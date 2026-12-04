@@ -347,6 +347,11 @@ export const en: Dict = {
   "pme.list.transmettre.fait#one": "One document has been sent to your accountant.",
   "pme.list.transmettre.fait#other": "{count} documents have been sent to your accountant.",
   "pme.list.toutes": "All documents",
+  "libelle.remarque.court": "Too short to identify the transaction.",
+  "libelle.remarque.indistinct":
+    "Does not distinguish this entry from another one on the same day.",
+  "libelle.remarque.montant": "Repeats an amount the lines already carry.",
+  "libelle.remarque.long": "Longer than {max} characters: it will be cut in the trial balance.",
   "pme.list.empty": "No document yet.",
   "pme.list.nonLue": "Not read yet",
   "pme.list.sansEmetteur": "Issuer not found",

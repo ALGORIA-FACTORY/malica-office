@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import { composerLibelle, critiquerLibelle, nomDeLaNature } from "../engines/libelle.ts";
+import { MESSAGES } from "../messages.ts";
 
 describe("composer un libellé d'écriture", () => {
   it("porte les quatre faits, dans l'ordre où on les cherche", () => {
@@ -74,19 +75,41 @@ describe("critiquer un libellé", () => {
   it("signale un montant recopié dans le libellé", () => {
     // C'est la source d'incohérence la plus fréquente : le montant change à la
     // première correction, le libellé non.
-    expect(critiquerLibelle("Achat fournisseur 1 429,000 TND")).toContain(
-      "répète un montant que les lignes portent déjà",
-    );
+    expect(critiquerLibelle("Achat fournisseur 1 429,000 TND")).toContainEqual({
+      cle: "libelle.remarque.montant",
+    });
     expect(critiquerLibelle("Reglement de 250 DT au fournisseur")).toHaveLength(1);
   });
 
   it("signale une longueur qui se coupera en balance", () => {
-    const remarques = critiquerLibelle("A".repeat(130));
-    expect(remarques.some((r) => r.includes("120"))).toBe(true);
+    expect(critiquerLibelle("A".repeat(130))).toContainEqual({
+      cle: "libelle.remarque.long",
+      valeurs: { max: 120 },
+    });
   });
 
   it("ne confond pas une référence numérique avec un montant", () => {
     expect(critiquerLibelle("Achat — VERRES DE TUNISIE — Réf. 2026-114 du 31/08/2026")).toEqual([]);
+  });
+
+  /*
+   * Recette famille H, H-02 : « trop court pour identifier l'opération » restait
+   * en français sur l'écran arabe. Une remarque est une clé du socle, dite dans
+   * les trois langues — jamais une phrase écrite dans le moteur.
+   */
+  it("dit chaque remarque par une clé que les trois langues connaissent", () => {
+    const toutes = [
+      ...critiquerLibelle("OD"),
+      ...critiquerLibelle("Facture"),
+      ...critiquerLibelle("Achat fournisseur 1 429,000 TND"),
+      ...critiquerLibelle("A".repeat(130)),
+    ];
+    expect(new Set(toutes.map((r) => r.cle)).size).toBe(4);
+    for (const r of toutes) {
+      for (const langue of ["fr", "en", "ar"] as const) {
+        expect(MESSAGES[langue][r.cle], `${langue} ${r.cle}`).toBeTruthy();
+      }
+    }
   });
 });
 
