@@ -2494,7 +2494,12 @@ pub fn prouver(
                 &formes,
                 dossier.raison_sociale.as_deref().unwrap_or_default(),
             )
-            .map(|j| valeur(&page, &j, page.texte(&j), "conforme"));
+            .map(|j| valeur(&page, &j, page.texte(&j), "conforme"))
+            // Le même refus que les autres règles : « Client: ALGORIA FACTORY SARL » est la
+            // seule rangée à forme juridique hors du nom exact du dossier, et n'est pas le
+            // fournisseur (banc du 4 décembre 2026, dirigeant 100/A-06, B-11, C-09, D-12,
+            // E-15 : affirmé comme émetteur par la lecture sans IA).
+            .filter(|v| !rejete(v));
     }
 
     let (emetteur, client) = match sens {
