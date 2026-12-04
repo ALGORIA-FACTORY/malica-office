@@ -286,6 +286,13 @@ describe("l'invitation de la comptabilité dès la création (22 novembre 2026)"
     expect(appels.inviter).toHaveBeenCalledTimes(2);
   });
 
+  it("un refus à la création s'annonce au lecteur d'écran (re-test F-20)", async () => {
+    appels.creer.mockRejectedValueOnce(new Error("refus.societe.matricule_archive"));
+    await remplir("");
+    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
   it("une comptabilité qui s'inscrit ne voit pas le champ", async () => {
     rendre(composant(RouteOnboarding));
     await screen.findByText(/onboarding\.jurisdiction\.option/);

@@ -248,7 +248,10 @@ function Onboarding() {
             </label>
 
             {error && (
-              <p className="border border-signal-stop px-3 py-2 text-xs text-signal-stop lg:col-span-2">
+              <p
+                role="alert"
+                className="border border-signal-stop px-3 py-2 text-xs text-signal-stop lg:col-span-2"
+              >
                 {error}
               </p>
             )}
