@@ -78,6 +78,26 @@
       "porteSurUnePartie": true
     },
     {
+      "code": "montant_en_lettres",
+      "concept": "montant_en_lettres",
+      "role": null,
+      "type": "texte",
+      "obligatoire": "non",
+      "parcelle": "Totaux",
+      "expert": "libelle",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "montant_tva",
+      "concept": "montant_tva",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Totaux",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "nom_destinataire",
       "concept": "raison_sociale",
       "role": "destinataire",
@@ -186,6 +206,26 @@
       "parcelle": "Signature et cachet",
       "expert": "presence",
       "porteSurUnePartie": true
+    },
+    {
+      "code": "total_ht",
+      "concept": "total_ht",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Totaux",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "total_ttc",
+      "concept": "total_ttc",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Totaux",
+      "expert": "montant",
+      "porteSurUnePartie": false
     },
     {
       "code": "transporteur_chauffeur",

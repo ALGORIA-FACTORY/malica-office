@@ -338,6 +338,16 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "numero_serie_ligne",
+      "concept": "numero_serie",
+      "role": null,
+      "type": "identifiant",
+      "obligatoire": "non",
+      "parcelle": "Lignes",
+      "expert": "identifiant",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "penalites_retard",
       "concept": "penalites_retard",
       "role": null,

@@ -286,12 +286,16 @@
     ],
     "non_imprimes": [
       "immatriculation_vehicule",
+      "montant_en_lettres",
+      "montant_tva",
       "numero_lot_serie",
       "prix_ht",
       "ref_commande",
       "ref_facture",
       "ref_facture_electronique_transport",
       "signature_cachet_receptionnaire",
+      "total_ht",
+      "total_ttc",
       "transporteur_chauffeur"
     ]
   }

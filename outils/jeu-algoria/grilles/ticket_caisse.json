@@ -88,6 +88,16 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "montant_en_lettres",
+      "concept": "montant_en_lettres",
+      "role": null,
+      "type": "texte",
+      "obligatoire": "non",
+      "parcelle": "Lignes et totaux",
+      "expert": "libelle",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "montant_recu_rendu",
       "concept": "montant_recu_rendu",
       "role": null,
@@ -135,6 +145,16 @@
       "obligatoire": "non",
       "parcelle": "Règlement",
       "expert": "reference",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "total_ht",
+      "concept": "total_ht",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Lignes et totaux",
+      "expert": "montant",
       "porteSurUnePartie": false
     },
     {

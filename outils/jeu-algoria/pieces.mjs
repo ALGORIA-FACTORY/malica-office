@@ -319,6 +319,8 @@ function pvAgo(f, { t }) {
     },
     { k: "section", texte: "ORDRE DU JOUR" },
   );
+  // « clos le 31 décembre 2025 » prints the closing date of the year.
+  f.poseConcept("date_cloture_exercice", "2025-12-31");
   const ordre = [
     "Approbation des états financiers de l'exercice 2025",
     "Quitus au gérant",
@@ -2030,7 +2032,7 @@ function releveOctobre(f, { t, lies, autres, forme }) {
         ],
         ...tries.map((o, i) => {
           f.poseConcept(`lignes[${i}].ligne_sens`, o.credit ? "credit" : "debit");
-          return [
+          const rangee = [
             f.ld(i, "ligne_date_operation", o.date, "point"),
             f.ld(i, "ligne_date_valeur", plus(o.date, o.credit ? 1 : 0), "point"),
             [
@@ -2044,6 +2046,14 @@ function releveOctobre(f, { t, lies, autres, forme }) {
             o.credit ? f.lm(i, "ligne_credit", o.montant) : "",
             f.lm(i, "ligne_solde_apres", o.solde),
           ];
+          // The truth follows the print. The reference is printed in the Libellé column, after
+          // the label and without its own header: the label read from that column carries it.
+          if (o.reference)
+            f.poseConcept(`lignes[${i}].ligne_libelle`, `${o.libelle} ${o.reference}`);
+          // « FACT F-… » under the label names the paid invoice: the grid's link to a piece.
+          if (o.complement?.startsWith("FACT "))
+            f.poseConcept(`lignes[${i}].ligne_lien_piece`, o.complement.slice("FACT ".length));
+          return rangee;
         }),
       ],
       pied: [
