@@ -13,6 +13,7 @@ import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { RAYON_PAR_DEFAUT, rayonsASoi } from "@/lib/rayons-prives";
 import { Aide } from "@/components/malica/aide";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { usePme } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
@@ -20,7 +21,8 @@ import { BandeauDEtapes } from "@/components/malica/etapes-du-depart";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
-import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { nombre } from "@/lib/forfait";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
@@ -118,7 +120,16 @@ export const Route = createFileRoute("/_authenticated/pme/capturer")({
     ],
   }),
   validateSearch: (search: Record<string, unknown>): LotDeCapture => lireLotDeCapture(search),
-  component: PmeCapturer,
+  /*
+   * Une société archivée ne reçoit plus de pièce : la base refuse
+   * (`refus.societe.archivee`). Ouverte par son adresse, la capture ramène à
+   * l'accueil, qui porte le bandeau — comme le parcours d'arrivée (re-test H-16).
+   */
+  component: () => (
+    <HorsDeLArchive>
+      <PmeCapturer />
+    </HorsDeLArchive>
+  ),
 });
 
 /**
@@ -526,6 +537,14 @@ function PmeCapturer() {
   /** Ce qui attend encore de partir, sur l'appareil. La capture ne s'arrête
    *  jamais, même sans réseau : ces pièces existent avant toute API. */
   const enFile = pme.file.elements;
+  /*
+   * Un refus définitif de l'API n'attend pas le réseau (re-test H-16) : « 1 pièce attend le
+   * réseau, elle partira seule » s'affichait sur une pièce que la base avait refusée
+   * (`refus.societe.archivee`). Le bandeau ne compte que ce qui partira ; un refus se dit,
+   * traduit, avec le geste d'abandonner. Une reprise refusée garde ses choix dans la liste.
+   */
+  const enAttente = enFile.filter((e) => !estRefuse(e));
+  const refusees = enFile.filter(estRefuse);
 
   /*
    * ======================================= L'ÉTAT DE LA LECTURE VIENT DE LA LISTE
@@ -1241,12 +1260,31 @@ function PmeCapturer() {
                   </>
                 ) : null}
 
-                {enFile.length > 0 ? (
+                {enAttente.length > 0 ? (
                   <div className="flag">
                     <i />
-                    <span>{t("pme.capture.file.attente", { count: enFile.length })}</span>
+                    <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
                   </div>
                 ) : null}
+                {refusees.map((e) => (
+                  <div key={e.cle} className="flag" role="alert" data-refusee>
+                    <i />
+                    <span>
+                      {t("pme.file.etat.echec_definitif", {
+                        raison: direUnRefus(e.derniereErreur ?? ""),
+                      })}
+                    </span>
+                    {repriseRefusee(e) ? null : (
+                      <button
+                        type="button"
+                        onClick={() => pme.file.abandonner(e.cle)}
+                        className="min-h-[44px] shrink-0 px-2 text-[11px] font-medium uppercase tracking-wider"
+                      >
+                        {t("pme.file.abandonner")}
+                      </button>
+                    )}
+                  </div>
+                ))}
 
                 {lot.length > 0 ? (
                   <div className="go">

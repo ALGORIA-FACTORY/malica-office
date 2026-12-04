@@ -126,7 +126,7 @@ export type Evenement =
  * alors comme une pièce à part, ou remplace la version actuelle.
  */
 export function repriseRefusee(e: ElementDeFile): boolean {
-  if (!e.remplace || e.etat !== "echec_definitif") return false;
+  if (!e.remplace || !estRefuse(e)) return false;
   const code = e.derniereErreur ?? "";
   return code === CODE_DEJA_REMPLACEE || code.startsWith("refus.remplacement.");
 }
@@ -215,6 +215,16 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
         derniereErreur: null,
       };
   }
+}
+
+/**
+ * L'API a refusé l'élément pour de bon (un 4xx lisible : société archivée,
+ * pièce trop lourde…). Il n'attend plus le réseau : un écran qui le compte
+ * parmi « ce qui partira seul » promet un envoi qui n'aura pas lieu (recette
+ * H-16). Il reste sur l'appareil, refus dit, jusqu'à ce que la personne décide.
+ */
+export function estRefuse(e: ElementDeFile): boolean {
+  return e.etat === "echec_definitif";
 }
 
 /** Vrai si l'élément a quelque chose à faire maintenant. */

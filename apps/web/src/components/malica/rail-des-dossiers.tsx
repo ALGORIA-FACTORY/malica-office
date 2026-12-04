@@ -14,6 +14,7 @@
  */
 import { Link } from "@tanstack/react-router";
 
+import { usePme } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { currentPeriod } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
@@ -26,8 +27,25 @@ import {
 import { statutDeLaPieceLue } from "@/lib/lecture";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
+/** La couverture d'une tuile : sa période, son initiale, son nom, son avancement. */
+function Couverture({ d }: { d: { etiquette: string; libelle: string; part: number } }) {
+  return (
+    <span className="cv">
+      <span className="mo">{d.etiquette}</span>
+      <span className="ini" aria-hidden="true">
+        {d.libelle.slice(0, 1)}
+      </span>
+      <b>{d.libelle}</b>
+      <span className="av">
+        <i style={{ width: `${d.part}%` }} />
+      </span>
+    </span>
+  );
+}
+
 export function RailDesDossiers({ pieces }: { pieces: readonly PieceLue[] }) {
   const { t, locale } = useI18n();
+  const { archivee } = usePme();
   const sept = useDossiers();
   const periode = currentPeriod();
   const mois = (p: string) =>
@@ -83,43 +101,45 @@ export function RailDesDossiers({ pieces }: { pieces: readonly PieceLue[] }) {
   if (dossiers.length === 0) return null;
   return (
     <div className="rail">
-      {dossiers.map((d) => (
+      {dossiers.map((d) =>
         /*
          * Planche 9 (7 novembre 2026) : une tuile VIDE dit « + Ajouter » — elle
          * ouvre donc « Ajouter des pièces », dans ce dossier. Une tuile qui a
          * des pièces ouvre le dossier, comme avant.
+         *
+         * Société archivée (recette H-16) : rien ne s'y ajoute — la base refuse
+         * (`refus.societe.archivee`). La tuile vide reste à sa place, dans sa
+         * teinte, mais n'ouvre plus la capture et ne promet plus « + Ajouter ».
          */
-        <Link
-          key={d.code}
-          {...(d.total === 0
-            ? { to: "/pme/capturer" as const, search: { dossier: d.code } }
-            : { to: "/pme/dossier/$type" as const, params: { type: d.code } })}
-          data-teinte={d.teinte}
-          className="poch"
-        >
-          <span className="cv">
-            <span className="mo">{d.etiquette}</span>
-            <span className="ini" aria-hidden="true">
-              {d.libelle.slice(0, 1)}
-            </span>
-            <b>{d.libelle}</b>
-            <span className="av">
-              <i style={{ width: `${d.part}%` }} />
-            </span>
-          </span>
-          {d.total === 0 ? (
-            <>
-              <b>{t("pme.home.dossier.aucune")}</b>
-              <span>{t("pme.home.dossier.ajouter")}</span>
-            </>
-          ) : (
-            <>
-              <b>{t("pme.home.dossier.pieces", { count: d.total })}</b>
-              <span>{t("pme.home.dossier.faites", { count: d.faites })}</span>
-            </>
-          )}
-        </Link>
-      ))}
+        d.total === 0 && archivee ? (
+          <div key={d.code} data-teinte={d.teinte} className="poch">
+            <Couverture d={d} />
+            <b>{t("pme.home.dossier.aucune")}</b>
+          </div>
+        ) : (
+          <Link
+            key={d.code}
+            {...(d.total === 0
+              ? { to: "/pme/capturer" as const, search: { dossier: d.code } }
+              : { to: "/pme/dossier/$type" as const, params: { type: d.code } })}
+            data-teinte={d.teinte}
+            className="poch"
+          >
+            <Couverture d={d} />
+            {d.total === 0 ? (
+              <>
+                <b>{t("pme.home.dossier.aucune")}</b>
+                <span>{t("pme.home.dossier.ajouter")}</span>
+              </>
+            ) : (
+              <>
+                <b>{t("pme.home.dossier.pieces", { count: d.total })}</b>
+                <span>{t("pme.home.dossier.faites", { count: d.faites })}</span>
+              </>
+            )}
+          </Link>
+        ),
+      )}
     </div>
   );
 }
