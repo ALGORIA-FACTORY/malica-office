@@ -70,6 +70,23 @@ describe("banc sans IA — le rapport", () => {
     assert.match(r, /\| tous les champs \| 1 \| 1 \| 1 \| 0 \| 1 \| 0 \| 0 \| 33\.3 % \|/u);
     assert.match(r, /échangés : 1/u);
   });
+
+  it("compte la classification par le titre, et nomme la pièce désignée à tort", () => {
+    const classee = (id: string, attendue: string, lue: string | null) => ({
+      ...piece(id, []),
+      grille: attendue,
+      classification: { attendue, lue },
+    });
+    const r = rapport([
+      classee("f", "facture", null),
+      classee("b", "bulletin_paie", "bulletin_paie"),
+      classee("n", "note_frais", null),
+      classee("v", "virement", "avis_debit"),
+    ]);
+    assert.match(r, /Classification par le titre : 2 \/ 4 pièces désignées juste/u);
+    assert.match(r, /bulletin_paie 1\/1 · facture 1\/1/u);
+    assert.match(r, /désignées à tort : 1 — essai\/v \(virement → avis_debit\)/u);
+  });
 });
 
 describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {

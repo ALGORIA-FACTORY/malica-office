@@ -1649,6 +1649,40 @@ function sensNonDit(mesures: readonly MesureDeLaPiece[]): string {
   return `- Sens non dit (${non.length} pièces), par raison :\n${lignes.join("\n")}`;
 }
 
+/**
+ * La classification par le titre imprimé (`grilleDuTitre`), contre la grille du vrai type : par
+ * grille attendue, les pièces désignées juste, celles lues par la grille « facture » (aucun titre
+ * connu), et celles désignées À TORT — une faute de classement, qui doit rester à zéro.
+ */
+function laClassification(mesures: readonly MesureDeLaPiece[]): string {
+  const classees = mesures.filter((m) => m.classification?.attendue);
+  if (classees.length === 0) return "";
+  const parGrille = new Map<string, { justes: number; facture: number; total: number }>();
+  const aTort: string[] = [];
+  for (const m of classees) {
+    const { attendue, lue } = m.classification!;
+    const x = parGrille.get(attendue!) ?? { justes: 0, facture: 0, total: 0 };
+    x.total += 1;
+    // Une facture sans titre désigné se lit, comme il se doit, par la grille de la facture.
+    if (lue === attendue || (lue === null && attendue === GRILLE_DE_LA_LECTURE_CITEE))
+      x.justes += 1;
+    else if (lue === null) x.facture += 1;
+    else aTort.push(`${m.corpus}/${m.id} (${attendue} → ${lue})`);
+    parGrille.set(attendue!, x);
+  }
+  const justes = [...parGrille.values()].reduce((n, x) => n + x.justes, 0);
+  const designees = [...parGrille]
+    .filter(([, x]) => x.justes > 0)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([g, x]) => `${g} ${x.justes}/${x.total}`)
+    .join(" · ");
+  return (
+    `- Classification par le titre : ${justes} / ${classees.length} pièces désignées juste` +
+    (designees ? ` (${designees})` : "") +
+    ` ; désignées à tort : ${aTort.length ? `${aTort.length} — ${aTort.join(", ")}` : "aucune"}`
+  );
+}
+
 export function rapport(mesures: readonly MesureDeLaPiece[]): string {
   const par = (cle: (m: MesureDeLaPiece, c: MesureDuChamp) => string) => {
     const t = new Map<string, Compte>();
@@ -1705,6 +1739,7 @@ export function rapport(mesures: readonly MesureDeLaPiece[]): string {
       ? `- Pièces prouvées dès le tableau (premier temps) : ${auTableau.length}, en ${auTableau[Math.floor(auTableau.length / 2)]} ms médians`
       : "",
     enProduction(mesures),
+    laClassification(mesures),
     sensNonDit(mesures),
     ...tete("Total"),
     ligne("tous les champs", total),
