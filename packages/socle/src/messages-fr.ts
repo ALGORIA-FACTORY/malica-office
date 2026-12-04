@@ -4939,6 +4939,15 @@ export const fr = {
     "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
+  "pme.abonnement.resiliee.titre": "Votre abonnement est résilié",
+  "pme.abonnement.resiliee.corps":
+    "Il a pris fin le {date}. Vos données et vos pièces sont conservées : vos réglages et vos factures restent consultables, mais aucune pièce ne s'ajoute ni ne se lit.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "Vos données et vos pièces sont conservées : vos réglages et vos factures restent consultables, mais aucune pièce ne s'ajoute ni ne se lit.",
+  "pme.abonnement.resiliee.repartir":
+    "Pour repartir, écrivez-nous depuis Réglages › « Signaler un problème » : nous rouvrons votre abonnement avec vous.",
+  "pme.abonnement.resiliee.voir": "Voir mon abonnement",
+  "pme.nav.resiliee": "Abonnement résilié",
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
   "pme.abonnement.ferme.corps":
     "Votre renouvellement n'a pas été réglé au plus tard le {date}. Vos données et vos pièces sont conservées, et aucune facture ni dette n'a été créée : un paiement de {montant} TTC rouvre votre dossier.",

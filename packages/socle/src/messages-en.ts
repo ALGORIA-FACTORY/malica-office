@@ -4805,6 +4805,15 @@ export const en: Dict = {
     "Your subscription is due: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
+  "pme.abonnement.resiliee.titre": "Your subscription is cancelled",
+  "pme.abonnement.resiliee.corps":
+    "It ended on {date}. Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
+  "pme.abonnement.resiliee.repartir":
+    "To start again, write to us from Settings › “Report a problem”: we will reopen your subscription with you.",
+  "pme.abonnement.resiliee.voir": "See my subscription",
+  "pme.nav.resiliee": "Subscription cancelled",
   "pme.abonnement.ferme.titre": "Your file is closed",
   "pme.abonnement.ferme.corps":
     "Your renewal was not paid by {date}. Your data and documents are kept, and no invoice or debt was created: a payment of {montant} incl. VAT reopens your file.",

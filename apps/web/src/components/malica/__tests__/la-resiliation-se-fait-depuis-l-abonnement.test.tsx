@@ -109,4 +109,21 @@ describe("la résiliation depuis l'abonnement", () => {
     expect(screen.queryByText("pme.reglages.resilier")).toBeNull();
     expect(api.maResiliation).not.toHaveBeenCalled();
   });
+
+  it("« Confirmer la résiliation » a le style du geste destructif, pas celui du succès", async () => {
+    api.maResiliation.mockResolvedValue(null);
+    monter();
+    fireEvent.click(await screen.findByText("pme.reglages.resilier"));
+    const confirmer = screen.getByText("pme.reglages.resilier.confirmer");
+    expect(confirmer.className.split(" ")).toEqual(expect.arrayContaining(["btn-sec", "btn-sup"]));
+    const garder = screen.getByText("pme.reglages.resilier.garder");
+    expect(garder.className.split(" ")).not.toContain("btn-sec");
+  });
+
+  it("une résiliation déjà appliquée ne se dit pas « prévue » (B-17)", async () => {
+    api.maResiliation.mockResolvedValue({ effet_le: "2026-12-03", appliquee: true });
+    monter();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/^pme\.reglages\.resilier\.programmee/)).toBeNull();
+  });
 });

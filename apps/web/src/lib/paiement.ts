@@ -27,3 +27,23 @@ export const ETAT_DE_FACTURE: Record<EtatDeFacture, MessageKey> = {
   annulee: "cab.abo.fac.statut.annulee",
   irrecouvrable: "cab.abo.fac.statut.irrecouvrable",
 };
+
+/** Un paiement encore à régler par la société : ni payé, ni remplacé, ni payé par une comptabilité. */
+export function paiementOuvert(p: Pick<PaiementEnLigne, "etat" | "payeur_tenant_id">): boolean {
+  return p.etat !== "paye" && p.etat !== "remplace" && !p.payeur_tenant_id;
+}
+
+/**
+ * La demande d'abonnement (essai converti, montée, année) encore à régler, la plus récente, ou
+ * `null`. Le bouton du bandeau d'essai l'ouvre au lieu d'en créer une autre qui la remplacerait
+ * (re-test B-18 du 4 décembre 2026).
+ */
+export function demandeEnCours<
+  P extends Pick<PaiementEnLigne, "objet" | "etat" | "payeur_tenant_id" | "cree_le">,
+>(paiements: readonly P[]): P | null {
+  return (
+    paiements
+      .filter((p) => p.objet === "montee_demandee" && paiementOuvert(p))
+      .sort((a, b) => (a.cree_le < b.cree_le ? 1 : -1))[0] ?? null
+  );
+}

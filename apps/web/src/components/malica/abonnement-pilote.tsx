@@ -28,7 +28,7 @@ import {
 } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dateEnLettres, montant, montantEtDevise, quantite } from "@/lib/lisible";
-import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
+import { ETAT_DE_FACTURE, libelleDuPaiement, paiementOuvert } from "@/lib/paiement";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
@@ -618,7 +618,8 @@ export function Resilier() {
   const confirmer = useUnSeulEnvoi(resilier);
 
   if (!principal || !active || programmee.isPending) return null;
-  const effet = programmee.data?.effet_le ?? null;
+  // Une résiliation déjà appliquée se dit dans la garde (B-17) : ici, seule la programmée.
+  const effet = programmee.data && !programmee.data.appliquee ? programmee.data.effet_le : null;
 
   return (
     <div className="card" data-resiliation>
@@ -640,16 +641,20 @@ export function Resilier() {
         <div role="group" aria-labelledby="resilier-q">
           <b id="resilier-q">{t("pme.reglages.resilier.q")}</b>
           <p className="t-body">{t("pme.reglages.resilier.consequence")}</p>
+          {/*
+           * Le geste sûr est le bouton plein ; celui qui détruit porte le style de la charte
+           * (`btn-sup` : neutre, vermillon au survol), jamais l'Evergreen du succès.
+           */}
+          <button type="button" className="btn" onClick={() => setArmee(false)}>
+            {t("pme.reglages.resilier.garder")}
+          </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-sec btn-sup"
             disabled={resilier.isPending}
             onClick={() => confirmer(undefined)}
           >
             {resilier.isPending ? t("common.loading") : t("pme.reglages.resilier.confirmer")}
-          </button>
-          <button type="button" className="btn btn-sec" onClick={() => setArmee(false)}>
-            {t("pme.reglages.resilier.garder")}
           </button>
         </div>
       ) : (
@@ -1183,10 +1188,8 @@ export function ARegler() {
 
   if (!principal) return null;
   // Ceux de la société : une facture de cabinet se paie depuis la console du cabinet.
-  const ouverts = (paiements.data ?? []).filter(
-    // Ni payé, ni remplacé par un changement d'offre suivant (20261117110000).
-    (p) => p.etat !== "paye" && p.etat !== "remplace" && p.payeur_tenant_id === null,
-  );
+  // Ni payé, ni remplacé par un changement d'offre suivant (20261117110000).
+  const ouverts = (paiements.data ?? []).filter(paiementOuvert);
   if (ouverts.length === 0 && !retour) return null;
   // Tout est réglé : le verdict du prestataire seul, sans « 0 opération en
   // attente » (recette du 11 novembre 2026, 3.5).
