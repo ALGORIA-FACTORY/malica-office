@@ -59,6 +59,12 @@ export interface PortsDuVidage {
   ): Promise<void>;
   /** `/malica/lectures/:id?attendre=0` : la lecture part, on n'attend pas. */
   demanderLaLecture(pieceId: string, suivi: SuiviDeTrace | null): Promise<void>;
+  /**
+   * `capture.supprimer` : la pièce née à l'enregistrement d'un élément
+   * abandonné avant que ses octets ne partent. Ne lève pas : déjà partie,
+   * elle n'est plus à effacer, et la base refait le contrôle.
+   */
+  effacerLaPieceVide(pieceId: string): Promise<void>;
 }
 
 /** Ce que la file dit du parcours d'une pièce — `lib/parcours`, ou rien dans une épreuve. */
@@ -195,7 +201,17 @@ export function creerVidage(deps: {
 
   async function appliquer(e: ElementDeFile, evt: Evenement): Promise<ElementDeFile> {
     const suivant = transition(e, evt, maintenant());
-    if (abandonnees.has(`${e.cle}@${e.creeLe}`)) return suivant;
+    if (abandonnees.has(`${e.cle}@${e.creeLe}`)) {
+      // Abandonné pendant son enregistrement : la pièce qui vient de naître
+      // n'aura jamais d'octets. Elle ne reste pas vide sur le serveur (H-20) —
+      // sauf si un nouveau dépôt sous la même clé (un reçu regénéré) l'attend :
+      // le serveur la lui rendra.
+      if (suivant.pieceId && !e.pieceId) {
+        const reprise = (await deps.depot.lister()).some((x) => x.cle === e.cle);
+        if (!reprise) await deps.ports.effacerLaPieceVide(suivant.pieceId);
+      }
+      return suivant;
+    }
     if (suivant.trace) {
       if (suivant.pieceId && !e.pieceId) deps.parcours?.retenir([suivant.pieceId], suivant.trace);
       if (suivant.horsLigneLe && !e.horsLigneLe) signalerLaCapture(suivant);
@@ -431,6 +447,13 @@ export function creerVidage(deps: {
       if (e) abandonnees.add(`${cle}@${e.creeLe}`);
       await deps.depot.supprimer(cle);
       await publier();
+      /*
+       * Recette H-20 : refusée au dépôt de ses octets (trop lourde, mauvais
+       * type), la pièce existait déjà sur le serveur, vide — comptée, et sa
+       * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
+       * partis (un refus de la lecture) reste : elle est entière.
+       */
+      if (e?.pieceId && !e.octetsDeposes) await deps.ports.effacerLaPieceVide(e.pieceId);
     },
 
     elements: elementsTries,

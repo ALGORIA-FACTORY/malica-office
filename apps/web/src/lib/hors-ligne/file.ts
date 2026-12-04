@@ -78,6 +78,12 @@ export interface ElementDeFile {
   etat: EtatElement;
   pieceId: string | null;
   /**
+   * L'API a reçu les octets au moins une fois. Un refus qui suit (la lecture)
+   * laisse une pièce pleine ; un refus avant (413, 415) une pièce vide, que
+   * l'abandon efface (recette H-20). Absent : jamais déposés.
+   */
+  octetsDeposes?: boolean;
+  /**
    * L'opération née à la capture (`x-malica-trace`) : chaque pas, chaque
    * renvoi, chaque reprise la porte, et l'API rattache tout à cette capture.
    * Absente d'un élément rangé avant qu'elle existe : il part sans suivi.
@@ -167,7 +173,7 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
       return { ...e, etat: "enregistree", pieceId: evt.pieceId, derniereErreur: null };
     case "deposee":
       if (e.etat !== "enregistree") return e;
-      return { ...e, etat: "deposee", derniereErreur: null };
+      return { ...e, etat: "deposee", octetsDeposes: true, derniereErreur: null };
     case "lecture_demandee":
       if (e.etat !== "deposee") return e;
       return { ...e, etat: "lecture_demandee", derniereErreur: null };

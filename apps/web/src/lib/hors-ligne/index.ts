@@ -7,6 +7,7 @@
  * l'appareil pour la coque, que rien n'évacue.
  */
 import { estNatif } from "@/capabilities/coque";
+import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { signaleur } from "@/lib/parcours";
 import { retenirLaTrace } from "@/lib/parcours/traces";
 import { office } from "@/verticals/malica-office/composition";
@@ -50,6 +51,7 @@ export function vidage(): Vidage {
         demanderLaLecture: async (pieceId, suivi) => {
           await office().malica.demanderLaLecture(pieceId, suivi);
         },
+        effacerLaPieceVide: effacerUnDepotAvorte,
       },
       enLigne: () => (typeof navigator === "undefined" ? true : navigator.onLine),
       parcours: {

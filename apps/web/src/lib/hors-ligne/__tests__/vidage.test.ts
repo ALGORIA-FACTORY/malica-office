@@ -62,6 +62,9 @@ function ports(defauts: Partial<Record<keyof PortsDuVidage, () => Error | null>>
       const d = defauts.demanderLaLecture?.();
       if (d) throw d;
     },
+    async effacerLaPieceVide(pieceId) {
+      appels.push(`effacer:${pieceId}`);
+    },
   };
   return { ports: p, appels, enregistrees: () => n };
 }
@@ -353,6 +356,72 @@ describe("les échecs pendant une passe", () => {
     expect(await depot.lister()).toEqual([]);
   });
 
+  /*
+   * Recette H-20 (4 décembre 2026) : une pièce refusée au dépôt de ses octets
+   * (41 Mo, 413) puis « Abandonnée » restait sur le serveur, sans contenu :
+   * comptée dans la liste, une vignette en 404. L'abandon efface aussi la
+   * pièce née à l'enregistrement — jamais une pièce dont les octets sont partis.
+   */
+  it("abandonner un refus au dépôt des octets efface aussi la pièce vide du serveur", async () => {
+    const depot = depotMemoire();
+    const r = ports({
+      deposerOctets: () => new ErreurApi("refus.piece.trop_volumineuse?limite=40", 413),
+    });
+    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    await v.deposer({ ...ENTREE, cle: "lourde" }, octets());
+    await v.vider();
+    expect(await depot.lister()).toMatchObject([
+      { cle: "lourde", etat: "echec_definitif", pieceId: "piece-lourde" },
+    ]);
+    await v.abandonner("lourde");
+    expect(r.appels).toContain("effacer:piece-lourde");
+    expect(await depot.lister()).toEqual([]);
+  });
+
+  it("abandonner un refus de la lecture n'efface pas la pièce : ses octets sont partis", async () => {
+    const depot = depotMemoire();
+    const r = ports({ demanderLaLecture: () => new ErreurApi("refus.lecture.quota", 403) });
+    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    await v.deposer({ ...ENTREE, cle: "lue" }, octets());
+    await v.vider();
+    expect(await depot.lister()).toMatchObject([{ cle: "lue", etat: "echec_definitif" }]);
+    await v.abandonner("lue");
+    expect(r.appels.filter((a) => a.startsWith("effacer"))).toEqual([]);
+    expect(await depot.lister()).toEqual([]);
+  });
+
+  it("abandonner un refus à l'enregistrement n'efface rien : aucune pièce n'est née", async () => {
+    const depot = depotMemoire();
+    const r = ports({ enregistrer: () => new ErreurApi("refus.societe.archivee", 403) });
+    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    await v.deposer({ ...ENTREE, cle: "archivee" }, octets());
+    await v.vider();
+    await v.abandonner("archivee");
+    expect(r.appels.filter((a) => a.startsWith("effacer"))).toEqual([]);
+  });
+
+  it("la pièce née d'un enregistrement en vol au moment de l'abandon s'efface à son retour", async () => {
+    const depot = depotMemoire();
+    let liberer: () => void = () => undefined;
+    const enVol = new Promise<void>((ok) => (liberer = ok));
+    const r = ports();
+    const lent: PortsDuVidage = {
+      ...r.ports,
+      async enregistrer(e) {
+        await enVol;
+        return r.ports.enregistrer(e);
+      },
+    };
+    const v = creerVidage({ depot, ports: lent, enLigne: () => true });
+    await v.deposer({ ...ENTREE, cle: "en-vol" }, octets());
+    await v.abandonner("en-vol");
+    liberer();
+    await v.vider();
+    expect(r.appels).toContain("effacer:piece-en-vol");
+    expect(r.appels).not.toContain("deposer:piece-en-vol");
+    expect(await depot.lister()).toEqual([]);
+  });
+
   it("un 401 arrête la passe sans compter une tentative : la session est à refaire", async () => {
     const depot = depotMemoire();
     const r = ports({ enregistrer: () => new ErreurApi("authentification requise", 401) });
@@ -413,6 +482,7 @@ describe("la trace suit la pièce, de la capture à la synchronisation", () => {
       async demanderLaLecture(_id, suivi) {
         noter("lecture", suivi);
       },
+      async effacerLaPieceVide() {},
     };
     const etapes: EtapeDeLAppareil[] = [];
     const retenues: string[] = [];
