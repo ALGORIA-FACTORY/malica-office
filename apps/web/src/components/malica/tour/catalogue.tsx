@@ -136,9 +136,11 @@ export function LeCatalogueDeReferences() {
                     <p className="break-all font-mono text-[12.5px] font-medium" dir="ltr">
                       {r.code}
                     </p>
-                    <p>{r.libelle}</p>
+                    <p>
+                      <bdi>{r.libelle}</bdi>
+                    </p>
                     <p className="text-muted-foreground">
-                      {r.source === "" ? t("tour.catalogue.sansSource") : r.source}
+                      {r.source === "" ? t("tour.catalogue.sansSource") : <bdi>{r.source}</bdi>}
                     </p>
                     <p className="text-muted-foreground">
                       <span dir="ltr">
@@ -152,7 +154,11 @@ export function LeCatalogueDeReferences() {
                       </span>
                       {r.en_vigueur ? "" : ` · ${t("tour.catalogue.horsVigueur")}`}
                     </p>
-                    {r.note ? <p className="break-words">{r.note}</p> : null}
+                    {r.note ? (
+                      <p className="break-words">
+                        <bdi>{r.note}</bdi>
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-col items-start gap-1 sm:items-end">
                     <span className="num break-all text-[13px] font-medium" dir="ltr">

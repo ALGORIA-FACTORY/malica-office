@@ -12,7 +12,8 @@
  *
  * - le second compte est refusé, avec un motif qui lui dit quoi faire ;
  * - la casse et les espaces ne contournent pas la règle ;
- * - une société archivée libère son matricule ;
+ * - une société archivée garde son matricule : la recréer est refusé, nommément, pour
+ *   la réactiver sans doublon ni historique coupé (recette famille F, F-04) ;
  * - une autre juridiction n'est pas concernée (le motif est par juridiction).
  */
 import assert from "node:assert/strict";
@@ -116,10 +117,12 @@ describe("un matricule, une société", { skip: !BASE_CONFIGUREE }, () => {
     );
   });
 
-  it("une société archivée libère son matricule", async () => {
+  it("une société archivée garde son matricule : ni son dirigeant ni un autre ne la recrée", async () => {
     const mf = matriculeDEssai();
     const id = await creer(a, mf);
     await archiver(id);
-    assert.ok(await creer(b, mf));
+    for (const u of [a, b])
+      await assert.rejects(creer(u, mf), /refus\.societe\.matricule_archive$/);
+    assert.ok(MESSAGES.fr["refus.societe.matricule_archive"]);
   });
 });

@@ -177,6 +177,8 @@ function PieceScreenDeLaPiece() {
  * Une suppression accordée par le cabinet efface la pièce ; la notification,
  * un lien gardé ou une adresse mal copiée y mènent encore. L'écran le dit
  * calmement, avec son chemin de retour — jamais « Une erreur est survenue ».
+ * Il ne dit pas « supprimée » : la pièce d'une autre société, ou qui n'a
+ * jamais existé, arrive ici aussi, et la base n'en dit rien (recette D, D-11).
  */
 function PieceIntrouvable() {
   const { t } = useI18n();
@@ -200,7 +202,7 @@ function PieceIntrouvable() {
       <div className="centr calme" role="status">
         <i />
         <div>
-          <p>{t("pme.piece.supprimee")}</p>
+          <p>{t("pme.piece.introuvable")}</p>
           <button type="button" onClick={() => void navigate({ to: "/pme/list" })}>
             {t("pme.regler.retour")}
           </button>

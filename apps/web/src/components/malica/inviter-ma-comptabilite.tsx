@@ -163,6 +163,13 @@ export function InviterMaComptabilite({
               </button>
             ))}
           </div>
+          {/*
+           * Sous mandat externe actif, le comptable interne ne tient pas les livres
+           * (20261226110000) : la règle se dit avant l'invitation, pas par un renvoi muet.
+           */}
+          {aUnMandat && choix === "interne" ? (
+            <p className="mn">{t("pme.inviterCompta.interneSousMandat")}</p>
+          ) : null}
           <label className="champ">
             <span className="lb">
               {t(

@@ -78,4 +78,27 @@ describe("accepter un mandat", () => {
     fireEvent.click(bouton);
     await waitFor(() => expect(repondre).toHaveBeenCalledWith("n", true, "Plus proche"));
   });
+
+  // Recette D du 3 décembre 2026 (D-09) : après « Refuser », les compteurs des alertes
+  // (« À traiter 2 », « Voir les 2 ») restaient figés : les alertes se relisent.
+  it("une réponse relit les alertes de la société", async () => {
+    proposes = [
+      {
+        id: "n",
+        cabinetTenantId: "c",
+        cabinet: "Compta Nouvelle",
+        proposeLe: "2026-11-12",
+        remplace: null,
+      },
+    ];
+    const client = new QueryClient();
+    const relire = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <MandatsProposesDesSocietes societes={[{ id: "pme", name: "Société" }]} nommer={false} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "pme.mandat.refuser" }));
+    await waitFor(() => expect(relire).toHaveBeenCalledWith({ queryKey: ["notifications"] }));
+  });
 });

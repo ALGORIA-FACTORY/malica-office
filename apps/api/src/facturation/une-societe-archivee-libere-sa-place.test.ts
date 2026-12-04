@@ -388,12 +388,18 @@ describe("une société archivée libère sa place", { skip: !ADMIN }, () => {
           [derniere],
         )
       ).rows[0]!.legal_id;
-      // Une autre société, vivante, a repris le matricule libéré par l'archivage.
-      await db.query(
-        `insert into identity.organizations (kind, name, jurisdiction, currency, legal_id)
-         values ('pme', 'Reprise', 'TN', 'TND', $1)`,
+      // Une autre société, vivante, porte le matricule : un doublon d'avant la règle du
+      // 3 décembre 2026 (F-04), qu'aucune création ne produit plus. Il naît archivé, puis
+      // revit, comme les doublons que les bases anciennes portent encore.
+      const { rows: doublon } = await db.query<{ id: string }>(
+        `insert into identity.organizations
+           (kind, name, jurisdiction, currency, legal_id, archived_at)
+         values ('pme', 'Reprise', 'TN', 'TND', $1, now()) returning id`,
         [matricule],
       );
+      await db.query("update identity.organizations set archived_at = null where id = $1", [
+        doublon[0]!.id,
+      ]);
       await db.query("savepoint matricule");
       await assert.rejects(retablir(db, d, derniere), /refus\.societe\.matricule_existant/);
       await db.query("rollback to savepoint matricule");

@@ -141,6 +141,22 @@ export const collab = {
     return rows[0]!.id;
   },
 
+  /**
+   * Retirer de la comptabilité un collaborateur ou un assistant qui part (F-11) : ses
+   * affectations s'éteignent, l'adhésion part, il ne lit plus rien. L'expert seul.
+   */
+  async retirerCollaborateur(
+    db: Requete,
+    cabinetTenantId: string,
+    membreId: string,
+  ): Promise<{ retire: boolean; affectations: number }> {
+    const { rows } = await db.query<{ r: { retire: boolean; affectations: number } }>(
+      `select public.cabinet_membre_retirer($1, $2) as r`,
+      [cabinetTenantId, membreId],
+    );
+    return rows[0]!.r;
+  },
+
   async pvList(db: Requete, cabinetTenantId: string) {
     const { rows } = await db.query(
       `select ${COLONNES_PV}

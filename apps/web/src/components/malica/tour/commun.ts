@@ -16,6 +16,12 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 export const OU = "components/malica/tour";
 export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
 export const CARTE = "space-y-2 border border-border bg-card p-5";
+/**
+ * La grille des cartes d'une section. Sa colonne est bornée : sans `minmax(0, 1fr)`, une colonne
+ * implicite `auto` prend la largeur du plus large tableau d'une carte, et la page déborde du
+ * téléphone (G-04, à gauche en arabe). Le tableau défile alors dans sa carte.
+ */
+export const GRILLE_DES_CARTES = "grid grid-cols-[minmax(0,1fr)] gap-6";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
 export const SECONDAIRE =
@@ -24,12 +30,30 @@ export const ALERTE = "text-[12.5px] text-signal-warn";
 export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";
 
-/** Le retour d'un geste : la phrase de la base, ou son refus dit dans la langue. */
+/** Un refus de la base, à l'écran : l'encre d'erreur de la charte (Vermilion, jeton `etat-stop`). */
+const TEXTE_EN_ERREUR = "text-[13px] leading-[1.5] text-etat-stop";
+
+/**
+ * Le retour d'un geste : la phrase de la base, ou son refus dit dans la langue. `enErreur` dit lequel,
+ * pour que le refus ne s'affiche pas comme un succès (retest G-03, 3 décembre 2026) : `classe` et
+ * `role` sont ceux du paragraphe qui le montre.
+ */
 export function useRetour() {
   const { t } = useI18n();
-  const [retour, setRetour] = useState<string | null>(null);
-  const echec = (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error")));
-  return { retour, setRetour, echec };
+  const [etat, setEtat] = useState<{ texte: string; erreur: boolean } | null>(null);
+  const setRetour = (texte: string | null) =>
+    setEtat(texte === null ? null : { texte, erreur: false });
+  const echec = (e: unknown) =>
+    setEtat({ texte: texteDeLErreur(e, OU, t("common.error")), erreur: true });
+  const enErreur = etat?.erreur ?? false;
+  return {
+    retour: etat?.texte ?? null,
+    setRetour,
+    echec,
+    enErreur,
+    classe: enErreur ? TEXTE_EN_ERREUR : TEXTE,
+    role: enErreur ? ("alert" as const) : ("status" as const),
+  };
 }
 
 /**

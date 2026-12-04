@@ -12,15 +12,18 @@ import {
   MesRecharges,
   MonNom,
   PayerALAnnee,
+  Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { Aide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
 import { InviterMaComptabilite } from "@/components/malica/inviter-ma-comptabilite";
+import { LAbonnementApresLeMandat } from "@/components/malica/l-abonnement-apres-le-mandat";
 import { InviterDansMonDossier } from "@/components/malica/inviter-dans-mon-dossier";
 import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
@@ -35,6 +38,7 @@ import { plier } from "@/lib/mes-societes";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
 import { useI18n, LOCALES, LOCALE_NAMES, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { licenceResiliee } from "@/lib/etat-de-la-licence";
 import { dateEnLettres, quantite } from "@/lib/lisible";
 import { nombre as entier, ouverturesDuForfait, utilisateursInclus } from "@/lib/forfait";
 import { identitePourAffichage } from "@/lib/nom-de-la-personne";
@@ -316,6 +320,7 @@ function PmeReglages() {
               <MonNom />
               {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
               <LienMonEspaceParti className="btn btn-sec mt-2" />
+              <LienConfidentialite className="btn btn-sec mt-2" />
               <SeDeconnecter className="btn btn-sec mt-2" />
             </div>
 
@@ -433,30 +438,33 @@ function PmeReglages() {
                 </div>
               </div>
 
-              <div className="q">
-                <span className="hd">
-                  <u>{t("pme.reglages.abo.consommees")}</u>
-                  <b>
-                    {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
-                  </b>
-                </span>
-                {/*
-                 * La barre ne se remplit que si les deux nombres existent. Une barre
-                 * vide se lit « zéro lecture ce mois » — un fait, et il serait faux.
-                 * Sans la ligne, on montre la piste nue et on dit pourquoi.
-                 */}
-                {f ? (
-                  <span className={cn("bar", bientot !== null && "hot")}>
-                    <i style={{ width: `${remplissage(f)}%` }} />
+              {/* Résiliée (B-17) : plus aucune lecture servie, le compteur ne se montre plus. */}
+              {licenceResiliee(f?.statut) ? null : (
+                <div className="q">
+                  <span className="hd">
+                    <u>{t("pme.reglages.abo.consommees")}</u>
+                    <b>
+                      {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
+                    </b>
                   </span>
-                ) : (
-                  <span className="bar" aria-hidden />
-                )}
-                {bientot !== null ? (
-                  <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
-                ) : null}
-                {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
-              </div>
+                  {/*
+                   * La barre ne se remplit que si les deux nombres existent. Une barre
+                   * vide se lit « zéro lecture ce mois » — un fait, et il serait faux.
+                   * Sans la ligne, on montre la piste nue et on dit pourquoi.
+                   */}
+                  {f ? (
+                    <span className={cn("bar", bientot !== null && "hot")}>
+                      <i style={{ width: `${remplissage(f)}%` }} />
+                    </span>
+                  ) : (
+                    <span className="bar" aria-hidden />
+                  )}
+                  {bientot !== null ? (
+                    <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
+                  ) : null}
+                  {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
+                </div>
+              )}
             </div>
 
             {/* ──────────────────────────── changer d'offre, et les recharges */}
@@ -465,7 +473,13 @@ function PmeReglages() {
              * direct ») : une phrase y écrasait le titre en colonne d'une lettre,
              * relevé sur l'appareil le 19 octobre. La phrase va dessous.
              */}
-            {COMMERCE ? (
+            {/*
+             * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
+             * se change ici. Les factures, elles, restent consultables.
+             * Archivée : rien ne se souscrit ni ne se paie (F-18) ; la base le refuse aussi.
+             */}
+            {COMMERCE && licenceResiliee(f?.statut) ? <MesFactures /> : null}
+            {COMMERCE && !licenceResiliee(f?.statut) && !pme.archivee ? (
               <>
                 {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
                 <ARegler />
@@ -497,6 +511,8 @@ function PmeReglages() {
                   </h2>
                 </div>
                 <MesRecharges />
+                {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
+                <Resilier />
               </>
             ) : null}
           </>
@@ -1525,6 +1541,12 @@ export function LeMandat({
         <div className="mt-2">
           {/* Ce que la révocation fait se dit au moment du geste, pas en permanence. */}
           <p className="t-body">{t("pme.reglages.org.revocation")}</p>
+          {/* Ce que devient l'abonnement qu'elle payait, avant le geste (D-04).
+              Web et PWA seulement : la coque ne parle pas d'abonnement.
+              `__COMMERCE__`, plié avant le découpage (`capabilities/coque.ts`). */}
+          {__COMMERCE__ ? (
+            <LAbonnementApresLeMandat tenantId={tenantId} className="t-body" />
+          ) : null}
           <p className="t-body">
             {t("pme.reglages.org.mandat.motif.aide", { nom: m.comptabilite })}
           </p>

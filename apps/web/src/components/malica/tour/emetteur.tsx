@@ -7,9 +7,10 @@
  * lui-même. La base reste juge de la désignation ; l'écran en transmet le geste et dit son
  * retour.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
@@ -19,7 +20,7 @@ import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emetteur = useQuery({
     queryKey: ["tour-emetteur"],
     queryFn: () => office().tour.emetteur(),
@@ -39,7 +40,7 @@ export function DesignerLEmetteur() {
    */
   const [choisie, setChoisie] = useState<OrganisationEmettrice | null>(null);
   const [motif, setMotif] = useState("");
-  const designer = useMutation({
+  const designer = useGesteUnique({
     mutationFn: (o: OrganisationEmettrice) =>
       office().tour.designerEmetteur(o.organisation_id, depuis, motif.trim()),
     onSuccess: async () => {
@@ -137,7 +138,7 @@ export function DesignerLEmetteur() {
         ) : null}
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}

@@ -39,6 +39,8 @@
  * et elle se vérifie sans les deux.
  */
 
+import type { MessageKey } from "../messages-fr.ts";
+
 /** Les faits dont un libellé se compose. Rien de plus, rien d'inventé. */
 export interface FaitsDuLibelle {
   /** La nature de l'opération, telle que le schéma d'écriture la nomme. */
@@ -118,26 +120,33 @@ export function composerLibelle(faits: FaitsDuLibelle): string {
   return `${libelle.slice(0, LARGEUR_MAX - 1).trimEnd()}…`;
 }
 
+/** Une remarque sur un libellé : une clé du socle, dite dans la langue de la personne. */
+export interface RemarqueDeLibelle {
+  cle: Extract<MessageKey, `libelle.remarque.${string}`>;
+  valeurs?: Record<string, number>;
+}
+
 /**
  * Ce qu'on reproche à un libellé, s'il y a lieu.
  *
  * Rendu à l'écran plutôt qu'imposé : l'expert reste maître de ce qu'il écrit,
  * mais il doit voir ce qu'un contrôleur verra. Une remarque sans blocage vaut
- * mieux qu'un refus qu'on contourne en tapant n'importe quoi.
+ * mieux qu'un refus qu'on contourne en tapant n'importe quoi. Chaque remarque
+ * est une clé (recette H-02) : le moteur ne rédige aucune phrase.
  */
-export function critiquerLibelle(libelle: string): string[] {
-  const remarques: string[] = [];
+export function critiquerLibelle(libelle: string): RemarqueDeLibelle[] {
+  const remarques: RemarqueDeLibelle[] = [];
   const texte = libelle.trim();
 
-  if (texte.length < 8) remarques.push("trop court pour identifier l'opération");
+  if (texte.length < 8) remarques.push({ cle: "libelle.remarque.court" });
   if (/^(facture|avoir|achat|vente|od|divers)\.?$/i.test(texte)) {
-    remarques.push("ne distingue pas cette écriture d'une autre du même jour");
+    remarques.push({ cle: "libelle.remarque.indistinct" });
   }
   if (/\d[\d\s.,]*\s*(tnd|dt|eur|usd|€|\$)/i.test(texte)) {
-    remarques.push("répète un montant que les lignes portent déjà");
+    remarques.push({ cle: "libelle.remarque.montant" });
   }
   if (texte.length > LARGEUR_MAX) {
-    remarques.push(`dépasse ${LARGEUR_MAX} caractères et se coupera en balance`);
+    remarques.push({ cle: "libelle.remarque.long", valeurs: { max: LARGEUR_MAX } });
   }
   return remarques;
 }

@@ -15,10 +15,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useI18n } from "@/i18n";
+import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
 
 export function AdresseAConfirmer() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [renvoye, setRenvoye] = useState<boolean | null>(null);
   const adresse = useQuery({
     queryKey: ["adresse-confirmee"],
@@ -59,7 +60,7 @@ export function AdresseAConfirmer() {
         ) : null}
         {renvoyer.isError ? (
           <span role="alert" className="text-[12.5px] text-signal-stop">
-            {t("auth.error.unreachable")}
+            {texteDeLEchecAuth(renvoyer.error, t, locale, "auth.error.unreachable")}
           </span>
         ) : null}
       </div>

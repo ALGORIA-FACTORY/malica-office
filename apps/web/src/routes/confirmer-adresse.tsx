@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { useI18n } from "@/i18n";
+import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
 import { EchecAuth } from "@malica/socle/ports/auth";
 
@@ -29,8 +30,10 @@ export const Route = createFileRoute("/confirmer-adresse")({
 type Etat = "lecture" | "confirmee" | "expiree" | "erreur";
 
 function ConfirmerAdresse() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [etat, setEtat] = useState<Etat>("lecture");
+  // L'échec tel qu'il est : une panne, ou trop d'essais (A-02) — pas l'un pour l'autre.
+  const [echec, setEchec] = useState<unknown>(null);
 
   useEffect(() => {
     const secret = window.location.hash.replace(/^#/, "");
@@ -42,13 +45,14 @@ function ConfirmerAdresse() {
     office()
       .auth.confirmerAdresse(secret)
       .then(() => setEtat("confirmee"))
-      .catch((err: unknown) =>
+      .catch((err: unknown) => {
+        setEchec(err);
         setEtat(
           err instanceof EchecAuth && (err.motif === "lien_expire" || err.motif === "saisie")
             ? "expiree"
             : "erreur",
-        ),
-      );
+        );
+      });
   }, []);
 
   return (
@@ -67,7 +71,9 @@ function ConfirmerAdresse() {
           </p>
         ) : (
           <p role="alert" className="cx-msg cx-err">
-            {etat === "expiree" ? t("adresse.page.expiree") : t("auth.error.unreachable")}
+            {etat === "expiree"
+              ? t("adresse.page.expiree")
+              : texteDeLEchecAuth(echec, t, locale, "auth.error.unreachable")}
           </p>
         )}
         <Link to="/office" className="cx-link-btn">

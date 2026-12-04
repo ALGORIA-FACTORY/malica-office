@@ -65,14 +65,17 @@ import {
 import { PanneauCabinet } from "@/components/malica/panneau-cabinet";
 import { usePanneauMalica } from "@/components/malica/panneau-malica";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
+import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { initialesDe } from "@/lib/initiales";
 import { compteDuBadge, montant } from "@/lib/lisible";
 import { plier } from "@/lib/mes-societes";
+import { roleDuCabinet } from "@/lib/role-lisible";
 import {
   compterLesMandatsActifs,
   dossiersAOuvrir,
@@ -152,15 +155,7 @@ const CLE_RAIL = "cabinet.rail.replie";
 function libelleDuRole(acces: MonAcces | null, t: (k: MessageKey) => string): string {
   if (!acces) return "";
   if (acces.plateforme) return t("cab.rail.role.plateforme");
-  const CLES: Record<string, MessageKey> = {
-    expert: "cab.rail.role.expert",
-    dirigeant: "cab.rail.role.dirigeant",
-    collaborateur: "cab.rail.role.collaborateur",
-    comptable: "cab.rail.role.comptable",
-    assistant: "cab.rail.role.assistant",
-  };
-  const cle = acces.role ? CLES[acces.role] : undefined;
-  return cle ? t(cle) : t("cab.rail.role.aucun");
+  return roleDuCabinet(acces.role, t);
 }
 
 function railReplieAuDepart(): boolean {
@@ -287,6 +282,20 @@ function Coquille({
   const { t } = useI18n();
   const navigate = useNavigate();
   const dossierCourant = useDossierCourant();
+  /*
+   * Ouvert par la poignée, le panneau prend le focus (recette H-12) — celui qui se voit à cette
+   * largeur : le téléphone et le bureau ont chacun le leur. Ouvert d'office, il ne le vole pas.
+   */
+  const bureau = useBureau();
+  const [ouvertParGeste, setOuvertParGeste] = useState(false);
+  const ouvrirParGeste = useCallback(() => {
+    setOuvertParGeste(true);
+    ouvrirPanneau();
+  }, [ouvrirPanneau]);
+  const fermerParGeste = useCallback(() => {
+    setOuvertParGeste(false);
+    fermerPanneau();
+  }, [fermerPanneau]);
 
   const [replie, setReplie] = useState(false);
   useEffect(() => setReplie(railReplieAuDepart()), []);
@@ -476,7 +485,7 @@ function Coquille({
           detail={fil.detail}
           nonLues={nonLues}
           panneauOuvert={panneauOuvert}
-          basculerPanneau={panneauOuvert ? fermerPanneau : ouvrirPanneau}
+          basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
           clients={clients.data ?? []}
           groupes={groupesDeRecherche}
@@ -503,8 +512,9 @@ function Coquille({
                 status={t("cab.malica.status")}
                 footer={<MalicaChat tenantId={org.id} technique />}
                 framed={false}
-                onFermer={fermerPanneau}
+                onFermer={fermerParGeste}
                 fermerLibelle={t("malica.panneau.fermer")}
+                focusALOuverture={ouvertParGeste && !bureau}
               >
                 <PanneauCabinet />
                 {panel ? <div className="mt-5 border-t border-border pt-4">{panel}</div> : null}
@@ -514,7 +524,7 @@ function Coquille({
             <MalicaPoignee
               nom={t("cab.malica.title")}
               libelle={t("malica.panneau.ouvrir")}
-              onOuvrir={ouvrirPanneau}
+              onOuvrir={ouvrirParGeste}
               className="mt-8 lg:hidden"
             />
           )}
@@ -527,21 +537,18 @@ function Coquille({
             title={t("cab.malica.title")}
             status={t("cab.malica.status")}
             footer={<MalicaChat tenantId={org.id} technique />}
-            onFermer={fermerPanneau}
+            onFermer={fermerParGeste}
             fermerLibelle={t("malica.panneau.fermer")}
+            focusALOuverture={ouvertParGeste && bureau}
           >
             <PanneauCabinet />
             {panel ? <div className="mt-5 border-t border-border pt-4">{panel}</div> : null}
           </MalicaPanel>
         </div>
-      ) : (
-        <MalicaPoignee
-          nom={t("cab.malica.title")}
-          libelle={t("malica.panneau.ouvrir")}
-          onOuvrir={ouvrirPanneau}
-          className="fixed bottom-5 end-5 hidden lg:flex"
-        />
-      )}
+      ) : null}
+      {/* Panneau fermé, aucune poignée ne flotte au bureau : elle recouvrait la dernière
+          action de l'écran (« Valider », recette E-12, en fr, en et ar). Le bouton Malica
+          de la barre du haut ouvre le fil. */}
     </SurfaceComptabilite>
   );
 }
@@ -803,6 +810,9 @@ function Rail({
           >
             {t("portal.switch")}
           </Link>
+        ) : null}
+        {!replie ? (
+          <LienConfidentialite className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent" />
         ) : null}
         {!replie ? (
           <SeDeconnecter className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent disabled:opacity-60" />
@@ -1091,7 +1101,7 @@ function BarreDuHaut({
           // chiffres n'y tiennent pas, « 99+ » si, sur une ligne.
           <span
             aria-hidden
-            className="num absolute -end-px -top-px min-w-[14px] max-w-[calc(100%+2px)] whitespace-nowrap bg-marigold px-[3px] text-center text-[9px] font-semibold leading-[14px] tracking-[-0.02em] text-foreground"
+            className="num absolute -end-px -top-px min-w-[14px] max-w-[calc(100%+2px)] whitespace-nowrap bg-marigold px-[3px] text-center text-[9px] font-semibold leading-[14px] tracking-[-0.02em] text-primary-foreground"
           >
             {compteDuBadge(nonLues)}
           </span>

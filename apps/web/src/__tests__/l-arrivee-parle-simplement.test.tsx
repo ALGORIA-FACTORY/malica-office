@@ -22,6 +22,7 @@ const monde = vi.hoisted(() => ({
   forfait: null as null | { titulaire: boolean; pris_en_charge_par: string | null },
   matricule: "1234567A/A/M/000" as string | null,
   invitation: null as null | { statut: string; email: string; envoyeeLe: string },
+  invitationsRecues: [] as unknown[],
 }));
 const appels = vi.hoisted(() => ({
   creer: vi.fn(async (..._a: unknown[]) => "org-1"),
@@ -53,7 +54,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/malica/InvitationsPourMoi", () => ({ InvitationsPourMoi: () => null }));
 vi.mock("@/components/malica/LanguageSwitcher", () => ({ LanguageSwitcher: () => null }));
 vi.mock("@/components/malica/mon-espace-parti", () => ({ LienMonEspaceParti: () => null }));
-vi.mock("@/components/malica/se-deconnecter", () => ({ SeDeconnecter: () => null }));
+vi.mock("@/components/malica/se-deconnecter", () => ({
+  SeDeconnecter: () => <button type="button">app.signout</button>,
+}));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({
     matricule: monde.matricule,
@@ -86,6 +89,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           marquerMonArriveeVue: arrivee.marquer,
         }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
+        collab: depot({ invitationsPourMoi: async () => monde.invitationsRecues }),
         referential: depot({
           activePack: appels.pack,
           juridictions: async () => [{ jurisdiction: "TN", currency: "TND" }],
@@ -133,6 +137,7 @@ afterEach(() => {
     forfait: null,
     matricule: "1234567A/A/M/000",
     invitation: null,
+    invitationsRecues: [],
   });
 });
 
@@ -171,6 +176,25 @@ describe("4.1 — choisissez votre espace", () => {
     );
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
     expect(nav.aller).not.toHaveBeenCalledWith({ to: "/onboarding", replace: true });
+  });
+
+  // Recette D du 3 décembre 2026 (D-05) : la dirigeante d'une société, invitée comme
+  // collaboratrice d'un cabinet, était renvoyée dans sa société sans jamais voir l'invitation.
+  it("une dirigeante invitée par un cabinet reste ici pour lire son invitation", async () => {
+    monde.orgs = [SOCIETE];
+    monde.invitationsRecues = [
+      { id: "inv-1", organisation: "Cabinet Gamma", role: "collaborateur" },
+    ];
+    rendre(composant(RouteOffice));
+    await screen.findByText("landing.surfaces.pme.title");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(nav.aller).not.toHaveBeenCalledWith({ to: "/pme" });
+  });
+
+  it("sans invitation, la dirigeante d'une seule société entre dans sa société", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOffice));
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
   });
 
   it("une dirigeante ne voit ni rôle, ni mode de validation, ni juridiction", async () => {
@@ -220,6 +244,17 @@ describe("4.1 — choisissez votre espace", () => {
     expect(option.textContent).toContain("Tunisie");
     expect(option.textContent).toContain("dinar tunisien");
     expect(screen.queryByText("TN — TND")).toBeNull();
+  });
+});
+
+describe("A-03 — partir avant d'avoir créé sa société", () => {
+  // Recette du 3 décembre 2026 : un compte sans société arrivait ici sans aucun moyen de se
+  // déconnecter (le logo mène au portail, qui renvoie ici). Sur un poste partagé, la session
+  // restait ouverte.
+  it("la création de la société offre « Se déconnecter »", async () => {
+    rendre(composant(RouteOnboarding));
+    await screen.findByText(/onboarding\.jurisdiction\.option/);
+    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
   });
 });
 
@@ -284,6 +319,13 @@ describe("l'invitation de la comptabilité dès la création (22 novembre 2026)"
     await waitFor(() => expect(nav.aller).toHaveBeenCalled());
     expect(appels.creer).toHaveBeenCalledTimes(1);
     expect(appels.inviter).toHaveBeenCalledTimes(2);
+  });
+
+  it("un refus à la création s'annonce au lecteur d'écran (re-test F-20)", async () => {
+    appels.creer.mockRejectedValueOnce(new Error("refus.societe.matricule_archive"));
+    await remplir("");
+    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
   it("une comptabilité qui s'inscrit ne voit pas le champ", async () => {

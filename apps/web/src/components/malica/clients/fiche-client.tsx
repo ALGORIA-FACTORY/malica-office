@@ -26,6 +26,7 @@ import { ficheComplete } from "@/lib/etat-des-clients";
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { cn } from "@/lib/utils";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   ClientSummary,
@@ -276,8 +277,14 @@ export function NouveauClient({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
+  // Une société archivée porte ce matricule (F-04) : elle se réactive par la Tour, ne se recrée pas.
+  const archivee = vu?.societe === "archivee";
   const pret =
-    mf.trim() !== "" && nom.trim() !== "" && !dejaDansMalica && vu?.societe !== "deja_cliente";
+    mf.trim() !== "" &&
+    nom.trim() !== "" &&
+    !dejaDansMalica &&
+    !archivee &&
+    vu?.societe !== "deja_cliente";
 
   return (
     <Tiroir
@@ -336,6 +343,15 @@ export function NouveauClient({
           {vu?.societe === "deja_cliente" ? (
             <p role="status" className="text-[12.5px] text-muted-foreground sm:col-span-2">
               {t("cab.cli.nouveau.dejaCliente")}
+            </p>
+          ) : null}
+          {archivee ? (
+            <p
+              role="status"
+              data-matricule-archive
+              className="text-[12.5px] text-marigold-on-paper sm:col-span-2"
+            >
+              {t("cab.cli.nouveau.archivee")}
             </p>
           ) : null}
           {/* Une société déjà dans Malica : aucun autre champ, une demande de mandat. */}
@@ -440,12 +456,15 @@ export function FicheClient({
 
   // Le mandat demandé d'abord : la base ne dit rien du dirigeant tant que la
   // société n'a pas accepté (3.3).
+  // Le comptable interne n'a pas de mandat : l'en-tête dit la comptabilité interne (re-test D, D-03).
   const bandeau =
-    client.engagementStatus === "propose"
-      ? t("cab.cli.bandeau.mandat")
-      : !etat?.dirigeantPresent
-        ? t("cab.cli.bandeau.attente")
-        : `${client.legalId ?? ""} · ${t("cab.cli.bandeau.actif")}`;
+    etat?.origine === "interne"
+      ? `${client.legalId ?? ""} · ${t("cab.cli.bandeau.interne")}`
+      : client.engagementStatus === "propose"
+        ? t("cab.cli.bandeau.mandat")
+        : !etat?.dirigeantPresent
+          ? t("cab.cli.bandeau.attente")
+          : `${client.legalId ?? ""} · ${t("cab.cli.bandeau.actif")}`;
 
   return (
     <Tiroir
@@ -512,7 +531,8 @@ export function FicheClient({
             expert={expert}
             annoncer={annoncer}
           />
-        ) : onglet === "acces" && client.engagementStatus === "propose" ? (
+        ) : (onglet === "acces" || onglet === "mandat") && client.engagementStatus === "propose" ? (
+          // Un mandat seulement demandé : ni accès ni honoraires avant l'acceptation (D-08).
           <p className="text-[13px] text-muted-foreground">
             {t("cab.cli.mandat.demande")} · {t("cab.cli.mandat.attenteSociete")}
           </p>
@@ -594,7 +614,8 @@ function OngletSociete({
   const fige = useQuery({
     queryKey: ["matricule-fige", org.id, client.tenantId],
     queryFn: () => office().identity.matriculeFige(org.id, client.tenantId),
-    enabled: expert,
+    // Un mandat seulement demandé ne dit rien du dossier : la base refuserait (D-08).
+    enabled: expert && client.engagementStatus !== "propose",
   });
   const matriculeFige = fige.data !== false;
 
@@ -735,7 +756,7 @@ function OngletSociete({
                 .filter((r) => r.axe === axe)
                 .map((r) => (
                   <option key={r.code} value={r.code}>
-                    {r.libelle}
+                    {libelleDuRegime(r, t)}
                   </option>
                 ))}
             </select>

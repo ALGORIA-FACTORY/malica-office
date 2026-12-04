@@ -8,6 +8,10 @@
  *
  * La tour peut aussi demander un APERÇU : la dernière facture, avec l'en-tête qu'elle est en
  * train de saisir (pas encore enregistré) et un filigrane « spécimen ».
+ *
+ * La note d'honoraires d'une comptabilité (recette E-02) passe par la même mise en page
+ * (`useTelechargerLaNoteDHonoraires`) : préparée par `noteDHonorairesImprimable` depuis la note
+ * que l'écran a lue, dessinée sans le monogramme de Malica — l'émetteur est la comptabilité.
  */
 import { useMutation } from "@tanstack/react-query";
 
@@ -16,9 +20,10 @@ import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
-import type { EnteteDeFacture } from "@malica/socle/ports/repositories";
+import type { FactureImprimable } from "@/lib/facture-imprimable";
+import type { EnteteDeFacture, FactureHonorairesDossier } from "@malica/socle/ports/repositories";
 
-export interface DemandeDeFacture {
+interface DemandeDeFacture {
   factureId: string;
   /** L'aperçu de la tour : l'en-tête lu, revu par ce qu'elle est en train de saisir. */
   apercu?: (entete: EnteteDeFacture) => EnteteDeFacture;
@@ -45,20 +50,25 @@ const ERREURS_DU_PDF: readonly MessageKey[] = [
   "facture.pdf.sans_emetteur",
   "facture.pdf.canevas_indisponible",
   "facture.pdf.encodage_impossible",
+  "facture.pdf.note.non_emise",
 ];
 
-export function useTelechargerLaFacture() {
+type Traduire = ReturnType<typeof useI18n>["t"];
+
+/** Préparer, dessiner, enregistrer : le geste commun, et son erreur dans la langue du lecteur. */
+function useTelechargementPdf<D>(
+  preparer: (demande: D, t: Traduire, locale: string) => Promise<FactureImprimable>,
+  avecLaMarque: boolean,
+) {
   const { t, locale, dir } = useI18n();
   const telecharger = useMutation({
-    mutationFn: async (demande: DemandeDeFacture) => {
-      const detail = await office().facturation.factureDetail(demande.factureId);
-      const lue = demande.apercu ? { ...detail, entete: demande.apercu(detail.entete) } : detail;
-      const [{ factureImprimable }, { rendreFactureEnPdf }] = await Promise.all([
-        import("@/lib/facture-imprimable"),
+    mutationFn: async (demande: D) => {
+      const [imprimable, { rendreFactureEnPdf }] = await Promise.all([
+        preparer(demande, t, locale),
         import("@/capabilities/facture-pdf"),
       ]);
-      const imprimable = factureImprimable(lue, t, locale, Boolean(demande.apercu));
-      const rendu = await rendreFactureEnPdf(imprimable, dir, await chargerLaMarque());
+      const marque = avecLaMarque ? await chargerLaMarque() : null;
+      const rendu = await rendreFactureEnPdf(imprimable, dir, marque);
       return (await enregistrerUnFichier(rendu.blob, rendu.name)).chemin;
     },
   });
@@ -71,4 +81,38 @@ export function useTelechargerLaFacture() {
       : texteDeLErreur(e, "hooks/use-telecharger-la-facture", t("common.error"))
     : null;
   return { telecharger, erreur };
+}
+
+async function preparerLaFacture(
+  demande: DemandeDeFacture,
+  t: Traduire,
+  locale: string,
+): Promise<FactureImprimable> {
+  const detail = await office().facturation.factureDetail(demande.factureId);
+  const lue = demande.apercu ? { ...detail, entete: demande.apercu(detail.entete) } : detail;
+  const { factureImprimable } = await import("@/lib/facture-imprimable");
+  return factureImprimable(lue, t, locale, Boolean(demande.apercu));
+}
+
+export function useTelechargerLaFacture() {
+  return useTelechargementPdf(preparerLaFacture, true);
+}
+
+/** La note telle que l'écran l'a lue, et le jour de l'écran (la couleur du point). */
+interface DemandeDeNoteDHonoraires {
+  note: FactureHonorairesDossier;
+  aujourdhui: string;
+}
+
+async function preparerLaNote(
+  demande: DemandeDeNoteDHonoraires,
+  t: Traduire,
+  locale: string,
+): Promise<FactureImprimable> {
+  const { noteDHonorairesImprimable } = await import("@/lib/facture-imprimable");
+  return noteDHonorairesImprimable(demande.note, t, locale, demande.aujourdhui);
+}
+
+export function useTelechargerLaNoteDHonoraires() {
+  return useTelechargementPdf(preparerLaNote, false);
 }

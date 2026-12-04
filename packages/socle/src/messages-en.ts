@@ -76,10 +76,19 @@ export const en: Dict = {
   "auth.error.unreachable":
     "The service is not responding. Your credentials are not the problem — try again in a moment.",
   "auth.error.weakPassword":
-    "Check your e-mail address, and choose a password of at least 12 characters, not reused elsewhere.",
+    "Check your e-mail address, and choose a password of at least {n} characters, not reused elsewhere.",
   "auth.error.invalidCredentials": "Wrong email or password.",
   "auth.error.userExists": "An access already exists for this email. Use the Sign in tab.",
-  "auth.password.hint": "At least 12 characters, not reused elsewhere.",
+  "auth.password.hint": "At least {n} characters, not reused elsewhere.",
+  // A-02 / A-08 (QA of 3 December 2026): too many attempts, length checked while typing.
+  "auth.error.tooMany":
+    "Too many attempts. For your security, access is paused: try again in {delai}.",
+  "auth.error.tooMany.sansDelai":
+    "Too many attempts. For your security, access is paused: try again a little later.",
+  "auth.error.passwordTooShort": "The password must be at least {n} characters long.",
+  "auth.password.remaining#one": "{count} more character.",
+  "auth.password.remaining#other": "{count} more characters.",
+  "auth.password.remaining": "{count} more characters.",
   "auth.eyebrow": "Entry traceability",
   "auth.hero.1": "Every entry",
   "auth.hero.2": "traces back to its document.",
@@ -245,6 +254,7 @@ export const en: Dict = {
   "pack.ratified": "Reference set ratified",
   "pack.none": "No reference set loaded for this jurisdiction.",
 
+  "common.allerAuContenu": "Skip to content",
   "common.loading": "Loading…",
   "common.aide": "Learn more",
   "common.lireLaSuite": "Read more",
@@ -255,6 +265,17 @@ export const en: Dict = {
   "pme.reglages.abo.etat.active": "Active",
   "pme.reglages.abo.etat.suspendue": "Suspended",
   "pme.reglages.abo.etat.resiliee": "Cancelled",
+  "pme.reglages.resilier": "Cancel the subscription",
+  "pme.reglages.resilier.q": "Cancel your subscription?",
+  "pme.reglages.resilier.consequence":
+    "It stops at the end of the period already paid, or today if nothing is paid (trial included); nothing is refunded and your data is kept.",
+  "pme.reglages.resilier.confirmer": "Confirm cancellation",
+  "pme.reglages.resilier.garder": "Keep my subscription",
+  "pme.reglages.resilier.programmee":
+    "Cancellation set for {date}: the subscription stays active until then.",
+  "pme.reglages.resilier.annuler": "Undo the cancellation",
+  "pme.reglages.resilier.faite": "Subscription cancelled on {date}.",
+  "pme.reglages.resilier.annulee": "Cancellation undone: the subscription continues.",
   "pme.tva.sansDateCompte": "{count} documents with no month",
   "pme.tva.sansDateCompte#one": "{count} document with no month",
   "pme.tva.sansDateCompte#other": "{count} documents with no month",
@@ -307,6 +328,10 @@ export const en: Dict = {
   "common.cancel": "Cancel",
 
   "pme.nav.capture": "Capture",
+  "pme.archivee.titre": "Company archived on {date}: read only.",
+  "pme.archivee.texte":
+    "Its documents and entries are kept: you can read and print them, but no longer change them. To reactivate it, contact Malica support.",
+  "compte.confidentialite": "My data and privacy",
   "pme.noorg": "No SME organisation yet. Create one to start.",
   "pme.capture.photo": "Take a photo",
   "pme.list.transmettre.reste":
@@ -322,6 +347,12 @@ export const en: Dict = {
   "pme.list.transmettre.confirmer#other": "Confirm: send {count} documents",
   "pme.list.transmettre.fait#one": "One document has been sent to your accountant.",
   "pme.list.transmettre.fait#other": "{count} documents have been sent to your accountant.",
+  "pme.list.toutes": "All documents",
+  "libelle.remarque.court": "Too short to identify the transaction.",
+  "libelle.remarque.indistinct":
+    "Does not distinguish this entry from another one on the same day.",
+  "libelle.remarque.montant": "Repeats an amount the lines already carry.",
+  "libelle.remarque.long": "Longer than {max} characters: it will be cut in the trial balance.",
   "pme.list.empty": "No document yet.",
   "pme.list.nonLue": "Not read yet",
   "pme.list.sansEmetteur": "Issuer not found",
@@ -373,7 +404,7 @@ export const en: Dict = {
     "Reading took too long and I stopped it. Try again; if it happens again, retake the photo closer and flat.",
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
-  "pme.piece.supprimee": "This document has been deleted: it is no longer among your documents.",
+  "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
   "pme.piece.versLaSociete": "Move it to the company",
@@ -2236,6 +2267,8 @@ export const en: Dict = {
   "cab.settings.defauts": "These are the Socle defaults: the accountant has not set anything yet.",
   "cab.settings.cal.lede":
     "Dates come from the jurisdiction pack. This table says which apply to which sector, and for which year — it feeds the Deadlines tab of every file.",
+  "cab.settings.lectureSeule":
+    "The settings and the team are managed by the chartered accountant. You can consult them; for a change, ask them.",
   "cab.settings.cal.lectureSeule":
     "The accounting calendar is set by the chartered accountant. You can consult it; for a change or an extension, ask them.",
   "cab.settings.cal.exercice": "Year",
@@ -2457,6 +2490,9 @@ export const en: Dict = {
   "refus.reserve.dirigeant_ou_plateforme":
     "Only the company’s manager, or the platform, can create a licence.",
   "refus.reserve.proprietaire": "This action is reserved for the company’s owner.",
+  "refus.introuvable.membre": "This person is no longer part of the team.",
+  "refus.equipe.expert_non_retirable":
+    "A chartered accountant cannot be removed from the team this way: contact Malica support.",
   "refus.reserve.expert": "This action is reserved for the accounting team’s chartered accountant.",
   "refus.reserve.expert_mandate":
     "This action is reserved for the chartered accountant of the accounting team mandated on this file.",
@@ -2629,6 +2665,10 @@ export const en: Dict = {
   "refus.dossier.matricule_existant": "This tax ID already has a file: offer it a mandate.",
   "refus.societe.matricule_existant":
     "A company already has this tax ID. Ask its manager for access.",
+  "refus.societe.matricule_archive":
+    "An archived company has this tax ID. It is not created again: ask Malica support to reactivate it, with its history.",
+  "refus.societe.archivee":
+    "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
@@ -2695,7 +2735,8 @@ export const en: Dict = {
     "None of these documents has a readable original: nothing was exported.",
   "refus.export.reglage_absent":
     "The export limits are not set yet: exporting is not available for now.",
-  "refus.place.offre_pleine": "All the seats of this plan are taken ({places} in total).",
+  "refus.place.offre_pleine":
+    "All the seats of this plan are taken ({places} in total). The main owner can change plan or free a seat.",
   "refus.abonnement.deja_propose":
     "A subscription is already offered to or assigned to this file by an accountant.",
   "refus.abonnement.deja_l_offre_du_client":
@@ -2790,6 +2831,10 @@ export const en: Dict = {
   "refus.facturation.periode_fermee": "This period is already closed: a correction is a new entry.",
   "refus.facturation.emetteur_futur": "An issuer is designated for today or later.",
   "refus.facturation.emetteur_deja": "This organisation is already the issuer on this date.",
+  "refus.facturation.emetteur_sans_matricule":
+    "This company has no tax ID: it cannot issue invoices. Complete its profile first.",
+  "refus.facturation.reglage_identique":
+    "These settings already apply on this date: nothing changed.",
   "refus.facturation.serie_absente":
     "No invoice series is in force: the tower must set one (Invoices).",
   "refus.facturation.serie_epuisee":
@@ -3348,6 +3393,11 @@ export const en: Dict = {
   "pme.echeances.source": "Dates derived from the active jurisdiction pack.",
   "fiche.champ.forme": "Legal form",
   "fiche.champ.mode": "Filing mode",
+  "fiche.regime.imposition.reel": "Actual-profit regime",
+  "fiche.regime.imposition.forfaitaire": "Flat-rate regime",
+  "fiche.regime.tva.assujetti": "Liable to VAT",
+  "fiche.regime.tva.non_assujetti": "Not liable to VAT",
+  "fiche.regime.tva.partiel": "Partially liable (deduction ratio)",
   "fiche.forme.physique": "Natural person",
   "fiche.forme.morale": "Legal entity",
   "fiche.mode.papier": "Paper filing",
@@ -3567,6 +3617,10 @@ export const en: Dict = {
   "pme.mandat.accepter": "Accept the mandate",
   "pme.mandat.refuser": "Decline",
   "pme.mandat.accepterEtQuitter": "Accept and leave {ancienne}",
+  "pme.mandat.abonnementApres":
+    "{cabinet} pays for your {offre} subscription today: after this change, you keep it and pay for it yourself, at the public price.",
+  "pme.inviterCompta.interneSousMandat":
+    "Your external accounting team keeps your books while its mandate is active: your in-house accountant can join, but will only get their accounting space when that mandate ends.",
   "pme.mandat.quitter.aide":
     "{ancienne} currently keeps your accounts. If you accept, it stops today and {cabinet} starts the same day, with no gap. {ancienne} is told your reason and keeps its archive, read-only.",
   "pme.mandat.quitter.motif": "Why are you leaving {ancienne}?",
@@ -3584,6 +3638,12 @@ export const en: Dict = {
   "cab.settings.invitations": "Pending invitations",
   "cab.settings.invitations.hint":
     "A person joins the accounting team by signing in with the invited address.",
+  "cab.equipe.retirer.titre": "Remove someone who is leaving",
+  "cab.equipe.retirer.aide":
+    "They will no longer read any file. Their files go back to having no assignee; their work stays.",
+  "cab.equipe.retirer": "Remove",
+  "cab.equipe.retirer.confirmer": "Confirm removal",
+  "cab.equipe.retire": "{nom} is no longer part of the team.",
   "cab.settings.inviter": "Invite a staff member",
   "cab.journal.engagement.accepte": "Mandate accepted by the client",
   "cab.journal.engagement.refuse": "Mandate declined by the client",
@@ -3871,11 +3931,13 @@ export const en: Dict = {
   "cab.hono.facture.kicker.brouillon": "Draft · editable",
   "cab.hono.facture.titre": "Invoice {numero}",
   "cab.hono.facture.titre.brouillon": "Draft invoice",
+  "cab.hono.facture.titre.avoir": "Credit note {numero}",
   "cab.hono.facture.supprimer": "Delete the draft",
   "cab.hono.facture.enregistrer": "Save",
   "cab.hono.facture.emettre": "Issue",
   "cab.hono.facture.encaisser": "Record a payment",
   "cab.hono.facture.avoir": "Cancel with a credit note",
+  "cab.hono.facture.pdf": "Download as PDF",
   "cab.hono.facture.nonEnregistre": "Unsaved changes: totals will be recomputed when saved.",
   "cab.hono.facture.avoir.lede":
     "A credit note repeats invoice {numero} line by line, in negative, and takes its own number. The invoice becomes “cancelled”; nothing is erased.",
@@ -3923,7 +3985,7 @@ export const en: Dict = {
   "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · pack {pack}",
   "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · pack {pack}",
   "cab.dos.depuis.inconnu": "unknown date",
-  "cab.dos.pack.inconnu": "pack not found",
+  "cab.dos.pack.inconnu": "not found",
   "cab.dos.superviser": "Supervise ({n})",
   "cab.dos.kpi.ca": "Revenue",
   "cab.dos.kpi.ca.ctx": "income, year to date",
@@ -3976,6 +4038,8 @@ export const en: Dict = {
   "cab.dos.mois": "Month",
   "cab.dos.panel":
     "I read this file through its booked entries: the income statement and VAT come from the Socle engines, with their period. I compute nothing myself.",
+  "cab.dos.horsPerimetre":
+    "This file is not assigned to you, or is not a client of your accounting team.",
   "cab.pil.panel":
     "I read the accounting team’s workload in its assignments and delays. I assign nobody: I show where the queue piles up.",
   "cab.pv.title": "Meeting minutes",
@@ -4432,6 +4496,9 @@ export const en: Dict = {
   "tour.grille.date":
     "Effective date (the notice period applies: the check gives the first allowed date)",
   "tour.grille.offres": "Plans",
+  "tour.grille.recharge": "Top-up of {count} reads",
+  "tour.grille.recharge#one": "Top-up of 1 read",
+  "tour.grille.recharge#other": "Top-up of {count} reads",
   "tour.grille.recharges": "Top-ups",
   "tour.grille.verifier": "Check",
   "tour.grille.publier": "Publish",
@@ -4794,6 +4861,15 @@ export const en: Dict = {
     "Your subscription is due: {montant} incl. VAT to pay by {date}, your {credit} balance already deducted. The invoice is issued on payment.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
+  "pme.abonnement.resiliee.titre": "Your subscription is cancelled",
+  "pme.abonnement.resiliee.corps":
+    "It ended on {date}. Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
+  "pme.abonnement.resiliee.repartir":
+    "To start again, write to us from Settings › “Report a problem”: we will reopen your subscription with you.",
+  "pme.abonnement.resiliee.voir": "See my subscription",
+  "pme.nav.resiliee": "Subscription cancelled",
   "pme.abonnement.ferme.titre": "Your file is closed",
   "pme.abonnement.ferme.corps":
     "Your renewal was not paid by {date}. Your data and documents are kept, and no invoice or debt was created: a payment of {montant} incl. VAT reopens your file.",
@@ -4841,6 +4917,8 @@ export const en: Dict = {
   "pme.reglages.paiement.factureReglee": "Paid, thank you: the invoice is settled.",
   "pme.reglages.paiement.simuleSansEffet":
     "Simulated payment: no money came in, the invoice is still due.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "Simulated payment: no money came in, your subscription does not change.",
   "pme.reglages.paiement.refuse": "Payment declined. You can try again.",
   "pme.reglages.paiement.enAttente": "Payment being confirmed.",
   "pme.reglages.paiement.verifier": "Check the payment",
@@ -4865,8 +4943,25 @@ export const en: Dict = {
   "refus.paiement.hote_non_autorise": "This address does not belong to this payment provider.",
   "refus.paiement.montant_different":
     "The amount confirmed by the provider is not the payment amount: nothing was settled, and the ALGORIA team has been notified.",
+  "pme.paiement.detail.abonnement": "{offre} subscription — {du} to {au}",
+  "pme.paiement.detail.annuel": "{offre} annual subscription — {du} to {au}",
+  "pme.paiement.detail.annuelOffert":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.annuelOffert#one":
+    "{offre} annual subscription — {du} to {au}, including 1 free month",
+  "pme.paiement.detail.annuelOffert#other":
+    "{offre} annual subscription — {du} to {au}, including {count} free months",
+  "pme.paiement.detail.recharge": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.recharge#one": "Top-up of 1 read — {le}",
+  "pme.paiement.detail.recharge#other": "Top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "Automatic top-up of 1 read — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "Automatic top-up of {count} reads — {le}",
+  "pme.paiement.detail.releve": "Statement for {mois}",
   "pme.reglages.paiement.facture": "Invoice {numero}",
   "pme.reglages.factures.titre": "Your invoices",
+  "pme.reglages.factures.vide":
+    "No invoices yet: the first one appears here as soon as you make your first payment.",
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
   "pme.reglages.factures.solde":
     "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",
@@ -4923,6 +5018,12 @@ export const en: Dict = {
     "No issuer was designated on this invoice’s date: it cannot be printed.",
   "facture.pdf.canevas_indisponible": "This browser cannot draw the invoice.",
   "facture.pdf.encodage_impossible": "The invoice could not be turned into a PDF.",
+  "facture.pdf.note.surtitre": "FEE NOTE · ORIGINAL",
+  "facture.pdf.note.titre": "Fee note",
+  "facture.pdf.note.avoir.surtitre": "CREDIT NOTE · ORIGINAL",
+  "facture.pdf.note.avoir.titre": "Credit note",
+  "facture.pdf.note.objet": "Fees from {du} to {au}.",
+  "facture.pdf.note.non_emise": "Only an issued note can be downloaded.",
   "pme.reglages.factures.etat.a_echoir": "Not yet due",
   "pme.reglages.factures.etat.en_retard": "Overdue",
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
@@ -5967,6 +6068,10 @@ export const en: Dict = {
   "cab.cli.abo.ligne.paye": "{offre} · paid by you",
   "cab.cli.abo.ligne.places": "{places} extra seats",
   "cab.cli.abo.ligne.descente": "downgrade awaiting the owner",
+  "cab.cli.vide.confie.titre": "No client file has been assigned to you yet",
+  "cab.cli.vide.confie.lede":
+    "The chartered accountant of your accounting team assigns you the files you follow: they will appear here.",
+  "cab.cli.bandeau.interne": "in-house accounting",
   "cab.cli.vide.titre": "Bring in your clients",
   "cab.cli.vide.lede":
     "Each client arrives with its owner invited, its mandate and its subscription. Nothing is billed until the owner joins.",
@@ -5991,6 +6096,8 @@ export const en: Dict = {
   "cab.cli.nouveau.existant":
     "This company is already in Malica. Send it a mandate request: once accepted, its file joins you.",
   "cab.cli.nouveau.demander": "Send a mandate request",
+  "cab.cli.nouveau.archivee":
+    "An archived company has this tax ID. It cannot be created again: ask Malica support to reactivate it, with its history.",
   "cab.cli.nouveau.dejaCliente":
     "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":
@@ -6095,6 +6202,13 @@ export const en: Dict = {
   "cab.cli.abo.ok.propose": "Plan offered · the owner answers",
   "cab.cli.abo.ok.attente": "Plan ready · it starts when the owner joins",
   "cab.cli.abo.ok.montee": "Plan upgraded · the owner is notified",
+  "cab.cli.abo.effet.montee.frontiere":
+    "Upgrade on {date}, when the current period ends: the owner is only notified. Your invoice will then be {prix} excl. tax per month.",
+  "cab.cli.abo.relai": "Switching to {offre} on {date}",
+  "cab.cli.abo.relai.fige": "This change is saved: nothing else can be changed before that date.",
+  "cab.cli.abo.accepte.detail": "Takes effect on {date}.",
+  "cab.cli.abo.ok.frontiere": "Change saved · it takes effect when the current period ends",
+  "cab.cli.abo.ligne.relai": "switching to {offre} on {date}",
   "cab.cli.abo.ok.descente": "Downgrade requested · the owner must accept",
   "cab.cli.abo.ok.retiree": "Offer withdrawn",
   "cab.cli.abo.ok.arrete": "Coverage stopped · the owner is notified",
@@ -6265,6 +6379,11 @@ export const en: Dict = {
   "pme.payer.cgv.lien": "terms of sale",
   "pme.payer.cgv.version": "(version of {version}).",
   "pme.payer.cgv.requise": "Tick the box above to choose a payment method.",
+  "cab.cli.abo.mandatNonAccepte":
+    "Your mandate has not yet been accepted by its manager: nothing can be assigned before then.",
+  "cab.cli.abo.ligne.sienne": "chosen by the company",
+  "cab.cli.abo.ligne.apresMandat": "once the mandate is accepted",
+  "cab.cli.interne.sansObjet": "Not applicable in-house",
   "cab.cli.abo.inscriteSeule":
     "This company signed up to Malica on its own: its subscription is its own, and it chooses it. You keep its books; you do not assign it a subscription.",
   "common.serviceInterrompu": "The service was briefly interrupted: try again in a few seconds.",

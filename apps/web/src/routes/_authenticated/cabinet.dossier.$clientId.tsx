@@ -78,22 +78,33 @@ function CabinetClient() {
     queryFn: () => office().supervision.listClients(org.id),
   });
   const client = (clients.data ?? []).find((c) => c.tenantId === clientId) ?? null;
+  // Mandat terminé : l'archive se relit ; rien ne s'y arrête (re-test F-06, règle 10).
+  const enArchive = client !== null && client.engagementStatus !== "actif";
 
   useEffect(() => {
     if (client) ecrireDossierCourant({ id: client.tenantId, name: client.name });
   }, [client]);
 
+  /*
+   * Rien du dossier ne se demande tant qu'il n'est pas dans la liste de la
+   * personne (N-06) : hors de son périmètre, la base refusait chaque lecture, et
+   * l'écran les rejouait. La liste est déjà chargée par l'espace du cabinet.
+   */
+  const dansLePerimetre = client !== null;
   const queue = useQuery({
     queryKey: ["cab-queue", org.id, clientId],
     queryFn: () => office().supervision.queue(org.id, clientId),
+    enabled: dansLePerimetre,
   });
   const echeances = useQuery({
     queryKey: ["cab-echeances", org.id, [clientId], locale],
     queryFn: () => office().collab.echeances([clientId], locale),
+    enabled: dansLePerimetre,
   });
   const journal = useQuery({
     queryKey: ["cab-journal", clientId],
     queryFn: () => office().supervision.journalDuMandat(clientId),
+    enabled: dansLePerimetre,
   });
   /**
    * Ce que Malica demande sur les charges de ce dossier.
@@ -104,6 +115,7 @@ function CabinetClient() {
   const questions = useQuery({
     queryKey: ["cab-questions", clientId],
     queryFn: () => office().charges.questions(clientId),
+    enabled: dansLePerimetre,
   });
 
   /*
@@ -188,7 +200,9 @@ function CabinetClient() {
     );
   }
   if (!client) {
-    return <EmptyState>{t("cab.clients.empty")}</EmptyState>;
+    // Ce dossier n'est pas dans sa liste : il ne lui est pas confié, ou n'est pas un client
+    // de la comptabilité. On le dit tel quel, sans laisser croire qu'elle n'a aucun client.
+    return <EmptyState>{t("cab.dos.horsPerimetre")}</EmptyState>;
   }
 
   // La devise est celle du dossier, jamais un repli (R4).
@@ -582,13 +596,15 @@ function CabinetClient() {
                * Le cabinet arrête — ou confirme — la ligne de chaque nature,
                * même un mois sans TVA (R10). La base dit qui en a le droit.
                */}
-              <ArreterLaDeclaration
-                cabinetId={org.id}
-                dossierId={clientId}
-                packId={synthese.pack.id}
-                periode={periode}
-                declaration={synthese.declaration}
-              />
+              {enArchive ? null : (
+                <ArreterLaDeclaration
+                  cabinetId={org.id}
+                  dossierId={clientId}
+                  packId={synthese.pack.id}
+                  periode={periode}
+                  declaration={synthese.declaration}
+                />
+              )}
             </section>
           ) : null}
 
@@ -596,7 +612,7 @@ function CabinetClient() {
            * ---- la règle de change du dossier (R10 ; revue de #148) : le même
            * geste que la déclaration, la même résolution dossier → cabinet → pack.
            */}
-          {synthese.pack ? (
+          {synthese.pack && !enArchive ? (
             <ArreterLaRegleDeChange
               cabinetId={org.id}
               dossierId={clientId}

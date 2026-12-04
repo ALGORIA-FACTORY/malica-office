@@ -16,6 +16,7 @@ import appCss from "../styles.css?url";
 import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
+import { LienDEvitement } from "@/components/malica/lien-d-evitement";
 import { I18nProvider } from "@/i18n";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
 import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
@@ -419,6 +420,8 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        {/* Le premier arrêt de chaque page : passer la navigation (recette H-10). */}
+        <LienDEvitement />
         <GardeDeVersion>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />

@@ -121,6 +121,12 @@ function OfficeHome() {
       void navigate({ to: "/onboarding", replace: true });
       return;
     }
+    /*
+     * Recette D du 3 décembre 2026 (D-05) : la dirigeante d'une société, invitée comme
+     * collaboratrice d'un cabinet, était renvoyée dans sa société sans jamais voir l'invitation.
+     * Une invitation reçue garde la personne ici, où elle se lit et se rejoint.
+     */
+    if (!invitations.isFetched || (invitations.data ?? []).length > 0) return;
     if (pmeOrgs.length > 0 && cabinetOrgs.length === 0) void navigate({ to: "/pme" });
     if (cabinetOrgs.length > 0 && pmeOrgs.length === 0) void navigate({ to: "/cabinet" });
   }, [

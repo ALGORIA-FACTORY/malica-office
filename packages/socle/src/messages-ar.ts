@@ -74,10 +74,19 @@ export const ar: Dict = {
   "auth.error.unreachable":
     "الخدمة لا تستجيب. ليست بيانات الدخول هي السبب — أعد المحاولة بعد لحظات.",
   "auth.error.weakPassword":
-    "تحقق من عنوان بريدك الإلكتروني، واختر كلمة مرور من 12 حرفًا على الأقل، غير مستعملة في مكان آخر.",
+    "تحقق من عنوان بريدك الإلكتروني، واختر كلمة مرور من {n} حرفًا على الأقل، غير مستعملة في مكان آخر.",
   "auth.error.invalidCredentials": "البريد أو كلمة السر غير صحيحة.",
   "auth.error.userExists": "يوجد حساب بهذا البريد. استعمل تبويب الدخول.",
-  "auth.password.hint": "12 حرفًا على الأقل، وغير مستعملة في مكان آخر.",
+  "auth.password.hint": "{n} حرفًا على الأقل، وغير مستعملة في مكان آخر.",
+  // A-02 / A-08 : محاولات كثيرة، وطول كلمة السر يُراقب أثناء الكتابة.
+  "auth.error.tooMany":
+    "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد {delai}.",
+  "auth.error.tooMany.sansDelai":
+    "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد قليل.",
+  "auth.error.passwordTooShort": "يجب أن تتكون كلمة السر من {n} حرفًا على الأقل.",
+  "auth.password.remaining#one": "بقي حرف واحد.",
+  "auth.password.remaining#other": "الأحرف المتبقية: {count}.",
+  "auth.password.remaining": "الأحرف المتبقية: {count}.",
   "auth.eyebrow": "تتبّع القيود",
   "auth.hero.1": "كل قيد",
   "auth.hero.2": "يعود إلى مستنده.",
@@ -239,6 +248,7 @@ export const ar: Dict = {
   "pack.ratified": "مرجع مصادق عليه",
   "pack.none": "لا يوجد مرجع محمّل لهذه الولاية.",
 
+  "common.allerAuContenu": "الانتقال إلى المحتوى",
   "common.loading": "جارٍ التحميل…",
   "common.aide": "اعرف المزيد",
   "common.lireLaSuite": "قراءة المزيد",
@@ -249,6 +259,17 @@ export const ar: Dict = {
   "pme.reglages.abo.etat.active": "نشطة",
   "pme.reglages.abo.etat.suspendue": "معلّقة",
   "pme.reglages.abo.etat.resiliee": "منتهية",
+  "pme.reglages.resilier": "إنهاء الاشتراك",
+  "pme.reglages.resilier.q": "إنهاء اشتراككم؟",
+  "pme.reglages.resilier.consequence":
+    "يتوقف عند نهاية الفترة المدفوعة، أو اليوم إن لم يُدفع شيء (بما في ذلك فترة التجربة)؛ لا يُستردّ أي مبلغ وتُحفظ بياناتكم.",
+  "pme.reglages.resilier.confirmer": "تأكيد الإنهاء",
+  "pme.reglages.resilier.garder": "الإبقاء على اشتراكي",
+  "pme.reglages.resilier.programmee":
+    "الإنهاء مقرّر يوم {date}: يبقى الاشتراك ساريًا إلى ذلك الحين.",
+  "pme.reglages.resilier.annuler": "التراجع عن الإنهاء",
+  "pme.reglages.resilier.faite": "أُنهي الاشتراك يوم {date}.",
+  "pme.reglages.resilier.annulee": "أُلغي الإنهاء: يستمر الاشتراك.",
   "pme.tva.sansDateCompte": "{count} وثائق دون شهر",
   "pme.tva.sansDateCompte#one": "وثيقة واحدة دون شهر",
   "pme.tva.sansDateCompte#other": "{count} وثائق دون شهر",
@@ -301,6 +322,10 @@ export const ar: Dict = {
   "common.cancel": "إلغاء",
 
   "pme.nav.capture": "التقاط",
+  "pme.archivee.titre": "شركة مؤرشفة منذ {date}: للقراءة فقط.",
+  "pme.archivee.texte":
+    "وثائقها وقيودها محفوظة: يمكنك قراءتها وطباعتها، لا تعديلها. لإعادة تفعيلها، اتصل بدعم Malica.",
+  "compte.confidentialite": "بياناتي والخصوصية",
   "pme.noorg": "لا توجد مؤسسة بعد. أنشئ واحدة للبدء.",
   "pme.capture.photo": "التقاط صورة",
   "pme.list.transmettre.reste": "{count} وثائق للشركة لم تُرسل بعد إلى محاسبك.",
@@ -313,6 +338,11 @@ export const ar: Dict = {
   "pme.list.transmettre.confirmer#other": "تأكيد: إرسال {count} وثائق",
   "pme.list.transmettre.fait#one": "أُرسلت وثيقة واحدة إلى محاسبك.",
   "pme.list.transmettre.fait#other": "أُرسلت {count} وثائق إلى محاسبك.",
+  "pme.list.toutes": "كلّ الوثائق",
+  "libelle.remarque.court": "قصير جدًا لتحديد العملية.",
+  "libelle.remarque.indistinct": "لا يميّز هذا القيد عن قيد آخر في اليوم نفسه.",
+  "libelle.remarque.montant": "يكرّر مبلغًا تحمله الأسطر أصلًا.",
+  "libelle.remarque.long": "يتجاوز {max} حرفًا وسيُقطع في ميزان المراجعة.",
   "pme.list.empty": "لا توجد وثيقة.",
   "pme.list.nonLue": "لم تُقرأ بعد",
   "pme.list.sansEmetteur": "لم يُعثر على المُصدِر",
@@ -359,7 +389,7 @@ export const ar: Dict = {
     "استغرقت القراءة وقتًا طويلًا فأوقفتها. أعد المحاولة؛ وإن تكرّر ذلك فأعد التقاط الصورة عن قرب وبشكل مستوٍ.",
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
-  "pme.piece.supprimee": "حُذفت هذه الوثيقة: لم تعد ضمن وثائقك.",
+  "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
   "pme.piece.versLaSociete": "نقلها إلى الشركة",
@@ -2179,6 +2209,8 @@ export const ar: Dict = {
   "cab.settings.defauts": "هذه إعدادات السوكل الافتراضية: لم تضبط المحاسبة شيئًا بعد.",
   "cab.settings.cal.lede":
     "التواريخ تأتي من حزمة الاختصاص. يقول هذا الجدول أيّها ينطبق على أي قطاع ولأي سنة — وهو ما يغذّي تبويب الآجال في كل ملف.",
+  "cab.settings.lectureSeule":
+    "يدير الخبير إعدادات المحاسبة وفريقها. يمكنك الاطّلاع عليها؛ لأيّ تغيير، توجّه إليه.",
   "cab.settings.cal.lectureSeule":
     "يضبط الخبير رزنامة المحاسبة. يمكنك الاطّلاع عليها؛ لأيّ تغيير أو تأجيل، توجّه إليه.",
   "cab.settings.cal.exercice": "السنة",
@@ -2384,6 +2416,9 @@ export const ar: Dict = {
   "refus.reserve.dirigeant": "هذا الإجراء مخصّص لمسيّر الشركة.",
   "refus.reserve.dirigeant_ou_plateforme": "وحده مسيّر الشركة، أو المنصة، يُنشئ رخصة.",
   "refus.reserve.proprietaire": "هذا الإجراء مخصّص لمالك الشركة.",
+  "refus.introuvable.membre": "لم يعد هذا الشخص ضمن الفريق.",
+  "refus.equipe.expert_non_retirable":
+    "لا يُسحب الخبير المحاسب من الفريق بهذه الطريقة: اتصل بدعم Malica.",
   "refus.reserve.expert": "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة.",
   "refus.reserve.expert_mandate":
     "هذا الإجراء مخصّص للخبير المحاسب في المحاسبة المكلَّفة بهذا الملف.",
@@ -2540,6 +2575,10 @@ export const ar: Dict = {
   "refus.dossier.matricule_existant": "لهذا المعرّف الجبائي ملف مسبقًا: اقترح عليه تكليفًا.",
   "refus.societe.matricule_existant":
     "توجد شركة تحمل هذا المعرّف الجبائي مسبقًا. اطلب الوصول من مسيّرها.",
+  "refus.societe.matricule_archive":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
+  "refus.societe.archivee":
+    "هذه الشركة مؤرشفة: تُقرأ بياناتها ولا تُعدَّل. لإعادة تفعيلها، اتصل بدعم Malica.",
   "refus.dossier.a_son_dirigeant": "لهذا الملف مسيّره مسبقًا.",
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
@@ -2597,7 +2636,8 @@ export const ar: Dict = {
   "refus.export.trop_de_demandes": "يجري بالفعل تحضير تصدير لهذه الشركة. أعد المحاولة بعد لحظة.",
   "refus.export.originaux_absents": "لا يوجد أصل مقروء لهذه الوثائق: لم يُصدَّر شيء.",
   "refus.export.reglage_absent": "لم تُضبط حدود التصدير بعد: التصدير غير متاح حاليًا.",
-  "refus.place.offre_pleine": "كلّ مقاعد هذه الباقة مشغولة ({places} في المجموع).",
+  "refus.place.offre_pleine":
+    "كلّ مقاعد هذه الباقة مشغولة ({places} في المجموع). يمكن للمالك الرئيسي تغيير الباقة أو تحرير مقعد.",
   "refus.abonnement.deja_propose": "اشتراك مقترح أو مُسند مسبقًا لهذا الملف من محاسبة.",
   "refus.abonnement.deja_l_offre_du_client":
     "لدى الحريف هذا العرض مسبقًا على نفقته: لا شيء للترقية.",
@@ -2678,6 +2718,10 @@ export const ar: Dict = {
   "refus.facturation.periode_fermee": "هذه الفترة مغلقة مسبقًا: التصحيح قيد جديد.",
   "refus.facturation.emetteur_futur": "يُعيَّن المُصدِر لليوم أو لما بعده.",
   "refus.facturation.emetteur_deja": "هذه المؤسسة هي المُصدِر مسبقًا في هذا التاريخ.",
+  "refus.facturation.emetteur_sans_matricule":
+    "ليس لهذه المؤسسة معرّف جبائي: لا يمكنها إصدار الفواتير. أكمل بياناتها أولًا.",
+  "refus.facturation.reglage_identique":
+    "هذا الإعداد ساري المفعول مسبقًا في هذا التاريخ: لم يتغيّر شيء.",
   "refus.facturation.serie_absente": "لا توجد سلسلة فواتير سارية: يجب أن يضبطها البرج (الفواتير).",
   "refus.facturation.serie_epuisee":
     "عدّاد السلسلة ممتلئ لهذه السنة: يجب أن يوسّع البرج عدد أرقامه.",
@@ -3184,6 +3228,11 @@ export const ar: Dict = {
   "pme.echeances.source": "تواريخ مستخرجة من حزمة الاختصاص السارية.",
   "fiche.champ.forme": "الشكل القانوني",
   "fiche.champ.mode": "طريقة الإيداع",
+  "fiche.regime.imposition.reel": "النظام الحقيقي",
+  "fiche.regime.imposition.forfaitaire": "النظام التقديري",
+  "fiche.regime.tva.assujetti": "خاضع للأداء على القيمة المضافة",
+  "fiche.regime.tva.non_assujetti": "غير خاضع للأداء على القيمة المضافة",
+  "fiche.regime.tva.partiel": "خاضع جزئيًا (نسبة الطرح)",
   "fiche.forme.physique": "شخص طبيعي",
   "fiche.forme.morale": "شخص معنوي",
   "fiche.mode.papier": "إيداع ورقي",
@@ -3396,6 +3445,10 @@ export const ar: Dict = {
   "pme.mandat.accepter": "قبول الوكالة",
   "pme.mandat.refuser": "رفض",
   "pme.mandat.accepterEtQuitter": "قبول ومغادرة {ancienne}",
+  "pme.mandat.abonnementApres":
+    "تدفع {cabinet} اليوم اشتراككم {offre}: بعد هذا التغيير، تحتفظون به وتدفعونه بأنفسكم، بالسعر العام.",
+  "pme.inviterCompta.interneSousMandat":
+    "تمسك محاسبتكم الخارجية حساباتكم ما دام تكليفها ساريًا: يمكن لمحاسبكم الداخلي الانضمام، لكنه لن يحصل على فضاء المحاسبة إلا عند انتهاء هذا التكليف.",
   "pme.mandat.quitter.aide":
     "تمسك {ancienne} محاسبتكم حاليًا. بالقبول تنتهي مهمتها اليوم وتبدأ {cabinet} في اليوم نفسه دون انقطاع. تُعلَم {ancienne} بسببكم وتحتفظ بأرشيفها للقراءة فقط.",
   "pme.mandat.quitter.motif": "لماذا تغادرون {ancienne}؟",
@@ -3412,6 +3465,12 @@ export const ar: Dict = {
   "portal.invitations.expire": "صالحة حتى {date}",
   "cab.settings.invitations": "دعوات معلّقة",
   "cab.settings.invitations.hint": "ينضم الشخص إلى المحاسبة بتسجيل الدخول بالعنوان المدعو.",
+  "cab.equipe.retirer.titre": "سحب شخص يغادر",
+  "cab.equipe.retirer.aide":
+    "لن يطّلع بعد الآن على أي ملف. تعود ملفاته دون متعاون، ويبقى ما أنجزه.",
+  "cab.equipe.retirer": "سحب",
+  "cab.equipe.retirer.confirmer": "تأكيد السحب",
+  "cab.equipe.retire": "لم يعد {nom} ضمن الفريق.",
   "cab.settings.inviter": "دعوة متعاون",
   "cab.journal.engagement.accepte": "قبل الحريف الوكالة",
   "cab.journal.engagement.refuse": "رفض الحريف الوكالة",
@@ -3693,11 +3752,13 @@ export const ar: Dict = {
   "cab.hono.facture.kicker.brouillon": "مسودة · قابلة للتعديل",
   "cab.hono.facture.titre": "الفاتورة {numero}",
   "cab.hono.facture.titre.brouillon": "فاتورة في طور المسودة",
+  "cab.hono.facture.titre.avoir": "إشعار دائن {numero}",
   "cab.hono.facture.supprimer": "حذف المسودة",
   "cab.hono.facture.enregistrer": "حفظ",
   "cab.hono.facture.emettre": "إصدار",
   "cab.hono.facture.encaisser": "تحصيل",
   "cab.hono.facture.avoir": "إلغاء بإشعار دائن",
+  "cab.hono.facture.pdf": "تنزيل بصيغة PDF",
   "cab.hono.facture.nonEnregistre": "تعديلات غير محفوظة: تُعاد المجاميع عند الحفظ.",
   "cab.hono.facture.avoir.lede":
     "يعيد الإشعار الدائن الفاتورة {numero} بندًا بندًا، بالسالب، ويأخذ رقمه الخاص. تصبح الفاتورة « ملغاة »؛ لا يُمحى شيء.",
@@ -3745,7 +3806,7 @@ export const ar: Dict = {
   "cab.dos.sous": "إقفال السنة {cloture} · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.sous.sansCloture": "إقفال السنة غير محدد · وكالة منذ {depuis} · حزمة {pack}",
   "cab.dos.depuis.inconnu": "تاريخ غير معروف",
-  "cab.dos.pack.inconnu": "حزمة غير موجودة",
+  "cab.dos.pack.inconnu": "غير موجودة",
   "cab.dos.superviser": "الإشراف ({n})",
   "cab.dos.kpi.ca": "رقم المعاملات",
   "cab.dos.kpi.ca.ctx": "إيرادات، تراكم السنة",
@@ -3797,6 +3858,7 @@ export const ar: Dict = {
   "cab.dos.mois": "الشهر",
   "cab.dos.panel":
     "أقرأ هذا الملف من قيوده المحاسَبة: حساب النتيجة والأداء يأتيان من محرّكات السوكل مع فترتهما. لا أحسب شيئًا بنفسي.",
+  "cab.dos.horsPerimetre": "هذا الملف غير مُسنَد إليك، أو ليس من حرفاء محاسبتك.",
   "cab.pil.panel":
     "أقرأ عبء المحاسبة في توزيعاتها وآجالها. لا أوزّع أحدًا: أُظهر أين تتراكم القائمة.",
   "cab.pv.title": "محاضر الجلسات",
@@ -4239,6 +4301,9 @@ export const ar: Dict = {
   "tour.grille": "جدول الأسعار",
   "tour.grille.date": "تاريخ السريان (تُطبَّق مهلة الإشعار: يذكر التحقق أول تاريخ مسموح)",
   "tour.grille.offres": "الباقات",
+  "tour.grille.recharge": "رصيد {count} قراءة",
+  "tour.grille.recharge#one": "رصيد قراءة واحدة",
+  "tour.grille.recharge#other": "رصيد {count} قراءة",
   "tour.grille.recharges": "الأرصدة",
   "tour.grille.verifier": "تحقق",
   "tour.grille.publier": "نشر",
@@ -4591,6 +4656,15 @@ export const ar: Dict = {
     "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
+  "pme.abonnement.resiliee.titre": "تمّ إنهاء اشتراككم",
+  "pme.abonnement.resiliee.corps":
+    "انتهى يوم {date}. تُحفظ بياناتكم ووثائقكم: تبقى إعداداتكم وفواتيركم متاحة للاطّلاع، لكن لا تُضاف أي وثيقة ولا تُقرأ.",
+  "pme.abonnement.resiliee.corps.sansDate":
+    "تُحفظ بياناتكم ووثائقكم: تبقى إعداداتكم وفواتيركم متاحة للاطّلاع، لكن لا تُضاف أي وثيقة ولا تُقرأ.",
+  "pme.abonnement.resiliee.repartir":
+    "للعودة، راسلونا من الإعدادات › «الإبلاغ عن مشكلة»: نعيد فتح اشتراككم معكم.",
+  "pme.abonnement.resiliee.voir": "عرض اشتراكي",
+  "pme.nav.resiliee": "الاشتراك منتهٍ",
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
   "pme.abonnement.ferme.corps":
     "لم يُدفع تجديدكم في أجل أقصاه {date}. بياناتكم ووثائقكم محفوظة، ولم تُنشأ أي فاتورة أو دين: دفع {montant} باعتبار كل الأداءات يعيد فتح ملفكم.",
@@ -4637,6 +4711,8 @@ export const ar: Dict = {
   "pme.reglages.paiement.paye": "تم الدفع، شكرا. سيظهر في فاتورة الشهر.",
   "pme.reglages.paiement.factureReglee": "تم الدفع، شكرًا: سُدّدت الفاتورة.",
   "pme.reglages.paiement.simuleSansEffet": "دفع مُحاكى: لم يدخل أي مال، والفاتورة ما زالت مستحقة.",
+  "pme.reglages.paiement.simuleSansEffet.abonnement":
+    "دفع مُحاكى: لم يدخل أي مال، ولا يتغيّر اشتراككم.",
   "pme.reglages.paiement.refuse": "رُفض الدفع. يمكنك المحاولة مجددا.",
   "pme.reglages.paiement.enAttente": "الدفع قيد التأكيد.",
   "pme.reglages.paiement.verifier": "التحقق من الدفع",
@@ -4661,8 +4737,24 @@ export const ar: Dict = {
   "refus.paiement.hote_non_autorise": "هذا العنوان لا يخص مزوّد الدفع هذا.",
   "refus.paiement.montant_different":
     "المبلغ الذي أكّده المزوّد ليس مبلغ الدفع: لم تتم أي تسوية، وتم إعلام فريق ALGORIA.",
+  "pme.paiement.detail.abonnement": "اشتراك {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuel": "اشتراك سنوي {offre} — من {du} إلى {au}",
+  "pme.paiement.detail.annuelOffert":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.annuelOffert#one":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها شهر مجاني واحد",
+  "pme.paiement.detail.annuelOffert#other":
+    "اشتراك سنوي {offre} — من {du} إلى {au}، منها {count} شهر مجاني",
+  "pme.paiement.detail.recharge": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.recharge#one": "رصيد قراءة واحدة — {le}",
+  "pme.paiement.detail.recharge#other": "رصيد {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.rechargeAuto#one": "رصيد تلقائي قراءة واحدة — {le}",
+  "pme.paiement.detail.rechargeAuto#other": "رصيد تلقائي {count} قراءة — {le}",
+  "pme.paiement.detail.releve": "كشف {mois}",
   "pme.reglages.paiement.facture": "الفاتورة {numero}",
   "pme.reglages.factures.titre": "فواتيركم",
+  "pme.reglages.factures.vide": "لا فواتير بعد: تظهر الأولى هنا فور أول دفع.",
   "pme.reglages.factures.reste": "المتبقي للدفع: {montant} {devise} باعتبار كل الأداءات",
   "pme.reglages.factures.solde":
     "رصيد دائن: {montant} {devise}. يسدّد فترتك القادمة، أو يُردّ إليك عند الطلب.",
@@ -4718,6 +4810,12 @@ export const ar: Dict = {
   "facture.pdf.sans_emetteur": "لم يكن أي مُصدِر معيَّنًا في تاريخ هذه الفاتورة: لا تُطبع.",
   "facture.pdf.canevas_indisponible": "لا يستطيع هذا المتصفح رسم الفاتورة.",
   "facture.pdf.encodage_impossible": "تعذّر تحويل الفاتورة إلى PDF.",
+  "facture.pdf.note.surtitre": "مذكرة أتعاب · أصل",
+  "facture.pdf.note.titre": "مذكرة أتعاب",
+  "facture.pdf.note.avoir.surtitre": "إشعار دائن · أصل",
+  "facture.pdf.note.avoir.titre": "إشعار دائن",
+  "facture.pdf.note.objet": "أتعاب من {du} إلى {au}.",
+  "facture.pdf.note.non_emise": "لا تُنزَّل إلا مذكرة صادرة.",
   "pme.reglages.factures.etat.a_echoir": "لم يحن أجلها",
   "pme.reglages.factures.etat.en_retard": "متأخرة",
   "refus.paiement.facture_rien_a_regler": "لم يعد على هذه الفاتورة شيء للدفع.",
@@ -5713,6 +5811,10 @@ export const ar: Dict = {
   "cab.cli.abo.ligne.paye": "{offre} · تدفعونه أنتم",
   "cab.cli.abo.ligne.places": "{places} مقاعد إضافية",
   "cab.cli.abo.ligne.descente": "تخفيض في انتظار المسيّر",
+  "cab.cli.vide.confie.titre": "لم يُسند إليكم أي ملف بعد",
+  "cab.cli.vide.confie.lede":
+    "يُسند إليكم الخبير المحاسب في محاسبتكم الملفات التي تتابعونها: ستظهر هنا.",
+  "cab.cli.bandeau.interne": "محاسبة داخلية",
   "cab.cli.vide.titre": "أدخلوا حرفاءكم",
   "cab.cli.vide.lede":
     "يصل كل حريف مع دعوة مسيّره وتكليفه واشتراكه. لا شيء يُفوتر قبل انضمام المسيّر.",
@@ -5736,6 +5838,8 @@ export const ar: Dict = {
   "cab.cli.nouveau.existant":
     "هذه الشركة موجودة في Malica. أرسلوا لها طلب تكليف: عند قبوله ينضمّ ملفها إليكم.",
   "cab.cli.nouveau.demander": "إرسال طلب تكليف",
+  "cab.cli.nouveau.archivee":
+    "تحمل شركة مؤرشفة هذا المعرّف الجبائي. لا تُنشأ من جديد: اطلب إعادة تفعيلها من دعم Malica، ويبقى سجلّها معها.",
   "cab.cli.nouveau.dejaCliente":
     "هذه الشركة من عملائكم مسبقًا، أو في انتظار طلب التكليف الذي أرسلتموه.",
   "cab.cli.matricule.lettre":
@@ -5835,6 +5939,13 @@ export const ar: Dict = {
   "cab.cli.abo.ok.propose": "اقتُرح العرض · المسيّر يردّ",
   "cab.cli.abo.ok.attente": "العرض جاهز · يبدأ عند انضمام المسيّر",
   "cab.cli.abo.ok.montee": "رُقّي العرض · أُعلم المسيّر",
+  "cab.cli.abo.effet.montee.frontiere":
+    "ترقية يوم {date}، عند نهاية الفترة الجارية: يُعلَم المسيّر فقط. تصبح فاتورتكم حينها {prix} دون اعتبار الأداءات شهرياً.",
+  "cab.cli.abo.relai": "الانتقال إلى {offre} يوم {date}",
+  "cab.cli.abo.relai.fige": "هذا التغيير مسجّل: لا يُعدَّل شيء آخر قبل هذا التاريخ.",
+  "cab.cli.abo.accepte.detail": "يسري ابتداءً من {date}.",
+  "cab.cli.abo.ok.frontiere": "سُجّل التغيير · يسري عند نهاية الفترة الجارية",
+  "cab.cli.abo.ligne.relai": "الانتقال إلى {offre} يوم {date}",
   "cab.cli.abo.ok.descente": "طُلب التخفيض · على المسيّر القبول",
   "cab.cli.abo.ok.retiree": "سُحب الاقتراح",
   "cab.cli.abo.ok.arrete": "أُوقفت التغطية · أُعلم المسيّر",
@@ -5997,6 +6108,10 @@ export const ar: Dict = {
   "pme.payer.cgv.lien": "الشروط العامة للبيع",
   "pme.payer.cgv.version": "(نسخة {version}).",
   "pme.payer.cgv.requise": "أشّروا الخانة أعلاه لاختيار وسيلة الدفع.",
+  "cab.cli.abo.mandatNonAccepte": "لم يقبل مسيّرها تكليفكم بعد: لا يُسند شيء قبل ذلك.",
+  "cab.cli.abo.ligne.sienne": "تختاره الشركة",
+  "cab.cli.abo.ligne.apresMandat": "بعد قبول التكليف",
+  "cab.cli.interne.sansObjet": "لا ينطبق داخليًا",
   "cab.cli.abo.inscriteSeule":
     "سجّلت هذه الشركة في Malica بنفسها: اشتراكها ملكها وهي من تختاره. أنتم تمسكون حساباتها، ولا تُسندون لها اشتراكًا.",
   "common.serviceInterrompu": "انقطعت الخدمة لحظة: أعيدوا المحاولة بعد بضع ثوانٍ.",

@@ -236,7 +236,12 @@ function PmeHome() {
   // le titulaire a déjà vérifié (recette du 11 novembre 2026, 4.3).
   const titulaire = pme.forfait.ligne?.titulaire === true;
   const arrivee = useArriveeVue();
-  const presenterLArrivee = arriveeAPresenter({ dossierNeuf, titulaire, arrivee });
+  const presenterLArrivee = arriveeAPresenter({
+    dossierNeuf,
+    titulaire,
+    archivee: pme.archivee === true,
+    arrivee,
+  });
   useEffect(() => {
     // `replace` : revenir depuis l'accueil de bienvenue ne doit pas retomber
     // sur l'accueil qui renvoie aussitôt à la bienvenue.
@@ -636,8 +641,9 @@ function PmeHome() {
                     {a.tva.solde === null ? "—" : montant(a.tva.solde.replace(/^-/, ""), locale)}
                   </b>
                   {/* En chargement, aucun sens : « à confirmer » serait déjà un état. */}
+                  {/* La devise suit le montant : sans solde, pas de « TND » orphelin (recette H-14). */}
                   <u>
-                    {a.devise}{" "}
+                    {a.tva.solde === null ? null : `${a.devise} `}
                     {a.tvaEnCours
                       ? null
                       : a.tva.aucunePiece
@@ -799,7 +805,7 @@ function PmeHome() {
                       {t("doc.open")}
                       <FlecheDroite />
                     </button>
-                  ) : (
+                  ) : pme.archivee ? null : (
                     <button
                       type="button"
                       className="cta"

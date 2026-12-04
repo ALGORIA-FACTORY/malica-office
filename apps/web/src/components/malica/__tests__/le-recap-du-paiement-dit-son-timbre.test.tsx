@@ -45,4 +45,9 @@ describe("le récapitulatif du paiement", () => {
     );
     expect(Math.round((v[0]! + v[1]! + v[2]!) * 1000)).toBe(Math.round(v[3]! * 1000));
   });
+
+  it("se montre aussi au téléphone : le client voit HT, TVA et timbre avant de payer (B-12)", () => {
+    const { container } = render(<RecapDuPaiement paiement={P} />);
+    expect(container.querySelector("dl")!.classList.contains("rg-bureau-seul")).toBe(false);
+  });
 });

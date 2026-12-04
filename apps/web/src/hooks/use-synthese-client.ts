@@ -42,6 +42,12 @@ export interface SyntheseClient {
 
 export function useSyntheseClient(client: ClientSummary | null, periode: string): SyntheseClient {
   const tenantId = client?.tenantId ?? null;
+  /*
+   * Mandat terminé : l'archive se relit (résultat, lignes), mais la TVA du mois et ses lignes de
+   * déclaration sont des lectures du mandat en vigueur ; les demander rendait des 400 muets
+   * (`refus.*.droits`, re-test F-06).
+   */
+  const enVigueur = client?.engagementStatus === "actif";
   // Aucune devise de repli (R4) : sans client, rien n'est calculé.
   const devise = client?.currency ?? null;
 
@@ -81,7 +87,7 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
   const extraits = useQuery({
     queryKey: ["synthese-extraits", tenantId, periode],
     queryFn: () => office().office.bookedExtracts(tenantId!, `${periode}-01`, fin),
-    enabled: tenantId !== null,
+    enabled: tenantId !== null && enVigueur,
   });
   // Les décimales viennent du pack du CLIENT, pas d'une table de devises
   // écrite en TypeScript (R4) : deux dossiers de juridictions différentes
@@ -119,7 +125,7 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
     });
   }, [lignes.data, plan.data, periode, devise, decimales, classes.data]);
 
-  const declaration = useDeclarationTva(pack.data?.id, tenantId, fin);
+  const declaration = useDeclarationTva(pack.data?.id, enVigueur ? tenantId : null, fin);
 
   const tva = useMemo<TvaV1 | null>(() => {
     if (!devise || !extraits.data || !taux.data || extraits.data.length === 0) return null;
@@ -146,7 +152,7 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
     tva,
     declaration: declaration.data ?? null,
     // Une lecture en échec n'est plus « en cours » : l'écran montre l'erreur, pas le chargement.
-    chargement: erreur === null && (lignes.isPending || extraits.isPending),
+    chargement: erreur === null && (lignes.isPending || (enVigueur && extraits.isPending)),
     erreur,
   };
 }

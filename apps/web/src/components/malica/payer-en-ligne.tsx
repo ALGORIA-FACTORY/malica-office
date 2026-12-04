@@ -169,6 +169,7 @@ export function PayerEnLigneSociete() {
   const {
     paiements,
     choix,
+    attente,
     paiement,
     prestataire,
     payer,
@@ -199,7 +200,7 @@ export function PayerEnLigneSociete() {
       </div>
 
       <div className="corps">
-        {paiements.isPending || choix.isPending ? (
+        {attente ? (
           <p className="et" aria-busy>
             {t("common.loading")}
           </p>
@@ -213,14 +214,8 @@ export function PayerEnLigneSociete() {
           <>
             <div className="du">
               <span className="kick rg-bureau-seul">{t("pme.payer.recap")}</span>
-              <b>{libelleDuPaiement(paiement, t)}</b>
-              <span className="px rg-mobile-seul">
-                {t("pme.reglages.paiement.montant", {
-                  ttc: montant(paiement.montant_ttc, locale),
-                  devise: paiement.devise,
-                })}
-              </span>
-              {/* Sur ordinateur, le détail que la base a calculé, sans rien recalculer. */}
+              <b>{libelleDuPaiement(paiement, t, locale)}</b>
+              {/* Le détail que la base a calculé, sans rien recalculer, jusqu'au total. */}
               <RecapDuPaiement paiement={paiement} />
             </div>
 
@@ -301,6 +296,7 @@ export function PayerEnLigneCabinet() {
   const {
     paiements,
     choix,
+    attente,
     paiement,
     prestataire,
     payer,
@@ -343,7 +339,7 @@ export function PayerEnLigneCabinet() {
         }
       />
 
-      {paiements.isPending || choix.isPending ? (
+      {attente ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : paiements.isError || choix.isError ? (
         <p className="text-sm text-signal-warn" role="alert">
@@ -354,7 +350,7 @@ export function PayerEnLigneCabinet() {
       ) : (
         <div className="w-full space-y-4">
           <div className="rounded-lg border border-border p-4">
-            <p className="font-medium">{libelleDuPaiement(paiement, t)}</p>
+            <p className="font-medium">{libelleDuPaiement(paiement, t, locale)}</p>
             <p className="num text-sm text-muted-foreground">
               {t("pme.reglages.paiement.montant", {
                 ttc: montant(paiement.montant_ttc, locale),

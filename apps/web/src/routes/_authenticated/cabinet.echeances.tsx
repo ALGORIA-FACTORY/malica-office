@@ -412,7 +412,7 @@ function CabinetEcheances() {
                             {e.article ? (
                               <Aide
                                 titre={e.label}
-                                paragraphes={[{ texte: e.regle ?? e.article }]}
+                                paragraphes={[{ texte: <bdi>{e.regle ?? e.article}</bdi> }]}
                               />
                             ) : null}
                           </span>
@@ -498,11 +498,13 @@ function CabinetEcheances() {
                         title={e.texteSource ?? undefined}
                       >
                         <span className="num block whitespace-nowrap text-[11px] text-signal-info">
-                          {e.article ?? e.texteSource ?? "—"}
+                          <bdi>{e.article ?? e.texteSource ?? "—"}</bdi>
                         </span>
                         {e.regle ? (
                           <span className="mt-0.5 block max-w-[34ch] text-[10.5px] leading-[1.35] text-muted-foreground">
-                            {e.regle}
+                            {/* Le texte du pack, en français seul : isolé du sens d'écriture
+                                (recette H-02) ; sa traduction attend un juriste arabophone. */}
+                            <bdi>{e.regle}</bdi>
                           </span>
                         ) : null}
                       </td>
