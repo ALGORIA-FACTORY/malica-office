@@ -2336,6 +2336,8 @@ export const fr = {
   "cab.settings.defauts": "Ce sont les défauts du Socle : la comptabilité n’a encore rien réglé.",
   "cab.settings.cal.lede":
     "Les dates viennent du pack de juridiction. Ce tableau dit lesquelles s’appliquent à quel secteur, et pour quelle année — c’est ce qui alimente l’onglet Échéances de chaque dossier.",
+  "cab.settings.lectureSeule":
+    "Les réglages et l'équipe de la comptabilité sont gérés par l'expert. Vous les consultez ; pour un changement, adressez-vous à lui.",
   "cab.settings.cal.lectureSeule":
     "Le calendrier de la comptabilité est réglé par l'expert. Vous le consultez ; pour un changement ou un report, adressez-vous à lui.",
   "cab.settings.cal.exercice": "Exercice",

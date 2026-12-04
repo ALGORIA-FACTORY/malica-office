@@ -2260,6 +2260,8 @@ export const en: Dict = {
   "cab.settings.defauts": "These are the Socle defaults: the accountant has not set anything yet.",
   "cab.settings.cal.lede":
     "Dates come from the jurisdiction pack. This table says which apply to which sector, and for which year — it feeds the Deadlines tab of every file.",
+  "cab.settings.lectureSeule":
+    "The settings and the team are managed by the chartered accountant. You can consult them; for a change, ask them.",
   "cab.settings.cal.lectureSeule":
     "The accounting calendar is set by the chartered accountant. You can consult it; for a change or an extension, ask them.",
   "cab.settings.cal.exercice": "Year",
