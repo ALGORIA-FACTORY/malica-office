@@ -5941,8 +5941,6 @@ export const fr = {
   "pme.suite.titre": "Choisissez votre forfait, puis votre comptabilité.",
   "pme.suite.etape1": "1 · Votre forfait",
   "pme.suite.etape1.sous": "Le forfait se change à tout moment dans les Réglages.",
-  "pme.suite.forfait.voir": "Voir les forfaits",
-  "pme.suite.forfait.aide": "Chaque forfait dit ce qu'il comprend et ce qu'il coûte.",
   "pme.suite.continuer": "Continuer",
   "pme.suite.etape2": "2 · Votre comptabilité",
   "pme.suite.etape2.sous": "Elle tient vos écritures si vous le souhaitez.",

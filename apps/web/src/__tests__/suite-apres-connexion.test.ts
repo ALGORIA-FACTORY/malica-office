@@ -28,4 +28,21 @@ describe("la suite après connexion", () => {
     expect(lireSuite({ mode: "signup" })).toEqual({ mode: "signup" });
     expect(lireSuite({ mode: "admin" })).toEqual({});
   });
+
+  it("garde l'offre cliquée sur le site, si elle a la forme d'un code", () => {
+    expect(lireSuite({ offre: "solo" })).toEqual({ offre: "solo" });
+    expect(lireSuite({ mode: "signup", offre: "premium" })).toEqual({
+      mode: "signup",
+      offre: "premium",
+    });
+    for (const offre of ["", "S", "Solo", "solo;drop", "../x", "https://x", 3, null]) {
+      expect(lireSuite({ offre })).toEqual({});
+    }
+  });
+
+  it("n'ouvre la création sur un cabinet que sur demande explicite", () => {
+    expect(lireSuite({ nature: "cabinet" })).toEqual({ nature: "cabinet" });
+    expect(lireSuite({ nature: "pme" })).toEqual({});
+    expect(lireSuite({ nature: "plateforme" })).toEqual({});
+  });
 });

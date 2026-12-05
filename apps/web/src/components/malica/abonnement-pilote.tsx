@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
@@ -329,7 +329,17 @@ export function AbonnementDeLaComptabilite({
 
 /* --------------------------------------------------------------- l'offre */
 
-export function ChangerDOffre() {
+/**
+ * `offreSuggeree` : l'offre cliquée sur le site, à l'étape « Votre forfait » de l'arrivée. Sa
+ * carte s'ouvre ARMÉE — devis affiché, bouton « Confirmer » — sans rien souscrire : le second
+ * geste reste celui de la personne. Une offre absente de la grille, courante ou empêchée ne
+ * s'arme pas (la base en décide, l'écran ne la devine pas). `onChoisie` dit qu'un changement
+ * a abouti, pour que l'arrivée oublie la suggestion.
+ */
+export function ChangerDOffre({
+  offreSuggeree = null,
+  onChoisie,
+}: { offreSuggeree?: string | null; onChoisie?: (code: string) => void } = {}) {
   const navigate = useNavigate();
   const catalogue = useCatalogueDesOffres().data;
   const { t, locale } = useI18n();
@@ -344,6 +354,15 @@ export function ChangerDOffre() {
     retry: false,
   });
   const [armee, setArmee] = useState<string | null>(null);
+  // La suggestion ne s'applique qu'une fois, à la première grille lue : un geste de la
+  // personne (désarmer, armer une autre offre) n'est jamais repris par elle.
+  const suggestionAppliquee = useRef(false);
+  useEffect(() => {
+    if (suggestionAppliquee.current || !offreSuggeree || !offres.data) return;
+    suggestionAppliquee.current = true;
+    const o = offres.data.find((x) => x.code === offreSuggeree);
+    if (o && !o.courant && !o.empechement) setArmee(o.code);
+  }, [offreSuggeree, offres.data]);
   // Le retour se dit SOUS la carte du geste, pas au pied de la liste où personne ne le voit
   // (recette Flouci du 24 novembre 2026, point 2) ; un refus se dit comme un refus.
   const [retour, setRetour] = useState<{ offre: string; texte: string; refus: boolean } | null>(
@@ -375,6 +394,7 @@ export function ChangerDOffre() {
   const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
     onSuccess: async (r, code) => {
+      onChoisie?.(code);
       setArmee(null);
       // Payer d'abord (22 novembre 2026) : une montée que la société paie elle-même ne
       // s'ouvre qu'au paiement reçu ; le bloc « À régler » apparaît juste dessous.

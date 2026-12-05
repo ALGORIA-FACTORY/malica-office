@@ -18,6 +18,7 @@ import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { caracteresManquants } from "@/lib/longueur-du-mot-de-passe";
+import { garderLOffreDuSite } from "@/lib/offre-du-site";
 import { lireSuite, type SuiteApresConnexion } from "@/lib/suite-apres-connexion";
 import { office } from "@/verticals/malica-office/composition";
 import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
@@ -50,8 +51,11 @@ function AuthPage() {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { suite, mode: modeInitial } = Route.useSearch();
+  const { suite, mode: modeInitial, offre, nature } = Route.useSearch();
   const destination = suite ?? "/office";
+  // « Créer ma comptabilité », depuis le site : après l'accès, la création s'ouvre sur un
+  // cabinet. Une invitation en cours garde la priorité (elle ramène à son lien).
+  const versLaCreationDUnCabinet = nature === "cabinet" && suite === undefined;
   const [mode, setMode] = useState<Mode>(modeInitial ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -69,7 +73,10 @@ function AuthPage() {
     void office()
       .auth.session()
       .then((compte) => {
-        if (active && compte) void navigate({ to: destination, replace: true });
+        if (!active || !compte) return;
+        void (versLaCreationDUnCabinet
+          ? navigate({ to: "/onboarding", search: { nature: "cabinet" }, replace: true })
+          : navigate({ to: destination, replace: true }));
       })
       // L'API peut être injoignable : on laisse alors l'écran de connexion,
       // plutôt que de rejeter une promesse que personne n'attrape.
@@ -77,7 +84,12 @@ function AuthPage() {
     return () => {
       active = false;
     };
-  }, [navigate, destination]);
+  }, [navigate, destination, versLaCreationDUnCabinet]);
+
+  // L'offre cliquée sur le site : gardée pour l'étape « Votre forfait », qui la présélectionne.
+  useEffect(() => {
+    if (offre) garderLOffreDuSite(offre);
+  }, [offre]);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -113,7 +125,9 @@ function AuthPage() {
       // redemandait de créer un accès qu'on venait de créer (recette du
       // 8 novembre 2026). On l'oublie, la page suivante la relit.
       queryClient.removeQueries({ queryKey: ["compte"] });
-      await navigate({ to: destination, replace: true });
+      await (versLaCreationDUnCabinet
+        ? navigate({ to: "/onboarding", search: { nature: "cabinet" }, replace: true })
+        : navigate({ to: destination, replace: true }));
     } catch (err) {
       setError(texteDeLEchecAuth(err, t, locale));
     } finally {

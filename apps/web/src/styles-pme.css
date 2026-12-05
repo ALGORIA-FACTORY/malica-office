@@ -1857,6 +1857,11 @@
 [data-surface="pme"] [data-famille="papiers"] .sec:not(button):not(a){display:flex;align-items:baseline;justify-content:space-between;margin:1.75rem 0 .75rem}
 [data-surface="pme"] [data-famille="papiers"] .sec h2{margin:0;font-size:1.0625rem;font-weight:700;letter-spacing:-.03em}
 [data-surface="pme"] [data-famille="papiers"] .sec span{font-family:var(--mono);font-size:.625rem;color:var(--t3);letter-spacing:.14em; text-transform:uppercase}
+/* Suite : la phrase sous le titre d'étape est une phrase, pas un compte. Gardée sur une ligne
+ * (`.sec > span`), elle prenait toute la largeur d'un téléphone et le titre « 1. Votre forfait »
+ * s'écrivait une lettre par ligne (relevé sur le pilote le 4 décembre 2026, à 375 px). */
+[data-surface="pme"] [data-ecran="suite"] .sec{flex-wrap:wrap;row-gap:.25rem}
+[data-surface="pme"] [data-ecran="suite"] .sec > span{flex:1 1 100%;white-space:normal}
 [data-surface="pme"] [data-famille="papiers"] .rw{width:100%;display:flex;align-items:center;gap:.8125rem;border:0;background:none; padding:.875rem 0;border-bottom:1px solid var(--hr);text-align:start;color:var(--tx);cursor:pointer}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-famille="papiers"] .rw:hover{background:rgba(0,0,0,.015)}}
 [data-surface="pme"] [data-famille="papiers"] .rw i{width:38px;height:38px;border-radius:12px;background:var(--s1);flex:none;display:grid; place-items:center;color:var(--t2)}
@@ -2131,15 +2136,15 @@
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.5rem}
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .acts .btn{width:auto;min-height:40px;padding:.5rem 1rem;font-size:.8125rem}
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .warn{grid-column:1 / -1;margin:0;font-size:.75rem;color:var(--ve)}
-[data-surface="pme"] [data-ecran="parametres"] .offre{border-radius:20px;padding:1rem 1.125rem;background:var(--d1);border:1.5px solid transparent;display:grid;gap:.625rem}
-[data-surface="pme"] [data-ecran="parametres"] .offre.arme{border-color:var(--acc)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd{display:flex;align-items:baseline;gap:.75rem}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd b{flex:1;font-size:1.0625rem;font-weight:700;letter-spacing:-.02em}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd .px{font-family:var(--mono);font-size:1.0625rem;font-weight:600;letter-spacing:-.03em;text-align:end}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd .px small{display:block;font-family:inherit;font-size:.625rem;font-weight:500;letter-spacing:0;color:var(--t2)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .pill{justify-self:start}
-[data-surface="pme"] [data-ecran="parametres"] .offre p{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .btn-sec{color:var(--tx)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre{border-radius:20px;padding:1rem 1.125rem;background:var(--d1);border:1.5px solid transparent;display:grid;gap:.625rem}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre.arme{border-color:var(--acc)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd{display:flex;align-items:baseline;gap:.75rem}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd b{flex:1;font-size:1.0625rem;font-weight:700;letter-spacing:-.02em}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd .px{font-family:var(--mono);font-size:1.0625rem;font-weight:600;letter-spacing:-.03em;text-align:end}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd .px small{display:block;font-family:inherit;font-size:.625rem;font-weight:500;letter-spacing:0;color:var(--t2)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .pill{justify-self:start}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre p{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .btn-sec{color:var(--tx)}
 [data-surface="pme"] [data-ecran="parametres"] .regler{margin-top:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .offre.annee{margin-top:.5rem;background:color-mix(in srgb,var(--acc) 7%,var(--d1));border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
 [data-surface="pme"] [data-ecran="parametres"] .paliers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.625rem}
