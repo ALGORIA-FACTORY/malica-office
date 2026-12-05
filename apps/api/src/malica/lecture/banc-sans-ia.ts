@@ -402,8 +402,15 @@ function comparer(
     case "date":
       // Une date-heure de la vérité : le moteur lit la date ; l'heure n'est pas un champ à lui.
       return { lu: v, juste: v === dateIso(attendu).slice(0, 10) };
-    case "montant":
-      return { lu: v, juste: entier(v) !== null && enUnites(attendu, exposant) === entier(v) };
+    case "montant": {
+      // Un montant que la preuve dit imprimé en négatif (une retenue, un acompte : « -43,199 »)
+      // vaut son montant, comme l'écriture le prend (`normaliser-montants.ts`, en valeur
+      // absolue) : le moteur rend le signe imprimé, le banc juge le montant.
+      const lu = entier(v);
+      const montant =
+        lu !== null && lu < 0 && imprimesNegatifs(contexte.grille).has(champ.code) ? -lu : lu;
+      return { lu: v, juste: montant !== null && enUnites(attendu, exposant) === montant };
+    }
     case "identifiant":
       return {
         lu: v,
@@ -442,6 +449,17 @@ function comparer(
       return { lu: v, juste: texteNormal(v) === texteNormal(attendu) };
     }
   }
+}
+
+/** Les champs que les preuves de la grille disent imprimés en négatif (`imprimes_negatifs`). */
+function imprimesNegatifs(grille: ContexteDuSudoku["grille"]): ReadonlySet<string> {
+  const codes = new Set<string>();
+  for (const p of grille.preuves) {
+    const e = p.expression as { imprimes_negatifs?: unknown } | null;
+    if (Array.isArray(e?.imprimes_negatifs))
+      for (const c of e.imprimes_negatifs) if (typeof c === "string") codes.add(c);
+  }
+  return codes;
 }
 
 /** Une raison sociale sans sa forme juridique (le pack les nomme) ni ses espaces. */

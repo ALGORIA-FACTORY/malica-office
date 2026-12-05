@@ -47,6 +47,8 @@ pub const OP: &str = "parties";
 const SPAN_MAX: usize = 4;
 /// Écart (en hauteurs) entre deux mots d'un même libellé ou d'un même nom.
 const ECART_MOT: f64 = 1.5;
+/// Le rapport de hauteur au-delà duquel deux mots d'une rangée ne sont pas du même nom.
+const HAUTEUR_DU_NOM: f64 = 1.3;
 /// Écart (en hauteurs) au-delà duquel un libellé commence un nouveau segment de rangée.
 const ECART_SEGMENT: f64 = 2.5;
 /// Écart (en hauteurs) au plus entre un libellé et la valeur à sa droite.
@@ -1959,6 +1961,29 @@ impl<'a> Page<'a> {
         }
     }
 
+    /// La forme `f` s'imprime au bord gauche d'une ligne de dessus, toute proche, et le mot
+    /// `t` est à gauche de ce bord : `t` est dans une autre colonne (un logo).
+    fn ouvre_sous_une_ligne(&self, f: usize, t: usize) -> bool {
+        let jf = &self.j[f];
+        let hn = self.h(f);
+        (0..self.j.len()).any(|iu| {
+            let u = &self.j[iu];
+            // `u` OUVRE sa ligne : aucun mot à sa gauche sur sa rangée, à un blanc près (une
+            // lettre d'un mot espacé, « I N F O R M A T I Q U E », n'ouvre rien ; algoria-001)
+            let (r, k) = self.ou[iu];
+            let ouvre = k == 0 || {
+                let g = self.rangs[r][k - 1];
+                self.ecart(g, iu) > ECART_MOT * self.h(iu)
+            };
+            u.page == jf.page
+                && ouvre
+                && u.y1 <= jf.y0 + hn * 0.5
+                && jf.y0 - u.y1 <= hn * 1.5
+                && (u.x0 - jf.x0).abs() <= MARGE
+                && self.j[t].x1 < u.x0 - MARGE / 2.0
+        })
+    }
+
     /// Le nom qui finit par la forme juridique `rang[k]` : les mots à sa gauche, une
     /// ponctuation sautée au plus, jusqu'à un blanc, une ponctuation ou une autre forme.
     fn nom_a_forme(
@@ -1985,6 +2010,20 @@ impl<'a> Page<'a> {
                 || self.ecart(t, droite) > ECART_MOT * hn
             {
                 break;
+            }
+            // un mot À GAUCHE du bord où s'ouvre la ligne de dessus n'est pas du même nom : la
+            // forme ouvre « SARL — Fabrication de… », sous le nom (« Société Industrielle
+            // Medjerda des Bâtiments »), et le sigle du logo est dans sa propre colonne
+            // (« SIM », « NDS », « HOS » ; jeu des factures tunisiennes, 5 décembre 2026)
+            if debut == g && self.ouvre_sous_une_ligne(rang[k], t) {
+                return None;
+            }
+            // un mot d'une autre taille n'est pas du même nom : le sigle d'un logo collé à
+            // « SARL — Fabrication de… » (« SIM » devant « SARL », jeu des factures tunisiennes
+            // du 5 décembre 2026, FACT_029) ; un nom ne change pas de corps en son milieu
+            let ht = self.h(t);
+            if ht > hn * HAUTEUR_DU_NOM || ht * HAUTEUR_DU_NOM < hn {
+                return None;
             }
             debut -= 1;
             droite = t;
@@ -3224,6 +3263,21 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         if debut == 0 {
             // déjà pris comme morceau collé d'une valeur à sa gauche
             if k > 0 && colle(rang[k - 1], i) && !page.ponct(rang[k - 1]) {
+                continue;
+            }
+            // « n° », en minuscule, au fil d'une phrase n'ouvre pas le champ : « Rue 8020, n° 5, Bizerte »
+            // (une adresse ; jeu des factures tunisiennes du 5 décembre 2026, FACT_082 lu
+            // « 5, » pour numéro de facture). Le libellé nu, juste à gauche de la valeur, suit
+            // un mot de sa rangée sans blanc de colonne : il est l'abréviation d'une phrase.
+            if et.cle == cle(&normaliser("N°"))
+                // en minuscule : « FACTURE DE LOYER - SEPTEMBRE 2026 N° L-2026-09 » (50/08)
+                // ouvre bien le numéro
+                && page.j[rang[k - 1]].texte.starts_with('n')
+                && k >= 2
+                && !page.ponct(rang[k - 2])
+                && page.ecart(rang[k - 2], rang[k - 1]) <= ECART_MOT * page.h(rang[k - 1])
+                && page.etiquette(rang[k - 2], "").is_none()
+            {
                 continue;
             }
             // la suite de la phrase du libellé, pas sa valeur
