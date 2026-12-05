@@ -153,6 +153,9 @@ jobs:
           code=$?
           echo "code de sortie : $code" | tee sortie/code.txt
           cat sortie/mesure.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::Le bulletin"
+          cat sortie/mesure.md
+          echo "::endgroup::"
           grep -v "^moteur " sortie/mesure.err | tail -60
 
       - name: Le journal du service OCR
