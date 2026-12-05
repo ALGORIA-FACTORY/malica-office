@@ -31,6 +31,7 @@ import { QuestionDuType } from "@/components/malica/question-du-type";
 import { SelecteurDeSociete } from "@/components/malica/selecteur-de-societe";
 import { SurfacePme } from "@/components/malica/surface-pme";
 import { useFileDAttente } from "@/hooks/use-file-d-attente";
+import { SUR_L_APPAREIL, rafraichir, reseauPresent } from "@/lib/hors-ligne/geste-sur-l-appareil";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useDepotDeFichiers } from "@/hooks/use-depot-de-fichiers";
 import { useRaccourcisDuBureau } from "@/hooks/use-raccourcis-du-bureau";
@@ -329,6 +330,9 @@ function PmeLayout() {
   const aJoindre = useRef<{ id: string; vis: string } | null>(null);
 
   const choisir = useMutation({
+    // Choisir, décoder, encoder en PDF : tout se fait sur l'appareil, réseau ou
+    // pas (H-26). Hors ligne, le sélecteur s'ouvre et la photo entre dans la file.
+    ...SUR_L_APPAREIL,
     mutationFn: async (
       input: CaptureKind | { pages: Blob[]; dejaCadrees?: boolean } | { deposes: File[] },
     ) => {
@@ -383,6 +387,9 @@ function PmeLayout() {
   });
 
   const capture = useMutation({
+    // La pièce est rangée dans la file AVANT tout appel réseau (`deposerUnePiece`) :
+    // hors ligne, le geste doit tourner jusque-là, pas attendre en pause (H-26).
+    ...SUR_L_APPAREIL,
     /**
      * Le lot entre pièce par pièce, et chacune a sa propre clé.
      *
@@ -456,14 +463,13 @@ function PmeLayout() {
     onSuccess: async (identifiants, input) => {
       setCaptureError(null);
       if (!org) return;
-      await qc.invalidateQueries({ queryKey: ["pieces", org.id] });
-      await qc.invalidateQueries({ queryKey: clePiecesLues(org.id) });
+      // Hors ligne, la relecture attend le réseau ; le geste, lui, n'attend pas (H-26).
+      await rafraichir(qc, ["pieces", org.id], clePiecesLues(org.id));
       // La photo qui remplace a déjà sa destination : celle de l'ancienne.
       // Depuis une fiche, on l'ouvre à la place de l'ancienne ; hors ligne, la
       // liste la montre. Depuis le lot de la capture, elle y revient.
       if (input.joindre) {
-        await qc.invalidateQueries({ queryKey: ["rattachees", input.joindre.id] });
-        await qc.invalidateQueries({ queryKey: ["piece", input.joindre.id] });
+        await rafraichir(qc, ["rattachees", input.joindre.id], ["piece", input.joindre.id]);
         await navigate({
           to: "/pme/piece/$pieceId",
           params: { pieceId: input.joindre.id },
@@ -556,6 +562,9 @@ function PmeLayout() {
       },
       picked.blob,
     );
+    // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
+    // et l'écran le dit (bandeau, « Vos documents ») sans écran d'attente (H-26).
+    if (!reseauPresent()) return null;
     const element = await vidage().attendre(cle, 4_000);
     return element?.pieceId ?? null;
   }

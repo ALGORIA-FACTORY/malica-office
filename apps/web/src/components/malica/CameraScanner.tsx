@@ -75,6 +75,20 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
    * de React arriverait toujours avec une image de retard.
    */
   const analyseEnCoursRef = useRef(false);
+  /*
+   * ======================================== QUAND L'ANALYSE NE VIENT JAMAIS
+   *
+   * Recette H-27 (4 décembre 2026) : le morceau `scanner` indisponible (réseau
+   * coupé avant son premier chargement), chaque analyse levait — 667 rejets
+   * non gérés en console — et la prise, qui exigeait une analyse, refusait
+   * tout : « Un instant : je regarde encore le cadre. ». Une pièce de deux
+   * pages était impossible.
+   *
+   * Au premier échec, on le note une fois et l'on cesse d'analyser : la prise
+   * devient manuelle, sans verdict. La page part non cadrée (`scanPages`, puis
+   * `pdfSansCadrage`, H-25) et l'aperçu le dit (« bords non trouvés »).
+   */
+  const sansAnalyseRef = useRef(false);
   const stableRef = useRef(0);
   const prisRef = useRef(false);
   const captureRef = useRef<(() => Promise<void>) | null>(null);
@@ -206,7 +220,7 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
        * L'appel est asynchrone : un garde empêche deux analyses de se
        * chevaucher, sinon une image lente ferait la queue devant les suivantes.
        */
-      if (analyseEnCoursRef.current) return;
+      if (analyseEnCoursRef.current || sansAnalyseRef.current) return;
       analyseEnCoursRef.current = true;
       void (async () => {
         try {
@@ -242,6 +256,13 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
             stableRef.current = 0;
             setStable(0);
           }
+        } catch (e) {
+          sansAnalyseRef.current = true;
+          analysisRef.current = null;
+          setAnalysis(null);
+          stableRef.current = 0;
+          setStable(0);
+          noterAuJournal("components/malica/CameraScanner (analyse)", e);
         } finally {
           analyseEnCoursRef.current = false;
         }
@@ -329,19 +350,21 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
   const capture = useCallback(
     async (malgreLeVerdict = false) => {
       const current = analysisRef.current;
-      if (!current) {
+      // Sans module d'analyse, la prise se fait sans verdict (H-27).
+      const sansVerdict = sansAnalyseRef.current;
+      if (!current && !sansVerdict) {
         // L'analyse tourne cinq fois par seconde : ne pas l'avoir encore est
         // normal la première demi-seconde, mais il faut le dire.
         setRejected("attente");
         return;
       }
-      if (current.blank && pages.length > 0) {
+      if (current?.blank && pages.length > 0) {
         // Fin de document détectée : la page vierge n'est pas conservée.
         setAutoClosed(true);
         onDone(pages);
         return;
       }
-      if (!current.ok && !malgreLeVerdict) {
+      if (current && !current.ok && !malgreLeVerdict) {
         setRejected(current.reason);
         setRefusDeSuite((n) => n + 1);
         return;

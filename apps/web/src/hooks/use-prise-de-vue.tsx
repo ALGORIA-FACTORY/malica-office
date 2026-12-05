@@ -23,16 +23,46 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { files } from "@/capabilities/files";
+import { SansCadrage } from "@/components/malica/sans-cadrage";
 import { useSuperposition } from "@/hooks/use-superposition";
+import { noterAuJournal } from "@/lib/journal-atelier";
 
 /*
  * Le cadrage du navigateur — détection, redressement, et un modèle qui se
  * télécharge — n'est chargé que si on l'ouvre. Dans la coque, il ne l'est
  * jamais : le scanner de l'appareil prend sa place.
+ *
+ * ======================================================= ET S'IL NE VIENT PAS
+ *
+ * Recette H-27 (4 décembre 2026) : nouvelle session, hors ligne,
+ * « Photographier » — son morceau ne se télécharge pas (le service worker ne
+ * garde rien, ANO-033), l'erreur montait à la limite de la route et tout
+ * l'écran devenait « Cet écran n'a pas pu s'afficher. ». Le repli dit pourquoi
+ * et ouvre l'appareil photo natif : le chemin d'« Importer des images », qui
+ * encode sans cadrage (H-25) et range dans la file. L'échec n'est pas gardé :
+ * l'ouverture suivante retente, le réseau a pu revenir — jamais pendant que
+ * le panneau est ouvert, sans quoi chaque rendu de l'écran le referait clignoter.
  */
-const CameraScanner = lazy(() =>
-  import("@/components/malica/CameraScanner").then((m) => ({ default: m.CameraScanner })),
-);
+function chargerLeCadrage() {
+  return lazy(() =>
+    import("@/components/malica/CameraScanner")
+      .then((m) => ({ default: m.CameraScanner }))
+      .catch((e: unknown) => {
+        noterAuJournal("hooks/use-prise-de-vue (cadrage indisponible)", e);
+        cadrageEnEchec = true;
+        return { default: SansCadrage };
+      }),
+  );
+}
+let CameraScanner = chargerLeCadrage();
+let cadrageEnEchec = false;
+
+/** Ouvrir notre cadrage : un échec précédent se retente, à l'ouverture seulement. */
+function preparerLeCadrage() {
+  if (!cadrageEnEchec) return;
+  cadrageEnEchec = false;
+  CameraScanner = chargerLeCadrage();
+}
 
 export interface SuiteDeLaPrise {
   /**
@@ -70,6 +100,7 @@ export function usePriseDeVue(suite: SuiteDeLaPrise): PriseDeVue {
   const photographier = useCallback(() => {
     const natif = files.scannerDeLAppareil();
     if (!natif) {
+      preparerLeCadrage();
       setCadrage(true);
       return;
     }
@@ -83,6 +114,7 @@ export function usePriseDeVue(suite: SuiteDeLaPrise): PriseDeVue {
          * supported ». L'erreur filait sans être prise, et le bouton ne
          * faisait rien. Notre cadrage prend le relais.
          */
+        preparerLeCadrage();
         setCadrage(true);
         return;
       }
