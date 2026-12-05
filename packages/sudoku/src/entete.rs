@@ -3313,24 +3313,36 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         let rang = &page.rangs[r];
         let colle = |a: usize, b: usize| page.ecart(a, b) <= COLLE * page.h(a);
         if debut == 0 {
-            // déjà pris comme morceau collé d'une valeur à sa gauche
-            if k > 0 && colle(rang[k - 1], i) && !page.ponct(rang[k - 1]) {
-                continue;
-            }
-            // « n° », en minuscule, au fil d'une phrase n'ouvre pas le champ : « Rue 8020, n° 5, Bizerte »
-            // (une adresse ; jeu des factures tunisiennes du 5 décembre 2026, FACT_082 lu
-            // « 5, » pour numéro de facture). Le libellé nu, juste à gauche de la valeur, suit
-            // un mot de sa rangée sans blanc de colonne : il est l'abréviation d'une phrase.
-            if et.cle == cle(&normaliser("N°"))
-                // en minuscule : « FACTURE DE LOYER - SEPTEMBRE 2026 N° L-2026-09 » (50/08)
-                // ouvre bien le numéro
-                && page.j[rang[k - 1]].texte.starts_with('n')
-                && k >= 2
-                && !page.ponct(rang[k - 2])
-                && page.ecart(rang[k - 2], rang[k - 1]) <= ECART_MOT * page.h(rang[k - 1])
-                && page.etiquette(rang[k - 2], "").is_none()
+            // déjà pris comme morceau collé d'une valeur à sa gauche — sauf si ce voisin collé
+            // est le libellé lui-même (« N°0170/2026 » à peine séparé ; jeu des factures
+            // tunisiennes du 5 décembre 2026, FACT_037)
+            if k > 0
+                && colle(rang[k - 1], i)
+                && !page.ponct(rang[k - 1])
+                && page
+                    .champs_de(&page.normes[rang[k - 1]])
+                    .is_none_or(|e| !e.champs.contains(&n))
             {
                 continue;
+            }
+            // Un libellé en minuscule au fil d'une phrase n'ouvre pas le champ : « Rue 8020, n° 5,
+            // Bizerte » (une adresse), « Se rapporte à la facture n° FA-2026/00024 » (la facture
+            // d'origine d'un avoir) ; jeu des factures tunisiennes du 5 décembre 2026, FACT_082,
+            // FACT_015. Le libellé (ses jetons juste à gauche de la valeur) commence par une
+            // minuscule et suit un mot de sa rangée sans blanc de colonne. En majuscule, il
+            // ouvre bien le champ : « FACTURE DE LOYER - SEPTEMBRE 2026 N° L-2026-09 » (50/08).
+            let debut_du_libelle = (1..=k.min(4)).map(|n| k - n).find(|&d| {
+                let joint: Vec<&str> = rang[d..k].iter().map(|&t| page.j[t].texte.as_str()).collect();
+                cle(&normaliser(&joint.join(" "))) == et.cle
+            });
+            if let Some(d) = debut_du_libelle {
+                if page.j[rang[d]].texte.starts_with(char::is_lowercase)
+                    && d >= 1
+                    && !page.ponct(rang[d - 1])
+                    && page.ecart(rang[d - 1], rang[d]) <= ECART_MOT * page.h(rang[d])
+                {
+                    continue;
+                }
             }
             // la suite de la phrase du libellé, pas sa valeur
             if l.phrase
