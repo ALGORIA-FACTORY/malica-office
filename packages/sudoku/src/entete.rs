@@ -3004,7 +3004,10 @@ fn apres_le_titre(
         return None;
     }
     let reference = Regex::new(r"^[A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*$").ok()?;
-    let date = Regex::new(r"^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$").ok()?;
+    // une date, dans un sens ou dans l'autre (« 2026/01/09 », algoria 109 au banc du
+    // 5 décembre 2026)
+    let date =
+        Regex::new(r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})$").ok()?;
     let abrege = Regex::new(r"^\p{L}\.").ok()?;
     let identifiants: Vec<Regex> = formats
         .values()
