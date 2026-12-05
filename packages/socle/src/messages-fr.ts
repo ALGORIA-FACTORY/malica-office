@@ -4986,8 +4986,11 @@ export const fr = {
   "tour.abonnement.annuel.ouvert": "Ouvert aux clients en direct",
   "tour.abonnement.annuel.ferme": "Fermé",
   "tour.abonnement.annuel.offerts": "Mois offerts sur douze",
-  "pme.essai.enCours": "Essai gratuit : il vous reste {jours} jours, jusqu'au {date} inclus.",
-  "pme.essai.enCours.dernier": "Essai gratuit : dernier jour, le {date}.",
+  "pme.essai.bandeau": "Essai gratuit · {jours} jours restants",
+  "pme.essai.bandeau.alerte": "Plus que {jours} jours d'essai",
+  "pme.essai.bandeau.dernier": "Dernier jour d'essai",
+  "pme.essai.choisir": "Choisir une offre",
+  "pme.essai.termine.autres": "Ou choisissez une autre offre",
   "pme.essai.passer": "Passer à l'abonnement",
   "pme.essai.termine.titre": "Votre essai est terminé",
   "pme.essai.termine.corps":

@@ -4968,6 +4968,8 @@ export interface MonEssai {
   dernier_jour: string;
   jours: number;
   jours_restants: number;
+  /** L'essai court et le préavis de l'avis « fin proche » est commencé (le seuil vit en base). */
+  preavis: boolean;
   /** L'appelant est le propriétaire principal : lui seul passe à l'abonnement. */
   titulaire: boolean;
 }

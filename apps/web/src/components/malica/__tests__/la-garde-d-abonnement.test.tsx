@@ -2,7 +2,9 @@
 /**
  * La garde d'abonnement de la PME (D7, D12) : ce qui est dû se dit avec son bouton de
  * paiement, et le solde créditeur déjà déduit se dit aussi (comme le « solde appliqué »
- * d'Anthropic, 25 novembre 2026).
+ * d'Anthropic, 25 novembre 2026). L'essai (maquettes G1 à G3, 4 décembre 2026) : une pilule dit les
+ * jours qui restent, passe en Amber pendant le préavis que la base dit, et la fin d'essai propose
+ * les offres avec celle cliquée sur le site déjà armée.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -30,6 +32,11 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "t-1", forfait: { ligne: { offre: "solo" } } }),
 }));
+vi.mock("@/components/malica/abonnement-pilote", () => ({
+  ChangerDOffre: ({ offreSuggeree }: { offreSuggeree: string | null }) => (
+    <p>{`choix des offres ${offreSuggeree ?? "aucune"}`}</p>
+  ),
+}));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     facturation: {
@@ -40,6 +47,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     },
   }),
 }));
+
+import { garderLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
 
 import GardeDAbonnement from "../garde-d-abonnement";
 
@@ -66,10 +75,21 @@ function monter(client = new QueryClient()) {
   );
 }
 
+const ESSAI = {
+  etat: "en_cours",
+  debut: "2026-12-03",
+  dernier_jour: "2026-12-16",
+  jours: 14,
+  jours_restants: 9,
+  preavis: false,
+  titulaire: true,
+};
+
 afterEach(() => {
   cleanup();
   api.echeance = null;
   api.essai = null;
+  oublierLOffreDuSite();
 });
 
 describe("la garde d'abonnement", () => {
@@ -110,15 +130,40 @@ describe("la garde d'abonnement", () => {
     expect(await screen.findByText(/^pme\.abonnement\.aPayer /)).toBeTruthy();
   });
 
+  it("pendant l'essai, la pilule dit les jours qui restent et « Choisir une offre »", async () => {
+    api.essai = ESSAI;
+    monter();
+    expect(await screen.findByText(/^pme\.essai\.bandeau \{"jours":9\}/)).toBeTruthy();
+    expect(screen.getByRole("status").hasAttribute("data-essai-alerte")).toBe(false);
+    expect(screen.getByText("pme.essai.choisir")).toBeTruthy();
+    expect(screen.getByText("contenu")).toBeTruthy();
+  });
+
+  it("pendant le préavis que la base dit, la pilule passe en alerte (G2)", async () => {
+    api.essai = { ...ESSAI, jours_restants: 3, preavis: true };
+    monter();
+    expect(await screen.findByText(/^pme\.essai\.bandeau\.alerte /)).toBeTruthy();
+    expect(screen.getByRole("status").hasAttribute("data-essai-alerte")).toBe(true);
+  });
+
+  it("le dernier jour se dit comme tel", async () => {
+    api.essai = { ...ESSAI, jours_restants: 1, preavis: true };
+    monter();
+    expect(await screen.findByText(/^pme\.essai\.bandeau\.dernier/)).toBeTruthy();
+  });
+
+  it("la fin d'essai garde l'offre en un geste et propose les autres, l'offre du site armée", async () => {
+    garderLOffreDuSite("team");
+    api.essai = { ...ESSAI, etat: "termine", jours_restants: 0 };
+    monter();
+    expect(await screen.findByText("pme.essai.termine.titre")).toBeTruthy();
+    expect(screen.getByText("pme.essai.passer")).toBeTruthy();
+    expect(screen.getByText("choix des offres team")).toBeTruthy();
+    expect(screen.queryByText("contenu")).toBeNull();
+  });
+
   it("« Passer à l'abonnement » relit ce qui est à régler avant d'ouvrir la page de paiement (B-01)", async () => {
-    api.essai = {
-      etat: "en_cours",
-      debut: "2026-12-03",
-      dernier_jour: "2026-12-16",
-      jours: 14,
-      jours_restants: 14,
-      titulaire: true,
-    };
+    api.essai = { ...ESSAI, etat: "termine", jours_restants: 0 };
     api.changerForfait.mockResolvedValue({ paiement: { paiement_id: "p-neuf" } });
     const client = new QueryClient();
     client.setQueryData(["mes-paiements"], []);

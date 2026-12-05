@@ -6,7 +6,8 @@
  *     « Passer à l'abonnement ». L'écran dit la date de fin, ce qui reste consultable et comment
  *     repartir ; hors des Réglages, le dossier est fermé (la base refuse toute écriture).
  *   - B-18 : une offre déjà demandée pendant l'essai n'est pas remplacée par le bouton du
- *     bandeau : il ouvre le paiement de la demande en cours.
+ *     bandeau : il ouvre le paiement de la demande en cours ; sans demande, il mène au choix des
+ *     offres des Réglages. À la fin de l'essai, « Passer à l'abonnement » en crée une.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -38,6 +39,7 @@ vi.mock("@/components/malica/pme-context", () => ({
     forfait: { ligne: { offre: "basic", statut: api.statut, titulaire: true } },
   }),
 }));
+vi.mock("@/components/malica/abonnement-pilote", () => ({ ChangerDOffre: () => null }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     facturation: {
@@ -58,6 +60,7 @@ const ESSAI = {
   dernier_jour: "2026-12-16",
   jours: 14,
   jours_restants: 14,
+  preavis: false,
   titulaire: true,
 };
 
@@ -92,7 +95,8 @@ describe("B-17 : une licence résiliée", () => {
     expect(await screen.findByText(/^pme\.abonnement\.resiliee\.corps .*2026/)).toBeTruthy();
     expect(screen.getByText("pme.abonnement.resiliee.repartir")).toBeTruthy();
     expect(screen.queryByText("pme.essai.passer")).toBeNull();
-    expect(screen.queryByText(/^pme\.essai\.enCours/)).toBeNull();
+    expect(screen.queryByText(/^pme\.essai\.bandeau/)).toBeNull();
+    expect(screen.queryByText("pme.essai.choisir")).toBeNull();
     expect(screen.queryByText("contenu")).toBeNull();
   });
 
@@ -116,7 +120,7 @@ describe("B-18 : une offre déjà demandée pendant l'essai", () => {
       },
     ];
     monter();
-    fireEvent.click(await screen.findByText("pme.essai.passer"));
+    fireEvent.click(await screen.findByText("pme.essai.choisir"));
     await waitFor(() =>
       expect(api.navigate).toHaveBeenCalledWith({
         to: "/pme/payer/$paiementId",
@@ -126,7 +130,7 @@ describe("B-18 : une offre déjà demandée pendant l'essai", () => {
     expect(api.changerForfait).not.toHaveBeenCalled();
   });
 
-  it("sans demande en cours, le bandeau en crée une, comme avant", async () => {
+  it("sans demande en cours, le bandeau mène au choix des offres, sans rien demander", async () => {
     api.paiements = [
       {
         paiement_id: "p-vieux",
@@ -135,6 +139,19 @@ describe("B-18 : une offre déjà demandée pendant l'essai", () => {
         cree_le: "2026-12-03T08:00:00Z",
       },
     ];
+    monter();
+    fireEvent.click(await screen.findByText("pme.essai.choisir"));
+    await waitFor(() =>
+      expect(api.navigate).toHaveBeenCalledWith({
+        to: "/pme/reglages",
+        search: { page: "abonnement" },
+      }),
+    );
+    expect(api.changerForfait).not.toHaveBeenCalled();
+  });
+
+  it("à la fin de l'essai, sans demande en cours, « Passer à l'abonnement » en crée une", async () => {
+    api.essai = { ...ESSAI, etat: "termine", jours_restants: 0 };
     api.changerForfait.mockResolvedValue({ paiement: { paiement_id: "p-neuf" } });
     monter();
     fireEvent.click(await screen.findByText("pme.essai.passer"));
