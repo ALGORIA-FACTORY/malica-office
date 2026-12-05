@@ -118,6 +118,23 @@ describe("la porte « Sudoku d'abord », la règle", () => {
     assert.equal(prouveePourLEcriture(numeroSignale, EXIGENCES), false, "un signalé ne suffit pas");
   });
 
+  it("un matricule INVALIDE tient l'exigence ; un matricule seulement signalé, non", () => {
+    const base = sortie();
+    const avec = (matricule: NonNullable<SortieDuSudoku["parties"]>["emetteur"]["matricule"]) => ({
+      ...base,
+      parties: { ...base.parties!, emetteur: { ...base.parties!.emetteur, matricule } },
+    });
+    const invalide = {
+      valeur: "1176339/K/T/000",
+      refs: r(6),
+      statut: "signale" as const,
+      invalide: true,
+    };
+    assert.equal(prouveePourLEcriture(avec(invalide), EXIGENCES), true);
+    const douteux = { valeur: "1456987L/A/P/000", refs: r(6), statut: "signale" as const };
+    assert.equal(prouveePourLEcriture(avec(douteux), EXIGENCES), false);
+  });
+
   it("aucune exigence au pack : la porte ne s'ouvre pas sur un référentiel muet", () => {
     assert.equal(prouveePourLEcriture(sortie(), []), false);
   });
