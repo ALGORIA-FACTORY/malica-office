@@ -525,10 +525,12 @@ export async function lireLeContexteDuSudoku(
         order by r.rang, r.code`,
       [packId, jour],
     ),
-    // Les titres imprimés qui désignent une grille hors facture (migration 20261231420100).
-    db.query<{ grille: string; forme: string }>(
-      `select code as grille, forme from ref_valeurs_des_domaines_v
-        where domaine = 'grille_du_titre' order by code, forme`,
+    // Les titres imprimés qui désignent une grille hors facture (migration 20261231420100),
+    // et ceux de la facture (`titre_de_la_grille`, migration 20261231601300) : le moteur lit
+    // le numéro imprimé juste après le titre de la grille.
+    db.query<{ domaine: string; grille: string; forme: string }>(
+      `select domaine, code as grille, forme from ref_valeurs_des_domaines_v
+        where domaine in ('grille_du_titre', 'titre_de_la_grille') order by code, forme`,
     ),
     // Les motifs de lecture de la grille (migration 20261231420200).
     db.query<{
@@ -625,6 +627,7 @@ export async function lireLeContexteDuSudoku(
         variante: p.variante,
         ...(p.partielle ? { partielle: true } : {}),
       })),
+      titres: titres.rows.filter((t) => t.grille === grilleCode).map((t) => t.forme),
     },
     pack: {
       decimales,
@@ -663,7 +666,9 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     exigencesSansIa: sansIa.rows,
-    titresDeGrille: titres.rows,
+    titresDeGrille: titres.rows
+      .filter((t) => t.domaine === "grille_du_titre")
+      .map(({ grille, forme }) => ({ grille, forme })),
     motifsDeLecture: motifs.rows,
   };
 }

@@ -220,6 +220,10 @@ pub struct Grille {
     pub champs: Vec<Champ>,
     #[serde(default)]
     pub preuves: Vec<Preuve>,
+    /// Les titres imprimés de la pièce (« FACTURE DE VENTE »), du référentiel : un numéro
+    /// imprimé juste après le titre, sans libellé, se lit par lui.
+    #[serde(default)]
+    pub titres: Vec<String>,
 }
 
 #[derive(Deserialize)]

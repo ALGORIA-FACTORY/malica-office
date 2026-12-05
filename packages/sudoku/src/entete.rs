@@ -2086,7 +2086,7 @@ pub fn prouver(
 
     dates(&page, grille, champs, &mut lus);
     if let Some(n) = op.numero {
-        numero(&page, n, grille, champs, &mut lus);
+        numero(&page, n, grille, &entree.pack.formats, champs, &mut lus);
     }
 
     let Some(connus) = entree.connus.as_ref() else {
@@ -2955,10 +2955,11 @@ fn numero(
     page: &Page,
     n: usize,
     grille: &Grille,
+    formats: &std::collections::HashMap<String, String>,
     champs: &mut BTreeMap<String, ChampSortie>,
     lus: &mut Vec<(usize, String)>,
 ) {
-    let sortie = apres_repere(
+    let mut sortie = apres_repere(
         page,
         n,
         &Lecture {
@@ -2970,10 +2971,128 @@ fn numero(
             partie: false,
         },
     );
+    // Aucun libellé du numéro sur la page : le numéro imprimé juste après le titre.
+    if sortie.statut == "absent" {
+        if let Some(t) = apres_le_titre(page, &grille.titres, formats) {
+            sortie = t;
+        }
+    }
     if let Some(v) = &sortie.valeur {
         lus.push((n, v.clone()));
     }
     champs.insert(grille.champs[n].code.clone(), sortie);
+}
+
+/// Le numéro imprimé juste après le TITRE de la pièce, sans libellé : « FACTURE DE VENTE
+/// APT/FV/2026/0612 », « FACTURE REC-260905-3312 » (banc sans IA du 5 décembre 2026, jeu du
+/// dirigeant : une dizaine de numéros imprimés muets). Le titre est une suite ENTIÈRE de mots
+/// adjacents qui égale un titre du référentiel ; le numéro, le jeton qui le suit sur sa rangée
+/// ou celui juste dessous, dans sa colonne. Il a la forme d'une référence (au moins trois
+/// chiffres, et une lettre ou un séparateur), n'est ni une date ni un identifiant du pack.
+/// Une seule valeur → `conforme` ; plusieurs → `signale` ; aucune → rien.
+fn apres_le_titre(
+    page: &Page,
+    titres: &[String],
+    formats: &std::collections::HashMap<String, String>,
+) -> Option<ChampSortie> {
+    let titres: BTreeSet<String> = titres
+        .iter()
+        .map(|t| cle(&normaliser(t)))
+        .filter(|t| !t.is_empty())
+        .collect();
+    if titres.is_empty() {
+        return None;
+    }
+    let reference = Regex::new(r"^[A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*$").ok()?;
+    // une date, dans un sens ou dans l'autre (« 2026/01/09 », algoria 109 au banc du
+    // 5 décembre 2026)
+    let date =
+        Regex::new(r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})$").ok()?;
+    let abrege = Regex::new(r"^\p{L}\.").ok()?;
+    let identifiants: Vec<Regex> = formats
+        .values()
+        .filter_map(|m| Regex::new(&format!("^(?:{m})$")).ok())
+        .collect();
+    let forme = |i: usize| {
+        let t = page.j[i].texte.trim();
+        let chiffres = t.chars().filter(|c| c.is_ascii_digit()).count();
+        let lettre = t.chars().any(|c| c.is_ascii_alphabetic());
+        let separe = t.contains(['-', '/', '.']);
+        reference.is_match(t)
+            && chiffres >= 3
+            && (lettre || separe)
+            && !date.is_match(t)
+            // « N.0045-B » : l'abréviation de « numéro » collée, pas une référence
+            && !abrege.is_match(t)
+            && !identifiants.iter().any(|re| re.is_match(t))
+    };
+    let mot = |i: usize| !page.ponct(i) && !page.j[i].texte.chars().any(|c| c.is_ascii_digit());
+    let mut lus: BTreeMap<String, usize> = BTreeMap::new();
+    for (r, rang) in page.rangs.iter().enumerate() {
+        let mut s = 0;
+        while s < rang.len() {
+            if !mot(rang[s]) {
+                s += 1;
+                continue;
+            }
+            let mut e = s + 1;
+            while e < rang.len()
+                && mot(rang[e])
+                && page.ecart(rang[e - 1], rang[e]) <= ECART_MOT * page.h(rang[e - 1])
+            {
+                e += 1;
+            }
+            let texte = rang[s..e]
+                .iter()
+                .map(|&t| page.j[t].texte.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            if titres.contains(&cle(&normaliser(&texte))) {
+                // sur sa rangée : le jeton qui suit le titre
+                if let Some(&k) = rang.get(e) {
+                    if forme(k) {
+                        lus.insert(page.j[k].texte.trim().to_string(), k);
+                    }
+                }
+                // juste dessous, dans la colonne du titre
+                let (x0, x1) = (page.j[rang[s]].x0, page.j[rang[e - 1]].x1);
+                let h = page.h(rang[s]);
+                let y = page.j[rang[s]].y1;
+                if let Some(dessous) = page.rangs.get(r + 1) {
+                    for &k in dessous {
+                        let t = &page.j[k];
+                        if t.page == page.j[rang[s]].page
+                            && t.y0 - y <= 2.0 * h
+                            && t.x1 >= x0 - MARGE
+                            && t.x0 <= x1 + MARGE
+                            && forme(k)
+                        {
+                            lus.insert(t.texte.trim().to_string(), k);
+                        }
+                    }
+                }
+            }
+            s = e;
+        }
+    }
+    match lus.len() {
+        0 => None,
+        1 => {
+            let (v, k) = lus.into_iter().next()?;
+            Some(ChampSortie {
+                valeur: Some(v),
+                refs: page.cite(&[k]),
+                statut: "conforme".into(),
+                instances: None,
+            })
+        }
+        _ => Some(ChampSortie {
+            valeur: None,
+            refs: Vec::new(),
+            statut: "signale".into(),
+            instances: None,
+        }),
+    }
 }
 
 /// Comment l'anneau 3 lit la valeur d'un champ après son repère.
