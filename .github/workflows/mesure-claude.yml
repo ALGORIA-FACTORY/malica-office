@@ -29,6 +29,11 @@ on:
   # Mesure payante : lancée à la main seulement (Actions › Run workflow),
   # jamais par une poussée — depuis le nettoyage du 8 novembre 2026, le banc vit sur main.
   workflow_dispatch:
+    inputs:
+      repli:
+        description: "Mesurer aussi le repli (DeepSeek)"
+        type: boolean
+        default: true
 
 concurrency:
   group: mesure-claude
@@ -64,7 +69,7 @@ jobs:
       # 42475726319) a tenu 25,28 $ au prix de garde, le deuxième (42477555120)
       # n'a rien payé (clé refusée, 401) : ce passage a le reste.
       PLAFOND_DOLLARS: "34"
-      SANS_REPLI: ${{ contains(github.event.head_commit.message, '[sans repli]') }}
+      SANS_REPLI: ${{ inputs.repli == false || contains(github.event.head_commit.message, '[sans repli]') }}
 
     steps:
       - name: Les clés
