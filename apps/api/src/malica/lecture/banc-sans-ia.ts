@@ -340,6 +340,17 @@ interface Lecture {
   readonly juste: boolean;
 }
 
+/**
+ * Une vérité qui s'imprime de plusieurs façons sur la même pièce : le nom d'une partie en
+ * français ET en arabe (un en-tête bilingue, un carnet pré-imprimé). La lecture est juste si
+ * elle est l'une d'elles.
+ */
+interface UneDe {
+  readonly uneDe: readonly unknown[];
+}
+const estUneDe = (v: unknown): v is UneDe =>
+  v !== null && typeof v === "object" && Array.isArray((v as UneDe).uneDe);
+
 function comparer(
   champ: ChampDeGrille,
   attendu: unknown,
@@ -347,6 +358,10 @@ function comparer(
   contexte: ContexteDuSudoku,
   exposant: number,
 ): Lecture {
+  if (estUneDe(attendu)) {
+    const lectures = attendu.uneDe.map((a) => comparer(champ, a, sortie, contexte, exposant));
+    return lectures.find((l) => l.juste) ?? lectures[0] ?? { lu: null, juste: false };
+  }
   // La remise globale que les lignes ont fermée, quand le centre ne l'a pas lue : la production
   // l'inscrit sous son champ (`champsLusAInscrire`), le banc la juge donc aussi.
   const remiseDesLignes: ChampLu | undefined =
@@ -1096,6 +1111,7 @@ export function matriculePiege(
  * signature) ne sont jamais « normales » — leur silence reste à travailler.
  */
 function absenteDeLaLecture(attendu: unknown, type: string, tokens: readonly PageToken[]): boolean {
+  if (estUneDe(attendu)) return attendu.uneDe.every((a) => absenteDeLaLecture(a, type, tokens));
   if (type === "liste" || type === "booleen") return false;
   const replie = (t: string) =>
     texteNormal(t)
@@ -1307,8 +1323,11 @@ function corpusFacturesTunisie(
     style: string;
     langue: string;
     degradation: number;
+    manuscrit: boolean;
     type_document: "facture" | "note_honoraires" | "avoir";
     numero: string;
+    /** Le numéro d'un carnet, imprimé en rouge : le seul numéro que porte la pièce. */
+    numero_carnet_imprime?: string | null;
     date: string;
     facture_origine: string | null;
     emetteur: Partie;
@@ -1325,17 +1344,24 @@ function corpusFacturesTunisie(
       const v = lireJson<Verite>(join(dossier, "verite_terrain", f));
       const id = f.replace(/\.json$/u, "");
       const arabe = v.style.endsWith("_ar") || v.style === "ar_typed";
-      const nom = (p: Partie) =>
-        (arabe ? (p.raison_sociale_ar ?? p.nom_ar) : undefined) ??
-        p.raison_sociale ??
-        p.nom ??
-        null;
+      // Le nom imprimé : l'arabe d'une pièce arabe, le français d'une pièce française, l'un
+      // ou l'autre quand les deux s'impriment (bilingue, en-tête pré-imprimé d'un carnet,
+      // en-tête arabe et cachet en français).
+      const nom = (p: Partie): unknown => {
+        const fr = p.raison_sociale ?? p.nom ?? null;
+        const ar = p.raison_sociale_ar ?? p.nom_ar ?? null;
+        if (fr && ar && (arabe || v.style === "bilingue" || v.manuscrit))
+          return { uneDe: [ar, fr] };
+        return (arabe ? ar : fr) ?? ar;
+      };
       const achat = v.client.matricule_fiscal !== null && /^\d{7}/u.test(v.client.matricule_fiscal);
       const dossierDeLaPiece = achat ? v.client : v.emetteur;
       const t = v.totaux;
       const avoir = v.type_document === "avoir";
       const concepts: Record<string, unknown> = {
-        [avoir ? "numero_avoir" : "numero_facture"]: v.numero,
+        // Un carnet manuscrit ne porte que son numéro pré-imprimé (« N° 002941 ») : le numéro
+        // de la vérité n'y est écrit nulle part (FACT_011, vérifié sur l'image).
+        [avoir ? "numero_avoir" : "numero_facture"]: v.numero_carnet_imprime ?? v.numero,
         [avoir ? "date_avoir" : "date_operation"]: v.date,
         raison_sociale_emetteur: nom(v.emetteur),
         matricule_fiscal_emetteur: v.emetteur.matricule_fiscal,
@@ -1391,7 +1417,10 @@ function corpusFacturesTunisie(
         jour: jourDe(v.date),
         sens: achat ? "achat" : "vente",
         dossier: dossierDeLaPiece.matricule_fiscal
-          ? { matricule: dossierDeLaPiece.matricule_fiscal, raison: nom(dossierDeLaPiece) ?? "" }
+          ? {
+              matricule: dossierDeLaPiece.matricule_fiscal,
+              raison: dossierDeLaPiece.raison_sociale ?? dossierDeLaPiece.nom ?? "",
+            }
           : null,
         concepts,
         confondus: { date_emission: "date_operation" },
