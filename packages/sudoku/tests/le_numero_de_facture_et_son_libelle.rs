@@ -46,3 +46,31 @@ fn sans_son_repere_le_numero_se_tait() {
     c["reperes_fr"] = serde_json::json!(["Facture N°", "N°", "Numéro"]);
     assert!(numero(&e)["valeur"].is_null());
 }
+
+#[test]
+fn le_numero_sous_le_titre_se_lit_sans_libelle() {
+    // « FACTURE DE VENTE » puis, juste dessous, « APT/FV/2026/0612 », sans « N° ».
+    let n = numero(&entree("dirigeant-50/17"));
+    assert_eq!(n["valeur"], "APT/FV/2026/0612", "{n}");
+    assert_eq!(n["statut"], "conforme", "{n}");
+}
+
+#[test]
+fn le_numero_qui_suit_le_titre_sur_sa_rangee_se_lit() {
+    let n = numero(&entree("dirigeant-50/38"));
+    assert_eq!(n["valeur"], "REC-260905-3312", "{n}");
+}
+
+#[test]
+fn sans_titre_du_referentiel_le_numero_se_tait() {
+    let mut e = entree("dirigeant-50/17");
+    e["grille"]["titres"] = serde_json::json!([]);
+    assert!(numero(&e)["valeur"].is_null());
+}
+
+#[test]
+fn l_abreviation_collee_n_est_pas_un_numero() {
+    // « FACTURE N.0045-B » : « N. » abrège « numéro » ; « N.0045-B » n'est pas la référence.
+    let n = numero(&entree("dirigeant-50/45"));
+    assert_ne!(n["valeur"], "N.0045-B", "{n}");
+}
