@@ -63,6 +63,7 @@ export const en: Dict = {
     "Prioritised queue, side-by-side document and entry, governed rejection reasons, dated reversal.",
 
   "auth.title": "Malica Office workspace",
+  "auth.ou": "or",
   "auth.subtitle": "Reserved for organisations and their mandated accountants.",
   "auth.tab.signin": "Sign in",
   "auth.tab.signup": "Create access",

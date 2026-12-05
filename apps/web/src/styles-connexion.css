@@ -131,3 +131,10 @@
   /* Le principe est dit une fois : dans la voix de Malica, plus au pied du formulaire. */
   .cx-foot .cx-principle { display: none }
 }
+
+/* « Continuer avec Google » (5 décembre 2026) : le bouton est celui de Google, dans son cadre ;
+ * l'écran ne pose que le séparateur « ou » et la place, centrée, sous « Entrer ». */
+.cx-google { display: flex; flex-direction: column; gap: 0.75rem }
+.cx-ou { margin: 0.25rem 0 0; display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; color: var(--muted-foreground) }
+.cx-ou::before, .cx-ou::after { content: ""; flex: 1; height: 1px; background: var(--border) }
+.cx-google-bouton { display: flex; justify-content: center; min-height: 44px }

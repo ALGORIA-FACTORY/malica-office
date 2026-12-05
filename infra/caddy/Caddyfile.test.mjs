@@ -81,6 +81,9 @@ test("la CSP du site est un défaut : elle n'écrase pas celle que l'API pose (S
   // Audit du 23 novembre 2026 : un script injecté ne charge ni n'envoie rien ailleurs.
   assert.match(csp[0], /script-src 'self'/);
   assert.match(csp[0], /connect-src 'self'/);
+  // Google Identity Services, et seulement lui : ni joker, ni domaine entier.
+  assert.match(csp[0], /script-src [^;]*https:\/\/accounts\.google\.com\/gsi\/client/);
+  assert.doesNotMatch(csp[0], /\*\.google|googleapis\.com|https:\/\/accounts\.google\.com[;\s]/);
   assert.doesNotMatch(csp[0], /unsafe-eval/);
 });
 

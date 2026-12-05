@@ -205,6 +205,13 @@ principal() {
           continue
         }
         ;;
+      # 5 décembre 2026 : l'identifiant public du client Google (« Continuer avec Google »).
+      GOOGLE_CLIENT_ID)
+        [ -z "$valeur" ] || [[ "$valeur" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]] || {
+          echo "KO : GOOGLE_CLIENT_ID n'est pas un identifiant de client Google, ignoré" >&2
+          continue
+        }
+        ;;
       DOMAINE | DOMAINE_ALIAS)
         [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || {
           echo "KO : $nom n'est pas un nom d'hôte, ignoré" >&2

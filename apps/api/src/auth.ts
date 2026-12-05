@@ -185,7 +185,7 @@ export async function fermerLaSession(jeton: JetonLu): Promise<void> {
  * émis avant, à la milliseconde près, tombe ; celui qu'émet ensuite le même
  * geste (`auth.instant_d_emission`) n'est jamais « d'avant ».
  */
-async function fermerToutesLesSessionsDans(db: Requete, userId: string): Promise<void> {
+export async function fermerToutesLesSessionsDans(db: Requete, userId: string): Promise<void> {
   await db.query(
     `with compte as (select u.id from auth.users u where u.id = $1 for update)
      update auth.refresh_tokens set revoque_le = now()

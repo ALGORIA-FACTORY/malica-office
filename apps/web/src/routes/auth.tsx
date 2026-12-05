@@ -4,6 +4,8 @@
  * Route `/auth`, ouverte à tous. `?suite=` dit où revenir après la connexion (par défaut
  * `/office`), par exemple la page d'invitation. Une session déjà ouverte y renvoie aussitôt.
  * L'inscription ouvre la session dans le même geste : il n'y a pas de vérification par courriel.
+ * « Continuer avec Google » ouvre la session par le compte Google (`ContinuerAvecGoogle`), quand
+ * le serveur l'a ouvert.
  * Le mot de passe oublié répond pareil que l'adresse existe ou non.
  *
  * Les échecs viennent d'un motif typé du port d'authentification (`EchecAuth`), pas du texte
@@ -15,6 +17,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
+import { ContinuerAvecGoogle } from "@/components/malica/continuer-avec-google";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { caracteresManquants } from "@/lib/longueur-du-mot-de-passe";
@@ -91,6 +94,18 @@ function AuthPage() {
     if (offre) garderLOffreDuSite(offre);
   }, [offre]);
 
+  /** La session est ouverte (mot de passe ou Google) : l'écran mène où il doit. */
+  async function entrer() {
+    // La session lue avant l'inscription est en cache, et elle dit
+    // « personne » : sans ceci, la page d'invitation où l'on revient
+    // redemandait de créer un accès qu'on venait de créer (recette du
+    // 8 novembre 2026). On l'oublie, la page suivante la relit.
+    queryClient.removeQueries({ queryKey: ["compte"] });
+    await (versLaCreationDUnCabinet
+      ? navigate({ to: "/onboarding", search: { nature: "cabinet" }, replace: true })
+      : navigate({ to: destination, replace: true }));
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
@@ -120,14 +135,7 @@ function AuthPage() {
       } else {
         await office().auth.connexion(email, password);
       }
-      // La session lue avant l'inscription est en cache, et elle dit
-      // « personne » : sans ceci, la page d'invitation où l'on revient
-      // redemandait de créer un accès qu'on venait de créer (recette du
-      // 8 novembre 2026). On l'oublie, la page suivante la relit.
-      queryClient.removeQueries({ queryKey: ["compte"] });
-      await (versLaCreationDUnCabinet
-        ? navigate({ to: "/onboarding", search: { nature: "cabinet" }, replace: true })
-        : navigate({ to: destination, replace: true }));
+      await entrer();
     } catch (err) {
       setError(texteDeLEchecAuth(err, t, locale));
     } finally {
@@ -323,6 +331,10 @@ function AuthPage() {
             )}
           </span>
         </button>
+
+        {mode !== "forgot" && (
+          <ContinuerAvecGoogle inscription={mode === "signup"} onConnecte={() => void entrer()} />
+        )}
 
         {mode === "forgot" && (
           <button

@@ -42,7 +42,13 @@ import {
   sessionEnVigueur,
   verifierCompte,
   type Utilisateur,
+  fermerToutesLesSessionsDans,
 } from "./auth.ts";
+import {
+  compteParGoogle,
+  identifiantClientGoogle,
+  verifierLeJetonGoogle,
+} from "./connexion-google.ts";
 import { configurationCourriel } from "./courriel/brevo.ts";
 import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
@@ -329,6 +335,11 @@ const avantInscription = [
 ];
 const avantConnexion = [limiteAuth, saisieValide(Identifiants), limiteParCompte];
 const avantOubli = [limiteAuth, saisieValide(AdresseSeule), limiteOubliParAdresse];
+/** Le jeton d'identité que Google a remis au navigateur, et la langue de l'écran. */
+const JetonGoogle = z.object({
+  jeton: z.string().min(20).max(8192),
+  langue: z.enum(LOCALES).optional(),
+});
 const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", (req) => req.utilisateur!.id);
 
 /**
@@ -395,6 +406,48 @@ app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
     const jeton = await ouvrirUneSession(utilisateur);
     poserCookie(res, jeton);
     res.json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+  } catch (erreur) {
+    next(erreur);
+  }
+});
+
+/**
+ * Les fournisseurs d'identité ouverts sur ce serveur : l'écran ne montre « Continuer avec
+ * Google » que si l'identifiant du client est réglé (`GOOGLE_CLIENT_ID`). Cet identifiant est
+ * public par nature : le navigateur le donne à Google.
+ */
+app.get("/auth/fournisseurs", (_req, res) => {
+  res.json({ google: identifiantClientGoogle() });
+});
+
+/**
+ * Continuer avec Google : le jeton d'identité est vérifié ici (signature, émetteur, destinataire,
+ * expiration, adresse prouvée), puis le compte est retrouvé, rejoint ou créé
+ * (`connexion-google.ts`). Un jeton refusé reçoit un 401 sans dire pourquoi.
+ */
+app.post("/auth/google", limiteAuth, saisieValide(JetonGoogle), async (req, res, next) => {
+  try {
+    const clientId = identifiantClientGoogle();
+    if (!clientId) {
+      res.status(404).json({ erreur: "connexion par Google fermée" });
+      return;
+    }
+    const saisie = res.locals["saisie"] as z.infer<typeof JetonGoogle>;
+    const profil = await verifierLeJetonGoogle(saisie.jeton, clientId);
+    if (!profil) {
+      res.status(401).json({ erreur: "identifiants invalides" });
+      return;
+    }
+    const { utilisateur, nouveau } = await compteParGoogle(
+      profil,
+      saisie.langue,
+      fermerToutesLesSessionsDans,
+    );
+    const jeton = await ouvrirUneSession(utilisateur);
+    poserCookie(res, jeton);
+    res
+      .status(nouveau ? 201 : 200)
+      .json({ utilisateur, jeton, nouveau, ...(await jetonPourLaCoque(req, utilisateur)) });
   } catch (erreur) {
     next(erreur);
   }

@@ -64,6 +64,7 @@ export const fr = {
     "File priorisée, écran côte-à-côte pièce/écriture, retour motivé par référentiel gouverné, contre-passation datée.",
 
   "auth.title": "Espace Malica Office",
+  "auth.ou": "ou",
   "auth.subtitle": "Accès réservé aux organisations et à leur comptabilité mandatée.",
   "auth.tab.signin": "Connexion",
   "auth.tab.signup": "Créer un accès",
