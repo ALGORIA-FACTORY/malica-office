@@ -250,8 +250,8 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
       await regler(db, s, "pme", true);
       await reglerLEssai(db, s, 7);
       const { rows: jours } = await db.query<{ loin: string; proche: string; preavis: number }>(
-        `select to_char(current_date, 'YYYY-MM-DD') as loin,
-                to_char(current_date - 5, 'YYYY-MM-DD') as proche,
+        `select to_char(plateforme.jour_de_la_plateforme(), 'YYYY-MM-DD') as loin,
+                to_char(plateforme.jour_de_la_plateforme() - 5, 'YYYY-MM-DD') as proche,
                 (select sp.value_num::integer from ref.socle_params sp
                   where sp.code = 'essai.preavis_jours' order by sp.valid_from desc limit 1) as preavis`,
       );
