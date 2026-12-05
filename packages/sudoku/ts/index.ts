@@ -127,6 +127,8 @@ export interface Grille {
   readonly code: string;
   readonly champs: readonly ChampDeGrille[];
   readonly preuves: readonly PreuveDeGrille[];
+  /** Les titres imprimés de la grille : le numéro sans libellé se lit après eux. */
+  readonly titres?: readonly string[];
 }
 
 export interface PackDuSudoku {
