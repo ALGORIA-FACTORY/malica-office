@@ -3337,3 +3337,20 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .essai[data-essai-alerte] button{background:var(--am);color:var(--am-d)}
 .dark [data-surface="pme"] .essai[data-essai-alerte]{background:var(--d1)}
 .dark [data-surface="pme"] .essai[data-essai-alerte] button{color:var(--bg)}
+
+/* « Malica Office sur votre téléphone » (maquette H du 4 décembre 2026) : les trois portes du site,
+ * badges noirs comme sur algoria-factory.com, dans les deux thèmes. Un magasin pas encore ouvert
+ * porte « Bientôt » et ne mène nulle part. */
+[data-surface="pme"] [data-ecran="suite"] .apps{display:grid;gap:.75rem;margin:.25rem 0 0}
+@media (min-width:1024px){[data-surface="pme"] [data-ecran="suite"] .apps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+[data-surface="pme"] [data-ecran="suite"] .app{position:relative;display:flex;align-items:center;gap:.75rem;min-height:60px;padding:0 1.125rem;border-radius:14px;background:#0A0A0A;color:#FFFFFF;border:1px solid #3A3A3C;font:inherit;text-align:start;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[data-surface="pme"] [data-ecran="suite"] button.app{cursor:pointer}
+[data-surface="pme"] [data-ecran="suite"] button.app:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-surface="pme"] [data-ecran="suite"] .app svg{width:22px;height:24px;flex:none}
+[data-surface="pme"] [data-ecran="suite"] .app svg.g{fill:none;stroke:currentColor;stroke-width:1.6}
+[data-surface="pme"] [data-ecran="suite"] .app>span{display:flex;flex-direction:column;line-height:1.15}
+[data-surface="pme"] [data-ecran="suite"] .app small{font-size:.6875rem;opacity:.85}
+[data-surface="pme"] [data-ecran="suite"] .app b{font-size:1.1875rem;font-weight:600;letter-spacing:-.01em}
+[data-surface="pme"] [data-ecran="suite"] .app em{position:absolute;top:-.5rem;inset-inline-end:.625rem;padding:.125rem .4375rem;border-radius:4px;background:#FAFAFA;color:#0A0A0A;font:600 .5625rem/1.4 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;font-style:normal}
+[data-surface="pme"] [data-ecran="suite"] .app em[data-etat="fait"]::before{content:"✓ "}
+[data-surface="pme"] [data-ecran="suite"] .aide{margin:.5rem 0 0;font-size:.8125rem;color:var(--t2);line-height:1.45}
