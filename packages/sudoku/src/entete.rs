@@ -1525,6 +1525,37 @@ impl<'a> Page<'a> {
         Some(pris)
     }
 
+    /// Le segment de la rangée `r` qui s'ouvre au bord `x0`, même collé à un mot de sa gauche
+    /// quand ce mot est seul dans sa colonne (le sigle d'un logo : « SAD » devant « SA —
+    /// Commerce de gros… », rien à gauche du bord sur les rangées voisines ; jeu des
+    /// factures tunisiennes du 5 décembre 2026). Sinon, `segment_a`.
+    fn segment_a_cote_logo(&self, r: usize, x0: f64) -> Option<Vec<usize>> {
+        if let Some(seg) = self.segment_a(r, x0) {
+            return Some(seg);
+        }
+        let rg = &self.rangs[r];
+        let k0 = rg
+            .iter()
+            .position(|&t| (self.j[t].x0 - x0).abs() <= MARGE)?;
+        let seul = |v: Option<usize>| {
+            v.and_then(|v| self.rangs.get(v)).is_none_or(|rv| {
+                rv.iter()
+                    .all(|&t| self.j[t].page != self.j[rg[k0]].page || self.j[t].x1 > x0 - MARGE / 2.0)
+            })
+        };
+        if k0 == 0 || self.j[rg[k0 - 1]].x1 > x0 - MARGE / 2.0 || !seul(r.checked_sub(1)) || !seul(Some(r + 1)) {
+            return None;
+        }
+        let mut pris = vec![rg[k0]];
+        for w in rg[k0..].windows(2) {
+            if self.ecart(w[0], w[1]) > ECART_SEGMENT * self.h(w[0]) {
+                break;
+            }
+            pris.push(w[1]);
+        }
+        Some(pris)
+    }
+
     /// Le nom d'une partie sans libellé ni forme juridique : la TÊTE du bloc aligné sur son
     /// matricule. Banc du 7 novembre 2026 : « Imprimerie Darvane », « Centre Felmane de
     /// Formation » — un en-tête d'émetteur classique, nom, adresse, « MF : », « Tél : » —
@@ -1561,7 +1592,7 @@ impl<'a> Page<'a> {
                 if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
                     break;
                 }
-                let Some(seg) = self.segment_a(r, x0) else {
+                let Some(seg) = self.segment_a_cote_logo(r, x0) else {
                     continue;
                 };
                 let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
@@ -1644,7 +1675,11 @@ impl<'a> Page<'a> {
                 l.iter()
                     .any(|&t| self.j[t].texte.chars().any(char::is_alphabetic))
             };
-            if arabe(nom) || libelle(nom) || chiffre(nom) || !mots(nom) {
+            // Le nom n'est pas une ligne à libellé : un mot du nom peut être un repère
+            // (« Société Industrielle Medjerda des Bâtiments » ; « Société » annonce aussi un
+            // client), le deux-points seul dit le libellé.
+            let annonce = |l: &[usize]| l.iter().any(|&t| self.j[t].texte.contains(':'));
+            if arabe(nom) || annonce(nom) || chiffre(nom) || !mots(nom) {
                 continue;
             }
             let mut k = 1;
@@ -1652,13 +1687,18 @@ impl<'a> Page<'a> {
                 k += 1;
             }
             let debut_adresse = k;
-            while k < bloc.len() && k - debut_adresse < 2 && !libelle(&bloc[k]) && !arabe(&bloc[k])
+            // l'adresse, précédée au plus d'une ligne d'activité (« Répartition de produits
+            // pharmaceutiques », « SARL — Fabrication de matériaux… » ; jeu des factures
+            // tunisiennes du 5 décembre 2026)
+            while k < bloc.len() && k - debut_adresse < 3 && !libelle(&bloc[k]) && !arabe(&bloc[k])
             {
                 k += 1;
             }
             let adresse = &bloc[debut_adresse..k];
+            // une adresse d'une ligne porte un numéro (« Sahloul », seul, est la fin d'une
+            // adresse coupée) ; deux lignes ou plus sous le nom sont une activité et une adresse
             if adresse.is_empty()
-                || !adresse.iter().any(|l| chiffre(l))
+                || (adresse.len() == 1 && !adresse.iter().any(|l| chiffre(l)))
                 || !adresse.iter().all(|l| mots(l))
                 || !bloc[k..].iter().all(|l| libelle(l))
             {
@@ -2676,7 +2716,19 @@ pub fn prouver(
             .reperes
             .iter()
             .any(|(r, _)| !r.is_empty() && *r == cle(&normaliser(&n.valeur)));
-        sien || meme || identifiant || etiquette
+        // Ni le texte d'un cachet : un nom lu sur sa couronne (« ES BON », lettres d'arc ;
+        // jeu des factures tunisiennes du 5 décembre 2026, FACT_072) n'est pas une ligne.
+        let cachet = n.refs.iter().any(|r| {
+            page.j.iter().any(|j| {
+                j.page == r.page
+                    && j.ordinal == r.ordinal
+                    && entree.marques.iter().any(|m| {
+                        let (cx, cy) = ((j.x0 + j.x1) / 2.0, (j.y0 + j.y1) / 2.0);
+                        m.page == j.page && cx >= m.x0 && cx <= m.x1 && cy >= m.y0 && cy <= m.y1
+                    })
+            })
+        });
+        sien || meme || identifiant || etiquette || cachet
     };
     if cote_autre.nom.as_ref().is_some_and(&rejete) {
         cote_autre.nom = None;

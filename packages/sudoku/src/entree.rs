@@ -33,11 +33,23 @@ pub struct Entree {
 }
 
 /// Une marque de la page qui n'est pas un texte : un cachet d'encre. Sa page et sa boîte
-/// sont dans l'entrée ; le moteur n'en lit que le genre.
+/// sont dans l'entrée : le moteur en lit le genre, et ce que sa boîte couvre.
 #[derive(Deserialize)]
 pub struct Marque {
     #[serde(rename = "type")]
     pub genre: String,
+    /// Sa page et sa boîte (fractions de la page) : le texte qu'elle couvre est celui du
+    /// cachet, pas l'en-tête de la pièce.
+    #[serde(default)]
+    pub page: u32,
+    #[serde(default)]
+    pub x0: f64,
+    #[serde(default)]
+    pub y0: f64,
+    #[serde(default)]
+    pub x1: f64,
+    #[serde(default)]
+    pub y1: f64,
 }
 
 /// Les données du dossier et de ses tiers, lues en base par l'adaptateur.
