@@ -1272,6 +1272,141 @@ function rendu(dossier: string, id: string): string | null {
 
 const lireJson = <T>(f: string): T => JSON.parse(readFileSync(f, "utf8")) as T;
 
+/**
+ * Le jeu des 100 factures tunisiennes (décembre 2026, `outils/jeu-factures-tunisie`) : un PDF
+ * par facture (une image de scan, de photo ou de carnet manuscrit) et sa vérité terrain. La
+ * pièce se lit du côté de son CLIENT quand il a un matricule tunisien (un achat du dossier
+ * client), sinon du côté de son émetteur (une vente : client passager, export). Les noms se
+ * jugent dans l'écriture imprimée : l'arabe pour les pièces arabes. La vérité est partielle :
+ * seuls les champs qu'elle nomme se mesurent.
+ */
+function corpusFacturesTunisie(
+  dossier: string,
+  cache: string,
+  deviseDuPack: string,
+  lecteur: LecteurDuBanc,
+): PieceDuBanc[] {
+  interface Partie {
+    raison_sociale?: string;
+    raison_sociale_ar?: string;
+    nom?: string;
+    nom_ar?: string;
+    matricule_fiscal: string | null;
+  }
+  interface Ligne {
+    designation: string;
+    designation_ar?: string;
+    quantite: number;
+    pu_ht: string;
+    remise_pct: number;
+    total_ht: string;
+    taux_tva: number;
+  }
+  interface Verite {
+    fichier: string;
+    style: string;
+    langue: string;
+    degradation: number;
+    type_document: "facture" | "note_honoraires" | "avoir";
+    numero: string;
+    date: string;
+    facture_origine: string | null;
+    emetteur: Partie;
+    client: Partie;
+    lignes: Ligne[];
+    totaux: Record<string, string | number | Record<string, string>>;
+    attestation_suspension: string | null;
+  }
+  const nonNul = (v: unknown) => v != null && Number(v) !== 0;
+  return readdirSync(join(dossier, "verite_terrain"))
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => {
+      const v = lireJson<Verite>(join(dossier, "verite_terrain", f));
+      const id = f.replace(/\.json$/u, "");
+      const arabe = v.style.endsWith("_ar") || v.style === "ar_typed";
+      const nom = (p: Partie) =>
+        (arabe ? (p.raison_sociale_ar ?? p.nom_ar) : undefined) ??
+        p.raison_sociale ??
+        p.nom ??
+        null;
+      const achat = v.client.matricule_fiscal !== null && /^\d{7}/u.test(v.client.matricule_fiscal);
+      const dossierDeLaPiece = achat ? v.client : v.emetteur;
+      const t = v.totaux;
+      const avoir = v.type_document === "avoir";
+      const concepts: Record<string, unknown> = {
+        [avoir ? "numero_avoir" : "numero_facture"]: v.numero,
+        [avoir ? "date_avoir" : "date_operation"]: v.date,
+        raison_sociale_emetteur: nom(v.emetteur),
+        matricule_fiscal_emetteur: v.emetteur.matricule_fiscal,
+        nom_client: nom(v.client),
+        ...(v.client.matricule_fiscal
+          ? { matricule_fiscal_client: v.client.matricule_fiscal }
+          : {}),
+        total_ht: t["total_ht_net"],
+        total_ttc: t["total_ttc"],
+        ...(nonNul(t["droit_timbre"]) ? { droit_timbre: t["droit_timbre"] } : {}),
+        ...(Object.keys((t["tva"] as Record<string, string>) ?? {}).length
+          ? {
+              [avoir ? "montant_tva" : "montant_tva_par_taux"]: avoir ? t["tva_due"] : t["tva"],
+              ...(avoir ? {} : { base_tva_par_taux: t["bases_tva"] }),
+            }
+          : {}),
+        ...(nonNul(t["fodec"]) ? { montant_fodec: t["fodec"] } : {}),
+        ...(avoir
+          ? { ...(v.facture_origine ? { ref_facture_origine: v.facture_origine } : {}) }
+          : {
+              ...(nonNul(t["remise_globale"]) ? { remise_globale: t["remise_globale"] } : {}),
+              ...(nonNul(t["retenue_source"])
+                ? { montant_retenue_source: t["retenue_source"] }
+                : {}),
+              ...(nonNul(t["acompte"]) ? { acomptes_deduits: t["acompte"] } : {}),
+              ...(nonNul(t["tva_suspendue"]) ? { montant_tva_suspendue: t["tva_suspendue"] } : {}),
+              ...(v.attestation_suspension
+                ? { ref_attestation_suspension: v.attestation_suspension }
+                : {}),
+              ...(nonNul(t["retenue_source"]) || nonNul(t["acompte"]) || nonNul(t["retenue_tva"])
+                ? { net_a_payer: t["net_a_payer"] }
+                : {}),
+            }),
+        lignes: v.lignes.map((l) => ({
+          designation: arabe ? (l.designation_ar ?? l.designation) : l.designation,
+          quantite: String(l.quantite),
+          prix_unitaire_ht: l.pu_ht,
+          montant_ligne_ht: l.total_ht,
+          taux_tva_ligne: String(l.taux_tva),
+        })),
+      };
+      const fichier = join(dossier, "pdf", v.fichier);
+      return {
+        corpus: "factures-tunisie",
+        id,
+        type: avoir ? "avoir" : achat ? "facture_achat" : "facture_vente",
+        grille: avoir ? "avoir" : "facture",
+        rendu: v.degradation >= 3 ? "photo" : "scan",
+        langue: v.langue === "arabe" ? "ar" : v.langue === "bilingue" ? "hybride" : "fr",
+        gabarit: v.style,
+        devise: deviseDuPack,
+        deviseDuDossier: deviseDuPack,
+        jour: jourDe(v.date),
+        sens: achat ? "achat" : "vente",
+        dossier: dossierDeLaPiece.matricule_fiscal
+          ? { matricule: dossierDeLaPiece.matricule_fiscal, raison: nom(dossierDeLaPiece) ?? "" }
+          : null,
+        concepts,
+        confondus: { date_emission: "date_operation" },
+        verite: "partielle",
+        releve: existsSync(fichier)
+          ? releveDuFichier(
+              fichier,
+              gardeDuReleve(cache, `factures-tunisie-${id}`, lecteur),
+              lecteur,
+            )
+          : () => Promise.reject(new Error("PDF absent")),
+      } satisfies PieceDuBanc;
+    });
+}
+
 /** Le jeu d'ALGORIA : la vérité couvre toute la grille de chaque pièce. */
 function corpusAlgoria(
   dossier: string,
@@ -1618,6 +1753,8 @@ export function chargerLeCorpus(
       return corpusDuDirigeant(chemin, deviseDuPack);
     case "dirigeant-texte":
       return corpusDuDirigeant(chemin, deviseDuPack, true);
+    case "factures-tunisie":
+      return corpusFacturesTunisie(chemin, cache, deviseDuPack, lecteur);
     case "photo":
       return corpusPhoto(chemin, resolve(reste[1] ?? ""), cache, deviseDuPack, lecteur);
     default:

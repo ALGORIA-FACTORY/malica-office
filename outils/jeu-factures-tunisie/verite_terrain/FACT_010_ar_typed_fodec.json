@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_010_ar_typed_fodec.pdf",
+  "style": "ar_typed",
+  "langue": "arabe",
+  "manuscrit": false,
+  "degradation": 0,
+  "scenario": "fodec",
+  "type_document": "facture",
+  "numero": "2026-0209",
+  "numero_carnet_imprime": null,
+  "date": "2026-02-18",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Imprimerie Zitouna",
+    "raison_sociale_ar": "مطبعة الزيتونة",
+    "forme": "SARL",
+    "activite": "Imprimerie et arts graphiques",
+    "adresse": "23, Rue Ibn Khaldoun, Gabès",
+    "telephone": "75 270 984",
+    "matricule_fiscal": "1275590R/A/M/000",
+    "rne": "1275590R"
+  },
+  "client": {
+    "nom": "Clinique Les Orangers",
+    "nom_ar": "مصحة البرتقال",
+    "adresse": "Rue du Docteur Calmette, Sfax",
+    "matricule_fiscal": "1023587Y/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Cartes de visite 350 g — boîte 500",
+      "designation_ar": "بطاقات زيارة 350 غ — علبة 500",
+      "unite": "boîte",
+      "quantite": 50.0,
+      "pu_ht": "44.505",
+      "remise_pct": 0.0,
+      "total_ht": "2225.250",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Carnets de bons de livraison 50x3",
+      "designation_ar": "دفاتر وصولات تسليم 50x3",
+      "unite": "carnet",
+      "quantite": 10.0,
+      "pu_ht": "13.000",
+      "remise_pct": 0.0,
+      "total_ht": "130.000",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Impression catalogue A4 quadri 24 pages",
+      "designation_ar": "طباعة كتالوج A4 ملون 24 صفحة",
+      "unite": "ex.",
+      "quantite": 12.0,
+      "pu_ht": "4.142",
+      "remise_pct": 0.0,
+      "total_ht": "49.704",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Affiches 60x80 papier couché",
+      "designation_ar": "معلقات 60x80 ورق مصقول",
+      "unite": "ex.",
+      "quantite": 100.0,
+      "pu_ht": "2.915",
+      "remise_pct": 0.0,
+      "total_ht": "291.500",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "2696.454",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "2696.454",
+    "fodec": "26.965",
+    "bases_tva": {
+      "19": "2723.419"
+    },
+    "tva": {
+      "19": "517.450"
+    },
+    "tva_due": "517.450",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "3241.869",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "3241.869"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "ثلاثة آلاف و مئتان و واحد و أربعون دينار وثمانمائة و تسعة و ستون مليم",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

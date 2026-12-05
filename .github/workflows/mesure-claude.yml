@@ -126,7 +126,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: sortie/releves
-          key: releves-${{ hashFiles('infra/ocr/**', 'outils/jeu-algoria/**', 'outils/jeu-synthetique/**') }}
+          key: releves-${{ hashFiles('infra/ocr/**', 'outils/jeu-factures-tunisie/**') }}
 
       # Le banc échoue (code 1) dès qu'une valeur affirmée est fausse, (2) si
       # l'estimation dépasse le plafond : c'est une mesure, son code est
@@ -140,9 +140,7 @@ jobs:
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/tests/real/banc-designation.ts \
-            --corpus algoria:outils/jeu-algoria \
-            --corpus synthetique:outils/jeu-synthetique \
-            --corpus dirigeant:packages/sudoku/tests/donnees/jeux_dirigeant_ocr.json \
+            --corpus factures-tunisie:outils/jeu-factures-tunisie \
             --cache sortie/releves \
             --designateur "$PRINCIPAL" --second-avis "$SECOND_AVIS" $repli \
             --aussi-prouvees --concurrence 4 --plafond-dollars "$PLAFOND_DOLLARS" \
