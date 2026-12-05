@@ -50,7 +50,7 @@ async function decor(db: pg.PoolClient, emetteur = true): Promise<Decor> {
   ]);
   const l = await db.query<{ id: string }>(
     `insert into facturation.licences (titulaire, offre_code, offre_depuis)
-     values ($1, 'solo', current_date) returning id`,
+     values ($1, 'solo', (now() at time zone plateforme.fuseau_de_la_plateforme())::date) returning id`,
     [principal],
   );
   await db.query(
@@ -138,12 +138,14 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
       const p = await monter(db, d);
       assert.ok(p, "une montée prépare un paiement");
 
+      // Le jour est celui de la plateforme, comme dans `devis_de_periode` : `current_date` (UTC en CI)
+      // change de jour une heure avant Tunis et ferait apparaître un prorata vers minuit.
       // La période Solo est payée aujourd'hui : r = n, la valeur non utilisée est son prix entier ;
       // la montée vers Team coûte donc l'écart des prix, un cycle plein, sans prorata (R2).
       const attendu = await db.query<{ ht: string; timbre: string }>(
-        `select ((ref.offre_a('team', current_date)).prix_mensuel_ht
-                 - (ref.offre_a('solo', current_date)).prix_mensuel_ht)::text as ht,
-                (select f.timbre::text from facturation.fiscalite_en_vigueur(current_date) f) as timbre`,
+        `select ((ref.offre_a('team', (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).prix_mensuel_ht
+                 - (ref.offre_a('solo', (now() at time zone plateforme.fuseau_de_la_plateforme())::date)).prix_mensuel_ht)::text as ht,
+                (select f.timbre::text from facturation.fiscalite_en_vigueur((now() at time zone plateforme.fuseau_de_la_plateforme())::date) f) as timbre`,
       );
       assert.equal(Number(p.montant_ht), Number(attendu.rows[0]!.ht));
       assert.ok(Number(p.montant_tva) > 0, "la TVA vient du pack de l'émetteur");
