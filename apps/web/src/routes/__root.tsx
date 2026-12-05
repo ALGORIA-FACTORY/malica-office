@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import policesCss from "../polices.css?url";
 import appCss from "../styles.css?url";
 import { coque, estNatif, versionClient } from "@/capabilities/coque";
+import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
@@ -347,6 +348,9 @@ function RootComponent() {
     navigator.serviceWorker.register("/sw.js").catch((e: unknown) => {
       console.warn("service worker non enregistré", e);
     });
+    // L'annonce « installable » vient tôt et une fois : elle est gardée pour l'écran
+    // « Malica Office sur votre téléphone » de l'arrivée.
+    return ecouterLInvitationAInstaller();
   }, []);
 
   // Le transport a vu la session finir — un jeton long refusé, deux 401 de

@@ -187,35 +187,57 @@ function Onboarding() {
               </label>
             ) : null}
 
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("onboarding.jurisdiction")}
-              </span>
-              <select
-                value={choisie}
-                onChange={(e) => setJurisdiction(e.target.value)}
-                required
-                disabled={juridictions.isPending}
-                className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-              >
-                <option value="" disabled>
-                  {t("onboarding.jurisdiction.choose")}
-                </option>
-                {(juridictions.data ?? []).map((j) => (
-                  <option key={j.jurisdiction} value={j.jurisdiction}>
-                    {/* Le pays et la monnaie en mots, dans la langue de la
-                      personne (Intl) : « TN — TND » était du jargon (4.1). */}
-                    {t("onboarding.jurisdiction.option", {
-                      pays: nomDuPays(j.jurisdiction, locale),
-                      devise: nomDeLaDevise(j.currency, locale),
-                    })}
+            {/*
+             * Une seule juridiction en vigueur : elle est déjà choisie (voir `choisie`). Un menu à
+             * une seule option ne demande rien ; on la dit, en mots, sans la faire choisir.
+             * Plusieurs juridictions : le menu revient, tel quel.
+             */}
+            {juridictions.data?.length === 1 ? (
+              <div className="block" data-juridiction-unique>
+                <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                  {t("onboarding.jurisdiction")}
+                </span>
+                <p className="mt-1 border border-input bg-muted px-3 py-2 text-sm">
+                  {t("onboarding.jurisdiction.option", {
+                    pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),
+                    devise: nomDeLaDevise(juridictions.data[0]!.currency, locale),
+                  })}
+                </p>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {t("onboarding.jurisdiction.help")}
+                </span>
+              </div>
+            ) : (
+              <label className="block">
+                <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                  {t("onboarding.jurisdiction")}
+                </span>
+                <select
+                  value={choisie}
+                  onChange={(e) => setJurisdiction(e.target.value)}
+                  required
+                  disabled={juridictions.isPending}
+                  className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
+                >
+                  <option value="" disabled>
+                    {t("onboarding.jurisdiction.choose")}
                   </option>
-                ))}
-              </select>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {t("onboarding.jurisdiction.help")}
-              </span>
-            </label>
+                  {(juridictions.data ?? []).map((j) => (
+                    <option key={j.jurisdiction} value={j.jurisdiction}>
+                      {/* Le pays et la monnaie en mots, dans la langue de la
+                        personne (Intl) : « TN — TND » était du jargon (4.1). */}
+                      {t("onboarding.jurisdiction.option", {
+                        pays: nomDuPays(j.jurisdiction, locale),
+                        devise: nomDeLaDevise(j.currency, locale),
+                      })}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {t("onboarding.jurisdiction.help")}
+                </span>
+              </label>
+            )}
 
             <label className="block">
               <span className="text-xs uppercase tracking-wide text-muted-foreground">

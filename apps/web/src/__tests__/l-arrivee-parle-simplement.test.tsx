@@ -23,6 +23,7 @@ const monde = vi.hoisted(() => ({
   matricule: "1234567A/A/M/000" as string | null,
   invitation: null as null | { statut: string; email: string; envoyeeLe: string },
   invitationsRecues: [] as unknown[],
+  offres: [] as unknown[],
 }));
 const appels = vi.hoisted(() => ({
   creer: vi.fn(async (..._a: unknown[]) => "org-1"),
@@ -71,7 +72,9 @@ vi.mock("@/components/malica/pme-context", () => ({
 const nav = vi.hoisted(() => ({ aller: vi.fn() }));
 const arrivee = vi.hoisted(() => ({ marquer: vi.fn(async (..._a: unknown[]) => true) }));
 const saisie = vi.hoisted(() => ({ definir: vi.fn(async (..._a: unknown[]) => ({})) }));
-const etapeDeLaSuite = vi.hoisted(() => ({ valeur: "forfait" as "forfait" | "comptabilite" }));
+const etapeDeLaSuite = vi.hoisted(() => ({
+  valeur: "forfait" as "forfait" | "comptabilite" | "telephone",
+}));
 
 const vide = async () => [];
 const depot = (m: Record<string, unknown>) => new Proxy(m, { get: (c, n: string) => c[n] ?? vide });
@@ -90,6 +93,11 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
         collab: depot({ invitationsPourMoi: async () => monde.invitationsRecues }),
+        facturation: depot({
+          mesOffres: async () => monde.offres,
+          maDescente: async () => null,
+          monteeDevis: async () => null,
+        }),
         referential: depot({
           activePack: appels.pack,
           juridictions: async () => [{ jurisdiction: "TN", currency: "TND" }],
@@ -102,6 +110,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 import { Route as RouteBienvenue } from "@/routes/_authenticated/pme.bienvenue";
 import { Route as RouteOffice } from "@/routes/_authenticated/office";
 import { Route as RouteOnboarding } from "@/routes/_authenticated/onboarding";
+import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
 import { Route as RouteSuite } from "@/routes/_authenticated/pme.suite";
 import { cibleDeRetourDesReglages } from "@/lib/suite-de-l-arrivee";
 
@@ -408,10 +417,39 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
   it("la suite montre le forfait, puis la comptabilité ou « sans comptabilité »", () => {
     etapeDeLaSuite.valeur = "forfait";
     rendre(composant(RouteSuite));
-    expect(screen.getByText("pme.suite.forfait.voir")).toBeTruthy();
     expect(screen.queryByText("pme.suite.compta.sans")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "comptabilite" } });
+  });
+
+  it("les offres se choisissent dans l'étape, et l'offre cliquée sur le site s'ouvre armée", async () => {
+    etapeDeLaSuite.valeur = "forfait";
+    monde.forfait = { titulaire: true, pris_en_charge_par: null };
+    const offre = (code: string, courant = false) => ({
+      code,
+      libelle: code,
+      courant,
+      empechement: null,
+      prix_mensuel_ht: "19.000",
+      prix_ttc: "23.610",
+      lectures_par_organisation: 70,
+      sieges_inclus: 0,
+      organisations_incluses: 1,
+    });
+    monde.offres = [offre("basic", true), offre("solo"), offre("team")];
+    window.sessionStorage.setItem("malica.offre-du-site", "solo");
+    const { container } = rendre(composant(RouteSuite));
+    await waitFor(() =>
+      expect(container.querySelector('[data-offre="solo"]')?.className).toContain("arme"),
+    );
+    // L'offre en cours ne se répète pas, l'autre reste au repos : rien n'est souscrit d'office.
+    expect(container.querySelector('[data-offre="basic"]')).toBeNull();
+    expect(container.querySelector('[data-offre="team"]')?.className).not.toContain("arme");
+    // « Continuer » garde l'offre en cours et oublie la suggestion.
+    fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
+    expect(window.sessionStorage.getItem("malica.offre-du-site")).toBeNull();
+    monde.offres = [];
+    monde.forfait = null;
   });
 
   it("la comptabilité invitée à la création ne se redemande pas", async () => {
@@ -425,7 +463,10 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
     const continuer = screen.getByRole("button", { name: "pme.suite.continuer" });
     await waitFor(() => {
       fireEvent.click(continuer);
-      expect(nav.aller).toHaveBeenLastCalledWith({ to: "/pme/capturer" });
+      expect(nav.aller).toHaveBeenLastCalledWith({
+        to: "/pme/suite",
+        search: { etape: "telephone" },
+      });
     });
   });
 
@@ -434,7 +475,44 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
     rendre(composant(RouteSuite));
     expect(screen.getByText("pme.suite.compta.inviter")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^pme\.suite\.compta\.sans/ }));
+    expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "telephone" } });
+    etapeDeLaSuite.valeur = "forfait";
+  });
+
+  it("puis le téléphone : le web, Google Play et l'App Store « Bientôt », sans lien (maquette H)", () => {
+    etapeDeLaSuite.valeur = "telephone";
+    const { container } = rendre(composant(RouteSuite));
+    expect(screen.getByText("pme.suite.telephone")).toBeTruthy();
+    expect(screen.getByText("Google Play")).toBeTruthy();
+    expect(screen.getByText("App Store")).toBeTruthy();
+    expect(screen.getAllByText("pme.suite.telephone.bientot")).toHaveLength(2);
+    // Aucun magasin ne mène nulle part tant que sa fiche publique n'est pas ouverte.
+    expect(container.querySelectorAll("[data-app] a, a[data-app]")).toHaveLength(0);
+    // Sans annonce d'installation du navigateur, l'écran dit le chemin du menu.
+    expect(screen.getByText("pme.suite.telephone.web.aide")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "pme.suite.telephone.continuer" }));
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/capturer" });
+    etapeDeLaSuite.valeur = "forfait";
+  });
+
+  it("le navigateur qui propose l'installation : le badge web l'ouvre d'un geste", async () => {
+    const arret = ecouterLInvitationAInstaller();
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const annonce = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt,
+    });
+    window.dispatchEvent(annonce);
+    expect(annonce.defaultPrevented).toBe(true);
+    etapeDeLaSuite.valeur = "telephone";
+    const { container } = rendre(composant(RouteSuite));
+    const web = container.querySelector('button[data-app="web"]') as HTMLButtonElement;
+    expect(web).toBeTruthy();
+    expect(screen.queryByText("pme.suite.telephone.web.aide")).toBeNull();
+    fireEvent.click(web);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    // L'invitation ne sert qu'une fois : le badge redevient une simple porte.
+    await waitFor(() => expect(container.querySelector('button[data-app="web"]')).toBeNull());
+    arret();
     etapeDeLaSuite.valeur = "forfait";
   });
 });

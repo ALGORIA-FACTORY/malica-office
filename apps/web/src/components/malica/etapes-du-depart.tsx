@@ -1,10 +1,10 @@
 /**
  * Le bandeau d'étapes, en tête d'un parcours sur poste de bureau.
  *
- * Deux parcours le portent. L'arrivée (`EtapesDuDepart`) : quatre étapes, celles
+ * Deux parcours le portent. L'arrivée (`EtapesDuDepart`) : cinq étapes, celles
  * que l'arrivée enchaîne vraiment — la création de l'organisation
- * (`/onboarding`), la vérification de la société (`/pme/bienvenue`), le forfait
- * puis la comptabilité (`/pme/suite`). La fiche fiscale n'y figure pas : elle
+ * (`/onboarding`), la vérification de la société (`/pme/bienvenue`), le forfait,
+ * la comptabilité puis le téléphone (`/pme/suite`). La fiche fiscale n'y figure pas : elle
  * s'ouvre aussi depuis les Réglages et les échéances, et lui donner un rang
  * dirait un ordre qui n'existe pas. Et « Ajouter des pièces » (`/pme/capturer`),
  * qui lui passe ses propres étapes.
@@ -56,6 +56,7 @@ const DEPART = {
   verifier: "depart.etape.verifier",
   forfait: "depart.etape.forfait",
   comptabilite: "depart.etape.comptabilite",
+  telephone: "depart.etape.telephone",
 } as const satisfies Record<string, MessageKey>;
 
 type EtapeDuDepart = keyof typeof DEPART;

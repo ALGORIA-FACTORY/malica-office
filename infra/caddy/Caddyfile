@@ -45,6 +45,10 @@
 	# page et API partagent l'origine. Le rendu serveur pose ses scripts en
 	# ligne : `'unsafe-inline'` reste, jusqu'à un nonce par réponse.
 	#
+	# « Continuer avec Google » (5 décembre 2026) : le script de Google Identity
+	# Services et ses appels, et rien d'autre de chez Google ; son bouton vit
+	# dans un cadre de accounts.google.com (frame-src n'est pas restreint).
+	#
 	# `?` : la politique n'est qu'un défaut. Les octets d'une pièce ou d'un
 	# export portent la leur, posée par l'API (`sandbox; default-src 'none'`,
 	# audit du 6 novembre 2026, S1) ; ce bloc est différé (il retire `Server`)
@@ -54,7 +58,7 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		X-Frame-Options DENY
-		?Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; worker-src 'self' blob:"
+		?Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; connect-src 'self' blob: data: https://accounts.google.com/gsi/; worker-src 'self' blob:"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
 		-Server
 	}

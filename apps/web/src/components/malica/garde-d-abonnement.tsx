@@ -1,10 +1,13 @@
 /**
  * L'abonnement, autour des écrans de la PME (décisions du 25 novembre 2026).
  *
- * L'essai gratuit :
- *   - en cours : une ligne en haut dit les jours qui restent, et « Passer à l'abonnement »
- *     — le titulaire paie quand il veut : c'est ainsi qu'on interrompt l'essai ;
- *   - terminé sans paiement : le dossier est fermé.
+ * L'essai gratuit (maquettes G1 à G3 du 4 décembre 2026) :
+ *   - en cours : une pilule en haut dit les jours qui restent et « Choisir une offre »
+ *     (le choix des offres des Réglages, le seul) ; elle passe en Amber pendant le préavis
+ *     que la base dit (`mon_essai.preavis`, le seuil de l'avis « fin proche ») ;
+ *   - terminé sans paiement : le dossier est fermé ; l'écran garde l'offre de l'essai en un
+ *     geste (« Passer à l'abonnement ») et propose les autres, l'offre cliquée sur le site
+ *     déjà armée (`lireLOffreDuSite`).
  *
  * Ce qui est dû (D7, D12) — aucune facture avant le paiement :
  *   - à payer : une ligne en haut dit le montant et le dernier jour, et « Payer » ;
@@ -23,14 +26,16 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { ChangerDOffre } from "@/components/malica/abonnement-pilote";
 import { usePme } from "@/components/malica/pme-context";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { licenceResiliee } from "@/lib/etat-de-la-licence";
 import { demandeEnCours } from "@/lib/paiement";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
 import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -60,6 +65,8 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   const pme = usePme();
   const navigate = useNavigate();
   const chemin = useRouterState({ select: (s) => s.location.pathname });
+  // L'offre cliquée sur le site, lue une fois : la fin d'essai l'arme dans le choix des offres.
+  const [offreDuSite] = useState(() => lireLOffreDuSite());
   const essai = useQuery({
     queryKey: ["mon-essai", pme.tenantId],
     queryFn: () => office().facturation.monEssai(pme.tenantId),
@@ -86,17 +93,24 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   const passer = useMutation({
     // Une demande déjà en cours (une offre choisie dans Réglages) s'ouvre telle quelle : en
     // demander une autre la remplacerait sans prévenir (B-18). La liste est relue d'abord.
-    mutationFn: async () => {
+    // Pendant l'essai, sans demande en cours, le bouton mène au choix des offres des Réglages
+    // (le seul) ; à la fin de l'essai, il paie l'offre de l'essai.
+    mutationFn: async (versLeChoix: boolean) => {
       const enCours = demandeEnCours(await office().facturation.mesPaiements());
       if (enCours) return { paiement: enCours };
+      if (versLeChoix) return { paiement: null };
       return office().facturation.changerForfait(offre!, pme.tenantId);
     },
     // Le paiement neuf rend caduques les lectures de l'abonnement, dont la liste que la
     // page de paiement lit (B-01) : elles sont marquées périmées avant d'y aller, et la
     // relecture n'attend pas pour ouvrir la page.
     onSuccess: (r) => {
+      if (!r.paiement) {
+        void navigate({ to: "/pme/reglages", search: { page: "abonnement" } });
+        return;
+      }
       void relire();
-      if (r.paiement) allerPayer(r.paiement.paiement_id);
+      allerPayer(r.paiement.paiement_id);
     },
   });
 
@@ -165,7 +179,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
       type="button"
       className={BOUTON}
       disabled={passer.isPending || offre === null}
-      onClick={() => passer.mutate()}
+      onClick={() => passer.mutate(false)}
     >
       {passer.isPending ? t("common.loading") : t("pme.essai.passer")}
     </button>
@@ -192,31 +206,57 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
         </p>
         {bouton}
         {erreur}
+        {d?.etat !== "ferme" && titulaire ? (
+          <div className="mt-6" data-fin-d-essai-offres>
+            <h2 className="text-sm font-semibold">{t("pme.essai.termine.autres")}</h2>
+            <div className="mt-3">
+              <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
+            </div>
+          </div>
+        ) : null}
       </section>
+    );
+  }
+
+  if (!d) {
+    // La pilule de l'essai (G1) ; Amber pendant le préavis que la base dit (G2), le même jour
+    // que l'avis « fin proche » : l'écran ne porte aucun nombre de jours.
+    const cle =
+      e!.jours_restants <= 1
+        ? "pme.essai.bandeau.dernier"
+        : e!.preavis
+          ? "pme.essai.bandeau.alerte"
+          : "pme.essai.bandeau";
+    return (
+      <>
+        <div role="status" className="essai" data-essai-alerte={e!.preavis ? "" : undefined}>
+          <p>{t(cle, { jours: e!.jours_restants })}</p>
+          {titulaire ? (
+            <button type="button" disabled={passer.isPending} onClick={() => passer.mutate(true)}>
+              {passer.isPending ? t("common.loading") : t("pme.essai.choisir")}
+            </button>
+          ) : null}
+        </div>
+        {titulaire ? null : nonTitulaire}
+        {erreur}
+        {children}
+      </>
     );
   }
 
   // Le solde déjà reçu se déduit, et se dit (comme le « solde appliqué » d'Anthropic).
   const credit =
-    d && Number(d.credit_deduit) > 0
+    Number(d.credit_deduit) > 0
       ? montantEtDevise(montant(d.credit_deduit, locale), d.devise)
       : null;
-  const ligne = d
-    ? t(cleDeLEcheance(d.premiere, credit !== null), {
-        montant: montantEtDevise(montant(d.montant_ttc, locale), d.devise),
-        date: dateEnLettres(d.dernier_jour, locale),
-        credit: credit ?? "",
-      })
-    : t(e!.jours_restants <= 1 ? "pme.essai.enCours.dernier" : "pme.essai.enCours", {
-        jours: e!.jours_restants,
-        date: dateEnLettres(e!.dernier_jour, locale),
-      });
+  const ligne = t(cleDeLEcheance(d.premiere, credit !== null), {
+    montant: montantEtDevise(montant(d.montant_ttc, locale), d.devise),
+    date: dateEnLettres(d.dernier_jour, locale),
+    credit: credit ?? "",
+  });
   return (
     <>
-      <div
-        role="status"
-        className={`mb-4 border bg-card px-4 py-3 ${d ? "border-[var(--etat-warn)]" : "border-[var(--etat-info)]"}`}
-      >
+      <div role="status" className="mb-4 border border-[var(--etat-warn)] bg-card px-4 py-3">
         <p className="text-sm">{ligne}</p>
         {bouton}
         {erreur}
