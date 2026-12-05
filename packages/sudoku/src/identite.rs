@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::entree::Entree;
+use crate::entree::{Entree, Jeton, Pack};
 use crate::reperes::normaliser;
 use crate::ChampSortie;
 
@@ -132,6 +132,114 @@ pub fn exclusive(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
     }
 }
 
+/// Le mot le plus court qu'une seconde écriture assure.
+const MOT_D_UNE_SECONDE_ECRITURE: usize = 4;
+/// L'écart d'ordinaux en deçà duquel deux jetons sont la même écriture (la même ligne).
+const LIGNE_D_UNE_SECONDE_ECRITURE: u32 = 8;
+
+/// Le même mot imprimé une seconde fois sur la page, lu là avec assurance : « Medjerda »
+/// de l'en-tête (un caractère à 0,53) et celui du pied de page (0,99), lus pareil (jeu des
+/// factures tunisiennes du 5 décembre 2026, FACT_029). Deux lectures indépendantes qui
+/// s'accordent valent l'assurance qui manquait à l'une. Un mot court (« du », « 25 ») se
+/// retrouve partout : il n'est jamais assuré ainsi. La seconde lecture doit porter sa
+/// confiance : un jeton qui n'en dit rien n'assure rien (jeu du dirigeant, 100/A-06 :
+/// « BENAMOR » relu tel quel au pied de page, imprimé « BEN AMOR »).
+pub(crate) fn seconde_ecriture(js: &[Jeton], pack: &Pack, i: usize) -> bool {
+    let net = |j: &Jeton| -> String {
+        j.texte
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let mot = net(&js[i]);
+    mot.chars().count() >= MOT_D_UNE_SECONDE_ECRITURE
+        && js.iter().any(|x| {
+            x.page == js[i].page
+                && x.ordinal.abs_diff(js[i].ordinal) > LIGNE_D_UNE_SECONDE_ECRITURE
+                && x.confiance.is_some()
+                && !x.incertain(pack)
+                && net(x) == mot
+        })
+}
+
+/// Les jetons lus sans assurance, ou dont un mot a pu être mal lu (`Jeton::incertain`).
+///
+/// Un jeton fait de seule ponctuation n'en est pas : il ne change aucune valeur. Et la
+/// confiance d'une LIGNE de l'OCR, partagée par ses jetons, ne charge pas un jeton dont
+/// chaque caractère est sûr quand ce qui l'a fait baisser n'est que cette ponctuation :
+/// « 25 | : », lus d'un trait de droite à gauche, ont tous deux 0,89 à cause du seul
+/// deux-points (0,63) ; le « 25 », lui, est lu à 1 (jeu des factures tunisiennes du
+/// 5 décembre 2026 : dix dates arabes justes restaient signalées pour cela).
+fn jetons_incertains(entree: &Entree) -> BTreeSet<(u32, u32)> {
+    let pack = &entree.pack;
+    let js = &entree.jetons;
+    let ponctuation = |j: &Jeton| !j.texte.chars().any(char::is_alphanumeric);
+    let caracteres_surs = |j: &Jeton| {
+        !j.douteux
+            && pack
+                .confiance_du_caractere
+                .is_some_and(|s| j.faible.is_some_and(|f| f >= s))
+            && !pack
+                .manque_du_caractere
+                .is_some_and(|s| s > 0.0 && j.manque.is_some_and(|m| m > s))
+    };
+    // La ligne d'un jeton : ses voisins immédiats de même page et de même confiance.
+    let ligne = |i: usize| -> Vec<usize> {
+        let meme = |k: usize| js[k].page == js[i].page && js[k].confiance == js[i].confiance;
+        let mut v = vec![i];
+        let mut k = i;
+        while k > 0 && meme(k - 1) {
+            k -= 1;
+            v.push(k);
+        }
+        let mut k = i;
+        while k + 1 < js.len() && meme(k + 1) {
+            k += 1;
+            v.push(k);
+        }
+        v
+    };
+    // Le mot d'une date en morceaux (« 25 | جوان | 2026 ») : le lecteur ne l'a pris que
+    // parce qu'il ÉGALE un nom de mois de la liste fermée du pack ; mal lu, il n'aurait
+    // fait aucune date. Seules ses lettres sont dispensées : le jour et l'année restent
+    // soumis au seuil.
+    let mois = |i: usize| {
+        js[i].texte.chars().any(char::is_alphabetic)
+            && !js[i].texte.chars().any(|c| c.is_ascii_digit())
+            && js[..i].iter().rev().take(4).any(|d| {
+                d.page == js[i].page
+                    && d.date.is_some()
+                    && d.date_fin.is_some_and(|f| f > js[i].ordinal)
+            })
+    };
+    let seconde_ecriture = |i: usize| seconde_ecriture(js, pack, i);
+    js.iter()
+        .enumerate()
+        .filter(|(_, j)| j.incertain(pack) && !ponctuation(j))
+        .filter(|&(i, j)| {
+            // la seule confiance de la ligne la rend incertaine…
+            // … quand ses autres mots ont chacun leurs caractères sûrs et qu'une ponctuation
+            // y est lue sous le seuil du texte : c'est elle qui la fait baisser.
+            let mates: Vec<usize> = ligne(i).into_iter().filter(|&k| k != i).collect();
+            let sous_le_seuil = |k: usize| {
+                pack.confiance_du_texte
+                    .is_some_and(|s| js[k].faible.is_some_and(|f| f < s))
+            };
+            let explique = caracteres_surs(j)
+                && j.confiance.is_some()
+                && mates
+                    .iter()
+                    .all(|&k| ponctuation(&js[k]) || caracteres_surs(&js[k]))
+                && mates
+                    .iter()
+                    .any(|&k| ponctuation(&js[k]) && sous_le_seuil(k));
+            !explique && !mois(i) && !seconde_ecriture(i)
+        })
+        .map(|(_, j)| (j.page, j.ordinal))
+        .collect()
+}
+
 /// Une valeur qu'aucun calcul ne prouve — une date, un identifiant, un nom, un texte — n'est
 /// affirmée que si l'OCR l'a lue avec assurance : chacun de ses jetons au moins au seuil du
 /// pack (`lecture.confiance_du_texte`). Sinon elle reste, SIGNALÉE : une piste, pas une
@@ -148,12 +256,7 @@ pub fn assurance(
     garantis: &BTreeSet<&str>,
 ) {
     // les jetons lus sans assurance, ou dont un mot a pu être mal lu (`Jeton::incertain`)
-    let incertains: BTreeSet<(u32, u32)> = entree
-        .jetons
-        .iter()
-        .filter(|j| j.incertain(&entree.pack))
-        .map(|j| (j.page, j.ordinal))
-        .collect();
+    let incertains = jetons_incertains(entree);
     let connue = entree
         .connus
         .as_ref()

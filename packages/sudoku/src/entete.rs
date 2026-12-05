@@ -485,6 +485,9 @@ struct Page<'a> {
     repere_max: usize,
 }
 
+/// Le plus de lettres d'un sigle de logo, imprimé seul sur sa ligne.
+const LETTRES_D_UN_SIGLE: usize = 3;
+
 impl<'a> Page<'a> {
     fn new(jetons: &'a [Jeton], grille: &Grille) -> Self {
         let normes: Vec<String> = jetons.iter().map(|j| normaliser(&j.texte)).collect();
@@ -1539,11 +1542,16 @@ impl<'a> Page<'a> {
             .position(|&t| (self.j[t].x0 - x0).abs() <= MARGE)?;
         let seul = |v: Option<usize>| {
             v.and_then(|v| self.rangs.get(v)).is_none_or(|rv| {
-                rv.iter()
-                    .all(|&t| self.j[t].page != self.j[rg[k0]].page || self.j[t].x1 > x0 - MARGE / 2.0)
+                rv.iter().all(|&t| {
+                    self.j[t].page != self.j[rg[k0]].page || self.j[t].x1 > x0 - MARGE / 2.0
+                })
             })
         };
-        if k0 == 0 || self.j[rg[k0 - 1]].x1 > x0 - MARGE / 2.0 || !seul(r.checked_sub(1)) || !seul(Some(r + 1)) {
+        if k0 == 0
+            || self.j[rg[k0 - 1]].x1 > x0 - MARGE / 2.0
+            || !seul(r.checked_sub(1))
+            || !seul(Some(r + 1))
+        {
             return None;
         }
         let mut pris = vec![rg[k0]];
@@ -1570,7 +1578,7 @@ impl<'a> Page<'a> {
     /// - dessous, dans l'ordre et sans rien d'autre : son écriture arabe s'il y en a une,
     ///   une adresse d'une ou deux lignes de mots qui porte un numéro, puis des lignes à
     ///   libellé (« MF : », « Tél : », « RC : ») jusqu'au matricule.
-    fn tete_de_bloc(&self, occs: &[&Occ]) -> Option<Vec<usize>> {
+    fn tete_de_bloc(&self, occs: &[&Occ], formes: &BTreeSet<String>) -> Option<Vec<usize>> {
         for o in occs {
             let i = o.jetons[0];
             let (r0, k0) = self.ou[i];
@@ -1679,7 +1687,18 @@ impl<'a> Page<'a> {
             // (« Société Industrielle Medjerda des Bâtiments » ; « Société » annonce aussi un
             // client), le deux-points seul dit le libellé.
             let annonce = |l: &[usize]| l.iter().any(|&t| self.j[t].texte.contains(':'));
-            if arabe(nom) || annonce(nom) || chiffre(nom) || !mots(nom) {
+            // Un sigle seul n'est pas un nom : c'est le logo au-dessus du nom (« AD » sur
+            // « ACADEMIA DATA & IA », « S » ; jeu du dirigeant, couche de texte, 50/28, 50/03).
+            let sigle = |l: &[usize]| {
+                l.len() == 1
+                    && self.j[l[0]]
+                        .texte
+                        .chars()
+                        .filter(|c| c.is_alphabetic())
+                        .count()
+                        <= LETTRES_D_UN_SIGLE
+            };
+            if arabe(nom) || annonce(nom) || chiffre(nom) || !mots(nom) || sigle(nom) {
                 continue;
             }
             let mut k = 1;
@@ -1697,7 +1716,30 @@ impl<'a> Page<'a> {
             let adresse = &bloc[debut_adresse..k];
             // une adresse d'une ligne porte un numéro (« Sahloul », seul, est la fin d'une
             // adresse coupée) ; deux lignes ou plus sous le nom sont une activité et une adresse
+            // Sous un nom en capitales, une ligne en capitales elle aussi n'est pas une
+            // activité (elle s'écrit en phrase : « SA - Répartition de produits… ») : c'est
+            // la suite du nom, coupé (« CARTHAGE EVASION | VOYAGES » ; jeu du dirigeant,
+            // 50/14). La tête du bloc ne se lit pas.
+            let capitales = |l: &[usize]| {
+                let lettres: Vec<char> = l
+                    .iter()
+                    .flat_map(|&t| self.j[t].texte.chars())
+                    .filter(|c| c.is_alphabetic())
+                    .collect();
+                lettres.len() > LETTRES_D_UN_SIGLE && lettres.iter().all(|c| !c.is_lowercase())
+            };
+            // Une ligne qui s'ouvre sur la forme juridique (« SARL », « SA - … ») est celle de
+            // l'activité, en capitales ou non.
+            let forme = |l: &[usize]| {
+                l.first()
+                    .is_some_and(|&t| formes.contains(&mot(&self.j[t].texte)))
+            };
+            let suite_du_nom = adresse.len() > 1
+                && capitales(nom)
+                && capitales(&adresse[0])
+                && !forme(&adresse[0]);
             if adresse.is_empty()
+                || suite_du_nom
                 || (adresse.len() == 1 && !adresse.iter().any(|l| chiffre(l)))
                 || !adresse.iter().all(|l| mots(l))
                 || !bloc[k..].iter().all(|l| libelle(l))
@@ -2745,12 +2787,13 @@ pub fn prouver(
         entree.texte_exact
             || jetons.iter().all(|&t| {
                 let j = &page.j[t];
-                !j.incertain(&entree.pack)
-                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s))
+                (!j.incertain(&entree.pack)
+                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
+                    || crate::identite::seconde_ecriture(page.j, &entree.pack, t)
             })
     };
     let tete_du_bloc = |occs_partie: &[&Occ]| {
-        page.tete_de_bloc(occs_partie)
+        page.tete_de_bloc(occs_partie, &formes)
             .or_else(|| page.tete_de_bloc_rtl(occs_partie))
             .map(|j| {
                 let statut = if assure(&j) { "conforme" } else { "signale" };
@@ -3332,7 +3375,10 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
             // minuscule et suit un mot de sa rangée sans blanc de colonne. En majuscule, il
             // ouvre bien le champ : « FACTURE DE LOYER - SEPTEMBRE 2026 N° L-2026-09 » (50/08).
             let debut_du_libelle = (1..=k.min(4)).map(|n| k - n).find(|&d| {
-                let joint: Vec<&str> = rang[d..k].iter().map(|&t| page.j[t].texte.as_str()).collect();
+                let joint: Vec<&str> = rang[d..k]
+                    .iter()
+                    .map(|&t| page.j[t].texte.as_str())
+                    .collect();
                 cle(&normaliser(&joint.join(" "))) == et.cle
             });
             if let Some(d) = debut_du_libelle {

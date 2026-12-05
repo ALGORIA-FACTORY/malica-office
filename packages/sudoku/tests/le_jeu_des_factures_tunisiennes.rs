@@ -5,16 +5,22 @@
 
 use serde_json::Value;
 
-fn sortie(id: &str) -> Value {
+fn entree(id: &str) -> Value {
     let tous: Vec<Value> =
         serde_json::from_str(include_str!("donnees/le_jeu_des_factures_tunisiennes.json"))
             .expect("jeu lisible");
-    let e = tous
-        .into_iter()
+    tous.into_iter()
         .find(|c| c["id"] == id)
         .unwrap_or_else(|| panic!("{id} absent du jeu"))["entree"]
-        .clone();
+        .clone()
+}
+
+fn resoudre(e: &Value) -> Value {
     serde_json::from_str(&malica_sudoku::solve(&e.to_string())).expect("sortie")
+}
+
+fn sortie(id: &str) -> Value {
+    resoudre(&entree(id))
 }
 
 fn designations(o: &Value) -> Vec<(String, Option<String>)> {
@@ -78,4 +84,43 @@ fn une_designation_qui_a_perdu_une_lettre_se_montre_a_verifier() {
             assert_eq!(statut.as_deref(), Some("incertain"), "{v}");
         }
     }
+}
+
+#[test]
+fn la_date_arabe_en_mots_se_lit_sous_son_libelle_a_droite() {
+    // « التاريخ | 25 | : | جوان | 2026 », de droite à gauche : le deux-points (0,63) fait
+    // seul baisser la confiance de la ligne, le mois est un nom de la liste fermée
+    for (id, date) in [("FACT_056", "2026-06-25"), ("FACT_060", "2026-07-09")] {
+        let o = sortie(id);
+        let c = &o["champs"]["date_emission"];
+        assert_eq!(
+            (c["valeur"].as_str(), c["statut"].as_str()),
+            (Some(date), Some("conforme")),
+            "{id} : {c}"
+        );
+    }
+}
+
+#[test]
+fn un_mot_mal_assure_est_assure_par_sa_seconde_ecriture() {
+    // « Medjerda » de l'en-tête (un caractère à 0,53), relu à 0,99 au pied de la page
+    let o = sortie("FACT_029");
+    let c = &o["champs"]["raison_sociale_emetteur"];
+    assert_eq!(
+        (c["valeur"].as_str(), c["statut"].as_str()),
+        (
+            Some("Société Industrielle Medjerda des Bâtiments"),
+            Some("conforme")
+        ),
+        "{c}"
+    );
+    // la seconde lecture qui ne dit rien de sa confiance n'assure rien
+    let mut e = entree("FACT_029");
+    for j in e["jetons"].as_array_mut().unwrap() {
+        if j["texte"] == "Medjerda" && j["ordinal"] != 2 {
+            j.as_object_mut().unwrap().remove("confiance");
+        }
+    }
+    let c = resoudre(&e)["champs"]["raison_sociale_emetteur"].clone();
+    assert_eq!(c["statut"], "signale", "{c}");
 }
