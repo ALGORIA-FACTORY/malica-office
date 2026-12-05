@@ -35,6 +35,10 @@ on:
         description: "Le sens de chaque pièce est celui que la personne déclare, comme en production (--sens-declare)"
         type: boolean
         default: false
+      entrees:
+        description: "Écrire au journal les relevés OCR gardés de TOUTES les pièces (rejouer le banc ailleurs sans l'artefact ni l'OCR)"
+        type: boolean
+        default: false
 
 concurrency:
   group: banc-moteur-${{ github.ref }}
@@ -149,6 +153,11 @@ jobs:
           # de l'OCR) ou présente mais non attribuée (repère non reconnu, preuve non fermée).
           # Rejeu d'un cas (`cas` renseigné) : ce que le moteur a reçu, jeton par jeton
           # (page, ordinal, texte, position, montants lus), pour le rejouer en natif.
+          if [ "${{ inputs.entrees }}" = "true" ]; then
+            echo "::group::Les relevés gardés"
+            for f in sortie/releves/*.json; do echo "RELEVE $(basename "$f") $(cat "$f")"; done
+            echo "::endgroup::"
+          fi
           if [ -n "${{ inputs.cas }}" ]; then
             echo "::group::Ce que le moteur a reçu"
             for f in sortie/entrees/*.json; do
