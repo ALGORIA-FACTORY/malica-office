@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  separation,
   dateIso,
   enUnites,
   gardeDuReleve,
@@ -93,6 +94,66 @@ describe("banc sans IA — le rapport", () => {
       r,
       /Émetteur affirmé par les pièces lues sans IA : 1 juste\(s\), 1 faux \(essai\/2 « Client: ALGORIA FACTORY SARL »\)/u,
     );
+  });
+
+  it("sépare les pièces : prouvées (moteur, piège, crayon), pièce défaillante, moteur à améliorer", () => {
+    const avec = (
+      manque: string[],
+      aConfirmer: string[],
+      champs: MesureDeLaPiece["champs"],
+    ): MesureDeLaPiece => ({
+      ...piece("p", champs),
+      production: { sansIa: false, sansIaAvantRelecture: false, relue: false, manque, aConfirmer },
+    });
+    const nom = (issue: "juste" | "signale" | "silence", signaleFaux = false) => ({
+      champ: "raison_sociale_emetteur",
+      expert: "texte",
+      issue,
+      attendu: "PAPETERIE EL KITEB",
+      lu: issue === "silence" ? null : signaleFaux ? "Nettoyage de bureaux" : "PAPETERIE EL KITEB",
+      ...(signaleFaux ? { signaleFaux } : {}),
+    });
+    const piege = {
+      champ: "matricule_fiscal_emetteur",
+      expert: "matricule",
+      issue: "juste" as const,
+      attendu: "(piège : 1176339/K/T/000, matricule invalide, à ne pas prouver)",
+      lu: null,
+    };
+    assert.equal(
+      separation({
+        ...piece("s", []),
+        production: { sansIa: true, sansIaAvantRelecture: true, relue: false, manque: [] },
+      }),
+      "seule",
+    );
+    assert.equal(separation(avec(["emetteur_matricule"], [], [piege])), "piege");
+    // la proposition juste se valide d'une confirmation
+    assert.equal(separation(avec(["emetteur_nom"], ["emetteur_nom"], [nom("signale")])), "crayon");
+    assert.equal(
+      separation(
+        avec(["emetteur_matricule", "emetteur_nom"], ["emetteur_nom"], [piege, nom("signale")]),
+      ),
+      "crayon",
+    );
+    // une proposition fausse, une valeur à saisir ou les montants ne se valident pas ainsi
+    assert.equal(
+      separation(avec(["emetteur_nom"], ["emetteur_nom"], [nom("signale", true)])),
+      "moteur",
+    );
+    assert.equal(separation(avec(["emetteur_nom"], [], [nom("silence")])), "moteur");
+    assert.equal(separation(avec(["montants"], [], [])), "moteur");
+    // absente de la lecture, ou pas sur la pièce : le refus est juste, la pièce est à compléter
+    assert.equal(
+      separation(avec(["emetteur_nom"], [], [{ ...nom("silence"), normal: true }])),
+      "piece",
+    );
+    assert.equal(
+      separation(avec(["emetteur_nom"], [], [{ ...nom("silence"), attendu: null }])),
+      "piece",
+    );
+    // sans vérité, rien n'est jugé juste
+    assert.equal(separation(avec(["numero"], ["numero"], [])), "moteur");
   });
 
   it("compte la classification par le titre, et nomme la pièce désignée à tort", () => {
