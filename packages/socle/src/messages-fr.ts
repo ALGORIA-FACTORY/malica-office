@@ -4200,6 +4200,8 @@ export const fr = {
     "Une autre application utilise la caméra. Fermez-la, ou photographiez directement.",
   "scan.cam.inconnu":
     "Je n'arrive pas à ouvrir la caméra, et je ne sais pas pourquoi. Photographiez directement : le résultat est le même.",
+  "scan.cam.cadrage":
+    "Le cadrage assisté n'a pas pu se charger. Photographiez directement : la photo sera la même.",
   "scan.reject.attente": "Un instant : je regarde encore le cadre.",
   "scan.reject.image": "Je n'ai pas pu saisir l'image. Réessayez.",
   "scan.malgreTout": "Prendre quand même",
