@@ -68,6 +68,11 @@ pub struct Valeur {
     pub valeur: String,
     pub refs: Vec<RefJeton>,
     pub statut: String,
+    /// Un identifiant INVALIDE : la forme du pack sans son motif. Il ne se prouve jamais ;
+    /// l'écriture ne l'attend pas d'un modèle (rien ne le rendrait valide), elle le montre à
+    /// vérifier.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub invalide: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -447,6 +452,17 @@ struct Occ {
     valeur: String,
     jetons: Vec<usize>,
     prefixe: String,
+}
+
+/// Les occurrences d'un matricule, de la plus haute à la plus basse.
+fn par_hauteur<'o>(page: &Page, mut v: Vec<&'o Occ>) -> Vec<&'o Occ> {
+    v.sort_by(|a, b| {
+        let (pa, ya, _) = page.haut(&a.jetons);
+        let (pb, yb, _) = page.haut(&b.jetons);
+        pa.cmp(&pb)
+            .then(ya.partial_cmp(&yb).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    v
 }
 
 struct Page<'a> {
@@ -2044,6 +2060,7 @@ fn valeur(page: &Page, jetons: &[usize], v: String, statut: &str) -> Valeur {
         valeur: v,
         refs: page.cite(jetons),
         statut: statut.into(),
+        invalide: false,
     }
 }
 
@@ -2119,6 +2136,27 @@ pub fn prouver(
         .get(&code_format)
         .map(|c| Reparations::nouvelles(motif, c));
     let occs = page.matricules(&re, reparations.as_ref());
+    // Les matricules INVALIDES : la forme du pack (`pattern_apparent`) sans son motif, hors de
+    // tout matricule valide lu (« 1176339/K/T/000 » : ni K ni T n'est un code). Ils ne se
+    // prouvent jamais ; ils désignent la partie qui les imprime (banc du 4 décembre 2026, jeu
+    // du dirigeant : 66 noms de fournisseurs muets faute de leur bloc).
+    let invalides: Vec<Occ> = entree
+        .pack
+        .apparences
+        .get(&code_format)
+        .and_then(|m| Regex::new(&format!("(?:{m})")).ok())
+        .map(|ra| {
+            page.matricules(&ra, None)
+                .into_iter()
+                .filter(|o| !re.is_match(&o.valeur))
+                .filter(|o| {
+                    !occs
+                        .iter()
+                        .any(|v| v.jetons.iter().any(|t| o.jetons.contains(t)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let mut par_valeur: BTreeMap<String, Vec<&Occ>> = BTreeMap::new();
     for o in &occs {
         par_valeur.entry(o.valeur.clone()).or_default().push(o);
@@ -2496,16 +2534,7 @@ pub fn prouver(
             .map(|j| valeur(&page, &j, page.texte(&j), "prouve"));
     }
     if let (None, Some(autre)) = (&cote_autre.nom, autre) {
-        let occs_autre: Vec<&Occ> = {
-            let mut v = par_valeur[autre].clone();
-            v.sort_by(|a, b| {
-                let (pa, ya, _) = page.haut(&a.jetons);
-                let (pb, yb, _) = page.haut(&b.jetons);
-                pa.cmp(&pb)
-                    .then(ya.partial_cmp(&yb).unwrap_or(std::cmp::Ordering::Equal))
-            });
-            v
-        };
+        let occs_autre = par_hauteur(&page, par_valeur[autre].clone());
         let libelle = par_valeur[autre].iter().find_map(|o| {
             camp_de(o)
                 .filter(|(c, _)| *c == camp_autre)
@@ -2566,34 +2595,29 @@ pub fn prouver(
     // juridique a pu prendre le nom du dossier, imprimé près du matricule du tiers, et il
     // vient d'être écarté (algoria-036 : « Client : ALGORIA FACTORY SARL » à droite de
     // l'en-tête de « Centre Felmane de Formation »).
-    if let (None, Some(autre)) = (&cote_autre.nom, autre) {
-        let mut occs_autre: Vec<&Occ> = par_valeur[autre].clone();
-        occs_autre.sort_by(|a, b| {
-            let (pa, ya, _) = page.haut(&a.jetons);
-            let (pb, yb, _) = page.haut(&b.jetons);
-            pa.cmp(&pb)
-                .then(ya.partial_cmp(&yb).unwrap_or(std::cmp::Ordering::Equal))
-        });
-        // Affirmé comme le matricule d'un tiers : par la couche de texte exacte, ou chaque
-        // caractère lu avec assurance ; sinon une piste, SIGNALÉE (dirigeant 50/08 : « Mme
-        // Leïla BEN SALEM » relu « Leila », sans confiance mesurée).
-        let seuil = entree.pack.confiance_du_caractere;
-        let assure = |jetons: &[usize]| {
-            entree.texte_exact
-                || jetons.iter().all(|&t| {
-                    let j = &page.j[t];
-                    !j.incertain(&entree.pack)
-                        && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s))
-                })
-        };
-        cote_autre.nom = page
-            .tete_de_bloc(&occs_autre)
-            .or_else(|| page.tete_de_bloc_rtl(&occs_autre))
+    // La tête du bloc d'une partie, à partir des occurrences de son matricule. Affirmée par
+    // la couche de texte exacte, ou chaque caractère lu avec assurance ; sinon une piste,
+    // SIGNALÉE (dirigeant 50/08 : « Mme Leïla BEN SALEM » relu « Leila », sans confiance).
+    let seuil = entree.pack.confiance_du_caractere;
+    let assure = |jetons: &[usize]| {
+        entree.texte_exact
+            || jetons.iter().all(|&t| {
+                let j = &page.j[t];
+                !j.incertain(&entree.pack)
+                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s))
+            })
+    };
+    let tete_du_bloc = |occs_partie: &[&Occ]| {
+        page.tete_de_bloc(occs_partie)
+            .or_else(|| page.tete_de_bloc_rtl(occs_partie))
             .map(|j| {
                 let statut = if assure(&j) { "conforme" } else { "signale" };
                 valeur(&page, &j, page.texte(&j), statut)
             })
-            .filter(|v| !rejete(v));
+            .filter(|v| !rejete(v))
+    };
+    if let (None, Some(autre)) = (&cote_autre.nom, autre) {
+        cote_autre.nom = tete_du_bloc(&par_hauteur(&page, par_valeur[autre].clone()));
     }
     // Le matricule du tiers imprimé loin de son nom, ou près du nom du dossier : le seul
     // autre nom à forme juridique de la page (`Page::seul_autre_nom`).
@@ -2609,6 +2633,47 @@ pub fn prouver(
             // fournisseur (banc du 4 décembre 2026, dirigeant 100/A-06, B-11, C-09, D-12,
             // E-15 : affirmé comme émetteur par la lecture sans IA).
             .filter(|v| !rejete(v));
+    }
+    // Aucun matricule VALIDE de l'autre partie, mais un seul matricule INVALIDE hors du
+    // dossier : il se rend « à vérifier » (jamais prouvé, rien ne bloque : l'utilisateur le
+    // corrige au crayon), et il désigne le bloc où chercher le nom de la partie.
+    if autre.is_none() {
+        let noyau_du_dossier = sans_lettre(&d);
+        let siens: Vec<&Occ> = invalides
+            .iter()
+            .filter(|o| sans_lettre(&o.valeur) != noyau_du_dossier)
+            .collect();
+        let valeurs: BTreeSet<&str> = siens.iter().map(|o| o.valeur.as_str()).collect();
+        if valeurs.len() == 1 {
+            let occs_partie = par_hauteur(&page, siens);
+            cote_autre.matricule = Some(Valeur {
+                invalide: true,
+                ..valeur(
+                    &page,
+                    &occs_partie[0].jetons,
+                    occs_partie[0].valeur.clone(),
+                    "signale",
+                )
+            });
+            if cote_autre.nom.is_none() {
+                let libelle = occs_partie.iter().find_map(|o| {
+                    camp_de(o)
+                        .filter(|(c, _)| *c == camp_autre)
+                        .and_then(|(_, l)| l)
+                });
+                // Un bloc désigné par un matricule invalide n'a pas la caution d'un matricule
+                // lu : son nom n'est affirmé que lu avec assurance, sinon il est SIGNALÉ (jeu du
+                // dirigeant : « TRANPPORT&MESSAGERIESUD SA », « BATIMENT » pour « BÂTIMENT »).
+                cote_autre.nom = page
+                    .nom_inconnu(&occs_partie, libelle, &formes)
+                    .map(|j| {
+                        let statut = if assure(&j) { "conforme" } else { "signale" };
+                        valeur(&page, &j, page.texte(&j), statut)
+                    })
+                    .filter(|v| !rejete(v))
+                    .or_else(|| tete_du_bloc(&occs_partie));
+            }
+        }
     }
 
     let (emetteur, client) = match sens {

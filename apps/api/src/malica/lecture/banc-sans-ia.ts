@@ -57,6 +57,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import pg from "pg";
+import { normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 
 import {
@@ -1009,6 +1010,26 @@ export function mesurerLesChamps(
       if (source !== champ.code && !r.juste && r.lu !== null && champ.type !== "date")
         r = { lu: r.lu, juste: identifiantNormal(attendu).includes(identifiantNormal(r.lu)) };
     }
+    // Un matricule FAUX que la pièce imprime exprès (décision du 4 décembre 2026 : le jeu
+    // éprouve le moteur, pas les documents) : le bon verdict est de ne PAS le prouver. Lu
+    // « à vérifier » ou laissé muet, c'est juste ; affirmé prouvé, c'est faux.
+    if (
+      juge &&
+      attendu !== null &&
+      champ.format_code === contexte.regles.codeDuMatricule &&
+      matriculePiege(String(attendu), contexte)
+    ) {
+      const prouve = r.lu !== null && sortie.champs[champ.code]?.statut === "prouve";
+      champs.push({
+        champ: champ.code,
+        expert: champ.expert ?? "?",
+        type: champ.type,
+        issue: prouve ? "faux" : "juste",
+        attendu: `(piège : ${String(attendu)}, matricule invalide, à ne pas prouver)`,
+        lu: r.lu,
+      });
+      continue;
+    }
     const signalee = r.lu !== null && sortie.champs[champ.code]?.statut === "signale";
     const issue: Issue | null = signalee
       ? "signale"
@@ -1041,6 +1062,28 @@ export function mesurerLesChamps(
     ).filter((c) => piece.verite === "complete" || c.issue !== "invente"),
   );
   return champs;
+}
+
+/**
+ * Le matricule imprimé est-il INVALIDE selon le pack ? Une forme qui n'est pas celle du pays
+ * (un identifiant étranger), ou des codes que le motif du pack refuse (« 1176339/K/T/000 » : ni K ni T n'est un code TVA ou une catégorie). Une forme
+ * sans lettre se juge avec la lettre calculée, comme la lecture la reconstitue.
+ */
+export function matriculePiege(
+  vrai: string,
+  contexte: Pick<ContexteDuSudoku, "regles" | "pack">,
+): boolean {
+  const format = contexte.regles.matricule;
+  const lu = normaliserMatricule(vrai, format);
+  if (lu.chiffres === null || lu.cle === null) return true;
+  // La lettre de contrôle ne fait pas un piège : l'algorithme n'est pas publié par la DGI
+  // (DEC-SOC-06, elle avertit seulement), et un matricule réel peut la contredire.
+  const motif = contexte.pack.formats[contexte.regles.codeDuMatricule];
+  if (!motif) return false;
+  const compact = vrai.replace(/\s/gu, "").toUpperCase();
+  const suite = compact.slice(compact.indexOf(lu.chiffres) + lu.chiffres.length);
+  const reconstitue = lu.forme === "partielle" ? lu.cle + suite : compact;
+  return !new RegExp(`^(?:${motif})$`, "iu").test(reconstitue);
 }
 
 /**
@@ -1635,6 +1678,32 @@ function lEmetteurAffirme(sansIa: readonly MesureDeLaPiece[]): string {
   );
 }
 
+/**
+ * Le verdict JUSTE sans IA (décision du 4 décembre 2026 : le jeu éprouve le moteur) : une pièce
+ * réussit quand chaque exigence est tenue, ou que ce qui manque est un piège que le moteur a eu
+ * raison de ne pas prouver (un matricule invalide imprimé exprès, montré « à vérifier »).
+ */
+export function verdictJusteSansIa(m: MesureDeLaPiece): boolean {
+  if (!m.production) return false;
+  if (m.production.sansIa) return true;
+  const piege = m.champs.some(
+    (c) => c.champ === "matricule_fiscal_emetteur" && String(c.attendu).startsWith("(piège"),
+  );
+  return (
+    m.production.manque.length > 0 &&
+    m.production.manque.every((e) => piege && e === "emetteur_matricule")
+  );
+}
+
+function leVerdict(mesurees: readonly MesureDeLaPiece[]): string {
+  const justes = mesurees.filter(verdictJusteSansIa);
+  const pieges = justes.filter((m) => !m.production!.sansIa).length;
+  return (
+    `\n- Verdict juste sans IA (prouvée, ou piège refusé à juste titre) : ${justes.length} / ${mesurees.length}` +
+    (pieges ? ` (dont ${pieges} piège(s) de matricule refusé(s), montré(s) « à vérifier »)` : "")
+  );
+}
+
 function enProduction(mesures: readonly MesureDeLaPiece[]): string {
   const mesurees = mesures.filter((m) => m.production);
   if (mesurees.length === 0) return "";
@@ -1662,6 +1731,7 @@ function enProduction(mesures: readonly MesureDeLaPiece[]): string {
     `${relues.length} relue(s) aux cellules` +
     (pannes.length ? ` ; ${pannes.length} en panne` : "") +
     lEmetteurAffirme(sansIa) +
+    leVerdict(mesurees) +
     leCrayon(mesurees, sansIa.length) +
     `\n- Exigences non tenues en production (pièces) : ${
       [...manques]

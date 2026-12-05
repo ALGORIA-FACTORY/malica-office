@@ -50,7 +50,7 @@ async function decor(db: pg.PoolClient, emetteur = true): Promise<Decor> {
   ]);
   const l = await db.query<{ id: string }>(
     `insert into facturation.licences (titulaire, offre_code, offre_depuis)
-     values ($1, 'solo', current_date) returning id`,
+     values ($1, 'solo', plateforme.jour_de_la_plateforme()) returning id`,
     [principal],
   );
   await db.query(
@@ -141,9 +141,9 @@ describe("une montée se paie en ligne", { skip: !ADMIN }, () => {
       // La période Solo est payée aujourd'hui : r = n, la valeur non utilisée est son prix entier ;
       // la montée vers Team coûte donc l'écart des prix, un cycle plein, sans prorata (R2).
       const attendu = await db.query<{ ht: string; timbre: string }>(
-        `select ((ref.offre_a('team', current_date)).prix_mensuel_ht
-                 - (ref.offre_a('solo', current_date)).prix_mensuel_ht)::text as ht,
-                (select f.timbre::text from facturation.fiscalite_en_vigueur(current_date) f) as timbre`,
+        `select ((ref.offre_a('team', plateforme.jour_de_la_plateforme())).prix_mensuel_ht
+                 - (ref.offre_a('solo', plateforme.jour_de_la_plateforme())).prix_mensuel_ht)::text as ht,
+                (select f.timbre::text from facturation.fiscalite_en_vigueur(plateforme.jour_de_la_plateforme()) f) as timbre`,
       );
       assert.equal(Number(p.montant_ht), Number(attendu.rows[0]!.ht));
       assert.ok(Number(p.montant_tva) > 0, "la TVA vient du pack de l'émetteur");

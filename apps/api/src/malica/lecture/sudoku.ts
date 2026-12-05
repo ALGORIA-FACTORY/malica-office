@@ -487,10 +487,12 @@ export async function lireLeContexteDuSudoku(
         order by droit, montant`,
       [packId, jour],
     ),
-    db.query<{ kind: string; pattern: string }>(
+    db.query<{ kind: string; pattern: string; apparent: string | null }>(
       // Le motif de LECTURE quand il diffère de celui de saisie (`pattern_lu`) : un
-      // matricule imprimé sans sa lettre de contrôle se lit.
-      `select distinct on (kind) kind, coalesce(pattern_lu, pattern) as pattern
+      // matricule imprimé sans sa lettre de contrôle se lit. La FORME (`pattern_apparent`)
+      // reconnaît l'identifiant invalide, qui désigne sa partie sans se prouver.
+      `select distinct on (kind) kind, coalesce(pattern_lu, pattern) as pattern,
+              pattern_apparent as apparent
            from ref.identifiant_formats
         where pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
@@ -643,6 +645,9 @@ export async function lireLeContexteDuSudoku(
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
       charges: [...parCode.values()],
       formats: Object.fromEntries(formats.rows.map((f) => [f.kind, f.pattern])),
+      apparences: Object.fromEntries(
+        formats.rows.filter((f) => f.apparent).map((f) => [f.kind, f.apparent!]),
+      ),
       // La lettre de contrôle du matricule, quand le pack en porte la règle : un matricule
       // imprimé sans elle se compare par la lettre calculée.
       controles: regles.matricule.controle
@@ -730,7 +735,12 @@ function exigencesAuMieux(
       case "sens":
         return parties && parties.sens !== null ? "prouve" : "absent";
       case "emetteur_matricule":
-        return parties?.emetteur.matricule?.statut ?? "absent";
+        // Un matricule INVALIDE (la forme du pack sans son motif) tient l'exigence : aucun
+        // modèle ne le rendrait valide, il se montre à vérifier et rien ne bloque (décision du
+        // 4 décembre 2026 : l'utilisateur le corrige au crayon et continue).
+        return parties?.emetteur.matricule?.invalide
+          ? e.minimum
+          : (parties?.emetteur.matricule?.statut ?? "absent");
       case "emetteur_nom":
         return parties?.emetteur.nom?.statut ?? "absent";
       case "numero":
