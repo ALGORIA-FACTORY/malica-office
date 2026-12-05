@@ -4646,8 +4646,11 @@ export const ar: Dict = {
   "tour.abonnement.annuel.ouvert": "مفتوح للحرفاء المباشرين",
   "tour.abonnement.annuel.ferme": "مغلق",
   "tour.abonnement.annuel.offerts": "الأشهر المجانية من اثني عشر",
-  "pme.essai.enCours": "تجربة مجانية: تبقى لكم {jours} أيام، حتى {date} ضمنًا.",
-  "pme.essai.enCours.dernier": "تجربة مجانية: اليوم الأخير، {date}.",
+  "pme.essai.bandeau": "تجربة مجانية · تبقى {jours} أيام",
+  "pme.essai.bandeau.alerte": "لم يبق من التجربة إلا {jours} أيام",
+  "pme.essai.bandeau.dernier": "اليوم الأخير من التجربة",
+  "pme.essai.choisir": "اختيار عرض",
+  "pme.essai.termine.autres": "أو اختاروا عرضًا آخر",
   "pme.essai.passer": "الاشتراك",
   "pme.essai.termine.titre": "انتهت فترة التجربة",
   "pme.essai.termine.corps":

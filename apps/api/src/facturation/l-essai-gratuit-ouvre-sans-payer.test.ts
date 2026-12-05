@@ -7,7 +7,8 @@
  *     naît réglée, datée du jour (la date anniversaire) ;
  *   - un essai échu et non payé ferme le dossier et ne fabrique aucune dette ;
  *   - une société amenée par une comptabilité n'a pas d'essai ; une prise en charge le clôt ;
- *   - la fin proche et la fin se disent une fois chacune au titulaire.
+ *   - la fin proche et la fin se disent une fois chacune au titulaire ;
+ *   - l'écran entre dans le préavis (`mon_essai.preavis`) au seuil de l'avis « fin proche ».
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/facturation/l-essai-gratuit-ouvre-sans-payer.test.ts
@@ -240,6 +241,37 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
       );
       const e = await essai(db, seule.licence);
       assert.deepEqual([e?.converti_le, e?.motif_fin], [jour, "prise_en_charge"]);
+    });
+  });
+
+  it("l'écran entre dans le préavis le jour où l'avis « fin proche » part (G2, 4 décembre 2026)", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLEssai(db, s, 7);
+      const { rows: jours } = await db.query<{ loin: string; proche: string; preavis: number }>(
+        `select to_char(current_date, 'YYYY-MM-DD') as loin,
+                to_char(current_date - 5, 'YYYY-MM-DD') as proche,
+                (select sp.value_num::integer from ref.socle_params sp
+                  where sp.code = 'essai.preavis_jours' order by sp.valid_from desc limit 1) as preavis`,
+      );
+      const loin = await uneEntree(db, jours[0]!.loin);
+      const proche = await uneEntree(db, jours[0]!.proche);
+      const lire = async (p: Pme) => {
+        await enPersonne(db, p.titulaire);
+        const { rows } = await db.query<{ e: { jours_restants: number; preavis: boolean } }>(
+          "select public.mon_essai($1) as e",
+          [p.tenant],
+        );
+        await db.query("reset role");
+        return rows[0]!.e;
+      };
+      const a = await lire(loin);
+      const b = await lire(proche);
+      assert.equal(a.jours_restants > jours[0]!.preavis, true);
+      assert.equal(a.preavis, false, "loin de la fin : pas de préavis");
+      assert.equal(b.jours_restants <= jours[0]!.preavis, true);
+      assert.equal(b.preavis, true, "dans le préavis de l'avis « fin proche »");
     });
   });
 
