@@ -57,6 +57,9 @@ const COLLE: f64 = 0.2;
 const DESSUS: f64 = 2.5;
 /// Hauteur (fraction de page) d'un bloc de partie sous son libellé.
 const BLOC_HAUTEUR: f64 = 0.15;
+/// Décalage (fraction de page) au plus du nom d'une partie à droite du bord de son bloc :
+/// la place d'un logo imprimé à sa gauche.
+const DECALAGE_LOGO: f64 = 0.15;
 /// Largeur (fraction de page) d'un bloc de partie à droite de son libellé.
 const BLOC_LARGEUR: f64 = 0.35;
 /// Tolérance horizontale (fraction de page) d'un alignement.
@@ -1550,6 +1553,7 @@ impl<'a> Page<'a> {
             // remonter le bloc, rangée par rangée, tant qu'un segment s'ouvre à `x0`
             let mut bloc: Vec<Vec<usize>> = Vec::new();
             let mut bas = jo.y0;
+            let mut haut = r0;
             for r in (0..r0).rev() {
                 let a = &self.j[self.rangs[r][0]];
                 if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
@@ -1563,7 +1567,54 @@ impl<'a> Page<'a> {
                     break;
                 }
                 bas = self.j[seg[0]].y0;
+                haut = r;
                 bloc.push(seg);
+            }
+            // Le bloc s'ouvre sur son adresse : le nom est imprimé au-dessus, décalé à droite
+            // par un logo, parfois suivi d'une ligne d'activité (« NET PLUS SERVICES » puis
+            // « Nettoyage de bureaux — Entretien », dirigeant 100/A-07 ; « PAPETERIE EL KITEB »,
+            // 100/A-03 ; banc sans IA du 5 décembre 2026). Les rangées au-dessus, sans trou,
+            // dont un segment de mots (ni chiffre ni libellé) s'ouvre entre le bord du bloc et
+            // la place d'un logo ; la plus haute est le nom.
+            if bloc.last().is_some_and(|l| {
+                l.iter()
+                    .any(|&t| self.j[t].texte.chars().any(|c| c.is_ascii_digit()))
+            }) {
+                let avant = bloc.len();
+                for r in (0..haut).rev() {
+                    let rg = &self.rangs[r];
+                    if self.j[rg[0]].page != jo.page || jo.y0 - self.j[rg[0]].y0 > BLOC_HAUTEUR {
+                        break;
+                    }
+                    let Some(k) = rg.iter().position(|&t| {
+                        let x = self.j[t].x0;
+                        x >= x0 - MARGE && x <= x0 + DECALAGE_LOGO
+                    }) else {
+                        continue;
+                    };
+                    let Some(seg) = self.segment_a(r, self.j[rg[k]].x0) else {
+                        break;
+                    };
+                    let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
+                    let hs = seg.iter().map(|&t| self.h(t)).fold(h, f64::max);
+                    let mots_seuls = seg.iter().all(|&t| {
+                        !self.j[t].texte.chars().any(|c| c.is_ascii_digit())
+                            && !self.j[t].texte.contains(':')
+                            && self.etiquette(t, "").is_none()
+                    });
+                    if bas - y1 > DESSUS * hs {
+                        break;
+                    }
+                    // Une rangée collée au-dessus qui n'est pas que des mots : la plus haute
+                    // rangée prise n'est pas sûrement le nom (« SOCIÉTÉ D'IMPORT … » porte un
+                    // repère, au-dessus de sa ligne d'activité, 100/B-05) ; rien n'est pris.
+                    if !mots_seuls {
+                        bloc.truncate(avant);
+                        break;
+                    }
+                    bas = self.j[seg[0]].y0;
+                    bloc.push(seg);
+                }
             }
             // de haut en bas : le nom, puis son écriture arabe s'il y en a une, puis
             // l'adresse (une ou deux lignes), puis des lignes à libellé jusqu'au matricule
