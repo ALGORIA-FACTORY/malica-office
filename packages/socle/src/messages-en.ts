@@ -4853,8 +4853,11 @@ export const en: Dict = {
   "tour.abonnement.annuel.ouvert": "Open to direct customers",
   "tour.abonnement.annuel.ferme": "Closed",
   "tour.abonnement.annuel.offerts": "Free months out of twelve",
-  "pme.essai.enCours": "Free trial: {jours} days left, until {date} included.",
-  "pme.essai.enCours.dernier": "Free trial: last day, {date}.",
+  "pme.essai.bandeau": "Free trial · {jours} days left",
+  "pme.essai.bandeau.alerte": "Only {jours} days of trial left",
+  "pme.essai.bandeau.dernier": "Last day of your trial",
+  "pme.essai.choisir": "Choose a plan",
+  "pme.essai.termine.autres": "Or choose another plan",
   "pme.essai.passer": "Subscribe",
   "pme.essai.termine.titre": "Your trial has ended",
   "pme.essai.termine.corps":
