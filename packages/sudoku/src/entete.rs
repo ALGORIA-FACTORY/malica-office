@@ -2446,6 +2446,57 @@ pub fn prouver(
             par_valeur.get_mut(&rep).expect("valeur lue").extend(v);
         }
     }
+    // Deux lectures d'un matricule à un chiffre près : l'OCR a mal lu l'une des écritures.
+    // Celle dont le noyau (chiffres et lettre) est écrit PLUS SOUVENT sur la page — en tête,
+    // au pied, dans l'identifiant RNE —, au moins deux fois, et dont la lettre est celle que
+    // la règle calcule, l'emporte sur une lecture unique dont la lettre ne l'est pas (jeu
+    // des factures tunisiennes du 6 décembre 2026 : « 0675512V » écrit quatre fois, lu une
+    // fois « 0673512V » ; FACT_042, 008, 034, 038, 090). Sinon, rien n'est tranché.
+    if let Some(c) = controle {
+        let n = c.poids.len();
+        let mut textes: BTreeMap<u32, String> = BTreeMap::new();
+        for j in page.j {
+            textes.entry(j.page).or_default().extend(
+                j.texte
+                    .chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .flat_map(char::to_uppercase),
+            );
+        }
+        let noyau = |v: &str| -> Option<(String, bool)> {
+            let chiffres: String = v.chars().take(n).collect();
+            let lettre = v.chars().nth(n).filter(char::is_ascii_alphabetic)?;
+            (chiffres.len() == n && chiffres.chars().all(|ch| ch.is_ascii_digit())).then(|| {
+                (
+                    format!("{chiffres}{lettre}"),
+                    c.lettre(&chiffres) == Some(lettre),
+                )
+            })
+        };
+        let ecritures = |k: &str| -> usize { textes.values().map(|t| t.matches(k).count()).sum() };
+        loop {
+            let cles: Vec<String> = par_valeur.keys().cloned().collect();
+            let perdant = cles.iter().find(|b| {
+                let Some((nb, vb)) = noyau(b) else {
+                    return false;
+                };
+                !vb && cles.iter().any(|a| {
+                    a != *b
+                        && noyau(a).is_some_and(|(na, va)| {
+                            va && (na[..n] == nb[..n] || a_un_chiffre_pres(&na[..n], &nb[..n]))
+                                && ecritures(&na) >= 2
+                                && ecritures(&na) > ecritures(&nb)
+                        })
+                })
+            });
+            match perdant.cloned() {
+                Some(b) => {
+                    par_valeur.remove(&b);
+                }
+                None => break,
+            }
+        }
+    }
     // Les camps d'une occurrence : repère propre à gauche, puis bloc de partie.
     let camp_de = |o: &Occ| -> Option<(Camp, Option<&Libelle>)> {
         if let Some(et) = page.etiquette(o.jetons[0], &o.prefixe) {

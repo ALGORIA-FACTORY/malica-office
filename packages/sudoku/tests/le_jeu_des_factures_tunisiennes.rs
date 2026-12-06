@@ -164,3 +164,25 @@ fn le_nom_arabe_se_lit_en_tete_de_son_bloc_meme_a_cote_d_un_logo() {
         assert_eq!(c["valeur"].as_str(), Some(nom), "{id} : {c}");
     }
 }
+
+#[test]
+fn le_matricule_ecrit_plus_souvent_et_bien_forme_l_emporte_sur_une_lecture_isolee() {
+    // « 0675512V » écrit quatre fois (en tête, RNE, pied), lu une fois « 0673512V », dont la
+    // lettre n'est pas celle que la règle calcule : le matricule de l'émetteur se lit
+    let o = sortie("FACT_042");
+    let c = &o["champs"]["matricule_fiscal_emetteur"];
+    assert_eq!(c["valeur"].as_str(), Some("0675512V/A/M/000"), "{c}");
+    // sans les écritures de plus, rien n'est tranché
+    let mut e = entree("FACT_042");
+    let jetons = e["jetons"].as_array_mut().unwrap();
+    let mut vus = 0;
+    jetons.retain(|j| {
+        let garde = !j["texte"].as_str().unwrap_or("").contains("0675512V") || vus == 0;
+        if j["texte"].as_str().unwrap_or("").contains("0675512V") {
+            vus += 1;
+        }
+        garde
+    });
+    let c = resoudre(&e)["champs"]["matricule_fiscal_emetteur"].clone();
+    assert_ne!(c["valeur"].as_str(), Some("0673512V/A/M/000"), "{c}");
+}
