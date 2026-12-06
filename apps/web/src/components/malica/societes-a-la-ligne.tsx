@@ -17,9 +17,12 @@ import type { ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 
-import { useChiffresParSociete, type NatureDuChiffre } from "@/hooks/use-chiffres-par-societe";
-import type { ChiffreDeLaLigne } from "@/hooks/use-chiffres-par-societe";
-import { montant } from "@/lib/lisible";
+import {
+  legendeDe,
+  montantDeLaLigne,
+  useChiffresParSociete,
+  type NatureDuChiffre,
+} from "@/hooks/use-chiffres-par-societe";
 
 import { usePme } from "./pme-context";
 
@@ -27,31 +30,6 @@ import { usePme } from "./pme-context";
 export interface ChiffreDeLEcran {
   nature: NatureDuChiffre;
   periode: string;
-}
-
-/** La légende d'une ligne : ce que le chiffre est, ou la raison de son absence. */
-function legendeDe(
-  t: ReturnType<typeof useI18n>["t"],
-  nature: NatureDuChiffre,
-  c: ChiffreDeLaLigne,
-) {
-  switch (c.etat) {
-    case "enCours":
-      return t("pme.toutes.chiffre.enCours");
-    case "illisible":
-      return t("pme.toutes.chiffre.indisponible");
-    case "calcule":
-      if (nature === "charges") return t("pme.toutes.chiffre.charges");
-      return c.sens === "du"
-        ? t("pme.tva.aPayer")
-        : c.sens === "credit"
-          ? t("pme.tva.credit")
-          : c.sens === "nul"
-            ? t("pme.tva.soldeNul")
-            : t("pme.tva.soldeInconnu");
-    default:
-      return t(`pme.toutes.etat.${c.etat}`);
-  }
 }
 
 export function SocietesALaLigne({
@@ -97,8 +75,7 @@ export function SocietesALaLigne({
                 </span>
                 {c?.etat === "calcule" ? (
                   <span className="mt" dir="ltr">
-                    {montant(c.sens === "credit" ? c.montant.replace(/^-/, "") : c.montant, locale)}{" "}
-                    <small>{c.devise}</small>
+                    {montantDeLaLigne(c, locale)} <small>{c.devise}</small>
                   </span>
                 ) : null}
                 {prise ? (

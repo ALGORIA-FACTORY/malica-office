@@ -29,7 +29,7 @@ function monter(over: Partial<Parameters<typeof SelecteurDeSociete>[0]> = {}) {
     createElement(SelecteurDeSociete, {
       societes,
       ouverte: "z",
-      surMesSocietes: false,
+      toutes: false,
       onOuvrir,
       onToutes,
       ...over,
@@ -52,7 +52,7 @@ describe("le sélecteur de société", () => {
   });
 
   it("en vue consolidée, dit « toutes » et leur nombre", () => {
-    monter({ surMesSocietes: true });
+    monter({ toutes: true });
     expect(screen.getByRole("button", { expanded: false }).textContent).toContain(
       "pme.notifs.toutesSocietes",
     );
@@ -80,13 +80,24 @@ describe("le sélecteur de société", () => {
     expect(screen.getByText("pme.societes.recentes")).toBeTruthy();
   });
 
-  it("épingler range la société en tête ; « Toutes » ouvre « Mes sociétés »", () => {
+  it("épingler range la société en tête ; « Toutes » montre toutes les sociétés", () => {
     const { onToutes } = monter();
     fireEvent.click(screen.getByRole("button", { expanded: false }));
     fireEvent.click(screen.getAllByRole("button", { name: "pme.societes.epingler" })[0]!);
     expect(screen.getByText("pme.societes.epinglees")).toBeTruthy();
     fireEvent.click(screen.getByText("pme.notifs.toutesSocietes"));
     expect(onToutes).toHaveBeenCalled();
+  });
+
+  it("montre chaque société une seule fois : épinglée, puis récente, puis de A à Z", () => {
+    window.localStorage.setItem("malica.societes.epinglees", JSON.stringify(["s"]));
+    window.localStorage.setItem("malica.societes.recentes", JSON.stringify(["s", "z"]));
+    monter();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    const dialogue = screen.getByRole("dialog");
+    const noms = [...dialogue.querySelectorAll("li .bd b")].map((b) => b.textContent);
+    expect(noms).toEqual(["Société Byrsa", "Atelier Zitouna", "ALGORIA FACTORY SUARL"]);
+    expect(screen.getByText("pme.societes.nombre:3")).toBeTruthy();
   });
 
   it("l'en-tête nomme la société ouverte", () => {

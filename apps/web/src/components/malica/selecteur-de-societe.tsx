@@ -6,17 +6,17 @@
  * ouvre le sélecteur :
  *
  *   [ Nom ou matricule…            ]
- *   ∑  Toutes les sociétés           vue consolidée · 113
+ *   ∑  Toutes les sociétés           113 sociétés
  *   ÉPINGLÉES   celles qu'on a épinglées (l'épingle de chaque ligne)
- *   RÉCENTES    les cinq dernières ouvertes
- *   TOUTES      de A à Z
+ *   RÉCENTES    les cinq dernières ouvertes, hors épinglées
+ *   DE A À Z    les autres — une société n'apparaît qu'une fois (6 décembre 2026)
  *
  * Sur le téléphone, une feuille qui monte du bas ; sur l'ordinateur, un
  * panneau sous la puce. Échap ferme ; le champ prend le focus à l'ouverture.
  *
  * Choisir une société l'OUVRE (le dossier courant) et la montre dans la
  * bibliothèque, les dossiers et les échéances. « Toutes » garde le dossier
- * ouvert et montre la vue consolidée.
+ * ouvert et montre l'accueil de toutes les sociétés.
  *
  * Épinglées et récentes sont des commodités de CET appareil (stockage du
  * navigateur, lu à l'abri d'une exception) : perdues, rien ne casse.
@@ -28,7 +28,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FeuilleDeChoix, type ElementDeChoix } from "@/components/malica/feuille-de-choix";
 import { useI18n } from "@/i18n";
-import { noterRecente, plier, recentes as lireRecentes } from "@/lib/mes-societes";
+import {
+  basculerEpingle,
+  epinglees as lireEpinglees,
+  noterRecente,
+  ordreDesSocietes,
+  plier,
+  recentes as lireRecentes,
+} from "@/lib/mes-societes";
 
 export interface SocieteDuSelecteur {
   id: string;
@@ -36,29 +43,10 @@ export interface SocieteDuSelecteur {
   matricule?: string | null;
 }
 
-const CLE_EPINGLEES = "malica.societes.epinglees";
-
-function lire(cle: string): string[] {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(cle) ?? "[]") as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function ecrire(cle: string, ids: string[]) {
-  try {
-    window.localStorage.setItem(cle, JSON.stringify(ids));
-  } catch {
-    /* stockage plein ou refusé : la commodité se perd, rien d'autre */
-  }
-}
-
 export function SelecteurDeSociete({
   societes,
   ouverte,
-  surMesSocietes,
+  toutes,
   onOuvrir,
   onToutes,
 }: {
@@ -70,18 +58,18 @@ export function SelecteurDeSociete({
    * dont l'accueil parle.
    */
   ouverte: string;
-  /** Vrai sur l'écran « Mes sociétés » : l'en-tête dit alors « Toutes les sociétés ». */
-  surMesSocietes: boolean;
+  /** Vrai sous « Toutes les sociétés » : l'en-tête le dit, avec leur nombre. */
+  toutes: boolean;
   /** Ouvre la société et son accueil, le même qu'aujourd'hui. */
   onOuvrir: (id: string) => void;
-  /** Ouvre l'écran « Mes sociétés ». */
+  /** Montre toutes les sociétés ensemble (l'accueil et les écrans qui le savent). */
   onToutes: () => void;
 }) {
   const { t, locale } = useI18n();
   const [ouvert, setOuvert] = useState(false);
   const [epinglees, setEpinglees] = useState<string[]>([]);
   const [recentes, setRecentes] = useState<string[]>([]);
-  const vueConsolidee = surMesSocietes;
+  const vueConsolidee = toutes;
   const fermer = useCallback(() => setOuvert(false), []);
   const puce = useRef<HTMLButtonElement>(null);
   /** Sur l'ordinateur, la feuille s'ancre sous la puce. */
@@ -89,7 +77,7 @@ export function SelecteurDeSociete({
 
   useEffect(() => {
     if (!ouvert) return;
-    setEpinglees(lire(CLE_EPINGLEES));
+    setEpinglees(lireEpinglees());
     setRecentes(lireRecentes());
     setAncre(puce.current?.getBoundingClientRect() ?? null);
   }, [ouvert]);
@@ -133,9 +121,6 @@ export function SelecteurDeSociete({
       .filter((x) => plier(x.name).includes(q) || plier(x.matricule ?? "").includes(q))
       .map(element);
   };
-  const deListe = (ids: string[]) =>
-    ids.map((id) => parId.get(id)).filter((x): x is SocieteDuSelecteur => !!x);
-
   /** Une société, telle que la feuille la montre. */
   const element = (x: SocieteDuSelecteur): ElementDeChoix => ({
     id: x.id,
@@ -144,12 +129,7 @@ export function SelecteurDeSociete({
     mention: x.id === ouverte && !vueConsolidee ? t("pme.societes.ouverte") : null,
   });
 
-  const epingler = (id: string) => {
-    const e = lire(CLE_EPINGLEES);
-    const suivantes = e.includes(id) ? e.filter((x) => x !== id) : [id, ...e];
-    ecrire(CLE_EPINGLEES, suivantes);
-    setEpinglees(suivantes);
-  };
+  const epingler = (id: string) => setEpinglees(basculerEpingle(id));
   const epingle = (e: ElementDeChoix) => {
     const epinglee = epinglees.includes(e.id);
     return (
@@ -167,7 +147,8 @@ export function SelecteurDeSociete({
     );
   };
 
-  const recentesHorsEpinglees = deListe(recentes.filter((id) => !epinglees.includes(id)));
+  // Chaque société une seule fois : épinglée, sinon récente, sinon parmi les autres (A → Z).
+  const ordre = ordreDesSocietes(societes, epinglees, recentes, locale);
 
   return (
     <div className="selsoc">
@@ -182,6 +163,8 @@ export function SelecteurDeSociete({
         <span
           ref={cadre}
           className="nom"
+          // Le sens du NOM : un nom latin dans l'interface arabe se coupe, et défile, vers SA fin.
+          dir="auto"
           data-defile={depasse > 0 || undefined}
           style={
             {
@@ -206,13 +189,13 @@ export function SelecteurDeSociete({
         aucun={t("pme.societes.aucune")}
         tout={{
           libelle: t("pme.notifs.toutesSocietes"),
-          sous: t("pme.societes.ouvreMesSocietes", { count: societes.length }),
+          sous: t("pme.societes.nombre", { count: societes.length }),
         }}
         courant={vueConsolidee ? null : ouverte}
         groupes={[
-          { titre: t("pme.societes.epinglees"), elements: deListe(epinglees).map(element) },
-          { titre: t("pme.societes.recentes"), elements: recentesHorsEpinglees.map(element) },
-          { titre: t("pme.societes.toutesAZ"), elements: triees.map(element) },
+          { titre: t("pme.societes.epinglees"), elements: ordre.epinglees.map(element) },
+          { titre: t("pme.societes.recentes"), elements: ordre.recentes.map(element) },
+          { titre: t("pme.societes.toutesAZ"), elements: ordre.autres.map(element) },
         ]}
         chercher={chercher}
         choisir={(id) => {

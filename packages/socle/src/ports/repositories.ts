@@ -4492,6 +4492,11 @@ export interface SiegeDeLaLicence {
   organisation: string;
   /** L'adresse du membre ; c'est elle qui le désigne quand il n'a pas de nom. */
   email: string | null;
+  /**
+   * Le propriétaire principal : le titulaire de la licence de la société lue
+   * (`licence_sieges_de`). Absent de la lecture sans société (`licence_sieges_v`).
+   */
+  titulaire?: boolean;
 }
 
 /**
@@ -4664,6 +4669,13 @@ export interface FacturationRepository {
 
   /** Les paiements en ligne de la licence (montées, recharges), et leur état. */
   mesPaiements(): Promise<PaiementEnLigne[]>;
+  /**
+   * Tout ce que la licence a d'ouvert, payé d'un geste : le paiement à régler (le seul ouvert, ou le
+   * règlement qui les porte tous — une facture, un timbre). Le propriétaire principal seul.
+   */
+  payerLaLicence(licenceId: string): Promise<PaiementEnLigne>;
+  /** Par licence du propriétaire principal : ce qui est ouvert, et le total que le bouton paiera. */
+  reglementsAPayer(): Promise<ReglementAPayer[]>;
   /** Les factures que l'appelant paie lui-même, et ce qu'il en reste à payer. */
   mesFactures(): Promise<FactureDuTitulaire[]>;
   /**
@@ -5076,6 +5088,19 @@ export interface FactureDuTitulaire {
   devise: string;
   /** L'état déduit des encaissements (`facturation.encours_v`). */
   etat: EtatDeFacture;
+  /**
+   * La société facturée, où la facture entre à la lecture comme une charge ; `null` si
+   * l'appelant n'en est pas membre (il ne pourrait pas y déposer).
+   */
+  societe_id: string | null;
+  /** La clé d'idempotence de la pièce que la facture devient : une facture, une pièce. */
+  cle_de_lecture: string;
+  /** La pièce déjà née de cette facture dans la société facturée (« Envoyée »), ou `null`. */
+  piece_id: string | null;
+  /** L'offre facturée (son libellé vient du catalogue), ou `null`. */
+  offre_code: string | null;
+  /** La première ligne figée de la facture : le titre quand l'offre manque. */
+  objet: string | null;
 }
 
 /** Les formes d'un nom compté, pour écrire un montant en lettres (`ref.devises_ecrites`). */
@@ -5272,11 +5297,23 @@ export type DetailDuPaiement =
       mois_offerts: number | null;
     }
   | { nature: "recharge"; lectures: number; automatique: boolean; le: string }
-  | { nature: "releve"; periode: string };
+  | { nature: "releve"; periode: string }
+  /** Un règlement : les paiements qu'il paie d'un geste, une ligne chacun sur sa facture. */
+  | { nature: "reglement"; membres: MembreDUnReglement[] };
+
+/** Un paiement que règle un règlement (`facturation.reglement_membres`). */
+export interface MembreDUnReglement {
+  paiement_id: string;
+  objet: PaiementEnLigne["objet"];
+  libelle: string;
+  montant_ht: string;
+  detail: DetailDuPaiement | null;
+}
 
 export interface PaiementEnLigne {
   paiement_id: string;
-  objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve";
+  /** `reglement` : plusieurs paiements d'une licence, payés d'un geste, sur une seule facture. */
+  objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve" | "reglement";
   libelle: string;
   montant_ht: string;
   montant_tva: string;
@@ -5296,6 +5333,22 @@ export interface PaiementEnLigne {
   payeur_tenant_id: string | null;
   /** Les faits du paiement, quand la base sait les dire ; sinon l'écran garde `libelle`. */
   detail?: DetailDuPaiement | null;
+}
+
+/**
+ * Ce qu'une licence a d'ouvert, et ce que son bouton fera payer (`public.reglements_a_payer`) :
+ * le montant est chiffré par la base — un seul paiement, le sien ; plusieurs, un règlement, une
+ * facture et un timbre. L'écran n'additionne rien.
+ */
+export interface ReglementAPayer {
+  licence_id: string;
+  /** Les sociétés de la licence, par leur nom ; `null` si aucune n'est lisible. */
+  societes: string[] | null;
+  /** Les paiements ouverts que le bouton règle, dans l'ordre de leur création. */
+  membres: string[];
+  montant_ttc: string;
+  timbre: string;
+  devise: string;
 }
 
 /** Un moyen de paiement en ligne (`facturation.moyens_paiement_v`), nommé dans la langue demandée. */
@@ -5433,17 +5486,43 @@ export interface OrganisationEmettrice {
 
 export interface LicenceVueDeLaTour {
   licence_id: string;
+  titulaire: string;
+  titulaire_nom: string | null;
+  titulaire_email: string | null;
   offre_code: string;
   statut: string;
-  organisations: number;
-  sieges_occupes: number;
-  lectures_droit: number;
-  lectures_consommees: number;
-  recharges_disponibles: number;
-  recharges_gelees: number;
-  recharge_automatique: boolean | null;
-  prix_mensuel_ht: string;
-  societes: string | null;
+  /** `sans_societe_vivante` : suspendue d'elle-même, sa dernière société vivante archivée. */
+  motif_suspension: string | null;
+  /** Instant ISO 8601 de la naissance de la licence. */
+  nee_le: string;
+  /** Ce que ses sociétés lui laissent servir : au moins une active, aucune, ou toutes archivées. */
+  etat_societes: "servie" | "sans_societe" | "toutes_archivees";
+  societes: SocieteDUneLicence[];
+  demandes: DemandeImpayee[];
+  /** Les compteurs de `licences_v` ; `null` quand la licence n'a pas de forfait courant lisible. */
+  lectures_droit: number | null;
+  lectures_consommees: number | null;
+  sieges_occupes: number | null;
+  recharges_disponibles: number | null;
+}
+
+/** Une société d'une licence, vue de la tour ; `archivee_le` : instant ISO, ou `null` si active. */
+export interface SocieteDUneLicence {
+  id: string;
+  nom: string;
+  archivee_le: string | null;
+}
+
+/** Une demande à payer encore ouverte et non payée (`facturation.demandes_impayees`). */
+export interface DemandeImpayee {
+  demande_id: string;
+  paiement_id: string;
+  montant_ttc: string;
+  devise: string;
+  du: string;
+  au: string | null;
+  cree_le: string;
+  etat: string;
 }
 
 /**
@@ -6232,6 +6311,10 @@ export interface TourRepository {
     reference: string,
     motif: string,
   ): Promise<unknown>;
+  /** Retirer une demande impayée, motivé : son paiement devient « remplacé » (`plateforme.demande_retirer`). */
+  demandeRetirer(demandeId: string, motif: string): Promise<unknown>;
+  /** Résilier une licence qu'aucune société ne sert, motivé (`plateforme.licence_resilier`). */
+  licenceResilier(licenceId: string, motif: string): Promise<unknown>;
   /** Désigner la société d'une licence sans société. */
   licenceRattacher(licenceId: string, societeId: string, motif: string): Promise<unknown>;
   /** Ouvrir la licence d'une société qui n'en porte aucune. */

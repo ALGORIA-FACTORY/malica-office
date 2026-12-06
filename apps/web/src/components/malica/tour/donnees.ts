@@ -10,6 +10,8 @@ import { office } from "@/verticals/malica-office/composition";
 export const CLE_CLIENTS = ["tour-clients"] as const;
 /** Les sociétés archivées : la liste des PME ne les montre plus, c'est d'ici qu'on les réactive. */
 export const CLE_ARCHIVEES = ["tour-societes-archivees"] as const;
+/** Chaque licence vue de la tour : relue après un geste de « à traiter » comme de la carte des licences. */
+export const CLE_LICENCES = ["tour-licences"] as const;
 
 export function useClientsDeLaTour() {
   return useQuery({ queryKey: CLE_CLIENTS, queryFn: () => office().tour.clients() });

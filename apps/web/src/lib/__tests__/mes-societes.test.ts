@@ -1,45 +1,59 @@
 import { describe, expect, it } from "vitest";
 
-import { type Ligne, plier, trierLesLignes } from "../mes-societes";
+import { ordreDesSocietes, plier, societesMontrees } from "../mes-societes";
 
-/* « Mes sociétés » (planche 13) : ce qui attend d'abord, ou A → Z, ou les épinglées. */
-const l = (id: string, name: string, aTraiter = 0, aLire = 0, enRetard = 0): Ligne => ({
-  id,
-  name,
-  matricule: null,
-  aTraiter,
-  aLire,
-  enRetard,
-});
-const lignes = [
-  l("b", "Byrsa", 0, 9),
-  l("a", "ALGORIA", 3, 0),
-  l("z", "Atelier Zitouna", 0, 0, 5),
-  l("c", "Carthage", 0, 0),
+/* Le sélecteur de l'en-tête (6 décembre 2026) : chaque société une seule fois. */
+const s = (id: string, name: string) => ({ id, name });
+const societes = [
+  s("b", "Byrsa"),
+  s("a", "ALGORIA"),
+  s("z", "Atelier Zitouna"),
+  s("c", "Carthage"),
+  s("d", "Dougga"),
 ];
+const ids = (l: readonly { id: string }[]) => l.map((x) => x.id);
 
-describe("le tri de « Mes sociétés »", () => {
-  it("ce qui attend : le retard d'abord, puis le geste, puis la lecture, puis A → Z", () => {
-    expect(trierLesLignes(lignes, "attend", "fr", []).map((x) => x.id)).toEqual([
-      "z",
-      "a",
-      "b",
-      "c",
-    ]);
+describe("l'ordre des sociétés", () => {
+  it("épinglées d'abord, puis récentes, puis les autres de A à Z — sans doublon", () => {
+    const o = ordreDesSocietes(societes, ["c"], ["c", "b", "a"], "fr");
+    expect(ids(o.epinglees)).toEqual(["c"]);
+    expect(ids(o.recentes)).toEqual(["b", "a"]);
+    expect(ids(o.autres)).toEqual(["z", "d"]);
+    const toutes = [...o.epinglees, ...o.recentes, ...o.autres].map((x) => x.id);
+    expect(new Set(toutes).size).toBe(societes.length);
+    expect(toutes).toHaveLength(societes.length);
   });
 
-  it("A → Z", () => {
-    expect(trierLesLignes(lignes, "az", "fr", []).map((x) => x.id)).toEqual(["a", "z", "b", "c"]);
+  it("sans épingle ni récente, toutes de A à Z", () => {
+    const o = ordreDesSocietes(societes, [], [], "fr");
+    expect(o.epinglees).toEqual([]);
+    expect(o.recentes).toEqual([]);
+    expect(ids(o.autres)).toEqual(["a", "z", "b", "c", "d"]);
   });
 
-  it("les épinglées seules, de A à Z", () => {
-    expect(trierLesLignes(lignes, "epinglees", "fr", ["c", "a"]).map((x) => x.id)).toEqual([
-      "a",
-      "c",
-    ]);
+  it("ignore un identifiant inconnu et une répétition", () => {
+    const o = ordreDesSocietes(societes, ["x", "d", "d"], ["y", "d", "b"], "fr");
+    expect(ids(o.epinglees)).toEqual(["d"]);
+    expect(ids(o.recentes)).toEqual(["b"]);
   });
 
   it("la recherche ignore accents et casse", () => {
     expect(plier("Société Générale")).toBe("societe generale");
+  });
+});
+
+describe("les sociétés que suit un écran", () => {
+  const dossiers = [{ id: "a" }, { id: "b" }];
+  it("une société nommée par l'en-tête : elle seule", () => {
+    expect(societesMontrees({ societeAffichee: "b", dossiers, tenantId: "a" })).toEqual(["b"]);
+  });
+  it("« Toutes les sociétés » : toutes", () => {
+    expect(societesMontrees({ societeAffichee: null, dossiers, tenantId: "a" })).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+  it("sans liste de dossiers : le dossier ouvert", () => {
+    expect(societesMontrees({ societeAffichee: null, dossiers: [], tenantId: "a" })).toEqual(["a"]);
   });
 });

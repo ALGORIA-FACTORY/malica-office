@@ -153,6 +153,7 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
   const rafraichir = async () => {
     await apres?.();
     await qc.invalidateQueries({ queryKey: ["mes-paiements"] });
+    await qc.invalidateQueries({ queryKey: ["reglements-a-payer"] });
     await qc.invalidateQueries({ queryKey: ["mes-factures"] });
   };
 

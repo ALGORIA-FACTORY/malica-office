@@ -248,10 +248,13 @@ test("les pièces du dossier se listent et s'ouvrent", async ({ page }) => {
 });
 
 test("un signalement part depuis les réglages", async ({ page }) => {
+  // Son propre écran depuis le 6 décembre 2026 : une ligne de l'accueil des Réglages l'ouvre.
   await page.goto("/pme/reglages");
-  await expect(page.getByRole("heading", { name: /Signaler un problème/ })).toBeVisible();
+  await page.getByRole("link", { name: "Signaler un problème" }).click();
+  await expect(page).toHaveURL(/\/pme\/reglages\?page=signaler$/);
+  await expect(page.getByRole("heading", { name: "Signaler un problème", level: 1 })).toBeVisible();
   await page
-    .getByLabel("Signaler un problème", { exact: true })
+    .getByLabel("Ce qui s'est passé, et ce que vous attendiez", { exact: true })
     .fill("Épreuve Playwright : rien à signaler.");
   await page.getByRole("button", { name: "Envoyer" }).click();
   await expect(page.getByText("Reçu. Merci — on regarde.")).toBeVisible();

@@ -94,7 +94,10 @@ describe("une société archivée ne souscrit ni ne paie rien", { skip: !ADMIN }
             [rows[0]!.paiement],
           ),
         ),
-        /refus\.societe\.archivee/,
+        // Depuis 20261231650200, l'archivage de la dernière société vivante retire la demande ouverte
+        // (licence suspendue, `aucune_societe_vivante`) : le lien bute sur la demande remplacée, avant
+        // même le garde de la société archivée.
+        /refus\.paiement\.remplace/,
       );
     });
   });

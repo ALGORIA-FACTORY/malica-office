@@ -51,6 +51,7 @@ import {
 } from "@/lib/active-org";
 import { vueSousToutes } from "@/lib/toutes-les-societes";
 import { vidage } from "@/lib/hors-ligne";
+import { deposerUnPapier } from "@/lib/deposer-un-papier";
 import { FilePleine } from "@/lib/hors-ligne/vidage";
 import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
 import { office } from "@/verticals/malica-office/composition";
@@ -198,7 +199,7 @@ function PmeLayout() {
    * CELLE DE L'EN-TÊTE (Wissem, 9 novembre 2026 : « cabinet et org
    * n'apparaissent pas dans la bibliothèque puisque le sélecteur dans
    * l'en-tête existe »). « Toutes les sociétés », choisi dans l'en-tête, montre
-   * la vue consolidée sur ces écrans ; ailleurs, il ouvre « Mes sociétés ».
+   * la vue consolidée sur ces écrans, et l'accueil de toutes les sociétés à l'accueil.
    * `null` : toutes.
    */
   const [consolidee, setConsolideeEtat] = useState<boolean>(() => readVueConsolidee());
@@ -531,37 +532,30 @@ function PmeLayout() {
      * elle attend dans « Vos documents » et part au retour du réseau — la
      * photo n'est jamais à refaire.
      */
-    const cle = await vidage().deposer(
-      {
-        cle: files.newIdempotencyKey(),
-        tenantId: org.id,
-        entityId,
-        source: picked.source,
-        /*
-         * ==================================== ELLE NAÎT CHEZ SON DIRIGEANT
-         *
-         * Ce commentaire disait « sous mandat actif, elle part », et c'est
-         * FAUX depuis le 7 octobre 2026 : la fonction rend « personnel »,
-         * toujours.
-         *
-         * Le produit s'est trompé dans les deux sens. Le 4 octobre, rien ne
-         * partait et rien à l'écran ne disait qu'un geste manquait. On a
-         * alors transmis d'office à la photo, et le 7 une facture rejetée
-         * était déjà chez le comptable — partie avant d'être lue, donc
-         * avant que son verdict existe.
-         *
-         * La transmission est depuis une DÉCISION, prise à la fin de la
-         * lecture, en deux boutons de même poids. Et le retour d'une pièce
-         * transmise demande l'accord du cabinet.
-         */
-        vis,
-        contentType: picked.blob.type || "application/pdf",
-        documentKind,
-        remplace: remplace?.id ?? null,
-        nomFichier: picked.name,
-      },
-      picked.blob,
-    );
+    const cle = await deposerUnPapier(picked, {
+      tenantId: org.id,
+      entityId,
+      /*
+       * ==================================== ELLE NAÎT CHEZ SON DIRIGEANT
+       *
+       * Ce commentaire disait « sous mandat actif, elle part », et c'est
+       * FAUX depuis le 7 octobre 2026 : la fonction rend « personnel »,
+       * toujours.
+       *
+       * Le produit s'est trompé dans les deux sens. Le 4 octobre, rien ne
+       * partait et rien à l'écran ne disait qu'un geste manquait. On a
+       * alors transmis d'office à la photo, et le 7 une facture rejetée
+       * était déjà chez le comptable — partie avant d'être lue, donc
+       * avant que son verdict existe.
+       *
+       * La transmission est depuis une DÉCISION, prise à la fin de la
+       * lecture, en deux boutons de même poids. Et le retour d'une pièce
+       * transmise demande l'accord du cabinet.
+       */
+      vis,
+      documentKind,
+      remplace: remplace?.id ?? null,
+    });
     // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
     // et l'écran le dit (bandeau, « Vos documents ») sans écran d'attente (H-26).
     if (!reseauPresent()) return null;
@@ -695,27 +689,21 @@ function PmeLayout() {
            * Planche 13 (approuvée le 8 novembre 2026) : choisir une
            * société OUVRE son accueil, le même qu'aujourd'hui ; les
            * filtres de la bibliothèque n'en dépendent pas.
-           * « Toutes les sociétés » ouvre l'écran « Mes sociétés ».
+           * « Toutes les sociétés » montre ce même accueil pour toutes
+           * (dirigeant, 6 décembre 2026).
            */
           ouverte: org.id,
-          surMesSocietes: path.startsWith("/pme/societes") || consolidee,
+          toutes: consolidee,
           /*
            * 9 novembre 2026 : sur la bibliothèque, ses dossiers et les
            * échéances, l'en-tête choisit ce que l'écran montre, et l'on
-           * y reste. Ailleurs, choisir une société ouvre son accueil, et
-           * « Toutes les sociétés » l'écran « Mes sociétés »
-           * (planche 13).
+           * y reste. Ailleurs, choisir une société ouvre son accueil.
            */
           onOuvrir: (id: string) => {
             afficherSociete(id);
-            if (
-              sousToutes === "inchangee" ||
-              sousToutes === "laSocieteDeLaPiece" ||
-              path.startsWith("/pme/societes")
-            )
+            if (sousToutes === "inchangee" || sousToutes === "laSocieteDeLaPiece")
               void navigate({ to: "/pme" });
           },
-          // L'écran ouvert ne change pas : il dit ce qu'il fait de « Toutes ».
           onToutes: () => setConsolidee(true),
         }
       : undefined;
@@ -942,7 +930,8 @@ function PmeLayout() {
             <MarqueRg aria-hidden className="mk" />
             <div className="qui">
               {selecteur ? <SelecteurDeSociete {...selecteur} /> : <b>{org?.name}</b>}
-              {COMMERCE && offre ? <span>{offre}</span> : null}
+              {/* Sous « Toutes », chaque société a SA licence : aucune offre ne les dit toutes. */}
+              {COMMERCE && offre && societeAffichee !== null ? <span>{offre}</span> : null}
             </div>
           </div>
           {archivee ? null : (
@@ -1000,8 +989,12 @@ function PmeLayout() {
           </div>
           <div className="nav-desktop pied">
             <div className="lectures">
-              {/* Résiliée : plus aucune lecture n'est servie, le compteur ne se montre plus. */}
-              {licenceResiliee(licence) ? (
+              {/*
+               * Résiliée : plus aucune lecture n'est servie, le compteur ne se montre plus.
+               * Sous « Toutes » non plus : le compteur est celui d'UNE licence, il ne s'additionne
+               * pas (la bibliothèque nomme la société la plus basse, `LectureLaPlusBasse`).
+               */}
+              {societeAffichee === null ? null : licenceResiliee(licence) ? (
                 <span className="ln">
                   <span>{t("pme.nav.resiliee")}</span>
                 </span>
@@ -1013,7 +1006,10 @@ function PmeLayout() {
                   </b>
                 </span>
               )}
-              {!licenceResiliee(licence) && lecturesRestantes !== null && lecturesDroit ? (
+              {societeAffichee !== null &&
+              !licenceResiliee(licence) &&
+              lecturesRestantes !== null &&
+              lecturesDroit ? (
                 <span className="bar">
                   <i
                     style={{
@@ -1068,9 +1064,9 @@ function PmeLayout() {
                 ouvrirLAjout();
               }}
               aria-label={t("pme.nav.add")}
-              className="obtur grid h-16 w-16 place-items-center"
+              className="obtur grid h-14 w-14 place-items-center"
             >
-              <Plus className="h-7 w-7" aria-hidden />
+              <Plus className="h-6 w-6" aria-hidden />
             </button>
           </div>
         </nav>

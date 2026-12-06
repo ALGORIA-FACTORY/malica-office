@@ -19,9 +19,10 @@ import { office } from "@/verticals/malica-office/composition";
 import type { LigneATraiter } from "@malica/socle/ports/repositories";
 
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
+import { CLE_LICENCES } from "./donnees";
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
 
-const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
+export const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
 
 const FAMILLES: Record<string, MessageKey> = {
   paiement_a_regulariser: "tour.atraiter.famille.paiement_a_regulariser",
@@ -37,6 +38,8 @@ const FAMILLES: Record<string, MessageKey> = {
   releve_partiel: "tour.atraiter.famille.releve_partiel",
   licence_sans_societe: "tour.atraiter.famille.licence_sans_societe",
   licence_sans_titulaire: "tour.atraiter.famille.licence_sans_titulaire",
+  licence_toutes_archivees: "tour.atraiter.famille.licence_toutes_archivees",
+  demande_sans_societe: "tour.atraiter.famille.demande_sans_societe",
   echeance_hors_fenetre: "tour.atraiter.famille.echeance_hors_fenetre",
   perimetre_coupe_pme: "tour.atraiter.famille.perimetre_coupe_pme",
   perimetre_coupe_cabinets: "tour.atraiter.famille.perimetre_coupe_cabinets",
@@ -85,7 +88,11 @@ type Geste =
   | "clore"
   | "reprogrammer"
   | "clore_descente"
-  | "reposter";
+  | "reposter"
+  | "retirer_demande"
+  | "suspendre"
+  | "resilier"
+  | "reactiver_societe";
 
 /** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
 type Champ =
@@ -102,8 +109,32 @@ const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rouvrir: ["rattrapage"],
 };
 
+/**
+ * Les gestes qui disent leur effet en une ligne avant d'être confirmés (licences sans société servie,
+ * 6 décembre 2026) : la clé `tour.atraiter.effet.<geste>`.
+ */
+const EFFET: Partial<Record<Geste, MessageKey>> = {
+  retirer_demande: "tour.atraiter.effet.retirer_demande",
+  suspendre: "tour.atraiter.effet.suspendre",
+  resilier: "tour.atraiter.effet.resilier",
+  reactiver_societe: "tour.atraiter.effet.reactiver_societe",
+  rattacher: "tour.atraiter.effet.rattacher",
+};
+
+/**
+ * Une licence qu'aucune société ne sert se solde aussi par la suspension ou la résiliation, quelle que
+ * soit la porte qui l'a listée (l'échec du passage, ou la licence vue sans société).
+ */
+const GESTES_DE_LA_FAMILLE: Partial<Record<string, readonly Geste[]>> = {
+  licence_sans_societe: ["suspendre", "resilier"],
+};
+
 /** Les gestes que la porte d'une ligne offre : d'après la porte nommée par la base, jamais devinés. */
 function gestesDe(l: LigneATraiter): Geste[] {
+  return [...gestesDeLaPorte(l), ...(GESTES_DE_LA_FAMILLE[l.famille] ?? [])];
+}
+
+function gestesDeLaPorte(l: LigneATraiter): Geste[] {
   switch (l.porte) {
     case "plateforme.paiement_reprendre":
       return ["reprendre", "rembourser"];
@@ -121,6 +152,11 @@ function gestesDe(l: LigneATraiter): Geste[] {
       return ["constater_virement"];
     case "plateforme.licence_rattacher":
       return ["rattacher"];
+    case "plateforme.demande_retirer":
+      return ["retirer_demande"];
+    case "plateforme.licence_resilier":
+      // Les sociétés sont toutes archivées : en réactiver une rend la licence servie.
+      return l.societe ? ["reactiver_societe", "suspendre", "resilier"] : ["suspendre", "resilier"];
     case "plateforme.licence_designer_titulaire":
       return ["designer_titulaire"];
     case "plateforme.licence_ouvrir":
@@ -237,6 +273,14 @@ export function LesChosesATraiter() {
           return tour.notificationInconnueClasser(id, "constatee", m);
         case "notification_sans_argent":
           return tour.notificationInconnueClasser(id, "sans_argent", m);
+        case "retirer_demande":
+          return tour.demandeRetirer(id, m);
+        case "suspendre":
+          return tour.suspendre(id, m);
+        case "resilier":
+          return tour.licenceResilier(id, m);
+        case "reactiver_societe":
+          return tour.reactiverOrganisation(a.l.societe ?? "", m);
       }
     },
     onSuccess: async () => {
@@ -246,6 +290,7 @@ export function LesChosesATraiter() {
       setV(VIDES);
       await qc.invalidateQueries({ queryKey: CLE_DE_LA_LISTE });
       await qc.invalidateQueries({ queryKey: CLE_DU_COMPTEUR });
+      await qc.invalidateQueries({ queryKey: CLE_LICENCES });
     },
     onError: echec,
   });
@@ -326,6 +371,11 @@ export function LesChosesATraiter() {
               </div>
               {geste ? (
                 <div className="mt-2 flex flex-col gap-2">
+                  {EFFET[geste] ? (
+                    <p className="text-[13px] font-medium text-foreground" data-effet={geste}>
+                      {t(EFFET[geste])}
+                    </p>
+                  ) : null}
                   {(CHAMPS_DU_GESTE[geste] ?? []).map((c) => (
                     <label key={c} className={TEXTE}>
                       {t(`tour.atraiter.${c}` as MessageKey)}

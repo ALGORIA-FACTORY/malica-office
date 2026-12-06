@@ -29,6 +29,15 @@ export function montantEtDevise(rendu: string, devise: string | null | undefined
   return rendu === "" ? "" : devise ? `${rendu}\u00A0${devise}` : rendu;
 }
 
+/**
+ * Un fragment gauche-à-droite (un montant et sa devise) glissé dans une PHRASE traduite : isolé
+ * (LRI … PDI), il garde son ordre en arabe — « 41,460 TND », jamais « TND 41,460 ». Un montant
+ * seul dans son élément porte plutôt `dir="ltr"`, comme sur l'accueil.
+ */
+export function isoleEnLtr(fragment: string): string {
+  return fragment === "" ? "" : `\u2066${fragment}\u2069`;
+}
+
 /** Un montant signé — le « + » d'une progression se lit autant que le « − ». */
 export function montantSigne(valeur: string, locale: string): string {
   const rendu = montant(valeur, locale);

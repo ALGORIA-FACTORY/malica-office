@@ -27,6 +27,7 @@ import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { InvitationsPourMoi } from "@/components/malica/InvitationsPourMoi";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { useMesEspaces } from "@/hooks/use-mes-espaces";
 import { useI18n } from "@/i18n";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { compterLesMandatsActifs } from "@/lib/portefeuille-actif";
@@ -56,33 +57,19 @@ function OfficeHome() {
   const { t } = useI18n();
   const navigate = useNavigate();
 
-  const orgsQuery = useQuery({
-    queryKey: ["my-organizations"],
-    queryFn: () => office().identity.listMyOrganizations(),
-  });
-
-  const orgs = orgsQuery.data ?? [];
-  const pmeOrgs = orgs.filter((o) => o.kind === "pme");
-  const cabinetOrgs = orgs.filter((o) => o.kind === "cabinet");
+  /*
+   * La tour s'ouvre d'ici, et d'ici seulement (décision du dirigeant, 5
+   * novembre 2026) : une carte aux seuls opérateurs d'ALGORIA. Un opérateur
+   * n'est donc jamais renvoyé d'office vers son seul espace. La même lecture
+   * décide du retour « Vos espaces » dans l'espace PME (`useMesEspaces`).
+   */
+  const { organisations: orgsQuery, plateforme, pmeOrgs, cabinetOrgs, operateur } = useMesEspaces();
 
   const clientsQuery = useQuery({
     queryKey: ["cab-clients", cabinetOrgs[0]?.id],
     queryFn: () => office().supervision.listClients(cabinetOrgs[0]!.id),
     enabled: cabinetOrgs.length > 0,
   });
-
-  /*
-   * La tour s'ouvre d'ici, et d'ici seulement (décision du dirigeant, 5
-   * novembre 2026) : une ligne aux seuls opérateurs d'ALGORIA, la même lecture
-   * que la tour elle-même (`tour.suisJePlateforme` → `app.is_platform()`).
-   * Un opérateur n'est donc jamais renvoyé d'office vers son seul espace.
-   */
-  const plateforme = useQuery({
-    queryKey: ["tour-suis-je"],
-    queryFn: () => office().tour.suisJePlateforme(),
-    retry: false,
-  });
-  const operateur = plateforme.data === true;
 
   const profil = useQuery({
     queryKey: ["mon-profil"],
