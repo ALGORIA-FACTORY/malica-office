@@ -39,9 +39,17 @@ on:
         description: "Écrire au journal les relevés OCR gardés de TOUTES les pièces (rejouer le banc ailleurs sans l'artefact ni l'OCR)"
         type: boolean
         default: false
+      tiers_connus:
+        description: "La fiche de la contrepartie est connue du dossier (--tiers-connus) : une facture suivante"
+        type: boolean
+        default: false
+      jeu:
+        description: "Le dossier du jeu de factures (ex. outils/jeu-factures-tunisie-photos)"
+        required: false
+        default: "outils/jeu-factures-tunisie"
 
 concurrency:
-  group: banc-moteur-${{ github.ref }}
+  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}
   cancel-in-progress: false
 
 jobs:
@@ -117,10 +125,21 @@ jobs:
         env:
           MALICA_API_PASSWORD: ci
 
+      # Le jeu photographié n'est pas versionné : il se rend ici, à l'octet près, depuis le jeu
+      # d'origine (`photographier.py`, tirage fixé par facture, versions épinglées).
+      - name: Le jeu photographié
+        if: inputs.jeu == 'outils/jeu-factures-tunisie-photos'
+        run: |
+          if [ ! -d outils/jeu-factures-tunisie-photos ]; then
+            pip install --quiet -r outils/jeu-factures-tunisie/generateur/photographier.requirements.txt
+            python3 outils/jeu-factures-tunisie/generateur/photographier.py \
+              outils/jeu-factures-tunisie outils/jeu-factures-tunisie-photos
+          fi
+
       - uses: actions/cache@v4
         with:
           path: sortie/releves
-          key: releves-${{ inputs.cote_max && format('cote{0}-', inputs.cote_max) || '' }}${{ hashFiles('infra/ocr/**', 'outils/jeu-factures-tunisie/**') }}
+          key: releves-${{ inputs.cote_max && format('cote{0}-', inputs.cote_max) || '' }}${{ hashFiles('infra/ocr/**', format('{0}/**', inputs.jeu || 'outils/jeu-factures-tunisie')) }}-${{ inputs.jeu }}
 
       # Le banc échoue (code 1) dès qu'une valeur affirmée est fausse ou
       # inventée : c'est une mesure, son code est rapporté, et l'artefact part
@@ -131,10 +150,11 @@ jobs:
           cas=""
           [ -n "${{ inputs.cas }}" ] && cas="--cas ${{ inputs.cas }}"
           [ "${{ inputs.sens_declare }}" = "true" ] && cas="$cas --sens-declare"
+          [ "${{ inputs.tiers_connus }}" = "true" ] && cas="$cas --tiers-connus"
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \
-            --corpus factures-tunisie:outils/jeu-factures-tunisie \
+            --corpus factures-tunisie:${{ inputs.jeu || 'outils/jeu-factures-tunisie' }} \
             --cache sortie/releves --entrees sortie/entrees $cas \
             --sortie sortie/banc.json > sortie/banc.md 2> sortie/banc.err
           code=$?
