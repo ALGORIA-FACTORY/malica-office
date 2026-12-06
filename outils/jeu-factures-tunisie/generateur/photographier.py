@@ -14,7 +14,9 @@ le jeu d'origine (meme verite terrain).
 
 import hashlib
 import io
+import shutil
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -70,8 +72,15 @@ def photographier(page: np.ndarray, r: np.random.Generator) -> np.ndarray:
     return photo
 
 
+# La date ecrite dans chaque PDF : fixe, pour que deux executions rendent les memes octets
+# (le cache du banc se cle sur eux).
+DATE_DU_PDF = time.strptime("2026-12-06", "%Y-%m-%d")
+
+
 def main(jeu: Path, sortie: Path) -> None:
     (sortie / "pdf").mkdir(parents=True, exist_ok=True)
+    # la meme verite terrain : la photo ne change rien a ce que la facture imprime
+    shutil.copytree(jeu / "verite_terrain", sortie / "verite_terrain", dirs_exist_ok=True)
     for pdf in sorted((jeu / "pdf").glob("*.pdf")):
         r = tirage(pdf.name)
         pages = []
@@ -81,7 +90,8 @@ def main(jeu: Path, sortie: Path) -> None:
             tampon = io.BytesIO()
             Image.fromarray(photo).save(tampon, "JPEG", quality=int(r.integers(70, 88)))
             pages.append(Image.open(io.BytesIO(tampon.getvalue())))
-        pages[0].save(sortie / "pdf" / pdf.name, "PDF", save_all=True, append_images=pages[1:], resolution=DPI)
+        pages[0].save(sortie / "pdf" / pdf.name, "PDF", save_all=True, append_images=pages[1:], resolution=DPI,
+                      creationDate=DATE_DU_PDF, modDate=DATE_DU_PDF)
     print(f"{len(list((sortie / 'pdf').glob('*.pdf')))} factures photographiées dans {sortie}")
 
 

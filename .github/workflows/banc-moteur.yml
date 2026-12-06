@@ -125,6 +125,17 @@ jobs:
         env:
           MALICA_API_PASSWORD: ci
 
+      # Le jeu photographié n'est pas versionné : il se rend ici, à l'octet près, depuis le jeu
+      # d'origine (`photographier.py`, tirage fixé par facture, versions épinglées).
+      - name: Le jeu photographié
+        if: inputs.jeu == 'outils/jeu-factures-tunisie-photos'
+        run: |
+          if [ ! -d outils/jeu-factures-tunisie-photos ]; then
+            pip install --quiet -r outils/jeu-factures-tunisie/generateur/photographier.requirements.txt
+            python3 outils/jeu-factures-tunisie/generateur/photographier.py \
+              outils/jeu-factures-tunisie outils/jeu-factures-tunisie-photos
+          fi
+
       - uses: actions/cache@v4
         with:
           path: sortie/releves
