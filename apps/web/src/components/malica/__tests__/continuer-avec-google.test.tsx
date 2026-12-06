@@ -66,12 +66,15 @@ describe("Continuer avec Google", () => {
     expect(screen.getByText("auth.ou")).toBeTruthy();
   });
 
-  it("sur « Créer un accès », Google dit « S'inscrire avec Google »", async () => {
+  it("à la création d'un accès, Google le sait, et le bouton dit toujours « Continuer avec Google »", async () => {
     const gis = poserGoogle();
     render(<ContinuerAvecGoogle inscription onConnecte={vi.fn()} />);
     await waitFor(() => expect(gis.renderButton).toHaveBeenCalled());
     expect(gis.initialize.mock.calls[0]![0]).toMatchObject({ context: "signup" });
-    expect(gis.renderButton.mock.calls[0]![1]).toMatchObject({ text: "signup_with" });
+    expect(gis.renderButton.mock.calls[0]![1]).toMatchObject({
+      text: "continue_with",
+      shape: "pill",
+    });
   });
 
   it("le jeton de Google part à l'API ; la session ouverte mène plus loin", async () => {

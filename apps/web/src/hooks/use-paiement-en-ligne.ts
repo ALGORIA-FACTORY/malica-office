@@ -143,6 +143,8 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
   const { t } = useI18n();
   const qc = useQueryClient();
   const [retour, setRetour] = useState<string | null>(null);
+  // Le verdict du prestataire, pour l'écran qui le montre en grand (D3, D4).
+  const [verdict, setVerdict] = useState<"paye" | "refuse" | "attente" | null>(null);
 
   const ici = typeof window === "undefined" ? null : new URL(window.location.href);
   const revenu = ici?.searchParams.get("paiement") ?? null;
@@ -157,6 +159,7 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
   const verifier = useMutation({
     mutationFn: (id: string) => office().facturation.verifierPaiement(id),
     onSuccess: async (p) => {
+      setVerdict(p.etat === "paye" ? "paye" : p.etat === "refuse" ? "refuse" : "attente");
       setRetour(
         p.etat === "paye"
           ? t(phraseDuPaye(p))
@@ -173,6 +176,7 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
     mutationFn: (p: { id: string; decision: "paye" | "refuse" }) =>
       office().facturation.simulerPaiement(p.id, p.decision),
     onSuccess: async (p) => {
+      setVerdict(p.etat === "paye" ? "paye" : "refuse");
       setRetour(p.etat === "paye" ? t(phraseDuPaye(p)) : t("pme.reglages.paiement.refuse"));
       await rafraichir();
     },
@@ -184,5 +188,11 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
     if (actif && revenu && !simulateur) verifierUneFois(revenu);
   }, [actif, revenu, simulateur, verifierUneFois]);
 
-  return { revenu, simulateur, verifier, simuler, retour };
+  /** « Réessayer » : le verdict s'oublie, la page de choix revient. */
+  const oublier = () => {
+    setVerdict(null);
+    setRetour(null);
+  };
+
+  return { revenu, simulateur, verifier, simuler, retour, verdict, oublier };
 }

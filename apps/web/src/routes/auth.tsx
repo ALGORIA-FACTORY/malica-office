@@ -1,12 +1,16 @@
 /**
- * L'écran de connexion — se connecter, créer son accès ou demander un nouveau mot de passe.
+ * L'accès — créer son accès, se connecter, ou demander un nouveau mot de passe.
  *
  * Route `/auth`, ouverte à tous. `?suite=` dit où revenir après la connexion (par défaut
  * `/office`), par exemple la page d'invitation. Une session déjà ouverte y renvoie aussitôt.
- * L'inscription ouvre la session dans le même geste : il n'y a pas de vérification par courriel.
- * « Continuer avec Google » ouvre la session par le compte Google (`ContinuerAvecGoogle`), quand
- * le serveur l'a ouvert.
+ * L'inscription ouvre la session dans le même geste ; le lien de confirmation de l'adresse part
+ * en même temps (`AdresseAConfirmer`). « Continuer avec Google » ouvre la session par le compte
+ * Google (`ContinuerAvecGoogle`), quand le serveur l'a ouvert.
  * Le mot de passe oublié répond pareil que l'adresse existe ou non.
+ *
+ * Le dessin de l'arrivée (maquettes A et A0, 6 décembre 2026) : Google en premier, puis « ou »,
+ * puis l'e-mail ; un seul bouton plein ; « Déjà un compte ? Se connecter » en bas. Un accès
+ * neuf mène à « Bienvenue » (`/onboarding?accueil=email|google`), qui confirme que le compte existe.
  *
  * Les échecs viennent d'un motif typé du port d'authentification (`EchecAuth`), pas du texte
  * d'un tiers. Un service injoignable ne se dit jamais « vérifiez vos identifiants » : la
@@ -16,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { CadreConnexion } from "@/components/malica/cadre-connexion";
+import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { ContinuerAvecGoogle } from "@/components/malica/continuer-avec-google";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
@@ -49,6 +53,26 @@ export const Route = createFileRoute("/auth")({
 });
 
 type Mode = "signin" | "signup" | "forgot";
+
+function OeilDuMotDePasse({ voir }: { voir: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {voir && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
 
 function AuthPage() {
   const { t, locale } = useI18n();
@@ -89,21 +113,44 @@ function AuthPage() {
     };
   }, [navigate, destination, versLaCreationDUnCabinet]);
 
-  // L'offre cliquée sur le site : gardée pour l'étape « Votre forfait », qui la présélectionne.
+  // L'offre cliquée sur le site : gardée pour l'étape « Votre offre », qui la présélectionne.
   useEffect(() => {
     if (offre) garderLOffreDuSite(offre);
   }, [offre]);
 
-  /** La session est ouverte (mot de passe ou Google) : l'écran mène où il doit. */
-  async function entrer() {
+  /**
+   * La session est ouverte (mot de passe ou Google) : l'écran mène où il doit. Un accès neuf
+   * voit d'abord « Bienvenue » — sauf s'il revient à une invitation, qui est sa suite.
+   */
+  async function entrer(nouveau: "email" | "google" | null) {
     // La session lue avant l'inscription est en cache, et elle dit
     // « personne » : sans ceci, la page d'invitation où l'on revient
     // redemandait de créer un accès qu'on venait de créer (recette du
     // 8 novembre 2026). On l'oublie, la page suivante la relit.
     queryClient.removeQueries({ queryKey: ["compte"] });
-    await (versLaCreationDUnCabinet
-      ? navigate({ to: "/onboarding", search: { nature: "cabinet" }, replace: true })
-      : navigate({ to: destination, replace: true }));
+    if (suite) {
+      await navigate({ to: suite, replace: true });
+      return;
+    }
+    if (nouveau || versLaCreationDUnCabinet) {
+      await navigate({
+        to: "/onboarding",
+        search: {
+          ...(versLaCreationDUnCabinet ? { nature: "cabinet" as const } : {}),
+          ...(nouveau ? { accueil: nouveau } : {}),
+        },
+        replace: true,
+      });
+      return;
+    }
+    await navigate({ to: destination, replace: true });
+  }
+
+  function changerDeMode(m: Mode) {
+    setMode(m);
+    setError(null);
+    setMotDePasseSeul(false);
+    setLienDemande(false);
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -127,15 +174,13 @@ function AuthPage() {
         return;
       }
       if (mode === "signup") {
-        // L'inscription ouvre la session dans le même geste : il n'existe pas
-        // de vérification par courriel, et faire attendre une confirmation qui
-        // n'arrivera jamais serait mentir à l'utilisateur.
         // La langue de l'écran reste au compte : ses courriels la suivront (A-04).
         await office().auth.inscription(email, password, displayName || undefined, locale);
+        await entrer("email");
       } else {
         await office().auth.connexion(email, password);
+        await entrer(null);
       }
-      await entrer();
     } catch (err) {
       setError(texteDeLEchecAuth(err, t, locale));
     } finally {
@@ -146,104 +191,83 @@ function AuthPage() {
   const invalide = error ? true : undefined;
   const adresseInvalide = error && !motDePasseSeul ? true : undefined;
   const manquants = caracteresManquants(password);
-  const titre = mode === "forgot" ? t("auth.forgot.link") : t("auth.title");
+  const titre =
+    mode === "forgot"
+      ? t("auth.forgot.link")
+      : mode === "signup"
+        ? t("arrivee.acces.titre")
+        : t("arrivee.connexion.titre");
 
   return (
-    <CadreConnexion>
-      <form onSubmit={onSubmit} className="cx-form">
-        <div className="cx-head">
-          <h1 className="cx-title">{titre}</h1>
-          <p className="cx-sub">{mode === "forgot" ? t("auth.forgot.hint") : t("auth.subtitle")}</p>
-        </div>
+    <CadreArrivee etape={mode === "signup" ? "acces" : undefined}>
+      <form onSubmit={onSubmit} className="arv-colonne">
+        <h1>{titre}</h1>
+        {mode === "forgot" ? <p className="arv-sous">{t("auth.forgot.hint")}</p> : null}
 
-        {mode !== "forgot" && (
-          <div className="cx-seg">
-            {(["signin", "signup"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setMode(m);
-                  setError(null);
-                  setLienDemande(false);
-                }}
-                aria-pressed={mode === m}
-              >
-                {m === "signin" ? t("auth.tab.signin") : t("auth.tab.signup")}
-              </button>
-            ))}
-          </div>
-        )}
+        {mode !== "forgot" ? (
+          <ContinuerAvecGoogle
+            inscription={mode === "signup"}
+            onConnecte={(nouveau) => void entrer(nouveau ? "google" : null)}
+          />
+        ) : null}
 
-        {lienDemande && (
-          <p role="status" className="cx-msg cx-ok">
+        {lienDemande ? (
+          <p role="status" className="arv-msg" data-ton="ok">
             {t("auth.forgot.sent")}
           </p>
-        )}
+        ) : null}
 
-        {mode === "signup" && (
-          <div className="cx-field">
-            <label className="cx-lbl" htmlFor="cx-nom">
-              {t("auth.displayName")}
-            </label>
+        {mode === "signup" ? (
+          <label className="arv-champ">
+            {t("auth.displayName")}
             <input
-              id="cx-nom"
-              className="cx-input"
               type="text"
               value={displayName}
               autoComplete="name"
               onChange={(e) => setDisplayName(e.target.value)}
             />
-          </div>
-        )}
-        <div className="cx-field">
-          <label className="cx-lbl" htmlFor="cx-email">
-            {t("auth.email")}
           </label>
+        ) : null}
+
+        <label className="arv-champ">
+          {t("auth.email")}
           <input
-            id="cx-email"
-            className="cx-input"
             type="email"
             value={email}
             required
-            autoFocus
             autoComplete="email"
+            inputMode="email"
             aria-invalid={adresseInvalide}
-            aria-describedby={adresseInvalide ? "cx-erreur" : undefined}
+            aria-describedby={adresseInvalide ? "arv-erreur" : undefined}
             onChange={(e) => setEmail(e.target.value)}
           />
-        </div>
-        {mode !== "forgot" && (
-          <div className="cx-field">
-            <div className="cx-lbl-row">
-              <label className="cx-lbl" htmlFor="cx-mdp">
-                {t("auth.password")}
-              </label>
-              {mode === "signin" && (
+        </label>
+
+        {mode !== "forgot" ? (
+          <div className="arv-champ">
+            <span className="arv-champ-ligne">
+              <label htmlFor="arv-mdp">{t("auth.password")}</label>
+              {mode === "signin" ? (
                 <button
                   type="button"
-                  className="cx-link-btn"
-                  onClick={() => {
-                    setMode("forgot");
-                    setError(null);
-                    setLienDemande(false);
-                  }}
+                  className="arv-lien"
+                  data-discret
+                  onClick={() => changerDeMode("forgot")}
                 >
                   {t("auth.forgot.link")}
                 </button>
-              )}
-            </div>
-            <span className="cx-pwd">
+              ) : null}
+            </span>
+            <span className="arv-mdp">
               <input
-                id="cx-mdp"
-                className="cx-input"
+                id="arv-mdp"
                 type={voir ? "text" : "password"}
                 value={password}
                 required
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 aria-invalid={invalide}
                 aria-describedby={
-                  [error ? "cx-erreur" : null, mode === "signup" ? "cx-mdp-aide" : null]
+                  [error ? "arv-erreur" : null, mode === "signup" ? "arv-mdp-aide" : null]
                     .filter(Boolean)
                     .join(" ") || undefined
                 }
@@ -260,96 +284,65 @@ function AuthPage() {
               />
               <button
                 type="button"
-                className="cx-eye"
                 aria-pressed={voir}
                 aria-label={voir ? t("auth.password.hide") : t("auth.password.show")}
                 onClick={() => setVoir((v) => !v)}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-                  <circle cx="12" cy="12" r="3" />
-                  {voir && <path d="M4 4l16 16" />}
-                </svg>
+                <OeilDuMotDePasse voir={voir} />
               </button>
             </span>
-            {majuscules && (
-              <p role="status" className="cx-msg cx-warn">
+            {majuscules ? (
+              <p role="status" className="arv-aide">
                 {t("auth.caps")}
               </p>
-            )}
-            {mode === "signup" && (
-              <p id="cx-mdp-aide" className="cx-hint" aria-live="polite">
+            ) : null}
+            {mode === "signup" ? (
+              <p id="arv-mdp-aide" className="arv-aide" aria-live="polite">
                 {password.length > 0 && manquants > 0
                   ? t("auth.password.remaining", { count: manquants })
                   : t("auth.password.hint", { n: LONGUEUR_MIN_DU_MOT_DE_PASSE })}
               </p>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
 
-        {error && (
-          <p id="cx-erreur" role="alert" className="cx-msg cx-err">
+        {error ? (
+          <p id="arv-erreur" role="alert" className="arv-msg" data-ton="erreur">
             {error}
           </p>
-        )}
+        ) : null}
 
-        <button type="submit" disabled={pending} aria-busy={pending} className="cx-submit">
-          <span className="cx-fill" aria-hidden="true" />
-          <span className="cx-label">
-            {pending
-              ? t("auth.pending")
-              : mode === "signin"
-                ? t("auth.submit.signin")
-                : mode === "forgot"
-                  ? t("auth.forgot.submit")
-                  : t("auth.submit.signup")}
-            {!pending && (
-              <svg
-                className="cx-flip"
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            )}
-          </span>
+        <span className="arv-espace" />
+
+        <button type="submit" disabled={pending} aria-busy={pending} className="arv-bouton">
+          {pending
+            ? t("auth.pending")
+            : mode === "signin"
+              ? t("arrivee.connexion.entrer")
+              : mode === "forgot"
+                ? t("auth.forgot.submit")
+                : t("auth.submit.signup")}
         </button>
 
-        {mode !== "forgot" && (
-          <ContinuerAvecGoogle inscription={mode === "signup"} onConnecte={() => void entrer()} />
-        )}
-
-        {mode === "forgot" && (
-          <button
-            type="button"
-            className="cx-link-btn"
-            onClick={() => {
-              setMode("signin");
-              setError(null);
-              setLienDemande(false);
-            }}
-          >
-            {t("auth.reset.back")}
-          </button>
+        {mode === "forgot" ? (
+          <p className="arv-pied">
+            <button type="button" className="arv-lien" onClick={() => changerDeMode("signin")}>
+              {t("auth.reset.back")}
+            </button>
+          </p>
+        ) : (
+          <p className="arv-pied">
+            {mode === "signup" ? t("arrivee.acces.deja") : t("arrivee.connexion.pasEncore")}{" "}
+            <button
+              type="button"
+              className="arv-lien"
+              onClick={() => changerDeMode(mode === "signup" ? "signin" : "signup")}
+            >
+              {mode === "signup" ? t("arrivee.connexion.entrer") : t("auth.tab.signup")}
+            </button>
+          </p>
         )}
       </form>
-    </CadreConnexion>
+    </CadreArrivee>
   );
 }

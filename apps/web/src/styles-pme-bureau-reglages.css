@@ -501,44 +501,4 @@
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique="preferences"] .rg-corps {
     max-width: 48rem;
   }
-
-  /* ─────────────────────────────── paiement : les moyens, puis le récapitulatif */
-  [data-surface="pme"] [data-ecran="paiement"] .corps:has(> .du) {
-    width: 100%;
-    max-width: 72rem;
-    box-sizing: border-box;
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-    grid-template-rows: repeat(4, auto) 1fr;
-    column-gap: 2rem;
-    align-items: start;
-    padding: 1.5rem 2rem 3rem;
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .corps:has(> .du) > * {
-    grid-column: 1;
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .corps:has(> .du) > .du {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    position: sticky;
-    top: 1.5rem;
-    gap: 0.5rem;
-    padding: 1.5rem;
-    border-radius: var(--r-lg);
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .du .kick {
-    font-family: var(--mono);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--t3);
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .corps > .du b {
-    font-size: 1.25rem;
-  }
-  [data-surface="pme"] [data-ecran="paiement"] .moyens .moyen {
-    min-height: 72px;
-    padding: 1rem 1.25rem;
-  }
 }

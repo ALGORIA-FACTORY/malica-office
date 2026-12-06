@@ -8,6 +8,10 @@
  *
  * Il ne paraît que si le serveur a un identifiant de client Google (`/auth/fournisseurs`), et
  * jamais dans l'application installée : Google refuse sa connexion dans une vue web embarquée.
+ *
+ * Le dessin de l'arrivée (6 décembre 2026) : Google en premier, en pilule, puis « ou », puis
+ * l'e-mail. « ou » ne paraît qu'avec le bouton : sans Google, l'e-mail vient seul. Le bouton suit
+ * la bascule clair / sombre de l'écran.
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -54,11 +58,25 @@ function chargerGoogle(): Promise<void> {
   return chargement;
 }
 
+/** Le thème de l'écran, suivi : la bascule clair / sombre redessine le bouton de Google. */
+function useThemeSombre(): boolean {
+  const [sombre, setSombre] = useState(false);
+  useEffect(() => {
+    const racine = document.documentElement;
+    const lire = () => setSombre(racine.classList.contains("dark"));
+    lire();
+    const veille = new MutationObserver(lire);
+    veille.observe(racine, { attributes: true, attributeFilter: ["class"] });
+    return () => veille.disconnect();
+  }, []);
+  return sombre;
+}
+
 export function ContinuerAvecGoogle({
   inscription,
   onConnecte,
 }: {
-  /** Sur l'onglet « Créer un accès » : Google dit « S'inscrire avec Google ». */
+  /** À la création d'un accès : Google le sait (`context: "signup"`). */
   inscription: boolean;
   /** La session est ouverte : l'écran mène où il mène après une connexion. */
   onConnecte: (nouveau: boolean) => void;
@@ -69,6 +87,7 @@ export function ContinuerAvecGoogle({
   const [erreur, setErreur] = useState<string | null>(null);
   const rappel = useRef(onConnecte);
   rappel.current = onConnecte;
+  const sombre = useThemeSombre();
 
   useEffect(() => {
     if (estNatif()) return;
@@ -104,14 +123,13 @@ export function ContinuerAvecGoogle({
               .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)));
           },
         });
-        const sombre = document.documentElement.classList.contains("dark");
         cadre.current.replaceChildren();
         google.accounts.id.renderButton(cadre.current, {
           type: "standard",
           theme: sombre ? "filled_black" : "outline",
           size: "large",
-          shape: "rectangular",
-          text: inscription ? "signup_with" : "continue_with",
+          shape: "pill",
+          text: "continue_with",
           logo_alignment: "center",
           width: Math.min(400, Math.max(200, cadre.current.clientWidth || 320)),
           locale,
@@ -123,20 +141,20 @@ export function ContinuerAvecGoogle({
     return () => {
       actif = false;
     };
-  }, [client, inscription, locale, t]);
+  }, [client, inscription, locale, t, sombre]);
 
   if (!client) return null;
   return (
-    <div className="cx-google" data-connexion-google>
-      <p className="cx-ou" aria-hidden="true">
-        <span>{t("auth.ou")}</span>
-      </p>
-      <div ref={cadre} className="cx-google-bouton" />
+    <>
+      <div ref={cadre} className="arv-google" data-connexion-google />
       {erreur && (
-        <p role="alert" className="cx-msg cx-err">
+        <p role="alert" className="arv-msg" data-ton="erreur">
           {erreur}
         </p>
       )}
-    </div>
+      <p className="arv-ou" aria-hidden="true">
+        {t("auth.ou")}
+      </p>
+    </>
   );
 }

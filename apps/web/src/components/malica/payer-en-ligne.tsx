@@ -1,6 +1,6 @@
 /**
- * Payer en ligne — la page de choix du moyen, pour la société et pour le
- * cabinet (23 octobre 2026).
+ * Payer en ligne — la page de paiement de la société (maquette D, 6 décembre 2026) et la page
+ * de choix du moyen du cabinet (23 octobre 2026).
  *
  * Ce module n'est chargé QUE par les routes `/pme/payer/$paiementId` et
  * `/cabinet/payer/$paiementId`, en import différé et sous `COMMERCE` : dans
@@ -9,14 +9,22 @@
  * pages partagent leur logique (`hooks/use-paiement-en-ligne.ts`) et gardent
  * l'habillage de leur surface.
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import malicaRepos from "@/assets/malica-repos.jpg";
+import malicaSourire from "@/assets/malica-sourire.webp";
+import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
+import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
+import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
+import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useChoixDuMoyen, useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
+import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useI18n } from "@/i18n";
+import { lArriveeEstEnCours } from "@/lib/arrivee-en-cours";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
 import { libelleDuPaiement } from "@/lib/paiement";
@@ -147,24 +155,140 @@ const routeCabinet = getRouteApi("/_authenticated/cabinet/payer/$paiementId");
 const OU_SOCIETE = "components/malica/payer-en-ligne#societe";
 const OU_CABINET = "components/malica/payer-en-ligne#cabinet";
 
+/** Le cadenas de la page sécurisée. */
+function Cadenas() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <rect
+        x="5"
+        y="11"
+        width="14"
+        height="9"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 /**
- * Le choix du moyen de paiement — web et PWA seulement.
+ * Le payeur, sur la page de la société (maquette D) : « Facturé à », la raison sociale et le
+ * matricule. S'il en manque, on les demande ici, et ils s'enregistrent dans son compte — la
+ * facture les reprendra. La base refuse de payer tant qu'ils manquent (20261231310000).
+ */
+function FactureA({
+  payeur,
+  completer,
+}: {
+  payeur: ReturnType<typeof useChoixDuMoyen>["payeur"];
+  completer: ReturnType<typeof useChoixDuMoyen>["completerPayeur"];
+}) {
+  const { t } = useI18n();
+  const [matricule, setMatricule] = useState("");
+  const [adresse, setAdresse] = useState("");
+  const f = payeur.data;
+  if (!f) return null;
+  return (
+    <>
+      <div className="arv-payeur" data-payeur>
+        <span>{t("pme.payer.payeur.titre")}</span>
+        <span>
+          {f.nom}
+          {f.matricule ? <small>{t("facture.pdf.mf", { mf: f.matricule })}</small> : null}
+        </span>
+      </div>
+      {f.complet ? null : (
+        <form
+          className="arv-colonne"
+          onSubmit={(e) => {
+            e.preventDefault();
+            completer.mutate({ matricule: matricule.trim(), adresse: adresse.trim() });
+          }}
+        >
+          <p className="arv-msg" role="status">
+            {t("pme.payer.payeur.incomplet")}
+          </p>
+          {f.matricule ? null : (
+            <label className="arv-champ">
+              {t("pme.payer.payeur.matricule")}
+              <input
+                value={matricule}
+                onChange={(e) => setMatricule(e.target.value)}
+                data-matricule
+                autoComplete="off"
+                required
+              />
+            </label>
+          )}
+          {f.adresse ? null : (
+            <label className="arv-champ">
+              {t("pme.payer.payeur.adresse")}
+              <input
+                value={adresse}
+                onChange={(e) => setAdresse(e.target.value)}
+                autoComplete="street-address"
+                required
+              />
+            </label>
+          )}
+          <button
+            type="submit"
+            className="arv-bouton"
+            data-genre="contour"
+            disabled={completer.isPending}
+          >
+            {t("pme.payer.payeur.enregistrer")}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** Où mène « Continuer » après le paiement : l'étape suivante de l'arrivée, ou l'abonnement. */
+function useApresLePaiement() {
+  const navigate = useNavigate();
+  const { tenantId } = usePme();
+  const cabinet = useMonCabinet(tenantId);
+  const invitation = useInvitationDeMaComptabilite(tenantId);
+  const enArrivee = lArriveeEstEnCours();
+  const dejaInvitee = Boolean(cabinet.data) || invitation.data?.statut === "en_attente";
+  return {
+    enArrivee,
+    continuer: () =>
+      void navigate(
+        !enArrivee
+          ? { to: "/pme/reglages", search: { page: "abonnement" } }
+          : dejaInvitee
+            ? { to: "/pme/suite", search: { etape: "telephone" } }
+            : { to: "/pme/suite", search: { etape: "comptabilite" } },
+      ),
+  };
+}
+
+/**
+ * Payer — la page de la société (maquette D, 6 décembre 2026), web et PWA seulement.
  *
- * Tout ce que la page montre vient des tables (20261023110000) : les moyens,
- * leur logo, leur rang, leur nom dans la langue de la personne
- * (`ref.labels`, `moyen_en_ligne`), s'ils sont actifs et si le prestataire
- * que la tour a ouvert les accepte. La page ne décide de rien : un moyen
- * inactif se dit « bientôt disponible » (D17, tant que l'intégration de La
- * Poste n'est pas contractée), un moyen que le prestataire en service
- * n'accepte pas se dit « indisponible ici ». Le montant est celui que la base
- * a calculé ; la page de carte est celle du PRESTATAIRE.
+ * Malica encourage, un seul bouton : le récapitulatif que la base a calculé, « Facturé à », la
+ * case des conditions de vente, puis « Payer ». Tant que la case n'est pas cochée, Malica reste
+ * immobile et le bouton gris ; cochée, Malica sourit, et son portrait mène au paiement comme le
+ * bouton. Le choix entre carte, Flouci et E-dinar se fait sur la page du PRESTATAIRE, qui les
+ * propose tous : on ne le fait pas faire deux fois. Le moyen transmis est le premier que la
+ * base dit actif et accepté.
  *
- * Au retour, la personne arrive sur les réglages, où le paiement est vérifié
- * auprès du prestataire (`ARegler`, `abonnement-pilote.tsx`).
+ * Tout ce que la page montre vient des tables (20261023110000) : le montant, les moyens, leur
+ * nom, s'ils sont actifs, le prestataire en service, les CGV en vigueur. Le prestataire ramène
+ * ICI (`ECRANS_DE_RETOUR.societe`) : le paiement s'y vérifie auprès de lui, et la page dit en
+ * grand « Paiement réussi » (D3) ou « Paiement refusé » (D4).
  */
 export function PayerEnLigneSociete() {
   const { t, locale } = useI18n();
   const revenir = useRevenir();
+  const navigate = useNavigate();
+  const pme = usePme();
   const { paiementId } = routeSociete.useParams();
   const {
     paiements,
@@ -182,103 +306,236 @@ export function PayerEnLigneSociete() {
     completerPayeur,
     coordonneesCompletes,
   } = useChoixDuMoyen(paiementId, OU_SOCIETE);
+  // Payé : l'abonnement change (offre, essai converti, ce qui est dû) ; tout se relit.
+  const relire = useRelireLAbonnement();
+  const retour = useRetourDuPrestataire(true, OU_SOCIETE, relire);
+  const apres = useApresLePaiement();
+  const essai = useQuery({
+    queryKey: ["mon-essai", pme.tenantId],
+    queryFn: () => office().facturation.monEssai(pme.tenantId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
 
-  return (
-    <div data-ecran="paiement" className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col">
-      <div className="top">
+  const revenuIci = retour.revenu === paiementId;
+  const etape = apres.enArrivee ? ("offre" as const) : undefined;
+  const titre = t("arrivee.payer.titre");
+
+  // D3 — le prestataire dit « payé ».
+  if (revenuIci && retour.verdict === "paye") {
+    return (
+      <CadreArrivee etape={etape}>
+        <span className="arv-espace" />
+        <span className="arv-rond">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M5 12.5l4.5 4.5L19 7.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+        <h1 className="arv-centre">{t("arrivee.paye.titre")}</h1>
+        <p className="arv-sous arv-centre" role="status">
+          {retour.retour}
+        </p>
+        <span className="arv-espace" />
+        <button type="button" className="arv-bouton" onClick={apres.continuer}>
+          {t("arrivee.continuer")}
+        </button>
+      </CadreArrivee>
+    );
+  }
+
+  // D4 — le prestataire dit « refusé » : réessayer, ou continuer sans payer.
+  if (revenuIci && retour.verdict === "refuse") {
+    const enEssai = essai.data?.etat === "en_cours";
+    return (
+      <CadreArrivee etape={etape}>
+        <span className="arv-espace" />
+        <span className="arv-rond" data-ton="erreur">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M7 7l10 10M17 7L7 17"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+        <h1 className="arv-centre">{t("arrivee.refuse.titre")}</h1>
+        <p className="arv-sous arv-centre" role="alert">
+          {t("arrivee.refuse.sous")}
+        </p>
+        <span className="arv-espace" />
         <button
           type="button"
-          className="bk"
-          aria-label={t("pme.regler.retour")}
-          onClick={() => revenir("/pme/reglages")}
+          className="arv-bouton"
+          onClick={() => {
+            retour.oublier();
+            void navigate({
+              to: "/pme/payer/$paiementId",
+              params: { paiementId },
+              search: {},
+              replace: true,
+            });
+          }}
         >
-          <svg viewBox="0 0 24 24" className="g" aria-hidden>
-            <path d="M14.5 5.5L8 12l6.5 6.5" />
-          </svg>
+          {t("arrivee.refuse.reessayer")}
         </button>
-        <span className="ttl">{t("pme.payer.titre")}</span>
-      </div>
+        <button type="button" className="arv-bouton" data-genre="second" onClick={apres.continuer}>
+          {enEssai ? t("arrivee.refuse.essai") : t("arrivee.plusTard")}
+        </button>
+      </CadreArrivee>
+    );
+  }
 
-      <div className="corps">
-        {attente ? (
-          <p className="et" aria-busy>
-            {t("common.loading")}
-          </p>
-        ) : paiements.isError || choix.isError ? (
-          <p className="warn" role="alert">
-            {texteDeLErreur(paiements.error ?? choix.error, OU_SOCIETE, t("common.error"))}
-          </p>
-        ) : !paiement || paiement.etat === "paye" || paiement.etat === "remplace" ? (
-          <p className="et">{t("pme.payer.rienARegler")}</p>
-        ) : (
-          <>
-            <div className="du">
-              <span className="kick rg-bureau-seul">{t("pme.payer.recap")}</span>
-              <b>{libelleDuPaiement(paiement, t, locale)}</b>
-              {/* Le détail que la base a calculé, sans rien recalculer, jusqu'au total. */}
-              <RecapDuPaiement paiement={paiement} />
+  // Le moyen transmis : le premier que la base dit actif et accepté, dans son ordre.
+  const moyen = (choix.data?.moyens ?? []).find((m) => empechement(m) === null) ?? null;
+  const pret = Boolean(moyen) && coordonneesCompletes && cgvAcceptees && !payer.isPending;
+  const lancer = () => {
+    if (pret && moyen) payer.mutate(moyen.code);
+  };
+  const ouverts = (choix.data?.moyens ?? [])
+    .filter((m) => empechement(m) === null)
+    .map((m) => m.libelle);
+  const listeDesMoyens = new Intl.ListFormat(locale, { type: "disjunction" }).format(ouverts);
+
+  return (
+    <CadreArrivee titre={titre} etape={etape} retour={() => revenir("/pme/reglages")}>
+      <h1 className="arv-titre-pc">{titre}</h1>
+      {attente ? (
+        <p className="arv-msg" aria-busy>
+          {t("common.loading")}
+        </p>
+      ) : paiements.isError || choix.isError ? (
+        <p className="arv-msg" data-ton="erreur" role="alert">
+          {texteDeLErreur(paiements.error ?? choix.error, OU_SOCIETE, t("common.error"))}
+        </p>
+      ) : !paiement || paiement.etat === "paye" || paiement.etat === "remplace" ? (
+        <>
+          <p className="arv-msg">{t("pme.payer.rienARegler")}</p>
+          <span className="arv-espace" />
+          <button type="button" className="arv-bouton" onClick={apres.continuer}>
+            {t("arrivee.continuer")}
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="arv-malica">
+            {pret ? (
+              <a
+                href="#payer"
+                className="arv-malica-portrait"
+                aria-label={t("arrivee.payer.bouton", {
+                  montant: montant(paiement.montant_ttc, locale),
+                  devise: paiement.devise,
+                })}
+                onClick={(e) => {
+                  e.preventDefault();
+                  lancer();
+                }}
+              >
+                <img src={malicaSourire} alt="" width={208} height={208} />
+              </a>
+            ) : (
+              <span className="arv-malica-portrait" data-repos>
+                <img src={malicaRepos} alt="" width={208} height={208} />
+              </span>
+            )}
+            <p className="arv-malica-texte">
+              <span>{t("arrivee.payer.slogan1")}</span>
+              <em>{t("arrivee.payer.slogan2")}</em>
+            </p>
+          </div>
+
+          <div className="arv-recap">
+            <div className="arv-recap-tete">
+              <span>{libelleDuPaiement(paiement, t, locale)}</span>
+              <b>{montant(paiement.montant_ttc, locale)}</b>
             </div>
+            {/* Le détail que la base a calculé, sans rien recalculer, jusqu'au total. */}
+            <RecapDuPaiement paiement={paiement} />
+          </div>
 
-            {prestataire ? null : <p className="et">{t("pme.reglages.paiement.ferme")}</p>}
+          <FactureA payeur={payeur} completer={completerPayeur} />
 
-            <BlocDuPayeur payeur={payeur} completer={completerPayeur} />
+          {prestataire ? null : <p className="arv-msg">{t("pme.reglages.paiement.ferme")}</p>}
 
-            {coordonneesCompletes ? (
-              <CaseDesCgv cgv={cgv} cochee={cgvAcceptees} cocher={accepterLesCgv} />
-            ) : null}
+          {retour.simulateur && revenuIci && !retour.verdict ? (
+            <div className="arv-colonne" data-simulateur>
+              <p className="arv-msg">{t("pme.reglages.paiement.simulateur")}</p>
+              {(["paye", "refuse"] as const).map((decision) => (
+                <button
+                  key={decision}
+                  type="button"
+                  className="arv-bouton"
+                  data-genre="contour"
+                  disabled={retour.simuler.isPending}
+                  onClick={() => retour.simuler.mutate({ id: paiementId, decision })}
+                >
+                  {t(
+                    decision === "paye"
+                      ? "pme.reglages.paiement.simuler.payer"
+                      : "pme.reglages.paiement.simuler.refuser",
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
-            <ul className="moyens">
-              {(choix.data?.moyens ?? []).map((m) => {
-                const pourquoi = empechement(m);
-                return (
-                  <li key={m.code}>
-                    <button
-                      type="button"
-                      className="moyen"
-                      data-moyen={m.code}
-                      disabled={
-                        pourquoi !== null ||
-                        !coordonneesCompletes ||
-                        !cgvAcceptees ||
-                        payer.isPending
-                      }
-                      aria-describedby={pourquoi ? `moyen-${m.code}` : undefined}
-                      onClick={() => payer.mutate(m.code)}
-                    >
-                      <span className="logo">
-                        <img src={m.logo} alt="" />
-                      </span>
-                      <span className="nm">{m.libelle}</span>
-                      {pourquoi ? (
-                        <span className="et" id={`moyen-${m.code}`}>
-                          {pourquoi}
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {retour.verdict === "attente" || message ? (
+            <p className="arv-msg" aria-live="polite">
+              {retour.verdict === "attente" ? retour.retour : message}
+            </p>
+          ) : null}
 
-            {prestataire ? (
-              <p className="securise">
-                {prestataire.logo ? (
-                  <span className="logo">
-                    <img src={prestataire.logo} alt="" />
-                  </span>
-                ) : null}
-                {t("pme.payer.securise", { prestataire: prestataire.libelle })}
-              </p>
-            ) : null}
-          </>
-        )}
-        {message ? (
-          <p className="t-body" aria-live="polite">
-            {message}
-          </p>
-        ) : null}
-      </div>
-    </div>
+          <span className="arv-espace" />
+
+          {coordonneesCompletes && cgv ? (
+            <label className="arv-cgv" data-cgv>
+              <input
+                type="checkbox"
+                checked={cgvAcceptees}
+                onChange={(e) => accepterLesCgv(e.target.checked)}
+              />
+              <span>
+                {t("arrivee.payer.cgv")}{" "}
+                <a href={cgv.url} target="_blank" rel="noopener noreferrer">
+                  {t("arrivee.payer.cgv.lien")}
+                </a>
+              </span>
+            </label>
+          ) : null}
+
+          <button
+            type="button"
+            id="payer"
+            className="arv-bouton"
+            disabled={!pret}
+            aria-busy={payer.isPending || undefined}
+            onClick={lancer}
+          >
+            {payer.isPending
+              ? t("auth.pending")
+              : t("arrivee.payer.bouton", {
+                  montant: montant(paiement.montant_ttc, locale),
+                  devise: paiement.devise,
+                })}
+          </button>
+          {ouverts.length > 0 ? (
+            <p className="arv-securise">
+              <Cadenas />
+              {t("arrivee.payer.moyens", { moyens: listeDesMoyens })}
+            </p>
+          ) : null}
+        </>
+      )}
+    </CadreArrivee>
   );
 }
 

@@ -1,75 +1,238 @@
 /**
- * La création d'une organisation — nature, comptabilité, juridiction, établissement.
+ * La société — la bienvenue, la reprise, puis la création de l'organisation (maquettes A3, A4
+ * et B, 6 décembre 2026).
  *
- * Écran du premier pas : la personne dit si elle ouvre une PME ou un cabinet, donne le nom
- * et l'identifiant légal, donne s'il le veut l'e-mail de sa comptabilité, et l'adresse du siège.
+ * Trois écrans, un seul endroit :
+ *
+ *   — **Bienvenue** (`?accueil=email|google`), juste après la création de l'accès : le compte
+ *     existe, on le dit. L'adresse d'un accès créé par e-mail attend son lien de confirmation ;
+ *     celle d'un compte Google est déjà prouvée.
+ *   — **Reprise** : un compte sans société qui revient (une arrivée abandonnée). Les étapes
+ *     faites et celle qui attend, « Reprendre », ou se déconnecter.
+ *   — **Votre société** : société ou comptabilité, la raison sociale, le matricule fiscal ; la
+ *     juridiction se dit, elle ne se choisit que s'il y en a plusieurs.
  *
  * Les juridictions proposées viennent du référentiel (R5, R8) : une option s'affiche parce
  * qu'un pack est en vigueur, jamais parce qu'un code l'a écrite. La devise n'est pas
  * demandée : elle appartient au pack de la juridiction, pour ne pas tenir une comptabilité
- * dans une monnaie qui n'est pas la sienne. À la création, on retourne au choix d'espace.
+ * dans une monnaie qui n'est pas la sienne.
  *
- * Une PME peut inviter sa comptabilité dès cet écran (décision du 22 novembre 2026) : l'e-mail
- * est facultatif, et l'invitation part par le même envoi que Réglages › Sociétés, une fois la
- * société créée. Si l'invitation échoue, la société reste créée : renvoyer le formulaire ne
- * retente que l'invitation, jamais une seconde société.
+ * La société créée, la vérification d'avant n'a plus lieu d'être : c'est ici que la personne a
+ * tapé sa raison sociale et son matricule. L'arrivée est marquée vue, la société devient celle
+ * de l'en-tête, et l'on passe à l'offre (`/pme/suite`). La comptabilité s'invite à l'étape 4.
+ * Une comptabilité créée entre dans son espace par le choix des espaces.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
-import { AdresseAConfirmer } from "@/components/malica/AdresseAConfirmer";
-import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
+import { CadreArrivee, ListeDesEtapes } from "@/components/malica/cadre-arrivee";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useI18n } from "@/i18n";
+import { writeActiveOrgId } from "@/lib/active-org";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrgKind } from "@malica/socle/ports/repositories";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+
+type Accueil = "email" | "google";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   head: () => ({
     meta: [
-      { title: "Créer une organisation — Malica Office" },
+      { title: "Votre société — Malica Office" },
       {
         name: "description",
         content:
-          "Créez votre organisation Malica Office : nature PME ou comptabilité, e-mail de votre comptabilité, établissement principal.",
+          "Créez votre société ou votre comptabilité dans Malica Office : raison sociale et matricule fiscal.",
       },
-      { property: "og:title", content: "Créer une organisation — Malica Office" },
+      { property: "og:title", content: "Votre société — Malica Office" },
       {
         property: "og:description",
-        content: "Nature, comptabilité et établissement principal de votre organisation.",
+        content: "Raison sociale et matricule fiscal de votre organisation.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  // Depuis une invitation à tenir la comptabilité d'une société, l'écran s'ouvre
-  // déjà sur « comptabilité » : la personne revient ensuite à l'invitation.
-  validateSearch: (search: Record<string, unknown>): { nature?: "cabinet" } =>
-    search["nature"] === "cabinet" ? { nature: "cabinet" } : {},
+  // Depuis une invitation à tenir la comptabilité d'une société, ou « Créer ma comptabilité »
+  // sur le site, l'écran s'ouvre déjà sur « comptabilité ». `accueil` : l'accès vient d'être créé.
+  validateSearch: (search: Record<string, unknown>): { nature?: "cabinet"; accueil?: Accueil } => ({
+    ...(search["nature"] === "cabinet" ? { nature: "cabinet" as const } : {}),
+    ...(search["accueil"] === "email" || search["accueil"] === "google"
+      ? { accueil: search["accueil"] }
+      : {}),
+  }),
   component: Onboarding,
 });
 
 function Onboarding() {
+  const navigate = useNavigate();
+  const { accueil } = Route.useSearch();
+  // L'écran d'avant le formulaire est passé : « Continuer » ou « Reprendre ».
+  const [introPassee, setIntroPassee] = useState(false);
+  const orgs = useQuery({
+    queryKey: ["my-organizations"],
+    queryFn: () => office().identity.listMyOrganizations(),
+  });
+
+  // Un compte qui a déjà une organisation vient en ajouter une : ni bienvenue ni reprise.
+  const intro: "bienvenue" | "reprise" | null = introPassee
+    ? null
+    : accueil
+      ? "bienvenue"
+      : orgs.isSuccess && orgs.data.length === 0
+        ? "reprise"
+        : null;
+
+  if (!accueil && orgs.isPending) return <CadreArrivee>{null}</CadreArrivee>;
+  if (intro === "bienvenue")
+    return <Bienvenue via={accueil!} onContinuer={() => setIntroPassee(true)} />;
+  if (intro === "reprise") return <Reprise onReprendre={() => setIntroPassee(true)} />;
+  return (
+    <VotreSociete
+      retour={() => (introPassee ? setIntroPassee(false) : void navigate({ to: "/office" }))}
+    />
+  );
+}
+
+/** Le prénom pour saluer, s'il a été donné ; sinon le salut nu. */
+function usePrenom(): string | null {
+  const profil = useQuery({
+    queryKey: ["mon-profil"],
+    queryFn: () => office().identity.monProfil(),
+    staleTime: 5 * 60_000,
+  });
+  return nomPourSaluer(profil.data);
+}
+
+function IconeCourriel() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <rect
+        x="3"
+        y="5"
+        width="18"
+        height="14"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path d="M3.5 6.5L12 13l8.5-6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function IconeGoogle() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"
+      />
+    </svg>
+  );
+}
+
+/** A3 — le compte est créé, on le dit. */
+function Bienvenue({ via, onContinuer }: { via: Accueil; onContinuer: () => void }) {
+  const { t } = useI18n();
+  const prenom = usePrenom();
+  const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
+  const adresse = useQuery({
+    queryKey: ["adresse-confirmee"],
+    queryFn: () => office().auth.adresseConfirmee(),
+    retry: false,
+    enabled: via === "email",
+  });
+  return (
+    <CadreArrivee etape="acces">
+      <span className="arv-espace" />
+      <span className="arv-rond">
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path
+            d="M5 12.5l4.5 4.5L19 7.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      <h1 className="arv-centre">
+        {prenom ? t("arrivee.bienvenue.titre", { prenom }) : t("arrivee.bienvenue.titre.seul")}
+      </h1>
+      <p className="arv-sous arv-centre">{t("arrivee.bienvenue.cree")}</p>
+      {via === "google" && compte.data ? (
+        <span className="arv-etiquette">
+          <IconeGoogle />
+          {compte.data.email}
+        </span>
+      ) : null}
+      {via === "email" && adresse.data === false ? (
+        <span className="arv-etiquette" role="status">
+          <IconeCourriel />
+          {t("arrivee.bienvenue.lien")}
+        </span>
+      ) : null}
+      <span className="arv-espace" />
+      <button type="button" className="arv-bouton" onClick={onContinuer}>
+        {t("arrivee.continuer")}
+      </button>
+    </CadreArrivee>
+  );
+}
+
+/** A4 — un compte sans société revient : on reprend où il était. */
+function Reprise({ onReprendre }: { onReprendre: () => void }) {
+  const { t } = useI18n();
+  const prenom = usePrenom();
+  return (
+    <CadreArrivee>
+      <h1>{prenom ? t("arrivee.reprise.titre", { prenom }) : t("arrivee.reprise.titre.seul")}</h1>
+      <p className="arv-sous">{t("arrivee.reprise.sous")}</p>
+      <ListeDesEtapes courante="societe" className="arv-liste" />
+      <span className="arv-espace" />
+      <button type="button" className="arv-bouton" onClick={onReprendre}>
+        {t("arrivee.reprise.reprendre")}
+      </button>
+      {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
+      <SeDeconnecter className="arv-bouton" data-genre="second" />
+    </CadreArrivee>
+  );
+}
+
+/** B — la société (ou la comptabilité) : raison sociale, matricule fiscal. */
+function VotreSociete({ retour }: { retour: () => void }) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
+  const arrivee = useArriveeVue();
   const { nature } = Route.useSearch();
   const [kind, setKind] = useState<OrgKind>(nature ?? "pme");
   const [name, setName] = useState("");
   const [legalId, setLegalId] = useState("");
-  const [adresse, setAdresse] = useState("");
   const [jurisdiction, setJurisdiction] = useState("");
-  const [emailComptabilite, setEmailComptabilite] = useState("");
-  /** La société déjà créée par un envoi précédent dont seule l'invitation a échoué. */
-  const [creee, setCreee] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Les juridictions viennent du référentiel : une option s'affiche parce qu'un
-  // pack est en vigueur, jamais parce qu'un code l'a écrite. Le jour où un pack
-  // français est semé, la France apparaît ici sans qu'on touche à cet écran.
+  // pack est en vigueur, jamais parce qu'un code l'a écrite.
   const juridictions = useQuery({
     queryKey: ["juridictions"],
     queryFn: () => office().referential.juridictions(),
@@ -80,8 +243,6 @@ function Onboarding() {
   const choisie =
     jurisdiction || (juridictions.data?.length === 1 ? juridictions.data[0]!.jurisdiction : "");
   const devise = juridictions.data?.find((j) => j.jurisdiction === choisie)?.currency ?? "";
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -89,32 +250,31 @@ function Onboarding() {
     setError(null);
     try {
       if (!choisie || !devise) throw new Error(t("onboarding.jurisdiction.required"));
-      const tenantId =
-        creee ??
-        (await office().identity.createOrganization({
-          kind,
-          name: name.trim(),
-          legalId: legalId.trim() || null,
-          jurisdiction: choisie,
-          // La devise n'est pas demandée : elle appartient au pack de la
-          // juridiction. Laisser l'utilisateur en choisir une autre reviendrait à
-          // tenir une comptabilité tunisienne en euros.
-          currency: devise,
-          // Une seule question sur la comptabilité : son e-mail (le dirigeant, 23 novembre
-          // 2026 — « Mode de validation » la reposait). Le mode reste « mandate », le défaut
-          // de la base : sans comptabilité engagée la société tient seule ses livres
-          // (`app.livres_tenus_par_le_cabinet`), et la comptabilité invitée plus tard,
-          // dans Réglages › Sociétés, les tient dès que le mandat est actif.
-          validationMode: "mandate",
-          // L'établissement principal porte la raison sociale ; ce qu'on tape ici
-          // est l'adresse du siège, et elle va sur la société (4.2).
-          adresse: adresse.trim() || null,
-        }));
-      setCreee(tenantId);
-      const invitee = kind === "pme" ? emailComptabilite.trim() : "";
-      if (invitee) await office().identity.inviterMaComptabilite(tenantId, invitee);
+      const tenantId = await office().identity.createOrganization({
+        kind,
+        name: name.trim(),
+        legalId: legalId.trim() || null,
+        jurisdiction: choisie,
+        // La devise n'est pas demandée : elle appartient au pack de la
+        // juridiction. Laisser l'utilisateur en choisir une autre reviendrait à
+        // tenir une comptabilité tunisienne en euros.
+        currency: devise,
+        // Le mode reste « mandate », le défaut de la base : sans comptabilité engagée la
+        // société tient seule ses livres (`app.livres_tenus_par_le_cabinet`), et la
+        // comptabilité invitée à l'étape 4 les tient dès que le mandat est actif.
+        validationMode: "mandate",
+        adresse: null,
+      });
       await queryClient.invalidateQueries();
-      await navigate({ to: "/office" });
+      if (kind === "pme") {
+        // La société créée est celle de l'en-tête ; elle a été confirmée ici, l'ancienne
+        // vérification n'a plus lieu d'être : on passe à l'offre.
+        writeActiveOrgId(tenantId);
+        arrivee.marquerVue();
+        await navigate({ to: "/pme/suite", search: { etape: "forfait" } });
+      } else {
+        await navigate({ to: "/office" });
+      }
     } catch (err) {
       setError(texteDeLErreur(err, "routes/_authenticated/onboarding", t("onboarding.error")));
     } finally {
@@ -122,202 +282,101 @@ function Onboarding() {
     }
   }
 
+  const titre = t("arrivee.societe.titre");
   return (
-    <div className="bp-org min-h-screen bg-background text-foreground">
-      <header className="rule-b">
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-9">
-          <Link to="/office" className="text-sm font-semibold uppercase tracking-[0.18em]">
-            {t("brand.name")}
-          </Link>
-          {kind === "pme" ? <EtapesDuDepart courante="organisation" /> : null}
-          {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
-          <div className="flex items-center gap-4">
-            <LanguageSwitcher />
-            <SeDeconnecter className="border border-border px-3 py-2 text-xs uppercase tracking-wide transition-colors hover:bg-accent" />
-          </div>
-        </div>
-      </header>
-
-      <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">
-        <div className="bp-colonne">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("onboarding.title")}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{t("onboarding.subtitle")}</p>
-          {/* Invité par un cabinet ou une société ? L'invitation attend l'adresse confirmée. */}
-          <AdresseAConfirmer />
-
-          <form onSubmit={onSubmit} className="mt-8 grid items-start gap-6 lg:grid-cols-2">
-            <fieldset className="lg:col-span-2">
-              <legend className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("onboarding.kind")}
-              </legend>
-              <div className="mt-2 grid gap-px border border-border bg-border sm:grid-cols-2">
-                {(["pme", "cabinet"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setKind(k)}
-                    disabled={creee !== null}
-                    aria-pressed={kind === k}
-                    className={`bg-card p-4 text-start text-sm transition-colors ${
-                      kind === k ? "bg-foreground text-background" : "hover:bg-accent"
-                    }`}
-                  >
-                    {k === "pme" ? t("onboarding.kind.pme") : t("onboarding.kind.cabinet")}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            {kind === "pme" ? (
-              <label className="block lg:col-span-2">
-                <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                  {t("onboarding.comptabilite")}
-                </span>
-                <input
-                  type="email"
-                  value={emailComptabilite}
-                  onChange={(e) => setEmailComptabilite(e.target.value)}
-                  autoComplete="email"
-                  inputMode="email"
-                  className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-                />
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {t("onboarding.comptabilite.help")}
-                </span>
-              </label>
-            ) : null}
-
-            {/*
-             * Une seule juridiction en vigueur : elle est déjà choisie (voir `choisie`). Un menu à
-             * une seule option ne demande rien ; on la dit, en mots, sans la faire choisir.
-             * Plusieurs juridictions : le menu revient, tel quel.
-             */}
-            {juridictions.data?.length === 1 ? (
-              <div className="block" data-juridiction-unique>
-                <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                  {t("onboarding.jurisdiction")}
-                </span>
-                <p className="mt-1 border border-input bg-muted px-3 py-2 text-sm">
-                  {t("onboarding.jurisdiction.option", {
-                    pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),
-                    devise: nomDeLaDevise(juridictions.data[0]!.currency, locale),
-                  })}
-                </p>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {t("onboarding.jurisdiction.help")}
-                </span>
-              </div>
-            ) : (
-              <label className="block">
-                <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                  {t("onboarding.jurisdiction")}
-                </span>
-                <select
-                  value={choisie}
-                  onChange={(e) => setJurisdiction(e.target.value)}
-                  required
-                  disabled={juridictions.isPending}
-                  className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-                >
-                  <option value="" disabled>
-                    {t("onboarding.jurisdiction.choose")}
-                  </option>
-                  {(juridictions.data ?? []).map((j) => (
-                    <option key={j.jurisdiction} value={j.jurisdiction}>
-                      {/* Le pays et la monnaie en mots, dans la langue de la
-                        personne (Intl) : « TN — TND » était du jargon (4.1). */}
-                      {t("onboarding.jurisdiction.option", {
-                        pays: nomDuPays(j.jurisdiction, locale),
-                        devise: nomDeLaDevise(j.currency, locale),
-                      })}
-                    </option>
-                  ))}
-                </select>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {t("onboarding.jurisdiction.help")}
-                </span>
-              </label>
-            )}
-
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("onboarding.name")}
-              </span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("onboarding.legalId")}
-              </span>
-              <input
-                value={legalId}
-                onChange={(e) => setLegalId(e.target.value)}
-                className="num mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                {t("onboarding.adresse")}
-              </span>
-              <input
-                value={adresse}
-                onChange={(e) => setAdresse(e.target.value)}
-                autoComplete="street-address"
-                className="mt-1 w-full border border-input bg-card px-3 py-2 text-sm outline-none focus:border-foreground"
-              />
-            </label>
-
-            {error && (
-              <p
-                role="alert"
-                className="border border-signal-stop px-3 py-2 text-xs text-signal-stop lg:col-span-2"
-              >
-                {error}
-              </p>
-            )}
-
+    <CadreArrivee titre={titre} retour={retour} etape="societe">
+      <form onSubmit={onSubmit} className="arv-colonne">
+        <h1 className="arv-titre-pc">{titre}</h1>
+        <div className="arv-segment" role="radiogroup" aria-label={t("onboarding.kind")}>
+          {(["pme", "cabinet"] as const).map((k) => (
             <button
-              type="submit"
-              disabled={pending}
-              className="w-full border border-foreground bg-foreground px-4 py-3 text-sm font-medium text-background transition-colors hover:bg-background hover:text-foreground disabled:opacity-50 lg:col-span-2 lg:justify-self-start lg:px-10"
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              onClick={() => setKind(k)}
             >
-              {pending
-                ? t("auth.pending")
-                : creee
-                  ? t("onboarding.comptabilite.reessayer")
-                  : t("onboarding.submit")}
+              {k === "pme" ? t("arrivee.societe.pme") : t("arrivee.societe.cabinet")}
             </button>
-          </form>
+          ))}
         </div>
 
-        {/* L'aperçu, sur poste de bureau : ce qui sera créé, lu dans le formulaire et le référentiel. */}
-        <aside className="bp-apercu" aria-label={t("onboarding.apercu")}>
-          <p className="bp-surtitre">{t("onboarding.apercu")}</p>
-          <p className="bp-nom">{name.trim() || "—"}</p>
-          <dl>
-            <div>
-              <dt>{t("onboarding.kind")}</dt>
-              <dd>{kind === "pme" ? t("onboarding.kind.pme") : t("onboarding.kind.cabinet")}</dd>
-            </div>
-            <div>
-              <dt>{t("app.jurisdiction")}</dt>
-              <dd>{choisie ? nomDuPays(choisie, locale) : "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("app.currency")}</dt>
-              <dd>{devise ? nomDeLaDevise(devise, locale) : "—"}</dd>
-            </div>
-          </dl>
-        </aside>
-      </main>
-    </div>
+        <label className="arv-champ">
+          {t("onboarding.name")}
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            autoComplete="organization"
+          />
+        </label>
+
+        <label className="arv-champ">
+          {t("pme.recu.matricule")}
+          <input
+            value={legalId}
+            onChange={(e) => setLegalId(e.target.value)}
+            data-matricule
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+          />
+          <span className="arv-aide">{t("pme.bienvenue.matricule.aide")}</span>
+        </label>
+
+        {/*
+         * Une seule juridiction en vigueur : elle est déjà choisie (voir `choisie`). Un menu à
+         * une seule option ne demande rien ; on la dit, en une pastille. Plusieurs juridictions :
+         * le menu revient.
+         */}
+        {juridictions.data?.length === 1 ? (
+          <span className="arv-puce" data-juridiction-unique>
+            {t("arrivee.societe.juridiction", {
+              pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),
+              devise: juridictions.data[0]!.currency,
+            })}
+          </span>
+        ) : (
+          <label className="arv-champ">
+            {t("onboarding.jurisdiction")}
+            <select
+              value={choisie}
+              onChange={(e) => setJurisdiction(e.target.value)}
+              required
+              disabled={juridictions.isPending}
+            >
+              <option value="" disabled>
+                {t("onboarding.jurisdiction.choose")}
+              </option>
+              {(juridictions.data ?? []).map((j) => (
+                <option key={j.jurisdiction} value={j.jurisdiction}>
+                  {t("arrivee.societe.juridiction", {
+                    pays: nomDuPays(j.jurisdiction, locale),
+                    devise: j.currency,
+                  })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {error ? (
+          <p role="alert" className="arv-msg" data-ton="erreur">
+            {error}
+          </p>
+        ) : null}
+
+        <span className="arv-espace" />
+
+        <button type="submit" disabled={pending} className="arv-bouton">
+          {pending ? t("auth.pending") : t("arrivee.continuer")}
+        </button>
+        {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
+        <p className="arv-pied">
+          <SeDeconnecter className="arv-lien" data-discret />
+        </p>
+      </form>
+    </CadreArrivee>
   );
 }
 
@@ -325,15 +384,6 @@ function Onboarding() {
 function nomDuPays(code: string, locale: string): string {
   try {
     return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
-/** Le nom de la monnaie d'un code ISO, ou le code s'il n'en a pas. */
-function nomDeLaDevise(code: string, locale: string): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: "currency" }).of(code) ?? code;
   } catch {
     return code;
   }
