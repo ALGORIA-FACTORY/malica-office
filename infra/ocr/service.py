@@ -719,7 +719,11 @@ RELECTURE_MARGE = float(os.environ.get("OCR_RELECTURE_MARGE", "0.15"))  # en hau
 
 
 def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
-    tableau, largeur, hauteur = _image(octets)
+    tableau, _, _ = _image(octets)
+    # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
+    # y sont deja
+    tableau, _ = _page_d_aplomb(tableau)
+    hauteur, largeur = tableau.shape[:2]
     decoupes = []
     for x0, y0, x1, y1 in boites:
         h = (y1 - y0) * hauteur
@@ -830,6 +834,160 @@ def _image(octets: bytes):
     return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), image.width, image.height
 
 
+# La page dans la photo (`_page`) : une facture photographiee sans le scanner du telephone
+# (WhatsApp, galerie, courriel) arrive posee sur une table, de biais, avec une ombre. Comme
+# un scanner de documents, on retrouve ses quatre coins, on la redresse a plat et on efface
+# l'ombre ; l'OCR lit une page propre. Une image deja cadree (un scan, un PDF, une photo du
+# scanner) n'a pas de bord a trouver : elle passe telle quelle.
+PAGE_PART_MIN = float(os.environ.get("OCR_PAGE_PART_MIN", "0.25"))  # la page couvre au moins ce quart
+PAGE_PART_MAX = float(os.environ.get("OCR_PAGE_PART_MAX", "0.95"))  # au-dela, l'image EST la page
+PAGE_ANALYSE = 640  # cote de l'image reduite ou se cherchent les coins
+PAGE_CONTRASTE = float(os.environ.get("OCR_PAGE_CONTRASTE", "25"))  # la table, plus sombre que le papier
+
+
+def _ordonner(coins: numpy.ndarray) -> numpy.ndarray:
+    """Les quatre coins dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche."""
+    s, d = coins.sum(axis=1), numpy.diff(coins, axis=1).ravel()
+    return numpy.float32([coins[s.argmin()], coins[d.argmin()], coins[s.argmax()], coins[d.argmax()]])
+
+
+def _page(tableau: numpy.ndarray):
+    """L'homographie qui mene de la photo a la page redressee, et la taille de celle-ci ; ou
+    None quand aucune page n'est trouvee avec assurance (un seul quadrilatere convexe, ni trop
+    petit ni toute l'image). La photo n'est pas deformee ici (`_page_d_aplomb`)."""
+    h, w = tableau.shape[:2]
+    f = PAGE_ANALYSE / max(h, w)
+    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
+    gris = cv2.GaussianBlur(cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+    bords = cv2.dilate(cv2.Canny(gris, 50, 150), numpy.ones((3, 3), numpy.uint8))
+    contours, _ = cv2.findContours(bords, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    aire = petit.shape[0] * petit.shape[1]
+    for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
+        approx = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
+        part = cv2.contourArea(approx) / aire
+        if len(approx) != 4 or not cv2.isContourConvex(approx) or not PAGE_PART_MIN <= part <= PAGE_PART_MAX:
+            continue
+        # autour de la page, la table, pas du papier : un cadre imprime sur une page
+        # blanche (le bord d'un carnet) n'est pas une page dans une photo
+        masque = numpy.zeros(gris.shape, numpy.uint8)
+        cv2.fillConvexPoly(masque, approx.reshape(-1, 2), 1)
+        dedans, dehors = gris[masque == 1], gris[masque == 0]
+        if dehors.size == 0 or float(dehors.mean()) > float(dedans.mean()) - PAGE_CONTRASTE:
+            continue
+        coins = _ordonner(approx.reshape(4, 2).astype(numpy.float32) / f)
+        larg = int(max(numpy.linalg.norm(coins[1] - coins[0]), numpy.linalg.norm(coins[2] - coins[3])))
+        haut = int(max(numpy.linalg.norm(coins[3] - coins[0]), numpy.linalg.norm(coins[2] - coins[1])))
+        if larg < 100 or haut < 100:
+            continue
+        cible = numpy.float32([[0, 0], [larg - 1, 0], [larg - 1, haut - 1], [0, haut - 1]])
+        return cv2.getPerspectiveTransform(coins, cible), (larg, haut)
+    return None
+
+
+def _eclaircir(plate: numpy.ndarray) -> numpy.ndarray:
+    """L'ombre et la lumiere inegale otees : chaque canal divise par son fond (le papier), flou."""
+    fond = cv2.GaussianBlur(cv2.dilate(plate, numpy.ones((15, 15), numpy.uint8)), (0, 0), 25)
+    propre = numpy.clip(plate.astype(numpy.float32) / numpy.maximum(fond, 1) * 245, 0, 255).astype(numpy.uint8)
+    return numpy.ascontiguousarray(propre)
+
+
+# L'INCLINAISON d'une page prise de travers (le telephone tenu un peu en biais, la feuille
+# posee de biais sur le scanner) : les lignes de texte descendent vers la droite, et une
+# rangee du tableau se melange a la suivante (jeu tunisien, FACT_080 : le total TTC dans la
+# rangee du montant en lettres). L'angle est celui qui rend les rangees d'encre les plus
+# NETTES (le profil de projection : la somme de l'encre par rangee de pixels varie le plus
+# d'une rangee a l'autre quand les lignes sont horizontales), cherche par pas d'un demi-degre
+# puis d'un vingtieme, sur une copie reduite : ni modele ni detection. L'angle des polygones
+# de la detection ne vaut pas : l'arabe les penche (mesure du 6 decembre 2026, quatre pages
+# tournees a tort). Mesure sur le jeu tunisien : le meme angle a 100 et a 200 points par
+# pouce, au vingtieme de degre ; 70 ms par page.
+INCLINAISON_MIN = float(os.environ.get("OCR_INCLINAISON_MIN", "0.5"))  # en degres
+INCLINAISON_MAX = float(os.environ.get("OCR_INCLINAISON_MAX", "8"))
+INCLINAISON_ANALYSE = 1000  # le plus grand cote de la copie mesuree, en pixels
+
+
+def _nettete(encre: numpy.ndarray, angle: float) -> float:
+    """La nettete des rangees de l'encre tournee de `angle` degres : la somme des carres des
+    ecarts d'une rangee de pixels a la suivante."""
+    h, w = encre.shape
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+    tournee = cv2.warpAffine(encre, m, (w, h), flags=cv2.INTER_NEAREST, borderValue=0)
+    profil = tournee.sum(axis=1, dtype=numpy.float64)
+    return float(numpy.sum(numpy.diff(profil) ** 2))
+
+
+def _inclinaison(tableau: numpy.ndarray) -> float:
+    """L'angle, en degres, qui remet la page d'aplomb (positif quand le texte descend vers la
+    droite) ; 0 sous le seuil, ou sur une page sans encre."""
+    h, w = tableau.shape[:2]
+    f = min(1.0, INCLINAISON_ANALYSE / max(h, w))
+    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
+    gris = cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY) if petit.ndim == 3 else petit
+    encre = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    if not encre.any():
+        return 0.0
+    grossier = numpy.arange(-INCLINAISON_MAX, INCLINAISON_MAX + 1e-9, 0.5)
+    a0 = float(grossier[int(numpy.argmax([_nettete(encre, a) for a in grossier]))])
+    fin = numpy.arange(a0 - 0.5, a0 + 0.5 + 1e-9, 0.05)
+    angle = round(float(fin[int(numpy.argmax([_nettete(encre, a) for a in fin]))]), 2)
+    return angle if INCLINAISON_MIN <= abs(angle) <= INCLINAISON_MAX else 0.0
+
+
+def _rotation(largeur: int, hauteur: int, angle: float):
+    """La rotation de `angle` degres d'une page, en matrice 3x3, et la taille qui la contient
+    entiere."""
+    m = cv2.getRotationMatrix2D((largeur / 2.0, hauteur / 2.0), angle, 1.0)
+    c, s = abs(m[0, 0]), abs(m[0, 1])
+    lw, lh = int(hauteur * s + largeur * c), int(hauteur * c + largeur * s)
+    m[0, 2] += lw / 2.0 - largeur / 2.0
+    m[1, 2] += lh / 2.0 - hauteur / 2.0
+    return numpy.vstack([m, [0.0, 0.0, 1.0]]), (lw, lh)
+
+
+def _page_d_aplomb(photo: numpy.ndarray):
+    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), et la transformation
+    (3x3, en pixels) qui y mene depuis la photo, ou None quand la photo est lue telle quelle.
+
+    La photo n'est deformee qu'UNE fois en pleine taille : l'angle se lit sur une petite page
+    redressee (et eclaircie : l'ombre trompe le seuil de l'encre), puis la rotation se compose
+    avec la mise a plat (deux interpolations de suite adoucissent le trait, et coutent deux
+    fois). Le fond hors de la page est blanc, comme le papier."""
+    page = _page(photo)
+    if page is None:
+        angle = _inclinaison(photo)
+        if angle == 0.0:
+            return photo, None
+        h, w = photo.shape[:2]
+        r, taille = _rotation(w, h, angle)
+        tournee = cv2.warpAffine(photo, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+        return numpy.ascontiguousarray(tournee), r
+    m, (larg, haut) = page
+    f = min(1.0, INCLINAISON_ANALYSE / max(larg, haut))
+    reduite = numpy.float64([[f, 0, 0], [0, f, 0], [0, 0, 1]]) @ m
+    petite = cv2.warpPerspective(photo, reduite, (max(1, int(larg * f)), max(1, int(haut * f))),
+                                 flags=cv2.INTER_AREA)
+    angle = _inclinaison(_eclaircir(petite))
+    r, taille = _rotation(larg, haut, angle) if angle else (numpy.eye(3), (larg, haut))
+    t = r @ m
+    plate = cv2.warpPerspective(photo, t, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    return _eclaircir(plate), t
+
+
+def _vers_la_photo(t, page_shape, photo_shape):
+    """L'homographie (3x3, ligne par ligne) qui porte un point de la page lue, en coordonnees
+    normalisees (0 a 1), dans l'image recue, normalisee de meme : l'ecran surligne la valeur
+    citee sur l'image qu'il montre, pas sur la page redressee que l'OCR a lue. None quand
+    l'image a ete lue telle quelle."""
+    if t is None:
+        return None
+    ph, pw = page_shape[:2]
+    h, w = photo_shape[:2]
+    depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
+    vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
+    n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
+    return [float(v) for v in (n / n[2, 2]).ravel()]
+
+
 def _boite(polygone, largeur: int, hauteur: int) -> list:
     """La boite alignee sur les axes qui englobe le polygone, normalisee de 0 a 1 : c'est ce
     dont la designation a besoin pour raisonner en lignes et en colonnes."""
@@ -923,6 +1081,12 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete."""
     debut = time.time()
     tableau, largeur, hauteur = _image(octets)
+    # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
+    # colonnes droites pour le moteur) ; `vers_la_photo` les ramene dans l'image recue
+    photo = tableau
+    tableau, transformation = _page_d_aplomb(photo)
+    vers_la_photo = _vers_la_photo(transformation, tableau.shape, photo.shape)
+    hauteur, largeur = tableau.shape[:2]
     detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
     # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
@@ -940,7 +1104,8 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
                 if not texte or not texte.strip():
                     continue
                 boite = boites[i] if pixels is None else _boite(
-                    ((pixels[0], pixels[1]), (pixels[2], pixels[3])), largeur, hauteur)
+                    ((pixels[0], pixels[1]), (pixels[2], pixels[1]),
+                     (pixels[2], pixels[3]), (pixels[0], pixels[3])), largeur, hauteur)
                 # les probabilites des caracteres, quand le morceau est la lecture latine de
                 # toute la ligne (une relecture arabe ou un morceau n'en a pas)
                 # (un morceau relu en latin porte les siennes)
@@ -959,6 +1124,7 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
             "vague": vague,
             "lignes": lignes,
             **({"marques": marques} if marques is not None else {}),
+            **({"vers_la_photo": vers_la_photo} if vers_la_photo is not None else {}),
             "modele": MODELE if arabe else MODELE_LATIN,
             "millisecondes": int((time.time() - debut) * 1000),
         }
@@ -989,4 +1155,5 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     for k, i in enumerate(toutes):
         par_ligne[i] = morceaux[k]
     # Le second temps porte aussi les MARQUES de la page (les cachets), vues sans modele.
-    yield temps(2, toutes, par_ligne, arabe, _cachets(tableau))
+    marques = _cachets(tableau)
+    yield temps(2, toutes, par_ligne, arabe, marques)
