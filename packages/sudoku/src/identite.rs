@@ -166,11 +166,10 @@ pub(crate) fn seconde_ecriture(js: &[Jeton], pack: &Pack, i: usize) -> bool {
 /// Les jetons lus sans assurance, ou dont un mot a pu être mal lu (`Jeton::incertain`).
 ///
 /// Un jeton fait de seule ponctuation n'en est pas : il ne change aucune valeur. Et la
-/// confiance d'une LIGNE de l'OCR, partagée par ses jetons, ne charge pas un jeton dont
-/// chaque caractère est sûr quand ce qui l'a fait baisser n'est que cette ponctuation :
-/// « 25 | : », lus d'un trait de droite à gauche, ont tous deux 0,89 à cause du seul
-/// deux-points (0,63) ; le « 25 », lui, est lu à 1 (jeu des factures tunisiennes du
-/// 5 décembre 2026 : dix dates arabes justes restaient signalées pour cela).
+/// confiance d'une LIGNE de l'OCR, moyenne de ses caractères partagée par ses jetons, ne
+/// charge pas un jeton dont chaque caractère est sûr quand un autre mot de la ligne l'a
+/// fait baisser (jeu des factures tunisiennes du 5 décembre 2026 : des dates et des
+/// numéros justes restaient signalés pour un deux-points ou un « FACTURE » mal lu).
 fn jetons_incertains(entree: &Entree) -> BTreeSet<(u32, u32)> {
     let pack = &entree.pack;
     let js = &entree.jetons;
@@ -218,22 +217,22 @@ fn jetons_incertains(entree: &Entree) -> BTreeSet<(u32, u32)> {
         .enumerate()
         .filter(|(_, j)| j.incertain(pack) && !ponctuation(j))
         .filter(|&(i, j)| {
-            // la seule confiance de la ligne la rend incertaine…
-            // … quand ses autres mots ont chacun leurs caractères sûrs et qu'une ponctuation
-            // y est lue sous le seuil du texte : c'est elle qui la fait baisser.
-            let mates: Vec<usize> = ligne(i).into_iter().filter(|&k| k != i).collect();
-            let sous_le_seuil = |k: usize| {
-                pack.confiance_du_texte
-                    .is_some_and(|s| js[k].faible.is_some_and(|f| f < s))
-            };
+            // la seule confiance de la ligne la rend incertaine… quand un AUTRE mot de la
+            // ligne y a un caractère plus faible que la ligne elle-même : c'est lui qui la fait
+            // baisser, et ce mot-là reste incertain. « FACTURE (0,68) | N° | 2026-0215 (0,999) »,
+            // ligne à 0,96 (FACT_069) ; « 25 | : (0,63) », ligne à 0,89 (FACT_056).
             let explique = caracteres_surs(j)
-                && j.confiance.is_some()
-                && mates
-                    .iter()
-                    .all(|&k| ponctuation(&js[k]) || caracteres_surs(&js[k]))
-                && mates
-                    .iter()
-                    .any(|&k| ponctuation(&js[k]) && sous_le_seuil(k));
+                && j.confiance.is_some_and(|ligne_c| {
+                    ligne(i).into_iter().filter(|&k| k != i).any(|k| {
+                        // une ponctuation sous le seuil du texte suffit : sa lecture ne
+                        // se moyenne pas comme celle d'un mot (« 19 (1) | : (0,93) »,
+                        // ligne à 0,88 ; FACT_075)
+                        js[k].faible.is_some_and(|f| {
+                            pack.confiance_du_texte.is_some_and(|s| f < s)
+                                && (f < ligne_c || ponctuation(&js[k]))
+                        })
+                    })
+                });
             !explique && !mois(i) && !seconde_ecriture(i)
         })
         .map(|(_, j)| (j.page, j.ordinal))

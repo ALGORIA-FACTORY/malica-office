@@ -819,7 +819,14 @@ impl<'a> Page<'a> {
         {
             e += 1;
         }
-        let et = self.libelle_de(&rang[s..e])?;
+        // La suite entière d'abord ; sinon sa fin la plus longue, côté valeur, qui soit un
+        // repère : le titre « مذكة أتعاب عدد » mal reconnu au premier mot (« مذكرة ») finit
+        // par le repère « أتعاب عدد » (jeu des factures tunisiennes, FACT_079). Une suite
+        // de deux mots au moins : un mot seul (« رقم ») est trop court pour une fin.
+        let (et, e) = (s + 1..=e)
+            .rev()
+            .filter(|&f| f == e || f >= s + 2)
+            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))?;
         self.vers_la_gauche(&rang[s..e]).then_some(et)
     }
 
@@ -899,6 +906,20 @@ impl<'a> Page<'a> {
         }
         if apres < rang.len() && self.ecart(rang[apres - 1], rang[apres]) <= ECART_MOT * h {
             return None;
+        }
+        // Un libellé arabe se lit de droite à gauche : sa phrase se poursuit à sa GAUCHE.
+        // « فاتورة عدد 0360/2026 » nomme sa valeur sur sa rangée, pas le « 14 » de la date
+        // imprimée dessous (jeu des factures tunisiennes du 5 décembre 2026, FACT_005).
+        if let Some(&premier_ar) = sur.iter().find(|&&k| self.rtl[rang[k]]) {
+            // le bord gauche du libellé arabe, même quand sa valeur déborde au-dessus du
+            // jeton du dessous (« FA-2026/00188 » sur « 2026 », FACT_049)
+            let mut avant = premier_ar;
+            while avant > 0 && self.ponct(rang[avant - 1]) {
+                avant -= 1;
+            }
+            if avant > 0 && self.ecart(rang[avant - 1], rang[avant]) <= ECART_MOT * h {
+                return None;
+            }
         }
         let mut e = dernier + 1;
         while e > premier && self.ponct(rang[e - 1]) {
@@ -3309,7 +3330,7 @@ const MOTS_MAX: usize = 12;
 fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
     // Chaque valeur lue, ses jetons, et si un libellé détaché (à gauche ou au-dessus) l'a
     // nommée au moins une fois.
-    let mut lus_n: BTreeMap<String, (Vec<usize>, bool, bool)> = BTreeMap::new();
+    let mut lus_n: BTreeMap<String, (Vec<usize>, bool, bool, bool)> = BTreeMap::new();
     let mut partage = false;
     let libelle_court_colle = regex::Regex::new(r"^\p{L}{1,3}[°º]\s*\d").expect("motif");
     for (i, j) in page.j.iter().enumerate() {
@@ -3340,9 +3361,15 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
                 .filter(|e| e.champs.iter().all(|c| et.champs.contains(c)))
                 .map(|e| (e, octet))
         });
+        // nommée par un libellé arabe, à sa droite
+        let mut arabe = false;
         let (et, debut) = match colle {
             Some((et, octet)) => (Some(et), octet),
-            None => (page.etiquette(i, ""), 0),
+            None => {
+                let d = page.droite(i);
+                arabe = d.is_some();
+                (d.or_else(|| page.etiquette(i, "")), 0)
+            }
         };
         let Some(et) = et else { continue };
         if !et.champs.contains(&n) {
@@ -3480,9 +3507,35 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         if l.motif.is_some_and(|re| !re.is_match(&v)) {
             continue;
         }
-        let e = lus_n.entry(v).or_insert((pris, false, true));
+        let e = lus_n.entry(v).or_insert((pris, false, true, true));
         e.1 |= debut == 0;
         e.2 &= entier;
+        e.3 &= arabe;
+    }
+    // Une pièce bilingue écrit son numéro deux fois : « FACTURE N° 2026-0082 » et
+    // « فاتورة عدد 0082-2026 », où le sens de droite à gauche a retourné l'ordre de ses
+    // morceaux à l'affichage (jeu des factures tunisiennes du 5 décembre 2026 : FACT_016,
+    // 018, 066, 067). Les deux lectures s'accordent ; celle que nomme le libellé de gauche
+    // à droite est l'ordre imprimé, l'autre s'efface.
+    if lus_n.len() == 2 {
+        let morceaux = |v: &str| -> Vec<String> {
+            v.split(['-', '/']).map(str::to_string).collect()
+        };
+        let mut it = lus_n.iter();
+        let (a, b) = (it.next(), it.next());
+        if let (Some((va, ea)), Some((vb, eb))) = (a, b) {
+            let mut ra = morceaux(va);
+            ra.reverse();
+            let retourne = ra.len() > 1 && ra == morceaux(vb);
+            let arabe = match (ea.3, eb.3) {
+                (true, false) => Some(va.clone()),
+                (false, true) => Some(vb.clone()),
+                _ => None,
+            };
+            if let (true, Some(v)) = (retourne, arabe) {
+                lus_n.remove(&v);
+            }
+        }
     }
     let rien = |statut: &str| ChampSortie {
         valeur: None,
@@ -3494,7 +3547,7 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         0 if partage => rien("signale"),
         0 => rien("absent"),
         1 if !partage => {
-            let (v, (pris, detache, entier)) = lus_n.into_iter().next().unwrap_or_default();
+            let (v, (pris, detache, entier, _)) = lus_n.into_iter().next().unwrap_or_default();
             // Le champ d'une partie, quand son libellé précède ailleurs une AUTRE valeur à
             // chiffres, que la lecture n'a pas retenue (le libellé y entame une phrase) : la
             // page porte deux valeurs du même libellé, et rien ne dit laquelle est celle de

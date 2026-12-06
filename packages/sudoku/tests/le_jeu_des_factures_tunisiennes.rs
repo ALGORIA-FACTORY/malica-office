@@ -124,3 +124,29 @@ fn un_mot_mal_assure_est_assure_par_sa_seconde_ecriture() {
     let c = resoudre(&e)["champs"]["raison_sociale_emetteur"].clone();
     assert_eq!(c["statut"], "signale", "{c}");
 }
+
+#[test]
+fn le_numero_arabe_et_bilingue_se_lit_sans_ia() {
+    for (id, numero, pourquoi) in [
+        // « فاتورة عدد » nomme sa valeur sur sa rangée, pas le « 14 » de la date dessous
+        (
+            "FACT_005",
+            "0360/2026",
+            "libellé arabe au-dessus d'une date",
+        ),
+        // « N° 2026-0082 » et « فاتورة عدد 0082-2026 » : le même numéro, retourné à l'affichage
+        ("FACT_066", "2026-0082", "numéro bilingue retourné"),
+        // « مذكة أتعاب عدد » : le premier mot mal reconnu, la fin du titre reste un repère
+        ("FACT_079", "2026-0059", "fin du libellé arabe"),
+        // « FACTURE » mal lu (0,68) fait seul baisser la ligne du numéro sûr (0,999)
+        ("FACT_069", "2026-0215", "ligne baissée par un autre mot"),
+    ] {
+        let o = sortie(id);
+        let c = &o["champs"]["numero_facture"];
+        assert_eq!(
+            (c["valeur"].as_str(), c["statut"].as_str()),
+            (Some(numero), Some("conforme")),
+            "{id} ({pourquoi}) : {c}"
+        );
+    }
+}
