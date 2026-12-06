@@ -3475,8 +3475,20 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         let (et, debut) = match colle {
             Some((et, octet)) => (Some(et), octet),
             None => {
+                // Le libellé arabe à droite d'abord ; s'il nomme un AUTRE champ — le titre
+                // « فاتورة » d'un carnet, à droite de « N° 002456 » (jeu des factures
+                // tunisiennes, FACT_004, 033, 043, 099) —, celui de gauche ou de dessus.
                 let d = page.droite(i);
-                arabe = d.is_some();
+                let d = match d {
+                    Some(et) if !et.champs.contains(&n) => page
+                        .gauche(i)
+                        .or_else(|| page.dessus(i))
+                        .filter(|g| g.champs.contains(&n))
+                        .or(Some(et)),
+                    autre => autre,
+                };
+                arabe = d.as_ref().is_some_and(|et| et.champs.contains(&n))
+                    && page.droite(i).is_some_and(|et| et.champs.contains(&n));
                 (d.or_else(|| page.etiquette(i, "")), 0)
             }
         };
@@ -3574,7 +3586,16 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
                         || (t.chars().all(|c| c.is_alphabetic())
                             && t.chars().all(|c| c.is_uppercase()))
                 };
-                if touche && if l.chiffre { code } else { libelle && !separe } {
+                // la même valeur écrite à l'envers par le sens de droite à gauche, collée à
+                // elle (« N° 2026-0057 0057-2026 », pièce bilingue ; FACT_051) : sa seconde
+                // écriture, pas sa suite
+                let lue: String = pris.iter().map(|&t| page.j[t].texte.trim()).collect();
+                let miroir = {
+                    let mut m: Vec<&str> = page.j[b].texte.trim().split(['-', '/']).collect();
+                    m.reverse();
+                    m.len() > 1 && m == lue.split(['-', '/']).collect::<Vec<_>>()
+                };
+                if touche && !miroir && if l.chiffre { code } else { libelle && !separe } {
                     entier = false;
                 }
                 break;

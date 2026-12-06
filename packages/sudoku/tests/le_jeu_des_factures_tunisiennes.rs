@@ -140,6 +140,10 @@ fn le_numero_arabe_et_bilingue_se_lit_sans_ia() {
         ("FACT_079", "2026-0059", "fin du libellé arabe"),
         // « FACTURE » mal lu (0,68) fait seul baisser la ligne du numéro sûr (0,999)
         ("FACT_069", "2026-0215", "ligne baissée par un autre mot"),
+        // « N° 002456 فاتورة » : le titre arabe à droite ne prend pas le numéro du carnet
+        ("FACT_004", "002456", "titre arabe à droite"),
+        // « N° 2026-0057 0057-2026 » : la seconde écriture, retournée, n'est pas une suite
+        ("FACT_051", "2026-0057", "seconde écriture collée"),
     ] {
         let o = sortie(id);
         let c = &o["champs"]["numero_facture"];
