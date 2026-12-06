@@ -134,7 +134,8 @@ export function avecLesConfirmations(
   seuil: number,
 ): PageToken[] {
   const out = [...tokens];
-  const net = (s: string) => s.replace(/\s+/gu, "");
+  // le deux-points d'une étiquette que l'OCR colle au jeton n'est pas un caractère de la valeur
+  const net = (s: string) => s.replace(/[\s:]+/gu, "");
   indices.forEach((i, k) => {
     const l = lectures[k];
     const t = out[i]!;

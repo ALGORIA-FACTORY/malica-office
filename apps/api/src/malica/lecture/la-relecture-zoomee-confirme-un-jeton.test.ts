@@ -62,4 +62,16 @@ describe("la relecture zoomée", () => {
       assert.equal(r[1]!.text, "2026-0118", pourquoi);
     }
   });
+
+  it("le deux-points d'étiquette collé au jeton ne compte pas comme un caractère", () => {
+    const t = [jeton(0, "27:")];
+    assert.equal(
+      avecLesConfirmations(t, [0], [{ texte: "27", confiance: 0.99 }], 0.96)[0]!.relu,
+      true,
+    );
+    assert.equal(
+      avecLesConfirmations(t, [0], [{ texte: "21", confiance: 0.99 }], 0.96)[0]!.relu,
+      undefined,
+    );
+  });
 });

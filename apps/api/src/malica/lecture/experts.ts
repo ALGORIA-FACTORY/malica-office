@@ -84,12 +84,15 @@ export function datesDuPlan(
 ): { date: string | null; date_fin?: number }[] {
   // L'OCR colle le mois à l'année (« 04 | février2026 », 100/C-05) : un texte qui ne se
   // lit pas se relit, ses lettres et ses chiffres décollés.
+  // Sur une rangée de droite à gauche, l'OCR colle au jour le deux-points de l'étiquette
+  // (« التاريخ : 27 جويلية 2026 » relevé « 27: | جويلية | 2026 ») : il se relit sans lui. Un
+  // deux-points ne sépare aucune date (ni « / », ni « - », ni « . ») : il n'en fabrique pas.
+  const decolle = (texte: string) =>
+    texte.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2");
   const lire = (texte: string) =>
     normalizeDate(texte, regles.dates) ??
-    normalizeDate(
-      texte.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2"),
-      regles.dates,
-    );
+    normalizeDate(decolle(texte), regles.dates) ??
+    (texte.includes(":") ? normalizeDate(decolle(texte.replace(/:/gu, " ")), regles.dates) : null);
   const seules = plan.map((t) =>
     /^\d/u.test(t.text.trim()) ? lire(t.text) : normalizeDate(t.text, regles.dates),
   );
