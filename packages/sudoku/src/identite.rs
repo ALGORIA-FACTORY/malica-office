@@ -233,7 +233,21 @@ fn jetons_incertains(entree: &Entree) -> BTreeSet<(u32, u32)> {
                         })
                     })
                 });
-            !explique && !mois(i) && !seconde_ecriture(i)
+            // … ou quand chaque caractère de la ligne entière est lu au seuil du texte : la
+            // moyenne de ces caractères ne peut pas être sous ce seuil, la confiance de la
+            // ligne vient d'une autre lecture (« Date : 06/03/2026 », caractères à 0,998 et
+            // plus, ligne à 0,95 ; FACT_016, 093).
+            let ligne_sure = j.confiance.is_some()
+                && ligne(i).into_iter().all(|k| {
+                    !js[k].douteux
+                        && pack
+                            .confiance_du_texte
+                            .is_some_and(|s| js[k].faible.is_some_and(|f| f >= s))
+                        && !pack
+                            .manque_du_caractere
+                            .is_some_and(|m| m > 0.0 && js[k].manque.is_some_and(|x| x > m))
+                });
+            !explique && !ligne_sure && !mois(i) && !seconde_ecriture(i)
         })
         .map(|(_, j)| (j.page, j.ordinal))
         .collect()

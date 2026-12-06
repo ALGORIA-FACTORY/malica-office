@@ -1,0 +1,89 @@
+"""Le jeu des factures tunisiennes, photographie comme sur le terrain.
+
+Chaque facture du jeu est rendue en image puis degradee comme une photo de telephone prise
+sans le scanner : perspective (le telephone n'est pas a plat), la page posee sur une table,
+une ombre portee, une lumiere faible ou inegale, un leger flou de bouge et une compression
+JPEG. Le tirage est fixe par facture (graine = son nom) : deux executions rendent les memes
+images, le banc se compare d'un jour a l'autre.
+
+Le resultat est un PDF d'une image par page, sous le meme nom, pour que le banc le lise comme
+le jeu d'origine (meme verite terrain).
+
+    python3 photographier.py <dossier du jeu> <dossier de sortie>
+"""
+
+import hashlib
+import io
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pypdfium2 as pdfium
+from PIL import Image
+
+# La resolution de rendu : celle d'une photo de telephone recadree sur une page A4.
+DPI = 200
+# La facture occupe entre 72 % et 85 % de la photo ; le reste est la table.
+PART_DE_LA_PAGE = (0.72, 0.85)
+# Le decalage maximal d'un coin, en part du cote : un telephone tenu a peu pres a plat.
+PERSPECTIVE = 0.06
+
+
+def tirage(nom: str) -> np.random.Generator:
+    graine = int.from_bytes(hashlib.sha256(nom.encode()).digest()[:8], "little")
+    return np.random.default_rng(graine)
+
+
+def photographier(page: np.ndarray, r: np.random.Generator) -> np.ndarray:
+    h, w = page.shape[:2]
+    part = r.uniform(*PART_DE_LA_PAGE)
+    H, W = int(h / part), int(w / part)
+    # la table : un fond uni legerement texture
+    couleur = r.uniform(60, 150, size=3)
+    fond = np.clip(couleur + r.normal(0, 6, size=(H, W, 3)), 0, 255).astype(np.uint8)
+    # la page posee de travers, coins deplaces
+    x0, y0 = (W - w) / 2, (H - h) / 2
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = np.float32([[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]])
+    dst += r.uniform(-PERSPECTIVE, PERSPECTIVE, size=(4, 2)).astype(np.float32) * np.float32([w, h])
+    m = cv2.getPerspectiveTransform(src, dst)
+    photo = cv2.warpPerspective(page, m, (W, H), dst=fond.copy(), borderMode=cv2.BORDER_TRANSPARENT)
+    # lumiere inegale : un degrade, et une ombre portee douce sur un bord
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    angle = r.uniform(0, 2 * np.pi)
+    degrade = (np.cos(angle) * xx / W + np.sin(angle) * yy / H)
+    lumiere = r.uniform(0.62, 0.95) + r.uniform(0.05, 0.2) * (degrade - degrade.min()) / (np.ptp(degrade) + 1e-6)
+    ombre_x = r.uniform(0.2, 0.8) * W
+    ombre = 1 - r.uniform(0.15, 0.35) * (1 / (1 + np.exp(-(xx - ombre_x) / (0.05 * W))))
+    photo = np.clip(photo.astype(np.float32) * (lumiere * ombre)[..., None], 0, 255)
+    # bruit du capteur, flou de bouge leger
+    photo = np.clip(photo + r.normal(0, r.uniform(2, 6), size=photo.shape), 0, 255).astype(np.uint8)
+    k = int(r.choice([1, 3, 3, 5]))
+    if k > 1:
+        noyau = np.zeros((k, k), np.float32)
+        noyau[k // 2, :] = 1.0 / k
+        rot = cv2.getRotationMatrix2D((k / 2 - 0.5, k / 2 - 0.5), r.uniform(0, 180), 1.0)
+        noyau = cv2.warpAffine(noyau, rot, (k, k))
+        noyau /= max(noyau.sum(), 1e-6)
+        photo = cv2.filter2D(photo, -1, noyau)
+    return photo
+
+
+def main(jeu: Path, sortie: Path) -> None:
+    (sortie / "pdf").mkdir(parents=True, exist_ok=True)
+    for pdf in sorted((jeu / "pdf").glob("*.pdf")):
+        r = tirage(pdf.name)
+        pages = []
+        for p in pdfium.PdfDocument(str(pdf)):
+            image = np.asarray(p.render(scale=DPI / 72).to_pil().convert("RGB"))
+            photo = photographier(image, r)
+            tampon = io.BytesIO()
+            Image.fromarray(photo).save(tampon, "JPEG", quality=int(r.integers(70, 88)))
+            pages.append(Image.open(io.BytesIO(tampon.getvalue())))
+        pages[0].save(sortie / "pdf" / pdf.name, "PDF", save_all=True, append_images=pages[1:], resolution=DPI)
+    print(f"{len(list((sortie / 'pdf').glob('*.pdf')))} factures photographiées dans {sortie}")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), Path(sys.argv[2]))
