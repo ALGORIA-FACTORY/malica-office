@@ -136,8 +136,17 @@ function PmeReglages() {
   const { page } = Route.useSearch();
   return (
     <div data-ecran="parametres" data-rubrique={page ?? "accueil"} className="rg-rise">
+      {/*
+       * L'abonnement et les factures n'existent pas dans la coque Android : la
+       * branche commerciale, pliée à la compilation, sort du paquet (`COMMERCE`,
+       * vérifié par `outils/coque-sans-commerce.mjs`).
+       */}
       {page === "abonnement" ? (
-        <PageAbonnement />
+        COMMERCE ? (
+          <PageAbonnement />
+        ) : (
+          <BarreDeRetour titre="pme.reglages.abo" />
+        )
       ) : page === "societes" ? (
         <PageSocietes />
       ) : page === "utilisateurs" ? (
@@ -145,9 +154,7 @@ function PmeReglages() {
       ) : page === "factures" ? (
         <>
           <BarreDeRetour titre="pme.reglages.factures.titre" />
-          <div className="rg-corps">
-            <MesFactures />
-          </div>
+          <div className="rg-corps">{COMMERCE ? <MesFactures /> : null}</div>
         </>
       ) : page === "photo" ? (
         <PagePhoto />
@@ -455,7 +462,8 @@ function useFichesDesSocietes() {
  * ══════════════════════════════════════════════════════════════════════════ */
 
 /**
- * Abonnement (maquette du 6 décembre 2026) : la carte de l'offre — son nom, son
+ * Abonnement (maquette du 6 décembre 2026), web et PWA seulement — rendu sous
+ * `COMMERCE` (`PmeReglages`) : la carte de l'offre — son nom, son
  * prix HT, son état, la jauge des lectures, trois chiffres —, ce qui reste à
  * régler, les offres en tuiles (au mois ou à l'année), les recharges, les
  * factures, et « Résilier » en simple texte. Le TTC et le report du mois dernier
@@ -470,7 +478,7 @@ function PageAbonnement() {
   const f = abo.forfait;
   const bientot = lecturesQuiSAchevent(f);
   // La comptabilité a choisi l'abonnement : aucun prix, son nom (8 novembre 2026).
-  const prixAffiche = COMMERCE && !f?.pris_en_charge_par;
+  const prixAffiche = !f?.pris_en_charge_par;
   const { ttc, report } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
   const aide: ParagrapheDAide[] = [
     { texte: t("pme.reglages.abo.sous") },
@@ -499,7 +507,6 @@ function PageAbonnement() {
       : []),
   ];
 
-  if (!COMMERCE) return <BarreDeRetour titre="pme.reglages.abo" />;
   // Sous « Toutes les sociétés » : l'abonnement est celui d'UNE société, on la choisit.
   if (pme.societeAffichee === null) {
     return (
@@ -1328,7 +1335,7 @@ function Organisation({
  * (TVA en vigueur, droit de timbre), `mon_report` par le calcul mois par mois
  * de `facturation.report_de`. Sans émetteur désigné, pas de TTC — l'écran se
  * tait plutôt que de supposer un taux (R4). `actif` : faux quand la
- * comptabilité paie l'abonnement, ou dans la coque.
+ * comptabilité paie l'abonnement.
  */
 function useTtcEtReport(ht: string | null, actif: boolean) {
   const pme = usePme();
