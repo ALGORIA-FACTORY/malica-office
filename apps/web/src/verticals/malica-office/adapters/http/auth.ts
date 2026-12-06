@@ -238,5 +238,27 @@ export function creerAuthHttp(): AuthPort {
       const corps = (await reponse.json().catch(() => null)) as { envoye?: unknown } | null;
       return corps?.envoye === true;
     },
+
+    async fournisseurs(): Promise<{ google: string | null }> {
+      const reponse = await appeler("/auth/fournisseurs", { methode: "GET" });
+      if (!reponse.ok) return { google: null };
+      const corps = (await reponse.json().catch(() => null)) as { google?: unknown } | null;
+      return { google: typeof corps?.google === "string" ? corps.google : null };
+    },
+
+    async connexionGoogle(
+      jeton: string,
+      langue?: string,
+    ): Promise<{ compte: Compte; nouveau: boolean }> {
+      const reponse = await appeler("/auth/google", {
+        methode: "POST",
+        corps: { jeton, ...(langue ? { langue } : {}) },
+      });
+      refuserSiTropDEssais(reponse);
+      if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
+      if (!reponse.ok) throw new EchecAuth("reseau", "connexion impossible");
+      const nouveau = reponse.status === 201;
+      return { compte: await retenir(reponse), nouveau };
+    },
   };
 }

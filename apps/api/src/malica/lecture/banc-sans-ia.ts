@@ -1863,28 +1863,102 @@ function lEmetteurAffirme(sansIa: readonly MesureDeLaPiece[]): string {
 }
 
 /**
- * Le verdict JUSTE sans IA (décision du 4 décembre 2026 : le jeu éprouve le moteur) : une pièce
- * réussit quand chaque exigence est tenue, ou que ce qui manque est un piège que le moteur a eu
- * raison de ne pas prouver (un matricule invalide imprimé exprès, montré « à vérifier »).
+ * Les champs du banc qui portent chaque exigence de l'écriture (`ref.lecture_sans_ia`), pour
+ * juger la valeur que la pièce propose à confirmer. Les montants et le sens ne se proposent
+ * pas : ils sont prouvés ou corrigés au crayon.
  */
-export function verdictJusteSansIa(m: MesureDeLaPiece): boolean {
-  if (!m.production) return false;
-  if (m.production.sansIa) return true;
-  const piege = m.champs.some(
-    (c) => c.champ === "matricule_fiscal_emetteur" && String(c.attendu).startsWith("(piège"),
+const CHAMPS_DE_L_EXIGENCE: Readonly<Record<string, readonly string[]>> = {
+  emetteur_nom: ["raison_sociale_emetteur"],
+  emetteur_matricule: ["matricule_fiscal_emetteur"],
+  numero: ["numero_facture"],
+  date: ["date_operation", "date_emission"],
+};
+
+/**
+ * La valeur proposée pour une exigence est juste : un de ses champs la propose (prouvée ou à
+ * vérifier) et aucun ne propose une valeur que la vérité dit fausse. Sans vérité, rien n'est
+ * jugé juste.
+ */
+function propositionJuste(m: MesureDeLaPiece, exigence: string): boolean {
+  const champs = m.champs.filter(
+    (c) => (CHAMPS_DE_L_EXIGENCE[exigence] ?? []).includes(c.champ) && c.attendu != null,
   );
   return (
-    m.production.manque.length > 0 &&
-    m.production.manque.every((e) => piege && e === "emetteur_matricule")
+    champs.some((c) => c.issue === "juste" || (c.issue === "signale" && !c.signaleFaux)) &&
+    !champs.some((c) => c.issue === "faux" || c.signaleFaux)
   );
 }
 
+/**
+ * Pourquoi une exigence manque, jugé contre la vérité : `piege` (un matricule invalide imprimé
+ * exprès, refusé à juste titre), `crayon` (une valeur proposée, juste, qu'une confirmation
+ * valide), `piece` (la valeur n'est pas sur la pièce, ou n'est nulle part dans sa lecture :
+ * non imprimée, illisible ou perdue par l'OCR — aucun moteur ne la prouverait sur ce relevé),
+ * ou `moteur` (imprimée et lue, mais non attribuée, ou proposée fausse). Les montants se jugent
+ * `moteur` : le banc ne sait pas encore dire qu'un total manque à la pièce.
+ */
+function pourquoiElleManque(
+  m: MesureDeLaPiece,
+  exigence: string,
+): "piege" | "crayon" | "piece" | "moteur" {
+  const piege = m.champs.some(
+    (c) => c.champ === "matricule_fiscal_emetteur" && String(c.attendu).startsWith("(piège"),
+  );
+  if (piege && exigence === "emetteur_matricule") return "piege";
+  if ((m.production?.aConfirmer ?? []).includes(exigence) && propositionJuste(m, exigence))
+    return "crayon";
+  const noms =
+    exigence === "sens"
+      ? [m.sens.attendu === "achat" ? "matricule_fiscal_emetteur" : "matricule_fiscal_client"]
+      : (CHAMPS_DE_L_EXIGENCE[exigence] ?? []);
+  const champs = m.champs.filter((c) => noms.includes(c.champ));
+  if (champs.length === 0) return "moteur";
+  const absente = (c: MesureDuChamp) => c.attendu == null || (c.issue === "silence" && c.normal);
+  return champs.every(absente) ? "piece" : "moteur";
+}
+
+/**
+ * La SÉPARATION des pièces (décision du 5 décembre 2026 : le jeu éprouve le moteur) :
+ * `seule` (le moteur tient chaque exigence), `piege` et `crayon` (ce qui manque est refusé à
+ * juste titre, ou proposé juste et validé d'une confirmation : la pièce est PROUVÉE),
+ * `piece` (ce qui manque n'est pas lisible sur la pièce : le refus est juste, c'est la pièce
+ * qu'il faut compléter), `moteur` (au moins une valeur imprimée et lue que le moteur n'a pas
+ * prouvée : la liste de travail).
+ */
+export function separation(
+  m: MesureDeLaPiece,
+): "seule" | "piege" | "crayon" | "piece" | "moteur" | null {
+  if (!m.production) return null;
+  if (m.production.sansIa) return "seule";
+  const manque = m.production.manque;
+  if (manque.length === 0) return "moteur";
+  const pourquoi = manque.map((e) => pourquoiElleManque(m, e));
+  if (pourquoi.includes("moteur")) return "moteur";
+  if (pourquoi.includes("piece")) return "piece";
+  return pourquoi.includes("crayon") ? "crayon" : "piege";
+}
+
 function leVerdict(mesurees: readonly MesureDeLaPiece[]): string {
-  const justes = mesurees.filter(verdictJusteSansIa);
-  const pieges = justes.filter((m) => !m.production!.sansIa).length;
+  const sep = mesurees.map(separation);
+  const n = (k: string) => sep.filter((c) => c === k).length;
+  const prouvees = n("seule") + n("piege") + n("crayon");
+  const parExigence = new Map<string, number>();
+  for (const m of mesurees)
+    if (separation(m) === "moteur")
+      for (const e of m.production!.manque)
+        if (pourquoiElleManque(m, e) === "moteur")
+          parExigence.set(e, (parExigence.get(e) ?? 0) + 1);
   return (
-    `\n- Verdict juste sans IA (prouvée, ou piège refusé à juste titre) : ${justes.length} / ${mesurees.length}` +
-    (pieges ? ` (dont ${pieges} piège(s) de matricule refusé(s), montré(s) « à vérifier »)` : "")
+    `\n- Séparation des ${mesurees.length} pièces : PROUVÉES ${prouvees} (moteur seul ${n("seule")} · ` +
+    `piège refusé ${n("piege")} · proposition juste validée au crayon ${n("crayon")}) · ` +
+    `PIÈCE DÉFAILLANTE ${n("piece")} (ce qui manque n'est pas lisible sur la pièce) · ` +
+    `MOTEUR À AMÉLIORER ${n("moteur")}` +
+    `\n- Moteur à améliorer, par exigence (pièces) : ${
+      [...parExigence]
+        .sort((a, b) => b[1] - a[1])
+        .map(([e, k]) => `${e} ${k}`)
+        .join(" · ") || "aucune"
+    }`
   );
 }
 

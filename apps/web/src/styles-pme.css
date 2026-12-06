@@ -1857,6 +1857,11 @@
 [data-surface="pme"] [data-famille="papiers"] .sec:not(button):not(a){display:flex;align-items:baseline;justify-content:space-between;margin:1.75rem 0 .75rem}
 [data-surface="pme"] [data-famille="papiers"] .sec h2{margin:0;font-size:1.0625rem;font-weight:700;letter-spacing:-.03em}
 [data-surface="pme"] [data-famille="papiers"] .sec span{font-family:var(--mono);font-size:.625rem;color:var(--t3);letter-spacing:.14em; text-transform:uppercase}
+/* Suite : la phrase sous le titre d'étape est une phrase, pas un compte. Gardée sur une ligne
+ * (`.sec > span`), elle prenait toute la largeur d'un téléphone et le titre « 1. Votre forfait »
+ * s'écrivait une lettre par ligne (relevé sur le pilote le 4 décembre 2026, à 375 px). */
+[data-surface="pme"] [data-ecran="suite"] .sec{flex-wrap:wrap;row-gap:.25rem}
+[data-surface="pme"] [data-ecran="suite"] .sec > span{flex:1 1 100%;white-space:normal}
 [data-surface="pme"] [data-famille="papiers"] .rw{width:100%;display:flex;align-items:center;gap:.8125rem;border:0;background:none; padding:.875rem 0;border-bottom:1px solid var(--hr);text-align:start;color:var(--tx);cursor:pointer}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-famille="papiers"] .rw:hover{background:rgba(0,0,0,.015)}}
 [data-surface="pme"] [data-famille="papiers"] .rw i{width:38px;height:38px;border-radius:12px;background:var(--s1);flex:none;display:grid; place-items:center;color:var(--t2)}
@@ -2131,15 +2136,15 @@
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.5rem}
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .acts .btn{width:auto;min-height:40px;padding:.5rem 1rem;font-size:.8125rem}
 [data-surface="pme"] [data-ecran="parametres"] .regler .ln .warn{grid-column:1 / -1;margin:0;font-size:.75rem;color:var(--ve)}
-[data-surface="pme"] [data-ecran="parametres"] .offre{border-radius:20px;padding:1rem 1.125rem;background:var(--d1);border:1.5px solid transparent;display:grid;gap:.625rem}
-[data-surface="pme"] [data-ecran="parametres"] .offre.arme{border-color:var(--acc)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd{display:flex;align-items:baseline;gap:.75rem}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd b{flex:1;font-size:1.0625rem;font-weight:700;letter-spacing:-.02em}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd .px{font-family:var(--mono);font-size:1.0625rem;font-weight:600;letter-spacing:-.03em;text-align:end}
-[data-surface="pme"] [data-ecran="parametres"] .offre .hd .px small{display:block;font-family:inherit;font-size:.625rem;font-weight:500;letter-spacing:0;color:var(--t2)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .pill{justify-self:start}
-[data-surface="pme"] [data-ecran="parametres"] .offre p{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2)}
-[data-surface="pme"] [data-ecran="parametres"] .offre .btn-sec{color:var(--tx)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre{border-radius:20px;padding:1rem 1.125rem;background:var(--d1);border:1.5px solid transparent;display:grid;gap:.625rem}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre.arme{border-color:var(--acc)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd{display:flex;align-items:baseline;gap:.75rem}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd b{flex:1;font-size:1.0625rem;font-weight:700;letter-spacing:-.02em}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd .px{font-family:var(--mono);font-size:1.0625rem;font-weight:600;letter-spacing:-.03em;text-align:end}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .hd .px small{display:block;font-family:inherit;font-size:.625rem;font-weight:500;letter-spacing:0;color:var(--t2)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .pill{justify-self:start}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre p{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2)}
+[data-surface="pme"] :is([data-ecran="parametres"],[data-ecran="suite"]) .offre .btn-sec{color:var(--tx)}
 [data-surface="pme"] [data-ecran="parametres"] .regler{margin-top:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .offre.annee{margin-top:.5rem;background:color-mix(in srgb,var(--acc) 7%,var(--d1));border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
 [data-surface="pme"] [data-ecran="parametres"] .paliers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.625rem}
@@ -3320,3 +3325,32 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .rp-renommer .rp-oui:disabled{opacity:.4;cursor:default}
 [data-surface="pme"] .rp-renommer .rp-lien{min-height:44px}
 [data-surface="pme"] .rp-renommer .rp-erreur{margin:.5rem 0 0;font-size:.8125rem;color:var(--etat-stop)}
+
+/* L'essai gratuit (maquettes G1 et G2 du 4 décembre 2026) : une pilule en haut de l'écran, les
+ * jours qui restent et « Choisir une offre ». Pendant le préavis que la base dit, elle passe en
+ * Amber : la couleur porte l'alerte, le texte la dit aussi. */
+[data-surface="pme"] .essai{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:0 0 1rem;padding:.5rem .5rem .5rem 1rem;border-radius:var(--r-pill);background:var(--d1);color:var(--tx)}
+[data-surface="pme"] .essai p{margin:0;font-size:.875rem;font-weight:600;line-height:1.3}
+[data-surface="pme"] .essai button{flex:none;border:0;border-radius:var(--r-pill);background:var(--acc);color:var(--on-acc);font:inherit;font-size:.8125rem;font-weight:700;padding:.5rem 1rem;min-height:44px;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[data-surface="pme"] .essai button:disabled{opacity:.6;cursor:default}
+[data-surface="pme"] .essai[data-essai-alerte]{background:var(--am-d);color:var(--am);box-shadow:inset 0 0 0 1px var(--am)}
+[data-surface="pme"] .essai[data-essai-alerte] button{background:var(--am);color:var(--am-d)}
+.dark [data-surface="pme"] .essai[data-essai-alerte]{background:var(--d1)}
+.dark [data-surface="pme"] .essai[data-essai-alerte] button{color:var(--bg)}
+
+/* « Malica Office sur votre téléphone » (maquette H du 4 décembre 2026) : les trois portes du site,
+ * badges noirs comme sur algoria-factory.com, dans les deux thèmes. Un magasin pas encore ouvert
+ * porte « Bientôt » et ne mène nulle part. */
+[data-surface="pme"] [data-ecran="suite"] .apps{display:grid;gap:.75rem;margin:.25rem 0 0}
+@media (min-width:1024px){[data-surface="pme"] [data-ecran="suite"] .apps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+[data-surface="pme"] [data-ecran="suite"] .app{position:relative;display:flex;align-items:center;gap:.75rem;min-height:60px;padding:0 1.125rem;border-radius:14px;background:#0A0A0A;color:#FFFFFF;border:1px solid #3A3A3C;font:inherit;text-align:start;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[data-surface="pme"] [data-ecran="suite"] button.app{cursor:pointer}
+[data-surface="pme"] [data-ecran="suite"] button.app:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-surface="pme"] [data-ecran="suite"] .app svg{width:22px;height:24px;flex:none}
+[data-surface="pme"] [data-ecran="suite"] .app svg.g{fill:none;stroke:currentColor;stroke-width:1.6}
+[data-surface="pme"] [data-ecran="suite"] .app>span{display:flex;flex-direction:column;line-height:1.15}
+[data-surface="pme"] [data-ecran="suite"] .app small{font-size:.6875rem;opacity:.85}
+[data-surface="pme"] [data-ecran="suite"] .app b{font-size:1.1875rem;font-weight:600;letter-spacing:-.01em}
+[data-surface="pme"] [data-ecran="suite"] .app em{position:absolute;top:-.5rem;inset-inline-end:.625rem;padding:.125rem .4375rem;border-radius:4px;background:#FAFAFA;color:#0A0A0A;font:600 .5625rem/1.4 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;font-style:normal}
+[data-surface="pme"] [data-ecran="suite"] .app em[data-etat="fait"]::before{content:"✓ "}
+[data-surface="pme"] [data-ecran="suite"] .aide{margin:.5rem 0 0;font-size:.8125rem;color:var(--t2);line-height:1.45}

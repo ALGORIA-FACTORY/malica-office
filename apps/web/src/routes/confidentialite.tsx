@@ -57,7 +57,10 @@ function Confidentialite() {
                 une, votre <strong>photo de profil</strong> : recadrée en carré et réduite sur nos
                 serveurs, sans les métadonnées de la photo d'origine, elle n'est visible que des
                 membres de vos organisations et de l'administration de la plateforme. Vous pouvez la
-                retirer à tout moment depuis les réglages.
+                retirer à tout moment depuis les réglages. Si vous choisissez{" "}
+                <strong>« Continuer avec Google »</strong>, Google nous transmet votre adresse
+                e-mail, votre nom et un identifiant de compte Google : rien d'autre (ni contacts, ni
+                fichiers), et nous ne les utilisons que pour ouvrir votre session.
               </li>
               <li>
                 <strong>Vos pièces</strong> : les factures, tickets, reçus et documents que vous
@@ -198,7 +201,10 @@ function Confidentialite() {
             <ul className="list-disc space-y-2 ps-6">
               <li>
                 <strong>حسابك</strong>: البريد الإلكتروني، الاسم المعروض، كلمة المرور (مشفّرة، لا
-                تُقرأ أبدًا)، والمؤسسات التي تنتمي إليها.
+                تُقرأ أبدًا)، والمؤسسات التي تنتمي إليها. إذا اخترت{" "}
+                <strong>«المتابعة باستخدام Google»</strong>، يرسل إلينا Google بريدك الإلكتروني
+                واسمك ومعرّف حسابك على Google فقط (لا جهات اتصال ولا ملفات)، ولا نستعملها إلا لفتح
+                جلستك.
               </li>
               <li>
                 <strong>وثائقك</strong>: الفواتير والتذاكر والإيصالات التي تصوّرها أو تودعها، وما

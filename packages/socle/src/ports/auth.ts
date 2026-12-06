@@ -42,6 +42,18 @@ export interface AuthPort {
 
   /** Renvoie le lien de confirmation à l'adresse du compte connecté. */
   renvoyerConfirmation(): Promise<boolean>;
+
+  /**
+   * Les fournisseurs d'identité ouverts sur ce serveur : l'identifiant public du client Google,
+   * ou `null` quand la connexion par Google n'est pas ouverte.
+   */
+  fournisseurs(): Promise<{ google: string | null }>;
+
+  /**
+   * Ouvre la session avec le jeton d'identité que Google a remis au navigateur. `nouveau` : le
+   * compte vient de naître. `langue` : celle de l'écran, gardée par un compte qui naît.
+   */
+  connexionGoogle(jeton: string, langue?: string): Promise<{ compte: Compte; nouveau: boolean }>;
 }
 
 /**
