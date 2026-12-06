@@ -381,6 +381,33 @@ def _choisir(latin: str, s_latin: float, arabe: str, s_arabe: float):
     return latin, s_latin, False
 
 
+def _predire_en_arabe(lecteur: "_Lecteur", images: list) -> list:
+    """La relecture arabe de chaque image : (resultat, probabilites ou None). Les probabilites
+    sont celles du decodeur (`_Caracteres`), dans l'ordre des images du lot."""
+    car = lecteur.caracteres_arabes
+    if car is not None:
+        car.lues, car.manques = [], []
+    res = [r.json["res"] for r in lecteur.arabe.predict(images, batch_size=LOT)]
+    out = []
+    for n, r in enumerate(res):
+        probabilites = None
+        if car is not None and n < len(car.lues) and n < len(car.manques):
+            probabilites = _ligne_arabe(r.get("rec_text", ""), car.lues[n], car.manques[n])
+        out.append((r, probabilites))
+    return out
+
+
+def _ligne_arabe(texte: str, lues: list, manques: list):
+    """Les probabilites d'une ligne relue en arabe, rendues SANS leur ordre : le decodeur
+    arabe retourne le texte (droite a gauche) mais garde ses probabilites dans l'ordre de
+    l'image, et rien ne dit sans risque quel caractere est lequel. Chaque caractere recoit donc
+    la probabilite du MOINS sur de la ligne, et le plus fort manque : un mot n'y est jamais
+    plus sur qu'il ne l'est. Rien quand le decompte ne tient pas (un caractere par lettre)."""
+    if not texte or len(lues) != len(texte) or len(manques) != len(texte):
+        return None
+    return [min(lues)] * len(texte), [max(manques)] * len(texte)
+
+
 def _relire_en_arabe(lecteur: "_Lecteur", tableau, polygones, textes, scores):
     """Relire en arabe les lignes qui peuvent l'être ; garder l'arabe la ou il
     en a. Une ligne mixte se coupe en morceaux, et chacun garde sa lecture.
@@ -408,7 +435,7 @@ def _relire_en_arabe(lecteur: "_Lecteur", tableau, polygones, textes, scores):
     # 4 novembre 2026, facture MyTek (francaise) : 0,9 s de relecture arabe pour rien.
     sonde = sorted(candidates, key=lambda i: float(scores[i]))[:SONDE_ARABE]
     if len(candidates) > len(sonde):
-        lus_sonde = [r.json["res"] for r in lecteur.arabe.predict([decoupes[i] for i in sonde], batch_size=LOT)]
+        lus_sonde = [r for r, _ in _predire_en_arabe(lecteur, [decoupes[i] for i in sonde])]
         if not any(
             _a_de_l_arabe(r.get("rec_text", ""))
             and float(r.get("rec_score", 0.0)) >= float(scores[i]) * 0.8
@@ -416,14 +443,14 @@ def _relire_en_arabe(lecteur: "_Lecteur", tableau, polygones, textes, scores):
         ):
             return sortie, False
     ordre = sorted(candidates, key=lambda i: decoupes[i].shape[1] / max(1, decoupes[i].shape[0]))
-    lus = [r.json["res"] for r in lecteur.arabe.predict([decoupes[i] for i in ordre], batch_size=LOT)]
+    lus = _predire_en_arabe(lecteur, [decoupes[i] for i in ordre])
     mixtes = []
-    for i, r in zip(ordre, lus):
+    for i, (r, probabilites) in zip(ordre, lus):
         texte_ar, score_ar = r.get("rec_text", ""), float(r.get("rec_score", 0.0))
         if _ligne_mixte(textes[i], texte_ar):
             mixtes.append(i)
         elif _garder_l_arabe(textes[i], texte_ar, float(scores[i]), score_ar):
-            sortie[i] = [(texte_ar, score_ar, None)]
+            sortie[i] = [(texte_ar, score_ar, None, probabilites)]
     if mixtes:
         _lire_mot_par_mot(lecteur, polygones, decoupes, mixtes, sortie)
     return sortie, True
@@ -592,6 +619,13 @@ class _Lecteur:
             if RECONNAISSANCE_ARABE
             else None
         )
+        # Les probabilites des caracteres de la relecture arabe (`_Caracteres`), comme la
+        # latine : sans elles, aucun mot arabe ne se lit avec assurance (`_ligne_arabe`).
+        self.caracteres_arabes = None
+        if self.arabe is not None:
+            predicteur_arabe = self.arabe.paddlex_predictor
+            self.caracteres_arabes = _Caracteres(predicteur_arabe.post_op)
+            predicteur_arabe.post_op = self.caracteres_arabes
 
 
 LECTEURS = int(os.environ.get("OCR_LECTEURS", "1"))

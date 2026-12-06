@@ -1791,6 +1791,41 @@ impl<'a> Page<'a> {
         Some(rg[debut..=k1].to_vec())
     }
 
+    /// Le segment de la rangée `r` qui se ferme au bord droit `x1`, même collé à un mot de
+    /// sa droite quand ce mot, dernier de sa rangée, est seul dans sa colonne : le sigle d'un
+    /// logo (« SAD » à droite de « الساحل للتوزيع الفلاحي » ; jeu des factures tunisiennes du
+    /// 5 décembre 2026, FACT_035). Le miroir de `segment_a_cote_logo` ; sinon,
+    /// `segment_fini_a`.
+    fn segment_fini_cote_logo(&self, r: usize, x1: f64) -> Option<Vec<usize>> {
+        if let Some(seg) = self.segment_fini_a(r, x1) {
+            return Some(seg);
+        }
+        let rg = &self.rangs[r];
+        let k1 = rg
+            .iter()
+            .rposition(|&t| (self.j[t].x1 - x1).abs() <= MARGE)?;
+        let seul = |v: Option<usize>| {
+            v.and_then(|v| self.rangs.get(v)).is_none_or(|rv| {
+                rv.iter().all(|&t| {
+                    self.j[t].page != self.j[rg[k1]].page || self.j[t].x0 < x1 + MARGE / 2.0
+                })
+            })
+        };
+        if k1 + 2 != rg.len()
+            || self.j[rg[k1 + 1]].x0 < x1 + MARGE / 2.0
+            || !seul(r.checked_sub(1))
+            || !seul(Some(r + 1))
+        {
+            return None;
+        }
+        let mut debut = k1;
+        while debut > 0 && self.ecart(rg[debut - 1], rg[debut]) <= ECART_SEGMENT * self.h(rg[debut])
+        {
+            debut -= 1;
+        }
+        Some(rg[debut..=k1].to_vec())
+    }
+
     /// La tête d'un bloc écrit de DROITE À GAUCHE : le miroir de `tete_de_bloc`, aligné sur
     /// le bord droit du segment du matricule (« المعرف الجبائي : 1399012W/A/M/000 »). Banc du
     /// 3 décembre 2026, sens déclaré : 14 factures arabes ne manquaient que le nom de leur
@@ -1818,6 +1853,12 @@ impl<'a> Page<'a> {
                 continue;
             }
             let x1 = self.j[rang[f]].x1;
+            // le bord gauche du segment du matricule
+            let mut g = k0;
+            while g > 0 && self.ecart(rang[g - 1], rang[g]) <= ECART_SEGMENT * self.h(rang[g]) {
+                g -= 1;
+            }
+            let xg = self.j[rang[g]].x0;
             let jo = &self.j[i];
             let h = self.h(i);
             let mut bloc: Vec<Vec<usize>> = Vec::new();
@@ -1827,7 +1868,15 @@ impl<'a> Page<'a> {
                 if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
                     break;
                 }
-                let Some(seg) = self.segment_fini_a(r, x1) else {
+                let Some(seg) = self.segment_fini_cote_logo(r, x1) else {
+                    // une rangée sans segment au bord, mais qui empiète sur la colonne du
+                    // bloc : le bloc s'arrête là, sans quoi la rangée du dessous passerait
+                    // pour la première (le nom sauté, l'activité rendue à sa place ; FACT_035)
+                    if self.rangs[r].iter().any(|&t| {
+                        self.j[t].page == jo.page && self.j[t].x1 > xg && self.j[t].x0 < x1
+                    }) {
+                        break;
+                    }
                     continue;
                 };
                 let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
@@ -1861,13 +1910,22 @@ impl<'a> Page<'a> {
             if !nom.iter().all(|&t| self.rtl[t]) || libelle(nom) || chiffre(nom) || !mots(nom) {
                 continue;
             }
+            // Dessous : l'activité et l'adresse, trois lignes au plus. Une adresse tunisienne
+            // ne porte pas toujours de numéro (« نهج الطاقة الشمسية، المنطقة الصناعية الشرقية
+            // أريانة », FACT_002) : une seule ligne en porte un ; deux ou trois lignes de mots
+            // arabes suffisent, sous un nom suivi de libellés jusqu'au matricule.
             let mut k = 1;
-            while k < bloc.len() && k < 3 && !libelle(&bloc[k]) {
+            while k < bloc.len() && k < 4 && !libelle(&bloc[k]) {
                 k += 1;
             }
             let adresse = &bloc[1..k];
+            let ecrite = |l: &Vec<usize>| {
+                l.iter()
+                    .all(|&t| self.rtl[t] || self.ponct(t) || chiffre(&[t]))
+            };
             if adresse.is_empty()
-                || !adresse.iter().any(|l| chiffre(l))
+                || (adresse.len() == 1 && !chiffre(&adresse[0]))
+                || (!adresse.iter().any(|l| chiffre(l)) && !adresse.iter().all(ecrite))
                 || !adresse.iter().all(|l| mots(l))
                 || !bloc[k..].iter().all(|l| libelle(l))
             {
@@ -3518,9 +3576,8 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
     // 018, 066, 067). Les deux lectures s'accordent ; celle que nomme le libellé de gauche
     // à droite est l'ordre imprimé, l'autre s'efface.
     if lus_n.len() == 2 {
-        let morceaux = |v: &str| -> Vec<String> {
-            v.split(['-', '/']).map(str::to_string).collect()
-        };
+        let morceaux =
+            |v: &str| -> Vec<String> { v.split(['-', '/']).map(str::to_string).collect() };
         let mut it = lus_n.iter();
         let (a, b) = (it.next(), it.next());
         if let (Some((va, ea)), Some((vb, eb))) = (a, b) {

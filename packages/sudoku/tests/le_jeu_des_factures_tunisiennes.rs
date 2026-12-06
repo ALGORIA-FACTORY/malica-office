@@ -150,3 +150,17 @@ fn le_numero_arabe_et_bilingue_se_lit_sans_ia() {
         );
     }
 }
+
+#[test]
+fn le_nom_arabe_se_lit_en_tete_de_son_bloc_meme_a_cote_d_un_logo() {
+    // « الساحل للتوزيع الفلاحي » collé au sigle « SAD » de son logo, sous lui l'activité et une
+    // adresse sans numéro : le nom, pas l'activité (rendue avant, la rangée du nom sautée)
+    for (id, nom) in [
+        ("FACT_035", "الساحل للتوزيع الفلاحي"),
+        ("FACT_056", "نوفا داتا للخدمات"),
+    ] {
+        let o = sortie(id);
+        let c = &o["champs"]["raison_sociale_emetteur"];
+        assert_eq!(c["valeur"].as_str(), Some(nom), "{id} : {c}");
+    }
+}
