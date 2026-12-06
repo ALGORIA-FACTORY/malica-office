@@ -6004,6 +6004,9 @@ export const fr = {
   "pme.fiche.barre": "Votre fiche fiscale",
   "pme.fiche.secCarte": "Votre carte",
   "pme.fiche.cartePasLue": "pas encore lue",
+  "pme.fiche.carteRangee": "Votre carte est rangée dans la bibliothèque, dossier « {dossier} ».",
+  "pme.fiche.carteNonRangee":
+    "Votre carte est lue, mais elle n’a pas pu être rangée dans la bibliothèque : {raison}",
   "pme.fiche.panCarte":
     "Photographiez la carte d'identification fiscale : je remplis ce que j'y lis.",
   /**

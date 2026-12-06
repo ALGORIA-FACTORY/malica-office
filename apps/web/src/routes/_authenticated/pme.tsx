@@ -51,6 +51,7 @@ import {
 } from "@/lib/active-org";
 import { vueSousToutes } from "@/lib/toutes-les-societes";
 import { vidage } from "@/lib/hors-ligne";
+import { deposerUnPapier } from "@/lib/deposer-un-papier";
 import { FilePleine } from "@/lib/hors-ligne/vidage";
 import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
 import { office } from "@/verticals/malica-office/composition";
@@ -531,37 +532,30 @@ function PmeLayout() {
      * elle attend dans « Vos documents » et part au retour du réseau — la
      * photo n'est jamais à refaire.
      */
-    const cle = await vidage().deposer(
-      {
-        cle: files.newIdempotencyKey(),
-        tenantId: org.id,
-        entityId,
-        source: picked.source,
-        /*
-         * ==================================== ELLE NAÎT CHEZ SON DIRIGEANT
-         *
-         * Ce commentaire disait « sous mandat actif, elle part », et c'est
-         * FAUX depuis le 7 octobre 2026 : la fonction rend « personnel »,
-         * toujours.
-         *
-         * Le produit s'est trompé dans les deux sens. Le 4 octobre, rien ne
-         * partait et rien à l'écran ne disait qu'un geste manquait. On a
-         * alors transmis d'office à la photo, et le 7 une facture rejetée
-         * était déjà chez le comptable — partie avant d'être lue, donc
-         * avant que son verdict existe.
-         *
-         * La transmission est depuis une DÉCISION, prise à la fin de la
-         * lecture, en deux boutons de même poids. Et le retour d'une pièce
-         * transmise demande l'accord du cabinet.
-         */
-        vis,
-        contentType: picked.blob.type || "application/pdf",
-        documentKind,
-        remplace: remplace?.id ?? null,
-        nomFichier: picked.name,
-      },
-      picked.blob,
-    );
+    const cle = await deposerUnPapier(picked, {
+      tenantId: org.id,
+      entityId,
+      /*
+       * ==================================== ELLE NAÎT CHEZ SON DIRIGEANT
+       *
+       * Ce commentaire disait « sous mandat actif, elle part », et c'est
+       * FAUX depuis le 7 octobre 2026 : la fonction rend « personnel »,
+       * toujours.
+       *
+       * Le produit s'est trompé dans les deux sens. Le 4 octobre, rien ne
+       * partait et rien à l'écran ne disait qu'un geste manquait. On a
+       * alors transmis d'office à la photo, et le 7 une facture rejetée
+       * était déjà chez le comptable — partie avant d'être lue, donc
+       * avant que son verdict existe.
+       *
+       * La transmission est depuis une DÉCISION, prise à la fin de la
+       * lecture, en deux boutons de même poids. Et le retour d'une pièce
+       * transmise demande l'accord du cabinet.
+       */
+      vis,
+      documentKind,
+      remplace: remplace?.id ?? null,
+    });
     // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
     // et l'écran le dit (bandeau, « Vos documents ») sans écran d'attente (H-26).
     if (!reseauPresent()) return null;

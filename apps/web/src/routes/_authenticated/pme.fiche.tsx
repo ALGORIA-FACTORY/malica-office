@@ -15,7 +15,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
-import { FichierNonPdf, files } from "@/capabilities/files";
+import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { usePme, type CaptureKind } from "@/components/malica/pme-context";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
@@ -26,6 +26,13 @@ import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
+import { useDossiers } from "@/hooks/use-dossiers";
+import { clePiecesLues } from "@/hooks/use-pieces-lues";
+import { deposerUnPapier } from "@/lib/deposer-un-papier";
+import { dossierDeLaPiece } from "@/lib/dossiers";
+import { RAISON_LONGUE } from "@/lib/lecture";
+import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 export const Route = createFileRoute("/_authenticated/pme/fiche")({
   head: () => ({
@@ -49,6 +56,23 @@ export const Route = createFileRoute("/_authenticated/pme/fiche")({
 });
 
 const OU = "routes/_authenticated/pme.fiche";
+
+/**
+ * Le type sous lequel la carte lue entre dans la bibliothèque.
+ *
+ * Un CODE du référentiel (`ref.document_types`), comme `recu_de_paiement` ou
+ * `justificatif_paiement` ailleurs — pas une valeur réglementaire. Son dossier
+ * (« Fiscal et social ») n'est pas écrit ici : il vient de
+ * `ref.document_types.dossier`, et la base refuse un code qu'elle ne connaît pas
+ * (`refus.referentiel.type_de_document`).
+ */
+const TYPE_DE_LA_CARTE = "carte_identification_fiscale";
+
+/** Ce que la lecture a lu, et de quoi le ranger — le PDF n'est fabriqué qu'après une lecture réussie. */
+interface CarteALire {
+  image: Blob;
+  papier: () => Promise<PickedFile | null>;
+}
 
 /**
  * La situation fiscale du dossier — lue sur la carte, arrêtée par la personne.
@@ -179,6 +203,12 @@ function FicheFiscale() {
 
   const [erreur, setErreur] = useState<string | null>(null);
   const [luDeLaCarte, setLuDeLaCarte] = useState<Set<string>>(new Set());
+  const [rangee, setRangee] = useState(false);
+  const sept = useDossiers();
+  /** Le dossier de la bibliothèque où la carte entre : lu dans le référentiel, jamais écrit ici. */
+  const dossierDeLaCarte = sept.parCode(
+    dossierDeLaPiece({ typeDeDocument: TYPE_DE_LA_CARTE, kind: null }, sept.types),
+  );
 
   const [regimeImposition, setRegimeImposition] = useState("");
   const [regimeTva, setRegimeTva] = useState("");
@@ -252,17 +282,56 @@ function FicheFiscale() {
     setSeme(true);
   }, [courante.data, seme]);
 
+  /*
+   * ======================================== LA CARTE LUE ENTRE DANS LA BIBLIOTHÈQUE
+   *
+   * 6 décembre 2026, le dirigeant : la carte importée doit se retrouver dans la
+   * bibliothèque, avec les documents fiscaux. Elle y entre par le MÊME chemin
+   * qu'une pièce photographiée (`deposerUnPapier`) : la file, hors ligne compris,
+   * la visibilité de la capture (`personnel` : rien ne part au cabinet sans un
+   * geste), et le dossier que le référentiel donne à son type. La file ne
+   * demande pas de lecture d'un papier `personnel` : la carte, déjà lue ici,
+   * n'est pas relue — ni payée — une seconde fois.
+   *
+   * Seulement après une lecture RÉUSSIE : une photo floue que l'œil n'a pas pu
+   * lire n'a rien à faire dans la bibliothèque.
+   */
+  const rangement = useMutation({
+    mutationFn: async (papier: CarteALire["papier"]) => {
+      const pris = await papier();
+      if (!pris) return null;
+      return deposerUnPapier(pris, {
+        tenantId: pme.tenantId,
+        entityId: pme.entityId,
+        vis: visibiliteALaCapture({ mandatActif: pme.aUnCabinet }),
+        documentKind: TYPE_DE_LA_CARTE,
+      });
+    },
+    onSuccess: async (cle) => {
+      if (cle === null) return;
+      setRangee(true);
+      await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
+    },
+    onError: (e: unknown) =>
+      setErreur(
+        t("pme.fiche.carteNonRangee", { raison: texteDeLErreur(e, OU, t("common.error")) }),
+      ),
+  });
+
   /** Une image, lue par l'œil, qui remplit le formulaire sans rien décider. */
   const lecture = useMutation({
     // Les octets partent tels quels : l'œil les reçoit par leur propre route,
     // sans passer par une adresse de données de plusieurs mégaoctets.
-    mutationFn: (blob: Blob) =>
-      office().malica.lireCarte({
+    mutationFn: async (carte: CarteALire) => ({
+      res: await office().malica.lireCarte({
         jurisdiction: pme.jurisdiction,
         tenantId: pme.tenantId,
-        fichier: blob,
+        fichier: carte.image,
       }),
-    onSuccess: (res) => {
+      papier: carte.papier,
+    }),
+    onMutate: () => setRangee(false),
+    onSuccess: ({ res, papier }) => {
       setErreur(null);
       const c = res.carte;
       const lus = new Set<string>();
@@ -285,8 +354,13 @@ function FicheFiscale() {
         lus.add("debut_activite");
       }
       setLuDeLaCarte(lus);
+      rangement.mutate(papier);
     },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+    onError: (e: unknown) => {
+      // La lecture parle en codes (« lecture.illisible ») : la même phrase que pour une pièce.
+      const code = e instanceof Error ? codeDeLecture(e.message) : null;
+      setErreur(code ? t(RAISON_LONGUE[code]) : texteDeLErreur(e, OU, t("common.error")));
+    },
   });
 
   /*
@@ -304,8 +378,9 @@ function FicheFiscale() {
   const importer = useMutation({
     // Une carte se lit sur une face : un seul fichier, le premier.
     mutationFn: async (moyen: CaptureKind) => (await files.choisir(moyen, false))[0] ?? null,
+    // Importée, la carte est déjà un PDF (une image est cadrée et encodée par `files`).
     onSuccess: (pris) => {
-      if (pris) lecture.mutate(pris.blob);
+      if (pris) lecture.mutate({ image: pris.blob, papier: () => Promise.resolve(pris) });
     },
     onError: (e: unknown) =>
       setErreur(
@@ -317,8 +392,14 @@ function FicheFiscale() {
   const prise = usePriseDeVue({
     // Une carte tient sur une face : le scanner de l'appareil s'arrête à une page.
     pagesMax: 1,
-    surPages: (pages) => {
-      if (pages[0]) lecture.mutate(pages[0]);
+    surPages: (pages, dejaCadrees) => {
+      const image = pages[0];
+      // L'œil lit l'image ; la bibliothèque garde un PDF, comme pour toute pièce photographiée.
+      if (image)
+        lecture.mutate({
+          image,
+          papier: () => files.scanPages([image], { dejaCadree: dejaCadrees }, "carte"),
+        });
     },
     /*
      * Le repli DOIT photographier : sur un téléphone en HTTP, là où notre
@@ -327,7 +408,7 @@ function FicheFiscale() {
      */
     surRepli: () => importer.mutate("photo"),
   });
-  const occupe = lecture.isPending || importer.isPending;
+  const occupe = lecture.isPending || importer.isPending || rangement.isPending;
 
   const enregistrement = useMutation({
     mutationFn: () =>
@@ -472,6 +553,12 @@ function FicheFiscale() {
             <div className="mur">
               <IconeInfo />
               <p>{t("fiche.lu", { count: luDeLaCarte.size })}</p>
+            </div>
+          ) : null}
+          {rangee && dossierDeLaCarte ? (
+            <div className="mur" role="status">
+              <IconeInfo />
+              <p>{t("pme.fiche.carteRangee", { dossier: dossierDeLaCarte.libelle })}</p>
             </div>
           ) : null}
 

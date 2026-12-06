@@ -37,37 +37,59 @@ import {
   type FieldCitation,
   type ReadFlag,
 } from "./token-plan.ts";
-import { parseJsonLoose, relever } from "./vision.ts";
+import { parseJsonLoose, relever, toRef } from "./vision.ts";
 
-import { z } from "zod";
-import type { CarteLue, LectureDeCarte } from "@malica/socle/ports/malica";
+import type { CarteLue, LectureDeCarte, TokenRef } from "@malica/socle/ports/malica";
 
-const RefSchema = z
-  .object({
-    page: z.coerce.number().int().min(1).default(1),
-    ordinal: z.coerce.number().int().min(0),
-    ordinal_end: z.coerce.number().int().min(0).nullish(),
-  })
-  .nullable()
-  .optional();
+/** Les champs que le désignateur DÉSIGNE par un emplacement du plan. */
+const CHAMPS_DESIGNES = [
+  "raison_sociale",
+  "matricule_fiscal",
+  "adresse",
+  "activite",
+  "debut_activite",
+  "etablissement",
+] as const;
+type ChampDesigne = (typeof CHAMPS_DESIGNES)[number];
 
 /**
- * Ce que le désignateur rend : des emplacements, et deux codes choisis.
+ * Ce que le désignateur rend : des emplacements, et deux codes choisis — lus
+ * comme une PROPOSITION, jamais comme une saisie.
  *
- * Les régimes sont les seuls champs qui ne soient pas un emplacement — parce
- * qu'ils ne sont pas une valeur à recopier mais une catégorie à reconnaître.
- * Ils sont bornés par la liste transmise, et revalidés en base.
+ * ============================================ 6 DÉCEMBRE 2026, « L'IMPORT ÉCHOUE »
+ *
+ * La réponse passait par un schéma strict. Le désignateur rend l'absence d'un
+ * champ sous la forme de son gabarit — `{"page":null,"ordinal":null}` — ou un
+ * régime vide : le schéma levait, et la route rendait `refus.saisie.mal_formee`,
+ * « les données envoyées sont mal formées », à quelqu'un qui n'avait rien saisi.
+ * Pire, un `ordinal` nul était COERCÉ en 0 : le premier token du plan était cité.
+ * Et la plage `ordinal_end` n'atteignait jamais le plan, qui la lit sous le nom
+ * `ordinalEnd` : une raison sociale se réduisait à son premier mot, une date en
+ * toutes lettres à son jour — et ne se lisait donc pas.
+ *
+ * L'emplacement passe maintenant par `toRef`, la même conversion que celle des
+ * pièces : ce qui ne désigne pas un token vaut `null`, et la plage arrive au
+ * plan. Les régimes ne sont que des candidats : `codeConnu`, plus bas, ne garde
+ * qu'un code de la liste que la base a donnée — le modèle propose, la liste
+ * décide, et la base le revalide à l'enregistrement de la fiche.
  */
-const DesignationCarte = z.object({
-  raison_sociale: RefSchema,
-  matricule_fiscal: RefSchema,
-  adresse: RefSchema,
-  activite: RefSchema,
-  debut_activite: RefSchema,
-  etablissement: RefSchema,
-  regime_imposition: z.string().min(1).nullish(),
-  regime_tva: z.string().min(1).nullish(),
-});
+function designationDeLaCarte(reponse: unknown): {
+  refs: Record<ChampDesigne, TokenRef | null>;
+  regime_imposition: string | null;
+  regime_tva: string | null;
+} {
+  const brut =
+    typeof reponse === "object" && reponse !== null ? (reponse as Record<string, unknown>) : {};
+  const code = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  return {
+    refs: Object.fromEntries(CHAMPS_DESIGNES.map((c) => [c, toRef(brut[c])])) as Record<
+      ChampDesigne,
+      TokenRef | null
+    >,
+    regime_imposition: code(brut["regime_imposition"]),
+    regime_tva: code(brut["regime_tva"]),
+  };
+}
 
 export const SYSTEM_CARTE = `Tu es un désignateur. On te donne le plan de tokens relevé sur une CARTE
 D'IDENTIFICATION FISCALE tunisienne.
@@ -123,7 +145,8 @@ export async function lireCarteFiscale(params: {
     ...(params.bytes ? { bytes: params.bytes } : {}),
   });
   const tokens = releve.tokens;
-  if (tokens.length === 0) throw new Error("aucun token lisible sur la carte");
+  // Rien de lisible sur la carte : un code que l'écran dit, pas une panne anonyme.
+  if (tokens.length === 0) throw new Error("lecture.vide");
 
   const plan = tokens
     .map(
@@ -164,18 +187,23 @@ export async function lireCarteFiscale(params: {
   }
   await params.noter?.(passe);
 
-  const design = DesignationCarte.parse(parseJsonLoose(passe.answer));
+  /*
+   * Une réponse qui n'est pas du JSON est une lecture qui n'a rien rendu : un
+   * code, que l'écran dit dans la langue de la personne — pas une panne anonyme.
+   */
+  let reponse: unknown;
+  try {
+    reponse = parseJsonLoose(passe.answer);
+  } catch {
+    throw new Error("lecture.illisible");
+  }
+  const design = designationDeLaCarte(reponse);
 
   const citations: FieldCitation[] = [];
   const flags: ReadFlag[] = [];
-  const prendre = (
-    champ: string,
-    ref: { page: number; ordinal: number } | null | undefined,
-    genre: "text" | "date",
-    zone: string,
-  ): string | null => {
+  const prendre = (champ: ChampDesigne, genre: "text" | "date", zone: string): string | null => {
     const lu = genre === "date" ? { date: params.dates } : "text";
-    const r = resolveFromTokenPlan(tokens, champ, ref ?? null, lu, zone, {
+    const r = resolveFromTokenPlan(tokens, champ, design.refs[champ], lu, zone, {
       zone,
       uiField: `carte.${champ}`,
     });
@@ -191,17 +219,17 @@ export async function lireCarteFiscale(params: {
    * ailleurs, pas ici. On écarte plutôt que de laisser la base refuser plus
    * tard — l'écran doit montrer un champ vide à compléter, pas une erreur.
    */
-  const codeConnu = (axe: "imposition" | "tva", code: string | null | undefined) =>
+  const codeConnu = (axe: "imposition" | "tva", code: string | null) =>
     code && params.regimes.some((r) => r.axe === axe && r.code === code) ? code : null;
 
   const candidat: CarteLue = {
     contract: "carte_fiscale.v1",
-    raison_sociale: prendre("raison_sociale", design.raison_sociale, "text", "entete"),
-    matricule_fiscal: prendre("matricule_fiscal", design.matricule_fiscal, "text", "entete"),
-    adresse: prendre("adresse", design.adresse, "text", "entete"),
-    activite: prendre("activite", design.activite, "text", "corps"),
-    debut_activite: prendre("debut_activite", design.debut_activite, "date", "corps"),
-    etablissement: prendre("etablissement", design.etablissement, "text", "corps"),
+    raison_sociale: prendre("raison_sociale", "text", "entete"),
+    matricule_fiscal: prendre("matricule_fiscal", "text", "entete"),
+    adresse: prendre("adresse", "text", "entete"),
+    activite: prendre("activite", "text", "corps"),
+    debut_activite: prendre("debut_activite", "date", "corps"),
+    etablissement: prendre("etablissement", "text", "corps"),
     regime_imposition: codeConnu("imposition", design.regime_imposition),
     regime_tva: codeConnu("tva", design.regime_tva),
     // La carte ne porte pas la clôture d'exercice : l'expert la renseigne.

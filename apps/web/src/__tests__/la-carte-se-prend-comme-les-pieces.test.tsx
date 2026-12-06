@@ -14,7 +14,10 @@
  *   2. chacune nourrit la MÊME lecture qu'avant (`malica.lireCarte`), et ce
  *      qui est lu reste marqué « lu » — distinct de ce qui est saisi ;
  *   3. une seule caméra dans le produit : aucun écran n'importe le cadrage
- *      de la page en direct, tous passent par `usePriseDeVue`.
+ *      de la page en direct, tous passent par `usePriseDeVue` ;
+ *   4. (6 décembre 2026) une carte LUE entre dans la bibliothèque par le chemin
+ *      des pièces (`deposerUnPapier`), sous son type du référentiel ; une carte
+ *      que la lecture n'a pas lue n'y entre pas, et l'échec se dit par son code.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -29,6 +32,8 @@ const api = vi.hoisted(() => ({
   etablirFiche: vi.fn(),
   choisir: vi.fn(),
   capturer: vi.fn(),
+  scanPages: vi.fn(),
+  deposer: vi.fn(),
   natif: false,
 }));
 
@@ -41,7 +46,7 @@ vi.mock("@/i18n", () => ({
 }));
 vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "t1", jurisdiction: "TN" }),
+  usePme: () => ({ tenantId: "t1", entityId: null, jurisdiction: "TN", aUnCabinet: true }),
 }));
 vi.mock("@/capabilities/files", () => {
   class FichierNonPdf extends Error {
@@ -55,9 +60,14 @@ vi.mock("@/capabilities/files", () => {
       scannerDeLAppareil: () =>
         api.natif ? { origine: "natif", capturer: (max?: number) => api.capturer(max) } : null,
       choisir: (moyen: string, plusieurs?: boolean) => api.choisir(moyen, plusieurs),
+      scanPages: (pages: Blob[], options: unknown, nom: string) =>
+        api.scanPages(pages, options, nom),
     },
   };
 });
+vi.mock("@/lib/deposer-un-papier", () => ({
+  deposerUnPapier: (pris: unknown, p: unknown) => api.deposer(pris, p),
+}));
 vi.mock("@/components/malica/CameraScanner", () => ({
   CameraScanner: ({ onDone }: { onDone: (pages: Blob[]) => void }) => (
     <button type="button" onClick={() => onDone([prise])}>
@@ -77,10 +87,25 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       etablirFiche: api.etablirFiche,
     },
     malica: { lireCarte: api.lireCarte },
+    referential: {
+      dossiers: async () => [
+        {
+          code: "fiscal_social",
+          libelle: "Fiscal et social",
+          teinte: "",
+          periode: "annee",
+          typeParDefaut: "document_fiscal_social",
+        },
+      ],
+      typesDeDocument: async () => [
+        { code: "carte_identification_fiscale", dossier: "fiscal_social", dossierSiVente: null },
+      ],
+    },
   }),
 }));
 
 const prise = new Blob(["recto"], { type: "image/jpeg" });
+const pdfDeLaPrise = new Blob(["%PDF-1.7 recto"], { type: "application/pdf" });
 
 import { Route } from "../routes/_authenticated/pme.fiche";
 
@@ -125,6 +150,10 @@ beforeEach(() => {
   api.etablirFiche.mockReset().mockResolvedValue(undefined);
   api.choisir.mockReset();
   api.capturer.mockReset();
+  api.scanPages
+    .mockReset()
+    .mockResolvedValue({ blob: pdfDeLaPrise, name: "carte.pdf", source: "photo" });
+  api.deposer.mockReset().mockResolvedValue("cle-1");
 });
 afterEach(cleanup);
 
@@ -225,6 +254,58 @@ describe("la fiche : ce qui est lu reste distinct de ce qui est saisi", () => {
       regimeImposition: "reel",
       source: "carte",
     });
+  });
+});
+
+describe("la carte lue entre dans la bibliothèque, avec les documents fiscaux", () => {
+  const attendu = {
+    tenantId: "t1",
+    entityId: null,
+    vis: "personnel",
+    documentKind: "carte_identification_fiscale",
+  };
+
+  it("importée : le fichier lu est rangé sous son type, et l'écran nomme le dossier du référentiel", async () => {
+    const fichier = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    const pris = { blob: fichier, name: "carte.pdf", source: "pdf" };
+    api.choisir.mockResolvedValue([pris]);
+    monter();
+
+    fireEvent.click(screen.getByRole("button", { name: "pme.doc.importer" }));
+
+    await waitFor(() => expect(api.deposer).toHaveBeenCalledTimes(1));
+    expect(api.deposer).toHaveBeenCalledWith(pris, attendu);
+    expect(await screen.findByText("pme.fiche.carteRangee")).toBeTruthy();
+  });
+
+  it("photographiée : l'œil lit l'image, la bibliothèque garde son PDF", async () => {
+    api.natif = true;
+    api.capturer.mockResolvedValue([prise]);
+    monter();
+
+    fireEvent.click(screen.getByRole("button", { name: "pme.capture.photo" }));
+
+    await waitFor(() => expect(api.deposer).toHaveBeenCalledTimes(1));
+    expect(api.lireCarte.mock.calls[0]?.[0]).toMatchObject({ fichier: prise });
+    expect(api.scanPages).toHaveBeenCalledWith([prise], { dejaCadree: true }, "carte");
+    expect(api.deposer).toHaveBeenCalledWith(
+      { blob: pdfDeLaPrise, name: "carte.pdf", source: "photo" },
+      attendu,
+    );
+  });
+
+  it("une carte que la lecture n'a pas lue n'est pas rangée, et l'échec se dit par son code", async () => {
+    const { ErreurApi } = await import("@/lib/transport/erreurs");
+    api.lireCarte.mockRejectedValue(new ErreurApi("lecture.illisible", 500));
+    api.choisir.mockResolvedValue([
+      { blob: new Blob(["%PDF-1.7"], { type: "application/pdf" }), name: "c.pdf", source: "pdf" },
+    ]);
+    monter();
+
+    fireEvent.click(screen.getByRole("button", { name: "pme.doc.importer" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("pme.lire.illisible");
+    expect(api.deposer).not.toHaveBeenCalled();
   });
 });
 

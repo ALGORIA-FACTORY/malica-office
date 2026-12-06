@@ -5799,6 +5799,9 @@ export const en: Dict = {
   "pme.fiche.barre": "Your tax profile",
   "pme.fiche.secCarte": "Your card",
   "pme.fiche.cartePasLue": "not read yet",
+  "pme.fiche.carteRangee": "Your card is filed in the library, in the “{dossier}” folder.",
+  "pme.fiche.carteNonRangee":
+    "Your card was read, but it could not be filed in the library: {raison}",
   "pme.fiche.panCarte": "Photograph the tax identification card: I fill in what I read on it.",
   "pme.fiche.regleSaisie":
     "Typing it in remains possible, but it is flagged: a typed regime does not carry the same proof as one read from the card.",

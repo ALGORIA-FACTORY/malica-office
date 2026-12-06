@@ -5554,6 +5554,8 @@ export const ar: Dict = {
   "pme.fiche.barre": "وضعيتكم الجبائية",
   "pme.fiche.secCarte": "بطاقتكم",
   "pme.fiche.cartePasLue": "لم تُقرأ بعد",
+  "pme.fiche.carteRangee": "حُفظت بطاقتك في المكتبة، في ملف «{dossier}».",
+  "pme.fiche.carteNonRangee": "قُرئت بطاقتك، لكن تعذّر حفظها في المكتبة: {raison}",
   "pme.fiche.panCarte": "صوّروا بطاقة التعريف الجبائي: أملأ ما أقرؤه فيها.",
   "pme.fiche.regleSaisie":
     "يبقى الإدخال اليدوي ممكنًا، لكن يُشار إليه: النظام المكتوب يدويًا لا يملك قيمة الإثبات نفسها كالنظام المقروء من البطاقة.",
