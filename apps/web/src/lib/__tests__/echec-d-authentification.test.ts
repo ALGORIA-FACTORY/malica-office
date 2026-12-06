@@ -59,9 +59,9 @@ describe("la longueur du mot de passe, pendant la saisie", () => {
 });
 
 describe("l'adresse déjà prise (A-05)", () => {
-  it("renvoie à l'onglet de connexion sous son vrai nom, dans chaque langue", () => {
+  it("renvoie au bouton « Se connecter » sous son vrai nom, dans chaque langue", () => {
     for (const m of [fr, en, ar] as Array<Record<string, string>>) {
-      expect(m["auth.error.userExists"]).toContain(m["auth.tab.signin"]);
+      expect(m["auth.error.userExists"]).toContain(m["arrivee.connexion.entrer"]);
     }
   });
 });

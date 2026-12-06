@@ -8,6 +8,12 @@
  *
  * Il ne paraît que si le serveur a un identifiant de client Google (`/auth/fournisseurs`), et
  * jamais dans l'application installée : Google refuse sa connexion dans une vue web embarquée.
+ *
+ * Le dessin de l'arrivée (6 décembre 2026) : Google en premier, puis « ou », puis l'e-mail.
+ * « ou » ne paraît qu'avec le bouton : sans Google, l'e-mail vient seul. La pilule que l'on voit
+ * est celle de la maquette (le G en couleurs sur le fond de l'écran, en clair comme en sombre) ;
+ * le bouton officiel de Google est posé dessus, transparent, et c'est lui qui reçoit le clic :
+ * aucun secret de client n'est nécessaire, le jeton vient de Google comme avant.
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -54,11 +60,35 @@ function chargerGoogle(): Promise<void> {
   return chargement;
 }
 
+/** Le G de Google, en couleurs, tel que la maquette le pose sur la pilule. */
+function LogoGoogle() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"
+      />
+    </svg>
+  );
+}
+
 export function ContinuerAvecGoogle({
   inscription,
   onConnecte,
 }: {
-  /** Sur l'onglet « Créer un accès » : Google dit « S'inscrire avec Google ». */
+  /** À la création d'un accès : Google le sait (`context: "signup"`). */
   inscription: boolean;
   /** La session est ouverte : l'écran mène où il mène après une connexion. */
   onConnecte: (nouveau: boolean) => void;
@@ -69,6 +99,16 @@ export function ContinuerAvecGoogle({
   const [erreur, setErreur] = useState<string | null>(null);
   const rappel = useRef(onConnecte);
   rappel.current = onConnecte;
+  // La largeur de la pilule : le bouton de Google, posé dessus, la couvre toute (400 px au
+  // plus), et se redessine si elle change (rotation, fenêtre).
+  const [largeur, setLargeur] = useState(0);
+  useEffect(() => {
+    const el = cadre.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const veille = new ResizeObserver(() => setLargeur(Math.round(el.clientWidth)));
+    veille.observe(el);
+    return () => veille.disconnect();
+  }, [client]);
 
   useEffect(() => {
     if (estNatif()) return;
@@ -104,16 +144,15 @@ export function ContinuerAvecGoogle({
               .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)));
           },
         });
-        const sombre = document.documentElement.classList.contains("dark");
         cadre.current.replaceChildren();
         google.accounts.id.renderButton(cadre.current, {
           type: "standard",
-          theme: sombre ? "filled_black" : "outline",
+          theme: "outline",
           size: "large",
-          shape: "rectangular",
-          text: inscription ? "signup_with" : "continue_with",
+          shape: "pill",
+          text: "continue_with",
           logo_alignment: "center",
-          width: Math.min(400, Math.max(200, cadre.current.clientWidth || 320)),
+          width: Math.min(400, Math.max(200, largeur || cadre.current.clientWidth || 320)),
           locale,
         });
       })
@@ -123,20 +162,28 @@ export function ContinuerAvecGoogle({
     return () => {
       actif = false;
     };
-  }, [client, inscription, locale, t]);
+  }, [client, inscription, locale, t, largeur]);
 
   if (!client) return null;
   return (
-    <div className="cx-google" data-connexion-google>
-      <p className="cx-ou" aria-hidden="true">
-        <span>{t("auth.ou")}</span>
-      </p>
-      <div ref={cadre} className="cx-google-bouton" />
+    <>
+      <div className="arv-google" data-connexion-google>
+        {/* La pilule de la maquette, que l'on voit ; le bouton de Google, posé dessus et
+            transparent, reçoit le clic et le clavier : la connexion reste la sienne. */}
+        <span className="arv-google-visuel" aria-hidden="true">
+          <LogoGoogle />
+          {t("arrivee.google")}
+        </span>
+        <div ref={cadre} className="arv-google-cadre" />
+      </div>
       {erreur && (
-        <p role="alert" className="cx-msg cx-err">
+        <p role="alert" className="arv-msg" data-ton="erreur">
           {erreur}
         </p>
       )}
-    </div>
+      <p className="arv-ou" aria-hidden="true">
+        {t("auth.ou")}
+      </p>
+    </>
   );
 }

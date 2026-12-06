@@ -38,9 +38,9 @@ export async function seConnecter(page: Page, email: string, motDePasse = MOT_DE
   const hydratee = page.waitForResponse((r) => r.url().includes("/auth/session"));
   await page.goto("/auth");
   await hydratee;
-  await page.getByLabel(/Adresse e-mail|Email address|البريد الإلكتروني/).fill(email);
+  await page.getByLabel(/^(E-mail|Email|البريد الإلكتروني)$/).fill(email);
   await page.getByLabel(/Mot de passe|Password|كلمة المرور/).fill(motDePasse);
-  await page.getByRole("button", { name: /^(Entrer|Enter|دخول)$/ }).click();
+  await page.getByRole("button", { name: /^(Se connecter|Sign in|تسجيل الدخول)$/ }).click();
   await expect(page).not.toHaveURL(/\/auth$/);
 }
 

@@ -1,33 +1,34 @@
 /**
- * La suite de l'arrivée : le forfait, puis la comptabilité (recette du 14 novembre 2026, C1).
+ * La suite de l'arrivée : l'offre, la comptabilité, puis le téléphone (maquettes C, F et H,
+ * 6 décembre 2026).
  *
- * « C'est exact — commencer » annonçait « choisir votre forfait, puis inviter votre
- * comptabilité — ou pas », puis ouvrait directement « Ajouter des pièces ». Cet écran tient
- * la promesse, en deux temps : le forfait se choisit dans les Réglages (sa page existe déjà),
- * puis la comptabilité s'invite au même endroit, ou se passe d'un geste.
+ * Trois étapes, dans le cadre de l'arrivée (étapes 3, 4 et 5 sur 5) :
  *
- * Il ne crée ni ne change rien lui-même : il mène aux écrans qui écrivent. Le retour ramène à
- * l'accueil ; l'arrivée est déjà marquée vue par « C'est exact ».
- *
- * La comptabilité ne se redemande pas (le dirigeant, 23 novembre 2026) : invitée à la
- * création, ou déjà sous mandat, l'étape 2 est passée.
- *
- * Puis « Malica Office sur votre téléphone » (maquette H, 4 décembre 2026) : le web, Google Play,
- * l'App Store, et « Continuer sur ce navigateur ». L'installation ne se propose qu'une fois le
- * compte prêt ; dans l'application installée (la coque), l'étape n'a pas lieu d'être.
+ *   — **Votre offre** : garder l'essai gratuit, ou choisir une offre et la payer d'un geste
+ *     (`OffreDeLArrivee`). La coque Android, qui ne vend rien, garde « Continuer » seul.
+ *   — **Votre comptable** : son e-mail, « Envoyer l'invitation », ou « Plus tard ». L'invitation
+ *     part par le même envoi que Réglages › Sociétés. Invitée, ou déjà sous mandat, la
+ *     comptabilité ne se redemande pas (le dirigeant, 23 novembre 2026) : l'étape est passée.
+ *   — **Sur votre téléphone** : le web, Google Play et l'App Store, puis « Ouvrir mon espace ».
+ *     L'installation ne se propose qu'une fois le compte prêt ; dans l'application installée
+ *     (la coque), l'étape n'a pas lieu d'être.
  */
-import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { estInstallee, estNatif } from "@/capabilities/coque";
 import { useInstallerLApplication } from "@/capabilities/installation-pwa";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
-import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
+import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { usePme } from "@/components/malica/pme-context";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useI18n } from "@/i18n";
+import { marquerLArriveeEnCours, oublierLArriveeEnCours } from "@/lib/arrivee-en-cours";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
-import { lazy, Suspense, useState } from "react";
+import { office } from "@/verticals/malica-office/composition";
 
 type Etape = "forfait" | "comptabilite" | "telephone";
 
@@ -36,14 +37,16 @@ type Etape = "forfait" | "comptabilite" | "telephone";
  * directement (et non la constante importée) pour que l'import différé disparaisse du paquet
  * de la coque avant le découpage en morceaux — vérifié en CI par `outils/coque-sans-commerce.mjs`.
  */
-const ChangerDOffre = __COMMERCE__
+const OffreDeLArrivee = __COMMERCE__
   ? lazy(() =>
-      import("@/components/malica/abonnement-pilote").then((m) => ({ default: m.ChangerDOffre })),
+      import("@/components/malica/abonnement-pilote").then((m) => ({
+        default: m.OffreDeLArrivee,
+      })),
     )
   : null;
 
 export const Route = createFileRoute("/_authenticated/pme/suite")({
-  // L'étape vit dans l'adresse : la flèche des Réglages y ramène à la même étape.
+  // L'étape vit dans l'adresse : la flèche y ramène à la même étape.
   validateSearch: (s: Record<string, unknown>): { etape: Etape } => ({
     etape: s["etape"] === "comptabilite" || s["etape"] === "telephone" ? s["etape"] : "forfait",
   }),
@@ -63,106 +66,143 @@ function Suite() {
   const cabinet = useMonCabinet(tenantId);
   const invitation = useInvitationDeMaComptabilite(tenantId);
   const dejaInvitee = Boolean(cabinet.data) || invitation.data?.statut === "en_attente";
-  // L'offre cliquée sur le site, lue une fois : sa carte s'ouvre armée, prête à payer.
+  // L'offre cliquée sur le site, lue une fois : elle est choisie d'avance, prête à payer.
   const [offreDuSite] = useState(() => lireLOffreDuSite());
-  // Après la comptabilité : le téléphone sur le web, les pièces dans l'application installée.
+  // Après la comptabilité : le téléphone sur le web, l'accueil dans l'application installée.
   const apresLaComptabilite = estNatif()
-    ? ({ to: "/pme/capturer" } as const)
+    ? ({ to: "/pme" } as const)
     : ({ to: "/pme/suite", search: { etape: "telephone" } } as const);
+  // Le paiement d'une offre quitte Malica et revient sur sa page : elle saura mener à l'étape 4.
+  useEffect(() => {
+    if (etape === "forfait") marquerLArriveeEnCours();
+  }, [etape]);
+  const apresLOffre = () => {
+    oublierLOffreDuSite();
+    void navigate(
+      dejaInvitee ? apresLaComptabilite : { to: "/pme/suite", search: { etape: "comptabilite" } },
+    );
+  };
+
+  if (etape === "comptabilite") {
+    const titre = t("arrivee.compta.titre");
+    return (
+      <CadreArrivee
+        titre={titre}
+        etape="comptabilite"
+        retour={() => void navigate({ to: "/pme/suite", search: { etape: "forfait" } })}
+      >
+        <VotreComptable tenantId={tenantId} onSuite={() => void navigate(apresLaComptabilite)} />
+      </CadreArrivee>
+    );
+  }
+
+  if (etape === "telephone") {
+    return (
+      <CadreArrivee
+        titre={t("pme.suite.telephone")}
+        etape="telephone"
+        retour={() =>
+          void navigate(
+            dejaInvitee
+              ? { to: "/pme/suite", search: { etape: "forfait" } }
+              : { to: "/pme/suite", search: { etape: "comptabilite" } },
+          )
+        }
+      >
+        <SurVotreTelephone
+          onContinuer={() => {
+            oublierLArriveeEnCours();
+            void navigate({ to: "/pme" });
+          }}
+        />
+      </CadreArrivee>
+    );
+  }
+
+  const titre = t("arrivee.offre.titre");
+  return (
+    <CadreArrivee titre={titre} etape="offre" retour={() => void navigate({ to: "/pme" })}>
+      <h1 className="arv-titre-pc">{titre}</h1>
+      {OffreDeLArrivee ? (
+        <Suspense fallback={null}>
+          <OffreDeLArrivee
+            offreSuggeree={offreDuSite}
+            onSuite={apresLOffre}
+            onChoisie={oublierLOffreDuSite}
+          />
+        </Suspense>
+      ) : (
+        <>
+          <span className="arv-espace" />
+          <button type="button" className="arv-bouton" onClick={apresLOffre}>
+            {t("arrivee.continuer")}
+          </button>
+        </>
+      )}
+    </CadreArrivee>
+  );
+}
+
+/** F — l'e-mail de la comptabilité, et l'invitation part ; ou plus tard. */
+function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () => void }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  async function inviter(event: React.FormEvent) {
+    event.preventDefault();
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      await office().identity.inviterMaComptabilite(tenantId, email.trim());
+      await qc.invalidateQueries({ queryKey: ["invitation-de-ma-comptabilite"] });
+      onSuite();
+    } catch (e) {
+      setErreur(texteDeLErreur(e, "routes/_authenticated/pme.suite", t("common.error")));
+    } finally {
+      setEnvoi(false);
+    }
+  }
 
   return (
-    <div
-      data-ecran="suite"
-      data-famille="papiers"
-      className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col"
-    >
-      <div className="top">
-        <button
-          type="button"
-          className="bk"
-          aria-label={t("pme.regler.retour")}
-          onClick={() => void navigate({ to: "/pme" })}
-        >
-          <svg viewBox="0 0 24 24" className="g" aria-hidden>
-            <path d="M14.5 5.5L8 12l6.5 6.5" />
-          </svg>
-        </button>
-        <span className="ttl">{t("pme.suite.barre")}</span>
-        <EtapesDuDepart courante={etape} />
-      </div>
-
-      <div className="pad bp-suite">
-        <div className="dit">{t("pme.suite.titre")}</div>
-
-        {etape === "forfait" ? (
-          <>
-            <div className="sec">
-              <h2>{t("pme.suite.etape1")}</h2>
-              <span>{t("pme.suite.etape1.sous")}</span>
-            </div>
-            {/*
-             * Les offres se choisissent ICI, sans détour par les Réglages : c'est le même
-             * composant que Réglages › Abonnement (aucun doublon d'écran), qui mène droit au
-             * paiement. « Continuer » garde l'offre en cours (l'essai, s'il y en a un).
-             * La coque Android, qui ne vend rien, garde « Continuer » seul.
-             */}
-            {ChangerDOffre ? (
-              <Suspense fallback={null}>
-                <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
-              </Suspense>
-            ) : null}
-            <div className="go">
-              <button
-                type="button"
-                className="pr"
-                onClick={() => {
-                  oublierLOffreDuSite();
-                  void navigate(
-                    dejaInvitee
-                      ? apresLaComptabilite
-                      : { to: "/pme/suite", search: { etape: "comptabilite" } },
-                  );
-                }}
-              >
-                {t("pme.suite.continuer")}
-              </button>
-            </div>
-          </>
-        ) : etape === "comptabilite" ? (
-          <>
-            <div className="sec">
-              <h2>{t("pme.suite.etape2")}</h2>
-              <span>{t("pme.suite.etape2.sous")}</span>
-            </div>
-            <Link
-              to="/pme/reglages"
-              search={{ page: "societes", depuis: "comptabilite" }}
-              className="rw"
-            >
-              <span className="bd">
-                <b>{t("pme.suite.compta.inviter")}</b>
-                <span>{t("pme.suite.compta.inviter.aide")}</span>
-              </span>
-            </Link>
-            <button type="button" className="rw" onClick={() => void navigate(apresLaComptabilite)}>
-              <span className="bd">
-                <b>{t("pme.suite.compta.sans")}</b>
-                <span>{t("pme.suite.compta.sans.aide")}</span>
-              </span>
-            </button>
-          </>
-        ) : (
-          <SurVotreTelephone onContinuer={() => void navigate({ to: "/pme/capturer" })} />
-        )}
-      </div>
-    </div>
+    <form onSubmit={inviter} className="arv-colonne">
+      <h1>{t("arrivee.compta.carte")}</h1>
+      <p className="arv-sous">{t("arrivee.compta.carte.sous")}</p>
+      <label className="arv-champ">
+        {t("arrivee.compta.email")}
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          autoComplete="email"
+          inputMode="email"
+          aria-invalid={erreur ? true : undefined}
+        />
+      </label>
+      {erreur ? (
+        <p role="alert" className="arv-msg" data-ton="erreur">
+          {erreur}
+        </p>
+      ) : null}
+      <span className="arv-espace" />
+      <button type="submit" className="arv-bouton" disabled={envoi || email.trim() === ""}>
+        {envoi ? t("auth.pending") : t("arrivee.compta.envoyer")}
+      </button>
+      <button type="button" className="arv-bouton" data-genre="second" onClick={onSuite}>
+        {t("arrivee.plusTard")}
+      </button>
+    </form>
   );
 }
 
 /**
- * Les trois portes de Malica Office, comme sur le site : le web (l'application installable),
- * Google Play et l'App Store. Les deux magasins se disent « Bientôt » tant que leur fiche
- * publique n'est pas ouverte : aucun lien n'est écrit en dur, aucun lien de test n'est montré.
+ * H — les trois portes de Malica Office, comme sur le site : le web (l'application
+ * installable), Google Play et l'App Store. Les deux magasins se disent « Bientôt » tant que
+ * leur fiche publique n'est pas ouverte : aucun lien n'est écrit en dur, aucun lien de test
+ * n'est montré.
  */
 function SurVotreTelephone({ onContinuer }: { onContinuer: () => void }) {
   const { t } = useI18n();
@@ -180,65 +220,67 @@ function SurVotreTelephone({ onContinuer }: { onContinuer: () => void }) {
   );
   return (
     <>
-      <div className="sec">
-        <h2>{t("pme.suite.telephone")}</h2>
-        <span>{t("pme.suite.telephone.sous")}</span>
-      </div>
-      <div className="apps">
-        {installer && !installee ? (
-          <button type="button" className="app" data-app="web" onClick={installer}>
-            {web}
-          </button>
-        ) : (
-          <div className="app" data-app="web">
-            {web}
-          </div>
-        )}
-        <div className="app" data-app="android" aria-disabled="true">
-          <svg viewBox="0 0 24 26" aria-hidden>
-            <path
-              d="M1.5 1.2L13.4 13 1.5 24.8c-.4-.3-.6-.8-.6-1.4V2.6c0-.6.2-1.1.6-1.4z"
-              fill="#00D7FE"
-            />
-            <path d="M17.4 9L13.4 13l4 4 4.5-2.6c1.3-.7 1.3-2.2 0-2.9z" fill="#FFCE00" />
-            <path d="M13.4 13L1.5 24.8c.4.4 1.1.5 1.9.1L17.4 17z" fill="#FF3A44" />
-            <path d="M13.4 13L17.4 9 3.4 1.1c-.8-.4-1.5-.3-1.9.1z" fill="#00F076" />
-          </svg>
-          <span>
-            <small>{t("pme.suite.telephone.android.petit")}</small>
-            <b>Google Play</b>
-          </span>
-          <em>{t("pme.suite.telephone.bientot")}</em>
-        </div>
-        <div className="app" data-app="ios" aria-disabled="true">
-          <svg viewBox="0 0 17 20" aria-hidden>
-            <path
-              fill="currentColor"
-              d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1 7.4c-1.9 3.3-.5 8.2 1.4 10.9.9 1.3 2 2.8 3.4 2.7 1.4-.1 1.9-.9 3.5-.9s2.1.9 3.5.9c1.5 0 2.4-1.3 3.3-2.7 1-1.5 1.5-3 1.5-3.1-.1 0-2.9-1.1-3-4.6zM11.5 3c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5z"
-            />
-          </svg>
-          <span>
-            <small>{t("pme.suite.telephone.ios.petit")}</small>
-            <b>App Store</b>
-          </span>
-          <em>{t("pme.suite.telephone.bientot")}</em>
-        </div>
-      </div>
-      {installee || installer ? null : <p className="aide">{t("pme.suite.telephone.web.aide")}</p>}
-      <div className="go">
-        <button type="button" className="pr" onClick={onContinuer}>
-          {t("pme.suite.telephone.continuer")}
+      <h1>{t("pme.suite.telephone")}</h1>
+      <p className="arv-sous">{t("pme.suite.telephone.sous")}</p>
+      {installer && !installee ? (
+        <button type="button" className="arv-magasin" data-app="web" onClick={installer}>
+          {web}
         </button>
+      ) : (
+        <div className="arv-magasin" data-app="web">
+          {web}
+        </div>
+      )}
+      <div className="arv-magasin" data-app="android" aria-disabled="true">
+        <svg width="22" height="24" viewBox="0 0 24 26" aria-hidden>
+          <path
+            d="M1.5 1.2L13.4 13 1.5 24.8c-.4-.3-.6-.8-.6-1.4V2.6c0-.6.2-1.1.6-1.4z"
+            fill="#00D7FE"
+          />
+          <path d="M17.4 9L13.4 13l4 4 4.5-2.6c1.3-.7 1.3-2.2 0-2.9z" fill="#FFCE00" />
+          <path d="M13.4 13L1.5 24.8c.4.4 1.1.5 1.9.1L17.4 17z" fill="#FF3A44" />
+          <path d="M13.4 13L17.4 9 3.4 1.1c-.8-.4-1.5-.3-1.9.1z" fill="#00F076" />
+        </svg>
+        <span>
+          <small>{t("pme.suite.telephone.android.petit")}</small>
+          <b>Google Play</b>
+        </span>
+        <em>{t("pme.suite.telephone.bientot")}</em>
       </div>
+      <div className="arv-magasin" data-app="ios" aria-disabled="true">
+        <svg width="20" height="24" viewBox="0 0 17 20" aria-hidden>
+          <path
+            fill="currentColor"
+            d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1 7.4c-1.9 3.3-.5 8.2 1.4 10.9.9 1.3 2 2.8 3.4 2.7 1.4-.1 1.9-.9 3.5-.9s2.1.9 3.5.9c1.5 0 2.4-1.3 3.3-2.7 1-1.5 1.5-3 1.5-3.1-.1 0-2.9-1.1-3-4.6zM11.5 3c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5z"
+          />
+        </svg>
+        <span>
+          <small>{t("pme.suite.telephone.ios.petit")}</small>
+          <b>{t("pme.suite.telephone.ios")}</b>
+        </span>
+        <em>{t("pme.suite.telephone.bientot")}</em>
+      </div>
+      {installee || installer ? null : (
+        <p className="arv-aide">{t("pme.suite.telephone.web.aide")}</p>
+      )}
+      <span className="arv-espace" />
+      <button type="button" className="arv-bouton" onClick={onContinuer}>
+        {t("pme.suite.telephone.continuer")}
+      </button>
     </>
   );
 }
 
 function IconeWeb() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className="g">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
     </svg>
   );
 }

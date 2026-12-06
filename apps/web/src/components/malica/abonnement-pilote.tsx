@@ -587,6 +587,202 @@ export function ChangerDOffre({
   );
 }
 
+/* ------------------------------------------------------- l'offre de l'arrivée */
+
+/**
+ * « Votre offre », troisième étape de l'arrivée (maquette C, 6 décembre 2026) : l'offre en cours
+ * (l'essai, s'il court) et les autres, une seule choisie, un seul bouton.
+ *
+ * L'offre en cours mène à l'étape suivante (« Commencer l'essai gratuit »). Une autre offre se
+ * paie d'un geste : le bouton dit ce que la base fera régler (le devis de la montée, sinon le
+ * TTC de la grille), puis ouvre la page de paiement. L'offre cliquée sur le site est choisie
+ * d'avance, si la base la permet ; rien n'est souscrit sans le geste de la personne.
+ *
+ * Commerce seulement : la coque Android n'importe pas ce module (`pme.suite.tsx`).
+ */
+export function OffreDeLArrivee({
+  offreSuggeree,
+  onSuite,
+  onChoisie,
+}: {
+  offreSuggeree: string | null;
+  /** L'offre en cours est gardée : l'arrivée passe à l'étape suivante. */
+  onSuite: () => void;
+  /** Un changement a abouti : l'arrivée oublie la suggestion du site. */
+  onChoisie: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const navigate = useNavigate();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const invalider = useRelireLAbonnement();
+  const principal = useEstPrincipal();
+  const offres = useQuery({
+    queryKey: ["mes-offres", pme.tenantId],
+    queryFn: () => office().facturation.mesOffres(pme.tenantId),
+    enabled: principal,
+    retry: false,
+  });
+  const essai = useQuery({
+    queryKey: ["mon-essai", pme.tenantId],
+    queryFn: () => office().facturation.monEssai(pme.tenantId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+  const moyens = useQuery({
+    queryKey: ["moyens-de-paiement", locale],
+    queryFn: () => office().facturation.moyensDePaiementEnLigne(locale),
+    retry: false,
+  });
+  const enEssai = essai.data?.etat === "en_cours" ? essai.data : null;
+  // Sous l'offre que la comptabilité a choisie, rien ne se propose (8 novembre 2026).
+  const grille = (offres.data ?? []).filter((o) => o.empechement !== "choisi_par_la_comptabilite");
+  const courante = grille.find((o) => o.courant) ?? null;
+  const suggeree = grille.find((o) => o.code === offreSuggeree && !o.courant && !o.empechement);
+  const [choix, setChoix] = useState<string | null>(null);
+  const choisie = choix ?? suggeree?.code ?? courante?.code ?? null;
+  const offre = grille.find((o) => o.code === choisie) ?? null;
+  const garder = offre === null || offre.courant;
+  // Ce que la base fera régler : le devis de la montée (au prorata), sinon le TTC de la grille.
+  const devis = useQuery({
+    queryKey: ["devis-de-montee", pme.tenantId, garder ? null : choisie],
+    queryFn: () => office().facturation.monteeDevis(choisie!, pme.tenantId),
+    enabled: principal && !garder,
+    retry: false,
+  });
+  const [erreur, setErreur] = useState<string | null>(null);
+  const changer = useGesteUnique({
+    mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
+    onSuccess: async (r) => {
+      onChoisie();
+      if (!r.change && r.paiement) {
+        void invalider();
+        void navigate({
+          to: "/pme/payer/$paiementId",
+          params: { paiementId: r.paiement.paiement_id },
+        });
+        return;
+      }
+      await invalider();
+      onSuite();
+    },
+    onError: (e: unknown) => setErreur(refus(e, t)),
+  });
+
+  if (!principal) {
+    return (
+      <>
+        <p className="arv-msg">{t("pme.reglages.offres.principalSeul")}</p>
+        <span className="arv-espace" />
+        <button type="button" className="arv-bouton" onClick={onSuite}>
+          {t("arrivee.continuer")}
+        </button>
+      </>
+    );
+  }
+
+  const ligne = (o: OffreDeLaGrille) =>
+    [
+      o.courant && enEssai ? t("arrivee.offre.essai", { jours: String(enEssai.jours) }) : null,
+      !o.courant && o.code === suggeree?.code ? t("arrivee.offre.site") : null,
+      o.sieges_inclus > 0
+        ? t("arrivee.offre.collaborateurs", { count: o.sieges_inclus + 1 })
+        : null,
+      o.organisations_incluses > 1
+        ? t("arrivee.offre.entreprises", { count: o.organisations_incluses })
+        : null,
+      t("arrivee.offre.pieces", { n: quantite(String(o.lectures_incluses), locale) }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const prix = (o: OffreDeLaGrille) =>
+    o.courant && enEssai
+      ? `${aLEchelle(0)}\n${t("arrivee.offre.aujourdhui")}`
+      : o.prix_ttc !== null
+        ? `${aLEchelle(o.prix_ttc)}\n${t("arrivee.offre.parMois")}`
+        : "";
+  const aRegler = devis.data?.a_regler_ttc ?? offre?.prix_ttc ?? null;
+  const prestataire = moyens.data?.prestataire?.libelle ?? null;
+
+  return (
+    <>
+      <div className="arv-bulle">
+        <span className="arv-bulle-m" aria-hidden>
+          M
+        </span>
+        <p>{enEssai ? t("arrivee.offre.bulle.essai") : t("arrivee.offre.bulle")}</p>
+      </div>
+      <div className="arv-offres" role="radiogroup" aria-label={t("arrivee.offre.titre")}>
+        {grille.map((o) => (
+          <button
+            key={o.code}
+            type="button"
+            role="radio"
+            className="arv-offre"
+            data-offre={o.code}
+            aria-checked={o.code === choisie}
+            disabled={Boolean(o.empechement) && !o.courant}
+            onClick={() => {
+              setChoix(o.code);
+              setErreur(null);
+            }}
+          >
+            <span className="arv-offre-point" aria-hidden />
+            <span className="arv-offre-nom">
+              <b>{o.libelle}</b>
+              <span>
+                {o.empechement && !o.courant && EMPECHEMENTS[o.empechement]
+                  ? t(EMPECHEMENTS[o.empechement]!)
+                  : ligne(o)}
+              </span>
+            </span>
+            <span className="arv-offre-prix">{prix(o)}</span>
+          </button>
+        ))}
+      </div>
+      {offres.error ? (
+        <p className="arv-msg" data-ton="erreur" role="alert">
+          {refus(offres.error, t)}
+        </p>
+      ) : null}
+      {erreur ? (
+        <p className="arv-msg" data-ton="erreur" role="alert">
+          {erreur}
+        </p>
+      ) : null}
+      <span className="arv-espace" />
+      {garder ? (
+        <button type="button" className="arv-bouton" onClick={onSuite}>
+          {enEssai ? t("arrivee.offre.commencer") : t("arrivee.continuer")}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="arv-bouton"
+          disabled={changer.isPending || devis.isPending}
+          onClick={() => changer.mutate(choisie!)}
+        >
+          {devis.isPending
+            ? t("common.loading")
+            : devis.data?.rien_a_regler || aRegler === null
+              ? t("arrivee.continuer")
+              : t("arrivee.payer.bouton", {
+                  montant: aLEchelle(aRegler),
+                  devise: devis.data?.devise ?? pme.currency,
+                })}
+        </button>
+      )}
+      {garder && enEssai ? (
+        <p className="arv-note">
+          {t("arrivee.offre.note.essai", { jours: String(enEssai.jours) })}
+        </p>
+      ) : !garder && prestataire ? (
+        <p className="arv-note">{t("arrivee.offre.note.payer", { prestataire })}</p>
+      ) : null}
+    </>
+  );
+}
+
 /* ------------------------------------------------------------ la résiliation */
 
 /**

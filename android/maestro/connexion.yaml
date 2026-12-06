@@ -20,23 +20,23 @@ androidWebViewHierarchy: devtools
 # timeout of remove-task, attempt to kill Task… Killing <nouveau pid> », puis
 # « failed to attach ». L'écran restait blanc. Une relance unique suffit.
 - extendedWaitUntil:
-    visible: "Espace Malica Office"
+    visible: "Bon retour"
     timeout: 15000
     optional: true
 - runFlow:
     when:
-      notVisible: "Espace Malica Office"
+      notVisible: "Bon retour"
     commands:
       - launchApp
 - extendedWaitUntil:
-    visible: "Espace Malica Office"
+    visible: "Bon retour"
     timeout: 20000
-- tapOn: "Adresse e-mail"
+- tapOn: "E-mail"
 - inputText: ${MALICA_EMAIL}
 - tapOn: "Mot de passe"
 - inputText: ${MALICA_MOT_DE_PASSE}
 - hideKeyboard
-- tapOn: "Entrer"
+- tapOn: "Se connecter"
 # À la toute première visite, le fil de Malica recouvre l'accueil (c'est voulu :
 # usePanneauMalica l'ouvre tant qu'aucun choix n'est retenu) : on le referme.
 # Le 16 septembre, on a cru qu'il s'ouvrait APRÈS l'accueil ; c'était faux — le

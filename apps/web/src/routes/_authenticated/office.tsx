@@ -6,42 +6,44 @@
  * Quand un seul espace existe, on y entre directement, sans passer par cet écran ; dans la
  * coque mobile, on va toujours à l'espace du dirigeant.
  *
- * Un client y voit deux choix, l'espace PME et l'espace comptabilité ; celui qu'il n'a pas
- * encore se crée depuis sa carte. La tour de contrôle n'est qu'une ligne discrète, et aux
- * seuls opérateurs de la plateforme : elle suit la même lecture que la tour elle-même
- * (`tour.suisJePlateforme`). Les données viennent de `identity.listMyOrganizations` et de
- * la supervision du cabinet.
+ * Le style intuitif (6 décembre 2026) : trois espaces seulement — Société, Comptabilité, Tour —
+ * trois grandes cartes dont chacune est le bouton, peu de texte, la bascule clair / sombre. Celui
+ * qu'on n'a pas encore se crée depuis sa carte. La tour ne paraît qu'aux opérateurs de la
+ * plateforme : elle suit la même lecture que la tour elle-même (`tour.suisJePlateforme`). Le
+ * détail technique des organisations (rôle, validation, juridiction, devise) n'est plus ici : il
+ * vit dans les Réglages de chaque espace. Les données viennent de
+ * `identity.listMyOrganizations` et de la supervision du cabinet.
+ *
+ * Qui voit cet écran : les opérateurs d'ALGORIA, un compte qui a une société ET une
+ * comptabilité, ou qui a une invitation à lire. Les autres entrent directement dans leur espace.
  */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { Building2, Smartphone, TowerControl } from "lucide-react";
-
 import { CIBLE_COQUE } from "@/capabilities/coque";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 
+import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { InvitationsPourMoi } from "@/components/malica/InvitationsPourMoi";
-import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
-import { PackBanner } from "@/components/malica/PackBanner";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useI18n } from "@/i18n";
+import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { compterLesMandatsActifs } from "@/lib/portefeuille-actif";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/office")({
   head: () => ({
     meta: [
-      { title: "Choisir un espace — Malica Office" },
+      { title: "Vos espaces — Malica Office" },
       {
         name: "description",
-        content:
-          "Vos organisations, établissements et référentiel fiscal en vigueur dans Malica Office.",
+        content: "Vos espaces Malica Office : votre société, votre comptabilité.",
       },
-      { property: "og:title", content: "Choisir un espace — Malica Office" },
+      { property: "og:title", content: "Vos espaces — Malica Office" },
       {
         property: "og:description",
-        content: "Organisations, établissements et référentiel fiscal en vigueur.",
+        content: "Votre société, votre comptabilité.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -60,7 +62,6 @@ function OfficeHome() {
   });
 
   const orgs = orgsQuery.data ?? [];
-  const jurisdiction = orgs[0]?.jurisdiction ?? "TN";
   const pmeOrgs = orgs.filter((o) => o.kind === "pme");
   const cabinetOrgs = orgs.filter((o) => o.kind === "cabinet");
 
@@ -82,6 +83,12 @@ function OfficeHome() {
     retry: false,
   });
   const operateur = plateforme.data === true;
+
+  const profil = useQuery({
+    queryKey: ["mon-profil"],
+    queryFn: () => office().identity.monProfil(),
+    staleTime: 5 * 60_000,
+  });
 
   // Les invitations adressées à la personne : un compte neuf qui en a une la lit ici.
   const invitations = useQuery({
@@ -142,246 +149,233 @@ function OfficeHome() {
     navigate,
   ]);
 
+  const prenom = nomPourSaluer(profil.data);
+  const nCabinets = compterLesMandatsActifs(clientsQuery.data ?? []);
+
   return (
-    <div className="bp-office min-h-screen bg-background text-foreground">
-      <header className="rule-b">
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <Link to="/" className="text-sm font-semibold uppercase tracking-[0.18em]">
-            {t("brand.name")}
-          </Link>
-          <div className="flex items-center gap-4">
-            <LanguageSwitcher />
-            <SeDeconnecter className="border border-border px-3 py-2 text-xs uppercase tracking-wide transition-colors hover:bg-accent" />
-          </div>
+    <CadreArrivee panneau={false}>
+      <div className="arv-espaces">
+        <h1>{prenom ? t("espaces.bonjour", { prenom }) : t("espaces.bonjour.seul")}</h1>
+
+        {/* Une invitation reçue se lit et se rejoint ici (D-05). */}
+        <div className="arv-espaces-avis">
+          <InvitationsPourMoi />
         </div>
-      </header>
 
-      {/* L'état du référentiel est l'affaire des opérateurs : à une personne
-          qui vient de s'inscrire, « Référentiel non ratifié » ne disait rien
-          qu'elle puisse faire (recette du 11 novembre 2026, 4.1). */}
-      {operateur ? <PackBanner jurisdiction={jurisdiction} /> : null}
-
-      <main className="w-full px-4 py-8 sm:px-6 lg:py-12">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-          <section>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-              {t("pme.nav.office")}
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-              {t("portal.title")}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {t("portal.subtitle")}
-            </p>
-          </section>
+        <div className="arv-espaces-cartes">
+          {/* Trois espaces, pas un de plus (le dirigeant, 6 décembre 2026) : la société, la
+              comptabilité, et la tour aux seuls opérateurs. Chaque carte entière est le bouton ;
+              l'espace qui n'existe pas encore se crée depuis sa carte. */}
+          <Link
+            to={pmeOrgs.length > 0 ? "/pme" : "/onboarding"}
+            className="arv-carte"
+            data-genre={pmeOrgs.length > 0 ? undefined : "creer"}
+            data-espace="pme"
+          >
+            <span className="arv-carte-icone">
+              <IconeSociete />
+            </span>
+            <span className="arv-carte-nom">
+              <b>{t("espaces.societe")}</b>
+              <span>
+                {pmeOrgs.length > 0
+                  ? t("espaces.societes", { count: pmeOrgs.length })
+                  : t("espaces.pasEncore")}
+              </span>
+            </span>
+            <span className="arv-carte-fin">
+              {pmeOrgs.length > 0 ? (
+                <>
+                  <Initiales noms={pmeOrgs.map((o) => o.name)} />
+                  <Chevron />
+                  <FlecheRonde />
+                </>
+              ) : (
+                <Creer />
+              )}
+            </span>
+          </Link>
 
           <Link
-            to="/onboarding"
-            className="inline-flex items-center justify-center border border-foreground bg-foreground px-4 py-3 text-xs font-medium uppercase tracking-wide text-background transition-colors hover:bg-background hover:text-foreground lg:justify-self-end"
+            to={cabinetOrgs.length > 0 ? "/cabinet" : "/onboarding"}
+            search={cabinetOrgs.length > 0 ? {} : { nature: "cabinet" }}
+            className="arv-carte"
+            data-genre={cabinetOrgs.length > 0 ? undefined : "creer"}
+            data-espace="cabinet"
           >
-            {t("app.orgs.create")}
+            <span className="arv-carte-icone">
+              <IconeComptabilite />
+            </span>
+            <span className="arv-carte-nom">
+              <b>{t("espaces.comptabilite")}</b>
+              <span>
+                {cabinetOrgs.length > 0
+                  ? t("espaces.dossiers", { count: nCabinets })
+                  : t("espaces.pasEncore")}
+              </span>
+            </span>
+            <span className="arv-carte-fin">
+              {cabinetOrgs.length > 0 ? (
+                <>
+                  <Initiales noms={cabinetOrgs.map((o) => o.name)} />
+                  <Chevron />
+                  <FlecheRonde />
+                </>
+              ) : (
+                <Creer />
+              )}
+            </span>
           </Link>
-        </div>
 
-        <InvitationsPourMoi />
+          {operateur ? (
+            <Link to="/tour" className="arv-carte" data-genre="tour" data-espace="tour">
+              <span className="arv-carte-icone">
+                <IconeTour />
+              </span>
+              <span className="arv-carte-nom">
+                <b>{t("espaces.tour")}</b>
+                <span>{t("espaces.tour.sous")}</span>
+              </span>
+              <span className="arv-carte-fin">
+                <Chevron />
+                <FlecheRonde />
+              </span>
+            </Link>
+          ) : null}
+        </div>
 
         {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
-        <LienMonEspaceParti className="mt-6 inline-flex min-h-[48px] items-center border border-border px-4 text-sm font-medium" />
+        <LienMonEspaceParti className="arv-lien" />
 
-        {!orgsQuery.isPending && pmeOrgs.length === 0 && cabinetOrgs.length === 0 && !operateur ? (
-          // Une seule phrase pour un compte neuf, qui dit quoi faire — le
-          // portail en portait deux, et ne proposait rien (4.1).
-          <div className="mt-8 border border-border bg-card p-6 text-sm">
-            <p className="text-muted-foreground">{t("app.orgs.empty")}</p>
-            <Link
-              to="/onboarding"
-              className="mt-4 inline-flex min-h-[44px] items-center border border-foreground bg-foreground px-4 text-xs font-medium uppercase tracking-wide text-background"
-            >
-              {t("app.orgs.create")}
-            </Link>
-          </div>
-        ) : (
-          <>
-            {/*
-             * Deux choix, toujours (décision du dirigeant, 24 novembre 2026) : l'espace PME et
-             * l'espace comptabilité. Celui qui n'existe pas encore se crée depuis sa carte.
-             */}
-            <section className="bp-espaces mt-8 grid gap-px border border-border bg-border md:grid-cols-2">
-              <AccessCard
-                to={pmeOrgs.length > 0 ? "/pme" : "/onboarding"}
-                icon={<Smartphone className="h-5 w-5" aria-hidden />}
-                title={t("landing.surfaces.pme.title")}
-                body={t("landing.surfaces.pme.body")}
-                cta={pmeOrgs.length > 0 ? t("pme.nav.capture") : t("portal.pme.creer")}
-                meta={
-                  pmeOrgs.length > 0
-                    ? `${t("portal.pme.count")} : ${pmeOrgs.length}`
-                    : t("portal.pme.aucune")
-                }
-                tenants={pmeOrgs.map((o) => o.name)}
-                primary={pmeOrgs.length > 0}
-              />
-              <AccessCard
-                to={cabinetOrgs.length > 0 ? "/cabinet" : "/onboarding"}
-                creerUnCabinet={cabinetOrgs.length === 0}
-                icon={<Building2 className="h-5 w-5" aria-hidden />}
-                title={t("landing.surfaces.cabinet.title")}
-                body={t("landing.surfaces.cabinet.body")}
-                cta={cabinetOrgs.length > 0 ? t("cab.brand") : t("portal.invitations.creer")}
-                meta={
-                  cabinetOrgs.length > 0
-                    ? `${t("portal.cabinet.count")} : ${compterLesMandatsActifs(clientsQuery.data ?? [])}`
-                    : t("portal.cabinet.aucun")
-                }
-                tenants={cabinetOrgs.map((o) => o.name)}
-                primary={cabinetOrgs.length > 0 && pmeOrgs.length === 0}
-              />
-            </section>
-            {/* La tour : une ligne discrète, aux seuls opérateurs de la plateforme. */}
-            {operateur ? (
-              <Link
-                to="/tour"
-                className="bp-tour mt-4 flex min-h-[48px] items-center gap-3 border border-border px-4 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <TowerControl className="h-4 w-4 flex-none" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium text-foreground">{t("tour.titre")}</span>
-                  {" — "}
-                  {t("portal.tour.body")}
-                </span>
-                <span className="num text-[11px] uppercase tracking-wide">
-                  {t("portal.tour.cta")}
-                </span>
-              </Link>
-            ) : null}
-          </>
-        )}
-
-        {/* Le détail technique des organisations (rôle, mode de validation,
-            juridiction, devise, établissements) est celui des opérateurs. */}
-        {orgsQuery.isPending ? (
-          <p className="mt-8 text-sm text-muted-foreground">{t("common.loading")}</p>
-        ) : orgs.length === 0 || !operateur ? null : (
-          <div className="mt-8 grid gap-px border border-border bg-border lg:grid-cols-2">
-            {orgs.map((org) => (
-              <OrgCard key={org.id} org={org} />
-            ))}
-          </div>
-        )}
-      </main>
-    </div>
+        <span className="arv-espace" />
+        <p className="arv-pied">
+          <SeDeconnecter className="arv-lien" data-discret />
+        </p>
+      </div>
+    </CadreArrivee>
   );
 }
 
-function AccessCard({
-  to,
-  creerUnCabinet,
-  icon,
-  title,
-  body,
-  cta,
-  meta,
-  tenants,
-  primary,
-}: {
-  to: "/pme" | "/cabinet" | "/onboarding";
-  /** Aucune comptabilité encore : la création s'ouvre sur « comptabilité ». */
-  creerUnCabinet?: boolean;
-  icon: ReactNode;
-  title: string;
-  body: string;
-  cta: string;
-  meta: string;
-  tenants: string[];
-  primary: boolean;
-}) {
+/** Les initiales des deux premières organisations : « Algoria Factory » → AF. */
+function Initiales({ noms }: { noms: readonly string[] }) {
   return (
-    <Link
-      to={to}
-      search={creerUnCabinet ? { nature: "cabinet" } : {}}
-      // `min-w-0` : dans la grille, une carte prend sinon la largeur de sa plus
-      // longue ligne. Recette du 7 novembre 2026 : avec 113 sociétés et des
-      // dizaines de cabinets, la liste tronquée poussait la carte hors de
-      // l'écran et cachait son bouton.
-      className="bp-carte group flex min-h-[180px] min-w-0 flex-col justify-between bg-card p-5 transition-colors hover:bg-accent sm:p-6"
-    >
-      <div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="grid h-10 w-10 place-items-center border border-border">{icon}</span>
-          <span
-            className={
-              primary
-                ? "border border-foreground bg-foreground px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-background"
-                : "border border-border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide"
-            }
-          >
-            {cta}
-          </span>
-        </div>
-        <h2 className="mt-5 text-xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-      </div>
-      <div className="mt-5 border-t border-border pt-3">
-        <p className="num text-[11px] uppercase tracking-wide text-muted-foreground">{meta}</p>
-        {tenants.length > 0 ? (
-          <p className="mt-1 truncate text-[12px] text-foreground">{tenants.join(" · ")}</p>
-        ) : null}
-      </div>
-    </Link>
+    <span className="arv-initiales" aria-hidden>
+      {noms.slice(0, 2).map((nom, i) => (
+        <span key={i}>
+          {nom
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((mot) => mot.charAt(0).toLocaleUpperCase())
+            .join("")}
+        </span>
+      ))}
+    </span>
   );
 }
 
-function OrgCard({
-  org,
-}: {
-  org: {
-    id: string;
-    name: string;
-    kind: "pme" | "cabinet";
-    legalId: string | null;
-    jurisdiction: string;
-    currency: string;
-    validationMode: string;
-    role: string;
-  };
-}) {
+function Creer() {
   const { t } = useI18n();
-  const entities = useQuery({
-    queryKey: ["entities", org.id],
-    queryFn: () => office().identity.listEntities(org.id),
-  });
-
   return (
-    <article className="bg-card p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-medium">{org.name}</h2>
-        <span className="border border-border px-2 py-1 text-xs uppercase tracking-wide text-muted-foreground">
-          {org.kind === "pme" ? t("app.kind.pme") : t("app.kind.cabinet")}
-        </span>
-      </div>
-      <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 xl:grid-cols-4">
-        <Cell label={t("app.role")} value={org.role} />
-        <Cell label={t("app.mode")} value={org.validationMode} />
-        <Cell label={t("app.jurisdiction")} value={org.jurisdiction} />
-        <Cell label={t("app.currency")} value={org.currency} />
-      </dl>
-      <p className="mt-4 text-xs text-muted-foreground">
-        {t("app.entities")}:{" "}
-        <span className="num text-foreground">
-          {entities.isPending
-            ? "…"
-            : (entities.data ?? []).map((e) => `${e.code} — ${e.name}`).join(" · ") || "—"}
-        </span>
-      </p>
-    </article>
+    <span className="arv-creer">
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <path
+          d="M12 5v14M5 12h14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+      {t("espaces.creer")}
+    </span>
   );
 }
 
-function Cell({ label, value }: { label: string; value: string }) {
+function Chevron() {
   return (
-    <div>
-      <dt className="uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="num mt-1 text-foreground">{value}</dd>
-    </div>
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path
+        d="M9 5.5l6.5 6.5L9 18.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** La flèche ronde des cartes du poste de bureau (le chevron du téléphone s'efface). */
+function FlecheRonde() {
+  return (
+    <span className="arv-fleche-ronde" aria-hidden>
+      <svg viewBox="0 0 24 24">
+        <path
+          d="M5 12h14M13 6l6 6-6 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function IconeSociete() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 9.5L4.5 4h15L21 9.5" />
+      <path d="M3 9.5a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0" />
+      <path d="M5 12.5V20h14v-7.5" />
+      <path d="M10 20v-4.5h4V20" />
+    </svg>
+  );
+}
+
+function IconeComptabilite() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="5" y="3" width="14" height="18" rx="2.5" />
+      <path d="M8.5 7.5h7" />
+      <path d="M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" />
+    </svg>
+  );
+}
+
+function IconeTour() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7 4h10l-1.5 5h-7z" />
+      <path d="M9.5 9L8 21M14.5 9L16 21M8.6 15h6.8" />
+      <path d="M12 4V2" />
+    </svg>
   );
 }

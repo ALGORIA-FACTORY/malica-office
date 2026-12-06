@@ -1,0 +1,1477 @@
+/**
+ * L'arrivée et les espaces — le style intuitif validé sur le canevas (6 décembre 2026).
+ *
+ * Une feuille, un cadre (`components/malica/cadre-arrivee.tsx`) : l'accès, la connexion, la
+ * bienvenue, la reprise, la société, l'offre, le paiement, la comptabilité, le téléphone et le
+ * choix des espaces portent le même dessin. Peu de texte, des boutons pleins qui guident, la
+ * bascule clair / sombre sur chaque écran.
+ *
+ * Les valeurs sont celles du téléphone de la société (`styles-pme.css`) : mêmes fonds, même
+ * encre, même Evergreen. Elles sont redites ici, sous `.arv`, parce que l'accès et le choix des
+ * espaces s'ouvrent hors de la surface de la société et ne chargent pas sa feuille.
+ *
+ * Trois largeurs : le téléphone (une colonne), la tablette (la colonne centrée), le poste de
+ * bureau à partir de 1 024 px (le panneau noir à gauche porte le logo et les étapes ; la barre
+ * d'étapes du téléphone s'efface).
+ */
+
+.arv {
+  --a-bg: #ffffff;
+  --a-d1: #f5f5f5;
+  --a-d2: #eceeee;
+  --a-dl: rgba(0, 0, 0, 0.1);
+  --a-bd: #d9d9d6;
+  --a-tx: #0a0a0a;
+  --a-t2: #3c4450;
+  --a-t3: #474e5a;
+  --a-acc: #235340;
+  --a-acc2: #1a4533;
+  --a-on: #ffffff;
+  --a-me: #dcefe3;
+  --a-metx: #163a2a;
+  --a-ok: #3a8f54;
+  --a-ve: #981f00;
+  --a-ved: #fbe6e0;
+  --a-tour: #0a0a0a;
+  --a-tour-bd: #0a0a0a;
+
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  overflow-y: auto;
+  background: var(--a-bg);
+  color: var(--a-tx);
+  font-family:
+    "Inter",
+    -apple-system,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.dark .arv {
+  --a-bg: #0a0a0a;
+  --a-d1: #181818;
+  --a-d2: #242424;
+  --a-dl: rgba(255, 255, 255, 0.08);
+  --a-bd: #333333;
+  --a-tx: #ffffff;
+  --a-t2: #c2c2c8;
+  --a-t3: #afafb8;
+  --a-acc: #8fe3b1;
+  --a-acc2: #7ee2ae;
+  --a-on: #07210f;
+  --a-me: #1b3326;
+  --a-metx: #dcefe3;
+  --a-ok: #8fe3b1;
+  --a-ve: #ff9b85;
+  --a-ved: #3a1a12;
+  --a-tour: #1c1c1c;
+  --a-tour-bd: #3a3a3a;
+}
+
+.arv *,
+.arv *::before,
+.arv *::after {
+  box-sizing: border-box;
+}
+
+.arv :focus-visible {
+  outline: 2px solid #4081bf;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ le panneau (PC) */
+
+.arv-panneau {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ le corps */
+
+.arv-corps {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100%;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.arv-haut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 8px;
+}
+
+.arv-haut-g {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.arv-marque {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.arv-marque .arv-sigle {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+}
+
+.arv-retour {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  cursor: pointer;
+}
+
+.arv-retour svg {
+  width: 18px;
+  height: 18px;
+}
+
+[dir="rtl"] .arv-retour svg {
+  transform: scaleX(-1);
+}
+
+.arv-titre-barre {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arv-reglages {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.arv-groupe {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--a-d1);
+}
+
+.arv-groupe button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--a-t2);
+  font:
+    600 12px/1 "Inter",
+    sans-serif;
+  cursor: pointer;
+}
+
+.arv-groupe button[aria-pressed="true"] {
+  background: var(--a-bg);
+  color: var(--a-tx);
+}
+
+.arv-groupe[data-bascule] button {
+  width: 32px;
+  padding: 0;
+}
+
+.arv-groupe svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ------------------------------------------------------- la barre d'étapes */
+
+.arv-etapes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 0;
+}
+
+.arv-etapes ol {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arv-etapes li {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--a-d2);
+}
+
+.arv-etapes li[data-etat="fait"],
+.arv-etapes li[data-etat="courante"] {
+  background: var(--a-acc);
+}
+
+.arv-etapes p {
+  margin: 0;
+  color: var(--a-t2);
+  font-size: 12.5px;
+}
+
+/* --------------------------------------------------------------- le contenu */
+
+.arv-contenu {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 16px 20px;
+}
+
+.arv-contenu[data-haut] {
+  padding-top: 28px;
+}
+
+.arv-colonne {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.arv h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.arv-sous {
+  margin: 0;
+  color: var(--a-t2);
+  font-size: 16px;
+}
+
+.arv-espace {
+  flex: 1 1 auto;
+}
+
+/* Le titre que le téléphone porte dans sa barre : le poste de bureau le redit en grand. */
+.arv-titre-pc {
+  display: none;
+}
+
+.arv-centre {
+  align-self: center;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------- les champs */
+
+.arv-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--a-t2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.arv-champ-ligne {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.arv-champ input,
+.arv-champ select {
+  width: 100%;
+  height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--a-bd);
+  border-radius: 14px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  font:
+    400 16px "Inter",
+    sans-serif;
+  outline: none;
+}
+
+.arv-champ input:focus,
+.arv-champ select:focus {
+  border-color: var(--a-acc);
+}
+
+.arv-champ input[aria-invalid="true"] {
+  border-color: var(--a-ve);
+}
+
+.arv-champ input[data-matricule] {
+  font:
+    500 17px "IBM Plex Mono",
+    monospace;
+  letter-spacing: 0.05em;
+}
+
+.arv-mdp {
+  position: relative;
+  display: block;
+}
+
+.arv-mdp input {
+  padding-inline-end: 52px;
+}
+
+.arv-mdp button {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--a-t2);
+  cursor: pointer;
+}
+
+.arv-aide {
+  margin: 0;
+  color: var(--a-t2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------- les boutons */
+
+.arv-bouton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--a-acc);
+  color: var(--a-on);
+  font:
+    600 16px "Inter",
+    sans-serif;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    transform 0.12s;
+}
+
+.arv-bouton:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) {
+  .arv-bouton:hover:not(:disabled) {
+    background: var(--a-acc2);
+  }
+}
+
+.arv-bouton:disabled,
+.arv-bouton[aria-disabled="true"] {
+  background: var(--a-d2);
+  color: var(--a-t2);
+  cursor: default;
+}
+
+.arv-bouton[data-genre="second"] {
+  background: var(--a-d1);
+  color: var(--a-tx);
+}
+
+.arv-bouton[data-genre="contour"] {
+  border: 1px solid var(--a-bd);
+  background: var(--a-d1);
+  color: var(--a-tx);
+}
+
+@media (hover: hover) {
+  .arv-bouton[data-genre="second"]:hover:not(:disabled),
+  .arv-bouton[data-genre="contour"]:hover:not(:disabled) {
+    background: var(--a-d2);
+  }
+}
+
+.arv-lien {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--a-tx);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.arv-lien[data-discret] {
+  color: var(--a-t2);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.arv-pied {
+  margin: 0;
+  color: var(--a-t2);
+  font-size: 14px;
+  text-align: center;
+}
+
+.arv-note {
+  margin: 0;
+  padding-bottom: 4px;
+  color: var(--a-t2);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* « Continuer avec Google » : la pilule de la maquette, et le bouton officiel de Google posé
+ * dessus, transparent, qui reçoit le clic. Google ne le dessine pas au-delà de 400 px : la
+ * colonne de l'accès s'arrête là, pour que le bouton, les champs et « Se connecter » aient
+ * tous la même largeur, alignés sur le titre. */
+.arv-google {
+  position: relative;
+  width: 100%;
+  min-height: 54px;
+  overflow: hidden;
+  border: 1px solid var(--a-bd);
+  border-radius: 999px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+}
+
+@media (hover: hover) {
+  .arv-google:hover {
+    background: var(--a-d2);
+  }
+}
+
+.arv-google:focus-within {
+  outline: 2px solid #4081bf;
+  outline-offset: 2px;
+}
+
+.arv-google-visuel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.arv-google-visuel svg {
+  width: 20px;
+  height: 20px;
+}
+
+.arv-google-cadre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.0001;
+  transform: scaleY(1.25);
+}
+
+.arv-colonne.arv-acces {
+  max-width: 400px;
+}
+
+.arv-ou {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--a-t2);
+  font-size: 13px;
+}
+
+.arv-ou::before,
+.arv-ou::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--a-dl);
+}
+
+/* ------------------------------------------------------------ les messages */
+
+.arv-msg {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--a-d1);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.arv-msg[data-ton="erreur"] {
+  background: var(--a-ved);
+  color: var(--a-ve);
+}
+
+.arv-msg[data-ton="ok"] {
+  background: var(--a-me);
+  color: var(--a-metx);
+}
+
+/* ------------------------------------------------- le sélecteur à deux choix */
+
+.arv-segment {
+  display: flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--a-d1);
+}
+
+.arv-segment button {
+  flex: 1 1 0;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--a-t2);
+  font:
+    600 15px "Inter",
+    sans-serif;
+  cursor: pointer;
+}
+
+.arv-segment button[aria-checked="true"] {
+  background: var(--a-bg);
+  color: var(--a-tx);
+}
+
+.arv-segment button:disabled {
+  cursor: default;
+}
+
+.arv-puce {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  font-size: 14px;
+}
+
+/* ---------------------------------------------------------- les pastilles */
+
+.arv-rond {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  background: var(--a-me);
+  color: var(--a-ok);
+}
+
+.arv-rond svg {
+  width: 44px;
+  height: 44px;
+}
+
+.arv-rond[data-ton="erreur"] {
+  background: var(--a-ved);
+  color: var(--a-ve);
+}
+
+.arv-etiquette {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--a-d1);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.arv-etiquette svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* --------------------------------------------------- la liste des étapes */
+
+.arv-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--a-d1);
+  list-style: none;
+}
+
+.arv-liste li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--a-t2);
+  font-size: 16px;
+}
+
+.arv-liste li[data-etat="courante"] {
+  color: var(--a-tx);
+  font-weight: 600;
+}
+
+.arv-pas {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--a-bd);
+  border-radius: 999px;
+}
+
+[data-etat="fait"] > .arv-pas {
+  border: 0;
+  background: var(--a-acc);
+  color: var(--a-on);
+}
+
+[data-etat="fait"] > .arv-pas svg {
+  width: 14px;
+  height: 14px;
+}
+
+[data-etat="courante"] > .arv-pas {
+  border: 2px solid var(--a-acc);
+}
+
+[data-etat="courante"] > .arv-pas::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--a-acc);
+}
+
+/* ---------------------------------------------------------------- l'offre */
+
+.arv-bulle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.arv-bulle-m {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--a-d2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.arv-bulle p {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 20px 20px 20px 6px;
+  background: var(--a-me);
+  color: var(--a-metx);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+[dir="rtl"] .arv-bulle p {
+  border-radius: 20px 20px 6px 20px;
+}
+
+.arv-offres {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arv-offre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  font-family: "Inter", sans-serif;
+  text-align: start;
+  cursor: pointer;
+}
+
+.arv-offre[aria-checked="true"] {
+  border-color: var(--a-acc);
+}
+
+.arv-offre:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.arv-offre-point {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--a-t3);
+  border-radius: 999px;
+}
+
+.arv-offre[aria-checked="true"] .arv-offre-point {
+  border: 6px solid var(--a-acc);
+}
+
+.arv-offre-nom {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.arv-offre-nom b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.arv-offre-nom span {
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+
+.arv-offre-prix {
+  flex: none;
+  font:
+    500 13px "IBM Plex Mono",
+    monospace;
+  text-align: end;
+  white-space: pre-line;
+}
+
+/* ------------------------------------------------------------- le paiement */
+
+.arv-malica {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.arv-malica-portrait {
+  display: block;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 3px solid var(--a-acc);
+}
+
+.arv-malica-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.arv-malica-portrait[data-repos] {
+  border-color: var(--a-bd);
+}
+
+.arv-malica-portrait[data-repos] img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.arv-malica-texte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.arv-malica-texte em {
+  color: var(--a-acc);
+  font-style: normal;
+}
+
+.arv-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--a-d1);
+}
+
+.arv-recap-tete {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--a-dl);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.arv-recap-tete b {
+  font:
+    600 26px "IBM Plex Mono",
+    monospace;
+  letter-spacing: -0.01em;
+}
+
+.arv-recap .recap {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.arv-recap .recap div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--a-t2);
+  font-size: 13.5px;
+}
+
+.arv-recap .recap dt,
+.arv-recap .recap dd {
+  margin: 0;
+}
+
+.arv-recap .recap dd {
+  color: var(--a-tx);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.arv-recap .recap .tot {
+  color: var(--a-tx);
+  font-weight: 600;
+}
+
+.arv-payeur {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 0;
+  color: var(--a-t2);
+  font-size: 13.5px;
+}
+
+.arv-payeur span:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--a-tx);
+  font-weight: 600;
+  text-align: end;
+}
+
+.arv-payeur small {
+  font:
+    500 11.5px "IBM Plex Mono",
+    monospace;
+  font-weight: 400;
+}
+
+.arv-cgv {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--a-tx);
+  font-size: 14px;
+}
+
+.arv-cgv input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--a-acc);
+}
+
+.arv-cgv a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.arv-securise {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--a-t2);
+  font-size: 12px;
+  text-align: center;
+}
+
+.arv-securise svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+/* ------------------------------------------------------------ les magasins */
+
+.arv-magasin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 60px;
+  padding: 0 18px;
+  border: 1px solid #3a3a3c;
+  border-radius: 14px;
+  background: #0a0a0a;
+  color: #ffffff;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+button.arv-magasin {
+  cursor: pointer;
+}
+
+.arv-magasin > svg {
+  flex: none;
+}
+
+.arv-magasin > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.arv-magasin small {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.arv-magasin b {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.arv-magasin em {
+  position: absolute;
+  top: -8px;
+  inset-inline-end: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #bf4424;
+  color: #ffffff;
+  font:
+    600 9px "IBM Plex Mono",
+    monospace;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.arv-magasin em[data-etat="fait"] {
+  background: #3a8f54;
+}
+
+/* -------------------------------------------------------------- les espaces */
+
+.arv-espaces {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.arv-espaces h1 {
+  margin-bottom: 10px;
+  font-size: 30px;
+}
+
+.arv-espaces-cartes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Une invitation à lire, au-dessus des cartes. */
+.arv-espaces-avis {
+  width: 100%;
+}
+
+.arv-espaces-avis:empty {
+  display: none;
+}
+
+.arv-carte {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 158px;
+  padding: 18px;
+  border: 1.5px solid transparent;
+  border-radius: 24px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.arv-carte:active {
+  transform: scale(0.99);
+}
+
+.arv-carte[data-genre="creer"] {
+  border: 1.5px dashed var(--a-bd);
+  background: transparent;
+}
+
+.arv-carte[data-genre="tour"] {
+  border: 1px solid var(--a-tour-bd);
+  background: var(--a-tour);
+  color: #ffffff;
+}
+
+.arv-carte-icone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--a-me);
+  color: var(--a-metx);
+}
+
+.arv-carte[data-genre="creer"] .arv-carte-icone {
+  background: var(--a-d1);
+  color: var(--a-tx);
+}
+
+.arv-carte[data-genre="tour"] .arv-carte-icone {
+  background: rgba(255, 255, 255, 0.08);
+  color: #8fe3b1;
+}
+
+.arv-carte-icone svg {
+  width: 30px;
+  height: 30px;
+}
+
+.arv-carte-nom {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.arv-carte-nom b {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.arv-carte-nom span {
+  overflow: hidden;
+  color: var(--a-t2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arv-carte[data-genre="tour"] .arv-carte-nom span {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.arv-carte-fin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--a-t2);
+}
+
+.arv-carte[data-genre="tour"] .arv-carte-fin {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.arv-carte-fin > svg {
+  width: 20px;
+  height: 20px;
+}
+
+[dir="rtl"] .arv-carte-fin > svg {
+  transform: scaleX(-1);
+}
+
+.arv-initiales {
+  display: flex;
+}
+
+.arv-initiales span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--a-d1);
+  border-radius: 999px;
+  background: var(--a-me);
+  color: var(--a-metx);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.arv-initiales span:first-child {
+  background: var(--a-acc);
+  color: var(--a-on);
+}
+
+.arv-initiales span + span {
+  margin-inline-start: -10px;
+}
+
+.arv-creer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--a-acc);
+  color: var(--a-on);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.arv-creer svg {
+  width: 16px;
+  height: 16px;
+}
+
+.arv-fleche-ronde {
+  display: none;
+}
+
+/* ------------------------------------------------- tablette : la colonne centrée */
+
+@media (min-width: 600px) {
+  .arv-contenu {
+    align-items: center;
+    justify-content: center;
+    padding: 48px 32px 48px;
+  }
+
+  .arv-colonne {
+    flex: 0 0 auto;
+    max-width: 560px;
+  }
+
+  /* Pas de trou entre la colonne et son bouton : sur une grande surface, tout se tient au centre. */
+  .arv-colonne .arv-espace {
+    flex: 0 0 8px;
+  }
+}
+
+/* ------------------------------------- poste de bureau : le panneau noir à gauche */
+
+@media (min-width: 1024px) {
+  .arv-panneau {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 48px;
+    width: 400px;
+    height: 100vh;
+    padding: 40px 44px;
+    background: #0a0a0a;
+    color: #ffffff;
+  }
+
+  .arv-panneau .arv-marque {
+    font-size: 17px;
+    gap: 10px;
+  }
+
+  .arv-panneau ol {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .arv-panneau li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 16px;
+  }
+
+  .arv-panneau li[data-etat="courante"] {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .arv-panneau li[data-etat="fait"] {
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .arv-panneau .arv-pas {
+    border-color: rgba(255, 255, 255, 0.25);
+    --a-acc: #8fe3b1;
+    --a-on: #07210f;
+  }
+
+  .arv-panneau [data-etat="courante"] > .arv-pas,
+  .arv-panneau [data-etat="courante"] > .arv-pas::after {
+    --a-acc: #8fe3b1;
+  }
+
+  .arv-principe {
+    margin: auto 0 0;
+    color: rgba(255, 255, 255, 0.55);
+    font:
+      500 12px "IBM Plex Mono",
+      monospace;
+    letter-spacing: 0.06em;
+  }
+
+  .arv[data-panneau] .arv-haut {
+    padding: 24px 32px;
+  }
+
+  .arv[data-panneau] .arv-haut-g .arv-marque {
+    display: none;
+  }
+
+  .arv[data-panneau] .arv-etapes,
+  .arv[data-panneau] .arv-titre-barre {
+    display: none;
+  }
+
+  .arv h1.arv-titre-pc {
+    display: block;
+  }
+
+  .arv:not([data-panneau]) .arv-colonne {
+    max-width: none;
+  }
+
+  .arv-contenu {
+    padding: 0 40px 48px;
+  }
+
+  .arv-colonne {
+    max-width: 440px;
+  }
+
+  /* Les espaces, sans panneau : trois cartes côte à côte, au centre. */
+  .arv:not([data-panneau]) .arv-haut {
+    padding: 24px 40px;
+  }
+
+  .arv-espaces {
+    align-items: center;
+    gap: 44px;
+    max-width: none;
+  }
+
+  .arv-espaces h1 {
+    margin: 0;
+    font-size: 40px;
+    letter-spacing: -0.025em;
+  }
+
+  .arv-espaces-cartes {
+    flex-direction: row;
+    gap: 24px;
+  }
+
+  .arv-espaces-avis {
+    max-width: 948px;
+  }
+
+  .arv-espaces .arv-carte {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+    width: 300px;
+    height: 300px;
+    padding: 28px;
+    border-radius: 28px;
+  }
+
+  .arv-espaces .arv-carte-icone {
+    width: 76px;
+    height: 76px;
+    border-radius: 24px;
+  }
+
+  .arv-espaces .arv-carte-icone svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .arv-espaces .arv-carte-nom {
+    flex: 1 1 auto;
+  }
+
+  .arv-espaces .arv-carte-nom b {
+    font-size: 26px;
+    letter-spacing: -0.02em;
+  }
+
+  .arv-espaces .arv-carte-nom span {
+    font-size: 15px;
+  }
+
+  .arv-espaces .arv-carte-fin {
+    justify-content: space-between;
+  }
+
+  .arv-espaces .arv-carte-fin > svg {
+    display: none;
+  }
+
+  .arv-espaces .arv-fleche-ronde {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin-inline-start: auto;
+    border-radius: 999px;
+    background: var(--a-acc);
+    color: var(--a-on);
+  }
+
+  .arv-espaces .arv-carte[data-genre="tour"] .arv-fleche-ronde {
+    background: #8fe3b1;
+    color: #07210f;
+  }
+
+  .arv-espaces .arv-fleche-ronde svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  [dir="rtl"] .arv-espaces .arv-fleche-ronde svg {
+    transform: scaleX(-1);
+  }
+
+  .arv-espaces .arv-creer {
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .arv-espaces .arv-initiales span {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arv-bouton,
+  .arv-carte {
+    transition: none;
+  }
+}
+
+/* L'avis « Adresse à confirmer » des invitations, dans le dessin des espaces. */
+.arv-espaces-avis section {
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  text-align: start;
+}
+
+.arv-espaces-avis section button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--a-bd);
+  border-radius: 999px;
+  background: var(--a-bg);
+  color: var(--a-tx);
+  font-weight: 600;
+}

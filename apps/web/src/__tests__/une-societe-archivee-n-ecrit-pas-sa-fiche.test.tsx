@@ -28,6 +28,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({ t: (cle: string) => cle, locale: "fr", dir: "ltr" }),
+  LOCALES: ["fr", "en", "ar"],
+  LOCALE_NAMES: { fr: "Français", en: "English", ar: "العربية" },
 }));
 vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
 vi.mock("@/hooks/use-mon-cabinet", () => ({ useMonCabinet: () => ({ data: null }) }));

@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+/**
+ * Payer — la page de la société (maquette D, 6 décembre 2026) : Malica encourage, un seul
+ * bouton. Tant que les conditions de vente ne sont pas cochées, Malica reste immobile et rien ne
+ * se paie ; cochées, son portrait et le bouton mènent au paiement, avec le premier moyen que la
+ * base dit actif et accepté. Au retour du prestataire, la page dit en grand « Paiement réussi »
+ * (D3) ou « Paiement refusé » (D4).
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (cle: string, v?: Record<string, unknown>) => (v ? `${cle} ${JSON.stringify(v)}` : cle),
+    locale: "fr",
+    setLocale: () => undefined,
+  }),
+  LOCALES: ["fr", "en", "ar"],
+  LOCALE_NAMES: { fr: "Français", en: "English", ar: "العربية" },
+}));
+
+const nav = vi.hoisted(() => ({ aller: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  getRouteApi: () => ({ useParams: () => ({ paiementId: "p-1" }) }),
+  useNavigate: () => nav.aller,
+  Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+}));
+vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
+vi.mock("@/hooks/use-mon-cabinet", () => ({ useMonCabinet: () => ({ data: null }) }));
+vi.mock("@/hooks/use-invitation-de-ma-comptabilite", () => ({
+  useInvitationDeMaComptabilite: () => ({ data: null }),
+}));
+vi.mock("@/components/malica/pme-context", () => ({
+  usePme: () => ({ tenantId: "org-1", currency: "TND" }),
+}));
+
+const api = vi.hoisted(() => ({
+  payer: vi.fn(async (..._a: unknown[]) => ({
+    paiement: { etat: "lien_cree" },
+    ouvert: true,
+    lien: null,
+  })),
+  verifier: vi.fn(async (..._a: unknown[]) => ({
+    etat: "paye",
+    objet: "montee_demandee",
+    impute: true,
+  })),
+  essai: null as null | { etat: string },
+}));
+vi.mock("@/verticals/malica-office/composition", () => ({
+  office: () => ({
+    facturation: {
+      mesPaiements: async () => [
+        {
+          paiement_id: "p-1",
+          objet: "montee_demandee",
+          libelle: "Solo · 1 mois",
+          montant_ht: "19.000",
+          montant_tva: "3.610",
+          timbre: "1.000",
+          montant_ttc: "23.610",
+          devise: "TND",
+          etat: "a_payer",
+          prestataire: null,
+          reference: null,
+          lien: null,
+          impute: false,
+          cree_le: "2026-12-06",
+          payeur_tenant_id: null,
+        },
+      ],
+      moyensDePaiementEnLigne: async () => ({
+        prestataire: { code: "flouci", libelle: "Flouci", logo: null },
+        moyens: [
+          {
+            code: "laposte",
+            libelle: "La Poste",
+            logo: "/l.svg",
+            rang: 0,
+            actif: false,
+            accepte: true,
+          },
+          { code: "visa", libelle: "Visa", logo: "/v.svg", rang: 1, actif: true, accepte: true },
+          {
+            code: "flouci",
+            libelle: "Flouci",
+            logo: "/f.svg",
+            rang: 2,
+            actif: true,
+            accepte: true,
+          },
+        ],
+        cgv: { id: "cgv-1", version: "2026-12-01", url: "https://exemple.tn/cgv" },
+      }),
+      payeurDuPaiement: async () => ({
+        tenant_id: "org-1",
+        nom: "Atelier Ben Ali SARL",
+        matricule: "1234567A/M/000",
+        adresse: "Tunis",
+        juridiction: "TN",
+        complet: true,
+      }),
+      payerEnLigne: api.payer,
+      verifierPaiement: api.verifier,
+      monEssai: async () => api.essai,
+    },
+  }),
+}));
+
+import { PayerEnLigneSociete } from "../payer-en-ligne";
+
+function rendre() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <PayerEnLigneSociete />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  api.essai = null;
+  window.history.replaceState(null, "", "/pme/payer/p-1");
+  window.sessionStorage.clear();
+});
+
+const bouton = () => screen.getByRole("button", { name: /^arrivee\.payer\.bouton/ });
+
+describe("la page de paiement de la société (maquette D)", () => {
+  it("avant la case : Malica immobile, le bouton gris, rien ne se paie", async () => {
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    expect(container.querySelector("[data-repos]")).toBeTruthy();
+    expect(container.querySelector("a.arv-malica-portrait")).toBeNull();
+    expect((bouton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(bouton());
+    expect(api.payer).not.toHaveBeenCalled();
+  });
+
+  it("la case cochée : Malica sourit, son portrait et le bouton mènent au paiement", async () => {
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    fireEvent.click(screen.getByRole("checkbox"));
+    const portrait = container.querySelector("a.arv-malica-portrait") as HTMLAnchorElement;
+    expect(portrait).toBeTruthy();
+    expect(container.querySelector("[data-repos]")).toBeNull();
+    fireEvent.click(portrait);
+    // Le premier moyen actif et accepté, dans l'ordre de la base ; la version des CGV part avec.
+    await waitFor(() => expect(api.payer).toHaveBeenCalledWith("p-1", "visa", "cgv-1"));
+  });
+
+  it("un seul bouton, et la ligne des moyens que le prestataire propose", async () => {
+    rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    expect(screen.queryByRole("button", { name: /Visa|Flouci/ })).toBeNull();
+    expect(screen.getByText(/arrivee\.payer\.moyens/).textContent).toContain("Visa");
+    expect(screen.getByText(/arrivee\.payer\.moyens/).textContent).not.toContain("La Poste");
+  });
+
+  it("revenu payé : « Paiement réussi », puis l'abonnement (hors arrivée)", async () => {
+    window.history.replaceState(null, "", "/pme/payer/p-1?paiement=p-1");
+    rendre();
+    expect(await screen.findByText("arrivee.paye.titre")).toBeTruthy();
+    expect(api.verifier).toHaveBeenCalledWith("p-1");
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/reglages", search: { page: "abonnement" } });
+  });
+
+  it("revenu payé pendant l'arrivée : « Continuer » mène à la comptabilité", async () => {
+    window.sessionStorage.setItem("malica.arrivee-en-cours", "1");
+    window.history.replaceState(null, "", "/pme/payer/p-1?paiement=p-1");
+    rendre();
+    fireEvent.click(await screen.findByRole("button", { name: "arrivee.continuer" }));
+    expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "comptabilite" } });
+  });
+
+  it("revenu refusé : « Paiement refusé », réessayer, ou continuer avec l'essai gratuit", async () => {
+    api.verifier.mockResolvedValueOnce({ etat: "refuse", objet: "montee_demandee", impute: false });
+    api.essai = { etat: "en_cours" };
+    window.history.replaceState(null, "", "/pme/payer/p-1?paiement=p-1");
+    rendre();
+    expect(await screen.findByText("arrivee.refuse.titre")).toBeTruthy();
+    expect(screen.getByText("arrivee.refuse.sous")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "arrivee.refuse.essai" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.refuse.reessayer" }));
+    expect(nav.aller).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/pme/payer/$paiementId", search: {}, replace: true }),
+    );
+    expect(await screen.findByText("arrivee.payer.slogan1")).toBeTruthy();
+  });
+});
