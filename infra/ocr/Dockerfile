@@ -118,6 +118,7 @@ assert service._a_relire_en_arabe('1 234,500', 0.10) and service._a_relire_en_ar
 assert r['lignes'] and all({'texte', 'boite', 'confiance'} <= set(l) <= {'texte', 'boite', 'confiance', 'caracteres', 'manques'}\
   and len(l['boite']) == 4 and all(0.0 <= v <= 1.0 for v in l['boite']) for l in r['lignes']), r;\
 assert any('234' in l['texte'] for l in r['lignes']), r;\
+assert service._ligne_arabe('\u062f\u062721 ', '21 \u0627\u062f', [0.1, 0.2, 0.3, 0.4, 0.5], [0, 0, 0, 0, 0])[0] == [0.5, 0.4, 0.1, 0.2, 0.3], 'probabilites arabes retournees';\
 print(service.MODELE, [l['texte'] for l in r['lignes']])" || exit 1; \
     done
 

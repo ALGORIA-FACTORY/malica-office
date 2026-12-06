@@ -47,6 +47,8 @@ pub const OP: &str = "parties";
 const SPAN_MAX: usize = 4;
 /// Écart (en hauteurs) entre deux mots d'un même libellé ou d'un même nom.
 const ECART_MOT: f64 = 1.5;
+/// Le rapport de hauteur au-delà duquel deux mots d'une rangée ne sont pas du même nom.
+const HAUTEUR_DU_NOM: f64 = 1.3;
 /// Écart (en hauteurs) au-delà duquel un libellé commence un nouveau segment de rangée.
 const ECART_SEGMENT: f64 = 2.5;
 /// Écart (en hauteurs) au plus entre un libellé et la valeur à sa droite.
@@ -483,6 +485,9 @@ struct Page<'a> {
     repere_max: usize,
 }
 
+/// Le plus de lettres d'un sigle de logo, imprimé seul sur sa ligne.
+const LETTRES_D_UN_SIGLE: usize = 3;
+
 impl<'a> Page<'a> {
     fn new(jetons: &'a [Jeton], grille: &Grille) -> Self {
         let normes: Vec<String> = jetons.iter().map(|j| normaliser(&j.texte)).collect();
@@ -814,7 +819,14 @@ impl<'a> Page<'a> {
         {
             e += 1;
         }
-        let et = self.libelle_de(&rang[s..e])?;
+        // La suite entière d'abord ; sinon sa fin la plus longue, côté valeur, qui soit un
+        // repère : le titre « مذكة أتعاب عدد » mal reconnu au premier mot (« مذكرة ») finit
+        // par le repère « أتعاب عدد » (jeu des factures tunisiennes, FACT_079). Une suite
+        // de deux mots au moins : un mot seul (« رقم ») est trop court pour une fin.
+        let (et, e) = (s + 1..=e)
+            .rev()
+            .filter(|&f| f == e || f >= s + 2)
+            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))?;
         self.vers_la_gauche(&rang[s..e]).then_some(et)
     }
 
@@ -894,6 +906,20 @@ impl<'a> Page<'a> {
         }
         if apres < rang.len() && self.ecart(rang[apres - 1], rang[apres]) <= ECART_MOT * h {
             return None;
+        }
+        // Un libellé arabe se lit de droite à gauche : sa phrase se poursuit à sa GAUCHE.
+        // « فاتورة عدد 0360/2026 » nomme sa valeur sur sa rangée, pas le « 14 » de la date
+        // imprimée dessous (jeu des factures tunisiennes du 5 décembre 2026, FACT_005).
+        if let Some(&premier_ar) = sur.iter().find(|&&k| self.rtl[rang[k]]) {
+            // le bord gauche du libellé arabe, même quand sa valeur déborde au-dessus du
+            // jeton du dessous (« FA-2026/00188 » sur « 2026 », FACT_049)
+            let mut avant = premier_ar;
+            while avant > 0 && self.ponct(rang[avant - 1]) {
+                avant -= 1;
+            }
+            if avant > 0 && self.ecart(rang[avant - 1], rang[avant]) <= ECART_MOT * h {
+                return None;
+            }
         }
         let mut e = dernier + 1;
         while e > premier && self.ponct(rang[e - 1]) {
@@ -1523,6 +1549,42 @@ impl<'a> Page<'a> {
         Some(pris)
     }
 
+    /// Le segment de la rangée `r` qui s'ouvre au bord `x0`, même collé à un mot de sa gauche
+    /// quand ce mot est seul dans sa colonne (le sigle d'un logo : « SAD » devant « SA —
+    /// Commerce de gros… », rien à gauche du bord sur les rangées voisines ; jeu des
+    /// factures tunisiennes du 5 décembre 2026). Sinon, `segment_a`.
+    fn segment_a_cote_logo(&self, r: usize, x0: f64) -> Option<Vec<usize>> {
+        if let Some(seg) = self.segment_a(r, x0) {
+            return Some(seg);
+        }
+        let rg = &self.rangs[r];
+        let k0 = rg
+            .iter()
+            .position(|&t| (self.j[t].x0 - x0).abs() <= MARGE)?;
+        let seul = |v: Option<usize>| {
+            v.and_then(|v| self.rangs.get(v)).is_none_or(|rv| {
+                rv.iter().all(|&t| {
+                    self.j[t].page != self.j[rg[k0]].page || self.j[t].x1 > x0 - MARGE / 2.0
+                })
+            })
+        };
+        if k0 == 0
+            || self.j[rg[k0 - 1]].x1 > x0 - MARGE / 2.0
+            || !seul(r.checked_sub(1))
+            || !seul(Some(r + 1))
+        {
+            return None;
+        }
+        let mut pris = vec![rg[k0]];
+        for w in rg[k0..].windows(2) {
+            if self.ecart(w[0], w[1]) > ECART_SEGMENT * self.h(w[0]) {
+                break;
+            }
+            pris.push(w[1]);
+        }
+        Some(pris)
+    }
+
     /// Le nom d'une partie sans libellé ni forme juridique : la TÊTE du bloc aligné sur son
     /// matricule. Banc du 7 novembre 2026 : « Imprimerie Darvane », « Centre Felmane de
     /// Formation » — un en-tête d'émetteur classique, nom, adresse, « MF : », « Tél : » —
@@ -1537,7 +1599,7 @@ impl<'a> Page<'a> {
     /// - dessous, dans l'ordre et sans rien d'autre : son écriture arabe s'il y en a une,
     ///   une adresse d'une ou deux lignes de mots qui porte un numéro, puis des lignes à
     ///   libellé (« MF : », « Tél : », « RC : ») jusqu'au matricule.
-    fn tete_de_bloc(&self, occs: &[&Occ]) -> Option<Vec<usize>> {
+    fn tete_de_bloc(&self, occs: &[&Occ], formes: &BTreeSet<String>) -> Option<Vec<usize>> {
         for o in occs {
             let i = o.jetons[0];
             let (r0, k0) = self.ou[i];
@@ -1559,7 +1621,7 @@ impl<'a> Page<'a> {
                 if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
                     break;
                 }
-                let Some(seg) = self.segment_a(r, x0) else {
+                let Some(seg) = self.segment_a_cote_logo(r, x0) else {
                     continue;
                 };
                 let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
@@ -1642,7 +1704,22 @@ impl<'a> Page<'a> {
                 l.iter()
                     .any(|&t| self.j[t].texte.chars().any(char::is_alphabetic))
             };
-            if arabe(nom) || libelle(nom) || chiffre(nom) || !mots(nom) {
+            // Le nom n'est pas une ligne à libellé : un mot du nom peut être un repère
+            // (« Société Industrielle Medjerda des Bâtiments » ; « Société » annonce aussi un
+            // client), le deux-points seul dit le libellé.
+            let annonce = |l: &[usize]| l.iter().any(|&t| self.j[t].texte.contains(':'));
+            // Un sigle seul n'est pas un nom : c'est le logo au-dessus du nom (« AD » sur
+            // « ACADEMIA DATA & IA », « S » ; jeu du dirigeant, couche de texte, 50/28, 50/03).
+            let sigle = |l: &[usize]| {
+                l.len() == 1
+                    && self.j[l[0]]
+                        .texte
+                        .chars()
+                        .filter(|c| c.is_alphabetic())
+                        .count()
+                        <= LETTRES_D_UN_SIGLE
+            };
+            if arabe(nom) || annonce(nom) || chiffre(nom) || !mots(nom) || sigle(nom) {
                 continue;
             }
             let mut k = 1;
@@ -1650,13 +1727,41 @@ impl<'a> Page<'a> {
                 k += 1;
             }
             let debut_adresse = k;
-            while k < bloc.len() && k - debut_adresse < 2 && !libelle(&bloc[k]) && !arabe(&bloc[k])
+            // l'adresse, précédée au plus d'une ligne d'activité (« Répartition de produits
+            // pharmaceutiques », « SARL — Fabrication de matériaux… » ; jeu des factures
+            // tunisiennes du 5 décembre 2026)
+            while k < bloc.len() && k - debut_adresse < 3 && !libelle(&bloc[k]) && !arabe(&bloc[k])
             {
                 k += 1;
             }
             let adresse = &bloc[debut_adresse..k];
+            // une adresse d'une ligne porte un numéro (« Sahloul », seul, est la fin d'une
+            // adresse coupée) ; deux lignes ou plus sous le nom sont une activité et une adresse
+            // Sous un nom en capitales, une ligne en capitales elle aussi n'est pas une
+            // activité (elle s'écrit en phrase : « SA - Répartition de produits… ») : c'est
+            // la suite du nom, coupé (« CARTHAGE EVASION | VOYAGES » ; jeu du dirigeant,
+            // 50/14). La tête du bloc ne se lit pas.
+            let capitales = |l: &[usize]| {
+                let lettres: Vec<char> = l
+                    .iter()
+                    .flat_map(|&t| self.j[t].texte.chars())
+                    .filter(|c| c.is_alphabetic())
+                    .collect();
+                lettres.len() > LETTRES_D_UN_SIGLE && lettres.iter().all(|c| !c.is_lowercase())
+            };
+            // Une ligne qui s'ouvre sur la forme juridique (« SARL », « SA - … ») est celle de
+            // l'activité, en capitales ou non.
+            let forme = |l: &[usize]| {
+                l.first()
+                    .is_some_and(|&t| formes.contains(&mot(&self.j[t].texte)))
+            };
+            let suite_du_nom = adresse.len() > 1
+                && capitales(nom)
+                && capitales(&adresse[0])
+                && !forme(&adresse[0]);
             if adresse.is_empty()
-                || !adresse.iter().any(|l| chiffre(l))
+                || suite_du_nom
+                || (adresse.len() == 1 && !adresse.iter().any(|l| chiffre(l)))
                 || !adresse.iter().all(|l| mots(l))
                 || !bloc[k..].iter().all(|l| libelle(l))
             {
@@ -1676,6 +1781,41 @@ impl<'a> Page<'a> {
             .iter()
             .rposition(|&t| (self.j[t].x1 - x1).abs() <= MARGE)?;
         if k1 + 1 < rg.len() && self.ecart(rg[k1], rg[k1 + 1]) <= ECART_SEGMENT * self.h(rg[k1]) {
+            return None;
+        }
+        let mut debut = k1;
+        while debut > 0 && self.ecart(rg[debut - 1], rg[debut]) <= ECART_SEGMENT * self.h(rg[debut])
+        {
+            debut -= 1;
+        }
+        Some(rg[debut..=k1].to_vec())
+    }
+
+    /// Le segment de la rangée `r` qui se ferme au bord droit `x1`, même collé à un mot de
+    /// sa droite quand ce mot, dernier de sa rangée, est seul dans sa colonne : le sigle d'un
+    /// logo (« SAD » à droite de « الساحل للتوزيع الفلاحي » ; jeu des factures tunisiennes du
+    /// 5 décembre 2026, FACT_035). Le miroir de `segment_a_cote_logo` ; sinon,
+    /// `segment_fini_a`.
+    fn segment_fini_cote_logo(&self, r: usize, x1: f64) -> Option<Vec<usize>> {
+        if let Some(seg) = self.segment_fini_a(r, x1) {
+            return Some(seg);
+        }
+        let rg = &self.rangs[r];
+        let k1 = rg
+            .iter()
+            .rposition(|&t| (self.j[t].x1 - x1).abs() <= MARGE)?;
+        let seul = |v: Option<usize>| {
+            v.and_then(|v| self.rangs.get(v)).is_none_or(|rv| {
+                rv.iter().all(|&t| {
+                    self.j[t].page != self.j[rg[k1]].page || self.j[t].x0 < x1 + MARGE / 2.0
+                })
+            })
+        };
+        if k1 + 2 != rg.len()
+            || self.j[rg[k1 + 1]].x0 < x1 + MARGE / 2.0
+            || !seul(r.checked_sub(1))
+            || !seul(Some(r + 1))
+        {
             return None;
         }
         let mut debut = k1;
@@ -1713,6 +1853,12 @@ impl<'a> Page<'a> {
                 continue;
             }
             let x1 = self.j[rang[f]].x1;
+            // le bord gauche du segment du matricule
+            let mut g = k0;
+            while g > 0 && self.ecart(rang[g - 1], rang[g]) <= ECART_SEGMENT * self.h(rang[g]) {
+                g -= 1;
+            }
+            let xg = self.j[rang[g]].x0;
             let jo = &self.j[i];
             let h = self.h(i);
             let mut bloc: Vec<Vec<usize>> = Vec::new();
@@ -1722,7 +1868,15 @@ impl<'a> Page<'a> {
                 if a.page != jo.page || jo.y0 - a.y0 > BLOC_HAUTEUR {
                     break;
                 }
-                let Some(seg) = self.segment_fini_a(r, x1) else {
+                let Some(seg) = self.segment_fini_cote_logo(r, x1) else {
+                    // une rangée sans segment au bord, mais qui empiète sur la colonne du
+                    // bloc : le bloc s'arrête là, sans quoi la rangée du dessous passerait
+                    // pour la première (le nom sauté, l'activité rendue à sa place ; FACT_035)
+                    if self.rangs[r].iter().any(|&t| {
+                        self.j[t].page == jo.page && self.j[t].x1 > xg && self.j[t].x0 < x1
+                    }) {
+                        break;
+                    }
                     continue;
                 };
                 let y1 = seg.iter().map(|&t| self.j[t].y1).fold(f64::MIN, f64::max);
@@ -1756,13 +1910,22 @@ impl<'a> Page<'a> {
             if !nom.iter().all(|&t| self.rtl[t]) || libelle(nom) || chiffre(nom) || !mots(nom) {
                 continue;
             }
+            // Dessous : l'activité et l'adresse, trois lignes au plus. Une adresse tunisienne
+            // ne porte pas toujours de numéro (« نهج الطاقة الشمسية، المنطقة الصناعية الشرقية
+            // أريانة », FACT_002) : une seule ligne en porte un ; deux ou trois lignes de mots
+            // arabes suffisent, sous un nom suivi de libellés jusqu'au matricule.
             let mut k = 1;
-            while k < bloc.len() && k < 3 && !libelle(&bloc[k]) {
+            while k < bloc.len() && k < 4 && !libelle(&bloc[k]) {
                 k += 1;
             }
             let adresse = &bloc[1..k];
+            let ecrite = |l: &Vec<usize>| {
+                l.iter()
+                    .all(|&t| self.rtl[t] || self.ponct(t) || chiffre(&[t]))
+            };
             if adresse.is_empty()
-                || !adresse.iter().any(|l| chiffre(l))
+                || (adresse.len() == 1 && !chiffre(&adresse[0]))
+                || (!adresse.iter().any(|l| chiffre(l)) && !adresse.iter().all(ecrite))
                 || !adresse.iter().all(|l| mots(l))
                 || !bloc[k..].iter().all(|l| libelle(l))
             {
@@ -1959,6 +2122,29 @@ impl<'a> Page<'a> {
         }
     }
 
+    /// La forme `f` s'imprime au bord gauche d'une ligne de dessus, toute proche, et le mot
+    /// `t` est à gauche de ce bord : `t` est dans une autre colonne (un logo).
+    fn ouvre_sous_une_ligne(&self, f: usize, t: usize) -> bool {
+        let jf = &self.j[f];
+        let hn = self.h(f);
+        (0..self.j.len()).any(|iu| {
+            let u = &self.j[iu];
+            // `u` OUVRE sa ligne : aucun mot à sa gauche sur sa rangée, à un blanc près (une
+            // lettre d'un mot espacé, « I N F O R M A T I Q U E », n'ouvre rien ; algoria-001)
+            let (r, k) = self.ou[iu];
+            let ouvre = k == 0 || {
+                let g = self.rangs[r][k - 1];
+                self.ecart(g, iu) > ECART_MOT * self.h(iu)
+            };
+            u.page == jf.page
+                && ouvre
+                && u.y1 <= jf.y0 + hn * 0.5
+                && jf.y0 - u.y1 <= hn * 1.5
+                && (u.x0 - jf.x0).abs() <= MARGE
+                && self.j[t].x1 < u.x0 - MARGE / 2.0
+        })
+    }
+
     /// Le nom qui finit par la forme juridique `rang[k]` : les mots à sa gauche, une
     /// ponctuation sautée au plus, jusqu'à un blanc, une ponctuation ou une autre forme.
     fn nom_a_forme(
@@ -1985,6 +2171,20 @@ impl<'a> Page<'a> {
                 || self.ecart(t, droite) > ECART_MOT * hn
             {
                 break;
+            }
+            // un mot À GAUCHE du bord où s'ouvre la ligne de dessus n'est pas du même nom : la
+            // forme ouvre « SARL — Fabrication de… », sous le nom (« Société Industrielle
+            // Medjerda des Bâtiments »), et le sigle du logo est dans sa propre colonne
+            // (« SIM », « NDS », « HOS » ; jeu des factures tunisiennes, 5 décembre 2026)
+            if debut == g && self.ouvre_sous_une_ligne(rang[k], t) {
+                return None;
+            }
+            // un mot d'une autre taille n'est pas du même nom : le sigle d'un logo collé à
+            // « SARL — Fabrication de… » (« SIM » devant « SARL », jeu des factures tunisiennes
+            // du 5 décembre 2026, FACT_029) ; un nom ne change pas de corps en son milieu
+            let ht = self.h(t);
+            if ht > hn * HAUTEUR_DU_NOM || ht * HAUTEUR_DU_NOM < hn {
+                return None;
             }
             debut -= 1;
             droite = t;
@@ -2244,6 +2444,57 @@ pub fn prouver(
         for k in ks.iter().filter(|k| **k != rep) {
             let v = par_valeur.remove(k).expect("valeur lue");
             par_valeur.get_mut(&rep).expect("valeur lue").extend(v);
+        }
+    }
+    // Deux lectures d'un matricule à un chiffre près : l'OCR a mal lu l'une des écritures.
+    // Celle dont le noyau (chiffres et lettre) est écrit PLUS SOUVENT sur la page — en tête,
+    // au pied, dans l'identifiant RNE —, au moins deux fois, et dont la lettre est celle que
+    // la règle calcule, l'emporte sur une lecture unique dont la lettre ne l'est pas (jeu
+    // des factures tunisiennes du 6 décembre 2026 : « 0675512V » écrit quatre fois, lu une
+    // fois « 0673512V » ; FACT_042, 008, 034, 038, 090). Sinon, rien n'est tranché.
+    if let Some(c) = controle {
+        let n = c.poids.len();
+        let mut textes: BTreeMap<u32, String> = BTreeMap::new();
+        for j in page.j {
+            textes.entry(j.page).or_default().extend(
+                j.texte
+                    .chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .flat_map(char::to_uppercase),
+            );
+        }
+        let noyau = |v: &str| -> Option<(String, bool)> {
+            let chiffres: String = v.chars().take(n).collect();
+            let lettre = v.chars().nth(n).filter(char::is_ascii_alphabetic)?;
+            (chiffres.len() == n && chiffres.chars().all(|ch| ch.is_ascii_digit())).then(|| {
+                (
+                    format!("{chiffres}{lettre}"),
+                    c.lettre(&chiffres) == Some(lettre),
+                )
+            })
+        };
+        let ecritures = |k: &str| -> usize { textes.values().map(|t| t.matches(k).count()).sum() };
+        loop {
+            let cles: Vec<String> = par_valeur.keys().cloned().collect();
+            let perdant = cles.iter().find(|b| {
+                let Some((nb, vb)) = noyau(b) else {
+                    return false;
+                };
+                !vb && cles.iter().any(|a| {
+                    a != *b
+                        && noyau(a).is_some_and(|(na, va)| {
+                            va && (na[..n] == nb[..n] || a_un_chiffre_pres(&na[..n], &nb[..n]))
+                                && ecritures(&na) >= 2
+                                && ecritures(&na) > ecritures(&nb)
+                        })
+                })
+            });
+            match perdant.cloned() {
+                Some(b) => {
+                    par_valeur.remove(&b);
+                }
+                None => break,
+            }
         }
     }
     // Les camps d'une occurrence : repère propre à gauche, puis bloc de partie.
@@ -2637,7 +2888,19 @@ pub fn prouver(
             .reperes
             .iter()
             .any(|(r, _)| !r.is_empty() && *r == cle(&normaliser(&n.valeur)));
-        sien || meme || identifiant || etiquette
+        // Ni le texte d'un cachet : un nom lu sur sa couronne (« ES BON », lettres d'arc ;
+        // jeu des factures tunisiennes du 5 décembre 2026, FACT_072) n'est pas une ligne.
+        let cachet = n.refs.iter().any(|r| {
+            page.j.iter().any(|j| {
+                j.page == r.page
+                    && j.ordinal == r.ordinal
+                    && entree.marques.iter().any(|m| {
+                        let (cx, cy) = ((j.x0 + j.x1) / 2.0, (j.y0 + j.y1) / 2.0);
+                        m.page == j.page && cx >= m.x0 && cx <= m.x1 && cy >= m.y0 && cy <= m.y1
+                    })
+            })
+        });
+        sien || meme || identifiant || etiquette || cachet
     };
     if cote_autre.nom.as_ref().is_some_and(&rejete) {
         cote_autre.nom = None;
@@ -2654,12 +2917,13 @@ pub fn prouver(
         entree.texte_exact
             || jetons.iter().all(|&t| {
                 let j = &page.j[t];
-                !j.incertain(&entree.pack)
-                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s))
+                (!j.incertain(&entree.pack)
+                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
+                    || crate::identite::seconde_ecriture(page.j, &entree.pack, t)
             })
     };
     let tete_du_bloc = |occs_partie: &[&Occ]| {
-        page.tete_de_bloc(occs_partie)
+        page.tete_de_bloc(occs_partie, &formes)
             .or_else(|| page.tete_de_bloc_rtl(occs_partie))
             .map(|j| {
                 let statut = if assure(&j) { "conforme" } else { "signale" };
@@ -3175,7 +3439,7 @@ const MOTS_MAX: usize = 12;
 fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
     // Chaque valeur lue, ses jetons, et si un libellé détaché (à gauche ou au-dessus) l'a
     // nommée au moins une fois.
-    let mut lus_n: BTreeMap<String, (Vec<usize>, bool, bool)> = BTreeMap::new();
+    let mut lus_n: BTreeMap<String, (Vec<usize>, bool, bool, bool)> = BTreeMap::new();
     let mut partage = false;
     let libelle_court_colle = regex::Regex::new(r"^\p{L}{1,3}[°º]\s*\d").expect("motif");
     for (i, j) in page.j.iter().enumerate() {
@@ -3206,9 +3470,27 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
                 .filter(|e| e.champs.iter().all(|c| et.champs.contains(c)))
                 .map(|e| (e, octet))
         });
+        // nommée par un libellé arabe, à sa droite
+        let mut arabe = false;
         let (et, debut) = match colle {
             Some((et, octet)) => (Some(et), octet),
-            None => (page.etiquette(i, ""), 0),
+            None => {
+                // Le libellé arabe à droite d'abord ; s'il nomme un AUTRE champ — le titre
+                // « فاتورة » d'un carnet, à droite de « N° 002456 » (jeu des factures
+                // tunisiennes, FACT_004, 033, 043, 099) —, celui de gauche ou de dessus.
+                let d = page.droite(i);
+                let d = match d {
+                    Some(et) if !et.champs.contains(&n) => page
+                        .gauche(i)
+                        .or_else(|| page.dessus(i))
+                        .filter(|g| g.champs.contains(&n))
+                        .or(Some(et)),
+                    autre => autre,
+                };
+                arabe = d.as_ref().is_some_and(|et| et.champs.contains(&n))
+                    && page.droite(i).is_some_and(|et| et.champs.contains(&n));
+                (d.or_else(|| page.etiquette(i, "")), 0)
+            }
         };
         let Some(et) = et else { continue };
         if !et.champs.contains(&n) {
@@ -3222,9 +3504,39 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         let rang = &page.rangs[r];
         let colle = |a: usize, b: usize| page.ecart(a, b) <= COLLE * page.h(a);
         if debut == 0 {
-            // déjà pris comme morceau collé d'une valeur à sa gauche
-            if k > 0 && colle(rang[k - 1], i) && !page.ponct(rang[k - 1]) {
+            // déjà pris comme morceau collé d'une valeur à sa gauche — sauf si ce voisin collé
+            // est le libellé lui-même (« N°0170/2026 » à peine séparé ; jeu des factures
+            // tunisiennes du 5 décembre 2026, FACT_037)
+            if k > 0
+                && colle(rang[k - 1], i)
+                && !page.ponct(rang[k - 1])
+                && page
+                    .champs_de(&page.normes[rang[k - 1]])
+                    .is_none_or(|e| !e.champs.contains(&n))
+            {
                 continue;
+            }
+            // Un libellé en minuscule au fil d'une phrase n'ouvre pas le champ : « Rue 8020, n° 5,
+            // Bizerte » (une adresse), « Se rapporte à la facture n° FA-2026/00024 » (la facture
+            // d'origine d'un avoir) ; jeu des factures tunisiennes du 5 décembre 2026, FACT_082,
+            // FACT_015. Le libellé (ses jetons juste à gauche de la valeur) commence par une
+            // minuscule et suit un mot de sa rangée sans blanc de colonne. En majuscule, il
+            // ouvre bien le champ : « FACTURE DE LOYER - SEPTEMBRE 2026 N° L-2026-09 » (50/08).
+            let debut_du_libelle = (1..=k.min(4)).map(|n| k - n).find(|&d| {
+                let joint: Vec<&str> = rang[d..k]
+                    .iter()
+                    .map(|&t| page.j[t].texte.as_str())
+                    .collect();
+                cle(&normaliser(&joint.join(" "))) == et.cle
+            });
+            if let Some(d) = debut_du_libelle {
+                if page.j[rang[d]].texte.starts_with(char::is_lowercase)
+                    && d >= 1
+                    && !page.ponct(rang[d - 1])
+                    && page.ecart(rang[d - 1], rang[d]) <= ECART_MOT * page.h(rang[d])
+                {
+                    continue;
+                }
             }
             // la suite de la phrase du libellé, pas sa valeur
             if l.phrase
@@ -3274,7 +3586,16 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
                         || (t.chars().all(|c| c.is_alphabetic())
                             && t.chars().all(|c| c.is_uppercase()))
                 };
-                if touche && if l.chiffre { code } else { libelle && !separe } {
+                // la même valeur écrite à l'envers par le sens de droite à gauche, collée à
+                // elle (« N° 2026-0057 0057-2026 », pièce bilingue ; FACT_051) : sa seconde
+                // écriture, pas sa suite
+                let lue: String = pris.iter().map(|&t| page.j[t].texte.trim()).collect();
+                let miroir = {
+                    let mut m: Vec<&str> = page.j[b].texte.trim().split(['-', '/']).collect();
+                    m.reverse();
+                    m.len() > 1 && m == lue.split(['-', '/']).collect::<Vec<_>>()
+                };
+                if touche && !miroir && if l.chiffre { code } else { libelle && !separe } {
                     entier = false;
                 }
                 break;
@@ -3316,9 +3637,34 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         if l.motif.is_some_and(|re| !re.is_match(&v)) {
             continue;
         }
-        let e = lus_n.entry(v).or_insert((pris, false, true));
+        let e = lus_n.entry(v).or_insert((pris, false, true, true));
         e.1 |= debut == 0;
         e.2 &= entier;
+        e.3 &= arabe;
+    }
+    // Une pièce bilingue écrit son numéro deux fois : « FACTURE N° 2026-0082 » et
+    // « فاتورة عدد 0082-2026 », où le sens de droite à gauche a retourné l'ordre de ses
+    // morceaux à l'affichage (jeu des factures tunisiennes du 5 décembre 2026 : FACT_016,
+    // 018, 066, 067). Les deux lectures s'accordent ; celle que nomme le libellé de gauche
+    // à droite est l'ordre imprimé, l'autre s'efface.
+    if lus_n.len() == 2 {
+        let morceaux =
+            |v: &str| -> Vec<String> { v.split(['-', '/']).map(str::to_string).collect() };
+        let mut it = lus_n.iter();
+        let (a, b) = (it.next(), it.next());
+        if let (Some((va, ea)), Some((vb, eb))) = (a, b) {
+            let mut ra = morceaux(va);
+            ra.reverse();
+            let retourne = ra.len() > 1 && ra == morceaux(vb);
+            let arabe = match (ea.3, eb.3) {
+                (true, false) => Some(va.clone()),
+                (false, true) => Some(vb.clone()),
+                _ => None,
+            };
+            if let (true, Some(v)) = (retourne, arabe) {
+                lus_n.remove(&v);
+            }
+        }
     }
     let rien = |statut: &str| ChampSortie {
         valeur: None,
@@ -3330,7 +3676,7 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
         0 if partage => rien("signale"),
         0 => rien("absent"),
         1 if !partage => {
-            let (v, (pris, detache, entier)) = lus_n.into_iter().next().unwrap_or_default();
+            let (v, (pris, detache, entier, _)) = lus_n.into_iter().next().unwrap_or_default();
             // Le champ d'une partie, quand son libellé précède ailleurs une AUTRE valeur à
             // chiffres, que la lecture n'a pas retenue (le libellé y entame une phrase) : la
             // page porte deux valeurs du même libellé, et rien ne dit laquelle est celle de

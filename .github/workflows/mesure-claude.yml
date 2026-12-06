@@ -29,6 +29,11 @@ on:
   # Mesure payante : lancée à la main seulement (Actions › Run workflow),
   # jamais par une poussée — depuis le nettoyage du 8 novembre 2026, le banc vit sur main.
   workflow_dispatch:
+    inputs:
+      repli:
+        description: "Mesurer aussi le repli (DeepSeek)"
+        type: boolean
+        default: true
 
 concurrency:
   group: mesure-claude
@@ -64,7 +69,7 @@ jobs:
       # 42475726319) a tenu 25,28 $ au prix de garde, le deuxième (42477555120)
       # n'a rien payé (clé refusée, 401) : ce passage a le reste.
       PLAFOND_DOLLARS: "34"
-      SANS_REPLI: ${{ contains(github.event.head_commit.message, '[sans repli]') }}
+      SANS_REPLI: ${{ inputs.repli == false || contains(github.event.head_commit.message, '[sans repli]') }}
 
     steps:
       - name: Les clés
@@ -126,7 +131,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: sortie/releves
-          key: releves-${{ hashFiles('infra/ocr/**', 'outils/jeu-algoria/**', 'outils/jeu-synthetique/**') }}
+          key: releves-${{ hashFiles('infra/ocr/**', 'outils/jeu-factures-tunisie/**') }}
 
       # Le banc échoue (code 1) dès qu'une valeur affirmée est fausse, (2) si
       # l'estimation dépasse le plafond : c'est une mesure, son code est
@@ -140,9 +145,7 @@ jobs:
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/tests/real/banc-designation.ts \
-            --corpus algoria:outils/jeu-algoria \
-            --corpus synthetique:outils/jeu-synthetique \
-            --corpus dirigeant:packages/sudoku/tests/donnees/jeux_dirigeant_ocr.json \
+            --corpus factures-tunisie:outils/jeu-factures-tunisie \
             --cache sortie/releves \
             --designateur "$PRINCIPAL" --second-avis "$SECOND_AVIS" $repli \
             --aussi-prouvees --concurrence 4 --plafond-dollars "$PLAFOND_DOLLARS" \
@@ -150,6 +153,9 @@ jobs:
           code=$?
           echo "code de sortie : $code" | tee sortie/code.txt
           cat sortie/mesure.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::Le bulletin"
+          cat sortie/mesure.md
+          echo "::endgroup::"
           grep -v "^moteur " sortie/mesure.err | tail -60
 
       - name: Le journal du service OCR

@@ -576,8 +576,22 @@ impl<'a> Plan<'a> {
             }
             false
         };
-        let (g, g_dp) = au_dela(self.gauche[i], &|x| self.gauche[x]);
-        let (d, d_dp) = au_dela(self.droite[fin], &|x| self.droite[x]);
+        // Les bords de la valeur sur la page : une date arabe en mots, « 25 | جوان | 2026 »,
+        // s'imprime de droite à gauche, son premier jeton à DROITE (jeu des factures
+        // tunisiennes du 5 décembre 2026 : « التاريخ » à droite de « 25 » n'ancrait rien).
+        let (gauche, droite) = {
+            let plage = i.min(fin)..=i.max(fin);
+            let g = plage
+                .clone()
+                .min_by(|&a, &b| self.jetons[a].x0.total_cmp(&self.jetons[b].x0))
+                .unwrap_or(i);
+            let d = plage
+                .max_by(|&a, &b| self.jetons[a].x1.total_cmp(&self.jetons[b].x1))
+                .unwrap_or(fin);
+            (g, d)
+        };
+        let (g, g_dp) = au_dela(self.gauche[gauche], &|x| self.gauche[x]);
+        let (d, d_dp) = au_dela(self.droite[droite], &|x| self.droite[x]);
         // Le deux-points collé à la valeur compte aussi : « التاريخ | :11-09-2026 », l'OCR
         // l'a lu avec la date (banc sans IA du 4 novembre 2026, s087).
         let g_dp = g_dp || self.jetons[i].texte.trim_start().starts_with(':');

@@ -1,0 +1,106 @@
+{
+  "fichier": "FACT_002_ar_typed_multi_taux.pdf",
+  "style": "ar_typed",
+  "langue": "arabe",
+  "manuscrit": false,
+  "degradation": 2,
+  "scenario": "multi_taux",
+  "type_document": "facture",
+  "numero": "FA-2026/00277",
+  "numero_carnet_imprime": null,
+  "date": "2026-01-07",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Pharmed Répartition",
+    "raison_sociale_ar": "فارماد للتوزيع",
+    "forme": "SA",
+    "activite": "Répartition de produits pharmaceutiques",
+    "adresse": "Rue de l'Énergie Solaire, Z.I. Charguia II, Ariana",
+    "telephone": "71 940 377",
+    "matricule_fiscal": "0675512V/A/M/000",
+    "rne": "0675512V"
+  },
+  "client": {
+    "nom": "Lycée Privé Avicenne",
+    "nom_ar": "المعهد الخاص ابن سينا",
+    "adresse": "Cité El Khadra, Tunis",
+    "matricule_fiscal": "1250663J/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Amoxicilline 1 g — boîte 14 cp",
+      "designation_ar": "أموكسيسيلين 1 غ — علبة 14 قرص",
+      "unite": "boîte",
+      "quantite": 200.0,
+      "pu_ht": "6.542",
+      "remise_pct": 0.0,
+      "total_ht": "1308.400",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Gants d'examen nitrile — boîte 100",
+      "designation_ar": "قفازات فحص — علبة 100",
+      "unite": "boîte",
+      "quantite": 12.0,
+      "pu_ht": "15.347",
+      "remise_pct": 0.0,
+      "total_ht": "184.164",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Paracétamol 500 mg — boîte 20 cp",
+      "designation_ar": "باراسيتامول 500 مغ — علبة 20 قرص",
+      "unite": "boîte",
+      "quantite": 150.0,
+      "pu_ht": "1.959",
+      "remise_pct": 0.0,
+      "total_ht": "293.850",
+      "taux_tva": 7
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "1786.414",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "1786.414",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "184.164",
+      "7": "1602.250"
+    },
+    "tva": {
+      "19": "34.991",
+      "7": "112.158"
+    },
+    "tva_due": "147.149",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "1934.563",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "1934.563"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "ألف و تسعمائة و أربعة و ثلاثون دينار وخمسمائة و ثلاثة و ستون مليم",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "rect",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

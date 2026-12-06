@@ -1,0 +1,124 @@
+{
+  "fichier": "FACT_034_fr_typed_suspension_tva.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 2,
+  "scenario": "suspension_tva",
+  "type_document": "facture",
+  "numero": "0166/2026",
+  "numero_carnet_imprime": null,
+  "date": "2026-05-05",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Établissement El Baraka Quincaillerie",
+    "raison_sociale_ar": "مؤسسة البركة للعقاقير",
+    "forme": "Personne physique",
+    "activite": "Quincaillerie générale",
+    "adresse": "45, Avenue Habib Bourguiba, Kairouan",
+    "telephone": "77 231 458",
+    "matricule_fiscal": "1129854F/B/C/000",
+    "rne": "1129854F"
+  },
+  "client": {
+    "nom": "Société Medina Retail",
+    "nom_ar": "شركة المدينة للتجارة",
+    "adresse": "Centre commercial Ennakhil (succursale 2), La Marsa",
+    "matricule_fiscal": "1563390Q/A/E/002",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Vis à bois 4x40 — boîte 200",
+      "designation_ar": "براغي خشب 4x40 — علبة 200",
+      "unite": "boîte",
+      "quantite": 500.0,
+      "pu_ht": "8.026",
+      "remise_pct": 0.0,
+      "total_ht": "4013.000",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Tube PVC Ø100 — 4 m",
+      "designation_ar": "أنبوب PVC Ø100 — 4 م",
+      "unite": "u",
+      "quantite": 40.0,
+      "pu_ht": "19.875",
+      "remise_pct": 0.0,
+      "total_ht": "795.000",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Robinet mitigeur lavabo",
+      "designation_ar": "حنفية خلاط للمغسلة",
+      "unite": "u",
+      "quantite": 100.0,
+      "pu_ht": "37.851",
+      "remise_pct": 0.0,
+      "total_ht": "3785.100",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Peinture vinylique blanche 25 kg",
+      "designation_ar": "دهن فينيلي أبيض 25 كغ",
+      "unite": "seau",
+      "quantite": 200.0,
+      "pu_ht": "58.232",
+      "remise_pct": 0.0,
+      "total_ht": "11646.400",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Câble électrique 2,5 mm² — rouleau 100 m",
+      "designation_ar": "سلك كهربائي 2.5 مم² — لفة 100 م",
+      "unite": "rouleau",
+      "quantite": 12.0,
+      "pu_ht": "90.436",
+      "remise_pct": 0.0,
+      "total_ht": "1085.232",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "21324.732",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "21324.732",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "21324.732"
+    },
+    "tva": {
+      "19": "4051.699"
+    },
+    "tva_due": "0.000",
+    "tva_suspendue": "4051.699",
+    "droit_timbre": "1.000",
+    "total_ttc": "21325.732",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "21325.732"
+  },
+  "attestation_suspension": "963/2026/DGI-11",
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "vingt et un mille trois cent vingt-cinq dinars et sept cent trente-deux millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": true
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_041_fr_typed_remise_globale.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "remise_globale",
+  "type_document": "facture",
+  "numero": "2026-0079",
+  "numero_carnet_imprime": null,
+  "date": "2026-05-19",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Nova Data Services",
+    "raison_sociale_ar": "نوفا داتا للخدمات",
+    "forme": "SARL",
+    "activite": "Conseil et services informatiques",
+    "adresse": "Immeuble Les Jasmins, Bloc B, 3e étage, Rue du Lac Turkana, Les Berges du Lac, Tunis",
+    "telephone": "71 964 220",
+    "matricule_fiscal": "1702215B/A/M/000",
+    "rne": "1702215B"
+  },
+  "client": {
+    "nom": "Société Carthage Promotion Immobilière",
+    "nom_ar": "شركة قرطاج للبعث العقاري",
+    "adresse": "15, Avenue de la Liberté, Tunis",
+    "matricule_fiscal": "1198734G/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Licence logiciel de gestion — 12 mois",
+      "designation_ar": "رخصة برمجية تصرف — 12 شهرا",
+      "unite": "u",
+      "quantite": 3.0,
+      "pu_ht": "1219.200",
+      "remise_pct": 0.0,
+      "total_ht": "3657.600",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Formation utilisateurs",
+      "designation_ar": "تكوين المستعملين",
+      "unite": "jour",
+      "quantite": 5.0,
+      "pu_ht": "564.000",
+      "remise_pct": 0.0,
+      "total_ht": "2820.000",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Maintenance serveurs — forfait mensuel",
+      "designation_ar": "صيانة الخوادم — مبلغ شهري",
+      "unite": "mois",
+      "quantite": 2.0,
+      "pu_ht": "816.850",
+      "remise_pct": 0.0,
+      "total_ht": "1633.700",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Ordinateur portable 15,6\" i5 16 Go",
+      "designation_ar": "حاسوب محمول 15.6 بوصة i5",
+      "unite": "u",
+      "quantite": 2.0,
+      "pu_ht": "2233.850",
+      "remise_pct": 0.0,
+      "total_ht": "4467.700",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "12579.000",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "12579.000",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "12579.000"
+    },
+    "tva": {
+      "19": "2390.010"
+    },
+    "tva_due": "2390.010",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "14970.010",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "14970.010"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "quatorze mille neuf cent soixante-dix dinars et dix millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "both",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_099_hand_ar_ras_tva_public.pdf",
+  "style": "hand_ar",
+  "langue": "arabe",
+  "manuscrit": true,
+  "degradation": 1,
+  "scenario": "ras_tva_public",
+  "type_document": "facture",
+  "numero": "2026-0226",
+  "numero_carnet_imprime": "002570",
+  "date": "2026-11-17",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Société Nour Électricité Générale",
+    "raison_sociale_ar": "شركة النور للكهرباء العامة",
+    "forme": "SARL",
+    "activite": "Travaux d'électricité bâtiment",
+    "adresse": "Cité Ennasr, Rue 8020, n° 5, Bizerte",
+    "telephone": "72 438 116",
+    "matricule_fiscal": "1499031E/A/M/000",
+    "rne": "1499031E"
+  },
+  "client": {
+    "nom": "Centre Hospitalier Fictif Ibn Rochd",
+    "nom_ar": "المستشفى (الوهمي) ابن رشد",
+    "adresse": "Avenue 9 Avril, Tunis",
+    "matricule_fiscal": "0003147H/N/N/000",
+    "organisme_public": true
+  },
+  "lignes": [
+    {
+      "designation": "Main d'œuvre électricien",
+      "designation_ar": "يد عاملة كهربائي",
+      "unite": "heure",
+      "quantite": 3.0,
+      "pu_ht": "36.190",
+      "remise_pct": 0.0,
+      "total_ht": "108.570",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Fourniture et pose luminaires LED 60x60",
+      "designation_ar": "توفير وتركيب أضواء LED 60x60",
+      "unite": "u",
+      "quantite": 5.0,
+      "pu_ht": "102.816",
+      "remise_pct": 0.0,
+      "total_ht": "514.080",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Installation tableau électrique TGBT",
+      "designation_ar": "تركيب لوحة كهربائية رئيسية",
+      "unite": "u",
+      "quantite": 2.0,
+      "pu_ht": "4271.400",
+      "remise_pct": 0.0,
+      "total_ht": "8542.800",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Câblage réseau Cat6",
+      "designation_ar": "تمديد شبكة Cat6",
+      "unite": "point",
+      "quantite": 2.0,
+      "pu_ht": "66.690",
+      "remise_pct": 0.0,
+      "total_ht": "133.380",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "9298.830",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "9298.830",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "9298.830"
+    },
+    "tva": {
+      "19": "1766.778"
+    },
+    "tva_due": "1766.778",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "11066.608",
+    "retenue_source": "110.666",
+    "retenue_tva": "441.695",
+    "acompte": "0",
+    "net_a_payer": "10514.247"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": "Retenue à la source 1 % + retenue TVA 25 % (organisme public)",
+  "montant_en_lettres": "أحد عشر ألفاً و ستة و ستون دينار وستمائة و ثمانية مليم",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "rect",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

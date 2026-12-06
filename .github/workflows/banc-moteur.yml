@@ -7,8 +7,9 @@
 # coûte rien d'autre que la machine.
 #
 # C'est LE chiffre daté dont partent les chantiers de lecture (lecture arabe,
-# rattrapage de nuit) : prouvées / 411, faux, inventés, échanges, et la médiane
-# OCR par page. Il se lance à la main (Actions › Run workflow), sur n'importe
+# rattrapage de nuit) : prouvées / 100 (le jeu des factures tunisiennes,
+# `outils/jeu-factures-tunisie`, depuis le 5 décembre 2026), faux, inventés,
+# échanges, et la médiane OCR par page. Il se lance à la main (Actions › Run workflow), sur n'importe
 # quelle branche : « avant » sur main, « après » sur le chantier.
 #
 # Les relevés OCR sont gardés en cache (même clé que « Mesure Claude ») : une
@@ -32,6 +33,10 @@ on:
         default: ""
       sens_declare:
         description: "Le sens de chaque pièce est celui que la personne déclare, comme en production (--sens-declare)"
+        type: boolean
+        default: false
+      entrees:
+        description: "Écrire au journal les relevés OCR gardés de TOUTES les pièces (rejouer le banc ailleurs sans l'artefact ni l'OCR)"
         type: boolean
         default: false
 
@@ -115,7 +120,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: sortie/releves
-          key: releves-${{ inputs.cote_max && format('cote{0}-', inputs.cote_max) || '' }}${{ hashFiles('infra/ocr/**', 'outils/jeu-algoria/**', 'outils/jeu-synthetique/**') }}
+          key: releves-${{ inputs.cote_max && format('cote{0}-', inputs.cote_max) || '' }}${{ hashFiles('infra/ocr/**', 'outils/jeu-factures-tunisie/**') }}
 
       # Le banc échoue (code 1) dès qu'une valeur affirmée est fausse ou
       # inventée : c'est une mesure, son code est rapporté, et l'artefact part
@@ -129,9 +134,7 @@ jobs:
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \
-            --corpus algoria:outils/jeu-algoria \
-            --corpus synthetique:outils/jeu-synthetique \
-            --corpus dirigeant:packages/sudoku/tests/donnees/jeux_dirigeant_ocr.json \
+            --corpus factures-tunisie:outils/jeu-factures-tunisie \
             --cache sortie/releves --entrees sortie/entrees $cas \
             --sortie sortie/banc.json > sortie/banc.md 2> sortie/banc.err
           code=$?
@@ -150,6 +153,11 @@ jobs:
           # de l'OCR) ou présente mais non attribuée (repère non reconnu, preuve non fermée).
           # Rejeu d'un cas (`cas` renseigné) : ce que le moteur a reçu, jeton par jeton
           # (page, ordinal, texte, position, montants lus), pour le rejouer en natif.
+          if [ "${{ inputs.entrees }}" = "true" ]; then
+            echo "::group::Les relevés gardés"
+            for f in sortie/releves/*.json; do echo "RELEVE $(basename "$f") $(cat "$f")"; done
+            echo "::endgroup::"
+          fi
           if [ -n "${{ inputs.cas }}" ]; then
             echo "::group::Ce que le moteur a reçu"
             for f in sortie/entrees/*.json; do

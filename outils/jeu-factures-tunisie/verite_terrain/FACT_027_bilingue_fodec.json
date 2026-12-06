@@ -1,0 +1,104 @@
+{
+  "fichier": "FACT_027_bilingue_fodec.pdf",
+  "style": "bilingue",
+  "langue": "bilingue",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "fodec",
+  "type_document": "facture",
+  "numero": "FA-2026/00186",
+  "numero_carnet_imprime": null,
+  "date": "2026-04-20",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Huilerie Oliva Sfax",
+    "raison_sociale_ar": "معصرة أوليفا صفاقس",
+    "forme": "SA",
+    "activite": "Production et export d'huile d'olive",
+    "adresse": "Route de Mahdia km 11, Sfax",
+    "telephone": "74 683 250",
+    "matricule_fiscal": "0912468H/A/M/000",
+    "rne": "0912468H"
+  },
+  "client": {
+    "nom": "Ets Hamdi Frères Matériaux",
+    "nom_ar": "مؤسسة الإخوة حمدي للمواد",
+    "adresse": "Route de Zaghouan km 2, Fahs",
+    "matricule_fiscal": "1407726Y/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Huile d'olive vierge extra — vrac",
+      "designation_ar": "زيت زيتون بكر ممتاز — سائب",
+      "unite": "kg",
+      "quantite": 250.0,
+      "pu_ht": "16.430",
+      "remise_pct": 0.0,
+      "total_ht": "4107.500",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Huile d'olive vierge extra 1 L — carton 12",
+      "designation_ar": "زيت زيتون بكر ممتاز 1 لتر — كرتونة 12",
+      "unite": "carton",
+      "quantite": 2.0,
+      "pu_ht": "209.988",
+      "remise_pct": 0.0,
+      "total_ht": "419.976",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Grignons d'olive",
+      "designation_ar": "فيتورة الزيتون",
+      "unite": "tonne",
+      "quantite": 4.0,
+      "pu_ht": "101.840",
+      "remise_pct": 0.0,
+      "total_ht": "407.360",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "4934.836",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "4934.836",
+    "fodec": "49.348",
+    "bases_tva": {
+      "19": "4984.184"
+    },
+    "tva": {
+      "19": "946.995"
+    },
+    "tva_due": "946.995",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "5932.179",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "5932.179"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "cinq mille neuf cent trente-deux dinars et cent soixante-dix-neuf millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "rect",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

@@ -340,6 +340,17 @@ interface Lecture {
   readonly juste: boolean;
 }
 
+/**
+ * Une vérité qui s'imprime de plusieurs façons sur la même pièce : le nom d'une partie en
+ * français ET en arabe (un en-tête bilingue, un carnet pré-imprimé). La lecture est juste si
+ * elle est l'une d'elles.
+ */
+interface UneDe {
+  readonly uneDe: readonly unknown[];
+}
+const estUneDe = (v: unknown): v is UneDe =>
+  v !== null && typeof v === "object" && Array.isArray((v as UneDe).uneDe);
+
 function comparer(
   champ: ChampDeGrille,
   attendu: unknown,
@@ -347,6 +358,10 @@ function comparer(
   contexte: ContexteDuSudoku,
   exposant: number,
 ): Lecture {
+  if (estUneDe(attendu)) {
+    const lectures = attendu.uneDe.map((a) => comparer(champ, a, sortie, contexte, exposant));
+    return lectures.find((l) => l.juste) ?? lectures[0] ?? { lu: null, juste: false };
+  }
   // La remise globale que les lignes ont fermée, quand le centre ne l'a pas lue : la production
   // l'inscrit sous son champ (`champsLusAInscrire`), le banc la juge donc aussi.
   const remiseDesLignes: ChampLu | undefined =
@@ -387,8 +402,15 @@ function comparer(
     case "date":
       // Une date-heure de la vérité : le moteur lit la date ; l'heure n'est pas un champ à lui.
       return { lu: v, juste: v === dateIso(attendu).slice(0, 10) };
-    case "montant":
-      return { lu: v, juste: entier(v) !== null && enUnites(attendu, exposant) === entier(v) };
+    case "montant": {
+      // Un montant que la preuve dit imprimé en négatif (une retenue, un acompte : « -43,199 »)
+      // vaut son montant, comme l'écriture le prend (`normaliser-montants.ts`, en valeur
+      // absolue) : le moteur rend le signe imprimé, le banc juge le montant.
+      const lu = entier(v);
+      const montant =
+        lu !== null && lu < 0 && imprimesNegatifs(contexte.grille).has(champ.code) ? -lu : lu;
+      return { lu: v, juste: montant !== null && enUnites(attendu, exposant) === montant };
+    }
     case "identifiant":
       return {
         lu: v,
@@ -427,6 +449,17 @@ function comparer(
       return { lu: v, juste: texteNormal(v) === texteNormal(attendu) };
     }
   }
+}
+
+/** Les champs que les preuves de la grille disent imprimés en négatif (`imprimes_negatifs`). */
+function imprimesNegatifs(grille: ContexteDuSudoku["grille"]): ReadonlySet<string> {
+  const codes = new Set<string>();
+  for (const p of grille.preuves) {
+    const e = p.expression as { imprimes_negatifs?: unknown } | null;
+    if (Array.isArray(e?.imprimes_negatifs))
+      for (const c of e.imprimes_negatifs) if (typeof c === "string") codes.add(c);
+  }
+  return codes;
 }
 
 /** Une raison sociale sans sa forme juridique (le pack les nomme) ni ses espaces. */
@@ -1096,6 +1129,7 @@ export function matriculePiege(
  * signature) ne sont jamais « normales » — leur silence reste à travailler.
  */
 function absenteDeLaLecture(attendu: unknown, type: string, tokens: readonly PageToken[]): boolean {
+  if (estUneDe(attendu)) return attendu.uneDe.every((a) => absenteDeLaLecture(a, type, tokens));
   if (type === "liste" || type === "booleen") return false;
   const replie = (t: string) =>
     texteNormal(t)
@@ -1271,6 +1305,154 @@ function rendu(dossier: string, id: string): string | null {
 }
 
 const lireJson = <T>(f: string): T => JSON.parse(readFileSync(f, "utf8")) as T;
+
+/**
+ * Le jeu des 100 factures tunisiennes (décembre 2026, `outils/jeu-factures-tunisie`) : un PDF
+ * par facture (une image de scan, de photo ou de carnet manuscrit) et sa vérité terrain. La
+ * pièce se lit du côté de son CLIENT quand il a un matricule tunisien (un achat du dossier
+ * client), sinon du côté de son émetteur (une vente : client passager, export). Les noms se
+ * jugent dans l'écriture imprimée : l'arabe pour les pièces arabes. La vérité est partielle :
+ * seuls les champs qu'elle nomme se mesurent.
+ */
+function corpusFacturesTunisie(
+  dossier: string,
+  cache: string,
+  deviseDuPack: string,
+  lecteur: LecteurDuBanc,
+): PieceDuBanc[] {
+  interface Partie {
+    raison_sociale?: string;
+    raison_sociale_ar?: string;
+    nom?: string;
+    nom_ar?: string;
+    matricule_fiscal: string | null;
+  }
+  interface Ligne {
+    designation: string;
+    designation_ar?: string;
+    quantite: number;
+    pu_ht: string;
+    remise_pct: number;
+    total_ht: string;
+    taux_tva: number;
+  }
+  interface Verite {
+    fichier: string;
+    style: string;
+    langue: string;
+    degradation: number;
+    manuscrit: boolean;
+    type_document: "facture" | "note_honoraires" | "avoir";
+    numero: string;
+    /** Le numéro d'un carnet, imprimé en rouge : le seul numéro que porte la pièce. */
+    numero_carnet_imprime?: string | null;
+    date: string;
+    facture_origine: string | null;
+    emetteur: Partie;
+    client: Partie;
+    lignes: Ligne[];
+    totaux: Record<string, string | number | Record<string, string>>;
+    attestation_suspension: string | null;
+  }
+  const nonNul = (v: unknown) => v != null && Number(v) !== 0;
+  return readdirSync(join(dossier, "verite_terrain"))
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => {
+      const v = lireJson<Verite>(join(dossier, "verite_terrain", f));
+      const id = f.replace(/\.json$/u, "");
+      const arabe = v.style.endsWith("_ar") || v.style === "ar_typed";
+      // Le nom imprimé : l'arabe d'une pièce arabe, le français d'une pièce française, l'un
+      // ou l'autre quand les deux s'impriment (bilingue, en-tête pré-imprimé d'un carnet,
+      // en-tête arabe et cachet en français).
+      const nom = (p: Partie): unknown => {
+        const fr = p.raison_sociale ?? p.nom ?? null;
+        const ar = p.raison_sociale_ar ?? p.nom_ar ?? null;
+        if (fr && ar && (arabe || v.style === "bilingue" || v.manuscrit))
+          return { uneDe: [ar, fr] };
+        return (arabe ? ar : fr) ?? ar;
+      };
+      const achat = v.client.matricule_fiscal !== null && /^\d{7}/u.test(v.client.matricule_fiscal);
+      const dossierDeLaPiece = achat ? v.client : v.emetteur;
+      const t = v.totaux;
+      const avoir = v.type_document === "avoir";
+      const concepts: Record<string, unknown> = {
+        // Un carnet manuscrit ne porte que son numéro pré-imprimé (« N° 002941 ») : le numéro
+        // de la vérité n'y est écrit nulle part (FACT_011, vérifié sur l'image).
+        [avoir ? "numero_avoir" : "numero_facture"]: v.numero_carnet_imprime ?? v.numero,
+        [avoir ? "date_avoir" : "date_operation"]: v.date,
+        raison_sociale_emetteur: nom(v.emetteur),
+        matricule_fiscal_emetteur: v.emetteur.matricule_fiscal,
+        nom_client: nom(v.client),
+        ...(v.client.matricule_fiscal
+          ? { matricule_fiscal_client: v.client.matricule_fiscal }
+          : {}),
+        total_ht: t["total_ht_net"],
+        total_ttc: t["total_ttc"],
+        ...(nonNul(t["droit_timbre"]) ? { droit_timbre: t["droit_timbre"] } : {}),
+        ...(Object.keys((t["tva"] as Record<string, string>) ?? {}).length
+          ? {
+              [avoir ? "montant_tva" : "montant_tva_par_taux"]: avoir ? t["tva_due"] : t["tva"],
+              ...(avoir ? {} : { base_tva_par_taux: t["bases_tva"] }),
+            }
+          : {}),
+        ...(nonNul(t["fodec"]) ? { montant_fodec: t["fodec"] } : {}),
+        ...(avoir
+          ? { ...(v.facture_origine ? { ref_facture_origine: v.facture_origine } : {}) }
+          : {
+              ...(nonNul(t["remise_globale"]) ? { remise_globale: t["remise_globale"] } : {}),
+              ...(nonNul(t["retenue_source"])
+                ? { montant_retenue_source: t["retenue_source"] }
+                : {}),
+              ...(nonNul(t["acompte"]) ? { acomptes_deduits: t["acompte"] } : {}),
+              ...(nonNul(t["tva_suspendue"]) ? { montant_tva_suspendue: t["tva_suspendue"] } : {}),
+              ...(v.attestation_suspension
+                ? { ref_attestation_suspension: v.attestation_suspension }
+                : {}),
+              ...(nonNul(t["retenue_source"]) || nonNul(t["acompte"]) || nonNul(t["retenue_tva"])
+                ? { net_a_payer: t["net_a_payer"] }
+                : {}),
+            }),
+        lignes: v.lignes.map((l) => ({
+          designation: arabe ? (l.designation_ar ?? l.designation) : l.designation,
+          quantite: String(l.quantite),
+          prix_unitaire_ht: l.pu_ht,
+          montant_ligne_ht: l.total_ht,
+          taux_tva_ligne: String(l.taux_tva),
+        })),
+      };
+      const fichier = join(dossier, "pdf", v.fichier);
+      return {
+        corpus: "factures-tunisie",
+        id,
+        type: avoir ? "avoir" : achat ? "facture_achat" : "facture_vente",
+        grille: avoir ? "avoir" : "facture",
+        rendu: v.degradation >= 3 ? "photo" : "scan",
+        langue: v.langue === "arabe" ? "ar" : v.langue === "bilingue" ? "hybride" : "fr",
+        gabarit: v.style,
+        devise: deviseDuPack,
+        deviseDuDossier: deviseDuPack,
+        jour: jourDe(v.date),
+        sens: achat ? "achat" : "vente",
+        dossier: dossierDeLaPiece.matricule_fiscal
+          ? {
+              matricule: dossierDeLaPiece.matricule_fiscal,
+              raison: dossierDeLaPiece.raison_sociale ?? dossierDeLaPiece.nom ?? "",
+            }
+          : null,
+        concepts,
+        confondus: { date_emission: "date_operation" },
+        verite: "partielle",
+        releve: existsSync(fichier)
+          ? releveDuFichier(
+              fichier,
+              gardeDuReleve(cache, `factures-tunisie-${id}`, lecteur),
+              lecteur,
+            )
+          : () => Promise.reject(new Error("PDF absent")),
+      } satisfies PieceDuBanc;
+    });
+}
 
 /** Le jeu d'ALGORIA : la vérité couvre toute la grille de chaque pièce. */
 function corpusAlgoria(
@@ -1618,6 +1800,8 @@ export function chargerLeCorpus(
       return corpusDuDirigeant(chemin, deviseDuPack);
     case "dirigeant-texte":
       return corpusDuDirigeant(chemin, deviseDuPack, true);
+    case "factures-tunisie":
+      return corpusFacturesTunisie(chemin, cache, deviseDuPack, lecteur);
     case "photo":
       return corpusPhoto(chemin, resolve(reste[1] ?? ""), cache, deviseDuPack, lecteur);
     default:
