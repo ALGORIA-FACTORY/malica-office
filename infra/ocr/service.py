@@ -724,8 +724,10 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
     tableau, m = _page(tableau)
     if m is not None:
         # les boites viennent de la lecture, deja dans la page redressee
-        hauteur, largeur = tableau.shape[:2]
         m = None
+    # et d'aplomb, comme la lecture : la meme page, le meme angle, les memes boites
+    tableau, _ = _d_aplomb(lecteur, tableau)
+    hauteur, largeur = tableau.shape[:2]
     if m is not None:
         ph, pw = tableau.shape[:2]
         portees = []
@@ -900,6 +902,65 @@ def _page(tableau: numpy.ndarray):
     return tableau, None
 
 
+# L'INCLINAISON d'une page photographiee de travers (le telephone tenu un peu en biais) : les
+# lignes de texte descendent vers la droite, et une rangee du tableau se melange a la
+# suivante (jeu tunisien, FACT_080 : le total TTC dans la rangee du montant en lettres).
+# L'angle est celui, MEDIAN, des lignes que la detection a vues larges (le bord long d'une
+# ligne de texte) ; la page tourne de cet angle et se detecte a nouveau. Mesure du 6
+# decembre 2026 : 0 degre sur les scans du jeu, 2,4 a 3 degres sur ses photos.
+INCLINAISON_MIN = float(os.environ.get("OCR_INCLINAISON_MIN", "0.5"))  # en degres
+INCLINAISON_MAX = float(os.environ.get("OCR_INCLINAISON_MAX", "10"))
+INCLINAISON_LIGNES_MIN = int(os.environ.get("OCR_INCLINAISON_LIGNES_MIN", "8"))
+INCLINAISON_ALLONGEMENT = 4.0  # une ligne de texte : quatre fois plus longue que haute au moins
+
+
+def _inclinaison(polygones) -> float:
+    """L'angle median, en degres, du bord long des lignes detectees (positif quand le texte
+    descend vers la droite) ; 0 quand trop peu de lignes le disent, ou qu'il sort des bornes."""
+    angles = []
+    for poly in polygones:
+        pts = numpy.float32([[float(x), float(y)] for x, y in poly])
+        if len(pts) < 4:
+            continue
+        cotes = [pts[(k + 1) % len(pts)] - pts[k] for k in range(len(pts))]
+        longueurs = [float(numpy.hypot(*c)) for c in cotes]
+        k = int(numpy.argmax(longueurs))
+        court = min(longueurs)
+        if court <= 0 or longueurs[k] < INCLINAISON_ALLONGEMENT * court:
+            continue
+        a = float(numpy.degrees(numpy.arctan2(cotes[k][1], cotes[k][0])))
+        a = (a + 90.0) % 180.0 - 90.0
+        if abs(a) <= INCLINAISON_MAX:
+            angles.append(a)
+    if len(angles) < INCLINAISON_LIGNES_MIN:
+        return 0.0
+    angle = float(numpy.median(angles))
+    return angle if INCLINAISON_MIN <= abs(angle) <= INCLINAISON_MAX else 0.0
+
+
+def _tourner(tableau: numpy.ndarray, angle: float) -> numpy.ndarray:
+    """La page tournee de `angle` degres (le texte remis d'aplomb), agrandie pour ne rien
+    couper, le fond blanc comme le papier."""
+    h, w = tableau.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+    c, s = abs(m[0, 0]), abs(m[0, 1])
+    lw, lh = int(h * s + w * c), int(h * c + w * s)
+    m[0, 2] += lw / 2.0 - w / 2.0
+    m[1, 2] += lh / 2.0 - h / 2.0
+    return cv2.warpAffine(tableau, m, (lw, lh), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+
+
+def _d_aplomb(lecteur: "_Lecteur", tableau: numpy.ndarray):
+    """La page d'aplomb et ses lignes detectees : telle quelle si elle n'est pas inclinee,
+    sinon tournee et detectee a nouveau."""
+    detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+    angle = _inclinaison(detectes) if len(detectes) else 0.0
+    if angle == 0.0:
+        return tableau, detectes
+    tableau = numpy.ascontiguousarray(_tourner(tableau, angle))
+    return tableau, lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+
+
 def _vers_la_photo(m, points):
     """Des points de la page redressee ramenes dans la photo d'origine (l'inverse de `m`)."""
     if m is None:
@@ -1015,7 +1076,9 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     if m is not None:
         hauteur, largeur = tableau.shape[:2]
         m_photo, m = m, None
-    detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+    # d'aplomb : une photo prise en biais tourne, ses rangees redeviennent droites
+    tableau, detectes = _d_aplomb(lecteur, tableau)
+    hauteur, largeur = tableau.shape[:2]
     polygones = list(_trier(detectes)) if len(detectes) else []
     # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
     decoupes = list(_decouper(tableau, polygones)) if polygones else []
