@@ -719,24 +719,11 @@ RELECTURE_MARGE = float(os.environ.get("OCR_RELECTURE_MARGE", "0.15"))  # en hau
 
 
 def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
-    tableau, largeur, hauteur = _image(octets)
-    # la meme page redressee que la lecture : les boites, venues de la photo, y sont portees
-    tableau, m = _page(tableau)
-    if m is not None:
-        # les boites viennent de la lecture, deja dans la page redressee
-        m = None
-    # et d'aplomb, comme la lecture : la meme page, le meme angle, les memes boites
-    tableau = _d_aplomb(tableau)
+    tableau, _, _ = _image(octets)
+    # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
+    # y sont deja
+    tableau = _page_d_aplomb(tableau)
     hauteur, largeur = tableau.shape[:2]
-    if m is not None:
-        ph, pw = tableau.shape[:2]
-        portees = []
-        for x0, y0, x1, y1 in boites:
-            q = _vers_la_page(m, [(x0 * largeur, y0 * hauteur), (x1 * largeur, y0 * hauteur),
-                                 (x1 * largeur, y1 * hauteur), (x0 * largeur, y1 * hauteur)])
-            portees.append((max(0.0, q[:, 0].min() / pw), max(0.0, q[:, 1].min() / ph),
-                            min(1.0, q[:, 0].max() / pw), min(1.0, q[:, 1].max() / ph)))
-        boites, largeur, hauteur = portees, pw, ph
     decoupes = []
     for x0, y0, x1, y1 in boites:
         h = (y1 - y0) * hauteur
@@ -895,11 +882,15 @@ def _page(tableau: numpy.ndarray):
         cible = numpy.float32([[0, 0], [larg - 1, 0], [larg - 1, haut - 1], [0, haut - 1]])
         m = cv2.getPerspectiveTransform(coins, cible)
         plate = cv2.warpPerspective(tableau, m, (larg, haut), flags=cv2.INTER_CUBIC)
-        # l'ombre et la lumiere inegale : chaque canal divise par son fond (le papier), flou
-        fond = cv2.GaussianBlur(cv2.dilate(plate, numpy.ones((15, 15), numpy.uint8)), (0, 0), 25)
-        propre = numpy.clip(plate.astype(numpy.float32) / numpy.maximum(fond, 1) * 245, 0, 255).astype(numpy.uint8)
-        return numpy.ascontiguousarray(propre), m
+        return _eclaircir(plate), m
     return tableau, None
+
+
+def _eclaircir(plate: numpy.ndarray) -> numpy.ndarray:
+    """L'ombre et la lumiere inegale otees : chaque canal divise par son fond (le papier), flou."""
+    fond = cv2.GaussianBlur(cv2.dilate(plate, numpy.ones((15, 15), numpy.uint8)), (0, 0), 25)
+    propre = numpy.clip(plate.astype(numpy.float32) / numpy.maximum(fond, 1) * 245, 0, 255).astype(numpy.uint8)
+    return numpy.ascontiguousarray(propre)
 
 
 # L'INCLINAISON d'une page prise de travers (le telephone tenu un peu en biais, la feuille
@@ -944,22 +935,33 @@ def _inclinaison(tableau: numpy.ndarray) -> float:
     return angle if INCLINAISON_MIN <= abs(angle) <= INCLINAISON_MAX else 0.0
 
 
-def _tourner(tableau: numpy.ndarray, angle: float) -> numpy.ndarray:
-    """La page tournee de `angle` degres (le texte remis d'aplomb), agrandie pour ne rien
-    couper, le fond blanc comme le papier."""
-    h, w = tableau.shape[:2]
-    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+def _rotation(largeur: int, hauteur: int, angle: float):
+    """La rotation de `angle` degres d'une page, en matrice 3x3, et la taille qui la contient
+    entiere."""
+    m = cv2.getRotationMatrix2D((largeur / 2.0, hauteur / 2.0), angle, 1.0)
     c, s = abs(m[0, 0]), abs(m[0, 1])
-    lw, lh = int(h * s + w * c), int(h * c + w * s)
-    m[0, 2] += lw / 2.0 - w / 2.0
-    m[1, 2] += lh / 2.0 - h / 2.0
-    return cv2.warpAffine(tableau, m, (lw, lh), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    lw, lh = int(hauteur * s + largeur * c), int(hauteur * c + largeur * s)
+    m[0, 2] += lw / 2.0 - largeur / 2.0
+    m[1, 2] += lh / 2.0 - hauteur / 2.0
+    return numpy.vstack([m, [0.0, 0.0, 1.0]]), (lw, lh)
 
 
-def _d_aplomb(tableau: numpy.ndarray) -> numpy.ndarray:
-    """La page d'aplomb : telle quelle si elle n'est pas inclinee, sinon tournee."""
-    angle = _inclinaison(tableau)
-    return tableau if angle == 0.0 else numpy.ascontiguousarray(_tourner(tableau, angle))
+def _page_d_aplomb(photo: numpy.ndarray) -> numpy.ndarray:
+    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), l'image n'etant
+    reechantillonnee qu'UNE fois : la rotation se compose avec la mise a plat, et la photo
+    d'origine se deforme d'un seul coup (deux interpolations de suite adoucissent le trait).
+    Le fond hors de la page est blanc, comme le papier."""
+    page, m = _page(photo)
+    angle = _inclinaison(page)
+    if angle == 0.0:
+        return page
+    h, w = page.shape[:2]
+    r, taille = _rotation(w, h, angle)
+    if m is None:
+        return numpy.ascontiguousarray(
+            cv2.warpAffine(page, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)))
+    plate = cv2.warpPerspective(photo, r @ m, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    return _eclaircir(plate)
 
 
 def _vers_la_photo(m, points):
@@ -968,14 +970,6 @@ def _vers_la_photo(m, points):
         return points
     p = numpy.float32([[float(x), float(y)] for x, y in points]).reshape(-1, 1, 2)
     return cv2.perspectiveTransform(p, numpy.linalg.inv(m)).reshape(-1, 2)
-
-
-def _vers_la_page(m, points):
-    """Des points de la photo d'origine portes dans la page redressee."""
-    if m is None:
-        return points
-    p = numpy.float32([[float(x), float(y)] for x, y in points]).reshape(-1, 1, 2)
-    return cv2.perspectiveTransform(p, m).reshape(-1, 2)
 
 
 def _boite(polygone, largeur: int, hauteur: int) -> list:
@@ -1073,12 +1067,9 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     tableau, largeur, hauteur = _image(octets)
     # la page redressee : les boites rendues sont celles de la PAGE (rangees et colonnes
     # droites pour le moteur) ; `_vers_la_photo` les ramene dans la photo si l'ecran le veut
-    tableau, m = _page(tableau)
-    if m is not None:
-        hauteur, largeur = tableau.shape[:2]
-        m_photo, m = m, None
     # d'aplomb : une photo prise en biais tourne, ses rangees redeviennent droites
-    tableau = _d_aplomb(tableau)
+    tableau = _page_d_aplomb(tableau)
+    m = None
     hauteur, largeur = tableau.shape[:2]
     detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
