@@ -1,19 +1,19 @@
 /* ══════════════════════════════════════════════════════════════════════════
- * RÉGLAGES ET PAIEMENT — LE DESSIN DE BUREAU (maquettes NavReglages,
- * ReglagesCompte, Reglages, ReglagesSocietes, ReglagesUtilisateurs,
- * ReglagesPreferences, Paiement)
+ * RÉGLAGES — LE DESSIN DE BUREAU (maquette des Réglages simples, 6 décembre
+ * 2026 : l'accueil en deux colonnes, chaque écran en colonne de lecture avec
+ * son retour ; les sociétés et les utilisateurs en tableau)
  *
  * Le téléphone ne change pas d'un pixel : tout le dessin vit sous
  * `(min-width: 1024px)`. Seule exception, les deux classes d'aiguillage —
  * `.rg-bureau-seul` (ce que seul l'ordinateur montre) et `.rg-mobile-seul`
- * (ce que la colonne des sections remplace) —, qui doivent bien se cacher
+ * (ce que le tableau du poste remplace) —, qui doivent bien se cacher
  * quelque part. Aucune couleur écrite : les jetons de la surface PME portent
  * déjà le clair et le sombre.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-/* Les groupes n'existent que pour l'ordinateur : au téléphone, ils ne
- * dessinent aucune boîte, et l'écran reste ce qu'il était. */
-[data-surface="pme"] [data-ecran="parametres"][data-rubrique] :is(.rg-corps, .rg-groupe) {
+/* Les colonnes n'existent que pour l'ordinateur : au téléphone, elles ne
+ * dessinent aucune boîte, et l'écran se lit d'une seule colonne. */
+[data-surface="pme"] [data-ecran="parametres"][data-rubrique] :is(.rg-corps, .rg-col) {
   display: contents;
 }
 
@@ -31,305 +31,117 @@
     display: none !important;
   }
 
-  /* ─────────────────────────────── deux colonnes : sections, contenu */
+  /* ─────────────────────────────── une page large, centrée */
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] {
-    display: grid;
-    grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-    column-gap: 2.5rem;
-    align-items: start;
     width: 100%;
-    max-width: 82.5rem;
+    max-width: 72rem;
     margin-inline: auto;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] > .top {
-    grid-column: 1;
-    grid-row: 1;
-    margin: 0 0 0.5rem;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] > h1 {
-    grid-column: 1;
-    grid-row: 2;
-    margin: 0.5rem 0 1rem;
-    padding-inline: 0.75rem;
-    font-size: 1.25rem;
-    letter-spacing: -0.03em;
+    padding-bottom: 3rem;
   }
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] > .rg-corps {
     display: block;
-    grid-column: 2;
-    grid-row: 1 / -1;
-    min-width: 0;
-    padding-bottom: 3rem;
   }
-
-  /* Une rubrique à la fois : le compte, ou les préférences. */
+  /* Un écran ouvert depuis l'accueil : une colonne de lecture, son retour en tête — de la
+   * largeur de la grande colonne de l'accueil, pas de toute la page (banc du 6 décembre 2026). */
+  [data-surface="pme"] [data-ecran="parametres"]:not([data-rubrique="accueil"]) {
+    max-width: 48rem;
+  }
+  /* Les deux tableaux (sociétés, utilisateurs) gardent la place de leurs colonnes. */
   [data-surface="pme"]
-    [data-ecran="parametres"]:not([data-rubrique="compte"])
-    .rg-groupe[data-pour="compte"],
+    [data-ecran="parametres"]:is([data-rubrique="societes"], [data-rubrique="utilisateurs"]) {
+    max-width: 60rem;
+  }
   [data-surface="pme"]
-    [data-ecran="parametres"]:not([data-rubrique="preferences"])
-    .rg-groupe[data-pour="preferences"] {
-    display: none;
+    [data-ecran="parametres"]:is(
+      [data-rubrique="photo"],
+      [data-rubrique="nom"],
+      [data-rubrique="signaler"]
+    ) {
+    max-width: 36rem;
   }
-
-  /* Le premier titre de chaque rubrique est le titre de la page. */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .sec.rg-tete:not(button):not(a) {
-    margin: 0.5rem 0 1.25rem;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] > .top {
+    margin: 0 0 1rem;
+    padding-inline: 0;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .sec.rg-tete h2 {
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] > .top h1.ttl {
     font-size: 1.625rem;
-    font-weight: 700;
     letter-spacing: -0.035em;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .sec.rg-tete > span {
-    font-family: var(--mono);
-    font-size: 0.8125rem;
-    color: var(--t2);
-  }
 
-  /* ─────────────────────────────── la colonne des sections */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav {
-    grid-column: 1;
-    grid-row: 3;
-    position: sticky;
-    top: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
+  /* ─────────────────────────────── l'accueil : deux colonnes */
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] > h1 {
+    margin: 0.5rem 0 1.25rem;
+    font-size: 2rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .gr {
-    margin: 0.875rem 0 0.375rem;
-    padding-inline: 0.75rem;
-    font-family: var(--mono);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--t3);
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .gr:first-child {
-    margin-top: 0;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .it {
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] > .rg-corps {
     display: grid;
-    gap: 0.125rem;
-    min-height: 44px;
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--r-sm);
-    color: var(--tx);
-    text-decoration: none;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: 2.5rem;
+    align-items: start;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .it b {
-    font-size: 0.875rem;
-    font-weight: 600;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-col {
+    display: block;
+    min-width: 0;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .it span {
-    font-size: 0.75rem;
-    color: var(--t3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .it[aria-current="page"] {
-    background: var(--me);
-    color: var(--me-tx);
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    .rg-nav
-    .it[aria-current="page"]
-    span {
-    color: var(--me-tx);
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-nav .it:focus-visible {
-    outline: 2px solid var(--acc);
-    outline-offset: 2px;
-  }
-
-  /* ─────────────────────────────── compte : la photo en grand */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil {
-    grid-template-columns: 96px minmax(0, 1fr) minmax(12rem, auto);
-    justify-items: start;
-    align-items: center;
-    column-gap: 1.5rem;
-    row-gap: 0.25rem;
-    text-align: start;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-compte {
+    margin-top: 0;
     padding: 1.5rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil > .av {
-    grid-column: 1;
-    grid-row: 1 / span 4;
-    width: 96px;
-    height: 96px;
-    margin: 0;
-    font-size: 2.25rem;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-compte .av {
+    width: 88px;
+    height: 88px;
+    font-size: 2rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil > b {
-    grid-column: 2;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-compte .qui b {
     font-size: 1.375rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil > :is(.ml, .pills, .ro) {
-    grid-column: 2;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-tuile {
+    padding: 1.5rem 1.25rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil .pills {
-    justify-content: flex-start;
-    margin-top: 0.25rem;
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-tuile b {
+    font-size: 2rem;
   }
-  /* Changer et retirer la photo, à droite de la personne. */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil > .grid {
-    grid-column: 3;
-    grid-row: 1 / span 4;
-    justify-self: stretch;
+  /* La colonne de droite commence au ras de la carte du compte. */
+  [data-surface="pme"]
+    [data-ecran="parametres"][data-rubrique="accueil"]
+    .rg-col
+    + .rg-col
+    > .sec:first-child:not(button):not(a) {
     margin-top: 0;
   }
-  /* Le nom, l'espace quitté, la déconnexion : sous la personne. */
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    .profil
-    > :is(div:not(.grid), a, button, form) {
-    grid-column: 2 / -1;
-    justify-self: start;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .profil > :is(a, button).btn {
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="accueil"] .rg-sortie {
     width: auto;
-  }
-
-  /* Langue et apparence : deux cartes côte à côte. */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="compte"] .rg-corps {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1rem;
-    align-content: start;
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique="compte"]
-    .rg-groupe[data-pour="compte"]:first-child
-    > * {
-    grid-column: 1 / -1;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] :is(.rg-langue, .rg-apparence) {
-    display: block;
-    margin-top: 1rem;
-    padding: 0 1.25rem 1.25rem;
-    border-radius: var(--r-md);
-    background: var(--d1);
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    :is(.rg-langue, .rg-apparence)
-    .sec:not(button):not(a) {
-    margin: 1.25rem 0 0.875rem;
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    :is(.rg-langue, .rg-apparence)
-    .sec
-    h2 {
-    font-size: 0.9375rem;
-    letter-spacing: -0.015em;
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    :is(.rg-langue, .rg-apparence)
-    .seg {
-    flex-wrap: nowrap;
-  }
-  [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    :is(.rg-langue, .rg-apparence)
-    .seg
-    button {
-    flex: 1;
-    min-height: 40px;
-    border-radius: var(--r-sm);
-    font-size: 0.8125rem;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-apparence .seg button {
-    display: grid;
-    gap: 0.5rem;
-    justify-items: center;
-    padding: 0.5rem;
-    background: none;
-    color: var(--t2);
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-apparence .seg button.on {
-    background: none;
-    color: var(--tx);
-  }
-
-  /* Les vignettes : le clair et le sombre dessinés, quel que soit le thème
-   * affiché. En clair, le papier est `--bg` et l'encre `--tx` ; en sombre,
-   * c'est l'inverse : on les échange, sans écrire une couleur. */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .vg {
-    --rg-papier: var(--bg);
-    --rg-encre: var(--tx);
-    position: relative;
-    width: 100%;
-    height: 5.5rem;
-    border-radius: var(--r-sm);
-    box-shadow: inset 0 0 0 1px var(--dl);
-    background:
-      linear-gradient(var(--rg-fond-encre, var(--rg-encre)), var(--rg-fond-encre, var(--rg-encre)))
-        0.75rem 0.75rem / 45% 0.5rem no-repeat,
-      linear-gradient(var(--acc), var(--acc)) 0.75rem 1.75rem / 30% 1.125rem no-repeat,
-      var(--rg-fond, var(--rg-papier));
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .vg[data-apparence="ink"] {
-    --rg-fond: var(--rg-encre);
-    --rg-fond-encre: var(--rg-papier);
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .vg[data-apparence="systeme"] {
-    background: linear-gradient(to right, var(--rg-papier) 50%, var(--rg-encre) 50%);
-  }
-  [dir="rtl"]
-    [data-surface="pme"]
-    [data-ecran="parametres"][data-rubrique]
-    .vg[data-apparence="systeme"] {
-    background: linear-gradient(to left, var(--rg-papier) 50%, var(--rg-encre) 50%);
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .seg button.on .vg {
-    outline: 2px solid var(--acc);
-    outline-offset: 2px;
-  }
-  .dark [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .vg {
-    --rg-papier: var(--tx);
-    --rg-encre: var(--bg);
+    padding-inline: 2rem;
   }
 
   /* ─────────────────────────────── abonnement */
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .abo.hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 2rem;
     padding: 1.5rem;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .abo.hero > :not(.nm) {
-    grid-column: 1 / -1;
   }
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .abo.hero .nm b {
     font-size: 2.5rem;
   }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .abo.hero .det {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-offres > .grid {
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    gap: 0.75rem;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-offres > .grid > :not(.offre) {
-    grid-column: 1 / -1;
-  }
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-offres .offre {
-    align-content: start;
-  }
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .tuiles-offres,
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .paliers {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-choix > .offre,
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .rg-choix > .rg-rythme {
+    max-width: 36rem;
   }
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .regler .ln .acts .btn,
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .fac .btn {
     width: auto;
+  }
+  /* Sur ordinateur, les cartes de « Vos factures » passent en grille. */
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .fac-cartes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+    gap: 0.75rem;
+  }
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .fac-cartes .fac + .fac {
+    margin-top: 0;
   }
   /* Le verdict du prestataire au retour (validé ou refusé), en carte. */
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] p[data-a-regler] {
@@ -430,7 +242,7 @@
   @media (hover: hover) and (pointer: fine) {
     [data-surface="pme"]
       [data-ecran="parametres"][data-rubrique]
-      :is(.az-liste .so, .personnes .pe, .rg-nav .it:not([aria-current="page"])):hover {
+      :is(.az-liste .so, .personnes .pe):hover {
       background: var(--d2);
     }
   }
@@ -495,10 +307,5 @@
   [data-surface="pme"] [data-ecran="parametres"][data-rubrique] .personnes .pe:focus-visible {
     outline: 2px solid var(--acc);
     outline-offset: -2px;
-  }
-
-  /* ─────────────────────────────── préférences : des cartes, une colonne lisible */
-  [data-surface="pme"] [data-ecran="parametres"][data-rubrique="preferences"] .rg-corps {
-    max-width: 48rem;
   }
 }

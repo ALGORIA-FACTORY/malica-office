@@ -14,8 +14,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 
-import portraitMalica from "@/assets/malica.webp";
-import { FichierNonPdf, files } from "@/capabilities/files";
+import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
+import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
+import { MalicaAvatar } from "@/components/malica/office-ui";
 import { usePme, type CaptureKind } from "@/components/malica/pme-context";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
@@ -26,6 +27,14 @@ import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
+import { useDossiers } from "@/hooks/use-dossiers";
+import { clePiecesLues } from "@/hooks/use-pieces-lues";
+import { deposerUnPapier } from "@/lib/deposer-un-papier";
+import { dossierDeLaPiece } from "@/lib/dossiers";
+import { ecrireJourEtMois, joursDuMois, lireJourEtMois } from "@/lib/jour-de-cloture";
+import { RAISON_LONGUE } from "@/lib/lecture";
+import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 export const Route = createFileRoute("/_authenticated/pme/fiche")({
   head: () => ({
@@ -49,6 +58,23 @@ export const Route = createFileRoute("/_authenticated/pme/fiche")({
 });
 
 const OU = "routes/_authenticated/pme.fiche";
+
+/**
+ * Le type sous lequel la carte lue entre dans la bibliothèque.
+ *
+ * Un CODE du référentiel (`ref.document_types`), comme `recu_de_paiement` ou
+ * `justificatif_paiement` ailleurs — pas une valeur réglementaire. Son dossier
+ * (« Fiscal et social ») n'est pas écrit ici : il vient de
+ * `ref.document_types.dossier`, et la base refuse un code qu'elle ne connaît pas
+ * (`refus.referentiel.type_de_document`).
+ */
+const TYPE_DE_LA_CARTE = "carte_identification_fiscale";
+
+/** Ce que la lecture a lu, et de quoi le ranger — le PDF n'est fabriqué qu'après une lecture réussie. */
+interface CarteALire {
+  image: Blob;
+  papier: () => Promise<PickedFile | null>;
+}
 
 /**
  * La situation fiscale du dossier — lue sur la carte, arrêtée par la personne.
@@ -179,6 +205,12 @@ function FicheFiscale() {
 
   const [erreur, setErreur] = useState<string | null>(null);
   const [luDeLaCarte, setLuDeLaCarte] = useState<Set<string>>(new Set());
+  const [rangee, setRangee] = useState(false);
+  const sept = useDossiers();
+  /** Le dossier de la bibliothèque où la carte entre : lu dans le référentiel, jamais écrit ici. */
+  const dossierDeLaCarte = sept.parCode(
+    dossierDeLaPiece({ typeDeDocument: TYPE_DE_LA_CARTE, kind: null }, sept.types),
+  );
 
   const [regimeImposition, setRegimeImposition] = useState("");
   const [regimeTva, setRegimeTva] = useState("");
@@ -216,10 +248,9 @@ function FicheFiscale() {
   /**
    * Le fondement légal du régime choisi, tel que la base le porte.
    *
-   * `RegimeDisponible` porte un champ `fondement` que l'écran n'affichait pas.
-   * La famille a exactement la primitive pour lui : `.pan .fixe` — mono, petit,
-   * sourd, avec un cadenas. C'est la mention qui ne bouge pas. Rien n'est
-   * inventé : si la base ne donne pas de fondement, la ligne n'existe pas.
+   * `RegimeDisponible` porte un champ `fondement` : il se lit dans le ⓘ du titre
+   * (6 décembre 2026), sous le nom de son axe. Rien n'est inventé : si la base ne
+   * donne pas de fondement, le paragraphe n'existe pas.
    */
   const fondementDe = (axe: RegimeDisponible["axe"], code: string) =>
     code
@@ -252,17 +283,56 @@ function FicheFiscale() {
     setSeme(true);
   }, [courante.data, seme]);
 
+  /*
+   * ======================================== LA CARTE LUE ENTRE DANS LA BIBLIOTHÈQUE
+   *
+   * 6 décembre 2026, le dirigeant : la carte importée doit se retrouver dans la
+   * bibliothèque, avec les documents fiscaux. Elle y entre par le MÊME chemin
+   * qu'une pièce photographiée (`deposerUnPapier`) : la file, hors ligne compris,
+   * la visibilité de la capture (`personnel` : rien ne part au cabinet sans un
+   * geste), et le dossier que le référentiel donne à son type. La file ne
+   * demande pas de lecture d'un papier `personnel` : la carte, déjà lue ici,
+   * n'est pas relue — ni payée — une seconde fois.
+   *
+   * Seulement après une lecture RÉUSSIE : une photo floue que l'œil n'a pas pu
+   * lire n'a rien à faire dans la bibliothèque.
+   */
+  const rangement = useMutation({
+    mutationFn: async (papier: CarteALire["papier"]) => {
+      const pris = await papier();
+      if (!pris) return null;
+      return deposerUnPapier(pris, {
+        tenantId: pme.tenantId,
+        entityId: pme.entityId,
+        vis: visibiliteALaCapture({ mandatActif: pme.aUnCabinet }),
+        documentKind: TYPE_DE_LA_CARTE,
+      });
+    },
+    onSuccess: async (cle) => {
+      if (cle === null) return;
+      setRangee(true);
+      await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
+    },
+    onError: (e: unknown) =>
+      setErreur(
+        t("pme.fiche.carteNonRangee", { raison: texteDeLErreur(e, OU, t("common.error")) }),
+      ),
+  });
+
   /** Une image, lue par l'œil, qui remplit le formulaire sans rien décider. */
   const lecture = useMutation({
     // Les octets partent tels quels : l'œil les reçoit par leur propre route,
     // sans passer par une adresse de données de plusieurs mégaoctets.
-    mutationFn: (blob: Blob) =>
-      office().malica.lireCarte({
+    mutationFn: async (carte: CarteALire) => ({
+      res: await office().malica.lireCarte({
         jurisdiction: pme.jurisdiction,
         tenantId: pme.tenantId,
-        fichier: blob,
+        fichier: carte.image,
       }),
-    onSuccess: (res) => {
+      papier: carte.papier,
+    }),
+    onMutate: () => setRangee(false),
+    onSuccess: ({ res, papier }) => {
       setErreur(null);
       const c = res.carte;
       const lus = new Set<string>();
@@ -285,8 +355,13 @@ function FicheFiscale() {
         lus.add("debut_activite");
       }
       setLuDeLaCarte(lus);
+      rangement.mutate(papier);
     },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+    onError: (e: unknown) => {
+      // La lecture parle en codes (« lecture.illisible ») : la même phrase que pour une pièce.
+      const code = e instanceof Error ? codeDeLecture(e.message) : null;
+      setErreur(code ? t(RAISON_LONGUE[code]) : texteDeLErreur(e, OU, t("common.error")));
+    },
   });
 
   /*
@@ -304,8 +379,9 @@ function FicheFiscale() {
   const importer = useMutation({
     // Une carte se lit sur une face : un seul fichier, le premier.
     mutationFn: async (moyen: CaptureKind) => (await files.choisir(moyen, false))[0] ?? null,
+    // Importée, la carte est déjà un PDF (une image est cadrée et encodée par `files`).
     onSuccess: (pris) => {
-      if (pris) lecture.mutate(pris.blob);
+      if (pris) lecture.mutate({ image: pris.blob, papier: () => Promise.resolve(pris) });
     },
     onError: (e: unknown) =>
       setErreur(
@@ -317,8 +393,14 @@ function FicheFiscale() {
   const prise = usePriseDeVue({
     // Une carte tient sur une face : le scanner de l'appareil s'arrête à une page.
     pagesMax: 1,
-    surPages: (pages) => {
-      if (pages[0]) lecture.mutate(pages[0]);
+    surPages: (pages, dejaCadrees) => {
+      const image = pages[0];
+      // L'œil lit l'image ; la bibliothèque garde un PDF, comme pour toute pièce photographiée.
+      if (image)
+        lecture.mutate({
+          image,
+          papier: () => files.scanPages([image], { dejaCadree: dejaCadrees }, "carte"),
+        });
     },
     /*
      * Le repli DOIT photographier : sur un téléphone en HTTP, là où notre
@@ -327,7 +409,7 @@ function FicheFiscale() {
      */
     surRepli: () => importer.mutate("photo"),
   });
-  const occupe = lecture.isPending || importer.isPending;
+  const occupe = lecture.isPending || importer.isPending || rangement.isPending;
 
   const enregistrement = useMutation({
     mutationFn: () =>
@@ -381,85 +463,91 @@ function FicheFiscale() {
 
   const marque = t("fiche.marqueLue");
 
+  /*
+   * Le 6 décembre 2026 (maquette « Régime d'imposition ») : l'écran ne garde que
+   * les gestes — la carte, les pastilles, les dates, Enregistrer. Les explications,
+   * les fondements légaux que la base porte, le bilan et la source passent derrière
+   * le ⓘ du titre : rien n'est perdu, rien ne s'écrit en permanence.
+   */
+  const fondements = (["imposition", "tva"] as const)
+    .map((axe) => ({
+      axe,
+      texte: fondementDe(axe, axe === "imposition" ? regimeImposition : regimeTva),
+    }))
+    .filter((x): x is { axe: "imposition" | "tva"; texte: string } => x.texte !== null);
+  const aide: ParagrapheDAide[] = [
+    {
+      texte: courante.data
+        ? t("fiche.dejaEtablie", { depuis: dateLisible(courante.data.validFrom) })
+        : t("fiche.sous"),
+    },
+    { texte: t("fiche.promesse") },
+    ...fondements.map((x) => ({
+      titre: t(x.axe === "imposition" ? "fiche.champ.imposition" : "fiche.champ.tva"),
+      texte: x.texte,
+    })),
+    { titre: t("fiche.champ.forme"), texte: t("fiche.aide.forme") },
+    {
+      titre: dateLisible(AUJOURDHUI()),
+      texte: `${remplis} ${t("pme.fiche.bilSur")} ${CHAMPS.length} ${t("pme.fiche.bilChamps")} ${
+        courante.data ? t("pme.fiche.bilRemplace") : t("pme.fiche.bilPremiere")
+      }`,
+    },
+    {
+      titre:
+        luDeLaCarte.size > 0 ? t("pme.fiche.fixeSourceCarte") : t("pme.fiche.fixeSourceSaisie"),
+      texte: t("pme.fiche.regleSaisie"),
+    },
+  ];
+
   return (
     /*
-     * Les deux marqueurs. `data-famille="papiers"` fait descendre les 125
-     * règles de la famille — sans lui l'écran est nu. `data-ecran="fiche"` est
-     * l'identité : c'est lui que l'audit recense, et lui que la règle
-     * d'en-tête unique interroge. `data-surface` est posé par le layout
-     * `pme.tsx` sur un ancêtre ; on ne le pose jamais ici.
-     *
-     * Les marges négatives annulent le `px-4 py-5` du `<main>` du layout :
-     * `.top` et `.pad` portent leurs propres gouttières, et le dessin ne veut
-     * pas de double gouttière.
+     * `data-famille="papiers"` fait descendre les règles de la famille ;
+     * `data-ecran="fiche"` est l'identité de l'écran. Les marges négatives annulent
+     * le `px-4 py-5` du `<main>` du layout : `.top` et `.pad` portent leurs gouttières.
      */
     <div
       data-ecran="fiche"
       data-famille="papiers"
       className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col"
     >
-      {/* ── la barre du haut ───────────────────────────────────────────── */}
+      {/* ── le retour aux Réglages, le titre, son ⓘ ─────────────────────── */}
       <div className="top">
         <button
           type="button"
           className="bk"
           aria-label={t("pme.regler.retour")}
-          onClick={() => revenir("/pme")}
+          onClick={() => revenir("/pme/reglages")}
         >
           <svg viewBox="0 0 24 24" className="g" aria-hidden>
             <path d="M14.5 5.5L8 12l6.5 6.5" />
           </svg>
         </button>
-        <span className="ttl">{t("pme.fiche.barre")}</span>
-        <span className="ic" aria-hidden>
-          <IconeCarte />
-        </span>
+        <span className="ttl">{t("fiche.champ.imposition")}</span>
+        <Aide titre={t("fiche.champ.imposition")} paragraphes={aide} />
       </div>
 
       {/* Sur poste de bureau, deux colonnes : la carte et sa prise de vue à gauche, la fiche à droite. */}
       <div className="pad bp-deux bp-fiche">
         <div className="bp-colonne">
-          <h1>{t("fiche.titre")}</h1>
+          {/* ── la voix de Malica, avec son visage ─────────────────────────
+              Sans « Photographier » ni « Importer », sa phrase n'a plus d'objet (re-test F-21). */}
+          {archivee ? null : (
+            <div className="fi-voix">
+              <MalicaAvatar size={44} alt="" rond />
+              <p>{t("fiche.voix")}</p>
+            </div>
+          )}
+          {lecture.isPending ? (
+            <p className="fi-etat" role="status">
+              {t("fiche.lecture")}
+            </p>
+          ) : null}
           {/*
-           * Une ligne, pas trois. Quand une situation existe déjà, c'est CELA
-           * qu'il faut dire — le formulaire la modifie, il ne repart pas de
-           * zéro. Le reste du temps, on explique à quoi sert l'écran.
+           * Les trois sources d'« Ajouter des pièces », à l'identique : le grand bouton
+           * vert, puis les deux imports. Elles AIDENT à remplir, elles n'engagent rien.
+           * Une société archivée se lit, elle ne s'écrit plus (re-test F-21).
            */}
-          <p className="sub">
-            {courante.data
-              ? t("fiche.dejaEtablie", { depuis: dateLisible(courante.data.validFrom) })
-              : t("fiche.sous")}
-          </p>
-
-          {/* ── la voix de Malica ──────────────────────────────────────── */}
-          <div className="sgn">
-            <span className="ph">
-              <img src={portraitMalica} alt="" width={620} height={620} />
-            </span>
-            <b>{t("malica.chat.her")}</b>
-          </div>
-          <div className="dit">
-            {t("fiche.voix")}
-            <em>{t("fiche.promesse")}</em>
-          </div>
-
-          {/* ── la lecture de la carte ─────────────────────────────────── */}
-          <div className="sec">
-            <h2>{t("pme.fiche.secCarte")}</h2>
-            <span>
-              {luDeLaCarte.size > 0 ? t("pme.bienvenue.secEtat") : t("pme.fiche.cartePasLue")}
-            </span>
-          </div>
-          <div className="pan">
-            {/* Sans « Photographier » ni « Importer », la phrase n'a plus d'objet (re-test F-21). */}
-            {archivee ? null : <p>{t("pme.fiche.panCarte")}</p>}
-            {lecture.isPending ? <p role="status">{t("fiche.lecture")}</p> : null}
-          </div>
-          {/*
-           * Les trois sources d'« Ajouter des pièces », à l'identique. Elles AIDENT
-           * à remplir, elles n'engagent rien : l'engagement reste en bas, en `.go .pr`.
-           */}
-          {/* Une société archivée se lit, elle ne s'écrit plus (re-test F-21). */}
           {archivee ? null : (
             <SourcesDeCapture
               occupe={occupe}
@@ -474,6 +562,12 @@ function FicheFiscale() {
               <p>{t("fiche.lu", { count: luDeLaCarte.size })}</p>
             </div>
           ) : null}
+          {rangee && dossierDeLaCarte ? (
+            <div className="mur" role="status">
+              <IconeInfo />
+              <p>{t("pme.fiche.carteRangee", { dossier: dossierDeLaCarte.libelle })}</p>
+            </div>
+          ) : null}
 
           {/* Le mur d'erreur, comme `pme.regler` l'a arrêté : `.card` + `p`. */}
           {erreur || echecLecture ? (
@@ -484,11 +578,7 @@ function FicheFiscale() {
         </div>
 
         <div className="bp-colonne">
-          {/* ── le régime ──────────────────────────────────────────────── */}
-          <div className="sec">
-            <h2>{t("pme.fiche.secRegime")}</h2>
-            <span>{t("pme.fiche.duReferentiel")}</span>
-          </div>
+          {/* ── le régime, la TVA, la forme, le dépôt : des pastilles ──── */}
           <div className="pan">
             <Axe
               lecture={archivee}
@@ -499,9 +589,6 @@ function FicheFiscale() {
               vide={t("fiche.nonRenseigne")}
               marque={luDeLaCarte.has("regime_imposition") ? marque : undefined}
             />
-            {/* Le fondement du régime choisi, tel que la base le porte. */}
-            <Fondement texte={fondementDe("imposition", regimeImposition)} />
-
             <Axe
               lecture={archivee}
               label={t("fiche.champ.tva")}
@@ -514,8 +601,6 @@ function FicheFiscale() {
               vide={t("fiche.nonRenseigne")}
               marque={luDeLaCarte.has("regime_tva") ? marque : undefined}
             />
-            <Fondement texte={fondementDe("tva", regimeTva)} />
-
             {/* Le prorata n'existe que pour un assujetti partiel : la base le
               refuse ailleurs, l'écran ne le propose donc pas ailleurs. */}
             {regimeTva === PARTIEL ? (
@@ -528,14 +613,6 @@ function FicheFiscale() {
                 aide={t("fiche.aide.prorata")}
               />
             ) : null}
-          </div>
-
-          {/* ── la société ─────────────────────────────────────────────── */}
-          <div className="sec">
-            <h2>{t("pme.fiche.secSociete")}</h2>
-            <span>{t("pme.fiche.duReferentiel")}</span>
-          </div>
-          <div className="pan">
             {/* La forme et le mode de dépôt décident des délais : sans les deux,
               Malica ne dérive aucune échéance — et le dit. */}
             <Axe
@@ -554,7 +631,10 @@ function FicheFiscale() {
               onChange={setMode}
               vide={t("fiche.nonRenseigne")}
             />
-            <p>{t("fiche.aide.forme")}</p>
+          </div>
+
+          {/* ── l'activité et l'exercice ───────────────────────────────── */}
+          <div className="pan">
             <Champ
               lecture={archivee}
               label={t("fiche.champ.secteur")}
@@ -562,62 +642,30 @@ function FicheFiscale() {
               onChange={setSecteur}
               marque={luDeLaCarte.has("secteur") ? marque : undefined}
             />
-          </div>
-
-          {/* ── l'exercice ─────────────────────────────────────────────── */}
-          <div className="sec">
-            <h2>{t("pme.fiche.secExercice")}</h2>
-            <span>{t("pme.fiche.deuxDates")}</span>
-          </div>
-          <div className="pan">
-            <Champ
-              lecture={archivee}
-              label={t("fiche.champ.debut")}
-              valeur={debut}
-              onChange={setDebut}
-              type="date"
-              marque={luDeLaCarte.has("debut_activite") ? marque : undefined}
-            />
-            <Champ
-              lecture={archivee}
-              label={t("fiche.champ.cloture")}
-              valeur={cloture}
-              onChange={setCloture}
-              aide={t("fiche.aide.cloture")}
-            />
-          </div>
-
-          {/* ── ce qui va être inscrit, puis l'engagement ───────────────── */}
-          <div className="sec">
-            <h2>{t("pme.fiche.secArret")}</h2>
-            <span>{dateLisible(AUJOURDHUI())}</span>
-          </div>
-          <div className="pan">
-            <div className="bil">
-              <b>
-                {remplis} {t("pme.fiche.bilSur")} {CHAMPS.length}
-              </b>{" "}
-              {t("pme.fiche.bilChamps")}{" "}
-              {courante.data ? t("pme.fiche.bilRemplace") : t("pme.fiche.bilPremiere")}
-            </div>
-            {/*
-             * La source, dite AVANT d'enregistrer. `etablirFiche` inscrit
-             * « carte » seulement si l'œil a rempli quelque chose : l'écran
-             * annonce donc ce qu'il va inscrire, il ne le découvre pas après.
-             */}
-            <div className="fixe">
-              <IconeCadenas />
-              {luDeLaCarte.size > 0
-                ? t("pme.fiche.fixeSourceCarte")
-                : t("pme.fiche.fixeSourceSaisie")}
+            <div className="fi-dates">
+              <div>
+                <Champ
+                  lecture={archivee}
+                  label={t("fiche.champ.debut")}
+                  valeur={debut}
+                  onChange={setDebut}
+                  type="date"
+                  marque={luDeLaCarte.has("debut_activite") ? marque : undefined}
+                />
+              </div>
+              <div>
+                <ChampJourEtMois
+                  lecture={archivee}
+                  label={t("fiche.champ.cloture")}
+                  valeur={cloture}
+                  onChange={setCloture}
+                  aide={t("fiche.aide.clotureJourMois")}
+                />
+              </div>
             </div>
           </div>
 
-          {/*
-           * `.go .pr` : le bouton d'engagement de la famille — celui par lequel
-           * `arr` crée la société. `.go .sc2` n'est pas rendu : aucune seconde
-           * action de bas de page n'est vraie ici, et `.top .bk` fait le retour.
-           */}
+          {/* `.go .pr` : le bouton d'engagement de la famille. */}
           {archivee ? null : (
             <div className="go">
               <button
@@ -630,23 +678,6 @@ function FicheFiscale() {
               </button>
             </div>
           )}
-
-          {/*
-           * La phrase de clôture, en `.foot` comme le dessin.
-           *
-           * Une version de ce fichier employait `.regle` à la place, en affirmant
-           * que `.foot` n'était déclaré que sous `[data-ecran="charges"]`.
-           * C'était faux : `[data-surface="pme"] .foot` est déclaré au niveau de
-           * la SURFACE et peint donc sur les treize écrans. Le relevé qui disait
-           * l'inverse cherchait `.foot` sous `[data-famille="papiers"]`
-           * seulement.
-           *
-           * Ce qu'elle dit n'est pas `fiche.promesse` — cette phrase-là est
-           * dans la voix de Malica, et la redire ici ferait deux fois la même
-           * sur un écran. Elle dit la conséquence de la source, que `.fixe`
-           * annonce juste au-dessus.
-           */}
-          <p className="foot">{t("pme.fiche.regleSaisie")}</p>
         </div>
       </div>
 
@@ -811,37 +842,119 @@ function Champ({
 }
 
 /**
- * Le fondement légal du régime choisi — `.pan .fixe`, la mention qui ne bouge
- * pas. Rien si la base n'en donne pas : un fondement inventé sur un régime
- * serait pire qu'un fondement absent.
+ * La clôture de l'exercice en jour et en mois, dans la langue du lecteur (banc du 6 décembre
+ * 2026 : un champ « 12-31 » et son aide « MM-JJ » étaient techniques). La fiche la garde toujours
+ * « MM-JJ » (`lib/jour-de-cloture`) : rien ne change dans la donnée. Tant qu'un des deux manque,
+ * la valeur rendue est vide.
  */
-function Fondement({ texte }: { texte: string | null }) {
-  if (!texte) return null;
+function ChampJourEtMois({
+  label,
+  valeur,
+  onChange,
+  aide,
+  lecture = false,
+}: {
+  label: string;
+  valeur: string;
+  onChange: (v: string) => void;
+  aide: string;
+  lecture?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const id = useId();
+  const lue = lireJourEtMois(valeur);
+  const [mois, setMois] = useState<number | null>(lue?.mois ?? null);
+  const [jour, setJour] = useState<number | null>(lue?.jour ?? null);
+  // La fiche chargée (ou vidée) d'ailleurs : les deux listes la suivent. Un choix à moitié fait
+  // rend une valeur vide ; il ne s'efface pas pour autant.
+  useEffect(() => {
+    const v = lireJourEtMois(valeur);
+    if (v) {
+      setMois(v.mois);
+      setJour(v.jour);
+    } else if (valeur === "" && mois !== null && jour !== null) {
+      setMois(null);
+      setJour(null);
+    }
+    // Seule la valeur reçue relance la synchronisation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valeur]);
+  const choisir = (m: number | null, j: number | null) => {
+    // Un 31 qui passe en avril devient un 30 : le jour suit le mois.
+    const jj = m !== null && j !== null ? Math.min(j, joursDuMois(m)) : j;
+    setMois(m);
+    setJour(jj);
+    onChange(m !== null && jj !== null ? ecrireJourEtMois(m, jj) : "");
+  };
+  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const nombre = new Intl.NumberFormat(locale);
+  const jours = Array.from({ length: mois === null ? 31 : joursDuMois(mois) }, (_, i) => i + 1);
+  // Société archivée : la clôture se lit (« 31 décembre »), comme les autres champs ; rien ne se choisit.
+  if (lecture)
+    return (
+      <>
+        <p id={`${id}-l`}>
+          <b>{label}</b>
+        </p>
+        <input
+          className="champ"
+          aria-labelledby={`${id}-l`}
+          readOnly
+          value={
+            lue
+              ? new Intl.DateTimeFormat(locale, {
+                  day: "numeric",
+                  month: "long",
+                  timeZone: "UTC",
+                }).format(new Date(Date.UTC(2000, lue.mois - 1, lue.jour)))
+              : ""
+          }
+        />
+      </>
+    );
   return (
-    <div className="fixe">
-      <IconeCadenas />
-      {texte}
-    </div>
+    <>
+      <p id={`${id}-l`}>
+        <b>{label}</b>
+      </p>
+      <div className="fi-jour-mois" role="group" aria-labelledby={`${id}-l`}>
+        <select
+          className="champ"
+          aria-label={t("fiche.cloture.jour")}
+          value={jour ?? ""}
+          onChange={(e) => choisir(mois, e.target.value === "" ? null : Number(e.target.value))}
+        >
+          <option value="">{t("fiche.cloture.jour")}</option>
+          {jours.map((j) => (
+            <option key={j} value={j}>
+              {nombre.format(j)}
+            </option>
+          ))}
+        </select>
+        <select
+          className="champ"
+          aria-label={t("fiche.cloture.mois")}
+          value={mois ?? ""}
+          onChange={(e) => choisir(e.target.value === "" ? null : Number(e.target.value), jour)}
+        >
+          <option value="">{t("fiche.cloture.mois")}</option>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+            <option key={m} value={m}>
+              {nomDuMois.format(new Date(Date.UTC(2000, m - 1, 1)))}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p>{aide}</p>
+    </>
   );
 }
 
 /* ── les icônes, relevées sur les vues rendues de la maquette ──────────────
  *
  * Elles ne sont posées QUE là où la feuille les dimensionne : `.top .bk svg`,
- * `.top .ic svg`, `.mur svg`, `.regle svg`, `.pan .fixe svg`. Une icône
- * ailleurs serait une icône sans taille.
+ * `.mur svg`. Une icône ailleurs serait une icône sans taille.
  */
-
-/** La carte d'identification fiscale — relevée sur `arr`. */
-function IconeCarte() {
-  return (
-    <svg viewBox="0 0 24 24" className="g">
-      <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
-      <circle cx="8.5" cy="11" r="2.2" />
-      <path d="M5 16a3.6 3.6 0 0 1 7 0M14.5 10h4M14.5 13.5h4" />
-    </svg>
-  );
-}
 
 /** Le cercle d'information — relevé sur `rub` et `arr`. */
 function IconeInfo() {
@@ -849,17 +962,6 @@ function IconeInfo() {
     <svg viewBox="0 0 24 24" className="g" aria-hidden>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 11v5.5M12 7.8v.3" />
-    </svg>
-  );
-}
-
-/** Le cadenas — relevé sur `rub` (`.rb .ref`) et sur la barre du bas. */
-function IconeCadenas() {
-  return (
-    <svg viewBox="0 0 24 24" className="g" aria-hidden>
-      <rect x="5" y="10.5" width="14" height="10" rx="1.5" />
-      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
-      <path d="M12 14.5v2.5" />
     </svg>
   );
 }

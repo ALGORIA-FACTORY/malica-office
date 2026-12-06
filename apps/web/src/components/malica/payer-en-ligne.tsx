@@ -458,6 +458,17 @@ export function PayerEnLigneSociete() {
               <span>{libelleDuPaiement(paiement, t, locale)}</span>
               <b>{montant(paiement.montant_ttc, locale)}</b>
             </div>
+            {/* Un règlement : les opérations qu'il paie, une ligne chacune sur la facture. */}
+            {paiement.detail?.nature === "reglement" ? (
+              <ul className="arv-recap-lignes" data-membres>
+                {paiement.detail.membres.map((m) => (
+                  <li key={m.paiement_id}>
+                    <span>{libelleDuPaiement(m, t, locale)}</span>
+                    <span>{montant(m.montant_ht, locale)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {/* Le détail que la base a calculé, sans rien recalculer, jusqu'au total. */}
             <RecapDuPaiement paiement={paiement} />
           </div>

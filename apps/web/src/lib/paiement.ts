@@ -52,6 +52,8 @@ export function libelleDuPaiement(
           timeZone: "UTC",
         }).format(new Date(`${d.periode.slice(0, 10)}T00:00:00Z`)),
       });
+    case "reglement":
+      return t("pme.paiement.detail.reglement", { count: d.membres.length });
   }
 }
 
@@ -66,7 +68,7 @@ export const ETAT_DE_FACTURE: Record<EtatDeFacture, MessageKey> = {
 };
 
 /** Un paiement encore à régler par la société : ni payé, ni remplacé, ni payé par une comptabilité. */
-export function paiementOuvert(p: Pick<PaiementEnLigne, "etat" | "payeur_tenant_id">): boolean {
+function paiementOuvert(p: Pick<PaiementEnLigne, "etat" | "payeur_tenant_id">): boolean {
   return p.etat !== "paye" && p.etat !== "remplace" && !p.payeur_tenant_id;
 }
 

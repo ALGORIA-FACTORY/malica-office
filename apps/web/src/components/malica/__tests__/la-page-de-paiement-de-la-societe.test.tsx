@@ -21,9 +21,9 @@ vi.mock("@/i18n", () => ({
   LOCALE_NAMES: { fr: "Français", en: "English", ar: "العربية" },
 }));
 
-const nav = vi.hoisted(() => ({ aller: vi.fn() }));
+const nav = vi.hoisted(() => ({ aller: vi.fn(), paiementId: "p-1" }));
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useParams: () => ({ paiementId: "p-1" }) }),
+  getRouteApi: () => ({ useParams: () => ({ paiementId: nav.paiementId }) }),
   useNavigate: () => nav.aller,
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
 }));
@@ -69,6 +69,43 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           impute: false,
           cree_le: "2026-12-06",
           payeur_tenant_id: null,
+        },
+        {
+          // Un règlement (décision du 6 décembre 2026) : deux opérations, un timbre.
+          paiement_id: "r-1",
+          objet: "reglement",
+          libelle: "Solo · 1 mois ; Recharge 50 lectures",
+          montant_ht: "29.000",
+          montant_tva: "5.510",
+          timbre: "1.000",
+          montant_ttc: "35.510",
+          devise: "TND",
+          etat: "a_payer",
+          prestataire: null,
+          reference: null,
+          lien: null,
+          impute: false,
+          cree_le: "2026-12-06",
+          payeur_tenant_id: null,
+          detail: {
+            nature: "reglement",
+            membres: [
+              {
+                paiement_id: "p-1",
+                objet: "montee_demandee",
+                libelle: "Solo · 1 mois",
+                montant_ht: "19.000",
+                detail: null,
+              },
+              {
+                paiement_id: "p-2",
+                objet: "recharge",
+                libelle: "Recharge 50 lectures",
+                montant_ht: "10.000",
+                detail: null,
+              },
+            ],
+          },
         },
       ],
       moyensDePaiementEnLigne: async () => ({
@@ -124,6 +161,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   api.essai = null;
+  nav.paiementId = "p-1";
   window.history.replaceState(null, "", "/pme/payer/p-1");
   window.sessionStorage.clear();
 });
@@ -151,6 +189,21 @@ describe("la page de paiement de la société (maquette D)", () => {
     fireEvent.click(portrait);
     // Le premier moyen actif et accepté, dans l'ordre de la base ; la version des CGV part avec.
     await waitFor(() => expect(api.payer).toHaveBeenCalledWith("p-1", "visa", "cgv-1"));
+  });
+
+  it("un règlement : ses opérations listées, un total, un bouton qui paie le règlement", async () => {
+    nav.paiementId = "r-1";
+    window.history.replaceState(null, "", "/pme/payer/r-1");
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    const lignes = container.querySelectorAll("[data-membres] li");
+    expect(lignes).toHaveLength(2);
+    expect(lignes[0]!.textContent).toContain("Solo · 1 mois");
+    expect(lignes[1]!.textContent).toContain("Recharge 50 lectures");
+    expect(screen.getAllByRole("button", { name: /^arrivee\.payer\.bouton/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(api.payer).toHaveBeenCalledWith("r-1", "visa", "cgv-1"));
   });
 
   it("un seul bouton, et la ligne des moyens que le prestataire propose", async () => {

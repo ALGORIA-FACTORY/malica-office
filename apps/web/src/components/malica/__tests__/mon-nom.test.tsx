@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Le profil du compte — modifier son nom sans perdre ni écraser sa saisie.
+ * Le profil du compte — l'écran « Nom » des Réglages : modifier son nom sans perdre ni
+ * écraser sa saisie.
  *
- * Garantit qu'aucun champ ne s'ouvre avant le geste « Modifier », qu'ils ne se referment
- * qu'une fois l'enregistrement confirmé par l'API, qu'annuler n'écrit rien, qu'un échec
- * garde les champs et le brouillon ouverts, et qu'une actualisation du profil ne remplace
- * pas la saisie en cours.
+ * Garantit que les champs s'ouvrent remplis du profil, que l'enregistrement part tel que
+ * saisi et se confirme, qu'un échec garde le brouillon, et qu'une actualisation du profil
+ * ne remplace pas la saisie en cours.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -28,9 +28,7 @@ function monter() {
   );
   return client;
 }
-async function editer() {
-  fireEvent.click(await screen.findByRole("button", { name: "pme.reglages.profil.editer" }));
-}
+const champ = (nom: string) => screen.getByLabelText(nom) as HTMLInputElement;
 
 describe("le profil du compte", () => {
   beforeEach(() => {
@@ -48,62 +46,41 @@ describe("le profil du compte", () => {
   });
   afterEach(cleanup);
 
-  it("n'ouvre aucun champ avant le geste Modifier", async () => {
+  it("ouvre les deux champs, remplis du profil, sans rien écrire", async () => {
     monter();
-    await screen.findByRole("button", { name: "pme.reglages.profil.editer" });
-    expect(screen.queryByRole("textbox")).toBeNull();
+    await waitFor(() => expect(champ("pme.reglages.profil.nom").value).toBe("Barouni"));
+    expect(champ("pme.reglages.profil.prenom").value).toBe("Wissem");
     expect(api.ecrire).not.toHaveBeenCalled();
   });
 
-  it("referme les champs seulement après l'enregistrement confirmé par l'API", async () => {
+  it("enregistre la saisie, puis reprend ce que l'API a enregistré", async () => {
     monter();
-    await editer();
-    fireEvent.change(screen.getByLabelText("pme.reglages.profil.prenom"), {
+    await waitFor(() => expect(champ("pme.reglages.profil.prenom").value).toBe("Wissem"));
+    fireEvent.change(champ("pme.reglages.profil.prenom"), {
       target: { value: " Wissem actualisé " },
     });
     fireEvent.click(screen.getByRole("button", { name: "pme.reglages.profil.enregistrer" }));
-    await screen.findByRole("button", { name: "pme.reglages.profil.editer" });
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(api.ecrire).toHaveBeenCalledWith(" Wissem actualisé ", "Barouni");
-    expect(screen.getByRole("status").textContent).toContain("pme.reglages.profil.enregistre");
-  });
-
-  it("annule le brouillon sans écrire et retrouve les valeurs enregistrées", async () => {
-    monter();
-    await editer();
-    fireEvent.change(screen.getByLabelText("pme.reglages.profil.nom"), {
-      target: { value: "Brouillon" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
-    expect(screen.queryByRole("textbox")).toBeNull();
-    await editer();
-    expect((screen.getByLabelText("pme.reglages.profil.nom") as HTMLInputElement).value).toBe(
-      "Barouni",
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain("pme.reglages.profil.enregistre"),
     );
-    expect(api.ecrire).not.toHaveBeenCalled();
+    expect(api.ecrire).toHaveBeenCalledWith(" Wissem actualisé ", "Barouni");
+    expect(champ("pme.reglages.profil.prenom").value).toBe("Wissem actualisé");
   });
 
-  it("garde les champs et le brouillon ouverts si la sauvegarde échoue", async () => {
+  it("garde le brouillon si la sauvegarde échoue", async () => {
     api.ecrire.mockRejectedValue(new Error("Échec réseau"));
     monter();
-    await editer();
-    fireEvent.change(screen.getByLabelText("pme.reglages.profil.nom"), {
-      target: { value: "Conserver" },
-    });
+    await waitFor(() => expect(champ("pme.reglages.profil.nom").value).toBe("Barouni"));
+    fireEvent.change(champ("pme.reglages.profil.nom"), { target: { value: "Conserver" } });
     fireEvent.click(screen.getByRole("button", { name: "pme.reglages.profil.enregistrer" }));
     await screen.findByRole("alert");
-    expect((screen.getByLabelText("pme.reglages.profil.nom") as HTMLInputElement).value).toBe(
-      "Conserver",
-    );
-    expect(screen.queryByRole("button", { name: "pme.reglages.profil.editer" })).toBeNull();
+    expect(champ("pme.reglages.profil.nom").value).toBe("Conserver");
   });
 
   it("ne remplace pas la saisie en cours lors d'une actualisation du profil", async () => {
     const client = monter();
-    await editer();
-    fireEvent.change(screen.getByLabelText("pme.reglages.profil.nom"), {
-      target: { value: "En cours" },
-    });
+    await waitFor(() => expect(champ("pme.reglages.profil.nom").value).toBe("Barouni"));
+    fireEvent.change(champ("pme.reglages.profil.nom"), { target: { value: "En cours" } });
     await act(async () =>
       client.setQueryData(["mon-profil"], {
         prenom: "Autre",
@@ -111,10 +88,6 @@ describe("le profil du compte", () => {
         display_name: "Autre Actualisation",
       }),
     );
-    await waitFor(() =>
-      expect((screen.getByLabelText("pme.reglages.profil.nom") as HTMLInputElement).value).toBe(
-        "En cours",
-      ),
-    );
+    await waitFor(() => expect(champ("pme.reglages.profil.nom").value).toBe("En cours"));
   });
 });

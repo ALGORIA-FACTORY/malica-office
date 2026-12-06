@@ -32,7 +32,9 @@ const ADMIN = process.env["DATABASE_URL_ADMIN"];
 /** Les fonctions qui écrivent une facture, chacune relue : la base naît au paiement ou corrige par avoir. */
 const ECRIVAINS_RELUS = [
   "facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid)", // l'avoir manuel (R7)
-  "facturation.facture_de_recharge(uuid,date,text)", // une recharge payée a sa facture au paiement
+  // Des recharges payées par UN paiement (seule, ou un règlement) : leur facture, encaissée dans le
+  // même geste par ce paiement (20261231650600).
+  "facturation.facture_des_recharges(uuid,uuid[],date,text,uuid)",
   "facturation.facture_du_releve(uuid,date,date,text,text,uuid,uuid)", // le relevé de la comptabilité, au paiement
   "facturation.periode_ouvrir(uuid,jsonb,uuid,date,uuid)", // la période payée d'avance, réglée dans le geste
 ];

@@ -177,6 +177,9 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
           // R5 (règle simple du 28 novembre 2026) : le devis d'une période est l'émission, il fixe
           // la TVA et le timbre au jour où la période payée commence — par `date_fiscale`, une fois.
           "facturation.devis_de_periode",
+          // Le règlement de recharges seules (DEC-FAC-16, 20261231650600) se chiffre à la fiscalité de
+          // leur facture, demandée à `date_fiscale('recharge')` ; avec une période, il reprend son devis.
+          "facturation.reglement_chiffrer",
           "facturation.releve_etablir",
           "facturation.une_facture_nait_a_la_fiscalite_de_sa_periode",
         ],

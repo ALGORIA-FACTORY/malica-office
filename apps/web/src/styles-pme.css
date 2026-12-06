@@ -457,9 +457,12 @@
 /* Le « + » est TOUJOURS à droite, sous le pouce — en arabe aussi (décision de
  * Wissem, 1er novembre 2026). Le filet est donc à gauche, physiquement, et en
  * droite-à-gauche la colonne passe en tête de la grille, c'est-à-dire à droite. */
+/* 6 décembre 2026 (maquette des Réglages) : un carré de 56 px, celui de la
+ * miniature de « Bouton », avec de l'air — 18 px après le filet, 16 px avant le
+ * bord de l'écran (le `.5rem` de la barre compris). */
 [data-surface="pme"] .nav .ajout {
   display: flex; align-items: center; justify-content: flex-end;
-  padding-left: .5rem; border-left: 1px solid var(--hr);
+  padding-left: 1.125rem; margin-right: .5rem; border-left: 1px solid var(--hr);
 }
 [dir="rtl"] [data-surface="pme"] .nav,
 [data-surface="pme"][dir="rtl"] .nav { grid-template-columns: auto repeat(3, minmax(0, 1fr)) }
@@ -474,7 +477,8 @@
   [data-surface="pme"][dir="rtl"] .nav[data-plus="gauche"] { grid-template-columns: repeat(3, minmax(0, 1fr)) auto }
   [data-surface="pme"] .nav[data-plus="gauche"] .ajout {
     order: -1; justify-content: flex-start;
-    padding-left: 0; padding-right: .5rem; border-left: 0; border-right: 1px solid var(--hr);
+    padding-left: 0; padding-right: 1.125rem; margin-right: 0; margin-left: .5rem;
+    border-left: 0; border-right: 1px solid var(--hr);
   }
   [dir="rtl"] [data-surface="pme"] .nav[data-plus="gauche"] .ajout,
   [data-surface="pme"][dir="rtl"] .nav[data-plus="gauche"] .ajout { order: 0 }
@@ -639,7 +643,6 @@
  * le reste de l'écran. Un retrait sans cette règle est refusé par `le-focus-ne-se-retire-jamais.test.ts`. */
 [data-surface="pme"] [data-ecran="chat"] .comp:focus-within,
 [data-surface="pme"] .selsoc .cherche:focus-within,
-[data-surface="pme"] [data-ecran="mes-societes"] .cherche:focus-within,
 [data-surface="pme"] [data-ecran="capture"] .pq-cherche:focus-within,
 [data-surface="pme"] [data-ecran="parametres"] .societes .cherche:focus-within,
 [data-surface="pme"] .rp-nom:focus-within,
@@ -908,6 +911,25 @@
  * `text-decoration:none`. */
 [data-surface="pme"] .appbar .me{width:44px;height:44px;border-radius:50%;background:var(--acc);color:var(--on-acc);flex:none; display:grid;place-items:center;font-size:1rem;font-weight:700;letter-spacing:-.02em;text-decoration:none}
 [data-surface="pme"] .appbar .me img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+/* L'initiale (ou la photo) EST l'icone des Reglages (6 decembre 2026) : un contour
+ * d'accent fin, detache par le fond, et l'engrenage en badge, en bas a la fin de la
+ * ligne (a gauche de droite a gauche). L'engrenage est un masque
+ * (`assets/engrenage.svg`, le dessin du dirigeant) : ses couleurs restent des jetons.
+ * Clair : fond sourd (`--accs`), engrenage d'accent. Sombre : plus bas. */
+[data-surface="pme"] .appbar .me{position:relative;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--acc)}
+[data-surface="pme"] .appbar .me .rg{position:absolute;inset-inline-end:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;background:var(--accs);box-shadow:0 0 0 2px var(--bg)}
+[data-surface="pme"] .appbar .me .rg::after{content:"";position:absolute;inset:3px;background:var(--acc);-webkit-mask:url("./assets/engrenage.svg") center/contain no-repeat;mask:url("./assets/engrenage.svg") center/contain no-repeat}
+/* « Vos espaces » (6 decembre 2026) : 44 px comme la cloche et l'initiale, a leur
+ * gauche. Au telephone l'icone seule (le lecteur d'ecran lit l'etiquette) ; sur
+ * le poste, l'icone et le mot. L'icone est `.g` : sans sens de lecture, elle ne
+ * se retourne pas de droite a gauche. */
+[data-surface="pme"] .appbar .espaces{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.375rem;min-width:44px;height:44px;padding-inline:.625rem;border-radius:22px;background:var(--d2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--hr);font-size:.8125rem;font-weight:600;text-decoration:none}
+[data-surface="pme"] .appbar .espaces .g{width:18px;height:18px}
+[data-surface="pme"] .appbar .espaces .lb{display:none}
+@media (min-width: 1024px){
+  [data-surface="pme"] .appbar .espaces{height:40px;padding-inline:.75rem .875rem}
+  [data-surface="pme"] .appbar .espaces .lb{display:inline}
+}
 
 /* ---------- LA CLOCHE (planche 12, approuvée le 7 novembre 2026) ----------
  * 44 px de cible comme l'initiale, à sa gauche. Au repos et non lue : une
@@ -1105,6 +1127,16 @@
 [data-surface="pme"] [data-ecran="accueil"] .hero .gestes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.1875rem}
 [data-surface="pme"] [data-ecran="accueil"] .hero .gestes .cta{margin-top:0}
 [data-surface="pme"] [data-ecran="accueil"] .hero .cta.sec2{background:transparent;color:var(--tx);border:1px solid var(--dl)}
+/* L'accueil de toutes les sociétés (6 décembre 2026) : la TVA, une ligne par société — jamais un
+ * total. */
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe{list-style:none;margin:0;padding:0;display:grid;gap:.375rem}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:.75rem;padding-top:.375rem;border-top:1px solid var(--hr)}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe li:first-child{border-top:0;padding-top:0}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe .nm{font-size:.875rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe b{font-family:var(--mono);font-size:.9375rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:end}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe b u{text-decoration:none;font-size:.6875rem;font-weight:500;color:var(--t3)}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe small{grid-column:1 / -1;font-size:.75rem;color:var(--t3)}
+[data-surface="pme"] [data-ecran="accueil"] .mois .par-societe li:not([data-chiffre="calcule"]) small{grid-column:2;text-align:end;color:var(--t2)}
 [data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch{width:156px;display:grid;gap:.1875rem;color:var(--tx);text-decoration:none}
 [data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .cv{position:relative;overflow:hidden;width:156px;height:156px;box-sizing:border-box;border-radius:14px;padding:.875rem;margin-bottom:.375rem;display:flex;flex-direction:column;justify-content:space-between;background:var(--pf);color:var(--pe)}
 [data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .mo{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
@@ -2027,7 +2059,6 @@
 [data-surface="pme"] [data-ecran="parametres"] .abo .nm b{flex:1;font-size:1.3125rem;font-weight:700;letter-spacing:-.034em}
 [data-surface="pme"] [data-ecran="parametres"] .abo .nm .etat-lic{font-size:.875rem;font-weight:500;letter-spacing:0;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .abo .nm .px{font-family:var(--mono);font-size:1.0625rem;font-weight:600;letter-spacing:-.04em}
-[data-surface="pme"] [data-ecran="parametres"] .abo .ttc{margin:.1875rem 0 0;font-family:var(--mono);font-size:.6875rem;color:var(--t3);text-align:end}
 [data-surface="pme"] [data-ecran="parametres"] .abo .det{margin:.875rem 0 0;display:grid;gap:.375rem}
 [data-surface="pme"] [data-ecran="parametres"] .abo .det div{display:flex;align-items:baseline;gap:.5rem;font-size:.8125rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .abo .det div u{text-decoration:none;flex:1}
@@ -2108,13 +2139,6 @@
 [data-surface="pme"] [data-ecran="parametres"] .pill i{width:7px;height:7px;border-radius:50%;background:currentColor}
 [data-surface="pme"] [data-ecran="parametres"] .pill.am{background:color-mix(in srgb,var(--am) 16%,transparent);color:var(--am)}
 [data-surface="pme"] [data-ecran="parametres"] .abo.hero .nm b{font-size:2rem;font-weight:800;letter-spacing:-.04em}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .nm .px{font-size:1.375rem;text-align:end}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .nm .px small{display:block;font-family:inherit;font-size:.6875rem;font-weight:500;letter-spacing:0;color:var(--t2)}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .ttc{text-align:start}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div{flex-direction:column-reverse;align-items:flex-start;gap:.125rem;background:color-mix(in srgb,var(--tx) 5%,transparent);border-radius:14px;padding:.625rem .75rem}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div b{font-size:1.0625rem}
-[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div u{font-size:.6875rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .abo.hero .q{border-top:0;padding-top:0}
 [data-surface="pme"] [data-ecran="parametres"] .regler{border-radius:20px;padding:1rem 1.125rem;background:color-mix(in srgb,var(--am) 10%,var(--d1));border:1px solid color-mix(in srgb,var(--am) 32%,transparent);display:grid;gap:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .regler .hd{display:flex;align-items:center;gap:.75rem}
@@ -2153,22 +2177,35 @@
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd u{text-decoration:none;font-size:.75rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd b{font-size:1rem;font-weight:700;letter-spacing:-.02em}
 [data-surface="pme"] [data-ecran="parametres"] .reserve > span:not(.bd){max-width:9rem;font-size:.6875rem;line-height:1.4;color:var(--t2);text-align:end}
-[data-surface="pme"] [data-ecran="parametres"] .fac{display:flex;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:16px;background:var(--d1)}
+[data-surface="pme"] [data-ecran="parametres"] .fac{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:16px;background:var(--d1)}
 [data-surface="pme"] [data-ecran="parametres"] .fac + .fac{margin-top:.5rem}
-[data-surface="pme"] [data-ecran="parametres"] .fac .bd{flex:1;min-width:0;display:grid;gap:.125rem}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd{flex:1 1 9rem;min-width:0;display:grid;gap:.125rem}
 [data-surface="pme"] [data-ecran="parametres"] .fac .bd b{font-size:.875rem;font-weight:600}
 [data-surface="pme"] [data-ecran="parametres"] .fac .bd span{font-size:.6875rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .fac .mt{font-family:var(--mono);font-size:.875rem;font-weight:600}
+/* Le montant porte `dir="ltr"` (il ne s'inverse pas en arabe) : il se cale au début de la carte, pas à gauche. */
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .mt{justify-self:start}
 [data-surface="pme"] [data-ecran="parametres"] .fac .btn{width:auto;min-height:40px;padding:.5rem 1rem;font-size:.8125rem}
-/* Le profil : une personne, centrée — son initiale, son nom, ses rôles. */
-[data-surface="pme"] [data-ecran="parametres"] .profil{display:grid;justify-items:center;gap:.375rem;text-align:center;padding:1.5rem 1.125rem 1.125rem;border-radius:24px}
-[data-surface="pme"] [data-ecran="parametres"] .profil > .av{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;margin-bottom:.375rem;background:var(--acc);color:var(--on-acc);font-size:1.875rem;font-weight:800;letter-spacing:-.04em;overflow:hidden}
-[data-surface="pme"] [data-ecran="parametres"] .profil > .av img{width:100%;height:100%;object-fit:cover}
-[data-surface="pme"] [data-ecran="parametres"] .profil > b{font-size:1.375rem;font-weight:800;letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}
-[data-surface="pme"] [data-ecran="parametres"] .profil > .ml{font-family:var(--mono);font-size:.75rem;color:var(--t2);overflow-wrap:anywhere}
-[data-surface="pme"] [data-ecran="parametres"] .profil .pills{display:flex;flex-wrap:wrap;justify-content:center;gap:.375rem;margin-top:.375rem}
-[data-surface="pme"] [data-ecran="parametres"] .profil > .ro{font-size:.75rem;color:var(--t3)}
-[data-surface="pme"] [data-ecran="parametres"] .profil > :is(div,a,button,form){justify-self:stretch}
+/* « Vos factures » rangées (6 décembre 2026) : deux rangées de pilules, l'année titrée de son
+   total, le mois en intertitre, puis des cartes. Une carte : la miniature au début de la ligne
+   (à droite en arabe), le titre, la pastille d'état, le montant en gros, le numéro en mono, puis
+   les gestes, qui passent à la ligne. Une couleur ne sert qu'à dire un état. */
+[data-surface="pme"] [data-ecran="parametres"] [data-mes-factures] .puces{margin-top:.75rem}
+[data-surface="pme"] [data-ecran="parametres"] [data-mes-factures] .puces + .puces{margin-top:.5rem}
+[data-surface="pme"] [data-ecran="parametres"] .fac-annee h3{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;margin:1.5rem 0 .25rem;font-size:1rem;font-weight:700}
+[data-surface="pme"] [data-ecran="parametres"] .fac-annee h3 .mt{font-family:var(--mono);font-size:.8125rem;font-weight:600;color:var(--t3)}
+[data-surface="pme"] [data-ecran="parametres"] .fac-mois h4{margin:.875rem 0 .5rem;font-size:.75rem;font-weight:600;color:var(--t3);text-transform:capitalize}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .pastille{justify-self:start;border:1px solid currentColor;border-radius:999px;padding:.0625rem .5rem;font-weight:600;color:var(--t3)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .pastille[data-ton="succes"]{color:var(--acc)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .pastille[data-ton="alerte"]{color:var(--am)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .pastille[data-ton="erreur"]{color:var(--ve)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .gros{font-family:var(--mono);font-size:1.125rem;font-weight:700;color:var(--tx)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd .no{font-family:var(--mono)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 100%;justify-content:flex-end}
+[data-surface="pme"] [data-ecran="parametres"] .fac a.btn{display:inline-flex;align-items:center;text-decoration:none}
+[data-surface="pme"] [data-ecran="parametres"] .fac .envoyee{color:var(--acc);border-color:currentColor}
+[data-surface="pme"] [data-ecran="parametres"] .fac .ailleurs{font-size:.75rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .retour{flex-basis:100%;margin:0;font-size:.75rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .pill.neutre{background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--t2)}
 /* L'invitation : le rôle se choisit en lisant ce qu'il permet (maquette du 2 novembre). */
 [data-surface="pme"] [data-ecran="parametres"] .invite{display:grid;gap:.75rem}
@@ -2720,6 +2757,9 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
 
   color-scheme: dark;
 }
+/* Le badge des Reglages en sombre : le vert clair des boutons, l'encre qui s'y ecrit. */
+.dark [data-surface="pme"] .appbar .me .rg{background:var(--acc)}
+.dark [data-surface="pme"] .appbar .me .rg::after{background:var(--on-acc)}
 
 /* Le bloc d'encre : ici le marqueur CORRIGE au lieu de déclarer. #0A0A0A sur
  * une page #0A0A0A serait un bloc invisible, et son inverse une dalle blanche :
@@ -2938,7 +2978,8 @@ html.dark:has([data-surface="pme"]),
  * Les bords s'estompent pour dire qu'il continue. */
 [data-surface="pme"] .selsoc .puce .nom[data-defile]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
 [data-surface="pme"] .selsoc .puce .nom[data-defile] b{display:inline-block;overflow:visible;text-overflow:clip;padding-inline:10px 0;animation:selsoc-defile var(--duree,8s) ease-in-out infinite}
-[dir="rtl"] [data-surface="pme"] .selsoc .puce .nom[data-defile] b{animation-name:selsoc-defile-rtl}
+/* Le sens du NOM (`dir="auto"`), pas celui de l'interface : un nom latin en arabe défile comme en français. */
+[data-surface="pme"] .selsoc .puce .nom[data-defile] b:dir(rtl){animation-name:selsoc-defile-rtl}
 @keyframes selsoc-defile{0%,18%{transform:translateX(0)}50%,68%{transform:translateX(calc(var(--decal) - 20px))}100%{transform:translateX(0)}}
 @keyframes selsoc-defile-rtl{0%,18%{transform:translateX(0)}50%,68%{transform:translateX(calc(var(--decal) * -1 + 20px))}100%{transform:translateX(0)}}
 @media (prefers-reduced-motion: reduce){
@@ -3010,57 +3051,16 @@ html.dark:has([data-surface="pme"]),
 }
 @keyframes selsoc-tombe{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 
-/* ---------- « MES SOCIÉTÉS » (planche 13, approuvée le 8 novembre 2026) ----------
- * Les totaux, la recherche, trois tris, une ligne par société (téléphone) ou
- * un tableau (ordinateur). Un toucher ouvre l'accueil de la société. */
-[data-surface="pme"] [data-ecran="mes-societes"] .tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-top:.25rem}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-top:.25rem}
-[data-surface="pme"] [data-ecran="mes-societes"] .tot > div{padding:.75rem .875rem;border-radius:16px;background:var(--d0);box-shadow:inset 0 0 0 1px var(--hr)}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .tot > div{padding:.75rem .875rem;border-radius:16px;background:var(--d0);box-shadow:inset 0 0 0 1px var(--hr)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tot small{display:block;font-family:var(--mono);font-size:.625rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .tot small{display:block;font-family:var(--mono);font-size:.625rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tot b{display:block;margin-top:.25rem;font-size:1.5rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .tot b{display:block;margin-top:.25rem;font-size:1.5rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-[data-surface="pme"] [data-ecran="mes-societes"] .tot > div[data-alerte] b{color:var(--am)}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .tot > div[data-alerte] b{color:var(--am)}
-[data-surface="pme"] [data-ecran="mes-societes"] .cherche{display:flex;align-items:center;gap:.5rem;height:44px;margin-top:.875rem;padding:0 .875rem;border-radius:14px;background:var(--s1);color:var(--t3)}
-[data-surface="pme"] [data-ecran="mes-societes"] .cherche svg{width:18px;height:18px;flex:none}
-[data-surface="pme"] [data-ecran="mes-societes"] .cherche input{flex:1;min-width:0;border:0;background:none;color:var(--tx);font:inherit;font-size:.9375rem;outline:none}
-[data-surface="pme"] [data-ecran="mes-societes"] .tris{display:flex;gap:.5rem;margin:.75rem 0 .5rem;overflow-x:auto;scrollbar-width:none}
-[data-surface="pme"] [data-ecran="mes-societes"] .tris button{flex:none;border:1px solid var(--hr);border-radius:999px;background:var(--d0);color:var(--t2);font:inherit;font-size:.8125rem;font-weight:600;padding:.4375rem .875rem;cursor:pointer}
-[data-surface="pme"] [data-ecran="mes-societes"] .tris button[aria-pressed="true"]{background:var(--tx);border-color:var(--tx);color:var(--bg)}
-[data-surface="pme"] [data-ecran="mes-societes"] .rien{margin:2rem 0;text-align:center;color:var(--t3);font-size:.875rem}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+/* ---------- UNE SOCIÉTÉ PAR LIGNE (« Toutes les sociétés », 13 novembre 2026) ----------
+ * TVA, Charges, la capture et les réglages, quand l'en-tête dit « Toutes » : une ligne par
+ * société, son chiffre ou la raison de son absence. */
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes button{width:100%;display:flex;align-items:center;gap:.75rem;padding:.75rem .875rem;border:0;border-radius:16px;background:var(--d0);box-shadow:inset 0 0 0 1px var(--hr);color:var(--tx);font:inherit;text-align:start;cursor:pointer;transition:transform .15s}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes button{width:100%;display:flex;align-items:center;gap:.75rem;padding:.75rem .875rem;border:0;border-radius:16px;background:var(--d0);box-shadow:inset 0 0 0 1px var(--hr);color:var(--tx);font:inherit;text-align:start;cursor:pointer;transition:transform .15s}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes button:active{transform:scale(.985)}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes button:active{transform:scale(.985)}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes .ini{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--d2);font-size:.75rem;font-weight:800;color:var(--t2)}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .ini{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--d2);font-size:.75rem;font-weight:800;color:var(--t2)}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes .bd{flex:1;min-width:0;display:grid;gap:.125rem}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .bd{flex:1;min-width:0;display:grid;gap:.125rem}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes .bd b{font-size:.875rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .bd b{font-size:.875rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes .bd span{font-size:.75rem;color:var(--t3)}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes .bd span{font-size:.75rem;color:var(--t3)}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes em{flex:none;font-style:normal;font-family:var(--mono);font-size:.625rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.25rem .5rem;border-radius:999px;background:rgba(138,91,0,.13);color:var(--am)}
-[data-surface="pme"] [data-ecran="a-la-ligne"] .lignes em{flex:none;font-style:normal;font-family:var(--mono);font-size:.625rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.25rem .5rem;border-radius:999px;background:rgba(138,91,0,.13);color:var(--am)}
-[data-surface="pme"] [data-ecran="mes-societes"] .lignes svg{width:16px;height:16px;flex:none;color:var(--t3)}
 [data-surface="pme"] [data-ecran="a-la-ligne"] .lignes svg{width:16px;height:16px;flex:none;color:var(--t3)}
-[dir="rtl"] [data-surface="pme"] [data-ecran="mes-societes"] .lignes svg{transform:scaleX(-1)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau{display:none;width:100%;border-collapse:collapse;font-size:.875rem}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau th,[data-surface="pme"] [data-ecran="mes-societes"] .tableau td{padding:.75rem .625rem;border-top:1px solid var(--hr);text-align:start;font-variant-numeric:tabular-nums}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau thead th{border-top:0;font-family:var(--mono);font-size:.625rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau tbody th button{border:0;background:none;padding:0;color:var(--tx);font:inherit;font-weight:600;cursor:pointer;text-align:start}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau tbody th button:hover{color:var(--acc)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau td{color:var(--t2)}
-[data-surface="pme"] [data-ecran="mes-societes"] .tableau td[data-alerte]{color:var(--am);font-weight:700}
-@media (min-width:1024px){
-  [data-surface="pme"] [data-ecran="mes-societes"] .pad{width:100%}
-  [data-surface="pme"] [data-ecran="mes-societes"] .lignes{display:none}
-  [data-surface="pme"] [data-ecran="mes-societes"] .tableau{display:table}
-}
 
 /* ======================================================== RÉGLAGES › BOUTON +
  * Planche 5, approuvée le 7 novembre 2026 : deux aperçus à toucher. Le choix
@@ -3142,32 +3142,123 @@ html.dark:has([data-surface="pme"]),
   [data-surface="pme"] [data-ecran="capture"] .pl-ok path{animation:none;stroke-dashoffset:0}
 }
 
-/* ======================================================== RÉGLAGES · LE SOMMAIRE
- * Planche 4, approuvée le 7 novembre 2026 : un sommaire court, puis une liste
- * qu'on cherche. */
-[data-surface="pme"] [data-ecran="parametres"] .sommaire{margin-top:1rem;border-radius:18px;background:var(--d1);border:1px solid var(--hr);overflow:hidden}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .it{display:flex;align-items:center;gap:.75rem;padding:.8125rem .875rem;color:var(--tx);text-decoration:none}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .it + .it{box-shadow:inset 0 1px 0 var(--hr)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic svg{width:18px;height:18px}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.acc{background:var(--accs);color:var(--acc)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.az{background:color-mix(in srgb, #86BDF2 18%, transparent);color:var(--az)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .ic.am{background:color-mix(in srgb, var(--am) 18%, transparent);color:var(--am)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .t{flex:1;min-width:0;display:grid;gap:.125rem}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .t b{font-size:.9375rem;font-weight:600}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .t span{font-size:.8125rem;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .v{flex:none;font-family:var(--mono);font-size:.75rem;color:var(--t3)}
-[data-surface="pme"] [data-ecran="parametres"] .sommaire .it > svg{width:16px;height:16px;flex:none;color:var(--t3)}
-[dir="rtl"] [data-surface="pme"] [data-ecran="parametres"] .sommaire .it > svg{transform:scaleX(-1)}
+/* ======================================================== RÉGLAGES · SIMPLES, EN BOUTONS
+ * Maquette approuvée le 6 décembre 2026 : la carte du compte et ses trois
+ * gestes, trois grandes tuiles, des lignes, des pastilles. Chaque bouton ouvre
+ * son écran, chaque écran a son retour. Aucune couleur écrite : les jetons
+ * portent le clair et le sombre. Le poste de bureau a sa feuille
+ * (`styles-pme-bureau-reglages.css`) ; la tablette centre la colonne. */
+[data-surface="pme"] [data-ecran="parametres"] .rg-compte{display:flex;align-items:center;gap:.875rem;margin-top:1rem}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-compte,.rg-photo) .av{flex:none;width:60px;height:60px;border-radius:50%;padding:2px;border:2px solid var(--acc);background:var(--bg);background-clip:content-box;display:grid;place-items:center;overflow:hidden;font-size:1.375rem;font-weight:700;color:var(--tx)}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-compte,.rg-photo) .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+[data-surface="pme"] [data-ecran="parametres"] .rg-compte .qui{flex:1;min-width:0;display:grid;justify-items:start;gap:.25rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-compte .qui b{font-size:1.0625rem;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+[data-surface="pme"] [data-ecran="parametres"] .rg-compte .qui .ml{max-width:100%;font-family:var(--mono);font-size:.75rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-gestes,.rg-tuiles){display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.5rem;margin-top:.625rem}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-geste,.rg-tuile){display:flex;flex-direction:column;gap:.375rem;min-height:44px;border-radius:20px;background:var(--d1);color:var(--tx);text-decoration:none;-webkit-tap-highlight-color:transparent}
+[data-surface="pme"] [data-ecran="parametres"] .rg-geste{align-items:center;padding:.875rem .5rem;font-size:.8125rem;font-weight:600;text-align:center}
+[data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--d2);color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic svg{width:18px;height:18px}
+[data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic img{width:100%;height:100%;object-fit:cover}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuile{padding:1rem .75rem;min-width:0}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuile span{font-size:.75rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuile b{font-family:var(--mono);font-size:1.375rem;font-weight:600;letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuiles{margin-top:.75rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-espace-parti{margin-top:.625rem}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-col > .rows,.rg-lignes){margin-top:.75rem}
+[data-surface="pme"] [data-ecran="parametres"] .rw b .ic-plus{margin-inline-start:.25rem;vertical-align:-.3125rem}
+/* La ligne grise ses `span` (`.rw span`, plus spécifique que `.ic-plus`) : le carré garde son encre. */
+[data-surface="pme"] [data-ecran="parametres"] .rw .ic-plus{color:var(--on-acc);line-height:1}
+[data-surface="pme"] [data-ecran="parametres"] .seg button{min-height:44px;padding:.625rem 1rem;font-size:.875rem;font-weight:600}
+/* « Se déconnecter » et « Résilier » : un contour gris neutre (décision du 6 décembre 2026). Le
+   vermillon ne se porte qu'à l'étape qui détruit, la confirmation (`btn-sup`). */
+[data-surface="pme"] [data-ecran="parametres"] .rg-sortie{margin-top:1.5rem}
+[data-surface="pme"] [data-ecran="parametres"] [data-resiliation] .btn-sup{color:var(--ve);border-color:var(--ve)}
+@media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="parametres"] :is(.rg-geste,.rg-tuile):hover{background:var(--d2)}[data-surface="pme"] [data-ecran="parametres"] :is(.rg-sortie,.rg-discret):hover{border-color:var(--t2);color:var(--tx)}}
+[data-surface="pme"] [data-ecran="parametres"] :is(.rg-geste,.rg-tuile,.tuile-offre):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-surface="pme"] [data-ecran="parametres"] .rg-col > .foot{text-align:center;font-family:var(--mono)}
+/* Le titre d'un écran des Réglages, à côté de son retour. */
+[data-surface="pme"] [data-ecran="parametres"] > .top h1.ttl{margin:0;font-size:1.25rem;font-weight:700;letter-spacing:-.025em;line-height:1.2}
+[data-surface="pme"] [data-ecran="parametres"] > .top .per{flex:none}
+/* Photo, Nom, Signaler : un champ ou une image, un bouton plein. */
+[data-surface="pme"] [data-ecran="parametres"] .rg-photo{display:flex;justify-content:center;margin:1.5rem 0}
+[data-surface="pme"] [data-ecran="parametres"] .rg-photo .av{width:160px;height:160px;font-size:3.5rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-form{display:grid;gap:.75rem;margin-top:1rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-form label{display:grid;gap:.375rem;font-size:.8125rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .rg-form :is(input,textarea){width:100%;min-height:50px;border:1px solid var(--dl);border-radius:12px;background:var(--d1);color:var(--tx);font:inherit;font-size:1rem;padding:.75rem .875rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-form textarea{min-height:140px;resize:vertical;line-height:1.5}
+[data-surface="pme"] [data-ecran="parametres"] .rg-form :is(input,textarea):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+/* Abonnement : la carte de l'offre, ses trois chiffres. */
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .px{margin:.375rem 0 0;font-family:var(--mono);font-size:2rem;font-weight:600;letter-spacing:-.04em}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .px small{font-size:.75rem;font-weight:500;letter-spacing:0;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .q{margin-top:.875rem}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det{grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div{flex-direction:column;align-items:center;gap:.125rem;background:color-mix(in srgb,var(--tx) 5%,transparent);border-radius:14px;padding:.625rem .25rem;text-align:center}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div b{font-size:1.0625rem}
+[data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div u{flex:none;font-size:.6875rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .rg-rythme{margin-bottom:.75rem}
+/* Les offres en tuiles : l'offre en cours cerclée, celles que la base empêche estompées. */
+[data-surface="pme"] [data-ecran="parametres"] .rg-choix{display:grid;gap:.625rem}
+[data-surface="pme"] [data-ecran="parametres"] .tuiles-offres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre{display:flex;flex-direction:column;align-items:flex-start;gap:.375rem;min-height:96px;padding:.875rem 1rem;border-radius:20px;border:2px solid transparent;background:var(--d1);color:var(--tx);font:inherit;text-align:start;cursor:pointer;touch-action:manipulation}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre b{font-size:1rem;font-weight:700}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre .px{font-family:var(--mono);font-size:1.25rem;font-weight:600;letter-spacing:-.03em}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre .px small{display:block;font-size:.6875rem;font-weight:500;letter-spacing:0;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre em{font-style:normal;font-size:.75rem;font-weight:600;color:var(--acc)}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[data-courant="true"],[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-pressed="true"]{border-color:var(--acc)}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-disabled="true"]:not([data-courant="true"]){opacity:.45;cursor:default}
+/* Les paliers : deux par rangée sur toute la largeur au téléphone (le prix tient sur une ligne),
+ * quatre dès la tablette. */
+[data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+@media (min-width: 640px){[data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(4,minmax(0,1fr))}}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button{align-items:center;min-height:88px;padding:.75rem .5rem;text-align:center}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button em{white-space:nowrap}
+/* La recharge automatique : le palier et le plafond côte à côte quand la place le permet, le
+ * bouton dessous, la consigne sur toute la largeur. */
+[data-surface="pme"] [data-ecran="parametres"] .rg-auto{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));align-items:end;gap:.5rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-auto > :is(.btn,p){grid-column:1 / -1}
+[data-surface="pme"] [data-ecran="parametres"] .rg-auto > .btn{justify-self:start}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button b{font-size:1.25rem}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button em{margin-top:.25rem;font-size:.75rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-resilier{display:flex;justify-content:center;margin-top:1.25rem}
+[data-surface="pme"] [data-ecran="parametres"] .rg-discret{min-height:44px;padding:.5rem 1rem;border:1px solid var(--dl);border-radius:var(--r-pill);background:none;color:var(--t2);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
+[data-surface="pme"] [data-ecran="parametres"] .rg-discret:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+/* « Mes factures » a son écran : son titre est celui de la barre. */
+[data-surface="pme"] [data-ecran="parametres"][data-rubrique="factures"] [data-mes-factures] > .sec:first-child{display:none}
+/* La tablette : une colonne lisible, centrée. */
+@media (min-width:640px) and (max-width:1023.98px){
+  [data-surface="pme"] [data-ecran="parametres"][data-rubrique]{width:100%;max-width:42rem;margin-inline:auto}
+  [data-surface="pme"] [data-ecran="parametres"] .tuiles-offres{grid-template-columns:repeat(4,minmax(0,1fr))}
+  [data-surface="pme"] [data-ecran="parametres"] .rg-compte .av{width:72px;height:72px}
+}
+/* Régime d'imposition (`pme.fiche.tsx`, 6 décembre 2026) : Malica et sa phrase, la
+ * carte à photographier, les pastilles, les deux dates côte à côte. */
+[data-surface="pme"] [data-ecran="fiche"] .fi-voix{display:flex;align-items:center;gap:.75rem;margin:.75rem 0 .875rem;padding:.875rem 1rem;border-radius:20px;background:var(--d1)}
+[data-surface="pme"] [data-ecran="fiche"] .fi-voix p{margin:0;font-size:.9375rem;line-height:1.45;color:var(--tx)}
+[data-surface="pme"] [data-ecran="fiche"] .fi-etat{margin:.5rem 0;font-size:.875rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="fiche"] .pan .chx button{min-height:40px;padding:.5rem .875rem;font-size:.875rem}
+/* Deux colonnes quand elles tiennent ; au téléphone, l'une sous l'autre (le jour et le mois de la
+ * clôture se lisent en entier). */
+[data-surface="pme"] [data-ecran="fiche"] .fi-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.75rem}
+[data-surface="pme"] [data-ecran="fiche"] .fi-dates > div{min-width:0}
+/* La clôture : le jour, puis le mois (`ChampJourEtMois`), sur une ligne. */
+[data-surface="pme"] [data-ecran="fiche"] .fi-jour-mois{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.5rem}
+[data-surface="pme"] [data-ecran="fiche"] .fi-jour-mois .champ + .champ{margin-top:0}
+/* Le bouton d'ajout en miniature (`icone-du-plus.tsx`) : la ligne « Bouton » et le titre de son écran. */
+[data-surface="pme"] .ic-plus{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--acc);color:var(--on-acc);vertical-align:middle}
+[data-surface="pme"] .ic-plus svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+
+/* ======================================================== RÉGLAGES · LES LISTES
+ * Planche 4, approuvée le 7 novembre 2026 : une liste qu'on cherche. */
 [data-surface="pme"] [data-ecran="parametres"] > .top{margin:0 -1rem .5rem}
 [data-surface="pme"] [data-ecran="parametres"] .societes{position:relative;display:grid;gap:.75rem;margin-top:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .societes .cherche{display:flex;align-items:center;gap:.5rem;height:44px;padding:0 .875rem;border-radius:14px;background:var(--d1);border:1px solid var(--hr);color:var(--t3)}
 [data-surface="pme"] [data-ecran="parametres"] .societes .cherche svg{width:18px;height:18px;flex:none}
 [data-surface="pme"] [data-ecran="parametres"] .societes .cherche input{flex:1;min-width:0;border:0;background:none;color:var(--tx);font:inherit;font-size:.9375rem;outline:none}
-[data-surface="pme"] [data-ecran="parametres"] .societes .puces{display:flex;gap:.5rem;overflow-x:auto;scrollbar-width:none;padding-bottom:.125rem}
-[data-surface="pme"] [data-ecran="parametres"] .societes .puces button{flex:none;border:1px solid var(--hr);border-radius:999px;background:none;color:var(--t2);font:inherit;font-size:.8125rem;font-weight:600;padding:.4375rem .75rem;cursor:pointer;white-space:nowrap}
-[data-surface="pme"] [data-ecran="parametres"] .societes .puces button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
-[data-surface="pme"] [data-ecran="parametres"] .societes .puces i{font-style:normal;font-family:var(--mono);font-size:.6875rem;opacity:.75;margin-inline-start:.25rem}
+[data-surface="pme"] [data-ecran="parametres"] :is(.societes, [data-mes-factures]) .puces{display:flex;gap:.5rem;overflow-x:auto;scrollbar-width:none;padding-bottom:.125rem}
+[data-surface="pme"] [data-ecran="parametres"] :is(.societes, [data-mes-factures]) .puces button{flex:none;border:1px solid var(--hr);border-radius:999px;background:none;color:var(--t2);font:inherit;font-size:.8125rem;font-weight:600;padding:.4375rem .75rem;cursor:pointer;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] :is(.societes, [data-mes-factures]) .puces button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+[data-surface="pme"] [data-ecran="parametres"] :is(.societes, [data-mes-factures]) .puces i{font-style:normal;font-family:var(--mono);font-size:.6875rem;opacity:.75;margin-inline-start:.25rem}
 [data-surface="pme"] [data-ecran="parametres"] .az-liste{padding-inline-end:1.25rem}
 [data-surface="pme"] [data-ecran="parametres"] .az-liste section{scroll-margin-top:5rem}
 [data-surface="pme"] [data-ecran="parametres"] .az-liste .lettre{margin:.75rem 0 .375rem;font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.14em;color:var(--t3)}

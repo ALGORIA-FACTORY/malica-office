@@ -17,6 +17,7 @@
 
 import type {
   DetailDuPaiement,
+  ReglementAPayer,
   EtatDeFacture,
   PayeurDuPaiement,
   PlaceComptable,
@@ -38,7 +39,7 @@ import { idsDeSocietes } from "./societes.ts";
 /** Un paiement en ligne, tel que `facturation.paiements_en_ligne_v` le rend. */
 interface PaiementLu {
   paiement_id: string;
-  objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve";
+  objet: "montee" | "recharge" | "annuel" | "facture" | "montee_demandee" | "releve" | "reglement";
   libelle: string;
   montant_ht: string;
   montant_tva: string;
@@ -494,7 +495,7 @@ export const facturation = {
   async sieges(db: Requete, tenantId?: string | null) {
     const { rows } = tenantId
       ? await db.query(
-          `select user_id, nom, role, tenant_id, organisation, email
+          `select user_id, nom, role, tenant_id, organisation, email, titulaire
              from public.licence_sieges_de($1)`,
           [tenantId],
         )
@@ -614,7 +615,7 @@ export const facturation = {
     for (const id of ids) {
       if (couvertes.has(id)) continue;
       const { rows } = await db.query(
-        `select user_id, nom, role, tenant_id, organisation, email
+        `select user_id, nom, role, tenant_id, organisation, email, titulaire
            from public.licence_sieges_de($1)`,
         [id],
       );
@@ -907,12 +908,16 @@ export const facturation = {
   /** Les paiements en ligne de la licence de l'appelant, et leur état déduit. */
   /**
    * Les factures que l'appelant paie lui-même, leur reste dû et leur état
-   * (`facturation.encours_v`), sans rien recalculer.
+   * (`facturation.encours_v`), sans rien recalculer. Et, pour les envoyer à la
+   * lecture comme une charge : la société facturée, la clé de la pièce qu'elles
+   * deviennent, et cette pièce si elle est déjà née ; l'offre et l'objet qui
+   * titrent sa carte (20261231660100).
    */
   async mesFactures(db: Requete) {
     const { rows } = await db.query(
       `select facture_id, numero, periode::text, emise_le::text, echeance_le::text,
-              montant_ttc::text, reste_du::text, devise, etat
+              montant_ttc::text, reste_du::text, devise, etat,
+              societe_id, cle_de_lecture, piece_id, offre_code, objet
          from public.mes_factures()`,
     );
     return rows;
@@ -985,6 +990,33 @@ export const facturation = {
       [factureId],
     );
     return rows[0]!.p;
+  },
+
+  /**
+   * La carte « À régler » : par licence dont l'appelant est le propriétaire principal, ses sociétés,
+   * ses paiements ouverts et le montant que son bouton fera payer, chiffré par la base
+   * (`public.reglements_a_payer`). Rien ne s'écrit.
+   */
+  async reglementsAPayer(db: Requete) {
+    const { rows } = await db.query<ReglementAPayer>(
+      `select licence_id, societes, membres, montant_ttc::text as montant_ttc,
+              timbre::text as timbre, devise
+         from public.reglements_a_payer()`,
+    );
+    return rows;
+  },
+
+  /**
+   * Payer d'un geste tout ce qu'une licence a d'ouvert (décision du 6 décembre 2026) : la base rend
+   * le paiement à régler — le seul ouvert, tel quel, ou le règlement qui les porte tous, chiffré par
+   * elle (`public.reglement_preparer`) : une facture, un timbre. Le propriétaire principal seul.
+   */
+  async payerLaLicence(db: Requete, licenceId: string) {
+    const { rows } = await db.query<{ r: { paiement_id: string } }>(
+      `select public.reglement_preparer($1) as r`,
+      [licenceId],
+    );
+    return lirePaiement(db, rows[0]!.r.paiement_id);
   },
 
   async mesPaiements(db: Requete) {

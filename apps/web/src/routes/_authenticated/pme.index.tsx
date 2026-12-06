@@ -14,12 +14,13 @@ import { InvitationsPourMoi } from "@/components/malica/InvitationsPourMoi";
 import { sensDuSolde } from "@/lib/sens-du-solde";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import {
   attendLaPersonne,
+  avancementDeLaListe,
   derniereRemise,
   etatDeLAccueil,
   piecesAExporter,
@@ -34,12 +35,16 @@ import { statutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { PastilleAEnvoyer } from "@/components/malica/file-locale";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
-import { AccueilConsolide } from "@/components/malica/accueil-consolide";
 import { usePme } from "@/components/malica/pme-context";
 import { useAccueil } from "@/hooks/use-accueil";
 import { arriveeAPresenter, useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
-import { useChiffreDeLaSociete } from "@/hooks/use-chiffres-par-societe";
+import {
+  legendeDe,
+  montantDeLaLigne,
+  useChiffreDeLaSociete,
+  useChiffresParSociete,
+} from "@/hooks/use-chiffres-par-societe";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useNonAssujetti } from "@/hooks/use-regime-tva";
 import { currentPeriod } from "@/hooks/use-tva";
@@ -51,7 +56,8 @@ import { echeancesParJour } from "@/lib/echeances-par-jour";
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { office } from "@/verticals/malica-office/composition";
-import { usePiecesLues } from "@/hooks/use-pieces-lues";
+import { usePiecesLues, usePiecesLuesDesSocietes } from "@/hooks/use-pieces-lues";
+import { epinglees, ordreDesSocietes, recentes, societesMontrees } from "@/lib/mes-societes";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { ExporterDepuisLaPme } from "@/components/malica/exporter-depuis-la-pme";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
@@ -171,12 +177,15 @@ const RECENTES = 4;
  * Zéro est un fait comptable ; l'absence n'en est pas un.
  */
 /**
- * L'accueil d'UNE société, ou — quand l'en-tête dit « Toutes les sociétés » — l'accueil
- * consolidé (13 novembre 2026). Deux composants : les lectures de l'un ne se mêlent pas à l'autre.
+ * L'accueil d'UNE société, ou — quand l'en-tête dit « Toutes les sociétés » — le MÊME accueil
+ * pour toutes (dirigeant, 6 décembre 2026) : le salut, la TVA, les charges, la carte Malica et
+ * les échéances, sous le même dessin. Les briques communes sont plus bas (`Salut`,
+ * `CarteMalica`, `IndicateurDesEcheances`, `RangeeDesEcheances`) ; seules les lectures
+ * diffèrent : celles de la société ouverte, ou celles de chaque société.
  */
 function Accueil() {
   const pme = usePme();
-  return pme.societeAffichee === null ? <AccueilConsolide /> : <PmeHome />;
+  return pme.societeAffichee === null ? <AccueilDesSocietes /> : <PmeHome />;
 }
 
 function PmeHome() {
@@ -249,13 +258,6 @@ function PmeHome() {
     if (presenterLArrivee) void navigate({ to: "/pme/bienvenue", replace: true });
   }, [presenterLArrivee, navigate]);
 
-  // Le prénom de la personne, pour le salut ; écrit dans les réglages.
-  const profil = useQuery({
-    queryKey: ["mon-profil"],
-    queryFn: () => office().identity.monProfil(),
-    staleTime: 10 * 60 * 1000,
-  });
-
   // Qui attend, exactement. « Votre comptable » est une périphrase : le
   // dirigeant connaît son cabinet par son nom, et c'est ce nom qui doit
   // apparaître quand quelque chose lui est retourné.
@@ -314,32 +316,6 @@ function PmeHome() {
       ? t("pme.home.tva.kicker.societe", { month: mois(a.tva.periode), societe: pme.orgName })
       : t("pme.home.tva.kicker", { month: mois(a.tva.periode) });
 
-  const heure = new Date().getHours();
-  /*
-   * Le salut porte le prénom quand la personne l'a écrit (Réglages, depuis le
-   * 19 octobre 2026 : `identity.profiles.prenom`). Sans prénom, le salut nu —
-   * jamais un prénom deviné depuis l'adresse.
-   */
-  // Le prénom écrit dans les Réglages ; à défaut, le nom donné à l'inscription
-  // (« Bonsoir. » sans nom, recette du 11 novembre 2026, 4.4).
-  const prenom = nomPourSaluer(profil.data);
-  const salut = prenom
-    ? t(
-        heure < 12
-          ? "pme.home.greet.morning.prenom"
-          : heure < 18
-            ? "pme.home.greet.afternoon.prenom"
-            : "pme.home.greet.evening.prenom",
-        { prenom },
-      )
-    : t(
-        heure < 12
-          ? "pme.home.greet.morning"
-          : heure < 18
-            ? "pme.home.greet.afternoon"
-            : "pme.home.greet.evening",
-      );
-
   /*
    * ================================================= « PRESQUE » À 0 %, ET POURQUOI
    *
@@ -359,7 +335,7 @@ function PmeHome() {
    * au-dessus de « Tout est en ordre. octobre est bouclé. » — l'une comptait
    * les retours, l'autre seulement les pièces à envoyer.
    */
-  const attendent = t("pme.home.voix.attendent", { count: a.enAttente, mois: moisCourant });
+  const attendent = t("pme.home.voix.attendent", { count: a.enAttente });
 
   /*
    * L'écart avec le mois précédent — la seule phrase de cet écran qui compare.
@@ -410,27 +386,12 @@ function PmeHome() {
    */
   const lues = usePiecesLues();
   const sept = useDossiers();
-  // Comme l'écran des échéances : le calendrier se dérive d'abord
-  // (idempotent), puis se lit — sinon un compte dont personne n'a encore
-  // ouvert ses échéances n'en verrait aucune ici (revue de #80).
-  // Toutes les sociétés de la personne (3 novembre 2026), comme l'écran des
-  // échéances quand ses puces sont sur « Toutes » — la même clé de cache.
-  const societes = pme.dossiers.length > 0 ? pme.dossiers.map((d) => d.id) : [pme.tenantId];
-  const derivation = useQuery({
-    queryKey: ["echeances-derivation", ...societes],
-    queryFn: () => office().collab.deriverEcheances(societes),
-    staleTime: 60_000,
-  });
-  const echeances = useQuery({
-    queryKey: ["echeances", ...societes, locale],
-    queryFn: () => office().collab.echeances(societes, locale),
-    enabled: derivation.isFetched,
-  });
   const catalogue = useCatalogueDesOffres().data;
 
   // Une pièce se nomme par son dossier, comme sa carte et sa tuile de capture.
   const nomDuDossier = (p: PieceLue) => sept.parCode(dossierDeLaPiece(p, sept.types))?.libelle;
   const jour = (iso: string) => jourOuInstant(iso, locale);
+  const { prochaines, enRetard } = useEcheancesDeLAccueil();
   // Le montant d'une pièce lue et sa devise : la carte du téléphone et le tableau du poste.
   const montantLu = (p: PieceLue) =>
     p.total ? `${montant(montantDeLaPiece(p, sept.types), locale)} ${p.devise ?? a.devise}` : "—";
@@ -482,54 +443,20 @@ function PmeHome() {
     .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
     .slice(0, RECENTES);
 
-  // Les prochaines échéances non faites, la plus proche d'abord.
-  const aujourdhui = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
-  // Une ligne par jour : le jour et le nombre, pas la composition (22 novembre 2026).
-  const prochaines = echeancesParJour(
-    echeances.data ?? [],
-    new Date().toISOString().slice(0, 10),
-    RANGEE,
-  );
-  const quand = (jours: number) =>
-    jours < 0
-      ? t("pme.home.ech.retard")
-      : jours === 0
-        ? t("pme.home.ech.aujourdhui")
-        : t("pme.home.ech.dans", { count: jours });
-  // L'indicateur du poste : la prochaine échéance à venir, quand rien n'est en retard.
-  const prochaine = prochaines.find((e) => e.jours >= 0) ?? null;
-
   /*
    * « EN ORDRE » NE SE DIT PLUS PAR-DESSUS UN RETARD (pilote, 22 novembre 2026) : la carte
    * disait « Tout est en ordre : novembre est bouclé » au-dessus de quatre échéances « En
    * retard » et de quatre pièces « à exporter ». L'état compte aussi les échéances passées
    * et non faites, et ce qui reste à remettre au comptable.
    */
-  // Compté en JOURS, comme l'écran des échéances (« 1 échéance dépassée ») : le 20 novembre
-  // et ses quatre déclarations sont une échéance, pas quatre.
-  // Tant que les échéances ne sont pas lues (ou si leur lecture échoue), le retard est inconnu.
-  const enRetard = echeances.isSuccess
-    ? echeancesParJour(
-        echeances.data.filter((e) => Date.parse(`${e.dueDate}T00:00:00Z`) < aujourdhui),
-        new Date().toISOString().slice(0, 10),
-        Number.POSITIVE_INFINITY,
-      ).length
-    : null;
   const etat = etatDeLAccueil({ ...a, enRetard, aExporter: aExporter.length });
-  const phrase =
-    etat === "vide"
-      ? t("pme.home.voix.rien")
-      : etat === "en_ordre"
-        ? t("pme.home.voix.enOrdre", { mois: moisCourant })
-        : etat === "en_retard"
-          ? t("pme.home.voix.enRetard", { count: enRetard ?? 0 })
-          : etat === "a_exporter"
-            ? t("pme.home.voix.aExporter", { count: aExporter.length })
-            : etat === "chez_le_cabinet"
-              ? t("pme.home.voix.chezLeCabinet", { count: a.chezLeCabinet, mois: moisCourant })
-              : etat === "echeances_a_lire"
-                ? t("pme.home.voix.echeancesALire")
-                : attendent;
+  const phrase = phraseDeLAccueil(t, etat, {
+    enRetard,
+    aExporter: aExporter.length,
+    chezLeCabinet: a.chezLeCabinet,
+    enAttente: a.enAttente,
+    mois: moisCourant,
+  });
   const aRegler = etat === "a_regler";
   const aVerifier = a.enAttente > 0;
   const titreHero = aRegler ? attendCabinet : phrase;
@@ -577,17 +504,7 @@ function PmeHome() {
        */}
 
       <div className="pad">
-        {/* Le jour, au-dessus du salut, sur le poste de bureau. */}
-        <span className="nav-desktop date">
-          {new Intl.DateTimeFormat(locale, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          }).format(new Date())}
-        </span>
-        {/* Le salut, avec le prénom quand la personne l'a écrit. */}
-        <h1>{salut}</h1>
+        <Salut />
 
         {/* Juste sous le salut : un échec de lecture se voit avant tout le reste. */}
         {premierEchec ? (
@@ -703,26 +620,7 @@ function PmeHome() {
             {bureau && sansComptabilite ? <span>{t("pme.charges.estimation")}</span> : null}
             <Chevron className="g ar" />
           </Link>
-          <Link
-            to="/pme/echeances"
-            className="nav-desktop ech-kpi"
-            data-retard={(enRetard ?? 0) > 0 || undefined}
-          >
-            <span className="k">{t("pme.home.card.echeances")}</span>
-            <span className="v">
-              {enRetard !== null && enRetard > 0
-                ? t("pme.bureau.kpi.enRetard", { count: enRetard })
-                : prochaine
-                  ? jour(prochaine.dueDate)
-                  : "—"}
-            </span>
-            {prochaine ? (
-              <span className="s">
-                {prochaine.seule ?? t("pme.home.ech.groupe", { count: prochaine.n })} ·{" "}
-                {quand(prochaine.jours)}
-              </span>
-            ) : null}
-          </Link>
+          <IndicateurDesEcheances />
           <Link
             to="/pme/list"
             className="nav-desktop remettre-kpi"
@@ -780,66 +678,40 @@ function PmeHome() {
             ) : null}
 
             {/* ── 3. Malica, au cœur de l'écran ─────────────────────────────── */}
-            <div className="hero">
-              <span className="amb" aria-hidden="true" />
-              {/*
-               * Le portrait de Malica, 620 px de côté : le dessin le peint à 134 px,
-               * soit 268 px sur un écran à densité 2. La cible tient à moins de
-               * 40 Ko en WebP.
-               */}
-              <span className="por">
-                <img src={portraitMalica} alt="Malica" width={620} height={620} />
-              </span>
-              <span className="in">
-                <span className="sig">
-                  <i />
-                  {t("malica.chat.her")}
-                </span>
-                <h3>{titreHero}</h3>
-                <p>{sousHero}</p>
-                <span className="gestes">
-                  {aRegler || aVerifier ? (
-                    <button
-                      type="button"
-                      className="cta"
-                      onClick={() => void navigate({ to: aRegler ? "/pme/regler" : "/pme/list" })}
-                    >
-                      {t("doc.open")}
-                      <FlecheDroite />
-                    </button>
-                  ) : pme.archivee ? null : (
-                    <button
-                      type="button"
-                      className="cta"
-                      disabled={pme.capturing}
-                      // Planche 9 : « Ajouter des pièces », pas l'appareil directement.
-                      onClick={() => void navigate({ to: "/pme/capturer" })}
-                    >
-                      {t("pme.capture.photo")}
-                      <FlecheDroite />
-                    </button>
-                  )}
-                  {aLire.length > 0 ? (
-                    <Link to="/pme/a-lire" className="cta sec2 a-lire">
-                      {t("pme.home.aLire.titre")} · {aLire.length}
-                    </Link>
-                  ) : null}
-                  {/* La conversation reste accessible depuis la carte Malica. */}
-                  <button type="button" className="cta sec2" onClick={allerALaConversation}>
-                    {t("pme.home.demander")}
+            <CarteMalica titre={titreHero} sous={sousHero}>
+              <span className="gestes">
+                {aRegler || aVerifier ? (
+                  <button
+                    type="button"
+                    className="cta"
+                    onClick={() => void navigate({ to: aRegler ? "/pme/regler" : "/pme/list" })}
+                  >
+                    {t("doc.open")}
+                    <FlecheDroite />
                   </button>
-                </span>
+                ) : pme.archivee ? null : (
+                  <button
+                    type="button"
+                    className="cta"
+                    disabled={pme.capturing}
+                    // Planche 9 : « Ajouter des pièces », pas l'appareil directement.
+                    onClick={() => void navigate({ to: "/pme/capturer" })}
+                  >
+                    {t("pme.capture.photo")}
+                    <FlecheDroite />
+                  </button>
+                )}
+                {aLire.length > 0 ? (
+                  <Link to="/pme/a-lire" className="cta sec2 a-lire">
+                    {t("pme.home.aLire.titre")} · {aLire.length}
+                  </Link>
+                ) : null}
+                {/* La conversation reste accessible depuis la carte Malica. */}
+                <button type="button" className="cta sec2" onClick={allerALaConversation}>
+                  {t("pme.home.demander")}
+                </button>
               </span>
-              <span className="stack" aria-hidden="true">
-                <svg viewBox="0 0 48 48" className="g" style={{ strokeWidth: 2 }}>
-                  <rect x="17" y="7" width="24" height="31" rx="4" transform="rotate(11 29 22.5)" />
-                  <g transform="rotate(-6 20 27.5)">
-                    <rect x="8" y="12" width="24" height="31" rx="4" />
-                    <path className="ln" d="M14 22h12M14 27.5h12M14 33h7" />
-                  </g>
-                </svg>
-              </span>
-            </div>
+            </CarteMalica>
 
             {/* ── 3 bis. à exporter : une société sans comptabilité remet ses pièces ─── */}
             {exportMonte || remisLe ? (
@@ -870,17 +742,7 @@ function PmeHome() {
             ) : null}
 
             {/* ── 4. vos dossiers : les sept, toujours (`ref.dossiers`) ──────── */}
-            {sept.dossiers.length > 0 ? (
-              <div className="bureau-bloc dossiers-accueil">
-                <div className="sec">
-                  <h2>{t("pme.home.dossiers")}</h2>
-                  <Link to="/pme/list">
-                    {t("common.toutVoir")} <Chevron className="g fl" />
-                  </Link>
-                </div>
-                <RailDesDossiers pieces={lesLues} />
-              </div>
-            ) : null}
+            <DossiersDeLAccueil pieces={lesLues} />
 
             {/* ── 5. récemment lues ─────────────────────────────────────────── */}
             {recentes.length > 0 ? (
@@ -941,34 +803,8 @@ function PmeHome() {
           </div>
 
           <div className="bureau-cote">
-            {/* ── 6. les échéances ──────────────────────────────────────────── */}
-            {prochaines.length > 0 ? (
-              <div className="bureau-bloc">
-                <div className="sec">
-                  <h2>{t("pme.home.card.echeances")}</h2>
-                  <Link to="/pme/echeances">
-                    {t("common.toutVoir")} <Chevron className="g fl" />
-                  </Link>
-                </div>
-                <div className="rail">
-                  {prochaines.map((e) => (
-                    <Link
-                      key={e.cle}
-                      to="/pme/echeances"
-                      className={e.jours < 0 ? "ech ret" : e.jours <= 7 ? "ech pro" : "ech"}
-                    >
-                      <span className="j">{jour(e.dueDate)}</span>
-                      <b>{e.seule ?? t("pme.home.ech.groupe", { count: e.n })}</b>
-                      {/* Plusieurs sociétés : l'échéance dit la sienne. */}
-                      {societes.length > 1 ? (
-                        <span>{pme.dossiers.find((d) => d.id === e.tenantId)?.name ?? ""}</span>
-                      ) : null}
-                      <span>{quand(e.jours)}</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            {/* ── 6. les échéances ── */}
+            <RangeeDesEcheances />
 
             {/* ── 7. l'abonnement, en une ligne : les trois cartes d'hier ───── */}
             {/* Planche 4 : l'abonnement a sa page ; elle n'existe pas dans la coque. */}
@@ -1004,6 +840,439 @@ function PmeHome() {
             {pme.captureError}
           </p>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/* ===========================================================================
+ *
+ *   LES BRIQUES COMMUNES AUX DEUX ACCUEILS
+ *
+ * L'accueil d'une société et celui de toutes les sociétés les composent : un seul dessin,
+ * une seule lecture des échéances, un seul salut.
+ */
+
+/** Le salut, avec le prénom quand la personne l'a écrit ; le jour au-dessus, sur le poste. */
+function Salut() {
+  const { t, locale } = useI18n();
+  // Le prénom de la personne, pour le salut ; écrit dans les réglages.
+  const profil = useQuery({
+    queryKey: ["mon-profil"],
+    queryFn: () => office().identity.monProfil(),
+    staleTime: 10 * 60 * 1000,
+  });
+  const heure = new Date().getHours();
+  /*
+   * Le salut porte le prénom quand la personne l'a écrit (Réglages, depuis le
+   * 19 octobre 2026 : `identity.profiles.prenom`). Sans prénom, le salut nu —
+   * jamais un prénom deviné depuis l'adresse.
+   */
+  // Le prénom écrit dans les Réglages ; à défaut, le nom donné à l'inscription
+  // (« Bonsoir. » sans nom, recette du 11 novembre 2026, 4.4).
+  const prenom = nomPourSaluer(profil.data);
+  const salut = prenom
+    ? t(
+        heure < 12
+          ? "pme.home.greet.morning.prenom"
+          : heure < 18
+            ? "pme.home.greet.afternoon.prenom"
+            : "pme.home.greet.evening.prenom",
+        { prenom },
+      )
+    : t(
+        heure < 12
+          ? "pme.home.greet.morning"
+          : heure < 18
+            ? "pme.home.greet.afternoon"
+            : "pme.home.greet.evening",
+      );
+
+  return (
+    <>
+      <span className="nav-desktop date">
+        {new Intl.DateTimeFormat(locale, {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }).format(new Date())}
+      </span>
+      <h1>{salut}</h1>
+    </>
+  );
+}
+
+/**
+ * Les échéances des sociétés que montre l'en-tête (`societesMontrees`) : celles de la société
+ * ouverte sur son accueil, celles de toutes sous « Toutes les sociétés » (3 novembre 2026, puis
+ * 6 décembre 2026) — la même liste, sous la même clé de cache, que l'écran des échéances. Le calendrier se dérive
+ * d'abord (idempotent), puis se lit — sinon un compte dont personne n'a encore ouvert ses
+ * échéances n'en verrait aucune ici (revue de #80).
+ */
+function useEcheancesDeLAccueil() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const societes = societesMontrees(pme);
+  const derivation = useQuery({
+    queryKey: ["echeances-derivation", ...societes],
+    queryFn: () => office().collab.deriverEcheances(societes),
+    staleTime: 60_000,
+  });
+  const echeances = useQuery({
+    queryKey: ["echeances", ...societes, locale],
+    queryFn: () => office().collab.echeances(societes, locale),
+    enabled: derivation.isFetched,
+  });
+  const ajd = new Date().toISOString().slice(0, 10);
+  const aujourdhui = Date.parse(`${ajd}T00:00:00Z`);
+  // Une ligne par jour : le jour et le nombre, pas la composition (22 novembre 2026).
+  const prochaines = echeancesParJour(echeances.data ?? [], ajd, RANGEE);
+  /*
+   * Compté en JOURS, comme l'écran des échéances (« 1 échéance dépassée ») : le 20 novembre
+   * et ses quatre déclarations sont une échéance, pas quatre. Tant que les échéances ne sont
+   * pas lues (ou si leur lecture échoue), le retard est inconnu.
+   */
+  const enRetard = echeances.isSuccess
+    ? echeancesParJour(
+        echeances.data.filter((e) => Date.parse(`${e.dueDate}T00:00:00Z`) < aujourdhui),
+        ajd,
+        Number.POSITIVE_INFINITY,
+      ).length
+    : null;
+  const quand = (jours: number) =>
+    jours < 0
+      ? t("pme.home.ech.retard")
+      : jours === 0
+        ? t("pme.home.ech.aujourdhui")
+        : t("pme.home.ech.dans", { count: jours });
+  // L'indicateur du poste : la prochaine échéance à venir, quand rien n'est en retard.
+  const prochaine = prochaines.find((e) => e.jours >= 0) ?? null;
+  return { plusieurs: societes.length > 1, prochaines, prochaine, enRetard, quand };
+}
+
+/** L'indicateur des échéances, dans la bande du poste. */
+function IndicateurDesEcheances() {
+  const { t, locale } = useI18n();
+  const { prochaine, enRetard, quand } = useEcheancesDeLAccueil();
+  return (
+    <Link
+      to="/pme/echeances"
+      className="nav-desktop ech-kpi"
+      data-retard={(enRetard ?? 0) > 0 || undefined}
+    >
+      <span className="k">{t("pme.home.card.echeances")}</span>
+      <span className="v">
+        {enRetard !== null && enRetard > 0
+          ? t("pme.bureau.kpi.enRetard", { count: enRetard })
+          : prochaine
+            ? jourOuInstant(prochaine.dueDate, locale)
+            : "—"}
+      </span>
+      {prochaine ? (
+        <span className="s">
+          {prochaine.seule ?? t("pme.home.ech.groupe", { count: prochaine.n })} ·{" "}
+          {quand(prochaine.jours)}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+/** La rangée des prochaines échéances ; avec plusieurs sociétés, chacune dit la sienne. */
+function RangeeDesEcheances() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const { prochaines, plusieurs, quand } = useEcheancesDeLAccueil();
+  if (prochaines.length === 0) return null;
+  return (
+    <div className="bureau-bloc">
+      <div className="sec">
+        <h2>{t("pme.home.card.echeances")}</h2>
+        <Link to="/pme/echeances">
+          {t("common.toutVoir")} <Chevron className="g fl" />
+        </Link>
+      </div>
+      <div className="rail">
+        {prochaines.map((e) => (
+          <Link
+            key={e.cle}
+            to="/pme/echeances"
+            className={e.jours < 0 ? "ech ret" : e.jours <= 7 ? "ech pro" : "ech"}
+          >
+            <span className="j">{jourOuInstant(e.dueDate, locale)}</span>
+            <b>{e.seule ?? t("pme.home.ech.groupe", { count: e.n })}</b>
+            {plusieurs ? (
+              <span>{pme.dossiers.find((d) => d.id === e.tenantId)?.name ?? ""}</span>
+            ) : null}
+            <span>{quand(e.jours)}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * « Vos dossiers » : les sept, toujours (`ref.dossiers`). L'accueil d'une société lui passe ses
+ * pièces ; celui de toutes les sociétés, les pièces de toutes (consigne du 6 décembre 2026) — la
+ * bibliothèque et le dossier, ouverts depuis là, suivent l'en-tête.
+ */
+function DossiersDeLAccueil({ pieces }: { pieces: readonly PieceLue[] }) {
+  const { t } = useI18n();
+  const sept = useDossiers();
+  if (sept.dossiers.length === 0) return null;
+  return (
+    <div className="bureau-bloc dossiers-accueil">
+      <div className="sec">
+        <h2>{t("pme.home.dossiers")}</h2>
+        <Link to="/pme/list">
+          {t("common.toutVoir")} <Chevron className="g fl" />
+        </Link>
+      </div>
+      <RailDesDossiers pieces={pieces} />
+    </div>
+  );
+}
+
+/** La phrase de la carte Malica, dérivée d'UN état (`etatDeLAccueil`). */
+function phraseDeLAccueil(
+  t: ReturnType<typeof useI18n>["t"],
+  etat: ReturnType<typeof etatDeLAccueil>,
+  n: {
+    enRetard: number | null;
+    aExporter: number;
+    chezLeCabinet: number;
+    enAttente: number;
+    mois: string;
+  },
+) {
+  switch (etat) {
+    case "vide":
+      return t("pme.home.voix.rien");
+    case "en_ordre":
+      return t("pme.home.voix.enOrdre", { mois: n.mois });
+    case "en_retard":
+      return t("pme.home.voix.enRetard", { count: n.enRetard ?? 0 });
+    case "a_exporter":
+      return t("pme.home.voix.aExporter", { count: n.aExporter });
+    case "chez_le_cabinet":
+      return t("pme.home.voix.chezLeCabinet", { count: n.chezLeCabinet, mois: n.mois });
+    case "echeances_a_lire":
+      return t("pme.home.voix.echeancesALire");
+    default:
+      return t("pme.home.voix.attendent", { count: n.enAttente });
+  }
+}
+
+/** La carte Malica, au cœur de l'écran : son portrait, sa phrase, ses gestes. */
+function CarteMalica({
+  titre,
+  sous,
+  children,
+}: {
+  titre: string;
+  sous: string;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="hero">
+      <span className="amb" aria-hidden="true" />
+      {/*
+       * Le portrait de Malica, 620 px de côté : le dessin le peint à 134 px,
+       * soit 268 px sur un écran à densité 2. La cible tient à moins de
+       * 40 Ko en WebP.
+       */}
+      <span className="por">
+        <img src={portraitMalica} alt="Malica" width={620} height={620} />
+      </span>
+      <span className="in">
+        <span className="sig">
+          <i />
+          {t("malica.chat.her")}
+        </span>
+        <h3>{titre}</h3>
+        <p>{sous}</p>
+        {children}
+      </span>
+      <span className="stack" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="g" style={{ strokeWidth: 2 }}>
+          <rect x="17" y="7" width="24" height="31" rx="4" transform="rotate(11 29 22.5)" />
+          <g transform="rotate(-6 20 27.5)">
+            <rect x="8" y="12" width="24" height="31" rx="4" />
+            <path className="ln" d="M14 22h12M14 27.5h12M14 33h7" />
+          </g>
+        </svg>
+      </span>
+    </div>
+  );
+}
+
+/* ===========================================================================
+ *
+ *   L'ACCUEIL DE TOUTES LES SOCIÉTÉS (dirigeant, 6 décembre 2026)
+ *
+ * « Toutes les sociétés » ouvrait un écran à part (compteurs, échéances, liste des
+ * sociétés). Le dirigeant veut l'accueil habituel, consolidé :
+ *
+ *  - la TVA : une ligne par société, le solde que le moteur rend pour ELLE, dans sa devise.
+ *    Jamais de total : deux matricules ne se déclarent pas ensemble (R3) ;
+ *  - les charges : la carte mène à l'écran Charges, qui les dit société par société ;
+ *  - la carte Malica compte sur toutes les sociétés : les pièces de chacune, les échéances
+ *    de toutes ;
+ *  - Photographier et Me demander ouvrent leur écran sans quitter « Toutes » : la capture
+ *    demande elle-même « Pour qui ? », Malica répond sur toutes les sociétés ; le retour
+ *    ramène donc à « Toutes les sociétés » (consigne du 6 décembre 2026, qui retire les
+ *    pastilles « Pour quelle société ? ») ;
+ *  - « Vos dossiers » : les sept, sur les pièces de toutes les sociétés (même consigne).
+ *
+ * Les autres blocs d'une seule société (le rail « préparé », les récentes, l'export,
+ * l'abonnement) ne s'y montrent pas : leur place est l'accueil de la société.
+ */
+
+/** Combien de sociétés la carte de TVA nomme avant « et N autres ». */
+const TVA_MONTREES = 5;
+
+function AccueilDesSocietes() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const navigate = useNavigate();
+  const periode = currentPeriod();
+  const mois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+    new Date(`${periode}-01T00:00:00Z`),
+  );
+
+  // Les sociétés dans l'ordre du sélecteur : épinglées, récentes, puis de A à Z.
+  const [ordre] = useState(() => {
+    const o = ordreDesSocietes(pme.dossiers, epinglees(), recentes(), locale);
+    return [...o.epinglees, ...o.recentes, ...o.autres];
+  });
+
+  // La TVA de chaque société : la même lecture, sous la même clé, que l'écran TVA sous « Toutes ».
+  const tva = useChiffresParSociete("tva", periode);
+
+  // Les pièces de chaque société : la même lecture que la bibliothèque, en un appel par société.
+  const lectures = usePiecesLuesDesSocietes(pme.dossiers.map((d) => d.id));
+  const pieces = lectures.flatMap((q) => q.data ?? []);
+  const lesPieces = pieces.filter((p) => p.vis !== "personnel");
+  const etatDesPieces = avancementDeLaListe(lesPieces);
+  const { enRetard } = useEcheancesDeLAccueil();
+  const etat = etatDeLAccueil({ ...etatDesPieces, enRetard });
+  const aRegler = etat === "a_regler";
+  const aVerifier = etatDesPieces.enAttente > 0;
+  const attendent = t("pme.home.voix.attendent", { count: etatDesPieces.enAttente });
+  const titre = aRegler
+    ? t("pme.home.attend", { count: etatDesPieces.retournees })
+    : phraseDeLAccueil(t, etat, {
+        enRetard,
+        aExporter: 0,
+        chezLeCabinet: etatDesPieces.chezLeCabinet,
+        enAttente: etatDesPieces.enAttente,
+        mois,
+      });
+  const sous =
+    aRegler && aVerifier ? attendent : t("pme.toutes.surN", { count: pme.dossiers.length });
+
+  return (
+    <div data-ecran="accueil" className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col">
+      <div className="px-5 pt-3">
+        <InvitationsPourMoi />
+        <PastilleAEnvoyer />
+      </div>
+      <div className="pad">
+        <Salut />
+
+        <div className="bureau-kpis">
+          {/* La TVA : une ligne par société, jamais additionnée. */}
+          <Link to="/pme/tva" className="mois">
+            <span className="k">{t("pme.home.tva.kicker", { month: mois })}</span>
+            <ul className="par-societe">
+              {ordre.slice(0, TVA_MONTREES).map((d) => {
+                const c = tva.get(d.id) ?? { etat: "enCours" as const };
+                return (
+                  <li key={d.id} data-chiffre={c.etat}>
+                    <span className="nm">{d.name}</span>
+                    {c.etat === "calcule" ? (
+                      <b dir="ltr">
+                        {montantDeLaLigne(c, locale)} <u>{c.devise}</u>
+                      </b>
+                    ) : null}
+                    <small>{legendeDe(t, "tva", c)}</small>
+                  </li>
+                );
+              })}
+            </ul>
+            {ordre.length > TVA_MONTREES ? (
+              <span className="dt">
+                {t("pme.home.tva.etAutres", { count: ordre.length - TVA_MONTREES })}
+              </span>
+            ) : null}
+          </Link>
+          {/* Les charges : l'écran Charges les dit société par société. */}
+          <Link to="/pme/charges" className="ligne">
+            <b>{t("pme.home.card.charges")}</b>
+            <span>{t("pme.home.charges.sous")}</span>
+            <Chevron className="g ar" />
+          </Link>
+          <IndicateurDesEcheances />
+          <Link
+            to="/pme/list"
+            className="nav-desktop remettre-kpi"
+            data-attente={etatDesPieces.enAttente > 0 || undefined}
+          >
+            <span className="k">{t("statut.pme.a_envoyer")}</span>
+            <span className="v">
+              {t("pme.home.dossier.pieces", { count: etatDesPieces.enAttente })}
+            </span>
+          </Link>
+        </div>
+
+        <div className="bureau-corps">
+          <div className="bureau-principal">
+            <CarteMalica titre={titre} sous={sous}>
+              <span className="gestes">
+                {aRegler || aVerifier ? (
+                  // La bibliothèque sous « Toutes » montre les pièces de toutes les sociétés.
+                  <button
+                    type="button"
+                    className="cta"
+                    onClick={() => void navigate({ to: "/pme/list" })}
+                  >
+                    {t("doc.open")}
+                    <FlecheDroite />
+                  </button>
+                ) : (
+                  /*
+                   * Sous « Toutes », la capture demande elle-même « Pour qui ? » (le dossier qui
+                   * reçoit la pièce), et l'en-tête reste sur « Toutes » : le retour y ramène.
+                   */
+                  <button
+                    type="button"
+                    className="cta"
+                    onClick={() => void navigate({ to: "/pme/capturer" })}
+                  >
+                    {t("pme.capture.photo")}
+                    <FlecheDroite />
+                  </button>
+                )}
+                {/* Malica, sous « Toutes », répond sur toutes les sociétés. */}
+                <button
+                  type="button"
+                  className="cta sec2"
+                  onClick={() => void navigate({ to: "/pme/malica" })}
+                >
+                  {t("pme.home.demander")}
+                </button>
+              </span>
+            </CarteMalica>
+            {/* Les dossiers, comme sur l'accueil d'une société : les pièces de toutes. */}
+            <DossiersDeLAccueil pieces={lesPieces} />
+          </div>
+          <div className="bureau-cote">
+            <RangeeDesEcheances />
+          </div>
+        </div>
       </div>
     </div>
   );

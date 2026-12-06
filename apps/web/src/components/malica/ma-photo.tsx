@@ -1,5 +1,5 @@
 /**
- * Ma photo de profil — le geste, dans la carte du compte.
+ * Ma photo de profil — l'écran « Photo » des Réglages : changer (le geste plein), retirer.
  *
  * Choisir un fichier suffit : le serveur le recadre en carré et le ré-encode
  * (voir `apps/api/src/photo-de-profil.ts`). L'écran ne recadre rien, ne garde
@@ -46,7 +46,7 @@ export function MaPhoto({ aUnePhoto }: { aUnePhoto: boolean }) {
   const occupe = poser.isPending || oter.isPending;
 
   return (
-    <div className="mt-3 grid gap-2">
+    <div className="rg-form">
       <input
         ref={champ}
         type="file"
@@ -65,7 +65,7 @@ export function MaPhoto({ aUnePhoto }: { aUnePhoto: boolean }) {
       />
       <button
         type="button"
-        className="btn btn-sec"
+        className="btn"
         disabled={occupe}
         onClick={() => champ.current?.click()}
       >

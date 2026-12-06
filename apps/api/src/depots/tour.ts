@@ -21,6 +21,7 @@ import type {
   FiltreDuCatalogue,
   GabaritDeLaTour,
   InterventionDeLaTour,
+  LicenceVueDeLaTour,
   LigneDuJournalDeLaTour,
   OperateurDeLaTour,
   PanneDeLaTour,
@@ -338,18 +339,17 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
-  /** Les licences : des compteurs, jamais des papiers. */
-  async licences(db: Requete) {
-    const { rows } = await db.query(
-      `select l.licence_id, l.offre_code, l.statut, l.organisations, l.sieges_occupes,
-              l.lectures_droit, l.lectures_consommees, l.recharges_disponibles,
-              l.recharges_gelees, l.recharge_automatique, l.prix_mensuel_ht,
-              (select string_agg(o.name, ', ' order by o.name)
-                 from facturation.licence_organisations lo
-                 join identity.organizations o on o.id = lo.tenant_id
-                where lo.licence_id = l.licence_id) as societes
-         from plateforme.licences_v l
-        order by l.offre_code, l.licence_id`,
+  /**
+   * Chaque licence, celles sans société et celles dont les sociétés sont toutes archivées comprises :
+   * titulaire, offre, statut, sociétés, demandes impayées, compteurs (`plateforme.licences_de_la_tour`).
+   * Des métadonnées, jamais des papiers.
+   */
+  async licences(db: Requete): Promise<LicenceVueDeLaTour[]> {
+    const { rows } = await db.query<LicenceVueDeLaTour>(
+      `select l.licence_id, l.titulaire, l.titulaire_nom, l.titulaire_email, l.offre_code, l.statut,
+              l.motif_suspension, l.nee_le, l.etat_societes, l.societes, l.demandes, l.lectures_droit,
+              l.lectures_consommees, l.sieges_occupes, l.recharges_disponibles
+         from plateforme.licences_de_la_tour() l`,
     );
     return rows;
   },
@@ -928,6 +928,24 @@ export const tour = {
         saisie(Motif, reference),
         saisie(Motif, motif),
       ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Retirer une demande impayée : son paiement devient « remplacé » ; une demande payée est refusée. */
+  async demandeRetirer(db: Requete, demandeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.demande_retirer($1, $2) as r`,
+      [saisie(Id, demandeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Résilier une licence qu'aucune société ne sert, par la règle du titulaire ; ses demandes impayées se retirent. */
+  async licenceResilier(db: Requete, licenceId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.licence_resilier($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
     );
     return rows[0]!.r;
   },

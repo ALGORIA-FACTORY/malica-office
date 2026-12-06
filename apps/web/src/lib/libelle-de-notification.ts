@@ -68,6 +68,9 @@ const GENRES: Record<string, MessageKey> = {
   "abonnement.ferme": "notif.kind.abonnement.ferme",
   // Une société rattachée à la licence de son dirigeant (R-15, 3 décembre 2026).
   "licence.rattachee": "notif.kind.licence.rattachee",
+  // La licence suspendue faute de société vivante, puis reprise (décision du CEO du 6 décembre 2026).
+  "licence.suspendue_sans_societe": "notif.kind.licence.suspendue_sans_societe",
+  "licence.reprise_societe_retablie": "notif.kind.licence.reprise_societe_retablie",
 };
 
 export function chaine(payload: Record<string, unknown>, cle: string): string | null {
@@ -214,6 +217,8 @@ const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
   "abonnement.fermeture_proche",
   "abonnement.ferme",
   "licence.rattachee",
+  "licence.suspendue_sans_societe",
+  "licence.reprise_societe_retablie",
 ]);
 
 function parleDAbonnement(kind: string): boolean {

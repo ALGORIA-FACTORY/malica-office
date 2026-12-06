@@ -26,7 +26,6 @@ const SOUS_TOUTES: readonly (readonly [string, VueSousToutes])[] = [
   ["/pme/comptabilite", "consolidee"],
   ["/pme/malica", "consolidee"],
   ["/pme/notifications", "consolidee"],
-  ["/pme/societes", "consolidee"],
   ["/pme/tva", "uneParSociete"],
   ["/pme/charges", "uneParSociete"],
   ["/pme/capturer", "choisirLaSociete"],

@@ -33,6 +33,7 @@ interface Org {
 interface Siege {
   user_id: string;
   tenant_id: string;
+  titulaire: boolean;
 }
 
 describe("les réglages lisent la licence de la société ouverte", { skip: !BASE_CONFIGUREE }, () => {
@@ -137,6 +138,31 @@ describe("les réglages lisent la licence de la société ouverte", { skip: !BAS
       await lire<Siege[]>(collab, "sieges", org.s),
       [],
       "un collaborateur n'en voit aucun",
+    );
+  });
+
+  it("les sièges nomment le propriétaire principal, et lui seul", async () => {
+    // Vu par un propriétaire non principal : le titulaire de S est T, pas lui.
+    const deS = await lire<Siege[]>(w, "sieges", org.s);
+    assert.deepEqual(
+      deS.filter((s) => s.titulaire).map((s) => s.user_id),
+      [titulaireS.id],
+    );
+    // Vu par le titulaire de A : lui, sur chaque société de sa licence.
+    const deA = await lire<Siege[]>(w, "sieges", org.a1);
+    assert.ok(deA.length > 0);
+    assert.ok(deA.every((s) => s.titulaire === (s.user_id === w.id)));
+    // Plusieurs sociétés lues ensemble : le même drapeau, ligne par ligne.
+    const union = (await sousIdentite(w.id, (db) =>
+      executerRpc(db, {
+        depot: "facturation",
+        methode: "siegesDesSocietes",
+        args: [[org.s, org.a1]],
+      }),
+    )) as Siege[];
+    assert.deepEqual(
+      new Set(union.filter((s) => s.titulaire).map((s) => `${s.tenant_id}:${s.user_id}`)),
+      new Set([`${org.s}:${titulaireS.id}`, `${org.a1}:${w.id}`, `${org.a2}:${w.id}`]),
     );
   });
 

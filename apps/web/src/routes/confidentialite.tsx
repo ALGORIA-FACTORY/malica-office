@@ -1,4 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useCanGoBack, useRouter } from "@tanstack/react-router";
+
+import { useI18n } from "@/i18n";
 
 /**
  * La politique de confidentialité — la page publique que Google Play exige,
@@ -7,8 +9,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
  * Elle dit ce que l'application collecte, pourquoi, chez qui cela passe et
  * combien de temps cela reste. En français et en arabe sur la même page :
  * une adresse unique, lisible par tous ceux à qui elle s'adresse. Elle ne
- * promet rien que le code ne tienne : les sous-traitants nommés sont ceux de
- * `infra/`, les durées celles de R7 et de la loi.
+ * promet rien que le code ne tienne ; les durées sont celles de R7 et de la loi.
+ *
+ * Elle ne nomme ni prestataire ni pays d'hébergement (décision du dirigeant,
+ * 6 décembre 2026) : les prestataires changent, la page reste vraie. Elle dit
+ * le rôle de chacun — hébergement, reconnaissance de texte, modèle de langage,
+ * rapports de plantage, mises à jour — sans rien affirmer qui ne soit établi.
+ * `la-page-de-confidentialite.test.tsx` y veille.
  */
 export const Route = createFileRoute("/confidentialite")({
   head: () => ({
@@ -24,17 +31,20 @@ export const Route = createFileRoute("/confidentialite")({
   component: Confidentialite,
 });
 
-const MISE_A_JOUR = "6 septembre 2026";
+const MISE_A_JOUR = "6 décembre 2026";
 const CONTACT = "hello@algoria-factory.com";
 
 function Confidentialite() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="rule-b">
-        <div className="flex w-full items-center justify-between px-4 py-4 sm:px-6 lg:px-9">
-          <Link to="/" className="text-sm font-semibold uppercase tracking-[0.2em]">
-            Malica Office
-          </Link>
+        <div className="flex w-full items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-9">
+          <div className="flex min-w-0 items-center gap-3">
+            <Revenir />
+            <Link to="/" className="text-sm font-semibold uppercase tracking-[0.2em]">
+              Malica Office
+            </Link>
+          </div>
           <span className="text-xs text-muted-foreground">Mise à jour : {MISE_A_JOUR}</span>
         </div>
       </header>
@@ -97,16 +107,15 @@ function Confidentialite() {
 
           <Section titre="Chez qui les données passent">
             <p>
-              Vos données sont hébergées chez <strong>Hetzner</strong> (Allemagne), chiffrées en
-              transit et sauvegardées chiffrées hors site (Hetzner Storage Box, Allemagne). Pour
-              lire une pièce, son image est transmise à un service de reconnaissance de texte (
-              <strong>Alibaba Cloud Model Studio</strong>, Singapour) puis à un modèle de langage (
-              <strong>DeepSeek</strong>) qui en structure le contenu ; ces services ne conservent
-              pas vos documents au-delà du traitement, selon leurs conditions. Lorsque la télémétrie
-              est activée, les rapports de plantage vont chez <strong>Sentry</strong> (Union
-              européenne) ; les mises à jour de l'application passent par <strong>Capgo</strong>{" "}
-              (Union européenne) et <strong>Google Play</strong>. Aucune donnée n'est vendue ni
-              cédée à des fins publicitaires.
+              Vos données sont hébergées sur des serveurs exploités pour Algoria Factory, chiffrées
+              en transit et sauvegardées chiffrées. Pour lire une pièce, son image est transmise à
+              des sous-traitants techniques : un service de reconnaissance de texte, puis un modèle
+              de langage qui en structure le contenu. Ils ne conservent pas vos documents au-delà du
+              traitement, selon leurs conditions. Les questions posées à Malica passent aussi par un
+              modèle de langage. Lorsque la télémétrie est activée, les rapports de plantage passent
+              par un sous-traitant technique ; les mises à jour de l'application passent par un
+              sous-traitant technique et par la boutique d'applications. Aucune donnée n'est vendue
+              ni cédée à des fins publicitaires.
             </p>
           </Section>
 
@@ -236,13 +245,11 @@ function Confidentialite() {
 
           <Section titre="عند من تمرّ البيانات">
             <p>
-              تُستضاف بياناتك لدى <strong>Hetzner</strong> (ألمانيا)، مشفّرة أثناء النقل ومحفوظة
-              مشفّرة خارج الموقع (Hetzner Storage Box، ألمانيا). لقراءة وثيقة، تُرسل صورتها إلى خدمة
-              تعرّف على النص (<strong>Alibaba Cloud Model Studio</strong>، سنغافورة) ثم إلى نموذج
-              لغوي (<strong>DeepSeek</strong>) يهيكل محتواها؛ لا تحتفظ هذه الخدمات بوثائقك بعد
-              المعالجة وفق شروطها. عند تفعيل القياس عن بُعد تذهب تقارير الأعطال إلى{" "}
-              <strong>Sentry</strong> (الاتحاد الأوروبي)؛ وتمرّ تحديثات التطبيق عبر{" "}
-              <strong>Capgo</strong> (الاتحاد الأوروبي) و<strong>Google Play</strong>. لا تُباع أي
+              تُستضاف بياناتك على خوادم مُشغَّلة لحساب Algoria Factory، مشفّرة أثناء النقل ومحفوظة
+              نسخها الاحتياطية مشفّرة. لقراءة وثيقة، تُرسل صورتها إلى مناولين تقنيين: خدمة تعرّف على
+              النص، ثم نموذج لغوي يهيكل محتواها. لا يحتفظون بوثائقك بعد المعالجة، وفق شروطهم. وتمرّ
+              أسئلتك لماليكا أيضًا عبر نموذج لغوي. عند تفعيل القياس عن بُعد تمرّ تقارير الأعطال عبر
+              مناول تقني؛ وتمرّ تحديثات التطبيق عبر مناول تقني وعبر متجر التطبيقات. لا تُباع أي
               بيانات ولا تُمنح لأغراض إعلانية.
             </p>
           </Section>
@@ -321,6 +328,46 @@ function Confidentialite() {
         </div>
       </footer>
     </div>
+  );
+}
+
+/**
+ * La flèche de retour, en haut à gauche (à droite en arabe) : la page s'ouvre
+ * depuis les réglages, l'écran de paiement ou un lien extérieur (fiche de la
+ * boutique d'applications), et n'avait aucun chemin de sortie.
+ *
+ * Avec un historique, elle y revient. Sans historique (lien ouvert
+ * directement), elle mène à la racine, qui trie déjà : la coque ouvre l'espace
+ * du dirigeant, le navigateur ouvre la connexion — qui renvoie une session
+ * ouverte vers ses espaces. Pas de seconde lecture de la session ici.
+ */
+function Revenir() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const peutRevenir = useCanGoBack();
+  return (
+    <Link
+      to="/"
+      onClick={(e) => {
+        if (!peutRevenir) return;
+        e.preventDefault();
+        router.history.back();
+      }}
+      aria-label={t("common.retour")}
+      title={t("common.retour")}
+      data-confidentialite-retour
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border hover:bg-muted"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4 rtl:-scale-x-100"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden
+      >
+        <path d="M14.5 5.5L8 12l6.5 6.5" strokeWidth="2" />
+      </svg>
+    </Link>
   );
 }
 
