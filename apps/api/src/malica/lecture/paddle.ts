@@ -226,7 +226,8 @@ export async function lireAvecPaddle(
   try {
     for await (const temps of tempsDeLecture(reponse.body)) {
       if (temps.occupe) throw new SecondLecteurOccupe();
-      if (temps.vague === 1) surLeTableau?.(jetonsDesLignes(temps.lignes ?? [], page));
+      if (temps.vague === 1)
+        surLeTableau?.(jetonsDesLignes(temps.lignes ?? [], page, temps.vers_la_photo));
       else complete = temps;
     }
   } catch (e) {
@@ -237,7 +238,7 @@ export async function lireAvecPaddle(
   const lignes = complete.lignes ?? [];
   if (lignes.length === 0) return null;
   return {
-    tokens: jetonsDesLignes(lignes, page),
+    tokens: jetonsDesLignes(lignes, page, complete.vers_la_photo),
     marques: (complete.marques ?? []).map((m) => ({
       page,
       type: m.type,
@@ -280,6 +281,12 @@ interface TempsDeLecture {
   lignes?: LignePaddle[];
   /** Le second temps seulement : les cachets de la page. */
   marques?: { type: "cachet"; boite: [number, number, number, number] }[];
+  /**
+   * Quand l'OCR a lu la page redressée ou remise d'aplomb (une photo de travers) :
+   * l'homographie 3×3, ligne par ligne, qui porte un point de la page lue vers l'image reçue
+   * (`PageToken.versLaPhoto`). Absente quand l'image a été lue telle quelle.
+   */
+  vers_la_photo?: number[];
   modele?: string;
   millisecondes?: number;
 }
@@ -331,7 +338,16 @@ function parMot(
 }
 
 /** Les jetons des lignes lues : les mots de chaque ligne, situés dans la page. */
-function jetonsDesLignes(lignes: readonly LignePaddle[], page: number): PageToken[] {
+function jetonsDesLignes(
+  lignes: readonly LignePaddle[],
+  page: number,
+  versLaPhoto?: readonly number[],
+): PageToken[] {
+  // la transformation vers l'image reçue : neuf nombres finis, ou rien
+  const vue =
+    versLaPhoto?.length === 9 && versLaPhoto.every((n) => Number.isFinite(n))
+      ? { versLaPhoto }
+      : {};
   const tokens: PageToken[] = [];
   for (const l of lignes) {
     const [x0, y0, x1, y1] = l.boite ?? [0, 0, 1, 1];
@@ -348,6 +364,7 @@ function jetonsDesLignes(lignes: readonly LignePaddle[], page: number): PageToke
       const manque = manques?.[k];
       tokens.push({
         ...m,
+        ...vue,
         ...(l.confiance === null ? {} : { confidence: l.confiance }),
         ...(faible === undefined ? {} : { faible }),
         ...(manque === undefined ? {} : { manque }),

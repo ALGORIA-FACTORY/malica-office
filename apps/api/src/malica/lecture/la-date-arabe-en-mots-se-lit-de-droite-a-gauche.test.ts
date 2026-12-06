@@ -39,6 +39,23 @@ describe("une date en mots se lit dans le sens de sa rangée", () => {
     assert.ok(lues.filter((l) => l.date !== null).length === 1, JSON.stringify(lues));
   });
 
+  it("de droite à gauche, le deux-points collé au jour relu sans lui (FACT_068)", () => {
+    const plan = [
+      jeton(28, "التارخ", 0.888, 0.93),
+      jeton(29, "27:", 0.851, 0.88),
+      jeton(30, "جويلية", 0.805, 0.844),
+      jeton(31, "2026", 0.758, 0.796),
+    ];
+    const lues = datesDuPlan(plan, REGLES_DE_LECTURE_D_ESSAI);
+    assert.deepEqual(lues[1], { date: "2026-07-27", date_fin: 31 });
+    assert.ok(lues.filter((l) => l.date !== null).length === 1, JSON.stringify(lues));
+  });
+
+  it("un deux-points ne fabrique pas une date chiffrée", () => {
+    const plan = [jeton(0, "10:05:2026", 0.1, 0.2)];
+    assert.equal(datesDuPlan(plan, REGLES_DE_LECTURE_D_ESSAI)[0]!.date, null);
+  });
+
   it("de gauche à droite, comme avant", () => {
     const plan = [
       jeton(0, "Le", 0.1, 0.13),
