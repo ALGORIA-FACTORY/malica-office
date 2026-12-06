@@ -210,3 +210,22 @@ fn un_numero_relu_seul_a_l_identique_est_assure() {
         "{c}"
     );
 }
+
+/// FACT_006, variante de la TVA suspendue : « en suspension de TVA » autorise l'exonération,
+/// et un seul taux sur trois, le reste exonéré, fermait aussi la somme. La lecture qui loge les
+/// trois bases imprimées l'emporte : la pièce est prouvée, la TVA suspendue est leur somme.
+#[test]
+fn la_lecture_qui_loge_chaque_base_l_emporte_sur_l_exoneration_partielle() {
+    let o = sortie("FACT_006");
+    assert_eq!(o["issue"], "prouvee", "{}", o["issue"]);
+    assert_eq!(o["champs"]["total_ht"]["valeur"], "10790736");
+    assert_eq!(o["champs"]["montant_tva_suspendue"]["valeur"], "917003");
+    assert_eq!(o["champs"]["total_ttc"]["valeur"], "10791736");
+    let taux: Vec<&str> = o["champs"]["montant_tva_par_taux"]["instances"]
+        .as_array()
+        .expect("instances")
+        .iter()
+        .filter_map(|i| i["taux"].as_str())
+        .collect();
+    assert_eq!(taux, ["TVA07", "TVA13", "TVA19"]);
+}

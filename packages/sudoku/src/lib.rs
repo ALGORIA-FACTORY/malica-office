@@ -610,10 +610,21 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .filter(|e| !exo_sans_libelle(e))
             .cloned()
             .collect();
-        if nommees.is_empty() {
-            lues
-        } else {
+        let nommees = if nommees.is_empty() { lues } else { nommees };
+        // Puis, entre des lectures qui ferment toutes, celle qui loge CHAQUE base imprimée
+        // l'emporte sur celle qui en laisse une part « exonérée » : l'exonération partielle
+        // est l'hypothèse de plus, elle ne départage pas contre une lecture entière (jeu
+        // tunisien, FACT_006 : « en suspension de TVA » autorise l'exonération, et un seul taux
+        // sur trois, le reste exonéré, fermait aussi la somme).
+        let entieres: Vec<Etat> = nommees
+            .iter()
+            .filter(|e| !e.g.iter().flatten().any(|g| g.partielle))
+            .cloned()
+            .collect();
+        if entieres.is_empty() {
             nommees
+        } else {
+            entieres
         }
     } else {
         lues
