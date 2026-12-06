@@ -386,24 +386,54 @@ def _predire_en_arabe(lecteur: "_Lecteur", images: list) -> list:
     sont celles du decodeur (`_Caracteres`), dans l'ordre des images du lot."""
     car = lecteur.caracteres_arabes
     if car is not None:
-        car.lues, car.manques = [], []
+        car.lues, car.manques, car.emis = [], [], []
     res = [r.json["res"] for r in lecteur.arabe.predict(images, batch_size=LOT)]
     out = []
     for n, r in enumerate(res):
         probabilites = None
-        if car is not None and n < len(car.lues) and n < len(car.manques):
-            probabilites = _ligne_arabe(r.get("rec_text", ""), car.lues[n], car.manques[n])
+        if car is not None and n < len(car.lues) and n < len(car.manques) and n < len(car.emis):
+            probabilites = _ligne_arabe(r.get("rec_text", ""), car.emis[n], car.lues[n], car.manques[n])
         out.append((r, probabilites))
     return out
 
 
-def _ligne_arabe(texte: str, lues: list, manques: list):
-    """Les probabilites d'une ligne relue en arabe, rendues SANS leur ordre : le decodeur
-    arabe retourne le texte (droite a gauche) mais garde ses probabilites dans l'ordre de
-    l'image, et rien ne dit sans risque quel caractere est lequel. Chaque caractere recoit donc
-    la probabilite du MOINS sur de la ligne, et le plus fort manque : un mot n'y est jamais
-    plus sur qu'il ne l'est. Rien quand le decompte ne tient pas (un caractere par lettre)."""
-    if not texte or len(lues) != len(texte) or len(manques) != len(texte):
+_LATIN_DANS_L_ARABE = re.compile(r"[a-zA-Z0-9 :*./%+-]")
+
+
+def _retourner(paires: list) -> list:
+    """Le retournement du decodeur arabe de PaddleOCR (`pred_reverse`), applique a des
+    paires (caractere, valeur) : les suites de caracteres latins, chiffres et espaces gardent
+    leur ordre, tout le reste se retourne. Le caractere reste lie a sa valeur."""
+    groupes: list = []
+    latin: list = []
+    for c, v in paires:
+        if _LATIN_DANS_L_ARABE.search(c):
+            latin.append((c, v))
+            continue
+        if latin:
+            groupes.append(latin)
+            latin = []
+        groupes.append([(c, v)])
+    if latin:
+        groupes.append(latin)
+    return [p for g in reversed(groupes) for p in g]
+
+
+def _ligne_arabe(texte: str, emis: str, lues: list, manques: list):
+    """Les probabilites d'une ligne relue en arabe, dans l'ordre du texte rendu. Le decodeur
+    retourne le texte (droite a gauche) apres l'avoir lu dans l'ordre de l'image : chaque
+    probabilite suit son caractere dans le meme retournement. Si le texte retourne n'est pas
+    EXACTEMENT celui que le decodeur rend, rien ne dit quel caractere est lequel : chacun
+    recoit alors la probabilite du moins sur de la ligne, et le plus fort manque (un mot n'y
+    est jamais plus sur qu'il ne l'est). Rien quand le decompte ne tient pas."""
+    if not texte or len(manques) != len(lues):
+        return None
+    if len(lues) == len(emis):
+        for ordre in (lambda x: x, _retourner):
+            paires = ordre(list(zip(emis, zip(lues, manques))))
+            if "".join(c for c, _ in paires) == texte:
+                return [v[0] for _, v in paires], [v[1] for _, v in paires]
+    if len(lues) != len(texte):
         return None
     return [min(lues)] * len(texte), [max(manques)] * len(texte)
 
@@ -574,7 +604,9 @@ class _Caracteres:
         # debordent toujours sur les tranches blanches.
         self.manques: list = []
         caracteres = list(getattr(decodeur, "character", []))
+        self._caracteres = caracteres
         self._espaces = {k for k, c in enumerate(caracteres) if c == " "}
+        self.emis: list = []
 
     def __call__(self, pred, *args, **kwargs):
         probabilites = numpy.array(pred[0])
@@ -587,6 +619,10 @@ class _Caracteres:
             for k in ignores:
                 garde &= indices[b] != k
             self.lues.append([round(float(p), 3) for p in maxima[b][garde]])
+            # les caracteres emis, dans l'ordre de l'image (avant tout retournement du texte)
+            self.emis.append(
+                "".join(self._caracteres[int(k)] if int(k) < len(self._caracteres) else "" for k in indices[b][garde])
+            )
             emis = numpy.nonzero(garde)[0]
             manques = []
             for n, t in enumerate(emis):
