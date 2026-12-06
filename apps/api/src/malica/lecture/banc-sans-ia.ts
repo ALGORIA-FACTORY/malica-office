@@ -648,6 +648,33 @@ function contexteDeProduction(
   return c;
 }
 
+/**
+ * La relecture zoomée du banc : les jetons d'identifiant et de date restés signalés, relus
+ * seuls par le second lecteur ; rendus `relu` quand la relecture concorde (`relecture.ts`).
+ * Les mêmes jetons, ou les jetons confirmés.
+ */
+async function confirmerLEnTete(
+  piece: PieceDuBanc,
+  tokens: PageToken[],
+  sortie: SortieDuSudoku,
+  contexte: ContexteDuSudoku,
+): Promise<PageToken[]> {
+  const seuil = contexte.pack.confiance_du_texte;
+  if (!piece.relire || typeof seuil !== "number") return tokens;
+  const genres = new Map(contexte.grille.champs.map((c) => [c.code, c.type] as const));
+  const aRelire = jetonsDEnTeteARelire(tokens, sortie, genres);
+  if (aRelire.length === 0) return tokens;
+  const page = tokens[aRelire[0]!]!.page;
+  const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
+  const lues = await piece.relire(
+    surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+    page,
+  );
+  if (!lues) return tokens;
+  const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
+  return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
+}
+
 /** Les tiers que le dossier connaît pour cette pièce : sa fiche, si le banc la donne. */
 function tiersDuBanc(
   piece: PieceDuBanc,
@@ -772,6 +799,15 @@ export async function mesurerLaPiece(
       let relue = false;
       const exigences = cf.exigencesSansIa ?? [];
       const sansIaAvantRelecture = prouveePourLEcriture(s, exigences);
+      // la relecture zoomée de l'en-tête d'abord, comme la production (`sudoku.ts`)
+      if (releve.lecteur === "paddle") {
+        const confirmes = await confirmerLEnTete(piece, t, s, cf);
+        if (confirmes !== t) {
+          t = confirmes;
+          s = resoudreSur(t, cf, devise, releve.marques, exact, vision);
+          relue = true;
+        }
+      }
       const ht = champsDeLaGrille(cf.grille).ht;
       const indices =
         piece.relire && ht && releve.lecteur === "paddle" ? cellulesContredites(t, s, ht) : [];
@@ -805,7 +841,9 @@ export async function mesurerLaPiece(
           juste:
             vrai === undefined || vrai === null || lu === null || lu === undefined
               ? null
-              : nomNormal(lu, cf) === nomNormal(vrai, cf),
+              : (estUneDe(vrai) ? vrai.uneDe : [vrai]).some(
+                  (v) => nomNormal(lu, cf) === nomNormal(v, cf),
+                ),
         };
       }
       production = {
@@ -878,33 +916,19 @@ export async function mesurerLaPiece(
       );
     }
   }
-  // La relecture zoomée : un numéro, une date, un matricule restés signalés, relus seuls
-  // (`relecture.ts`, `jetonsDEnTeteARelire`). Confirmés, ils sont `relu` ; le moteur rejoue.
-  const seuil = contexte.pack.confiance_du_texte;
-  if (piece.relire && typeof seuil === "number") {
-    const genres = new Map(contexte.grille.champs.map((c) => [c.code, c.type] as const));
-    const aRelire = jetonsDEnTeteARelire(tokens, sortie, genres);
-    const page = aRelire.length > 0 ? tokens[aRelire[0]!]!.page : 0;
-    const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
-    if (surLaPage.length > 0) {
-      const lues = await piece.relire(
-        surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-        page,
+  // La relecture zoomée : un numéro, une date, un matricule restés signalés, relus seuls.
+  {
+    const confirmes = await confirmerLEnTete(piece, tokens, sortie, contexte);
+    if (confirmes !== tokens) {
+      tokens = confirmes;
+      sortie = resoudreSur(
+        tokens,
+        contexte,
+        devise,
+        releve.marques,
+        exact,
+        releve.lecteur === "vision",
       );
-      if (lues) {
-        const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
-        if (confirmes.some((t, i) => t !== tokens[i])) {
-          tokens = confirmes;
-          sortie = resoudreSur(
-            tokens,
-            contexte,
-            devise,
-            releve.marques,
-            exact,
-            releve.lecteur === "vision",
-          );
-        }
-      }
     }
   }
   const sudokuMs = Math.round(performance.now() - t0);
