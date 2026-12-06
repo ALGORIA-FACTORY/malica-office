@@ -6249,6 +6249,7 @@ export const ar: Dict = {
   "arrivee.apparence.sombre": "داكن",
   "arrivee.continuer": "متابعة",
   "arrivee.plusTard": "لاحقًا",
+  "arrivee.google": "المتابعة باستخدام Google",
   "arrivee.acces.titre": "أنشئ حسابك",
   "arrivee.acces.deja": "لديك حساب؟",
   "arrivee.connexion.titre": "مرحبًا بعودتك",
