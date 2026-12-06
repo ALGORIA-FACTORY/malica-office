@@ -28,6 +28,9 @@ vi.mock("@/hooks/use-telecharger-la-facture", () => ({
     telecharger: { isPending: false, mutate: vi.fn() },
     erreur: null,
   }),
+  // La miniature de chaque facture : un dessin qui ne finit pas, la feuille esquissée reste.
+  useRendreLaFacture: () => () => new Promise(() => {}),
+  erreurDuPdf: () => "erreur",
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({

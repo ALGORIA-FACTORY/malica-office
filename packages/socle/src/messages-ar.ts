@@ -4729,6 +4729,16 @@ export const ar: Dict = {
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "تنزيل الفاتورة {numero} بصيغة PDF",
   "pme.reglages.factures.enregistree": "حُفظت الفاتورة: {chemin}",
+  "pme.reglages.factures.lecture.envoyer": "قراءة",
+  "pme.reglages.factures.lecture.envoyerAria":
+    "اختيار وجهة الفاتورة {numero}: أسئلة الوثيقة المستوردة، ثم القراءة",
+  "pme.reglages.factures.lecture.envoyee": "أُرسلت",
+  "pme.reglages.factures.lecture.envoyeeAria": "أُرسلت الفاتورة {numero} للقراءة: فتح الوثيقة",
+  "pme.reglages.factures.lecture.enFile":
+    "حُفظت الفاتورة {numero} على الجهاز: تُرسل للقراءة عند عودة الشبكة.",
+  "pme.reglages.factures.lecture.autreSociete": "تُرسل من {societe}",
+  "pme.reglages.factures.lecture.note":
+    "«قراءة» تطرح أسئلة الوثيقة المستوردة: ملف الفاتورة، ثم وجهتها — تُقرأ كأعباء أو تُحفظ أو تُرتّب. ثم تظهر في المكتبة، في ملف نوعها. لا تُرسل الفاتورة إلا مرة واحدة.",
   "facture.pdf.marque": "ALGORIA | FACTORY",
   "facture.pdf.surtitre": "فاتورة · أصل",
   "facture.pdf.titre": "فاتورة",

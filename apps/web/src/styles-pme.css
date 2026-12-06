@@ -2153,13 +2153,20 @@
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd u{text-decoration:none;font-size:.75rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd b{font-size:1rem;font-weight:700;letter-spacing:-.02em}
 [data-surface="pme"] [data-ecran="parametres"] .reserve > span:not(.bd){max-width:9rem;font-size:.6875rem;line-height:1.4;color:var(--t2);text-align:end}
-[data-surface="pme"] [data-ecran="parametres"] .fac{display:flex;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:16px;background:var(--d1)}
+[data-surface="pme"] [data-ecran="parametres"] .fac{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:16px;background:var(--d1)}
 [data-surface="pme"] [data-ecran="parametres"] .fac + .fac{margin-top:.5rem}
-[data-surface="pme"] [data-ecran="parametres"] .fac .bd{flex:1;min-width:0;display:grid;gap:.125rem}
+[data-surface="pme"] [data-ecran="parametres"] .fac .bd{flex:1 1 9rem;min-width:0;display:grid;gap:.125rem}
 [data-surface="pme"] [data-ecran="parametres"] .fac .bd b{font-size:.875rem;font-weight:600}
 [data-surface="pme"] [data-ecran="parametres"] .fac .bd span{font-size:.6875rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .fac .mt{font-family:var(--mono);font-size:.875rem;font-weight:600}
 [data-surface="pme"] [data-ecran="parametres"] .fac .btn{width:auto;min-height:40px;padding:.5rem 1rem;font-size:.8125rem}
+/* La ligne d'une facture porte sa miniature, son montant et trois gestes (6 décembre 2026) : au
+   téléphone, les gestes passent à la ligne sous le numéro plutôt que d'écraser le texte. La
+   miniature est au début de la ligne, donc à droite en arabe. « Envoyée » dit un succès : l'accent. */
+[data-surface="pme"] [data-ecran="parametres"] .fac a.btn{display:inline-flex;align-items:center;text-decoration:none}
+[data-surface="pme"] [data-ecran="parametres"] .fac .envoyee{color:var(--acc);border-color:currentColor}
+[data-surface="pme"] [data-ecran="parametres"] .fac .ailleurs{font-size:.75rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="parametres"] .fac .retour{flex-basis:100%;margin:0;font-size:.75rem;color:var(--t2)}
 /* Le profil : une personne, centrée — son initiale, son nom, ses rôles. */
 [data-surface="pme"] [data-ecran="parametres"] .profil{display:grid;justify-items:center;gap:.375rem;text-align:center;padding:1.5rem 1.125rem 1.125rem;border-radius:24px}
 [data-surface="pme"] [data-ecran="parametres"] .profil > .av{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;margin-bottom:.375rem;background:var(--acc);color:var(--on-acc);font-size:1.875rem;font-weight:800;letter-spacing:-.04em;overflow:hidden}

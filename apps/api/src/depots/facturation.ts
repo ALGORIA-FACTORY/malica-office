@@ -907,12 +907,15 @@ export const facturation = {
   /** Les paiements en ligne de la licence de l'appelant, et leur état déduit. */
   /**
    * Les factures que l'appelant paie lui-même, leur reste dû et leur état
-   * (`facturation.encours_v`), sans rien recalculer.
+   * (`facturation.encours_v`), sans rien recalculer. Et, pour les envoyer à la
+   * lecture comme une charge : la société facturée, la clé de la pièce qu'elles
+   * deviennent, et cette pièce si elle est déjà née (20261231660000).
    */
   async mesFactures(db: Requete) {
     const { rows } = await db.query(
       `select facture_id, numero, periode::text, emise_le::text, echeance_le::text,
-              montant_ttc::text, reste_du::text, devise, etat
+              montant_ttc::text, reste_du::text, devise, etat,
+              societe_id, cle_de_lecture, piece_id
          from public.mes_factures()`,
     );
     return rows;

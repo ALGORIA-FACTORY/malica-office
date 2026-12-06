@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { ApercuDeFacture, EnvoyerALaLecture } from "@/components/malica/facture-vers-la-lecture";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
@@ -1525,6 +1526,10 @@ export function ARegler() {
  *
  * Chaque facture se télécharge en PDF (23 novembre 2026) : la même mise en page que la tour,
  * depuis la même lecture, sous la RLS du titulaire (`useTelechargerLaFacture`).
+ *
+ * Chaque facture montre sa première page et s'envoie à la lecture de la société facturée, où
+ * elle est une charge (6 décembre 2026, `facture-vers-la-lecture.tsx`) : une facture, une pièce,
+ * qui paraît ensuite dans la bibliothèque comme toute pièce.
  */
 export function MesFactures() {
   const { t, locale } = useI18n();
@@ -1579,6 +1584,7 @@ export function MesFactures() {
         const due = f.etat === "a_echoir" || f.etat === "en_retard" || f.etat === "partielle";
         return (
           <div key={f.facture_id} className="fac" data-facture={f.facture_id}>
+            <ApercuDeFacture factureId={f.facture_id} />
             <span className="bd">
               <b>{f.numero}</b>
               <span className={f.etat === "en_retard" ? "warn" : undefined}>
@@ -1615,9 +1621,15 @@ export function MesFactures() {
             >
               {t("pme.reglages.factures.pdf")}
             </button>
+            <EnvoyerALaLecture facture={f} />
           </div>
         );
       })}
+      {factures.data.length > 0 ? (
+        <p className="t-body" data-lecture-note>
+          {t("pme.reglages.factures.lecture.note")}
+        </p>
+      ) : null}
       {erreur || erreurDuPdf ? (
         <p className="warn" role="alert">
           {erreur ?? erreurDuPdf}

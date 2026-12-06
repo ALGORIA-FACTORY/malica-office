@@ -4938,6 +4938,17 @@ export const en: Dict = {
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Download invoice {numero} as PDF",
   "pme.reglages.factures.enregistree": "Invoice saved: {chemin}",
+  "pme.reglages.factures.lecture.envoyer": "Reading",
+  "pme.reglages.factures.lecture.envoyerAria":
+    "Choose where invoice {numero} goes: the questions of an imported document, then reading",
+  "pme.reglages.factures.lecture.envoyee": "Sent",
+  "pme.reglages.factures.lecture.envoyeeAria":
+    "Invoice {numero} sent for reading: open the document",
+  "pme.reglages.factures.lecture.enFile":
+    "Invoice {numero} is stored on this device: it will be sent for reading when the network is back.",
+  "pme.reglages.factures.lecture.autreSociete": "To send from {societe}",
+  "pme.reglages.factures.lecture.note":
+    "“Reading” asks the questions of an imported document: the folder of the invoice, then who it goes to — read as an expense, kept or filed. It then appears in the Library, in the folder of its type. An invoice is only sent once.",
   "facture.pdf.marque": "ALGORIA | FACTORY",
   "facture.pdf.surtitre": "INVOICE · ORIGINAL",
   "facture.pdf.titre": "Invoice",

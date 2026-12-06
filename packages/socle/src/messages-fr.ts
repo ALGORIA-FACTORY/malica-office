@@ -5073,6 +5073,17 @@ export const fr = {
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Télécharger la facture {numero} en PDF",
   "pme.reglages.factures.enregistree": "Facture enregistrée : {chemin}",
+  "pme.reglages.factures.lecture.envoyer": "Lecture",
+  "pme.reglages.factures.lecture.envoyerAria":
+    "Choisir où va la facture {numero} : la question d'une pièce importée, puis la lecture",
+  "pme.reglages.factures.lecture.envoyee": "Envoyée",
+  "pme.reglages.factures.lecture.envoyeeAria":
+    "Facture {numero} envoyée à la lecture : ouvrir la pièce",
+  "pme.reglages.factures.lecture.enFile":
+    "Facture {numero} rangée sur l'appareil : elle partira à la lecture au retour du réseau.",
+  "pme.reglages.factures.lecture.autreSociete": "À envoyer depuis {societe}",
+  "pme.reglages.factures.lecture.note":
+    "« Lecture » pose les questions d'une pièce importée : le dossier de la facture, puis à qui elle va — lue comme une charge, gardée ou rangée. Elle paraît ensuite dans la Bibliothèque, au dossier de son type. Une facture n'est envoyée qu'une fois.",
   "facture.pdf.marque": "ALGORIA | FACTORY",
   "facture.pdf.surtitre": "FACTURE · ORIGINAL",
   "facture.pdf.titre": "Facture",

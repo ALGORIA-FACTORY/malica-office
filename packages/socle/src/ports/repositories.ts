@@ -5076,6 +5076,15 @@ export interface FactureDuTitulaire {
   devise: string;
   /** L'état déduit des encaissements (`facturation.encours_v`). */
   etat: EtatDeFacture;
+  /**
+   * La société facturée, où la facture entre à la lecture comme une charge ; `null` si
+   * l'appelant n'en est pas membre (il ne pourrait pas y déposer).
+   */
+  societe_id: string | null;
+  /** La clé d'idempotence de la pièce que la facture devient : une facture, une pièce. */
+  cle_de_lecture: string;
+  /** La pièce déjà née de cette facture dans la société facturée (« Envoyée »), ou `null`. */
+  piece_id: string | null;
 }
 
 /** Les formes d'un nom compté, pour écrire un montant en lettres (`ref.devises_ecrites`). */
