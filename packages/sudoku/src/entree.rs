@@ -131,6 +131,10 @@ pub struct Jeton {
     /// caractères du mot (une lettre perdue : « Claver » pour « Clavier »).
     #[serde(default)]
     pub manque: Option<f64>,
+    /// Relu seul, dans sa boîte agrandie, et lu pareil avec assurance (l'adaptateur,
+    /// `relecture.ts`) : il n'est pas incertain.
+    #[serde(default)]
+    pub relu: bool,
     /// Date ISO rendue par `normalizeDate`, ou `null`.
     #[serde(default)]
     pub date: Option<String>,
@@ -176,6 +180,10 @@ impl Jeton {
     /// jeton : un mot que le lexique de l'adaptateur dit douteux, une ligne lue sous la
     /// confiance du texte, ou un caractère du mot lu sous la confiance du caractère.
     pub fn incertain(&self, pack: &Pack) -> bool {
+        // relu seul, agrandi, et lu pareil avec assurance : deux lectures qui s'accordent
+        if self.relu && !self.douteux {
+            return false;
+        }
         self.douteux
             || pack
                 .confiance_du_texte

@@ -1339,7 +1339,20 @@ impl<'a> Page<'a> {
     /// omet). Un accent que la fiche n'a pas est une lecture fausse (algoria-065 :
     /// « ALGORIA FAÇTORY SARL ») : le nom ne se rend pas.
     fn nom_connu(&self, raison_sociale: &str, formes: &BTreeSet<String>) -> Option<Vec<usize>> {
-        let jetons = self.chercher_nom(raison_sociale, formes)?;
+        // Un nom écrit de droite à gauche (« الساحل للتوزيع الفلاحي ») se lit sur sa rangée
+        // dans l'ordre inverse de ses mots : on le cherche retourné, et on rend ses jetons
+        // dans l'ordre de la fiche (jeu des factures tunisiennes, fiches arabes).
+        let arabe = raison_sociale
+            .chars()
+            .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+        let jetons = if arabe {
+            let retourne: Vec<&str> = raison_sociale.split_whitespace().rev().collect();
+            let mut j = self.chercher_nom(&retourne.join(" "), formes)?;
+            j.reverse();
+            j
+        } else {
+            self.chercher_nom(raison_sociale, formes)?
+        };
         let minuscules = |t: &str| -> String {
             t.chars()
                 .filter(|c| c.is_alphanumeric())
@@ -1374,6 +1387,12 @@ impl<'a> Page<'a> {
         }
         let mots: Vec<String> = self.j.iter().map(|j| mot(&j.texte)).collect();
         let adjacent = |a: usize, b: usize| self.ecart(a, b) <= ECART_MOT * self.h(a);
+        // Un mot voisin d'une AUTRE écriture ne prolonge pas le nom : c'est sa seconde
+        // écriture (« Société Industrielle Medjerda des Bâtiments | الشركة الصناعية… », pièce
+        // bilingue) ou le sigle du logo (« SAD » contre « الساحل للتوزيع الفلاحي »).
+        let arabe = |t: &str| t.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+        let nom_arabe = arabe(raison_sociale);
+        let meme_ecriture = |t: usize| arabe(&self.j[t].texte) == nom_arabe;
         for rang in &self.rangs {
             'debut: for s in 0..rang.len() {
                 if mots[rang[s]] != cherches[0] {
@@ -1386,6 +1405,7 @@ impl<'a> Page<'a> {
                         && !formes.contains(&mots[p])
                         && !self.j[p].texte.trim_end().ends_with(':')
                         && adjacent(p, rang[s])
+                        && meme_ecriture(p)
                     {
                         continue;
                     }
@@ -1406,7 +1426,11 @@ impl<'a> Page<'a> {
                     pris.push(rang[k]);
                     k += 1;
                 }
-                if k < rang.len() && !mots[rang[k]].is_empty() && adjacent(rang[k - 1], rang[k]) {
+                if k < rang.len()
+                    && !mots[rang[k]].is_empty()
+                    && adjacent(rang[k - 1], rang[k])
+                    && meme_ecriture(rang[k])
+                {
                     continue;
                 }
                 return Some(pris);
@@ -2917,8 +2941,9 @@ pub fn prouver(
         entree.texte_exact
             || jetons.iter().all(|&t| {
                 let j = &page.j[t];
-                (!j.incertain(&entree.pack)
-                    && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
+                (j.relu && !j.douteux)
+                    || (!j.incertain(&entree.pack)
+                        && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
                     || crate::identite::seconde_ecriture(page.j, &entree.pack, t)
             })
     };

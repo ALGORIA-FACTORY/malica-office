@@ -233,7 +233,21 @@ fn jetons_incertains(entree: &Entree) -> BTreeSet<(u32, u32)> {
                         })
                     })
                 });
-            !explique && !mois(i) && !seconde_ecriture(i)
+            // … ou quand chaque caractère de la ligne entière est lu au seuil du texte : la
+            // moyenne de ces caractères ne peut pas être sous ce seuil, la confiance de la
+            // ligne vient d'une autre lecture (« Date : 06/03/2026 », caractères à 0,998 et
+            // plus, ligne à 0,95 ; FACT_016, 093).
+            let ligne_sure = j.confiance.is_some()
+                && ligne(i).into_iter().all(|k| {
+                    !js[k].douteux
+                        && pack
+                            .confiance_du_texte
+                            .is_some_and(|s| js[k].faible.is_some_and(|f| f >= s))
+                        && !pack
+                            .manque_du_caractere
+                            .is_some_and(|m| m > 0.0 && js[k].manque.is_some_and(|x| x > m))
+                });
+            !explique && !ligne_sure && !mois(i) && !seconde_ecriture(i)
         })
         .map(|(_, j)| (j.page, j.ordinal))
         .collect()
@@ -269,6 +283,30 @@ pub fn assurance(
             };
             (compact(&d.matricule), compact)
         });
+    let compacter = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_uppercase)
+            .collect()
+    };
+    let connus_compacts: BTreeSet<String> = entree
+        .connus
+        .as_ref()
+        .map(|c| {
+            c.dossier
+                .iter()
+                .flat_map(|d| [Some(d.matricule.as_str()), d.raison_sociale.as_deref()])
+                .chain(
+                    c.tiers
+                        .iter()
+                        .flat_map(|t| [Some(t.matricule.as_str()), t.raison_sociale.as_deref()]),
+                )
+                .flatten()
+                .map(compacter)
+                .filter(|k| !k.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
     for (code, c) in champs.iter_mut() {
         if garantis.contains(code.as_str()) || !matches!(c.statut.as_str(), "prouve" | "conforme") {
             continue;
@@ -280,6 +318,12 @@ pub fn assurance(
             .as_ref()
             .is_some_and(|(m, compact)| !m.is_empty() && compact(v) == *m)
         {
+            continue;
+        }
+        // Une valeur égale à ce que le dossier connaît — le nom ou le matricule de sa fiche,
+        // celle d'un tiers — est lue DEUX fois : sur la pièce, et dans la fiche confirmée par
+        // la personne. Une lecture fausse ne retombe pas exactement sur la fiche.
+        if !v.trim().is_empty() && connus_compacts.contains(&compacter(v)) {
             continue;
         }
         if c.refs

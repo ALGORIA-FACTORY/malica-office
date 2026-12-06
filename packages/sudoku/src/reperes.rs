@@ -781,6 +781,12 @@ fn colonnes_de_libelles(jetons: &[Jeton]) -> BTreeMap<usize, Vec<String>> {
 fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
     let motif = regex::Regex::new(r"(?:^|[^\d.,])(\d{1,2})(?:[.,](\d{1,3}))?\s*%").expect("motif");
     let mut taux = BTreeSet::new();
+    let arabe = jetons.iter().any(|j| {
+        j.texte
+            .chars()
+            .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+    });
+    let nombre = regex::Regex::new(r"^(\d{1,2})(?:[.,](\d{1,3}))?$").expect("motif");
     for r in crate::lignes::rangees_selon(jetons, f64::min) {
         // une rangée SANS mot : un mot y nomme une autre chose au même taux (« Retenue à la
         // source 1 % », d100/B-01)
@@ -797,6 +803,7 @@ fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
             .map(|&i| jetons[i].texte.as_str())
             .collect::<Vec<_>>()
             .join(" ");
+        let avant: BTreeSet<i64> = taux.clone();
         for c in motif.captures_iter(&texte) {
             // « 19,5 % » : 195 / 10 pour cent, en ppm (millionièmes)
             let chiffres = format!("{}{}", &c[1], c.get(2).map_or("", |d| d.as_str()));
@@ -804,6 +811,40 @@ fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
             if let Ok(n) = chiffres.parse::<i128>() {
                 taux.insert((n * PPM / (CENT * echelle)) as i64);
             }
+        }
+        // Sur une pièce arabe, la rangée s'affiche de droite à gauche : « 7,384 % 1 » est
+        // « 1 % » (le FODEC ; jeu des factures tunisiennes, FACT_075). Le taux est alors le
+        // DERNIER jeton de la rangée, juste après un « % » seul, et rien ne le suit.
+        // L'OCR colle parfois le « % » au taux, en un seul jeton : « 29,246 | %1 » (FACT_019,
+        // photographiée) se lit de même.
+        if arabe {
+            let dernier = r.last().map(|&t| jetons[t].texte.trim());
+            let c = match r.as_slice() {
+                [.., pc, t] if jetons[*pc].texte.trim() == "%" => nombre.captures(jetons[*t].texte.trim()),
+                _ => dernier
+                    .and_then(|d| d.strip_prefix('%'))
+                    .and_then(|d| nombre.captures(d.trim())),
+            };
+            if let Some(c) = c {
+                let chiffres = format!("{}{}", &c[1], c.get(2).map_or("", |d| d.as_str()));
+                let echelle = 10i128.pow(c.get(2).map_or(0, |d| d.as_str().len()) as u32);
+                if let Ok(n) = chiffres.parse::<i128>() {
+                    taux.insert((n * PPM / (CENT * echelle)) as i64);
+                }
+            }
+        }
+        // le montant de la rangée retranché : un « - » seul, ou collé devant lui
+        let retranche = r.iter().any(|&i| {
+            let t = jetons[i].texte.trim();
+            t == "-"
+                || t == "−"
+                || ((t.starts_with('-') || t.starts_with('−'))
+                    && t.chars().any(|c| c.is_ascii_digit()))
+        });
+        // le taux d'un montant retranché (« - 196,899 % 1 », une retenue) n'est pas celui
+        // d'une charge ajoutée : il n'exige pas le FODEC
+        if retranche {
+            taux = avant;
         }
     }
     taux

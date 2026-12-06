@@ -190,3 +190,53 @@ fn le_matricule_ecrit_plus_souvent_et_bien_forme_l_emporte_sur_une_lecture_isole
     let c = resoudre(&e)["champs"]["matricule_fiscal_emetteur"].clone();
     assert_ne!(c["valeur"].as_str(), Some("0673512V/A/M/000"), "{c}");
 }
+
+#[test]
+fn un_numero_relu_seul_a_l_identique_est_assure() {
+    // « 2026-0118 », un caractère à 0,73 sur la page : signalé ; relu seul, agrandi, et lu
+    // pareil avec assurance (`relu`), il est affirmé
+    let mut e = entree("FACT_015");
+    let c = resoudre(&e)["champs"]["numero_facture"].clone();
+    assert_eq!(c["statut"], "signale", "{c}");
+    for j in e["jetons"].as_array_mut().unwrap() {
+        if j["texte"] == "2026-0118" {
+            j["relu"] = serde_json::json!(true);
+        }
+    }
+    let c = resoudre(&e)["champs"]["numero_facture"].clone();
+    assert_eq!(
+        (c["valeur"].as_str(), c["statut"].as_str()),
+        (Some("2026-0118"), Some("conforme")),
+        "{c}"
+    );
+}
+
+/// FACT_006, variante de la TVA suspendue : « en suspension de TVA » autorise l'exonération,
+/// et un seul taux sur trois, le reste exonéré, fermait aussi la somme. La lecture qui loge les
+/// trois bases imprimées l'emporte : la pièce est prouvée, la TVA suspendue est leur somme.
+#[test]
+fn la_lecture_qui_loge_chaque_base_l_emporte_sur_l_exoneration_partielle() {
+    let o = sortie("FACT_006");
+    assert_eq!(o["issue"], "prouvee", "{}", o["issue"]);
+    assert_eq!(o["champs"]["total_ht"]["valeur"], "10790736");
+    assert_eq!(o["champs"]["montant_tva_suspendue"]["valeur"], "917003");
+    assert_eq!(o["champs"]["total_ttc"]["valeur"], "10791736");
+    let taux: Vec<&str> = o["champs"]["montant_tva_par_taux"]["instances"]
+        .as_array()
+        .expect("instances")
+        .iter()
+        .filter_map(|i| i["taux"].as_str())
+        .collect();
+    assert_eq!(taux, ["TVA07", "TVA13", "TVA19"]);
+}
+
+/// FACT_019 photographiée : le libellé du FODEC est perdu, et l'OCR colle le « % » au taux
+/// (« 29,246 | %1 »). Le taux en fin de rangée arabe se lit collé comme séparé : le FODEC est
+/// exigé, et le HT n'est plus le HT augmenté du FODEC.
+#[test]
+fn le_taux_colle_a_son_signe_se_lit_en_fin_de_rangee_arabe() {
+    let o = sortie("FACT_019_photo");
+    assert_eq!(o["issue"], "prouvee", "{}", o["issue"]);
+    assert_eq!(o["champs"]["total_ht"]["valeur"], "2924580");
+    assert_eq!(o["champs"]["montant_fodec"]["valeur"], "29246");
+}
