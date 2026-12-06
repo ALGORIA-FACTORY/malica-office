@@ -726,7 +726,7 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
         # les boites viennent de la lecture, deja dans la page redressee
         m = None
     # et d'aplomb, comme la lecture : la meme page, le meme angle, les memes boites
-    tableau, _ = _d_aplomb(lecteur, tableau)
+    tableau = _d_aplomb(tableau)
     hauteur, largeur = tableau.shape[:2]
     if m is not None:
         ph, pw = tableau.shape[:2]
@@ -902,39 +902,45 @@ def _page(tableau: numpy.ndarray):
     return tableau, None
 
 
-# L'INCLINAISON d'une page photographiee de travers (le telephone tenu un peu en biais) : les
-# lignes de texte descendent vers la droite, et une rangee du tableau se melange a la
-# suivante (jeu tunisien, FACT_080 : le total TTC dans la rangee du montant en lettres).
-# L'angle est celui, MEDIAN, des lignes que la detection a vues larges (le bord long d'une
-# ligne de texte) ; la page tourne de cet angle et se detecte a nouveau. Mesure du 6
-# decembre 2026 : 0 degre sur les scans du jeu, 2,4 a 3 degres sur ses photos.
+# L'INCLINAISON d'une page prise de travers (le telephone tenu un peu en biais, la feuille
+# posee de biais sur le scanner) : les lignes de texte descendent vers la droite, et une
+# rangee du tableau se melange a la suivante (jeu tunisien, FACT_080 : le total TTC dans la
+# rangee du montant en lettres). L'angle est celui qui rend les rangees d'encre les plus
+# NETTES (le profil de projection : la somme de l'encre par rangee de pixels varie le plus
+# d'une rangee a l'autre quand les lignes sont horizontales), cherche par pas d'un demi-degre
+# puis d'un vingtieme, sur une copie reduite : ni modele ni detection. L'angle des polygones
+# de la detection ne vaut pas : l'arabe les penche (mesure du 6 decembre 2026, quatre pages
+# tournees a tort). Mesure sur le jeu tunisien : le meme angle a 100 et a 200 points par
+# pouce, au vingtieme de degre ; 70 ms par page.
 INCLINAISON_MIN = float(os.environ.get("OCR_INCLINAISON_MIN", "0.5"))  # en degres
-INCLINAISON_MAX = float(os.environ.get("OCR_INCLINAISON_MAX", "10"))
-INCLINAISON_LIGNES_MIN = int(os.environ.get("OCR_INCLINAISON_LIGNES_MIN", "8"))
-INCLINAISON_ALLONGEMENT = 4.0  # une ligne de texte : quatre fois plus longue que haute au moins
+INCLINAISON_MAX = float(os.environ.get("OCR_INCLINAISON_MAX", "8"))
+INCLINAISON_ANALYSE = 1000  # le plus grand cote de la copie mesuree, en pixels
 
 
-def _inclinaison(polygones) -> float:
-    """L'angle median, en degres, du bord long des lignes detectees (positif quand le texte
-    descend vers la droite) ; 0 quand trop peu de lignes le disent, ou qu'il sort des bornes."""
-    angles = []
-    for poly in polygones:
-        pts = numpy.float32([[float(x), float(y)] for x, y in poly])
-        if len(pts) < 4:
-            continue
-        cotes = [pts[(k + 1) % len(pts)] - pts[k] for k in range(len(pts))]
-        longueurs = [float(numpy.hypot(*c)) for c in cotes]
-        k = int(numpy.argmax(longueurs))
-        court = min(longueurs)
-        if court <= 0 or longueurs[k] < INCLINAISON_ALLONGEMENT * court:
-            continue
-        a = float(numpy.degrees(numpy.arctan2(cotes[k][1], cotes[k][0])))
-        a = (a + 90.0) % 180.0 - 90.0
-        if abs(a) <= INCLINAISON_MAX:
-            angles.append(a)
-    if len(angles) < INCLINAISON_LIGNES_MIN:
+def _nettete(encre: numpy.ndarray, angle: float) -> float:
+    """La nettete des rangees de l'encre tournee de `angle` degres : la somme des carres des
+    ecarts d'une rangee de pixels a la suivante."""
+    h, w = encre.shape
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+    tournee = cv2.warpAffine(encre, m, (w, h), flags=cv2.INTER_NEAREST, borderValue=0)
+    profil = tournee.sum(axis=1, dtype=numpy.float64)
+    return float(numpy.sum(numpy.diff(profil) ** 2))
+
+
+def _inclinaison(tableau: numpy.ndarray) -> float:
+    """L'angle, en degres, qui remet la page d'aplomb (positif quand le texte descend vers la
+    droite) ; 0 sous le seuil, ou sur une page sans encre."""
+    h, w = tableau.shape[:2]
+    f = min(1.0, INCLINAISON_ANALYSE / max(h, w))
+    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
+    gris = cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY) if petit.ndim == 3 else petit
+    encre = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    if not encre.any():
         return 0.0
-    angle = float(numpy.median(angles))
+    grossier = numpy.arange(-INCLINAISON_MAX, INCLINAISON_MAX + 1e-9, 0.5)
+    a0 = float(grossier[int(numpy.argmax([_nettete(encre, a) for a in grossier]))])
+    fin = numpy.arange(a0 - 0.5, a0 + 0.5 + 1e-9, 0.05)
+    angle = round(float(fin[int(numpy.argmax([_nettete(encre, a) for a in fin]))]), 2)
     return angle if INCLINAISON_MIN <= abs(angle) <= INCLINAISON_MAX else 0.0
 
 
@@ -950,15 +956,10 @@ def _tourner(tableau: numpy.ndarray, angle: float) -> numpy.ndarray:
     return cv2.warpAffine(tableau, m, (lw, lh), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
 
 
-def _d_aplomb(lecteur: "_Lecteur", tableau: numpy.ndarray):
-    """La page d'aplomb et ses lignes detectees : telle quelle si elle n'est pas inclinee,
-    sinon tournee et detectee a nouveau."""
-    detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
-    angle = _inclinaison(detectes) if len(detectes) else 0.0
-    if angle == 0.0:
-        return tableau, detectes
-    tableau = numpy.ascontiguousarray(_tourner(tableau, angle))
-    return tableau, lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+def _d_aplomb(tableau: numpy.ndarray) -> numpy.ndarray:
+    """La page d'aplomb : telle quelle si elle n'est pas inclinee, sinon tournee."""
+    angle = _inclinaison(tableau)
+    return tableau if angle == 0.0 else numpy.ascontiguousarray(_tourner(tableau, angle))
 
 
 def _vers_la_photo(m, points):
@@ -1077,8 +1078,9 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
         hauteur, largeur = tableau.shape[:2]
         m_photo, m = m, None
     # d'aplomb : une photo prise en biais tourne, ses rangees redeviennent droites
-    tableau, detectes = _d_aplomb(lecteur, tableau)
+    tableau = _d_aplomb(tableau)
     hauteur, largeur = tableau.shape[:2]
+    detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
     # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
     decoupes = list(_decouper(tableau, polygones)) if polygones else []
