@@ -815,16 +815,21 @@ fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
         // Sur une pièce arabe, la rangée s'affiche de droite à gauche : « 7,384 % 1 » est
         // « 1 % » (le FODEC ; jeu des factures tunisiennes, FACT_075). Le taux est alors le
         // DERNIER jeton de la rangée, juste après un « % » seul, et rien ne le suit.
+        // L'OCR colle parfois le « % » au taux, en un seul jeton : « 29,246 | %1 » (FACT_019,
+        // photographiée) se lit de même.
         if arabe {
-            if let [.., pc, t] = r.as_slice() {
-                if jetons[*pc].texte.trim() == "%" {
-                    if let Some(c) = nombre.captures(jetons[*t].texte.trim()) {
-                        let chiffres = format!("{}{}", &c[1], c.get(2).map_or("", |d| d.as_str()));
-                        let echelle = 10i128.pow(c.get(2).map_or(0, |d| d.as_str().len()) as u32);
-                        if let Ok(n) = chiffres.parse::<i128>() {
-                            taux.insert((n * PPM / (CENT * echelle)) as i64);
-                        }
-                    }
+            let dernier = r.last().map(|&t| jetons[t].texte.trim());
+            let c = match r.as_slice() {
+                [.., pc, t] if jetons[*pc].texte.trim() == "%" => nombre.captures(jetons[*t].texte.trim()),
+                _ => dernier
+                    .and_then(|d| d.strip_prefix('%'))
+                    .and_then(|d| nombre.captures(d.trim())),
+            };
+            if let Some(c) = c {
+                let chiffres = format!("{}{}", &c[1], c.get(2).map_or("", |d| d.as_str()));
+                let echelle = 10i128.pow(c.get(2).map_or(0, |d| d.as_str().len()) as u32);
+                if let Ok(n) = chiffres.parse::<i128>() {
+                    taux.insert((n * PPM / (CENT * echelle)) as i64);
                 }
             }
         }

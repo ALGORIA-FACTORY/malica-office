@@ -229,3 +229,14 @@ fn la_lecture_qui_loge_chaque_base_l_emporte_sur_l_exoneration_partielle() {
         .collect();
     assert_eq!(taux, ["TVA07", "TVA13", "TVA19"]);
 }
+
+/// FACT_019 photographiée : le libellé du FODEC est perdu, et l'OCR colle le « % » au taux
+/// (« 29,246 | %1 »). Le taux en fin de rangée arabe se lit collé comme séparé : le FODEC est
+/// exigé, et le HT n'est plus le HT augmenté du FODEC.
+#[test]
+fn le_taux_colle_a_son_signe_se_lit_en_fin_de_rangee_arabe() {
+    let o = sortie("FACT_019_photo");
+    assert_eq!(o["issue"], "prouvee", "{}", o["issue"]);
+    assert_eq!(o["champs"]["total_ht"]["valeur"], "2924580");
+    assert_eq!(o["champs"]["montant_fodec"]["valeur"], "29246");
+}
