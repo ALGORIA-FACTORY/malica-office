@@ -852,9 +852,9 @@ def _ordonner(coins: numpy.ndarray) -> numpy.ndarray:
 
 
 def _page(tableau: numpy.ndarray):
-    """La page redressee (a eclaircir, `_eclaircir`), et l'homographie qui y mene depuis la photo ; ou
-    `(tableau, None)` quand aucune page n'est trouvee avec assurance (un seul quadrilatere
-    convexe, ni trop petit ni toute l'image)."""
+    """L'homographie qui mene de la photo a la page redressee, et la taille de celle-ci ; ou
+    None quand aucune page n'est trouvee avec assurance (un seul quadrilatere convexe, ni trop
+    petit ni toute l'image). La photo n'est pas deformee ici (`_page_d_aplomb`)."""
     h, w = tableau.shape[:2]
     f = PAGE_ANALYSE / max(h, w)
     petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
@@ -880,9 +880,8 @@ def _page(tableau: numpy.ndarray):
         if larg < 100 or haut < 100:
             continue
         cible = numpy.float32([[0, 0], [larg - 1, 0], [larg - 1, haut - 1], [0, haut - 1]])
-        m = cv2.getPerspectiveTransform(coins, cible)
-        return cv2.warpPerspective(tableau, m, (larg, haut), flags=cv2.INTER_CUBIC), m
-    return tableau, None
+        return cv2.getPerspectiveTransform(coins, cible), (larg, haut)
+    return None
 
 
 def _eclaircir(plate: numpy.ndarray) -> numpy.ndarray:
@@ -946,27 +945,27 @@ def _rotation(largeur: int, hauteur: int, angle: float):
 
 
 def _page_d_aplomb(photo: numpy.ndarray) -> numpy.ndarray:
-    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), l'image n'etant
-    reechantillonnee qu'UNE fois : la rotation se compose avec la mise a plat, et la photo
-    d'origine se deforme d'un seul coup (deux interpolations de suite adoucissent le trait).
-    Le fond hors de la page est blanc, comme le papier."""
-    page, m = _page(photo)
-    if m is None:
-        angle = _inclinaison(page)
-    else:
-        # l'angle se lit sur une copie reduite et eclaircie (l'ombre trompe le seuil de
-        # l'encre) ; la page entiere ne s'eclaircit qu'une fois, a la fin
-        h, w = page.shape[:2]
-        f = min(1.0, INCLINAISON_ANALYSE / max(h, w))
-        angle = _inclinaison(_eclaircir(cv2.resize(page, (max(1, int(w * f)), max(1, int(h * f))),
-                                                   interpolation=cv2.INTER_AREA)))
-    if angle == 0.0:
-        return page if m is None else _eclaircir(page)
-    h, w = page.shape[:2]
-    r, taille = _rotation(w, h, angle)
-    if m is None:
+    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), la photo n'etant
+    deformee qu'UNE fois en pleine taille : l'angle se lit sur une petite page redressee (et
+    eclaircie : l'ombre trompe le seuil de l'encre), puis la rotation se compose avec la mise
+    a plat (deux interpolations de suite adoucissent le trait, et coutent deux fois). Le fond
+    hors de la page est blanc, comme le papier."""
+    page = _page(photo)
+    if page is None:
+        angle = _inclinaison(photo)
+        if angle == 0.0:
+            return photo
+        h, w = photo.shape[:2]
+        r, taille = _rotation(w, h, angle)
         return numpy.ascontiguousarray(
-            cv2.warpAffine(page, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)))
+            cv2.warpAffine(photo, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)))
+    m, (larg, haut) = page
+    f = min(1.0, INCLINAISON_ANALYSE / max(larg, haut))
+    reduite = numpy.float64([[f, 0, 0], [0, f, 0], [0, 0, 1]]) @ m
+    petite = cv2.warpPerspective(photo, reduite, (max(1, int(larg * f)), max(1, int(haut * f))),
+                                 flags=cv2.INTER_AREA)
+    angle = _inclinaison(_eclaircir(petite))
+    r, taille = _rotation(larg, haut, angle) if angle else (numpy.eye(3), (larg, haut))
     plate = cv2.warpPerspective(photo, r @ m, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
     return _eclaircir(plate)
 
