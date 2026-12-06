@@ -6763,6 +6763,7 @@ export const fr = {
   "arrivee.apparence.sombre": "Sombre",
   "arrivee.continuer": "Continuer",
   "arrivee.plusTard": "Plus tard",
+  "arrivee.google": "Continuer avec Google",
   "arrivee.acces.titre": "Créez votre accès",
   "arrivee.acces.deja": "Déjà un compte ?",
   "arrivee.connexion.titre": "Bon retour",

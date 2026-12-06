@@ -6526,6 +6526,7 @@ export const en: Dict = {
   "arrivee.apparence.sombre": "Dark",
   "arrivee.continuer": "Continue",
   "arrivee.plusTard": "Later",
+  "arrivee.google": "Continue with Google",
   "arrivee.acces.titre": "Create your access",
   "arrivee.acces.deja": "Already have an account?",
   "arrivee.connexion.titre": "Welcome back",

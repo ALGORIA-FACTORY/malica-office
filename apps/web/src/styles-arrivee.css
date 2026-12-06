@@ -466,11 +466,61 @@
   text-align: center;
 }
 
-/* Le bouton officiel de Google, posé dans la colonne à la largeur des autres. */
+/* « Continuer avec Google » : la pilule de la maquette, et le bouton officiel de Google posé
+ * dessus, transparent, qui reçoit le clic. Google ne le dessine pas au-delà de 400 px : la
+ * colonne de l'accès s'arrête là, pour que le bouton, les champs et « Se connecter » aient
+ * tous la même largeur, alignés sur le titre. */
 .arv-google {
+  position: relative;
+  width: 100%;
+  min-height: 54px;
+  overflow: hidden;
+  border: 1px solid var(--a-bd);
+  border-radius: 999px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+}
+
+@media (hover: hover) {
+  .arv-google:hover {
+    background: var(--a-d2);
+  }
+}
+
+.arv-google:focus-within {
+  outline: 2px solid #4081bf;
+  outline-offset: 2px;
+}
+
+.arv-google-visuel {
+  position: absolute;
+  inset: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
-  min-height: 44px;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.arv-google-visuel svg {
+  width: 20px;
+  height: 20px;
+}
+
+.arv-google-cadre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.0001;
+  transform: scaleY(1.25);
+}
+
+.arv-colonne.arv-acces {
+  max-width: 400px;
 }
 
 .arv-ou {

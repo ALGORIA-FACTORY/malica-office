@@ -200,7 +200,7 @@ function AuthPage() {
 
   return (
     <CadreArrivee etape={mode === "signup" ? "acces" : undefined}>
-      <form onSubmit={onSubmit} className="arv-colonne">
+      <form onSubmit={onSubmit} className="arv-colonne arv-acces">
         <h1>{titre}</h1>
         {mode === "forgot" ? <p className="arv-sous">{t("auth.forgot.hint")}</p> : null}
 
