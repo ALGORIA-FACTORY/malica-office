@@ -48,9 +48,12 @@ async function decor(db: pg.PoolClient, emetteur = true): Promise<Decor> {
     principal,
     "Wissem Barouni",
   ]);
+  // L'émetteur n'existe pas encore : `plateforme.jour_de_la_plateforme()` retomberait sur
+  // `current_date` (UTC en CI) et ne serait pas le jour que `devis_de_periode` lit ensuite
+  // (Tunis), entre 23 h et minuit UTC. Le jour vient donc du calendrier de la juridiction.
   const l = await db.query<{ id: string }>(
     `insert into facturation.licences (titulaire, offre_code, offre_depuis)
-     values ($1, 'solo', plateforme.jour_de_la_plateforme()) returning id`,
+     values ($1, 'solo', (now() at time zone (select c.fuseau from ref.calendrier_juridiction c where c.jurisdiction = 'TN'))::date) returning id`,
     [principal],
   );
   await db.query(
