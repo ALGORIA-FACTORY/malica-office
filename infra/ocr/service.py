@@ -720,6 +720,21 @@ RELECTURE_MARGE = float(os.environ.get("OCR_RELECTURE_MARGE", "0.15"))  # en hau
 
 def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
     tableau, largeur, hauteur = _image(octets)
+    # la meme page redressee que la lecture : les boites, venues de la photo, y sont portees
+    tableau, m = _page(tableau)
+    if m is not None:
+        # les boites viennent de la lecture, deja dans la page redressee
+        hauteur, largeur = tableau.shape[:2]
+        m = None
+    if m is not None:
+        ph, pw = tableau.shape[:2]
+        portees = []
+        for x0, y0, x1, y1 in boites:
+            q = _vers_la_page(m, [(x0 * largeur, y0 * hauteur), (x1 * largeur, y0 * hauteur),
+                                 (x1 * largeur, y1 * hauteur), (x0 * largeur, y1 * hauteur)])
+            portees.append((max(0.0, q[:, 0].min() / pw), max(0.0, q[:, 1].min() / ph),
+                            min(1.0, q[:, 0].max() / pw), min(1.0, q[:, 1].max() / ph)))
+        boites, largeur, hauteur = portees, pw, ph
     decoupes = []
     for x0, y0, x1, y1 in boites:
         h = (y1 - y0) * hauteur
@@ -830,6 +845,77 @@ def _image(octets: bytes):
     return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), image.width, image.height
 
 
+# La page dans la photo (`_page`) : une facture photographiee sans le scanner du telephone
+# (WhatsApp, galerie, courriel) arrive posee sur une table, de biais, avec une ombre. Comme
+# un scanner de documents, on retrouve ses quatre coins, on la redresse a plat et on efface
+# l'ombre ; l'OCR lit une page propre. Une image deja cadree (un scan, un PDF, une photo du
+# scanner) n'a pas de bord a trouver : elle passe telle quelle.
+PAGE_PART_MIN = float(os.environ.get("OCR_PAGE_PART_MIN", "0.25"))  # la page couvre au moins ce quart
+PAGE_PART_MAX = float(os.environ.get("OCR_PAGE_PART_MAX", "0.95"))  # au-dela, l'image EST la page
+PAGE_ANALYSE = 640  # cote de l'image reduite ou se cherchent les coins
+PAGE_CONTRASTE = float(os.environ.get("OCR_PAGE_CONTRASTE", "25"))  # la table, plus sombre que le papier
+
+
+def _ordonner(coins: numpy.ndarray) -> numpy.ndarray:
+    """Les quatre coins dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche."""
+    s, d = coins.sum(axis=1), numpy.diff(coins, axis=1).ravel()
+    return numpy.float32([coins[s.argmin()], coins[d.argmin()], coins[s.argmax()], coins[d.argmax()]])
+
+
+def _page(tableau: numpy.ndarray):
+    """La page redressee et eclaircie, et l'homographie qui y mene depuis la photo ; ou
+    `(tableau, None)` quand aucune page n'est trouvee avec assurance (un seul quadrilatere
+    convexe, ni trop petit ni toute l'image)."""
+    h, w = tableau.shape[:2]
+    f = PAGE_ANALYSE / max(h, w)
+    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
+    gris = cv2.GaussianBlur(cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+    bords = cv2.dilate(cv2.Canny(gris, 50, 150), numpy.ones((3, 3), numpy.uint8))
+    contours, _ = cv2.findContours(bords, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    aire = petit.shape[0] * petit.shape[1]
+    for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
+        approx = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
+        part = cv2.contourArea(approx) / aire
+        if len(approx) != 4 or not cv2.isContourConvex(approx) or not PAGE_PART_MIN <= part <= PAGE_PART_MAX:
+            continue
+        # autour de la page, la table, pas du papier : un cadre imprime sur une page
+        # blanche (le bord d'un carnet) n'est pas une page dans une photo
+        masque = numpy.zeros(gris.shape, numpy.uint8)
+        cv2.fillConvexPoly(masque, approx.reshape(-1, 2), 1)
+        dedans, dehors = gris[masque == 1], gris[masque == 0]
+        if dehors.size == 0 or float(dehors.mean()) > float(dedans.mean()) - PAGE_CONTRASTE:
+            continue
+        coins = _ordonner(approx.reshape(4, 2).astype(numpy.float32) / f)
+        larg = int(max(numpy.linalg.norm(coins[1] - coins[0]), numpy.linalg.norm(coins[2] - coins[3])))
+        haut = int(max(numpy.linalg.norm(coins[3] - coins[0]), numpy.linalg.norm(coins[2] - coins[1])))
+        if larg < 100 or haut < 100:
+            continue
+        cible = numpy.float32([[0, 0], [larg - 1, 0], [larg - 1, haut - 1], [0, haut - 1]])
+        m = cv2.getPerspectiveTransform(coins, cible)
+        plate = cv2.warpPerspective(tableau, m, (larg, haut), flags=cv2.INTER_CUBIC)
+        # l'ombre et la lumiere inegale : chaque canal divise par son fond (le papier), flou
+        fond = cv2.GaussianBlur(cv2.dilate(plate, numpy.ones((15, 15), numpy.uint8)), (0, 0), 25)
+        propre = numpy.clip(plate.astype(numpy.float32) / numpy.maximum(fond, 1) * 245, 0, 255).astype(numpy.uint8)
+        return numpy.ascontiguousarray(propre), m
+    return tableau, None
+
+
+def _vers_la_photo(m, points):
+    """Des points de la page redressee ramenes dans la photo d'origine (l'inverse de `m`)."""
+    if m is None:
+        return points
+    p = numpy.float32([[float(x), float(y)] for x, y in points]).reshape(-1, 1, 2)
+    return cv2.perspectiveTransform(p, numpy.linalg.inv(m)).reshape(-1, 2)
+
+
+def _vers_la_page(m, points):
+    """Des points de la photo d'origine portes dans la page redressee."""
+    if m is None:
+        return points
+    p = numpy.float32([[float(x), float(y)] for x, y in points]).reshape(-1, 1, 2)
+    return cv2.perspectiveTransform(p, m).reshape(-1, 2)
+
+
 def _boite(polygone, largeur: int, hauteur: int) -> list:
     """La boite alignee sur les axes qui englobe le polygone, normalisee de 0 a 1 : c'est ce
     dont la designation a besoin pour raisonner en lignes et en colonnes."""
@@ -923,6 +1009,12 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete."""
     debut = time.time()
     tableau, largeur, hauteur = _image(octets)
+    # la page redressee : les boites rendues sont celles de la PAGE (rangees et colonnes
+    # droites pour le moteur) ; `_vers_la_photo` les ramene dans la photo si l'ecran le veut
+    tableau, m = _page(tableau)
+    if m is not None:
+        hauteur, largeur = tableau.shape[:2]
+        m_photo, m = m, None
     detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
     # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
@@ -930,7 +1022,7 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     gardes = [i for i, d in enumerate(decoupes) if d.size > 0 and d.shape[0] > 0 and d.shape[1] > 0]
     polygones = [polygones[i] for i in gardes]
     decoupes = [decoupes[i] for i in gardes]
-    boites = [_boite(p, largeur, hauteur) for p in polygones]
+    boites = [_boite(_vers_la_photo(m, p), largeur, hauteur) for p in polygones]
 
     def temps(vague: int, lues: list, morceaux_par_ligne: list, arabe: bool, marques: list | None = None) -> dict:
         lignes = []
@@ -940,7 +1032,8 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
                 if not texte or not texte.strip():
                     continue
                 boite = boites[i] if pixels is None else _boite(
-                    ((pixels[0], pixels[1]), (pixels[2], pixels[3])), largeur, hauteur)
+                    _vers_la_photo(m, ((pixels[0], pixels[1]), (pixels[2], pixels[1]),
+                                       (pixels[2], pixels[3]), (pixels[0], pixels[3]))), largeur, hauteur)
                 # les probabilites des caracteres, quand le morceau est la lecture latine de
                 # toute la ligne (une relecture arabe ou un morceau n'en a pas)
                 # (un morceau relu en latin porte les siennes)
@@ -989,4 +1082,12 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     for k, i in enumerate(toutes):
         par_ligne[i] = morceaux[k]
     # Le second temps porte aussi les MARQUES de la page (les cachets), vues sans modele.
-    yield temps(2, toutes, par_ligne, arabe, _cachets(tableau))
+    marques = _cachets(tableau)
+    if False:
+        # les cachets vus sur la page redressee, rendus dans la photo
+        ph, pw = tableau.shape[:2]
+        for mq in marques:
+            x0, y0, x1, y1 = mq["boite"]
+            coins = [(x0 * pw, y0 * ph), (x1 * pw, y0 * ph), (x1 * pw, y1 * ph), (x0 * pw, y1 * ph)]
+            mq["boite"] = _boite(_vers_la_photo(m, coins), largeur, hauteur)
+    yield temps(2, toutes, par_ligne, arabe, marques)
