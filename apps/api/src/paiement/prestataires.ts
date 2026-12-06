@@ -362,12 +362,13 @@ export function secretsPoses(adaptateur: string | null, env: Env = process.env):
 
 /**
  * Les écrans où l'on revient de la page du prestataire, et où le retour se
- * vérifie auprès de lui : la société, la page Abonnement de ses réglages — là
- * où sont « À régler » et les boutons du simulateur, pas le sommaire (recette
- * du 11 novembre 2026, 3.5) ; le cabinet, la page de choix du paiement.
+ * vérifie auprès de lui : pour la société comme pour le cabinet, la page de
+ * paiement d'où l'on est parti. Celle de la société dit en grand « Paiement
+ * réussi » ou « Paiement refusé », et porte les boutons du simulateur (maquettes
+ * D3 et D4, 6 décembre 2026).
  */
 export const ECRANS_DE_RETOUR = {
-  societe: () => "/pme/reglages?page=abonnement",
+  societe: (paiementId: string) => `/pme/payer/${encodeURIComponent(paiementId)}`,
   cabinet: (paiementId: string) => `/cabinet/payer/${encodeURIComponent(paiementId)}`,
 } as const;
 

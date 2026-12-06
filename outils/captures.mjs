@@ -48,9 +48,9 @@ const EXPERT = COMPTES.expert.email;
 
 async function seConnecter(page, email) {
   await page.goto(`${BASE}/auth`, { waitUntil: "networkidle" });
-  await page.getByLabel(/Adresse e-mail|Email address|البريد الإلكتروني/).fill(email);
+  await page.getByLabel(/^(E-mail|Email|البريد الإلكتروني)$/).fill(email);
   await page.getByLabel(/Mot de passe|Password|كلمة المرور/).fill(MOT_DE_PASSE);
-  await page.getByRole("button", { name: /^(Entrer|Enter|دخول)$/ }).click();
+  await page.getByRole("button", { name: /^(Se connecter|Sign in|تسجيل الدخول)$/ }).click();
   await page.waitForURL((u) => !/\/auth$/.test(u.pathname));
 }
 

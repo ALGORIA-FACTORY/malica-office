@@ -11,12 +11,16 @@
  * (`className`), puisque le portail, le rail et la PME ont chacun le leur.
  */
 import { useMutation } from "@tanstack/react-query";
+import type { ComponentPropsWithoutRef } from "react";
 
 import { useI18n } from "@/i18n";
 import { signalerLaDeconnexion } from "@/lib/transport/etat";
 import { office } from "@/verticals/malica-office/composition";
 
-export function SeDeconnecter({ className }: { className?: string }) {
+export function SeDeconnecter({
+  className,
+  ...reste
+}: Omit<ComponentPropsWithoutRef<"button">, "onClick" | "type" | "children">) {
   const { t } = useI18n();
   const partir = useMutation({
     mutationFn: () => office().auth.deconnexion(),
@@ -26,6 +30,7 @@ export function SeDeconnecter({ className }: { className?: string }) {
   });
   return (
     <button
+      {...reste}
       type="button"
       onClick={() => partir.mutate()}
       disabled={partir.isPending}

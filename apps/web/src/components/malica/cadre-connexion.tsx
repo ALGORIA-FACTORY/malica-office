@@ -1,5 +1,7 @@
 /**
- * Le cadre de la page de connexion : à gauche le panneau « preuve » — une
+ * Le cadre des pages d'accès secondaires — l'invitation, le nouveau mot de passe, la
+ * confirmation de l'adresse ; l'accès lui-même porte le cadre de l'arrivée
+ * (`cadre-arrivee.tsx`). À gauche le panneau « preuve » — une
  * écriture, sa référence, et le trait qui la relie au passage de la pièce d'où
  * elle vient —, à droite le formulaire. Même composition que la connexion de
  * Regalica Desk, aux couleurs et aux mots de Malica Office.

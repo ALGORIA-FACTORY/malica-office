@@ -43,7 +43,6 @@ import { dateEnLettres, quantite } from "@/lib/lisible";
 import { nombre as entier, ouverturesDuForfait, utilisateursInclus } from "@/lib/forfait";
 import { identitePourAffichage } from "@/lib/nom-de-la-personne";
 import { roleLisible } from "@/lib/role-lisible";
-import { cibleDeRetourDesReglages } from "@/lib/suite-de-l-arrivee";
 import { CANAL } from "@/lib/telemetrie";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -75,12 +74,8 @@ interface RubriqueDeLaLicence {
 }
 
 export const Route = createFileRoute("/_authenticated/pme/reglages")({
-  // `depuis` : la suite de l'arrivée (C1). La flèche de retour y ramène, à la même étape.
-  validateSearch: (
-    s: Record<string, unknown>,
-  ): { page?: PageDesReglages; depuis?: "forfait" | "comptabilite" } => ({
+  validateSearch: (s: Record<string, unknown>): { page?: PageDesReglages } => ({
     ...(PAGES.includes(s["page"] as PageDesReglages) ? { page: s["page"] as PageDesReglages } : {}),
-    ...(s["depuis"] === "forfait" || s["depuis"] === "comptabilite" ? { depuis: s["depuis"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -157,7 +152,7 @@ function PmeReglages() {
   const { t, locale, setLocale } = useI18n();
   const { apparence, choisir } = useApparence();
   const { cote: coteDuPlus } = useCoteDuPlus();
-  const { page, depuis } = Route.useSearch();
+  const { page } = Route.useSearch();
   const navigate = useNavigate();
   const pme = usePme();
   const aLEchelle = usePrix();
@@ -252,14 +247,13 @@ function PmeReglages() {
   return (
     <div data-ecran="parametres" data-rubrique={rubrique} className="rg-rise">
       {pageMobile ? (
-        // Sur ordinateur, la colonne des sections remplace le retour, sauf
-        // pendant la suite de l'arrivée, qui ramène à son étape.
-        <div className={cn("top", !depuis && "rg-mobile-seul")}>
+        // Sur ordinateur, la colonne des sections remplace le retour.
+        <div className="top rg-mobile-seul">
           <button
             type="button"
             className="bk"
             aria-label={t("pme.regler.retour")}
-            onClick={() => void navigate(cibleDeRetourDesReglages(depuis))}
+            onClick={() => void navigate({ to: "/pme/reglages", search: {} })}
           >
             <svg viewBox="0 0 24 24" className="g" aria-hidden>
               <path d="M14.5 5.5L8 12l6.5 6.5" />

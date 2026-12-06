@@ -2,14 +2,15 @@
 /**
  * L'arrivée parle simplement (recette du 11 novembre 2026, lot 4).
  *
- *   4.1  « Choisissez votre espace » : pas de bandeau « Référentiel non
- *        ratifié » ni de fiche technique (rôle, validation, juridiction,
- *        devise) pour une personne qui n'est pas opératrice ; un compte neuf
- *        lit UNE phrase et un geste. Le pays et la monnaie se disent en mots.
- *   4.2  L'adresse tapée à la création devient l'adresse du siège, pas le nom
- *        de l'établissement.
+ *   4.1  « Vos espaces » : trois cartes (Société, Comptabilité, Tour), sans
+ *        bandeau « Référentiel non ratifié » ni fiche technique (rôle,
+ *        validation, juridiction, devise). Le pays se dit en mots.
  *   4.3  La bienvenue ne promet le forfait et l'invitation de la comptabilité
  *        qu'au propriétaire principal d'une société qui paie seule.
+ *
+ * Et le parcours intuitif du 6 décembre 2026 : la bienvenue après l'accès, la
+ * reprise d'un compte sans société, la société créée qui mène droit à l'offre,
+ * l'invitation de la comptabilité à l'étape 4.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -44,10 +45,16 @@ vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (cle: string, v?: Record<string, unknown>) => (v ? `${cle} ${JSON.stringify(v)}` : cle),
     locale: "fr",
+    setLocale: () => undefined,
   }),
+  LOCALES: ["fr", "en", "ar"],
+  LOCALE_NAMES: { fr: "Français", en: "English", ar: "العربية" },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+  createFileRoute: () => (options: unknown) => ({
+    options,
+    useSearch: () => recherche.valeur,
+  }),
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={to}>{children}</a>,
   useNavigate: () => nav.aller,
   useSearch: () => ({ etape: etapeDeLaSuite.valeur }),
@@ -70,6 +77,7 @@ vi.mock("@/components/malica/pme-context", () => ({
 }));
 
 const nav = vi.hoisted(() => ({ aller: vi.fn() }));
+const recherche = vi.hoisted(() => ({ valeur: {} as Record<string, unknown> }));
 const arrivee = vi.hoisted(() => ({ marquer: vi.fn(async (..._a: unknown[]) => true) }));
 const saisie = vi.hoisted(() => ({ definir: vi.fn(async (..._a: unknown[]) => ({})) }));
 const etapeDeLaSuite = vi.hoisted(() => ({
@@ -112,7 +120,6 @@ import { Route as RouteOffice } from "@/routes/_authenticated/office";
 import { Route as RouteOnboarding } from "@/routes/_authenticated/onboarding";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
 import { Route as RouteSuite } from "@/routes/_authenticated/pme.suite";
-import { cibleDeRetourDesReglages } from "@/lib/suite-de-l-arrivee";
 
 const composant = (route: unknown) =>
   (route as { options: { component: () => ReactNode } }).options.component;
@@ -140,6 +147,8 @@ const SOCIETE = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  recherche.valeur = {};
+  window.sessionStorage.clear();
   Object.assign(monde, {
     operateur: false,
     orgs: [],
@@ -150,17 +159,17 @@ afterEach(() => {
   });
 });
 
-describe("4.1 — choisissez votre espace", () => {
-  it("un compte neuf lit une phrase et un geste, sans bandeau technique", async () => {
+describe("4.1 — vos espaces : Société, Comptabilité, Tour", () => {
+  it("un compte sans organisation (un opérateur) voit les deux cartes à créer, sans bandeau technique", async () => {
+    monde.operateur = true;
     rendre(composant(RouteOffice));
-    await screen.findByText("app.orgs.empty");
-    expect(screen.getAllByText("app.orgs.create").length).toBeGreaterThan(0);
-    expect(screen.queryByText("pack.banner.title")).toBeNull();
+    await screen.findByText("espaces.societe");
+    expect(screen.getAllByText("espaces.creer")).toHaveLength(2);
     expect(appels.pack).not.toHaveBeenCalled();
   });
 
-  // 22 novembre 2026 : l'invitation de la comptabilité dès le premier écran — un compte
-  // neuf, sans invitation reçue, entre directement dans la création de sa société.
+  // 22 novembre 2026 : un compte neuf, sans invitation reçue, entre directement dans la
+  // création de sa société.
   it("un compte neuf sans invitation entre directement dans la création de sa société", async () => {
     rendre(composant(RouteOffice));
     await waitFor(() =>
@@ -195,7 +204,7 @@ describe("4.1 — choisissez votre espace", () => {
       { id: "inv-1", organisation: "Cabinet Gamma", role: "collaborateur" },
     ];
     rendre(composant(RouteOffice));
-    await screen.findByText("landing.surfaces.pme.title");
+    await screen.findByText("espaces.societe");
     await new Promise((r) => setTimeout(r, 50));
     expect(nav.aller).not.toHaveBeenCalledWith({ to: "/pme" });
   });
@@ -206,142 +215,146 @@ describe("4.1 — choisissez votre espace", () => {
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
   });
 
-  it("une dirigeante ne voit ni rôle, ni mode de validation, ni juridiction", async () => {
+  it("ni rôle, ni mode de validation, ni juridiction : trois cartes, peu de texte", async () => {
+    monde.operateur = true;
     monde.orgs = [SOCIETE];
     rendre(composant(RouteOffice));
-    await screen.findByText("landing.surfaces.pme.title");
+    await screen.findByText("espaces.societe");
     expect(screen.queryByText("app.mode")).toBeNull();
     expect(screen.queryByText("app.jurisdiction")).toBeNull();
     expect(screen.queryByText("mandate")).toBeNull();
   });
 
-  // Décision du dirigeant, 24 novembre 2026 : deux choix clairs pour un client, la tour
-  // aux seuls opérateurs, en ligne discrète.
-  it("un client voit l'espace PME et l'espace comptabilité, jamais la tour", async () => {
-    monde.orgs = [SOCIETE];
-    rendre(composant(RouteOffice));
-    await screen.findByText("landing.surfaces.pme.title");
-    expect(screen.getByText("landing.surfaces.cabinet.title")).toBeTruthy();
-    expect(screen.getByText("portal.cabinet.aucun")).toBeTruthy();
-    expect(screen.getByText("portal.invitations.creer").closest("a")?.getAttribute("href")).toBe(
-      "/onboarding",
-    );
-    expect(screen.queryByText("tour.titre")).toBeNull();
-  });
-
-  it("un opérateur voit la tour sur une seule ligne, en plus des deux espaces", async () => {
+  it("la carte Société dit combien de sociétés, et toute la carte mène à l'espace", async () => {
     monde.operateur = true;
     monde.orgs = [SOCIETE];
     rendre(composant(RouteOffice));
-    const tour = await screen.findByText("tour.titre");
+    const n = await screen.findByText(/^espaces\.societes/);
+    expect(n.closest("a")?.getAttribute("href")).toBe("/pme");
+    expect(screen.getByText("AS")).toBeTruthy();
+  });
+
+  // Décision du dirigeant, 6 décembre 2026 : trois espaces, la tour aux seuls opérateurs.
+  it("un client voit la Société et la Comptabilité à créer, jamais la tour", async () => {
+    monde.orgs = [SOCIETE];
+    monde.invitationsRecues = [
+      { id: "inv-1", organisation: "Cabinet Gamma", role: "collaborateur" },
+    ];
+    rendre(composant(RouteOffice));
+    await screen.findByText(/^espaces\.societes/);
+    const compta = screen.getByText("espaces.comptabilite");
+    expect(compta.closest("a")?.getAttribute("href")).toBe("/onboarding");
+    expect(screen.getByText("espaces.pasEncore")).toBeTruthy();
+    expect(screen.queryByText("espaces.tour")).toBeNull();
+  });
+
+  it("un opérateur voit la tour en troisième carte", async () => {
+    monde.operateur = true;
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOffice));
+    const tour = await screen.findByText("espaces.tour");
     expect(tour.closest("a")?.getAttribute("href")).toBe("/tour");
-    expect(screen.getByText("landing.surfaces.cabinet.title")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "tour.titre" })).toBeNull();
+    expect(screen.getByText("espaces.comptabilite")).toBeTruthy();
   });
 
-  it("un opérateur garde le bandeau du référentiel et le détail", async () => {
-    monde.operateur = true;
+  it("à la création, le pays se dit en mots, et la devise de son référentiel", async () => {
     monde.orgs = [SOCIETE];
-    rendre(composant(RouteOffice));
-    await screen.findByText("pack.banner.title");
-    expect(await screen.findByText("app.mode")).toBeTruthy();
+    rendre(composant(RouteOnboarding));
+    const option = await screen.findByText(/arrivee\.societe\.juridiction/);
+    expect(option.textContent).toContain("Tunisie");
+    expect(option.textContent).toContain("TND");
+  });
+});
+
+describe("la bienvenue, juste après l'accès (maquette A3)", () => {
+  it("un accès par e-mail : le compte est créé, et le lien de confirmation est parti", async () => {
+    recherche.valeur = { accueil: "email" };
+    rendre(composant(RouteOnboarding));
+    expect(await screen.findByText("arrivee.bienvenue.cree")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
+  });
+});
+
+describe("la reprise d'un compte sans société (maquette A4)", () => {
+  it("un compte sans société qui revient voit où il en était, puis reprend", async () => {
+    rendre(composant(RouteOnboarding));
+    expect(await screen.findByText("arrivee.reprise.sous")).toBeTruthy();
+    expect(screen.getByText("arrivee.etape.societe").closest("li")?.dataset["etat"]).toBe(
+      "courante",
+    );
+    expect(screen.getByText("arrivee.etape.acces").closest("li")?.dataset["etat"]).toBe("fait");
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.reprise.reprendre" }));
+    expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
   });
 
-  it("à la création, le pays et la monnaie se disent en mots", async () => {
+  it("un compte qui a déjà une organisation va droit au formulaire", async () => {
+    monde.orgs = [SOCIETE];
     rendre(composant(RouteOnboarding));
-    const option = await screen.findByText(/onboarding\.jurisdiction\.option/);
-    expect(option.textContent).toContain("Tunisie");
-    expect(option.textContent).toContain("dinar tunisien");
-    expect(screen.queryByText("TN — TND")).toBeNull();
+    expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
+    expect(screen.queryByText("arrivee.reprise.sous")).toBeNull();
   });
 });
 
 describe("A-03 — partir avant d'avoir créé sa société", () => {
   // Recette du 3 décembre 2026 : un compte sans société arrivait ici sans aucun moyen de se
-  // déconnecter (le logo mène au portail, qui renvoie ici). Sur un poste partagé, la session
-  // restait ouverte.
-  it("la création de la société offre « Se déconnecter »", async () => {
+  // déconnecter. Sur un poste partagé, la session restait ouverte.
+  it("la reprise et la création de la société offrent « Se déconnecter »", async () => {
     rendre(composant(RouteOnboarding));
-    await screen.findByText(/onboarding\.jurisdiction\.option/);
+    await screen.findByText("arrivee.reprise.sous");
+    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.reprise.reprendre" }));
+    await screen.findByText(/arrivee\.societe\.juridiction/);
     expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
   });
 });
 
-describe("4.2 — l'adresse du siège", () => {
-  it("l'adresse tapée part comme adresse du siège, pas comme nom d'établissement", async () => {
+describe("la société créée mène droit à l'offre (maquette B)", () => {
+  const remplir = async () => {
+    monde.orgs = [SOCIETE];
     rendre(composant(RouteOnboarding));
-    await screen.findByText(/onboarding\.jurisdiction\.option/);
-    const nom = screen.getByText("onboarding.name").parentElement!.querySelector("input")!;
-    fireEvent.change(nom, { target: { value: "Atelier Samia" } });
-    const adresse = screen.getByText("onboarding.adresse").parentElement!.querySelector("input")!;
-    fireEvent.change(adresse, { target: { value: "12 rue de Marseille, Tunis" } });
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
-    await waitFor(() => expect(appels.creer).toHaveBeenCalled());
-    const saisie = appels.creer.mock.calls[0]![0] as Record<string, unknown>;
-    expect(saisie["adresse"]).toBe("12 rue de Marseille, Tunis");
-    expect(saisie["defaultEntityName"]).toBeUndefined();
-  });
-});
-
-describe("l'invitation de la comptabilité dès la création (22 novembre 2026)", () => {
-  const champ = (cle: string) => screen.getByText(cle).parentElement!.querySelector("input")!;
-  const remplir = async (email: string) => {
-    rendre(composant(RouteOnboarding));
-    await screen.findByText(/onboarding\.jurisdiction\.option/);
-    fireEvent.change(champ("onboarding.name"), { target: { value: "Atelier Samia" } });
-    fireEvent.change(champ("onboarding.comptabilite"), { target: { value: email } });
+    await screen.findByText(/arrivee\.societe\.juridiction/);
+    fireEvent.change(screen.getByLabelText("onboarding.name"), {
+      target: { value: "Atelier Samia" },
+    });
+    fireEvent.change(screen.getByLabelText(/pme\.recu\.matricule/), {
+      target: { value: "1234567A/M/000" },
+    });
   };
 
-  it("l'e-mail donné invite la comptabilité de la société créée", async () => {
-    await remplir("cabinet@exemple.tn");
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
-    await waitFor(() => expect(nav.aller).toHaveBeenCalled());
-    expect(appels.inviter).toHaveBeenCalledWith("org-1", "cabinet@exemple.tn");
-  });
-
-  it("sans e-mail, rien ne part", async () => {
-    await remplir("");
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
-    await waitFor(() => expect(nav.aller).toHaveBeenCalled());
-    expect(appels.inviter).not.toHaveBeenCalled();
-  });
-
-  // 23 novembre 2026 : une seule question sur la comptabilité, son e-mail.
-  it("le mode de validation ne se demande plus : la société naît en mandat", async () => {
-    await remplir("");
-    expect(screen.queryByText("onboarding.mode")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
-    await waitFor(() => expect(appels.creer).toHaveBeenCalled());
+  it("la société naît en mandat, devient celle de l'en-tête, l'arrivée est vue, et l'offre suit", async () => {
+    await remplir();
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    await waitFor(() =>
+      expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "forfait" } }),
+    );
     const saisie = appels.creer.mock.calls[0]![0] as Record<string, unknown>;
-    expect(saisie["validationMode"]).toBe("mandate");
-  });
-
-  it("une invitation refusée ne crée pas une seconde société au renvoi", async () => {
-    appels.inviter.mockRejectedValueOnce(new Error("refus"));
-    await remplir("cabinet@exemple.tn");
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
-    const renvoyer = await screen.findByRole("button", {
-      name: "onboarding.comptabilite.reessayer",
+    expect(saisie).toMatchObject({
+      kind: "pme",
+      name: "Atelier Samia",
+      legalId: "1234567A/M/000",
+      validationMode: "mandate",
+      currency: "TND",
     });
-    expect(nav.aller).not.toHaveBeenCalled();
-    fireEvent.click(renvoyer);
-    await waitFor(() => expect(nav.aller).toHaveBeenCalled());
-    expect(appels.creer).toHaveBeenCalledTimes(1);
-    expect(appels.inviter).toHaveBeenCalledTimes(2);
+    expect(arrivee.marquer).toHaveBeenCalledTimes(1);
+    expect(appels.inviter).not.toHaveBeenCalled();
   });
 
   it("un refus à la création s'annonce au lecteur d'écran (re-test F-20)", async () => {
     appels.creer.mockRejectedValueOnce(new Error("refus.societe.matricule_archive"));
-    await remplir("");
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.submit" }));
+    await remplir();
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(nav.aller).not.toHaveBeenCalled();
   });
 
-  it("une comptabilité qui s'inscrit ne voit pas le champ", async () => {
-    rendre(composant(RouteOnboarding));
-    await screen.findByText(/onboarding\.jurisdiction\.option/);
-    fireEvent.click(screen.getByRole("button", { name: "onboarding.kind.cabinet" }));
-    expect(screen.queryByText("onboarding.comptabilite")).toBeNull();
+  it("une comptabilité créée entre par le choix des espaces", async () => {
+    await remplir();
+    fireEvent.click(screen.getByRole("radio", { name: "arrivee.societe.cabinet" }));
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/office" }));
+    expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });
+    expect(arrivee.marquer).not.toHaveBeenCalled();
   });
 });
 
@@ -398,7 +411,7 @@ describe("UX-06 / ONB-30 — l'arrivée vue s'écrit sur le compte, par chaque s
   }
 });
 
-describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", () => {
+describe("C1 — « C'est exact » mène à l'offre, puis à la comptabilité et au téléphone", () => {
   // Recette du 14 novembre 2026 : « C'est exact — commencer » ouvrait « Ajouter des pièces ».
   it("qui promet la suite va d'abord au forfait et à la comptabilité", () => {
     monde.forfait = { titulaire: true, pris_en_charge_par: null };
@@ -414,15 +427,16 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/capturer" });
   });
 
-  it("la suite montre le forfait, puis la comptabilité ou « sans comptabilité »", () => {
+  it("l'offre se garde d'un geste, puis la comptabilité", async () => {
     etapeDeLaSuite.valeur = "forfait";
     rendre(composant(RouteSuite));
-    expect(screen.queryByText("pme.suite.compta.sans")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "arrivee.continuer" }));
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "comptabilite" } });
+    // L'étape « Votre offre » marque l'arrivée en cours : le paiement y ramènera.
+    expect(window.sessionStorage.getItem("malica.arrivee-en-cours")).toBe("1");
   });
 
-  it("les offres se choisissent dans l'étape, et l'offre cliquée sur le site s'ouvre armée", async () => {
+  it("les offres se choisissent dans l'étape ; celle du site est choisie d'avance, rien n'est souscrit", async () => {
     etapeDeLaSuite.valeur = "forfait";
     monde.forfait = { titulaire: true, pris_en_charge_par: null };
     const offre = (code: string, courant = false) => ({
@@ -433,6 +447,7 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
       prix_mensuel_ht: "19.000",
       prix_ttc: "23.610",
       lectures_par_organisation: 70,
+      lectures_incluses: 70,
       sieges_inclus: 0,
       organisations_incluses: 1,
     });
@@ -440,13 +455,18 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
     window.sessionStorage.setItem("malica.offre-du-site", "solo");
     const { container } = rendre(composant(RouteSuite));
     await waitFor(() =>
-      expect(container.querySelector('[data-offre="solo"]')?.className).toContain("arme"),
+      expect(container.querySelector('[data-offre="solo"]')?.getAttribute("aria-checked")).toBe(
+        "true",
+      ),
     );
-    // L'offre en cours ne se répète pas, l'autre reste au repos : rien n'est souscrit d'office.
-    expect(container.querySelector('[data-offre="basic"]')).toBeNull();
-    expect(container.querySelector('[data-offre="team"]')?.className).not.toContain("arme");
-    // « Continuer » garde l'offre en cours et oublie la suggestion.
-    fireEvent.click(screen.getByRole("button", { name: "pme.suite.continuer" }));
+    expect(container.querySelector('[data-offre="basic"]')?.getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("button", { name: /^arrivee\.payer\.bouton/ })).toBeTruthy();
+    expect(appels.creer).not.toHaveBeenCalled();
+    // L'offre en cours se reprend : « Continuer » la garde, et la suggestion s'oublie.
+    fireEvent.click(container.querySelector('[data-offre="basic"]')!);
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     expect(window.sessionStorage.getItem("malica.offre-du-site")).toBeNull();
     monde.offres = [];
     monde.forfait = null;
@@ -460,7 +480,7 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
       envoyeeLe: "2026-11-23T10:00:00Z",
     };
     rendre(composant(RouteSuite));
-    const continuer = screen.getByRole("button", { name: "pme.suite.continuer" });
+    const continuer = await screen.findByRole("button", { name: "arrivee.continuer" });
     await waitFor(() => {
       fireEvent.click(continuer);
       expect(nav.aller).toHaveBeenLastCalledWith({
@@ -470,28 +490,59 @@ describe("C1 — « C'est exact » mène au forfait, puis à la comptabilité", 
     });
   });
 
-  it("à l'étape comptabilité : inviter, ou continuer sans comptabilité", () => {
+  it("à l'étape comptabilité : l'e-mail, et l'invitation part ; puis le téléphone", async () => {
     etapeDeLaSuite.valeur = "comptabilite";
     rendre(composant(RouteSuite));
-    expect(screen.getByText("pme.suite.compta.inviter")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^pme\.suite\.compta\.sans/ }));
+    expect(screen.getByText("arrivee.compta.carte")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("arrivee.compta.email"), {
+      target: { value: "cabinet@exemple.tn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.compta.envoyer" }));
+    await waitFor(() =>
+      expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "telephone" } }),
+    );
+    expect(appels.inviter).toHaveBeenCalledWith("org-1", "cabinet@exemple.tn");
+    etapeDeLaSuite.valeur = "forfait";
+  });
+
+  it("« Plus tard » passe la comptabilité, sans rien envoyer", () => {
+    etapeDeLaSuite.valeur = "comptabilite";
+    rendre(composant(RouteSuite));
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.plusTard" }));
     expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "telephone" } });
+    expect(appels.inviter).not.toHaveBeenCalled();
+    etapeDeLaSuite.valeur = "forfait";
+  });
+
+  it("une invitation refusée se dit, et l'écran reste", async () => {
+    appels.inviter.mockRejectedValueOnce(new Error("refus"));
+    etapeDeLaSuite.valeur = "comptabilite";
+    rendre(composant(RouteSuite));
+    fireEvent.change(screen.getByLabelText("arrivee.compta.email"), {
+      target: { value: "cabinet@exemple.tn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.compta.envoyer" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(nav.aller).not.toHaveBeenCalled();
     etapeDeLaSuite.valeur = "forfait";
   });
 
   it("puis le téléphone : le web, Google Play et l'App Store « Bientôt », sans lien (maquette H)", () => {
     etapeDeLaSuite.valeur = "telephone";
+    window.sessionStorage.setItem("malica.arrivee-en-cours", "1");
     const { container } = rendre(composant(RouteSuite));
-    expect(screen.getByText("pme.suite.telephone")).toBeTruthy();
+    expect(screen.getAllByText("pme.suite.telephone").length).toBeGreaterThan(0);
     expect(screen.getByText("Google Play")).toBeTruthy();
-    expect(screen.getByText("App Store")).toBeTruthy();
+    expect(screen.getByText("pme.suite.telephone.ios")).toBeTruthy();
     expect(screen.getAllByText("pme.suite.telephone.bientot")).toHaveLength(2);
     // Aucun magasin ne mène nulle part tant que sa fiche publique n'est pas ouverte.
     expect(container.querySelectorAll("[data-app] a, a[data-app]")).toHaveLength(0);
     // Sans annonce d'installation du navigateur, l'écran dit le chemin du menu.
     expect(screen.getByText("pme.suite.telephone.web.aide")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "pme.suite.telephone.continuer" }));
-    expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/capturer" });
+    expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" });
+    // La dernière étape : l'arrivée est finie.
+    expect(window.sessionStorage.getItem("malica.arrivee-en-cours")).toBeNull();
     etapeDeLaSuite.valeur = "forfait";
   });
 

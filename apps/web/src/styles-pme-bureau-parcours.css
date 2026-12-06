@@ -1,12 +1,13 @@
 /*
  * « Le parcours » sur poste de bureau, dans la surface PME : la bienvenue, la
- * suite (forfait, comptabilité), la fiche fiscale et « Ajouter des pièces ».
+ * fiche fiscale et « Ajouter des pièces » (la suite de l'arrivée a sa feuille,
+ * `styles-arrivee.css`).
  * Chargée par `styles-espace-pme.css`, juste après `styles-pme.css` : à
  * spécificité égale, ces règles passent après la base.
  *
  * Tout est sous `@media (min-width: 1024px)` : sous 1 024 px, rien ne change.
  * Les deux colonnes (`.bp-colonne`) et le bandeau d'étapes sont déclarés dans
- * `styles.css`, parce que l'écran d'organisation, hors surface, les porte aussi.
+ * `styles.css`.
  * Aucune couleur écrite : seulement les jetons de la surface. Positions
  * logiques partout : l'arabe se retourne sans règle à part.
  */
@@ -41,7 +42,7 @@
   :root [data-surface="pme"] :is([data-ecran="bienvenue"], [data-ecran="fiche"]) .go {
     grid-auto-flow: column; justify-content: start; align-items: center;
   }
-  :root [data-surface="pme"] :is([data-ecran="bienvenue"], [data-ecran="fiche"], [data-ecran="suite"]) .go .pr { padding-inline: 1.75rem }
+  :root [data-surface="pme"] :is([data-ecran="bienvenue"], [data-ecran="fiche"]) .go .pr { padding-inline: 1.75rem }
 
   /* Fiche : la carte et sa prise de vue à gauche, la fiche dans un panneau à droite. */
   :root [data-surface="pme"] [data-ecran="fiche"] .bp-fiche > .bp-colonne + .bp-colonne {
@@ -50,16 +51,6 @@
   :root [data-surface="pme"] [data-ecran="fiche"] .bp-fiche > .bp-colonne + .bp-colonne .pan { background: var(--d0) }
   :root [data-surface="pme"] [data-ecran="fiche"] .bp-fiche .c-sources .c-photo { min-height: 220px }
   :root [data-surface="pme"] [data-ecran="fiche"] .bp-fiche > .bp-colonne:first-child { position: sticky; top: 1.5rem }
-
-  /* Suite : une colonne lisible, au centre. */
-  :root [data-surface="pme"] [data-ecran="suite"] .bp-suite {
-    width: 100%; max-width: 45rem; margin-inline: auto; padding-block: 1.5rem 2.5rem;
-  }
-  :root [data-surface="pme"] [data-ecran="suite"] .rw {
-    padding: 1.125rem 1.25rem; margin-top: .75rem; border: 0; border-radius: var(--r-md);
-    background: var(--d1);
-  }
-  :root [data-surface="pme"] [data-ecran="suite"] .go { justify-content: start }
 
   /* ---- Ajouter des pièces ------------------------------------------------- */
   :root [data-surface="pme"] [data-ecran="capture"] .prog { gap: 1rem; padding-block: .75rem }

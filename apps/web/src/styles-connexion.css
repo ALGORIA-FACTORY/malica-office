@@ -1,5 +1,7 @@
 /*
- * La page de connexion : un panneau « preuve » (toujours Ink, dans les deux
+ * Les pages d'accès secondaires — l'invitation, le nouveau mot de passe, la
+ * confirmation de l'adresse (l'accès lui-même porte le dessin de l'arrivée,
+ * `styles-arrivee.css`) : un panneau « preuve » (toujours Ink, dans les deux
  * thèmes) et un panneau formulaire (thémé). Les couleurs sont les jetons de
  * `styles.css` ; Ink et Paper sont posés en dur sur le seul panneau preuve, qui
  * doit se lire pareil en clair et en sombre. Les positions sont logiques
@@ -53,12 +55,7 @@
 .cx-title { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15 }
 .cx-sub { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--muted-foreground) }
 
-.cx-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--muted) }
-.cx-seg button { min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--muted-foreground); font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: background 0.15s, color 0.15s }
-.cx-seg button[aria-pressed="true"] { background: var(--card); color: var(--foreground); box-shadow: 0 0 0 1px var(--border) }
-
 .cx-field { display: flex; flex-direction: column; gap: 0.375rem }
-.cx-lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem }
 .cx-lbl { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground) }
 .cx-link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
 .cx-input { width: 100%; height: 48px; padding: 0 0.875rem; border: 1px solid var(--input); border-radius: 8px; background: var(--card); color: var(--foreground); font: inherit; font-size: 1rem; transition: border-color 0.15s, box-shadow 0.15s }
@@ -66,17 +63,11 @@
 /* Au clavier, le même anneau que les autres commandes de la page (recette H-11) : la bordure seule ne se voyait pas. */
 .cx-input:focus-visible { outline: 2px solid var(--signal-info); outline-offset: 2px }
 .cx-input[aria-invalid="true"] { border-color: var(--signal-stop) }
-.cx-pwd { position: relative; display: block }
-.cx-pwd .cx-input { padding-inline-end: 3rem }
-.cx-eye { position: absolute; inset-block: 0; inset-inline-end: 2px; width: 44px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--muted-foreground); cursor: pointer }
-.cx-eye:hover { color: var(--foreground) }
-.cx-eye:focus-visible, .cx-submit:focus-visible, .cx-seg button:focus-visible, .cx-link-btn:focus-visible { outline: 2px solid var(--signal-info); outline-offset: 2px }
+.cx-submit:focus-visible, .cx-link-btn:focus-visible { outline: 2px solid var(--signal-info); outline-offset: 2px }
 
 .cx-msg { margin: 0; display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.8125rem; line-height: 1.45 }
 .cx-msg svg { flex: none; margin-top: 1px }
 .cx-err { color: var(--signal-stop) }
-.cx-warn { color: var(--signal-warn) }
-.cx-ok { padding: 0.75rem 0.875rem; border: 1px solid var(--signal-ok); border-radius: 8px; color: var(--signal-ok) }
 .cx-hint { margin: 0; font-size: 0.78rem; line-height: 1.5; color: var(--muted-foreground) }
 
 /* Ink au repos ; Azure pendant la requête (en cours) ; rien de décoratif. */
@@ -88,9 +79,7 @@
 .cx-submit[aria-busy="true"] .cx-fill { transform: scaleX(1); transition: transform 1.5s cubic-bezier(0.25, 0.7, 0.2, 1) }
 .cx-label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.625rem; color: #FAFAFA }
 .cx-submit:not([aria-busy="true"]) .cx-label { color: inherit }
-.cx-flip { display: inline-block }
-:root[dir="rtl"] .cx-flip { transform: scaleX(-1) }
-@media (prefers-reduced-motion: reduce) { .cx-submit, .cx-input, .cx-seg button, .cx-submit[aria-busy="true"] .cx-fill { transition: none } }
+@media (prefers-reduced-motion: reduce) { .cx-submit, .cx-input, .cx-submit[aria-busy="true"] .cx-fill { transition: none } }
 
 /* Liens et boutons secondaires des pages d'accès (invitation, réinitialisation). */
 .cx-submit { text-decoration: none }
@@ -131,10 +120,3 @@
   /* Le principe est dit une fois : dans la voix de Malica, plus au pied du formulaire. */
   .cx-foot .cx-principle { display: none }
 }
-
-/* « Continuer avec Google » (5 décembre 2026) : le bouton est celui de Google, dans son cadre ;
- * l'écran ne pose que le séparateur « ou » et la place, centrée, sous « Entrer ». */
-.cx-google { display: flex; flex-direction: column; gap: 0.75rem }
-.cx-ou { margin: 0.25rem 0 0; display: flex; align-items: center; gap: 0.75rem; font-size: 0.8125rem; color: var(--muted-foreground) }
-.cx-ou::before, .cx-ou::after { content: ""; flex: 1; height: 1px; background: var(--border) }
-.cx-google-bouton { display: flex; justify-content: center; min-height: 44px }
