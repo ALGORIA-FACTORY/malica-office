@@ -1083,6 +1083,8 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         { variante: "ttc_avec_timbre_retenue", champ: "net_a_payer" },
         { variante: "ttc_avec_timbre_retenue_signee", champ: "net_a_payer" },
         { variante: "ttc_hors_timbre_retenue", champ: "net_a_payer" },
+        // La variante de la TVA suspendue (M14) : le TTC qui retire la TVA suspendue.
+        { variante: "ttc_avec_timbre_suspendue", champ: "total_ttc" },
         { variante: "ttc_avec_timbre", champ: "total_ttc" },
       ],
       retenue: [

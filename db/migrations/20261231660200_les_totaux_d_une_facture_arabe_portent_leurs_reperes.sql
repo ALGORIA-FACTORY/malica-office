@@ -27,7 +27,8 @@ with ajouts (champ, reperes) as (
     ('montant_tva_par_taux',  array['مبلغ أ.ق.م']),
     ('montant_tva_suspendue', array['أ.ق.م الموقوفة']),
     ('droit_timbre',          array['الطابع الجبائي']),
-    ('total_ttc',             array['المجموع بإحتساب الأداءات', 'المجموع باحتساب الأداءات']),
+    -- une seule graphie : le moteur lit « إ » et « ا » de même (`normaliser`)
+    ('total_ttc',             array['المجموع بإحتساب الأداءات']),
     ('acomptes_deduits',      array['تسبقة مدفوعة']),
     ('net_a_payer',           array['الصافي للدفع'])
 )
