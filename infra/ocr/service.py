@@ -722,7 +722,7 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
     tableau, _, _ = _image(octets)
     # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
     # y sont deja
-    tableau = _page_d_aplomb(tableau)
+    tableau, _ = _page_d_aplomb(tableau)
     hauteur, largeur = tableau.shape[:2]
     decoupes = []
     for x0, y0, x1, y1 in boites:
@@ -944,21 +944,23 @@ def _rotation(largeur: int, hauteur: int, angle: float):
     return numpy.vstack([m, [0.0, 0.0, 1.0]]), (lw, lh)
 
 
-def _page_d_aplomb(photo: numpy.ndarray) -> numpy.ndarray:
-    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), la photo n'etant
-    deformee qu'UNE fois en pleine taille : l'angle se lit sur une petite page redressee (et
-    eclaircie : l'ombre trompe le seuil de l'encre), puis la rotation se compose avec la mise
-    a plat (deux interpolations de suite adoucissent le trait, et coutent deux fois). Le fond
-    hors de la page est blanc, comme le papier."""
+def _page_d_aplomb(photo: numpy.ndarray):
+    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), et la transformation
+    (3x3, en pixels) qui y mene depuis la photo, ou None quand la photo est lue telle quelle.
+
+    La photo n'est deformee qu'UNE fois en pleine taille : l'angle se lit sur une petite page
+    redressee (et eclaircie : l'ombre trompe le seuil de l'encre), puis la rotation se compose
+    avec la mise a plat (deux interpolations de suite adoucissent le trait, et coutent deux
+    fois). Le fond hors de la page est blanc, comme le papier."""
     page = _page(photo)
     if page is None:
         angle = _inclinaison(photo)
         if angle == 0.0:
-            return photo
+            return photo, None
         h, w = photo.shape[:2]
         r, taille = _rotation(w, h, angle)
-        return numpy.ascontiguousarray(
-            cv2.warpAffine(photo, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)))
+        tournee = cv2.warpAffine(photo, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+        return numpy.ascontiguousarray(tournee), r
     m, (larg, haut) = page
     f = min(1.0, INCLINAISON_ANALYSE / max(larg, haut))
     reduite = numpy.float64([[f, 0, 0], [0, f, 0], [0, 0, 1]]) @ m
@@ -966,16 +968,24 @@ def _page_d_aplomb(photo: numpy.ndarray) -> numpy.ndarray:
                                  flags=cv2.INTER_AREA)
     angle = _inclinaison(_eclaircir(petite))
     r, taille = _rotation(larg, haut, angle) if angle else (numpy.eye(3), (larg, haut))
-    plate = cv2.warpPerspective(photo, r @ m, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
-    return _eclaircir(plate)
+    t = r @ m
+    plate = cv2.warpPerspective(photo, t, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    return _eclaircir(plate), t
 
 
-def _vers_la_photo(m, points):
-    """Des points de la page redressee ramenes dans la photo d'origine (l'inverse de `m`)."""
-    if m is None:
-        return points
-    p = numpy.float32([[float(x), float(y)] for x, y in points]).reshape(-1, 1, 2)
-    return cv2.perspectiveTransform(p, numpy.linalg.inv(m)).reshape(-1, 2)
+def _vers_la_photo(t, page_shape, photo_shape):
+    """L'homographie (3x3, ligne par ligne) qui porte un point de la page lue, en coordonnees
+    normalisees (0 a 1), dans l'image recue, normalisee de meme : l'ecran surligne la valeur
+    citee sur l'image qu'il montre, pas sur la page redressee que l'OCR a lue. None quand
+    l'image a ete lue telle quelle."""
+    if t is None:
+        return None
+    ph, pw = page_shape[:2]
+    h, w = photo_shape[:2]
+    depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
+    vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
+    n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
+    return [float(v) for v in (n / n[2, 2]).ravel()]
 
 
 def _boite(polygone, largeur: int, hauteur: int) -> list:
@@ -1071,11 +1081,11 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete."""
     debut = time.time()
     tableau, largeur, hauteur = _image(octets)
-    # la page redressee : les boites rendues sont celles de la PAGE (rangees et colonnes
-    # droites pour le moteur) ; `_vers_la_photo` les ramene dans la photo si l'ecran le veut
-    # d'aplomb : une photo prise en biais tourne, ses rangees redeviennent droites
-    tableau = _page_d_aplomb(tableau)
-    m = None
+    # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
+    # colonnes droites pour le moteur) ; `vers_la_photo` les ramene dans l'image recue
+    photo = tableau
+    tableau, transformation = _page_d_aplomb(photo)
+    vers_la_photo = _vers_la_photo(transformation, tableau.shape, photo.shape)
     hauteur, largeur = tableau.shape[:2]
     detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
@@ -1084,7 +1094,7 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
     gardes = [i for i, d in enumerate(decoupes) if d.size > 0 and d.shape[0] > 0 and d.shape[1] > 0]
     polygones = [polygones[i] for i in gardes]
     decoupes = [decoupes[i] for i in gardes]
-    boites = [_boite(_vers_la_photo(m, p), largeur, hauteur) for p in polygones]
+    boites = [_boite(p, largeur, hauteur) for p in polygones]
 
     def temps(vague: int, lues: list, morceaux_par_ligne: list, arabe: bool, marques: list | None = None) -> dict:
         lignes = []
@@ -1094,8 +1104,8 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
                 if not texte or not texte.strip():
                     continue
                 boite = boites[i] if pixels is None else _boite(
-                    _vers_la_photo(m, ((pixels[0], pixels[1]), (pixels[2], pixels[1]),
-                                       (pixels[2], pixels[3]), (pixels[0], pixels[3]))), largeur, hauteur)
+                    ((pixels[0], pixels[1]), (pixels[2], pixels[1]),
+                     (pixels[2], pixels[3]), (pixels[0], pixels[3])), largeur, hauteur)
                 # les probabilites des caracteres, quand le morceau est la lecture latine de
                 # toute la ligne (une relecture arabe ou un morceau n'en a pas)
                 # (un morceau relu en latin porte les siennes)
@@ -1114,6 +1124,7 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
             "vague": vague,
             "lignes": lignes,
             **({"marques": marques} if marques is not None else {}),
+            **({"vers_la_photo": vers_la_photo} if vers_la_photo is not None else {}),
             "modele": MODELE if arabe else MODELE_LATIN,
             "millisecondes": int((time.time() - debut) * 1000),
         }
@@ -1145,11 +1156,4 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
         par_ligne[i] = morceaux[k]
     # Le second temps porte aussi les MARQUES de la page (les cachets), vues sans modele.
     marques = _cachets(tableau)
-    if False:
-        # les cachets vus sur la page redressee, rendus dans la photo
-        ph, pw = tableau.shape[:2]
-        for mq in marques:
-            x0, y0, x1, y1 = mq["boite"]
-            coins = [(x0 * pw, y0 * ph), (x1 * pw, y0 * ph), (x1 * pw, y1 * ph), (x0 * pw, y1 * ph)]
-            mq["boite"] = _boite(_vers_la_photo(m, coins), largeur, hauteur)
     yield temps(2, toutes, par_ligne, arabe, marques)

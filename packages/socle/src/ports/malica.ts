@@ -53,6 +53,13 @@ export interface PageToken {
    * indépendantes qui s'accordent.
    */
   relu?: boolean;
+  /**
+   * Quand l'OCR a lu la page redressée ou remise d'aplomb (une photo prise de travers) et non
+   * l'image reçue : l'homographie 3×3, ligne par ligne, qui porte un point de la page lue
+   * (coordonnées normalisées, celles de `x0`…`y1`) dans l'image reçue. Le moteur raisonne sur
+   * la page lue ; l'écran surligne sur l'image qu'il montre (`citer`, `token-plan.ts`).
+   */
+  versLaPhoto?: readonly number[];
 }
 
 /**
