@@ -208,11 +208,8 @@ export const ar: Dict = {
 
   "app.orgs.create": "مؤسسة جديدة",
   "portal.switch": "تغيير الفضاء",
-  "app.mode": "المصادقة",
-  "app.jurisdiction": "الولاية",
   "app.signout": "خروج",
 
-  "pack.ratified": "مرجع مصادق عليه",
   "pack.none": "لا يوجد مرجع محمّل لهذه الولاية.",
 
   "common.allerAuContenu": "الانتقال إلى المحتوى",

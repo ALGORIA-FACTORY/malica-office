@@ -220,8 +220,6 @@ describe("4.1 — vos espaces : Société, Comptabilité, Tour", () => {
     monde.orgs = [SOCIETE];
     rendre(composant(RouteOffice));
     await screen.findByText("espaces.societe");
-    expect(screen.queryByText("app.mode")).toBeNull();
-    expect(screen.queryByText("app.jurisdiction")).toBeNull();
     expect(screen.queryByText("mandate")).toBeNull();
   });
 

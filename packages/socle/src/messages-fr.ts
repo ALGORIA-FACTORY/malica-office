@@ -216,11 +216,8 @@ export const fr = {
 
   "app.orgs.create": "Nouvelle organisation",
   "portal.switch": "Changer d'espace",
-  "app.mode": "Validation",
-  "app.jurisdiction": "Juridiction",
   "app.signout": "Se déconnecter",
 
-  "pack.ratified": "Référentiel ratifié",
   "pack.none": "Aucun référentiel chargé pour cette juridiction.",
 
   "common.allerAuContenu": "Aller au contenu",

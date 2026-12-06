@@ -214,11 +214,8 @@ export const en: Dict = {
 
   "app.orgs.create": "New organisation",
   "portal.switch": "Switch workspace",
-  "app.mode": "Validation",
-  "app.jurisdiction": "Jurisdiction",
   "app.signout": "Sign out",
 
-  "pack.ratified": "Reference set ratified",
   "pack.none": "No reference set loaded for this jurisdiction.",
 
   "common.allerAuContenu": "Skip to content",
