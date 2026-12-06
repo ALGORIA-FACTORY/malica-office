@@ -385,7 +385,33 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         .collect();
 
     let plafond = entree.plafond.unwrap_or(PLAFOND_DEFAUT);
+    // Une facture à l'export n'imprime pas de ligne de TVA : ni montant, ni zéro (« Exonération
+    // de TVA — exportation », HT, timbre, TTC ; jeu des factures tunisiennes, FACT_063, 080).
+    // L'exonération totale se cherche alors sans zéro, à deux conditions tenues ici : sa
+    // mention est lue, et AUCUN montant de la page n'est sous un libellé de TVA (une vente
+    // en suspension imprime sa TVA, puis la retire). La troisième — chaque montant de la
+    // lecture sous son libellé — se juge sur la lecture, plus bas.
+    // Un montant sous le libellé du TOTAL HT n'est pas une TVA, même quand la mention
+    // d'exonération, sur la même rangée, nomme la TVA (« Exonération de TVA — exportation
+    // Total HT net 7 071,352 »).
+    let tva_chiffree = modele.groupes.iter().any(|gr| {
+        let r = &reperes[gr.champ_montant];
+        let ht = gr.total_base.map(|t| &reperes[modele.vars[t].champ]);
+        dom.valeurs.values().any(|x| {
+            x.occurrences.iter().any(|o| {
+                let sous = |r: &[String]| {
+                    plan.ancre(o.jeton, r, None, false)
+                        || plan.libelle_avant_a_une_lettre(o.jeton, r)
+                };
+                sous(r) && !ht.is_some_and(|h| sous(h))
+            })
+        })
+    });
+    let exo_sans_zero = exo.iter().any(|&e| e) && !dom.forte(0) && !tva_chiffree;
     let mut s = Solveur::new(&modele, &dom, &entree.pack, exo, restreints, plafond);
+    if exo_sans_zero {
+        s.permettre_l_exoneration_sans_zero();
+    }
     let a_chercher = !modele.contraintes.is_empty();
     if a_chercher {
         s.chercher();
@@ -538,12 +564,37 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             })
         })
     };
+    // Une exonération totale sans zéro imprimé ne vaut que si CHAQUE montant de la lecture
+    // porte son libellé : sans zéro ni libellés, des montants voisins fermeraient la somme.
+    let exo_sans_zero_ni_libelles = |e: &Etat| {
+        let exo_totale = modele.groupes.iter().enumerate().any(|(g, _)| {
+            e.g[g]
+                .as_ref()
+                .is_some_and(|sol| sol.exoneration && sol.instances.is_empty())
+        });
+        exo_totale
+            && !s.zero_imprime()
+            && modele.vars.iter().enumerate().any(|(i, var)| {
+                let Some(v) = e.s[i].filter(|v| !v.absent).map(|v| v.v) else {
+                    return false;
+                };
+                let r = &reperes[var.champ];
+                !dom.valeurs.get(&v).is_some_and(|x| {
+                    x.occurrences.iter().any(|o| {
+                        plan.libelle_avant_a_une_lettre(o.jeton, r)
+                            || plan.ancre(o.jeton, r, None, true)
+                            || plan.apparie(o.jeton, r)
+                    })
+                })
+            })
+    };
     let lues: Vec<Etat> = retenues
         .iter()
         .map(|r| sans_partage(&r.etat))
         .filter(|(e, requis)| {
             !requis
                 && !s_annule(e)
+                && !exo_sans_zero_ni_libelles(e)
                 && modele
                     .contraintes
                     .iter()

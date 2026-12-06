@@ -47,6 +47,12 @@ export interface PageToken {
    * « Clavier », le i à 0,33 dans le blanc).
    */
   manque?: number;
+  /**
+   * Le jeton a été relu SEUL, dans sa boîte agrandie, et la seconde lecture a rendu le même
+   * texte avec assurance (`relecture.ts`, `avecLesConfirmations`) : deux lectures
+   * indépendantes qui s'accordent.
+   */
+  relu?: boolean;
 }
 
 /**

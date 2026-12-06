@@ -89,7 +89,14 @@ import { resolveFromTokenPlan } from "./token-plan.ts";
 import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
 import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
-import { avecLesRelectures, cellulesContredites, type LectureDeCellule } from "./relecture.ts";
+import { extrairePagesScannees } from "./pdf-image.ts";
+import {
+  avecLesConfirmations,
+  avecLesRelectures,
+  cellulesContredites,
+  jetonsDEnTeteARelire,
+  type LectureDeCellule,
+} from "./relecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { modeleOcr } from "../modeles.ts";
@@ -136,6 +143,16 @@ export interface PieceDuBanc {
   readonly jour: string;
   readonly sens: "achat" | "vente" | null;
   readonly dossier: { readonly matricule: string; readonly raison: string } | null;
+  /**
+   * La fiche de la contrepartie dans le dossier, telle que la première facture confirmée de
+   * ce tiers l'a créée (son matricule, son nom imprimé). Le banc ne la donne au moteur
+   * qu'avec `--tiers-connus` : il mesure alors une facture SUIVANTE de ce tiers.
+   */
+  readonly tiersConnu?: {
+    readonly code: string;
+    readonly matricule: string;
+    readonly raison: string;
+  };
   /** La devise du dossier (celle du pack) : celle d'une pièce qui n'en imprime aucune. */
   readonly deviseDuDossier: string;
   /**
@@ -160,6 +177,8 @@ export interface PieceDuBanc {
   /** Relire des cellules seules (une image d'une page) ; gardé en cache comme le relevé. */
   readonly relire?: (
     boites: readonly (readonly [number, number, number, number])[],
+    /** La page des boîtes ; la première à défaut. */
+    page?: number,
   ) => Promise<LectureDeCellule[] | null>;
 }
 
@@ -588,7 +607,9 @@ function mesurerLesRangees(
       v.designation,
       d,
       d !== null && (sansEspace(d) === vraie || sansEspace(d) === visuelle),
-      sansPreuve || l?.designation?.statut === "incertain",
+      // une désignation est LUE, jamais affirmée (décision du 6 décembre 2026) : elle se
+      // montre, elle ne compte ni juste ni fausse
+      true,
     );
   }
   return out;
@@ -627,6 +648,15 @@ function contexteDeProduction(
   return c;
 }
 
+/** Les tiers que le dossier connaît pour cette pièce : sa fiche, si le banc la donne. */
+function tiersDuBanc(
+  piece: PieceDuBanc,
+  tiersConnus: boolean,
+): { code: string; matricule: string; raison_sociale: string }[] {
+  const t = tiersConnus ? piece.tiersConnu : undefined;
+  return t ? [{ code: t.code, matricule: t.matricule, raison_sociale: t.raison }] : [];
+}
+
 export async function mesurerLaPiece(
   db: pg.Pool,
   packId: string,
@@ -645,6 +675,8 @@ export async function mesurerLaPiece(
    * désignés, sur le MÊME relevé, dans le MÊME contexte.
    */
   garder?: (etat: EtatDeLaPiece) => void,
+  /** La fiche de la contrepartie est connue du dossier (`--tiers-connus`) : une facture suivante. */
+  tiersConnus = false,
 ): Promise<MesureDeLaPiece> {
   const base = {
     corpus: piece.corpus,
@@ -706,7 +738,7 @@ export async function mesurerLaPiece(
         dossier: piece.dossier
           ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
           : null,
-        tiers: [],
+        tiers: tiersDuBanc(piece, tiersConnus),
         formes_juridiques: c.formesJuridiques,
         ...(sensDeclare && piece.sens ? { sens: piece.sens } : {}),
         // La devise du DOSSIER (celle du pack), jamais celle de la vérité de la pièce.
@@ -846,6 +878,35 @@ export async function mesurerLaPiece(
       );
     }
   }
+  // La relecture zoomée : un numéro, une date, un matricule restés signalés, relus seuls
+  // (`relecture.ts`, `jetonsDEnTeteARelire`). Confirmés, ils sont `relu` ; le moteur rejoue.
+  const seuil = contexte.pack.confiance_du_texte;
+  if (piece.relire && typeof seuil === "number") {
+    const genres = new Map(contexte.grille.champs.map((c) => [c.code, c.type] as const));
+    const aRelire = jetonsDEnTeteARelire(tokens, sortie, genres);
+    const page = aRelire.length > 0 ? tokens[aRelire[0]!]!.page : 0;
+    const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
+    if (surLaPage.length > 0) {
+      const lues = await piece.relire(
+        surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+        page,
+      );
+      if (lues) {
+        const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
+        if (confirmes.some((t, i) => t !== tokens[i])) {
+          tokens = confirmes;
+          sortie = resoudreSur(
+            tokens,
+            contexte,
+            devise,
+            releve.marques,
+            exact,
+            releve.lecteur === "vision",
+          );
+        }
+      }
+    }
+  }
   const sudokuMs = Math.round(performance.now() - t0);
   if (brut)
     writeFileSync(
@@ -896,7 +957,7 @@ export async function mesurerLaPiece(
           dossier: piece.dossier
             ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
             : null,
-          tiers: [],
+          tiers: tiersDuBanc(piece, tiersConnus),
           formes_juridiques: contexte.formesJuridiques,
           ...(sensDeclare && piece.sens ? { sens: piece.sens } : {}),
           devise: piece.deviseDuDossier,
@@ -1171,13 +1232,21 @@ const jourDe = (v: unknown) =>
 
 /** Les relectures de cellules d'une image, gardées en cache par leurs boîtes. */
 function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc["relire"]> {
-  return async (boites) => {
-    const cle = JSON.stringify(boites);
+  return async (boites, page = 1) => {
+    const cle = JSON.stringify(page === 1 ? boites : { page, boites });
     const deja = existsSync(garde)
       ? (JSON.parse(readFileSync(garde, "utf8")) as Record<string, LectureDeCellule[]>)
       : {};
     if (deja[cle]) return deja[cle];
-    const lues = await relireDesCellules(new Uint8Array(readFileSync(chemin)), boites);
+    // un PDF se relit sur l'image de sa page (un scan : son image, telle que l'OCR l'a lue)
+    let image = new Uint8Array(readFileSync(chemin));
+    if (chemin.endsWith(".pdf")) {
+      const pages = await extrairePagesScannees(image, page);
+      const p = pages.find((x) => x.page === page);
+      if (!p) return null;
+      image = new Uint8Array(Buffer.from(p.dataUrl.slice(p.dataUrl.indexOf(",") + 1), "base64"));
+    }
+    const lues = await relireDesCellules(image, boites);
     if (lues) writeFileSync(garde, JSON.stringify({ ...deja, [cle]: lues }));
     return lues;
   };
@@ -1374,6 +1443,7 @@ function corpusFacturesTunisie(
       };
       const achat = v.client.matricule_fiscal !== null && /^\d{7}/u.test(v.client.matricule_fiscal);
       const dossierDeLaPiece = achat ? v.client : v.emetteur;
+      const contrepartie = achat ? v.emetteur : v.client;
       const t = v.totaux;
       const avoir = v.type_document === "avoir";
       const concepts: Record<string, unknown> = {
@@ -1440,9 +1510,29 @@ function corpusFacturesTunisie(
               raison: dossierDeLaPiece.raison_sociale ?? dossierDeLaPiece.nom ?? "",
             }
           : null,
+        // La fiche de la contrepartie : son nom tel que la pièce l'imprime (arabe sur une
+        // pièce arabe, français ailleurs), celui que la personne a confirmé une fois.
+        ...(contrepartie.matricule_fiscal
+          ? {
+              tiersConnu: {
+                code: contrepartie.matricule_fiscal,
+                matricule: contrepartie.matricule_fiscal,
+                raison:
+                  (arabe
+                    ? (contrepartie.raison_sociale_ar ?? contrepartie.nom_ar)
+                    : (contrepartie.raison_sociale ?? contrepartie.nom)) ??
+                  contrepartie.raison_sociale ??
+                  contrepartie.nom ??
+                  "",
+              },
+            }
+          : {}),
         concepts,
         confondus: { date_emission: "date_operation" },
         verite: "partielle",
+        ...(existsSync(fichier) && lecteur === "paddle"
+          ? { relire: relireDuFichier(fichier, join(cache, `factures-tunisie-${id}.relu.json`)) }
+          : {}),
         releve: existsSync(fichier)
           ? releveDuFichier(
               fichier,
@@ -2240,6 +2330,7 @@ async function principal(): Promise<void> {
       entrees: { type: "string" },
       // Le sens de chaque pièce déclaré par la personne, comme à la capture.
       "sens-declare": { type: "boolean" },
+      "tiers-connus": { type: "boolean" },
       juridiction: { type: "string" },
       // `paddle` (défaut) ou `qwen` : voir l'en-tête.
       lecteur: { type: "string" },
@@ -2317,6 +2408,8 @@ async function principal(): Promise<void> {
         values.brut,
         garde,
         values["sens-declare"],
+        undefined,
+        values["tiers-connus"],
       );
       mesures.push(m);
       const n = (i: Issue) => m.champs.filter((c) => c.issue === i).length;

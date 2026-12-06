@@ -39,13 +39,17 @@ on:
         description: "Écrire au journal les relevés OCR gardés de TOUTES les pièces (rejouer le banc ailleurs sans l'artefact ni l'OCR)"
         type: boolean
         default: false
+      tiers_connus:
+        description: "La fiche de la contrepartie est connue du dossier (--tiers-connus) : une facture suivante"
+        type: boolean
+        default: false
       jeu:
         description: "Le dossier du jeu de factures (ex. outils/jeu-factures-tunisie-photos)"
         required: false
         default: "outils/jeu-factures-tunisie"
 
 concurrency:
-  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}
+  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}
   cancel-in-progress: false
 
 jobs:
@@ -135,6 +139,7 @@ jobs:
           cas=""
           [ -n "${{ inputs.cas }}" ] && cas="--cas ${{ inputs.cas }}"
           [ "${{ inputs.sens_declare }}" = "true" ] && cas="$cas --sens-declare"
+          [ "${{ inputs.tiers_connus }}" = "true" ] && cas="$cas --tiers-connus"
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \

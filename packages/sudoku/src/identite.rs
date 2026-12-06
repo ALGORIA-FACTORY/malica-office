@@ -283,6 +283,30 @@ pub fn assurance(
             };
             (compact(&d.matricule), compact)
         });
+    let compacter = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_uppercase)
+            .collect()
+    };
+    let connus_compacts: BTreeSet<String> = entree
+        .connus
+        .as_ref()
+        .map(|c| {
+            c.dossier
+                .iter()
+                .flat_map(|d| [Some(d.matricule.as_str()), d.raison_sociale.as_deref()])
+                .chain(
+                    c.tiers
+                        .iter()
+                        .flat_map(|t| [Some(t.matricule.as_str()), t.raison_sociale.as_deref()]),
+                )
+                .flatten()
+                .map(compacter)
+                .filter(|k| !k.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
     for (code, c) in champs.iter_mut() {
         if garantis.contains(code.as_str()) || !matches!(c.statut.as_str(), "prouve" | "conforme") {
             continue;
@@ -294,6 +318,12 @@ pub fn assurance(
             .as_ref()
             .is_some_and(|(m, compact)| !m.is_empty() && compact(v) == *m)
         {
+            continue;
+        }
+        // Une valeur égale à ce que le dossier connaît — le nom ou le matricule de sa fiche,
+        // celle d'un tiers — est lue DEUX fois : sur la pièce, et dans la fiche confirmée par
+        // la personne. Une lecture fausse ne retombe pas exactement sur la fiche.
+        if !v.trim().is_empty() && connus_compacts.contains(&compacter(v)) {
             continue;
         }
         if c.refs

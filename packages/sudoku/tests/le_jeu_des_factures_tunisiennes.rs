@@ -190,3 +190,23 @@ fn le_matricule_ecrit_plus_souvent_et_bien_forme_l_emporte_sur_une_lecture_isole
     let c = resoudre(&e)["champs"]["matricule_fiscal_emetteur"].clone();
     assert_ne!(c["valeur"].as_str(), Some("0673512V/A/M/000"), "{c}");
 }
+
+#[test]
+fn un_numero_relu_seul_a_l_identique_est_assure() {
+    // « 2026-0118 », un caractère à 0,73 sur la page : signalé ; relu seul, agrandi, et lu
+    // pareil avec assurance (`relu`), il est affirmé
+    let mut e = entree("FACT_015");
+    let c = resoudre(&e)["champs"]["numero_facture"].clone();
+    assert_eq!(c["statut"], "signale", "{c}");
+    for j in e["jetons"].as_array_mut().unwrap() {
+        if j["texte"] == "2026-0118" {
+            j["relu"] = serde_json::json!(true);
+        }
+    }
+    let c = resoudre(&e)["champs"]["numero_facture"].clone();
+    assert_eq!(
+        (c["valeur"].as_str(), c["statut"].as_str()),
+        (Some("2026-0118"), Some("conforme")),
+        "{c}"
+    );
+}
