@@ -97,3 +97,6 @@ apps/web/e2e/sortie-rapport/
 outils/recette/dernier-passage.json
 outils/recette/passage-*.log
 __pycache__/
+
+# Le jeu photographié se rend depuis le jeu d'origine (photographier.py), il ne se versionne pas
+/outils/jeu-factures-tunisie-photos/

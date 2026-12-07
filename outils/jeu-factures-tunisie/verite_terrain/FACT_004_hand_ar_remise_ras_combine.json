@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_004_hand_ar_remise_ras_combine.pdf",
+  "style": "hand_ar",
+  "langue": "arabe",
+  "manuscrit": true,
+  "degradation": 1,
+  "scenario": "remise_ras_combine",
+  "type_document": "facture",
+  "numero": "2026-0208",
+  "numero_carnet_imprime": "002456",
+  "date": "2026-01-12",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Imprimerie Zitouna",
+    "raison_sociale_ar": "مطبعة الزيتونة",
+    "forme": "SARL",
+    "activite": "Imprimerie et arts graphiques",
+    "adresse": "23, Rue Ibn Khaldoun, Gabès",
+    "telephone": "75 270 984",
+    "matricule_fiscal": "1275590R/A/M/000",
+    "rne": "1275590R"
+  },
+  "client": {
+    "nom": "Société Medina Retail",
+    "nom_ar": "شركة المدينة للتجارة",
+    "adresse": "Centre commercial Ennakhil (succursale 2), La Marsa",
+    "matricule_fiscal": "1563390Q/A/E/002",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Affiches 60x80 papier couché",
+      "designation_ar": "معلقات 60x80 ورق مصقول",
+      "unite": "ex.",
+      "quantite": 100.0,
+      "pu_ht": "2.579",
+      "remise_pct": 5.0,
+      "total_ht": "245.005",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Cartes de visite 350 g — boîte 500",
+      "designation_ar": "بطاقات زيارة 350 غ — علبة 500",
+      "unite": "boîte",
+      "quantite": 5.0,
+      "pu_ht": "42.120",
+      "remise_pct": 3.0,
+      "total_ht": "204.282",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Carnets de bons de livraison 50x3",
+      "designation_ar": "دفاتر وصولات تسليم 50x3",
+      "unite": "carnet",
+      "quantite": 20.0,
+      "pu_ht": "13.150",
+      "remise_pct": 0.0,
+      "total_ht": "263.000",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Impression catalogue A4 quadri 24 pages",
+      "designation_ar": "طباعة كتالوج A4 ملون 24 صفحة",
+      "unite": "ex.",
+      "quantite": 100.0,
+      "pu_ht": "3.682",
+      "remise_pct": 0.0,
+      "total_ht": "368.200",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "1099.700",
+    "remises_lignes": "19.213",
+    "remise_globale_pct": 10.0,
+    "remise_globale": "108.049",
+    "total_ht_net": "972.438",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "972.438"
+    },
+    "tva": {
+      "19": "184.763"
+    },
+    "tva_due": "184.763",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "1158.201",
+    "retenue_source": "11.582",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "1146.619"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": "Retenue à la source 1 % (TTC d'au moins 1 000 DT)",
+  "montant_en_lettres": "ألف و مائة و ثمانية و خمسون دينار ومئتان و واحد مليم",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

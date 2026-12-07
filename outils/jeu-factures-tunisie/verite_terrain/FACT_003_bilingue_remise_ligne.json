@@ -1,0 +1,104 @@
+{
+  "fichier": "FACT_003_bilingue_remise_ligne.pdf",
+  "style": "bilingue",
+  "langue": "bilingue",
+  "manuscrit": false,
+  "degradation": 2,
+  "scenario": "remise_ligne",
+  "type_document": "facture",
+  "numero": "FA-2026/00184",
+  "numero_carnet_imprime": null,
+  "date": "2026-01-11",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Huilerie Oliva Sfax",
+    "raison_sociale_ar": "معصرة أوليفا صفاقس",
+    "forme": "SA",
+    "activite": "Production et export d'huile d'olive",
+    "adresse": "Route de Mahdia km 11, Sfax",
+    "telephone": "74 683 250",
+    "matricule_fiscal": "0912468H/A/M/000",
+    "rne": "0912468H"
+  },
+  "client": {
+    "nom": "Hôtel Les Dunes Bleues",
+    "nom_ar": "نزل الكثبان الزرقاء",
+    "adresse": "Zone Touristique, Djerba Midoun",
+    "matricule_fiscal": "0764310H/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Huile d'olive vierge extra 1 L — carton 12",
+      "designation_ar": "زيت زيتون بكر ممتاز 1 لتر — كرتونة 12",
+      "unite": "carton",
+      "quantite": 200.0,
+      "pu_ht": "212.724",
+      "remise_pct": 15.0,
+      "total_ht": "36163.080",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Grignons d'olive",
+      "designation_ar": "فيتورة الزيتون",
+      "unite": "tonne",
+      "quantite": 2.0,
+      "pu_ht": "94.145",
+      "remise_pct": 7.5,
+      "total_ht": "174.168",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Huile d'olive vierge extra — vrac",
+      "designation_ar": "زيت زيتون بكر ممتاز — سائب",
+      "unite": "kg",
+      "quantite": 250.0,
+      "pu_ht": "17.270",
+      "remise_pct": 5.0,
+      "total_ht": "4101.625",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "47050.590",
+    "remises_lignes": "6611.717",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "40438.873",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "40438.873"
+    },
+    "tva": {
+      "19": "7683.386"
+    },
+    "tva_due": "7683.386",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "48123.259",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "48123.259"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "quarante-huit mille cent vingt-trois dinars et deux cent cinquante-neuf millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "rect",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

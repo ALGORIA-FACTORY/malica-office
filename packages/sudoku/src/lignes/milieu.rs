@@ -1484,17 +1484,48 @@ fn sortie(
             x < q.x0 - q.marge_g
         }
     };
-    let gauche: Vec<usize> = rang
+    // Un carnet arabe imprime « % | الكمية | البيان | س.ف | المجموع » : au-delà des quantités
+    // ne reste que le taux, et la désignation est ENTRE les quantités et les prix. Le côté
+    // de la désignation est celui qui porte des lettres (jeu des factures tunisiennes du
+    // 5 décembre 2026 : « 19 » lu pour désignation de FACT_099).
+    let lettres = |k: usize| ctx.jetons[k].texte.chars().any(char::is_alphabetic);
+    let libres: Vec<usize> = rang
         .iter()
         .copied()
-        .filter(|&k| !lus.contains(&k) && au_dela(&ctx.jetons[k]))
+        .filter(|&k| !lus.contains(&k))
+        .collect();
+    let dela: Vec<usize> = libres
+        .iter()
+        .copied()
+        .filter(|&k| au_dela(&ctx.jetons[k]))
+        .collect();
+    let p = &regle.cols[P];
+    let entre_q_et_p = |j: &Jeton| {
+        let x = (j.x0 + j.x1) / 2.0;
+        if rtl {
+            x < q.x0 && x > p.x1
+        } else {
+            x > q.x1 && x < p.x0
+        }
+    };
+    let au_milieu = !dela.iter().any(|&k| lettres(k))
+        && libres
+            .iter()
+            .any(|&k| entre_q_et_p(&ctx.jetons[k]) && lettres(k));
+    let est_designation = |k: usize| {
+        if au_milieu {
+            entre_q_et_p(&ctx.jetons[k])
+        } else {
+            au_dela(&ctx.jetons[k])
+        }
+    };
+    let gauche: Vec<usize> = libres
+        .iter()
+        .copied()
+        .filter(|&k| est_designation(k))
         .collect();
     let taux = if avec_taux {
-        ctx.taux_parmi(
-            rang.iter()
-                .copied()
-                .filter(|&k| !lus.contains(&k) && !au_dela(&ctx.jetons[k])),
-        )
+        ctx.taux_parmi(libres.iter().copied().filter(|&k| !est_designation(k)))
     } else {
         None
     };

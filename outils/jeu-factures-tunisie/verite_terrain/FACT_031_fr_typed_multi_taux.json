@@ -1,0 +1,96 @@
+{
+  "fichier": "FACT_031_fr_typed_multi_taux.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "multi_taux",
+  "type_document": "facture",
+  "numero": "FA-2026/00281",
+  "numero_carnet_imprime": null,
+  "date": "2026-04-26",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Pharmed Répartition",
+    "raison_sociale_ar": "فارماد للتوزيع",
+    "forme": "SA",
+    "activite": "Répartition de produits pharmaceutiques",
+    "adresse": "Rue de l'Énergie Solaire, Z.I. Charguia II, Ariana",
+    "telephone": "71 940 377",
+    "matricule_fiscal": "0675512V/A/M/000",
+    "rne": "0675512V"
+  },
+  "client": {
+    "nom": "Groupe Atlas Négoce",
+    "nom_ar": "مجمع أطلس للتجارة",
+    "adresse": "Rue de Marseille, Sousse",
+    "matricule_fiscal": "0988125A/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Amoxicilline 1 g — boîte 14 cp",
+      "designation_ar": "أموكسيسيلين 1 غ — علبة 14 قرص",
+      "unite": "boîte",
+      "quantite": 10.0,
+      "pu_ht": "6.401",
+      "remise_pct": 0.0,
+      "total_ht": "64.010",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Gants d'examen nitrile — boîte 100",
+      "designation_ar": "قفازات فحص — علبة 100",
+      "unite": "boîte",
+      "quantite": 100.0,
+      "pu_ht": "15.585",
+      "remise_pct": 0.0,
+      "total_ht": "1558.500",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "1622.510",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "1622.510",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "1558.500",
+      "7": "64.010"
+    },
+    "tva": {
+      "19": "296.115",
+      "7": "4.481"
+    },
+    "tva_due": "300.596",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "1924.106",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "1924.106"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "mille neuf cent vingt-quatre dinars et cent six millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "both",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

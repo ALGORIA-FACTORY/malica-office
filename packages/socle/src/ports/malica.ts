@@ -47,6 +47,19 @@ export interface PageToken {
    * « Clavier », le i à 0,33 dans le blanc).
    */
   manque?: number;
+  /**
+   * Le jeton a été relu SEUL, dans sa boîte agrandie, et la seconde lecture a rendu le même
+   * texte avec assurance (`relecture.ts`, `avecLesConfirmations`) : deux lectures
+   * indépendantes qui s'accordent.
+   */
+  relu?: boolean;
+  /**
+   * Quand l'OCR a lu la page redressée ou remise d'aplomb (une photo prise de travers) et non
+   * l'image reçue : l'homographie 3×3, ligne par ligne, qui porte un point de la page lue
+   * (coordonnées normalisées, celles de `x0`…`y1`) dans l'image reçue. Le moteur raisonne sur
+   * la page lue ; l'écran surligne sur l'image qu'il montre (`citer`, `token-plan.ts`).
+   */
+  versLaPhoto?: readonly number[];
 }
 
 /**

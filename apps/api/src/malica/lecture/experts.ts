@@ -37,18 +37,42 @@ const JETONS_D_UN_REPERE = 12;
 /** Un montant en lettres tient en quarante mots au plus. */
 const MOTS_D_UN_MONTANT = 40;
 
-/** Deux jetons de la même rangée, le second juste après le premier. */
-function memeRangee(a: PageToken, b: PageToken): boolean {
+/** Une ponctuation seule, sans lettre ni chiffre (« : » glissé entre deux mots). */
+const ponctuationSeule = (t: PageToken) => !/[\p{L}\p{N}]/u.test(t.text);
+
+/**
+ * Deux jetons de la même rangée, le second juste après le premier dans le sens de lecture :
+ * à sa droite, ou à sa gauche sur une rangée de droite à gauche (« 25 | جوان | 2026 » ; jeu
+ * des factures tunisiennes du 5 décembre 2026, aucune date arabe en lettres n'était lue).
+ */
+function memeRangee(a: PageToken, b: PageToken, rtl: boolean): boolean {
   const h = Math.min(a.y1 - a.y0, b.y1 - b.y0);
-  return a.page === b.page && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * h && b.x0 >= a.x0;
+  return (
+    a.page === b.page &&
+    Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * h &&
+    (rtl ? b.x1 <= a.x1 : b.x0 >= a.x0)
+  );
 }
 
-/** Les fenêtres de 2 à `n` jetons d'une même rangée qui commencent au jeton `i`. */
+/**
+ * Les fenêtres de 2 à `n` jetons d'une même rangée qui commencent au jeton `i`, dans le sens de
+ * lecture de la rangée ; une ponctuation seule glissée entre deux jetons (« 25 | : | جوان »)
+ * en est sautée.
+ */
 function fenetres(plan: readonly PageToken[], i: number, n: number): PageToken[][] {
   const out: PageToken[][] = [];
-  for (let k = i + 1; k < plan.length && k < i + n; k++) {
-    if (!memeRangee(plan[k - 1]!, plan[k]!)) break;
-    out.push(plan.slice(i, k + 1));
+  for (const rtl of [false, true]) {
+    const f: PageToken[] = [plan[i]!];
+    for (let k = i + 1; k < plan.length && f.length < n && k <= i + 2 * n; k++) {
+      const t = plan[k]!;
+      if (ponctuationSeule(t) && (memeRangee(plan[i]!, t, rtl) || memeRangee(plan[i]!, t, !rtl)))
+        continue;
+      if (!memeRangee(f[f.length - 1]!, t, rtl)) break;
+      f.push(t);
+      out.push([...f]);
+    }
+    // une rangée de gauche à droite n'a pas de lecture de droite à gauche à essayer
+    if (!rtl && out.length > 0) break;
   }
   return out;
 }
@@ -60,12 +84,15 @@ export function datesDuPlan(
 ): { date: string | null; date_fin?: number }[] {
   // L'OCR colle le mois à l'année (« 04 | février2026 », 100/C-05) : un texte qui ne se
   // lit pas se relit, ses lettres et ses chiffres décollés.
+  // Sur une rangée de droite à gauche, l'OCR colle au jour le deux-points de l'étiquette
+  // (« التاريخ : 27 جويلية 2026 » relevé « 27: | جويلية | 2026 ») : il se relit sans lui. Un
+  // deux-points ne sépare aucune date (ni « / », ni « - », ni « . ») : il n'en fabrique pas.
+  const decolle = (texte: string) =>
+    texte.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2");
   const lire = (texte: string) =>
     normalizeDate(texte, regles.dates) ??
-    normalizeDate(
-      texte.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2"),
-      regles.dates,
-    );
+    normalizeDate(decolle(texte), regles.dates) ??
+    (texte.includes(":") ? normalizeDate(decolle(texte.replace(/:/gu, " ")), regles.dates) : null);
   const seules = plan.map((t) =>
     /^\d/u.test(t.text.trim()) ? lire(t.text) : normalizeDate(t.text, regles.dates),
   );
@@ -76,7 +103,8 @@ export function datesDuPlan(
     if (!/^\d/u.test(t.text.trim())) return { date: null };
     for (const f of fenetres(plan, i, JETONS_D_UNE_DATE)) {
       const dernier = f[f.length - 1]!;
-      if (!/\d$/u.test(dernier.text.trim()) || f.some((_, k) => seules[i + k] !== null)) continue;
+      if (!/\d$/u.test(dernier.text.trim()) || f.some((x) => seules[plan.indexOf(x)] !== null))
+        continue;
       const d = lire(f.map((x) => x.text).join(" "));
       if (d !== null) return { date: d, date_fin: dernier.ordinal };
     }

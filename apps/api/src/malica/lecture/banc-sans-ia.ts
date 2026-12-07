@@ -89,7 +89,14 @@ import { resolveFromTokenPlan } from "./token-plan.ts";
 import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
 import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
-import { avecLesRelectures, cellulesContredites, type LectureDeCellule } from "./relecture.ts";
+import { extrairePagesScannees } from "./pdf-image.ts";
+import {
+  avecLesConfirmations,
+  avecLesRelectures,
+  cellulesContredites,
+  jetonsDEnTeteARelire,
+  type LectureDeCellule,
+} from "./relecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { modeleOcr } from "../modeles.ts";
@@ -136,6 +143,16 @@ export interface PieceDuBanc {
   readonly jour: string;
   readonly sens: "achat" | "vente" | null;
   readonly dossier: { readonly matricule: string; readonly raison: string } | null;
+  /**
+   * La fiche de la contrepartie dans le dossier, telle que la première facture confirmée de
+   * ce tiers l'a créée (son matricule, son nom imprimé). Le banc ne la donne au moteur
+   * qu'avec `--tiers-connus` : il mesure alors une facture SUIVANTE de ce tiers.
+   */
+  readonly tiersConnu?: {
+    readonly code: string;
+    readonly matricule: string;
+    readonly raison: string;
+  };
   /** La devise du dossier (celle du pack) : celle d'une pièce qui n'en imprime aucune. */
   readonly deviseDuDossier: string;
   /**
@@ -160,6 +177,8 @@ export interface PieceDuBanc {
   /** Relire des cellules seules (une image d'une page) ; gardé en cache comme le relevé. */
   readonly relire?: (
     boites: readonly (readonly [number, number, number, number])[],
+    /** La page des boîtes ; la première à défaut. */
+    page?: number,
   ) => Promise<LectureDeCellule[] | null>;
 }
 
@@ -340,6 +359,17 @@ interface Lecture {
   readonly juste: boolean;
 }
 
+/**
+ * Une vérité qui s'imprime de plusieurs façons sur la même pièce : le nom d'une partie en
+ * français ET en arabe (un en-tête bilingue, un carnet pré-imprimé). La lecture est juste si
+ * elle est l'une d'elles.
+ */
+interface UneDe {
+  readonly uneDe: readonly unknown[];
+}
+const estUneDe = (v: unknown): v is UneDe =>
+  v !== null && typeof v === "object" && Array.isArray((v as UneDe).uneDe);
+
 function comparer(
   champ: ChampDeGrille,
   attendu: unknown,
@@ -347,6 +377,10 @@ function comparer(
   contexte: ContexteDuSudoku,
   exposant: number,
 ): Lecture {
+  if (estUneDe(attendu)) {
+    const lectures = attendu.uneDe.map((a) => comparer(champ, a, sortie, contexte, exposant));
+    return lectures.find((l) => l.juste) ?? lectures[0] ?? { lu: null, juste: false };
+  }
   // La remise globale que les lignes ont fermée, quand le centre ne l'a pas lue : la production
   // l'inscrit sous son champ (`champsLusAInscrire`), le banc la juge donc aussi.
   const remiseDesLignes: ChampLu | undefined =
@@ -387,8 +421,15 @@ function comparer(
     case "date":
       // Une date-heure de la vérité : le moteur lit la date ; l'heure n'est pas un champ à lui.
       return { lu: v, juste: v === dateIso(attendu).slice(0, 10) };
-    case "montant":
-      return { lu: v, juste: entier(v) !== null && enUnites(attendu, exposant) === entier(v) };
+    case "montant": {
+      // Un montant que la preuve dit imprimé en négatif (une retenue, un acompte : « -43,199 »)
+      // vaut son montant, comme l'écriture le prend (`normaliser-montants.ts`, en valeur
+      // absolue) : le moteur rend le signe imprimé, le banc juge le montant.
+      const lu = entier(v);
+      const montant =
+        lu !== null && lu < 0 && imprimesNegatifs(contexte.grille).has(champ.code) ? -lu : lu;
+      return { lu: v, juste: montant !== null && enUnites(attendu, exposant) === montant };
+    }
     case "identifiant":
       return {
         lu: v,
@@ -427,6 +468,17 @@ function comparer(
       return { lu: v, juste: texteNormal(v) === texteNormal(attendu) };
     }
   }
+}
+
+/** Les champs que les preuves de la grille disent imprimés en négatif (`imprimes_negatifs`). */
+function imprimesNegatifs(grille: ContexteDuSudoku["grille"]): ReadonlySet<string> {
+  const codes = new Set<string>();
+  for (const p of grille.preuves) {
+    const e = p.expression as { imprimes_negatifs?: unknown } | null;
+    if (Array.isArray(e?.imprimes_negatifs))
+      for (const c of e.imprimes_negatifs) if (typeof c === "string") codes.add(c);
+  }
+  return codes;
 }
 
 /** Une raison sociale sans sa forme juridique (le pack les nomme) ni ses espaces. */
@@ -555,7 +607,9 @@ function mesurerLesRangees(
       v.designation,
       d,
       d !== null && (sansEspace(d) === vraie || sansEspace(d) === visuelle),
-      sansPreuve || l?.designation?.statut === "incertain",
+      // une désignation est LUE, jamais affirmée (décision du 6 décembre 2026) : elle se
+      // montre, elle ne compte ni juste ni fausse
+      true,
     );
   }
   return out;
@@ -594,6 +648,42 @@ function contexteDeProduction(
   return c;
 }
 
+/**
+ * La relecture zoomée du banc : les jetons d'identifiant et de date restés signalés, relus
+ * seuls par le second lecteur ; rendus `relu` quand la relecture concorde (`relecture.ts`).
+ * Les mêmes jetons, ou les jetons confirmés.
+ */
+async function confirmerLEnTete(
+  piece: PieceDuBanc,
+  tokens: PageToken[],
+  sortie: SortieDuSudoku,
+  contexte: ContexteDuSudoku,
+): Promise<PageToken[]> {
+  const seuil = contexte.pack.confiance_du_texte;
+  if (!piece.relire || typeof seuil !== "number") return tokens;
+  const genres = new Map(contexte.grille.champs.map((c) => [c.code, c.type] as const));
+  const aRelire = jetonsDEnTeteARelire(tokens, sortie, genres);
+  if (aRelire.length === 0) return tokens;
+  const page = tokens[aRelire[0]!]!.page;
+  const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
+  const lues = await piece.relire(
+    surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+    page,
+  );
+  if (!lues) return tokens;
+  const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
+  return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
+}
+
+/** Les tiers que le dossier connaît pour cette pièce : sa fiche, si le banc la donne. */
+function tiersDuBanc(
+  piece: PieceDuBanc,
+  tiersConnus: boolean,
+): { code: string; matricule: string; raison_sociale: string }[] {
+  const t = tiersConnus ? piece.tiersConnu : undefined;
+  return t ? [{ code: t.code, matricule: t.matricule, raison_sociale: t.raison }] : [];
+}
+
 export async function mesurerLaPiece(
   db: pg.Pool,
   packId: string,
@@ -612,6 +702,8 @@ export async function mesurerLaPiece(
    * désignés, sur le MÊME relevé, dans le MÊME contexte.
    */
   garder?: (etat: EtatDeLaPiece) => void,
+  /** La fiche de la contrepartie est connue du dossier (`--tiers-connus`) : une facture suivante. */
+  tiersConnus = false,
 ): Promise<MesureDeLaPiece> {
   const base = {
     corpus: piece.corpus,
@@ -673,7 +765,7 @@ export async function mesurerLaPiece(
         dossier: piece.dossier
           ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
           : null,
-        tiers: [],
+        tiers: tiersDuBanc(piece, tiersConnus),
         formes_juridiques: c.formesJuridiques,
         ...(sensDeclare && piece.sens ? { sens: piece.sens } : {}),
         // La devise du DOSSIER (celle du pack), jamais celle de la vérité de la pièce.
@@ -707,6 +799,15 @@ export async function mesurerLaPiece(
       let relue = false;
       const exigences = cf.exigencesSansIa ?? [];
       const sansIaAvantRelecture = prouveePourLEcriture(s, exigences);
+      // la relecture zoomée de l'en-tête d'abord, comme la production (`sudoku.ts`)
+      if (releve.lecteur === "paddle") {
+        const confirmes = await confirmerLEnTete(piece, t, s, cf);
+        if (confirmes !== t) {
+          t = confirmes;
+          s = resoudreSur(t, cf, devise, releve.marques, exact, vision);
+          relue = true;
+        }
+      }
       const ht = champsDeLaGrille(cf.grille).ht;
       const indices =
         piece.relire && ht && releve.lecteur === "paddle" ? cellulesContredites(t, s, ht) : [];
@@ -740,7 +841,9 @@ export async function mesurerLaPiece(
           juste:
             vrai === undefined || vrai === null || lu === null || lu === undefined
               ? null
-              : nomNormal(lu, cf) === nomNormal(vrai, cf),
+              : (estUneDe(vrai) ? vrai.uneDe : [vrai]).some(
+                  (v) => nomNormal(lu, cf) === nomNormal(v, cf),
+                ),
         };
       }
       production = {
@@ -813,6 +916,21 @@ export async function mesurerLaPiece(
       );
     }
   }
+  // La relecture zoomée : un numéro, une date, un matricule restés signalés, relus seuls.
+  {
+    const confirmes = await confirmerLEnTete(piece, tokens, sortie, contexte);
+    if (confirmes !== tokens) {
+      tokens = confirmes;
+      sortie = resoudreSur(
+        tokens,
+        contexte,
+        devise,
+        releve.marques,
+        exact,
+        releve.lecteur === "vision",
+      );
+    }
+  }
   const sudokuMs = Math.round(performance.now() - t0);
   if (brut)
     writeFileSync(
@@ -863,7 +981,7 @@ export async function mesurerLaPiece(
           dossier: piece.dossier
             ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
             : null,
-          tiers: [],
+          tiers: tiersDuBanc(piece, tiersConnus),
           formes_juridiques: contexte.formesJuridiques,
           ...(sensDeclare && piece.sens ? { sens: piece.sens } : {}),
           devise: piece.deviseDuDossier,
@@ -1096,6 +1214,7 @@ export function matriculePiege(
  * signature) ne sont jamais « normales » — leur silence reste à travailler.
  */
 function absenteDeLaLecture(attendu: unknown, type: string, tokens: readonly PageToken[]): boolean {
+  if (estUneDe(attendu)) return attendu.uneDe.every((a) => absenteDeLaLecture(a, type, tokens));
   if (type === "liste" || type === "booleen") return false;
   const replie = (t: string) =>
     texteNormal(t)
@@ -1137,13 +1256,21 @@ const jourDe = (v: unknown) =>
 
 /** Les relectures de cellules d'une image, gardées en cache par leurs boîtes. */
 function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc["relire"]> {
-  return async (boites) => {
-    const cle = JSON.stringify(boites);
+  return async (boites, page = 1) => {
+    const cle = JSON.stringify(page === 1 ? boites : { page, boites });
     const deja = existsSync(garde)
       ? (JSON.parse(readFileSync(garde, "utf8")) as Record<string, LectureDeCellule[]>)
       : {};
     if (deja[cle]) return deja[cle];
-    const lues = await relireDesCellules(new Uint8Array(readFileSync(chemin)), boites);
+    // un PDF se relit sur l'image de sa page (un scan : son image, telle que l'OCR l'a lue)
+    let image = new Uint8Array(readFileSync(chemin));
+    if (chemin.endsWith(".pdf")) {
+      const pages = await extrairePagesScannees(image, page);
+      const p = pages.find((x) => x.page === page);
+      if (!p) return null;
+      image = new Uint8Array(Buffer.from(p.dataUrl.slice(p.dataUrl.indexOf(",") + 1), "base64"));
+    }
+    const lues = await relireDesCellules(image, boites);
     if (lues) writeFileSync(garde, JSON.stringify({ ...deja, [cle]: lues }));
     return lues;
   };
@@ -1271,6 +1398,175 @@ function rendu(dossier: string, id: string): string | null {
 }
 
 const lireJson = <T>(f: string): T => JSON.parse(readFileSync(f, "utf8")) as T;
+
+/**
+ * Le jeu des 100 factures tunisiennes (décembre 2026, `outils/jeu-factures-tunisie`) : un PDF
+ * par facture (une image de scan, de photo ou de carnet manuscrit) et sa vérité terrain. La
+ * pièce se lit du côté de son CLIENT quand il a un matricule tunisien (un achat du dossier
+ * client), sinon du côté de son émetteur (une vente : client passager, export). Les noms se
+ * jugent dans l'écriture imprimée : l'arabe pour les pièces arabes. La vérité est partielle :
+ * seuls les champs qu'elle nomme se mesurent.
+ */
+function corpusFacturesTunisie(
+  dossier: string,
+  cache: string,
+  deviseDuPack: string,
+  lecteur: LecteurDuBanc,
+): PieceDuBanc[] {
+  interface Partie {
+    raison_sociale?: string;
+    raison_sociale_ar?: string;
+    nom?: string;
+    nom_ar?: string;
+    matricule_fiscal: string | null;
+  }
+  interface Ligne {
+    designation: string;
+    designation_ar?: string;
+    quantite: number;
+    pu_ht: string;
+    remise_pct: number;
+    total_ht: string;
+    taux_tva: number;
+  }
+  interface Verite {
+    fichier: string;
+    style: string;
+    langue: string;
+    degradation: number;
+    manuscrit: boolean;
+    type_document: "facture" | "note_honoraires" | "avoir";
+    numero: string;
+    /** Le numéro d'un carnet, imprimé en rouge : le seul numéro que porte la pièce. */
+    numero_carnet_imprime?: string | null;
+    date: string;
+    facture_origine: string | null;
+    emetteur: Partie;
+    client: Partie;
+    lignes: Ligne[];
+    totaux: Record<string, string | number | Record<string, string>>;
+    attestation_suspension: string | null;
+  }
+  const nonNul = (v: unknown) => v != null && Number(v) !== 0;
+  return readdirSync(join(dossier, "verite_terrain"))
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => {
+      const v = lireJson<Verite>(join(dossier, "verite_terrain", f));
+      const id = f.replace(/\.json$/u, "");
+      const arabe = v.style.endsWith("_ar") || v.style === "ar_typed";
+      // Le nom imprimé : l'arabe d'une pièce arabe, le français d'une pièce française, l'un
+      // ou l'autre quand les deux s'impriment (bilingue, en-tête pré-imprimé d'un carnet,
+      // en-tête arabe et cachet en français).
+      const nom = (p: Partie): unknown => {
+        const fr = p.raison_sociale ?? p.nom ?? null;
+        const ar = p.raison_sociale_ar ?? p.nom_ar ?? null;
+        if (fr && ar && (arabe || v.style === "bilingue" || v.manuscrit))
+          return { uneDe: [ar, fr] };
+        return (arabe ? ar : fr) ?? ar;
+      };
+      const achat = v.client.matricule_fiscal !== null && /^\d{7}/u.test(v.client.matricule_fiscal);
+      const dossierDeLaPiece = achat ? v.client : v.emetteur;
+      const contrepartie = achat ? v.emetteur : v.client;
+      const t = v.totaux;
+      const avoir = v.type_document === "avoir";
+      const concepts: Record<string, unknown> = {
+        // Un carnet manuscrit ne porte que son numéro pré-imprimé (« N° 002941 ») : le numéro
+        // de la vérité n'y est écrit nulle part (FACT_011, vérifié sur l'image).
+        [avoir ? "numero_avoir" : "numero_facture"]: v.numero_carnet_imprime ?? v.numero,
+        [avoir ? "date_avoir" : "date_operation"]: v.date,
+        raison_sociale_emetteur: nom(v.emetteur),
+        matricule_fiscal_emetteur: v.emetteur.matricule_fiscal,
+        nom_client: nom(v.client),
+        ...(v.client.matricule_fiscal
+          ? { matricule_fiscal_client: v.client.matricule_fiscal }
+          : {}),
+        total_ht: t["total_ht_net"],
+        total_ttc: t["total_ttc"],
+        ...(nonNul(t["droit_timbre"]) ? { droit_timbre: t["droit_timbre"] } : {}),
+        ...(Object.keys((t["tva"] as Record<string, string>) ?? {}).length
+          ? {
+              [avoir ? "montant_tva" : "montant_tva_par_taux"]: avoir ? t["tva_due"] : t["tva"],
+              ...(avoir ? {} : { base_tva_par_taux: t["bases_tva"] }),
+            }
+          : {}),
+        ...(nonNul(t["fodec"]) ? { montant_fodec: t["fodec"] } : {}),
+        ...(avoir
+          ? { ...(v.facture_origine ? { ref_facture_origine: v.facture_origine } : {}) }
+          : {
+              ...(nonNul(t["remise_globale"]) ? { remise_globale: t["remise_globale"] } : {}),
+              ...(nonNul(t["retenue_source"])
+                ? { montant_retenue_source: t["retenue_source"] }
+                : {}),
+              ...(nonNul(t["acompte"]) ? { acomptes_deduits: t["acompte"] } : {}),
+              ...(nonNul(t["tva_suspendue"]) ? { montant_tva_suspendue: t["tva_suspendue"] } : {}),
+              ...(v.attestation_suspension
+                ? { ref_attestation_suspension: v.attestation_suspension }
+                : {}),
+              ...(nonNul(t["retenue_source"]) || nonNul(t["acompte"]) || nonNul(t["retenue_tva"])
+                ? { net_a_payer: t["net_a_payer"] }
+                : {}),
+            }),
+        lignes: v.lignes.map((l) => ({
+          designation: arabe ? (l.designation_ar ?? l.designation) : l.designation,
+          quantite: String(l.quantite),
+          prix_unitaire_ht: l.pu_ht,
+          montant_ligne_ht: l.total_ht,
+          taux_tva_ligne: String(l.taux_tva),
+        })),
+      };
+      const fichier = join(dossier, "pdf", v.fichier);
+      return {
+        corpus: "factures-tunisie",
+        id,
+        type: avoir ? "avoir" : achat ? "facture_achat" : "facture_vente",
+        grille: avoir ? "avoir" : "facture",
+        rendu: v.degradation >= 3 ? "photo" : "scan",
+        langue: v.langue === "arabe" ? "ar" : v.langue === "bilingue" ? "hybride" : "fr",
+        gabarit: v.style,
+        devise: deviseDuPack,
+        deviseDuDossier: deviseDuPack,
+        jour: jourDe(v.date),
+        sens: achat ? "achat" : "vente",
+        dossier: dossierDeLaPiece.matricule_fiscal
+          ? {
+              matricule: dossierDeLaPiece.matricule_fiscal,
+              raison: dossierDeLaPiece.raison_sociale ?? dossierDeLaPiece.nom ?? "",
+            }
+          : null,
+        // La fiche de la contrepartie : son nom tel que la pièce l'imprime (arabe sur une
+        // pièce arabe, français ailleurs), celui que la personne a confirmé une fois.
+        ...(contrepartie.matricule_fiscal
+          ? {
+              tiersConnu: {
+                code: contrepartie.matricule_fiscal,
+                matricule: contrepartie.matricule_fiscal,
+                raison:
+                  (arabe
+                    ? (contrepartie.raison_sociale_ar ?? contrepartie.nom_ar)
+                    : (contrepartie.raison_sociale ?? contrepartie.nom)) ??
+                  contrepartie.raison_sociale ??
+                  contrepartie.nom ??
+                  "",
+              },
+            }
+          : {}),
+        concepts,
+        confondus: { date_emission: "date_operation" },
+        verite: "partielle",
+        ...(existsSync(fichier) && lecteur === "paddle"
+          ? { relire: relireDuFichier(fichier, join(cache, `factures-tunisie-${id}.relu.json`)) }
+          : {}),
+        releve: existsSync(fichier)
+          ? releveDuFichier(
+              fichier,
+              gardeDuReleve(cache, `factures-tunisie-${id}`, lecteur),
+              lecteur,
+            )
+          : () => Promise.reject(new Error("PDF absent")),
+      } satisfies PieceDuBanc;
+    });
+}
 
 /** Le jeu d'ALGORIA : la vérité couvre toute la grille de chaque pièce. */
 function corpusAlgoria(
@@ -1618,6 +1914,8 @@ export function chargerLeCorpus(
       return corpusDuDirigeant(chemin, deviseDuPack);
     case "dirigeant-texte":
       return corpusDuDirigeant(chemin, deviseDuPack, true);
+    case "factures-tunisie":
+      return corpusFacturesTunisie(chemin, cache, deviseDuPack, lecteur);
     case "photo":
       return corpusPhoto(chemin, resolve(reste[1] ?? ""), cache, deviseDuPack, lecteur);
     default:
@@ -2056,6 +2354,7 @@ async function principal(): Promise<void> {
       entrees: { type: "string" },
       // Le sens de chaque pièce déclaré par la personne, comme à la capture.
       "sens-declare": { type: "boolean" },
+      "tiers-connus": { type: "boolean" },
       juridiction: { type: "string" },
       // `paddle` (défaut) ou `qwen` : voir l'en-tête.
       lecteur: { type: "string" },
@@ -2133,6 +2432,8 @@ async function principal(): Promise<void> {
         values.brut,
         garde,
         values["sens-declare"],
+        undefined,
+        values["tiers-connus"],
       );
       mesures.push(m);
       const n = (i: Issue) => m.champs.filter((c) => c.issue === i).length;

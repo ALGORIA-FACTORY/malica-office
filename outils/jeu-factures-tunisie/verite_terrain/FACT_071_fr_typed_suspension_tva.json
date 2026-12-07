@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_071_fr_typed_suspension_tva.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "suspension_tva",
+  "type_document": "facture",
+  "numero": "0366/2026",
+  "numero_carnet_imprime": null,
+  "date": "2026-08-03",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Textiles du Cap Bon",
+    "raison_sociale_ar": "نسيج الوطن القبلي",
+    "forme": "SARL",
+    "activite": "Confection et tissage",
+    "adresse": "Zone Industrielle Menzel Bouzelfa, Lot 17, Nabeul",
+    "telephone": "72 254 690",
+    "matricule_fiscal": "1344908E/A/M/000",
+    "rne": "1344908E"
+  },
+  "client": {
+    "nom": "Clinique Les Orangers",
+    "nom_ar": "مصحة البرتقال",
+    "adresse": "Rue du Docteur Calmette, Sfax",
+    "matricule_fiscal": "1023587Y/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Pantalon chino coton — taille assortie",
+      "designation_ar": "سروال قطني — مقاسات متنوعة",
+      "unite": "pce",
+      "quantite": 12.0,
+      "pu_ht": "26.505",
+      "remise_pct": 0.0,
+      "total_ht": "318.060",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Blouse de travail polycoton",
+      "designation_ar": "ميدعة عمل",
+      "unite": "pce",
+      "quantite": 10.0,
+      "pu_ht": "20.275",
+      "remise_pct": 0.0,
+      "total_ht": "202.750",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Chemise popeline manches longues",
+      "designation_ar": "قميص بوبلين بأكمام طويلة",
+      "unite": "pce",
+      "quantite": 5.0,
+      "pu_ht": "20.878",
+      "remise_pct": 0.0,
+      "total_ht": "104.390",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Tissu denim 12 oz",
+      "designation_ar": "قماش دنيم 12 أونصة",
+      "unite": "m",
+      "quantite": 85.0,
+      "pu_ht": "9.203",
+      "remise_pct": 0.0,
+      "total_ht": "782.255",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "1407.455",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "1407.455",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "1407.455"
+    },
+    "tva": {
+      "19": "267.416"
+    },
+    "tva_due": "0.000",
+    "tva_suspendue": "267.416",
+    "droit_timbre": "1.000",
+    "total_ttc": "1408.455",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "1408.455"
+  },
+  "attestation_suspension": "166/2026/DGI-22",
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "mille quatre cent huit dinars et quatre cent cinquante-cinq millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": true
+  }
+}

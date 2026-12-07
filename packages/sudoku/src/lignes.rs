@@ -1107,7 +1107,23 @@ impl Contexte<'_> {
     }
 
     fn sortie(&self, rang: &[usize], t: &Triplet, avec_taux: bool) -> LigneSortie {
-        let gauche = sans_la_remise(&rang[..t.q.0], t.r.map(|(k, _)| rang[k]), self.jetons);
+        let avant = sans_la_remise(&rang[..t.q.0], t.r.map(|(k, _)| rang[k]), self.jetons);
+        // Une rangée arabe retournée « 19 | 1 | ملف … | 1 481,900 » : avant la quantité ne reste
+        // que le taux ; la désignation suit la quantité, avant le prix (un carnet arabe, jeu des
+        // factures tunisiennes du 5 décembre 2026, FACT_007). Le côté de la désignation est
+        // celui qui porte des lettres.
+        let lettres = |k: &usize| self.jetons[*k].texte.chars().any(char::is_alphabetic);
+        let pris = [Some(t.q.0), Some(t.p.0), Some(t.m.0), t.r.map(|x| x.0)];
+        let entre: Vec<usize> = (t.q.0 + 1..t.p.0.max(t.q.0 + 1))
+            .filter(|k| !pris.contains(&Some(*k)))
+            .map(|k| rang[k])
+            .collect();
+        let au_milieu = !avant.iter().any(lettres) && entre.iter().any(lettres);
+        let gauche = if au_milieu {
+            entre.clone()
+        } else {
+            avant.clone()
+        };
         let chiffres: Vec<usize> = [t.q.0, t.p.0, t.m.0].iter().map(|&k| rang[k]).collect();
         let designation = if gauche.is_empty() {
             None
@@ -1117,14 +1133,23 @@ impl Contexte<'_> {
         let un = |(k, v): (usize, i64)| Cite::lue(v.to_string(), vec![self.cite(rang[k])]);
         // Le taux : un jeton de la rangée, à droite de la quantité, hors q, p, m et remise.
         let taux = if avec_taux {
-            let pris = [Some(t.q.0), Some(t.p.0), Some(t.m.0), t.r.map(|x| x.0)];
-            self.taux_parmi(
-                rang.iter()
-                    .enumerate()
-                    .skip(t.q.0 + 1)
-                    .filter(|(k, _)| !pris.contains(&Some(*k)))
-                    .map(|(_, &jk)| jk),
-            )
+            if au_milieu {
+                // tout ce que la rangée porte hors de ses cellules et de sa désignation
+                self.taux_parmi(
+                    rang.iter()
+                        .enumerate()
+                        .filter(|(k, jk)| !pris.contains(&Some(*k)) && !gauche.contains(jk))
+                        .map(|(_, &jk)| jk),
+                )
+            } else {
+                self.taux_parmi(
+                    rang.iter()
+                        .enumerate()
+                        .skip(t.q.0 + 1)
+                        .filter(|(k, _)| !pris.contains(&Some(*k)))
+                        .map(|(_, &jk)| jk),
+                )
+            }
         } else {
             None
         };
@@ -1145,6 +1170,50 @@ impl Contexte<'_> {
 /// « (remise » et « %) » restaient dans la désignation (banc sans IA du 4 novembre 2026,
 /// 100/A-07, couche de texte). L'annotation est le groupe entre parenthèses qui contient la
 /// remise, sur sa rangée ; sans parenthèses, le « % » seul qui la suit.
+/// Les mots d'une seule lettre qu'une désignation porte légitimement.
+const UNE_LETTRE: &[&str] = &["a", "à", "y", "x", "l", "d"];
+/// L'écart (en hauteurs de mot) au-delà duquel deux mots d'une rangée ne sont plus voisins.
+const ECART_DE_COLONNE: f64 = 4.0;
+
+/// Une désignation lue avec la trace d'une faute de lecture (voir l'appelant).
+fn designation_douteuse(jetons: &[&Jeton]) -> bool {
+    let lettres = |j: &Jeton| j.texte.chars().filter(|c| c.is_alphabetic()).count();
+    // une lettre seule, suivie sur sa rangée d'un mot en minuscule
+    let fragment = jetons.iter().enumerate().any(|(i, j)| {
+        let t = j.texte.trim();
+        t.chars().count() == 1
+            && t.chars().all(char::is_alphabetic)
+            && !UNE_LETTRE.contains(&t.to_lowercase().as_str())
+            && jetons.get(i + 1).is_some_and(|s| {
+                s.page == j.page
+                    && (s.y0 - j.y0).abs() < (j.y1 - j.y0)
+                    && s.texte.chars().next().is_some_and(char::is_lowercase)
+            })
+    });
+    // une parenthèse ouverte et jamais refermée
+    let texte: String = jetons
+        .iter()
+        .map(|j| j.texte.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let ouverte = texte.matches('(').count() > texte.matches(')').count();
+    // un mot isolé sur sa rangée, loin de tous les autres
+    let isole = (0..jetons.len()).any(|i| {
+        let j = jetons[i];
+        let h = (j.y1 - j.y0).max(f64::EPSILON);
+        let voisins: Vec<&Jeton> = (0..jetons.len())
+            .filter(|&k| k != i && jetons[k].page == j.page && (jetons[k].y0 - j.y0).abs() < h)
+            .map(|k| jetons[k])
+            .collect();
+        lettres(j) > 0
+            && !voisins.is_empty()
+            && voisins
+                .iter()
+                .all(|k| (k.x0 - j.x1).max(j.x0 - k.x1) > ECART_DE_COLONNE * h)
+    });
+    fragment || ouverte || isole
+}
+
 pub(crate) fn sans_la_remise(
     pris: &[usize],
     remise: Option<usize>,
@@ -1415,6 +1484,33 @@ pub fn prouver(
             {
                 d.statut = Some("incertain");
             }
+        }
+    }
+    // Une désignation qui porte la trace d'une lecture fautive ne se rend pas lue non plus
+    // (jeu des factures tunisiennes du 5 décembre 2026, cinq désignations fausses affirmées) :
+    // une lettre seule collée à un mot (« S rum » pour « Sérum », « b tir » pour « bâtir » :
+    // l'OCR a perdu l'accent), une parenthèse ouverte qu'elle ne referme pas (« Grignons
+    // d'olive (rem. »), ou un mot isolé loin des autres sur sa rangée (la colonne de l'unité,
+    // « … مصقول | نسخة »).
+    let par_ref: BTreeMap<(u32, u32), &Jeton> = entree
+        .jetons
+        .iter()
+        .map(|j| ((j.page, j.ordinal), j))
+        .collect();
+    for l in instances.iter_mut() {
+        let Some(d) = l.designation.as_mut() else {
+            continue;
+        };
+        if d.statut.is_some() {
+            continue;
+        }
+        let jetons: Vec<&Jeton> = d
+            .refs
+            .iter()
+            .filter_map(|r| par_ref.get(&(r.page, r.ordinal)).copied())
+            .collect();
+        if designation_douteuse(&jetons) {
+            d.statut = Some("incertain");
         }
     }
     colonnes::douter_des_bords(&mut instances, &droits, &entree.grille, &op.designation);

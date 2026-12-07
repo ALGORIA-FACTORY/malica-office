@@ -240,12 +240,43 @@ function citer(
     zone: binding?.zone ?? zone ?? null,
     ui_field: binding?.uiField ?? field,
     ui_role: role,
-    bbox: {
-      x0: Math.min(...plage.map((t) => t.x0)),
-      y0: Math.min(...plage.map((t) => t.y0)),
-      x1: Math.max(...plage.map((t) => t.x1)),
-      y1: Math.max(...plage.map((t) => t.y1)),
-    },
+    bbox: dansLaVue(
+      {
+        x0: Math.min(...plage.map((t) => t.x0)),
+        y0: Math.min(...plage.map((t) => t.y0)),
+        x1: Math.max(...plage.map((t) => t.x1)),
+        y1: Math.max(...plage.map((t) => t.y1)),
+      },
+      premier.versLaPhoto,
+    ),
+  };
+}
+
+/**
+ * Le cadre cité, porté de la page que l'OCR a lue (redressée, remise d'aplomb) dans l'image
+ * que l'écran montre : ses quatre coins passent par l'homographie, et le cadre rendu les
+ * englobe. Sans homographie, le cadre tel quel.
+ */
+type Cadre = NonNullable<FieldCitation["bbox"]>;
+
+function dansLaVue(b: Cadre, versLaPhoto: readonly number[] | undefined): Cadre {
+  if (!versLaPhoto || versLaPhoto.length !== 9) return b;
+  const h = versLaPhoto;
+  const coins = [
+    [b.x0, b.y0],
+    [b.x1, b.y0],
+    [b.x1, b.y1],
+    [b.x0, b.y1],
+  ].map(([x, y]) => {
+    const w = h[6]! * x! + h[7]! * y! + h[8]!;
+    return [(h[0]! * x! + h[1]! * y! + h[2]!) / w, (h[3]! * x! + h[4]! * y! + h[5]!) / w] as const;
+  });
+  const borne = (v: number) => Math.min(1, Math.max(0, v));
+  return {
+    x0: borne(Math.min(...coins.map((c) => c[0]))),
+    y0: borne(Math.min(...coins.map((c) => c[1]))),
+    x1: borne(Math.max(...coins.map((c) => c[0]))),
+    y1: borne(Math.max(...coins.map((c) => c[1]))),
   };
 }
 

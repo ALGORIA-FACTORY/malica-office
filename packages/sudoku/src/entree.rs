@@ -33,11 +33,23 @@ pub struct Entree {
 }
 
 /// Une marque de la page qui n'est pas un texte : un cachet d'encre. Sa page et sa boîte
-/// sont dans l'entrée ; le moteur n'en lit que le genre.
+/// sont dans l'entrée : le moteur en lit le genre, et ce que sa boîte couvre.
 #[derive(Deserialize)]
 pub struct Marque {
     #[serde(rename = "type")]
     pub genre: String,
+    /// Sa page et sa boîte (fractions de la page) : le texte qu'elle couvre est celui du
+    /// cachet, pas l'en-tête de la pièce.
+    #[serde(default)]
+    pub page: u32,
+    #[serde(default)]
+    pub x0: f64,
+    #[serde(default)]
+    pub y0: f64,
+    #[serde(default)]
+    pub x1: f64,
+    #[serde(default)]
+    pub y1: f64,
 }
 
 /// Les données du dossier et de ses tiers, lues en base par l'adaptateur.
@@ -119,6 +131,10 @@ pub struct Jeton {
     /// caractères du mot (une lettre perdue : « Claver » pour « Clavier »).
     #[serde(default)]
     pub manque: Option<f64>,
+    /// Relu seul, dans sa boîte agrandie, et lu pareil avec assurance (l'adaptateur,
+    /// `relecture.ts`) : il n'est pas incertain.
+    #[serde(default)]
+    pub relu: bool,
     /// Date ISO rendue par `normalizeDate`, ou `null`.
     #[serde(default)]
     pub date: Option<String>,
@@ -164,6 +180,10 @@ impl Jeton {
     /// jeton : un mot que le lexique de l'adaptateur dit douteux, une ligne lue sous la
     /// confiance du texte, ou un caractère du mot lu sous la confiance du caractère.
     pub fn incertain(&self, pack: &Pack) -> bool {
+        // relu seul, agrandi, et lu pareil avec assurance : deux lectures qui s'accordent
+        if self.relu && !self.douteux {
+            return false;
+        }
         self.douteux
             || pack
                 .confiance_du_texte
