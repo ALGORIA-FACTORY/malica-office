@@ -17,7 +17,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { ReponseDeMalica, useConversationMalica } from "@/components/malica/conversation-malica";
+import { ReponseDeMalica } from "@/components/malica/conversation-malica";
+import { useConversationMalica } from "@/hooks/use-conversation-malica";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
