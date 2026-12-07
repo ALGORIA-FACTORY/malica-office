@@ -1107,6 +1107,32 @@
 [data-surface="pme"] [data-ecran="accueil"] .mois .v u{text-decoration:none;font-family:var(--mono);font-size:.875rem;color:var(--t3)}
 [data-surface="pme"] [data-ecran="accueil"] .mois .dt{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.8125rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="accueil"] .mois .dt b{font-family:var(--mono);font-weight:600;color:var(--tx)}
+/* Le choix du mois de la carte de TVA (recette Play, 7 décembre 2026). La carte entière mène à la TVA par un lien étendu ; le bouton du mois et son panneau passent au-dessus. */
+[data-surface="pme"] [data-ecran="accueil"] .mois{position:relative}
+[data-surface="pme"] [data-ecran="accueil"] .mois > .voir{position:absolute;inset:0;border-radius:inherit;z-index:1}
+[data-surface="pme"] [data-ecran="accueil"] .mois > .voir:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois{position:relative;z-index:2;justify-self:start}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ouvrir{display:inline-flex;align-items:center;gap:.375rem;min-height:32px;margin:-.375rem -.625rem;padding:.375rem .625rem;border:0;border-radius:999px;background:transparent;color:inherit;font:inherit;cursor:pointer;transition:background .2s}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ouvrir:hover,[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ouvrir[aria-expanded="true"]{background:var(--d2,color-mix(in srgb,var(--tx) 7%,transparent))}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ouvrir svg{width:14px;height:14px;fill:none;stroke:var(--t3);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ouvrir[aria-expanded="true"] svg{transform:rotate(180deg)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .panneau{position:absolute;inset-inline-start:-.625rem;top:calc(100% + .625rem);width:min(19rem,calc(100vw - 2.5rem));padding:.875rem;border-radius:var(--r-xl);background:var(--bg);box-shadow:0 0 0 1px var(--hr),0 18px 48px -12px color-mix(in srgb,#000 35%,transparent);animation:choix-mois-ouvre .22s cubic-bezier(.2,1,.3,1) both}
+@keyframes choix-mois-ouvre{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee{display:flex;align-items:center;justify-content:space-between;margin-bottom:.625rem}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee b{font-family:var(--mono);font-size:.9375rem;font-weight:600;letter-spacing:-.01em;color:var(--tx)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:var(--d1);color:var(--tx);cursor:pointer}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee button:disabled{opacity:.35;cursor:default}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+[dir="rtl"] [data-surface="pme"] [data-ecran="accueil"] .choix-mois .annee svg,[data-surface="pme"][dir="rtl"] [data-ecran="accueil"] .choix-mois .annee svg{transform:scaleX(-1)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.375rem}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille button{position:relative;min-height:44px;border:0;border-radius:12px;background:var(--d1);color:var(--tx);font:inherit;font-size:.875rem;font-weight:600;text-transform:capitalize;cursor:pointer;transition:background .15s,color .15s}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille button:hover:not(:disabled):not(.on){background:color-mix(in srgb,var(--tx) 10%,var(--d1))}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille button.on{background:var(--tx);color:var(--bg)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille button:disabled{background:transparent;color:var(--t3);opacity:.55;cursor:default}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille i{position:absolute;top:.4375rem;inset-inline-end:.4375rem;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .grille button.on i{background:var(--bg)}
+[data-surface="pme"] [data-ecran="accueil"] .choix-mois .ce-mois{width:100%;min-height:40px;margin-top:.625rem;border:0;border-radius:12px;background:transparent;color:var(--acc);font:inherit;font-size:.8125rem;font-weight:600;cursor:pointer}
+@media (prefers-reduced-motion: reduce){[data-surface="pme"] [data-ecran="accueil"] .choix-mois .panneau{animation:none}}
 [data-surface="pme"] [data-ecran="accueil"] .ligne{display:flex;align-items:center;gap:.75rem;min-height:52px;margin-top:.5rem;padding:0 1rem;border:1px solid var(--hr);border-radius:var(--r-md);color:var(--tx);text-decoration:none}
 [data-surface="pme"] [data-ecran="accueil"] .ligne b{font-size:.875rem;font-weight:600;flex:none}
 [data-surface="pme"] [data-ecran="accueil"] .ligne span{flex:1;min-width:0;font-size:.8125rem;color:var(--t2)}
