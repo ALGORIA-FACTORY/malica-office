@@ -157,7 +157,7 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
 
     const lignes = await sous<{ organisation: string }>(
       expert,
-      `select organisation from facturation.a_facturer_cabinet($1, date_trunc('month', current_date)::date)`,
+      `select organisation from facturation.a_facturer_cabinet($1, date_trunc('month', plateforme.jour_de_la_plateforme())::date)`,
       [cabinet],
     ).catch(() => null);
     // La facture du cabinet est lue par la plateforme ou par le cabinet lui-même.
@@ -252,7 +252,7 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
       );
       // D8 : le mois se dit par un relevé ; la tour inscrit son virement, la facture naît.
       const { rows: m } = await db.query<{ mois: string }>(
-        "select date_trunc('month', current_date)::date::text as mois",
+        "select date_trunc('month', plateforme.jour_de_la_plateforme())::date::text as mois",
       );
       const rows = [{ r: await factureDuCabinet(db, cabinet, m[0]!.mois, op) }];
       assert.equal(rows[0]!.r.lignes, 1);
@@ -275,7 +275,7 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
       await db.query("savepoint deux");
       await assert.rejects(
         db.query(
-          "select facturation.releve_etablir($1, date_trunc('month', current_date)::date, $2)",
+          "select facturation.releve_etablir($1, date_trunc('month', plateforme.jour_de_la_plateforme())::date, $2)",
           [cabinet, op],
         ),
         /refus\.facturation\.deja_emise\?periode=/,
@@ -288,8 +288,10 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
   });
 
   it("révoqué : l'abonnement revient à la PME, avertie, et le cabinet cesse de payer", async () => {
-    await sousIdentite(dirigeant.id, (db) =>
-      identite.revoquerMandat(db, pme, "Je reprends en direct"),
+    // La révocation date sa fin du jour de la plateforme : un émetteur existe le temps de l'appel, comme
+    // pour la proposition, sinon la fin se lit au jour de la session et peut précéder le début.
+    await leTempsDUnEmetteur(admin, cabinet, () =>
+      sousIdentite(dirigeant.id, (db) => identite.revoquerMandat(db, pme, "Je reprends en direct")),
     );
     const acces = await admin.query<{ statut: string; motif_fin: string }>(
       `select statut, motif_fin from facturation.acces where tenant_id = $1 and statut <> 'termine'`,

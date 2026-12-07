@@ -253,8 +253,19 @@ jobs:
         env:
           MALICA_API_URL: http://localhost:3000
 
+      # Les épreuves disent « ce jour » par l'horloge du runner ; la base date
+      # ses faits au jour de la plateforme (le fuseau de son émetteur). En UTC,
+      # entre 23 h et minuit, Tunis est déjà au lendemain : la CI de main du
+      # 6 décembre 2026 (23 h 16 UTC) a vu « émise ce jour » échouer pour cela
+      # seul. Le fuseau est lu dans la base, jamais écrit ici.
       - name: Les épreuves par module
         run: |
+          if fuseau=$(psql "$DATABASE_URL_ADMIN" -Atc "select plateforme.fuseau_de_la_plateforme()"); then
+            export TZ="$fuseau"
+            echo "Jour de la plateforme : $(date +%F) ($TZ)"
+          else
+            echo "::warning::Aucun émetteur en vigueur : les épreuves gardent l'horloge du runner (UTC)."
+          fi
           for f in outils/epreuves/*.mjs; do
             [ "$(basename "$f")" = "socle.mjs" ] && continue
             node "$f" http://localhost:8080
