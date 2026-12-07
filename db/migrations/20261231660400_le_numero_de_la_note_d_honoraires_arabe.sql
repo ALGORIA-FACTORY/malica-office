@@ -5,7 +5,7 @@
 -- 6 décembre 2026, banc sans IA (jeu des 100 factures tunisiennes) : « مذكرة أتعاب عدد
 -- F2600318 » se taisait. Le champ `numero_facture` n'avait en arabe que les repères de la
 -- facture (« فاتورة عدد », « رقم الفاتورة », …), comme il n'avait en français que « Facture N° »
--- avant 20261231601400.
+-- avant 20261231660300.
 --
 -- ================================================================== CE QUI CHANGE
 --
