@@ -63,7 +63,12 @@ import type { VerdictDuSudoku } from "./etapes-de-lecture.ts";
 import { cleDeJeton, datesDuPlan, identifiantsDuPlan, lettresDuPlan } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
 import { relireDesCellules } from "./paddle.ts";
-import { avecLesRelectures, cellulesContredites } from "./relecture.ts";
+import {
+  avecLesConfirmations,
+  avecLesRelectures,
+  cellulesContredites,
+  jetonsDEnTeteARelire,
+} from "./relecture.ts";
 import { lireLesReglesDeLecture, type ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
   resolveFromTokenPlan,
@@ -213,6 +218,7 @@ export function jetonsDuSudoku(
     ...(lecteurGeneratif || jetonDouteux(t.text) ? { douteux: true } : {}),
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
+    ...(t.relu ? { relu: true } : {}),
     montants: montantsDuJeton(t.text, devise),
     ...dates[i]!,
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
@@ -1340,10 +1346,16 @@ export function champsLusAInscrire(
         // Une désignation INCERTAINE, ou une ligne lue sans preuve : signalée, « lu, non
         // vérifié » (décision du 5 novembre 2026) — jamais inscrite comme prouvée.
         const nonVerifiee = c.statut === "incertain" || lignes.statut === "signale";
+        // Une désignation n'est jamais PROUVÉE : aucun calcul ne vérifie un texte, et l'OCR en
+        // lit de travers avec assurance (« Ø12 » lu « 012 » à 0,98 ; jeu des factures
+        // tunisiennes photographiées, 6 décembre 2026). Elle s'inscrit « lue » (conforme),
+        // même quand la somme des lignes est prouvée — décision du dirigeant du 6 décembre.
+        const statutDeLaLigne =
+          cle === "designation" && lignes.statut === "prouve" ? "conforme" : lignes.statut;
         champs.push(
           ligne(
             champDe(cle),
-            deduite || coupee ? c.statut! : nonVerifiee ? "signale" : lignes.statut,
+            deduite || coupee ? c.statut! : nonVerifiee ? "signale" : statutDeLaLigne,
             c.valeur,
             deduite && c.case
               ? [{ case: c.case }]
@@ -1738,6 +1750,29 @@ export function creerLeSudoku(
     const g = grilleDuTitre(tokens, (await contexteDuJour(jour, devise)).titresDeGrille ?? []);
     return g !== null && g !== GRILLE_DE_LA_LECTURE_CITEE ? g : null;
   };
+  /** Les jetons d'en-tête signalés, relus seuls ; rendus `relu` quand la relecture concorde. */
+  const confirmerLEnTete = async (
+    tokens: readonly PageToken[],
+    resolu: { ctx: ContexteDuSudokuBranche; sortie: SortieDuSudoku },
+    releve: { readonly pages?: ReadonlyArray<{ readonly dataUrl: string; readonly page: number }> },
+  ): Promise<readonly PageToken[]> => {
+    const seuil = resolu.ctx.pack.confiance_du_texte;
+    if (typeof seuil !== "number") return tokens;
+    const genres = new Map(resolu.ctx.grille.champs.map((c) => [c.code, c.type] as const));
+    const aRelire = jetonsDEnTeteARelire(tokens, resolu.sortie, genres);
+    if (aRelire.length === 0) return tokens;
+    const page = tokens[aRelire[0]!]!.page;
+    const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
+    const image = releve.pages?.find((p) => p.page === page);
+    if (!image) return tokens;
+    const lues = await relire(
+      octetsDuDataUrl(image.dataUrl),
+      surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+    );
+    if (!lues) return tokens;
+    const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
+    return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
+  };
   return {
     async relireLesCellules(tokens, releve) {
       const debut = Date.now();
@@ -1753,10 +1788,21 @@ export function creerLeSudoku(
         // Le réglage d'abord : coupée, la relecture ne coûte pas même un passage du moteur.
         if (!(await contexteDuJour(jour, piece.devise)).relectureDesCellules)
           return rendre("sans_objet");
-        const avant = await resoudreAuJour(tokens, jour, piece.devise, releve);
+        const premier = await resoudreAuJour(tokens, jour, piece.devise, releve);
+        // La relecture zoomée d'abord : un numéro, une date, un matricule restés signalés,
+        // relus seuls ; confirmés, ils sont `relu` (`relecture.ts`, `jetonsDEnTeteARelire`).
+        const confirmes = await confirmerLEnTete(tokens, premier, releve);
+        const relusALEnTete = confirmes !== tokens;
+        const avant = relusALEnTete
+          ? await resoudreAuJour(confirmes, jour, piece.devise, releve)
+          : premier;
+        tokens = confirmes;
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
-        if (indices.length === 0) return rendre("sans_objet");
+        if (indices.length === 0)
+          return relusALEnTete
+            ? rendre("retenue", tokens, { changees: tokens.filter((t) => t.relu).length })
+            : rendre("sans_objet");
         // Les cellules contredites sont toutes sur la page du total HT (`cellulesContredites`).
         const page = tokens[indices[0]!]!.page;
         const image = releve.pages.find((p) => p.page === page);

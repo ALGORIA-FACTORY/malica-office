@@ -83,3 +83,64 @@ export function avecLesRelectures(
   });
   return out;
 }
+
+/*
+ * ============================================================ LA RELECTURE ZOOMÉE
+ *
+ * 6 décembre 2026, jeu des factures tunisiennes : des numéros et des dates nets à l'image
+ * (« 2026-0118 ») restaient « à vérifier », un de leurs caractères lu à 0,73 par l'OCR de la
+ * page. Relu SEUL, dans sa boîte agrandie, le même jeton se lit sans le bruit de la page. Si
+ * la seconde lecture rend EXACTEMENT le même texte avec assurance, ce sont deux lectures
+ * indépendantes qui s'accordent : le jeton est marqué `relu`, et le moteur ne le tient plus
+ * pour incertain. Une seconde lecture différente ou peu sûre ne change rien : la valeur reste
+ * signalée. Rien n'est jamais remplacé par la relecture elle-même.
+ */
+
+/** Les genres des champs dont la valeur se relit seule : un identifiant, une date. */
+const GENRES_RELUS: ReadonlySet<string> = new Set(["identifiant", "date"]);
+
+/**
+ * Les indices des jetons d'en-tête à relire : ceux que cite un champ d'identifiant ou de
+ * date de la grille resté SIGNALÉ, écrits en caractères latins (le second lecteur ne relit
+ * qu'en latin).
+ */
+export function jetonsDEnTeteARelire(
+  tokens: readonly PageToken[],
+  sortie: SortieDuSudoku,
+  genres: ReadonlyMap<string, string>,
+): number[] {
+  const indices = new Set<number>();
+  for (const [code, champ] of Object.entries(sortie.champs)) {
+    if (champ?.statut !== "signale" || !GENRES_RELUS.has(genres.get(code) ?? "")) continue;
+    for (const r of champ.refs ?? []) {
+      const i = tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal);
+      if (i < 0 || tokens[i]!.relu) continue;
+      const texte = tokens[i]!.text;
+      if (!/[\p{N}]/u.test(texte) || /\p{Script=Arabic}/u.test(texte)) continue;
+      indices.add(i);
+    }
+  }
+  return [...indices].sort((a, b) => a - b);
+}
+
+/**
+ * Les jetons relus : marqués `relu` quand la seconde lecture rend le même texte (espaces
+ * ôtés) avec une confiance au moins égale à `seuil` (la confiance du texte du pack).
+ */
+export function avecLesConfirmations(
+  tokens: readonly PageToken[],
+  indices: readonly number[],
+  lectures: readonly LectureDeCellule[],
+  seuil: number,
+): PageToken[] {
+  const out = [...tokens];
+  // le deux-points d'une étiquette que l'OCR colle au jeton n'est pas un caractère de la valeur
+  const net = (s: string) => s.replace(/[\s:]+/gu, "");
+  indices.forEach((i, k) => {
+    const l = lectures[k];
+    const t = out[i]!;
+    if (!l || l.confiance < seuil || net(l.texte) !== net(t.text) || !net(t.text)) return;
+    out[i] = { ...t, relu: true };
+  });
+  return out;
+}

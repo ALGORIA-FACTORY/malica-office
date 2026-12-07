@@ -1,0 +1,114 @@
+{
+  "fichier": "FACT_012_fr_typed_fodec.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "fodec",
+  "type_document": "facture",
+  "numero": "0361/2026",
+  "numero_carnet_imprime": null,
+  "date": "2026-02-25",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Textiles du Cap Bon",
+    "raison_sociale_ar": "نسيج الوطن القبلي",
+    "forme": "SARL",
+    "activite": "Confection et tissage",
+    "adresse": "Zone Industrielle Menzel Bouzelfa, Lot 17, Nabeul",
+    "telephone": "72 254 690",
+    "matricule_fiscal": "1344908E/A/M/000",
+    "rne": "1344908E"
+  },
+  "client": {
+    "nom": "Société Carthage Promotion Immobilière",
+    "nom_ar": "شركة قرطاج للبعث العقاري",
+    "adresse": "15, Avenue de la Liberté, Tunis",
+    "matricule_fiscal": "1198734G/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Blouse de travail polycoton",
+      "designation_ar": "ميدعة عمل",
+      "unite": "pce",
+      "quantite": 100.0,
+      "pu_ht": "19.503",
+      "remise_pct": 0.0,
+      "total_ht": "1950.300",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Tissu denim 12 oz",
+      "designation_ar": "قماش دنيم 12 أونصة",
+      "unite": "m",
+      "quantite": 40.0,
+      "pu_ht": "8.827",
+      "remise_pct": 0.0,
+      "total_ht": "353.080",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Chemise popeline manches longues",
+      "designation_ar": "قميص بوبلين بأكمام طويلة",
+      "unite": "pce",
+      "quantite": 2.0,
+      "pu_ht": "22.198",
+      "remise_pct": 0.0,
+      "total_ht": "44.396",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Pantalon chino coton — taille assortie",
+      "designation_ar": "سروال قطني — مقاسات متنوعة",
+      "unite": "pce",
+      "quantite": 20.0,
+      "pu_ht": "27.759",
+      "remise_pct": 0.0,
+      "total_ht": "555.180",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "2902.956",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "2902.956",
+    "fodec": "29.030",
+    "bases_tva": {
+      "19": "2931.986"
+    },
+    "tva": {
+      "19": "557.077"
+    },
+    "tva_due": "557.077",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "3490.063",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "3490.063"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "trois mille quatre cent quatre-vingt-dix dinars et soixante-trois millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

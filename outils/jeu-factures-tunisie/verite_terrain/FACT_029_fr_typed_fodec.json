@@ -1,0 +1,124 @@
+{
+  "fichier": "FACT_029_fr_typed_fodec.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "fodec",
+  "type_document": "facture",
+  "numero": "0169/2026",
+  "numero_carnet_imprime": null,
+  "date": "2026-04-21",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Société Industrielle Medjerda des Bâtiments",
+    "raison_sociale_ar": "الشركة الصناعية مجردة للبناءات",
+    "forme": "SARL",
+    "activite": "Fabrication de matériaux de construction",
+    "adresse": "Zone Industrielle, Route de Béja km 4, Medjez El Bab",
+    "telephone": "78 562 114",
+    "matricule_fiscal": "1587342K/A/M/000",
+    "rne": "1587342K"
+  },
+  "client": {
+    "nom": "Hôtel Les Dunes Bleues",
+    "nom_ar": "نزل الكثبان الزرقاء",
+    "adresse": "Zone Touristique, Djerba Midoun",
+    "matricule_fiscal": "0764310H/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Rond à béton Ø12 — barre 12 m",
+      "designation_ar": "حديد البناء Ø12 — قضيب 12 م",
+      "unite": "barre",
+      "quantite": 150.0,
+      "pu_ht": "38.978",
+      "remise_pct": 0.0,
+      "total_ht": "5846.700",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Ciment CPA 42,5 — sac 50 kg",
+      "designation_ar": "إسمنت CPA 42.5 — كيس 50 كغ",
+      "unite": "sac",
+      "quantite": 1.0,
+      "pu_ht": "13.746",
+      "remise_pct": 0.0,
+      "total_ht": "13.746",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Brique creuse 12 trous",
+      "designation_ar": "آجر مثقوب 12 ثقب",
+      "unite": "u",
+      "quantite": 20.0,
+      "pu_ht": "0.447",
+      "remise_pct": 0.0,
+      "total_ht": "8.940",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Carreau grès 45x45 1er choix",
+      "designation_ar": "جليز 45x45 اختيار أول",
+      "unite": "m²",
+      "quantite": 12.5,
+      "pu_ht": "24.843",
+      "remise_pct": 0.0,
+      "total_ht": "310.538",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Chaux hydraulique — sac 25 kg",
+      "designation_ar": "جير مائي — كيس 25 كغ",
+      "unite": "sac",
+      "quantite": 40.0,
+      "pu_ht": "9.761",
+      "remise_pct": 0.0,
+      "total_ht": "390.440",
+      "taux_tva": 19
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "6570.364",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "6570.364",
+    "fodec": "65.704",
+    "bases_tva": {
+      "19": "6636.068"
+    },
+    "tva": {
+      "19": "1260.853"
+    },
+    "tva_due": "1260.853",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "7897.921",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "7897.921"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "sept mille huit cent quatre-vingt-dix-sept dinars et neuf cent vingt et un millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "rect",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

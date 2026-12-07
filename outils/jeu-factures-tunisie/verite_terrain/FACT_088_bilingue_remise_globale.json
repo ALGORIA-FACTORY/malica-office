@@ -1,0 +1,116 @@
+{
+  "fichier": "FACT_088_bilingue_remise_globale.pdf",
+  "style": "bilingue",
+  "langue": "bilingue",
+  "manuscrit": false,
+  "degradation": 1,
+  "scenario": "remise_globale",
+  "type_document": "facture",
+  "numero": "FA-2026/00289",
+  "numero_carnet_imprime": null,
+  "date": "2026-10-01",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Pharmed Répartition",
+    "raison_sociale_ar": "فارماد للتوزيع",
+    "forme": "SA",
+    "activite": "Répartition de produits pharmaceutiques",
+    "adresse": "Rue de l'Énergie Solaire, Z.I. Charguia II, Ariana",
+    "telephone": "71 940 377",
+    "matricule_fiscal": "0675512V/A/M/000",
+    "rne": "0675512V"
+  },
+  "client": {
+    "nom": "Pharmacie Ezzahra",
+    "nom_ar": "صيدلية الزهراء",
+    "adresse": "88, Avenue de France, Ben Arous",
+    "matricule_fiscal": "1311472S/B/C/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Paracétamol 500 mg — boîte 20 cp",
+      "designation_ar": "باراسيتامول 500 مغ — علبة 20 قرص",
+      "unite": "boîte",
+      "quantite": 150.0,
+      "pu_ht": "1.850",
+      "remise_pct": 0.0,
+      "total_ht": "277.500",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Gants d'examen nitrile — boîte 100",
+      "designation_ar": "قفازات فحص — علبة 100",
+      "unite": "boîte",
+      "quantite": 2.0,
+      "pu_ht": "14.870",
+      "remise_pct": 0.0,
+      "total_ht": "29.740",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Sérum physiologique 500 ml",
+      "designation_ar": "محلول ملحي 500 مل",
+      "unite": "flacon",
+      "quantite": 40.0,
+      "pu_ht": "2.408",
+      "remise_pct": 0.0,
+      "total_ht": "96.320",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Amoxicilline 1 g — boîte 14 cp",
+      "designation_ar": "أموكسيسيلين 1 غ — علبة 14 قرص",
+      "unite": "boîte",
+      "quantite": 10.0,
+      "pu_ht": "6.003",
+      "remise_pct": 0.0,
+      "total_ht": "60.030",
+      "taux_tva": 7
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "463.590",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "463.590",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "29.740",
+      "7": "433.850"
+    },
+    "tva": {
+      "19": "5.651",
+      "7": "30.370"
+    },
+    "tva_due": "36.021",
+    "tva_suspendue": "0.000",
+    "droit_timbre": "1.000",
+    "total_ttc": "500.611",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "500.611"
+  },
+  "attestation_suspension": null,
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "cinq cents dinars et six cent onze millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": "sans objet"
+  }
+}

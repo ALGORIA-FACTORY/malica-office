@@ -82,6 +82,7 @@ pub struct Solveur<'a> {
     restreints: Vec<Option<BTreeSet<i64>>>,
     exo_autorisee: Vec<bool>,
     zero_fort: bool,
+    exo_sans_zero: bool,
     plafond: u64,
     pub combinaisons: u64,
     pub depasse: bool,
@@ -174,6 +175,7 @@ impl<'a> Solveur<'a> {
             restreints,
             exo_autorisee: exo_annoncee,
             zero_fort: dom.forte(0),
+            exo_sans_zero: false,
             plafond,
             combinaisons: 0,
             depasse: false,
@@ -248,9 +250,13 @@ impl<'a> Solveur<'a> {
                 // Un champ de signe dit (retenue, acompte) imprimé de l'autre signe : la somme
                 // tombe juste par une lecture que la preuve n'autorise pas.
                 let signe_faux = signes.iter().any(|&(i, negatif)| {
-                    e.s[i]
-                        .filter(|x| !x.absent)
-                        .is_some_and(|x| if negatif { x.v > 0 } else { x.v < 0 })
+                    e.s[i].filter(|x| !x.absent).is_some_and(|x| {
+                        if negatif {
+                            x.v > 0
+                        } else {
+                            x.v < 0
+                        }
+                    })
                 });
                 if s == 0 && !signe_faux {
                     Eval::Ok
@@ -695,7 +701,19 @@ impl<'a> Solveur<'a> {
     }
 
     fn exo_possible(&self, g: usize) -> bool {
-        self.exo_autorisee[g] && self.zero_fort
+        self.exo_autorisee[g] && (self.zero_fort || self.exo_sans_zero)
+    }
+
+    /// L'exonération totale peut se chercher sans zéro imprimé (`lib.rs` en garde les
+    /// conditions : la mention lue, aucune TVA chiffrée sous son libellé, chaque montant de
+    /// la lecture sous le sien).
+    pub fn permettre_l_exoneration_sans_zero(&mut self) {
+        self.exo_sans_zero = true;
+    }
+
+    /// L'exonération s'appuie-t-elle sur un zéro imprimé en lecture forte ?
+    pub fn zero_imprime(&self) -> bool {
+        self.zero_fort
     }
 
     /// Exonération partielle : déclarée par la grille, et sa mention lue.

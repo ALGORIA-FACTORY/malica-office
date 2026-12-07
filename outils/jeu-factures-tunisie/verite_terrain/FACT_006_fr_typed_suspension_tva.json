@@ -1,0 +1,138 @@
+{
+  "fichier": "FACT_006_fr_typed_suspension_tva.pdf",
+  "style": "fr_typed",
+  "langue": "français",
+  "manuscrit": false,
+  "degradation": 2,
+  "scenario": "suspension_tva",
+  "type_document": "facture",
+  "numero": "2026-0117",
+  "numero_carnet_imprime": null,
+  "date": "2026-01-15",
+  "facture_origine": null,
+  "emetteur": {
+    "raison_sociale": "Sahel Agro Distribution",
+    "raison_sociale_ar": "الساحل للتوزيع الفلاحي",
+    "forme": "SA",
+    "activite": "Commerce de gros de produits alimentaires",
+    "adresse": "Route de Monastir, Zone Sidi Abdelhamid, Sousse",
+    "telephone": "73 368 905",
+    "matricule_fiscal": "0841127T/A/M/000",
+    "rne": "0841127T"
+  },
+  "client": {
+    "nom": "Clinique Les Orangers",
+    "nom_ar": "مصحة البرتقال",
+    "adresse": "Rue du Docteur Calmette, Sfax",
+    "matricule_fiscal": "1023587Y/A/M/000",
+    "organisme_public": false
+  },
+  "lignes": [
+    {
+      "designation": "Thé vert 200 g — carton 30",
+      "designation_ar": "شاي أخضر 200 غ — كرتونة 30",
+      "unite": "carton",
+      "quantite": 5.0,
+      "pu_ht": "81.724",
+      "remise_pct": 0.0,
+      "total_ht": "408.620",
+      "taux_tva": 13
+    },
+    {
+      "designation": "Eau minérale 1,5 L — pack 6",
+      "designation_ar": "ماء معدني 1.5 لتر — علبة 6",
+      "unite": "pack",
+      "quantite": 12.0,
+      "pu_ht": "4.411",
+      "remise_pct": 0.0,
+      "total_ht": "52.932",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Café moulu 250 g — carton 24",
+      "designation_ar": "قهوة مطحونة 250 غ — كرتونة 24",
+      "unite": "carton",
+      "quantite": 12.0,
+      "pu_ht": "95.232",
+      "remise_pct": 0.0,
+      "total_ht": "1142.784",
+      "taux_tva": 19
+    },
+    {
+      "designation": "Huile de soja raffinée 5 L",
+      "designation_ar": "زيت الصوجا المكرر 5 لتر",
+      "unite": "bidon",
+      "quantite": 150.0,
+      "pu_ht": "22.442",
+      "remise_pct": 0.0,
+      "total_ht": "3366.300",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Concentré de tomate 800 g — carton 12",
+      "designation_ar": "طماطم مركزة 800 غ — كرتونة 12",
+      "unite": "carton",
+      "quantite": 50.0,
+      "pu_ht": "49.314",
+      "remise_pct": 0.0,
+      "total_ht": "2465.700",
+      "taux_tva": 7
+    },
+    {
+      "designation": "Pâtes alimentaires 500 g — carton 20",
+      "designation_ar": "عجين غذائي 500 غ — كرتونة 20",
+      "unite": "carton",
+      "quantite": 200.0,
+      "pu_ht": "16.772",
+      "remise_pct": 0.0,
+      "total_ht": "3354.400",
+      "taux_tva": 7
+    }
+  ],
+  "totaux": {
+    "total_ht_brut": "10790.736",
+    "remises_lignes": "0.000",
+    "remise_globale_pct": 0.0,
+    "remise_globale": "0.000",
+    "total_ht_net": "10790.736",
+    "fodec": "0",
+    "bases_tva": {
+      "19": "1142.784",
+      "13": "408.620",
+      "7": "9239.332"
+    },
+    "tva": {
+      "19": "217.129",
+      "13": "53.121",
+      "7": "646.753"
+    },
+    "tva_due": "0.000",
+    "tva_suspendue": "917.003",
+    "droit_timbre": "1.000",
+    "total_ttc": "10791.736",
+    "retenue_source": "0",
+    "retenue_tva": "0",
+    "acompte": "0",
+    "net_a_payer": "10791.736"
+  },
+  "attestation_suspension": "503/2026/DGI-20",
+  "mention_exoneration": null,
+  "mention_ras": null,
+  "montant_en_lettres": "dix mille sept cent quatre-vingt-onze dinars et sept cent trente-six millimes",
+  "controle_mf": {
+    "emetteur": "valide",
+    "client": "valide"
+  },
+  "cachet": "round",
+  "signature": true,
+  "mentions_article_18": {
+    "date": true,
+    "numero": true,
+    "client_identite_adresse": true,
+    "client_mf": true,
+    "mf_emetteur": true,
+    "designation_prix_ht": true,
+    "taux_montants_tva": true,
+    "tva_suspendue": true
+  }
+}
