@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** La bibliothèque du cabinet : mois › types tirés du référentiel › pièces, date de classement. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";

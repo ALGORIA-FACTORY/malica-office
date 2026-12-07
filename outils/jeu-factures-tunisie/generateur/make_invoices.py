@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps, ImageChops
 from num2words import num2words
 import mf as MFCHK
-from data import ISSUERS, CLIENTS, EXPORT_CLIENTS, PASSAGER, PRODUCTS, SIGNERS
+from data import ISSUERS, CLIENTS, EXPORT_CLIENTS, PASSAGER, PRODUCTS
 
 SEED = 20261205
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
@@ -556,7 +556,7 @@ def main():
     os.makedirs(os.path.join(OUT, "pdf"), exist_ok=True); os.makedirs(os.path.join(OUT, "verite_terrain"), exist_ok=True)
     styles = STYLES[:]; rng.shuffle(styles); degr = DEGR[:]; rng.shuffle(degr); order = list(range(N)); rng.shuffle(order)
     dates = sorted(date(2026, 1, 5) + timedelta(days=rng.randint(0, 325)) for _ in range(N))
-    counters = {}; carnet = {}
+    carnet = {}
     manifest = []
     invs = []
     for i in range(N):

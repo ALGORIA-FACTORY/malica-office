@@ -6,7 +6,7 @@
  * saisie, la valeur que la lecture avait trouvée (ou « rien »), l'auteur et le
  * moment. La précision s'ajoute, la lecture reste (R7).
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({

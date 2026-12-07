@@ -11,7 +11,6 @@ import {
   type ReactNode,
   type ComponentPropsWithoutRef,
 } from "react";
-import { Link } from "@tanstack/react-router";
 
 import { Fleche } from "@/components/malica/fleche";
 import marqueAlgoria from "@/assets/algoria-mark.svg";

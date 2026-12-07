@@ -666,15 +666,13 @@ export function simuler(s: Scenario, r: Regles): Attendu {
           });
           break;
         }
-        if (courante) {
-          descentes.push({
-            offre: e.offre,
-            demandeeLe: e.jour,
-            effet: courante.au,
-            statut: "programmee",
-          });
-          descente = { offre: e.offre, rang: descentes.length - 1 };
-        }
+        descentes.push({
+          offre: e.offre,
+          demandeeLe: e.jour,
+          effet: courante.au,
+          statut: "programmee",
+        });
+        descente = { offre: e.offre, rang: descentes.length - 1 };
         break;
       }
       case "annuler_la_descente":

@@ -26,7 +26,7 @@ import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useI18n } from "@/i18n";
 import { lArriveeEstEnCours } from "@/lib/arrivee-en-cours";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
+import { dateEnLettres, montant } from "@/lib/lisible";
 import { libelleDuPaiement } from "@/lib/paiement";
 import { useRevenir } from "@/hooks/use-revenir";
 import { office } from "@/verticals/malica-office/composition";

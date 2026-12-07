@@ -22,7 +22,7 @@ import { useDecimales } from "@/hooks/use-decimales";
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
-import { useI18n, type MessageKey } from "@/i18n";
+import { useI18n } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
 import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
@@ -86,7 +86,6 @@ import {
 } from "@/hooks/use-gestes-du-circuit";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { RAISON_LONGUE } from "@/lib/lecture";
-import { cn } from "@/lib/utils";
 import {
   CHAMP_DE_LA_RETENUE,
   dateAEnregistrer,
@@ -94,7 +93,6 @@ import {
   lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
-  partageeAvecLeCabinet,
   raisonDeLecture,
   retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
@@ -1055,9 +1053,6 @@ function PieceScreen() {
     confianceConnue,
     confianceGlobale: propositionServeur.data?.confianceGlobale,
   });
-  // Le payload dont la proposition est tirée : la lecture, complétée de la
-  // précision de la personne si la lecture n'avait pas su.
-  const payloadDeLaProposition = dossier.data?.extraction?.payload ?? null;
 
   /**
    * « Renvoyer » une pièce retournée : elle repart au cabinet, son retour
@@ -2091,7 +2086,6 @@ function PieceScreen() {
    * tunisiennes, et la première juridiction à deux aurait affiché mille fois
    * le montant payé (R4).
    */
-  const paiementsVivants = (paiements.data ?? []).filter((p) => !p.eteint);
   const payeMineur = paiements.isSuccess ? totalDesPaiements(paiements.data) : null;
   // En unités exactes de la devise, jamais par un flottant.
   const ttcMineur = (() => {

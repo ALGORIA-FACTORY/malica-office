@@ -125,7 +125,7 @@ if (!client) {
   let pme = (await e.rpc("identite", "listMyOrganizations")).find((o) => o.legalId === PME.legalId);
   if (!pme) {
     const pack = await e.rpc("referentiel", "activePack", ["TN"]);
-    const id = await e.rpc("identite", "createOrganization", [
+    await e.rpc("identite", "createOrganization", [
       {
         kind: "pme",
         name: PME.name,
@@ -134,7 +134,6 @@ if (!client) {
         currency: pack.currency ?? "TND",
       },
     ]);
-    pme = (await e.rpc("identite", "listMyOrganizations")).find((o) => o.id === id);
   }
   await e.connecter(COMPTE_DEV);
   const proposition = await e.rpc("identite", "proposerMandat", [cabinet.id, PME.legalId]);

@@ -71,8 +71,6 @@ import {
   libelleDuChamp,
   libelleDuCode,
   libelleDuService,
-  valeurDuChamp,
-  valeurLisible,
 } from "@/lib/champ-lisible";
 import { feuDuStatut, montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";

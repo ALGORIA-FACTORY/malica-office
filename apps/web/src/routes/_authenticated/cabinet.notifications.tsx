@@ -20,7 +20,7 @@ import { useMemo, useState } from "react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
-import { useI18n, type MessageKey } from "@/i18n";
+import { useI18n } from "@/i18n";
 import { phraseDeLaDemande } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { enDebutDePhrase } from "@/lib/lisible";

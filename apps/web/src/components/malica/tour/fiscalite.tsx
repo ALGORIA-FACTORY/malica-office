@@ -231,7 +231,7 @@ export function LaFiscaliteEnVigueur() {
 // ---------------------------------------------------------------------------------------------------------
 
 export function PublierLaFiscalite() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const { retour, setRetour, echec } = useRetour();
   const releve = useReleve();
@@ -327,7 +327,7 @@ export function PublierLaFiscalite() {
 // ---------------------------------------------------------------------------------------------------------
 
 function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { retour, setRetour, echec } = useRetour();
   const [taux, setTaux] = useState("");
   const [timbre, setTimbre] = useState("");
@@ -399,7 +399,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
 }
 
 export function ControlerLaFiscalite() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const { setRetour, echec, retour } = useRetour();
   const releve = useReleve();
@@ -550,7 +550,7 @@ export function ControlerLaFiscalite() {
 // ---------------------------------------------------------------------------------------------------------
 
 export function LeJournalDeLaFiscalite() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const releve = useReleve();
   const journal = releve.data?.journal ?? [];
   const ligne = (children: ReactNode) => <span className={`${TEXTE} block`}>{children}</span>;

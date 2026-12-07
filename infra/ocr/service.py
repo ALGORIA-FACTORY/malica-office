@@ -327,7 +327,6 @@ def _redresser(tableau: numpy.ndarray, polygone) -> numpy.ndarray:
 
 # Un blanc qui separe deux mots : au moins cette fraction de la hauteur de ligne.
 BLANC_ENTRE_MOTS = float(os.environ.get("OCR_BLANC_ENTRE_MOTS", "0.2"))
-_LATIN = re.compile(r"[A-Za-z0-9]")
 
 
 def _ligne_mixte(latin: str, arabe: str) -> bool:

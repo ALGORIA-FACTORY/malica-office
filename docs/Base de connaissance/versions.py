@@ -11,7 +11,7 @@ Deux objets, donc : l'IDENTITÉ de l'article, stable, et ses VERSIONS, datées.
 Les versions se déduisent des empreintes : deux éditions qui portent le même SHA-256 pour
 un article sont la même version. Aucune interprétation, seulement de l'arithmétique.
 """
-import os, time
+import os
 import psycopg2, psycopg2.extras
 DSN = os.environ.get("MALICA_DSN", "postgres:///malica_paquet")
 

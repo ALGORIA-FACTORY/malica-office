@@ -15,16 +15,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowRight,
-  CheckCheck,
-  CircleCheck,
-  FileCheck2,
-  MessageSquare,
-  NotebookText,
-  Search,
-  Users,
-} from "lucide-react";
+import { ArrowRight, CircleCheck, NotebookText, Search, Users } from "lucide-react";
 
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { MiseEnRouteDuJour } from "@/components/malica/mise-en-route-du-jour";

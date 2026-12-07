@@ -27,7 +27,6 @@ import {
   piecesALire,
   piecesEnEchec,
   raisonCourte,
-  statutDeLaPieceLue,
 } from "@/lib/lecture";
 import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { motDuStatut } from "@/lib/statut";
@@ -391,7 +390,7 @@ function PmeHome() {
   // Une pièce se nomme par son dossier, comme sa carte et sa tuile de capture.
   const nomDuDossier = (p: PieceLue) => sept.parCode(dossierDeLaPiece(p, sept.types))?.libelle;
   const jour = (iso: string) => jourOuInstant(iso, locale);
-  const { prochaines, enRetard } = useEcheancesDeLAccueil();
+  const { enRetard } = useEcheancesDeLAccueil();
   // Le montant d'une pièce lue et sa devise : la carte du téléphone et le tableau du poste.
   const montantLu = (p: PieceLue) =>
     p.total ? `${montant(montantDeLaPiece(p, sept.types), locale)} ${p.devise ?? a.devise}` : "—";

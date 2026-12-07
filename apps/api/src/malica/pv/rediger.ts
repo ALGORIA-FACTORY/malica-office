@@ -441,7 +441,7 @@ export async function redigerLePv(
 
   let sections: Array<{ kicker: string; corps: string }> | null = null;
   let raison: RaisonDEchec = "refuse";
-  for (let tentative = 0; tentative < TENTATIVES && !sections; tentative += 1) {
+  for (let tentative = 0; tentative < TENTATIVES; tentative += 1) {
     let reponse: string;
     try {
       reponse = await demander(apiKey, messages, (resultat, erreur) =>

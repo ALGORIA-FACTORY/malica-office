@@ -36,12 +36,10 @@ import {
   piecesTenuesParLaFile,
   retirerDuLot,
   urlDeLaReprise,
-  suiteDuPassage,
 } from "@/lib/lot-de-capture";
 import { etapesVisibles, rangDeLEtape } from "@/lib/etapes-de-capture";
 import { office } from "@/verticals/malica-office/composition";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
-import type { PieceLue } from "@malica/socle/ports/repositories";
 import { clePiecesLues, usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { useEnvoyerUneAUne, useMettreDeCote, useSupprimer } from "@/hooks/use-gestes-du-circuit";
