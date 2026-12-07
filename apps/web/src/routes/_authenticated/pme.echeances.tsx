@@ -424,8 +424,10 @@ function PmeEcheances() {
         {enRetard.length > 0 ? (
           <div className="card" style={{ marginTop: "1.25rem" }}>
             <p>
-              <b style={{ color: "var(--tx)" }}>{t("pme.echeances.retardTitre")}</b>{" "}
-              {t("pme.echeances.retardTexte")}
+              <b style={{ color: "var(--tx)" }}>
+                {t("pme.echeances.retardTitre", { count: enRetard.length })}
+              </b>{" "}
+              {t("pme.echeances.retardTexte", { count: enRetard.length })}
             </p>
             <div className="b">
               <button

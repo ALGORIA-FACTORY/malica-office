@@ -341,9 +341,13 @@ function PmeHome() {
    * `null` d'un côté ou de l'autre et elle l'avoue : « pas encore de quoi
    * comparer » plutôt qu'un zéro qui passerait pour une stagnation.
    */
+  /*
+   * Recette Play, 7 décembre 2026 : « Pas encore de quoi comparer » sous « Une échéance est en
+   * retard » — une phrase sans sujet, qui ne répondait à rien. Faute d'écart, la carte se tait.
+   */
   const ecartPhrase =
     a.ecart === null
-      ? t("pme.home.ecart.inconnu")
+      ? null
       : a.moisDeSuite >= 2
         ? t("pme.home.ecart.suite", {
             ecart: montantSigne(a.ecart, locale),
@@ -454,6 +458,7 @@ function PmeHome() {
     aExporter: aExporter.length,
     chezLeCabinet: a.chezLeCabinet,
     enAttente: a.enAttente,
+    documentsNonLus: a.documentsNonLus,
     mois: moisCourant,
   });
   const aRegler = etat === "a_regler";
@@ -1043,6 +1048,7 @@ function phraseDeLAccueil(
     aExporter: number;
     chezLeCabinet: number;
     enAttente: number;
+    documentsNonLus: number;
     mois: string;
   },
 ) {
@@ -1057,6 +1063,8 @@ function phraseDeLAccueil(
       return t("pme.home.voix.aExporter", { count: n.aExporter });
     case "chez_le_cabinet":
       return t("pme.home.voix.chezLeCabinet", { count: n.chezLeCabinet, mois: n.mois });
+    case "en_lecture":
+      return t("pme.home.voix.enLecture", { count: n.documentsNonLus });
     case "echeances_a_lire":
       return t("pme.home.voix.echeancesALire");
     default:
@@ -1071,7 +1079,7 @@ function CarteMalica({
   children,
 }: {
   titre: string;
-  sous: string;
+  sous: string | null;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -1092,7 +1100,7 @@ function CarteMalica({
           {t("malica.chat.her")}
         </span>
         <h3>{titre}</h3>
-        <p>{sous}</p>
+        {sous ? <p>{sous}</p> : null}
         {children}
       </span>
       <span className="stack" aria-hidden="true">
@@ -1168,6 +1176,7 @@ function AccueilDesSocietes() {
         aExporter: 0,
         chezLeCabinet: etatDesPieces.chezLeCabinet,
         enAttente: etatDesPieces.enAttente,
+        documentsNonLus: etatDesPieces.documentsNonLus,
         mois,
       });
   const sous =
