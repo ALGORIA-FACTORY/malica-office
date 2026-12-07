@@ -80,8 +80,15 @@ try {
   if (!process.env["SENTRY_AUTH_TOKEN"]?.trim()) {
     throw new Error("SENTRY_AUTH_TOKEN n'est pas posé : rien n'est envoyé à Sentry");
   }
-  sentry("sourcemaps", "inject", PUBLIC);
-  sentry("sourcemaps", "upload", "--validate", PUBLIC);
+  // Seuls les scripts qui ont une carte partent, avec elle. Le bundler n'en
+  // écrit pas pour ce qui n'a pas de source à montrer — les paquets de
+  // traductions (des données), son propre runtime, l'aide au préchargement —
+  // ni pour `sw.js`, copié tel quel depuis `public/` et déjà lisible. Leur
+  // donner un identifiant sans carte ne servait à rien, et `--validate`
+  // les signalait à chaque envoi (« missing sourcemap! »).
+  const scriptsEtCartes = trouvees.flatMap((carte) => [carte.slice(0, -".map".length), carte]);
+  sentry("sourcemaps", "inject", ...scriptsEtCartes);
+  sentry("sourcemaps", "upload", "--validate", ...scriptsEtCartes);
   console.log(`${trouvees.length} carte(s) de sources envoyée(s) à Sentry.`);
 } catch (erreur) {
   echec = erreur;
