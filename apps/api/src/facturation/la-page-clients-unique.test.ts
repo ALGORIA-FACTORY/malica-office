@@ -249,9 +249,12 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
       assert.ok(rows[0], "la première période est due");
       await payerEnLigne(db, dirigeant.id, rows[0].paiement);
     });
-    const { rows } = await admin.query(
-      "select 1 from facturation.periode_payee_d_avance($1, plateforme.jour_de_la_plateforme()) p where p.fin is not null",
-      [licence],
+    // Lue au jour de la plateforme, donc avec son émetteur : sans lui, le jour retombe sur celui de la session.
+    const { rows } = await leTempsDUnEmetteur(admin, cabinet, () =>
+      admin.query(
+        "select 1 from facturation.periode_payee_d_avance($1, plateforme.jour_de_la_plateforme()) p where p.fin is not null",
+        [licence],
+      ),
     );
     assert.equal(rows.length, 1, "une période payée est en cours");
   });
