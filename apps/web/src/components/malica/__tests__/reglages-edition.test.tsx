@@ -3,8 +3,9 @@
  * Les réglages du cabinet — se consultent en lecture seule, se modifient volontairement.
  *
  * Garantit que les seuils s'affichent figés jusqu'au geste « Modifier », qu'annuler ne
- * persiste rien, que l'édition ne se ferme qu'après un enregistrement réussi et garde la
- * saisie sur un échec, et qu'une borne de revue au-dessus de la borne de lot est refusée.
+ * persiste rien, que l'édition ne se ferme qu'après un enregistrement réussi — quand la
+ * coche du bouton a fini — et garde la saisie sur un échec, que rien de changé n'offre
+ * rien à enregistrer, et qu'une borne de revue au-dessus de la borne de lot est refusée.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -62,6 +63,17 @@ function monter() {
     </QueryClientProvider>,
   );
 }
+/**
+ * jsdom ne joue pas les animations : la fin de la coche se signale à la main. Sans
+ * `AnimationEvent` dans jsdom, React écoute la forme préfixée : les deux partent.
+ */
+function finDeLaCoche(bouton: HTMLElement) {
+  for (const nom of ["animationend", "webkitAnimationEnd"]) {
+    const fin = new Event(nom, { bubbles: true });
+    Object.defineProperty(fin, "animationName", { value: "bouton-enregistrer-tient" });
+    bouton.querySelector(".coche")!.dispatchEvent(fin);
+  }
+}
 async function seuil() {
   return (await screen.findByRole("spinbutton", {
     name: "cab.settings.seuilLot",
@@ -101,12 +113,29 @@ describe("modifier volontairement les réglages", () => {
     expect(input.matches(":disabled")).toBe(false);
     expect(api.preference).not.toHaveBeenCalled();
     api.lire.mockResolvedValue({ ...reglage, seuilConfianceLot: 0.95 });
-    fireEvent.click(screen.getByRole("button", { name: "cab.settings.enregistrer" }));
+    const bouton = screen.getByRole("button", { name: "cab.settings.enregistrer" });
+    fireEvent.click(bouton);
+    await waitFor(() => expect(bouton.dataset["etat"]).toBe("fait"));
+    expect(screen.getByText("cab.settings.enregistre")).toBeTruthy();
+    finDeLaCoche(bouton);
     await waitFor(() => expect(input.matches(":disabled")).toBe(true));
+    expect(screen.queryByRole("button", { name: "cab.settings.enregistrer" })).toBeNull();
     expect(input.value).toBe("95");
     expect(api.ecrire).toHaveBeenLastCalledWith(
       expect.objectContaining({ seuilConfianceLot: 0.95, seuilCertitudeConseil: 0.8 }),
     );
+  });
+  it("rien de changé, rien à enregistrer", async () => {
+    monter();
+    const input = await seuil();
+    await waitFor(() => expect(input.value).toBe("90"));
+    fireEvent.click(screen.getByRole("button", { name: "relation.modifier" }));
+    const bouton = screen.getByRole("button", { name: "cab.settings.enregistrer" });
+    expect(bouton.matches(":disabled")).toBe(true);
+    fireEvent.change(input, { target: { value: "95" } });
+    expect(bouton.matches(":disabled")).toBe(false);
+    fireEvent.change(input, { target: { value: "90" } });
+    expect(bouton.matches(":disabled")).toBe(true);
   });
   it("refuse une borne de revue au-dessus de la borne de lot", async () => {
     monter();

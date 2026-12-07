@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import {
   EmptyState,
@@ -783,7 +784,6 @@ function SeuilDeCertitude({ file }: { file: Arbitrage[] }) {
     queryFn: () => office().parametrage.reglagesCabinet(org.id),
   });
   const [pct, setPct] = useState<number | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
@@ -809,13 +809,9 @@ function SeuilDeCertitude({ file }: { file: Arbitrage[] }) {
     },
     onSuccess: async () => {
       setErreur(null);
-      setMessage(t("cab.conseil.seuil.enregistre"));
       await qc.invalidateQueries({ queryKey: ["cab-reglages", org.id] });
     },
-    onError: (e: unknown) => {
-      setMessage(null);
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
   const valeur = pct ?? 0;
@@ -832,35 +828,45 @@ function SeuilDeCertitude({ file }: { file: Arbitrage[] }) {
       <p className="mt-2.5 text-[12.5px] leading-[1.6]">
         {t("cab.conseil.seuil.texte", { pct: valeur })}
       </p>
-      <div className="mt-3.5 flex items-center gap-3">
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={valeur}
-          disabled={pct === null || enregistrer.isPending}
-          aria-label={t("cab.conseil.seuil.aria")}
-          onChange={(e) => setPct(Number(e.target.value))}
-          onMouseUp={() => {
-            if (pct !== null && pct !== enregistre) enregistrer.mutate(pct);
-          }}
-          onTouchEnd={() => {
-            if (pct !== null && pct !== enregistre) enregistrer.mutate(pct);
-          }}
-          onKeyUp={() => {
-            if (pct !== null && pct !== enregistre) enregistrer.mutate(pct);
-          }}
-          className="flex-1 accent-marigold"
+      {/* Le curseur prévisualise (combien d'arbitrages il rendrait), le bouton
+          arrête : relâcher le curseur ou presser une flèche écrivait aussitôt, une
+          écriture par cran, confirmée par une ligne de texte (recette du 7 décembre 2026). */}
+      <form
+        className="mt-3.5 flex flex-col items-start gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (pct !== null && pct !== enregistre) enregistrer.mutate(pct);
+        }}
+      >
+        <div className="flex items-center gap-3 self-stretch">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={valeur}
+            disabled={pct === null || enregistrer.isPending}
+            aria-label={t("cab.conseil.seuil.aria")}
+            onChange={(e) => setPct(Number(e.target.value))}
+            className="flex-1 accent-marigold"
+          />
+          <span className="num whitespace-nowrap text-[13px]">{valeur} %</span>
+        </div>
+        <p className="text-[11px] leading-[1.55] text-muted-foreground">
+          {file.length === 0
+            ? t("cab.conseil.seuil.hint.vide")
+            : t("cab.conseil.seuil.hint", { count: remises, total: file.length })}
+        </p>
+        <BoutonDEnregistrement
+          libelle={t("cab.conseil.seuil.enregistrer")}
+          fait={t("cab.conseil.seuil.enregistre")}
+          enCours={enregistrer.isPending}
+          faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
+          inchange={pct === enregistre}
+          incomplet={pct === null}
+          classe="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
         />
-        <span className="num whitespace-nowrap text-[13px]">{valeur} %</span>
-      </div>
-      <p className="mt-3 text-[11px] leading-[1.55] text-muted-foreground">
-        {file.length === 0
-          ? t("cab.conseil.seuil.hint.vide")
-          : t("cab.conseil.seuil.hint", { count: remises, total: file.length })}
-      </p>
-      {message ? <p className="mt-2 text-[11.5px] text-signal-ok">{message}</p> : null}
+      </form>
       {erreur ? (
         <p role="alert" className="mt-2 text-[11.5px] text-signal-stop">
           {erreur}

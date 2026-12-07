@@ -11,10 +11,15 @@
  * - Fait : la pastille et la coche. Leur durée est celle de l'animation CSS (la fin
  *   de la coche rend la main), aucune minuterie ici. Les lecteurs d'écran entendent
  *   `fait` par une région vivante ; « mouvement réduit » garde la coche sans le geste.
+ *
+ * Le geste vit dans `styles-bouton-d-enregistrement.css`, importée ici : la PME et la
+ * comptabilité s'en servent, chacune avec la peau de ses boutons (`classe`).
  */
 import { useEffect, useState } from "react";
 
 import { useI18n } from "@/i18n";
+
+import "@/styles-bouton-d-enregistrement.css";
 
 export function BoutonDEnregistrement({
   libelle,
@@ -22,6 +27,10 @@ export function BoutonDEnregistrement({
   enCours,
   faitLe,
   inchange = false,
+  incomplet = false,
+  classe = "btn",
+  onClick,
+  auRepos,
 }: {
   /** Le libellé au repos (« Enregistrer »). */
   libelle: string;
@@ -34,6 +43,14 @@ export function BoutonDEnregistrement({
    */
   faitLe: number;
   inchange?: boolean;
+  /** La saisie ne peut pas partir (un champ manque, une borne est dépassée) : éteint aussi. */
+  incomplet?: boolean;
+  /** La peau du bouton sur sa surface : `.btn` côté PME, les classes du cabinet ailleurs. */
+  classe?: string;
+  /** Hors d'un formulaire, le geste qui enregistre ; sans lui, le bouton soumet son formulaire. */
+  onClick?: () => void;
+  /** La coche a fini : l'écran peut se refermer (une édition qui reprend sa lecture). */
+  auRepos?: () => void;
 }) {
   const { t } = useI18n();
   const [montre, setMontre] = useState(0);
@@ -45,10 +62,11 @@ export function BoutonDEnregistrement({
   return (
     <>
       <button
-        type="submit"
-        className="btn bouton-enregistrer"
+        type={onClick ? "button" : "submit"}
+        onClick={onClick}
+        className={`${classe} bouton-enregistrer`}
         data-etat={etat}
-        disabled={enCours || etat === "fait" || inchange}
+        disabled={enCours || etat === "fait" || inchange || incomplet}
         aria-busy={enCours || undefined}
       >
         <span className="libelle">{libelle}</span>
@@ -59,7 +77,9 @@ export function BoutonDEnregistrement({
             viewBox="0 0 24 24"
             aria-hidden="true"
             onAnimationEnd={(e) => {
-              if (e.animationName === "bouton-enregistrer-tient") setMontre(0);
+              if (e.animationName !== "bouton-enregistrer-tient") return;
+              setMontre(0);
+              auRepos?.();
             }}
           >
             <path d="M5 12.5l4.5 4.5L19 7.5" />

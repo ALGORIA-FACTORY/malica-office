@@ -1320,6 +1320,7 @@ export const en: Dict = {
     "With this threshold, {count} of the last {total} questions would have been handed to you.",
   "cab.conseil.seuil.hint.vide":
     "Without a question yet, the threshold cannot be measured: this one is the Socle default.",
+  "cab.conseil.seuil.enregistrer": "Save the threshold",
   "cab.conseil.seuil.enregistre": "Threshold saved.",
   "cab.conseil.corpus.kicker": "Legal corpus · {juridiction} · {pack}",
   "cab.conseil.corpus.kicker.sansPack": "Legal corpus · {juridiction}",

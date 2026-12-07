@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
@@ -529,7 +530,6 @@ export function FicheClient({
             fiche={fiche.data ?? null}
             ficheChargee={fiche.isSuccess}
             expert={expert}
-            annoncer={annoncer}
           />
         ) : (onglet === "acces" || onglet === "mandat") && client.engagementStatus === "propose" ? (
           // Un mandat seulement demandé : ni accès ni honoraires avant l'acceptation (D-08).
@@ -586,14 +586,12 @@ function OngletSociete({
   fiche,
   ficheChargee,
   expert,
-  annoncer,
 }: {
   client: ClientSummary;
   etat: EtatDuClient | undefined;
   fiche: FicheCourante | null;
   ficheChargee: boolean;
   expert: boolean;
-  annoncer: (texte: string) => void;
 }) {
   const { t } = useI18n();
   const { org } = useCabinet();
@@ -607,7 +605,6 @@ function OngletSociete({
   const [mode, setMode] = useState("");
   const [secteur, setSecteur] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [fait, setFait] = useState<string | null>(null);
   const [seme, setSeme] = useState(false);
   // Le matricule se fige à la première pièce reçue : la base le dit, par la
   // règle de sa porte. Tant qu'elle n'a pas répondu, le champ reste gris.
@@ -638,15 +635,23 @@ function OngletSociete({
     queryFn: () => office().identity.formesDisponibles(org.jurisdiction),
   });
 
+  // Figé, le matricule part tel qu'il est en base : il ne peut plus faire
+  // refuser le reste de la fiche (recette du 11 novembre 2026, 5.1).
+  const legalId = matriculeFige ? (client.legalId ?? "") : mf.trim();
+  const societeChange =
+    nom.trim() !== client.name ||
+    legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
+    (adresse.trim() || null) !== (etat?.adresse ?? null);
+  const ficheChange =
+    (regimes.imposition || null) !== (fiche?.regimeImposition ?? null) ||
+    (regimes.tva || null) !== (fiche?.regimeTva ?? null) ||
+    (cloture || null) !== (fiche?.clotureExercice ?? null) ||
+    (forme || null) !== (fiche?.formeJuridique ?? null) ||
+    (mode || null) !== (fiche?.modeDepot ?? null) ||
+    (secteur.trim() || null) !== (fiche?.secteur ?? null);
+
   const enregistrer = useMutation({
     mutationFn: async () => {
-      // Figé, le matricule part tel qu'il est en base : il ne peut plus faire
-      // refuser le reste de la fiche (recette du 11 novembre 2026, 5.1).
-      const legalId = matriculeFige ? (client.legalId ?? "") : mf.trim();
-      const societeChange =
-        nom.trim() !== client.name ||
-        legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
-        (adresse.trim() || null) !== (etat?.adresse ?? null);
       if (societeChange) {
         await office().identity.modifierDossier({
           cabinetId: org.id,
@@ -656,13 +661,6 @@ function OngletSociete({
           adresse: adresse.trim() || null,
         });
       }
-      const ficheChange =
-        (regimes.imposition || null) !== (fiche?.regimeImposition ?? null) ||
-        (regimes.tva || null) !== (fiche?.regimeTva ?? null) ||
-        (cloture || null) !== (fiche?.clotureExercice ?? null) ||
-        (forme || null) !== (fiche?.formeJuridique ?? null) ||
-        (mode || null) !== (fiche?.modeDepot ?? null) ||
-        (secteur.trim() || null) !== (fiche?.secteur ?? null);
       if (ficheChange) {
         await office().identity.etablirFiche({
           tenantId: client.tenantId,
@@ -678,24 +676,19 @@ function OngletSociete({
           validFrom: new Date().toISOString().slice(0, 10),
         });
       }
-      return societeChange || ficheChange;
     },
-    onSuccess: async (change) => {
+    // Le retour est le bouton lui-même, dans la fiche (l'annonce de la page passait
+    // sous le tiroir, recette du 11 novembre) : il se fait coche, et s'éteint tant
+    // que rien n'a changé — « Rien n'a changé » n'a plus d'occasion d'être dit.
+    onSuccess: async () => {
       setErreur(null);
-      // Le retour se dit dans la fiche, à côté du bouton : l'annonce de la page
-      // passe sous le tiroir et ne se voyait pas (recette du 11 novembre).
-      setFait(change ? t("cab.cli.enregistre") : t("cab.cli.rien.change"));
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["fiche", client.tenantId] }),
         qc.invalidateQueries({ queryKey: ["cab-clients", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] }),
       ]);
-      annoncer(change ? t("cab.cli.enregistre") : t("cab.cli.rien.change"));
     },
-    onError: (e: unknown) => {
-      setFait(null);
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
   const libelleForme = (axe: "forme" | "mode", code: string) => {
@@ -710,7 +703,8 @@ function OngletSociete({
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (expert && !enregistrer.isPending) enregistrer.mutate();
+        if (expert && !enregistrer.isPending && (societeChange || ficheChange))
+          enregistrer.mutate();
       }}
     >
       <fieldset disabled={!expert} className="grid gap-4 sm:grid-cols-2">
@@ -810,15 +804,15 @@ function OngletSociete({
       </fieldset>
       <p className="text-[12px] leading-[1.5] text-muted-foreground">{t("cab.cli.societe.note")}</p>
       <Retour ok={false} texte={erreur} />
-      <Retour ok texte={fait} />
       {expert ? (
-        <button
-          type="submit"
-          disabled={enregistrer.isPending}
-          className="cab-button cab-button-primary"
-        >
-          {t("cab.cli.enregistrer")}
-        </button>
+        <BoutonDEnregistrement
+          libelle={t("cab.cli.enregistrer")}
+          fait={t("cab.cli.enregistre")}
+          enCours={enregistrer.isPending}
+          faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
+          inchange={!societeChange && !ficheChange}
+          classe="cab-button cab-button-primary"
+        />
       ) : (
         <p className="text-[12.5px] text-muted-foreground">{t("cab.cli.reserve.expert")}</p>
       )}

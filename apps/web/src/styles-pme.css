@@ -3216,26 +3216,8 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .rg-form :is(input,textarea){width:100%;min-height:50px;border:1px solid var(--dl);border-radius:12px;background:var(--d1);color:var(--tx);font:inherit;font-size:1rem;padding:.75rem .875rem}
 [data-surface="pme"] [data-ecran="parametres"] .rg-form textarea{min-height:140px;resize:vertical;line-height:1.5}
 [data-surface="pme"] [data-ecran="parametres"] .rg-form :is(input,textarea):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-/* Le bouton qui enregistre dit lui-même que c'est fait (recette du 7 décembre 2026) :
- * il se resserre en pastille, une coche s'y trace, il reprend sa forme. La fin de
- * « tient » rend la main au composant (bouton-d-enregistrement.tsx). */
-[data-surface="pme"] .bouton-enregistrer{position:relative;display:grid;place-items:center;justify-self:center;max-width:100%;overflow:hidden;transition:max-width .42s cubic-bezier(.2,.8,.2,1),background var(--t),opacity var(--t)}
-[data-surface="pme"] .bouton-enregistrer > *{grid-area:1/1}
-[data-surface="pme"] .bouton-enregistrer .libelle{white-space:nowrap;transition:opacity .18s ease}
-[data-surface="pme"] .bouton-enregistrer[data-etat="cours"] .libelle,[data-surface="pme"] .bouton-enregistrer[data-etat="fait"] .libelle{opacity:0}
-[data-surface="pme"] .bouton-enregistrer .anneau{width:20px;height:20px;border-radius:50%;border:2px solid color-mix(in srgb,var(--on-acc) 30%,transparent);border-top-color:var(--on-acc);animation:bouton-enregistrer-tourne .7s linear infinite}
-[data-surface="pme"] .bouton-enregistrer[data-etat="fait"]{max-width:3rem;padding-inline:0;opacity:1}
-[data-surface="pme"] .bouton-enregistrer:is([data-etat="cours"],[data-etat="fait"]) .libelle{position:absolute;inset-inline:0}
-[data-surface="pme"] .bouton-enregistrer[data-etat="fait"][disabled]{opacity:1}
-[data-surface="pme"] .bouton-enregistrer .coche{width:24px;height:24px;fill:none;stroke:var(--on-acc);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:bouton-enregistrer-trace .36s cubic-bezier(.65,0,.35,1) .3s forwards,bouton-enregistrer-tient 1.4s linear forwards}
-@keyframes bouton-enregistrer-tourne{to{transform:rotate(360deg)}}
-@keyframes bouton-enregistrer-trace{to{stroke-dashoffset:0}}
-@keyframes bouton-enregistrer-tient{from{transform:scale(1)}to{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){
-  [data-surface="pme"] .bouton-enregistrer{transition:none}
-  [data-surface="pme"] .bouton-enregistrer .anneau{animation-duration:1.6s}
-  [data-surface="pme"] .bouton-enregistrer .coche{stroke-dashoffset:0;animation:bouton-enregistrer-tient 1.4s linear forwards}
-}
+/* Le bouton qui enregistre dit lui-même que c'est fait : son dessin voyage avec le composant,
+ * `styles-bouton-d-enregistrement.css`, parce que la comptabilité s'en sert aussi et ne charge pas cette feuille. */
 /* Abonnement : la carte de l'offre, ses trois chiffres. */
 [data-surface="pme"] [data-ecran="parametres"] .abo.hero .px{margin:.375rem 0 0;font-family:var(--mono);font-size:2rem;font-weight:600;letter-spacing:-.04em}
 [data-surface="pme"] [data-ecran="parametres"] .abo.hero .px small{font-size:.75rem;font-weight:500;letter-spacing:0;color:var(--t2)}

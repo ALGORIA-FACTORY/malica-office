@@ -1380,6 +1380,7 @@ export const fr = {
     "Avec ce seuil, {count} des {total} dernières questions vous auraient été remises.",
   "cab.conseil.seuil.hint.vide":
     "Sans question encore, le seuil ne se mesure pas : celui-ci est le défaut du Socle.",
+  "cab.conseil.seuil.enregistrer": "Enregistrer le seuil",
   "cab.conseil.seuil.enregistre": "Seuil enregistré.",
   "cab.conseil.corpus.kicker": "Corpus juridique · {juridiction} · {pack}",
   "cab.conseil.corpus.kicker.sansPack": "Corpus juridique · {juridiction}",

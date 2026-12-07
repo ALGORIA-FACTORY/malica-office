@@ -1299,6 +1299,7 @@ export const ar: Dict = {
   "cab.conseil.seuil.hint#one": "بهذه العتبة، كان سؤال واحد من آخر {total} سؤالًا سيُسلَّم إليكم.",
   "cab.conseil.seuil.hint#other": "بهذه العتبة، كان {count} من آخر {total} سؤالًا سيُسلَّم إليكم.",
   "cab.conseil.seuil.hint.vide": "بلا سؤال بعد، لا تُقاس العتبة: هذه هي القيمة الافتراضية للسوكل.",
+  "cab.conseil.seuil.enregistrer": "حفظ العتبة",
   "cab.conseil.seuil.enregistre": "حُفظت العتبة.",
   "cab.conseil.corpus.kicker": "المدوّنة القانونية · {juridiction} · {pack}",
   "cab.conseil.corpus.kicker.sansPack": "المدوّنة القانونية · {juridiction}",
