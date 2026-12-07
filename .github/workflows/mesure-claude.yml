@@ -117,9 +117,7 @@ jobs:
         run: npm ci
 
       - name: Le moteur du sudoku
-        run: |
-          rustup target add wasm32-unknown-unknown
-          npm run build --workspace @malica/sudoku
+        uses: ./.github/actions/moteur-sudoku
 
       - name: Monter le schéma
         run: node db/migrer.mjs --base "$DATABASE_URL_ADMIN" --mot-de-passe-api

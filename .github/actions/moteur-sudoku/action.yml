@@ -1,0 +1,47 @@
+# Le moteur du sudoku — UNE définition pour tous les jobs qui le construisent.
+#
+# Le moteur est un crate Rust servi à l'API en WebAssembly. Recompilé à neuf,
+# il coûtait 9 minutes à chaque job (CI du 7 décembre 2026, job api : 8 min 40
+# pour cette seule étape). Les dépendances et le dossier `target` sont donc
+# gardés d'une exécution à l'autre : la clé suit la chaîne Rust, Cargo.lock et
+# les sources du moteur ; une source modifiée repart du cache le plus proche,
+# et cargo ne recompile que ce qui a changé.
+
+name: Le moteur du sudoku
+description: Construit le moteur du sudoku en WebAssembly (avec cache cargo), et joue ses bancs natifs si on le demande.
+
+inputs:
+  bancs:
+    description: "« oui » pour jouer aussi les bancs natifs du moteur (cargo test)"
+    required: false
+    default: "non"
+
+runs:
+  using: composite
+  steps:
+    - name: La chaîne Rust
+      id: rust
+      shell: bash
+      run: |
+        rustup target add wasm32-unknown-unknown
+        echo "version=$(rustc --version | tr -cd '[:alnum:].-')" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          packages/sudoku/target
+        key: sudoku-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('packages/sudoku/Cargo.lock') }}-${{ hashFiles('packages/sudoku/Cargo.toml', 'packages/sudoku/src/**', 'packages/sudoku/tests/**', 'packages/sudoku/examples/**') }}
+        restore-keys: |
+          sudoku-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('packages/sudoku/Cargo.lock') }}-
+
+    - name: Construire le moteur
+      shell: bash
+      run: npm run build --workspace @malica/sudoku
+
+    - name: Les bancs natifs du moteur
+      if: inputs.bancs == 'oui'
+      shell: bash
+      run: npm run test --workspace @malica/sudoku
