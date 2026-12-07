@@ -44,6 +44,8 @@ import type {
   PieceDeMonEspace,
 } from "@malica/socle/ports/repositories";
 
+import type { DeviseLue } from "@malica/socle/montant-imprime";
+
 import type { Requete } from "../db.ts";
 import {
   analyserPiece,
@@ -68,6 +70,7 @@ import {
   modeDuSudoku,
   relectureDesCellules,
   type ChampsLusAInscrire,
+  type ContexteDuSudoku,
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
 import { dateDeLaPiece } from "./dates.ts";
@@ -1478,6 +1481,34 @@ export const capture = {
       ...contexte,
       mode: modeDuSudoku(reglages),
       relectureDesCellules: relectureDesCellules(reglages),
+    };
+  },
+
+  /**
+   * La grille d'un document lu HORS DOSSIER — la carte d'identification fiscale, que l'écran de
+   * la fiche lit avant même qu'un dossier n'existe — et la devise du pack de la juridiction, au
+   * jour de la lecture (le jour de la base). Ni réglage ni mode : aucun dossier ne les porte, et
+   * rien ne s'inscrit. Une juridiction sans pack lève (R4 : aucun repli implicite).
+   */
+  async contexteHorsDossier(
+    db: Requete,
+    jurisdiction: string,
+    grilleCode: string,
+  ): Promise<{ contexte: ContexteDuSudoku; devise: DeviseLue }> {
+    const { rows } = await db.query<{ id: string; jour: string; currency: string }>(
+      `select id, currency, to_char(current_date, 'YYYY-MM-DD') as jour
+         from ref.jurisdiction_packs
+        where jurisdiction = $1 and effective_from <= current_date
+        order by effective_from desc limit 1`,
+      [jurisdiction],
+    );
+    const pack = rows[0];
+    if (!pack) throw new Error("pack.absent");
+    const devise = (await lireLesDevises(db)).find((d) => d.code === pack.currency);
+    if (!devise) throw new Error(`devise du pack inconnue du référentiel : ${pack.currency}`);
+    return {
+      contexte: await lireLeContexteDuSudoku(db, pack.id, grilleCode, devise.code, pack.jour),
+      devise,
     };
   },
 

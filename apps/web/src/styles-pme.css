@@ -3236,6 +3236,8 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="fiche"] .fi-voix{display:flex;align-items:center;gap:.75rem;margin:.75rem 0 .875rem;padding:.875rem 1rem;border-radius:20px;background:var(--d1)}
 [data-surface="pme"] [data-ecran="fiche"] .fi-voix p{margin:0;font-size:.9375rem;line-height:1.45;color:var(--tx)}
 [data-surface="pme"] [data-ecran="fiche"] .fi-etat{margin:.5rem 0;font-size:.875rem;color:var(--t2)}
+/* Le matricule inscrit (`matricule-de-la-fiche.tsx`) : la mention verrouillée de `.pan .fixe`, à la taille d'une valeur. */
+[data-surface="pme"] [data-ecran="fiche"] .fi-mf .fixe{font-size:.9375rem;color:var(--tx)}
 [data-surface="pme"] [data-ecran="fiche"] .pan .chx button{min-height:40px;padding:.5rem .875rem;font-size:.875rem}
 /* Deux colonnes quand elles tiennent ; au téléphone, l'une sous l'autre (le jour et le mois de la
  * clôture se lisent en entier). */

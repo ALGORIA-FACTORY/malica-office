@@ -74,6 +74,20 @@ async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvit
   return rows[0]?.c ?? null;
 }
 
+/** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
+  const { rows } = await db.query<{ id: string; jour: string }>(
+    `select id, to_char(coalesce($2::date, current_date), 'YYYY-MM-DD') as jour
+       from ref.jurisdiction_packs
+      where jurisdiction = $1 and effective_from <= coalesce($2::date, current_date)
+      order by effective_from desc limit 1`,
+    [jurisdiction, jour],
+  );
+  const pack = rows[0];
+  if (!pack) throw new Error("pack.absent");
+  return lireLesReglesDeLecture(db, pack.id, pack.jour);
+}
+
 export const identite = {
   /**
    * Les régimes que la juridiction connaît, à la date demandée.
@@ -106,16 +120,16 @@ export const identite = {
    * ne sait pas dans quel ordre elle s'écrit — la base le sait (R4).
    */
   async conventionDeDate(db: Requete, jurisdiction: string, jour?: string | null) {
-    const { rows } = await db.query<{ id: string; jour: string }>(
-      `select id, to_char(coalesce($2::date, current_date), 'YYYY-MM-DD') as jour
-         from ref.jurisdiction_packs
-        where jurisdiction = $1 and effective_from <= coalesce($2::date, current_date)
-        order by effective_from desc limit 1`,
-      [jurisdiction, jour ?? null],
-    );
-    const pack = rows[0];
-    if (!pack) throw new Error("pack.absent");
-    return (await lireLesReglesDeLecture(db, pack.id, pack.jour)).dates;
+    return (await reglesDuPack(db, jurisdiction, jour ?? null)).dates;
+  },
+
+  /**
+   * La forme de lecture du matricule fiscal du pack, et la règle de sa lettre de contrôle :
+   * l'écran « Régime d'imposition » compare la carte lue au matricule inscrit (Socle,
+   * `memeMatricule`), sans format écrit dans le code (R4).
+   */
+  async formatDuMatricule(db: Requete, jurisdiction: string) {
+    return (await reglesDuPack(db, jurisdiction, null)).matricule;
   },
 
   /**
@@ -830,6 +844,33 @@ export const identite = {
     const r = rows[0]?.r;
     if (!r) throw new Error("organisation.non_definie");
     return { ...r, legalId: r.legalId ?? null };
+  },
+
+  /**
+   * Corriger le matricule d'après la carte lue (`organisation_corriger_matricule`) : le
+   * dirigeant tant qu'aucune pièce n'est reçue, l'expert mandaté par la règle du cabinet.
+   * La porte vérifie le format, la lettre de contrôle et le doublon, et journalise la carte.
+   */
+  async corrigerMatricule(
+    db: Requete,
+    input: { tenantId: string; matricule: string; pieceId: string | null },
+  ) {
+    const { rows } = await db.query<{
+      r: {
+        id: string;
+        legalId: string;
+        avant: string | null;
+        change: boolean;
+        avertissement: "lettre" | null;
+      };
+    }>(`select public.organisation_corriger_matricule($1, $2, $3) as r`, [
+      input.tenantId,
+      input.matricule,
+      input.pieceId,
+    ]);
+    const r = rows[0]?.r;
+    if (!r) throw new Error("organisation.matricule_non_corrige");
+    return { ...r, avant: r.avant ?? null, avertissement: r.avertissement ?? null };
   },
 
   async createOrganization(

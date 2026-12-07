@@ -15,6 +15,7 @@ import type { CodeVerdict } from "../verdicts.ts";
 import type { BlocDeReponse, PropositionDAction, SourceDeLAssistant } from "./assistant.ts";
 import type { ProposalResult } from "../use-cases/propose-ecriture.ts";
 import type { SensDeTva } from "../contracts/tva.v1.ts";
+import type { FormatDuMatricule } from "../matricule.ts";
 
 export type OrgKind = "pme" | "cabinet";
 export type ValidationMode = "autonome" | "mandate";
@@ -214,6 +215,30 @@ export interface IdentityRepository {
     legalId: string | null;
     jurisdiction: string;
     currency: string;
+  }>;
+  /**
+   * La forme de lecture du matricule fiscal du pack de la juridiction, et la règle de sa
+   * lettre de contrôle : l'écran compare le matricule lu sur la carte à celui inscrit par
+   * `memeMatricule`, sans qu'aucun format ne soit écrit dans le code (R4).
+   */
+  formatDuMatricule(jurisdiction: string): Promise<FormatDuMatricule>;
+  /**
+   * Corriger le matricule d'après la carte lue, sur un geste confirmé. Le dirigeant tant
+   * qu'aucune pièce n'est reçue (la carte mise à part) ; l'expert mandaté par la règle du
+   * cabinet. `pieceId` est la carte rangée dans la bibliothèque : elle entre au journal.
+   * `avertissement: "lettre"` : la lettre de contrôle ne répond pas aux chiffres, et le
+   * pack dit d'avertir sans refuser.
+   */
+  corrigerMatricule(input: {
+    tenantId: string;
+    matricule: string;
+    pieceId: string | null;
+  }): Promise<{
+    id: string;
+    legalId: string;
+    avant: string | null;
+    change: boolean;
+    avertissement: "lettre" | null;
   }>;
   /**
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal. Le
