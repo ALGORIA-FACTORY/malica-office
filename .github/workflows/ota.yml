@@ -52,34 +52,18 @@ jobs:
     permissions:
       actions: read
     steps:
+      # Le script lit le dépôt : un checkout léger, sans historique.
+      - uses: actions/checkout@v7
+
       - name: La CI du meme commit est verte
         env:
           GH_TOKEN: ${{ github.token }}
           DEPOT: ${{ github.repository }}
           SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          # Trente minutes : la CI du depot tient en moins de quinze, et une
-          # file d'attente peut doubler cela. Au-dela, on refuse — un flux qui
-          # attendrait sans fin ne dit plus rien.
-          for i in $(seq 1 60); do
-            etat=$(gh api "repos/$DEPOT/actions/runs?head_sha=$SHA&per_page=100"               --jq '[.workflow_runs[] | select(.name == "CI")] | first | "\(.status):\(.conclusion // "")"'               2>/dev/null || echo "")
-            case "$etat" in
-              completed:success)
-                echo "CI verte sur $SHA — publication autorisee."
-                exit 0 ;;
-              completed:*)
-                echo "::error::La CI de $SHA s'est terminee en « ${etat#completed:} ». Rien ne part sur les telephones."
-                exit 1 ;;
-              "")
-                echo "($i/60) aucune execution de CI pour $SHA — j'attends qu'elle demarre." ;;
-              *)
-                echo "($i/60) CI « ${etat%%:*} » — j'attends." ;;
-            esac
-            sleep 30
-          done
-          echo "::error::Trente minutes sans verdict de la CI sur $SHA. Rien ne part sur les telephones."
-          exit 1
+        # Quatre-vingt-dix minutes : la CI dure près d'une heure depuis que le
+        # job de l'API joue ses épreuves à la file (décembre 2026) ; trente
+        # minutes refusaient une CI encore en cours et verte ensuite.
+        run: infra/la-ci-est-verte.sh "$SHA" 90 "Rien ne part sur les telephones."
 
   publier:
     needs: portail

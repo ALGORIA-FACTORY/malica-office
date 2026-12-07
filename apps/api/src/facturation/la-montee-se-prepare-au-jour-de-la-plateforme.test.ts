@@ -40,11 +40,15 @@ describe("la montée se prépare au jour de la plateforme", { skip: !ADMIN }, ()
   for (const fuseau of FUSEAUX) {
     it(`session en ${fuseau} : l'émetteur se lit au jour de la plateforme`, async () => {
       await aBlanc(async (db) => {
-        // La licence naît le jour de la plateforme (`current_date` d'une transaction d'essai : son fuseau) :
-        // l'émetteur désigné ce jour-là est en vigueur à son premier jour (la fiscalité se lit au début de la
-        // période). Née le 1er du mois, elle précéderait la désignation dès que le jour n'est pas un 1er.
-        const { rows: jour } = await db.query<{ j: string }>("select current_date::text as j");
-        const d = await decor(db, "solo", jour[0]!.j);
+        // La licence naît le jour de la plateforme : l'émetteur désigné ce jour-là est en vigueur à son premier
+        // jour (la fiscalité se lit au début de la période). Née le 1er du mois, elle précéderait la désignation
+        // dès que le jour n'est pas un 1er. Ce jour n'est pas le `current_date` de la session (UTC en CI : entre
+        // 23 h et minuit UTC, Tunis est déjà au lendemain), et sans émetteur il n'a pas de fuseau : un premier
+        // décor, défait aussitôt, le lit comme la facturation le lira.
+        await db.query("savepoint jour");
+        const { jour } = await decor(db, "solo");
+        await db.query("rollback to savepoint jour");
+        const d = await decor(db, "solo", jour);
         await ouvrirLePerimetrePme(db, d);
         const { rows } = await db.query<{ plateforme: string; session: string }>(
           `select (now() at time zone plateforme.fuseau_de_la_plateforme())::date::text as plateforme,

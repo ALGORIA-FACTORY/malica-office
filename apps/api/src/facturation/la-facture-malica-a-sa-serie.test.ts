@@ -304,8 +304,9 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       const p = await unePme(db);
-      const aujourdhui = (await db.query<{ d: string }>("select current_date::text as d")).rows[0]!
-        .d;
+      const aujourdhui = (
+        await db.query<{ d: string }>("select plateforme.jour_de_la_plateforme()::text as d")
+      ).rows[0]!.d;
       for (const qui of [s.intrus, p.titulaire]) {
         await enPersonne(db, qui);
         await refuse(
@@ -355,8 +356,9 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       const s = await socle(db);
       const p = await unePme(db);
       const f = await facturer(db, s, p);
-      const aujourdhui = (await db.query<{ d: string }>("select current_date::text as d")).rows[0]!
-        .d;
+      const aujourdhui = (
+        await db.query<{ d: string }>("select plateforme.jour_de_la_plateforme()::text as d")
+      ).rows[0]!.d;
       await enPersonne(db, s.operateur);
       await tour.reglerFactures(db, BANQUE_D_ESSAI, aujourdhui, "Coordonnées d'essai");
 

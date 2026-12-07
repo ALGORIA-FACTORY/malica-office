@@ -127,7 +127,7 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
         ),
       );
       const { rows: m } = await db.query<{ mois: string }>(
-        "select date_trunc('month', current_date)::date::text as mois",
+        "select date_trunc('month', plateforme.jour_de_la_plateforme())::date::text as mois",
       );
       const releve = await releveDuCabinet(db, cabinet, m[0]!.mois, op);
       const { rows: l } = await db.query<{ licence_id: string }>(
@@ -163,7 +163,7 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
       "alter table facturation.releves_cabinet disable trigger releves_ne_se_reecrivent_pas",
     );
     await db.query(
-      "update facturation.releves_cabinet set etabli_le = current_date - $2::integer where id = $1",
+      "update facturation.releves_cabinet set etabli_le = plateforme.jour_de_la_plateforme() - $2::integer where id = $1",
       [releve, jours],
     );
     await db.query(
@@ -231,7 +231,7 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
       await db.query("savepoint deux");
       await assert.rejects(
         db.query(
-          "select facturation.releve_etablir($1, date_trunc('month', current_date)::date, null)",
+          "select facturation.releve_etablir($1, date_trunc('month', plateforme.jour_de_la_plateforme())::date, null)",
           [cabinet],
         ),
         /refus\.facturation\.deja_emise\?periode=/,
@@ -300,32 +300,32 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
           ]),
         );
       await assert.rejects(
-        virer(Number(releve.ttc) - 1, "current_date", "VIR-1"),
+        virer(Number(releve.ttc) - 1, "plateforme.jour_de_la_plateforme()", "VIR-1"),
         /refus\.virement\.montant_inexact\?attendu=/,
       );
       await assert.rejects(
-        virer(Number(releve.ttc), "current_date + 1", "VIR-1"),
+        virer(Number(releve.ttc), "plateforme.jour_de_la_plateforme() + 1", "VIR-1"),
         /refus\.virement\.date$/,
       );
       await assert.rejects(
-        virer(Number(releve.ttc), "current_date", "  "),
+        virer(Number(releve.ttc), "plateforme.jour_de_la_plateforme()", "  "),
         /refus\.virement\.reference$/,
       );
       await assert.rejects(
         sous(db, expert.id, () =>
-          db.query("select plateforme.virement_encaisser($1, $2, current_date, 'VIR-1')", [
-            releve.releve_id,
-            releve.ttc,
-          ]),
+          db.query(
+            "select plateforme.virement_encaisser($1, $2, plateforme.jour_de_la_plateforme(), 'VIR-1')",
+            [releve.releve_id, releve.ttc],
+          ),
         ),
         /refus\.reserve\.plateforme$/,
       );
 
-      await virer(Number(releve.ttc), "current_date", "VIR-1");
+      await virer(Number(releve.ttc), "plateforme.jour_de_la_plateforme()", "VIR-1");
       const [f] = await facturesDuReleve(db, releve.releve_id);
       assert.deepEqual([f!.etat, f!.moyen, f!.reference], ["payee", "virement", "VIR-1"]);
       await assert.rejects(
-        virer(Number(releve.ttc), "current_date", "VIR-2"),
+        virer(Number(releve.ttc), "plateforme.jour_de_la_plateforme()", "VIR-2"),
         /refus\.releve\.deja_regle$/,
       );
 

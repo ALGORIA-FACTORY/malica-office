@@ -690,11 +690,14 @@ export const tour = {
          select x.*, x.decide_par is null as livre from plateforme.reglages_factures x
        ), vue as (
          select r.*, to_jsonb(r) - 'decide_par' - 'rang' - 'id' as j from r
+       ), jour as (
+         -- Le jour de la plateforme, celui auquel factures_regler date la décision : pas celui de la session.
+         select plateforme.jour_de_la_plateforme() as j
        )
-       select (select v.j from vue v where v.valide_des <= current_date
+       select (select v.j from vue v, jour where v.valide_des <= jour.j
                 order by v.valide_des desc, v.rang desc limit 1) as v,
-              coalesce((select jsonb_agg(v.j order by v.valide_des, v.rang) from vue v
-                         where v.valide_des > current_date), '[]'::jsonb) as a`,
+              coalesce((select jsonb_agg(v.j order by v.valide_des, v.rang) from vue v, jour
+                         where v.valide_des > jour.j), '[]'::jsonb) as a`,
     );
     return { en_vigueur: rows[0]?.v ?? null, a_venir: rows[0]?.a ?? [] };
   },
