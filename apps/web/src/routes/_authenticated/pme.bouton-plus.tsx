@@ -12,6 +12,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import type { CoteDuPlus } from "@malica/socle/ports/repositories";
 
+import { IconeDuPlus } from "@/components/malica/icone-du-plus";
 import { useCoteDuPlus } from "@/hooks/use-cote-du-plus";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useI18n } from "@/i18n";
@@ -66,7 +67,9 @@ function BoutonPlus() {
             <path d="M14.5 5.5L8 12l6.5 6.5" />
           </svg>
         </button>
-        <span className="ttl">{t("pme.boutonPlus.titre")}</span>
+        <span className="ttl">
+          {t("pme.boutonPlus.titre")} <IconeDuPlus />
+        </span>
       </div>
 
       <div className="pad">

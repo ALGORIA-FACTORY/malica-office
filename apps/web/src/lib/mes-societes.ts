@@ -1,19 +1,10 @@
 /**
- * Le tri de l'écran « Mes sociétés » (planche 13, approuvée le 8 novembre 2026) :
- * ce qui attend d'abord — le retard, puis le geste, puis la lecture —, ou de
- * A à Z, ou les épinglées seules.
+ * Les sociétés de la personne sur CET appareil : épinglées, récentes, et leur ordre unique.
+ *
+ * Le sélecteur de l'en-tête, l'étape « Pour qui ? » et la carte de TVA de l'accueil de toutes
+ * les sociétés lisent les mêmes listes. Une société n'apparaît qu'UNE fois : épinglée, sinon
+ * récente, sinon parmi les autres, de A à Z (dirigeant, 6 décembre 2026).
  */
-export type Tri = "attend" | "az" | "epinglees";
-
-export interface Ligne {
-  id: string;
-  name: string;
-  matricule: string | null;
-  aTraiter: number;
-  aLire: number;
-  enRetard: number;
-}
-
 const CLE_EPINGLEES = "malica.societes.epinglees";
 
 export function epinglees(): string[] {
@@ -23,6 +14,18 @@ export function epinglees(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Épingle la société, ou retire son épingle ; rend la liste qui en résulte. */
+export function basculerEpingle(id: string): string[] {
+  const e = epinglees();
+  const suivantes = e.includes(id) ? e.filter((x) => x !== id) : [id, ...e];
+  try {
+    window.localStorage.setItem(CLE_EPINGLEES, JSON.stringify(suivantes));
+  } catch {
+    /* stockage plein ou refusé : la commodité se perd, rien d'autre */
+  }
+  return suivantes;
 }
 
 const CLE_RECENTES = "malica.societes.recentes";
@@ -65,19 +68,48 @@ export function plier(s: string) {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 }
 
-/** Le poids de « ce qui attend » : le retard d'abord, puis le geste, puis la lecture. */
-function poids(l: Ligne) {
-  return l.enRetard * 1_000_000 + l.aTraiter * 1_000 + l.aLire;
+export interface SocieteAOrdonner {
+  id: string;
+  name: string;
 }
 
-export function trierLesLignes(
-  lignes: readonly Ligne[],
-  tri: Tri,
+/**
+ * Les sociétés en trois groupes disjoints : épinglées (dans l'ordre de l'épingle), récentes (la
+ * plus récente d'abord), puis les autres de A à Z. Un identifiant inconnu est ignoré.
+ */
+export function ordreDesSocietes<T extends SocieteAOrdonner>(
+  societes: readonly T[],
+  epingle: readonly string[],
+  recentesIci: readonly string[],
   locale: string,
-  epingle: string[],
-) {
-  const az = (a: Ligne, b: Ligne) => a.name.localeCompare(b.name, locale);
-  if (tri === "az") return [...lignes].sort(az);
-  if (tri === "epinglees") return lignes.filter((l) => epingle.includes(l.id)).sort(az);
-  return [...lignes].sort((a, b) => poids(b) - poids(a) || az(a, b));
+): { epinglees: T[]; recentes: T[]; autres: T[] } {
+  const parId = new Map(societes.map((s) => [s.id, s]));
+  const vues = new Set<string>();
+  const prendre = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const s = parId.get(id);
+      if (!s || vues.has(id)) return [];
+      vues.add(id);
+      return [s];
+    });
+  const epinglees = prendre(epingle);
+  const recentes = prendre(recentesIci);
+  const autres = societes
+    .filter((s) => !vues.has(s.id))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+  return { epinglees, recentes, autres };
+}
+
+/**
+ * Les sociétés que montre un écran qui suit l'en-tête : celle qu'il nomme, ou toutes quand il dit
+ * « Toutes les sociétés » (`societeAffichee === null`). L'écran des échéances et la rangée de
+ * l'accueil lisent la même liste : l'accueil d'UNE société ne montre que ses échéances.
+ */
+export function societesMontrees(pme: {
+  societeAffichee: string | null;
+  dossiers: ReadonlyArray<{ id: string }>;
+  tenantId: string;
+}): string[] {
+  if (pme.societeAffichee !== null) return [pme.societeAffichee];
+  return pme.dossiers.length > 0 ? pme.dossiers.map((d) => d.id) : [pme.tenantId];
 }

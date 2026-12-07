@@ -20,6 +20,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
@@ -162,11 +163,7 @@ function PmeEcheances() {
    * idempotent — puis se lit, pour chacune ; les deux appels prennent déjà une
    * liste de sociétés.
    */
-  const societes = pme.societeAffichee
-    ? [pme.societeAffichee]
-    : pme.dossiers.length > 0
-      ? pme.dossiers.map((d) => d.id)
-      : [pme.tenantId];
+  const societes = societesMontrees(pme);
   const plusieurs = societes.length > 1;
   const nomDeSociete = (id: string) => pme.dossiers.find((d) => d.id === id)?.name ?? "";
   const derivation = useQuery({

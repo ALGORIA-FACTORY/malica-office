@@ -368,7 +368,11 @@ export function parseJsonLoose(raw: string): unknown {
   return JSON.parse(head);
 }
 
-function toRef(v: unknown): TokenRef | null {
+/**
+ * Un emplacement rendu par un désignateur, ou `null` s'il ne désigne aucun token.
+ * Partagé par la pièce et la carte d'identification fiscale (`lire-carte.ts`).
+ */
+export function toRef(v: unknown): TokenRef | null {
   const r = v as
     { page?: number; ordinal?: number; ordinal_end?: number | null } | null | undefined;
   if (!r || typeof r.ordinal !== "number") return null;

@@ -93,6 +93,38 @@ export function ApercuDePiece({
   /** Le point d'état ; absent, pas de point. */
   ton?: TonDeLaPiece;
 }) {
+  return (
+    <ApercuDImage
+      cle={["apercu", taille, pieceId]}
+      lire={() => (taille === "page" ? pageDe(pieceId) : office().capture.miniature(pieceId))}
+      // Seul ce qui est passager se réessaie ; un 204 (`null`) est une réponse.
+      reprendre={(n, erreur) => passagere(erreur) && n < REPRISES}
+      className={className}
+      ton={ton}
+    />
+  );
+}
+
+/**
+ * Le cadre de tout aperçu : lu à l'approche de l'écran, gardé en cache, la feuille esquissée
+ * tant qu'il n'y a pas d'image. `ApercuDePiece` y lit une pièce ; « Vos factures » y lit la
+ * première page d'une facture de la plateforme (`ApercuDeFacture`), même forme, même cadre.
+ */
+export function ApercuDImage({
+  cle,
+  lire,
+  reprendre = false,
+  className,
+  ton,
+}: {
+  /** La clé du cache : une image ne change pas pour une même clé. */
+  cle: readonly unknown[];
+  /** L'image, ou `null` : rien à montrer, la feuille esquissée reste. */
+  lire: () => Promise<Blob | null>;
+  reprendre?: boolean | ((essais: number, erreur: unknown) => boolean);
+  className?: string | undefined;
+  ton?: TonDeLaPiece | undefined;
+}) {
   const cadre = useRef<HTMLSpanElement | null>(null);
   const [proche, setProche] = useState(false);
 
@@ -117,13 +149,12 @@ export function ApercuDePiece({
   }, [proche]);
 
   const image = useQuery({
-    queryKey: ["apercu", taille, pieceId],
-    queryFn: () => (taille === "page" ? pageDe(pieceId) : office().capture.miniature(pieceId)),
+    queryKey: cle,
+    queryFn: lire,
     enabled: proche,
     staleTime: Infinity,
     gcTime: 10 * 60 * 1000,
-    // Seul ce qui est passager se réessaie ; un 204 (`null`) est une réponse.
-    retry: (n, erreur) => passagere(erreur) && n < REPRISES,
+    retry: reprendre,
     retryDelay: (n) => 2000 * 2 ** n,
   });
 

@@ -15,7 +15,6 @@ describe("vueSousToutes — une réponse pour chaque écran, jamais « on rediri
     ["/pme/echeances", "consolidee"],
     ["/pme/malica", "consolidee"],
     ["/pme/notifications", "consolidee"],
-    ["/pme/societes", "consolidee"],
     ["/pme/tva", "uneParSociete"],
     ["/pme/charges", "uneParSociete"],
     ["/pme/capturer", "choisirLaSociete"],

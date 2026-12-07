@@ -96,27 +96,29 @@ describe("la fiche d'une société archivée (F-21)", () => {
   it("société archivée : la fiche se lit, aucun geste d'écriture n'est offert", async () => {
     etat.archivee = true;
     monter(ecran(RouteFiche));
-    expect(await screen.findByText("fiche.titre")).toBeTruthy();
+    expect((await screen.findAllByText("fiche.champ.imposition")).length).toBeGreaterThan(0);
     await waitFor(() => {
       for (const cle of GESTES_DE_LA_FICHE) expect(screen.queryByText(cle)).toBeNull();
     });
   });
 
-  it("société archivée : ni la phrase « Photographiez la carte », ni choix ni saisie", async () => {
+  it("société archivée : ni la phrase « je lis votre carte », ni choix ni saisie", async () => {
     etat.archivee = true;
     monter(ecran(RouteFiche));
-    expect(await screen.findByText("fiche.titre")).toBeTruthy();
-    expect(screen.queryByText("pme.fiche.panCarte")).toBeNull();
+    expect((await screen.findAllByText("fiche.champ.imposition")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("fiche.voix")).toBeNull();
     // Les régimes, la forme et le mode se lisent : aucun bouton de choix.
     expect(screen.queryAllByRole("group")).toHaveLength(0);
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
     for (const champ of screen.getAllByRole("textbox"))
       expect((champ as HTMLInputElement).readOnly).toBe(true);
+    // La clôture se lit aussi : ni le jour ni le mois ne se choisissent.
+    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
   });
 
   it("société vivante : la phrase et les choix restent offerts", async () => {
     monter(ecran(RouteFiche));
-    expect(await screen.findByText("pme.fiche.panCarte")).toBeTruthy();
+    expect(await screen.findByText("fiche.voix")).toBeTruthy();
     expect(screen.getAllByRole("group").length).toBeGreaterThan(0);
   });
 });

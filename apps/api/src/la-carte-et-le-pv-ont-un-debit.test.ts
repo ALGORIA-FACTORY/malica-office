@@ -274,6 +274,74 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     }
   });
 
+  /*
+   * 6 décembre 2026, le dirigeant : « l'import de la carte fiscale échoue ». Le désignateur
+   * rend l'ABSENCE d'un champ sous la forme de son gabarit — {"page":null,"ordinal":null} —
+   * ou un régime vide. La carte passait cette réponse par un schéma strict : une ZodError,
+   * que la route rendait en « refus.saisie.mal_formee », comme si la personne avait mal
+   * saisi. Et un `ordinal` nul était COERCÉ en 0 : le premier token du plan était cité.
+   * Ce que le modèle rend est une proposition ; ce qui ne désigne rien vaut `null`.
+   */
+  it("carte : une désignation nulle ou mal formée se lit comme une absence, jamais comme un refus", async () => {
+    modele.texte = JSON.stringify({
+      raison_sociale: { page: null, ordinal: null },
+      matricule_fiscal: { page: 1, ordinal: null },
+      adresse: { page: "1", ordinal: "pas un nombre" },
+      activite: null,
+      debut_activite: { page: 0, ordinal: 2 },
+      etablissement: "1.4",
+      regime_imposition: "",
+      regime_tva: { code: "reel" },
+    });
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    assert.equal(r.statut, 200, JSON.stringify(r.corps));
+    const carte = r.corps["carte"] as Record<string, unknown>;
+    for (const champ of [
+      "raison_sociale",
+      "matricule_fiscal",
+      "adresse",
+      "activite",
+      "etablissement",
+      "regime_imposition",
+      "regime_tva",
+    ]) {
+      assert.equal(carte[champ], null, `${champ} ne désigne rien : il vaut null`);
+    }
+    // Aucune citation n'a été fabriquée à partir d'un ordinal absent.
+    const citations = r.corps["citations"] as Array<{ field: string }>;
+    assert.ok(
+      !citations.some((c) => ["raison_sociale", "matricule_fiscal", "adresse"].includes(c.field)),
+      JSON.stringify(citations),
+    );
+  });
+
+  it("carte : une plage désignée se relit entière — la raison sociale et la date en toutes lettres", async () => {
+    // Le plan de CARTE_D_ESSAI, mot par mot : la ligne 2 porte la raison sociale, la ligne 6 la date.
+    const lignes = CARTE_D_ESSAI.map((l) => l.split(" "));
+    const debutDe = (ligne: number) => lignes.slice(0, ligne).reduce((n, l) => n + l.length, 0);
+    // La couche de texte numérote ses tokens à partir de 0.
+    const raison = debutDe(1);
+    const jour = debutDe(5) + 3;
+    modele.texte = JSON.stringify({
+      raison_sociale: { page: 1, ordinal: raison, ordinal_end: raison + 3 },
+      debut_activite: { page: 1, ordinal: jour, ordinal_end: jour + 2 },
+      regime_imposition: null,
+      regime_tva: null,
+    });
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    assert.equal(r.statut, 200, JSON.stringify(r.corps));
+    const carte = r.corps["carte"] as Record<string, unknown>;
+    assert.equal(carte["raison_sociale"], "SOCIETE D ESSAI SARL");
+    assert.equal(carte["debut_activite"], "2026-01-01");
+  });
+
+  it("carte : une réponse du modèle illisible est un code de lecture, pas une erreur interne", async () => {
+    modele.texte = "Je ne peux pas lire cette carte.";
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    assert.equal(r.statut, 500);
+    assert.deepEqual(r.corps, { erreur: "lecture.illisible" });
+  });
+
   /* ------------------------------------------------------------------ PV */
 
   it("pv : la rafale de la minute refuse la onzième demande, avant toute lecture du PV", async () => {

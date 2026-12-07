@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { coque, COMMERCE, estNatif, versionClient } from "@/capabilities/coque";
@@ -9,21 +9,25 @@ import {
   MesFactures,
   ChangerDOffre,
   MesProprietaires,
+  TransmettreLeRole,
   MesRecharges,
   MonNom,
   PayerALAnnee,
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
-import { Aide } from "@/components/malica/aide";
+import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
+import { IconeDuPlus } from "@/components/malica/icone-du-plus";
 import { InviterMaComptabilite } from "@/components/malica/inviter-ma-comptabilite";
 import { LAbonnementApresLeMandat } from "@/components/malica/l-abonnement-apres-le-mandat";
-import { InviterDansMonDossier } from "@/components/malica/inviter-dans-mon-dossier";
+import {
+  InviterDansMonDossier,
+  type InvitationPilotable,
+} from "@/components/malica/inviter-dans-mon-dossier";
 import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
-import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
@@ -33,6 +37,8 @@ import { libelleDOffre, offresQuiOuvrent, useCatalogueDesOffres } from "@/hooks/
 import { cleMonCabinet, useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useCoteDuPlus } from "@/hooks/use-cote-du-plus";
+import { useEstPrincipal, useMonAnnuel } from "@/hooks/use-principal";
+import { useRevenir } from "@/hooks/use-revenir";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { plier } from "@/lib/mes-societes";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
@@ -50,27 +56,30 @@ import type {
   FicheDeSociete,
   MonForfait,
   OffreAuCatalogue,
-  OrganisationDeLaLicence,
   SiegeDeLaLicence,
 } from "@malica/socle/ports/repositories";
 
 /**
- * Les pages des Réglages (planche 4) : sans page, le sommaire. `preferences`
- * n'existe que sur ordinateur, où le sommaire devient une colonne de sections :
- * au téléphone, elle se lit comme le sommaire, sans rien de plus ni de moins.
+ * Les écrans des Réglages, chacun derrière un bouton de l'accueil (maquette du
+ * 6 décembre 2026) : sans page, l'accueil des Réglages.
  */
-type PageDesReglages = "abonnement" | "societes" | "utilisateurs" | "preferences";
-const PAGES: readonly PageDesReglages[] = ["abonnement", "societes", "utilisateurs", "preferences"];
-/** La section ouverte dans la colonne de gauche, sur ordinateur. */
-type Rubrique = "compte" | PageDesReglages;
-/** Les pages de la licence : une ligne du sommaire, une entrée de la colonne. */
-interface RubriqueDeLaLicence {
+type PageDesReglages =
+  "abonnement" | "societes" | "utilisateurs" | "factures" | "photo" | "nom" | "signaler";
+const PAGES: readonly PageDesReglages[] = [
+  "abonnement",
+  "societes",
+  "utilisateurs",
+  "factures",
+  "photo",
+  "nom",
+  "signaler",
+];
+/** Une grande tuile de l'accueil : la licence en un chiffre, et sa page. */
+interface TuileDeLaLicence {
   page: "abonnement" | "societes" | "utilisateurs";
   titre: string;
+  valeur: string;
   detail: string;
-  valeur: string | null;
-  teinte: "acc" | "az" | "am";
-  icone: ReactNode;
 }
 
 export const Route = createFileRoute("/_authenticated/pme/reglages")({
@@ -94,818 +103,754 @@ export const Route = createFileRoute("/_authenticated/pme/reglages")({
 });
 
 /**
- * Mon espace — le compte, l'abonnement, les organisations, les sièges, les
- * données, et ce que l'appareil fait tourner.
+ * Les Réglages — simples, en boutons (maquette approuvée le 6 décembre 2026).
  *
  * ================================================================ LE DESSIN
  *
- * Cet écran suit `malica-parametres.html`. Le balisage porte les classes de
- * `styles-pme.css`, section « écran · parametres » (`.sec`, `.card`, `.moi`,
- * `.abo`, `.bar`, `.org`, `.etat`, `.grp`, `.sg`, `.inv`, `.rows`, `.rw`,
- * `.note`) : la feuille existe, elle n'a pas à être réécrite en utilitaires.
- * `data-ecran="parametres"` est posé une fois, sur la racine ;
- * `data-surface="pme"` l'est par le layout `pme.tsx`, et nulle part ailleurs.
+ * L'accueil : la carte du compte (photo cerclée de vert, nom, adresse, rôle) et
+ * ses trois gestes — Photo, Nom, Mes données ; trois grandes tuiles —
+ * Abonnement, Sociétés, Utilisateurs — qui mènent à leur page ; le régime
+ * d'imposition ; la langue et l'apparence en pastilles ; le côté du bouton
+ * d'ajout ; « Signaler un problème » ; la déconnexion ; la version.
  *
- * Trois choses de la maquette ne sont PAS portées, et c'est délibéré :
+ * Chaque bouton ouvre SON écran, et chaque écran porte le même retour (‹) : il
+ * suit l'historique, et un lien ouvert directement retombe sur les Réglages
+ * (`useRevenir`). Le retour du navigateur fait la même chose, puisque chaque
+ * écran est une adresse (`?page=`).
  *
- *   — la rangée « Basic · Solo · Team · Premium » en tête, en onglets. Depuis
- *     le 19 octobre 2026, l'offre SE CHOISIT bien depuis l'application — par
- *     le propriétaire principal, dans « Changer d'offre » plus bas
- *     (`abonnement-pilote.tsx`), sur la grille que la base rend, avec ce qui
- *     empêcherait d'y passer. Pas dans un onglet de démonstration.
- *   — `.app`, `.top` et `.nav`. Le layout les tient déjà : deux cadres
- *     concentriques feraient deux barres de navigation.
- *   — le TTC calculé dans l'écran (« HT × 1,19 + 1 DT de timbre »). Un taux
- *     de TVA et un droit de timbre sont des faits fiscaux : depuis le
- *     19 octobre 2026, le TTC s'affiche, mais c'est la base qui le calcule
- *     (`public.prix_ttc`), par la fiscalité de la facture (R3, R4).
+ * Sont partis de cet écran, et restent ailleurs : les alertes (la cloche de
+ * l'en-tête), les échéances (l'accueil de la société, la barre du poste),
+ * l'espace personnel et la bibliothèque (la barre du bas). Le balisage porte
+ * les classes de `styles-pme.css`, section « écran · parametres » ; le poste
+ * de bureau a sa feuille, `styles-pme-bureau-reglages.css`.
  *
  * ======================================================== L'ABONNEMENT, LU
  *
- * Le dépôt `facturation` est au contrat depuis le 17 octobre — cinq méthodes,
- * relevées dans `contrat/rpc.json` : `monForfait`, `sieges`, `organisations`,
- * `inviterSiege`, `libererPlace`. Cet écran les appelle pour de bon.
- *
- * Deux règles tiennent pendant que l'implémentation côté API s'écrit :
- *
- *   — une valeur absente s'écrit « — », jamais « 0 ». Zéro est un fait
- *     comptable, l'absence n'en est pas un, et les confondre sur l'écran qui
- *     porte la facture est la faute que ce produit ne peut pas se permettre.
- *   — `isPending` et `isError` se disent en toutes lettres, au même endroit :
- *     `useLAbonnement()`, plus bas. C'est le SEUL endroit du fichier qui lit
- *     le forfait, et le seul à monter quand la lecture passera dans le layout
- *     et descendra par `pme-context` (un écran, une fenêtre de données).
- *
- * Et le plafond ne se vérifie jamais ici : il mord dans la base, par le
- * déclencheur `memberships_place_disponible`. L'écran invite, la base refuse,
- * l'écran montre le refus. Une seconde vérité côté client serait pire
- * qu'aucune (R6).
- *
- * ========================================= LA RÈGLE DE DÉGRADATION, ENTIÈRE
- *
- * Ce qu'un forfait ne donne pas apparaît verrouillé et VISIBLE, jamais masqué.
- * Un dirigeant en Basic doit lire « Mes sièges · Team » : c'est ainsi qu'il
- * apprend que l'offre existe. Un produit qui cache ce qu'il vend ne le vend
- * pas. `degradation()` en décide seule, et seulement depuis le forfait.
+ * Une valeur absente s'écrit « — », jamais « 0 » : zéro est un fait, l'absence
+ * n'en est pas un. Le plafond ne se vérifie jamais ici : il mord dans la base
+ * (`memberships_place_disponible`), l'écran montre le refus (R6). Ce qu'un
+ * forfait ne donne pas apparaît verrouillé et VISIBLE, jamais masqué :
+ * `degradation()` en décide seule, depuis le forfait.
  */
 function PmeReglages() {
-  const { t, locale, setLocale } = useI18n();
-  const { apparence, choisir } = useApparence();
-  const { cote: coteDuPlus } = useCoteDuPlus();
   const { page } = Route.useSearch();
-  const navigate = useNavigate();
-  const pme = usePme();
-  const aLEchelle = usePrix();
-  const catalogue = useCatalogueDesOffres().data;
-  const ids = pme.dossiers.length > 0 ? pme.dossiers.map((d) => d.id) : [pme.tenantId];
-  /** L'offre et le cabinet de chaque société, en un appel (planche 4). */
-  const fiches = useQuery({
-    // Sous `mon-forfait` : tout geste qui change une offre ou un mandat relit
-    // aussi cette liste (revue de #284).
-    queryKey: [CLE_FORFAIT, "fiches-des-societes", ...ids],
-    queryFn: () => office().facturation.fichesDesSocietes(ids),
-    staleTime: 5 * 60 * 1000,
-  });
-  /** « 100 Basic · 4 Team · 2 Premium » : les offres des sociétés, les plus nombreuses d'abord. */
-  const resumeDesOffres = (() => {
-    const n = new Map<string, number>();
-    for (const x of fiches.data ?? []) if (x.offre) n.set(x.offre, (n.get(x.offre) ?? 0) + 1);
-    return [...n.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([o, k]) => `${nombre(k, locale)} ${libelleDOffre(catalogue, o)}`)
-      .join(" · ");
-  })();
+  return (
+    <div data-ecran="parametres" data-rubrique={page ?? "accueil"} className="rg-rise">
+      {/*
+       * L'abonnement et les factures n'existent pas dans la coque Android : la
+       * branche commerciale, pliée à la compilation, sort du paquet (`COMMERCE`,
+       * vérifié par `outils/coque-sans-commerce.mjs`).
+       */}
+      {page === "abonnement" ? (
+        COMMERCE ? (
+          <PageAbonnement />
+        ) : (
+          <BarreDeRetour titre="pme.reglages.abo" />
+        )
+      ) : page === "societes" ? (
+        <PageSocietes />
+      ) : page === "utilisateurs" ? (
+        <PageUtilisateurs />
+      ) : page === "factures" ? (
+        <>
+          <BarreDeRetour titre="pme.reglages.factures.titre" />
+          <div className="rg-corps">{COMMERCE ? <MesFactures /> : null}</div>
+        </>
+      ) : page === "photo" ? (
+        <PagePhoto />
+      ) : page === "nom" ? (
+        <>
+          <BarreDeRetour
+            titre="pme.reglages.nom"
+            aide={[{ texte: <TexteDAide cle="pme.reglages.profil.aide" /> }]}
+          />
+          <div className="rg-corps">
+            <MonNom />
+          </div>
+        </>
+      ) : page === "signaler" ? (
+        <>
+          <BarreDeRetour
+            titre="pme.reglages.signaler"
+            aide={[{ texte: <TexteDAide cle="pme.reglages.signaler.sous" /> }]}
+          />
+          <div className="rg-corps">
+            <Signalement />
+          </div>
+        </>
+      ) : (
+        <AccueilDesReglages />
+      )}
+    </div>
+  );
+}
 
+/** Une phrase du dictionnaire, dans la feuille d'un ⓘ. */
+function TexteDAide({ cle }: { cle: MessageKey }) {
+  const { t } = useI18n();
+  return <>{t(cle)}</>;
+}
+
+/**
+ * Le retour aux Réglages, et le titre de l'écran : le même en tête de chaque
+ * écran ouvert depuis l'accueil des Réglages.
+ */
+function BarreDeRetour({
+  titre,
+  aide,
+  compte,
+}: {
+  titre: MessageKey;
+  /** L'explication de l'écran, derrière un ⓘ : rien ne s'écrit en permanence. */
+  aide?: ParagrapheDAide[];
+  /** Un compte court à droite du titre (« 1 sur 2 »). */
+  compte?: string;
+}) {
+  const { t } = useI18n();
+  const revenir = useRevenir();
+  return (
+    <div className="top">
+      <button
+        type="button"
+        className="bk"
+        aria-label={t("pme.regler.retour")}
+        onClick={() => revenir("/pme/reglages")}
+      >
+        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+          <path d="M14.5 5.5L8 12l6.5 6.5" />
+        </svg>
+      </button>
+      <h1 className="ttl">{t(titre)}</h1>
+      {aide ? <Aide titre={t(titre)} paragraphes={aide} /> : null}
+      {compte ? <span className="per">{compte}</span> : null}
+    </div>
+  );
+}
+
+/** La personne connectée : son nom, son adresse, sa photo et son rôle ici. */
+function useMoi() {
+  const pme = usePme();
   const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
-  // La même lecture que « Mon nom » (`["mon-profil"]`) : une seule requête.
+  // La même lecture que « Nom » (`["mon-profil"]`) : une seule requête.
   const profil = useQuery({
     queryKey: ["mon-profil"],
     queryFn: () => office().identity.monProfil(),
   });
-  // Le nom que la personne a donné (inscription, puis Réglages), jamais l'adresse seule (C4).
-  const identite = identitePourAffichage(profil.data, compte.data?.email ?? null);
   const acces = useMonAcces(pme.tenantId);
   // Ma photo, quand j'en ai une : elle prend la place de l'initiale.
-  const maPhoto = usePhotosDeProfil(compte.data ? [compte.data.id] : [])[compte.data?.id ?? ""];
-  const prixEnPlus = usePrixEnPlus(pme.tenantId);
+  const photo = usePhotosDeProfil(compte.data ? [compte.data.id] : [])[compte.data?.id ?? ""];
+  return {
+    // Le nom que la personne a donné, jamais l'adresse seule (C4).
+    identite: identitePourAffichage(profil.data, compte.data?.email ?? null),
+    photo,
+    role: acces.data?.role ?? null,
+  };
+}
 
+/** L'avatar de la personne : sa photo, sinon son initiale. */
+function Avatar({ moi }: { moi: ReturnType<typeof useMoi> }) {
+  return (
+    <span className="av" aria-hidden>
+      {moi.photo ? <img src={moi.photo} alt="" /> : moi.identite.initiale}
+    </span>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * L'ACCUEIL DES RÉGLAGES
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+function AccueilDesReglages() {
+  const { t, locale, setLocale } = useI18n();
+  const { apparence, choisir } = useApparence();
+  const { cote: coteDuPlus } = useCoteDuPlus();
+  const catalogue = useCatalogueDesOffres().data;
+  const moi = useMoi();
   const abo = useLAbonnement();
   const f = abo.forfait;
-  const verrous = degradation(f, t, catalogue);
-  const societesIncluses =
-    catalogue?.find((o) => o.code === f?.offre)?.organisations_incluses ?? null;
-  const bientot = lecturesQuiSAchevent(f);
+  const fiches = useFichesDesSocietes();
 
   const apparences: Array<{ cle: Apparence; label: string }> = [
     { cle: "systeme", label: t("pme.reglages.apparence.systeme") },
     { cle: "paper", label: t("pme.reglages.apparence.paper") },
     { cle: "ink", label: t("pme.reglages.apparence.ink") },
   ];
-
-  /*
-   * Sur ordinateur, « Préférences » est une page ; au téléphone, elle reste
-   * dans le sommaire : la même adresse y montre le sommaire entier.
-   */
-  const rubrique: Rubrique = page ?? "compte";
-  const pageMobile = page === "preferences" ? undefined : page;
-  /** Les pages de la licence, lues une fois : le sommaire et la colonne les montrent. */
-  const licence: RubriqueDeLaLicence[] = [
+  /** Les trois tuiles ; l'abonnement n'existe pas dans la coque Android. */
+  const tuiles: TuileDeLaLicence[] = [
     ...(COMMERCE
       ? [
           {
             page: "abonnement" as const,
             titre: t("pme.reglages.abo"),
-            detail: resumeDesOffres || (f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT),
-            valeur: null,
-            teinte: "acc" as const,
-            icone: <IcCarte />,
+            valeur: f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT,
+            detail: f?.statut ? etatDeLicence(f.statut, t) : " ",
           },
         ]
       : []),
     {
       page: "societes",
       titre: t("pme.reglages.orgs"),
+      valeur: nombre(abo.organisations.length, locale),
       detail: fiches.data
-        ? t("pme.reglages.sommaire.avecCompta", {
+        ? t("pme.reglages.tuile.avecCompta", {
             count: fiches.data.filter((x) => x.cabinet).length,
           })
-        : " ",
-      valeur: nombre(abo.organisations.length, locale),
-      teinte: "az",
-      icone: <IcImmeuble />,
+        : " ",
     },
     {
       page: "utilisateurs",
       titre: t("pme.reglages.sieges"),
-      detail: t("pme.reglages.abo.siegesOccupes"),
       valeur: utilisateurs(f ?? null, locale),
-      teinte: "am",
-      icone: <IcPersonnes />,
+      detail: t("pme.reglages.tuile.places"),
     },
   ];
 
   return (
-    <div data-ecran="parametres" data-rubrique={rubrique} className="rg-rise">
-      {pageMobile ? (
-        // Sur ordinateur, la colonne des sections remplace le retour.
-        <div className="top rg-mobile-seul">
-          <button
-            type="button"
-            className="bk"
-            aria-label={t("pme.regler.retour")}
-            onClick={() => void navigate({ to: "/pme/reglages", search: {} })}
-          >
-            <svg viewBox="0 0 24 24" className="g" aria-hidden>
-              <path d="M14.5 5.5L8 12l6.5 6.5" />
-            </svg>
-          </button>
-        </div>
-      ) : null}
-      <h1 className={pageMobile ? "rg-bureau-seul" : undefined}>{t("pme.reglages.titre")}</h1>
-
-      <NavDesReglages rubrique={rubrique} licence={licence} />
-
+    <>
+      <h1>{t("pme.reglages.titre")}</h1>
       <div className="rg-corps">
-        {/* ─────────────────────────────────────────────────── le compte */}
-        {!pageMobile ? (
-          <div className="rg-groupe" data-pour="compte">
-            {/*
-             * 23 octobre 2026 (« trop d'écriture, simplifier sans rien perdre ») :
-             * chaque phrase d'explication de cet écran est passée derrière le ⓘ de
-             * son titre (`components/malica/aide.tsx`). Rien n'est supprimé.
-             */}
-            <div className="sec rg-tete">
-              <h2>
-                {t("pme.reglages.compte")}
-                <Aide
-                  titre={t("pme.reglages.compte")}
-                  paragraphes={[{ texte: t("pme.reglages.profil.aide") }]}
-                />
-              </h2>
-            </div>
-            {/*
-             * Le profil en tête (maquette du 1er novembre 2026) : l'initiale en grand,
-             * le nom que la personne a écrit (`identity.profiles`), son adresse, son
-             * rôle et sa société. Aucun nom n'est inventé : sans prénom, l'adresse.
-             */}
-            <div className="card profil">
-              <span className="av" aria-hidden>
-                {maPhoto ? <img src={maPhoto} alt="" /> : identite.initiale}
+        {/* Deux colonnes sur poste de bureau ; une seule, dans cet ordre, ailleurs. */}
+        <div className="rg-col">
+          <div className="card rg-compte">
+            <Avatar moi={moi} />
+            <span className="qui">
+              <b>{moi.identite.nom}</b>
+              {moi.identite.courriel ? <span className="ml">{moi.identite.courriel}</span> : null}
+              {moi.role ? <span className="pill">{roleLisible(moi.role, t)}</span> : null}
+            </span>
+          </div>
+          <nav className="rg-gestes" aria-label={t("pme.reglages.compte")}>
+            <Link to="/pme/reglages" search={{ page: "photo" }} className="rg-geste">
+              <span className="ic">
+                {moi.photo ? <img src={moi.photo} alt="" /> : <IcAppareil />}
               </span>
-              <b>{identite.nom}</b>
-              {identite.courriel ? <span className="ml">{identite.courriel}</span> : null}
-              <span className="pills">
-                {acces.data?.role ? (
-                  <span className="pill">{roleLisible(acces.data.role, t)}</span>
-                ) : null}
-                {/* Plusieurs sociétés : chacune a sa carte plus bas, aucune n'est « la » société. */}
-                {pme.dossiers.length <= 1 ? (
-                  <span className="pill neutre">{pme.orgName}</span>
-                ) : null}
+              <span>{t("pme.reglages.photo")}</span>
+            </Link>
+            <Link to="/pme/reglages" search={{ page: "nom" }} className="rg-geste">
+              <span className="ic">
+                <IcCrayon />
+              </span>
+              <span>{t("pme.reglages.nom")}</span>
+            </Link>
+            {/* La notice dit comment demander la suppression de ses données (F-10). */}
+            <Link to="/confidentialite" className="rg-geste" data-lien-confidentialite>
+              <span className="ic">
+                <IcBouclier />
+              </span>
+              <span>{t("pme.reglages.mesDonnees")}</span>
+            </Link>
+          </nav>
+          {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
+          <LienMonEspaceParti className="btn btn-sec rg-espace-parti" />
+
+          <div className="rg-tuiles">
+            {tuiles.map((x) => (
+              <Link
+                key={x.page}
+                to="/pme/reglages"
+                search={{ page: x.page }}
+                className="rg-tuile"
+                data-page={x.page}
+              >
+                <span>{x.titre}</span>
+                <b>{x.valeur}</b>
+                <span>{x.detail}</span>
+              </Link>
+            ))}
+          </div>
+
+          {/* Le régime commande la moitié des réponses de Malica : il se règle une fois. */}
+          <div className="rows">
+            <Link to="/pme/fiche" className="rw">
+              <span className="bd">
+                <b>{t("fiche.champ.imposition")}</b>
+              </span>
+              <IcChevron />
+            </Link>
+          </div>
+        </div>
+
+        <div className="rg-col">
+          <div className="sec">
+            <h2>{t("pme.reglages.langue")}</h2>
+          </div>
+          <div className="seg">
+            {LOCALES.map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLocale(l)}
+                aria-pressed={l === locale}
+                className={cn(l === locale && "on")}
+              >
+                {LOCALE_NAMES[l]}
+              </button>
+            ))}
+          </div>
+
+          <div className="sec">
+            <h2>
+              {t("pme.reglages.apparence")}
+              <Aide
+                titre={t("pme.reglages.apparence")}
+                paragraphes={[{ texte: t("pme.reglages.apparence.note") }]}
+              />
+            </h2>
+          </div>
+          <div className="seg">
+            {apparences.map((a) => (
+              <button
+                key={a.cle}
+                type="button"
+                onClick={() => choisir(a.cle)}
+                aria-pressed={a.cle === apparence}
+                className={cn(a.cle === apparence && "on")}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="rows rg-lignes">
+            {/* Planche 5 : le côté du bouton d'ajout, pour la main qui tient le téléphone. */}
+            <Link to="/pme/bouton-plus" className="rw">
+              <span className="bd">
+                <b>
+                  {t("pme.boutonPlus.titre")} <IconeDuPlus />
+                </b>
+                <span>
+                  {coteDuPlus === "gauche"
+                    ? t("pme.boutonPlus.gauche")
+                    : t("pme.boutonPlus.droite")}
+                </span>
+              </span>
+              <IcChevron />
+            </Link>
+            <Link to="/pme/reglages" search={{ page: "signaler" }} className="rw">
+              <span className="bd">
+                <b>{t("pme.reglages.signaler")}</b>
+              </span>
+              <IcChevron />
+            </Link>
+          </div>
+
+          <SeDeconnecter className="btn btn-sec rg-sortie" />
+          <Versions />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * L'offre et le cabinet de chaque société, en un appel (planche 4). Sous
+ * `mon-forfait` : tout geste qui change une offre ou un mandat relit aussi
+ * cette liste (revue de #284).
+ */
+function useFichesDesSocietes() {
+  const pme = usePme();
+  const ids = pme.dossiers.length > 0 ? pme.dossiers.map((d) => d.id) : [pme.tenantId];
+  return useQuery({
+    queryKey: [CLE_FORFAIT, "fiches-des-societes", ...ids],
+    queryFn: () => office().facturation.fichesDesSocietes(ids),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * LES ÉCRANS DES RÉGLAGES
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Abonnement (maquette du 6 décembre 2026), web et PWA seulement — rendu sous
+ * `COMMERCE` (`PmeReglages`) : la carte de l'offre — son nom, son
+ * prix HT, son état, la jauge des lectures, trois chiffres —, ce qui reste à
+ * régler, les offres en tuiles (au mois ou à l'année), les recharges, les
+ * factures, et « Résilier » en simple texte. Le TTC et le report du mois dernier
+ * viennent de la base (`prix_ttc`, `mon_report`) et se lisent dans le ⓘ (R3, R4).
+ */
+function PageAbonnement() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const catalogue = useCatalogueDesOffres().data;
+  const abo = useLAbonnement();
+  const f = abo.forfait;
+  const bientot = lecturesQuiSAchevent(f);
+  // La comptabilité a choisi l'abonnement : aucun prix, son nom (8 novembre 2026).
+  const prixAffiche = !f?.pris_en_charge_par;
+  const { ttc, report } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
+  const aide: ParagrapheDAide[] = [
+    { texte: t("pme.reglages.abo.sous") },
+    { texte: t("pme.reglages.abo.facture") },
+    ...(ttc
+      ? [
+          {
+            texte: t("pme.reglages.abo.ttc", {
+              ttc: aLEchelle(ttc.ttc),
+              devise: pme.currency,
+              tva: aLEchelle(ttc.tva),
+              timbre: aLEchelle(ttc.timbre),
+            }),
+          },
+        ]
+      : []),
+    ...(report > 0
+      ? [
+          {
+            texte: t("pme.reglages.abo.report", {
+              count: report,
+              n: quantite(String(report), locale),
+            }),
+          },
+        ]
+      : []),
+  ];
+
+  // Sous « Toutes les sociétés » : l'abonnement est celui d'UNE société, on la choisit.
+  if (pme.societeAffichee === null) {
+    return (
+      <>
+        <BarreDeRetour titre="pme.reglages.abo" aide={aide} />
+        <div className="rg-corps">
+          <SocietesALaLigne note="pme.toutes.parSociete" mode="ouvrir" />
+        </div>
+      </>
+    );
+  }
+  const resiliee = licenceResiliee(f?.statut);
+  return (
+    <>
+      <BarreDeRetour titre="pme.reglages.abo" aide={aide} />
+      <div className="rg-corps">
+        {/* « Mon abonnement » s'ouvre ici depuis l'accueil (`#mon-abonnement`). */}
+        <div className="card abo hero" id="mon-abonnement">
+          {/* Plusieurs sociétés : la carte dit de laquelle est cette offre. */}
+          {pme.dossiers.length > 1 ? (
+            <div className="kick">
+              <u>{pme.orgName}</u>
+            </div>
+          ) : null}
+          <div className="nm">
+            <b>{f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT}</b>
+            {f?.statut ? (
+              <span className={cn("pill", f.statut !== "active" && "am")}>
+                <i aria-hidden />
+                {etatDeLicence(f.statut, t)}
+              </span>
+            ) : null}
+          </div>
+          {prixAffiche ? (
+            <p className="px">
+              {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}{" "}
+              <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
+            </p>
+          ) : f?.pris_en_charge_par ? (
+            <p className="mn">
+              {f.prix_mensuel_ht
+                ? t("pme.reglages.abo.priseEnChargeEtComplement", {
+                    comptabilite: f.pris_en_charge_par,
+                    prix: aLEchelle(f.prix_mensuel_ht),
+                    devise: pme.currency,
+                  })
+                : t("pme.reglages.abo.priseEnCharge", { comptabilite: f.pris_en_charge_par })}
+            </p>
+          ) : null}
+
+          {/* Résiliée (B-17) : plus aucune lecture servie, le compteur ne se montre plus. */}
+          {resiliee ? null : (
+            <div className="q">
+              <span className="hd">
+                <u>{t("pme.reglages.abo.consommees")}</u>
+                <b>
+                  {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
+                </b>
               </span>
               {/*
-               * Le pluriel passe par `count` : « 1 organisation(s) » n'existe dans
-               * aucune langue, et l'arabe ne s'accorde pas comme le français.
+               * La barre ne se remplit que si les deux nombres existent : une barre
+               * vide se lirait « zéro lecture ce mois », un fait, et il serait faux.
                */}
-              <span className="ro">
-                {t("pme.reglages.compte.orgs", { count: pme.dossiers.length })}
-              </span>
-              <MaPhoto aUnePhoto={Boolean(maPhoto)} />
-              <MonNom />
-              {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
-              <LienMonEspaceParti className="btn btn-sec mt-2" />
-              <LienConfidentialite className="btn btn-sec mt-2" />
-              <SeDeconnecter className="btn btn-sec mt-2" />
+              {f ? (
+                <span className={cn("bar", bientot !== null && "hot")}>
+                  <i style={{ width: `${remplissage(f)}%` }} />
+                </span>
+              ) : (
+                <span className="bar" aria-hidden />
+              )}
+              {bientot !== null ? (
+                <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
+              ) : null}
+              {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
             </div>
+          )}
 
-            {/*
-             * ============================================ LE SOMMAIRE (planche 4)
-             *
-             * 7 novembre 2026, approuvé : « un sommaire court, puis une liste qu'on
-             * cherche ». Les Réglages d'un compte de cent sociétés faisaient 55 000
-             * pixels — une carte par société, une carte de sièges par société.
-             * Chaque thème a désormais sa page ; ce sommaire en dit l'essentiel en
-             * chiffres. L'abonnement n'existe pas dans la coque Android.
-             */}
-            <div className="sommaire rg-mobile-seul">
-              {licence.map((r) => (
-                <Link key={r.page} to="/pme/reglages" search={{ page: r.page }} className="it">
-                  <span className={`ic ${r.teinte}`} aria-hidden>
-                    {r.icone}
-                  </span>
-                  <span className="t">
-                    <b>{r.titre}</b>
-                    <span>{r.detail}</span>
-                  </span>
-                  {r.valeur !== null ? <span className="v">{r.valeur}</span> : null}
-                  <IcChevron />
-                </Link>
-              ))}
+          <div className="det">
+            <div>
+              <b>{nombre(f?.organisations, locale)}</b>
+              <u>{t("pme.reglages.orgs")}</u>
+            </div>
+            <div>
+              <b>{utilisateurs(f ?? null, locale)}</b>
+              <u>{t("pme.reglages.sieges")}</u>
+            </div>
+            <div>
+              <b>{report > 0 ? `+${quantite(String(report), locale)}` : quantite("0", locale)}</b>
+              <u>{t("pme.reglages.abo.reportees")}</u>
             </div>
           </div>
-        ) : null}
+        </div>
 
-        {/* Sous « Toutes les sociétés » : l'abonnement est celui d'UNE société, on la choisit. */}
-        {page === "abonnement" && COMMERCE && pme.societeAffichee === null ? (
-          <SocietesALaLigne note="pme.toutes.parSociete" mode="ouvrir" />
-        ) : null}
-
-        {page === "abonnement" && COMMERCE && pme.societeAffichee !== null ? (
+        {/*
+         * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
+         * se change ici, les factures restent consultables. Archivée : rien ne se souscrit
+         * ni ne se paie (F-18) ; la base le refuse aussi.
+         */}
+        {resiliee ? <LigneDesFactures /> : null}
+        {!resiliee && !pme.archivee ? (
           <>
-            {/* ─────────────────────────────────────────────── l'abonnement */}
-            {/* « Mon abonnement » s'ouvre ici depuis l'accueil (`#mon-abonnement`). */}
-            <div className="sec rg-tete" id="mon-abonnement">
+            {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
+            <ARegler />
+            {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
+            <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
+            <div className="sec">
               <h2>
-                {t("pme.reglages.abo")}
+                {t("pme.reglages.offres")}
                 <Aide
-                  titre={t("pme.reglages.abo")}
-                  paragraphes={[
-                    { texte: t("pme.reglages.abo.sous") },
-                    ...(COMMERCE ? [{ texte: t("pme.reglages.abo.facture") }] : []),
-                  ]}
+                  titre={t("pme.reglages.offres")}
+                  paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
                 />
               </h2>
             </div>
-            {/*
-             * L'offre en cours, en carte de tête (maquette du 1er novembre 2026) :
-             * son nom en grand, son état en pastille, le prix et ce qu'il comprend.
-             */}
-            <div className="card abo hero">
-              <div className="kick">
-                {/* Plusieurs sociétés : la carte dit de laquelle est cette offre. */}
-                <u>
-                  {pme.dossiers.length > 1
-                    ? `${t("pme.reglages.abo.kicker")} · ${pme.orgName}`
-                    : t("pme.reglages.abo.kicker")}
-                </u>
-                {f?.statut ? (
-                  <span className={cn("pill", f.statut !== "active" && "am")}>
-                    <i aria-hidden />
-                    {etatDeLicence(f.statut, t)}
-                  </span>
-                ) : null}
-              </div>
-              <div className="nm">
-                <b>{f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT}</b>
-                {/*
-                 * La comptabilité a choisi l'abonnement : aucun prix, son nom
-                 * (décision du 8 novembre 2026). Un complément payé par la
-                 * société, s'il y en a un, se lit en plus.
-                 */}
-                {COMMERCE && !f?.pris_en_charge_par ? (
-                  <span className="px">
-                    {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}
-                    <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
-                  </span>
-                ) : null}
-              </div>
-              {f?.pris_en_charge_par ? (
-                <p className="mn">
-                  {f.prix_mensuel_ht
-                    ? t("pme.reglages.abo.priseEnChargeEtComplement", {
-                        comptabilite: f.pris_en_charge_par,
-                        prix: aLEchelle(f.prix_mensuel_ht),
-                        devise: pme.currency,
-                      })
-                    : t("pme.reglages.abo.priseEnCharge", { comptabilite: f.pris_en_charge_par })}
-                </p>
-              ) : COMMERCE ? (
-                <TtcEtReport ht={f?.prix_mensuel_ht ?? null} />
-              ) : null}
-
-              <div className="det">
-                <div>
-                  <u>{t("pme.reglages.abo.organisations")}</u>
-                  <b>{nombre(f?.organisations, locale)}</b>
-                </div>
-                <div>
-                  <u>{t("pme.reglages.abo.siegesOccupes")}</u>
-                  <b>{utilisateurs(f ?? null, locale)}</b>
-                </div>
-                <div>
-                  <u>{t("pme.reglages.abo.siegesMax")}</u>
-                  <b>{plafond(f, locale, t)}</b>
-                </div>
-                <div>
-                  <u>{t("pme.reglages.abo.lectures")}</u>
-                  <b>{nombre(f?.lectures_droit, locale)}</b>
-                </div>
-              </div>
-
-              {/* Résiliée (B-17) : plus aucune lecture servie, le compteur ne se montre plus. */}
-              {licenceResiliee(f?.statut) ? null : (
-                <div className="q">
-                  <span className="hd">
-                    <u>{t("pme.reglages.abo.consommees")}</u>
-                    <b>
-                      {nombre(f?.lectures_consommees, locale)} / {nombre(f?.lectures_droit, locale)}
-                    </b>
-                  </span>
-                  {/*
-                   * La barre ne se remplit que si les deux nombres existent. Une barre
-                   * vide se lit « zéro lecture ce mois » — un fait, et il serait faux.
-                   * Sans la ligne, on montre la piste nue et on dit pourquoi.
-                   */}
-                  {f ? (
-                    <span className={cn("bar", bientot !== null && "hot")}>
-                      <i style={{ width: `${remplissage(f)}%` }} />
-                    </span>
-                  ) : (
-                    <span className="bar" aria-hidden />
-                  )}
-                  {bientot !== null ? (
-                    <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
-                  ) : null}
-                  {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
-                </div>
-              )}
-            </div>
-
-            {/* ──────────────────────────── changer d'offre, et les recharges */}
-            {/*
-             * Le `<span>` d'un `.sec` est une ÉTIQUETTE courte (« Licence en
-             * direct ») : une phrase y écrasait le titre en colonne d'une lettre,
-             * relevé sur l'appareil le 19 octobre. La phrase va dessous.
-             */}
-            {/*
-             * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
-             * se change ici. Les factures, elles, restent consultables.
-             * Archivée : rien ne se souscrit ni ne se paie (F-18) ; la base le refuse aussi.
-             */}
-            {COMMERCE && licenceResiliee(f?.statut) ? <MesFactures /> : null}
-            {COMMERCE && !licenceResiliee(f?.statut) && !pme.archivee ? (
-              <>
-                {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
-                <ARegler />
-                {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
-                <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
-                <div className="sec">
-                  <h2>
-                    {t("pme.reglages.offres")}
-                    <Aide
-                      titre={t("pme.reglages.offres")}
-                      paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
-                    />
-                  </h2>
-                </div>
-                {/* Sur ordinateur, les offres se rangent en grille. */}
-                <div className="rg-offres">
-                  <ChangerDOffre />
-                </div>
-                <PayerALAnnee />
-                <MesFactures />
-
-                <div className="sec">
-                  <h2>
-                    {t("pme.reglages.recharges")}
-                    <Aide
-                      titre={t("pme.reglages.recharges")}
-                      paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
-                    />
-                  </h2>
-                </div>
-                <MesRecharges />
-                {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
-                <Resilier />
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        {page === "societes" ? (
-          <>
-            {/* ───────────────────────────────────────────── les organisations */}
-            <div className="sec rg-tete">
+            <OffresAuMoisOuALAnnee />
+            <div className="sec">
               <h2>
-                {t("pme.reglages.orgs")}
+                {t("pme.reglages.recharges")}
                 <Aide
-                  titre={t("pme.reglages.orgs")}
-                  paragraphes={[
-                    {
-                      texte: `${t("pme.reglages.org.matricule")} ${t("pme.reglages.org.matricule.fort")}`,
-                    },
-                    { texte: t("pme.reglages.orgs.ajouter.sous") },
-                  ]}
+                  titre={t("pme.reglages.recharges")}
+                  paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
                 />
               </h2>
-              {/*
-               * « n sur m » ne vaut que pour UNE licence : avec des sociétés sur
-               * plusieurs licences, « 2 sur 1 » mêlait la mienne et celle d'un autre
-               * titulaire (staging, 3 novembre 2026). Le nombre seul, alors.
-               */}
-              <span>
-                {/* Les sociétés DE la licence sur celles que son offre comprend
-                  (« 1 sur 2 » en Premium ; recette du 11 novembre, 3.1). */}
-                {[...abo.titulaire.values()].every(Boolean) && societesIncluses !== null
-                  ? t("pme.reglages.surTotal", {
-                      n: nombre(f?.organisations, locale),
-                      total: nombre(societesIncluses, locale),
-                    })
-                  : nombre(abo.organisations.length, locale)}
-              </span>
             </div>
-            <ListeDesSocietes
-              organisations={abo.organisations}
-              titulaire={abo.titulaire}
-              fiches={fiches.data ?? null}
-            />
-            {abo.organisations.length === 0 ? (
-              <div className="card">
-                <p className="t-body">{abo.ennui ?? t("pme.reglages.orgs.aucune")}</p>
-              </div>
-            ) : null}
-            {/*
-             * « Une deuxième société ». Ouverte, elle ajoute une organisation à la
-             * licence ; verrouillée, elle dit sous quelle offre elle s'ouvre. Elle ne
-             * disparaît dans aucun des deux cas.
-             */}
-            <div className="grp">
-              {/*
-               * La même entrée pour toutes les offres (recette du 11 novembre, 3.1) :
-               * une société se crée toujours. Hors de l'offre qui les regroupe, elle
-               * vit sur sa propre licence, et l'entrée dit, sur le web seulement,
-               * l'offre qui les regroupe. La coque ne nomme ni offre ni prix.
-               */}
-              <Link
-                to="/pme/societe-en-plus"
-                className="inv"
-                data-verrou={verrous.societes.ouvert ? undefined : verrous.societes.offre}
-              >
-                <i>
-                  <IcPlus />
-                </i>
-                <span className="bd">
-                  <b>{t("pme.reglages.orgs.ajouter")}</b>
-                  {/* Le prix est lu dans la grille, et dit au web et à la PWA seulement. */}
-                  {verrous.societes.ouvert &&
-                  prixEnPlus.data &&
-                  Number(prixEnPlus.data.prix_organisation_sup) > 0 ? (
-                    <span>
-                      {t("pme.reglages.orgs.prix", {
-                        inclus: String(prixEnPlus.data.organisations_incluses),
-                        prix: aLEchelle(prixEnPlus.data.prix_organisation_sup),
-                        devise: pme.currency,
-                      })}
-                    </span>
-                  ) : null}
-                  {!verrous.societes.ouvert && COMMERCE ? (
-                    <>
-                      <span>{t("pme.reglages.societes.verrou")}</span>
-                      <em>{verrous.societes.offre}</em>
-                      {verrous.societes.raison ? <span>{verrous.societes.raison}</span> : null}
-                    </>
-                  ) : null}
-                </span>
-              </Link>
-            </div>
-            {/* Sur ordinateur, la situation fiscale vit avec les sociétés (maquette). */}
-            <TitreDeLaSituationFiscale className="rg-bureau-seul" />
-            <div className="rows rg-bureau-seul">
-              <LienDeLaFiche />
-            </div>
-          </>
-        ) : null}
-
-        {page === "utilisateurs" ? (
-          <>
-            {/* ───────────────────────────────────────────────────── les sièges */}
-            <div className="sec rg-tete">
-              <h2>
-                {t("pme.reglages.sieges")}
-                <Aide
-                  titre={t("pme.reglages.sieges")}
-                  paragraphes={[
-                    { texte: t("pme.reglages.sieges.sous") },
-                    { texte: t("pme.membres.roles.aide") },
-                    { texte: t("pme.membres.lede") },
-                  ]}
-                />
-              </h2>
-              {/* Le même compte que la ligne de l'abonnement : occupés sur inclus. */}
-              <span>{utilisateurs(f ?? null, locale)}</span>
-            </div>
-            <Sieges abo={abo} verrou={verrous.sieges} />
-
-            {/*
-             * ============================================= UNE SEULE INVITATION
-             *
-             * L'écran en portait trois le 19 octobre — « Qui entre dans ce
-             * dossier », « Inviter un siège » sous chaque société, « Inviter un
-             * propriétaire ». Il n'en reste qu'une, qui choisit le rôle
-             * (`inviter-dans-mon-dossier.tsx`), et elle n'apparaît que si l'offre
-             * porte des places : sinon c'est la carte verrouillée, plus haut, qui
-             * parle. La transmission de la licence suit, seulement quand il y a un
-             * autre propriétaire à qui la transmettre.
-             */}
-            {verrous.sieges.ouvert ? (
-              <>
-                {/* Dans l'application Android, la base n'offre que les places
-              incluses (`facturation.place_offrir`, 20261023120000) : une place
-              qui serait facturée est un achat, et reste au web et à la PWA. */}
-                <InviterDansMonDossier
-                  occupes={f?.sieges_occupes == null ? null : Number(f.sieges_occupes)}
-                />
-                <MesProprietaires />
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        {!pageMobile ? (
-          <>
-            <div className="rg-groupe" data-pour="preferences">
-              {/* Sur ordinateur, ces réglages ont leur page et son titre. */}
-              <div className="sec rg-tete rg-bureau-seul">
-                <h2>{t("pme.reglages.preferences")}</h2>
-              </div>
-              {/* ──────────────────────── la fiche, les alertes, les échéances */}
-              <TitreDeLaSituationFiscale className="rg-mobile-seul" />
-              <div className="rows">
-                {/*
-                 * La porte vers la situation fiscale. Elle est ici et non sur
-                 * l'accueil : ce réglage se fait une fois puis se revisite rarement.
-                 * Mais il commande la moitié des réponses de Malica — sans régime
-                 * connu, elle ne peut ni qualifier une opération ni répondre sur une
-                 * déduction. Sur ordinateur, elle se range avec les sociétés.
-                 */}
-                <LienDeLaFiche className="rg-mobile-seul" />
-                {/*
-                 * Pas d'interrupteurs de notification : rien n'envoie encore. On mène
-                 * là où les alertes existent réellement plutôt que de faire basculer
-                 * trois boutons qui ne changeraient rien. Ils reviendront avec l'envoi.
-                 */}
-                <Link to="/pme/notifications" className="rw">
-                  <span className="bd">
-                    <b>{t("pme.nav.notifs")}</b>
-                  </span>
-                  <IcChevron />
-                </Link>
-                <Link to="/pme/echeances" className="rw">
-                  <span className="bd">
-                    <b>{t("pme.nav.echeances")}</b>
-                  </span>
-                  <IcChevron />
-                </Link>
-              </div>
-            </div>
-
-            {/* ───────────────────────────────── la langue et l'apparence */}
-            <div className="rg-groupe rg-langue" data-pour="compte">
-              <div className="sec">
-                <h2>{t("pme.reglages.langue")}</h2>
-              </div>
-              <div className="seg">
-                {LOCALES.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => setLocale(l)}
-                    aria-pressed={l === locale}
-                    className={cn(l === locale && "on")}
-                  >
-                    {LOCALE_NAMES[l]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="rg-groupe rg-apparence" data-pour="compte">
-              <div className="sec">
-                <h2>
-                  {t("pme.reglages.apparence")}
-                  <Aide
-                    titre={t("pme.reglages.apparence")}
-                    paragraphes={[{ texte: t("pme.reglages.apparence.note") }]}
-                  />
-                </h2>
-              </div>
-              <div className="seg">
-                {apparences.map((a) => (
-                  <button
-                    key={a.cle}
-                    type="button"
-                    onClick={() => choisir(a.cle)}
-                    aria-pressed={a.cle === apparence}
-                    className={cn(a.cle === apparence && "on")}
-                  >
-                    {/* La vignette du thème, sur ordinateur seulement (maquette). */}
-                    <span className="vg rg-bureau-seul" data-apparence={a.cle} aria-hidden />
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="rg-groupe" data-pour="preferences">
-              {/* Planche 5 (7 novembre 2026) : le côté du « + », pour la main qui tient le téléphone. */}
-              <div className="rows">
-                <Link to="/pme/bouton-plus" className="rw">
-                  <span className="bd">
-                    <b>{t("pme.boutonPlus.titre")}</b>
-                    <span>
-                      {coteDuPlus === "gauche"
-                        ? t("pme.boutonPlus.gauche")
-                        : t("pme.boutonPlus.droite")}
-                    </span>
-                  </span>
-                  <IcChevron />
-                </Link>
-              </div>
-
-              {/* ───────────────────────────────────────────────── vos données */}
-              <div className="sec">
-                <h2>
-                  {t("pme.reglages.donnees")}
-                  <Aide
-                    titre={t("pme.reglages.donnees")}
-                    paragraphes={[
-                      { texte: t("pme.reglages.note") },
-                      {
-                        titre: t("pme.reglages.donnees.espace"),
-                        texte: t("pme.reglages.donnees.espace.sous"),
-                      },
-                      {
-                        titre: t("pme.reglages.donnees.biblio"),
-                        texte: t("pme.reglages.donnees.biblio.sous"),
-                      },
-                      {
-                        titre: t("pme.reglages.donnees.conservation"),
-                        texte: t("pme.reglages.donnees.conservation.sous"),
-                      },
-                    ]}
-                  />
-                </h2>
-              </div>
-              <div className="rows">
-                <Link to="/pme/coffre" className="rw">
-                  <span className="bd">
-                    <b>{t("pme.reglages.donnees.espace")}</b>
-                  </span>
-                  <IcChevron />
-                </Link>
-                <Link to="/pme/list" className="rw">
-                  <span className="bd">
-                    <b>{t("pme.reglages.donnees.biblio")}</b>
-                  </span>
-                  <IcChevron />
-                </Link>
-                <div className="rw">
-                  <span className="bd">
-                    <b>{t("pme.reglages.donnees.conservation")}</b>
-                  </span>
-                  <span className="vl">{t("pme.reglages.donnees.conservation.valeur")}</span>
-                </div>
-                {/*
-                 * Le bouton éteint « Changer de forfait » est parti le 19 octobre :
-                 * l'offre se change pour de bon dans « Changer d'offre », plus haut.
-                 * Un second geste, mort, au même écran, se lisait « pas encore ».
-                 */}
-              </div>
-
-              {/* ───────────────────────── signaler, les pannes, la version */}
-              <div className="sec">
-                <h2>
-                  {t("pme.reglages.signaler")}
-                  <Aide
-                    titre={t("pme.reglages.signaler")}
-                    paragraphes={[{ texte: t("pme.reglages.signaler.sous") }]}
-                  />
-                </h2>
-              </div>
-              <Signalement />
-
-              <div className="sec">
-                <h2>{t("pme.reglages.version")}</h2>
-              </div>
-              <Versions />
-
-              <p className="foot">{t("pme.reglages.pied")}</p>
-            </div>
+            <MesRecharges />
+            <LigneDesFactures />
+            {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
+            <Resilier />
           </>
         ) : null}
       </div>
+    </>
+  );
+}
+
+/**
+ * Au mois ou à l'année : deux pastilles au-dessus des offres, quand la base
+ * propose l'année. Une année déjà en cours se dit en carte, au-dessus des offres.
+ */
+function OffresAuMoisOuALAnnee() {
+  const { t } = useI18n();
+  const annuel = useMonAnnuel().data ?? null;
+  const [rythme, setRythme] = useState<"mois" | "annee">("mois");
+  const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
+  return (
+    <>
+      {annuel?.en_cours ? <PayerALAnnee /> : null}
+      {proposition ? (
+        <div className="seg rg-rythme" role="group" aria-label={t("pme.reglages.offres")}>
+          <button
+            type="button"
+            aria-pressed={rythme === "mois"}
+            className={cn(rythme === "mois" && "on")}
+            onClick={() => setRythme("mois")}
+          >
+            {t("pme.reglages.rythme.mois")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={rythme === "annee"}
+            className={cn(rythme === "annee" && "on")}
+            onClick={() => setRythme("annee")}
+          >
+            {t("pme.reglages.annuel.titreCourt")} ·{" "}
+            {t("pme.reglages.annuel.offerts", { count: proposition.mois_offerts })}
+          </button>
+        </div>
+      ) : null}
+      {proposition && rythme === "annee" ? <PayerALAnnee /> : <ChangerDOffre />}
+    </>
+  );
+}
+
+/** « Mes factures » : une ligne, qui ouvre la liste sur son propre écran (principal seul). */
+function LigneDesFactures() {
+  const { t } = useI18n();
+  if (!useEstPrincipal()) return null;
+  return (
+    <div className="rows rg-lignes">
+      <Link to="/pme/reglages" search={{ page: "factures" }} className="rw">
+        <span className="bd">
+          <b>{t("pme.reglages.factures.titre")}</b>
+        </span>
+        <IcChevron />
+      </Link>
     </div>
   );
 }
 
 /**
- * Les sections des Réglages, en colonne — sur ordinateur seulement (maquette
- * « NavReglages ») : Vous, la licence, l'application. Au téléphone, le
- * sommaire tient ce rôle ; les pages de la licence sont les mêmes lignes.
+ * Sociétés (planche 4) : la liste qu'on cherche, la fiche de chacune en
+ * feuille, et « Une société de plus » — ouverte, ou verrouillée avec l'offre
+ * qui l'ouvre ; elle ne disparaît dans aucun des deux cas.
  */
-function NavDesReglages({
-  rubrique,
-  licence,
-}: {
-  rubrique: Rubrique;
-  licence: readonly RubriqueDeLaLicence[];
-}) {
-  const { t } = useI18n();
-  /*
-   * La section ouverte est dite par la page, pas devinée par le routeur : il
-   * tiendrait « Compte » (sans recherche) pour actif sous toutes les autres.
-   */
-  const entree = (r: Rubrique, titre: string, detail: string) => (
-    <Link
-      key={r}
-      to="/pme/reglages"
-      search={r === "compte" ? {} : { page: r }}
-      className="it"
-      activeOptions={{ exact: true }}
-      aria-current={r === rubrique ? "page" : undefined}
-    >
-      <b>{titre}</b>
-      <span>{detail}</span>
-    </Link>
-  );
+function PageSocietes() {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const catalogue = useCatalogueDesOffres().data;
+  const prixEnPlus = usePrixEnPlus(pme.tenantId);
+  const fiches = useFichesDesSocietes();
+  const abo = useLAbonnement();
+  const f = abo.forfait;
+  const verrous = degradation(f, t, catalogue);
+  const societesIncluses =
+    catalogue?.find((o) => o.code === f?.offre)?.organisations_incluses ?? null;
   return (
-    <nav className="rg-nav rg-bureau-seul" aria-label={t("pme.reglages.bureau.nav")}>
-      <p className="gr">{t("pme.reglages.bureau.vous")}</p>
-      {entree("compte", t("pme.reglages.compte"), t("pme.reglages.bureau.compte"))}
-      <p className="gr">{t("pme.reglages.bureau.licence")}</p>
-      {licence.map((r) =>
-        entree(r.page, r.titre, r.valeur !== null ? `${r.detail} · ${r.valeur}` : r.detail),
-      )}
-      <p className="gr">{t("pme.reglages.bureau.application")}</p>
-      {entree("preferences", t("pme.reglages.preferences"), t("pme.reglages.preferences.detail"))}
-    </nav>
-  );
-}
-
-/**
- * Le titre de la situation fiscale, avec son ⓘ (la fiche, les alertes, les
- * échéances) : dans les préférences au téléphone, avec les sociétés sur
- * ordinateur — une seule source pour les deux places.
- */
-function TitreDeLaSituationFiscale({ className }: { className: string }) {
-  const { t } = useI18n();
-  return (
-    <div className={cn("sec", className)}>
-      <h2>
-        {t("fiche.titre")}
-        <Aide
-          titre={t("fiche.titre")}
-          paragraphes={[
-            { titre: t("fiche.champ.imposition"), texte: t("fiche.sous") },
-            { titre: t("pme.nav.notifs"), texte: t("pme.reglages.alertes.sous") },
-            { titre: t("pme.nav.echeances"), texte: t("pme.reglages.echeances.sous") },
-          ]}
+    <>
+      <BarreDeRetour
+        titre="pme.reglages.orgs"
+        aide={[
+          {
+            texte: `${t("pme.reglages.org.matricule")} ${t("pme.reglages.org.matricule.fort")}`,
+          },
+          { texte: t("pme.reglages.orgs.ajouter.sous") },
+        ]}
+        /*
+         * « n sur m » ne vaut que pour UNE licence : avec des sociétés sur plusieurs
+         * licences, le nombre seul (staging, 3 novembre 2026 ; recette du 11 novembre, 3.1).
+         */
+        compte={
+          [...abo.titulaire.values()].every(Boolean) && societesIncluses !== null
+            ? t("pme.reglages.surTotal", {
+                n: nombre(f?.organisations, locale),
+                total: nombre(societesIncluses, locale),
+              })
+            : nombre(abo.organisations.length, locale)
+        }
+      />
+      <div className="rg-corps">
+        <ListeDesSocietes
+          organisations={abo.organisations}
+          titulaire={abo.titulaire}
+          fiches={fiches.data ?? null}
         />
-      </h2>
-    </div>
+        {abo.organisations.length === 0 ? (
+          <div className="card">
+            <p className="t-body">{abo.ennui ?? t("pme.reglages.orgs.aucune")}</p>
+          </div>
+        ) : null}
+        <div className="grp">
+          {/*
+           * La même entrée pour toutes les offres (recette du 11 novembre, 3.1) : une
+           * société se crée toujours. La coque ne nomme ni offre ni prix.
+           */}
+          <Link
+            to="/pme/societe-en-plus"
+            className="inv"
+            data-verrou={verrous.societes.ouvert ? undefined : verrous.societes.offre}
+          >
+            <i>
+              <IcPlus />
+            </i>
+            <span className="bd">
+              <b>{t("pme.reglages.orgs.ajouter")}</b>
+              {/* Le prix est lu dans la grille, et dit au web et à la PWA seulement. */}
+              {verrous.societes.ouvert &&
+              prixEnPlus.data &&
+              Number(prixEnPlus.data.prix_organisation_sup) > 0 ? (
+                <span>
+                  {t("pme.reglages.orgs.prix", {
+                    inclus: String(prixEnPlus.data.organisations_incluses),
+                    prix: aLEchelle(prixEnPlus.data.prix_organisation_sup),
+                    devise: pme.currency,
+                  })}
+                </span>
+              ) : null}
+              {!verrous.societes.ouvert && COMMERCE ? (
+                <>
+                  <span>{t("pme.reglages.societes.verrou")}</span>
+                  <em>{verrous.societes.offre}</em>
+                  {verrous.societes.raison ? <span>{verrous.societes.raison}</span> : null}
+                </>
+              ) : null}
+            </span>
+          </Link>
+        </div>
+      </div>
+    </>
   );
 }
 
-/** La porte vers la situation fiscale : dans les préférences au téléphone, avec les sociétés sur ordinateur. */
-function LienDeLaFiche({ className }: { className?: string }) {
-  const { t } = useI18n();
+/**
+ * Utilisateurs : une ligne par personne, sa fiche en feuille, et UNE seule
+ * invitation, qui choisit le rôle — seulement si l'offre porte des places ;
+ * sinon la carte verrouillée parle.
+ */
+function PageUtilisateurs() {
+  const { t, locale } = useI18n();
+  const catalogue = useCatalogueDesOffres().data;
+  const abo = useLAbonnement();
+  const f = abo.forfait;
+  const verrous = degradation(f, t, catalogue);
+  // « Inviter un propriétaire », depuis la transmission : l'invitation unique, pilotée.
+  const invitation = useRef<InvitationPilotable>(null);
   return (
-    <Link to="/pme/fiche" className={cn("rw", className)}>
-      <span className="bd">
-        <b>{t("fiche.champ.imposition")}</b>
-      </span>
-      <IcChevron />
-    </Link>
+    <>
+      <BarreDeRetour
+        titre="pme.reglages.sieges"
+        aide={[
+          { texte: t("pme.reglages.sieges.sous") },
+          { texte: t("pme.membres.roles.aide") },
+          { texte: t("pme.membres.lede") },
+        ]}
+        compte={utilisateurs(f ?? null, locale)}
+      />
+      <div className="rg-corps">
+        <Sieges abo={abo} verrou={verrous.sieges} />
+        {/* Dans l'application Android, la base n'offre que les places incluses
+            (`facturation.place_offrir`) : une place facturée reste au web et à la PWA. */}
+        {verrous.sieges.ouvert ? (
+          <InviterDansMonDossier
+            ref={invitation}
+            occupes={f?.sieges_occupes == null ? null : Number(f.sieges_occupes)}
+          />
+        ) : null}
+        {/*
+         * La transmission du rôle de propriétaire principal suit, pour lui, toujours, le
+         * bouton d'abord (6 décembre 2026) : sans autre propriétaire, elle renvoie à
+         * l'invitation unique ci-dessus, le rôle « Propriétaire » déjà choisi.
+         */}
+        <MesProprietaires
+          onInviter={
+            verrous.sieges.ouvert ? () => invitation.current?.inviterUnProprietaire() : undefined
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+/** Photo : la photo en grand, la changer, la retirer. */
+function PagePhoto() {
+  const moi = useMoi();
+  return (
+    <>
+      <BarreDeRetour titre="pme.reglages.photo" />
+      <div className="rg-corps">
+        <div className="rg-photo">
+          <Avatar moi={moi} />
+        </div>
+        <MaPhoto aUnePhoto={Boolean(moi.photo)} />
+      </div>
+    </>
   );
 }
 
@@ -1384,47 +1329,28 @@ function Organisation({
 }
 
 /**
- * Le TTC du mois et le report du mois dernier, sous le prix HT.
+ * Le TTC du mois et le report du mois dernier, pour la page Abonnement.
  *
  * Les deux viennent de la base : `prix_ttc` par la fiscalité de la facture
  * (TVA en vigueur, droit de timbre), `mon_report` par le calcul mois par mois
  * de `facturation.report_de`. Sans émetteur désigné, pas de TTC — l'écran se
- * tait plutôt que de supposer un taux (R4).
+ * tait plutôt que de supposer un taux (R4). `actif` : faux quand la
+ * comptabilité paie l'abonnement.
  */
-function TtcEtReport({ ht }: { ht: string | null }) {
-  const { t, locale } = useI18n();
+function useTtcEtReport(ht: string | null, actif: boolean) {
   const pme = usePme();
-  const aLEchelle = usePrix();
   const ttc = useQuery({
     queryKey: ["prix-ttc", ht],
     queryFn: () => office().facturation.prixTtc(ht!),
-    enabled: ht !== null,
+    enabled: actif && ht !== null,
     staleTime: 10 * 60 * 1000,
   });
   const report = useQuery({
     queryKey: ["mon-report", pme.tenantId],
     queryFn: () => office().facturation.monReport(pme.tenantId),
+    enabled: actif,
   });
-  const n = report.data?.report ?? 0;
-  return (
-    <>
-      {ttc.data ? (
-        <p className="ttc">
-          {t("pme.reglages.abo.ttc", {
-            ttc: aLEchelle(ttc.data.ttc),
-            devise: pme.currency,
-            tva: aLEchelle(ttc.data.tva),
-            timbre: aLEchelle(ttc.data.timbre),
-          })}
-        </p>
-      ) : null}
-      {n > 0 ? (
-        <p className="ttc">
-          {t("pme.reglages.abo.report", { count: n, n: quantite(String(n), locale) })}
-        </p>
-      ) : null}
-    </>
-  );
+  return { ttc: ttc.data ?? null, report: report.data?.report ?? 0 };
 }
 
 /**
@@ -1609,10 +1535,22 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
   const fermer = useCallback(() => setOuverte(null), []);
   useSuperposition(ouverte !== null, fermer, feuille);
   const personne = personnes.find((x) => x.userId === ouverte);
+  /** Ce que la transmission a fait, dit sous la liste : la fiche se ferme avec elle. */
+  const [transmis, setTransmis] = useState<string | null>(null);
   const peutReprendre = (tenantId: string) =>
     abo.titulaire.get(tenantId) === true &&
     ((pme.dossiers.find((d) => d.id === tenantId)?.role ?? null) === "dirigeant" ||
       (tenantId === pme.tenantId && dirigeant));
+
+  /*
+   * « Transmettre le rôle principal » depuis la fiche d'un propriétaire (6 décembre 2026) :
+   * le titulaire d'une de ses sociétés, vers un autre propriétaire de la même licence. La
+   * société passée est celle où il est propriétaire ET l'appelant titulaire.
+   */
+  const transmission =
+    personne && !personne.principal && personne.userId !== compte.data?.id
+      ? personne.places.find((p) => p.role === "dirigeant" && peutReprendre(p.tenant_id))
+      : undefined;
 
   return (
     <>
@@ -1643,11 +1581,13 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
                 {x.nom && x.email ? <span className="ml rg-bureau-seul">{x.email}</span> : null}
                 {/* Une ligne au téléphone, d'un seul tenant (le rendu n'en bouge pas)… */}
                 <span className="rg-mobile-seul">
-                  {roleLisible(x.rolePrincipal, t)} ·{" "}
+                  {roleLisible(x.rolePrincipal, t, x.principal)} ·{" "}
                   {t("pme.reglages.personnes.societes", { count: x.places.length })}
                 </span>
                 {/* …deux colonnes sur ordinateur. */}
-                <span className="ro rg-bureau-seul">{roleLisible(x.rolePrincipal, t)}</span>
+                <span className="ro rg-bureau-seul">
+                  {roleLisible(x.rolePrincipal, t, x.principal)}
+                </span>
                 <span className="nb rg-bureau-seul">
                   {t("pme.reglages.personnes.societes", { count: x.places.length })}
                 </span>
@@ -1682,12 +1622,29 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
                       />
                     </div>
                   ))}
+                  {transmission ? (
+                    <div className="grp" data-transmettre-depuis-la-fiche>
+                      <TransmettreLeRole
+                        tenantId={transmission.tenant_id}
+                        userId={personne.userId}
+                        nom={personne.nom ?? personne.email ?? ABSENT}
+                        libelle={t("pme.reglages.proprietaires.transmettre")}
+                        onRetour={(r) => (setTransmis(r), r && fermer())}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>,
             document.querySelector('[data-surface="pme"]') ?? document.body,
           )
         : null}
+
+      {transmis ? (
+        <p className="t-body" aria-live="polite">
+          {transmis}
+        </p>
+      ) : null}
 
       {aucune ? (
         <div className="card">
@@ -1791,7 +1748,7 @@ function Siege({
           {siege.nom && siege.email ? <span className="ml">{siege.email}</span> : null}
           <span className={cn("ro", siege.role === "dirigeant" && "pr")}>
             <i />
-            {roleLisible(siege.role, t)}
+            {roleLisible(siege.role, t, siege.titulaire)}
           </span>
         </span>
         {/* Pas de colonne « Lectures » : `licence_sieges_v` ne les porte pas,
@@ -1882,8 +1839,7 @@ function Versions() {
  * pilote lit chaque semaine. Aucune pièce ne passe par là : pas d'image, pas
  * de montant, pas de texte relevé.
  *
- * Le champ et le bouton gardent leurs utilitaires : la feuille d'écran ne
- * style aucune zone de saisie, et ce bloc marche depuis le 13 octobre.
+ * Son propre écran depuis le 6 décembre 2026 : le champ, le bouton, le retour.
  */
 function Signalement() {
   const { t } = useI18n();
@@ -1909,31 +1865,31 @@ function Signalement() {
       : "";
 
   return (
-    <div className="card">
-      <textarea
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        maxLength={2000}
-        rows={2}
-        placeholder={t("pme.reglages.signaler.champ")}
-        aria-label={t("pme.reglages.signaler")}
-        className="mt-2 w-full border border-line-strong bg-transparent px-3 py-2 text-[14px] leading-[1.45] placeholder:text-muted-foreground"
-      />
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="t-meta" aria-live="polite">
+    <form
+      className="rg-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        envoi.mutate();
+      }}
+    >
+      <label>
+        <span>{t("pme.reglages.signaler.champ")}</span>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          maxLength={2000}
+          rows={6}
+        />
+      </label>
+      <button type="submit" className="btn" disabled={message.trim() === "" || envoi.isPending}>
+        {t("pme.reglages.signaler.envoyer")}
+      </button>
+      {retour ? (
+        <p className="t-body" role={envoi.isError ? "alert" : "status"} aria-live="polite">
           {retour}
-        </span>
-        <button
-          type="button"
-          className="btn"
-          style={{ width: "auto" }}
-          disabled={message.trim() === "" || envoi.isPending}
-          onClick={() => envoi.mutate()}
-        >
-          {t("pme.reglages.signaler.envoyer")}
-        </button>
-      </div>
-    </div>
+        </p>
+      ) : null}
+    </form>
   );
 }
 
@@ -1958,15 +1914,6 @@ function utilisateurs(f: MonForfait | null, locale: string): string {
   return u === null
     ? `${ABSENT} / ${ABSENT}`
     : `${quantite(String(u.occupes), locale)} / ${quantite(String(u.inclus), locale)}`;
-}
-
-/**
- * Le plafond de places. Vide quand la ligne est lue (`sieges_inclus` connu) :
- * l'offre n'en a pas (grille du 19 octobre) — on le dit, on n'écrit pas « — ».
- */
-function plafond(f: MonForfait | null, locale: string, t: (k: MessageKey) => string): string {
-  if (f && f.sieges_max === null && f.sieges_inclus !== null) return t("pme.reglages.sansPlafond");
-  return nombre(f?.sieges_max, locale);
 }
 
 /**
@@ -2025,6 +1972,8 @@ function grouperParPersonne(
   nom: string | null;
   email: string | null;
   rolePrincipal: string;
+  /** Le propriétaire principal : titulaire de la licence d'une de ses sociétés. */
+  principal: boolean;
   places: SiegeDeLaLicence[];
 }> {
   const par = new Map<string, SiegeDeLaLicence[]>();
@@ -2039,6 +1988,7 @@ function grouperParPersonne(
         email: places.find((p) => p.email)?.email ?? null,
         // Le rôle le plus fort qu'elle tient quelque part : propriétaire d'abord.
         rolePrincipal: roles.includes("dirigeant") ? "dirigeant" : (roles[0] ?? "collaborateur"),
+        principal: places.some((p) => p.titulaire === true),
         places,
       };
     })
@@ -2046,7 +1996,7 @@ function grouperParPersonne(
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
- * LES TROIS ICÔNES DE L'ÉCRAN
+ * LES ICÔNES DE L'ÉCRAN
  *
  * Elles portent `.g` : la feuille leur donne leur taille, leur épaisseur et
  * leurs jointures, et les règles d'écran les resserrent où il faut (13 px dans
@@ -2078,28 +2028,28 @@ function IcChevron() {
   );
 }
 
-function IcCarte() {
+/** L'appareil photo — le geste « Photo » quand il n'y a pas encore de photo. */
+function IcAppareil() {
   return (
     <svg viewBox="0 0 24 24" className="g" aria-hidden>
-      <rect x="3" y="6" width="18" height="13" rx="2" />
-      <path d="M3 10h18" />
+      <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
     </svg>
   );
 }
 
-function IcImmeuble() {
+function IcCrayon() {
   return (
     <svg viewBox="0 0 24 24" className="g" aria-hidden>
-      <path d="M4 21V5l8-2v18M12 9h8v12" />
+      <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
     </svg>
   );
 }
 
-function IcPersonnes() {
+function IcBouclier() {
   return (
     <svg viewBox="0 0 24 24" className="g" aria-hidden>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" />
+      <path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6l-7-2.5z" />
     </svg>
   );
 }

@@ -12,13 +12,15 @@
  * alors la règle, pas les boutons.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { ApercuDeFacture, EnvoyerALaLecture } from "@/components/malica/facture-vers-la-lecture";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useEstPrincipal, useMonAnnuel } from "@/hooks/use-principal";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import {
@@ -27,15 +29,21 @@ import {
   useCatalogueDesOffres,
 } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
-import { dateEnLettres, montant, montantEtDevise, quantite } from "@/lib/lisible";
-import { ETAT_DE_FACTURE, libelleDuPaiement, paiementOuvert } from "@/lib/paiement";
+import { dateEnLettres, isoleEnLtr, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  compterLesFactures,
+  estAPayer,
+  rangerLesFactures,
+  type FiltreDeLecture,
+  type FiltreDePaiement,
+} from "@/lib/mes-factures";
+import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
-import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { lireUnRefus } from "@malica/socle/refus-a-dire";
 import { office } from "@/verticals/malica-office/composition";
-import type { OffreDeLaGrille } from "@malica/socle/ports/repositories";
+import type { EtatDeFacture, OffreDeLaGrille } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/abonnement-pilote";
 
@@ -77,17 +85,14 @@ function refus(e: unknown, t: (k: MessageKey) => string): string {
   return texteDeLErreur(e, OU, t("common.error"));
 }
 
-/**
- * Le propriétaire principal. La base le dit (`titulaire`) : le prix ne suffit
- * plus, puisqu'il est nul quand la comptabilité a choisi l'abonnement.
- */
-function useEstPrincipal(): boolean {
-  const pme = usePme();
-  return pme.forfait.ligne?.titulaire === true;
-}
-
 /* ------------------------------------------------------------------ le nom */
 
+/**
+ * « Nom », son propre écran dans les Réglages (maquette du 6 décembre 2026) : les deux
+ * champs ouverts, un bouton. Le profil remplit les champs UNE fois ; une actualisation
+ * ne remplace pas la saisie en cours, un échec la garde, un succès la reprend telle que
+ * la base l'a enregistrée.
+ */
 export function MonNom() {
   const { t } = useI18n();
   const qc = useQueryClient();
@@ -98,99 +103,68 @@ export function MonNom() {
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
   const [retour, setRetour] = useState<string | null>(null);
-  const [edition, setEdition] = useState(false);
+  const seme = useRef(false);
 
   useEffect(() => {
-    if (profil.data && !edition) {
+    if (profil.data && !seme.current) {
+      seme.current = true;
       setPrenom(profil.data.prenom ?? "");
       setNom(profil.data.nom ?? "");
     }
-  }, [profil.data, edition]);
+  }, [profil.data]);
 
   const ecrire = useMutation({
     mutationFn: () => office().identity.ecrireMonProfil(prenom, nom),
     onSuccess: async (enregistre) => {
       setRetour(t("pme.reglages.profil.enregistre"));
+      if (enregistre) {
+        setPrenom(enregistre.prenom ?? "");
+        setNom(enregistre.nom ?? "");
+      }
       qc.setQueryData(["mon-profil"], enregistre);
-      setEdition(false);
       await qc.invalidateQueries({ queryKey: ["compte"] });
     },
     onError: (e: unknown) => setRetour(refus(e, t)),
   });
 
-  const champ = "h-[46px] min-w-0 flex-1 border border-line-strong bg-transparent px-3 text-[14px]";
-  /*
-   * Posé DANS la carte du compte, pas à côté : le nom et l'adresse sont la
-   * même personne, et deux cartes pour elle se lisaient comme deux comptes.
-   */
+  if (profil.isPending) return <p role="status">{t("common.loading")}</p>;
+  if (profil.isError) return <p role="alert">{refus(profil.error, t)}</p>;
   return (
-    <div className="mt-3">
-      {/* L'explication (« votre prénom vous salue… ») est dans le ⓘ de « Compte ». */}
-      {profil.isPending ? (
-        <p role="status">{t("common.loading")}</p>
-      ) : profil.isError ? (
-        <p role="alert">{refus(profil.error, t)}</p>
-      ) : !edition ? (
-        // Le nom se lit dans la tête du profil, juste au-dessus : ici, le geste.
-        <button
-          type="button"
-          className="btn btn-sec"
-          onClick={() => {
-            setRetour(null);
-            setEdition(true);
-          }}
-        >
-          {t("pme.reglages.profil.editer")}
-        </button>
-      ) : (
-        <div className="grid gap-2">
-          <input
-            disabled={ecrire.isPending}
-            value={prenom}
-            onChange={(e) => setPrenom(e.target.value)}
-            placeholder={t("pme.reglages.profil.prenom")}
-            aria-label={t("pme.reglages.profil.prenom")}
-            autoComplete="given-name"
-            className={champ}
-          />
-          <input
-            disabled={ecrire.isPending}
-            value={nom}
-            onChange={(e) => setNom(e.target.value)}
-            placeholder={t("pme.reglages.profil.nom")}
-            aria-label={t("pme.reglages.profil.nom")}
-            autoComplete="family-name"
-            className={champ}
-          />
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "auto" }}
-            disabled={ecrire.isPending}
-            onClick={() => ecrire.mutate()}
-          >
-            {t("pme.reglages.profil.enregistrer")}
-          </button>
-          <button
-            type="button"
-            className="btn sec"
-            style={{ width: "auto" }}
-            disabled={ecrire.isPending}
-            onClick={() => {
-              setEdition(false);
-              setRetour(null);
-            }}
-          >
-            {t("common.cancel")}
-          </button>
-        </div>
-      )}
+    <form
+      className="rg-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setRetour(null);
+        ecrire.mutate();
+      }}
+    >
+      <label>
+        <span>{t("pme.reglages.profil.prenom")}</span>
+        <input
+          disabled={ecrire.isPending}
+          value={prenom}
+          onChange={(e) => setPrenom(e.target.value)}
+          autoComplete="given-name"
+        />
+      </label>
+      <label>
+        <span>{t("pme.reglages.profil.nom")}</span>
+        <input
+          disabled={ecrire.isPending}
+          value={nom}
+          onChange={(e) => setNom(e.target.value)}
+          autoComplete="family-name"
+        />
+      </label>
+      <button type="submit" className="btn" disabled={ecrire.isPending}>
+        {t("pme.reglages.profil.enregistrer")}
+      </button>
       {retour ? (
         <p className="t-body" role={ecrire.isError ? "alert" : "status"} aria-live="polite">
           {retour}
         </p>
       ) : null}
-    </div>
+    </form>
   );
 }
 
@@ -455,8 +429,20 @@ export function ChangerDOffre({
       t("pme.reglages.offres.societes", { count: o.organisations_incluses }),
     ].join(" · ");
 
+  /*
+   * LES OFFRES EN TUILES (maquette du 6 décembre 2026) : toutes, l'offre en cours comprise
+   * (« Votre offre »), celles que la base empêche estompées, sans phrase — la raison reste
+   * au survol et pour le lecteur d'écran. Toucher une tuile l'arme : ce qu'elle comprend, le
+   * devis et « Confirmer » se lisent sous la grille ; la seconde touche engage.
+   */
+  const visibles = (offres.data ?? []).filter(
+    // Sous l'offre que la comptabilité a choisie, rien ne se propose (8 novembre 2026).
+    (o) => o.courant || o.empechement !== "choisi_par_la_comptabilite",
+  );
+  const choisie = visibles.find((o) => o.code === armee) ?? null;
+
   return (
-    <div className="grid gap-2">
+    <div className="rg-choix">
       {descente.data ? (
         <div className="card" data-descente-programmee role="status">
           <p className="t-body">
@@ -478,110 +464,108 @@ export function ChangerDOffre({
       {comptabilite ? (
         <p className="t-body">{t("pme.reglages.offres.complement", { comptabilite })}</p>
       ) : null}
-      {/*
-       * L'offre en cours ne se répète pas ici : la carte « L'abonnement »,
-       * juste au-dessus, la porte déjà avec son prix. La relister faisait deux
-       * fois la même carte sur le même écran (relevé le 19 octobre).
-       */}
-      {(offres.data ?? [])
-        // Sous l'offre que la comptabilité a choisie, rien ne se propose : ces
-        // offres ne s'affichent pas (décision du 8 novembre 2026), plutôt qu'une
-        // phrase qui dirait pourquoi on ne peut pas les prendre.
-        .filter((o) => !o.courant && o.empechement !== "choisi_par_la_comptabilite")
-        .map((o) => {
+      <div className="tuiles-offres" role="group" aria-label={t("pme.reglages.offres")}>
+        {visibles.map((o) => {
           const bloque = o.empechement ? EMPECHEMENTS[o.empechement] : undefined;
+          const ferme = o.courant || Boolean(o.empechement);
           return (
-            <div
+            <button
               key={o.code}
-              className={cn("offre", armee === o.code && "arme")}
+              type="button"
+              className="tuile-offre"
               data-offre={o.code}
               data-courant={o.courant}
+              aria-pressed={armee === o.code}
+              aria-disabled={ferme || undefined}
+              aria-label={
+                o.courant ? undefined : t("pme.reglages.offres.passer", { offre: o.libelle })
+              }
+              title={!o.courant && bloque ? t(bloque) : undefined}
+              disabled={changer.isPending}
+              onClick={() => {
+                if (ferme) return;
+                setArmee(armee === o.code ? null : o.code);
+                setRetour(null);
+              }}
             >
-              <div className="hd">
-                <b>{o.libelle}</b>
-                {o.prix_mensuel_ht !== null ? (
-                  <span className="px">
-                    {comptabilite ? "+ " : null}
-                    {aLEchelle(o.prix_mensuel_ht)}
-                    <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
-                  </span>
-                ) : null}
-              </div>
-              <p>{ligne(o)}</p>
-              {/* Le TTC vient de la base, par la fiscalité de la facture (R4). */}
-              {o.prix_ttc !== null ? (
-                <p>
-                  {t("pme.reglages.offres.ttc", {
-                    prix: aLEchelle(o.prix_ttc),
-                    devise: pme.currency,
-                  })}
-                </p>
+              <b>{o.libelle}</b>
+              {o.prix_mensuel_ht !== null ? (
+                <span className="px">
+                  {comptabilite ? "+ " : null}
+                  {aLEchelle(o.prix_mensuel_ht)}
+                  <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
+                </span>
               ) : null}
-              {armee === o.code &&
-              devis.data?.rien_a_regler &&
-              devis.data.prix_plein_ttc != null ? (
-                <p className="t-body" data-devis-de-montee aria-live="polite">
-                  {t("pme.reglages.offres.devis.rien", {
-                    offre: o.libelle,
-                    au: dateEnLettres(devis.data.au, locale),
-                    plein: aLEchelle(devis.data.prix_plein_ttc),
-                    devise: pme.currency,
-                  })}
-                </p>
-              ) : armee === o.code &&
-                devis.data?.a_regler_ttc != null &&
-                devis.data.prix_plein_ttc != null ? (
-                <p className="t-body" data-devis-de-montee aria-live="polite">
-                  {devis.data.du && devis.data.au
-                    ? t("pme.reglages.offres.devis.periode", {
-                        ttc: aLEchelle(devis.data.a_regler_ttc),
-                        du: dateEnLettres(devis.data.du, locale),
-                        au: dateEnLettres(devis.data.au, locale),
-                        plein: aLEchelle(devis.data.prix_plein_ttc),
-                        devise: devis.data.devise ?? pme.currency,
-                      })
-                    : t(
-                        (devis.data.timbre ?? 0) > 0
-                          ? "pme.reglages.offres.devis.timbre"
-                          : "pme.reglages.offres.devis",
-                        {
-                          ttc: aLEchelle(devis.data.a_regler_ttc),
-                          jours: String(devis.data.jours_restants),
-                          total: String(devis.data.jours_du_mois),
-                          plein: aLEchelle(devis.data.prix_plein_ttc),
-                          devise: devis.data.devise ?? pme.currency,
-                        },
-                      )}
-                </p>
-              ) : null}
-              {o.empechement ? (
-                <p>{bloque ? t(bloque) : null}</p>
-              ) : (
-                <button
-                  type="button"
-                  className={cn("btn", armee !== o.code && "btn-sec")}
-                  disabled={changer.isPending}
-                  onClick={() =>
-                    armee === o.code ? changer.mutate(o.code) : (setArmee(o.code), setRetour(null))
-                  }
-                >
-                  {armee === o.code
-                    ? t("pme.reglages.offres.confirmer", { offre: o.libelle })
-                    : t("pme.reglages.offres.passer", { offre: o.libelle })}
-                </button>
-              )}
-              {retour?.offre === o.code ? (
-                <p
-                  className={retour.refus ? "warn" : "t-body"}
-                  role={retour.refus ? "alert" : "status"}
-                  data-retour-de-l-offre
-                >
-                  {retour.texte}
-                </p>
-              ) : null}
-            </div>
+              {o.courant ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
+            </button>
           );
         })}
+      </div>
+      {choisie ? (
+        <div className="offre arme" data-offre={choisie.code} aria-live="polite">
+          <p>{ligne(choisie)}</p>
+          {/* Le TTC vient de la base, par la fiscalité de la facture (R4). */}
+          {choisie.prix_ttc !== null ? (
+            <p>
+              {t("pme.reglages.offres.ttc", {
+                prix: aLEchelle(choisie.prix_ttc),
+                devise: pme.currency,
+              })}
+            </p>
+          ) : null}
+          {devis.data?.rien_a_regler && devis.data.prix_plein_ttc != null ? (
+            <p className="t-body" data-devis-de-montee>
+              {t("pme.reglages.offres.devis.rien", {
+                offre: choisie.libelle,
+                au: dateEnLettres(devis.data.au, locale),
+                plein: aLEchelle(devis.data.prix_plein_ttc),
+                devise: pme.currency,
+              })}
+            </p>
+          ) : devis.data?.a_regler_ttc != null && devis.data.prix_plein_ttc != null ? (
+            <p className="t-body" data-devis-de-montee>
+              {devis.data.du && devis.data.au
+                ? t("pme.reglages.offres.devis.periode", {
+                    ttc: aLEchelle(devis.data.a_regler_ttc),
+                    du: dateEnLettres(devis.data.du, locale),
+                    au: dateEnLettres(devis.data.au, locale),
+                    plein: aLEchelle(devis.data.prix_plein_ttc),
+                    devise: devis.data.devise ?? pme.currency,
+                  })
+                : t(
+                    (devis.data.timbre ?? 0) > 0
+                      ? "pme.reglages.offres.devis.timbre"
+                      : "pme.reglages.offres.devis",
+                    {
+                      ttc: aLEchelle(devis.data.a_regler_ttc),
+                      jours: String(devis.data.jours_restants),
+                      total: String(devis.data.jours_du_mois),
+                      plein: aLEchelle(devis.data.prix_plein_ttc),
+                      devise: devis.data.devise ?? pme.currency,
+                    },
+                  )}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="btn"
+            disabled={changer.isPending}
+            onClick={() => changer.mutate(choisie.code)}
+          >
+            {t("pme.reglages.offres.confirmer", { offre: choisie.libelle })}
+          </button>
+        </div>
+      ) : null}
+      {/* Le retour se dit sous la grille, là où le geste vient d'avoir lieu ; un refus comme un refus. */}
+      {retour ? (
+        <p
+          className={retour.refus ? "warn" : "t-body"}
+          role={retour.refus ? "alert" : "status"}
+          data-retour-de-l-offre
+        >
+          {retour.texte}
+        </p>
+      ) : null}
       {offres.error ? <p className="warn">{refus(offres.error, t)}</p> : null}
     </div>
   );
@@ -838,7 +822,8 @@ export function Resilier() {
   const effet = programmee.data && !programmee.data.appliquee ? programmee.data.effet_le : null;
 
   return (
-    <div className="card" data-resiliation>
+    // Au repos, un simple texte sous la page (maquette du 6 décembre 2026) ; armé, sa carte.
+    <div className={effet || armee || retour ? "card" : "rg-resilier"} data-resiliation>
       {effet ? (
         <>
           <p className="t-body" role="status">
@@ -876,7 +861,7 @@ export function Resilier() {
       ) : (
         <button
           type="button"
-          className="btn btn-sec"
+          className="rg-discret"
           onClick={() => {
             setArmee(true);
             setRetour(null);
@@ -914,11 +899,7 @@ export function PayerALAnnee() {
   const principal = useEstPrincipal();
   const [armee, setArmee] = useState(false);
   const [retour, setRetour] = useState<string | null>(null);
-  const annuel = useQuery({
-    queryKey: ["mon-annuel", pme.tenantId],
-    queryFn: () => office().facturation.monAnnuel(pme.tenantId),
-    enabled: principal,
-  });
+  const annuel = useMonAnnuel();
   const souscrire = useMutation({
     mutationFn: () => office().facturation.souscrireAnnuel(pme.tenantId),
     onSuccess: async (r) => {
@@ -1223,7 +1204,7 @@ export function MesRecharges() {
             {t("pme.reglages.recharges.auto.indisponible")}
           </p>
         ) : null}
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="rg-auto mt-2">
           {auto.data?.disponible ? (
             <>
               <select
@@ -1292,10 +1273,20 @@ export function MesRecharges() {
 
 /* --------------------------------------------------------- les propriétaires */
 
-export function MesProprietaires() {
+/**
+ * « Transmettre le rôle de propriétaire principal » — toujours là pour le
+ * propriétaire principal (demande du 6 décembre 2026), le bouton d'abord.
+ *
+ * Ouvert, il propose les autres propriétaires de la société ouverte, avec la
+ * confirmation en deux temps. S'il n'y en a aucun, il le dit en une phrase et
+ * renvoie à l'invitation unique de l'écran (`onInviter`), le rôle
+ * « Propriétaire » déjà choisi : on ne transmet qu'à un propriétaire. Sans
+ * `onInviter` (offre sans places), la phrase seule : la carte verrouillée,
+ * plus haut, nomme l'offre qui ouvre les places.
+ */
+export function MesProprietaires({ onInviter }: { onInviter?: (() => void) | undefined }) {
   const { t } = useI18n();
   const pme = usePme();
-  const invalider = useRelireLAbonnement();
   const principal = useEstPrincipal();
   const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
   const sieges = useQuery({
@@ -1304,64 +1295,63 @@ export function MesProprietaires() {
     enabled: principal,
     retry: false,
   });
-  const [armee, setArmee] = useState<string | null>(null);
+  const [ouvert, setOuvert] = useState(false);
   const [retour, setRetour] = useState<string | null>(null);
 
-  /*
-   * L'invitation d'un propriétaire est partie dans « Inviter dans mon
-   * dossier » (`inviter-dans-mon-dossier.tsx`), le 19 octobre : l'écran en
-   * portait trois. Il ne reste ici que ce qui n'existe nulle part ailleurs —
-   * transmettre la licence —, et seulement quand il y a quelqu'un à qui la
-   * transmettre.
-   */
-  const transmettre = useMutation({
-    mutationFn: (p: { id: string; nom: string }) =>
-      office().facturation.transmettreLicence(pme.tenantId, p.id),
-    onSuccess: async (_r, p) => {
-      setArmee(null);
-      setRetour(t("pme.reglages.proprietaires.transmis", { nom: p.nom }));
-      await invalider();
-    },
-    onError: (e: unknown) => {
-      setArmee(null);
-      setRetour(refus(e, t));
-    },
-  });
-
-  if (!principal) return null;
+  // Après une transmission, la personne n'est plus principale : le verdict reste dit.
+  if (!principal) {
+    return retour ? (
+      <p className="t-body" aria-live="polite">
+        {retour}
+      </p>
+    ) : null;
+  }
 
   const moi = compte.data?.id ?? null;
   const autres = (sieges.data ?? []).filter(
     (s) => s.role === "dirigeant" && s.tenant_id === pme.tenantId && s.user_id !== moi,
   );
 
-  if (autres.length === 0 && !retour) return null;
-
   return (
     <>
-      <div className="card">
-        <b>{t("pme.reglages.proprietaires.transmettre")}</b>
-        <p className="t-body">{t("pme.reglages.proprietaires.transmettre.sous")}</p>
-        {autres.map((s) => {
-          const nom = s.nom ?? s.user_id;
-          return (
-            <button
-              key={s.user_id}
-              type="button"
-              className="btn mt-2"
-              disabled={transmettre.isPending}
-              onClick={() =>
-                armee === s.user_id
-                  ? transmettre.mutate({ id: s.user_id, nom })
-                  : (setArmee(s.user_id), setRetour(null))
-              }
-            >
-              {armee === s.user_id
-                ? t("pme.reglages.proprietaires.transmettre.confirmer", { nom })
-                : t("pme.reglages.proprietaires.transmettre.a", { nom })}
-            </button>
-          );
-        })}
+      <div className="card" data-transmettre>
+        {/* Ouvert, le panneau a son geste principal (« Transmettre à … ») : le bouton qui l'a
+            ouvert devient « Annuler », en contour. */}
+        <button
+          type="button"
+          className={ouvert ? "btn btn-sec" : "btn"}
+          aria-expanded={ouvert}
+          onClick={() => (setOuvert(!ouvert), setRetour(null))}
+        >
+          {t(ouvert ? "common.cancel" : "pme.reglages.proprietaires.transmettre")}
+        </button>
+        {ouvert ? (
+          sieges.isPending ? (
+            <p className="t-body">{t("common.loading")}</p>
+          ) : autres.length > 0 ? (
+            <>
+              {autres.map((s) => (
+                <TransmettreLeRole
+                  key={s.user_id}
+                  tenantId={pme.tenantId}
+                  userId={s.user_id}
+                  nom={s.nom ?? s.email ?? s.user_id}
+                  onRetour={(r) => (setRetour(r), r && setOuvert(false))}
+                />
+              ))}
+              <p className="t-body mt-2">{t("pme.reglages.proprietaires.transmettre.sous")}</p>
+            </>
+          ) : (
+            <>
+              {onInviter ? (
+                <button type="button" className="btn mt-2" onClick={onInviter}>
+                  {t("pme.reglages.proprietaires.inviter")}
+                </button>
+              ) : null}
+              <p className="t-body mt-2">{t("pme.reglages.proprietaires.dabord")}</p>
+            </>
+          )
+        ) : null}
       </div>
       {retour ? (
         <p className="t-body" aria-live="polite">
@@ -1372,136 +1362,203 @@ export function MesProprietaires() {
   );
 }
 
+/**
+ * Le geste de la transmission, en deux temps : « Transmettre à {nom} », puis
+ * « Confirmer : {nom} devient propriétaire principal ». Le seul endroit qui
+ * appelle `transmettreLicence` : le bloc « Transmettre le rôle » et la fiche
+ * d'un propriétaire, dans « Utilisateurs », le portent tous deux. La base
+ * décide (`licence_transmettre`) : le titulaire seul, vers un propriétaire
+ * d'une société de la licence. Le verdict remonte (`onRetour`) : il se dit
+ * encore quand ce bouton a disparu avec le rôle transmis.
+ */
+export function TransmettreLeRole({
+  tenantId,
+  userId,
+  nom,
+  libelle,
+  onRetour,
+}: {
+  tenantId: string;
+  userId: string;
+  nom: string;
+  /** Le premier temps, quand l'écran nomme déjà la personne (sa fiche). */
+  libelle?: string | undefined;
+  /** Le verdict à dire, ou `null` quand le geste s'arme. */
+  onRetour: (texte: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const invalider = useRelireLAbonnement();
+  const [armee, setArmee] = useState(false);
+  const transmettre = useMutation({
+    mutationFn: () => office().facturation.transmettreLicence(tenantId, userId),
+    onSuccess: async () => {
+      setArmee(false);
+      onRetour(t("pme.reglages.proprietaires.transmis", { nom }));
+      await invalider();
+    },
+    onError: (e: unknown) => {
+      setArmee(false);
+      onRetour(refus(e, t));
+    },
+  });
+  return (
+    <button
+      type="button"
+      className="btn mt-2"
+      disabled={transmettre.isPending}
+      onClick={() => (armee ? transmettre.mutate() : (setArmee(true), onRetour(null)))}
+    >
+      {armee
+        ? t("pme.reglages.proprietaires.transmettre.confirmer", { nom })
+        : (libelle ?? t("pme.reglages.proprietaires.transmettre.a", { nom }))}
+    </button>
+  );
+}
+
 /* ------------------------------------------------------------- à régler */
 
 /**
- * Ce qui reste à payer — une montée, une recharge — et le geste qui le paie.
+ * Ce qui reste à payer — une montée, un renouvellement dû, des recharges — et UN geste par
+ * licence qui paie tout (décision du CEO du 6 décembre 2026).
  *
- * Une montée ou une recharge s'ouvrent TOUT DE SUITE ; le paiement suit, ici,
- * sans que la personne ait à le chercher : le bloc se place sous l'offre, et
- * il apparaît dès que la base a préparé le montant.
+ * Un bloc par licence du propriétaire principal, titré par ses sociétés : une licence ne se paie
+ * jamais avec une autre (une facture par licence). Le total du bouton est celui que la base
+ * chiffre (`reglementsAPayer`) : plusieurs opérations font UN règlement, une facture, un seul
+ * timbre — l'écran n'additionne rien. Les opérations restent listées, sans bouton chacune ; le
+ * bouton prépare le règlement (`payerLaLicence`) et mène à la page de paiement.
  *
- * Au retour de la page du prestataire, l'adresse porte `?paiement=<id>` : on
- * demande alors à l'API de demander au PRESTATAIRE où en est le paiement. En
- * staging, `&simulateur=1` montre les deux boutons du simulateur à la place
- * d'une vraie page de carte.
+ * Au retour de la page du prestataire, l'adresse porte `?paiement=<id>` : on demande alors à
+ * l'API de demander au PRESTATAIRE où en est le paiement. En staging, `&simulateur=1` montre les
+ * deux boutons du simulateur à la place d'une vraie page de carte.
  */
 export function ARegler() {
   const { t, locale } = useI18n();
+  const navigate = useNavigate();
   const invalider = useRelireLAbonnement();
   const principal = useEstPrincipal();
+  const reglements = useQuery({
+    queryKey: ["reglements-a-payer"],
+    queryFn: () => office().facturation.reglementsAPayer(),
+    enabled: principal,
+    retry: false,
+  });
   const paiements = useQuery({
     queryKey: ["mes-paiements"],
     queryFn: () => office().facturation.mesPaiements(),
     enabled: principal,
     retry: false,
   });
-  const { revenu, simulateur, verifier, simuler, retour } = useRetourDuPrestataire(
-    principal,
-    OU,
-    invalider,
-  );
+  const { revenu, simulateur, simuler, retour } = useRetourDuPrestataire(principal, OU, invalider);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const payer = useMutation({
+    mutationFn: (licenceId: string) => office().facturation.payerLaLicence(licenceId),
+    onSuccess: (p) => {
+      setErreur(null);
+      void navigate({ to: "/pme/payer/$paiementId", params: { paiementId: p.paiement_id } });
+    },
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
 
   if (!principal) return null;
-  // Ceux de la société : une facture de cabinet se paie depuis la console du cabinet.
-  // Ni payé, ni remplacé par un changement d'offre suivant (20261117110000).
-  const ouverts = (paiements.data ?? []).filter(paiementOuvert);
-  if (ouverts.length === 0 && !retour) return null;
-  // Tout est réglé : le verdict du prestataire seul, sans « 0 opération en
-  // attente » (recette du 11 novembre 2026, 3.5).
-  if (ouverts.length === 0) {
+  const blocs = reglements.data ?? [];
+  if (blocs.length === 0 && !retour) return null;
+  // Tout est réglé : le verdict du prestataire seul, sans « 0 opération en attente » (recette du
+  // 11 novembre 2026, 3.5).
+  if (blocs.length === 0) {
     return (
       <p className="t-body" aria-live="polite" data-a-regler>
         {retour}
       </p>
     );
   }
-  /*
-   * UNE carte, un total (maquette du 1er novembre 2026). Le total est la
-   * somme décimale du Socle (`sommeDecimale`), et seulement dans une seule
-   * devise : deux devises ne s'additionnent pas.
-   */
-  const devises = [...new Set(ouverts.map((p) => p.devise))];
-  const total = devises.length === 1 ? sommeDecimale(ouverts.map((p) => p.montant_ttc)) : null;
+  const parId = new Map((paiements.data ?? []).map((p) => [p.paiement_id, p]));
 
   return (
-    <div className="regler" data-a-regler>
-      <div className="hd">
-        <i aria-hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <rect x="3.5" y="6" width="17" height="12.5" rx="2.5" />
-            <path d="M3.5 10h17M7.5 15h3" strokeLinecap="round" />
-          </svg>
-        </i>
-        <span className="bd">
-          <b>{t("pme.reglages.paiement.titre")}</b>
-          <span>{t("pme.reglages.paiement.combien", { count: ouverts.length })}</span>
-        </span>
-        {total !== null ? (
-          <span className="tot">
-            {montant(total, locale)}
-            <small>{t("pme.reglages.paiement.ttc", { devise: devises[0]! })}</small>
-          </span>
-        ) : null}
-      </div>
-      {ouverts.map((p) => (
-        <div key={p.paiement_id} className="ln" data-paiement={p.paiement_id}>
-          <b>{libelleDuPaiement(p, t, locale)}</b>
-          <span className="mt">{montantEtDevise(montant(p.montant_ttc, locale), p.devise)}</span>
-          {/* Le verdict qu'on vient de recevoir se dit une fois, sous la carte. */}
-          {p.etat === "non_abouti" ? (
-            <p className="warn" data-non-abouti>
-              {t("pme.reglages.paiement.nonAbouti")}
-            </p>
-          ) : null}
-          {p.etat === "refuse" && !(retour && revenu === p.paiement_id) ? (
-            <p className="warn">{t("pme.reglages.paiement.refuse")}</p>
-          ) : null}
-          {simulateur && revenu === p.paiement_id ? (
-            <div className="acts">
-              <span className="t-body">{t("pme.reglages.paiement.simulateur")}</span>
-              <button
-                type="button"
-                className="btn"
-                disabled={simuler.isPending}
-                onClick={() => simuler.mutate({ id: p.paiement_id, decision: "paye" })}
-              >
-                {t("pme.reglages.paiement.simuler.payer")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sec"
-                disabled={simuler.isPending}
-                onClick={() => simuler.mutate({ id: p.paiement_id, decision: "refuse" })}
-              >
-                {t("pme.reglages.paiement.simuler.refuser")}
-              </button>
+    <div className="grid gap-3" data-a-regler>
+      {blocs.map((b) => {
+        const lignes = b.membres.flatMap((id) => parId.get(id) ?? []);
+        return (
+          <div key={b.licence_id} className="regler" data-licence={b.licence_id}>
+            <div className="hd">
+              <i aria-hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <rect x="3.5" y="6" width="17" height="12.5" rx="2.5" />
+                  <path d="M3.5 10h17M7.5 15h3" strokeLinecap="round" />
+                </svg>
+              </i>
+              <span className="bd">
+                <b>
+                  {b.societes?.length
+                    ? new Intl.ListFormat(locale, { type: "conjunction" }).format(b.societes)
+                    : t("pme.reglages.paiement.titre")}
+                </b>
+                <span>{t("pme.reglages.paiement.combien", { count: b.membres.length })}</span>
+              </span>
+              <span className="tot">
+                {montant(b.montant_ttc, locale)}
+                <small>{t("pme.reglages.paiement.ttc", { devise: b.devise })}</small>
+              </span>
             </div>
-          ) : (
-            <div className="acts">
-              {/* Ce bloc n'existe que sur le web et la PWA (`COMMERCE`). Le moyen
-                  se choisit sur sa page : logos et noms viennent des tables. */}
-              <Link
-                to="/pme/payer/$paiementId"
-                params={{ paiementId: p.paiement_id }}
-                className="btn"
-              >
-                {t("pme.reglages.paiement.payer")}
-              </Link>
-              {p.etat === "lien_cree" ? (
-                <button
-                  type="button"
-                  className="btn btn-sec"
-                  disabled={verifier.isPending}
-                  onClick={() => verifier.mutate(p.paiement_id)}
-                >
-                  {t("pme.reglages.paiement.verifier")}
-                </button>
-              ) : null}
-            </div>
-          )}
+            {lignes.map((p) => (
+              <div key={p.paiement_id} className="ln" data-paiement={p.paiement_id}>
+                <b>{libelleDuPaiement(p, t, locale)}</b>
+                <span className="mt">
+                  {montantEtDevise(montant(p.montant_ttc, locale), p.devise)}
+                </span>
+                {p.etat === "non_abouti" ? (
+                  <p className="warn" data-non-abouti>
+                    {t("pme.reglages.paiement.nonAbouti")}
+                  </p>
+                ) : null}
+                {/* Le verdict qu'on vient de recevoir se dit une fois, sous la carte. */}
+                {p.etat === "refuse" && !(retour && revenu === p.paiement_id) ? (
+                  <p className="warn">{t("pme.reglages.paiement.refuse")}</p>
+                ) : null}
+              </div>
+            ))}
+            {/* Ce bloc n'existe que sur le web et la PWA (`COMMERCE`). */}
+            <button
+              type="button"
+              className="btn"
+              data-payer-la-licence
+              disabled={payer.isPending}
+              aria-busy={payer.isPending || undefined}
+              onClick={() => payer.mutate(b.licence_id)}
+            >
+              {t("arrivee.payer.bouton", {
+                montant: montant(b.montant_ttc, locale),
+                devise: b.devise,
+              })}
+            </button>
+          </div>
+        );
+      })}
+      {simulateur && revenu ? (
+        <div className="acts" data-simulateur>
+          <span className="t-body">{t("pme.reglages.paiement.simulateur")}</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={simuler.isPending}
+            onClick={() => simuler.mutate({ id: revenu, decision: "paye" })}
+          >
+            {t("pme.reglages.paiement.simuler.payer")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sec"
+            disabled={simuler.isPending}
+            onClick={() => simuler.mutate({ id: revenu, decision: "refuse" })}
+          >
+            {t("pme.reglages.paiement.simuler.refuser")}
+          </button>
         </div>
-      ))}
+      ) : null}
+      {erreur ? (
+        <p className="t-body" role="alert">
+          {erreur}
+        </p>
+      ) : null}
       {retour ? (
         <p className="t-body" aria-live="polite">
           {retour}
@@ -1525,13 +1582,25 @@ export function ARegler() {
  *
  * Chaque facture se télécharge en PDF (23 novembre 2026) : la même mise en page que la tour,
  * depuis la même lecture, sous la RLS du titulaire (`useTelechargerLaFacture`).
+ *
+ * Chaque facture montre sa première page et s'envoie à la lecture de la société facturée, où
+ * elle est une charge (6 décembre 2026, `facture-vers-la-lecture.tsx`) : une facture, une pièce,
+ * qui paraît ensuite dans la bibliothèque comme toute pièce.
+ *
+ * Rangées (le CEO, 6 décembre 2026) : la plus récente devant, par année (avec son total TTC)
+ * puis par mois ; deux rangées de pilules filtrent le paiement et la lecture (`lib/mes-factures`).
+ * Chaque carte : la miniature, l'offre ou l'objet, la pastille d'état, le montant TTC, le
+ * numéro, puis « Lecture » et « PDF » — et « Payer » tant qu'il reste dû.
  */
 export function MesFactures() {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const principal = useEstPrincipal();
+  const catalogue = useCatalogueDesOffres().data;
   const [erreur, setErreur] = useState<string | null>(null);
+  const [paiement, setPaiement] = useState<FiltreDePaiement>("toutes");
+  const [lecture, setLecture] = useState<FiltreDeLecture | null>(null);
   const { telecharger, erreur: erreurDuPdf } = useTelechargerLaFacture();
   const factures = useQuery({
     queryKey: ["mes-factures"],
@@ -1558,15 +1627,24 @@ export function MesFactures() {
 
   if (!principal || !factures.data) return null;
 
+  const toutes = factures.data;
+  const compte = compterLesFactures(toutes, paiement, lecture);
+  const annees = rangerLesFactures(toutes, paiement, lecture);
+  const entier = new Intl.NumberFormat(locale);
+  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const puce = (actif: boolean, libelle: string, n: number, choisir: () => void) => (
+    <button type="button" aria-pressed={actif} onClick={choisir}>
+      {libelle} <i>{entier.format(n)}</i>
+    </button>
+  );
+
   return (
     <div data-mes-factures>
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
       {/* Vide, le bloc reste : il dit où la première facture arrivera (B-10). */}
-      {factures.data.length === 0 ? (
-        <p className="t-body">{t("pme.reglages.factures.vide")}</p>
-      ) : null}
+      {toutes.length === 0 ? <p className="t-body">{t("pme.reglages.factures.vide")}</p> : null}
       {solde.data ? (
         <p className="mt" data-solde-createur role="status">
           {t("pme.reglages.factures.solde", {
@@ -1575,49 +1653,133 @@ export function MesFactures() {
           })}
         </p>
       ) : null}
-      {factures.data.map((f) => {
-        const due = f.etat === "a_echoir" || f.etat === "en_retard" || f.etat === "partielle";
-        return (
-          <div key={f.facture_id} className="fac" data-facture={f.facture_id}>
-            <span className="bd">
-              <b>{f.numero}</b>
-              <span className={f.etat === "en_retard" ? "warn" : undefined}>
-                {f.periode.slice(0, 7)} · {t(ETAT_DE_FACTURE[f.etat])}
-                {due
-                  ? ` · ${t("pme.reglages.factures.reste", {
-                      montant: montant(f.reste_du, locale),
-                      devise: f.devise,
-                    })}`
-                  : ""}
-              </span>
-            </span>
-            {due ? (
-              <button
-                type="button"
-                className="btn"
-                disabled={payer.isPending}
-                onClick={() => payer.mutate(f.facture_id)}
-              >
-                {t("pme.reglages.paiement.payer")}
-              </button>
-            ) : (
-              <span className="mt">
-                {montantEtDevise(montant(f.montant_ttc, locale), f.devise)}
-              </span>
+      {toutes.length > 0 ? (
+        <>
+          <div
+            className="puces"
+            role="group"
+            aria-label={t("pme.reglages.factures.filtre.paiement")}
+            data-filtre-paiement
+          >
+            {puce(
+              paiement === "toutes",
+              t("pme.reglages.factures.filtre.toutes"),
+              compte.toutes,
+              () => setPaiement("toutes"),
             )}
-            <button
-              type="button"
-              className="btn btn-sec"
-              aria-label={t("pme.reglages.factures.telecharger", { numero: f.numero })}
-              title={t("pme.reglages.factures.telecharger", { numero: f.numero })}
-              disabled={telecharger.isPending}
-              onClick={() => telecharger.mutate({ factureId: f.facture_id })}
-            >
-              {t("pme.reglages.factures.pdf")}
-            </button>
+            {puce(
+              paiement === "a_payer",
+              t("pme.reglages.factures.filtre.aPayer"),
+              compte.a_payer,
+              () => setPaiement("a_payer"),
+            )}
+            {puce(
+              paiement === "payees",
+              t("pme.reglages.factures.filtre.payees"),
+              compte.payees,
+              () => setPaiement("payees"),
+            )}
           </div>
-        );
-      })}
+          <div
+            className="puces"
+            role="group"
+            aria-label={t("pme.reglages.factures.filtre.lecture")}
+            data-filtre-lecture
+          >
+            {/* Une pilule de lecture se retouche pour se défaire : la rangée n'a pas de « toutes ». */}
+            {puce(
+              lecture === "non_lues",
+              t("pme.reglages.factures.filtre.nonLues"),
+              compte.non_lues,
+              () => setLecture(lecture === "non_lues" ? null : "non_lues"),
+            )}
+            {puce(
+              lecture === "envoyees",
+              t("pme.reglages.factures.filtre.envoyees"),
+              compte.envoyees,
+              () => setLecture(lecture === "envoyees" ? null : "envoyees"),
+            )}
+          </div>
+          {annees.length === 0 ? (
+            <p className="t-body">{t("pme.reglages.factures.filtre.aucune")}</p>
+          ) : null}
+        </>
+      ) : null}
+      {annees.map((a) => (
+        <section key={a.annee} className="fac-annee" data-annee={a.annee}>
+          <h3>
+            <span>{a.annee}</span>
+            <span className="mt">
+              {t("pme.reglages.factures.annee.total", {
+                total: a.totaux
+                  .map((x) => isoleEnLtr(montantEtDevise(montant(x.total, locale), x.devise)))
+                  .join(" · "),
+              })}
+            </span>
+          </h3>
+          {a.mois.map((m) => (
+            <div key={m.mois} className="fac-mois" data-mois={m.mois}>
+              <h4>{nomDuMois.format(new Date(`${m.mois}-01T00:00:00Z`))}</h4>
+              <div className="fac-cartes">
+                {m.factures.map((f) => {
+                  const due = estAPayer(f);
+                  return (
+                    <div
+                      key={f.facture_id}
+                      className="fac"
+                      data-facture={f.facture_id}
+                      data-etat={f.etat}
+                    >
+                      <ApercuDeFacture factureId={f.facture_id} />
+                      <span className="bd">
+                        {/* L'offre, sinon la première ligne de la facture ; sans l'une ni
+                            l'autre, le numéro dessous suffit — il ne se répète pas. */}
+                        {f.offre_code || f.objet ? (
+                          <b>{f.offre_code ? libelleDOffre(catalogue, f.offre_code) : f.objet}</b>
+                        ) : null}
+                        <span className="pastille" data-ton={TON_DE_L_ETAT[f.etat]}>
+                          {t(ETAT_DE_FACTURE[f.etat])}
+                        </span>
+                        <span className="mt gros" dir="ltr">
+                          {montantEtDevise(montant(f.montant_ttc, locale), f.devise)}
+                        </span>
+                        <span className="no">{f.numero}</span>
+                      </span>
+                      <span className="acts">
+                        {due ? (
+                          <button
+                            type="button"
+                            className="btn"
+                            aria-label={t("pme.reglages.factures.reste", {
+                              montant: montant(f.reste_du, locale),
+                              devise: f.devise,
+                            })}
+                            disabled={payer.isPending}
+                            onClick={() => payer.mutate(f.facture_id)}
+                          >
+                            {t("pme.reglages.paiement.payer")}
+                          </button>
+                        ) : null}
+                        <EnvoyerALaLecture facture={f} />
+                        <button
+                          type="button"
+                          className="btn btn-sec"
+                          aria-label={t("pme.reglages.factures.telecharger", { numero: f.numero })}
+                          title={t("pme.reglages.factures.telecharger", { numero: f.numero })}
+                          disabled={telecharger.isPending}
+                          onClick={() => telecharger.mutate({ factureId: f.facture_id })}
+                        >
+                          {t("pme.reglages.factures.pdf")}
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
       {erreur || erreurDuPdf ? (
         <p className="warn" role="alert">
           {erreur ?? erreurDuPdf}
@@ -1631,3 +1793,13 @@ export function MesFactures() {
     </div>
   );
 }
+
+/** La teinte de la pastille d'état : un seul sens par couleur (succès, alerte, erreur). */
+const TON_DE_L_ETAT: Record<EtatDeFacture, "succes" | "alerte" | "erreur" | "neutre"> = {
+  payee: "succes",
+  a_echoir: "alerte",
+  partielle: "alerte",
+  en_retard: "erreur",
+  annulee: "neutre",
+  irrecouvrable: "neutre",
+};

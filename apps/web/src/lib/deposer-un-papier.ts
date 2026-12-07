@@ -1,0 +1,43 @@
+/**
+ * Ranger un papier pris sur l'appareil — un seul chemin pour la capture et la carte fiscale.
+ *
+ * Le papier part par la FILE, comme toute pièce : hors ligne, il attend dans l'appareil et
+ * part au retour du réseau. Son dossier dans la bibliothèque n'est pas décidé ici : il vient
+ * du type déclaré, par le référentiel (`ref.document_types.dossier`), et la base refuse un
+ * type qu'elle ne connaît pas (`refus.referentiel.type_de_document`).
+ *
+ * La visibilité est celle que l'appelant a tirée de `visibiliteALaCapture` (ou de la pièce
+ * remplacée) : rien ne part au cabinet avant que la personne l'ait décidé, et la file ne
+ * demande pas la lecture d'un papier `personnel`.
+ */
+import { files, type PickedFile } from "@/capabilities/files";
+import { vidage } from "@/lib/hors-ligne";
+import type { Visibility } from "@malica/socle/ports/repositories";
+
+/** La clé de l'élément dans la file : `vidage().attendre(cle)` suit son arrivée. */
+export function deposerUnPapier(
+  pris: PickedFile,
+  p: {
+    tenantId: string;
+    entityId: string | null;
+    vis: Visibility;
+    documentKind: string | null;
+    /** La pièce que ce papier remplace (« Reprendre la photo »). */
+    remplace?: string | null;
+  },
+): Promise<string> {
+  return vidage().deposer(
+    {
+      cle: files.newIdempotencyKey(),
+      tenantId: p.tenantId,
+      entityId: p.entityId,
+      source: pris.source,
+      vis: p.vis,
+      contentType: pris.blob.type || "application/pdf",
+      documentKind: p.documentKind,
+      remplace: p.remplace ?? null,
+      nomFichier: pris.name,
+    },
+    pris.blob,
+  );
+}

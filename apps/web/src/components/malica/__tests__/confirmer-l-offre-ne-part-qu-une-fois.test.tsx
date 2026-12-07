@@ -65,7 +65,7 @@ describe("confirmer une offre", () => {
         <ChangerDOffre />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByText("pme.reglages.offres.passer"));
+    fireEvent.click(await screen.findByRole("button", { name: "pme.reglages.offres.passer" }));
     const confirmer = await screen.findByText("pme.reglages.offres.confirmer");
     // Deux clics avant tout nouveau rendu, comme un double clic réel.
     act(() => {

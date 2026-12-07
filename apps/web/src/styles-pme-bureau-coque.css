@@ -439,6 +439,37 @@
   [data-surface="pme"] [data-ecran="accueil"] .bureau-kpis .ligne .ar {
     display: none;
   }
+  /* Sans total (« Toutes les sociétés »), la tuile des charges dit où elle mène, comme sur le
+   * téléphone : sa phrase et son chevron, au pied de la tuile. */
+  [data-surface="pme"] [data-ecran="accueil"] .bureau-kpis .ligne:not(:has(.v)) span {
+    flex: 1;
+    font-size: 0.8125rem;
+    color: var(--t2);
+  }
+  [data-surface="pme"] [data-ecran="accueil"] .bureau-kpis .ligne:not(:has(.v)) .ar {
+    display: block;
+    align-self: flex-end;
+  }
+  /* La TVA société par société : la colonne est étroite, le nom prend la ligne entière (deux
+   * lignes au plus) et l'état passe dessous, comme le solde. */
+  [data-surface="pme"] [data-ecran="accueil"] .bureau-kpis .mois .par-societe .nm {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  [data-surface="pme"]
+    [data-ecran="accueil"]
+    .bureau-kpis
+    .mois
+    .par-societe
+    li:not([data-chiffre="calcule"])
+    small {
+    grid-column: 1 / -1;
+    text-align: start;
+  }
   [data-surface="pme"] [data-ecran="accueil"] .bureau-kpis .ech-kpi[data-retard] {
     box-shadow: inset 0 0 0 1px var(--ve);
   }

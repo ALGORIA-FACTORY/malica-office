@@ -29,7 +29,6 @@ export const fr = {
   "relation.documents.recu": "Réception confirmée le {date}",
   "relation.documents.recevoir": "Confirmer la réception",
 
-  "pme.reglages.profil.editer": "Modifier mon nom",
   // Relation entreprise et comptabilité : états et actions partagés.
   "relation.echeances.retard": "En retard",
   "relation.echeances.semaine": "Dans les 7 prochains jours",
@@ -226,6 +225,7 @@ export const fr = {
   "common.lireLaSuite": "Lire la suite",
   "common.reduire": "Réduire",
   "common.fermer": "Fermer",
+  "common.retour": "Retour",
   "pme.membres.roles.aide":
     "Utilisateur : le quotidien — il dépose et suit les pièces. Propriétaire : il dirige la société, et sa place est payée.",
   "pme.reglages.abo.etat.active": "Active",
@@ -1245,6 +1245,9 @@ export const fr = {
   "fiche.champ.cloture": "Clôture de l'exercice",
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
   "fiche.aide.cloture": "MM-JJ — 12-31 si civil.",
+  "fiche.cloture.jour": "Jour",
+  "fiche.cloture.mois": "Mois",
+  "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
   "fiche.enregistrer": "Enregistrer ma situation",
   "fiche.promesse": "Un champ vide reste vide : je préfère l'ignorer que le supposer.",
   "fiche.dejaEtablie":
@@ -3393,15 +3396,7 @@ export const fr = {
   "piece.versionPrecedente.voir": "Voir la photo actuelle",
   "pme.nav.coffre": "Privé",
   "pme.nav.echeances": "Échéances",
-  "pme.nav.notifs": "Alertes",
   "pme.reglages.titre": "Réglages",
-  "pme.reglages.bureau.nav": "Sections des réglages",
-  "pme.reglages.bureau.vous": "Vous",
-  "pme.reglages.bureau.licence": "Licence",
-  "pme.reglages.bureau.application": "L’application",
-  "pme.reglages.bureau.compte": "Photo, nom, langue, apparence",
-  "pme.reglages.preferences": "Préférences",
-  "pme.reglages.preferences.detail": "Alertes, échéances, bouton +, données",
   "pme.reglages.societes.col.societe": "Société",
   "pme.reglages.societes.col.comptabilite": "Comptabilité",
   "pme.reglages.societes.col.offre": "Offre",
@@ -3415,17 +3410,12 @@ export const fr = {
   "pme.reglages.apparence.ink": "Sombre",
   "pme.reglages.apparence.note":
     "« Automatique » suit votre téléphone : sombre le soir, clair le jour, sans rien régler.",
-  "pme.reglages.alertes": "Ce dont je vous préviens",
-  "pme.reglages.alertes.sous": "Ce que j'ai signalé, et ce que votre comptable a répondu",
-  "pme.reglages.echeances.sous": "Les dates qui viennent, annoncées à l'avance",
-  "pme.reglages.pied": "Malica — Édition One · Algoria Factory",
   "pme.reglages.signaler": "Signaler un problème",
   "pme.reglages.signaler.sous":
     "Dites-le en une phrase. Elle arrive telle quelle à l'équipe, avec l'écran et la version — jamais vos documents.",
   "pme.reglages.signaler.champ": "Ce qui s'est passé, et ce que vous attendiez",
   "pme.reglages.signaler.envoyer": "Envoyer",
   "pme.reglages.signaler.merci": "Reçu. Merci — on regarde.",
-  "pme.reglages.version": "Version",
   "pme.reglages.version.ecrans": "Écrans",
   "pme.reglages.version.application": "Application",
   "pme.reglages.version.canal": "canal",
@@ -3503,22 +3493,6 @@ export const fr = {
   "cab.journal.echeance.faite": "Échéance marquée faite",
   "cab.journal.echeance.rouverte": "Échéance rouverte",
   "pme.notifs.title": "Alertes",
-  "pme.societes.ouvreMesSocietes": "Ouvre « Mes sociétés » · {count}",
-  "pme.societes.ouvreMesSocietes#one": "Ouvre « Mes sociétés » · {count} société",
-  "pme.societes.ouvreMesSocietes#other": "Ouvre « Mes sociétés » · {count}",
-  "pme.mesSocietes.titre": "Mes sociétés",
-  "pme.mesSocietes.aLire": "À lire",
-  "pme.mesSocietes.enRetard": "En retard",
-  "pme.mesSocietes.chercher": "Chercher parmi {count}",
-  "pme.mesSocietes.chercher#one": "Chercher parmi {count} société",
-  "pme.mesSocietes.chercher#other": "Chercher parmi {count}",
-  "pme.mesSocietes.trier": "Trier",
-  "pme.mesSocietes.triAttend": "Ce qui attend",
-  "pme.mesSocietes.triAZ": "A → Z",
-  "pme.mesSocietes.aucuneEpinglee":
-    "Aucune société épinglée : l'épingle se pose dans le choix de l'en-tête.",
-  "pme.mesSocietes.retard": "retard",
-  "pme.mesSocietes.aJour": "À jour",
   "pme.toutes.chiffre.enCours": "Calcul en cours…",
   "pme.toutes.chiffre.indisponible": "Chiffre indisponible pour le moment",
   "pme.toutes.chiffre.charges": "charges du mois",
@@ -3533,21 +3507,8 @@ export const fr = {
   "pme.toutes.derniereUtilisee": "Dernière utilisée",
   "pme.toutes.pieceDe": "Cette pièce est celle de {societe}.",
   "pme.toutes.voirToutesLesPieces": "Voir toutes les pièces",
-  "pme.toutes.voirMesSocietes": "Voir mes sociétés",
-  "pme.toutes.prochainesEcheances": "Prochaines échéances",
-  "pme.toutes.vosSocietes": "Vos sociétés",
-  "pme.toutes.aucuneEcheance": "Aucune échéance à venir.",
   "pme.toutes.lecturePlusBasse":
     "Lectures restantes · la plus basse : {societe} {restantes} / {droit}",
-  "pme.mesSocietes.enRetardN": "{count} échéances en retard",
-  "pme.mesSocietes.enRetardN#one": "{count} échéance en retard",
-  "pme.mesSocietes.enRetardN#other": "{count} échéances en retard",
-  "pme.mesSocietes.aTraiterN": "{count} choses à traiter",
-  "pme.mesSocietes.aTraiterN#one": "{count} chose à traiter",
-  "pme.mesSocietes.aTraiterN#other": "{count} choses à traiter",
-  "pme.mesSocietes.aLireN": "{count} pièces à lire",
-  "pme.mesSocietes.aLireN#one": "{count} pièce à lire",
-  "pme.mesSocietes.aLireN#other": "{count} pièces à lire",
   "pme.societes.ouverte": "Ouverte",
   "pme.societes.epingler": "Épingler",
   "pme.societes.desepingler": "Retirer l'épingle",
@@ -3556,7 +3517,16 @@ export const fr = {
   "pme.societes.aucune": "Aucune société ne correspond.",
   "pme.societes.epinglees": "Épinglées",
   "pme.societes.recentes": "Récentes",
-  "pme.societes.toutesAZ": "Toutes, de A à Z",
+  "pme.societes.toutesAZ": "De A à Z",
+  "pme.societes.nombre": "{count} sociétés",
+  "pme.societes.nombre#one": "{count} société",
+  "pme.societes.nombre#other": "{count} sociétés",
+  "pme.toutes.surN": "Sur vos {count} sociétés.",
+  "pme.toutes.surN#one": "Sur votre société.",
+  "pme.toutes.surN#other": "Sur vos {count} sociétés.",
+  "pme.home.tva.etAutres": "et {count} autres",
+  "pme.home.tva.etAutres#one": "et une autre",
+  "pme.home.tva.etAutres#other": "et {count} autres",
   "pme.notifs.repondre": "Répondre",
   "pme.notifs.toutLire": "Tout lire",
   "pme.notifs.onglet.aTraiter": "À traiter",
@@ -4234,15 +4204,8 @@ export const fr = {
 
   /* ──────────────────────────────────────────── réglages : mon espace */
   "pme.reglages.compte": "Compte",
-  "pme.reglages.compte.orgs": "Un compte, {count} organisations",
-  "pme.reglages.compte.orgs#one": "Un compte, {count} organisation",
-  "pme.reglages.compte.orgs#other": "Un compte, {count} organisations",
   "pme.reglages.abo": "Abonnement",
   "pme.reglages.abo.sous": "Licence en direct",
-  "pme.reglages.abo.organisations": "Sociétés",
-  "pme.reglages.abo.siegesOccupes": "Utilisateurs inclus",
-  "pme.reglages.abo.siegesMax": "Utilisateurs au maximum",
-  "pme.reglages.abo.lectures": "Lectures par mois",
   "pme.reglages.abo.consommees": "Lectures ce mois",
   "pme.reglages.abo.bientot":
     "Il reste {count} lectures ce mois. La capture ne s’arrête jamais : les pièces s’empilent, non lues, et la lecture reprend au renouvellement.",
@@ -4985,6 +4948,10 @@ export const fr = {
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
   "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
+  "notif.kind.licence.suspendue_sans_societe":
+    "Votre abonnement est suspendu : plus aucune société active n'y est rattachée.",
+  "notif.kind.licence.reprise_societe_retablie":
+    "Votre abonnement reprend : une société active y est de nouveau rattachée.",
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":
@@ -4999,6 +4966,13 @@ export const fr = {
   "tour.licences": "Les licences",
   "tour.licences.ligne":
     "{offre} · {statut} · {lectures}/{droit} lectures · places occupées : {sieges} · recharges {recharges}",
+  "tour.licences.aucune_societe": "Aucune société rattachée",
+  "tour.licences.titulaire": "titulaire : {nom}",
+  "tour.licences.motif.impaye": "Suspendue : impayé",
+  "tour.licences.motif.detachement_cabinet": "Suspendue : comptabilité détachée",
+  "tour.licences.motif.demande_client": "Suspendue : à la demande du client",
+  "tour.licences.motif.sans_societe_vivante":
+    "Suspendue : plus aucune société vivante (toutes archivées) — rien n'est facturé, elle reprend au rétablissement d'une société",
   "pme.reglages.abo.kicker": "Votre offre",
   "pme.reglages.abo.parMois": "{devise} HT / mois",
   "pme.reglages.annuel.offerts": "{count} mois offerts",
@@ -5025,7 +4999,6 @@ export const fr = {
     "Paiement simulé : aucun argent n'est entré, votre abonnement ne change pas.",
   "pme.reglages.paiement.refuse": "Paiement refusé. Vous pouvez réessayer.",
   "pme.reglages.paiement.enAttente": "Paiement en cours de confirmation.",
-  "pme.reglages.paiement.verifier": "Vérifier le paiement",
   "pme.reglages.paiement.simulateur":
     "Simulateur de paiement (essai) : aucune carte n'est débitée.",
   "pme.reglages.paiement.simuler.payer": "Simuler : payé",
@@ -5062,6 +5035,9 @@ export const fr = {
   "pme.paiement.detail.rechargeAuto": "Recharge automatique de {count} lectures — {le}",
   "pme.paiement.detail.rechargeAuto#one": "Recharge automatique d’une lecture — {le}",
   "pme.paiement.detail.rechargeAuto#other": "Recharge automatique de {count} lectures — {le}",
+  "pme.paiement.detail.reglement": "{count} opérations réglées ensemble",
+  "pme.paiement.detail.reglement#one": "{count} opération",
+  "pme.paiement.detail.reglement#other": "{count} opérations réglées ensemble",
   "pme.paiement.detail.releve": "Relevé de {mois}",
   "pme.reglages.paiement.facture": "Facture {numero}",
   "pme.reglages.factures.titre": "Vos factures",
@@ -5073,6 +5049,24 @@ export const fr = {
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Télécharger la facture {numero} en PDF",
   "pme.reglages.factures.enregistree": "Facture enregistrée : {chemin}",
+  "pme.reglages.factures.lecture.envoyer": "Lecture",
+  "pme.reglages.factures.lecture.envoyerAria":
+    "Choisir où va la facture {numero} : la question d'une pièce importée, puis la lecture",
+  "pme.reglages.factures.lecture.envoyee": "Envoyée",
+  "pme.reglages.factures.lecture.envoyeeAria":
+    "Facture {numero} envoyée à la lecture : ouvrir la pièce",
+  "pme.reglages.factures.lecture.enFile":
+    "Facture {numero} rangée sur l'appareil : elle partira à la lecture au retour du réseau.",
+  "pme.reglages.factures.lecture.autreSociete": "À envoyer depuis {societe}",
+  "pme.reglages.factures.filtre.paiement": "Filtrer par paiement",
+  "pme.reglages.factures.filtre.lecture": "Filtrer par lecture",
+  "pme.reglages.factures.filtre.toutes": "Toutes",
+  "pme.reglages.factures.filtre.aPayer": "À payer",
+  "pme.reglages.factures.filtre.payees": "Payées",
+  "pme.reglages.factures.filtre.nonLues": "Pas encore lues",
+  "pme.reglages.factures.filtre.envoyees": "Envoyées à la lecture",
+  "pme.reglages.factures.filtre.aucune": "Aucune facture pour ce filtre.",
+  "pme.reglages.factures.annee.total": "{total} TTC",
   "facture.pdf.marque": "ALGORIA | FACTORY",
   "facture.pdf.surtitre": "FACTURE · ORIGINAL",
   "facture.pdf.titre": "Facture",
@@ -5147,6 +5141,11 @@ export const fr = {
   "refus.paiement.motif_qui_retire": "Ce motif retire le règlement : rien ne le remplace.",
   "refus.paiement.montant_perime":
     "Le montant dû a changé depuis : reprenez le paiement depuis vos factures.",
+  "refus.reglement.rien_a_regler": "Rien n’est à régler sur cet abonnement.",
+  "refus.reglement.perime":
+    "Une des opérations a été réglée ou remplacée entre-temps : le total a été recalculé, reprenez le paiement.",
+  "refus.reglement.devises_differentes":
+    "Ces opérations ne sont pas dans la même devise : elles ne se paient pas ensemble.",
   "refus.paiement.prestataire_du_lien":
     "Ce paiement a été ouvert chez un autre prestataire : il se vérifie chez lui.",
   "pme.reglages.offres.aRegler":
@@ -5174,7 +5173,6 @@ export const fr = {
   "refus.periode.jour_hors_periode": "Ce jour n'appartient pas à la période demandée.",
   "pme.reglages.recharges.aRegler":
     "Recharge réservée : ses lectures s'ouvrent dès son paiement. Réglez-la ci-dessous.",
-  "pme.reglages.sansPlafond": "sans plafond",
   "pme.home.greet.morning.prenom": "Bonjour, {prenom}.",
   "pme.home.greet.afternoon.prenom": "Bon après-midi, {prenom}.",
   "pme.home.greet.evening.prenom": "Bonsoir, {prenom}.",
@@ -5190,6 +5188,13 @@ export const fr = {
   "pme.reglages.photo.enregistree": "Photo enregistrée.",
   "pme.reglages.photo.retiree": "Photo retirée.",
   "pme.reglages.photo.etiquette": "Votre photo de profil",
+  "pme.reglages.photo": "Photo",
+  "pme.reglages.nom": "Nom",
+  "pme.reglages.mesDonnees": "Mes données",
+  "pme.reglages.tuile.places": "places",
+  "pme.reglages.tuile.avecCompta": "{count} avec compta",
+  "pme.reglages.abo.reportees": "reportées",
+  "pme.reglages.rythme.mois": "Au mois",
   "refus.photo.trop_grosse": "Cette photo est trop lourde (8 Mo au plus).",
   "refus.photo.format_refuse": "Ce fichier n'est pas une photo lisible (JPEG, PNG ou WebP).",
   "pme.reglages.offres": "Changer d'offre",
@@ -5253,6 +5258,9 @@ export const fr = {
   "pme.reglages.proprietaires.transmettre.confirmer":
     "Confirmer : {nom} devient propriétaire principal",
   "pme.reglages.proprietaires.transmis": "C'est fait : {nom} est propriétaire principal.",
+  "pme.reglages.proprietaires.dabord":
+    "Invitez d'abord un propriétaire : vous pourrez ensuite lui transmettre ce rôle.",
+  "pme.reglages.proprietaires.inviter": "Inviter un propriétaire",
   "pme.reglages.sieges": "Utilisateurs",
   "pme.reglages.sieges.sous":
     "Un siège est une licence pour une personne dans une organisation — jamais un établissement. Chaque siège ne voit que ses propres pièces ; vous voyez tout.",
@@ -5328,18 +5336,6 @@ export const fr = {
     "Place non libérée : {count} pièce personnelle à trancher d’abord.",
   "pme.reglages.siege.nonLiberee#other":
     "Place non libérée : {count} pièces personnelles à trancher d’abord.",
-  "pme.reglages.donnees": "Données",
-  "pme.reglages.donnees.espace": "Mon espace personnel",
-  "pme.reglages.donnees.espace.sous":
-    "Attaché à votre compte, pas à l’organisation. Rien n’en sort.",
-  "pme.reglages.donnees.biblio": "Ma bibliothèque",
-  "pme.reglages.donnees.biblio.sous": "Un mois, un dossier ou l’année entière, pièce par pièce.",
-  "pme.reglages.donnees.conservation": "Conservation",
-  "pme.reglages.donnees.conservation.sous":
-    "Dix ans. Même si vous partez, même si vous cessez de payer.",
-  "pme.reglages.donnees.conservation.valeur": "10 ans",
-  "pme.reglages.note":
-    "L’organisation vous appartient, toujours. Une licence se détache, un mandat se révoque — les pièces, elles, ne bougent pas.",
 
   /* ───────────────────────────────────── le dossier d'une pièce, côté PME */
   "pme.piece.sens.inconnu": "Sens non tranché",
@@ -5419,9 +5415,6 @@ export const fr = {
   "pme.compta.mandatActif": "Mandat actif",
   "pme.type.plutot": "{porte} · c'est plutôt",
   "pme.piece.sens.aConfirmer": "{dossier} · à confirmer par votre comptabilité",
-  "pme.reglages.sommaire.avecCompta": "{count} sociétés avec une comptabilité",
-  "pme.reglages.sommaire.avecCompta#one": "{count} société avec une comptabilité",
-  "pme.reglages.sommaire.avecCompta#other": "{count} sociétés avec une comptabilité",
   "pme.reglages.sommaire.sansCompta": "Sans compta",
   "pme.reglages.sommaire.index": "De A à Z",
   "pme.prive.pourMoi": "Pour moi · privé",
@@ -5476,7 +5469,7 @@ export const fr = {
   "pme.capture.dest.ouverte": "Société ouverte",
   "pme.capture.dest.autre": "Une autre société : nom ou matricule…",
   "pme.capture.dest.ou": "Où la ranger",
-  "pme.boutonPlus.titre": "Bouton +",
+  "pme.boutonPlus.titre": "Bouton",
   "pme.boutonPlus.question": "De quel côté voulez-vous le bouton d'ajout ?",
   "pme.boutonPlus.gauche": "À gauche",
   "pme.boutonPlus.droite": "À droite",
@@ -5998,29 +5991,15 @@ export const fr = {
     "Une ligne choisie n'existe pas dans la déclaration de ce mois : rechargez la page et choisissez à nouveau.",
   "tva.declaration.parDefaut.aide":
     "Malica n'a pas pu dire quelle part de ces factures est une immobilisation : leur TVA est rangée sur la ligne par défaut de la déclaration, et comptée. La comptabilité la reclasse en forçant l'écriture.",
-  /**
-   * Le solde par société n'est pas servi : le moteur tourne sur UN dossier.
-   */
-  "pme.fiche.barre": "Votre fiche fiscale",
-  "pme.fiche.secCarte": "Votre carte",
-  "pme.fiche.cartePasLue": "pas encore lue",
-  "pme.fiche.panCarte":
-    "Photographiez la carte d'identification fiscale : je remplis ce que j'y lis.",
+  "pme.fiche.carteRangee": "Votre carte est rangée dans la bibliothèque, dossier « {dossier} ».",
+  "pme.fiche.carteNonRangee":
+    "Votre carte est lue, mais elle n’a pas pu être rangée dans la bibliothèque : {raison}",
   /**
    * Vraie ici aussi : `etablirFiche` inscrit la source (« carte » ou
    * « saisie »), la distinction a donc un effet réel sur ce que la base conserve.
    */
   "pme.fiche.regleSaisie":
     "La saisie au clavier reste possible, mais elle est signalée : un régime tapé n'a pas la même valeur de preuve qu'un régime lu sur la carte.",
-  "pme.fiche.secRegime": "Le régime",
-  "pme.fiche.secSociete": "La société",
-  "pme.fiche.secExercice": "L'exercice",
-  "pme.fiche.secArret": "Ce que j'enregistre",
-  /**
-   * Les choix viennent du référentiel, et de nulle part ailleurs (R8).
-   */
-  "pme.fiche.duReferentiel": "du référentiel",
-  "pme.fiche.deuxDates": "deux dates",
   "pme.fiche.bilSur": "sur",
   "pme.fiche.bilChamps": "champs renseignés.",
   "pme.fiche.bilPremiere": "Ce geste établit votre première fiche, datée d'aujourd'hui.",
@@ -6815,6 +6794,7 @@ export const fr = {
   "arrivee.compta.carte.sous": "Il reçoit une invitation par e-mail.",
   "arrivee.compta.email": "E-mail du comptable",
   "arrivee.compta.envoyer": "Envoyer l'invitation",
+  "espaces.vos": "Vos espaces",
   "espaces.bonjour": "Bonjour, {prenom}",
   "espaces.bonjour.seul": "Bonjour",
   "espaces.societe": "Société",
@@ -6829,6 +6809,43 @@ export const fr = {
   "espaces.creer": "Créer",
   "espaces.tour": "Tour",
   "espaces.tour.sous": "ALGORIA",
+  "refus.demande.deja_payee":
+    "Cette demande est payée : elle ne se retire pas. Une correction passe par un avoir.",
+  "refus.licence.sert_une_societe":
+    "Cette licence sert une société active : sa résiliation appartient à son titulaire.",
+  "refus.facturation.licence_toutes_archivees":
+    "Toutes les sociétés de cette licence sont archivées : rien ne s'y facture.",
+  "tour.atraiter.famille.licence_toutes_archivees": "Licence aux sociétés toutes archivées",
+  "tour.atraiter.famille.demande_sans_societe": "Demande impayée d'une licence sans société",
+  "tour.atraiter.geste.retirer_demande": "Retirer la demande",
+  "tour.atraiter.geste.suspendre": "Suspendre la licence",
+  "tour.atraiter.geste.resilier": "Résilier la licence",
+  "tour.atraiter.geste.reactiver_societe": "Réactiver la société",
+  "tour.atraiter.effet.retirer_demande":
+    "Le paiement passe à « remplacé ». Aucune facture ne change.",
+  "tour.atraiter.effet.suspendre": "Plus rien n'est servi. Les demandes restent.",
+  "tour.atraiter.effet.resilier":
+    "Fin à la dernière période payée. Ses demandes impayées sont retirées.",
+  "tour.atraiter.effet.reactiver_societe":
+    "La société recompte : la licence est de nouveau servie.",
+  "tour.atraiter.effet.rattacher": "La licence sert cette société ; la demande se repose.",
+  "tour.licences.sans_societe": "Sans société",
+  "tour.licences.toutes_archivees": "Toutes archivées",
+  "tour.licences.statut.active": "Active",
+  "tour.licences.statut.suspendue": "Suspendue",
+  "tour.licences.statut.resiliee": "Résiliée",
+  "tour.licences.ligne_courte": "{offre} · {statut}",
+  "tour.licences.titulaire_inconnu": "Titulaire sans nom",
+  "tour.licences.demande": "{montant} · {du} → {au} · créée le {cree}",
+  "tour.licences.archivee_le": "archivée le {date}",
+  "tour.licences.geste.archiver": "Archiver",
+  "tour.licences.geste.reprendre": "Reprendre la licence",
+  "tour.licences.effet.archiver": "La société sort de la licence. Ses factures restent.",
+  "tour.licences.effet.archiver_derniere":
+    "Dernière société active : la licence passera à traiter.",
+  "tour.licences.effet.reprendre": "La licence est de nouveau servie.",
+  "tour.licences.confirmer": "Confirmer",
+  "tour.licences.aucune": "Aucune licence.",
 } as const;
 
 export type MessageKey = keyof typeof fr;

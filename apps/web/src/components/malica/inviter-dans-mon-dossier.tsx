@@ -33,7 +33,7 @@
  * qu'un utilisateur : c'est un rôle donné par le propriétaire principal.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { usePme } from "@/components/malica/pme-context";
@@ -66,7 +66,22 @@ const ROLES: ReadonlyArray<{ role: Role; nom: MessageKey; droits: MessageKey[] }
   },
 ];
 
-export function InviterDansMonDossier({ occupes }: { occupes: number | null }) {
+/**
+ * Ce que d'autres blocs de l'écran peuvent demander à l'invitation, sans en
+ * ouvrir une seconde : « Transmettre le rôle de propriétaire principal », sans
+ * autre propriétaire, y renvoie avec le rôle « Propriétaire » déjà choisi.
+ */
+export interface InvitationPilotable {
+  inviterUnProprietaire(): void;
+}
+
+export function InviterDansMonDossier({
+  occupes,
+  ref,
+}: {
+  occupes: number | null;
+  ref?: Ref<InvitationPilotable>;
+}) {
   const { t } = useI18n();
   const pme = usePme();
   const qc = useQueryClient();
@@ -85,6 +100,22 @@ export function InviterDansMonDossier({ occupes }: { occupes: number | null }) {
   const [role, setRole] = useState<Role>("utilisateur");
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoyee, setEnvoyee] = useState<string | null>(null);
+  const carte = useRef<HTMLDivElement>(null);
+  const adresse = useRef<HTMLInputElement>(null);
+
+  // La transmission se fait dans la société ouverte : l'invitation la vise aussi.
+  useImperativeHandle(
+    ref,
+    () => ({
+      inviterUnProprietaire() {
+        setRole("proprietaire");
+        if (pme.dossiers.length > 1) setChoisie(pme.tenantId);
+        carte.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        adresse.current?.focus({ preventScroll: true });
+      },
+    }),
+    [pme.dossiers.length, pme.tenantId],
+  );
 
   const invitations = useQuery({
     queryKey: ["invitations-du-dossier", cible],
@@ -135,7 +166,7 @@ export function InviterDansMonDossier({ occupes }: { occupes: number | null }) {
       : null;
 
   return (
-    <div className="card invite">
+    <div className="card invite" ref={carte}>
       {pme.dossiers.length > 1 ? (
         <>
           <span className="lb" id="inviter-societe">
@@ -197,6 +228,7 @@ export function InviterDansMonDossier({ occupes }: { occupes: number | null }) {
       <label className="champ">
         <span className="lb">{t("pme.inviter.titreAdresse")}</span>
         <input
+          ref={adresse}
           type="email"
           inputMode="email"
           autoComplete="off"

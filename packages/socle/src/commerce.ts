@@ -25,6 +25,8 @@ export const METHODES_COMMERCIALES: ReadonlySet<string> = new Set([
   "payerEnLigne",
   "moyensDePaiementEnLigne",
   "payerFacture",
+  "payerLaLicence",
+  "reglementsAPayer",
   "mesFactures",
   "verifierPaiement",
   "simulerPaiement",

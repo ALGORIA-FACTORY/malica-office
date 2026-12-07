@@ -1,10 +1,10 @@
 /**
- * Les Réglages sur ordinateur (maquettes NavReglages, Reglages*) : deux
- * colonnes, et le téléphone intact.
+ * Les Réglages sur ordinateur (maquette des Réglages simples, 6 décembre 2026) :
+ * l'accueil en deux colonnes, chaque écran avec son retour, et le téléphone intact.
  *
- * Deux choses se vérifient sans navigateur : l'adresse accepte la page
- * « Préférences » (et rien d'inventé), et la feuille de bureau ne dessine rien
- * sous 1024 px — hors l'aiguillage qui cache ce que seul l'ordinateur montre.
+ * Deux choses se vérifient sans navigateur : l'adresse connaît chaque écran des
+ * Réglages (et rien d'inventé), et la feuille de bureau ne dessine rien sous
+ * 1024 px — hors l'aiguillage qui cache ce que seul l'ordinateur montre.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,15 +23,25 @@ const valider = (Route as unknown as { options: { validateSearch: (s: object) =>
   .validateSearch;
 
 describe("l'adresse des Réglages", () => {
-  it("connaît la page Préférences, à côté des trois pages de la licence", () => {
-    for (const page of ["abonnement", "societes", "utilisateurs", "preferences"]) {
+  it("connaît chaque écran ouvert depuis l'accueil des Réglages", () => {
+    for (const page of [
+      "abonnement",
+      "societes",
+      "utilisateurs",
+      "factures",
+      "photo",
+      "nom",
+      "signaler",
+    ]) {
       expect(valider({ page })).toEqual({ page });
     }
   });
 
-  it("ignore une page qui n'existe pas : le sommaire, pas une page vide", () => {
-    expect(valider({ page: "compte" })).toEqual({});
-    expect(valider({ page: "n-importe" })).toEqual({});
+  it("ignore une page qui n'existe pas : l'accueil, pas une page vide", () => {
+    // « Préférences » est partie avec la colonne des sections (6 décembre 2026).
+    for (const page of ["compte", "preferences", "n-importe"]) {
+      expect(valider({ page })).toEqual({});
+    }
   });
 });
 

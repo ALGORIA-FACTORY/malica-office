@@ -9,6 +9,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
+import { montant } from "@/lib/lisible";
 import {
   chiffreCharges,
   chiffreTva,
@@ -83,4 +84,37 @@ export function useChiffreDeLaSociete(
     currency: pme.currency,
   };
   return ligneDe(useQuery(lectureDuChiffre(nature, societe, periode, locale, actif)));
+}
+
+/** La légende d'une ligne : ce que le chiffre est, ou la raison de son absence. */
+export function legendeDe(
+  t: ReturnType<typeof useI18n>["t"],
+  nature: NatureDuChiffre,
+  c: ChiffreDeLaLigne,
+) {
+  switch (c.etat) {
+    case "enCours":
+      return t("pme.toutes.chiffre.enCours");
+    case "illisible":
+      return t("pme.toutes.chiffre.indisponible");
+    case "calcule":
+      if (nature === "charges") return t("pme.toutes.chiffre.charges");
+      return c.sens === "du"
+        ? t("pme.tva.aPayer")
+        : c.sens === "credit"
+          ? t("pme.tva.credit")
+          : c.sens === "nul"
+            ? t("pme.tva.soldeNul")
+            : t("pme.tva.soldeInconnu");
+    default:
+      return t(`pme.toutes.etat.${c.etat}`);
+  }
+}
+
+/** Le montant d'une ligne calculée : un crédit se lit sans son signe, le sens le dit. */
+export function montantDeLaLigne(
+  c: Extract<ChiffreDeLaLigne, { etat: "calcule" }>,
+  locale: string,
+) {
+  return montant(c.sens === "credit" ? c.montant.replace(/^-/, "") : c.montant, locale);
 }

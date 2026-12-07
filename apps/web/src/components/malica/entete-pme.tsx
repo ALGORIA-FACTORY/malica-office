@@ -46,6 +46,7 @@ import { useI18n } from "@/i18n";
 
 import { ClocheDeLEntete, type ClocheProps } from "./cloche-de-l-entete";
 import { MarqueAlgoria } from "./office-ui";
+import { RetourAuxEspaces } from "./retour-aux-espaces";
 import { SelecteurDeSociete } from "./selecteur-de-societe";
 
 export interface EntetePmeProps {
@@ -95,9 +96,13 @@ export function EntetePme({ initiale, photo, cloche, societe, ariane }: EntetePm
        * le lien dit où il mène, et la lettre reste `aria-hidden` de fait
        * puisque l'étiquette la remplace.
        */}
+      {/* Le retour vers l'écran des espaces, pour qui en a plusieurs (6 décembre 2026). */}
+      <RetourAuxEspaces />
       <ClocheDeLEntete {...cloche} />
       <Link to="/pme/reglages" aria-label={t("pme.reglages.titre")} className="me">
         {photo ? <img src={photo} alt="" /> : initiale}
+        {/* L'engrenage en badge : la pastille dit « Réglages » sans un mot (6 décembre 2026). */}
+        <span className="rg" aria-hidden data-engrenage />
       </Link>
     </header>
   );

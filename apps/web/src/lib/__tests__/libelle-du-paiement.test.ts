@@ -46,11 +46,27 @@ const releve: P = {
   libelle: "Relevé 11/2026",
   detail: { nature: "releve", periode: "2026-11-01" },
 };
+const reglement: P = {
+  objet: "reglement",
+  libelle: "Abonnement Basic ; Recharge 10 lectures",
+  detail: {
+    nature: "reglement",
+    membres: [
+      {
+        ...abonnement,
+        paiement_id: "p-1",
+        montant_ht: "19.000",
+        detail: abonnement.detail ?? null,
+      },
+      { ...recharge, paiement_id: "p-2", montant_ht: "10.000", detail: recharge.detail ?? null },
+    ],
+  },
+};
 /** Les mots français que la base écrit dans ses libellés. */
 const FRANCAIS = /Abonnement|Recharge|lectures|Relevé|\bdu\b|\bau\b/;
 
 describe("le paiement se dit dans la langue de l'écran (H-02)", () => {
-  it.each([abonnement, recharge, releve])(
+  it.each([abonnement, recharge, releve, reglement])(
     "$objet : aucun mot français en arabe ni en anglais",
     (p) => {
       for (const langue of ["ar", "en"] as const) {
@@ -66,6 +82,7 @@ describe("le paiement se dit dans la langue de l'écran (H-02)", () => {
       "Abonnement Basic — du 03/12/2026 au 02/01/2027",
     );
     expect(libelleDuPaiement(recharge, tEn("en"), "en")).toContain("10");
+    expect(libelleDuPaiement(reglement, tEn("fr"), "fr")).toBe("2 opérations réglées ensemble");
   });
 
   it("sans faits, garde le libellé de la base ; une facture se nomme par son numéro", () => {
