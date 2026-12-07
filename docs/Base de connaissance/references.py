@@ -11,7 +11,7 @@ sans jamais en inventer une.
 Un modèle sert à COMPRENDRE ce qu'un texte veut dire. Il ne sert pas à repérer
 « article 52 du code de l'IRPP » : ça, c'est du code, et le code ne se trompe pas de numéro.
 """
-import os, re, sys, time
+import os, re, time
 import psycopg2, psycopg2.extras
 
 DSN = os.environ.get("MALICA_DSN", "postgres:///malica_paquet")

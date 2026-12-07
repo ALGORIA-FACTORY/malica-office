@@ -173,16 +173,27 @@ def cout(usage: dict, tarif: dict) -> float:
             + usage.get("output_tokens", 0) * tarif["sortie"]) / 1e6
 
 
+def lire_json(chemin):
+    with open(chemin, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def ecrire_json(chemin, valeur, indent=None):
+    with open(chemin, "w", encoding="utf-8") as f:
+        json.dump(valeur, f, ensure_ascii=False, indent=indent)
+
+
 def relire(a):
     cle = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not cle:
         sys.exit("ANTHROPIC_API_KEY absente : la mesure ne part pas")
-    tarifs = json.load(open(a.tarifs))
+    tarifs = lire_json(a.tarifs)
     if a.modele not in tarifs:
         sys.exit(f"{a.modele} : aucun tarif dans agents.model_pricing (R8) — la mesure ne part pas")
     tarif = tarifs[a.modele]
-    consigne = open(os.path.join(ICI, "consigne.md"), encoding="utf-8").read()
-    base = json.load(open(a.base))
+    with open(os.path.join(ICI, "consigne.md"), encoding="utf-8") as f:
+        consigne = f.read()
+    base = lire_json(a.base)
     if os.path.exists(a.sortie):
         shutil.rmtree(a.sortie)
     shutil.copytree(a.cache, a.sortie)
@@ -197,7 +208,7 @@ def relire(a):
         if depense >= a.plafond:
             journal.append({"piece": f"{p['corpus']}-{p['id']}", "panne": "plafond atteint"})
             continue
-        d = json.load(open(releve))
+        d = lire_json(releve)
         t0 = time.time()
         cases = decouper(Image.open(image).convert("RGB"), d["tokens"], a.cases)
         t_decoupe = time.time() - t0
@@ -231,7 +242,7 @@ def relire(a):
                 changes.append({"ocr": c["jeton"]["text"], "claude": r["texte"], "candidat": candidat})
                 c["jeton"]["text"] = candidat
         if changes:
-            json.dump(d, open(releve, "w"), ensure_ascii=False)
+            ecrire_json(releve, d)
         journal.append({
             "piece": f"{p['corpus']}-{p['id']}", "cases": len(cases), "lots": len(lots),
             "illisibles": sum(1 for r in lus.values() if not r["lisible"]),
@@ -241,8 +252,7 @@ def relire(a):
         })
         print(f"{p['corpus']}-{p['id']} : {len(cases)} cases, {len(changes)} relues autrement, "
               f"{t_appel:.1f} s, {cout(usage_total, tarif):.4f} $", file=sys.stderr)
-    json.dump({"modele": a.modele, "depense": depense, "journal": journal},
-              open(a.journal, "w"), ensure_ascii=False, indent=1)
+    ecrire_json(a.journal, {"modele": a.modele, "depense": depense, "journal": journal}, indent=1)
 
 
 def quantile(xs, q):
@@ -252,7 +262,7 @@ def quantile(xs, q):
 
 def bilan(a):
     def charge(f):
-        return {(p["corpus"], p["id"]): p for p in json.load(open(f))}
+        return {(p["corpus"], p["id"]): p for p in lire_json(f)}
     base = charge(a.base)
     lignes = ["## La relecture ciblée par Claude — bilan\n",
               f"Référence : {sum(p['issue'] == 'prouvee' for p in base.values())} pièces prouvées sur {len(base)}.\n",
@@ -260,7 +270,7 @@ def bilan(a):
               "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"]
     details = []
     for j, r in zip(a.journaux, a.relus):
-        jo = json.load(open(j))
+        jo = lire_json(j)
         rel = charge(r)
         relues = [x for x in jo["journal"] if "cases" in x]
         gagnees, faux = [], []
@@ -288,7 +298,8 @@ def bilan(a):
                 details.append(f"- {x['piece']} : OCR « {c['ocr']} » → Claude « {c['claude']} »")
             for pn in x["pannes"]:
                 details.append(f"- {x['piece']} : panne {pn}")
-    open(a.sortie, "w").write("\n".join(lignes + details) + "\n")
+    with open(a.sortie, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes + details) + "\n")
     print("\n".join(lignes))
 
 

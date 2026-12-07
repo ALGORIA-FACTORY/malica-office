@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import type { DeclarationTva } from "@malica/socle/ports/repositories";
-
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 

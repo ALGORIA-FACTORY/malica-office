@@ -433,7 +433,6 @@ const motifs =
     (await etape("motifs de retour", () => e.rpc("supervision", "motifs", ["fr"])))) ||
   [];
 const motifRetour = motifs.find((m) => !m.requires_note) ?? motifs[0];
-const egal = (a, b) => Number(a) === Number(b);
 // Le compte, les montants ET le code de taxe : une base sans son code de régime
 // manque à la déclaration, même juste en compte et en montant (#155).
 const lignesEgales = (proposees, attendues) => {

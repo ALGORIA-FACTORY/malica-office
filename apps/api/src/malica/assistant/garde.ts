@@ -411,7 +411,7 @@ export class GardeDesChiffres {
     if (!/^https?:\/\/[^\s]+$/i.test(url)) return false;
     let source = this.pagesWeb.get(url);
     if (!source) {
-      let hote = url;
+      let hote: string;
       try {
         hote = new URL(url).hostname;
       } catch {

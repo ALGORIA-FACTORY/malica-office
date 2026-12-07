@@ -3,8 +3,6 @@ import { describe, it } from "node:test";
 
 import { lireMontantDuPlan, normalizeDate, type PageToken } from "./token-plan.ts";
 
-/** Le dinar : trois décimales. Aucune devise n'est supposée par défaut. */
-const DINAR = deviseDEssai(3);
 import {
   buildProposal,
   champMetier,
@@ -12,6 +10,9 @@ import {
 } from "@malica/socle/use-cases/propose-ecriture";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
+
+/** Le dinar : trois décimales. Aucune devise n'est supposée par défaut. */
+const DINAR = deviseDEssai(3);
 
 /** La convention de date du pack d'essai, relevée en base. */
 const DATES = REGLES_DE_LECTURE_D_ESSAI.dates;

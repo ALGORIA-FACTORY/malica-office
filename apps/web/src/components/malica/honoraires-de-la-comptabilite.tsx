@@ -261,7 +261,7 @@ interface Outils {
 
 /* ------------------------------------------------------------ facturation */
 function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: Outils) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { org } = useCabinet();
   const [filtre, setFiltre] = useState<string>("");
   const [nouvelle, setNouvelle] = useState(false);
@@ -331,7 +331,7 @@ function TableFactures({
   compteADate: (iso: string) => string;
   somme: (valeur: string, devise: string) => string;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return (
     <div className="overflow-x-auto border border-border bg-card">
       <table className="min-w-full border-collapse text-[12.5px]">
@@ -628,7 +628,7 @@ const ETIQUETTE =
 
 /* ------------------------------------------------------------ trésorerie */
 function Tresorerie({ mois, today, dateLongue, compteADate, somme, moisLong }: Outils) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { org } = useCabinet();
   const emises = useQuery({
     queryKey: ["cab-hono-factures", org.id, "emise"],
@@ -895,7 +895,7 @@ function FormulaireMandat({
   compteADate: (iso: string) => string;
   somme: (valeur: string, devise: string) => string;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
   const [mode, setMode] = useState(mandat?.mode ?? "forfait");

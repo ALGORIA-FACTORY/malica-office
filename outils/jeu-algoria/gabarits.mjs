@@ -279,7 +279,6 @@ function pageCarnet(cas) {
       `<tr><th>${L.timbre}</th><td>${ecrit(`other_charges[${droit("DROIT_TIMBRE")}].amount`, autre)}</td></tr>`,
     );
   pied.push(`<tr class="ttc"><th>${L.ttc}</th><td>${ecrit("totals.ttc", autre)}</td></tr>`);
-  const e = p.emetteur;
   const encre = main === "m1" ? "#27307f" : "#1b1b1f";
   return `<!doctype html><html lang="${ar ? "ar" : "fr"}" dir="${ar ? "rtl" : "ltr"}"><head><meta charset="utf-8"><style>
 ${POLICES}${POLICES_EN_PLUS}

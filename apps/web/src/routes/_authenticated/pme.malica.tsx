@@ -21,12 +21,12 @@ import { usePiecesLuesDesSocietes } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useVoix } from "@/hooks/use-voix";
 import portraitMalica from "@/assets/malica.webp";
+import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import {
-  ReponseDeMalica,
   useConversationMalica,
   useJointe,
   type TourDeMalica,
-} from "@/components/malica/conversation-malica";
+} from "@/hooks/use-conversation-malica";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";

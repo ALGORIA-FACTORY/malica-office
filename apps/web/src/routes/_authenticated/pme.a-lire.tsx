@@ -9,7 +9,6 @@
  * Les pièces viennent de la lecture que la bibliothèque a déjà faite (`capture.listAvecLecture`).
  * Un lot a un plafond (`PLAFOND_ELEMENTS`) : au-delà, cocher est refusé et l'écran le dit.
  */
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -20,7 +19,6 @@ import { piecesALire } from "@/lib/lecture";
 import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { jourOuInstant } from "@/lib/lisible";
 import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
-import { office } from "@/verticals/malica-office/composition";
 import { usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
 
