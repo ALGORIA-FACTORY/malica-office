@@ -28,12 +28,18 @@ import { repairArticles } from "./article-repair.ts";
 import { extrairePagesScannees, pagesDessineesDuPdf } from "./pdf-image.ts";
 import {
   SecondLecteurOccupe,
+  delaiDepasse,
   lecteursDuSecondLecteur,
   lireAvecPaddle,
   ouvrirLeCoupeCircuit,
   secondLecteurDisponible,
 } from "./paddle.ts";
-import { readPdfTextLayer, type PdfTextLayer, type PertesAdmises } from "./pdf-text.ts";
+import {
+  PDF_QUI_NE_S_OUVRE_PAS,
+  readPdfTextLayer,
+  type PdfTextLayer,
+  type PertesAdmises,
+} from "./pdf-text.ts";
 import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
@@ -78,10 +84,6 @@ const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"],
   anthropic: 90_000,
   deepseek: 300_000,
 };
-
-function delaiDepasse(e: unknown): boolean {
-  return e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-}
 
 const RefSchema = z
   .object({
@@ -789,6 +791,25 @@ function sansLecteur(muette: boolean): Error {
     : new PanneFournisseur("lecture.lecteur_indisponible");
 }
 
+/**
+ * Ouvrir un PDF, et nommer le fichier qui ne s'ouvre pas.
+ *
+ * La file inscrivait le message brut de pdf.js (« Invalid PDF structure », « No password
+ * given ») : une erreur technique sans code, et l'écran ne savait que dire « la lecture n'a pas
+ * abouti » (pilote du 8 décembre 2026) ; la route synchrone rendait une phrase française brute
+ * (422). Les deux rendent désormais le code.
+ * C'est le fichier qui est en cause : un code, que l'écran traduit — un autre envoi y fait.
+ */
+async function ouvrirLePdf<T>(lire: () => Promise<T>): Promise<T> {
+  try {
+    return await lire();
+  } catch (e) {
+    if (e instanceof Error && PDF_QUI_NE_S_OUVRE_PAS.has(e.name))
+      throw new Error(`lecture.pdf_illisible : ${e.name}`);
+    throw e;
+  }
+}
+
 export interface Releve {
   tokens: PageToken[];
   /** Les marques vues sans modèle (les cachets) ; seul le second lecteur en relève. */
@@ -814,6 +835,11 @@ export interface ParamsDeReleve {
   sansPaddle?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
+  /**
+   * Les premières pages d'un PDF relues en image (`lecture.pages_max`, règles de lecture du
+   * pack). Sans elle, un PDF à relire en image lève : aucune borne n'est supposée (R4).
+   */
+  pagesMax?: number;
   /**
    * Relire un PDF par ses IMAGES, en ignorant sa couche de texte : c'est le
    * rattrapage d'un PDF hybride, dont l'en-tête est du texte et le corps une
@@ -863,7 +889,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   // Un PDF émis par un logiciel porte déjà son texte et sa géométrie : aucun
   // modèle n'a à le relire, donc aucun modèle ne peut s'y tromper.
   if (estPdf && params.bytes) {
-    const couche = await readPdfTextLayer(params.bytes);
+    const couche = await ouvrirLePdf(() => readPdfTextLayer(params.bytes!));
     if (laCoucheSeCroit(couche, params.pertesAdmises) && !params.sansCoucheTexte) {
       return {
         tokens: couche.tokens,
@@ -879,10 +905,13 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     // On extrait l'image de chaque page — sans canvas — et l'œil la lit. Un
     // PDF dont le texte est PERDU n'a pas d'image à extraire : ses pages se
     // dessinent, et l'œil les lit de même.
+    if (params.pagesMax === undefined)
+      throw new Error("lecture : réglage absent du pack : lecture.pages_max");
+    const pagesMax = params.pagesMax;
     const pages =
       couche.pagesSansUnicode.length > 0
-        ? await pagesDessineesDuPdf(params.bytes)
-        : await extrairePagesScannees(params.bytes);
+        ? await pagesDessineesDuPdf(params.bytes, pagesMax)
+        : await ouvrirLePdf(() => extrairePagesScannees(params.bytes!, pagesMax));
     if (pages.length === 0) {
       // Ni couche de texte, ni image extractible : un code, que l'écran
       // traduit dans la langue du dirigeant. La prose ne franchit pas la
@@ -1078,6 +1107,8 @@ export async function runVisionRead(params: {
   sansCoucheTexte?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
+  /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
+  pagesMax?: number;
   /*
    * ====================================== LE SEUL POINT D'INSERTION (tâche 5)
    *
@@ -1152,6 +1183,7 @@ export async function runVisionRead(params: {
         sansPaddle: params.sansPaddle ?? false,
         sansCoucheTexte: params.sansCoucheTexte ?? false,
         ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
+        ...(params.pagesMax === undefined ? {} : { pagesMax: params.pagesMax }),
       });
   const finReleve = Date.now();
   // L'œil a regardé, et n'a rien lu d'exploitable. Même contrat : un code.

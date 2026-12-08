@@ -373,6 +373,10 @@ export const en: Dict = {
     "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
   "pme.lire.pageMuette":
     "My text reader found no words on this page, and the image reader isn’t available to read it again. Run the reading later; if the page is blurry, retake the photo.",
+  "pme.lire.pdfIllisible":
+    "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
+  "pme.lire.inattendue":
+    "An error on our side interrupted the reading: it isn’t your document. Run the reading again; if it fails again, report it and we will look into it.",
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
@@ -452,6 +456,8 @@ export const en: Dict = {
   "pme.lecture.court.formatIllisible": "File format not read",
   "pme.lecture.court.lecteurIndisponible": "Reader unavailable",
   "pme.lecture.court.pageMuette": "No words found on the page",
+  "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
+  "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
   "pme.lecture.court.attente": "Reader busy · I’ll retry on my own",
   "pme.lecture.pasLue": "Not read",

@@ -105,6 +105,17 @@ const REFUS_DE_LECTURE = `(
      and not exists (select 1 from extractions_v x where x.piece_id = p.id)
    order by e.at desc limit 1)`;
 
+/**
+ * Le motif d'un travail de lecture REFUSÉ, s'il est un code de la base (`lecture_autorisee` :
+ * `piece_personnelle`, `plafond_atteint`…). Un motif qui n'en a pas la forme ne voyage pas :
+ * il pourrait porter un message technique.
+ */
+function motifDuRefus(etat: EtatDUnTravail, motif: unknown): string | null {
+  return etat === "refuse" && typeof motif === "string" && /^[a-z][a-z0-9_]*$/.test(motif)
+    ? motif
+    : null;
+}
+
 /** Une lecture à persister — la première comme une relecture retenue. */
 interface LectureAPersister {
   pieceId: string;
@@ -841,6 +852,7 @@ function versPieceLue(
           etat: r["lecture_etat"] as EtatDUnTravail,
           demandeLe: new Date(r["lecture_demande_le"] as string | Date).toISOString(),
           code: codeDeLecture(r["lecture_motif"] as string | null),
+          refus: motifDuRefus(r["lecture_etat"] as EtatDUnTravail, r["lecture_motif"]),
           reessaieLe:
             r["lecture_reessaie_le"] == null
               ? null

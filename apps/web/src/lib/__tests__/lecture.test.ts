@@ -145,6 +145,45 @@ describe("chaque issue a sa présentation", () => {
     });
     expect(presentation({ kind: "attente", reessaieLe: null }).geste).toBeNull();
   });
+
+  it("chaque code d'échec relevé au pilote a sa raison et son geste (8 décembre 2026)", () => {
+    // Une erreur de notre côté : relire, jamais reprendre la photo d'abord.
+    expect(presentation({ kind: "echec", code: "lecture.inattendue" })).toMatchObject({
+      geste: "relire",
+      raison: "pme.lecture.court.inattendue",
+    });
+    // Un PDF qui ne s'ouvre pas : le fichier est en cause, un autre envoi y fait.
+    const pdf = issueDeLecture(
+      piece("pdf", {
+        lecture: {
+          demandeLe: "2026-12-08T09:00:00Z",
+          etat: "en_erreur",
+          code: "lecture.pdf_illisible",
+          reessaieLe: null,
+        },
+      }),
+    );
+    expect(presentation(pdf)).toMatchObject({
+      geste: "reprendre",
+      raison: "pme.lecture.court.pdfIllisible",
+    });
+  });
+
+  it("une lecture relancée sur une pièce privée et refusée est « non lue », pas un échec", () => {
+    const p = piece("privee", {
+      lectureRefusee: { motif: "piece_personnelle", le: "2026-12-07T08:00:00Z" },
+      lecture: {
+        demandeLe: "2026-12-08T09:00:00Z",
+        etat: "refuse",
+        code: null,
+        reessaieLe: null,
+        refus: "piece_personnelle",
+      },
+    });
+    expect(issueDeLecture(p)).toEqual({ kind: "refusee", motif: "piece_personnelle" });
+    expect(piecesEnEchec([p])).toEqual([]);
+    expect(presentation(issueDeLecture(p)).mot).toBe("pme.refus.titre");
+  });
 });
 
 describe("l'accueil et la liste classent par la même règle", () => {

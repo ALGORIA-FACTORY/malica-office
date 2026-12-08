@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import { extrairePagesScannees } from "./pdf-image.ts";
 import { readPdfTextLayer } from "./pdf-text.ts";
+import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 
 /**
  * ============================================== LE DÉFAUT QUE CECI VERROUILLE
@@ -73,7 +74,7 @@ describe("lire une pièce, comme le fait la lecture réelle", () => {
 
     // Avant la correction, cette ligne levait :
     //   DataCloneError: Cannot transfer object of unsupported type.
-    const pages = await extrairePagesScannees(octets);
+    const pages = await extrairePagesScannees(octets, REGLES_DE_LECTURE_D_ESSAI.pagesMax);
     assert.equal(Array.isArray(pages), true);
   });
 

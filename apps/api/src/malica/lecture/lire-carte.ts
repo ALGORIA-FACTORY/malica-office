@@ -460,6 +460,7 @@ export async function lireCarteFiscale(params: {
       mime: params.mime ?? "image/jpeg",
       ...(params.bytes ? { bytes: params.bytes } : {}),
       pertesAdmises: params.contexte.contexte.regles.couche,
+      pagesMax: params.contexte.contexte.regles.pagesMax,
     });
   } catch (erreur) {
     /*

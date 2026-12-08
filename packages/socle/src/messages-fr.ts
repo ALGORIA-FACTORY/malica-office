@@ -397,6 +397,10 @@ export const fr = {
     "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
   "pme.lire.pageMuette":
     "Mon lecteur de texte n’a trouvé aucun mot sur cette page, et le lecteur d’images n’est pas disponible pour la relire. Relancez la lecture plus tard ; si la page est floue, reprenez la photo.",
+  "pme.lire.pdfIllisible":
+    "Ce PDF ne s’ouvre pas : il est endommagé ou protégé par un mot de passe. Déposez une copie sans mot de passe, ou le PDF d’origine.",
+  "pme.lire.inattendue":
+    "Une erreur de notre côté a interrompu la lecture : ce n’est pas votre pièce. Relancez la lecture ; si elle échoue encore, signalez-la, nous la regarderons.",
   "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
   "pme.piece.title": "Pièce",
   "pme.read.run": "Lire la pièce",
@@ -490,6 +494,8 @@ export const fr = {
   "pme.lecture.court.formatIllisible": "Format de fichier non lu",
   "pme.lecture.court.lecteurIndisponible": "Lecteur indisponible",
   "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
+  "pme.lecture.court.pdfIllisible": "PDF endommagé ou protégé",
+  "pme.lecture.court.inattendue": "Erreur de notre côté",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
   "pme.lecture.court.attente": "Lecteur occupé · je réessaie seule",
   "pme.lecture.pasLue": "Pas lue",

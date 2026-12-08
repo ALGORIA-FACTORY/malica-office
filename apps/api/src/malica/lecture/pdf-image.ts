@@ -150,6 +150,45 @@ function versRgb(
   return rgb;
 }
 
+/** Ce que pdf.js tient des objets d'une page (`page.objs`), réduit à ce qu'on en lit. */
+interface ObjetsDeLaPage {
+  get(nom: string): unknown;
+  get(nom: string, rappel: (obj: unknown) => void): void;
+}
+
+/** Le délai laissé à pdf.js pour décoder une image encore en route. Plafond technique (R4). */
+const ATTENTE_D_UNE_IMAGE_MS = 10_000;
+
+/**
+ * L'image d'une page, quand pdf.js l'a décodée.
+ *
+ * ================================================================= POURQUOI
+ *
+ * Relevé le 8 décembre 2026 : depuis pdf.js 6, une image compressée en Flate (le PNG d'un
+ * scanner, CCITT) n'est pas encore résolue quand la liste d'opérations revient ; seul le JPEG
+ * l'est. `objs.get(nom)` levait, l'image était ignorée, et un scan parfaitement net sortait
+ * « ni texte ni image nette » (`lecture.illisible`). On attend donc l'image par la forme à
+ * rappel — bornée : une image jamais décodée est ignorée, comme avant.
+ */
+async function imageDeLaPage(objs: ObjetsDeLaPage, nom: string): Promise<unknown> {
+  try {
+    return objs.get(nom);
+  } catch {
+    // pas encore résolue : on l'attend
+  }
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      new Promise<unknown>((resoudre) => objs.get(nom, resoudre)),
+      new Promise<null>((resoudre) => {
+        minuterie = setTimeout(() => resoudre(null), ATTENTE_D_UNE_IMAGE_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
 export interface PageImage {
   dataUrl: string;
   page: number;
@@ -165,7 +204,10 @@ export interface PageImage {
  * pièce. Si une page en porte plusieurs, on prend celle qui couvre le plus de
  * pixels et le relevé le dira par ce qu'il ne trouve pas.
  */
-export async function extrairePagesScannees(bytes: Uint8Array, maxPages = 5): Promise<PageImage[]> {
+export async function extrairePagesScannees(
+  bytes: Uint8Array,
+  maxPages: number,
+): Promise<PageImage[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const tache = pdfjs.getDocument({
     // Une COPIE : `getDocument` transfère le tableau et le DÉTACHE. Voir le
@@ -195,12 +237,8 @@ export async function extrairePagesScannees(bytes: Uint8Array, maxPages = 5): Pr
         if (ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
         const nom = (ops.argsArray[i] as unknown[])[0];
         if (typeof nom !== "string") continue;
-        let obj: unknown;
-        try {
-          obj = page.objs.get(nom);
-        } catch {
-          continue; // image non résolue : on l'ignore plutôt que d'échouer
-        }
+        const obj = await imageDeLaPage(page.objs, nom);
+        if (obj === null) continue; // image jamais résolue : on l'ignore plutôt que d'échouer
         const img = obj as {
           data?: Uint8Array | Uint8ClampedArray;
           width?: number;
@@ -269,12 +307,19 @@ const QUALITE_DE_LECTURE = 90;
  */
 export async function pagesDessineesDuPdf(
   bytes: Uint8Array,
-  maxPages = 5,
+  maxPages: number,
 ): Promise<Array<Pick<PageImage, "dataUrl" | "page">>> {
+  /*
+   * Un fil de rendu qui MEURT (pdf.js qui casse sur ce fichier) levait un message nu,
+   * « rendu du PDF interrompu (code 1) » : la lecture finissait en erreur sans code, et
+   * l'écran ne disait rien de la cause. C'est le fichier qui ne se dessine pas : un code.
+   */
   const jpegs = await pagesDuPdf(bytes, {
     boite: BOITE_DE_LECTURE,
     qualite: QUALITE_DE_LECTURE,
     pages: maxPages,
+  }).catch((e: unknown) => {
+    throw new Error(`lecture.pdf_illisible : ${e instanceof Error ? e.message : String(e)}`);
   });
   return (jpegs ?? []).map((jpeg, i) => ({
     dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
