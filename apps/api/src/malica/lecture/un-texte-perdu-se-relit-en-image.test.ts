@@ -20,6 +20,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { laCoucheSeCroit, relever } from "./vision.ts";
 import { readPdfTextLayer } from "./pdf-text.ts";
+import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 
 const RENDUS = new URL("../../../../../outils/jeu-synthetique/rendus/", import.meta.url);
 const octets = (nom: string) => new Uint8Array(readFileSync(new URL(nom, RENDUS)));
@@ -64,6 +65,7 @@ describe("une couche de texte qui a perdu ses mots", () => {
       dataUrl: `data:application/pdf;base64,${Buffer.from(pdf).toString("base64")}`,
       mime: "application/pdf",
       bytes: pdf,
+      pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
     });
 
     assert.equal(r.lecteur, "paddle");

@@ -15,11 +15,12 @@
  */
 
 import type { DeviseLue } from "@malica/socle/montant-imprime";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 import type { AppelApi } from "../appel-local.ts";
 
 import { traceDOrigineDeLaPiece } from "../../db.ts";
-import type { CompteRendu } from "../../fabrique/travaux-execution.ts";
+import { qualifierEchec, type CompteRendu } from "../../fabrique/travaux-execution.ts";
 import { consigner, tracerUnTravail } from "../../observabilite/journal.ts";
 import { noterLObjet } from "../../observabilite/trace.ts";
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "../../scan/confiance.ts";
@@ -94,6 +95,30 @@ export class LectureRefusee extends Error {
     this.name = "LectureRefusee";
     this.motif = motif;
   }
+}
+
+/**
+ * Une lecture de la file qui tombe sur une erreur que la chaîne ne sait pas nommer.
+ *
+ * ================================================================== POURQUOI
+ *
+ * Pilote du 8 décembre 2026 : deux pièces, dont un PDF de 22 pages, en erreur avec un code
+ * nul. La file inscrit le message de l'exception comme motif, et l'écran n'en lit que les
+ * codes `lecture.*` : sans code, il disait « la lecture n'a pas abouti » et proposait de
+ * reprendre la photo — qui n'y était pour rien.
+ *
+ * Ce qui est déjà qualifié passe tel quel : un refus de la base, une panne du fournisseur
+ * (la file la rejoue), une erreur qui porte son code. Le reste est une erreur de NOTRE côté,
+ * et elle le dit : `lecture.inattendue`, suivi du nom et du message d'origine, que le motif
+ * garde pour le diagnostic (l'écran n'en montre que le code). Elle reste technique : la file
+ * ne la rejoue pas (`qualifierEchec`).
+ */
+export function nommerLEchec(erreur: unknown): unknown {
+  if (qualifierEchec(erreur) !== "erreur_technique") return erreur;
+  const message = erreur instanceof Error ? erreur.message : String(erreur);
+  if (codeDeLecture(message)) return erreur;
+  const nom = erreur instanceof Error ? erreur.name : typeof erreur;
+  return new Error(`lecture.inattendue : ${nom}: ${message}`, { cause: erreur });
 }
 
 /**
@@ -233,6 +258,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     bytes,
     // Ce que la couche de texte peut avoir perdu et se croire, par mot (audit OCR, E-16).
     pertesAdmises: contexte.regles.couche,
+    // Les premières pages d'un PDF relues en image : la borne du pack (`lecture.pages_max`).
+    pagesMax: contexte.regles.pagesMax,
     chargeCodes,
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.

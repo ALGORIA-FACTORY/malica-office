@@ -132,6 +132,8 @@ const RAISON_COURTE: Record<CodeDeLecture, MessageKey> = {
   "lecture.format_illisible": "pme.lecture.court.formatIllisible",
   "lecture.lecteur_indisponible": "pme.lecture.court.lecteurIndisponible",
   "lecture.page_muette": "pme.lecture.court.pageMuette",
+  "lecture.pdf_illisible": "pme.lecture.court.pdfIllisible",
+  "lecture.inattendue": "pme.lecture.court.inattendue",
 };
 
 /** La raison, en entier, avec le geste à faire : sur la fiche. */
@@ -143,6 +145,8 @@ export const RAISON_LONGUE: Record<CodeDeLecture, MessageKey> = {
   "lecture.format_illisible": "pme.lire.formatIllisible",
   "lecture.lecteur_indisponible": "pme.lire.lecteurIndisponible",
   "lecture.page_muette": "pme.lire.pageMuette",
+  "lecture.pdf_illisible": "pme.lire.pdfIllisible",
+  "lecture.inattendue": "pme.lire.inattendue",
 };
 
 /**

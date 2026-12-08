@@ -55,7 +55,7 @@ import { tracerUnTravail } from "../../observabilite/journal.ts";
 import { traceCourante } from "../../observabilite/trace.ts";
 
 import { registre } from "./lectures-en-cours.ts";
-import { readPieceFlow } from "./read-flow.ts";
+import { nommerLEchec, readPieceFlow } from "./read-flow.ts";
 
 /**
  * Combien de travaux un seul appel accepte d'enchaîner.
@@ -171,6 +171,8 @@ async function courir(utilisateurId: string, pieceId: string): Promise<void> {
           t.pieceId === pieceId
             ? (traceCourante()?.id ?? null)
             : await traceDOrigineDeLaPiece(t.pieceId).catch(() => null);
+        // Une erreur que la chaîne ne nomme pas s'inscrit avec un code (`nommerLEchec`) :
+        // l'écran ne lit que lui, et un motif sans code ne lui disait rien.
         await tracerUnTravail(
           "lecture_piece",
           parente,
@@ -179,7 +181,9 @@ async function courir(utilisateurId: string, pieceId: string): Promise<void> {
               readPieceFlow(api, t.pieceId),
             ),
           { tenant: tenantId, tentative: t.tentative, travailId: t.travailId },
-        );
+        ).catch((e: unknown) => {
+          throw nommerLEchec(e);
+        });
         return undefined;
       });
       if (!fait) return;

@@ -358,6 +358,10 @@ export const ar: Dict = {
     "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
   "pme.lire.pageMuette":
     "لم يجد قارئ النصوص أي كلمة في هذه الصفحة، وقارئ الصور غير متاح لإعادة قراءتها. أعد تشغيل القراءة لاحقًا؛ وإن كانت الصفحة ضبابية فأعد التقاط الصورة.",
+  "pme.lire.pdfIllisible":
+    "لا يُفتح ملف PDF هذا: إنه تالف أو محمي بكلمة مرور. أودِع نسخة بلا كلمة مرور، أو ملف PDF الأصلي.",
+  "pme.lire.inattendue":
+    "قطع خطأ من جهتنا القراءة: الوثيقة ليست السبب. أعد تشغيل القراءة؛ وإن فشلت مرة أخرى فأبلغ عنها وسنتحقق منها.",
   "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
@@ -436,6 +440,8 @@ export const ar: Dict = {
   "pme.lecture.court.formatIllisible": "صيغة الملف غير مقروءة",
   "pme.lecture.court.lecteurIndisponible": "القارئ غير متاح",
   "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
+  "pme.lecture.court.pdfIllisible": "PDF تالف أو محمي",
+  "pme.lecture.court.inattendue": "خطأ من جهتنا",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
   "pme.lecture.court.attente": "القارئ مشغول · سأعيد المحاولة بنفسي",
   "pme.lecture.pasLue": "لم تُقرأ",

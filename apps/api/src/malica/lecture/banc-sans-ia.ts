@@ -1337,6 +1337,8 @@ export function plafonnerLesAppels(
 let appelsEmis: () => number = () => 0;
 /** Ce que la couche de texte peut avoir perdu et se croire : les règles du pack, comme la production. */
 let pertesAdmises: PertesAdmises | undefined;
+/** Les premières pages d'un PDF relues en image : la borne du pack, comme la production. */
+let pagesMax: number | undefined;
 
 /** Le relevé de production d'un fichier, gardé en cache. */
 function releveDuFichier(
@@ -1365,6 +1367,7 @@ function releveDuFichier(
       mime,
       bytes: octets,
       ...(pertesAdmises ? { pertesAdmises } : {}),
+      ...(pagesMax === undefined ? {} : { pagesMax }),
       ...(lecteur === "qwen" ? { sansPaddle: true } : {}),
       ...(prouve && lecteur === "paddle"
         ? {
@@ -2423,7 +2426,9 @@ async function principal(): Promise<void> {
     {
       const client = await db.connect();
       try {
-        pertesAdmises = (await lireLesReglesDeLecture(client, rows[0]!.id, JOUR_PAR_DEFAUT)).couche;
+        const regles = await lireLesReglesDeLecture(client, rows[0]!.id, JOUR_PAR_DEFAUT);
+        pertesAdmises = regles.couche;
+        pagesMax = regles.pagesMax;
       } finally {
         client.release();
       }

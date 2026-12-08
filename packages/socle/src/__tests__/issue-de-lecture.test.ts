@@ -177,4 +177,52 @@ describe("l'issue d'une lecture, une règle pour tous les écrans", () => {
       }).kind,
     ).toBe("refusee");
   });
+
+  it("une lecture relancée et refusée encore dit son motif, pas un échec (pilote du 8 décembre 2026)", () => {
+    /*
+     * La base n'inscrit un refus que quand son motif change : la pièce privée refusée hier,
+     * relancée aujourd'hui, est refusée APRÈS le refus inscrit. Le refus du travail porte
+     * son motif ; « la lecture n'a pas abouti » n'est pas ce qui s'est passé.
+     */
+    const ancien = { motif: "piece_personnelle", le: "2026-12-07T08:00:00Z" };
+    const refusee = {
+      demandeLe: "2026-12-08T09:00:00Z",
+      etat: "refuse" as const,
+      code: null,
+      reessaieLe: null,
+    };
+    expect(
+      issueDeLecture({ ...capturee, lecture: { ...refusee, refus: "piece_personnelle" } }),
+    ).toEqual({ kind: "refusee", motif: "piece_personnelle" });
+    expect(issueDeLecture({ ...capturee, lectureRefusee: ancien, lecture: refusee })).toEqual({
+      kind: "refusee",
+      motif: "piece_personnelle",
+    });
+    // Ni motif au travail, ni refus inscrit : on ne l'invente pas.
+    expect(issueDeLecture({ ...capturee, lecture: refusee })).toEqual({
+      kind: "echec",
+      code: null,
+    });
+  });
+
+  it("une erreur que la chaîne ne sait pas nommer se dit, et ne fait pas reprendre la photo", () => {
+    const enErreur = {
+      demandeLe: "2026-12-08T09:00:00Z",
+      etat: "en_erreur" as const,
+      code: codeDeLecture("lecture.inattendue: TypeError: x is undefined"),
+      reessaieLe: null,
+    };
+    expect(enErreur.code).toBe("lecture.inattendue");
+    expect(issueDeLecture({ ...capturee, lecture: enErreur })).toEqual({
+      kind: "echec",
+      code: "lecture.inattendue",
+    });
+    // Un PDF qui ne s'ouvre pas : le fichier est en cause, un autre envoi y fait.
+    expect(
+      issueDeLecture({
+        ...capturee,
+        lecture: { ...enErreur, code: codeDeLecture("lecture.pdf_illisible: PasswordException") },
+      }),
+    ).toEqual({ kind: "a_reprendre", code: "lecture.pdf_illisible" });
+  });
 });

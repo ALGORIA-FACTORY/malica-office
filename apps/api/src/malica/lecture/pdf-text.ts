@@ -22,6 +22,14 @@ import { decouperEnMots } from "./mots.ts";
 /** En deçà, la « couche de texte » n'est qu'un tampon ou un filigrane. */
 const MIN_TOKENS_POUR_UNE_COUCHE = 12;
 
+/** Les noms que pdf.js donne à un FICHIER qu'il ne peut pas ouvrir (cassé, chiffré). */
+export const PDF_QUI_NE_S_OUVRE_PAS: ReadonlySet<string> = new Set([
+  "InvalidPDFException",
+  "PasswordException",
+  "MissingPDFException",
+  "FormatError",
+]);
+
 export interface PdfTextLayer {
   tokens: PageToken[];
   pages: number;

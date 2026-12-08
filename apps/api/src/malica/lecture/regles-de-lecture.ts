@@ -37,11 +37,15 @@ export interface ReglesDeLecture {
   readonly lettres: LexiqueDesLettres;
   /** Ce que la couche de texte d'un PDF peut avoir perdu et se croire encore (`laCoucheSeCroit`). */
   readonly couche: PertesAdmises;
+  /** Le nombre de premières pages d'un PDF relues en image (`lecture.pages_max`). */
+  readonly pagesMax: number;
 }
 
 /** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
 const PART_PERDUE = "lecture.part_perdue_admise";
 const HAUTEUR_PERDUE = "lecture.hauteur_perdue_admise";
+/** Les premières pages d'un PDF relues en image (`ref.socle_params`). */
+const PAGES_MAX = "lecture.pages_max";
 
 /** Le format d'identifiant dont la forme de lecture est celle du matricule fiscal. */
 const MATRICULE = "matricule_fiscal";
@@ -54,7 +58,7 @@ export async function lireLesReglesDeLecture(
   packId: string,
   jour: string,
 ): Promise<ReglesDeLecture> {
-  const [conventions, mois, formats, controles, mots, unites, motsDesDates, pertes] =
+  const [conventions, mois, formats, controles, mots, unites, motsDesDates, reglages] =
     await Promise.all([
       db.query<{
         ordre: ConventionDeDate["ordre"];
@@ -111,7 +115,7 @@ export async function lireLesReglesDeLecture(
         `select distinct on (code) code, value_num from ref.socle_params
         where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
         order by code, valid_from desc`,
-        [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE]],
+        [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX]],
       ),
     ]);
 
@@ -122,8 +126,8 @@ export async function lireLesReglesDeLecture(
     throw new Error(`lecture : aucune forme de lecture du matricule au pack (${jour})`);
   }
   const controle = controles.rows[0];
-  const perte = (code: string): number => {
-    const v = pertes.rows.find((r) => r.code === code)?.value_num;
+  const reglage = (code: string): number => {
+    const v = reglages.rows.find((r) => r.code === code)?.value_num;
     if (v === null || v === undefined)
       throw new Error(`lecture : réglage absent du pack : ${code}`);
     return Number(v);
@@ -165,6 +169,7 @@ export async function lireLesReglesDeLecture(
     },
     codeDuMatricule: MATRICULE,
     lettres,
-    couche: { part: perte(PART_PERDUE), hauteur: perte(HAUTEUR_PERDUE) },
+    couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
+    pagesMax: reglage(PAGES_MAX),
   };
 }
