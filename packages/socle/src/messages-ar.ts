@@ -474,6 +474,9 @@ export const ar: Dict = {
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
   "cab.file.alerte.avoir": "إشعار دائن",
   "cab.file.alerte.autre_societe": "شركة أخرى",
+  "pme.verif.alerte.type_non_reconnu":
+    "نوع الوثيقة غير معروف: قُرئت دون نموذج، ولم يُثبَت منها أي شيء. حدّدوا نوع الوثيقة قبل المتابعة.",
+  "cab.file.alerte.type_non_reconnu": "نوع غير معروف",
   "pme.capture.verif.bon": "صحيح",
   "pme.capture.pay.titre#one": "مدفوعة بالفعل؟",
   "pme.capture.pay.titre": "مدفوعة بالفعل؟",

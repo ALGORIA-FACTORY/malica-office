@@ -13,6 +13,7 @@ import type { AlerteDeLecture, CodeAlerteDeLecture } from "@malica/socle/alerte-
 import type { MessageKey } from "@malica/socle/messages";
 
 export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
+  type_non_reconnu: "pme.verif.alerte.type_non_reconnu",
   non_lue: "pme.verif.alerte.non_lue",
   total_absent: "pme.verif.alerte.total_absent",
   total_en_ecart: "pme.verif.alerte.total_en_ecart",
@@ -23,6 +24,7 @@ export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
 
 /** La pastille courte d'une alerte, dans la file du cabinet. */
 export const CLE_DE_LA_PASTILLE: Record<CodeAlerteDeLecture, MessageKey> = {
+  type_non_reconnu: "cab.file.alerte.type_non_reconnu",
   non_lue: "cab.file.alerte.non_lue",
   total_absent: "cab.file.alerte.total_absent",
   total_en_ecart: "cab.file.alerte.total_en_ecart",

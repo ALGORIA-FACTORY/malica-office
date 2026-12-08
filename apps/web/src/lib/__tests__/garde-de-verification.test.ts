@@ -16,8 +16,8 @@ describe("la garde de « C'est bon »", () => {
     expect(gardeDeVerification(undefined, false)).toEqual({ offert: true, aConfirmer: false });
   });
 
-  it("ne s'offre pas quand il n'y a rien à confirmer (total absent, rien de lu)", () => {
-    for (const code of ["non_lue", "total_absent"] as const) {
+  it("ne s'offre pas quand il n'y a rien à confirmer (total absent, rien de lu, type non reconnu)", () => {
+    for (const code of ["non_lue", "total_absent", "type_non_reconnu"] as const) {
       const g = gardeDeVerification({ code, niveau: "bloque" }, true);
       expect(g).toEqual({ offert: false, aConfirmer: false });
     }
@@ -40,6 +40,7 @@ describe("la garde de « C'est bon »", () => {
         "total_absent",
         "total_en_ecart",
         "total_non_verifie",
+        "type_non_reconnu",
       ].sort(),
     );
   });

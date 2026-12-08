@@ -13,7 +13,11 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { chargerLePlan, contexteDeLaGrille } from "./jeu.ts";
-import { grilleDuTitre, type TitreDeGrille } from "./le-titre-designe-la-grille.ts";
+import {
+  grilleDeLaPiece,
+  grilleDuTitre,
+  type TitreDeGrille,
+} from "./le-titre-designe-la-grille.ts";
 
 const BASE = process.env["DATABASE_URL_ADMIN"];
 
@@ -129,6 +133,52 @@ describe("le titre en tête d'un bloc (audit OCR du 8 décembre 2026, E-05 à E-
   });
 });
 
+describe("un titre arabe et le type déclaré (pilote du 8 décembre 2026)", () => {
+  const ARABE: readonly TitreDeGrille[] = [
+    ...AVEC_FACTURE,
+    { grille: "extrait_rne", forme: "مضمون من السجل الوطني للمؤسسات" },
+  ];
+  it("un titre arabe d'un mot par jeton se lit de droite à gauche", () => {
+    // la couche de texte d'un PDF : le premier mot à DROITE
+    const plan = "مضمون من السجل الوطني للمؤسسات".split(" ").map((text, i) => ({
+      page: 1,
+      ordinal: i,
+      text,
+      x0: 0.82 - i * 0.08,
+      y0: 0.05,
+      x1: 0.89 - i * 0.08,
+      y1: 0.07,
+    }));
+    assert.equal(grilleDuTitre(plan, ARABE, REGLES), "extrait_rne");
+  });
+
+  const TYPES = [
+    { grille: "facture", type: "facture_achat" },
+    { grille: "facture_electronique", type: "facture_achat" },
+    { grille: "statuts", type: "statuts" },
+    { grille: "contrat_commercial", type: "contrat" },
+    { grille: "contrat_cdi", type: "contrat" },
+  ];
+  const reperes = { titresDeGrille: AVEC_FACTURE, reglesDuTitre: REGLES, grillesDesTypes: TYPES };
+  const sansTitre = ligne("ATLAS VERGER CONSEIL", 0.05, 0.02);
+  it("sans titre ni déclaration : aucune grille, jamais la facture par défaut", () => {
+    assert.equal(grilleDeLaPiece(sansTitre, reperes, null, "facture"), null);
+  });
+  it("sans titre, le type déclaré que lit une seule grille la désigne", () => {
+    assert.equal(grilleDeLaPiece(sansTitre, reperes, "statuts", "facture"), "statuts");
+  });
+  it("une facture déclarée garde la grille facture", () => {
+    assert.equal(grilleDeLaPiece(sansTitre, reperes, "facture_achat", "facture"), "facture");
+  });
+  it("un type que lisent plusieurs grilles ne désigne rien : le moteur ne choisit pas", () => {
+    assert.equal(grilleDeLaPiece(sansTitre, reperes, "contrat", "facture"), null);
+  });
+  it("le titre imprimé l'emporte sur la déclaration", () => {
+    const plan = ligne("RELEVÉ DE COMPTE", 0.05, 0.02);
+    assert.equal(grilleDeLaPiece(plan, reperes, "statuts", "facture"), "releve_bancaire");
+  });
+});
+
 describe("les titres de la base", { skip: !BASE }, () => {
   let pool: pg.Pool;
   before(() => {
@@ -177,7 +227,9 @@ describe("les titres de la base", { skip: !BASE }, () => {
       assert.ok(grilles.has(t.grille), `« ${t.forme} » désigne une grille absente : ${t.grille}`);
       // Le titre seul, en capitales, sur la première ligne : une forme qui en commencerait une
       // autre d'une AUTRE grille, de même longueur, la rendrait muette (deux grilles désignées =
-      // aucune) ; la plus longue l'emporte (« Facture d'avoir » sur « Facture »).
+      // aucune) ; la plus longue l'emporte (« Facture d'avoir » sur « Facture »). Un titre arabe
+      // se pose de droite à gauche, comme la page l'imprime : son premier mot à droite.
+      const rtl = /\p{Script=Arabic}/u.test(t.forme);
       const plan = t.forme
         .toUpperCase()
         .split(" ")
@@ -185,9 +237,9 @@ describe("les titres de la base", { skip: !BASE }, () => {
           page: 1,
           ordinal: i,
           text,
-          x0: 0.1 + i * 0.1,
+          x0: rtl ? 0.82 - i * 0.1 : 0.1 + i * 0.1,
           y0: 0.05,
-          x1: 0.18 + i * 0.1,
+          x1: rtl ? 0.9 - i * 0.1 : 0.18 + i * 0.1,
           y1: 0.07,
         }));
       assert.equal(

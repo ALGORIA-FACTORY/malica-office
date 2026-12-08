@@ -281,6 +281,73 @@ describe(
       });
     });
 
+    describe("une pièce juridique, et une pièce lue sans grille (pilote du 8 décembre 2026)", () => {
+      it("des statuts lus sous leur grille : leur type, leur en-tête, aucun total réclamé", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "statuts", [
+          ["denomination", nom, "conforme"],
+          ["date_acte", "2024-03-15", "conforme"],
+        ]);
+        const p = await dansLaListe(id);
+        assert.equal(p.typeLuDocument, "statuts");
+        assert.equal(p.alerte ?? null, null);
+      });
+
+      const sansGrille = (pieceId: string, champs: unknown[]) =>
+        serveur("capture", "inscrireChampsLus", {
+          pieceId,
+          packId,
+          jour: JOUR_D_ESSAI,
+          grille: null,
+          issue: "aucune",
+          champs,
+        });
+      const TENTATIVE = {
+        champ: null,
+        rang: null,
+        instance: null,
+        valeur: null,
+        statut: null,
+        citations: [],
+      };
+
+      it("lue sans grille : aucun type lu, l'écran dit que le type n'est pas reconnu", async () => {
+        const id = await pieceVideDeFacture();
+        // une lecture précédente sous la grille facture : la plus récente fait foi
+        await inscrire(id, "facture", [["date_operation", "1978-12-31", "conforme"]]);
+        await sansGrille(id, [TENTATIVE]);
+        const p = await dansLaListe(id);
+        assert.equal(p.typeLu ?? null, null);
+        assert.deepEqual(p.alerte, { code: "type_non_reconnu", niveau: "bloque" });
+        const observee = (await rpc(dirigeant, "capture.lectureObservee", id, "fr")) as {
+          grille: unknown;
+          champs: unknown[];
+        };
+        assert.equal(observee.grille, null);
+        assert.deepEqual(observee.champs, [], "aucune valeur de la grille facture ne survit");
+        assert.equal(await rpc(dirigeant, "capture.vueDeLaLecture", id), null);
+        for (const langue of [fr, en, ar])
+          assert.ok(langue["pme.verif.alerte.type_non_reconnu"], "le texte est dit en fr, en, ar");
+      });
+
+      it("la porte refuse un champ sans grille", async () => {
+        const id = await pieceVideDeFacture();
+        await assert.rejects(
+          sansGrille(id, [
+            {
+              champ: "date_operation",
+              rang: null,
+              instance: null,
+              valeur: "2026-01-01",
+              statut: "conforme",
+              citations: [{ page: 1, ordinal: 0 }],
+            },
+          ]),
+          /refus\.saisie\.mal_formee/u,
+        );
+      });
+    });
+
     describe("la vue d'un relevé et d'un procès-verbal", () => {
       type Vue = {
         grille: string;

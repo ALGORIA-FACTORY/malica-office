@@ -56,6 +56,8 @@ interface ContexteLecture {
     recueLe: string;
     /** Le sens confirmé par la personne (`sensConfirme`), s'il l'est. */
     sens?: "achat" | "vente";
+    /** Le type de document confirmé par la personne, s'il l'est. */
+    typeDeclare?: string;
   };
   packId: string;
   /** La devise du dossier. */
@@ -317,6 +319,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     },
     tiers: contexte.tiers,
     ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+    ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
   });
   const decimalesDe = (lu: Construite) =>
     (

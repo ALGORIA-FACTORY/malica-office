@@ -132,6 +132,70 @@ export function datesDuPlan(
   });
 }
 
+/** Les mots d'une écriture, comparés sans accent ni casse, la ponctuation retirée. */
+function motsComparables(s: string): string[] {
+  return comparable(s)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((m) => m !== "");
+}
+
+/** `aiguille` est-elle une suite de mots consécutifs de `meule` ? */
+function contientLaSuite(meule: readonly string[], aiguille: readonly string[]): boolean {
+  if (aiguille.length === 0) return false;
+  for (let i = 0; i + aiguille.length <= meule.length; i++)
+    if (aiguille.every((m, k) => meule[i + k] === m)) return true;
+  return false;
+}
+
+/**
+ * LES DATES ÉTRANGÈRES À LA PIÈCE (pilote du 8 décembre 2026). Une date de naissance imprimée
+ * sur un extrait du RNE ou des statuts n'est la date d'aucune grille qui ne la demande pas : lue
+ * sous son libellé « Date de naissance » (au-dessus d'elle), le repère « Date » de la facture la
+ * prenait pour la date d'opération (1978-12-31).
+ *
+ * Rend les indices des jetons dont la date est annoncée par une tournure `formes`
+ * (`ref.formes_des_valeurs`, domaine `date_hors_piece`) : le libellé est ce qui la précède sur sa
+ * rangée depuis la valeur précédente, ou, quand elle commence sa rangée, la rangée juste
+ * au-dessus. Le moteur ne les reçoit pas comme dates : il ne les affirme donc pour aucun champ.
+ * Aucune tournure n'est écrite ici (R4).
+ */
+export function datesHorsPiece(
+  plan: readonly PageToken[],
+  dates: readonly { readonly date: string | null }[],
+  formes: readonly string[],
+): ReadonlySet<number> {
+  const suites = formes.map(motsComparables).filter((f) => f.length > 0);
+  const horsPiece = new Set<number>();
+  if (suites.length === 0) return horsPiece;
+  const memeLigne = (a: PageToken, b: PageToken) =>
+    a.page === b.page &&
+    Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  /** Les mots qui précèdent `depuis` sur la rangée de `ancre`, jusqu'à une autre date. */
+  const libelleAvant = (depuis: number, ancre: PageToken): string[] => {
+    const textes: string[] = [];
+    for (let k = depuis; k >= 0; k--) {
+      const t = plan[k]!;
+      if (!memeLigne(t, ancre) || dates[k]?.date) break;
+      textes.unshift(t.text);
+    }
+    return motsComparables(textes.join(" "));
+  };
+  plan.forEach((t, i) => {
+    if (!dates[i]?.date) return;
+    let libelle = libelleAvant(i - 1, t);
+    const precedent = plan[i - 1];
+    if (
+      libelle.length === 0 &&
+      precedent &&
+      precedent.page === t.page &&
+      t.y0 - precedent.y1 < 1.5 * (t.y1 - t.y0)
+    )
+      libelle = libelleAvant(i - 1, precedent);
+    if (suites.some((f) => contientLaSuite(libelle, f))) horsPiece.add(i);
+  });
+  return horsPiece;
+}
+
 /**
  * La date écrite en toutes lettres que le jeton `i` commence (« trente | juin | deux | mille |
  * vingt-six ») : les jetons qui le suivent dans l'ordre de lecture, sur sa rangée ou la suivante

@@ -52,6 +52,7 @@ describe(
     async function lire(
       plan: NomDePlan,
       modifier?: (p: ReturnType<typeof chargerLePlan>) => ReturnType<typeof chargerLePlan>,
+      typeDeclare?: string,
     ) {
       const inscrits: ChampsLusAInscrire[] = [];
       const grillesLues: string[] = [];
@@ -97,6 +98,7 @@ describe(
             raisonSociale: DOSSIER_FICTIF.raisonSociale,
           },
           tiers: [],
+          ...(typeDeclare ? { typeDeclare } : {}),
         },
       );
       const lecture = {
@@ -148,13 +150,35 @@ describe(
       assert.equal(i.champs.find((c) => c.champ === "montant_recu")?.statut, "prouve");
     });
 
-    it("une pièce sans titre connu se lit comme avant : jamais typée, la grille facture", async () => {
-      const r = await lire("pv-ago", (p) => p.filter((t) => !/^PROC[ÈE]S/iu.test(t.text)));
+    const sansTitre = (p: ReturnType<typeof chargerLePlan>) =>
+      p.filter((t) => !/^PROC[ÈE]S/iu.test(t.text));
+
+    it("une pièce sans titre connu ni type déclaré se lit SANS GRILLE : rien n'est affirmé", async () => {
+      const r = await lire("pv-ago", sansTitre);
+      assert.equal(r.rendue, r.lecture, "la lecture rendue est celle du lecteur");
       assert.ok(
         r.grillesLues.every((g) => g === "facture"),
         `grilles lues : ${r.grillesLues.join(",")}`,
       );
-      assert.ok(r.inscrits.every((i) => i.grille === "facture"));
+      assert.equal(r.inscrits.length, 1);
+      const i = r.inscrits[0]!;
+      assert.equal(i.grille, null, "aucune grille : le type n'est pas reconnu");
+      assert.equal(i.issue, "aucune");
+      assert.deepEqual(
+        i.champs.map((c) => c.champ),
+        [null],
+        "une seule ligne de tentative, aucune valeur",
+      );
+    });
+
+    it("sans titre, le type DÉCLARÉ par la personne désigne la grille", async () => {
+      const r = await lire("pv-ago", sansTitre, "pv_ago");
+      assert.equal(r.inscrits[0]?.grille, "pv_ago");
+    });
+
+    it("une facture déclarée sans titre reconnu reste lue par la grille facture", async () => {
+      const r = await lire("pv-ago", sansTitre, "facture_achat");
+      assert.equal(r.inscrits[0]?.grille, "facture");
     });
   },
 );

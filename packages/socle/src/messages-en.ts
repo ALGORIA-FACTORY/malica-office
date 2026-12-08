@@ -492,6 +492,9 @@ export const en: Dict = {
   "cab.file.alerte.total_non_verifie": "Total unchecked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
+  "pme.verif.alerte.type_non_reconnu":
+    "Document type not recognised: it was read without a template, and nothing was asserted from it. Say what kind of document it is before you continue.",
+  "cab.file.alerte.type_non_reconnu": "Type not recognised",
   "pme.capture.verif.bon": "Looks right",
   "pme.capture.pay.titre#one": "Already paid?",
   "pme.capture.pay.titre": "Already paid?",

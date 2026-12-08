@@ -530,6 +530,9 @@ export const fr = {
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
+  "pme.verif.alerte.type_non_reconnu":
+    "Type de pièce non reconnu : elle a été lue sans grille, et rien n’en a été affirmé. Indiquez de quel document il s’agit avant de continuer.",
+  "cab.file.alerte.type_non_reconnu": "Type non reconnu",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",

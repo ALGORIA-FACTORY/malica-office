@@ -19,8 +19,9 @@
  * - parmi les blocs qui restent, le titre est imprimé le plus GRAND : seuls comptent ceux dont la
  *   hauteur atteint celle du plus grand, à la `tolerance` près (réglage du pack). « FACTURE » en
  *   tête l'emporte sur « Bon de livraison N° 45 » cité en petit dans le corps ;
- * - zéro ou deux grilles à égalité : rien n'est désigné, la pièce se lit comme avant, par la
- *   grille « facture » — le moteur ne devine pas un type.
+ * - zéro ou deux grilles à égalité : le titre ne désigne rien — le moteur ne devine pas un type.
+ *   `grilleDeLaPiece` décide alors : le type déclaré, sinon aucune grille ;
+ * - une ligne arabe se lit de droite à gauche : ses blocs se rangent du bord droit.
  *
  * Sans réglage (`regles` nul), la règle stricte d'origine : la forme commence la ligne entière, et
  * toute concurrence ne désigne rien.
@@ -50,6 +51,8 @@ function mots(s: string): string[] {
     .filter((m) => m !== "");
 }
 
+const ECRITURE_ARABE = /\p{Script=Arabic}/u;
+
 interface Bloc {
   readonly mots: readonly string[];
   /** Après chaque mot, le texte brut qui le termine porte-t-il un deux-points ? */
@@ -72,7 +75,11 @@ function blocsDeLaPage(plan: readonly PageToken[], ecart: number): Bloc[] {
   }
   const blocs: Bloc[] = [];
   for (const l of lignes) {
-    const jetons = l.jetons.sort((a, b) => a.x0 - b.x0);
+    // Une ligne arabe se lit de droite à gauche : ses mots, un jeton chacun (la couche de texte
+    // d'un PDF), se rangent dans l'ordre de lecture, le premier à droite.
+    const arabes = l.jetons.filter((t) => ECRITURE_ARABE.test(t.text)).length;
+    const rtl = arabes * 2 > l.jetons.length;
+    const jetons = l.jetons.sort((a, b) => (rtl ? b.x1 - a.x1 : a.x0 - b.x0));
     let courant: PageToken[] = [];
     const fermer = () => {
       if (courant.length === 0) return;
@@ -94,7 +101,8 @@ function blocsDeLaPage(plan: readonly PageToken[], ecart: number): Bloc[] {
     };
     for (const t of jetons) {
       const avant = courant[courant.length - 1];
-      if (avant && t.x0 - avant.x1 > ecart * Math.min(l.h, t.y1 - t.y0)) fermer();
+      const blanc = avant ? (rtl ? avant.x0 - t.x1 : t.x0 - avant.x1) : 0;
+      if (avant && blanc > ecart * Math.min(l.h, t.y1 - t.y0)) fermer();
       courant.push(t);
     }
     fermer();
@@ -167,4 +175,38 @@ export function grilleDuTitre(
     : candidats;
   const designees = new Set(retenus.map((c) => c.grille));
   return designees.size === 1 ? [...designees][0]! : null;
+}
+
+/** Ce que la pièce dit de son type, et ce que le référentiel sait des grilles. */
+export interface ReperesDuType {
+  readonly titresDeGrille?: readonly TitreDeGrille[];
+  readonly reglesDuTitre?: ReglesDuTitre;
+  /** Les grilles en vigueur et le type de document de chacune (`ref.grilles.document_type`). */
+  readonly grillesDesTypes?: readonly { readonly grille: string; readonly type: string }[];
+}
+
+/**
+ * La grille par laquelle la pièce se lit, ou `null` : AUCUNE n'est désignée (pilote du
+ * 8 décembre 2026 : un titre non reconnu ne retombe plus en silence sur la grille facture).
+ *
+ * 1. Le titre imprimé désigne sa grille (`grilleDuTitre`), la facture comprise.
+ * 2. Sinon, le type que la personne a DÉCLARÉ : une déclaration de facture garde la grille de la
+ *    facture (`grilleDeFacture`, parmi celles du type) ; un type que lit une seule grille la
+ *    désigne. Un type que plusieurs grilles lisent (« document de gouvernance », « contrat ») ne
+ *    désigne rien : le moteur ne choisit pas entre elles.
+ * 3. Sinon, `null` : à l'appelant de dire honnêtement que le type n'est pas reconnu.
+ */
+export function grilleDeLaPiece(
+  plan: readonly PageToken[],
+  reperes: ReperesDuType,
+  typeDeclare: string | null,
+  grilleDeFacture: string,
+): string | null {
+  const titre = grilleDuTitre(plan, reperes.titresDeGrille ?? [], reperes.reglesDuTitre ?? null);
+  if (titre !== null || typeDeclare === null) return titre;
+  const duType = (reperes.grillesDesTypes ?? [])
+    .filter((g) => g.type === typeDeclare)
+    .map((g) => g.grille);
+  if (duType.includes(grilleDeFacture)) return grilleDeFacture;
+  return duType.length === 1 ? duType[0]! : null;
 }
