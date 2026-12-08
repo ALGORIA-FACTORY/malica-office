@@ -36,7 +36,6 @@ import { PiedDeLecture } from "@/components/malica/pied-de-lecture";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
-import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
