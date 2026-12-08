@@ -30,6 +30,7 @@ import {
 import { TexteReplie } from "@/components/malica/texte-replie";
 import { useI18n, type MessageKey } from "@/i18n";
 import { certitudeEnPourcent, messagePourLeClient, nomDeLaSource } from "@malica/socle/conseil";
+import { direAuClient } from "@/lib/dire-au-client";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -221,13 +222,14 @@ function QuestionsDesClients() {
     ]);
 
   const decider = useMutation({
-    mutationFn: (input: {
+    mutationFn: async (input: {
       arbitrage: Arbitrage;
       decision: DecisionArbitrage;
       reponse?: string | null;
       article?: string | null;
-    }) =>
-      office().conseil.decider(
+    }) => {
+      const dire = await direAuClient(input.arbitrage.langue);
+      return office().conseil.decider(
         input.arbitrage.id,
         input.decision,
         input.reponse ?? null,
@@ -238,8 +240,10 @@ function QuestionsDesClients() {
           input.reponse ?? null,
           input.article ?? null,
           nomsConnus,
+          dire,
         ),
-      ),
+      );
+    },
     onSuccess: async () => {
       setErreur(null);
       setEnEdition(null);
@@ -468,7 +472,9 @@ function QuestionsDesClients() {
                                   className="num border border-border bg-secondary/40 px-2 py-1.5 text-[10.5px] text-signal-info"
                                   title={s.validFrom ?? undefined}
                                 >
-                                  {nomDeLaSource(s, nomsConnus, locale)}
+                                  {nomDeLaSource(s, nomsConnus, locale, (_l, cle, vars) =>
+                                    t(cle, vars),
+                                  )}
                                 </li>
                               ))
                             )}
