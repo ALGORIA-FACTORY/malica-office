@@ -233,6 +233,36 @@ describe("l'état de l'accueil", () => {
       etatDeLAccueil({ avancement: 1, enAttente: 0, retournees: 0, enRetard: 0, aExporter: 0 }),
     ).toBe("en_ordre");
   });
+  it("jamais « en ordre » tant que des pièces attendent leur lecture", () => {
+    // Recette Play, 7 décembre 2026 : « décembre est bouclé » au-dessus de « À lire · 4 ».
+    expect(
+      etatDeLAccueil({
+        avancement: 1,
+        enAttente: 0,
+        retournees: 0,
+        enRetard: 0,
+        documentsNonLus: 4,
+      }),
+    ).toBe("en_lecture");
+    expect(
+      etatDeLAccueil({
+        avancement: 1,
+        enAttente: 0,
+        retournees: 0,
+        enRetard: 2,
+        documentsNonLus: 4,
+      }),
+    ).toBe("en_retard");
+    expect(
+      etatDeLAccueil({
+        avancement: 1,
+        enAttente: 0,
+        retournees: 0,
+        enRetard: 0,
+        documentsNonLus: 0,
+      }),
+    ).toBe("en_ordre");
+  });
   it("jamais « en ordre » tant que les échéances ne sont pas lues", () => {
     expect(
       etatDeLAccueil({ avancement: 1, enAttente: 0, retournees: 0, enRetard: null, aExporter: 0 }),

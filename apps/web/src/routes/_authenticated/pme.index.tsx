@@ -36,6 +36,8 @@ import { PastilleAEnvoyer } from "@/components/malica/file-locale";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
 import { usePme } from "@/components/malica/pme-context";
 import { useAccueil } from "@/hooks/use-accueil";
+import { ChoixDuMois } from "@/components/malica/choix-du-mois";
+import { moisDeLAdresse } from "@/lib/mois-de-l-adresse";
 import { arriveeAPresenter, useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import {
@@ -80,6 +82,8 @@ export const Route = createFileRoute("/_authenticated/pme/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  // Le mois que montre la carte de TVA, choisi sur la carte (recette Play, 7 décembre 2026).
+  validateSearch: moisDeLAdresse,
   component: Accueil,
 });
 
@@ -194,6 +198,18 @@ function PmeHome() {
   const periode = currentPeriod();
   const a = useAccueil(periode);
   const navigate = useNavigate();
+  /*
+   * La carte de TVA peut regarder un autre mois (`?mois=`). Elle lit alors la même série,
+   * arrêtée à ce mois : le chiffre est celui que l'accueil aurait montré ce mois-là. Le reste de
+   * l'écran (Malica, ce qui attend) reste au mois du jour.
+   */
+  const { mois: moisDemande } = Route.useSearch();
+  const carte = useAccueil(moisDemande ?? periode);
+  const moisAvecChiffre = new Set(
+    [...a.serie, ...carte.serie]
+      .filter((m) => m.solde !== null && !m.aucunePiece)
+      .map((m) => m.periode),
+  );
 
   /*
    * -------------------------------------- LA BARRE DE QUESTION MÈNE À L'ÉCRAN
@@ -290,6 +306,13 @@ function PmeHome() {
       new Date(`${p}-01T00:00:00Z`),
     );
   const moisCourant = mois(periode);
+  // Le mois de la carte, avec son année dès qu'il n'est pas de l'année en cours.
+  const moisDeLaCarte = (p: string) =>
+    p.slice(0, 4) === periode.slice(0, 4)
+      ? mois(p)
+      : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+          new Date(`${p}-01T00:00:00Z`),
+        );
 
   /*
    * ============================================ LE PETIT LIBELLÉ DE LA CARTE DE TVA
@@ -307,13 +330,16 @@ function PmeHome() {
    *    libellé nomme, et seulement quand il y en a plusieurs.
    */
   const plusieursSocietes = pme.dossiers.length > 1;
-  const kickerTva = a.tvaEnCours
+  const kickerTva = carte.tvaEnCours
     ? plusieursSocietes
       ? t("pme.home.tva.kicker.attente.societe", { societe: pme.orgName })
       : t("pme.home.tva.kicker.attente")
     : plusieursSocietes
-      ? t("pme.home.tva.kicker.societe", { month: mois(a.tva.periode), societe: pme.orgName })
-      : t("pme.home.tva.kicker", { month: mois(a.tva.periode) });
+      ? t("pme.home.tva.kicker.societe", {
+          month: moisDeLaCarte(carte.tva.periode),
+          societe: pme.orgName,
+        })
+      : t("pme.home.tva.kicker", { month: moisDeLaCarte(carte.tva.periode) });
 
   /*
    * ================================================= « PRESQUE » À 0 %, ET POURQUOI
@@ -341,9 +367,13 @@ function PmeHome() {
    * `null` d'un côté ou de l'autre et elle l'avoue : « pas encore de quoi
    * comparer » plutôt qu'un zéro qui passerait pour une stagnation.
    */
+  /*
+   * Recette Play, 7 décembre 2026 : « Pas encore de quoi comparer » sous « Une échéance est en
+   * retard » — une phrase sans sujet, qui ne répondait à rien. Faute d'écart, la carte se tait.
+   */
   const ecartPhrase =
     a.ecart === null
-      ? t("pme.home.ecart.inconnu")
+      ? null
       : a.moisDeSuite >= 2
         ? t("pme.home.ecart.suite", {
             ecart: montantSigne(a.ecart, locale),
@@ -454,6 +484,7 @@ function PmeHome() {
     aExporter: aExporter.length,
     chezLeCabinet: a.chezLeCabinet,
     enAttente: a.enAttente,
+    documentsNonLus: a.documentsNonLus,
     mois: moisCourant,
   });
   const aRegler = etat === "a_regler";
@@ -541,13 +572,20 @@ function PmeHome() {
          * le téléphone les lit plus bas, dans ses rangées.
          */}
         <div className="bureau-kpis">
-          <Link
-            to="/pme/tva"
-            search={{ mois: a.tva.periode }}
-            className="mois"
-            aria-busy={a.tvaEnCours || undefined}
-          >
-            <span className="k">{kickerTva}</span>
+          <div className="mois" aria-busy={carte.tvaEnCours || undefined}>
+            <ChoixDuMois
+              periode={carte.tva.periode}
+              moisCourant={periode}
+              libelle={kickerTva}
+              avecChiffre={moisAvecChiffre}
+              choisir={(p) =>
+                void navigate({
+                  to: "/pme",
+                  search: p === periode ? {} : { mois: p },
+                  replace: true,
+                })
+              }
+            />
             {nonAssujetti ? (
               <span className="v">
                 <b className="t">{t("pme.home.tva.nonAssujetti")}</b>
@@ -556,21 +594,23 @@ function PmeHome() {
               <>
                 <span className="v">
                   <b>
-                    {a.tva.solde === null ? "—" : montant(a.tva.solde.replace(/^-/, ""), locale)}
+                    {carte.tva.solde === null
+                      ? "—"
+                      : montant(carte.tva.solde.replace(/^-/, ""), locale)}
                   </b>
                   {/* En chargement, aucun sens : « à confirmer » serait déjà un état. */}
                   {/* La devise suit le montant : sans solde, pas de « TND » orphelin (recette H-14). */}
                   <u>
-                    {a.tva.solde === null ? null : `${a.devise} `}
-                    {a.tvaEnCours
+                    {carte.tva.solde === null ? null : `${carte.devise} `}
+                    {carte.tvaEnCours
                       ? null
-                      : a.tva.aucunePiece
+                      : carte.tva.aucunePiece
                         ? t("pme.tva.aucunePiece")
-                        : sensDuSolde(a.tva.solde) === "inconnu"
+                        : sensDuSolde(carte.tva.solde) === "inconnu"
                           ? t("pme.tva.soldeInconnu")
-                          : sensDuSolde(a.tva.solde) === "nul"
+                          : sensDuSolde(carte.tva.solde) === "nul"
                             ? t("pme.tva.soldeNul")
-                            : sensDuSolde(a.tva.solde) === "du"
+                            : sensDuSolde(carte.tva.solde) === "du"
                               ? t("pme.home.reverser")
                               : t("pme.home.credit")}
                   </u>
@@ -578,20 +618,31 @@ function PmeHome() {
                 <span className="dt">
                   <span>
                     {t("pme.tva.col.collectee")}{" "}
-                    <b>{a.tva.collectee === null ? "—" : montant(a.tva.collectee, locale)}</b>
+                    <b>
+                      {carte.tva.collectee === null ? "—" : montant(carte.tva.collectee, locale)}
+                    </b>
                   </span>
                   <span>
                     {t("pme.tva.col.deductible")}{" "}
-                    <b>{a.tva.recuperee === null ? "—" : montant(a.tva.recuperee, locale)}</b>
+                    <b>
+                      {carte.tva.recuperee === null ? "—" : montant(carte.tva.recuperee, locale)}
+                    </b>
                   </span>
                   {/* Une pièce que la TVA ne compte pas se dit : le chiffre est incomplet. */}
-                  {a.tva.horsDuCalcul > 0 ? (
-                    <span>{t("pme.home.tva.horsCalcul", { count: a.tva.horsDuCalcul })}</span>
+                  {carte.tva.horsDuCalcul > 0 ? (
+                    <span>{t("pme.home.tva.horsCalcul", { count: carte.tva.horsDuCalcul })}</span>
                   ) : null}
                 </span>
               </>
             )}
-          </Link>
+            {/* Toute la carte mène à l'écran de TVA de ce mois ; le choix du mois passe au-dessus. */}
+            <Link
+              to="/pme/tva"
+              search={{ mois: carte.tva.periode }}
+              className="voir"
+              aria-label={t("pme.home.tva.ouvrir", { mois: moisDeLaCarte(carte.tva.periode) })}
+            />
+          </div>
           {/* Les charges, et leur sens : la tuile d'hier, en une ligne sous le chiffre. Au bureau,
             l'indicateur porte le total HT du mois : la lecture de l'écran Charges (sa ligne sous
             « Toutes les sociétés »), jamais un calcul d'ici ; absent, « — », jamais « 0 ». */}
@@ -1043,6 +1094,7 @@ function phraseDeLAccueil(
     aExporter: number;
     chezLeCabinet: number;
     enAttente: number;
+    documentsNonLus: number;
     mois: string;
   },
 ) {
@@ -1057,6 +1109,8 @@ function phraseDeLAccueil(
       return t("pme.home.voix.aExporter", { count: n.aExporter });
     case "chez_le_cabinet":
       return t("pme.home.voix.chezLeCabinet", { count: n.chezLeCabinet, mois: n.mois });
+    case "en_lecture":
+      return t("pme.home.voix.enLecture", { count: n.documentsNonLus });
     case "echeances_a_lire":
       return t("pme.home.voix.echeancesALire");
     default:
@@ -1071,7 +1125,7 @@ function CarteMalica({
   children,
 }: {
   titre: string;
-  sous: string;
+  sous: string | null;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -1092,7 +1146,7 @@ function CarteMalica({
           {t("malica.chat.her")}
         </span>
         <h3>{titre}</h3>
-        <p>{sous}</p>
+        {sous ? <p>{sous}</p> : null}
         {children}
       </span>
       <span className="stack" aria-hidden="true">
@@ -1168,6 +1222,7 @@ function AccueilDesSocietes() {
         aExporter: 0,
         chezLeCabinet: etatDesPieces.chezLeCabinet,
         enAttente: etatDesPieces.enAttente,
+        documentsNonLus: etatDesPieces.documentsNonLus,
         mois,
       });
   const sous =

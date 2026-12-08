@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useState } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
@@ -202,6 +203,22 @@ function Comptabilite() {
 
 /* ====================================================== cabinet et équipe */
 
+/**
+ * Le formulaire tel que la base le rend : il sème les champs, et dit si la saisie
+ * diffère encore de ce qui est enregistré (rien de changé, rien à enregistrer).
+ */
+function formulaireDesReglages(r: ReglagesCabinet) {
+  return {
+    seuilLot: String(Math.round(r.seuilConfianceLot * 100)),
+    seuilRevue: String(Math.round(r.seuilConfianceRevue * 100)),
+    doubleValidation: r.doubleValidationAuDela ?? "",
+    proactives: r.propositionsProactives,
+    capacite: String(r.capaciteDossiers),
+    ton: r.ton,
+    panneau: panneauOuvertParDefaut("cabinet"),
+  };
+}
+
 function CabinetEtEquipe() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
@@ -247,19 +264,19 @@ function CabinetEtEquipe() {
   const [panneau, setPanneau] = useState(true);
   const [seme, setSeme] = useState(false);
   const [edition, setEdition] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
     const r = reglages.data;
     if (!r || seme) return;
-    setSeuilLot(String(Math.round(r.seuilConfianceLot * 100)));
-    setSeuilRevue(String(Math.round(r.seuilConfianceRevue * 100)));
-    setDoubleValidation(r.doubleValidationAuDela ?? "");
-    setProactives(r.propositionsProactives);
-    setCapacite(String(r.capaciteDossiers));
-    setTon(r.ton);
-    setPanneau(panneauOuvertParDefaut("cabinet"));
+    const f = formulaireDesReglages(r);
+    setSeuilLot(f.seuilLot);
+    setSeuilRevue(f.seuilRevue);
+    setDoubleValidation(f.doubleValidation);
+    setProactives(f.proactives);
+    setCapacite(f.capacite);
+    setTon(f.ton);
+    setPanneau(f.panneau);
     setSeme(true);
   }, [reglages.data, seme]);
 
@@ -278,16 +295,15 @@ function CabinetEtEquipe() {
         ton,
         seuilCertitudeConseil: courant.seuilCertitudeConseil,
       }),
+    // L'édition se referme quand la coche du bouton a fini (`auRepos`) : refermée
+    // aussitôt, le bouton disparaissait avant d'avoir dit que c'était fait.
     onSuccess: async () => {
       setErreur(null);
-      setMessage(t("cab.settings.enregistre"));
       definirPanneauParDefaut("cabinet", panneau);
       await qc.invalidateQueries({ queryKey: ["cab-reglages", org.id] });
-      setEdition(false);
       setSeme(false);
     },
     onError: (e: unknown) => {
-      setMessage(null);
       setErreur(texteDeLErreur(e, OU, t("common.error")));
     },
   });
@@ -328,6 +344,15 @@ function CabinetEtEquipe() {
     pourcent(seuilLot) && pourcent(seuilRevue) && Number(seuilRevue) <= Number(seuilLot);
 
   const verrou = !edition || enregistrer.isPending;
+  const enBase = formulaireDesReglages(courant);
+  const inchange =
+    seuilLot === enBase.seuilLot &&
+    seuilRevue === enBase.seuilRevue &&
+    doubleValidation.trim() === enBase.doubleValidation &&
+    proactives === enBase.proactives &&
+    capacite === enBase.capacite &&
+    ton === enBase.ton &&
+    panneau === enBase.panneau;
 
   return (
     <div className="space-y-8">
@@ -345,7 +370,6 @@ function CabinetEtEquipe() {
             className="border border-foreground px-4 py-2 text-sm font-semibold"
             onClick={() => {
               setErreur(null);
-              setMessage(null);
               setEdition(true);
             }}
           >
@@ -537,22 +561,22 @@ function CabinetEtEquipe() {
       <div className="flex flex-wrap items-center gap-3">
         {expert && edition ? (
           <>
-            <button
-              type="button"
-              disabled={
-                enregistrer.isPending ||
-                !seuilLot ||
-                !seuilRevue ||
-                !capacite ||
-                !ton ||
-                !seuilsValides ||
-                bornes.length > 0
+            <BoutonDEnregistrement
+              libelle={t("cab.settings.enregistrer")}
+              fait={t("cab.settings.enregistre")}
+              enCours={enregistrer.isPending}
+              faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
+              inchange={inchange}
+              incomplet={
+                !seuilLot || !seuilRevue || !capacite || !ton || !seuilsValides || bornes.length > 0
               }
               onClick={() => enregistrer.mutate(courant)}
-              className="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
-            >
-              {t("cab.settings.enregistrer")}
-            </button>
+              auRepos={() => {
+                enregistrer.reset();
+                setEdition(false);
+              }}
+              classe="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
+            />
             <button
               type="button"
               className="border border-border px-4 py-2.5 text-sm"
@@ -561,7 +585,6 @@ function CabinetEtEquipe() {
                 setEdition(false);
                 setSeme(false);
                 setErreur(null);
-                setMessage(null);
               }}
             >
               {t("common.cancel")}
@@ -577,7 +600,6 @@ function CabinetEtEquipe() {
             {t("relation.seuilsInvalides")}
           </span>
         ) : null}
-        {message ? <span className="text-[12.5px] text-signal-ok">{message}</span> : null}
         {erreur ? (
           <span role="alert" className="text-[12.5px] text-signal-stop">
             {erreur}
@@ -616,12 +638,10 @@ function FuseauDuCabinet() {
   });
   const acces = useMonAcces(org.id);
   const [saisie, setSaisie] = useState<string | null>(null);
-  const [fait, setFait] = useState(false);
   const enregistrer = useMutation({
     mutationFn: (valeur: string | null) =>
       office().parametrage.definirFuseauDuCabinet(org.id, valeur),
     onSuccess: async () => {
-      setFait(true);
       setSaisie(null);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-fuseau", org.id] }),
@@ -652,10 +672,7 @@ function FuseauDuCabinet() {
             list={listeId}
             value={valeur}
             placeholder={defaut}
-            onChange={(e) => {
-              setFait(false);
-              setSaisie(e.target.value);
-            }}
+            onChange={(e) => setSaisie(e.target.value)}
             aria-label={t("cab.settings.fuseau.titre")}
             className="min-h-[48px] border border-border bg-background px-3 text-[13px]"
           />
@@ -665,16 +682,23 @@ function FuseauDuCabinet() {
             ))}
           </datalist>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={valeur.trim() === "" || valeur === regle || enregistrer.isPending}
+            {/* Pas « Enregistrer les réglages » : deux boutons du même nom
+                sur la page, et un seul enregistrait les réglages. La coche ne
+                répond qu'à ce bouton ; « Rétablir » s'annonce à part, plus bas. */}
+            <BoutonDEnregistrement
+              libelle={t("cab.settings.fuseau.enregistrer")}
+              fait={t("cab.settings.enregistre")}
+              enCours={enregistrer.isPending}
+              faitLe={
+                enregistrer.isSuccess && enregistrer.variables !== null
+                  ? enregistrer.submittedAt
+                  : 0
+              }
+              inchange={valeur.trim() === regle}
+              incomplet={valeur.trim() === ""}
               onClick={() => enregistrer.mutate(valeur.trim())}
-              className="min-h-[48px] border border-foreground bg-foreground px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
-            >
-              {/* Pas « Enregistrer les réglages » : deux boutons du même nom
-                  sur la page, et un seul enregistrait les réglages. */}
-              {t("cab.settings.fuseau.enregistrer")}
-            </button>
+              classe="w-full min-h-[48px] border border-foreground bg-foreground px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
+            />
             <button
               type="button"
               disabled={!fuseau.data.regle || enregistrer.isPending}
@@ -688,11 +712,13 @@ function FuseauDuCabinet() {
       ) : (
         <p className="num mt-3 text-[13px]">{fuseau.data.regle ? fuseau.data.fuseau : defaut}</p>
       )}
-      {fait ? (
-        <p role="status" className="mt-2 text-[12.5px] text-signal-ok">
-          {t("cab.settings.enregistre")}
-        </p>
-      ) : null}
+      {/* Rétablir le défaut se voit (le champ revient au défaut, le bouton s'éteint) ;
+          il s'entend ici, faute de coche sur son propre bouton. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {enregistrer.isSuccess && enregistrer.variables === null
+          ? t("cab.settings.enregistre")
+          : ""}
+      </span>
       {enregistrer.isError ? (
         <p role="alert" className="mt-2 text-[12.5px] text-signal-stop">
           {texteDeLErreur(enregistrer.error, OU, t("common.error"))}

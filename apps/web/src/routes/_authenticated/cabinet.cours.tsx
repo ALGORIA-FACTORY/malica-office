@@ -49,7 +49,6 @@ function CabinetCours() {
   const [date, setDate] = useState("");
   const [source, setSource] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [enregistre, setEnregistre] = useState(false);
 
   useMalicaPanel(<MalicaNote>{t("cab.cours.malica")}</MalicaNote>, [locale]);
 
@@ -72,17 +71,18 @@ function CabinetCours() {
         // d'un seul dossier se fait depuis sa pièce.
         motif: c.derogation?.motif ?? null,
       }),
-    onMutate: () => {
-      setErreur(null);
-      setEnregistre(false);
-    },
+    onMutate: () => setErreur(null),
     onSuccess: async () => {
-      setEnregistre(true);
       await qc.invalidateQueries({ queryKey: ["cours-de-change", org.id] });
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
+  // Un autre cours se prépare : la coche du précédent ne se rejoue pas sur lui.
+  const choisir = (poser: (v: string) => void, v: string) => {
+    saisir.reset();
+    poser(v);
+  };
   const devises = cours.data?.devises ?? [];
   const sources = cours.data?.sources ?? [];
   const pret = Boolean(devise && vers && devise !== vers && date && source);
@@ -100,7 +100,11 @@ function CabinetCours() {
         <div className="grid gap-2.5 sm:grid-cols-4">
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
             {t("cab.cours.devise")}
-            <select value={devise} onChange={(e) => setDevise(e.target.value)} className={champ}>
+            <select
+              value={devise}
+              onChange={(e) => choisir(setDevise, e.target.value)}
+              className={champ}
+            >
               <option value="">—</option>
               {devises.map((d) => (
                 <option key={d} value={d}>
@@ -111,7 +115,11 @@ function CabinetCours() {
           </label>
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
             {t("cab.cours.vers")}
-            <select value={vers} onChange={(e) => setVers(e.target.value)} className={champ}>
+            <select
+              value={vers}
+              onChange={(e) => choisir(setVers, e.target.value)}
+              className={champ}
+            >
               <option value="">—</option>
               {devises.map((d) => (
                 <option key={d} value={d}>
@@ -125,13 +133,17 @@ function CabinetCours() {
             <input
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => choisir(setDate, e.target.value)}
               className={`num ${champ}`}
             />
           </label>
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
             {t("cab.cours.source")}
-            <select value={source} onChange={(e) => setSource(e.target.value)} className={champ}>
+            <select
+              value={source}
+              onChange={(e) => choisir(setSource, e.target.value)}
+              className={champ}
+            >
               <option value="">—</option>
               {sources.map((s) => (
                 <option key={s.code} value={s.code}>
@@ -147,13 +159,9 @@ function CabinetCours() {
             vers={vers}
             enCours={saisir.isPending}
             portees={["cabinet"]}
+            faitLe={saisir.isSuccess ? saisir.submittedAt : 0}
             onEnregistrer={(c) => saisir.mutate(c)}
           />
-        ) : null}
-        {enregistre ? (
-          <p role="status" className="text-[12.5px] font-medium text-signal-ok">
-            {t("cab.cours.enregistre")}
-          </p>
         ) : null}
         {erreur ? (
           <p role="alert" className="text-[12.5px] text-signal-stop">

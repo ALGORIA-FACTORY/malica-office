@@ -1,0 +1,107 @@
+/*
+ * Le bouton qui enregistre dit lui-même que c'est fait (recette du 7 décembre 2026) :
+ * il se resserre en pastille, une coche s'y trace, il reprend sa forme. La fin de
+ * « tient » rend la main au composant (`bouton-d-enregistrement.tsx`), qui importe
+ * cette feuille : elle arrive avec lui sur les deux surfaces, la PME et la
+ * comptabilité, sans que l'une charge la feuille de l'autre.
+ *
+ * Le bouton garde la peau de sa surface (`.btn` côté PME, les classes du cabinet de
+ * l'autre) : cette feuille ne pose que le geste. L'anneau et la coche prennent la
+ * couleur du texte du bouton (`currentColor`), c'est-à-dire l'encre que chaque surface
+ * pose sur son accent (`--on-acc` côté PME, l'encre de chaque bouton du cabinet) ; la
+ * pastille garde le fond du bouton. Le rayon aussi vient de la surface : rond sur la
+ * pilule de la PME, carré dans l'édition à angles vifs du cabinet.
+ *
+ * `button.bouton-enregistrer` sous la surface pèse (0,2,1) : un cran au-dessus de
+ * `[data-surface="pme"] .btn` (0,2,0), quel que soit l'ordre d'arrivée des feuilles
+ * découpées par écran.
+ */
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  max-width: 100%;
+  overflow: hidden;
+  transition:
+    max-width 0.42s var(--e-entre),
+    background var(--t-touche),
+    opacity var(--t-touche);
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer > * {
+  grid-area: 1/1;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .libelle {
+  white-space: nowrap;
+  transition: opacity 0.18s ease;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"])
+  button.bouton-enregistrer:is([data-etat="cours"], [data-etat="fait"])
+  .libelle {
+  position: absolute;
+  inset-inline: 0;
+  opacity: 0;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .anneau {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  animation: bouton-enregistrer-tourne 0.7s linear infinite;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"])
+  button.bouton-enregistrer[data-etat="fait"] {
+  /* Une pastille, pas un trait : sa largeur rejoint la hauteur d'un bouton (44 px). */
+  min-width: 2.75rem;
+  max-width: 3rem;
+  padding-inline: 0;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"])
+  button.bouton-enregistrer[data-etat="fait"][disabled] {
+  opacity: 1;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .coche {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation:
+    bouton-enregistrer-trace 0.36s cubic-bezier(0.65, 0, 0.35, 1) 0.3s forwards,
+    bouton-enregistrer-tient 1.4s linear forwards;
+}
+@keyframes bouton-enregistrer-tourne {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bouton-enregistrer-trace {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes bouton-enregistrer-tient {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer {
+    transition: none;
+  }
+  :is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .anneau {
+    animation-duration: 1.6s;
+  }
+  :is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .coche {
+    stroke-dashoffset: 0;
+    animation: bouton-enregistrer-tient 1.4s linear forwards;
+  }
+}

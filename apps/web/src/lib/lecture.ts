@@ -256,6 +256,8 @@ export function etatDeLAccueil(a: {
   aExporter?: number;
   /** Les pièces chez le cabinet, pas encore prises en charge (recette du 27 novembre 2026, UX-18). */
   chezLeCabinet?: number;
+  /** Les pièces déposées que Malica n'a pas encore lues (recette Play du 7 décembre 2026). */
+  documentsNonLus?: number;
 }):
   | "vide"
   | "a_regler"
@@ -263,6 +265,7 @@ export function etatDeLAccueil(a: {
   | "en_retard"
   | "a_exporter"
   | "chez_le_cabinet"
+  | "en_lecture"
   | "echeances_a_lire"
   | "en_ordre" {
   if (a.avancement === null) return "vide";
@@ -273,6 +276,8 @@ export function etatDeLAccueil(a: {
   if ((a.aExporter ?? 0) > 0) return "a_exporter";
   // Recette du 27 novembre 2026 : « novembre est bouclé » avec 2 pièces encore chez le cabinet.
   if ((a.chezLeCabinet ?? 0) > 0) return "chez_le_cabinet";
+  // Recette Play, 7 décembre 2026 : « décembre est bouclé » au-dessus de « À lire · 4 ».
+  if ((a.documentsNonLus ?? 0) > 0) return "en_lecture";
   // Local, 24 novembre 2026 : « novembre est bouclé » au-dessus d'échéances encore « — ».
   if (a.enRetard === null) return "echeances_a_lire";
   return "en_ordre";

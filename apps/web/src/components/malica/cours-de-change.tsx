@@ -26,6 +26,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Aide } from "@/components/malica/aide";
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useI18n } from "@/i18n";
 import { coursSaisi } from "@/lib/cours-saisi";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -45,7 +46,9 @@ export interface CoursAEnregistrer {
  * Le formulaire d'un cours : le taux, pour une unité de la devise, et le
  * motif d'une dérogation. Un geste. `portees` : pour qui une dérogation peut
  * valoir ici (ce dossier n'existe que depuis une pièce) ; `motifExige` : une
- * correction dit toujours pourquoi.
+ * correction dit toujours pourquoi. `faitLe` : l'instant du dernier cours
+ * enregistré, que le bouton confirme lui-même ; depuis la pièce, le formulaire
+ * se referme sur le cours appliqué, qui le dit mieux qu'une coche.
  */
 export function FormulaireDuCours({
   devise,
@@ -53,6 +56,7 @@ export function FormulaireDuCours({
   enCours,
   portees,
   motifExige = false,
+  faitLe = 0,
   onEnregistrer,
 }: {
   devise: string;
@@ -60,6 +64,7 @@ export function FormulaireDuCours({
   enCours: boolean;
   portees: ReadonlyArray<DerogationDeCours["portee"]>;
   motifExige?: boolean;
+  faitLe?: number;
   onEnregistrer: (c: CoursAEnregistrer) => void;
 }) {
   const { t } = useI18n();
@@ -135,13 +140,14 @@ export function FormulaireDuCours({
           </select>
         </label>
       ) : null}
-      <button
-        type="submit"
-        disabled={enCours || !pret}
-        className="col-span-2 min-h-[48px] border border-foreground bg-foreground px-4 text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
-      >
-        {enCours ? t("common.loading") : t("cab.cours.enregistrer")}
-      </button>
+      <BoutonDEnregistrement
+        libelle={t("cab.cours.enregistrer")}
+        fait={t("cab.cours.enregistre")}
+        enCours={enCours}
+        faitLe={faitLe}
+        incomplet={!pret}
+        classe="col-span-2 w-full min-h-[48px] border border-foreground bg-foreground px-4 text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
+      />
     </form>
   );
 }

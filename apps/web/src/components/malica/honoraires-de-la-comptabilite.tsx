@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP, CHAMP_NUM, LignesEditables } from "@/components/malica/lignes-d-honoraires";
@@ -824,10 +825,11 @@ export function MandatDuClient({
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const today = new Date().toISOString().slice(0, 10);
-  // « Mandat enregistré » vit ici, pas dans le formulaire : enregistrer ouvre
-  // un mandat NOUVEAU, le formulaire renaît sur lui (sa clé), et le message
-  // mourait avec l'ancien — rien ne s'affichait (recette du 11 novembre 2026).
-  const [enregistre, setEnregistre] = useState(false);
+  // L'instant du dernier enregistrement vit ici, pas dans le formulaire :
+  // enregistrer ouvre un mandat NOUVEAU, le formulaire renaît sur lui (sa clé),
+  // et le retour mourait avec l'ancien (recette du 11 novembre 2026). Le bouton
+  // du formulaire renaissant rejoue la coche depuis cet instant.
+  const [faitLe, setFaitLe] = useState(0);
   const mandats = useQuery({
     queryKey: ["cab-hono-mandats", org.id],
     queryFn: () => office().honoraires.mandats(org.id),
@@ -866,8 +868,8 @@ export function MandatDuClient({
       compteADate={compteADate}
       somme={somme}
       dansLaFiche
-      enregistre={enregistre}
-      setEnregistre={setEnregistre}
+      faitLe={faitLe}
+      setFaitLe={setFaitLe}
     />
   );
 }
@@ -880,12 +882,12 @@ function FormulaireMandat({
   compteADate,
   somme,
   dansLaFiche = false,
-  enregistre,
-  setEnregistre,
+  faitLe,
+  setFaitLe,
 }: {
-  /** Le retour d'enregistrement, tenu au-dessus du formulaire, qui renaît. */
-  enregistre: boolean;
-  setEnregistre: (v: boolean) => void;
+  /** L'instant du dernier enregistrement (0 sinon), tenu au-dessus du formulaire, qui renaît. */
+  faitLe: number;
+  setFaitLe: (v: number) => void;
   clientTenantId: string;
   clientName: string;
   mandat: MandatHonoraires | null;
@@ -927,7 +929,7 @@ function FormulaireMandat({
         couverture: mode === "temps" ? [] : couverture,
       }),
     onSuccess: () => {
-      setEnregistre(true);
+      setFaitLe(Date.now());
       rafraichir();
     },
     onError: (e) => setErreur(texteDeLErreur(e, "components/malica/honoraires", t("common.error"))),
@@ -935,12 +937,24 @@ function FormulaireMandat({
   const clore = useMutation({
     mutationFn: () => office().honoraires.cloreMandat(mandat!.id),
     onSuccess: () => {
+      // Le formulaire renaît sans mandat : la coche d'un enregistrement passé ne s'y rejoue pas.
+      setFaitLe(0);
       setConfirmer(false);
       rafraichir();
     },
     onError: (e) => setErreur(texteDeLErreur(e, "components/malica/honoraires", t("common.error"))),
   });
 
+  // Un mandat ne se corrige pas : réenregistrer le même clôt l'un pour rouvrir son double.
+  const inchange =
+    mandat !== null &&
+    mode === mandat.mode &&
+    frequence === mandat.frequence &&
+    jour === String(mandat.jourFacturation) &&
+    forfait === (mandat.forfait ?? "") &&
+    tauxHoraire === (mandat.tauxHoraire ?? "") &&
+    delai === String(mandat.delaiPaiementJours) &&
+    couverture.join("\n") === mandat.couverture.join("\n");
   const avecForfait = mode === "forfait" || mode === "mixte";
   const avecTaux = mode === "temps" || mode === "mixte";
   const ajouterCouverture = () => {
@@ -954,8 +968,8 @@ function FormulaireMandat({
       onSubmit={(e) => {
         e.preventDefault();
         setErreur(null);
-        setEnregistre(false);
-        definir.mutate();
+        setFaitLe(0);
+        if (!inchange) definir.mutate();
       }}
       className="min-w-0 space-y-4"
     >
@@ -1220,16 +1234,17 @@ function FormulaireMandat({
         </p>
         {erreur ? <p className="mt-3 text-[12px] text-marigold-on-ink">{erreur}</p> : null}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-background/20 pt-4">
-          <button
-            type="submit"
-            disabled={definir.isPending}
-            className="border border-background bg-background px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-foreground hover:bg-marigold hover:border-marigold disabled:opacity-40"
-          >
-            {t("cab.hono.mandat.enregistrer")}
-          </button>
-          <span role={enregistre ? "status" : undefined} className="text-[11px] text-background/80">
-            {enregistre ? t("cab.hono.mandat.enregistre") : t("cab.hono.mandat.note")}
-          </span>
+          <BoutonDEnregistrement
+            libelle={t("cab.hono.mandat.enregistrer")}
+            fait={t("cab.hono.mandat.enregistre")}
+            enCours={definir.isPending}
+            faitLe={faitLe}
+            inchange={inchange}
+            classe="border border-background bg-background px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-foreground hover:bg-marigold hover:border-marigold disabled:opacity-40"
+          />
+          {/* La note reste : ce qu'elle dit (le précédent se clôt, un nouveau s'ouvre,
+              daté) est vrai avant comme après, et l'en-tête montre la date du nouveau. */}
+          <span className="text-[11px] text-background/80">{t("cab.hono.mandat.note")}</span>
         </div>
       </div>
     </form>
