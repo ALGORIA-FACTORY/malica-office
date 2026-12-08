@@ -108,9 +108,9 @@ select p.id, 'carte_identification_fiscale', m.ordre, m.motif, false, '{}'::json
    -- libellé bilingue précède la valeur, son arabe juste à gauche : le moteur, lui, ne prend pas
    -- un libellé arabe à gauche sans deux-points (sens de lecture), d'où les motifs du matricule
    -- et de la date aussi.
-   (1, $m$(?<![\p{L}'’])(?:Raison sociale|Nom et pr[ée]nom)(?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<raison_sociale>[^\p{Script=Arabic}:]+?)\s+(?=Nom commercial|Enseigne|Forme juridique|Activit[ée]|Adresse|R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Matricule|[\p{Script=Arabic}]|$)$m$),
-   (2, $m$(?<![\p{L}'’])Activit[ée](?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<activite>[^\p{Script=Arabic}:]+?)\s+(?=Adresse|R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Forme juridique|Nom commercial|[\p{Script=Arabic}]|$)$m$),
-   (3, $m$(?<![\p{L}'’])Adresse(?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<adresse>[^\p{Script=Arabic}:]+?)\s+(?=R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Activit[ée]|Forme juridique|[\p{Script=Arabic}]|$)$m$),
+   (1, $m$(?<![\p{L}'’])(?:Raison sociale|Nom et pr[ée]nom)(?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<raison_sociale>[^\p{Script=Arabic}:]+?)(?:\s+(?=Nom commercial|Enseigne|Forme juridique|Activit[ée]|Adresse|R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Matricule|[\p{Script=Arabic}])|\s*$)$m$),
+   (2, $m$(?<![\p{L}'’])Activit[ée](?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<activite>[^\p{Script=Arabic}:]+?)(?:\s+(?=Adresse|R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Forme juridique|Nom commercial|[\p{Script=Arabic}])|\s*$)$m$),
+   (3, $m$(?<![\p{L}'’])Adresse(?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<adresse>[^\p{Script=Arabic}:]+?)(?:\s+(?=R[ée]gime|D[ée]but d|D[ée]livr[ée]e|Activit[ée]|Forme juridique|[\p{Script=Arabic}])|\s*$)$m$),
    (4, $m$(?<![\p{L}'’])Matricule fiscal(?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<matricule_fiscal_complet>\d{7}\s*[A-Za-z]?\s*[/.\s-]\s*[A-Za-z]\s*[/.\s-]\s*[A-Za-z]\s*[/.\s-]\s*\d{3})$m$),
    (5, $m$(?<![\p{L}'’])D[ée]but d['’]activit[ée](?:\s*/\s*[\p{Script=Arabic}\s]+?)?\s*:?\s+(?<date_debut_activite>\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{4}|\d{1,2}(?:er)?\s+\p{L}+\s+\d{4})$m$),
    -- L'attestation : « … atteste que la société ALGORIA FACTORY SARL , société à
