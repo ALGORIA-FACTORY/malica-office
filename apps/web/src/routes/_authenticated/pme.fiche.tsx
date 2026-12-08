@@ -30,6 +30,8 @@ import { useRevenir } from "@/hooks/use-revenir";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { deposerUnPapier } from "@/lib/deposer-un-papier";
+import { vidage } from "@/lib/hors-ligne";
+import { MatriculeDeLaFiche } from "@/components/malica/matricule-de-la-fiche";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { ecrireJourEtMois, joursDuMois, lireJourEtMois } from "@/lib/jour-de-cloture";
 import { RAISON_LONGUE } from "@/lib/lecture";
@@ -206,6 +208,11 @@ function FicheFiscale() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [luDeLaCarte, setLuDeLaCarte] = useState<Set<string>>(new Set());
   const [rangee, setRangee] = useState(false);
+  /** Le matricule lu sur la carte : `undefined` tant qu'aucune carte n'est lue, `null` s'il n'y est pas. */
+  const [matriculeLu, setMatriculeLu] = useState<string | null | undefined>(undefined);
+  /** La clé de la carte dans la file : la correction du matricule cite la pièce qu'elle devient. */
+  const [cleDeLaCarte, setCleDeLaCarte] = useState<string | null>(null);
+  const [matriculeCorrige, setMatriculeCorrige] = useState<{ lettre: boolean } | null>(null);
   const sept = useDossiers();
   /** Le dossier de la bibliothèque où la carte entre : lu dans le référentiel, jamais écrit ici. */
   const dossierDeLaCarte = sept.parCode(
@@ -311,6 +318,7 @@ function FicheFiscale() {
     onSuccess: async (cle) => {
       if (cle === null) return;
       setRangee(true);
+      setCleDeLaCarte(cle);
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
     },
     onError: (e: unknown) =>
@@ -331,7 +339,12 @@ function FicheFiscale() {
       }),
       papier: carte.papier,
     }),
-    onMutate: () => setRangee(false),
+    onMutate: () => {
+      setRangee(false);
+      setCleDeLaCarte(null);
+      setMatriculeLu(undefined);
+      setMatriculeCorrige(null);
+    },
     onSuccess: ({ res, papier }) => {
       setErreur(null);
       const c = res.carte;
@@ -355,6 +368,7 @@ function FicheFiscale() {
         lus.add("debut_activite");
       }
       setLuDeLaCarte(lus);
+      setMatriculeLu(c.matricule_fiscal);
       rangement.mutate(papier);
     },
     onError: (e: unknown) => {
@@ -409,6 +423,37 @@ function FicheFiscale() {
      */
     surRepli: () => importer.mutate("photo"),
   });
+  /*
+   * ========================================== LE MATRICULE, COMPARÉ À LA CARTE
+   *
+   * 7 décembre 2026 : le matricule inscrit à l'inscription se montre ici, et la carte lue le
+   * confirme ou le contredit. La forme de lecture vient du pack (R4) ; la correction passe par
+   * sa porte, sur un geste confirmé, avec la carte rangée comme preuve au journal.
+   */
+  const formatDuMatricule = useQuery({
+    queryKey: ["format-du-matricule", pme.jurisdiction],
+    queryFn: () => office().identity.formatDuMatricule(pme.jurisdiction),
+    enabled: matriculeLu !== undefined,
+    staleTime: Infinity,
+  });
+  const correctionDuMatricule = useMutation({
+    mutationFn: async (matricule: string) => {
+      // La carte part par la file : on attend la pièce qu'elle devient, sans bloquer au-delà.
+      const element = cleDeLaCarte ? await vidage().attendre(cleDeLaCarte, 8_000) : null;
+      return office().identity.corrigerMatricule({
+        tenantId: pme.tenantId,
+        matricule,
+        pieceId: element?.pieceId ?? null,
+      });
+    },
+    onSuccess: async (r) => {
+      setErreur(null);
+      setMatriculeCorrige({ lettre: r.avertissement === "lettre" });
+      await qc.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
   const occupe = lecture.isPending || importer.isPending || rangement.isPending;
 
   const enregistrement = useMutation({
@@ -450,7 +495,8 @@ function FicheFiscale() {
 
   const rien = remplis === 0;
   // Les listes et la fiche viennent de la base ; si elle ne répond pas, on le dit.
-  const echecLecture = regimes.error ?? formes.error ?? courante.error ?? null;
+  const echecLecture =
+    regimes.error ?? formes.error ?? courante.error ?? formatDuMatricule.error ?? null;
   const dateLisible = (iso: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(iso)
       ? new Intl.DateTimeFormat(locale, {
@@ -555,6 +601,24 @@ function FicheFiscale() {
               onImporter={importer.mutate}
             />
           )}
+
+          <MatriculeDeLaFiche
+            inscrit={pme.matricule}
+            lu={matriculeLu}
+            format={formatDuMatricule.data}
+            lecture={archivee}
+            enCours={correctionDuMatricule.isPending}
+            onCorriger={(mf) => correctionDuMatricule.mutate(mf)}
+          />
+          {matriculeCorrige ? (
+            <div className="mur" role="status">
+              <IconeInfo />
+              <p>
+                {t("fiche.mf.corrige")}
+                {matriculeCorrige.lettre ? ` ${t("fiche.mf.lettre")}` : ""}
+              </p>
+            </div>
+          ) : null}
 
           {luDeLaCarte.size > 0 ? (
             <div className="mur">

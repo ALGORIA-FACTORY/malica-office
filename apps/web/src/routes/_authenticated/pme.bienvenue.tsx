@@ -114,7 +114,10 @@ function ouAbsent(valeur: string | null): string {
  *   l'obturateur ouvert.
  * - « Corriger · saisie au clavier » mène à `pme.fiche`, le seul écran qui
  *   écrit ces champs (`identite.etablirFiche`) et qui accepte la frappe.
- *   Naviguer n'est pas appeler : rien n'est ajouté au câblage.
+ *   Le matricule s'y corrige aussi, d'après la carte lue et sur confirmation
+ *   (`identite.corrigerMatricule`, 7 décembre 2026) : la rangée du matricule
+ *   mène donc à un écran qui peut le changer. Naviguer n'est pas appeler :
+ *   rien n'est ajouté au câblage.
  * - Les quatre forfaits rendent cette vue à l'octet près (2507 pour les
  *   quatre, mesuré). Aucun bloc conditionnel d'abonnement n'est donc écrit.
  *
@@ -155,7 +158,7 @@ function Bienvenue() {
     void navigate({ to: promettreLaSuite ? "/pme/suite" : "/pme/capturer" });
   };
 
-  /** « Corriger » : la fiche, seul écran qui écrit ces champs. */
+  /** « Corriger » : la fiche, seul écran qui écrit ces champs — matricule compris, d'après la carte. */
   const corriger = () => {
     arrivee.marquerVue();
     void navigate({ to: "/pme/fiche" });

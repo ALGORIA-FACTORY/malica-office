@@ -35,14 +35,34 @@ const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
 );
 
-/** Assez de mots pour que la couche de texte se croie (le seuil est de douze). */
+/**
+ * Une carte d'identification fiscale complète, que le moteur lit SANS modèle : chaque champ
+ * derrière son libellé (les repères et les motifs de la grille `carte_identification_fiscale`).
+ * Assez de mots pour que la couche de texte se croie (le seuil est de douze).
+ */
+const MATRICULE_DE_LA_CARTE = matriculeDEssai();
 const CARTE_D_ESSAI = [
   "CARTE D'IDENTIFICATION FISCALE",
+  "Raison sociale : SOCIETE D ESSAI SARL",
+  `Matricule fiscal : ${MATRICULE_DE_LA_CARTE}`,
+  "Adresse : RUE DE L ESSAI TUNIS",
+  "Activité : SERVICES AUX ENTREPRISES",
+  "Régime : Réel",
+  "Début d'activité : 1 janvier 2026",
+];
+
+/**
+ * La même carte, sans libellé devant la raison sociale ni devant la date : le moteur ne les lit
+ * pas, et le désignateur — quand sa clé est là — est appelé pour les départager.
+ */
+const CARTE_A_DEPARTAGER = [
+  "CARTE D'IDENTIFICATION FISCALE",
   "SOCIETE D ESSAI SARL",
-  "MATRICULE FISCAL 1234567A",
-  "ADRESSE RUE DE L ESSAI TUNIS",
-  "ACTIVITE SERVICES AUX ENTREPRISES",
-  "DEBUT D ACTIVITE 1 JANVIER 2026",
+  `Matricule fiscal : ${MATRICULE_DE_LA_CARTE}`,
+  "Adresse : RUE DE L ESSAI TUNIS",
+  "Activité : SERVICES AUX ENTREPRISES",
+  "Régime : Réel",
+  "Depuis le 1 janvier 2026",
 ];
 
 /** Un PDF d'une page dont le texte est une vraie couche de texte (aucune image à lire). */
@@ -197,15 +217,59 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await admises(dirigeant), avant);
   });
 
-  it("carte : sous le plafond, la route répond comme avant et la question est comptée", async () => {
-    modele.texte = JSON.stringify({ raison_sociale: null, matricule_fiscal: null });
+  it("carte : sous le plafond, la carte se lit SANS modèle, et la question est comptée", async () => {
     const avant = await admises(dirigeant);
     const appelsAvant = sim.auModele().length;
     const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
     assert.equal(r.statut, 200, JSON.stringify(r.corps));
-    assert.equal(r.corps["contract"] ?? "carte_fiscale.v1", "carte_fiscale.v1");
+    assert.equal(r.corps["contract"], "carte_fiscale.v1");
+    const carte = r.corps["carte"] as Record<string, unknown>;
+    assert.deepEqual(
+      {
+        raison_sociale: carte["raison_sociale"],
+        matricule_fiscal: carte["matricule_fiscal"],
+        adresse: carte["adresse"],
+        activite: carte["activite"],
+        debut_activite: carte["debut_activite"],
+        regime_imposition: carte["regime_imposition"],
+        regime_tva: carte["regime_tva"],
+      },
+      {
+        raison_sociale: "SOCIETE D ESSAI SARL",
+        matricule_fiscal: MATRICULE_DE_LA_CARTE,
+        adresse: "RUE DE L ESSAI TUNIS",
+        activite: "SERVICES AUX ENTREPRISES",
+        debut_activite: "2026-01-01",
+        regime_imposition: "reel",
+        // Ni imprimé ni déduit de la lettre du matricule.
+        regime_tva: null,
+      },
+    );
     assert.equal(await admises(dirigeant), avant + 1);
-    assert.equal(sim.auModele().length, appelsAvant + 1);
+    // Tout est lu : le désignateur n'est pas appelé, même avec sa clé.
+    assert.equal(sim.auModele().length, appelsAvant);
+  });
+
+  it("carte : sans clé DeepSeek, la carte se lit quand même — jamais une erreur interne", async () => {
+    const cle = process.env["DEEPSEEK_API_KEY"];
+    delete process.env["DEEPSEEK_API_KEY"];
+    try {
+      const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_A_DEPARTAGER));
+      assert.equal(r.statut, 200, JSON.stringify(r.corps));
+      const carte = r.corps["carte"] as Record<string, unknown>;
+      assert.equal(carte["matricule_fiscal"], MATRICULE_DE_LA_CARTE);
+      assert.equal(carte["regime_imposition"], "reel");
+      // Ce que le moteur ne lit pas reste vide, et le dit.
+      assert.equal(carte["raison_sociale"], null);
+      assert.equal(carte["debut_activite"], null);
+      const flags = r.corps["flags"] as Array<{ field: string }>;
+      assert.ok(
+        flags.some((f) => f.field === "raison_sociale"),
+        JSON.stringify(flags),
+      );
+    } finally {
+      process.env["DEEPSEEK_API_KEY"] = cle;
+    }
   });
 
   it("carte : au-delà du quota du jour, refus lisible et AUCUN appel au modèle", async () => {
@@ -221,7 +285,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await admises(u), avant, "un refus ne s'inscrit pas");
   });
 
-  it("carte : avec le dossier nommé, le plafond du mois est exigé et l'appel est journalisé", async () => {
+  it("carte : avec le dossier nommé, le plafond du mois est exigé et le départage est journalisé", async () => {
     const u = await creerCompte(`carte-${marque}@essai.local`, mdp);
     assert.ok(u);
     const orgC = await sousIdentite(u.id, async (db) => {
@@ -236,7 +300,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       modele.usage = { prompt_tokens: 1000, completion_tokens: 100 };
       const ok = await poserCarte(
         u,
-        pdfAvecTexte(CARTE_D_ESSAI),
+        pdfAvecTexte(CARTE_A_DEPARTAGER),
         `jurisdiction=TN&tenantId=${orgC}`,
       );
       assert.equal(ok.statut, 200, JSON.stringify(ok.corps));
@@ -250,7 +314,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       const appelsAvant = sim.sortants.length;
       const etranger = await poserCarte(
         u,
-        pdfAvecTexte(CARTE_D_ESSAI),
+        pdfAvecTexte(CARTE_A_DEPARTAGER),
         `jurisdiction=TN&tenantId=${pme}`,
       );
       assert.ok(etranger.statut >= 400 && etranger.statut < 500, JSON.stringify(etranger.corps));
@@ -259,7 +323,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       // Un identifiant mal formé : refus de saisie, avant le débit.
       const mal = await poserCarte(
         u,
-        pdfAvecTexte(CARTE_D_ESSAI),
+        pdfAvecTexte(CARTE_A_DEPARTAGER),
         "jurisdiction=TN&tenantId=pas-un-uuid",
       );
       assert.equal(mal.statut, 400);
@@ -277,10 +341,9 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
   /*
    * 6 décembre 2026, le dirigeant : « l'import de la carte fiscale échoue ». Le désignateur
    * rend l'ABSENCE d'un champ sous la forme de son gabarit — {"page":null,"ordinal":null} —
-   * ou un régime vide. La carte passait cette réponse par un schéma strict : une ZodError,
-   * que la route rendait en « refus.saisie.mal_formee », comme si la personne avait mal
-   * saisi. Et un `ordinal` nul était COERCÉ en 0 : le premier token du plan était cité.
-   * Ce que le modèle rend est une proposition ; ce qui ne désigne rien vaut `null`.
+   * ou une valeur mal formée. Un `ordinal` nul était COERCÉ en 0 : le premier token du plan
+   * était cité. Ce que le modèle rend est une proposition ; ce qui ne désigne rien vaut `null`,
+   * et ce que le moteur a lu reste.
    */
   it("carte : une désignation nulle ou mal formée se lit comme une absence, jamais comme un refus", async () => {
     modele.texte = JSON.stringify({
@@ -290,56 +353,84 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       activite: null,
       debut_activite: { page: 0, ordinal: 2 },
       etablissement: "1.4",
-      regime_imposition: "",
-      regime_tva: { code: "reel" },
     });
-    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_A_DEPARTAGER));
     assert.equal(r.statut, 200, JSON.stringify(r.corps));
     const carte = r.corps["carte"] as Record<string, unknown>;
-    for (const champ of [
-      "raison_sociale",
-      "matricule_fiscal",
-      "adresse",
-      "activite",
-      "etablissement",
-      "regime_imposition",
-      "regime_tva",
-    ]) {
+    for (const champ of ["raison_sociale", "debut_activite", "etablissement"]) {
       assert.equal(carte[champ], null, `${champ} ne désigne rien : il vaut null`);
     }
+    // Le moteur a lu le reste ; le départage ne l'a pas écrasé.
+    assert.equal(carte["adresse"], "RUE DE L ESSAI TUNIS");
+    assert.equal(carte["matricule_fiscal"], MATRICULE_DE_LA_CARTE);
     // Aucune citation n'a été fabriquée à partir d'un ordinal absent.
     const citations = r.corps["citations"] as Array<{ field: string }>;
     assert.ok(
-      !citations.some((c) => ["raison_sociale", "matricule_fiscal", "adresse"].includes(c.field)),
+      !citations.some((c) =>
+        ["raison_sociale", "debut_activite", "etablissement"].includes(c.field),
+      ),
       JSON.stringify(citations),
     );
   });
 
   it("carte : une plage désignée se relit entière — la raison sociale et la date en toutes lettres", async () => {
-    // Le plan de CARTE_D_ESSAI, mot par mot : la ligne 2 porte la raison sociale, la ligne 6 la date.
-    const lignes = CARTE_D_ESSAI.map((l) => l.split(" "));
+    // Le plan de CARTE_A_DEPARTAGER, mot par mot : la ligne 2 porte la raison sociale, la ligne 7
+    // la date (« Depuis le 1 janvier 2026 »).
+    const lignes = CARTE_A_DEPARTAGER.map((l) => l.split(" "));
     const debutDe = (ligne: number) => lignes.slice(0, ligne).reduce((n, l) => n + l.length, 0);
     // La couche de texte numérote ses tokens à partir de 0.
     const raison = debutDe(1);
-    const jour = debutDe(5) + 3;
+    const jour = debutDe(6) + 2;
     modele.texte = JSON.stringify({
       raison_sociale: { page: 1, ordinal: raison, ordinal_end: raison + 3 },
       debut_activite: { page: 1, ordinal: jour, ordinal_end: jour + 2 },
-      regime_imposition: null,
-      regime_tva: null,
     });
-    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_A_DEPARTAGER));
     assert.equal(r.statut, 200, JSON.stringify(r.corps));
     const carte = r.corps["carte"] as Record<string, unknown>;
     assert.equal(carte["raison_sociale"], "SOCIETE D ESSAI SARL");
     assert.equal(carte["debut_activite"], "2026-01-01");
   });
 
-  it("carte : une réponse du modèle illisible est un code de lecture, pas une erreur interne", async () => {
+  it("carte : une réponse du désignateur illisible n'échoue pas la lecture du moteur", async () => {
     modele.texte = "Je ne peux pas lire cette carte.";
-    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_D_ESSAI));
+    const r = await poserCarte(dirigeant, pdfAvecTexte(CARTE_A_DEPARTAGER));
+    assert.equal(r.statut, 200, JSON.stringify(r.corps));
+    const carte = r.corps["carte"] as Record<string, unknown>;
+    assert.equal(carte["matricule_fiscal"], MATRICULE_DE_LA_CARTE);
+    assert.equal(carte["raison_sociale"], null);
+  });
+
+  it("carte : un document dont rien ne se lit est un code de lecture, pas une erreur interne", async () => {
+    modele.texte = JSON.stringify({});
+    const r = await poserCarte(
+      dirigeant,
+      pdfAvecTexte([
+        "BON DE LIVRAISON NUMERO 42 DU MOIS",
+        "LIVRE PAR LE TRANSPORTEUR HABITUEL",
+        "AUCUNE MENTION FISCALE SUR CE PAPIER",
+      ]),
+    );
     assert.equal(r.statut, 500);
     assert.deepEqual(r.corps, { erreur: "lecture.illisible" });
+  });
+
+  it("carte : le lecteur d'image tombé est un code (503), pas une erreur interne", async () => {
+    // Une photo, sans PaddleOCR joignable : le modèle de vision (simulé, injoignable) échoue.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const r = await fetch(`${base}/malica/carte?jurisdiction=TN`, {
+      method: "POST",
+      headers: { authorization: jeton(dirigeant), "content-type": "image/png" },
+      body: new Uint8Array(png),
+    }).then(async (x) => ({
+      statut: x.status,
+      corps: (await x.json()) as Record<string, unknown>,
+    }));
+    assert.equal(r.statut, 503, JSON.stringify(r.corps));
+    assert.deepEqual(r.corps, { erreur: "lecture.indisponible" });
   });
 
   /* ------------------------------------------------------------------ PV */

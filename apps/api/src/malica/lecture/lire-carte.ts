@@ -1,47 +1,87 @@
 /**
  * Lire une carte d'identification fiscale.
  *
- * ================================================== LA MÊME DISCIPLINE
+ * ============================================ COMME UNE FACTURE : PAR LE MOTEUR, SANS MODÈLE
  *
- * Deux passes, comme pour une facture. La première relève ce qui est écrit et
- * où — elle ne sait pas ce qu'elle lit, et c'est très bien : un plan de tokens
- * ne dépend pas du type de document. La seconde DÉSIGNE : elle rend
- * l'emplacement du mot qui porte chaque champ, jamais le mot lui-même.
+ * 7 décembre 2026, décision du dirigeant : la carte se lit comme les pièces, de façon
+ * déterministe, sans IA obligatoire. Elle passait par un désignateur payant (DeepSeek) : sa clé
+ * absente levait une erreur que l'écran disait « erreur interne », et la carte ne se lisait plus.
  *
- * Aucune valeur ne vient donc du modèle. Le matricule affiché à l'écran est
- * relu dans le plan, à l'emplacement désigné, et il pointe la zone de la carte
- * où l'expert peut le vérifier de l'œil.
+ * La chaîne est maintenant celle des pièces hors facture :
+ *
+ *   relevé       `relever()` — la couche de texte d'un PDF, PaddleOCR, le modèle de vision en
+ *                dernier recours ;
+ *   moteur       la grille `carte_identification_fiscale` du pack, au jour de la lecture : les
+ *                repères des dates et du matricule (le moteur Sudoku), le domaine du régime (un
+ *                CODE du référentiel, jamais le mot de la carte), les motifs de lecture de la
+ *                raison sociale, de l'adresse et de l'activité (`lireLaPieceTypee`) ;
+ *   contrat      chaque champ de la grille rendu au contrat `carte_fiscale.v1`, cité au plan.
+ *
+ * Aucune valeur ne vient d'un modèle (R2) : ce que le moteur rend cite les jetons qui le portent.
+ *
+ * ================================================== LE DÉSIGNATEUR, EN DÉPARTAGE SEULEMENT
+ *
+ * Quand la clé DeepSeek est là, et seulement pour les champs que le moteur a laissés vides, le
+ * désignateur peut encore désigner un EMPLACEMENT du plan — jamais une valeur, jamais un régime.
+ * Son échec n'échoue pas la lecture : il laisse le champ vide, comme sans lui.
  *
  * ============================================ LE RÉGIME EST UN CODE, PAS UN MOT
  *
- * La carte imprime « RÉEL » ou « FORFAITAIRE » de vingt façons. Le modèle ne
- * recopie pas ce mot : il choisit un CODE dans la liste que la base lui donne,
- * comme il choisit un code de taux sur une facture. Un code hors liste n'est
- * pas retenu — et la base le refuserait de toute façon.
+ * Le régime d'imposition sort du domaine `regime_imposition` (les codes de `ref.regimes_fiscaux`
+ * et leurs libellés), lu par le moteur derrière son repère. Le régime de TVA ne se DÉDUIT pas de
+ * la lettre du matricule (INCERTAIN) : il n'est rendu que si la carte imprime, mot pour mot,
+ * le libellé d'un régime de TVA du référentiel, et un seul.
  *
  * ================================================== POURQUOI CE DOCUMENT-CI
  *
- * Le référentiel porte déjà : « Condition d'application du taux 3 % aux
- * personnes physiques : présentation de la CARTE D'IDENTIFICATION FISCALE
- * régime réel » — Article 52-I-a. Le droit désigne lui-même cette carte comme
- * la preuve du régime. La lire est plus sûr que de le demander : un dirigeant
- * se trompe sur son régime, la carte non.
+ * Le référentiel porte déjà : « Condition d'application du taux 3 % aux personnes physiques :
+ * présentation de la CARTE D'IDENTIFICATION FISCALE régime réel » — Article 52-I-a. Le droit
+ * désigne lui-même cette carte comme la preuve du régime. La lire est plus sûr que de le
+ * demander : un dirigeant se trompe sur son régime, la carte non.
  */
 
 import { CarteFiscaleV1 } from "@malica/socle/contracts/carte-fiscale.v1";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
+import type { DeviseLue } from "@malica/socle/montant-imprime";
+import { comparable } from "@malica/socle/mot-comparable";
 
 import { callDeepSeek, type DeepSeekResult } from "../conseil/deepseek.ts";
-import {
-  resolveFromTokenPlan,
-  type ConventionDeDate,
-  type FieldCitation,
-  type ReadFlag,
-} from "./token-plan.ts";
-import { parseJsonLoose, relever, toRef } from "./vision.ts";
+import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
+import { jetonsDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku.ts";
+import { resolveFromTokenPlan, type FieldCitation, type ReadFlag } from "./token-plan.ts";
+import { parseJsonLoose, relever, toRef, type Lecteur, type Releve } from "./vision.ts";
 
-import type { CarteLue, LectureDeCarte, TokenRef } from "@malica/socle/ports/malica";
+import type { CarteLue, LectureDeCarte, PageToken, TokenRef } from "@malica/socle/ports/malica";
 
-/** Les champs que le désignateur DÉSIGNE par un emplacement du plan. */
+/** La grille du pack qui lit une carte d'identification fiscale. */
+export const GRILLE_DE_LA_CARTE = "carte_identification_fiscale";
+
+/**
+ * Le contrat `carte_fiscale.v1`, champ par champ, et le champ de la grille qui le porte. C'est
+ * la seule correspondance écrite ici : ce que chaque champ de la grille sait lire (repères,
+ * domaine, motifs) vit en base.
+ */
+const CHAMPS_DE_LA_GRILLE = {
+  raison_sociale: "raison_sociale",
+  matricule_fiscal: "matricule_fiscal_complet",
+  adresse: "adresse",
+  activite: "activite",
+  debut_activite: "date_debut_activite",
+  regime_imposition: "regime_fiscal",
+} as const;
+
+/** Où chaque champ se cite à l'écran (la zone de la carte). */
+const ZONES: Readonly<Record<ChampDesigne, string>> = {
+  raison_sociale: "entete",
+  matricule_fiscal: "entete",
+  adresse: "entete",
+  activite: "corps",
+  debut_activite: "corps",
+  etablissement: "corps",
+};
+
+/** Les champs qui se lisent à un EMPLACEMENT du plan — ceux que le désignateur peut départager. */
 const CHAMPS_DESIGNES = [
   "raison_sociale",
   "matricule_fiscal",
@@ -52,61 +92,263 @@ const CHAMPS_DESIGNES = [
 ] as const;
 type ChampDesigne = (typeof CHAMPS_DESIGNES)[number];
 
+/** Un régime du référentiel, tel que `identite.regimesDisponibles` le rend. */
+export interface RegimeDisponible {
+  readonly axe: "imposition" | "tva";
+  readonly code: string;
+  readonly libelle: string;
+}
+
+/** La grille de la carte et la devise du pack, au jour de la lecture (`capture.contexteDeLaCarte`). */
+export interface ContexteDeLaCarte {
+  readonly contexte: ContexteDuSudoku;
+  readonly devise: DeviseLue;
+}
+
 /**
- * Ce que le désignateur rend : des emplacements, et deux codes choisis — lus
- * comme une PROPOSITION, jamais comme une saisie.
- *
- * ============================================ 6 DÉCEMBRE 2026, « L'IMPORT ÉCHOUE »
- *
- * La réponse passait par un schéma strict. Le désignateur rend l'absence d'un
- * champ sous la forme de son gabarit — `{"page":null,"ordinal":null}` — ou un
- * régime vide : le schéma levait, et la route rendait `refus.saisie.mal_formee`,
- * « les données envoyées sont mal formées », à quelqu'un qui n'avait rien saisi.
- * Pire, un `ordinal` nul était COERCÉ en 0 : le premier token du plan était cité.
- * Et la plage `ordinal_end` n'atteignait jamais le plan, qui la lit sous le nom
- * `ordinalEnd` : une raison sociale se réduisait à son premier mot, une date en
- * toutes lettres à son jour — et ne se lisait donc pas.
- *
- * L'emplacement passe maintenant par `toRef`, la même conversion que celle des
- * pièces : ce qui ne désigne pas un token vaut `null`, et la plage arrive au
- * plan. Les régimes ne sont que des candidats : `codeConnu`, plus bas, ne garde
- * qu'un code de la liste que la base a donnée — le modèle propose, la liste
- * décide, et la base le revalide à l'enregistrement de la fiche.
+ * Le lecteur n'a pas pu relever la carte : PaddleOCR muet et aucun modèle de vision, ou le
+ * modèle de vision en panne. Ce n'est pas la photo : la route le dit par un 503, que l'écran
+ * traduit (« le service a été interrompu »), jamais par une « erreur interne ».
  */
-function designationDeLaCarte(reponse: unknown): {
-  refs: Record<ChampDesigne, TokenRef | null>;
-  regime_imposition: string | null;
-  regime_tva: string | null;
-} {
-  const brut =
-    typeof reponse === "object" && reponse !== null ? (reponse as Record<string, unknown>) : {};
-  const code = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+export class LecteurIndisponible extends Error {
+  constructor() {
+    super("lecture.indisponible");
+    this.name = "LecteurIndisponible";
+  }
+}
+
+/** Ce que la carte a donné, avant le départage. */
+export interface CarteSurLePlan {
+  readonly carte: CarteLue;
+  readonly citations: FieldCitation[];
+  readonly flags: ReadFlag[];
+  /** Les champs restés vides qui appellent le départage (l'établissement n'en est pas). */
+  readonly vides: ChampDesigne[];
+}
+
+const SANS_CITATION = (field: string): ReadFlag => ({ field, code: "MISSING_CITATION" });
+
+/** La plage de jetons, sur une page, que des références du moteur couvrent. */
+function plageDe(refs: readonly { page: number; ordinal: number }[]): TokenRef | null {
+  const premier = refs[0];
+  if (!premier) return null;
+  const surLaPage = refs.filter((r) => r.page === premier.page).map((r) => r.ordinal);
+  const debut = Math.min(...surLaPage);
+  const fin = Math.max(...surLaPage);
+  return fin > debut
+    ? { page: premier.page, ordinal: debut, ordinalEnd: fin }
+    : { page: premier.page, ordinal: debut };
+}
+
+/**
+ * Le régime de TVA, s'il est IMPRIMÉ : le libellé d'un régime du référentiel, mot pour mot, sur
+ * des jetons qui se suivent. Un libellé pris dans un plus long (« assujetti à la TVA » dans
+ * « non assujetti à la TVA ») n'en est pas un ; deux régimes lus, aucun n'est rendu.
+ */
+function regimeImprime(
+  tokens: readonly PageToken[],
+  regimes: readonly RegimeDisponible[],
+): { code: string; ref: TokenRef } | null {
+  const mots = (s: string) =>
+    comparable(s)
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((m) => m.length > 0);
+  // Un mot par jeton découpé : la ponctuation collée ne sépare pas un libellé.
+  const plan = [...tokens]
+    .sort((a, b) => a.page - b.page || a.ordinal - b.ordinal)
+    .flatMap((t) => mots(t.text).map((m) => ({ m, t })));
+  const lus: { code: string; debut: number; fin: number }[] = [];
+  for (const r of regimes) {
+    const cible = mots(r.libelle);
+    if (cible.length === 0) continue;
+    for (let i = 0; i + cible.length <= plan.length; i++) {
+      if (cible.every((m, k) => plan[i + k]!.m === m))
+        lus.push({ code: r.code, debut: i, fin: i + cible.length - 1 });
+    }
+  }
+  const maximaux = lus.filter(
+    (l) =>
+      !lus.some(
+        (x) => x !== l && x.debut <= l.debut && x.fin >= l.fin && x.fin - x.debut > l.fin - l.debut,
+      ),
+  );
+  const codes = new Set(maximaux.map((l) => l.code));
+  if (codes.size !== 1) return null;
+  const l = maximaux[0]!;
+  const refs = plan.slice(l.debut, l.fin + 1).map(({ t }) => t);
+  return { code: l.code, ref: plageDe(refs)! };
+}
+
+/**
+ * Lire la carte sur un plan de jetons : le moteur, la grille, le contrat. Pur (aucune base,
+ * aucun réseau) : la grille arrive avec son contexte.
+ */
+export function lireLaCarteSurLePlan(
+  tokens: readonly PageToken[],
+  { contexte, devise }: ContexteDeLaCarte,
+  regimes: readonly RegimeDisponible[],
+  releve: Pick<Releve, "lecteur" | "marques"> = { lecteur: "pdf-text", marques: [] },
+): CarteSurLePlan {
+  const generatif = releve.lecteur === "vision";
+  const jetons = jetonsDuSudoku(tokens, devise, contexte, generatif);
+  const sortie = resoudreLaPiece(
+    jetons,
+    contexte,
+    undefined,
+    { dossier: null, tiers: [], formes_juridiques: contexte.formesJuridiques, devise: devise.code },
+    releve.marques,
+    releve.lecteur === "pdf-text",
+    generatif,
+  );
+  const typee = lireLaPieceTypee(sortie, jetons, contexte, devise.decimales);
+
+  const citations: FieldCitation[] = [];
+  const flags: ReadFlag[] = [];
+  const vides: ChampDesigne[] = [];
+
+  /** Le champ de la grille, cité au plan ; vide, il dit pourquoi (absent ou signalé). */
+  const prendre = (champ: ChampDesigne & keyof typeof CHAMPS_DE_LA_GRILLE): string | null => {
+    const code = CHAMPS_DE_LA_GRILLE[champ];
+    const lu = typee.champs[code];
+    const ref = lu ? plageDe(lu.refs) : null;
+    if (!lu || !ref) {
+      vides.push(champ);
+      flags.push(
+        sortie.champs[code]?.statut === "signale"
+          ? { field: champ, code: "DESIGNATION_AMBIGUE" }
+          : SANS_CITATION(champ),
+      );
+      return null;
+    }
+    const cite = resolveFromTokenPlan(tokens, champ, ref, "text", ZONES[champ], {
+      zone: ZONES[champ],
+      uiField: `carte.${champ}`,
+    });
+    if (cite.citation) citations.push(cite.citation);
+    return lu.valeur;
+  };
+
+  const regimeLu = typee.champs[CHAMPS_DE_LA_GRILLE.regime_imposition];
+  const regimeConnu =
+    regimeLu && regimes.some((r) => r.axe === "imposition" && r.code === regimeLu.valeur)
+      ? regimeLu
+      : null;
+  if (regimeConnu) {
+    const ref = plageDe(regimeConnu.refs);
+    const cite = ref
+      ? resolveFromTokenPlan(tokens, "regime_imposition", ref, "text", "corps", {
+          zone: "corps",
+          uiField: "carte.regime_imposition",
+        })
+      : null;
+    if (cite?.citation) citations.push(cite.citation);
+  } else {
+    flags.push(SANS_CITATION("regime_imposition"));
+  }
+
+  const tva = regimeImprime(
+    tokens,
+    regimes.filter((r) => r.axe === "tva"),
+  );
+  if (tva) {
+    const cite = resolveFromTokenPlan(tokens, "regime_tva", tva.ref, "text", "corps", {
+      zone: "corps",
+      uiField: "carte.regime_tva",
+    });
+    if (cite.citation) citations.push(cite.citation);
+  } else {
+    flags.push(SANS_CITATION("regime_tva"));
+  }
+
+  const carte: CarteLue = {
+    contract: "carte_fiscale.v1",
+    raison_sociale: prendre("raison_sociale"),
+    matricule_fiscal: prendre("matricule_fiscal"),
+    adresse: prendre("adresse"),
+    activite: prendre("activite"),
+    debut_activite: prendre("debut_activite"),
+    // Le siège ou l'établissement n'a ni repère ni motif dans la grille : seul le départage
+    // peut le désigner.
+    etablissement: null,
+    regime_imposition: regimeConnu?.valeur ?? null,
+    regime_tva: tva?.code ?? null,
+    // La carte ne porte pas la clôture d'exercice : l'expert la renseigne.
+    cloture_exercice: null,
+    field_confidence: {},
+  };
+  // L'établissement ne déclenche pas le départage à lui seul (aucun écran ne le remplit) ; il
+  // est demandé quand le départage a lieu pour un autre champ.
+  flags.push(SANS_CITATION("etablissement"));
+  const { matricule, flag } = matriculeDuPack(carte.matricule_fiscal, contexte);
   return {
-    refs: Object.fromEntries(CHAMPS_DESIGNES.map((c) => [c, toRef(brut[c])])) as Record<
-      ChampDesigne,
-      TokenRef | null
-    >,
-    regime_imposition: code(brut["regime_imposition"]),
-    regime_tva: code(brut["regime_tva"]),
+    carte: { ...carte, matricule_fiscal: matricule },
+    citations,
+    flags: flag ? [...flags, flag] : flags,
+    vides,
   };
 }
 
+/**
+ * Le matricule rendu sous la forme du pack, et sa lettre de contrôle jugée par la règle du pack.
+ * Une lettre discordante AVERTIT (l'effet de la règle en base est `avertit`) : le matricule
+ * reste, et le drapeau le dit à l'écran.
+ */
+function matriculeDuPack(
+  imprime: string | null,
+  contexte: ContexteDuSudoku,
+): { matricule: string | null; flag: ReadFlag | null } {
+  if (imprime === null) return { matricule: null, flag: null };
+  const format = contexte.regles.matricule;
+  const lu = normaliserMatricule(imprime, format);
+  const matricule = lu.forme === "complete" && lu.complet ? lu.complet : imprime;
+  return lettreDeControle(lu, format) === "discordante"
+    ? {
+        matricule,
+        flag: {
+          field: "matricule_fiscal",
+          code: "LETTRE_DE_CONTROLE_DISCORDANTE",
+          detail: matricule,
+        },
+      }
+    : { matricule, flag: null };
+}
+
+/**
+ * Ce que le désignateur rend : des emplacements, lus comme une PROPOSITION, jamais comme une
+ * saisie.
+ *
+ * ============================================ 6 DÉCEMBRE 2026, « L'IMPORT ÉCHOUE »
+ *
+ * La réponse passait par un schéma strict. Le désignateur rend l'absence d'un champ sous la forme
+ * de son gabarit — `{"page":null,"ordinal":null}` — : le schéma levait, et la route rendait
+ * `refus.saisie.mal_formee` à quelqu'un qui n'avait rien saisi. Pire, un `ordinal` nul était
+ * COERCÉ en 0 : le premier token du plan était cité. L'emplacement passe donc par `toRef`, la
+ * même conversion que celle des pièces : ce qui ne désigne pas un token vaut `null`, et la plage
+ * (`ordinal_end`) arrive au plan.
+ */
+function designationDeLaCarte(reponse: unknown): Record<ChampDesigne, TokenRef | null> {
+  const brut =
+    typeof reponse === "object" && reponse !== null ? (reponse as Record<string, unknown>) : {};
+  return Object.fromEntries(CHAMPS_DESIGNES.map((c) => [c, toRef(brut[c])])) as Record<
+    ChampDesigne,
+    TokenRef | null
+  >;
+}
+
 export const SYSTEM_CARTE = `Tu es un désignateur. On te donne le plan de tokens relevé sur une CARTE
-D'IDENTIFICATION FISCALE tunisienne.
+D'IDENTIFICATION FISCALE tunisienne, et la liste des champs que la lecture n'a pas trouvés.
 
 Tu ne transcris JAMAIS une valeur : tu renvoies uniquement l'emplacement du token qui la porte,
 sous la forme {"page":n,"ordinal":n}. Si un élément est absent de la carte, renvoie null — ne
 devine jamais, ne complète jamais depuis ce que tu crois savoir d'une carte tunisienne.
 
-Réponds STRICTEMENT en JSON :
+Réponds STRICTEMENT en JSON, avec les seuls champs demandés, parmi :
 {"raison_sociale":{"page":1,"ordinal":3,"ordinal_end":5},
  "matricule_fiscal":{"page":1,"ordinal":12},
  "adresse":{"page":1,"ordinal":20,"ordinal_end":26},
  "activite":{"page":1,"ordinal":30,"ordinal_end":33},
  "debut_activite":{"page":1,"ordinal":40},
- "etablissement":{"page":1,"ordinal":45,"ordinal_end":47},
- "regime_imposition":"<un code de la liste des régimes d'imposition, ou null>",
- "regime_tva":"<un code de la liste des régimes de TVA, ou null>"}
+ "etablissement":{"page":1,"ordinal":45,"ordinal_end":47}}
 
 Le plan est découpé sur les ESPACES : une valeur peut donc occuper plusieurs tokens contigus. Dans
 ce cas, ajoute "ordinal_end" pour couvrir tous ses tokens — une raison sociale, une adresse, une
@@ -115,39 +357,20 @@ Le MATRICULE FISCAL fait exception : désigne un seul token. Un matricule tunisi
 forme 1234567A/A/M/000 ; s'il est éclaté sur plusieurs tokens, désigne celui qui porte le numéro à
 sept chiffres.
 
-LES DEUX RÉGIMES sont les seuls champs où tu ne désignes pas un token : tu CHOISIS un code dans
-les listes fournies, d'après ce que la carte imprime. Si la carte ne le dit pas clairement, ou si
-aucun code ne correspond, renvoie null. Ne choisis jamais « le plus fréquent ».
-
 N'invente aucun champ. Une carte illisible se rend entièrement à null : c'est une réponse.`;
 
-export async function lireCarteFiscale(params: {
-  dataUrl: string;
-  mime?: string;
-  bytes?: Uint8Array;
-  /** Les régimes que la juridiction connaît, tels que la base les porte. */
-  regimes: ReadonlyArray<{ axe: "imposition" | "tva"; code: string; libelle: string }>;
-  /** La convention de date du pack (`ref.conventions_de_date`). */
-  dates: ConventionDeDate;
-  /**
-   * Reçoit l'appel au modèle désignateur, réussi ou non, pour le journal des
-   * agents. Absent, rien n'est journalisé (la carte d'une personne sans dossier).
-   */
-  noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
-}): Promise<LectureDeCarte> {
-  const cle = process.env["DEEPSEEK_API_KEY"];
-  if (!cle) throw new Error("DEEPSEEK_API_KEY absente : la carte ne peut pas être désignée");
-  const debut = Date.now();
-
-  const releve = await relever({
-    dataUrl: params.dataUrl,
-    mime: params.mime ?? "image/jpeg",
-    ...(params.bytes ? { bytes: params.bytes } : {}),
-  });
-  const tokens = releve.tokens;
-  // Rien de lisible sur la carte : un code que l'écran dit, pas une panne anonyme.
-  if (tokens.length === 0) throw new Error("lecture.vide");
-
+/**
+ * Le départage : le désignateur désigne les champs vides, la valeur se relit au plan. Toute
+ * panne (réseau, réponse illisible) rend la carte telle que le moteur l'a lue.
+ */
+async function departager(
+  tokens: readonly PageToken[],
+  lue: CarteSurLePlan,
+  contexte: ContexteDuSudoku,
+  cle: string,
+  noter: ((resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>) | undefined,
+): Promise<{ lue: CarteSurLePlan; passe: DeepSeekResult | null }> {
+  const demandes: ChampDesigne[] = [...lue.vides, "etablissement"];
   const plan = tokens
     .map(
       (t) =>
@@ -155,13 +378,6 @@ export async function lireCarteFiscale(params: {
     )
     .join("\n")
     .slice(0, 60_000);
-
-  const listeCodes = (axe: "imposition" | "tva") =>
-    params.regimes
-      .filter((r) => r.axe === axe)
-      .map((r) => `${r.code} — ${r.libelle}`)
-      .join("\n") || "(aucun)";
-
   let passe: DeepSeekResult;
   try {
     passe = await callDeepSeek({
@@ -172,8 +388,7 @@ export async function lireCarteFiscale(params: {
         {
           role: "user",
           content:
-            `Codes de régime d'imposition autorisés :\n${listeCodes("imposition")}\n\n` +
-            `Codes de régime de TVA autorisés :\n${listeCodes("tva")}\n\n` +
+            `Champs à désigner : ${demandes.join(", ")}\n\n` +
             `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
             `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
             `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
@@ -182,71 +397,112 @@ export async function lireCarteFiscale(params: {
       ],
     });
   } catch (erreur) {
-    await params.noter?.(null, erreur);
-    throw erreur;
+    await noter?.(null, erreur).catch(() => undefined);
+    console.error("[carte] départage indisponible : la lecture du moteur est rendue", erreur);
+    return { lue, passe: null };
   }
-  await params.noter?.(passe);
-
-  /*
-   * Une réponse qui n'est pas du JSON est une lecture qui n'a rien rendu : un
-   * code, que l'écran dit dans la langue de la personne — pas une panne anonyme.
-   */
-  let reponse: unknown;
+  await noter?.(passe).catch(() => undefined);
+  let refs: Record<ChampDesigne, TokenRef | null>;
   try {
-    reponse = parseJsonLoose(passe.answer);
+    refs = designationDeLaCarte(parseJsonLoose(passe.answer));
   } catch {
-    throw new Error("lecture.illisible");
+    return { lue, passe };
   }
-  const design = designationDeLaCarte(reponse);
-
-  const citations: FieldCitation[] = [];
-  const flags: ReadFlag[] = [];
-  const prendre = (champ: ChampDesigne, genre: "text" | "date", zone: string): string | null => {
-    const lu = genre === "date" ? { date: params.dates } : "text";
-    const r = resolveFromTokenPlan(tokens, champ, design.refs[champ], lu, zone, {
-      zone,
-      uiField: `carte.${champ}`,
-    });
+  const carte: CarteLue = { ...lue.carte };
+  const citations = [...lue.citations];
+  let flags = [...lue.flags];
+  for (const champ of demandes) {
+    const ref = refs[champ];
+    if (!ref) continue;
+    const r = resolveFromTokenPlan(
+      tokens,
+      champ,
+      ref,
+      champ === "debut_activite" ? { date: contexte.regles.dates } : "text",
+      ZONES[champ],
+      { zone: ZONES[champ], uiField: `carte.${champ}` },
+    );
+    if (r.value === null) continue;
+    flags = flags.filter((f) => f.field !== champ);
+    if (champ === "matricule_fiscal") {
+      const { matricule, flag } = matriculeDuPack(r.value, contexte);
+      carte.matricule_fiscal = matricule;
+      if (flag) flags.push(flag);
+    } else carte[champ] = r.value;
     if (r.citation) citations.push(r.citation);
-    if (r.flag) flags.push(r.flag);
-    return r.value;
+  }
+  return {
+    lue: { carte, citations, flags, vides: lue.vides.filter((c) => carte[c] === null) },
+    passe,
   };
+}
 
-  /*
-   * Un code hors liste n'est pas retenu.
-   *
-   * Le modèle peut inventer « micro » ou « simplifié » : ces mots existent
-   * ailleurs, pas ici. On écarte plutôt que de laisser la base refuser plus
-   * tard — l'écran doit montrer un champ vide à compléter, pas une erreur.
+export async function lireCarteFiscale(params: {
+  dataUrl: string;
+  mime?: string;
+  bytes?: Uint8Array;
+  /** Les régimes que la juridiction connaît, tels que la base les porte. */
+  regimes: readonly RegimeDisponible[];
+  /** La grille de la carte et la devise du pack, au jour de la lecture. */
+  contexte: ContexteDeLaCarte;
+  /**
+   * Reçoit l'appel au désignateur, réussi ou non, pour le journal des agents. Absent, rien
+   * n'est journalisé (la carte d'une personne sans dossier).
    */
-  const codeConnu = (axe: "imposition" | "tva", code: string | null) =>
-    code && params.regimes.some((r) => r.axe === axe && r.code === code) ? code : null;
+  noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
+}): Promise<LectureDeCarte> {
+  const debut = Date.now();
 
-  const candidat: CarteLue = {
-    contract: "carte_fiscale.v1",
-    raison_sociale: prendre("raison_sociale", "text", "entete"),
-    matricule_fiscal: prendre("matricule_fiscal", "text", "entete"),
-    adresse: prendre("adresse", "text", "entete"),
-    activite: prendre("activite", "text", "corps"),
-    debut_activite: prendre("debut_activite", "date", "corps"),
-    etablissement: prendre("etablissement", "text", "corps"),
-    regime_imposition: codeConnu("imposition", design.regime_imposition),
-    regime_tva: codeConnu("tva", design.regime_tva),
-    // La carte ne porte pas la clôture d'exercice : l'expert la renseigne.
-    cloture_exercice: null,
-    field_confidence: {},
-  };
+  let releve: Releve;
+  try {
+    releve = await relever({
+      dataUrl: params.dataUrl,
+      mime: params.mime ?? "image/jpeg",
+      ...(params.bytes ? { bytes: params.bytes } : {}),
+    });
+  } catch (erreur) {
+    /*
+     * Un code de lecture (la photo illisible, trop dense, trop longue) passe tel quel : l'écran
+     * le dit. Toute autre panne du relevé est celle du LECTEUR — PaddleOCR muet sans modèle de
+     * vision, ou le modèle de vision tombé : un code aussi, jamais « erreur interne ».
+     */
+    const code = codeDeLecture(erreur instanceof Error ? erreur.message : null);
+    if (code) throw new Error(code, { cause: erreur });
+    console.error("[carte] relevé impossible", erreur);
+    throw new LecteurIndisponible();
+  }
+  const tokens = releve.tokens;
+  // Rien de lisible sur la carte : un code que l'écran dit, pas une panne anonyme.
+  if (tokens.length === 0) throw new Error("lecture.vide");
 
-  const parsed = CarteFiscaleV1.safeParse(candidat);
+  let lue = lireLaCarteSurLePlan(tokens, params.contexte, params.regimes, releve);
+
+  const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
+  let passe: DeepSeekResult | null = null;
+  if (cle && lue.vides.length > 0) {
+    ({ lue, passe } = await departager(tokens, lue, params.contexte.contexte, cle, params.noter));
+  }
+
+  const { carte, flags } = lue;
+
+  // Une carte dont rien ne se lit n'est pas une carte lue : la photo est à reprendre.
+  const lus = Object.entries(carte).filter(
+    ([k, v]) => k !== "contract" && k !== "field_confidence" && v !== null,
+  );
+  if (lus.length === 0) throw new Error("lecture.illisible");
+
+  const parsed = CarteFiscaleV1.safeParse(carte);
+  const lecteur: Lecteur = releve.lecteur;
   return {
     contract: parsed.success ? "carte_fiscale.v1" : "carte_fiscale.v1.partiel",
-    carte: candidat,
-    citations,
+    carte,
+    citations: lue.citations,
     flags,
     valid: parsed.success,
-    model: passe.model,
+    // Le modèle qui a départagé, sinon le lecteur qui a relevé : jamais un nom inventé.
+    model: passe?.model ?? (releve.source || lecteur),
     latencyMs: Date.now() - debut,
-    tokensIn: passe.tokensIn,
-    tokensOut: passe.tokensOut,
+    tokensIn: (releve.tokensIn ?? 0) + (passe?.tokensIn ?? 0) || null,
+    tokensOut: (releve.tokensOut ?? 0) + (passe?.tokensOut ?? 0) || null,
   };
 }

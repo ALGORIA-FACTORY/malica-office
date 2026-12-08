@@ -49,8 +49,13 @@ import { coureurDeLectures } from "./malica/lecture/coureur.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
-import { lireCarteFiscale } from "./malica/lecture/lire-carte.ts";
-import type { ConventionDeDate } from "./malica/lecture/token-plan.ts";
+import {
+  GRILLE_DE_LA_CARTE,
+  LecteurIndisponible,
+  lireCarteFiscale,
+  type ContexteDeLaCarte,
+  type RegimeDisponible,
+} from "./malica/lecture/lire-carte.ts";
 import { LectureRefusee, readPieceFlow } from "./malica/lecture/read-flow.ts";
 import { redigerLePv } from "./malica/pv/rediger.ts";
 import { introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
@@ -143,6 +148,13 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       // Un refus de lecture est une décision de la base, pas une panne : 4xx,
       // avec son motif tel quel. La file hors ligne relance sur 5xx et
       // abandonne sur 4xx — un refus déguisé en panne se rejouerait sans fin.
+      // Le lecteur de la carte est tombé (PaddleOCR muet, modèle de vision absent ou en
+      // panne) : une indisponibilité, que l'écran dit — jamais « erreur interne ».
+      if (erreur instanceof LecteurIndisponible) {
+        console.error("[malica]", erreur);
+        res.status(503).json({ erreur: erreur.message });
+        return;
+      }
       if (erreur instanceof LectureRefusee) {
         res.status(403).json({ erreur: erreur.motif, motif: erreur.motif });
         return;
@@ -278,8 +290,10 @@ const TAILLE_MAX_CARTE = "12mb";
  * Lire n'établit rien : la lecture propose ce qu'elle a vu, c'est l'expert
  * qui arrête la fiche (R10), par `identite.etablirFiche`.
  *
- * Elle appelle un modèle payant sur un corps de douze mégaoctets : elle passe
- * donc par le même débit que « Parler à Malica » (quota du jour, rafale de la
+ * Elle se lit SANS modèle (le moteur et la grille `carte_identification_fiscale`,
+ * `lire-carte.ts`, 7 décembre 2026) ; le relevé d'une image et le départage d'un
+ * champ resté vide peuvent encore appeler un modèle payant, sur un corps de douze
+ * mégaoctets : elle passe donc par le même débit que « Parler à Malica » (quota du jour, rafale de la
  * minute), APRÈS le refus d'un envoi vide et AVANT tout travail. Le plafond du
  * mois et le journal des agents sont ceux d'un dossier : ils s'appliquent
  * quand l'appelant nomme le sien (`tenantId`, que l'écran de la fiche envoie).
@@ -298,15 +312,14 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
     await exigerLeDebit(req);
     if (dossier) await api(req).rpc("conseil", "exigerBudget", [dossier]);
 
-    // Les régimes viennent de la base AVANT la lecture : le désignateur
-    // choisit dans une liste, il n'invente pas un intitulé.
-    const regimes = await api(req).rpc<
-      Array<{ axe: "imposition" | "tva"; code: string; libelle: string }>
-    >("identite", "regimesDisponibles", [jurisdiction]);
-
-    // L'ordre d'une date et ses noms de mois : la convention du pack (R4).
-    const dates = await api(req).rpc<ConventionDeDate>("identite", "conventionDeDate", [
-      jurisdiction,
+    // Les régimes et la grille de la carte viennent de la base AVANT la lecture : le moteur
+    // lit dans le domaine du pack, il n'invente pas un intitulé (R4).
+    const [regimes, contexte] = await Promise.all([
+      api(req).rpc<RegimeDisponible[]>("identite", "regimesDisponibles", [jurisdiction]),
+      api(req).rpc<ContexteDeLaCarte>("capture", "contexteHorsDossier", [
+        jurisdiction,
+        GRILLE_DE_LA_CARTE,
+      ]),
     ]);
 
     return lireCarteFiscale({
@@ -314,7 +327,7 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       mime,
       bytes: new Uint8Array(octets),
       regimes,
-      dates,
+      contexte,
       ...(dossier
         ? {
             noter: (resultat, erreur) =>

@@ -34,9 +34,16 @@ const arbitrage = (surcharge: Partial<Arbitrage> = {}): Arbitrage => ({
 
 describe("messagePourLeClient", () => {
   it("un pouce levé envoie la réponse, ses sources nommées, et la mention de relecture", () => {
-    const m = messagePourLeClient(arbitrage(), "approuvee", null, null, {
-      CTVA: "code de la TVA",
-    });
+    const m = messagePourLeClient(
+      arbitrage(),
+      "approuvee",
+      null,
+      null,
+      {
+        CTVA: "code de la TVA",
+      },
+      texte,
+    );
     expect(m).toContain("Non, rien à déduire.");
     expect(m).toContain("code de la TVA art. 9");
     expect(m).toContain(MESSAGES.fr["pme.conseil.relu"]);
@@ -44,7 +51,7 @@ describe("messagePourLeClient", () => {
 
   it("une réponse déjà envoyée qu'on approuve après coup ne repart pas", () => {
     expect(
-      messagePourLeClient(arbitrage({ statut: "repondue" }), "approuvee", null, null, {}),
+      messagePourLeClient(arbitrage({ statut: "repondue" }), "approuvee", null, null, {}, texte),
     ).toBe(null);
   });
 
@@ -55,6 +62,7 @@ describe("messagePourLeClient", () => {
       "Yes, provided the seller is registered.",
       "VAT code art. 9",
       {},
+      texte,
     );
     expect(m).toContain(MESSAGES.en["pme.conseil.duCabinet"]);
     expect(m).toContain("Yes, provided the seller is registered.");
@@ -62,16 +70,23 @@ describe("messagePourLeClient", () => {
   });
 
   it("corriger une réponse déjà envoyée le dit au client", () => {
-    const m = messagePourLeClient(arbitrage({ statut: "repondue" }), "corrigee", "Si.", null, {});
+    const m = messagePourLeClient(
+      arbitrage({ statut: "repondue" }),
+      "corrigee",
+      "Si.",
+      null,
+      {},
+      texte,
+    );
     expect(m).toContain(MESSAGES.fr["pme.conseil.correction"]);
   });
 
   it("une correction vide ne part pas", () => {
-    expect(messagePourLeClient(arbitrage(), "corrigee", "  ", null, {})).toBeNull();
+    expect(messagePourLeClient(arbitrage(), "corrigee", "  ", null, {}, texte)).toBeNull();
   });
 
   it("écarter dit au client de voir son comptable, en arabe s'il a écrit en arabe", () => {
-    expect(messagePourLeClient(arbitrage({ langue: "ar" }), "ecartee", null, null, {})).toBe(
+    expect(messagePourLeClient(arbitrage({ langue: "ar" }), "ecartee", null, null, {}, texte)).toBe(
       MESSAGES.ar["pme.conseil.ecartee"],
     );
   });

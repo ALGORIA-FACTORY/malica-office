@@ -15,28 +15,41 @@ import type { Arbitrage, DecisionArbitrage, SourceCitee } from "./ports/reposito
 
 const LANGUE_PAR_DEFAUT: Locale = "fr";
 
-function localeDe(langue: string | null | undefined): Locale {
+/** La langue d'un client telle que le conseil la parle : fr, en ou ar, le français sinon. */
+export function langueDuClient(langue: string | null | undefined): Locale {
   return langue === "en" || langue === "ar" ? langue : LANGUE_PAR_DEFAUT;
 }
 
+/** Dire une clé dans une langue : `texte` au serveur, le dictionnaire chargé à l'écran. */
+export type Dire = (
+  langue: string | null | undefined,
+  cle: MessageKey,
+  vars?: Record<string, string | number>,
+) => string;
+
 /**
- * Le même rendu que `t()`, hors React : la variante plurielle si `count` est
- * un nombre, puis les variables. Sert là où aucun composant ne tourne — un
- * serveur qui range un message, un écran qui écrit pour quelqu'un d'autre.
+ * Le même rendu que `t()`, hors React, sur les dictionnaires qu'on lui donne :
+ * la variante plurielle si `count` est un nombre, puis les variables.
+ *
+ * Les dictionnaires sont un paramètre, et non `MESSAGES`, pour que l'écran du
+ * cabinet n'embarque pas les trois langues entières (7 décembre 2026 : 340 Ko
+ * gzippés en double dans le paquet de la coque) — il passe celles qu'il a chargées.
  */
-export function texte(
+export function texteDans(
+  dictionnaire: (locale: Locale) => Partial<Record<string, string>> | undefined,
   langue: string | null | undefined,
   cle: MessageKey,
   vars?: Record<string, string | number>,
 ): string {
-  const locale = localeDe(langue);
-  const dict = MESSAGES[locale];
-  let brut: string = dict[cle] ?? MESSAGES[LANGUE_PAR_DEFAUT][cle] ?? cle;
+  const locale = langueDuClient(langue);
+  const dict = dictionnaire(locale) ?? {};
+  const repli = dictionnaire(LANGUE_PAR_DEFAUT) ?? {};
+  let brut: string = dict[cle] ?? repli[cle] ?? cle;
   const n = vars?.["count"];
   if (typeof n === "number") {
     for (const forme of [new Intl.PluralRules(locale).select(n), "other"]) {
-      const variante = `${cle}#${forme}` as MessageKey;
-      const trouvee = dict[variante] ?? MESSAGES[LANGUE_PAR_DEFAUT][variante];
+      const variante = `${cle}#${forme}`;
+      const trouvee = dict[variante] ?? repli[variante];
       if (trouvee !== undefined) {
         brut = trouvee;
         break;
@@ -47,14 +60,22 @@ export function texte(
   return remplirLeGabarit(brut, vars);
 }
 
+/**
+ * Le rendu de `texteDans` sur les dictionnaires entiers du Socle. Sert là où aucun
+ * composant ne tourne : un serveur qui range un message.
+ */
+export const texte: Dire = (langue, cle, vars) =>
+  texteDans((locale) => MESSAGES[locale], langue, cle, vars);
+
 /** « code de la TVA art. 9 » — le nom du corpus quand on le connaît, son code sinon. */
 export function nomDeLaSource(
   source: SourceCitee,
   noms: Record<string, string>,
   langue: string | null | undefined,
+  dire: Dire,
 ): string {
   const corpus = noms[source.corpus] ?? source.corpus;
-  return `${corpus} ${texte(langue, "cab.conseil.corpus.article", { numero: source.numero })}`;
+  return `${corpus} ${dire(langue, "cab.conseil.corpus.article", { numero: source.numero })}`;
 }
 
 /**
@@ -74,6 +95,7 @@ export function messagePourLeClient(
   reponse: string | null,
   article: string | null,
   noms: Record<string, string>,
+  dire: Dire,
 ): string | null {
   const langue = arbitrage.langue;
   const dejaEnvoyee = arbitrage.statut === "repondue";
@@ -83,12 +105,12 @@ export function messagePourLeClient(
     const lignes = [arbitrage.reponseProposee.trim()];
     if (arbitrage.sources.length > 0) {
       lignes.push(
-        texte(langue, "pme.conseil.sources", {
-          liste: arbitrage.sources.map((s) => nomDeLaSource(s, noms, langue)).join(" · "),
+        dire(langue, "pme.conseil.sources", {
+          liste: arbitrage.sources.map((s) => nomDeLaSource(s, noms, langue, dire)).join(" · "),
         }),
       );
     }
-    lignes.push(texte(langue, "pme.conseil.relu"));
+    lignes.push(dire(langue, "pme.conseil.relu"));
     return lignes.join("\n\n");
   }
 
@@ -96,15 +118,15 @@ export function messagePourLeClient(
     const propre = (reponse ?? "").trim();
     if (!propre) return null;
     const lignes = [
-      texte(langue, dejaEnvoyee ? "pme.conseil.correction" : "pme.conseil.duCabinet"),
+      dire(langue, dejaEnvoyee ? "pme.conseil.correction" : "pme.conseil.duCabinet"),
       propre,
     ];
     const fondement = (article ?? "").trim();
-    if (fondement) lignes.push(texte(langue, "pme.conseil.articleInvoque", { article: fondement }));
+    if (fondement) lignes.push(dire(langue, "pme.conseil.articleInvoque", { article: fondement }));
     return lignes.join("\n\n");
   }
 
-  return texte(langue, "pme.conseil.ecartee");
+  return dire(langue, "pme.conseil.ecartee");
 }
 
 /** Une certitude 0..1, en entier de pourcentage — jamais une décimale à l'écran. */

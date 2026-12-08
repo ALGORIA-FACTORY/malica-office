@@ -183,7 +183,14 @@ export interface ReadFlag {
      */
     | "DEVISE_INCOHERENTE"
     | "DATE_UNREADABLE"
-    | "DERIVED_BY_SOCLE";
+    | "DERIVED_BY_SOCLE"
+    /**
+     * La lettre de contrôle du matricule lu ne tient pas la règle du pack
+     * (`lettreDeControle`). Posé le 7 décembre 2026 avec la carte lue sans
+     * modèle : la règle AVERTIT, elle ne refuse pas — le matricule reste, et
+     * l'écran dit qu'il est à vérifier.
+     */
+    | "LETTRE_DE_CONTROLE_DISCORDANTE";
   detail?: string;
 }
 

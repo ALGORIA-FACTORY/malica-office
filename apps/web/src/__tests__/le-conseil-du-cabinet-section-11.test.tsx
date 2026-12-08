@@ -21,7 +21,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ar } from "@malica/socle/messages-ar";
 import { en } from "@malica/socle/messages-en";
 import { fr } from "@malica/socle/messages-fr";
-import { messagePourLeClient, nomDeLaSource } from "@malica/socle/conseil";
+import { messagePourLeClient, nomDeLaSource, texte } from "@malica/socle/conseil";
 import type { Arbitrage } from "@malica/socle/ports/repositories";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -136,7 +136,7 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
       expect(screen.getByText(ARBITRAGE.reponseProposee)).toBeTruthy();
       expect(screen.getByText(d["cab.conseil.reponse.proposee"])).toBeTruthy();
       expect(screen.getByText(d["cab.conseil.certitude"].replace("{pct}", "87"))).toBeTruthy();
-      await screen.findByText(nomDeLaSource(ARBITRAGE.sources[0]!, NOMS, langue));
+      await screen.findByText(nomDeLaSource(ARBITRAGE.sources[0]!, NOMS, langue, texte));
       expect(screen.getByText(ARBITRAGE.doute!)).toBeTruthy();
       expect(screen.getByText(d["cab.conseil.canal.conversation"])).toBeTruthy();
     });
@@ -145,7 +145,7 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
   it("le pouce part par conseil.decider, avec le message composé pour le client", async () => {
     decider.mockResolvedValue({ ...ARBITRAGE, statut: "approuvee" });
     const d = await ouvrir("fr");
-    await screen.findByText(nomDeLaSource(ARBITRAGE.sources[0]!, NOMS, "fr"));
+    await screen.findByText(nomDeLaSource(ARBITRAGE.sources[0]!, NOMS, "fr", texte));
     fireEvent.click(screen.getByText(d["cab.conseil.approuver"]));
     await waitFor(() => expect(decider).toHaveBeenCalledTimes(1));
     expect(decider.mock.calls[0]).toEqual([
@@ -153,7 +153,7 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
       "approuvee",
       null,
       null,
-      messagePourLeClient(ARBITRAGE, "approuvee", null, null, NOMS),
+      messagePourLeClient(ARBITRAGE, "approuvee", null, null, NOMS, texte),
     ]);
   });
 });
