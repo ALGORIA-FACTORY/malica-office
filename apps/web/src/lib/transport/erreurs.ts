@@ -15,11 +15,25 @@ export class ErreurApi extends Error {
   // Champ déclaré puis affecté : le paquet socle et l'API le font ainsi, pour
   // que le même code passe partout où Node décape les types sans compiler.
   readonly statut: number;
-  constructor(message: string, statut: number) {
+  /**
+   * La trace que l'API a rendue (`x-malica-trace`) : la référence montrée à l'écran en est
+   * tirée, pour que le serveur retrouve sa requête (`erreur-lisible.ts`).
+   */
+  readonly trace: string | null;
+  constructor(message: string, statut: number, trace: string | null = null) {
     super(message);
     this.name = "ErreurApi";
     this.statut = statut;
+    this.trace = trace;
   }
+}
+
+const TRACE_BIEN_FORMEE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** La trace qu'une réponse de l'API porte, si elle est bien formée. */
+export function traceDeLaReponse(reponse: Response): string | null {
+  const trace = reponse.headers.get("x-malica-trace");
+  return trace !== null && TRACE_BIEN_FORMEE.test(trace) ? trace.toLowerCase() : null;
 }
 
 export type NatureReseau = "hors_ligne" | "injoignable";

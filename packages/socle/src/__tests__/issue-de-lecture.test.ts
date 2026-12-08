@@ -10,7 +10,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { codeDeLecture, demandeUnGeste, issueDeLecture } from "../issue-de-lecture.ts";
+import {
+  codeDeLecture,
+  demandeUnGeste,
+  estUnManqueDuLecteur,
+  issueDeLecture,
+} from "../issue-de-lecture.ts";
 
 const capturee = { status: "capturee", lectureRefusee: null };
 
@@ -107,6 +112,32 @@ describe("l'issue d'une lecture, une règle pour tous les écrans", () => {
     expect(photo).toEqual({ kind: "a_reprendre", code: "lecture.illisible" });
     expect(autre).toEqual({ kind: "echec", code: "lecture.trop_longue" });
     expect(demandeUnGeste(photo) && demandeUnGeste(autre)).toBe(true);
+  });
+
+  it("un lecteur absent n'est jamais une photo à reprendre ; un format non lu, si (8 décembre 2026)", () => {
+    const echoue = (code: string) =>
+      issueDeLecture({
+        ...capturee,
+        lecture: {
+          demandeLe: "2026-12-08T09:00:00Z",
+          etat: "en_erreur",
+          code: codeDeLecture(`Error: ${code}`),
+          reessaieLe: null,
+        },
+      });
+    expect(echoue("lecture.lecteur_indisponible")).toEqual({
+      kind: "echec",
+      code: "lecture.lecteur_indisponible",
+    });
+    expect(echoue("lecture.page_muette")).toEqual({ kind: "echec", code: "lecture.page_muette" });
+    expect(echoue("lecture.format_illisible")).toEqual({
+      kind: "a_reprendre",
+      code: "lecture.format_illisible",
+    });
+    expect(estUnManqueDuLecteur("lecture.page_muette")).toBe(true);
+    expect(estUnManqueDuLecteur("lecture.lecteur_indisponible")).toBe(true);
+    expect(estUnManqueDuLecteur("lecture.format_illisible")).toBe(false);
+    expect(estUnManqueDuLecteur(null)).toBe(false);
   });
 
   it("une attente dont l'heure de reprise est passée devient un échec qu'on peut relire", () => {

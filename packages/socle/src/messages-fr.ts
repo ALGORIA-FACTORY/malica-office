@@ -391,6 +391,12 @@ export const fr = {
     "La lecture a pris trop de temps et je l’ai arrêtée. Réessayez ; si cela se reproduit, reprenez la photo plus près et bien à plat.",
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
+  "pme.lire.formatIllisible":
+    "Ce fichier ne s’ouvre pas comme une image : le format n’est pas lu (une photo HEIC, par exemple). Envoyez-la en JPEG ou en PDF.",
+  "pme.lire.lecteurIndisponible":
+    "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
+  "pme.lire.pageMuette":
+    "Mon lecteur de texte n’a trouvé aucun mot sur cette page, et le lecteur d’images n’est pas disponible pour la relire. Relancez la lecture plus tard ; si la page est floue, reprenez la photo.",
   "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
   "pme.piece.title": "Pièce",
   "pme.read.run": "Lire la pièce",
@@ -481,6 +487,9 @@ export const fr = {
   "pme.lecture.court.vide": "Rien de lisible sur la photo",
   "pme.lecture.court.tropDense": "Page trop chargée",
   "pme.lecture.court.tropLongue": "Lecture trop longue",
+  "pme.lecture.court.formatIllisible": "Format de fichier non lu",
+  "pme.lecture.court.lecteurIndisponible": "Lecteur indisponible",
+  "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
   "pme.lecture.court.attente": "Lecteur occupé · je réessaie seule",
   "pme.lecture.pasLue": "Pas lue",

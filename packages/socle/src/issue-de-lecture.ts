@@ -30,9 +30,26 @@ import type { EtatDUnTravail, LectureRefusee } from "./ports/repositories.ts";
  * `vision.ts`) et que l'écran sait dire. Un motif qui n'en contient aucun
  * n'est JAMAIS montré tel quel : il peut porter un message technique.
  */
-const CODES_PHOTO = ["lecture.illisible", "lecture.vide", "lecture.trop_dense"] as const;
-const CODES_CONNUS = [...CODES_PHOTO, "lecture.trop_longue"] as const;
+const CODES_PHOTO = [
+  "lecture.illisible",
+  "lecture.vide",
+  "lecture.trop_dense",
+  // Le fichier ne s'ouvre pas comme une image (un HEIC brut) : seul un autre envoi y fait.
+  "lecture.format_illisible",
+] as const;
+/**
+ * Aucun lecteur n'a pu relever la page (`vision.ts`, `sansLecteur`) : ce n'est pas la photo.
+ * `page_muette` — le lecteur de texte n'y a vu aucune ligne et aucun autre ne peut la relire.
+ * Reprendre la photo n'y changerait rien de sûr : l'écran propose de relire, pas de reprendre.
+ */
+const CODES_DU_LECTEUR = ["lecture.lecteur_indisponible", "lecture.page_muette"] as const;
+const CODES_CONNUS = [...CODES_PHOTO, ...CODES_DU_LECTEUR, "lecture.trop_longue"] as const;
 export type CodeDeLecture = (typeof CODES_CONNUS)[number];
+
+/** Le lecteur, et non la photo, a manqué : pour la carte, une indisponibilité (503). */
+export function estUnManqueDuLecteur(code: CodeDeLecture | null): boolean {
+  return code !== null && (CODES_DU_LECTEUR as readonly string[]).includes(code);
+}
 
 /**
  * Le code `lecture.*` porté par un motif d'échec, ou `null`.

@@ -103,23 +103,10 @@ pub fn lire(
                 if let Some(d) = &j.date {
                     if iso_valide(d) {
                         let fin = jusqua(plan.jetons, i, j.date_fin);
-                        let ancree = plan.ancre_valeur(
-                            i,
-                            fin,
-                            &reperes,
-                            None,
-                            true,
-                            MOTS_D_UN_LIBELLE,
-                        );
+                        let ancree =
+                            plan.ancre_valeur(i, fin, &reperes, None, true, MOTS_D_UN_LIBELLE);
                         let specifique = ancree
-                            && plan.ancre_valeur(
-                                i,
-                                fin,
-                                &propres,
-                                None,
-                                true,
-                                MOTS_D_UN_LIBELLE,
-                            );
+                            && plan.ancre_valeur(i, fin, &propres, None, true, MOTS_D_UN_LIBELLE);
                         lectures.push(Lecture {
                             valeur: d.clone(),
                             jeton: i,
@@ -128,14 +115,7 @@ pub fn lire(
                             revendiquee: ancree
                                 && !specifique
                                 && concurrents.iter().any(|autres| {
-                                    plan.ancre_valeur(
-                                        i,
-                                        fin,
-                                        autres,
-                                        None,
-                                        true,
-                                        MOTS_D_UN_LIBELLE,
-                                    )
+                                    plan.ancre_valeur(i, fin, autres, None, true, MOTS_D_UN_LIBELLE)
                                 }),
                             specifique,
                         });
@@ -244,8 +224,7 @@ pub fn lire(
     // champ peut encore s'affirmer, et aucune autre ancrée non revendiquée ne la contredit.
     // Sans elle, le champ se tait : l'écarter ne lève jamais une ambiguïté à elle seule.
     let ancrees: Vec<&Lecture> = if ancrees.iter().any(|l| l.revendiquee) {
-        let restantes: Vec<&Lecture> =
-            ancrees.iter().copied().filter(|l| !l.revendiquee).collect();
+        let restantes: Vec<&Lecture> = ancrees.iter().copied().filter(|l| !l.revendiquee).collect();
         if !restantes.iter().any(|l| l.specifique) {
             return Ok(Issue::Signale);
         }

@@ -126,7 +126,8 @@ export function datesDuPlan(
     if (avant && avant.page === t.page && prolongeUnNombre(avant.text, lexique))
       return { date: null };
     const lue = dateEnLettres(plan, i, lexique);
-    if (lue.date !== null) couvertJusqua = i + plan.slice(i).findIndex((x) => x.ordinal === (lue.date_fin ?? t.ordinal));
+    if (lue.date !== null)
+      couvertJusqua = i + plan.slice(i).findIndex((x) => x.ordinal === (lue.date_fin ?? t.ordinal));
     return lue;
   });
 }

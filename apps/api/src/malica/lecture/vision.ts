@@ -777,18 +777,16 @@ export function visionDisponible(maintenant: number = Date.now()): boolean {
   return Boolean(process.env["QWEN_API_KEY"]?.trim()) && maintenant >= visionSuspendueJusqua;
 }
 
-/** Pour les épreuves : la clé est réputée de nouveau acceptée. */
-export function reprendreLaVision(): void {
-  visionSuspendueJusqua = 0;
-}
-
 /**
  * Aucun lecteur ne peut relever la page : un CODE, que l'écran traduit honnêtement — ce n'est
  * pas la photo. `muette` : PaddleOCR a regardé la page et n'y a trouvé aucune ligne, et aucun
- * autre lecteur ne peut la relire ; sinon, aucun lecteur n'est joignable.
+ * autre lecteur ne peut la relire — un échec, que « Relire » ne changera pas tant qu'aucun
+ * lecteur ne revient. Sinon aucun lecteur n'est joignable : une PANNE, que la file rejoue.
  */
 function sansLecteur(muette: boolean): Error {
-  return new Error(muette ? "lecture.page_muette" : "lecture.lecteur_indisponible");
+  return muette
+    ? new Error("lecture.page_muette")
+    : new PanneFournisseur("lecture.lecteur_indisponible");
 }
 
 export interface Releve {

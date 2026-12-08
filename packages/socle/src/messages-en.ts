@@ -367,6 +367,12 @@ export const en: Dict = {
     "Reading took too long and I stopped it. Try again; if it happens again, retake the photo closer and flat.",
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
+  "pme.lire.formatIllisible":
+    "This file doesn’t open as an image: its format isn’t read (a HEIC photo, for example). Send it as JPEG or PDF.",
+  "pme.lire.lecteurIndisponible":
+    "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
+  "pme.lire.pageMuette":
+    "My text reader found no words on this page, and the image reader isn’t available to read it again. Run the reading later; if the page is blurry, retake the photo.",
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
@@ -443,6 +449,9 @@ export const en: Dict = {
   "pme.lecture.court.vide": "Nothing readable on the photo",
   "pme.lecture.court.tropDense": "Page too dense",
   "pme.lecture.court.tropLongue": "Reading took too long",
+  "pme.lecture.court.formatIllisible": "File format not read",
+  "pme.lecture.court.lecteurIndisponible": "Reader unavailable",
+  "pme.lecture.court.pageMuette": "No words found on the page",
   "pme.lecture.court.echec": "The reading did not complete",
   "pme.lecture.court.attente": "Reader busy · I’ll retry on my own",
   "pme.lecture.pasLue": "Not read",

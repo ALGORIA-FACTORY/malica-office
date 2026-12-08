@@ -28,7 +28,7 @@
  * Le corps d'une requête rejouée doit être rejouable : une chaîne ou un Blob,
  * jamais un flux.
  */
-import { ErreurApi, ErreurReseau, ErreurVersion } from "./erreurs";
+import { ErreurApi, ErreurReseau, ErreurVersion, traceDeLaReponse } from "./erreurs";
 import type { CoffreJetons } from "./jetons";
 import { creerRafraichisseur, type Compte } from "./rafraichir";
 
@@ -132,7 +132,11 @@ export function creerTransport(deps: DependancesTransport): Transport {
       const reponse = await appeler(chemin, init);
       if (!reponse.ok) {
         const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
-        throw new ErreurApi(corps?.erreur ?? `${chemin} : ${reponse.status}`, reponse.status);
+        throw new ErreurApi(
+          corps?.erreur ?? `${chemin} : ${reponse.status}`,
+          reponse.status,
+          traceDeLaReponse(reponse),
+        );
       }
       return (await reponse.json()) as T;
     },

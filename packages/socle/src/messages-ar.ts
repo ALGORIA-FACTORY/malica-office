@@ -352,6 +352,12 @@ export const ar: Dict = {
     "استغرقت القراءة وقتًا طويلًا فأوقفتها. أعد المحاولة؛ وإن تكرّر ذلك فأعد التقاط الصورة عن قرب وبشكل مستوٍ.",
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
+  "pme.lire.formatIllisible":
+    "هذا الملف لا يُفتح كصورة: صيغته غير مقروءة (صورة HEIC مثلًا). أرسلها بصيغة JPEG أو PDF.",
+  "pme.lire.lecteurIndisponible":
+    "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
+  "pme.lire.pageMuette":
+    "لم يجد قارئ النصوص أي كلمة في هذه الصفحة، وقارئ الصور غير متاح لإعادة قراءتها. أعد تشغيل القراءة لاحقًا؛ وإن كانت الصفحة ضبابية فأعد التقاط الصورة.",
   "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
@@ -427,6 +433,9 @@ export const ar: Dict = {
   "pme.lecture.court.vide": "لا شيء مقروء في الصورة",
   "pme.lecture.court.tropDense": "الصفحة مكتظة جدًا",
   "pme.lecture.court.tropLongue": "استغرقت القراءة وقتًا طويلًا",
+  "pme.lecture.court.formatIllisible": "صيغة الملف غير مقروءة",
+  "pme.lecture.court.lecteurIndisponible": "القارئ غير متاح",
+  "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
   "pme.lecture.court.attente": "القارئ مشغول · سأعيد المحاولة بنفسي",
   "pme.lecture.pasLue": "لم تُقرأ",

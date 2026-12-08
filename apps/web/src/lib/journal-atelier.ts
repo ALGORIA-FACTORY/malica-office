@@ -184,8 +184,10 @@ function consignerHorsDossier(ou: string, message: string, code: string): void {
 /** Ce qu'une erreur dit d'elle-même sans son message : son nom, et un statut d'API. */
 function codeDe(raison: unknown): string {
   if (!(raison instanceof Error)) return `rejet sans erreur : ${natureDuRejet(raison)}`;
-  const statut = (raison as { statut?: unknown }).statut;
-  return typeof statut === "number" ? `${raison.name} ${statut}` : raison.name;
+  const { statut, trace } = raison as { statut?: unknown; trace?: unknown };
+  const nom = typeof statut === "number" ? `${raison.name} ${statut}` : raison.name;
+  // La trace de l'API, entière : la référence n'en montre que le début.
+  return typeof trace === "string" ? `${nom} trace ${trace}` : nom;
 }
 
 /**

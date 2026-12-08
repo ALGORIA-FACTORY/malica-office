@@ -41,7 +41,7 @@
  */
 
 import { CarteFiscaleV1 } from "@malica/socle/contracts/carte-fiscale.v1";
-import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import { codeDeLecture, estUnManqueDuLecteur } from "@malica/socle/issue-de-lecture";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { comparable } from "@malica/socle/mot-comparable";
@@ -468,7 +468,7 @@ export async function lireCarteFiscale(params: {
      * vision, ou le modèle de vision tombé : un code aussi, jamais « erreur interne ».
      */
     const code = codeDeLecture(erreur instanceof Error ? erreur.message : null);
-    if (code) throw new Error(code, { cause: erreur });
+    if (code && !estUnManqueDuLecteur(code)) throw new Error(code, { cause: erreur });
     console.error("[carte] relevé impossible", erreur);
     throw new LecteurIndisponible();
   }

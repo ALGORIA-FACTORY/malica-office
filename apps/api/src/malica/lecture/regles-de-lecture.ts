@@ -56,64 +56,64 @@ export async function lireLesReglesDeLecture(
 ): Promise<ReglesDeLecture> {
   const [conventions, mois, formats, controles, mots, unites, motsDesDates, pertes] =
     await Promise.all([
-    db.query<{
-      ordre: ConventionDeDate["ordre"];
-      siecle: number | null;
-      lettres: boolean;
-      suffixes: string[];
-    }>(
-      `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
+      db.query<{
+        ordre: ConventionDeDate["ordre"];
+        siecle: number | null;
+        lettres: boolean;
+        suffixes: string[];
+      }>(
+        `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
               suffixes_ordinaux as suffixes
          from ref.conventions_de_date
         where pack_version_id = $1 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour],
-    ),
-    db.query<{ nom: string; mois: number }>(
-      `select nom, mois from ref.mois_en_lettres
+        [packId, jour],
+      ),
+      db.query<{ nom: string; mois: number }>(
+        `select nom, mois from ref.mois_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by nom collate "C"`,
-      [packId, jour],
-    ),
-    db.query<{
-      noyau: number | null;
-      groupes: string[] | null;
-      separateur: string | null;
-      etiquettes: string[] | null;
-    }>(
-      `select noyau_chiffres as noyau, groupes, separateur, etiquettes
+        [packId, jour],
+      ),
+      db.query<{
+        noyau: number | null;
+        groupes: string[] | null;
+        separateur: string | null;
+        etiquettes: string[] | null;
+      }>(
+        `select noyau_chiffres as noyau, groupes, separateur, etiquettes
          from ref.identifiant_formats
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour, MATRICULE],
-    ),
-    db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
-      `select poids, modulo, alphabet, effet from ref.identifiant_controles
+        [packId, jour, MATRICULE],
+      ),
+      db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
+        `select poids, modulo, alphabet, effet from ref.identifiant_controles
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour, MATRICULE],
-    ),
-    db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
-      `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
+        [packId, jour, MATRICULE],
+      ),
+      db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
+        `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-      [packId, jour],
-    ),
-    db.query<UniteEnLettres>(
-      `select mot, devise, unite from ref.devises_en_lettres
+        [packId, jour],
+      ),
+      db.query<UniteEnLettres>(
+        `select mot, devise, unite from ref.devises_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-      [packId, jour],
-    ),
-    db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
-      `select mot, nature, valeur from ref.mots_des_dates
+        [packId, jour],
+      ),
+      db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
+        `select mot, nature, valeur from ref.mots_des_dates
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, nature, mot collate "C"`,
-      [packId, jour],
-    ),
-    db.query<{ code: string; value_num: string | null }>(
-      `select distinct on (code) code, value_num from ref.socle_params
+        [packId, jour],
+      ),
+      db.query<{ code: string; value_num: string | null }>(
+        `select distinct on (code) code, value_num from ref.socle_params
         where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
         order by code, valid_from desc`,
-      [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE]],
-    ),
-  ]);
+        [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE]],
+      ),
+    ]);
 
   const convention = conventions.rows[0];
   if (!convention) throw new Error(`lecture : aucune convention de date au pack (${jour})`);
@@ -124,7 +124,8 @@ export async function lireLesReglesDeLecture(
   const controle = controles.rows[0];
   const perte = (code: string): number => {
     const v = pertes.rows.find((r) => r.code === code)?.value_num;
-    if (v === null || v === undefined) throw new Error(`lecture : réglage absent du pack : ${code}`);
+    if (v === null || v === undefined)
+      throw new Error(`lecture : réglage absent du pack : ${code}`);
     return Number(v);
   };
   const lettres: LexiqueDesLettres = {

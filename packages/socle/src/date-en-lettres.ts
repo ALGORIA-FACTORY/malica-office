@@ -121,7 +121,12 @@ function sansArticle(mot: string, index: Index): string {
 
 type Partie =
   | { readonly genre: "mois"; readonly valeur: number; readonly fin: number }
-  | { readonly genre: "nombre"; readonly valeur: number; readonly fin: number; readonly chiffres: boolean };
+  | {
+      readonly genre: "nombre";
+      readonly valeur: number;
+      readonly fin: number;
+      readonly chiffres: boolean;
+    };
 
 /**
  * La partie de date qui commence au mot `k` : un mois, un nombre en chiffres, ou une suite de

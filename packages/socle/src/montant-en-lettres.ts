@@ -202,8 +202,7 @@ export function lireLeNombreEnLettres(
     if (!lu || lu.entree.genre !== "mot") break;
     i += lu.n;
     compter(c, lu.entree.nature, lu.entree.valeur);
-    if (lu.entree.nature !== "liaison" && lu.entree.nature !== "prefixe")
-      fin = ms[i - 1]!.jeton;
+    if (lu.entree.nature !== "liaison" && lu.entree.nature !== "prefixe") fin = ms[i - 1]!.jeton;
   }
   if (fin < 0) return null;
   // Un morceau du dernier jeton lu qui n'est pas un nombre : le jeton n'est pas entièrement lu.

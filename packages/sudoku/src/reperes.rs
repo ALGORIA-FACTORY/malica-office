@@ -836,7 +836,9 @@ fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
         if arabe {
             let dernier = r.last().map(|&t| jetons[t].texte.trim());
             let c = match r.as_slice() {
-                [.., pc, t] if jetons[*pc].texte.trim() == "%" => nombre.captures(jetons[*t].texte.trim()),
+                [.., pc, t] if jetons[*pc].texte.trim() == "%" => {
+                    nombre.captures(jetons[*t].texte.trim())
+                }
                 _ => dernier
                     .and_then(|d| d.strip_prefix('%'))
                     .and_then(|d| nombre.captures(d.trim())),

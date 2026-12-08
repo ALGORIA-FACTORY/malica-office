@@ -135,6 +135,14 @@ describe("chaque issue a sa présentation", () => {
     });
     expect(presentation({ kind: "a_lire" }).geste).toBe("lire");
     expect(presentation({ kind: "echec", code: null }).geste).toBe("relire");
+    // La photo n'est le geste principal que si elle est en cause (8 décembre 2026).
+    expect(presentation({ kind: "a_reprendre", code: "lecture.illisible" }).geste).toBe(
+      "reprendre",
+    );
+    expect(presentation({ kind: "echec", code: "lecture.lecteur_indisponible" })).toMatchObject({
+      geste: "relire",
+      raison: "pme.lecture.court.lecteurIndisponible",
+    });
     expect(presentation({ kind: "attente", reessaieLe: null }).geste).toBeNull();
   });
 });

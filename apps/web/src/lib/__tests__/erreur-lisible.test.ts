@@ -23,7 +23,7 @@ import { direUnRefus, estIntrouvable, texteDeLErreur, vientDeNous } from "../err
 import { estUnIdentifiant } from "../identifiant";
 import { MESSAGES } from "@malica/socle/messages";
 
-import { ErreurApi, ErreurReseau } from "../transport/erreurs";
+import { ErreurApi, ErreurReseau, traceDeLaReponse } from "../transport/erreurs";
 import { chargerLaLangue } from "@/i18n/dictionnaires";
 
 const DEFAUT = "Une erreur est survenue.";
@@ -92,6 +92,22 @@ describe("ce qu'on montre d'une erreur", () => {
     );
     // Un refus connu n'est pas une panne : rien au journal pour lui.
     expect(journal.notes).toHaveLength(1);
+  });
+
+  it("la référence d'une panne de l'API est le début de SA trace : le serveur la retrouve (E-23)", () => {
+    const trace = "5d013fba-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+    const panne = new ErreurApi("erreur interne", 500, trace);
+    expect(AVEC_REFERENCE.exec(texteDeLErreur(panne, "épreuve", DEFAUT))?.[1]).toBe("5D013FBA");
+    expect(journal.notes).toEqual([{ ou: "épreuve", raison: panne, ref: "5D013FBA" }]);
+  });
+
+  it("ne prend de la réponse qu'une trace bien formée", () => {
+    const avec = (v: string) => new Response(null, { headers: { "x-malica-trace": v } });
+    expect(traceDeLaReponse(avec("5D013FBA-1C2D-4E5F-8A9B-0C1D2E3F4A5B"))).toBe(
+      "5d013fba-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
+    );
+    expect(traceDeLaReponse(avec("<script>"))).toBeNull();
+    expect(traceDeLaReponse(new Response(null))).toBeNull();
   });
 
   it("une même erreur rendue deux fois garde sa référence, et ne s'inscrit qu'une fois", () => {

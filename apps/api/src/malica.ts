@@ -186,7 +186,8 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       // Seul le CODE d'un échec de lecture (« lecture.illisible ») passe, sans
       // le libellé qui l'entoure : l'écran sait le dire dans la langue de la
       // personne.
-      console.error("[malica]", erreur);
+      // La trace mène la ligne : l'écran en montre le début comme référence (« réf. 5D013FBA »).
+      console.error(`[malica] trace ${String(res.getHeader("x-malica-trace") ?? "-")}`, erreur);
       res.status(500).json({ erreur: codeDeLecture(erreur.message) ?? "erreur interne" });
     });
 }

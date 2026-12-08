@@ -179,7 +179,10 @@ fn pv_avec(assemblee_lue: bool, exercice: &str) -> Vec<Value> {
 #[test]
 fn la_date_de_cloture_n_est_jamais_la_date_de_l_assemblee() {
     let o = resoudre(pv(false), grille_pv(), pack_essai());
-    assert_eq!(o["champs"]["date_cloture_exercice"]["valeur"], "2025-12-31", "{o}");
+    assert_eq!(
+        o["champs"]["date_cloture_exercice"]["valeur"], "2025-12-31",
+        "{o}"
+    );
     assert_eq!(o["champs"]["date_cloture_exercice"]["statut"], "conforme");
     assert_ne!(o["champs"]["date_assemblee"]["valeur"], "2025-12-31", "{o}");
     assert_ne!(o["champs"]["date_assemblee"]["statut"], "conforme", "{o}");

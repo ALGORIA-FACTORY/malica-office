@@ -34,7 +34,7 @@ import {
 
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi } from "@/lib/transport/erreurs";
+import { ErreurApi, traceDeLaReponse } from "@/lib/transport/erreurs";
 
 /**
  * Un appel à une route de Malica. Le corps est un JSON, ou des octets tels
@@ -63,7 +63,11 @@ async function appelerRoute<T>(
     const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
     // Le message est un code que l'écran sait traduire (« lecture.illisible »),
     // ou un refus rédigé pour la personne : dans les deux cas, on le rend.
-    throw new ErreurApi(corps?.erreur ?? `malica ${chemin} : ${reponse.status}`, reponse.status);
+    throw new ErreurApi(
+      corps?.erreur ?? `malica ${chemin} : ${reponse.status}`,
+      reponse.status,
+      traceDeLaReponse(reponse),
+    );
   }
   return (await reponse.json()) as T;
 }
