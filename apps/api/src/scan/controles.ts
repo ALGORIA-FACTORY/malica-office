@@ -1137,7 +1137,9 @@ function confiance(
       entrees.length > 0
         ? `Tous les champs lus sont au-dessus du seuil de ${ctx.seuilConfianceReserve}.`
         : "Aucune confiance par champ à évaluer.",
-    preuves: { champs: [] },
+    // L'état de chaque champ se dit aussi quand tout est bien lu (8 décembre 2026) : un montant
+    // que le total ne ferme pas, un montant corrigé, ne passaient pas pour « lus » sans lui.
+    preuves: { champs: [], ...etats },
   };
 }
 

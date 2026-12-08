@@ -179,7 +179,7 @@ describe("l'état de lecture de chaque champ", () => {
       expect(r.champs["document_date"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
 
-    it("un montant ne se prouve jamais par la personne : il se juge par le calcul", () => {
+    it("un montant corrigé que le calcul ne ferme pas reste à vérifier : total à revoir", () => {
       const r = etatsDeLecture(
         globalementPeuSure({
           confiance: { "totals.ttc": 0.3 },
@@ -190,6 +190,31 @@ describe("l'état de lecture de chaque champ", () => {
         }),
       );
       expect(r.champs["totals.ttc"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+    });
+
+    it("un montant corrigé que le calcul ferme est prouvé par la personne, pas par le calcul", () => {
+      const r = etatsDeLecture(globalementPeuSure({ donnes: ["totals.vat"] }));
+      expect(r.champs["totals.vat"]).toEqual({ etat: "prouve", preuve: "personne" });
+      // Les autres montants que la facture ferme restent prouvés par le calcul.
+      expect(r.champs["totals.ttc"]).toEqual({ etat: "prouve", preuve: "calcul" });
+    });
+
+    it("un montant corrigé sans jeton lu a son état, lui aussi", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({ fermes: ["totals.vat"], donnes: ["other_charges[0].amount"] }),
+      );
+      expect(r.champs["other_charges[0].amount"]).toEqual({ etat: "prouve", preuve: "personne" });
+    });
+
+    it("la faible lecture du jeton remplacé ne rend pas « à vérifier » un montant corrigé", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({
+          confiance: { "totals.vat": 0.2 },
+          propres: { "totals.vat": 0.2 },
+          donnes: ["totals.vat"],
+        }),
+      );
+      expect(r.champs["totals.vat"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
   });
 });

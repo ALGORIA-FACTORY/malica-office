@@ -152,16 +152,29 @@ describe("la lecture champ par champ", () => {
     assert.equal(l.confianceGlobale, null);
   });
 
-  it("une lecture conforme ne dit rien, même avec des états", async () => {
+  it("une lecture conforme dit ses états : un montant que le total ne ferme pas reste à vérifier", async () => {
+    // 8 décembre 2026 : bien lus, ces montants passaient pour « lus sur la pièce ».
     const l = await lectureDesChamps(
       base([
         avecEtats("conforme", {
           champs: [],
-          etats: { issuer: { etat: "a_verifier", raison: "lecture_peu_sure" } },
+          etats: {
+            issuer: { etat: "prouve", preuve: "source" },
+            "totals.vat": { etat: "a_verifier", raison: "ne_ferme_pas" },
+          },
         }),
       ]),
       "p",
     );
+    assert.deepEqual(l, {
+      champsAVerifier: ["totals.vat"],
+      raisons: { "totals.vat": "ne_ferme_pas" },
+      confianceGlobale: null,
+    });
+  });
+
+  it("une lecture conforme posée sans états ne dit rien", async () => {
+    const l = await lectureDesChamps(base([avecEtats("conforme", { champs: [] })]), "p");
     assert.deepEqual(l, { champsAVerifier: [], raisons: {}, confianceGlobale: null });
   });
 
