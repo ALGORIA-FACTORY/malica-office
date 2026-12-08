@@ -133,7 +133,7 @@ describe("l'écran Lecture dit ce qui est réellement douteux", () => {
   it("une confiance seulement globale : une note en tête, aucune étiquette « à vérifier » par ligne", () => {
     const html = rendu({ champsAVerifier: [], raisonsDeLecture: {}, confianceGlobale: 0.5 });
     expect(compte(html, "pme.lecture.globalePeuSure")).toBe(1);
-    expect(compte(html, "pme.citation.aVerifier")).toBe(0);
+    expect(compte(html, "pme.champ.aVerifier")).toBe(0);
   });
 
   it("un champ réellement mal lu : étiqueté, avec sa raison, et lui seul", () => {
@@ -142,7 +142,7 @@ describe("l'écran Lecture dit ce qui est réellement douteux", () => {
       raisonsDeLecture: { issuer: "lecture_peu_sure" },
       confianceGlobale: null,
     });
-    expect(compte(html, "pme.citation.aVerifier")).toBe(1);
+    expect(compte(html, "pme.champ.aVerifier")).toBe(1);
     expect(compte(html, "pme.lecture.raison.lecture_peu_sure")).toBe(1);
     expect(compte(html, "pme.lecture.globalePeuSure")).toBe(0);
   });
@@ -154,15 +154,57 @@ describe("l'écran Lecture dit ce qui est réellement douteux", () => {
       confianceGlobale: 0.5,
     });
     expect(compte(html, "pme.lecture.globalePeuSure")).toBe(1);
-    expect(compte(html, "pme.citation.aVerifier")).toBe(1);
+    expect(compte(html, "pme.champ.aVerifier")).toBe(1);
     expect(compte(html, "pme.lecture.raison.date_hors_periode")).toBe(1);
   });
 
   it("un jugement d'avant (sans raison) : le champ reste à vérifier, sans raison inventée", () => {
     const html = rendu({ champsAVerifier: ["issuer"] });
-    expect(compte(html, "pme.citation.aVerifier")).toBe(1);
+    expect(compte(html, "pme.champ.aVerifier")).toBe(1);
     expect(html).not.toContain("pme.lecture.raison.");
     expect(compte(html, "pme.lecture.globalePeuSure")).toBe(0);
+  });
+});
+
+/**
+ * Un seul état « corrigé » (8 décembre 2026) : le serveur dit quels champs une personne a
+ * corrigés, et par qui ; le jugement dit s'ils sont encore à revoir. L'écran ne tranche rien.
+ */
+describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
+  it("corrigé par vous, et le calcul ferme : « Corrigé par vous », pas « à vérifier »", () => {
+    const html = rendu({
+      champsAVerifier: [],
+      raisonsDeLecture: {},
+      champsCorriges: [{ champ: "totals.vat", par: "Amel Ben Salah", parVous: true }],
+    });
+    expect(compte(html, "pme.champ.corrige.vous")).toBeGreaterThan(0);
+    expect(compte(html, "pme.champ.totalARevoir")).toBe(0);
+    expect(compte(html, "pme.champ.aVerifier")).toBe(0);
+  });
+
+  it("corrigé par vous, mais le total ne ferme pas : « total à revoir », en ambre", () => {
+    const html = rendu({
+      champsAVerifier: ["totals.vat"],
+      raisonsDeLecture: { "totals.vat": "ne_ferme_pas" },
+      champsCorriges: [{ champ: "totals.vat", par: "Amel Ben Salah", parVous: true }],
+    });
+    expect(compte(html, "pme.champ.corrige.vous")).toBeGreaterThan(0);
+    expect(compte(html, "pme.champ.totalARevoir")).toBeGreaterThan(0);
+    expect(html).toMatch(/data-ton="am"[^>]*>\s*<span class="mot">/);
+  });
+
+  it("corrigé par un tiers : son nom ; une initiale seule ne se montre jamais", () => {
+    const nomme = rendu({
+      champsAVerifier: [],
+      champsCorriges: [{ champ: "issuer", par: "Amel Ben Salah", parVous: false }],
+    });
+    expect(compte(nomme, "pme.champ.corrige.par")).toBeGreaterThan(0);
+    const initiale = rendu({
+      champsAVerifier: [],
+      champsCorriges: [{ champ: "issuer", par: "A", parVous: false }],
+    });
+    expect(compte(initiale, "pme.champ.corrige.par")).toBe(0);
+    expect(compte(initiale, "pme.champ.corrige.tiers")).toBeGreaterThan(0);
   });
 });
 

@@ -3,8 +3,10 @@
  * PME : « Ajouter un règlement », « Rattacher un document », et les gestes
  * d'une pièce qui en accompagne une autre.
  *
- * Rendue dans `document.body`, comme l'aide ⓘ : un écran animé par
- * `transform` deviendrait le cadre du `position: fixed`.
+ * Rendue hors de l'écran qui l'ouvre, comme l'aide ⓘ : un écran animé par
+ * `transform` deviendrait le cadre du `position: fixed`. Mais DANS la surface
+ * de la PME (comme `FeuilleDeChoix`) : ses boutons gardent la peau du produit
+ * et le geste du bouton qui enregistre (8 décembre 2026).
  *
  * Elle ne tient ni la pile du bouton retour ni le focus : l'écran qui l'ouvre
  * appelle `useSuperposition(ouverte, fermer, feuilleRef)`, parce que c'est lui
@@ -67,6 +69,6 @@ export function FeuilleDuBas({
         {children}
       </div>
     </div>,
-    document.body,
+    document.querySelector('[data-surface="pme"]') ?? document.body,
   );
 }

@@ -18,18 +18,10 @@
  */
 import { Fragment, type ReactNode } from "react";
 
+import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { useI18n } from "@/i18n";
+import type { EtatDuChamp } from "@/lib/fiche-de-la-piece";
 import { cn } from "@/lib/utils";
-
-/**
- * D'où vient un montant du pied — trois états distincts, visibles par champ :
- * lu sur la photo, prouvé par le calcul, saisi par une personne. Une saisie
- * n'est jamais présentée comme une lecture.
- */
-export type EtatDuMontant =
-  | { genre: "lu" }
-  | { genre: "prouve" }
-  | { genre: "saisi"; par: string | null; lue: string | null };
 
 export interface MontantDuPied {
   /** Le chemin du champ dans la lecture (« totals.vat ») : celui de sa source. */
@@ -39,8 +31,10 @@ export interface MontantDuPied {
   valeur: string | null;
   /** Le lecteur a-t-il situé ce montant sur la pièce ? */
   aUneSource: boolean;
-  /** Lu, prouvé par le calcul, ou saisi — avec l'auteur et ce qui avait été lu. */
-  etat?: EtatDuMontant;
+  /** Son état, le même que dans l'onglet Lecture (`etatDuChamp`). */
+  etat?: EtatDuChamp;
+  /** Ce que la lecture avait lu, montré sous un montant corrigé. */
+  lue?: string | null;
 }
 
 /** Un droit du pied : son chemin de citation, pour que le crayon le désigne. */
@@ -49,7 +43,8 @@ export interface DroitDuPied {
   champ: string;
   libelle: string;
   valeur: string | null;
-  etat?: EtatDuMontant;
+  etat?: EtatDuChamp;
+  lue?: string | null;
 }
 
 /** Le crayon d'un champ : 44 px, nommé par le champ qu'il corrige. */
@@ -68,37 +63,6 @@ function Crayon({ libelle, onClick }: { libelle: string; onClick: () => void }) 
         <path d="M4 20h4L19 9l-4-4L4 16z" />
       </svg>
     </button>
-  );
-}
-
-/** L'état d'un montant, en mots — jamais par la seule couleur. */
-function EtatDuChamp({ etat, devise }: { etat: EtatDuMontant; devise: string }) {
-  const { t } = useI18n();
-  if (etat.genre === "lu")
-    return <span className="text-[11.5px] text-text-2">· {t("pme.crayon.etat.lu")}</span>;
-  if (etat.genre === "prouve")
-    return (
-      <span className="text-[11.5px] font-semibold text-foreground">
-        <span aria-hidden className="text-signal-ok">
-          ✓
-        </span>{" "}
-        {t("pme.crayon.etat.prouve")}
-      </span>
-    );
-  return (
-    <span className="grid">
-      <span className="text-[11.5px] font-semibold text-foreground">
-        <span aria-hidden className="text-signal-info">
-          ✎
-        </span>{" "}
-        {etat.par ? t("pme.crayon.etat.saisi", { nom: etat.par }) : t("pme.crayon.etat.saisiSans")}
-      </span>
-      {etat.lue !== null ? (
-        <span className="num text-[11.5px] text-text-2">
-          {t("pme.crayon.etat.valeurLue", { valeur: `${etat.lue} ${devise}`.trim() })}
-        </span>
-      ) : null}
-    </span>
   );
 }
 
@@ -162,16 +126,24 @@ export function PiedDeLecture({
     champ: string,
     libelle: string,
     contenu: ReactNode,
-    etat: EtatDuMontant | undefined,
+    m: { etat?: EtatDuChamp | undefined; lue?: string | null | undefined },
     classes: { ligne: string; libelle: string; valeur: string },
   ) => (
-    <div className={cn("flex items-baseline justify-between gap-3", classes.ligne)}>
+    <div
+      data-retour-cle={champ}
+      className={cn(
+        "-mx-2 flex items-baseline justify-between gap-3 rounded-lg px-2",
+        classes.ligne,
+      )}
+    >
       <span className="grid">
         <span className={classes.libelle}>{libelle}</span>
-        {!parLeCabinet && etat ? <EtatDuChamp etat={etat} devise={devise} /> : null}
+        {!parLeCabinet && m.etat ? (
+          <MotDuChamp etat={m.etat} lue={m.lue ? `${m.lue} ${devise}`.trim() : null} />
+        ) : null}
       </span>
       <span className="flex items-baseline gap-1">
-        <span className={cn("num", classes.valeur)}>{contenu}</span>
+        <span className={cn("num whitespace-nowrap", classes.valeur)}>{contenu}</span>
         {!parLeCabinet && onCorriger ? (
           <Crayon libelle={libelle} onClick={() => onCorriger(champ, libelle)} />
         ) : null}
@@ -181,19 +153,19 @@ export function PiedDeLecture({
 
   return (
     <>
-      {ligne(base.champ, base.libelle, valeur(base), base.etat, {
+      {ligne(base.champ, base.libelle, valeur(base), base, {
         ligne: "border-t border-foreground pt-3",
         libelle: "text-[13.5px] font-semibold",
         valeur: "text-[13.5px] font-semibold",
       })}
-      {ligne(tva.champ, tva.libelle, valeur(tva), tva.etat, {
+      {ligne(tva.champ, tva.libelle, valeur(tva), tva, {
         ligne: "pt-1.5",
         libelle: "text-[13.5px]",
         valeur: "text-[13.5px]",
       })}
       {droits.map((d) => (
         <Fragment key={d.cle}>
-          {ligne(d.champ, d.libelle, d.valeur ?? "—", d.etat, {
+          {ligne(d.champ, d.libelle, d.valeur ?? "—", d, {
             ligne: "pt-1.5",
             libelle: "text-[13.5px]",
             valeur: "text-[13.5px]",
@@ -211,7 +183,7 @@ export function PiedDeLecture({
               {totalAvantRetenue} {devise}
             </span>
           </div>
-          {ligne(retenue.champ, retenue.libelle, `− ${retenue.valeur}`, retenue.etat, {
+          {ligne(retenue.champ, retenue.libelle, `− ${retenue.valeur}`, retenue, {
             ligne: "pt-1.5",
             libelle: "text-[13.5px]",
             valeur: "text-[13.5px]",
@@ -224,12 +196,12 @@ export function PiedDeLecture({
         <span
           className={cn(
             "text-[15px] font-semibold",
-            totalNeFermePas && total.valeur !== null && "text-[color:var(--ve)]",
+            totalNeFermePas && total.valeur !== null && "text-[color:var(--am)]",
           )}
         >
           {valeur(total, ` ${devise}`)}
         </span>,
-        total.etat,
+        total,
         {
           ligne: "mt-2 border-t border-foreground pt-3",
           libelle: "text-[14px] font-semibold",
@@ -237,7 +209,7 @@ export function PiedDeLecture({
         },
       )}
       {retenue && retenue.valeur === null && !parLeCabinet
-        ? ligne(retenue.champ, retenue.libelle, "—", retenue.etat, {
+        ? ligne(retenue.champ, retenue.libelle, "—", retenue, {
             ligne: "pt-1.5",
             libelle: "text-[13.5px] text-text-2",
             valeur: "text-[13.5px] text-text-2",
@@ -257,7 +229,17 @@ export function PiedDeLecture({
          * 2026 : « 510,000 » relevé « 810,000 ») : le jugement le refuse, et
          * l'écran ne l'affiche plus comme s'il était juste.
          */
-        <p role="alert" className="mt-1.5 text-[12px] leading-[1.45] text-[color:var(--ve)]">
+        /*
+         * À revoir, pas une erreur (8 décembre 2026) : l'ambre, avec son « ! » ; le vermillon
+         * reste aux refus.
+         */
+        <p
+          role="alert"
+          className="mt-3 flex gap-2 rounded-xl bg-[color:var(--am-d)] px-3 py-2 text-[12.5px] font-medium leading-[1.45] text-[color:var(--am)]"
+        >
+          <span aria-hidden className="font-bold">
+            !
+          </span>
           {t("pme.detail.totalNeFermePas")}
         </p>
       ) : null}

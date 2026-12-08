@@ -33,6 +33,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, FileText, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
+import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -62,6 +64,7 @@ export function CommentCEstPaye({
   decimales,
   ajoutOuvert,
   onAjout,
+  onInscrit,
 }: {
   pieceId: string;
   /**
@@ -101,6 +104,8 @@ export function CommentCEstPaye({
    */
   ajoutOuvert: boolean;
   onAjout: (ouvert: boolean) => void;
+  /** Le règlement est inscrit et la feuille refermée : l'écran ramène l'état du règlement. */
+  onInscrit?: () => void;
 }) {
   const { t, locale, dir } = useI18n();
   const pme = usePme();
@@ -254,13 +259,9 @@ export function CommentCEstPaye({
         reference: referenceSaisie.trim() === "" ? null : referenceSaisie.trim(),
       });
     },
+    // La feuille reste ouverte le temps de la coche du bouton (`apresLaCoche`).
     onSuccess: async () => {
       effacerErreur();
-      setPartiel(null);
-      setMontantSaisi("");
-      setReferenceSaisie("");
-      setMoyenChoisi(null);
-      onAjout(false);
       await qc.invalidateQueries({ queryKey: ["paiements", pieceId] });
     },
     onError: (e: unknown) => poserErreur("autre", e),
@@ -589,14 +590,33 @@ export function CommentCEstPaye({
     },
     onSuccess: async () => {
       effacerErreur();
-      setMontantSaisi("");
-      setReferenceSaisie("");
-      setMoyenChoisi(null);
-      fermerLaFeuille();
       await qc.invalidateQueries({ queryKey: ["paiements", pieceId] });
     },
     onError: (e: unknown) => poserErreur("autre", e),
   });
+
+  /**
+   * L'instant de l'écriture réussie (inscription ou correction), 0 sinon : la coche du bouton.
+   * Quand elle a fini, la feuille se referme vide et l'écran ramène l'état du règlement.
+   */
+  const faitLe = inscrire.isSuccess
+    ? inscrire.submittedAt
+    : corriger.isSuccess
+      ? corriger.submittedAt
+      : 0;
+  const apresLaCoche = () => {
+    inscrire.reset();
+    corriger.reset();
+    setPartiel(null);
+    setMontantSaisi("");
+    setReferenceSaisie("");
+    setMoyenChoisi(null);
+    setDateDuPaiement(aujourdHui);
+    setEnCorrection(null);
+    setMotifChoisi(null);
+    onAjout(false);
+    onInscrit?.();
+  };
 
   return (
     <section className="grid gap-3">
@@ -631,7 +651,7 @@ export function CommentCEstPaye({
        * « — » qu'il faudrait interpréter.
        */}
       {etat ? (
-        <div className="grid gap-2 rounded-[18px] bg-card p-4">
+        <div className="grid gap-2 rounded-[18px] bg-card p-4" data-retour-cle="reglement">
           <span
             className={`flex items-center gap-2 text-[13px] font-semibold ${
               etat.kind === "paye"
@@ -1071,16 +1091,17 @@ export function CommentCEstPaye({
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               {t("pme.paiement.temps.quand")}
             </p>
-            <label className="grid gap-1">
-              <span className="text-[12.5px] text-text-2">{t("pme.paiement.quand")}</span>
-              <input
-                type="date"
-                value={dateDuPaiement}
+            <div className="grid gap-1">
+              <span className="text-[12.5px] text-text-2" aria-hidden>
+                {t("pme.paiement.quand")}
+              </span>
+              <ChampDeDate
+                etiquette={t("pme.paiement.quand")}
+                valeur={dateDuPaiement}
                 max={aujourdHui}
-                onChange={(e) => setDateDuPaiement(e.target.value || aujourdHui)}
-                className="num min-h-[50px] w-full rounded-[12px] border border-border bg-card px-3 text-[15px]"
+                onChange={(v) => setDateDuPaiement(v || aujourdHui)}
               />
-            </label>
+            </div>
             {/* Un acompte précède souvent la facture : on le dit, sans bloquer. */}
             {dateDeLaPiece && dateDuPaiement < dateDeLaPiece ? (
               <p className="text-[12.5px] text-signal-warn">{t("pme.paiement.avantFacture")}</p>
@@ -1134,17 +1155,9 @@ export function CommentCEstPaye({
             </div>
           ) : null}
 
-          <button
-            type="button"
-            disabled={!enregistrable || corriger.isPending}
-            onClick={() =>
-              enCorrection ? corriger.mutate() : moyenChoisi && inscrire.mutate(moyenChoisi)
-            }
-            className="mb-3 h-[54px] w-full rounded-full bg-foreground text-[16px] font-semibold text-background disabled:opacity-40"
-          >
-            {inscrire.isPending || corriger.isPending
-              ? t("common.loading")
-              : motifQuiRetire
+          <BoutonDEnregistrement
+            libelle={
+              motifQuiRetire
                 ? t("pme.paiement.correction.retirer")
                 : enCorrection
                   ? t("pme.paiement.correction.enregistrer")
@@ -1153,8 +1166,19 @@ export function CommentCEstPaye({
                         montant: lisible(montantAInscrire),
                         devise,
                       })
-                    : t("pme.paiement.enregistrerSansMontant")}
-          </button>
+                    : t("pme.paiement.enregistrerSansMontant")
+            }
+            libelleEnCours={t("pme.enregistrement.enCours")}
+            fait={t("pme.retour.reglement")}
+            enCours={inscrire.isPending || corriger.isPending}
+            faitLe={faitLe}
+            incomplet={!enregistrable && faitLe === 0}
+            classe="mb-3 h-[54px] w-full rounded-full bg-foreground text-[16px] font-semibold text-background disabled:opacity-40"
+            onClick={() =>
+              enCorrection ? corriger.mutate() : moyenChoisi && inscrire.mutate(moyenChoisi)
+            }
+            auRepos={apresLaCoche}
+          />
         </FeuilleDuBas>
       ) : null}
     </section>

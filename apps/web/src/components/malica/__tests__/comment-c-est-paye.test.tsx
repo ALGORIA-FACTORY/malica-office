@@ -69,8 +69,24 @@ function Banc({ ttcMineur }: { ttcMineur: number | null }) {
       decimales={3}
       ajoutOuvert={ouvert}
       onAjout={setOuvert}
+      onInscrit={inscrit}
     />
   );
+}
+
+/** L'écran de la pièce ramène l'état du règlement quand la feuille s'est refermée. */
+const inscrit = vi.fn();
+
+/**
+ * jsdom ne joue pas les animations : la fin de la coche se signale à la main. Sans
+ * `AnimationEvent` dans jsdom, React écoute la forme préfixée : les deux partent.
+ */
+function finDeLaCoche(bouton: HTMLElement) {
+  for (const nom of ["animationend", "webkitAnimationEnd"]) {
+    const fin = new Event(nom, { bubbles: true });
+    Object.defineProperty(fin, "animationName", { value: "bouton-enregistrer-tient" });
+    bouton.querySelector(".coche")?.dispatchEvent(fin);
+  }
 }
 
 function monter(ttcMineur: number | null = 119000) {
@@ -127,8 +143,13 @@ describe("la déclaration d'un règlement", () => {
     await waitFor(() =>
       expect(api.inscrire).toHaveBeenCalledWith(expect.objectContaining({ montantMineur: 119000 })),
     );
-    // La feuille se ferme ; rouverte, rien n'est pré-choisi.
+    // Le bouton se resserre en coche (jamais une ligne « Enregistré. ») ; la coche finie, la
+    // feuille se ferme et l'écran ramène l'état du règlement. Rouverte, rien n'est pré-choisi.
+    await waitFor(() => expect(enregistrer().getAttribute("data-etat")).toBe("fait"));
+    expect(inscrit).not.toHaveBeenCalled();
+    finDeLaCoche(enregistrer());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(inscrit).toHaveBeenCalled();
     const seconde = await ouvrirLaFeuille();
     expect(
       screen.getByRole("button", { name: "pme.paiement.tout" }).getAttribute("aria-pressed"),
@@ -267,7 +288,7 @@ describe("la déclaration d'un règlement", () => {
       monter(ttc);
       const { especes, enregistrer } = await ouvrirLaFeuille();
       fireEvent.click(especes);
-      expect(screen.getByRole("status").textContent).toBe("pme.paiement.rienARegler");
+      expect(screen.getByText("pme.paiement.rienARegler").getAttribute("role")).toBe("status");
       for (const cle of ["pme.paiement.tout", "pme.paiement.partie"])
         expect((screen.getByRole("button", { name: cle }) as HTMLButtonElement).disabled).toBe(
           true,

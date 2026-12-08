@@ -83,7 +83,10 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
 
   it("garde le message d'avant quand le total est lu mais ne ferme pas", () => {
     monter({ totalNeFermePas: true });
-    expect(screen.getByRole("alert").textContent).toBe("pme.detail.totalNeFermePas");
+    // Le « ! » est un signe (aria-hidden) : le message reste celui d'avant.
+    expect(screen.getByRole("alert").textContent?.replace(/^!\s*/, "")).toBe(
+      "pme.detail.totalNeFermePas",
+    );
   });
 
   /*
@@ -109,20 +112,48 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
     expect(screen.queryAllByRole("button", { name: /pme\.crayon\.modifier/ })).toHaveLength(0);
   });
 
-  it("dit pour chaque champ s'il est lu, prouvé par le calcul ou saisi — et par qui", () => {
+  it("dit pour chaque champ s'il est lu, prouvé par le calcul ou corrigé — et par qui", () => {
     monter({
       base: { ...lu("totals.base_ht", "Base HT", "15 000,000"), etat: { genre: "prouve" } },
       tva: {
         ...lu("totals.vat", "TVA", "2 850,000"),
-        etat: { genre: "saisi", par: "Amel Ben Salah", lue: "2 350,000" },
+        etat: {
+          genre: "corrige",
+          aRevoir: false,
+          raison: null,
+          par: "Amel Ben Salah",
+          parVous: false,
+        },
+        lue: "2 350,000",
       },
       total: { ...lu("totals.ttc", "Total lu sur la pièce", "17 851,000"), etat: { genre: "lu" } },
     });
-    expect(screen.getByText(/pme\.crayon\.etat\.prouve/)).toBeTruthy();
-    expect(screen.getByText(/pme\.crayon\.etat\.saisi/)).toBeTruthy();
-    // La valeur lue reste à côté de la valeur saisie.
-    expect(screen.getByText(/pme\.crayon\.etat\.valeurLue/)).toBeTruthy();
-    expect(screen.getByText(/pme\.crayon\.etat\.lu/)).toBeTruthy();
+    expect(screen.getByText(/pme\.champ\.prouve/)).toBeTruthy();
+    expect(screen.getByText(/pme\.champ\.corrige\.par/)).toBeTruthy();
+    // La valeur lue reste à côté de la valeur corrigée.
+    expect(screen.getByText(/pme\.champ\.lue/)).toBeTruthy();
+    expect(screen.getByText("pme.champ.lu")).toBeTruthy();
+    // Chaque ligne porte sa clé : le retour du geste y ramène la vue.
+    expect(document.querySelector('[data-retour-cle="totals.vat"]')).not.toBeNull();
+  });
+
+  it("corrigé par vous mais le total ne ferme pas : « total à revoir », en ambre", () => {
+    monter({
+      totalNeFermePas: true,
+      tva: {
+        ...lu("totals.vat", "TVA", "2 850,000"),
+        etat: {
+          genre: "corrige",
+          aRevoir: true,
+          raison: "pme.lecture.raison.ne_ferme_pas",
+          par: null,
+          parVous: true,
+        },
+      },
+    });
+    const mot = screen.getByText(/pme\.champ\.corrige\.vous/);
+    expect(mot.textContent).toContain("pme.champ.totalARevoir");
+    expect(mot.closest(".mot-champ")?.getAttribute("data-ton")).toBe("am");
   });
 
   it("ne dit pas « non lu » d'un montant que le cabinet a tranché", () => {

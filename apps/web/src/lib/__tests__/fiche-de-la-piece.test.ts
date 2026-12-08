@@ -12,7 +12,9 @@ import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
 import {
   dateAEnregistrer,
-  etiquetteDeLecture,
+  etatDuChamp,
+  type FaitsDeLecture,
+  nomLisible,
   lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
@@ -84,14 +86,82 @@ describe("la note de suppression", () => {
   });
 });
 
-describe("l'étiquette d'une ligne lue (maquette « C »)", () => {
-  it("le jugement décide : « à vérifier » ou « source » — la PME ne confirme rien", () => {
-    expect(etiquetteDeLecture({ confianceConnue: true, aVerifier: true })).toBe("aVerifier");
-    expect(etiquetteDeLecture({ confianceConnue: true, aVerifier: false })).toBe("source");
+describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", () => {
+  const faits = (sur: Partial<FaitsDeLecture> = {}): FaitsDeLecture => ({
+    confianceConnue: true,
+    aVerifier: new Set(),
+    raisons: {},
+    prouves: new Set(),
+    corriges: new Map(),
+    ...sur,
+  });
+  const parVous = new Map([
+    ["totals.vat", { champ: "totals.vat", par: "Inès Trabelsi", parVous: true }],
+  ]);
+
+  it("le jugement décide : à vérifier (avec sa raison), prouvé par le calcul, ou lu", () => {
+    expect(
+      etatDuChamp(
+        faits({ aVerifier: new Set(["issuer"]), raisons: { issuer: "lecture_peu_sure" } }),
+        "issuer",
+      ),
+    ).toEqual({ genre: "aVerifier", raison: "pme.lecture.raison.lecture_peu_sure" });
+    expect(
+      etatDuChamp(faits({ prouves: new Set(["lines[0].base_ht"]) }), [
+        "totals.base_ht",
+        "lines[0].base_ht",
+      ]),
+    ).toEqual({ genre: "prouve" });
+    expect(etatDuChamp(faits(), "issuer")).toEqual({ genre: "lu" });
   });
 
-  it("tant que le jugement n'est pas arrivé, rien de faux : ni coche, ni « à vérifier »", () => {
-    expect(etiquetteDeLecture({ confianceConnue: false, aVerifier: true })).toBe("inconnue");
+  it("tant que le jugement n'est pas arrivé, rien de faux", () => {
+    expect(
+      etatDuChamp(faits({ confianceConnue: false, aVerifier: new Set(["issuer"]) }), "issuer"),
+    ).toEqual({ genre: "inconnu" });
+  });
+
+  it("une TVA corrigée se dit « corrigée par vous », jamais « source » ni « à vérifier »", () => {
+    expect(
+      etatDuChamp(faits({ corriges: parVous, prouves: new Set(["totals.vat"]) }), "totals.vat"),
+    ).toEqual({ genre: "corrige", aRevoir: false, raison: null, par: null, parVous: true });
+  });
+
+  it("corrigée mais le moteur ne ferme pas : à revoir, avec la raison du jugement", () => {
+    expect(
+      etatDuChamp(
+        faits({
+          corriges: parVous,
+          aVerifier: new Set(["totals.vat"]),
+          raisons: { "totals.vat": "ne_ferme_pas" },
+        }),
+        "totals.vat",
+      ),
+    ).toEqual({
+      genre: "corrige",
+      aRevoir: true,
+      raison: "pme.lecture.raison.ne_ferme_pas",
+      par: null,
+      parVous: true,
+    });
+  });
+
+  it("corrigée par un tiers : son nom lisible, jamais une initiale seule", () => {
+    const tiers = (par: string | null) =>
+      etatDuChamp(
+        faits({ corriges: new Map([["issuer", { champ: "issuer", par, parVous: false }]]) }),
+        "issuer",
+      );
+    expect(tiers("Sami Gharbi")).toMatchObject({ genre: "corrige", par: "Sami Gharbi" });
+    expect(tiers("i")).toMatchObject({ genre: "corrige", par: null, parVous: false });
+    expect(tiers(null)).toMatchObject({ genre: "corrige", par: null, parVous: false });
+  });
+
+  it("nomLisible garde un nom, refuse une initiale ou un blanc", () => {
+    expect(nomLisible("  Nour  ")).toBe("Nour");
+    expect(nomLisible("i")).toBeNull();
+    expect(nomLisible("  ")).toBeNull();
+    expect(nomLisible(undefined)).toBeNull();
   });
 });
 

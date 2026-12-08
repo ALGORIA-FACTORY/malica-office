@@ -32,7 +32,13 @@ import {
   type GenreDeSaisie,
 } from "@/components/malica/feuille-de-correction";
 import { LigneDeLecture } from "@/components/malica/ligne-de-lecture";
-import { PiedDeLecture, type EtatDuMontant } from "@/components/malica/pied-de-lecture";
+import { PiedDeLecture } from "@/components/malica/pied-de-lecture";
+import { MotDuChamp } from "@/components/malica/mot-du-champ";
+import { ChampDeDate } from "@/components/malica/champ-de-date";
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
+import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
+import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
+import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { NomDeLEmetteur } from "@/components/malica/nom-de-l-emetteur";
@@ -58,7 +64,14 @@ import {
   motifDeLEtat,
   motifDeRefusConnu,
 } from "@/lib/champ-lisible";
-import { jourEtMois, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnChiffres,
+  jourEtMois,
+  momentDeLEnvoi,
+  montant,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { pieceSuivanteATransmettre } from "@/lib/envoi";
 import { office } from "@/verticals/malica-office/composition";
@@ -89,11 +102,11 @@ import { RAISON_LONGUE } from "@/lib/lecture";
 import {
   CHAMP_DE_LA_RETENUE,
   dateAEnregistrer,
-  etiquetteDeLecture,
+  etatDuChamp,
+  type FaitsDeLecture,
   lectureGlobalementPeuSure,
   noteDeSuppression,
   ouEnEstLaPiece,
-  raisonDeLecture,
   retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
@@ -347,6 +360,8 @@ function PieceScreen() {
   const ongletDemande = Route.useSearch().onglet;
   const [onglet, setOnglet] = useState<Onglet>(ongletDemande ?? "lecture");
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
+  /** Le retour de chaque geste : la ligne touchée revient sous les yeux, un halo, une annonce. */
+  const { signaler, region: regionDuRetour } = useRetourDuGeste();
   // Le bouton retour ferme d'abord ce qui est ouvert par-dessus la pièce.
   useSuperposition(
     montrerPiece,
@@ -571,6 +586,9 @@ function PieceScreen() {
   const invalidate = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
+      // Le jugement suit chaque geste : sans elle, la carte de Malica et le statut gardaient
+      // le verdict d'avant (un nom, un type, une date corrigés — 8 décembre 2026).
+      qc.invalidateQueries({ queryKey: ["proposition", pieceId] }),
       qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] }),
       // La liste dit l'issue de la lecture à l'accueil, à la capture et ici.
       qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) }),
@@ -624,6 +642,12 @@ function PieceScreen() {
 
   const supprimer = useSupprimer(pme.tenantId, faitsDuCircuit, {
     onSuccess: async () => {
+      // La bibliothèque le dit en arrivant, une fois : rien ne se fait en silence.
+      const lue = dossier.data?.extraction?.payload as ExtractPayload | undefined;
+      annoncerLaSuppression({
+        nom: lue?.issuer ?? null,
+        date: lue?.document_date ?? null,
+      });
       await qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] });
       // L'accueil montre les pièces lues : sans cela, la pièce effacée y restait.
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
@@ -698,6 +722,7 @@ function PieceScreen() {
       setError(null);
       setCorrigerType(false);
       await invalidate();
+      signaler("type", t("pme.retour.type"), "ok");
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -714,7 +739,11 @@ function PieceScreen() {
    * suit, comme pour le type : le tiers et le libellé de l'écriture portent
    * le nom retenu.
    */
-  const [corrigerNom, setCorrigerNom] = useState(false);
+  /**
+   * La feuille du nom, et où revenir ensuite : le titre, ou la ligne de Lecture d'où on l'a
+   * ouverte. Elle se ferme quand la coche du bouton a fini (8 décembre 2026).
+   */
+  const [corrigerNom, setCorrigerNom] = useState<{ retour: string } | null>(null);
   const corrigerLeNom = useMutation({
     mutationFn: async (nom: string) => {
       await office().capture.preciser(pieceId, "issuer", nom);
@@ -722,11 +751,8 @@ function PieceScreen() {
     },
     onSuccess: async () => {
       setError(null);
-      setCorrigerNom(false);
       await invalidate();
     },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
   });
 
   /**
@@ -737,7 +763,9 @@ function PieceScreen() {
    * (R7) puis rejuge la pièce. Le message de la feuille — « la facture tombe
    * juste » ou « pas encore » — est le jugement rendu, jamais un calcul d'écran.
    */
-  const [crayon, setCrayon] = useState<{ champ: string; libelle: string } | null>(null);
+  const [crayon, setCrayon] = useState<{ champ: string; libelle: string; retour: string } | null>(
+    null,
+  );
   /** Les codes de TVA du référentiel à la date de la pièce — lus seulement quand on en choisit un. */
   const codesDeTva = useQuery({
     queryKey: ["codes-tva", pieceId, locale],
@@ -817,6 +845,7 @@ function PieceScreen() {
       await qc.invalidateQueries({ queryKey: ["charges-sans-date", pme.tenantId] });
       await qc.invalidateQueries({ queryKey: ["charges-articles", pme.tenantId] });
       await invalidate();
+      signaler("lecture:document_date", t("pme.retour.date"));
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -833,6 +862,7 @@ function PieceScreen() {
     onSuccess: async () => {
       setError(null);
       await invalidate();
+      signaler("statut", t("pme.garder.confirme"), "ok");
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -1053,6 +1083,19 @@ function PieceScreen() {
     confianceConnue,
     confianceGlobale: propositionServeur.data?.confianceGlobale,
   });
+  /*
+   * UN SEUL ÉTAT PAR CHAMP, pour l'onglet Lecture et pour le détail (8 décembre 2026) : ce que le
+   * jugement dit douteux, ce que le calcul prouve, ce qu'une personne a corrigé (le serveur le
+   * dit, à partir des précisions). L'écran ne tranche rien.
+   */
+  const faitsDeLecture: FaitsDeLecture = {
+    confianceConnue,
+    aVerifier,
+    raisons: raisonsDeLecture,
+    prouves: new Set(dossier.data?.prouves ?? []),
+    corriges: new Map((propositionServeur.data?.champsCorriges ?? []).map((c) => [c.champ, c])),
+  };
+  const etatDe = (...champs: string[]) => etatDuChamp(faitsDeLecture, champs);
 
   /**
    * « Renvoyer » une pièce retournée : elle repart au cabinet, son retour
@@ -1151,12 +1194,9 @@ function PieceScreen() {
     return rendu === "" ? null : rendu;
   };
 
-  /** « 2026-08-31 » se lit mal ; « 31/08/2026 » se lit. */
-  const jourLisible = (iso: string | undefined | null) => {
-    if (!iso) return null;
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
-  };
+  /** « 2026-08-31 » se lit mal ; « 31/08/2026 » se lit — dans l'ordre de la locale. */
+  const jourLisible = (iso: string | undefined | null) =>
+    iso ? dateEnChiffres(iso, locale) : null;
 
   /**
    * Le statut de la pièce, un mot et une couleur (« Malica sans blocage »,
@@ -1190,19 +1230,15 @@ function PieceScreen() {
     packDroits.data ?? [],
   );
   /*
-   * D'où vient chaque montant du pied — lu, prouvé par le calcul, ou saisi. La
-   * lecture a ce que le moteur a vérifié (`prouves`) ; la précision a qui a
-   * saisi, et ce qui avait été lu. Une saisie ne passe jamais pour une lecture.
+   * Ce que la lecture avait lu sous un montant corrigé : la précision le garde, à côté (R7). L'état
+   * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
   const corrections = new Map(dossier.data.corrections.map((c) => [c.champ, c]));
-  const prouves = new Set(dossier.data.prouves);
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
-  const etatDuChamp = (champ: string, equivalents: string[] = []): EtatDuMontant => {
+  /** La valeur lue d'origine sous un champ corrigé, lisible ; rien sinon. */
+  const lueSous = (champ: string) => {
     const c = corrections.get(champ);
-    if (c) return { genre: "saisi", par: c.par, lue: lisible(c.lue) };
-    return [champ, ...equivalents].some((x) => prouves.has(x))
-      ? { genre: "prouve" }
-      : { genre: "lu" };
+    return c ? lisible(c.lue) : null;
   };
   /** Ce que la lecture avait lu à ce champ : la valeur retenue si personne n'y a touché. */
   const valeurLueDe = (champ: string): string | null => {
@@ -1225,9 +1261,9 @@ function PieceScreen() {
    */
   const ouvrirLeCrayon =
     STATUTS_PRECISABLES.has(piece.status) && decimalesDeLaPiece !== null
-      ? (champ: string, libelle: string) => {
+      ? (champ: string, libelle: string, retour: string = champ) => {
           corrigerUnChamp.reset();
-          setCrayon({ champ, libelle });
+          setCrayon({ champ, libelle, retour });
         }
       : undefined;
   /** Ce que la lecture avait lu à ce champ, tel qu'on l'affiche dans la feuille. */
@@ -1259,17 +1295,26 @@ function PieceScreen() {
         : t("pme.verifie.total");
   };
   /** Les montants que le moteur retient après la correction, libellés. */
-  const montantsRetenus = (j: JugementDUneCorrection | null) =>
+  const montantsRetenus = (j: JugementDUneCorrection | null, corrige: string | null) =>
     j?.montants
       ? [
-          { libelle: t("pme.extract.base"), valeur: lisible(j.montants.baseHt) },
-          { libelle: t("pme.extract.vat"), valeur: lisible(j.montants.tva) },
+          {
+            champ: "totals.base_ht",
+            libelle: t("pme.extract.base"),
+            valeur: lisible(j.montants.baseHt),
+          },
+          { champ: "totals.vat", libelle: t("pme.extract.vat"), valeur: lisible(j.montants.tva) },
           ...j.montants.droits.map((v, i) => ({
+            champ: `other_charges[${i}].amount`,
             libelle: droits[i]?.libelle ?? t("pme.extract.droitInconnu"),
             valeur: lisible(v),
           })),
-          { libelle: t("pme.verifie.total"), valeur: lisible(j.montants.ttc) },
-        ].flatMap((m) => (m.valeur === null ? [] : [{ libelle: m.libelle, valeur: m.valeur }]))
+          { champ: "totals.ttc", libelle: t("pme.verifie.total"), valeur: lisible(j.montants.ttc) },
+        ].flatMap((m) =>
+          m.valeur === null
+            ? []
+            : [{ libelle: m.libelle, valeur: m.valeur, corrige: m.champ === corrige }],
+        )
       : [];
   // Le sens, la date et la devise aussi : ceux de l'écriture, quand elle fait foi.
   // Le côté dit (ou proposé au cabinet) l'emporte sur le côté lu (22 novembre 2026).
@@ -1319,15 +1364,12 @@ function PieceScreen() {
     champ: string;
     /** Le montant vient de l'écriture du cabinet : il n'a pas de source sur la pièce. */
     parLeCabinet?: boolean;
-    /** Corrigé à la main (une précision, R7) : la source montre ce qui avait été lu. */
-    corrige?: boolean;
   }> = [
     {
       cle: "issuer",
       label: t("pme.extract.issuer"),
       valeur: payload?.issuer ?? null,
       champ: "issuer",
-      corrige: Boolean(dossier.data?.precisions["issuer"]),
     },
     {
       cle: "date",
@@ -1553,6 +1595,95 @@ function PieceScreen() {
     );
   }
 
+  /*
+   * LA FEUILLE DU CRAYON — une seule, ouverte depuis le détail ou depuis une ligne de Lecture
+   * (8 décembre 2026 : le crayon est sur la ligne). Elle se ferme seule quand la coche du bouton a
+   * fini, et la fiche ramène la ligne touchée avec son halo.
+   */
+  const feuilleDuCrayon =
+    crayon && decimalesDeLaPiece !== null ? (
+      <FeuilleDeCorrection
+        key={crayon.champ}
+        champ={crayon.libelle}
+        genre={genreDeSaisie(crayon.champ)}
+        choix={codesDeTva.data ?? []}
+        retenues={retenuesAChoisir.data}
+        lu={luPourLaFeuille(crayon.champ)}
+        devise={deviseDeLaPiece}
+        decimales={decimalesDeLaPiece}
+        zone={
+          <ZoneDeLaPhoto
+            contenu={contenu}
+            citation={byField.get(crayon.champ)}
+            onVoirLaPhoto={() => {
+              setCrayon(null);
+              voirLaSource(crayon.champ);
+              setPiece(true);
+            }}
+          />
+        }
+        enCours={corrigerUnChamp.isPending}
+        faitLe={corrigerUnChamp.isSuccess ? corrigerUnChamp.submittedAt : 0}
+        erreur={
+          corrigerUnChamp.isError
+            ? texteDeLErreur(
+                corrigerUnChamp.error,
+                "routes/_authenticated/pme.piece.$pieceId",
+                t("common.error"),
+              )
+            : null
+        }
+        jugement={corrigerUnChamp.data?.jugement ?? null}
+        montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null, crayon.champ)}
+        champsAVerifier={(corrigerUnChamp.data?.jugement.aVerifier ?? []).map(libelleDuChampDuPied)}
+        onEnregistrer={(valeur) => corrigerUnChamp.mutate({ champ: crayon.champ, valeur })}
+        onFermer={() => {
+          corrigerUnChamp.reset();
+          setCrayon(null);
+        }}
+        onTermine={() => {
+          const retour = crayon.retour;
+          corrigerUnChamp.reset();
+          setCrayon(null);
+          // Une ligne de Lecture : la fiche revient dessus ; sinon, le détail reste ouvert.
+          if (retour.startsWith("lecture:")) {
+            setDetail(false);
+            setOnglet("lecture");
+          }
+          signaler(retour, t("pme.retour.corrige", { champ: crayon.libelle }));
+        }}
+      />
+    ) : null;
+
+  /** La feuille du nom de l'émetteur : la même mécanique que le crayon (8 décembre 2026). */
+  const feuilleDuNom = corrigerNom ? (
+    <NomDeLEmetteur
+      actuel={payload?.issuer ?? ""}
+      enCours={corrigerLeNom.isPending}
+      faitLe={corrigerLeNom.isSuccess ? corrigerLeNom.submittedAt : 0}
+      erreur={
+        corrigerLeNom.isError
+          ? texteDeLErreur(
+              corrigerLeNom.error,
+              "routes/_authenticated/pme.piece.$pieceId",
+              t("common.error"),
+            )
+          : null
+      }
+      onEnregistrer={(nom) => corrigerLeNom.mutate(nom)}
+      onFermer={() => {
+        corrigerLeNom.reset();
+        setCorrigerNom(null);
+      }}
+      onTermine={() => {
+        const retour = corrigerNom.retour;
+        corrigerLeNom.reset();
+        setCorrigerNom(null);
+        signaler(retour, t("pme.retour.nom"));
+      }}
+    />
+  ) : null;
+
   /* ====================================================== LE DÉTAIL DES LIGNES
    *
    * Ce que le dirigeant reconnaît. Il se souvient d'avoir acheté trois cents
@@ -1602,6 +1733,7 @@ function PieceScreen() {
                   lisible={lisible}
                   quantite={(q) => quantite(q, locale)}
                   corrections={corrections}
+                  etatDe={etatDe}
                   devise={deviseDeLaPiece}
                   onCorriger={ouvrirLeCrayon}
                 />
@@ -1619,21 +1751,24 @@ function PieceScreen() {
                   libelle: t("pme.extract.base"),
                   valeur: lisible(totaux?.base_ht),
                   aUneSource: byField.has("totals.base_ht"),
-                  etat: etatDuChamp("totals.base_ht", ["lines[0].base_ht"]),
+                  etat: etatDe("totals.base_ht", "lines[0].base_ht"),
+                  lue: lueSous("totals.base_ht"),
                 }}
                 tva={{
                   champ: "totals.vat",
                   libelle: t("pme.extract.vat"),
                   valeur: lisible(totaux?.vat),
                   aUneSource: byField.has("totals.vat"),
-                  etat: etatDuChamp("totals.vat"),
+                  etat: etatDe("totals.vat"),
+                  lue: lueSous("totals.vat"),
                 }}
                 droits={droits.map((d, i) => ({
                   cle: `${d.code}-${i}`,
                   champ: `other_charges[${i}].amount`,
                   libelle: d.connu ? d.libelle : `${d.libelle} · ${t("pme.extract.droitInconnu")}`,
                   valeur: lisible(d.montant),
-                  etat: etatDuChamp(`other_charges[${i}].amount`),
+                  etat: etatDe(`other_charges[${i}].amount`),
+                  lue: lueSous(`other_charges[${i}].amount`),
                 }))}
                 total={{
                   champ: "totals.ttc",
@@ -1645,7 +1780,8 @@ function PieceScreen() {
                       : t("pme.verifie.total"),
                   valeur: lisible(totaux?.ttc),
                   aUneSource: byField.has("totals.ttc"),
-                  etat: etatDuChamp("totals.ttc"),
+                  etat: etatDe("totals.ttc"),
+                  lue: lueSous("totals.ttc"),
                 }}
                 retenue={{
                   champ: CHAMP_DE_LA_RETENUE,
@@ -1659,7 +1795,7 @@ function PieceScreen() {
                     ),
                   ),
                   aUneSource: byField.has(CHAMP_DE_LA_RETENUE),
-                  etat: etatDuChamp(CHAMP_DE_LA_RETENUE),
+                  etat: etatDe(CHAMP_DE_LA_RETENUE),
                 }}
                 totalAvantRetenue={lisible(dossier.data.retenue?.totalTtc ?? null)}
                 devise={deviseDeLaPiece}
@@ -1696,62 +1832,13 @@ function PieceScreen() {
             </div>
           )}
           <p className="mt-4 text-[11.5px] leading-[1.5] text-muted-foreground">
-            {t("pme.detail.provenance")}
-            {dossier.data.corrections.length > 0 ? ` ${t("pme.crayon.provenance")}` : ""}
+            {dossier.data.corrections.length > 0
+              ? t("pme.crayon.provenance")
+              : t("pme.detail.provenance")}
           </p>
         </div>
-        {crayon && decimalesDeLaPiece !== null ? (
-          <FeuilleDeCorrection
-            key={crayon.champ}
-            champ={crayon.libelle}
-            genre={genreDeSaisie(crayon.champ)}
-            choix={codesDeTva.data ?? []}
-            retenues={retenuesAChoisir.data}
-            lu={luPourLaFeuille(crayon.champ)}
-            devise={deviseDeLaPiece}
-            decimales={decimalesDeLaPiece}
-            zone={
-              <ZoneDeLaPhoto
-                contenu={contenu}
-                citation={byField.get(crayon.champ)}
-                onVoirLaPhoto={() => {
-                  setCrayon(null);
-                  voirLaSource(crayon.champ);
-                  setPiece(true);
-                }}
-              />
-            }
-            enCours={corrigerUnChamp.isPending}
-            erreur={
-              corrigerUnChamp.isError
-                ? texteDeLErreur(
-                    corrigerUnChamp.error,
-                    "routes/_authenticated/pme.piece.$pieceId",
-                    t("common.error"),
-                  )
-                : null
-            }
-            jugement={corrigerUnChamp.data?.jugement ?? null}
-            montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null)}
-            champsAVerifier={(corrigerUnChamp.data?.jugement.aVerifier ?? []).map(
-              libelleDuChampDuPied,
-            )}
-            onEnregistrer={(valeur) => corrigerUnChamp.mutate({ champ: crayon.champ, valeur })}
-            onFermer={() => {
-              corrigerUnChamp.reset();
-              setCrayon(null);
-            }}
-            onEncore={() => {
-              corrigerUnChamp.reset();
-              setCrayon(null);
-            }}
-            onValider={() => {
-              corrigerUnChamp.reset();
-              setCrayon(null);
-              setDetail(false);
-            }}
-          />
-        ) : null}
+        {feuilleDuCrayon}
+        {regionDuRetour}
       </div>
     );
   }
@@ -1999,26 +2086,11 @@ function PieceScreen() {
          */}
         {supprimer ? (
           confirmerSuppression ? (
-            <div className="flex flex-col gap-2 border border-border bg-card p-4">
-              <p className="text-[14px]">{t("pme.supprimer.sur")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmerSuppression(false)}
-                  className="h-[48px] border border-border text-[14px] font-medium"
-                >
-                  {t("common.cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={supprimer.isPending}
-                  onClick={() => supprimer.mutate()}
-                  className="h-[48px] border border-signal-stop text-[14px] font-semibold text-signal-stop disabled:opacity-40"
-                >
-                  {supprimer.isPending ? t("common.loading") : t("pme.supprimer.oui")}
-                </button>
-              </div>
-            </div>
+            <ConfirmerLaSuppression
+              enCours={supprimer.isPending}
+              onConfirmer={() => supprimer.mutate()}
+              onAnnuler={() => setConfirmerSuppression(false)}
+            />
           ) : (
             <button
               type="button"
@@ -2215,6 +2287,13 @@ function PieceScreen() {
   const bloquee = !proposable && !sensAuCabinet && proposalAttempt != null && !proposalAttempt.ok;
 
   const constats = controles.filter((c) => c.k === "ok" || c.cle === "refus");
+  /** La lecture a été corrigée à la main (une précision, R7) : la carte dit ce que le moteur en pense. */
+  const montantsCorriges = dossier.data.corrections.length > 0;
+  /**
+   * « À envoyer », et le jugement n'a rien à redire : la fiche dit « Prête à envoyer », en vert —
+   * le mot vient du moteur (la proposition passe), jamais d'un calcul d'écran.
+   */
+  const pretAEnvoyer = statut === "a_envoyer" && proposal !== null && aVerifier.size === 0;
 
   const ouvrirLeReglement = () => {
     setOnglet("reglement");
@@ -2239,11 +2318,23 @@ function PieceScreen() {
     else if (geste === "voir_reglement") allerA("reglement");
   };
 
-  type Geste = { libelle: string; action: () => void; principal?: boolean; eteint?: boolean };
+  /**
+   * Un geste de la carte. `envoi` : le geste écrit en base — pendant l'écriture, son bouton passe
+   * en Azure avec son mot (« Envoi… »), le bouton qui enregistre de tout le produit.
+   */
+  type Geste = {
+    libelle: string;
+    action: () => void;
+    principal?: boolean;
+    eteint?: boolean;
+    envoi?: { enCours: boolean; libelle: string };
+  };
   const decision: {
     ton: "ve" | TonDuStatut;
     titre: string;
     sous?: string;
+    /** Ce que le moteur vient d'établir, en une ligne verte (« La facture tombe juste »). */
+    constat?: string;
     gestes: Geste[];
   } =
     !priseEnCharge && dateAbsente
@@ -2269,128 +2360,186 @@ function PieceScreen() {
             titre: t("refus.piece.rappelEnAttente"),
             gestes: [],
           }
-        : !priseEnCharge && bloquee
-          ? {
-              // La raison passe devant le bouton mort (10 octobre 2026).
-              ton: "ve",
-              titre: raisonDuBlocage,
-              sous: t("pme.bloque.geste"),
-              gestes: [
-                ...(envoyerIci
-                  ? [
-                      {
-                        libelle: auProprietaire
-                          ? t("circuit.envoyer")
-                          : t("pme.transmettre.action"),
-                        action: () => envoyerIci.mutate(),
-                        eteint: envoyerIci.isPending || Boolean(garderIci?.isPending),
-                        principal: true,
-                      },
-                    ]
-                  : []),
-                { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
-              ],
-            }
-          : auProprietaire
+        : !priseEnCharge && bloquee && totalNeFermePas
+          ? montantsCorriges
             ? {
-                // Le siège envoie au propriétaire : un geste, jamais « Garder ».
+                /*
+                 * Corrigés à la main, les montants ne tombent toujours pas juste : rien n'est
+                 * bloqué (« Malica sans blocage ») — la personne revoit la photo, ou envoie, et le
+                 * cabinet tranchera.
+                 */
                 ton: "am",
-                titre: t("circuit.envoyer.question"),
-                sous: t("circuit.envoyer.aide"),
+                titre: t("pme.decision.montants.aRevoir"),
+                sous: t("pme.crayon.sansBloquer"),
                 gestes: [
-                  {
-                    libelle: auProprietaire.isPending ? t("common.loading") : t("circuit.envoyer"),
-                    action: () => auProprietaire.mutate(),
-                    eteint: auProprietaire.isPending,
-                    principal: true,
-                  },
+                  ...(envoyerIci
+                    ? [
+                        {
+                          libelle: auProprietaire
+                            ? t("circuit.envoyer")
+                            : t("pme.transmettre.action"),
+                          action: () => envoyerIci.mutate(),
+                          eteint: Boolean(garderIci?.isPending),
+                          principal: true,
+                          envoi: { enCours: envoyerIci.isPending, libelle: t("pme.envoi.enCours") },
+                        },
+                      ]
+                    : []),
+                  { libelle: t("pme.decision.revoirPhoto"), action: () => setPiece(true) },
                 ],
               }
-            : recu
+            : {
+                // Le calcul ne ferme pas : une alerte (ambre), pas une erreur — la personne vérifie.
+                ton: "am",
+                titre: t("pme.decision.montants.titre"),
+                sous: t("pme.decision.montants.sous"),
+                gestes: [
+                  {
+                    libelle: t("pme.decision.verifierMontants"),
+                    action: () => setDetail(true),
+                    principal: true,
+                  },
+                  { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
+                ],
+              }
+          : !priseEnCharge && bloquee
+            ? {
+                // La raison passe devant le bouton mort (10 octobre 2026).
+                ton: "ve",
+                titre: raisonDuBlocage,
+                sous: t("pme.bloque.geste"),
+                gestes: [
+                  ...(envoyerIci
+                    ? [
+                        {
+                          libelle: auProprietaire
+                            ? t("circuit.envoyer")
+                            : t("pme.transmettre.action"),
+                          action: () => envoyerIci.mutate(),
+                          eteint: Boolean(garderIci?.isPending),
+                          principal: true,
+                          envoi: { enCours: envoyerIci.isPending, libelle: t("pme.envoi.enCours") },
+                        },
+                      ]
+                    : []),
+                  { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
+                ],
+              }
+            : auProprietaire
               ? {
-                  /*
-                   * La pièce d'un siège, reçue : le propriétaire l'envoie au
-                   * comptable s'il y en a un et qu'il ne l'a pas gardée — et
-                   * la retourne au siège dans tous les cas (lot 4, revue
-                   * Codex de #146).
-                   */
-                  ton: TON_PME[statut],
-                  titre:
-                    recuAuComptable && cabinet.data
-                      ? t("circuit.recue.question", { qui: leSiege, cabinet: cabinet.data.name })
-                      : t("circuit.recue.titre", { qui: leSiege }),
-                  sous: recuAuComptable
-                    ? t("circuit.recue.aide", { qui: leSiege })
-                    : t("circuit.recue.aide.sansEnvoi", { qui: leSiege }),
+                  // Le siège envoie au propriétaire : un geste, jamais « Garder ».
+                  ton: "am",
+                  titre: t("circuit.envoyer.question"),
+                  sous: t("circuit.envoyer.aide"),
                   gestes: [
-                    ...(recuAuComptable
-                      ? [
-                          {
-                            libelle: recuAuComptable.isPending
-                              ? t("common.loading")
-                              : t("pme.transmettre.action"),
-                            action: () => recuAuComptable.mutate(),
-                            eteint: recuAuComptable.isPending,
-                            principal: true,
-                          },
-                        ]
-                      : []),
                     {
-                      libelle: t("circuit.retourner", { qui: leSiege }),
-                      action: () => setRetournerOuvert(true),
-                      eteint: Boolean(recuAuComptable?.isPending),
-                      principal: !recuAuComptable,
+                      libelle: t("circuit.envoyer"),
+                      action: () => auProprietaire.mutate(),
+                      principal: true,
+                      envoi: { enCours: auProprietaire.isPending, libelle: t("pme.envoi.enCours") },
                     },
                   ],
                 }
-              : aTransmettre && cabinet.data
+              : recu
                 ? {
                     /*
-                     * La transmission est une DÉCISION (4 et 7 octobre) : deux
-                     * boutons de même poids — garder chez soi est légitime.
+                     * La pièce d'un siège, reçue : le propriétaire l'envoie au
+                     * comptable s'il y en a un et qu'il ne l'a pas gardée — et
+                     * la retourne au siège dans tous les cas (lot 4, revue
+                     * Codex de #146).
                      */
-                    ton: "az",
-                    titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
-                    sous: t("pme.transmettre.chezvous"),
+                    ton: TON_PME[statut],
+                    titre:
+                      recuAuComptable && cabinet.data
+                        ? t("circuit.recue.question", { qui: leSiege, cabinet: cabinet.data.name })
+                        : t("circuit.recue.titre", { qui: leSiege }),
+                    sous: recuAuComptable
+                      ? t("circuit.recue.aide", { qui: leSiege })
+                      : t("circuit.recue.aide.sansEnvoi", { qui: leSiege }),
                     gestes: [
-                      {
-                        libelle: aTransmettre.isPending
-                          ? t("common.loading")
-                          : t("pme.transmettre.action"),
-                        action: () => aTransmettre.mutate(),
-                        eteint: aTransmettre.isPending || Boolean(garderIci?.isPending),
-                        principal: true,
-                      },
-                      ...(garderIci
+                      ...(recuAuComptable
                         ? [
                             {
-                              libelle: garderIci.isPending
-                                ? t("common.loading")
-                                : t("pme.garder.action"),
-                              action: () => garderIci.mutate(),
-                              eteint: garderIci.isPending || aTransmettre.isPending,
+                              libelle: t("pme.transmettre.action"),
+                              action: () => recuAuComptable.mutate(),
+                              principal: true,
+                              envoi: {
+                                enCours: recuAuComptable.isPending,
+                                libelle: t("pme.envoi.enCours"),
+                              },
                             },
                           ]
                         : []),
+                      {
+                        libelle: t("circuit.retourner", { qui: leSiege }),
+                        action: () => setRetournerOuvert(true),
+                        eteint: Boolean(recuAuComptable?.isPending),
+                        principal: !recuAuComptable,
+                      },
                     ],
                   }
-                : resteAPayer
+                : aTransmettre && cabinet.data
                   ? {
+                      /*
+                       * La transmission est une DÉCISION (4 et 7 octobre) : deux
+                       * boutons de même poids — garder chez soi est légitime.
+                       */
                       ton: "az",
-                      titre: t("pme.piece.decision.reste", {
-                        montant: resteLisible ?? "",
-                        devise,
-                      }),
+                      titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
+                      sous: t("pme.transmettre.chezvous"),
+                      // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+                      ...(montantsCorriges && !totalNeFermePas
+                        ? { constat: t("pme.decision.tombeJuste") }
+                        : {}),
                       gestes: [
                         {
-                          libelle: t("pme.paiement.ajouterUn"),
-                          action: ouvrirLeReglement,
+                          libelle: t("pme.transmettre.action"),
+                          action: () => aTransmettre.mutate(),
+                          eteint: Boolean(garderIci?.isPending),
                           principal: true,
+                          envoi: {
+                            enCours: aTransmettre.isPending,
+                            libelle: t("pme.envoi.enCours"),
+                          },
                         },
+                        ...(garderIci
+                          ? [
+                              {
+                                libelle: t("pme.garder.action"),
+                                action: () => garderIci.mutate(),
+                                eteint: aTransmettre.isPending,
+                                envoi: {
+                                  enCours: garderIci.isPending,
+                                  libelle: t("pme.enregistrement.enCours"),
+                                },
+                              },
+                            ]
+                          : []),
                       ],
                     }
-                  : // Rien à faire : la carte dit où la pièce en est, un mot.
-                    { ton: TON_PME[statut], titre: motDuStatut(statutComplet), gestes: [] };
+                  : resteAPayer
+                    ? {
+                        ton: "az",
+                        titre: t("pme.piece.decision.reste", {
+                          montant: resteLisible ?? "",
+                          devise,
+                        }),
+                        gestes: [
+                          {
+                            libelle: t("pme.paiement.ajouterUn"),
+                            action: ouvrirLeReglement,
+                            principal: true,
+                          },
+                        ],
+                      }
+                    : // Rien à faire : la carte dit où la pièce en est, un mot.
+                      {
+                        ton: TON_PME[statut],
+                        titre: motDuStatut(statutComplet),
+                        // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
+                        ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
+                        gestes: [],
+                      };
 
   return (
     <div data-ecran="dossier">
@@ -2473,22 +2622,21 @@ function PieceScreen() {
             <ApercuDePiece pieceId={pieceId} />
           </button>
           <div className="f-qui">
-            <span className={`f-etat ${TON_PME[statut]}`}>
-              <i />
-              {motDuStatut(statutComplet)}
+            <span
+              className={`f-etat ${pretAEnvoyer ? "ok" : TON_PME[statut]}`}
+              data-retour-cle="statut"
+            >
+              {statut === "gardee" ? (
+                <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                  <rect x="5" y="11" width="14" height="9" rx="2" />
+                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                </svg>
+              ) : (
+                <i />
+              )}
+              {pretAEnvoyer ? t("pme.piece.statut.pretAEnvoyer") : motDuStatut(statutComplet)}
             </span>
-            {corrigerNom ? (
-              <NomDeLEmetteur
-                actuel={payload?.issuer ?? ""}
-                enCours={corrigerLeNom.isPending}
-                onEnregistrer={(nom) =>
-                  nom === (payload?.issuer ?? "").trim()
-                    ? setCorrigerNom(false)
-                    : corrigerLeNom.mutate(nom)
-                }
-                onAnnuler={() => setCorrigerNom(false)}
-              />
-            ) : (
+            <div className="f-nom-bloc" data-retour-cle="issuer">
               <h1 className="f-nom">
                 <span>{payload?.issuer ?? t("pme.piece.title")}</span>
                 {/*
@@ -2499,7 +2647,7 @@ function PieceScreen() {
                   <button
                     type="button"
                     className="f-crayon"
-                    onClick={() => setCorrigerNom(true)}
+                    onClick={() => setCorrigerNom({ retour: "issuer" })}
                     aria-label={t("pme.piece.nom.modifier")}
                     title={t("pme.piece.nom.modifier")}
                   >
@@ -2509,8 +2657,9 @@ function PieceScreen() {
                   </button>
                 ) : null}
               </h1>
-            )}
-            <div className="f-typ">
+              {etatDe("issuer").genre === "corrige" ? <MotDuChamp etat={etatDe("issuer")} /> : null}
+            </div>
+            <div className="f-typ" data-retour-cle="type">
               {/*
                * Le type se corrige après la lecture (23 octobre 2026), tant que
                * la pièce n'est pas engagée — la base le redit.
@@ -2535,6 +2684,9 @@ function PieceScreen() {
               )}
               {payload?.document_date ? (
                 <span className="dt">{jourLisible(payload.document_date)}</span>
+              ) : null}
+              {etatDe("document_kind", "sens").genre === "corrige" ? (
+                <MotDuChamp etat={etatDe("document_kind", "sens")} geste="type" />
               ) : null}
             </div>
           </div>
@@ -2668,6 +2820,12 @@ function PieceScreen() {
                 {decision.sous && decision.gestes.length === 0 ? (
                   <p className="f-dec-sous">{decision.sous}</p>
                 ) : null}
+                {decision.constat ? (
+                  <p className="f-dec-constat" role="status">
+                    <span aria-hidden>✓ </span>
+                    {decision.constat}
+                  </p>
+                ) : null}
               </div>
             </div>
             {decision.gestes.length > 0 ? (
@@ -2675,17 +2833,31 @@ function PieceScreen() {
                 {/* Le principal plein d'abord : à gauche, à droite en arabe. */}
                 {[...decision.gestes]
                   .sort((a, b) => Number(Boolean(b.principal)) - Number(Boolean(a.principal)))
-                  .map((g) => (
-                    <button
-                      key={g.libelle}
-                      type="button"
-                      className={g.principal ? "pr" : undefined}
-                      disabled={g.eteint}
-                      onClick={g.action}
-                    >
-                      {g.libelle}
-                    </button>
-                  ))}
+                  .map((g) =>
+                    g.envoi ? (
+                      <BoutonDEnregistrement
+                        key={g.libelle}
+                        libelle={g.libelle}
+                        libelleEnCours={g.envoi.libelle}
+                        fait={g.libelle}
+                        enCours={g.envoi.enCours}
+                        faitLe={0}
+                        incomplet={g.eteint ?? false}
+                        classe={g.principal ? "pr" : ""}
+                        onClick={g.action}
+                      />
+                    ) : (
+                      <button
+                        key={g.libelle}
+                        type="button"
+                        className={g.principal ? "pr" : undefined}
+                        disabled={g.eteint}
+                        onClick={g.action}
+                      >
+                        {g.libelle}
+                      </button>
+                    ),
+                  )}
               </div>
             ) : null}
           </div>
@@ -2774,107 +2946,142 @@ function PieceScreen() {
               </p>
             ) : null}
             <div className="f-carte">
-              {lignesCitees.map((l) =>
-                l.cle === "date" &&
-                (l.valeur === null ||
-                  (datePrecisee !== null &&
-                    !byField.get(l.champ) &&
-                    STATUTS_PRECISABLES.has(piece.status))) ? (
+              {lignesCitees.map((l) => {
+                const cle = `lecture:${l.champ}`;
+                const etat = etatDe(l.champ);
+                /*
+                 * Le crayon sur la ligne (8 décembre 2026) : l'émetteur ouvre la feuille du nom, la
+                 * TVA celle du montant. La date lue n'a pas de crayon : une précision ne remplace
+                 * jamais une date lue (`dateDeLaPiece`), elle complète une date absente.
+                 */
+                const crayonDeLaLigne =
+                  l.cle === "issuer" && STATUTS_PRECISABLES.has(piece.status) ? (
+                    <button
+                      type="button"
+                      className="f-crayon"
+                      onClick={() => setCorrigerNom({ retour: cle })}
+                      aria-label={t("pme.piece.nom.modifier")}
+                      title={t("pme.piece.nom.modifier")}
+                    >
+                      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                        <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      </svg>
+                    </button>
+                  ) : l.cle === "tva" && ouvrirLeCrayon ? (
+                    <button
+                      type="button"
+                      className="f-crayon"
+                      onClick={() => ouvrirLeCrayon(l.champ, t("pme.extract.vat"), cle)}
+                      aria-label={t("pme.crayon.modifier", { champ: l.label })}
+                      title={t("pme.crayon.modifier", { champ: l.label })}
+                    >
+                      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                        <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      </svg>
+                    </button>
+                  ) : null;
+                const valeur = (
+                  <span className={l.cle === "issuer" ? "vl" : "vl mt"}>{l.valeur ?? "—"}</span>
+                );
+                if (
+                  l.cle === "date" &&
+                  (l.valeur === null ||
+                    (datePrecisee !== null &&
+                      !byField.get(l.champ) &&
+                      STATUTS_PRECISABLES.has(piece.status)))
+                )
                   /*
-                   * La pièce ne porte pas de date lisible : le jour du scan est
-                   * proposé, modifiable, et la saisie pose une PRÉCISION (R7).
-                   * Une fois donnée, la date reste modifiable tant que la pièce
-                   * n'est pas engagée, et le champ rouvre CETTE date.
+                   * La pièce ne porte pas de date lisible : le jour du scan est proposé,
+                   * modifiable, et la saisie pose une PRÉCISION (R7). Une fois donnée, la date
+                   * reste modifiable tant que la pièce n'est pas engagée, et le champ rouvre
+                   * CETTE date. Pendant l'enregistrement : Azure et sa roue, jamais l'ambre.
                    */
-                  <div className="f-ligne" key={l.cle}>
-                    <span className="bd">
-                      <span className="lb">{l.label}</span>
-                      {dater.isPending ? (
-                        <span className="et am">{t("common.loading")}</span>
-                      ) : datePrecisee !== null ? (
-                        <span className="et ok">{t("pme.verifie.confirme")}</span>
-                      ) : (
-                        <span className="et am">{t("piece.date.duScan")}</span>
-                      )}
-                    </span>
-                    <input
-                      type="date"
-                      aria-label={l.label}
-                      value={dateRetenue}
-                      max={new Date().toISOString().slice(0, 10)}
-                      disabled={dater.isPending}
-                      onChange={(e) => {
-                        setDateSaisie(e.target.value);
-                        // Un champ `date` rend une chaîne vide tant que la saisie
-                        // est incomplète : on n'enregistre que ce qui est une date.
-                        enregistrerLaDate(e.target.value);
-                      }}
-                      // Garder le jour proposé est une réponse : quitter le champ
-                      // l'enregistre, même sans l'avoir changé.
-                      onBlur={(e) => enregistrerLaDate(e.target.value)}
-                    />
+                  return (
+                    <div className="f-ligne" key={l.cle} data-retour-cle={cle}>
+                      <span className="bd">
+                        <span className="lb">{l.label}</span>
+                        {dater.isPending ? (
+                          <span className="en-cours" role="status">
+                            {t("pme.enregistrement.enCours")}
+                          </span>
+                        ) : datePrecisee !== null ? (
+                          <MotDuChamp etat={etat} geste="saisie" avecRaison />
+                        ) : (
+                          <span className="mot-champ" data-ton="am">
+                            <span className="mot">
+                              <span aria-hidden>! </span>
+                              {t("piece.date.duScan")}
+                            </span>
+                          </span>
+                        )}
+                      </span>
+                      <ChampDeDate
+                        valeur={dateRetenue}
+                        max={new Date().toISOString().slice(0, 10)}
+                        etiquette={l.label}
+                        enCours={dater.isPending}
+                        onChange={(v) => {
+                          setDateSaisie(v);
+                          // Un champ `date` rend une chaîne vide tant que la saisie est
+                          // incomplète : on n'enregistre que ce qui est une date.
+                          enregistrerLaDate(v);
+                        }}
+                        // Garder le jour proposé est une réponse : quitter le champ
+                        // l'enregistre, même sans l'avoir changé.
+                        onBlur={enregistrerLaDate}
+                      />
+                    </div>
+                  );
+                if (l.parLeCabinet)
+                  return (
+                    <div className="f-ligne" key={l.cle}>
+                      <span className="bd">
+                        <span className="lb">{l.label}</span>
+                        <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
+                      </span>
+                      {valeur}
+                    </div>
+                  );
+                return (
+                  <div className="f-ligne" key={l.cle} data-retour-cle={cle}>
+                    {byField.get(l.champ) ? (
+                      <button
+                        type="button"
+                        className="f-source"
+                        onClick={() => voirLaSource(l.champ)}
+                        aria-label={`${l.label} — ${t("pme.citation.show")}`}
+                      >
+                        <span className="bd">
+                          <span className="lb">{l.label}</span>
+                          {etat.genre === "inconnu" ? (
+                            <span className="et">{t("pme.citation.show")}</span>
+                          ) : (
+                            <MotDuChamp
+                              etat={etat}
+                              avecRaison
+                              lue={l.cle === "tva" ? lueSous(l.champ) : null}
+                            />
+                          )}
+                        </span>
+                        {valeur}
+                      </button>
+                    ) : (
+                      <span className="f-source">
+                        <span className="bd">
+                          <span className="lb">{l.label}</span>
+                          {etat.genre === "corrige" ? (
+                            <MotDuChamp etat={etat} />
+                          ) : (
+                            <span className="et">{t("pme.citation.missing")}</span>
+                          )}
+                        </span>
+                        {valeur}
+                      </span>
+                    )}
+                    {crayonDeLaLigne}
                   </div>
-                ) : l.parLeCabinet ? (
-                  <div className="f-ligne" key={l.cle}>
-                    <span className="bd">
-                      <span className="lb">{l.label}</span>
-                      <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
-                    </span>
-                    <span className="vl">{l.valeur ?? "—"}</span>
-                  </div>
-                ) : byField.get(l.champ) ? (
-                  <button
-                    type="button"
-                    className="f-ligne"
-                    key={l.cle}
-                    onClick={() => voirLaSource(l.champ)}
-                    aria-label={`${l.label} — ${t("pme.citation.show")}`}
-                  >
-                    <span className="bd">
-                      <span className="lb">{l.label}</span>
-                      {l.corrige ? (
-                        <span className="et ok">{t("pme.piece.nom.corrige")}</span>
-                      ) : null}
-                      {l.corrige
-                        ? null
-                        : (() => {
-                            switch (
-                              etiquetteDeLecture({
-                                confianceConnue,
-                                aVerifier: aVerifier.has(l.champ),
-                              })
-                            ) {
-                              case "inconnue":
-                                return <span className="et">{t("pme.citation.show")}</span>;
-                              case "aVerifier": {
-                                const raison = raisonDeLecture(raisonsDeLecture, l.champ);
-                                return (
-                                  <>
-                                    <span className="et am">{t("pme.citation.aVerifier")}</span>
-                                    {raison ? <span className="rs">{t(raison)}</span> : null}
-                                  </>
-                                );
-                              }
-                              case "source":
-                                return <span className="et ok">{t("pme.citation.source")}</span>;
-                            }
-                          })()}
-                    </span>
-                    <span className="vl">{l.valeur ?? "—"}</span>
-                    <svg viewBox="0 0 24 24" className="g ch" aria-hidden>
-                      <path d="M9.5 5.5L16 12l-6.5 6.5" />
-                    </svg>
-                  </button>
-                ) : (
-                  <div className="f-ligne" key={l.cle}>
-                    <span className="bd">
-                      <span className="lb">{l.label}</span>
-                      <span className="et">{t("pme.citation.missing")}</span>
-                    </span>
-                    <span className="vl">{l.valeur ?? "—"}</span>
-                  </div>
-                ),
-              )}
+                );
+              })}
             </div>
             <p className="f-note">{t("pme.verifie.source")}</p>
             {articles.length > 0 ? (
@@ -2960,6 +3167,7 @@ function PieceScreen() {
               decimales={decimales}
               ajoutOuvert={ajoutOuvert}
               onAjout={setAjoutOuvert}
+              onInscrit={() => signaler("reglement", t("pme.retour.reglement"), "ok")}
             />
           </div>
         ) : null}
@@ -3074,16 +3282,15 @@ function PieceScreen() {
                    */
                   <>
                     <p className="f-cab-etat">{t("pme.garder.faite")}</p>
-                    <button
-                      type="button"
-                      className="f-bouton"
-                      disabled={versLeComptable.isPending}
+                    <BoutonDEnregistrement
+                      libelle={t("pme.garder.quandmeme", { cabinet: cabinet.data.name })}
+                      libelleEnCours={t("pme.envoi.enCours")}
+                      fait={t("pme.transmettre.action")}
+                      enCours={versLeComptable.isPending}
+                      faitLe={0}
+                      classe="f-bouton"
                       onClick={() => versLeComptable.mutate()}
-                    >
-                      {versLeComptable.isPending
-                        ? t("common.loading")
-                        : t("pme.garder.quandmeme", { cabinet: cabinet.data.name })}
-                    </button>
+                    />
                   </>
                 ) : (
                   <>
@@ -3093,24 +3300,27 @@ function PieceScreen() {
                     <p className="f-note">{t("pme.transmettre.chezvous")}</p>
                     {/* Le principal plein d'abord : à gauche, à droite en arabe. */}
                     <div className={garderIci ? "f-dec-gestes deux" : "f-dec-gestes"}>
-                      <button
-                        type="button"
-                        className="pr"
-                        disabled={versLeComptable.isPending || Boolean(garderIci?.isPending)}
+                      <BoutonDEnregistrement
+                        libelle={t("pme.transmettre.action")}
+                        libelleEnCours={t("pme.envoi.enCours")}
+                        fait={t("pme.transmettre.action")}
+                        enCours={versLeComptable.isPending}
+                        faitLe={0}
+                        incomplet={Boolean(garderIci?.isPending)}
+                        classe="pr"
                         onClick={() => versLeComptable.mutate()}
-                      >
-                        {versLeComptable.isPending
-                          ? t("common.loading")
-                          : t("pme.transmettre.action")}
-                      </button>
+                      />
                       {garderIci ? (
-                        <button
-                          type="button"
-                          disabled={garderIci.isPending || versLeComptable.isPending}
+                        <BoutonDEnregistrement
+                          libelle={t("pme.garder.action")}
+                          libelleEnCours={t("pme.enregistrement.enCours")}
+                          fait={t("pme.garder.confirme")}
+                          enCours={garderIci.isPending}
+                          faitLe={0}
+                          incomplet={versLeComptable.isPending}
+                          classe=""
                           onClick={() => garderIci.mutate()}
-                        >
-                          {garderIci.isPending ? t("common.loading") : t("pme.garder.action")}
-                        </button>
+                        />
                       ) : null}
                     </div>
                   </>
@@ -3337,22 +3547,11 @@ function PieceScreen() {
             </div>
             {confirmerSuppression && supprimer ? (
               /* Deux temps, jamais un seul : un effacement ne part pas par mégarde. */
-              <div className="f-carte f-cab">
-                <p className="f-cab-etat">{t("pme.supprimer.sur")}</p>
-                <div className="f-dec-gestes deux">
-                  <button type="button" onClick={() => setConfirmerSuppression(false)}>
-                    {t("common.cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    className="sup"
-                    disabled={supprimer.isPending}
-                    onClick={() => supprimer.mutate()}
-                  >
-                    {supprimer.isPending ? t("common.loading") : t("pme.supprimer.oui")}
-                  </button>
-                </div>
-              </div>
+              <ConfirmerLaSuppression
+                enCours={supprimer.isPending}
+                onConfirmer={() => supprimer.mutate()}
+                onAnnuler={() => setConfirmerSuppression(false)}
+              />
             ) : (
               <div className="f-carte">
                 {/* Imprimer l'original (7.7) : une pièce de la société, jamais le privé. */}
@@ -3442,6 +3641,56 @@ function PieceScreen() {
           </div>
         ) : null}
       </CoteACote>
+      {feuilleDuCrayon}
+      {feuilleDuNom}
+      {regionDuRetour}
+    </div>
+  );
+}
+
+/**
+ * « Supprimer cette pièce ? » — la même confirmation partout où la fiche l'offre (la pièce non
+ * lue, le Suivi). Elle dit la conséquence (la photo part, rien ne s'annule), puis les gestes
+ * empilés : le bouton qui supprime passe en Azure pendant l'effacement (8 décembre 2026).
+ */
+function ConfirmerLaSuppression({
+  enCours,
+  onConfirmer,
+  onAnnuler,
+}: {
+  enCours: boolean;
+  onConfirmer: () => void;
+  onAnnuler: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-[18px] border border-border bg-card p-4"
+      role="group"
+      aria-labelledby="confirmer-la-suppression"
+      data-testid="confirmer-la-suppression"
+    >
+      <p id="confirmer-la-suppression" className="text-[15px] font-semibold leading-[1.35]">
+        {t("pme.supprimer.sur")}
+      </p>
+      <p className="text-[13px] leading-[1.45] text-text-2">{t("pme.supprimer.consequence")}</p>
+      <BoutonDEnregistrement
+        libelle={t("pme.supprimer.oui")}
+        libelleEnCours={t("pme.suppression.enCours")}
+        fait={t("pme.supprimee.titre")}
+        enCours={enCours}
+        faitLe={0}
+        classe="mt-1 min-h-[48px] w-full rounded-full border border-signal-stop px-4 text-[14.5px] font-semibold text-signal-stop"
+        onClick={onConfirmer}
+      />
+      <button
+        type="button"
+        onClick={onAnnuler}
+        disabled={enCours}
+        className="min-h-[44px] text-[13.5px] font-semibold disabled:opacity-40"
+      >
+        {t("common.cancel")}
+      </button>
     </div>
   );
 }

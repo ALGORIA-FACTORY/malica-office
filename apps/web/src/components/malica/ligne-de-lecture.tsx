@@ -5,14 +5,17 @@
  *
  * Chaque composante est une cible de 44 px nommée par ce qu'elle corrige. Ce que
  * la personne a saisi ne passe jamais pour une lecture : sous la ligne, chaque
- * composante corrigée dit « saisi par », et ce que la lecture avait lu.
+ * composante corrigée dit « Corrigé par vous » (ou par qui), et ce que la
+ * lecture avait lu — les mêmes mots que l'onglet Lecture (`MotDuChamp`).
  *
  * Rien n'est calculé ici : le montant d'une ligne est celui que la lecture ou la
  * personne a posé ; que la ligne tienne ou non est le jugement, au serveur.
  */
 import type { ReactNode } from "react";
 
+import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { useI18n } from "@/i18n";
+import type { EtatDuChamp } from "@/lib/fiche-de-la-piece";
 import type { CorrectionDeLecture } from "@malica/socle/ports/repositories";
 
 export interface ArticleDeLecture {
@@ -63,6 +66,7 @@ export function LigneDeLecture({
   lisible,
   quantite,
   corrections,
+  etatDe,
   devise,
   onCorriger,
 }: {
@@ -73,6 +77,8 @@ export function LigneDeLecture({
   quantite: (valeur: string) => string;
   /** Les précisions de la pièce, par chemin de citation. */
   corrections: ReadonlyMap<string, CorrectionDeLecture>;
+  /** L'état d'un champ, le même pour toute la fiche (`etatDuChamp`). */
+  etatDe: (champ: string) => EtatDuChamp;
   devise: string;
   /** Le crayon : corriger ce champ de cette ligne. Absent quand la pièce n'est plus à la personne. */
   onCorriger?: ((champ: string, libelle: string) => void) | undefined;
@@ -133,29 +139,28 @@ export function LigneDeLecture({
           {a.tax_code ?? t("pme.crayon.ligne.tax_code")}
         </Composante>
       </p>
-      {saisies.map(({ cle, c }) => (
-        <p key={cle} className="mt-1 grid text-[11.5px]">
-          <span className="font-semibold text-foreground">
-            <span aria-hidden className="text-signal-info">
-              ✎
-            </span>{" "}
-            {t(`pme.crayon.ligne.${cle}`)} ·{" "}
-            {c.par ? t("pme.crayon.etat.saisi", { nom: c.par }) : t("pme.crayon.etat.saisiSans")}
-          </span>
-          {c.lue !== null ? (
-            <span className="num text-text-2">
-              {t("pme.crayon.etat.valeurLue", {
-                valeur:
-                  cle === "unit_price_ht" || cle === "total_ht"
+      {saisies.map(({ cle, c }) => {
+        const etat = etatDe(`articles[${index}].${cle}`);
+        // Tant que le jugement n'a pas dit qui a corrigé, on ne dit rien de faux.
+        if (etat.genre !== "corrige") return null;
+        return (
+          <p key={cle} className="mt-1 flex items-baseline gap-1 text-[11.5px]">
+            <span className="text-text-2">{t(`pme.crayon.ligne.${cle}`)} ·</span>
+            <MotDuChamp
+              etat={etat}
+              lue={
+                c.lue === null
+                  ? null
+                  : cle === "unit_price_ht" || cle === "total_ht"
                     ? `${montantLu(cle, c.lue) ?? c.lue} ${devise}`
                     : cle === "quantity"
                       ? quantite(c.lue)
-                      : c.lue,
-              })}
-            </span>
-          ) : null}
-        </p>
-      ))}
+                      : c.lue
+              }
+            />
+          </p>
+        );
+      })}
     </div>
   );
 }

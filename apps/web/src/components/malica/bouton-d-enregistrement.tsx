@@ -7,7 +7,9 @@
  *
  * - Rien à enregistrer (`inchange`) : le bouton est éteint. Un geste sans effet ne
  *   s'offre pas.
- * - En cours : un anneau tourne à la place du libellé ; le bouton garde sa taille.
+ * - En cours : un anneau tourne à la place du libellé ; le bouton garde sa taille. Avec
+ *   `libelleEnCours` (« Enregistrement… », « Envoi… »), l'anneau est suivi de ce mot : la PME le
+ *   voit partir, en Azure (8 décembre 2026).
  * - Fait : la pastille et la coche. Leur durée est celle de l'animation CSS (la fin
  *   de la coche rend la main), aucune minuterie ici. Les lecteurs d'écran entendent
  *   `fait` par une région vivante ; « mouvement réduit » garde la coche sans le geste.
@@ -31,6 +33,7 @@ export function BoutonDEnregistrement({
   classe = "btn",
   onClick,
   auRepos,
+  libelleEnCours,
 }: {
   /** Le libellé au repos (« Enregistrer »). */
   libelle: string;
@@ -51,6 +54,8 @@ export function BoutonDEnregistrement({
   onClick?: () => void;
   /** La coche a fini : l'écran peut se refermer (une édition qui reprend sa lecture). */
   auRepos?: () => void;
+  /** Le mot qui suit l'anneau pendant l'envoi ; sans lui, l'anneau seul. */
+  libelleEnCours?: string;
 }) {
   const { t } = useI18n();
   const [montre, setMontre] = useState(0);
@@ -70,7 +75,16 @@ export function BoutonDEnregistrement({
         aria-busy={enCours || undefined}
       >
         <span className="libelle">{libelle}</span>
-        {etat === "cours" ? <span className="anneau" aria-hidden="true" /> : null}
+        {etat === "cours" ? (
+          libelleEnCours ? (
+            <span className="cours">
+              <span className="anneau" aria-hidden="true" />
+              {libelleEnCours}
+            </span>
+          ) : (
+            <span className="anneau" aria-hidden="true" />
+          )
+        ) : null}
         {etat === "fait" ? (
           <svg
             className="coche"
@@ -87,7 +101,7 @@ export function BoutonDEnregistrement({
         ) : null}
       </button>
       <span className="sr-only" role="status" aria-live="polite">
-        {etat === "fait" ? fait : etat === "cours" ? t("common.loading") : ""}
+        {etat === "fait" ? fait : etat === "cours" ? (libelleEnCours ?? t("common.loading")) : ""}
       </span>
     </>
   );

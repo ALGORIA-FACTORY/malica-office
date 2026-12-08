@@ -41,8 +41,7 @@ function monter(surcharge: Partial<Parameters<typeof FeuilleDeCorrection>[0]> = 
   const gestes = {
     onEnregistrer: vi.fn(),
     onFermer: vi.fn(),
-    onEncore: vi.fn(),
-    onValider: vi.fn(),
+    onTermine: vi.fn(),
   };
   render(
     <FeuilleDeCorrection
@@ -52,6 +51,7 @@ function monter(surcharge: Partial<Parameters<typeof FeuilleDeCorrection>[0]> = 
       decimales={3}
       zone={<div data-testid="zone">la zone de la photo</div>}
       enCours={false}
+      faitLe={0}
       erreur={null}
       jugement={null}
       montantsRetenus={[]}
@@ -110,8 +110,32 @@ describe("la feuille du crayon", () => {
     expect(screen.getByText("pme.crayon.ferme")).toBeTruthy();
     expect(screen.queryByText("pme.crayon.neFermePas")).toBeNull();
     expect(screen.getByText(/2 850,000/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "pme.crayon.valider" }));
-    expect(g.onValider).toHaveBeenCalled();
+    // Plus de « Valider ces montants » : le jugement est rendu, la coche du bouton referme.
+    expect(screen.queryByRole("button", { name: "pme.crayon.valider" })).toBeNull();
+    expect(g.onTermine).not.toHaveBeenCalled();
+  });
+
+  it("une fois le jugement rendu, la coche du bouton referme la feuille ; la saisie est éteinte", () => {
+    const g = monter({ jugement: ferme, faitLe: 1 });
+    const bouton = screen.getByRole("button", { name: "pme.crayon.enregistrer" });
+    expect(bouton.getAttribute("data-etat")).toBe("fait");
+    expect((screen.getByRole("textbox") as HTMLInputElement).disabled).toBe(true);
+    // La zone de la photo et « lu » laissent la place au verdict.
+    expect(screen.queryByTestId("zone")).toBeNull();
+    // jsdom ne joue pas les animations : la fin de la coche se signale à la main.
+    for (const nom of ["animationend", "webkitAnimationEnd"]) {
+      const fin = new Event(nom, { bubbles: true });
+      Object.defineProperty(fin, "animationName", { value: "bouton-enregistrer-tient" });
+      bouton.querySelector(".coche")?.dispatchEvent(fin);
+    }
+    expect(g.onTermine).toHaveBeenCalled();
+  });
+
+  it("pendant l'enregistrement, le bouton dit « Enregistrement… » (Azure, jamais ambre)", () => {
+    monter({ enCours: true });
+    const bouton = screen.getByRole("button", { name: /pme\.crayon\.enregistrer/ });
+    expect(bouton.getAttribute("data-etat")).toBe("cours");
+    expect(bouton.textContent).toContain("pme.enregistrement.enCours");
   });
 
   it("dit « pas encore juste » quand le jugement ne ferme pas, nomme le champ, ne bloque pas", () => {
@@ -119,10 +143,10 @@ describe("la feuille du crayon", () => {
     expect(screen.getByText("pme.crayon.neFermePas")).toBeTruthy();
     expect(screen.queryByText("pme.crayon.ferme")).toBeNull();
     expect(screen.getByText(/pme\.crayon\.aVerifier/).textContent).toContain("TVA");
-    // Pas de bouton de validation : la facture ne ferme pas. Mais rien n'est bloqué.
-    expect(screen.queryByRole("button", { name: "pme.crayon.valider" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "pme.crayon.encore" }));
-    expect(g.onEncore).toHaveBeenCalled();
+    // Rien n'est bloqué : la phrase le dit, la feuille se refermera sur la coche.
+    expect(screen.getByText(/pme\.crayon\.sansBloquer/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "pme.crayon.encore" })).toBeNull();
+    expect(g.onTermine).not.toHaveBeenCalled();
   });
 
   it("dit le refus de la base dans la langue de la personne", () => {
