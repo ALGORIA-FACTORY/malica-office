@@ -5453,6 +5453,13 @@ export const en: Dict = {
   "pme.lecture.hf.preuve.pv_ago": "Checking that the votes add up…",
   "pme.lecture.hf.preuve.releve_bancaire": "Checking that the statement closes…",
   "pme.lecture.hf.preuve.recu_de_paiement": "Checking the amount received…",
+  "pme.lecture.hf.texte": "Reading what is written…",
+  "pme.lecture.hf.verifie": "Checking what I read…",
+  "pme.lecture.hf.contenu.carte_identification_fiscale":
+    "Reading the tax ID, the company name and the address…",
+  "pme.lecture.hf.preuve.carte_identification_fiscale": "Checking the tax ID's control letter…",
+  "pme.lecture.hf.parties.declaration_cnss": "Reading the employer and the period…",
+  "pme.lecture.hf.contenu.declaration_cnss": "Reading the contributions and the total…",
   "pme.capture.lu.corriger": "Correct",
   "pme.capture.type.achat": "Purchase invoice",
   "pme.capture.type.vente": "Sales invoice",

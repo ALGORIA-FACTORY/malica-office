@@ -1608,7 +1608,8 @@ function PmeCapturer() {
                           // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
                           <LectureEnCours
                             demandeLe={p.lecture?.demandeLe ?? p.createdAt}
-                            typeDeDocument={p.typeDeDocument}
+                            // Le type LU par le serveur (une relecture) d'abord, sinon le déclaré.
+                            typeDeDocument={p.typeLuDocument ?? p.typeDeDocument}
                           />
                         ) : (
                           <>

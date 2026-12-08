@@ -145,7 +145,9 @@ describe("le dépôt en lot montre son avancement (LEC-03)", () => {
     expect(o).toBeGreaterThan(-1);
     expect(o).toBeLessThan(t);
     expect(t).toBeLessThan(z);
-    expect(html.split(fr["pme.lecture.pas.fournisseur"]).length - 1).toBe(2);
+    // sans type déclaré (« Je ne sais pas ») : des étapes neutres, jamais celles d'une facture
+    expect(html.split(fr["pme.lecture.hf.titre"]).length - 1).toBe(2);
+    expect(html).not.toContain(fr["pme.lecture.pas.fournisseur"]);
     // on peut vérifier ce qui est lu sans attendre le reste
     expect(html).toContain(fr["pme.capture.lire.verifier"]);
   });
@@ -155,6 +157,18 @@ describe("le dépôt en lot montre son avancement (LEC-03)", () => {
     expect(html).toContain(fr["pme.lecture.bilan"].replace("{lues}", "5").replace("{total}", "5"));
     expect(html).not.toContain(fr["pme.lecture.pas.fournisseur"]);
     expect(html).not.toContain(fr["pme.capture.lire.q"].replace("{count}", "5"));
+  });
+
+  it("une pièce en cours dit les étapes de son type : lu par le serveur d'abord, déclaré sinon", () => {
+    const html = rendre([
+      { ...enCours(IDS[0]!), typeDeDocument: "facture_achat" },
+      { ...enCours(IDS[1]!), typeDeDocument: "facture_achat", typeLuDocument: "pv_ago" },
+      ...IDS.slice(2).map((id, i) => lue(id, `SOCIETE${i + 3}`)),
+    ]);
+    // la facture déclarée, non encore lue autrement : « Je trouve le fournisseur… », une fois
+    expect(html.split(fr["pme.lecture.pas.fournisseur"]).length - 1).toBe(1);
+    // le type lu (un procès-verbal) l'emporte sur le type déclaré
+    expect(html.split(fr["pme.lecture.hf.titre"]).length - 1).toBe(1);
   });
 
   it("le haut de l'écran donne le rang de l'étape et un trait qui avance", () => {

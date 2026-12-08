@@ -23,7 +23,10 @@ export function LectureEnCours({
   typeDeDocument,
 }: {
   demandeLe: string | null;
-  /** Le type déclaré à l'import : un procès-verbal ne « trouve » pas de fournisseur (OCR-26). */
+  /**
+   * Le type lu par le serveur, sinon celui déclaré à l'import : un procès-verbal ne « trouve » pas
+   * de fournisseur (OCR-26). Nul (« Je ne sais pas ») : des étapes neutres, jamais celles d'une facture.
+   */
   typeDeDocument?: string | null;
 }) {
   const { t } = useI18n();

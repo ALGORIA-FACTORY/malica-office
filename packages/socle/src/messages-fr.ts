@@ -5597,6 +5597,13 @@ export const fr = {
   "pme.lecture.hf.preuve.pv_ago": "Je vérifie que les voix se recoupent…",
   "pme.lecture.hf.preuve.releve_bancaire": "Je vérifie que le relevé se ferme…",
   "pme.lecture.hf.preuve.recu_de_paiement": "Je vérifie le montant reçu…",
+  "pme.lecture.hf.texte": "Je lis ce qui est écrit…",
+  "pme.lecture.hf.verifie": "Je vérifie ce que j’ai lu…",
+  "pme.lecture.hf.contenu.carte_identification_fiscale":
+    "Je lis le matricule, la raison sociale et l’adresse…",
+  "pme.lecture.hf.preuve.carte_identification_fiscale": "Je vérifie la clé du matricule…",
+  "pme.lecture.hf.parties.declaration_cnss": "Je lis l’employeur et la période…",
+  "pme.lecture.hf.contenu.declaration_cnss": "Je lis les cotisations et le total…",
   "pme.capture.lu.corriger": "Corriger",
   "pme.capture.type.achat": "Facture d’achat",
   "pme.capture.type.vente": "Facture de vente",

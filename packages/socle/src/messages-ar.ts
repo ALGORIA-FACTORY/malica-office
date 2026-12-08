@@ -5219,6 +5219,13 @@ export const ar: Dict = {
   "pme.lecture.hf.preuve.pv_ago": "أتحقق من تطابق الأصوات…",
   "pme.lecture.hf.preuve.releve_bancaire": "أتحقق من توازن الكشف…",
   "pme.lecture.hf.preuve.recu_de_paiement": "أتحقق من المبلغ المقبوض…",
+  "pme.lecture.hf.texte": "أقرأ ما هو مكتوب…",
+  "pme.lecture.hf.verifie": "أتحقق ممّا قرأت…",
+  "pme.lecture.hf.contenu.carte_identification_fiscale":
+    "أقرأ المعرّف الجبائي والتسمية الاجتماعية والعنوان…",
+  "pme.lecture.hf.preuve.carte_identification_fiscale": "أتحقق من حرف مفتاح المعرّف الجبائي…",
+  "pme.lecture.hf.parties.declaration_cnss": "أقرأ المؤجّر والفترة…",
+  "pme.lecture.hf.contenu.declaration_cnss": "أقرأ الاشتراكات والمجموع…",
   "pme.capture.lu.corriger": "تصحيح",
   "pme.capture.type.achat": "فاتورة شراء",
   "pme.capture.type.vente": "فاتورة بيع",
