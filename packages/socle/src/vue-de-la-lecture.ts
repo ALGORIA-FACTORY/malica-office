@@ -40,6 +40,36 @@ export interface RoleDeVue {
   readonly ordre: number;
   /** Le type du champ de la grille : `montant` se met en forme, le reste se rend tel quel. */
   readonly type: string;
+  /**
+   * Nul : la valeur se rend en clair. n : seuls ses n derniers caractères (lettres et chiffres)
+   * restent visibles ; 0 : entièrement masquée (`ref.grille_vue.masque`).
+   */
+  readonly masque?: number | null;
+  /** Le domaine des valeurs d'une liste (`ref.concepts.domaine`) : l'écran nomme le code. */
+  readonly domaine?: string | null;
+}
+
+/** La zone de la pièce qui porte une valeur : l'union des jetons qu'elle cite, sur sa page. */
+export interface CitationDeLaVue {
+  readonly page: number;
+  readonly bbox: {
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+  };
+}
+
+/** L'écran d'une famille de pièce, tel que `ref.grille_ecran` le décrit. */
+export interface EcranDeLaFamille {
+  readonly famille: string;
+  /** Le groupe du résumé qui fait l'information clé. */
+  readonly groupeCle: string;
+  readonly controle: "matricule" | "fermeture" | "moteur";
+  /** Dans l'ordre : `lecture`, `rangees`, `piece`, `suivi`, ou le code d'un groupe du résumé. */
+  readonly onglets: readonly string[];
+  /** La famille porte une échéance posée par le comptable : Malica ne la calcule jamais. */
+  readonly echeancePosee: boolean;
 }
 
 /** Un champ tel que `capture.champs_lus` l'a inscrit. */
@@ -48,6 +78,7 @@ export interface ChampLuPourLaVue {
   readonly rang: number | null;
   readonly valeur: string | null;
   readonly statut: StatutDuChamp;
+  readonly citation?: CitationDeLaVue | null;
 }
 
 export interface ValeurDeLaVue {
@@ -59,6 +90,10 @@ export interface ValeurDeLaVue {
   /** Le sens du montant tel que la pièce le dit (« C », « D »), ou nul. */
   readonly sens: string | null;
   readonly statut: StatutDuChamp | null;
+  /** Masquée avant de quitter le serveur : la valeur rendue n'est qu'une fin de chaîne. */
+  readonly masquee: boolean;
+  readonly domaine: string | null;
+  readonly citation: CitationDeLaVue | null;
 }
 
 export interface RangeeDeLaVue {
@@ -90,6 +125,8 @@ export interface VueDeLaLecture {
   readonly rangees: readonly RangeeDeLaVue[];
   /** Nulle : aucune rangée lue, rien à fermer. */
   readonly fermeture: FermetureDeLaVue | null;
+  /** Nul : la grille n'a pas d'écran de famille, la pièce garde l'écran commun. */
+  readonly ecran: EcranDeLaFamille | null;
 }
 
 export interface MiseEnFormeDeLaVue {
@@ -98,6 +135,19 @@ export interface MiseEnFormeDeLaVue {
 }
 
 const ENTIER = /^\d+$/u;
+
+/** Le caractère qui remplace ce qui est masqué. */
+const MASQUE = "•••";
+
+/**
+ * Une valeur masquée : ses `visibles` derniers caractères alphanumériques, derrière un masque.
+ * Une valeur trop courte pour garder quelque chose de caché se masque entière.
+ */
+export function masquer(valeur: string, visibles: number): string {
+  const signes = [...valeur.replace(/[^\p{L}\p{N}]/gu, "")];
+  if (visibles <= 0 || signes.length <= visibles) return MASQUE;
+  return `${MASQUE} ${signes.slice(-visibles).join("")}`;
+}
 
 /** +1 pour un solde créditeur (« C », « créditeur »), −1 pour un débiteur, nul sinon. */
 function signeDuSens(sens: string | null): 1n | -1n | null {
@@ -112,6 +162,7 @@ export function construireLaVue(
   roles: readonly RoleDeVue[],
   lus: readonly ChampLuPourLaVue[],
   mise: MiseEnFormeDeLaVue,
+  ecran: EcranDeLaFamille | null = null,
 ): VueDeLaLecture {
   const parOrdre = [...roles].sort((a, b) => a.ordre - b.ordre);
   const enTete = new Map<string, ChampLuPourLaVue>();
@@ -127,14 +178,24 @@ export function construireLaVue(
 
   const valeurDe = (role: RoleDeVue, lu: ChampLuPourLaVue | undefined, sens: string | null) => {
     const brute = lu && lu.valeur !== null && lu.valeur !== "" ? lu.valeur : null;
+    const masque = role.masque ?? null;
     const valeur =
-      brute !== null && role.type === "montant" && ENTIER.test(brute) ? mise.montant(brute) : brute;
+      brute === null
+        ? null
+        : masque !== null
+          ? masquer(brute, masque)
+          : role.type === "montant" && ENTIER.test(brute)
+            ? mise.montant(brute)
+            : brute;
     return {
       role: role.role,
       type: role.type,
       valeur,
       sens: valeur === null ? null : sens,
       statut: lu ? lu.statut : null,
+      masquee: valeur !== null && masque !== null,
+      domaine: role.domaine ?? null,
+      citation: valeur === null ? null : (lu?.citation ?? null),
     } satisfies ValeurDeLaVue;
   };
   const brut = (m: Map<string, ChampLuPourLaVue> | undefined, champ: string): string | null => {
@@ -175,6 +236,7 @@ export function construireLaVue(
     colonnes: rolesDeRangee.map((x) => x.role),
     rangees,
     fermeture: fermer(parOrdre, enTete, parRang, rangees, mise),
+    ecran,
   };
 }
 

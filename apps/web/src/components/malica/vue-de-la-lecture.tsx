@@ -14,10 +14,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 
-import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
-
 import { useI18n, type MessageKey } from "@/i18n";
-import { montant, montantEtDevise } from "@/lib/lisible";
+import { phraseDeFermeture, rendreLaValeur } from "@/lib/ecran-de-la-famille";
 import { office } from "@/verticals/malica-office/composition";
 
 const cle = (c: string) => c as MessageKey;
@@ -41,12 +39,8 @@ export function VueDeLaLecture({
   const vue = lecture.data;
   if (!vue) return null;
 
-  const rendre = (x: ValeurDeLaVue): string | null => {
-    if (x.valeur === null) return null;
-    if (x.type === "montant") return montantEtDevise(montant(x.valeur, locale), devise);
-    if (x.type === "date") return jour(x.valeur) ?? x.valeur;
-    return x.valeur;
-  };
+  const mise = { t, locale, devise, jour };
+  const rendre = (x: Parameters<typeof rendreLaValeur>[0]) => rendreLaValeur(x, mise);
   // « C » et « D » : le sens que la pièce imprime ; toute autre écriture se dit telle quelle.
   const sens = (s: string | null): string | null =>
     s === "C" || s === "D" ? t(cle(`pme.vue.sens.${s}`)) : s;
@@ -54,23 +48,7 @@ export function VueDeLaLecture({
   const rangeeDit = (n: number) => t(cle(`pme.vue.rangee.${vue.grille}`), { n });
 
   const f = vue.fermeture;
-  const phraseDeFermeture =
-    f === null
-      ? null
-      : f.statut === "prouvee"
-        ? t(cle(`pme.vue.fermeture.prouvee.${vue.grille}`))
-        : f.statut === "non_prouvee"
-          ? t(cle(`pme.vue.fermeture.non_prouvee.${vue.grille}`))
-          : f.motif === "totaux"
-            ? t("pme.vue.fermeture.signalee.totaux")
-            : f.motif === "solde"
-              ? t("pme.vue.fermeture.signalee.solde", {
-                  attendu: montantEtDevise(montant(f.attendu ?? "", locale), devise),
-                  calcule: montantEtDevise(montant(f.calcule ?? "", locale), devise),
-                })
-              : t(cle(`pme.vue.fermeture.signalee.ligne.${vue.grille}`), {
-                  rang: rangeeDit(f.rang ?? 0),
-                });
+  const phrase = phraseDeFermeture(vue, mise);
 
   return (
     <section className="vue-lue" aria-label={t("pme.vue.titre")} data-grille={vue.grille}>
@@ -151,9 +129,9 @@ export function VueDeLaLecture({
         </div>
       ) : null}
 
-      {phraseDeFermeture !== null && f !== null ? (
+      {phrase !== null && f !== null ? (
         <p className="vue-fermeture" role="status" data-fermeture={f.statut}>
-          {phraseDeFermeture}
+          {phrase}
         </p>
       ) : null}
       <p className="vue-note">{t(cle(`pme.vue.note.${vue.grille}`))}</p>
