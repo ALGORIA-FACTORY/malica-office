@@ -1569,8 +1569,8 @@
 [data-surface="pme"] .mot-champ .rs{font-size:.75rem;line-height:1.35;color:var(--t2)}
 [data-surface="pme"] .mot-champ .lue{font-family:var(--mono);font-size:.6875rem;color:var(--t3)}
 [data-surface="pme"] [data-retour]{transition:background-color var(--t-touche);animation:retour-du-geste .6s var(--e-entre)}
-[data-surface="pme"] [data-retour="ok"]{background-color:color-mix(in srgb,var(--acc) 9%,transparent);--halo:var(--acc)}
-[data-surface="pme"] [data-retour="attente"]{background-color:color-mix(in srgb,var(--am) 10%,transparent);--halo:var(--am)}
+[data-surface="pme"] [data-retour-cle][data-retour="ok"]{background-color:color-mix(in srgb,var(--acc) 9%,transparent);--halo:var(--acc)}
+[data-surface="pme"] [data-retour-cle][data-retour="attente"]{background-color:color-mix(in srgb,var(--am) 10%,transparent);--halo:var(--am)}
 @keyframes retour-du-geste{
   0%{box-shadow:inset 0 0 0 0 transparent}
   25%{box-shadow:inset 0 0 0 2px var(--halo)}
