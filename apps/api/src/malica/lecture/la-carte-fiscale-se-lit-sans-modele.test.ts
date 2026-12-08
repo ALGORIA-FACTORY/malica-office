@@ -275,6 +275,30 @@ describe(
       assert.equal(lireLaCarteSurLePlan(deux, contexte, regimes).carte.regime_tva, null);
     });
 
+    it("lue en image sans le second alphabet : l'arabe mal lu ne devient jamais une valeur", () => {
+      // Pilote du 8 décembre 2026 : le lecteur latin du service OCR rend chaque libellé arabe en
+      // lettres latines au hasard (« Adresse / jlgiel 14, rue… »). Ici, chaque mot arabe du plan
+      // de la carte 150 devient un tel mot latin, de la même longueur.
+      const { tokens, attendu } = planDuCas("150");
+      const arabe = /\p{Script=Arabic}/u;
+      const brouille = tokens.map((t) =>
+        arabe.test(t.text) ? { ...t, text: "jlgiel".repeat(3).slice(0, t.text.length) } : t,
+      );
+      assert.ok(
+        brouille.some((t, k) => t.text !== tokens[k]!.text),
+        "le plan porte de l'arabe",
+      );
+      const lue = lireLaCarteSurLePlan(brouille, contexte, regimes);
+      // Les valeurs à format strict se lisent derrière le libellé mal lu.
+      assert.equal(lue.carte.matricule_fiscal, attendu["matricule_fiscal_complet"]);
+      assert.equal(lue.carte.debut_activite, attendu["date_debut_activite"]);
+      // Les autres se taisent plutôt que d'emporter le libellé mal lu : jamais « / jlgiel … ».
+      for (const champ of ["raison_sociale", "adresse", "activite"] as const) {
+        const v = lue.carte[champ];
+        assert.ok(v === null || v === attendu[champ], `${champ} : ${String(v)}`);
+      }
+    });
+
     it("un plan qui n'est pas une carte ne rend rien : tout est vide, et dit", () => {
       const tokens: PageToken[] = ["Bon", "de", "livraison", "n°", "42"].map((text, ordinal) => ({
         page: 1,
