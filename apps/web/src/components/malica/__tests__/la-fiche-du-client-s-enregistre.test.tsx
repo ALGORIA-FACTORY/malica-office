@@ -4,7 +4,8 @@
  *
  *   - le matricule figé à la première pièce est gris, et dit pourquoi ;
  *   - figé, il ne bloque plus le reste de la fiche : le régime s'enregistre ;
- *   - « Enregistrer » dit, dans la fiche, que c'est fait ;
+ *   - « Enregistrer » dit, dans la fiche, que c'est fait : le bouton se fait coche, et
+ *     s'éteint tant que rien n'a changé (recette du 7 décembre 2026) ;
  *   - « Enregistrer le mandat » le dit aussi, même si le mandat renaît.
  */
 import type { ClientSummary, MandatHonoraires } from "@malica/socle/ports/repositories";
@@ -155,12 +156,16 @@ describe("la fiche fiscale d'un client", () => {
     const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
     const regimeTva = tva ?? selects[1]!;
     await waitFor(() => expect(regimeTva.querySelectorAll("option").length).toBeGreaterThan(1));
+    const avant = screen.getByRole("button", { name: "cab.cli.enregistrer" }) as HTMLButtonElement;
+    expect(avant.disabled).toBe(true);
     fireEvent.change(regimeTva, { target: { value: "assujetti" } });
-    fireEvent.click(screen.getByRole("button", { name: "cab.cli.enregistrer" }));
+    expect(avant.disabled).toBe(false);
+    fireEvent.click(avant);
     await waitFor(() => expect(appels.etablirFiche).toHaveBeenCalled());
     expect(appels.modifierDossier).not.toHaveBeenCalled();
-    expect(await screen.findByRole("status")).toBeTruthy();
-    expect(screen.getByText("cab.cli.enregistre")).toBeTruthy();
+    const bouton = screen.getByRole("button", { name: "cab.cli.enregistrer" });
+    await waitFor(() => expect(bouton.dataset["etat"]).toBe("fait"));
+    expect(screen.getByRole("status").textContent).toBe("cab.cli.enregistre");
   });
 });
 
@@ -169,8 +174,19 @@ describe("le mandat d'un client", () => {
     monde.mandats = [MANDAT];
     rendre(<MandatDuClient clientTenantId="pme-1" clientName="Atelier Samia" />);
     const bouton = await screen.findByRole("button", { name: "cab.hono.mandat.enregistrer" });
-    fireEvent.click(bouton);
+    // Le même mandat ne se réenregistre pas : il clôrait l'un pour rouvrir son double.
+    expect((bouton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByDisplayValue("30"), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "cab.hono.mandat.enregistrer" }));
     await waitFor(() => expect(appels.definirMandat).toHaveBeenCalled());
-    expect(await screen.findByText("cab.hono.mandat.enregistre")).toBeTruthy();
+    // Le formulaire renaît sur le nouveau mandat ; son bouton porte la coche, et l'annonce.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "cab.hono.mandat.enregistrer" }).dataset["etat"],
+      ).toBe("fait"),
+    );
+    expect(screen.getByRole("status").textContent).toBe("cab.hono.mandat.enregistre");
+    // La note, elle, reste : le précédent se clôt, un nouveau s'ouvre, daté.
+    expect(screen.getByText("cab.hono.mandat.note")).toBeTruthy();
   });
 });

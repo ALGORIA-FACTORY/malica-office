@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { ApercuDeFacture, EnvoyerALaLecture } from "@/components/malica/facture-vers-la-lecture";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
@@ -102,7 +103,7 @@ export function MonNom() {
   });
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
-  const [retour, setRetour] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
   const seme = useRef(false);
 
   useEffect(() => {
@@ -116,7 +117,6 @@ export function MonNom() {
   const ecrire = useMutation({
     mutationFn: () => office().identity.ecrireMonProfil(prenom, nom),
     onSuccess: async (enregistre) => {
-      setRetour(t("pme.reglages.profil.enregistre"));
       if (enregistre) {
         setPrenom(enregistre.prenom ?? "");
         setNom(enregistre.nom ?? "");
@@ -124,7 +124,7 @@ export function MonNom() {
       qc.setQueryData(["mon-profil"], enregistre);
       await qc.invalidateQueries({ queryKey: ["compte"] });
     },
-    onError: (e: unknown) => setRetour(refus(e, t)),
+    onError: (e: unknown) => setErreur(refus(e, t)),
   });
 
   if (profil.isPending) return <p role="status">{t("common.loading")}</p>;
@@ -134,7 +134,7 @@ export function MonNom() {
       className="rg-form"
       onSubmit={(e) => {
         e.preventDefault();
-        setRetour(null);
+        setErreur(null);
         ecrire.mutate();
       }}
     >
@@ -156,12 +156,18 @@ export function MonNom() {
           autoComplete="family-name"
         />
       </label>
-      <button type="submit" className="btn" disabled={ecrire.isPending}>
-        {t("pme.reglages.profil.enregistrer")}
-      </button>
-      {retour ? (
-        <p className="t-body" role={ecrire.isError ? "alert" : "status"} aria-live="polite">
-          {retour}
+      <BoutonDEnregistrement
+        libelle={t("pme.reglages.profil.enregistrer")}
+        fait={t("pme.reglages.profil.enregistre")}
+        enCours={ecrire.isPending}
+        faitLe={ecrire.isSuccess ? ecrire.submittedAt : 0}
+        inchange={
+          prenom.trim() === (profil.data?.prenom ?? "") && nom.trim() === (profil.data?.nom ?? "")
+        }
+      />
+      {erreur ? (
+        <p className="t-body" role="alert">
+          {erreur}
         </p>
       ) : null}
     </form>

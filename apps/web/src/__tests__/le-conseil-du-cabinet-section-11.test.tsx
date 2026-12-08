@@ -7,6 +7,8 @@
  *         proposée, la certitude, les sources nommées, le doute — et les
  *         statistiques en tête ; le pouce part par `conseil.decider`, avec le
  *         message composé pour le client.
+ *   Le seuil de certitude (recette du 7 décembre 2026) : le curseur prévisualise,
+ *         « Enregistrer le seuil » écrit, éteint tant que rien n'a changé.
  *
  * Rendu dans les trois langues : les libellés viennent des vrais
  * dictionnaires, les données de la file restent celles du client.
@@ -57,6 +59,7 @@ const ARBITRAGE: Arbitrage = {
 };
 const NOMS = { CTVA: "Code de la TVA" };
 const decider = vi.fn<(...a: unknown[]) => Promise<Arbitrage>>();
+const definirReglages = vi.fn<(...a: unknown[]) => Promise<void>>();
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
@@ -79,7 +82,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       decider: (...a: unknown[]) => decider(...a),
       veille: async () => [],
     },
-    parametrage: { reglagesCabinet: async () => ({ seuilCertitudeConseil: 0.8 }) },
+    parametrage: {
+      reglagesCabinet: async () => ({ seuilCertitudeConseil: 0.8 }),
+      definirReglagesCabinet: (...a: unknown[]) => definirReglages(...a),
+    },
   }),
 }));
 
@@ -96,6 +102,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   decider.mockReset();
+  definirReglages.mockReset();
 });
 
 async function ouvrir(langue: Langue) {
@@ -148,5 +155,30 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
       null,
       messagePourLeClient(ARBITRAGE, "approuvee", null, null, NOMS),
     ]);
+  });
+});
+
+describe("le seuil de certitude s'arrête d'un geste", () => {
+  it("le curseur prévisualise sans écrire ; le bouton écrit, puis se fait coche", async () => {
+    definirReglages.mockResolvedValue(undefined);
+    const d = await ouvrir("fr");
+    const curseur = (await screen.findByRole("slider", {
+      name: d["cab.conseil.seuil.aria"],
+    })) as HTMLInputElement;
+    await waitFor(() => expect(curseur.value).toBe("80"));
+    const bouton = screen.getByRole("button", { name: d["cab.conseil.seuil.enregistrer"] });
+    expect((bouton as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(curseur, { target: { value: "90" } });
+    fireEvent.mouseUp(curseur);
+    fireEvent.keyUp(curseur);
+    expect(definirReglages).not.toHaveBeenCalled();
+    expect((bouton as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(bouton);
+    await waitFor(() => expect(definirReglages).toHaveBeenCalledTimes(1));
+    expect(definirReglages.mock.calls[0]![0]).toMatchObject({ seuilCertitudeConseil: 0.9 });
+    await waitFor(() => expect(bouton.dataset["etat"]).toBe("fait"));
+    expect(screen.getByText(d["cab.conseil.seuil.enregistre"])).toBeTruthy();
   });
 });

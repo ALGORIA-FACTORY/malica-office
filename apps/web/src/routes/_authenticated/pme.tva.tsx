@@ -24,7 +24,8 @@ import { currentPeriod, useTvaPeriod } from "@/hooks/use-tva";
 import { Aide } from "@/components/malica/aide";
 import { UneSocieteALaFois } from "@/components/malica/societes-a-la-ligne";
 import { useI18n } from "@/i18n";
-import { moisLocal, montant } from "@/lib/lisible";
+import { montant } from "@/lib/lisible";
+import { moisDeLAdresse } from "@/lib/mois-de-l-adresse";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
@@ -47,19 +48,8 @@ export const Route = createFileRoute("/_authenticated/pme/tva")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  // Le mois que la carte de l'accueil montrait (`moisDeLaCarte`) : la page
-  // s'ouvre sur le même chiffre. Un mois mal formé ou à venir est ignoré.
-  // `moisLocal` et non `currentPeriod` (la même chose) : cette garde part avec
-  // le premier écran de toutes les pages, et `hooks/use-tva` y emmenait le
-  // moteur de TVA, decimal.js et zod.
-  validateSearch: (s: Record<string, unknown>): { mois?: string } => {
-    const mois = s["mois"];
-    return typeof mois === "string" &&
-      /^\d{4}-(0[1-9]|1[0-2])$/.test(mois) &&
-      mois <= moisLocal(new Date())
-      ? { mois }
-      : {};
-  },
+  // Le mois que la carte de l'accueil montrait : la page s'ouvre sur le même chiffre.
+  validateSearch: moisDeLAdresse,
   component: TvaDesSocietes,
 });
 
