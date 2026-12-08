@@ -14,6 +14,7 @@
  * la pièce garde ce que le chemin éprouvé sait faire — elle ne se lit pas
  * « tunisien » par repli.
  */
+import type { MotDeDate } from "@malica/socle/date-en-lettres";
 import type { FormatDuMatricule } from "@malica/socle/matricule";
 import type {
   LexiqueDesLettres,
@@ -22,6 +23,8 @@ import type {
 } from "@malica/socle/montant-en-lettres";
 
 import type { Requete } from "../../db.ts";
+
+import type { PertesAdmises } from "./pdf-text.ts";
 
 import type { ConventionDeDate } from "./token-plan.ts";
 
@@ -32,7 +35,13 @@ export interface ReglesDeLecture {
   /** Le code de son format (`ref.identifiant_formats.kind`), tel que les grilles le nomment. */
   readonly codeDuMatricule: string;
   readonly lettres: LexiqueDesLettres;
+  /** Ce que la couche de texte d'un PDF peut avoir perdu et se croire encore (`laCoucheSeCroit`). */
+  readonly couche: PertesAdmises;
 }
+
+/** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
+const PART_PERDUE = "lecture.part_perdue_admise";
+const HAUTEUR_PERDUE = "lecture.hauteur_perdue_admise";
 
 /** Le format d'identifiant dont la forme de lecture est celle du matricule fiscal. */
 const MATRICULE = "matricule_fiscal";
@@ -45,7 +54,8 @@ export async function lireLesReglesDeLecture(
   packId: string,
   jour: string,
 ): Promise<ReglesDeLecture> {
-  const [conventions, mois, formats, controles, mots, unites] = await Promise.all([
+  const [conventions, mois, formats, controles, mots, unites, motsDesDates, pertes] =
+    await Promise.all([
     db.query<{
       ordre: ConventionDeDate["ordre"];
       siecle: number | null;
@@ -92,6 +102,17 @@ export async function lireLesReglesDeLecture(
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
       [packId, jour],
     ),
+    db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
+      `select mot, nature, valeur from ref.mots_des_dates
+        where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, nature, mot collate "C"`,
+      [packId, jour],
+    ),
+    db.query<{ code: string; value_num: string | null }>(
+      `select distinct on (code) code, value_num from ref.socle_params
+        where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
+        order by code, valid_from desc`,
+      [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE]],
+    ),
   ]);
 
   const convention = conventions.rows[0];
@@ -101,6 +122,15 @@ export async function lireLesReglesDeLecture(
     throw new Error(`lecture : aucune forme de lecture du matricule au pack (${jour})`);
   }
   const controle = controles.rows[0];
+  const perte = (code: string): number => {
+    const v = pertes.rows.find((r) => r.code === code)?.value_num;
+    if (v === null || v === undefined) throw new Error(`lecture : réglage absent du pack : ${code}`);
+    return Number(v);
+  };
+  const lettres: LexiqueDesLettres = {
+    mots: mots.rows.map((m) => ({ mot: m.mot, nature: m.nature, valeur: Number(m.valeur) })),
+    unites: unites.rows,
+  };
 
   return {
     dates: {
@@ -109,6 +139,14 @@ export async function lireLesReglesDeLecture(
       anneesCourtesEnLettres: convention.lettres,
       suffixesOrdinaux: convention.suffixes,
       mois: Object.fromEntries(mois.rows.map((m) => [m.nom, Number(m.mois)])),
+      lettres: {
+        nombres: lettres,
+        mots: motsDesDates.rows.map((m) => ({
+          mot: m.mot,
+          nature: m.nature,
+          valeur: m.valeur === null ? null : Number(m.valeur),
+        })),
+      },
     },
     matricule: {
       noyau: Number(format.noyau),
@@ -125,9 +163,7 @@ export async function lireLesReglesDeLecture(
         : null,
     },
     codeDuMatricule: MATRICULE,
-    lettres: {
-      mots: mots.rows.map((m) => ({ mot: m.mot, nature: m.nature, valeur: Number(m.valeur) })),
-      unites: unites.rows,
-    },
+    lettres,
+    couche: { part: perte(PART_PERDUE), hauteur: perte(HAUTEUR_PERDUE) },
   };
 }

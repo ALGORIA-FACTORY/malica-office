@@ -34,7 +34,7 @@
  * telle qu'il l'a reçue. La seule décision de repli est vers le chemin éprouvé.
  */
 
-import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
+import { grilleDuTitre, type ReglesDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
 import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
@@ -343,11 +343,14 @@ export interface ContexteDuSudoku {
    */
   readonly exigencesSansIa?: readonly ExigenceSansIa[];
   /**
-   * Les titres imprimés qui désignent la grille d'un type hors facture
-   * (`ref.formes_des_valeurs`, domaine `grille_du_titre`) : la pièce se lit par la grille de
-   * son titre, la grille « facture » à défaut.
+   * Les titres imprimés qui désignent la grille d'un type (`ref.formes_des_valeurs`, domaines
+   * `grille_du_titre` et, pour la facture, `titre_de_la_grille`) : la pièce se lit par la grille
+   * de son titre, la grille « facture » à défaut. Le titre de la facture concourt : « FACTURE »
+   * en tête l'emporte sur un « Bon de livraison » cité dans le corps.
    */
   readonly titresDeGrille?: readonly { readonly grille: string; readonly forme: string }[];
+  /** Le découpage de la page en blocs et le départage des titres (`ref.socle_params`). */
+  readonly reglesDuTitre?: ReglesDuTitre;
   /**
    * Les motifs de lecture de la grille (`ref.grille_motifs`) : ce que le moteur arithmétique
    * ne lit pas, une phrase l'écrit (`hors-facture/lecture-par-motifs.ts`).
@@ -451,7 +454,8 @@ export async function lireLeContexteDuSudoku(
       `select distinct on (code) code, value_num from ref_socle_params_v
         where pack_version_id = $1
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
-                       'lecture.confiance_du_caractere', 'lecture.manque_du_caractere')
+                       'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
+                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -672,9 +676,11 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     exigencesSansIa: sansIa.rows,
-    titresDeGrille: titres.rows
-      .filter((t) => t.domaine === "grille_du_titre")
-      .map(({ grille, forme }) => ({ grille, forme })),
+    titresDeGrille: titres.rows.map(({ grille, forme }) => ({ grille, forme })),
+    reglesDuTitre: {
+      ecart: param("lecture.ecart_des_blocs_du_titre"),
+      tolerance: param("lecture.tolerance_de_hauteur_du_titre"),
+    },
     motifsDeLecture: motifs.rows,
   };
 }
@@ -1747,7 +1753,8 @@ export function creerLeSudoku(
     jour: string,
     devise: DeviseLue,
   ): Promise<string | null> => {
-    const g = grilleDuTitre(tokens, (await contexteDuJour(jour, devise)).titresDeGrille ?? []);
+    const ctx = await contexteDuJour(jour, devise);
+    const g = grilleDuTitre(tokens, ctx.titresDeGrille ?? [], ctx.reglesDuTitre ?? null);
     return g !== null && g !== GRILLE_DE_LA_LECTURE_CITEE ? g : null;
   };
   /** Les jetons d'en-tête signalés, relus seuls ; rendus `relu` quand la relecture concorde. */
@@ -1890,7 +1897,11 @@ export function creerLeSudoku(
          * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
          * affirmée. La lecture rendue est celle du lecteur, telle quelle.
          */
-        const grilleTypee = grilleDuTitre(lecture.tokens, ctx.titresDeGrille ?? []);
+        const grilleTypee = grilleDuTitre(
+          lecture.tokens,
+          ctx.titresDeGrille ?? [],
+          ctx.reglesDuTitre ?? null,
+        );
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
           const typee = await resoudreAuJour(
             lecture.tokens,

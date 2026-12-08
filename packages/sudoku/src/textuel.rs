@@ -15,6 +15,11 @@ pub struct Lecture {
     /// Le dernier jeton de la valeur (le même, quand elle tient dans un jeton).
     pub fin: usize,
     pub ancree: bool,
+    /// Ancrée par un repère qui n'est que la fin du repère d'un autre champ de date : elle reste
+    /// comptée (elle rend le champ ambigu), mais elle n'est jamais rendue pour lui.
+    pub revendiquee: bool,
+    /// Ancrée par un repère du champ qui n'est la fin d'aucun repère d'un autre champ de date.
+    pub specifique: bool,
 }
 
 /// Le dernier jeton d'une valeur portée par le jeton `i` et qui s'étend jusqu'à l'ordinal
@@ -61,8 +66,33 @@ pub fn traite(champ: &Champ, pack: &Pack) -> bool {
     }
 }
 
-pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
+/// `concurrents` : les repères (normalisés) de chacun des AUTRES champs de date de la grille.
+///
+/// Un repère d'un champ qui n'est que la fin du repère d'un autre champ de date ne désigne pas,
+/// à lui seul, une date que cet autre champ revendique : « exercice clos le 31 décembre 2025 »
+/// n'est pas la date de l'assemblée parce que son repère contient « le ». Banc sans IA du
+/// 8 décembre 2026 (audit OCR, E-13) : la date d'assemblée d'un PV dont la vraie date n'était
+/// pas lue comme date était affirmée `conforme` au 31/12, la date de clôture. La date reste
+/// comptée parmi les candidates (elle ne lève jamais une ambiguïté), mais elle n'est jamais rendue
+/// pour ce champ : il se tait (signalé), il n'affirme pas un autre concept.
+pub fn lire(
+    champ: &Champ,
+    pack: &Pack,
+    plan: &Plan,
+    concurrents: &[Vec<String>],
+) -> Result<Issue, String> {
     let reperes = reperes_de(champ);
+    // Les repères du champ qui ne sont la fin d'aucun repère d'un autre champ de date.
+    let propres: Vec<String> = reperes
+        .iter()
+        .filter(|r| {
+            !concurrents
+                .iter()
+                .flatten()
+                .any(|a| a != *r && a.ends_with(r.as_str()))
+        })
+        .cloned()
+        .collect();
     let mut lectures: Vec<Lecture> = Vec::new();
     // Les valeurs au format trouvées au milieu d'un texte plus long : elles ne sont jamais
     // rendues, et leur seule présence fait taire une valeur qui serait sinon affirmée.
@@ -73,18 +103,41 @@ pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
                 if let Some(d) = &j.date {
                     if iso_valide(d) {
                         let fin = jusqua(plan.jetons, i, j.date_fin);
+                        let ancree = plan.ancre_valeur(
+                            i,
+                            fin,
+                            &reperes,
+                            None,
+                            true,
+                            MOTS_D_UN_LIBELLE,
+                        );
+                        let specifique = ancree
+                            && plan.ancre_valeur(
+                                i,
+                                fin,
+                                &propres,
+                                None,
+                                true,
+                                MOTS_D_UN_LIBELLE,
+                            );
                         lectures.push(Lecture {
                             valeur: d.clone(),
                             jeton: i,
                             fin,
-                            ancree: plan.ancre_valeur(
-                                i,
-                                fin,
-                                &reperes,
-                                None,
-                                true,
-                                MOTS_D_UN_LIBELLE,
-                            ),
+                            ancree,
+                            revendiquee: ancree
+                                && !specifique
+                                && concurrents.iter().any(|autres| {
+                                    plan.ancre_valeur(
+                                        i,
+                                        fin,
+                                        autres,
+                                        None,
+                                        true,
+                                        MOTS_D_UN_LIBELLE,
+                                    )
+                                }),
+                            specifique,
                         });
                     }
                 }
@@ -117,6 +170,8 @@ pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
                                 true,
                                 MOTS_D_UN_LIBELLE,
                             ),
+                            revendiquee: false,
+                            specifique: false,
                         });
                     }
                     continue;
@@ -145,6 +200,8 @@ pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
                         jeton: i,
                         fin: i,
                         ancree,
+                        revendiquee: false,
+                        specifique: false,
                     });
                 }
             }
@@ -183,6 +240,19 @@ pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
     {
         return Ok(Issue::Signale);
     }
+    // Une date qu'un autre champ revendique : seule une valeur ancrée par un repère PROPRE au
+    // champ peut encore s'affirmer, et aucune autre ancrée non revendiquée ne la contredit.
+    // Sans elle, le champ se tait : l'écarter ne lève jamais une ambiguïté à elle seule.
+    let ancrees: Vec<&Lecture> = if ancrees.iter().any(|l| l.revendiquee) {
+        let restantes: Vec<&Lecture> =
+            ancrees.iter().copied().filter(|l| !l.revendiquee).collect();
+        if !restantes.iter().any(|l| l.specifique) {
+            return Ok(Issue::Signale);
+        }
+        restantes
+    } else {
+        ancrees
+    };
     if distinctes(&ancrees) == 1 && tronquees == 0 {
         let l = ancrees[0];
         return Ok(Issue::Conforme(Lecture {
@@ -190,6 +260,8 @@ pub fn lire(champ: &Champ, pack: &Pack, plan: &Plan) -> Result<Issue, String> {
             jeton: l.jeton,
             fin: l.fin,
             ancree: l.ancree,
+            revendiquee: false,
+            specifique: l.specifique,
         }));
     }
     Ok(Issue::Signale)

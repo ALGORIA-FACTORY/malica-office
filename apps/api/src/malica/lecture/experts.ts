@@ -19,6 +19,11 @@
  * Le moteur fait le reste : il ancre, départage, cite, et juge.
  */
 import { enChiffresLatins } from "@malica/socle/chiffres";
+import {
+  lireLaDateEnLettres,
+  prolongeUnNombre,
+  type LexiqueDesDates,
+} from "@malica/socle/date-en-lettres";
 import { normaliserMatricule } from "@malica/socle/matricule";
 import { lireLeMontantEnLettres } from "@malica/socle/montant-en-lettres";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
@@ -26,10 +31,15 @@ import { comparable } from "@malica/socle/mot-comparable";
 import type { Grille } from "@malica/sudoku";
 
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
-import { normalizeDate, type PageToken } from "./token-plan.ts";
+import { lexiqueDesDates, normalizeDate, type PageToken } from "./token-plan.ts";
 
 /** Une date s'écrit sur trois jetons au plus (« 13 », « mai », « 2026 »). */
 const JETONS_D_UNE_DATE = 3;
+/**
+ * Une date en toutes lettres tient en seize jetons au plus (« الثاني والعشرين من شهر جوان سنة
+ * ألفين وستة وعشرين » : dix ; « deux mille vingt-six, le vingt-deux juin » : sept).
+ */
+const JETONS_D_UNE_DATE_EN_LETTRES = 16;
 /** Un matricule se coupe en quatre jetons au plus (« 1589037 », « /M/P/M/000 »…). */
 const JETONS_D_UN_MATRICULE = 4;
 /** Un repère tient en douze jetons au plus (« Arrêtée la présente facture à la somme de »). */
@@ -96,20 +106,56 @@ export function datesDuPlan(
   const seules = plan.map((t) =>
     /^\d/u.test(t.text.trim()) ? lire(t.text) : normalizeDate(t.text, regles.dates),
   );
+  const lexique = lexiqueDesDates(regles.dates);
+  // Les jetons couverts par une date en lettres déjà lue : aucune autre n'y commence.
+  let couvertJusqua = -1;
   return plan.map((t, i) => {
     if (seules[i] !== null) return { date: seules[i]! };
     // Une date en morceaux commence par le jour et finit par l'année, et aucun de ses
     // morceaux n'est une date à lui seul.
-    if (!/^\d/u.test(t.text.trim())) return { date: null };
-    for (const f of fenetres(plan, i, JETONS_D_UNE_DATE)) {
-      const dernier = f[f.length - 1]!;
-      if (!/\d$/u.test(dernier.text.trim()) || f.some((x) => seules[plan.indexOf(x)] !== null))
-        continue;
-      const d = lire(f.map((x) => x.text).join(" "));
-      if (d !== null) return { date: d, date_fin: dernier.ordinal };
-    }
-    return { date: null };
+    if (/^\d/u.test(t.text.trim()))
+      for (const f of fenetres(plan, i, JETONS_D_UNE_DATE)) {
+        const dernier = f[f.length - 1]!;
+        if (!/\d$/u.test(dernier.text.trim()) || f.some((x) => seules[plan.indexOf(x)] !== null))
+          continue;
+        const d = lire(f.map((x) => x.text).join(" "));
+        if (d !== null) return { date: d, date_fin: dernier.ordinal };
+      }
+    if (!lexique || i <= couvertJusqua) return { date: null };
+    const avant = plan[i - 1];
+    if (avant && avant.page === t.page && prolongeUnNombre(avant.text, lexique))
+      return { date: null };
+    const lue = dateEnLettres(plan, i, lexique);
+    if (lue.date !== null) couvertJusqua = i + plan.slice(i).findIndex((x) => x.ordinal === (lue.date_fin ?? t.ordinal));
+    return lue;
   });
+}
+
+/**
+ * La date écrite en toutes lettres que le jeton `i` commence (« trente | juin | deux | mille |
+ * vingt-six ») : les jetons qui le suivent dans l'ordre de lecture, sur sa rangée ou la suivante
+ * (un PV coupe sa phrase en fin de ligne), lus avec le lexique du pack. Portée par le premier
+ * jeton, citée jusqu'au dernier (R2).
+ */
+function dateEnLettres(
+  plan: readonly PageToken[],
+  i: number,
+  lexique: LexiqueDesDates,
+): { date: string | null; date_fin?: number } {
+  const suite: PageToken[] = [plan[i]!];
+  for (let k = i + 1; k < plan.length && suite.length < JETONS_D_UNE_DATE_EN_LETTRES; k++) {
+    const avant = plan[k - 1]!;
+    const t = plan[k]!;
+    if (t.page !== avant.page || t.y0 > avant.y1 + 1.5 * (avant.y1 - avant.y0)) break;
+    suite.push(t);
+  }
+  const lu = lireLaDateEnLettres(
+    suite.map((t) => t.text),
+    lexique,
+  );
+  if (!lu) return { date: null };
+  const date = `${lu.annee}-${String(lu.mois).padStart(2, "0")}-${String(lu.jour).padStart(2, "0")}`;
+  return lu.mots > 1 ? { date, date_fin: suite[lu.mots - 1]!.ordinal } : { date };
 }
 
 /** Un identifiant au format du pack tient en huit jetons au plus (un IBAN en sept groupes). */

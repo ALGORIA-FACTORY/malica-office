@@ -56,6 +56,79 @@ describe("le titre imprimé désigne la grille", () => {
   });
 });
 
+/** Une ligne de mots à la hauteur `h`, à partir de `x`, chaque mot à un blanc de l'autre. */
+const ligne = (texte: string, y: number, h: number, x = 0.05, depart = 0) =>
+  texte.split(" ").map((text, i) => ({
+    page: 1,
+    ordinal: depart + i,
+    text,
+    x0: x + i * 0.08,
+    y0: y,
+    x1: x + i * 0.08 + 0.07,
+    y1: y + h,
+  }));
+
+const REGLES = { ecart: 2.5, tolerance: 0.1 };
+const AVEC_FACTURE: readonly TitreDeGrille[] = [
+  ...TITRES,
+  { grille: "facture", forme: "Facture" },
+  { grille: "avoir", forme: "Avoir" },
+  { grille: "avoir", forme: "Facture d'avoir" },
+  { grille: "bulletin_paie", forme: "Bulletin de paie" },
+  { grille: "bon_livraison", forme: "Bon de livraison" },
+  { grille: "bail_commercial", forme: "Contrat de bail" },
+];
+
+describe("le titre en tête d'un bloc (audit OCR du 8 décembre 2026, E-05 à E-07)", () => {
+  it("un titre imprimé à droite de la raison sociale (bulletin 140)", () => {
+    const plan = [
+      ...ligne("ALGORIA FACTORY SARL", 0.04, 0.014),
+      ...ligne("BULLETIN DE PAIE", 0.04, 0.014, 0.7, 10),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "bulletin_paie");
+    // sans réglage, la règle stricte d'origine ne le voyait pas
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE), null);
+  });
+  it("la forme la plus longue l'emporte : « FACTURE D'AVOIR » est un avoir", () => {
+    assert.equal(
+      grilleDuTitre(ligne("FACTURE D'AVOIR", 0.07, 0.016), AVEC_FACTURE, REGLES),
+      "avoir",
+    );
+  });
+  it("une étiquette du corps suivie d'un deux-points n'est pas un titre (quittance 133)", () => {
+    const plan = [
+      ...ligne("QUITTANCE DE LOYER N° Q-2026-10-76", 0.1, 0.016),
+      ...ligne("Contrat de bail : BAIL-VZ-2026-013", 0.15, 0.016, 0.05, 20),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "recu_quittance");
+  });
+  it("le titre imprimé le plus grand l'emporte sur une forme citée en petit dans le corps", () => {
+    const plan = [
+      ...ligne("FACTURE N° 2026/0187", 0.08, 0.02),
+      ...ligne("Bon de livraison N° BL-45", 0.3, 0.012, 0.05, 20),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "facture");
+  });
+  it("les blancs que l'OCR perd ne cachent pas le titre (« BONDELIVRAISON »)", () => {
+    assert.equal(
+      grilleDuTitre(ligne("BONDELIVRAISON", 0.09, 0.016), AVEC_FACTURE, REGLES),
+      "bon_livraison",
+    );
+    // une forme finit sur une fin de mot : « Avoir » ne se lit pas dans « Avoirs »
+    assert.equal(grilleDuTitre(ligne("Avoirs clients", 0.09, 0.016), AVEC_FACTURE, REGLES), null);
+  });
+  it("un titre qui nomme deux types n'en désigne aucun (« Bon de Livraison/Facture », ALGORIA 001)", () => {
+    assert.equal(
+      grilleDuTitre(ligne("Bon de Livraison/Facture N° FAC-26", 0.15, 0.017), AVEC_FACTURE, REGLES),
+      null,
+    );
+  });
+  it("deux grilles aussi grandes : aucune", () => {
+    const plan = [...ligne("AVOIR", 0.08, 0.02), ...ligne("BON DE LIVRAISON", 0.2, 0.02, 0.05, 10)];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), null);
+  });
+});
+
 describe("les titres de la base", { skip: !BASE }, () => {
   let pool: pg.Pool;
   before(() => {
@@ -89,7 +162,11 @@ describe("les titres de la base", { skip: !BASE }, () => {
       { page: 1, ordinal: 100, text: "FACTURE", x0: 0.1, y0: 0.05, x1: 0.2, y1: 0.07 },
       ...phrase,
     ];
-    assert.equal(grilleDuTitre(plan, contexte.titresDeGrille ?? []), null);
+    // Le titre de la facture concourt : la pièce reste une facture, rien d'autre n'est désigné.
+    assert.equal(
+      grilleDuTitre(plan, contexte.titresDeGrille ?? [], contexte.reglesDuTitre ?? null),
+      "facture",
+    );
   });
   it("chaque titre désigne sa seule grille, et une grille qui existe", async () => {
     const { contexte } = await contexteDeLaGrille(pool, "facture");
@@ -99,7 +176,8 @@ describe("les titres de la base", { skip: !BASE }, () => {
     for (const t of titres) {
       assert.ok(grilles.has(t.grille), `« ${t.forme} » désigne une grille absente : ${t.grille}`);
       // Le titre seul, en capitales, sur la première ligne : une forme qui en commencerait une
-      // autre d'une AUTRE grille la rendrait muette (deux grilles désignées = aucune).
+      // autre d'une AUTRE grille, de même longueur, la rendrait muette (deux grilles désignées =
+      // aucune) ; la plus longue l'emporte (« Facture d'avoir » sur « Facture »).
       const plan = t.forme
         .toUpperCase()
         .split(" ")
@@ -112,7 +190,11 @@ describe("les titres de la base", { skip: !BASE }, () => {
           x1: 0.18 + i * 0.1,
           y1: 0.07,
         }));
-      assert.equal(grilleDuTitre(plan, titres), t.grille, `« ${t.forme} »`);
+      assert.equal(
+        grilleDuTitre(plan, titres, contexte.reglesDuTitre ?? null),
+        t.grille,
+        `« ${t.forme} »`,
+      );
     }
   });
 });

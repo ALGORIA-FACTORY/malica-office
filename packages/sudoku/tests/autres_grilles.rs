@@ -131,3 +131,73 @@ fn bulletin_de_paie_prouve_puis_signale() {
     assert_eq!(o["issue"], "aucune", "{o}");
     assert_eq!(o["champs"]["net_a_payer"]["statut"], "signale");
 }
+
+/// Un PV d'assemblée : la date de l'assemblée a pour repères « L'an » et le générique « le » ;
+/// la date de clôture, « exercice clos le ». Audit OCR du 8 décembre 2026 (E-13) : quand la
+/// date de l'assemblée n'est pas lue comme une date (écrite en lettres, cassée par l'OCR), la
+/// seule date ancrée par « le » était celle de la clôture, affirmée `conforme` comme date
+/// d'assemblée. Elle reste celle de la clôture ; la date d'assemblée se tait.
+fn grille_pv() -> Value {
+    json!({
+        "code": "pv_ago",
+        "champs": [
+            {"code": "date_assemblee", "type": "date", "reperes_fr": ["L'an", "réunie le", "le"]},
+            {"code": "date_cloture_exercice", "type": "date", "reperes_fr": ["exercice clos le"]}
+        ],
+        "preuves": []
+    })
+}
+
+fn mot(ordinal: u32, texte: &str, x0: f64, y: f64) -> Value {
+    let mut j = jeton(ordinal, texte, x0, y, &[]);
+    j["x1"] = json!(x0 + 0.04);
+    j
+}
+
+fn pv(assemblee_lue: bool) -> Vec<Value> {
+    pv_avec(assemblee_lue, "exercice")
+}
+
+fn pv_avec(assemblee_lue: bool, exercice: &str) -> Vec<Value> {
+    let mut assemblee = mot(2, "22/06/2026", 0.15, 0.10);
+    if assemblee_lue {
+        assemblee["date"] = json!("2026-06-22");
+    }
+    let mut cloture = mot(6, "31/12/2025", 0.25, 0.20);
+    cloture["date"] = json!("2025-12-31");
+    vec![
+        mot(0, "réunie", 0.05, 0.10),
+        mot(1, "le", 0.10, 0.10),
+        assemblee,
+        mot(3, exercice, 0.05, 0.20),
+        mot(4, "clos", 0.10, 0.20),
+        mot(5, "le", 0.15, 0.20),
+        cloture,
+    ]
+}
+
+#[test]
+fn la_date_de_cloture_n_est_jamais_la_date_de_l_assemblee() {
+    let o = resoudre(pv(false), grille_pv(), pack_essai());
+    assert_eq!(o["champs"]["date_cloture_exercice"]["valeur"], "2025-12-31", "{o}");
+    assert_eq!(o["champs"]["date_cloture_exercice"]["statut"], "conforme");
+    assert_ne!(o["champs"]["date_assemblee"]["valeur"], "2025-12-31", "{o}");
+    assert_ne!(o["champs"]["date_assemblee"]["statut"], "conforme", "{o}");
+}
+
+#[test]
+fn la_date_de_l_assemblee_lue_reste_la_sienne() {
+    let o = resoudre(pv(true), grille_pv(), pack_essai());
+    assert_eq!(o["champs"]["date_assemblee"]["valeur"], "2026-06-22", "{o}");
+    assert_eq!(o["champs"]["date_assemblee"]["statut"], "conforme");
+    assert_eq!(o["champs"]["date_cloture_exercice"]["valeur"], "2025-12-31");
+}
+
+#[test]
+fn les_derniers_mots_du_repere_de_la_cloture_suffisent() {
+    // « l'exercice clos le » : le repère « exercice clos le » n'est pas lu en entier (l'article
+    // est collé), mais « clos le » désigne déjà la clôture.
+    let o = resoudre(pv_avec(false, "l'exercice"), grille_pv(), pack_essai());
+    assert_ne!(o["champs"]["date_assemblee"]["valeur"], "2025-12-31", "{o}");
+    assert_ne!(o["champs"]["date_assemblee"]["statut"], "conforme", "{o}");
+}

@@ -42,7 +42,7 @@ import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
-import { runVisionRead, type Releve, type VisionRead } from "./vision.ts";
+import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
 interface ContexteLecture {
@@ -103,9 +103,11 @@ export class LectureRefusee extends Error {
 interface Lecteurs {
   lire: typeof runVisionRead;
   secondLecteurDisponible: () => boolean;
+  /** Le modèle de vision : sa clé posée, et pas refusée depuis peu (`vision.ts`). */
+  visionDisponible?: () => boolean;
 }
 
-const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible };
+const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible, visionDisponible };
 
 /*
  * La qualite d'une lecture, en preuves et non en impression : le contrat
@@ -143,9 +145,11 @@ export function qualiteDeLecture(b: {
 export function autreLecteur(
   premiere: Pick<VisionRead, "lecteur" | "paddleTente">,
   paddleDisponible: boolean,
+  visionLa = true,
 ): { sansPaddle?: boolean; sansCoucheTexte?: boolean } | null {
   if (premiere.lecteur === "pdf-text") return { sansCoucheTexte: true };
-  if (premiere.lecteur === "paddle") return { sansPaddle: true };
+  // PaddleOCR a lu : l'autre lecteur est le modèle de vision, s'il est là (audit OCR, E-04).
+  if (premiere.lecteur === "paddle") return visionLa ? { sansPaddle: true } : null;
   if (premiere.lecteur === "vision" && !premiere.paddleTente && paddleDisponible) return {};
   return null;
 }
@@ -227,6 +231,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     mime,
     // Les octets bruts servent au PDF : sa couche de texte se lit sans modèle.
     bytes,
+    // Ce que la couche de texte peut avoir perdu et se croire, par mot (audit OCR, E-16).
+    pertesAdmises: contexte.regles.couche,
     chargeCodes,
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.
@@ -399,7 +405,11 @@ export async function readPieceFlow(
    * preuve : un second lecteur ne peut pas faire mieux sur eux. En
    * observation, rien ne change.
    */
-  const autre = autreLecteur(premiereLecture, lecteurs.secondLecteurDisponible());
+  const autre = autreLecteur(
+    premiereLecture,
+    lecteurs.secondLecteurDisponible(),
+    lecteurs.visionDisponible?.() ?? true,
+  );
   const qualiteAvant = qualiteDeLecture(built);
   const raison = raisonDuRattrapage(
     built,
@@ -880,7 +890,11 @@ async function relire(
   if (aFaire.abstention) return abstention(aFaire.abstention, { trace: aFaire.trace });
 
   if (avant >= QUALITE_PARFAITE) return abstention("deja_parfaite");
-  const autre = autreLecteur(aFaire.consigne, lecteurs.secondLecteurDisponible());
+  const autre = autreLecteur(
+    aFaire.consigne,
+    lecteurs.secondLecteurDisponible(),
+    lecteurs.visionDisponible?.() ?? true,
+  );
   if (!autre) return abstention("sans_autre_lecteur");
 
   const declenchee = rattrapage(raisonDuRattrapage(aFaire, false, true, false), true);

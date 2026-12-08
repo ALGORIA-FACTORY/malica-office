@@ -36,6 +36,22 @@ export interface PdfTextLayer {
   pagesSansUnicode: number[];
 }
 
+/**
+ * Ce qu'une page de la couche de texte peut avoir perdu et se croire encore, par mot et non par
+ * page (audit OCR du 8 décembre 2026, E-16) : une déclaration française dont seul l'en-tête
+ * « الجمهورية التونسية » est perdu garde son texte exact. Réglages du pack (`ref.socle_params`).
+ */
+export interface PertesAdmises {
+  /** La part au plus des mots d'une page qui peuvent être perdus (0,35 : 35 %). */
+  readonly part: number;
+  /**
+   * La hauteur au plus d'un mot perdu, en hauteurs médianes de la page : un mot perdu plus grand
+   * que le texte courant peut être le titre, et un titre perdu ne dit pas si la pièce est une
+   * facture ou un avoir — la page se relit alors en image.
+   */
+  readonly hauteur: number;
+}
+
 interface TextItemLike {
   str?: string;
   width?: number;

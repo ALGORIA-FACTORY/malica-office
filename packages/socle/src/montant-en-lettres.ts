@@ -123,6 +123,94 @@ function morceaux(jetons: readonly string[]): Morceau[] {
   );
 }
 
+/** Ce que la lecture des nombres a lu jusqu'ici : le total fermé, le groupe en cours. */
+interface Compte {
+  total: number;
+  groupe: number;
+  /** Mots de nombre lus depuis la dernière fermeture. */
+  nombres: number;
+}
+
+/**
+ * L'entrée du lexique qui commence au morceau `i` : le plus long mot composé connu
+ * (« quatre-vingt-dix » : « quatre-vingt », puis « dix »), sinon un mot connu derrière un
+ * préfixe collé (« ومائتان ») — jamais un mot inconnu. `n` : les morceaux qu'elle couvre.
+ */
+function entreeEn(
+  ms: readonly Morceau[],
+  i: number,
+  index: Index,
+): { readonly entree: Entree; readonly n: number } | null {
+  for (let n = Math.min(index.composes, ms.length - i); n >= 1; n--) {
+    const entree = index.entrees.get(
+      ms
+        .slice(i, i + n)
+        .map((m) => m.texte)
+        .join("-"),
+    );
+    if (entree) return { entree, n };
+  }
+  const p = index.prefixes.find((p) => ms[i]!.texte.startsWith(p));
+  const reste = p ? index.entrees.get(ms[i]!.texte.slice(p.length)) : undefined;
+  return reste ? { entree: reste, n: 1 } : null;
+}
+
+/** Un mot de nombre ajouté au compte (une liaison ou un préfixe seul ne compte pas). */
+function compter(c: Compte, nature: NatureDuMot, valeur: number): void {
+  switch (nature) {
+    case "nombre":
+      c.groupe += valeur;
+      c.nombres++;
+      break;
+    case "centaine":
+      c.groupe = Math.max(c.groupe, 1) * valeur;
+      c.nombres++;
+      break;
+    case "multiplicateur":
+      c.total += Math.max(c.groupe, 1) * valeur;
+      c.groupe = 0;
+      c.nombres++;
+      break;
+    default:
+      break;
+  }
+}
+
+/** Un nombre écrit en lettres (« deux mille vingt-six », « ألفين وستة وعشرين »). */
+export interface NombreEnLettres {
+  readonly valeur: number;
+  /** Le nombre de jetons lus, à partir du premier. */
+  readonly mots: number;
+}
+
+/**
+ * Lire le nombre en lettres qui commence au premier jeton : les mots de nombre du lexique,
+ * jusqu'au premier mot qui n'en est pas un. Une liaison (« et ») ou un préfixe seul ne
+ * finit pas un nombre. `null` : aucun mot de nombre en tête.
+ */
+export function lireLeNombreEnLettres(
+  jetons: readonly string[],
+  lexique: LexiqueDesLettres,
+): NombreEnLettres | null {
+  const index = indexDe(lexique);
+  const ms = morceaux(jetons);
+  const c: Compte = { total: 0, groupe: 0, nombres: 0 };
+  let fin = -1;
+  let i = 0;
+  while (i < ms.length) {
+    const lu = entreeEn(ms, i, index);
+    if (!lu || lu.entree.genre !== "mot") break;
+    i += lu.n;
+    compter(c, lu.entree.nature, lu.entree.valeur);
+    if (lu.entree.nature !== "liaison" && lu.entree.nature !== "prefixe")
+      fin = ms[i - 1]!.jeton;
+  }
+  if (fin < 0) return null;
+  // Un morceau du dernier jeton lu qui n'est pas un nombre : le jeton n'est pas entièrement lu.
+  if (ms.some((m, k) => m.jeton === fin && k >= i)) return null;
+  return { valeur: c.total + c.groupe, mots: fin + 1 };
+}
+
 /**
  * Lire le montant en lettres qui commence au premier jeton.
  *
@@ -136,9 +224,7 @@ export function lireLeMontantEnLettres(
   const index = indexDe(lexique);
   const ms = morceaux(jetons);
 
-  let total = 0;
-  let groupe = 0;
-  let nombres = 0; // mots de nombre lus depuis la dernière unité
+  const c: Compte = { total: 0, groupe: 0, nombres: 0 };
   let devise: string | null = null;
   let majeures: number | null = null;
   let mineures: number | null = null;
@@ -146,60 +232,29 @@ export function lireLeMontantEnLettres(
   let lie = false; // le dernier mot lu est une liaison : la phrase continue
 
   const ferme = () => {
-    const v = total + groupe;
-    total = 0;
-    groupe = 0;
-    nombres = 0;
+    const v = c.total + c.groupe;
+    c.total = 0;
+    c.groupe = 0;
+    c.nombres = 0;
     return v;
   };
 
   let i = 0;
   lecture: while (i < ms.length) {
-    // Le plus long mot composé connu (« quatre-vingt-dix » : « quatre-vingt », puis « dix »).
-    let entree: Entree | undefined;
-    let n = Math.min(index.composes, ms.length - i);
-    for (; n >= 1; n--) {
-      entree = index.entrees.get(
-        ms
-          .slice(i, i + n)
-          .map((m) => m.texte)
-          .join("-"),
-      );
-      if (entree) break;
-    }
-    if (!entree) {
-      // Un préfixe collé à un mot connu (« ومائتان »), jamais à un mot inconnu.
-      const p = index.prefixes.find((p) => ms[i]!.texte.startsWith(p));
-      const reste = p ? index.entrees.get(ms[i]!.texte.slice(p.length)) : undefined;
+    const lu = entreeEn(ms, i, index);
+    if (!lu) {
       // « … dinars et cing cents millimes » : la phrase continuait, et le mot n'est pas lu.
       // Ce qui suit la liaison manque au montant : il n'y a pas de montant.
-      if (!reste && lie) return null;
-      if (!reste) break;
-      entree = reste;
-      n = 1;
+      if (lie) return null;
+      break;
     }
+    const { entree, n } = lu;
     const jeton = ms[i + n - 1]!.jeton;
     i += n;
 
     lie = entree.genre === "mot" && (entree.nature === "liaison" || entree.nature === "prefixe");
     if (entree.genre === "mot") {
-      switch (entree.nature) {
-        case "nombre":
-          groupe += entree.valeur;
-          nombres++;
-          break;
-        case "centaine":
-          groupe = Math.max(groupe, 1) * entree.valeur;
-          nombres++;
-          break;
-        case "multiplicateur":
-          total += Math.max(groupe, 1) * entree.valeur;
-          groupe = 0;
-          nombres++;
-          break;
-        default:
-          break; // liaison, préfixe seul
-      }
+      compter(c, entree.nature, entree.valeur);
       continue;
     }
 
@@ -207,7 +262,7 @@ export function lireLeMontantEnLettres(
       if (fin >= 0) fin = jeton;
       continue;
     }
-    if (nombres === 0 || (devise !== null && devise !== entree.devise)) return null;
+    if (c.nombres === 0 || (devise !== null && devise !== entree.devise)) return null;
     devise = entree.devise;
     if (entree.unite === "majeure") {
       if (majeures !== null) return null;
@@ -228,6 +283,6 @@ export function lireLeMontantEnLettres(
   }
 
   // Des nombres lus que nulle unité ne ferme : on ne sait pas ce qu'ils comptent.
-  if (devise === null || nombres > 0) return null;
+  if (devise === null || c.nombres > 0) return null;
   return { devise, majeures: majeures ?? 0, mineures, mots: fin + 1 };
 }

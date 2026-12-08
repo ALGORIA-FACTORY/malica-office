@@ -62,6 +62,8 @@ describe("le rattrapage relit avec un AUTRE lecteur", () => {
     assert.equal(autreLecteur({ lecteur: "vision", paddleTente: true }, true), null);
     assert.equal(autreLecteur({ lecteur: "vision", paddleTente: false }, false), null);
     assert.equal(autreLecteur({ lecteur: "fourni", paddleTente: false }, true), null);
+    // le modèle de vision absent ou suspendu : PaddleOCR n'a pas d'autre lecteur (audit OCR, E-04)
+    assert.equal(autreLecteur({ lecteur: "paddle", paddleTente: true }, true, false), null);
   });
 });
 

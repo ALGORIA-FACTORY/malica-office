@@ -33,12 +33,13 @@ import {
   ouvrirLeCoupeCircuit,
   secondLecteurDisponible,
 } from "./paddle.ts";
-import { readPdfTextLayer, type PdfTextLayer } from "./pdf-text.ts";
+import { readPdfTextLayer, type PdfTextLayer, type PertesAdmises } from "./pdf-text.ts";
 import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
+import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
 import type { PageToken, TokenRef } from "./token-plan.ts";
 
@@ -570,7 +571,15 @@ async function lireUnePage(image: { dataUrl: string; page: number }): Promise<{
         page: image.page,
         signal: AbortSignal.timeout(DELAI_RELEVE_MS),
       }),
-    );
+    ).catch((e: unknown) => {
+      // La clé refusée : le modèle est suspendu, et la pièce le dit par un code.
+      if (e instanceof QwenError && (e.status === 401 || e.status === 403)) {
+        visionSuspendueJusqua = Date.now() + SUSPENSION_DE_LA_VISION_MS;
+        console.error(`[lecture] modèle de vision refusé (${e.status}) : suspendu`);
+        throw sansLecteur(false);
+      }
+      throw e;
+    });
 
   try {
     const lu = await uneBande(image.dataUrl);
@@ -719,19 +728,67 @@ async function releverDesPages(
 
 /**
  * La couche de texte d'un PDF se croit-elle ? Il faut qu'elle porte du texte
- * (un scan n'en porte pas) et qu'aucune page n'en ait PERDU : un glyphe sans
- * correspondance Unicode rend sa page illisible par la couche — le titre d'un
- * avoir arabe y passait pour celui d'une facture (31 octobre 2026). Une page
- * perdue fait relire la pièce entière en image : un plan de jetons vient d'un
- * seul lecteur, sinon ses ordinaux et ses échelles ne se répondent plus.
+ * (un scan n'en porte pas) et qu'aucune page n'en ait PERDU plus que le pack
+ * n'admet : un glyphe sans correspondance Unicode rend son MOT illisible — le
+ * titre d'un avoir arabe y passait pour celui d'une facture (31 octobre 2026).
+ *
+ * Sans réglage, une seule lettre perdue fait relire la pièce entière en image.
+ * Avec les réglages du pack (`PertesAdmises`), une page garde sa couche quand
+ * ses mots perdus sont peu nombreux et pas plus grands que le texte courant
+ * (ce n'est pas le titre) : audit OCR du 8 décembre 2026, 20 PDF sur 54 du jeu
+ * d'ALGORIA partaient à l'OCR, dont quatre déclarations françaises à en-tête
+ * arabe (CNSS 144 : 27 mots perdus sur 187, tout le reste exact). Les mots
+ * perdus restent au plan, tels quels : ils ne portent ni montant ni date, et le
+ * contrôle de nature (`controles.ts`) les voit encore. Le plan vient toujours
+ * d'un seul lecteur : ses ordinaux et ses échelles se répondent (R2).
  */
-export function laCoucheSeCroit(couche: PdfTextLayer): boolean {
-  return couche.exploitable && couche.pagesSansUnicode.length === 0;
+export function laCoucheSeCroit(couche: PdfTextLayer, admis?: PertesAdmises): boolean {
+  if (!couche.exploitable) return false;
+  if (couche.pagesSansUnicode.length === 0) return true;
+  if (!admis) return false;
+  return couche.pagesSansUnicode.every((page) => {
+    const mots = couche.tokens.filter((t) => t.page === page);
+    const perdus = mots.filter((t) => texteSansUnicode(t.text));
+    const hauteurs = mots.map((t) => t.y1 - t.y0).sort((a, b) => a - b);
+    const mediane = hauteurs[Math.floor(hauteurs.length / 2)] ?? 0;
+    return (
+      perdus.length <= admis.part * mots.length &&
+      perdus.every((t) => t.y1 - t.y0 <= admis.hauteur * mediane)
+    );
+  });
 }
 
-/** Le modèle de vision peut-il prendre le relais ? Sa clé le dit. */
-function visionDisponible(): boolean {
-  return Boolean(process.env["QWEN_API_KEY"]?.trim());
+/*
+ * ============================================ LE MODÈLE DE VISION, DISPONIBLE OU NON
+ *
+ * Audit OCR du 8 décembre 2026 (E-01) : le modèle de vision était appelé quand PaddleOCR rendait
+ * une page muette, MÊME SANS CLÉ, et à chaque pièce quand sa clé était refusée (401, 403). Il
+ * échouait toujours, sans code, et l'écran accusait la photo. Désormais une seule porte,
+ * `visionDisponible()`, est consultée avant tout appel : une clé posée, et pas refusée depuis
+ * peu. Une clé refusée suspend le modèle `SUSPENSION_DE_LA_VISION_MS` : les pièces suivantes ne
+ * le rappellent pas pour la même réponse. Comme le coupe-circuit de PaddleOCR, c'est un réglage
+ * technique d'exploitation, pas une règle métier (R4).
+ */
+const SUSPENSION_DE_LA_VISION_MS = 15 * 60_000;
+let visionSuspendueJusqua = 0;
+
+/** Le modèle de vision peut-il prendre le relais ? Sa clé posée, et pas refusée depuis peu. */
+export function visionDisponible(maintenant: number = Date.now()): boolean {
+  return Boolean(process.env["QWEN_API_KEY"]?.trim()) && maintenant >= visionSuspendueJusqua;
+}
+
+/** Pour les épreuves : la clé est réputée de nouveau acceptée. */
+export function reprendreLaVision(): void {
+  visionSuspendueJusqua = 0;
+}
+
+/**
+ * Aucun lecteur ne peut relever la page : un CODE, que l'écran traduit honnêtement — ce n'est
+ * pas la photo. `muette` : PaddleOCR a regardé la page et n'y a trouvé aucune ligne, et aucun
+ * autre lecteur ne peut la relire ; sinon, aucun lecteur n'est joignable.
+ */
+function sansLecteur(muette: boolean): Error {
+  return new Error(muette ? "lecture.page_muette" : "lecture.lecteur_indisponible");
 }
 
 export interface Releve {
@@ -757,6 +814,8 @@ export interface ParamsDeReleve {
   bytes?: Uint8Array;
   /** Forcer le modèle de vision : c'est le rattrapage, dans l'autre sens. */
   sansPaddle?: boolean;
+  /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
+  pertesAdmises?: PertesAdmises;
   /**
    * Relire un PDF par ses IMAGES, en ignorant sa couche de texte : c'est le
    * rattrapage d'un PDF hybride, dont l'en-tête est du texte et le corps une
@@ -807,7 +866,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   // modèle n'a à le relire, donc aucun modèle ne peut s'y tromper.
   if (estPdf && params.bytes) {
     const couche = await readPdfTextLayer(params.bytes);
-    if (laCoucheSeCroit(couche) && !params.sansCoucheTexte) {
+    if (laCoucheSeCroit(couche, params.pertesAdmises) && !params.sansCoucheTexte) {
       return {
         tokens: couche.tokens,
         marques: [],
@@ -849,6 +908,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
      * voyage donc à côté, et non dans le nom.
      */
     if (parPaddle.releve) return parPaddle.releve;
+    if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
 
     const tokens: PageToken[] = [];
     let entree = 0;
@@ -879,6 +939,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     params.surLeTableau,
   );
   if (parPaddle.releve) return parPaddle.releve;
+  if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
 
   const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 });
   return {
@@ -1017,6 +1078,8 @@ export async function runVisionRead(params: {
   sansPaddle?: boolean;
   /** Relire un PDF par ses images : le rattrapage d'un PDF hybride. */
   sansCoucheTexte?: boolean;
+  /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
+  pertesAdmises?: PertesAdmises;
   /*
    * ====================================== LE SEUL POINT D'INSERTION (tâche 5)
    *
@@ -1090,6 +1153,7 @@ export async function runVisionRead(params: {
         ...(params.bytes ? { bytes: params.bytes } : {}),
         sansPaddle: params.sansPaddle ?? false,
         sansCoucheTexte: params.sansCoucheTexte ?? false,
+        ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
       });
   const finReleve = Date.now();
   // L'œil a regardé, et n'a rien lu d'exploitable. Même contrat : un code.

@@ -1,11 +1,29 @@
 /**
  * Le titre imprimé en tête d'une pièce désigne la grille de son type.
  *
- * Les titres viennent de la base (`ref.formes_des_valeurs`, domaine `grille_du_titre`), jamais
- * d'ici : le cabinet en ajoute sans déploiement. Déterministe : un titre est une ligne de la
- * PREMIÈRE page qui COMMENCE par une forme connue (« Règlement par quittance » dans le corps
- * d'une facture n'est pas un titre). Zéro ou deux grilles désignées : rien n'est désigné, la
- * pièce se lit comme avant, par la grille « facture » — le moteur ne devine pas un type.
+ * Les titres viennent de la base (`ref.formes_des_valeurs`, domaines `grille_du_titre` et, pour la
+ * facture, `titre_de_la_grille`), jamais d'ici : le cabinet en ajoute sans déploiement.
+ * Déterministe :
+ *
+ * - un titre COMMENCE un bloc de la PREMIÈRE page : une ligne visuelle, coupée aux grands blancs
+ *   horizontaux (`ecart`, en hauteurs de ligne, réglage du pack). « ALGORIA FACTORY SARL
+ *   ⟶ BULLETIN DE PAIE » porte son titre à droite de la raison sociale ; « Règlement par
+ *   quittance » dans le corps d'une facture n'est pas un titre ;
+ * - la forme se compare sans les blancs, que l'OCR perd (« BONDELIVRAISON »), et finit sur une
+ *   fin de mot ;
+ * - sur un bloc, la forme la plus LONGUE l'emporte (« Facture d'avoir » n'est pas « Facture ») ;
+ * - un titre qui nomme deux types à la suite (« Bon de livraison / Facture ») les désigne tous
+ *   deux ;
+ * - une forme suivie d'un deux-points est une ÉTIQUETTE du corps (« Contrat de bail : BAIL-… »),
+ *   pas un titre ;
+ * - parmi les blocs qui restent, le titre est imprimé le plus GRAND : seuls comptent ceux dont la
+ *   hauteur atteint celle du plus grand, à la `tolerance` près (réglage du pack). « FACTURE » en
+ *   tête l'emporte sur « Bon de livraison N° 45 » cité en petit dans le corps ;
+ * - zéro ou deux grilles à égalité : rien n'est désigné, la pièce se lit comme avant, par la
+ *   grille « facture » — le moteur ne devine pas un type.
+ *
+ * Sans réglage (`regles` nul), la règle stricte d'origine : la forme commence la ligne entière, et
+ * toute concurrence ne désigne rien.
  */
 import { comparable } from "@malica/socle/mot-comparable";
 
@@ -16,6 +34,14 @@ export interface TitreDeGrille {
   readonly forme: string;
 }
 
+/** Les réglages du pack (`ref.socle_params`) qui découpent la page en blocs et départagent. */
+export interface ReglesDuTitre {
+  /** Un blanc horizontal plus large que tant de hauteurs de ligne coupe la ligne en deux blocs. */
+  readonly ecart: number;
+  /** La part de hauteur en deçà du plus grand titre qui reste « aussi grande » (0,1 : 10 %). */
+  readonly tolerance: number;
+}
+
 /** Les mots d'une écriture : sans accent ni casse, apostrophes et traits d'union comme espaces. */
 function mots(s: string): string[] {
   return comparable(s)
@@ -24,28 +50,121 @@ function mots(s: string): string[] {
     .filter((m) => m !== "");
 }
 
-/** Les lignes de la page 1 : des mots dont les centres verticaux sont à une demi-hauteur. */
-function lignesDeLaPage(plan: readonly PageToken[]): string[][] {
-  const lignes: { y: number; h: number; mots: PageToken[] }[] = [];
+interface Bloc {
+  readonly mots: readonly string[];
+  /** Après chaque mot, le texte brut qui le termine porte-t-il un deux-points ? */
+  readonly deuxPoints: readonly boolean[];
+  readonly hauteur: number;
+}
+
+/**
+ * Les blocs de la page 1 : des mots dont les centres verticaux sont à une demi-hauteur (une
+ * ligne), coupés là où le blanc entre deux jetons dépasse `ecart` hauteurs de ligne.
+ */
+function blocsDeLaPage(plan: readonly PageToken[], ecart: number): Bloc[] {
+  const lignes: { y: number; h: number; jetons: PageToken[] }[] = [];
   for (const t of [...plan.filter((p) => p.page === 1)].sort((a, b) => a.y0 - b.y0)) {
     const y = (t.y0 + t.y1) / 2;
     const h = t.y1 - t.y0;
     const ligne = lignes.find((l) => Math.abs(l.y - y) <= Math.min(l.h, h) / 2);
-    if (ligne) ligne.mots.push(t);
-    else lignes.push({ y, h, mots: [t] });
+    if (ligne) ligne.jetons.push(t);
+    else lignes.push({ y, h, jetons: [t] });
   }
-  return lignes.map((l) => l.mots.sort((a, b) => a.x0 - b.x0).flatMap((t) => mots(t.text)));
+  const blocs: Bloc[] = [];
+  for (const l of lignes) {
+    const jetons = l.jetons.sort((a, b) => a.x0 - b.x0);
+    let courant: PageToken[] = [];
+    const fermer = () => {
+      if (courant.length === 0) return;
+      const ms: string[] = [];
+      const dp: boolean[] = [];
+      for (const t of courant) {
+        const m = mots(t.text);
+        ms.push(...m);
+        // le deux-points collé au jeton (« bail: ») ou imprimé seul après lui (« bail | : »)
+        m.forEach((_, k) => dp.push(k === m.length - 1 && /:\s*$/u.test(t.text)));
+        if (m.length === 0 && /:/u.test(t.text) && dp.length > 0) dp[dp.length - 1] = true;
+      }
+      blocs.push({
+        mots: ms,
+        deuxPoints: dp,
+        hauteur: Math.max(...courant.map((t) => t.y1 - t.y0)),
+      });
+      courant = [];
+    };
+    for (const t of jetons) {
+      const avant = courant[courant.length - 1];
+      if (avant && t.x0 - avant.x1 > ecart * Math.min(l.h, t.y1 - t.y0)) fermer();
+      courant.push(t);
+    }
+    fermer();
+  }
+  return blocs;
+}
+
+/**
+ * La longueur (en lettres, sans blancs) de la forme lue en tête du bloc, et l'indice du mot où
+ * elle finit ; nulle si le bloc ne commence pas par elle. Comparées SANS LES BLANCS : l'OCR en
+ * perd (« BONDELIVRAISON », « BON DELIVRAISON ») ; la forme finit toujours sur une fin de mot
+ * (« Devis » ne se lit pas dans « Devise »).
+ */
+function formeEnTete(
+  bloc: Bloc,
+  forme: readonly string[],
+): { lettres: number; mot: number } | null {
+  const f = forme.join("");
+  let lu = "";
+  for (let k = 0; k < bloc.mots.length && lu.length < f.length; k++) {
+    lu += bloc.mots[k];
+    if (lu.length >= f.length) return lu === f ? { lettres: f.length, mot: k } : null;
+    if (!f.startsWith(lu)) return null;
+  }
+  return null;
 }
 
 /** La grille que le titre de la pièce désigne ; nulle si aucun titre, ou si deux grilles. */
 export function grilleDuTitre(
   plan: readonly PageToken[],
   titres: readonly TitreDeGrille[],
+  regles: ReglesDuTitre | null = null,
 ): string | null {
-  const formes = titres.map((t) => ({ grille: t.grille, mots: mots(t.forme) }));
-  const designees = new Set<string>();
-  for (const ligne of lignesDeLaPage(plan))
+  const formes = titres
+    .map((t) => ({ grille: t.grille, mots: mots(t.forme) }))
+    .filter((f) => f.mots.length > 0);
+  const candidats: { grille: string; hauteur: number }[] = [];
+  for (const bloc of blocsDeLaPage(plan, regles?.ecart ?? Number.POSITIVE_INFINITY)) {
+    if (!regles) {
+      // la règle stricte d'origine : mot pour mot
+      for (const f of formes)
+        if (f.mots.every((m, i) => bloc.mots[i] === m))
+          candidats.push({ grille: f.grille, hauteur: bloc.hauteur });
+      continue;
+    }
+    const lues = formes.flatMap((f) => {
+      const l = formeEnTete(bloc, f.mots);
+      return l ? [{ grille: f.grille, ...l }] : [];
+    });
+    if (lues.length === 0) continue;
+    const longueur = Math.max(...lues.map((l) => l.lettres));
+    const plusLongues = lues.filter((l) => l.lettres === longueur);
+    // une étiquette du corps : la forme est suivie d'un deux-points
+    if (plusLongues.some((l) => bloc.deuxPoints[l.mot])) continue;
+    for (const l of plusLongues) candidats.push({ grille: l.grille, hauteur: bloc.hauteur });
+    // Un titre qui nomme deux types (« Bon de livraison / Facture ») : la forme qui suit concourt
+    // aussi ; deux grilles, rien n'est désigné.
+    const reste: Bloc = {
+      ...bloc,
+      mots: bloc.mots.slice(plusLongues[0]!.mot + 1),
+      deuxPoints: bloc.deuxPoints.slice(plusLongues[0]!.mot + 1),
+    };
     for (const f of formes)
-      if (f.mots.length > 0 && f.mots.every((m, i) => ligne[i] === m)) designees.add(f.grille);
+      if (formeEnTete(reste, f.mots)) candidats.push({ grille: f.grille, hauteur: bloc.hauteur });
+  }
+  if (candidats.length === 0) return null;
+  const plusHaut = Math.max(...candidats.map((c) => c.hauteur));
+  const retenus = regles
+    ? candidats.filter((c) => c.hauteur >= plusHaut * (1 - regles.tolerance))
+    : candidats;
+  const designees = new Set(retenus.map((c) => c.grille));
   return designees.size === 1 ? [...designees][0]! : null;
 }

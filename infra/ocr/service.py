@@ -67,7 +67,7 @@ os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
 import cv2  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
-from fastapi.responses import StreamingResponse  # noqa: E402
+from fastapi.responses import JSONResponse, StreamingResponse  # noqa: E402
 from paddleocr import TextDetection, TextRecognition  # noqa: E402
 from paddlex.inference.pipelines import load_pipeline_config  # noqa: E402
 from paddlex.inference.pipelines.components import CropByPolys, SortQuadBoxes  # noqa: E402
@@ -701,12 +701,27 @@ async def sante() -> dict:
     }
 
 
+def _image_ouvrable(octets: bytes) -> bool:
+    """L'image s'ouvre-t-elle ? Un HEIC brut ne s'ouvre pas (Pillow sans pillow-heif) : c'est la
+    piece, pas le service. Verifiee AVANT le flux, dont le statut part avec le premier temps."""
+    try:
+        with Image.open(io.BytesIO(octets)) as image:
+            image.verify()
+        return True
+    except Exception:  # noqa: BLE001 - toute image illisible est la meme reponse
+        return False
+
+
 @app.post("/lire")
-async def lire(requete: Request) -> StreamingResponse:
+async def lire(requete: Request):
     """Une image en corps brut ; ses lignes et leurs boîtes normalisées, en DEUX temps — une
     ligne JSON par temps (`_vagues`) : le tableau d'abord, la page entière ensuite. Le second
-    temps est la lecture complète."""
-    return StreamingResponse(_en_flux(await requete.body()), media_type="application/x-ndjson")
+    temps est la lecture complète. Une image qui ne s'ouvre pas rend 415 : l'API la dit
+    illisible sans ouvrir son coupe-circuit (audit OCR du 8 decembre 2026, E-03)."""
+    octets = await requete.body()
+    if not _image_ouvrable(octets):
+        return JSONResponse({"illisible": True}, status_code=415)
+    return StreamingResponse(_en_flux(octets), media_type="application/x-ndjson")
 
 
 # LA RELECTURE D'UNE CELLULE, SEULE (4 novembre 2026). Lue dans sa ligne, une cellule

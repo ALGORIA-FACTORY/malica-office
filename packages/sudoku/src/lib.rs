@@ -902,7 +902,22 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                 .iter()
                 .enumerate()
                 .any(|(k, x)| k != c && x.format_code == champ.format_code);
-        let sortie = match textuel::lire(champ, &entree.pack, &plan)? {
+        // Les repères des autres champs de date : un repère générique (« le ») ne prend pas la
+        // date qu'un repère plus long d'un autre champ (« exercice clos le ») revendique — fût-ce
+        // par ses seuls derniers mots (« l'exercice clos le » : « clos le » suffit).
+        let concurrents: Vec<Vec<String>> = if champ.genre == "date" {
+            grille
+                .champs
+                .iter()
+                .enumerate()
+                .filter(|(k, x)| *k != c && x.genre == "date" && !x.repetee)
+                .map(|(_, x)| reperes::fins_de_reperes(x))
+                .filter(|r| !r.is_empty())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let sortie = match textuel::lire(champ, &entree.pack, &plan, &concurrents)? {
             Issue::Conforme(_) if partage => signale(),
             Issue::Conforme(l) if entete::le_dossier_parmi_d_autres(champ, entree, &l.valeur) => {
                 signale()
