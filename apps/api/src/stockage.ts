@@ -32,6 +32,7 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+import { SIGNATURES_DES_FICHIERS, TETE_D_UN_FICHIER } from "@malica/socle/type-des-octets";
 import type { Request, Response } from "express";
 
 import { sousLAppelant } from "./cles-api.ts";
@@ -74,28 +75,9 @@ const TYPE_INCONNU = "application/octet-stream";
  * est refusé au dépôt.
  */
 
-/** Ce qu'il faut lire du début d'un fichier pour le reconnaître : un PDF peut tarder. */
-const TETE = 1024;
-
-const latin1 = (tete: Buffer, debut: number, fin: number) =>
-  tete.subarray(debut, fin).toString("latin1");
-
-/** Les marques ISO-BMFF d'une image HEIF/HEIC (`ftyp` à l'octet 4). */
-const MARQUES_HEIF = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]);
-
-const SIGNATURES: Readonly<Record<string, (tete: Buffer) => boolean>> = {
-  // La norme tolère quelques octets avant l'en-tête : on le cherche dans le
-  // premier kilo, comme l'écran (`capabilities/files.ts`).
-  "application/pdf": (t) => latin1(t, 0, TETE).includes("%PDF-"),
-  "image/jpeg": (t) => t[0] === 0xff && t[1] === 0xd8 && t[2] === 0xff,
-  "image/png": (t) => latin1(t, 0, 8) === "\x89PNG\r\n\x1a\n",
-  "image/webp": (t) => latin1(t, 0, 4) === "RIFF" && latin1(t, 8, 12) === "WEBP",
-  "image/heic": (t) => latin1(t, 4, 8) === "ftyp" && MARQUES_HEIF.has(latin1(t, 8, 12)),
-};
-
 /** Le type est-il de la liste fermée ? */
 function typeAdmis(type: string | null): type is string {
-  return type !== null && Object.hasOwn(SIGNATURES, type);
+  return type !== null && Object.hasOwn(SIGNATURES_DES_FICHIERS, type);
 }
 
 /**
@@ -103,8 +85,9 @@ function typeAdmis(type: string | null): type is string {
  * ancien), ils doivent au moins être l'un des types admis.
  */
 function octetsConformes(type: string | null, tete: Buffer): boolean {
-  if (type === null) return Object.values(SIGNATURES).some((reconnait) => reconnait(tete));
-  return typeAdmis(type) && SIGNATURES[type]!(tete);
+  if (type === null)
+    return Object.values(SIGNATURES_DES_FICHIERS).some((reconnait) => reconnait(tete));
+  return typeAdmis(type) && SIGNATURES_DES_FICHIERS[type]!(tete);
 }
 
 class TypeRefuse extends Error {}
@@ -130,7 +113,7 @@ function signatureAttendue(type: string | null): Transform {
       }
       tete.push(morceau);
       lus += morceau.length;
-      if (lus < TETE) {
+      if (lus < TETE_D_UN_FICHIER) {
         suite();
         return;
       }
