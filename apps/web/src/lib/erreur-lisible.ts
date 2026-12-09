@@ -70,8 +70,17 @@ function dictionnaire(): Record<string, string> {
   return (charge ?? dictionnaireDeRepli() ?? {}) as Record<string, string>;
 }
 
-/** Une référence courte, à citer : huit chiffres hexadécimaux. */
-function nouvelleReference(): string {
+/**
+ * Une référence courte, à citer : huit chiffres hexadécimaux.
+ *
+ * Quand l'API a répondu, ce sont les huit premiers de SA trace (`x-malica-trace`) : le serveur
+ * retrouve alors la requête par la référence que la personne cite — ses étapes en base
+ * (`observabilite`), et son journal, qui porte la trace. Tirée au hasard, elle ne menait qu'à
+ * la ligne du journal du navigateur (audit OCR du 8 décembre 2026, E-23).
+ */
+function nouvelleReference(raison: unknown): string {
+  if (raison instanceof ErreurApi && raison.trace !== null)
+    return raison.trace.slice(0, 8).toUpperCase();
   const octets = new Uint8Array(4);
   globalThis.crypto.getRandomValues(octets);
   return Array.from(octets, (o) => o.toString(16).padStart(2, "0"))
@@ -152,7 +161,7 @@ function direLaPanne(raison: unknown, ou: string, defaut: string): string {
     const deja = references.get(raison);
     if (deja !== undefined) return avecReference(defaut, deja);
   }
-  const ref = nouvelleReference();
+  const ref = nouvelleReference(raison);
   if (typeof raison === "object" && raison !== null) references.set(raison, ref);
   noterAuJournal(ou, raison, ref);
   return avecReference(defaut, ref);

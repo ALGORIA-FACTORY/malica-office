@@ -22,6 +22,14 @@ import { decouperEnMots } from "./mots.ts";
 /** En deçà, la « couche de texte » n'est qu'un tampon ou un filigrane. */
 const MIN_TOKENS_POUR_UNE_COUCHE = 12;
 
+/** Les noms que pdf.js donne à un FICHIER qu'il ne peut pas ouvrir (cassé, chiffré). */
+export const PDF_QUI_NE_S_OUVRE_PAS: ReadonlySet<string> = new Set([
+  "InvalidPDFException",
+  "PasswordException",
+  "MissingPDFException",
+  "FormatError",
+]);
+
 export interface PdfTextLayer {
   tokens: PageToken[];
   pages: number;
@@ -34,6 +42,22 @@ export interface PdfTextLayer {
    * et la pièce se relit en image (`relever`, `vision.ts`).
    */
   pagesSansUnicode: number[];
+}
+
+/**
+ * Ce qu'une page de la couche de texte peut avoir perdu et se croire encore, par mot et non par
+ * page (audit OCR du 8 décembre 2026, E-16) : une déclaration française dont seul l'en-tête
+ * « الجمهورية التونسية » est perdu garde son texte exact. Réglages du pack (`ref.socle_params`).
+ */
+export interface PertesAdmises {
+  /** La part au plus des mots d'une page qui peuvent être perdus (0,35 : 35 %). */
+  readonly part: number;
+  /**
+   * La hauteur au plus d'un mot perdu, en hauteurs médianes de la page : un mot perdu plus grand
+   * que le texte courant peut être le titre, et un titre perdu ne dit pas si la pièce est une
+   * facture ou un avoir — la page se relit alors en image.
+   */
+  readonly hauteur: number;
 }
 
 interface TextItemLike {

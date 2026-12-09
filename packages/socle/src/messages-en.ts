@@ -367,6 +367,16 @@ export const en: Dict = {
     "Reading took too long and I stopped it. Try again; if it happens again, retake the photo closer and flat.",
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
+  "pme.lire.formatIllisible":
+    "This file doesn’t open as an image: its format isn’t read (a HEIC photo, for example). Send it as JPEG or PDF.",
+  "pme.lire.lecteurIndisponible":
+    "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
+  "pme.lire.pageMuette":
+    "My text reader found no words on this page, and the image reader isn’t available to read it again. Run the reading later; if the page is blurry, retake the photo.",
+  "pme.lire.pdfIllisible":
+    "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
+  "pme.lire.inattendue":
+    "An error on our side interrupted the reading: it isn’t your document. Run the reading again; if it fails again, report it and we will look into it.",
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
@@ -443,6 +453,11 @@ export const en: Dict = {
   "pme.lecture.court.vide": "Nothing readable on the photo",
   "pme.lecture.court.tropDense": "Page too dense",
   "pme.lecture.court.tropLongue": "Reading took too long",
+  "pme.lecture.court.formatIllisible": "File format not read",
+  "pme.lecture.court.lecteurIndisponible": "Reader unavailable",
+  "pme.lecture.court.pageMuette": "No words found on the page",
+  "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
+  "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
   "pme.lecture.court.attente": "Reader busy · I’ll retry on my own",
   "pme.lecture.pasLue": "Not read",
@@ -477,6 +492,9 @@ export const en: Dict = {
   "cab.file.alerte.total_non_verifie": "Total unchecked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
+  "pme.verif.alerte.type_non_reconnu":
+    "Document type not recognised: it was read without a template, and nothing was asserted from it. Say what kind of document it is before you continue.",
+  "cab.file.alerte.type_non_reconnu": "Type not recognised",
   "pme.capture.verif.bon": "Looks right",
   "pme.capture.pay.titre#one": "Already paid?",
   "pme.capture.pay.titre": "Already paid?",
@@ -5605,6 +5623,8 @@ export const en: Dict = {
   "pme.lecture.hf.preuve.pv_ago": "Checking that the votes add up…",
   "pme.lecture.hf.preuve.releve_bancaire": "Checking that the statement closes…",
   "pme.lecture.hf.preuve.recu_de_paiement": "Checking the amount received…",
+  "pme.lecture.hf.texte": "Reading what is written…",
+  "pme.lecture.hf.verifie": "Checking what I read…",
   "pme.capture.lu.corriger": "Correct",
   "pme.capture.type.achat": "Purchase invoice",
   "pme.capture.type.vente": "Sales invoice",

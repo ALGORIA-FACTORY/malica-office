@@ -14,6 +14,7 @@
  * la pièce garde ce que le chemin éprouvé sait faire — elle ne se lit pas
  * « tunisien » par repli.
  */
+import type { MotDeDate } from "@malica/socle/date-en-lettres";
 import type { FormatDuMatricule } from "@malica/socle/matricule";
 import type {
   LexiqueDesLettres,
@@ -22,6 +23,8 @@ import type {
 } from "@malica/socle/montant-en-lettres";
 
 import type { Requete } from "../../db.ts";
+
+import type { PertesAdmises } from "./pdf-text.ts";
 
 import type { ConventionDeDate } from "./token-plan.ts";
 
@@ -32,7 +35,17 @@ export interface ReglesDeLecture {
   /** Le code de son format (`ref.identifiant_formats.kind`), tel que les grilles le nomment. */
   readonly codeDuMatricule: string;
   readonly lettres: LexiqueDesLettres;
+  /** Ce que la couche de texte d'un PDF peut avoir perdu et se croire encore (`laCoucheSeCroit`). */
+  readonly couche: PertesAdmises;
+  /** Le nombre de premières pages d'un PDF relues en image (`lecture.pages_max`). */
+  readonly pagesMax: number;
 }
+
+/** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
+const PART_PERDUE = "lecture.part_perdue_admise";
+const HAUTEUR_PERDUE = "lecture.hauteur_perdue_admise";
+/** Les premières pages d'un PDF relues en image (`ref.socle_params`). */
+const PAGES_MAX = "lecture.pages_max";
 
 /** Le format d'identifiant dont la forme de lecture est celle du matricule fiscal. */
 const MATRICULE = "matricule_fiscal";
@@ -45,54 +58,66 @@ export async function lireLesReglesDeLecture(
   packId: string,
   jour: string,
 ): Promise<ReglesDeLecture> {
-  const [conventions, mois, formats, controles, mots, unites] = await Promise.all([
-    db.query<{
-      ordre: ConventionDeDate["ordre"];
-      siecle: number | null;
-      lettres: boolean;
-      suffixes: string[];
-    }>(
-      `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
+  const [conventions, mois, formats, controles, mots, unites, motsDesDates, reglages] =
+    await Promise.all([
+      db.query<{
+        ordre: ConventionDeDate["ordre"];
+        siecle: number | null;
+        lettres: boolean;
+        suffixes: string[];
+      }>(
+        `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
               suffixes_ordinaux as suffixes
          from ref.conventions_de_date
         where pack_version_id = $1 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour],
-    ),
-    db.query<{ nom: string; mois: number }>(
-      `select nom, mois from ref.mois_en_lettres
+        [packId, jour],
+      ),
+      db.query<{ nom: string; mois: number }>(
+        `select nom, mois from ref.mois_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by nom collate "C"`,
-      [packId, jour],
-    ),
-    db.query<{
-      noyau: number | null;
-      groupes: string[] | null;
-      separateur: string | null;
-      etiquettes: string[] | null;
-    }>(
-      `select noyau_chiffres as noyau, groupes, separateur, etiquettes
+        [packId, jour],
+      ),
+      db.query<{
+        noyau: number | null;
+        groupes: string[] | null;
+        separateur: string | null;
+        etiquettes: string[] | null;
+      }>(
+        `select noyau_chiffres as noyau, groupes, separateur, etiquettes
          from ref.identifiant_formats
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour, MATRICULE],
-    ),
-    db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
-      `select poids, modulo, alphabet, effet from ref.identifiant_controles
+        [packId, jour, MATRICULE],
+      ),
+      db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
+        `select poids, modulo, alphabet, effet from ref.identifiant_controles
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-      [packId, jour, MATRICULE],
-    ),
-    db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
-      `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
+        [packId, jour, MATRICULE],
+      ),
+      db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
+        `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-      [packId, jour],
-    ),
-    db.query<UniteEnLettres>(
-      `select mot, devise, unite from ref.devises_en_lettres
+        [packId, jour],
+      ),
+      db.query<UniteEnLettres>(
+        `select mot, devise, unite from ref.devises_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-      [packId, jour],
-    ),
-  ]);
+        [packId, jour],
+      ),
+      db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
+        `select mot, nature, valeur from ref.mots_des_dates
+        where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, nature, mot collate "C"`,
+        [packId, jour],
+      ),
+      db.query<{ code: string; value_num: string | null }>(
+        `select distinct on (code) code, value_num from ref.socle_params
+        where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
+        order by code, valid_from desc`,
+        [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX]],
+      ),
+    ]);
 
   const convention = conventions.rows[0];
   if (!convention) throw new Error(`lecture : aucune convention de date au pack (${jour})`);
@@ -101,6 +126,16 @@ export async function lireLesReglesDeLecture(
     throw new Error(`lecture : aucune forme de lecture du matricule au pack (${jour})`);
   }
   const controle = controles.rows[0];
+  const reglage = (code: string): number => {
+    const v = reglages.rows.find((r) => r.code === code)?.value_num;
+    if (v === null || v === undefined)
+      throw new Error(`lecture : réglage absent du pack : ${code}`);
+    return Number(v);
+  };
+  const lettres: LexiqueDesLettres = {
+    mots: mots.rows.map((m) => ({ mot: m.mot, nature: m.nature, valeur: Number(m.valeur) })),
+    unites: unites.rows,
+  };
 
   return {
     dates: {
@@ -109,6 +144,14 @@ export async function lireLesReglesDeLecture(
       anneesCourtesEnLettres: convention.lettres,
       suffixesOrdinaux: convention.suffixes,
       mois: Object.fromEntries(mois.rows.map((m) => [m.nom, Number(m.mois)])),
+      lettres: {
+        nombres: lettres,
+        mots: motsDesDates.rows.map((m) => ({
+          mot: m.mot,
+          nature: m.nature,
+          valeur: m.valeur === null ? null : Number(m.valeur),
+        })),
+      },
     },
     matricule: {
       noyau: Number(format.noyau),
@@ -125,9 +168,8 @@ export async function lireLesReglesDeLecture(
         : null,
     },
     codeDuMatricule: MATRICULE,
-    lettres: {
-      mots: mots.rows.map((m) => ({ mot: m.mot, nature: m.nature, valeur: Number(m.valeur) })),
-      unites: unites.rows,
-    },
+    lettres,
+    couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
+    pagesMax: reglage(PAGES_MAX),
   };
 }

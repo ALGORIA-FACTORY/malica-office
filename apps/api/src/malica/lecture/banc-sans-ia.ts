@@ -97,6 +97,8 @@ import {
   jetonsDEnTeteARelire,
   type LectureDeCellule,
 } from "./relecture.ts";
+import type { PertesAdmises } from "./pdf-text.ts";
+import { lireLesReglesDeLecture } from "./regles-de-lecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { modeleOcr } from "../modeles.ts";
@@ -825,7 +827,11 @@ export async function mesurerLaPiece(
           }
         }
       }
-      const sansIa = prouveePourLEcriture(s, exigences);
+      // Comme la production (`sudoku.ts`) : un titre qui désigne une AUTRE grille que la facture
+      // fait lire la pièce par celle-ci ; elle ne se prouve jamais comme une facture.
+      const autreGrille = grilleDuTitre(t, cf.titresDeGrille ?? [], cf.reglesDuTitre ?? null);
+      const typee = autreGrille !== null && autreGrille !== GRILLE_DE_LA_LECTURE_CITEE;
+      const sansIa = !typee && prouveePourLEcriture(s, exigences);
       let emetteur: { lu: string | null; juste: boolean | null } | undefined;
       if (sansIa) {
         const sel = selectionSansIa(
@@ -849,7 +855,7 @@ export async function mesurerLaPiece(
       production = {
         ...(emetteur ? { emetteur } : {}),
         sansIa,
-        sansIaAvantRelecture,
+        sansIaAvantRelecture: !typee && sansIaAvantRelecture,
         relue,
         manque: exigencesNonTenues(s, exigences),
         aConfirmer: exigencesAConfirmer(s, exigences),
@@ -1005,7 +1011,7 @@ export async function mesurerLaPiece(
     },
     classification: {
       attendue: piece.grille,
-      lue: grilleDuTitre(tokens, contexte.titresDeGrille ?? []),
+      lue: grilleDuTitre(tokens, contexte.titresDeGrille ?? [], contexte.reglesDuTitre ?? null),
     },
     fermeture: typee?.fermeture ?? null,
     champs: champs.map((c) =>
@@ -1329,6 +1335,10 @@ export function plafonnerLesAppels(
 
 /** Le compteur du passage (posé par `principal` en `--lecteur qwen`). */
 let appelsEmis: () => number = () => 0;
+/** Ce que la couche de texte peut avoir perdu et se croire : les règles du pack, comme la production. */
+let pertesAdmises: PertesAdmises | undefined;
+/** Les premières pages d'un PDF relues en image : la borne du pack, comme la production. */
+let pagesMax: number | undefined;
 
 /** Le relevé de production d'un fichier, gardé en cache. */
 function releveDuFichier(
@@ -1356,6 +1366,8 @@ function releveDuFichier(
       dataUrl: `data:${mime};base64,${Buffer.from(octets).toString("base64")}`,
       mime,
       bytes: octets,
+      ...(pertesAdmises ? { pertesAdmises } : {}),
+      ...(pagesMax === undefined ? {} : { pagesMax }),
       ...(lecteur === "qwen" ? { sansPaddle: true } : {}),
       ...(prouve && lecteur === "paddle"
         ? {
@@ -2411,6 +2423,16 @@ async function principal(): Promise<void> {
       [JOUR_PAR_DEFAUT, juridiction],
     );
     if (rows.length !== 1) throw new Error(`aucun pack ${juridiction} en vigueur`);
+    {
+      const client = await db.connect();
+      try {
+        const regles = await lireLesReglesDeLecture(client, rows[0]!.id, JOUR_PAR_DEFAUT);
+        pertesAdmises = regles.couche;
+        pagesMax = regles.pagesMax;
+      } finally {
+        client.release();
+      }
+    }
     const pieces = (values.corpus ?? [])
       .flatMap((s) => chargerLeCorpus(s, cache, rows[0]!.currency, lecteur))
       .filter((p) => !voulus || voulus.has(p.id));

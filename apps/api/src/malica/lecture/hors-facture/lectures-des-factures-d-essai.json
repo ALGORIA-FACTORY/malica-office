@@ -1,0 +1,792 @@
+{
+  "001": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"4052227\"}"],
+      "date_emission": ["juste", "2026-09-27"],
+      "date_operation": ["juste", "2026-09-27"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2695006N/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"769923\"}"],
+      "numero_facture": ["juste", "F-2026-2199"],
+      "raison_sociale_emetteur": ["juste", "Kessira Bureautique SARL"],
+      "total_ht": ["juste", "4052227"],
+      "total_ttc": ["juste", "4823150"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "1639320"],
+      "lignes.montant": ["juste", "1639320"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "002": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-10-24"],
+      "date_operation": ["juste", "2026-10-24"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "8764010I/A/M/000"],
+      "numero_facture": ["juste", "F-2026-2249"],
+      "raison_sociale_emetteur": ["juste", "Menzra Conseil SUARL"],
+      "total_ht": ["juste", "4832708"],
+      "total_ttc": ["juste", "5230538"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "1988009"],
+      "lignes.montant": ["juste", "1988009"],
+      "lignes.designation": ["signale", "Formation professionnelle agréée"]
+    }
+  },
+  "003": {
+    "issue": "aucune",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", null],
+      "date_emission": ["juste", "2026-09-10"],
+      "date_operation": ["juste", "2026-09-10"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2695006N/A/M/000"],
+      "montant_tva_par_taux": ["juste", null],
+      "numero_facture": ["juste", "F-2026-0215"],
+      "raison_sociale_emetteur": ["juste", "Kessira Bureautique SARL"],
+      "total_ht": ["juste", null],
+      "total_ttc": ["juste", null],
+      "lignes.quantite": ["signale", "23000"],
+      "lignes.prix": ["signale", "11210"],
+      "lignes.montant": ["signale", "257830"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "004": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"1712787\"}"],
+      "date_emission": ["juste", "2026-10-26"],
+      "date_operation": ["juste", "2026-10-26"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2695006N/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"325430\"}"],
+      "numero_facture": ["juste", "F-2026-0738"],
+      "raison_sociale_emetteur": ["juste", "Kessira Bureautique SARL"],
+      "total_ht": ["juste", "1712787"],
+      "total_ttc": ["juste", "2039217"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "926201"],
+      "lignes.montant": ["juste", "926201"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "005": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"5151969\"}"],
+      "date_emission": ["juste", "2026-09-20"],
+      "date_operation": ["juste", "2026-09-20"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "1381012E/A/M/000"],
+      "montant_fodec": ["juste", "51010"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"978874\"}"],
+      "numero_facture": ["juste", "F-2026-9655"],
+      "raison_sociale_emetteur": ["juste", "Borjane Textile SARL"],
+      "total_ht": ["juste", "5100959"],
+      "total_ttc": ["juste", "6131843"],
+      "lignes.quantite": ["juste", "10000"],
+      "lignes.prix": ["juste", "11772"],
+      "lignes.montant": ["juste", "117720"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "006": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-10-22"],
+      "date_operation": ["juste", "2026-10-22"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "2986008E/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "3445015A/A/M/000"],
+      "numero_facture": ["juste", "F-2026-3960"],
+      "raison_sociale_emetteur": ["juste", "Groupe Sidrane d'Essai SUARL"],
+      "total_ht": ["juste", "5950108"],
+      "total_ttc": ["juste", "6851319"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "948360"],
+      "lignes.montant": ["juste", "948360"],
+      "lignes.designation": ["signale", "Formation professionnelle agréée"]
+    }
+  },
+  "007": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"7091455\"}"],
+      "date_emission": ["juste", "2026-09-06"],
+      "date_operation": ["juste", "2026-09-06"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "7325009S/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"1347376\"}"],
+      "numero_facture": ["juste", "F-2026-4477"],
+      "raison_sociale_emetteur": ["juste", "Dzirane Agro SARL"],
+      "total_ht": ["juste", "7091455"],
+      "total_ttc": ["juste", "8439831"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "7091455"],
+      "lignes.montant": ["juste", "7091455"],
+      "lignes.designation": ["signale", "Serveur de stockage en baie"]
+    }
+  },
+  "008": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"733893\"}"],
+      "date_emission": ["juste", "2026-10-11"],
+      "date_operation": ["juste", "2026-10-11"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6455007V/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"139440\"}"],
+      "numero_facture": ["juste", "F-2026-7414"],
+      "raison_sociale_emetteur": ["juste", "Oulmira Distribution SA"],
+      "total_ht": ["juste", "733893"],
+      "total_ttc": ["juste", "873333"],
+      "lignes.quantite": ["juste", "1700"],
+      "lignes.prix": ["juste", "1287"],
+      "lignes.montant": ["juste", "21879"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "009": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-09-06"],
+      "date_operation": ["juste", "2026-09-06"],
+      "matricule_fiscal_client": ["juste", "1381012E/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "3445015A/A/M/000"],
+      "numero_facture": ["juste", "F-2026-3185"],
+      "raison_sociale_emetteur": ["juste", "Groupe Sidrane d'Essai SUARL"],
+      "total_ht": ["juste", "956666"],
+      "total_ttc": ["juste", "956666"],
+      "lignes.quantite": ["juste", "2100"],
+      "lignes.prix": ["juste", "4242"],
+      "lignes.montant": ["juste", "89082"],
+      "lignes.designation": ["signale", "Dattes Deglet Nour, carton"]
+    }
+  },
+  "010": {
+    "issue": "prouvee",
+    "titre": "avoir",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"292749\"}"],
+      "date_emission": ["juste", "2026-10-06"],
+      "date_operation": ["juste", "2026-10-06"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "4935002Q/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"55622\"}"],
+      "numero_facture": ["juste", "AV-2026-6345"],
+      "raison_sociale_emetteur": ["juste", "Comptoir Belkadra SA"],
+      "total_ht": ["juste", "292749"],
+      "total_ttc": ["juste", "348371"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "74340"],
+      "lignes.montant": ["juste", "74340"],
+      "lignes.designation": ["signale", "Cartouche d'encre noire"]
+    }
+  },
+  "011": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-09-15"],
+      "date_operation": ["juste", "2026-09-15"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6560003I/A/M/000"],
+      "numero_facture": ["juste", "F-2026-4665"],
+      "raison_sociale_emetteur": ["juste", "Tamzirt Services SUARL"],
+      "total_ht": ["juste", "3008708"],
+      "total_ttc": ["juste", "3009708"],
+      "lignes.quantite": ["juste", "2000"],
+      "lignes.prix": ["juste", "3172"],
+      "lignes.montant": ["juste", "6344"],
+      "lignes.designation": ["signale", "Pain et viennoiseries"]
+    }
+  },
+  "012": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"13\":\"3776433\"}"],
+      "date_emission": ["juste", "2026-10-04"],
+      "date_operation": ["juste", "2026-10-04"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2986008E/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"13\":\"490936\"}"],
+      "numero_facture": ["juste", "F-2026-3647"],
+      "raison_sociale_emetteur": ["juste", "Fennara Logistique SARL"],
+      "total_ht": ["juste", "3776433"],
+      "total_ttc": ["juste", "4268369"],
+      "lignes.quantite": ["juste", "15000"],
+      "lignes.prix": ["juste", "163712"],
+      "lignes.montant": ["juste", "2455680"],
+      "lignes.designation": ["signale", "Hébergement en hôtel, nuitée"]
+    }
+  },
+  "013": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"5124462\"}"],
+      "date_emission": ["juste", "2026-09-23"],
+      "date_operation": ["juste", "2026-09-23"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "5037001K/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"973648\"}"],
+      "numero_facture": ["juste", "F-2026-4566"],
+      "raison_sociale_emetteur": ["juste", "Zarvane Équipements SARL"],
+      "total_ht": ["juste", "5124462"],
+      "total_ttc": ["juste", "6099110"],
+      "lignes.quantite": ["juste", "2000"],
+      "lignes.prix": ["juste", "1788308"],
+      "lignes.montant": ["juste", "3576616"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "014": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-10-25"],
+      "date_operation": ["juste", "2026-10-25"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "8764010I/A/M/000"],
+      "numero_facture": ["juste", "F-2026-3383"],
+      "raison_sociale_emetteur": ["juste", "Menzra Conseil SUARL"],
+      "total_ht": ["juste", "10832164"],
+      "total_ttc": ["juste", "12223326"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "3075712"],
+      "lignes.montant": ["juste", "3075712"],
+      "lignes.designation": ["signale", "Formation professionnelle agréée"]
+    }
+  },
+  "015": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"12374317\"}"],
+      "date_emission": ["juste", null],
+      "date_operation": ["juste", null],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "4935002Q/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"2351120\"}"],
+      "numero_facture": ["juste", "F-2026-5852"],
+      "raison_sociale_emetteur": ["juste", "Comptoir Belkadra SA"],
+      "total_ht": ["juste", "12374317"],
+      "total_ttc": ["juste", "14726437"],
+      "lignes.quantite": ["juste", "2000"],
+      "lignes.prix": ["juste", "433370"],
+      "lignes.montant": ["juste", "866740"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "016": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"4354411\"}"],
+      "date_emission": ["juste", "2026-10-23"],
+      "date_operation": ["juste", "2026-10-23"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6455007V/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"827338\"}"],
+      "numero_facture": ["juste", "F-2026-8553"],
+      "raison_sociale_emetteur": ["juste", "Oulmira Distribution SA"],
+      "total_ht": ["juste", "4354411"],
+      "total_ttc": ["juste", "5182749"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "2593477"],
+      "lignes.montant": ["juste", "2593477"],
+      "lignes.designation": ["signale", "Location de chariot élévateur"]
+    }
+  },
+  "017": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"4651423\"}"],
+      "date_emission": ["juste", "2026-09-22"],
+      "date_operation": ["juste", "2026-09-22"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6560003I/A/M/000"],
+      "montant_fodec": ["juste", "46054"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"883770\"}"],
+      "numero_facture": ["juste", "F-2026-5994"],
+      "raison_sociale_emetteur": ["juste", "Tamzirt Services SUARL"],
+      "total_ht": ["juste", "4605369"],
+      "total_ttc": ["juste", "5536193"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "1107624"],
+      "lignes.montant": ["juste", "1107624"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "018": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "date_emission": ["juste", "2026-10-15"],
+      "date_operation": ["juste", "2026-10-15"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "1381012E/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "3445015A/A/M/000"],
+      "numero_facture": ["juste", "F-2026-3929"],
+      "raison_sociale_emetteur": ["juste", "Groupe Sidrane d'Essai SUARL"],
+      "total_ht": ["juste", "5050087"],
+      "total_ttc": ["juste", "5625910"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "1125159"],
+      "lignes.montant": ["juste", "1125159"],
+      "lignes.designation": ["signale", "Formation professionnelle agréée"]
+    }
+  },
+  "041": {
+    "issue": "aucune",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["signale", "{\"19\":\"6389969\"}"],
+      "droit_timbre": ["signale", "1000"],
+      "montant_tva_par_taux": ["signale", "{\"19\":\"1214094\"}"],
+      "total_ht": ["signale", "6389969"],
+      "total_ttc": ["signale", "7605063"],
+      "lignes.quantite": ["signale", "21000"],
+      "lignes.prix": ["signale", "273992"],
+      "lignes.montant": ["signale", "5753832"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": [
+        "signale",
+        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+      ]
+    }
+  },
+  "042": {
+    "issue": "aucune",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["signale", "{\"19\":\"3045712\"}"],
+      "droit_timbre": ["signale", "1000"],
+      "montant_tva_par_taux": ["signale", "{\"19\":\"578685\"}"],
+      "total_ht": ["signale", "3045712"],
+      "total_ttc": ["signale", "3625397"],
+      "lignes.quantite": ["signale", "5000"],
+      "lignes.prix": ["signale", "143483"],
+      "lignes.montant": ["signale", "717415"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": [
+        "signale",
+        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+      ]
+    }
+  },
+  "043": {
+    "issue": "aucune",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", null],
+      "montant_tva_par_taux": ["juste", null],
+      "total_ht": ["juste", null],
+      "total_ttc": ["juste", null],
+      "lignes.quantite": ["signale", "2000"],
+      "lignes.prix": ["signale", "725058"],
+      "lignes.montant": ["signale", "1450116"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": [
+        "signale",
+        "ﻛ ﺮ اء را \u0000 \u0000 ﻌ \u0000 ﻪ \u0000 ﺳ ﻮ ﻛ \u0000 \u0000 \u0000 ﻪ"
+      ]
+    }
+  },
+  "044": { "issue": "aucune", "titre": null, "champs": {} },
+  "045": {
+    "issue": "prouvee",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"799336\"}"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"151874\"}"],
+      "total_ht": ["juste", "799336"],
+      "total_ttc": ["juste", "951210"],
+      "lignes.quantite": ["juste", "1600"],
+      "lignes.prix": ["juste", "41039"],
+      "lignes.montant": ["juste", "656624"],
+      "lignes.designation": [
+        "signale",
+        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+      ]
+    }
+  },
+  "046": {
+    "issue": "ambigue",
+    "titre": null,
+    "champs": {
+      "lignes.quantite": ["signale", "100"],
+      "lignes.prix": ["signale", "444017"],
+      "lignes.montant": ["signale", "444017"],
+      "lignes.designation": [
+        "signale",
+        "\u0000 ر \u0000 \u0000 \u0000 \u0000 \u0000 ر \u0000 \u0000 \u0000 \u0000 ﻮ ں ﺳ ﺎ ٔ ، \u0000 \u0000 \u0000 ﻃ ں \u0000 \u0000"
+      ]
+    }
+  },
+  "047": {
+    "issue": "prouvee",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"5995638\"}"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"1139171\"}"],
+      "total_ht": ["juste", "5995638"],
+      "total_ttc": ["juste", "7134809"],
+      "lignes.quantite": ["juste", "17000"],
+      "lignes.prix": ["juste", "124434"],
+      "lignes.montant": ["juste", "2115378"],
+      "lignes.designation": [
+        "signale",
+        "\u0000 ﺣ ﺮ ﻃ ﻮ \u0000 ﺳ \u0000 ﻪ ﺣ \u0000 \u0000 ﺮ ٔ ا ﺳ ﻮ د"
+      ]
+    }
+  },
+  "048": { "issue": "aucune", "titre": null, "champs": {} },
+  "049": {
+    "issue": "prouvee",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"13\":\"1297109\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "montant_tva_par_taux": ["juste", "{\"13\":\"168624\"}"],
+      "total_ht": ["juste", "1297109"],
+      "total_ttc": ["juste", "1466733"],
+      "lignes.quantite": ["juste", "5000"],
+      "lignes.prix": ["juste", "120988"],
+      "lignes.montant": ["juste", "604940"],
+      "lignes.designation": [
+        "signale",
+        "ٕ ا \u0000 \u0000 ﺎ ﻣ \u0000 ﻪ \u0000 \u0000 ﺎ ﻟ \u0000 \u0000 \u0000 ﺮ ل ﻟ \u0000 \u0000 ﻠ \u0000 ﻪ"
+      ]
+    }
+  },
+  "050": {
+    "issue": "prouvee",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"1162168\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"220812\"}"],
+      "total_ht": ["juste", "1162168"],
+      "total_ttc": ["juste", "1383980"],
+      "lignes.quantite": ["juste", "21000"],
+      "lignes.prix": ["juste", "8052"],
+      "lignes.montant": ["juste", "169092"],
+      "lignes.designation": [
+        "signale",
+        "ور \u0000 ٯ ﻃ \u0000 \u0000 ﺎ ﻋ \u0000 ﻪ A4 ر \u0000 ر ﻣ \u0000 ﻪ"
+      ]
+    }
+  },
+  "051": {
+    "issue": "prouvee",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"7\":\"735296\",\"13\":\"1663328\",\"19\":\"1242649\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "montant_tva_par_taux": ["juste", "{\"7\":\"51471\",\"13\":\"216233\",\"19\":\"236103\"}"],
+      "total_ht": ["juste", "3641273"],
+      "total_ttc": ["juste", "4146080"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "1242649"],
+      "lignes.montant": ["juste", "1242649"],
+      "lignes.designation": [
+        "signale",
+        "\u0000 ﺣ ﺪ ﻣ ﺎ \u0000 ٮ ﺻ \u0000 \u0000 ﺎ \u0000 \u0000 \u0000 ﻪ"
+      ]
+    }
+  },
+  "052": { "issue": "aucune", "titre": null, "champs": {} },
+  "053": {
+    "issue": "aucune",
+    "titre": null,
+    "champs": {
+      "base_tva_par_taux": ["signale", "{\"19\":\"491957\"}"],
+      "droit_timbre": ["signale", "1000"],
+      "montant_tva_par_taux": ["signale", "{\"19\":\"93472\"}"],
+      "total_ht": ["signale", "491957"],
+      "total_ttc": ["signale", "586429"],
+      "lignes.quantite": ["signale", "14000"],
+      "lignes.prix": ["signale", "11307"],
+      "lignes.montant": ["signale", "158298"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": [
+        "signale",
+        "ور \u0000 ٯ ﻃ \u0000 \u0000 ﺎ ﻋ \u0000 ﻪ A4 ر \u0000 ر ﻣ \u0000 ﻪ"
+      ]
+    }
+  },
+  "071": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"10200046\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6560003I/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"1938009\"}"],
+      "raison_sociale_emetteur": ["juste", "Tamzirt Services SUARL"],
+      "total_ht": ["juste", "10200046"],
+      "total_ttc": ["juste", "12139055"],
+      "lignes.quantite": ["juste", "2000"],
+      "lignes.prix": ["juste", "5100023"],
+      "lignes.montant": ["juste", "10200046"],
+      "lignes.designation": ["signale", "Photocopieur multifonction A3"]
+    }
+  },
+  "072": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"458394\"}"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "7039011T/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"87095\"}"],
+      "raison_sociale_emetteur": ["juste", "Talvine Matériaux SA"],
+      "total_ht": ["juste", "458394"],
+      "total_ttc": ["juste", "545489"],
+      "lignes.quantite": ["juste", "600"],
+      "lignes.prix": ["juste", "1074"],
+      "lignes.montant": ["juste", "6444"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "073": {
+    "issue": "aucune",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", null],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "1719005D/A/M/000"],
+      "montant_tva_par_taux": ["juste", null],
+      "total_ht": ["juste", null],
+      "total_ttc": ["juste", null],
+      "lignes.quantite": ["signale", "22000"],
+      "lignes.prix": ["signale", "11878"],
+      "lignes.montant": ["signale", "261316"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "074": {
+    "issue": "prouvee",
+    "titre": "avoir",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"4000441\"}"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2986008E/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"760084\"}"],
+      "raison_sociale_emetteur": ["juste", "Fennara Logistique SARL"],
+      "total_ht": ["juste", "4000441"],
+      "total_ttc": ["juste", "4760525"],
+      "lignes.quantite": ["juste", "7000"],
+      "lignes.prix": ["juste", "9312"],
+      "lignes.montant": ["juste", "65184"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "075": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6560003I/A/M/000"],
+      "raison_sociale_emetteur": ["juste", "Tamzirt Services SUARL"],
+      "total_ht": ["juste", "1750409"],
+      "total_ttc": ["juste", "1751409"],
+      "lignes.quantite": ["juste", "12000"],
+      "lignes.prix": ["juste", "4748"],
+      "lignes.montant": ["juste", "56976"],
+      "lignes.designation": ["signale", "Pain et viennoiseries"]
+    }
+  },
+  "076": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"13\":\"2411022\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6443013U/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "7325009S/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"13\":\"313433\"}"],
+      "raison_sociale_emetteur": ["juste", "Dzirane Agro SARL"],
+      "total_ht": ["juste", "2411022"],
+      "total_ttc": ["juste", "2725455"],
+      "lignes.quantite": ["juste", "12000"],
+      "lignes.prix": ["juste", "141254"],
+      "lignes.montant": ["juste", "1695048"],
+      "lignes.designation": ["signale", "Hébergement en hôtel, nuitée"]
+    }
+  },
+  "077": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"3301554\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "7039011T/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"627295\"}"],
+      "raison_sociale_emetteur": ["juste", "Talvine Matériaux SA"],
+      "total_ht": ["juste", "3301554"],
+      "total_ttc": ["juste", "3929849"],
+      "lignes.quantite": ["juste", "2000"],
+      "lignes.prix": ["juste", "336303"],
+      "lignes.montant": ["juste", "672606"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "078": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"7\":\"184758\",\"13\":\"4578779\",\"19\":\"454462\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "1719005D/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"7\":\"12933\",\"13\":\"595241\",\"19\":\"86348\"}"],
+      "total_ht": ["juste", "5217999"],
+      "total_ttc": ["juste", "5913521"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "454462"],
+      "lignes.montant": ["juste", "454462"],
+      "lignes.designation": ["signale", "Prestation de maintenance"]
+    }
+  },
+  "079": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"3509153\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "1719005D/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6443013U/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"666739\"}"],
+      "raison_sociale_emetteur": ["juste", "Société Nervane d'Essai SARL"],
+      "total_ht": ["juste", "3509153"],
+      "total_ttc": ["juste", "4176892"],
+      "lignes.quantite": ["juste", "10000"],
+      "lignes.prix": ["juste", "173941"],
+      "lignes.montant": ["juste", "1739410"],
+      "lignes.designation": ["signale", "Cartouche d'encre noire"]
+    }
+  },
+  "080": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"5803063\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "8764010I/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"1102582\"}"],
+      "raison_sociale_emetteur": ["juste", "Menzra Conseil SUARL"],
+      "total_ht": ["juste", "5803063"],
+      "total_ttc": ["juste", "6906645"],
+      "lignes.quantite": ["signale", "22000"],
+      "lignes.prix": ["signale", "250764"],
+      "lignes.montant": ["signale", "5516808"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": ["signale", "Tôle galvanisée 2 mm"]
+    }
+  },
+  "081": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"1094410\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "3445015A/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "2695006N/A/M/000"],
+      "montant_fodec": ["juste", "10836"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"207938\"}"],
+      "raison_sociale_emetteur": ["juste", "Kessira Bureautique SARL"],
+      "total_ht": ["juste", "1083574"],
+      "total_ttc": ["juste", "1303348"],
+      "lignes.quantite": ["juste", "14000"],
+      "lignes.prix": ["juste", "9809"],
+      "lignes.montant": ["juste", "137326"],
+      "lignes.designation": ["signale", "Papier A4 80 g, ramette"]
+    }
+  },
+  "082": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "6560003I/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "6443013U/A/M/000"],
+      "raison_sociale_emetteur": ["juste", "Société Nervane d'Essai SARL"],
+      "total_ht": ["juste", "7836480"],
+      "total_ttc": ["juste", "8670203"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "2549458"],
+      "lignes.montant": ["juste", "2549458"],
+      "lignes.designation": ["signale", "Huile d'olive vierge, bidon 5 L"]
+    }
+  },
+  "083": {
+    "issue": "prouvee",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", "{\"19\":\"7120619\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "matricule_fiscal_client": ["juste", "4794014V/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "4935002Q/A/M/000"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"1352918\"}"],
+      "raison_sociale_emetteur": ["juste", "Comptoir Belkadra SA"],
+      "total_ht": ["juste", "7120619"],
+      "total_ttc": ["juste", "8474537"],
+      "lignes.quantite": ["juste", "1000"],
+      "lignes.prix": ["juste", "7120619"],
+      "lignes.montant": ["juste", "7120619"],
+      "lignes.designation": ["signale", "Serveur de stockage en baie"]
+    }
+  },
+  "084": {
+    "issue": "aucune",
+    "titre": "facture",
+    "champs": {
+      "base_tva_par_taux": ["juste", null],
+      "matricule_fiscal_client": ["juste", "2924004J/A/M/000"],
+      "matricule_fiscal_emetteur": ["juste", "3445015A/A/M/000"],
+      "montant_tva_par_taux": ["juste", null],
+      "raison_sociale_emetteur": ["juste", "Groupe Sidrane d'Essai SUARL"],
+      "total_ht": ["juste", null],
+      "total_ttc": ["juste", null],
+      "lignes.quantite": ["signale", "18000"],
+      "lignes.prix": ["signale", "410388"],
+      "lignes.montant": ["signale", "7386984"],
+      "lignes.taux": ["signale", "19"],
+      "lignes.designation": ["signale", "Tôle galvanisée 2 mm"]
+    }
+  }
+}

@@ -47,6 +47,7 @@ import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
+import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
 import {
@@ -81,9 +82,6 @@ malica.use(
 
 /** Une saisie que la route refuse avant tout travail — un refus, pas une panne. */
 class SaisieInvalide extends Error {}
-
-/** Les noms que pdf.js donne à un fichier qu'il ne peut pas ouvrir. */
-const PDF_ILLISIBLE = new Set(["InvalidPDFException", "PasswordException"]);
 
 const Uuid = z.string().uuid();
 const Locale = z.enum(["fr", "en", "ar"]).default("fr");
@@ -166,7 +164,7 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       }
       // Un fichier déposé qui n'est pas un PDF lisible est une faute du
       // fichier, pas une panne : pdf.js le nomme (ANO-036, PDF tronqué).
-      if (erreur instanceof Error && PDF_ILLISIBLE.has(erreur.name)) {
+      if (erreur instanceof Error && PDF_QUI_NE_S_OUVRE_PAS.has(erreur.name)) {
         res.status(422).json({ erreur: "le fichier déposé n'est pas un PDF lisible" });
         return;
       }
@@ -186,7 +184,8 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       // Seul le CODE d'un échec de lecture (« lecture.illisible ») passe, sans
       // le libellé qui l'entoure : l'écran sait le dire dans la langue de la
       // personne.
-      console.error("[malica]", erreur);
+      // La trace mène la ligne : l'écran en montre le début comme référence (« réf. 5D013FBA »).
+      console.error(`[malica] trace ${String(res.getHeader("x-malica-trace") ?? "-")}`, erreur);
       res.status(500).json({ erreur: codeDeLecture(erreur.message) ?? "erreur interne" });
     });
 }

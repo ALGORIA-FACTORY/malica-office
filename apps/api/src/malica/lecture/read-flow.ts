@@ -15,11 +15,12 @@
  */
 
 import type { DeviseLue } from "@malica/socle/montant-imprime";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 import type { AppelApi } from "../appel-local.ts";
 
 import { traceDOrigineDeLaPiece } from "../../db.ts";
-import type { CompteRendu } from "../../fabrique/travaux-execution.ts";
+import { qualifierEchec, type CompteRendu } from "../../fabrique/travaux-execution.ts";
 import { consigner, tracerUnTravail } from "../../observabilite/journal.ts";
 import { noterLObjet } from "../../observabilite/trace.ts";
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "../../scan/confiance.ts";
@@ -42,7 +43,7 @@ import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
-import { runVisionRead, type Releve, type VisionRead } from "./vision.ts";
+import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
 interface ContexteLecture {
@@ -55,6 +56,8 @@ interface ContexteLecture {
     recueLe: string;
     /** Le sens confirmé par la personne (`sensConfirme`), s'il l'est. */
     sens?: "achat" | "vente";
+    /** Le type de document confirmé par la personne, s'il l'est. */
+    typeDeclare?: string;
   };
   packId: string;
   /** La devise du dossier. */
@@ -97,15 +100,41 @@ export class LectureRefusee extends Error {
 }
 
 /**
+ * Une lecture de la file qui tombe sur une erreur que la chaîne ne sait pas nommer.
+ *
+ * ================================================================== POURQUOI
+ *
+ * Pilote du 8 décembre 2026 : deux pièces, dont un PDF de 22 pages, en erreur avec un code
+ * nul. La file inscrit le message de l'exception comme motif, et l'écran n'en lit que les
+ * codes `lecture.*` : sans code, il disait « la lecture n'a pas abouti » et proposait de
+ * reprendre la photo — qui n'y était pour rien.
+ *
+ * Ce qui est déjà qualifié passe tel quel : un refus de la base, une panne du fournisseur
+ * (la file la rejoue), une erreur qui porte son code. Le reste est une erreur de NOTRE côté,
+ * et elle le dit : `lecture.inattendue`, suivi du nom et du message d'origine, que le motif
+ * garde pour le diagnostic (l'écran n'en montre que le code). Elle reste technique : la file
+ * ne la rejoue pas (`qualifierEchec`).
+ */
+export function nommerLEchec(erreur: unknown): unknown {
+  if (qualifierEchec(erreur) !== "erreur_technique") return erreur;
+  const message = erreur instanceof Error ? erreur.message : String(erreur);
+  if (codeDeLecture(message)) return erreur;
+  const nom = erreur instanceof Error ? erreur.name : typeof erreur;
+  return new Error(`lecture.inattendue : ${nom}: ${message}`, { cause: erreur });
+}
+
+/**
  * Les deux organes payants. Injectables pour qu'une épreuve prouve que le
  * refus arrête la chaîne AVANT eux ; en service, ce sont toujours les vrais.
  */
 interface Lecteurs {
   lire: typeof runVisionRead;
   secondLecteurDisponible: () => boolean;
+  /** Le modèle de vision : sa clé posée, et pas refusée depuis peu (`vision.ts`). */
+  visionDisponible?: () => boolean;
 }
 
-const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible };
+const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible, visionDisponible };
 
 /*
  * La qualite d'une lecture, en preuves et non en impression : le contrat
@@ -143,9 +172,11 @@ export function qualiteDeLecture(b: {
 export function autreLecteur(
   premiere: Pick<VisionRead, "lecteur" | "paddleTente">,
   paddleDisponible: boolean,
+  visionLa = true,
 ): { sansPaddle?: boolean; sansCoucheTexte?: boolean } | null {
   if (premiere.lecteur === "pdf-text") return { sansCoucheTexte: true };
-  if (premiere.lecteur === "paddle") return { sansPaddle: true };
+  // PaddleOCR a lu : l'autre lecteur est le modèle de vision, s'il est là (audit OCR, E-04).
+  if (premiere.lecteur === "paddle") return visionLa ? { sansPaddle: true } : null;
   if (premiere.lecteur === "vision" && !premiere.paddleTente && paddleDisponible) return {};
   return null;
 }
@@ -227,6 +258,10 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     mime,
     // Les octets bruts servent au PDF : sa couche de texte se lit sans modèle.
     bytes,
+    // Ce que la couche de texte peut avoir perdu et se croire, par mot (audit OCR, E-16).
+    pertesAdmises: contexte.regles.couche,
+    // Les premières pages d'un PDF relues en image : la borne du pack (`lecture.pages_max`).
+    pagesMax: contexte.regles.pagesMax,
     chargeCodes,
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.
@@ -284,6 +319,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     },
     tiers: contexte.tiers,
     ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+    ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
   });
   const decimalesDe = (lu: Construite) =>
     (
@@ -399,7 +435,11 @@ export async function readPieceFlow(
    * preuve : un second lecteur ne peut pas faire mieux sur eux. En
    * observation, rien ne change.
    */
-  const autre = autreLecteur(premiereLecture, lecteurs.secondLecteurDisponible());
+  const autre = autreLecteur(
+    premiereLecture,
+    lecteurs.secondLecteurDisponible(),
+    lecteurs.visionDisponible?.() ?? true,
+  );
   const qualiteAvant = qualiteDeLecture(built);
   const raison = raisonDuRattrapage(
     built,
@@ -880,7 +920,11 @@ async function relire(
   if (aFaire.abstention) return abstention(aFaire.abstention, { trace: aFaire.trace });
 
   if (avant >= QUALITE_PARFAITE) return abstention("deja_parfaite");
-  const autre = autreLecteur(aFaire.consigne, lecteurs.secondLecteurDisponible());
+  const autre = autreLecteur(
+    aFaire.consigne,
+    lecteurs.secondLecteurDisponible(),
+    lecteurs.visionDisponible?.() ?? true,
+  );
   if (!autre) return abstention("sans_autre_lecteur");
 
   const declenchee = rattrapage(raisonDuRattrapage(aFaire, false, true, false), true);

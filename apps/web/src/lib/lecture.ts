@@ -129,6 +129,11 @@ const RAISON_COURTE: Record<CodeDeLecture, MessageKey> = {
   "lecture.vide": "pme.lecture.court.vide",
   "lecture.trop_dense": "pme.lecture.court.tropDense",
   "lecture.trop_longue": "pme.lecture.court.tropLongue",
+  "lecture.format_illisible": "pme.lecture.court.formatIllisible",
+  "lecture.lecteur_indisponible": "pme.lecture.court.lecteurIndisponible",
+  "lecture.page_muette": "pme.lecture.court.pageMuette",
+  "lecture.pdf_illisible": "pme.lecture.court.pdfIllisible",
+  "lecture.inattendue": "pme.lecture.court.inattendue",
 };
 
 /** La raison, en entier, avec le geste à faire : sur la fiche. */
@@ -137,6 +142,11 @@ export const RAISON_LONGUE: Record<CodeDeLecture, MessageKey> = {
   "lecture.vide": "pme.lire.vide",
   "lecture.trop_dense": "pme.lire.tropDense",
   "lecture.trop_longue": "pme.lire.tropLongue",
+  "lecture.format_illisible": "pme.lire.formatIllisible",
+  "lecture.lecteur_indisponible": "pme.lire.lecteurIndisponible",
+  "lecture.page_muette": "pme.lire.pageMuette",
+  "lecture.pdf_illisible": "pme.lire.pdfIllisible",
+  "lecture.inattendue": "pme.lire.inattendue",
 };
 
 /**
@@ -152,7 +162,13 @@ export interface PresentationDeLecture {
   ton: "ok" | "ko" | "att" | "neutre";
   mot: MessageKey;
   raison: MessageKey | null;
-  geste: "relire" | "lire" | null;
+  /**
+   * « reprendre » : la photo est en cause — la reprendre est le geste principal, relire le second.
+   * « relire » : la cause n'est pas la photo (ou n'est pas connue) — relire d'abord ; reprendre
+   * la photo reste offert, en second (revue du 8 décembre 2026 : « Reprendre la photo » était
+   * proposé en premier pour un lecteur tombé).
+   */
+  geste: "reprendre" | "relire" | "lire" | null;
 }
 
 export function presentation(
@@ -186,6 +202,7 @@ export function presentation(
     case "attente":
       return { ton: "att", mot: "pme.lecture.enAttente", raison: raisonCourte(i), geste: null };
     case "a_reprendre":
+      return { ton: "ko", mot: "pme.lecture.pasLue", raison: raisonCourte(i), geste: "reprendre" };
     case "echec":
       return { ton: "ko", mot: "pme.lecture.pasLue", raison: raisonCourte(i), geste: "relire" };
     case "refusee":

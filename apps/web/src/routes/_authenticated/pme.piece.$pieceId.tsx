@@ -22,7 +22,7 @@ import { useDecimales } from "@/hooks/use-decimales";
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
 import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
@@ -1176,7 +1176,15 @@ function PieceScreen() {
    * tour. Elles n'attendent rien, et cela se DÉRIVE plutôt que de s'écrire
    * (R7 : on ne réécrit pas un fait).
    */
-  const motifNonLue = motifDeLEtat(lectureRefusee, vis);
+  /*
+   * Le refus du dernier travail compte aussi (`issueDeLecture`) : relancée sur une pièce
+   * toujours privée, la lecture est refusée sans que le journal inscrive un refus de plus
+   * (même motif) — l'écran disait alors « la lecture n'a pas abouti » (pilote, 8 décembre 2026).
+   */
+  const motifNonLue = motifDeLEtat(
+    lectureRefusee ?? (issue?.kind === "refusee" ? { motif: issue.motif } : null),
+    vis,
+  );
 
   // Une citation par champ : la dernière écrite est celle qui fait foi.
   const byField = new Map(citations.map((c) => [c.field, c]));
@@ -1917,6 +1925,23 @@ function PieceScreen() {
     );
   }
 
+  /** Les deux gestes de la carte d'échec, dans l'ordre que la cause décide. */
+  const reprendreEnEchec = (classe: "pr" | "sc") => (
+    <button type="button" className={classe} onClick={reprendreLaPhoto}>
+      {t("pme.verifie.corriger")}
+    </button>
+  );
+  const relireEnEchec = (classe: "pr" | "sc", libelle: MessageKey) => (
+    <button
+      type="button"
+      className={classe}
+      onClick={() => read.mutate()}
+      disabled={read.isPending}
+    >
+      {t(libelle)}
+    </button>
+  );
+
   if (!extraction) {
     return (
       <div className="rg-rise flex flex-col gap-4 px-1 pt-2">
@@ -1959,17 +1984,22 @@ function PieceScreen() {
               )}
             </p>
             <p className="nd">{t("pme.lecture.echec.nonDecomptee")}</p>
-            <button type="button" className="pr" onClick={reprendreLaPhoto}>
-              {t("pme.verifie.corriger")}
-            </button>
-            <button
-              type="button"
-              className="sc"
-              onClick={() => read.mutate()}
-              disabled={read.isPending}
-            >
-              {t("pme.lecture.relireMeme")}
-            </button>
+            {/*
+             * Le geste principal suit la cause, comme à la capture : la photo en cause, la
+             * reprendre ; sinon (un lecteur absent, une erreur de notre côté, une cause
+             * inconnue) relire d'abord, et reprendre la photo reste offert en second.
+             */}
+            {echecDeLecture.kind === "a_reprendre" ? (
+              <>
+                {reprendreEnEchec("pr")}
+                {relireEnEchec("sc", "pme.lecture.relireMeme")}
+              </>
+            ) : (
+              <>
+                {relireEnEchec("pr", "pme.lecture.relire")}
+                {reprendreEnEchec("sc")}
+              </>
+            )}
           </div>
         ) : null}
         {pagesScan.length > 0 ? (

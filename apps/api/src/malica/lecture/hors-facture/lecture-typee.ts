@@ -11,7 +11,8 @@
  *   par rangée quand les parties sont d'une parcelle répétée, le total venant alors de l'en-tête) :
  *   ce qui se ferme devient « prouvé », ce qui ne se ferme pas « signalé » — jamais corrigé.
  *
- * Le moteur reste prioritaire : une valeur qu'il a prouvée n'est jamais remplacée par une phrase.
+ * Le moteur reste prioritaire : une valeur qu'il a prouvée n'est jamais remplacée par une phrase ;
+ * une valeur qu'il n'a que lue derrière un repère et qu'une phrase contredit est signalée.
  * Aucun code de champ n'est écrit ici : tout vient de la grille (R3, R4). Aucun verdict comptable
  * ni réglementaire : une somme qui se ferme est une arithmétique, pas un jugement.
  */
@@ -85,10 +86,18 @@ export function lireLaPieceTypee(
     if (c.valeur === null || c.statut === "absent" || c.statut === "signale") continue;
     champs[code] = { valeur: c.valeur, refs: c.refs, statut: c.statut };
   }
-  // 2. Les phrases de la grille complètent ce que le moteur n'a pas lu.
+  // 2. Les phrases de la grille complètent ce que le moteur n'a pas lu. Une phrase qui
+  //    CONTREDIT une valeur que le moteur n'a fait que lire derrière un repère (`conforme`, pas
+  //    prouvée) : aucune des deux ne s'affirme, le champ est signalé (audit OCR du 8 décembre
+  //    2026, E-13 : la date de clôture lue comme date d'assemblée, la phrase de l'assemblée
+  //    ignorée). Une valeur PROUVÉE par le moteur n'est jamais remplacée.
   const motifs = lireParLesMotifs(jetons, contexte, decimales);
-  for (const [code, v] of Object.entries(motifs.champs))
-    if (!(code in champs)) champs[code] = { ...v, statut: "conforme" };
+  for (const [code, v] of Object.entries(motifs.champs)) {
+    const lu = champs[code];
+    if (!lu) champs[code] = { ...v, statut: "conforme" };
+    else if (lu.statut === "conforme" && lu.valeur !== v.valeur)
+      champs[code] = { ...lu, statut: "signale" };
+  }
 
   // 3. Les rangées : les lignes d'un relevé (prouvées par le solde), sinon les rangées des phrases.
   const lignes = lireLesLignesDuReleve(jetons, contexte.grille, decimales);

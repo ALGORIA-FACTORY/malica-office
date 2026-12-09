@@ -14,7 +14,7 @@ import { RAYON_PAR_DEFAUT, rayonsASoi } from "@/lib/rayons-prives";
 import { Aide } from "@/components/malica/aide";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
-import { usePme } from "@/components/malica/pme-context";
+import { usePme, type PieceARemplacer } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
 import { BandeauDEtapes } from "@/components/malica/etapes-du-depart";
@@ -905,6 +905,20 @@ function PmeCapturer() {
       echoue(raison);
     },
   });
+  /** « Reprendre la photo » d'une pièce de l'étape 3, en geste principal ou second. */
+  const reprendre = (p: Omit<PieceARemplacer, "ensuite">, classe: "pr" | "sc") => (
+    <button
+      type="button"
+      className={classe}
+      disabled={pme.capturing || lireNeuves.isPending}
+      onClick={() => {
+        setARemplacer(p.id);
+        pme.reprendreLaPhoto({ id: p.id, vis: p.vis, ensuite: "lot" });
+      }}
+    >
+      {t("pme.verifie.corriger")}
+    </button>
+  );
   /*
    * La photo reprise : dès que le scanner rend la pièce neuve (elle arrive par
    * l'URL, comme toute capture), elle prend la place de l'ancienne dans le lot
@@ -1594,7 +1608,8 @@ function PmeCapturer() {
                           // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
                           <LectureEnCours
                             demandeLe={p.lecture?.demandeLe ?? p.createdAt}
-                            typeDeDocument={p.typeDeDocument}
+                            // Le type LU par le serveur (une relecture) d'abord, sinon le déclaré.
+                            typeDeDocument={p.typeLuDocument ?? p.typeDeDocument}
                           />
                         ) : (
                           <>
@@ -1629,28 +1644,22 @@ function PmeCapturer() {
                       />
                     ) : null}
                     {vue.geste ? (
+                      /*
+                       * Le geste principal suit la cause, et vient en premier : la photo en
+                       * cause, la reprendre ; le lecteur en cause (ou une cause inconnue),
+                       * relire. L'autre geste reste offert, en second.
+                       */
                       <div className="gestes">
-                        {vue.geste === "relire" ? (
-                          <button
-                            type="button"
-                            className="pr"
-                            disabled={pme.capturing || lireNeuves.isPending}
-                            onClick={() => {
-                              setARemplacer(p.id);
-                              pme.reprendreLaPhoto({ id: p.id, vis: p.vis, ensuite: "lot" });
-                            }}
-                          >
-                            {t("pme.verifie.corriger")}
-                          </button>
-                        ) : null}
+                        {vue.geste === "reprendre" ? reprendre(p, "pr") : null}
                         <button
                           type="button"
-                          className={vue.geste === "relire" ? "sc" : "pr"}
+                          className={vue.geste === "reprendre" ? "sc" : "pr"}
                           disabled={lireNeuves.isPending}
                           onClick={() => lireNeuves.mutate([p.id])}
                         >
-                          {t(vue.geste === "relire" ? "pme.lecture.relire" : "pme.read.run")}
+                          {t(vue.geste === "lire" ? "pme.read.run" : "pme.lecture.relire")}
                         </button>
+                        {vue.geste === "relire" ? reprendre(p, "sc") : null}
                       </div>
                     ) : null}
                   </div>

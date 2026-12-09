@@ -352,6 +352,16 @@ export const ar: Dict = {
     "استغرقت القراءة وقتًا طويلًا فأوقفتها. أعد المحاولة؛ وإن تكرّر ذلك فأعد التقاط الصورة عن قرب وبشكل مستوٍ.",
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
+  "pme.lire.formatIllisible":
+    "هذا الملف لا يُفتح كصورة: صيغته غير مقروءة (صورة HEIC مثلًا). أرسلها بصيغة JPEG أو PDF.",
+  "pme.lire.lecteurIndisponible":
+    "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
+  "pme.lire.pageMuette":
+    "لم يجد قارئ النصوص أي كلمة في هذه الصفحة، وقارئ الصور غير متاح لإعادة قراءتها. أعد تشغيل القراءة لاحقًا؛ وإن كانت الصفحة ضبابية فأعد التقاط الصورة.",
+  "pme.lire.pdfIllisible":
+    "لا يُفتح ملف PDF هذا: إنه تالف أو محمي بكلمة مرور. أودِع نسخة بلا كلمة مرور، أو ملف PDF الأصلي.",
+  "pme.lire.inattendue":
+    "قطع خطأ من جهتنا القراءة: الوثيقة ليست السبب. أعد تشغيل القراءة؛ وإن فشلت مرة أخرى فأبلغ عنها وسنتحقق منها.",
   "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
@@ -427,6 +437,11 @@ export const ar: Dict = {
   "pme.lecture.court.vide": "لا شيء مقروء في الصورة",
   "pme.lecture.court.tropDense": "الصفحة مكتظة جدًا",
   "pme.lecture.court.tropLongue": "استغرقت القراءة وقتًا طويلًا",
+  "pme.lecture.court.formatIllisible": "صيغة الملف غير مقروءة",
+  "pme.lecture.court.lecteurIndisponible": "القارئ غير متاح",
+  "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
+  "pme.lecture.court.pdfIllisible": "PDF تالف أو محمي",
+  "pme.lecture.court.inattendue": "خطأ من جهتنا",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
   "pme.lecture.court.attente": "القارئ مشغول · سأعيد المحاولة بنفسي",
   "pme.lecture.pasLue": "لم تُقرأ",
@@ -459,6 +474,9 @@ export const ar: Dict = {
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
   "cab.file.alerte.avoir": "إشعار دائن",
   "cab.file.alerte.autre_societe": "شركة أخرى",
+  "pme.verif.alerte.type_non_reconnu":
+    "نوع الوثيقة غير معروف: قُرئت دون نموذج، ولم يُثبَت منها أي شيء. حدّدوا نوع الوثيقة قبل المتابعة.",
+  "cab.file.alerte.type_non_reconnu": "نوع غير معروف",
   "pme.capture.verif.bon": "صحيح",
   "pme.capture.pay.titre#one": "مدفوعة بالفعل؟",
   "pme.capture.pay.titre": "مدفوعة بالفعل؟",
@@ -5370,6 +5388,8 @@ export const ar: Dict = {
   "pme.lecture.hf.preuve.pv_ago": "أتحقق من تطابق الأصوات…",
   "pme.lecture.hf.preuve.releve_bancaire": "أتحقق من توازن الكشف…",
   "pme.lecture.hf.preuve.recu_de_paiement": "أتحقق من المبلغ المقبوض…",
+  "pme.lecture.hf.texte": "أقرأ ما هو مكتوب…",
+  "pme.lecture.hf.verifie": "أتحقق ممّا قرأت…",
   "pme.capture.lu.corriger": "تصحيح",
   "pme.capture.type.achat": "فاتورة شراء",
   "pme.capture.type.vente": "فاتورة بيع",

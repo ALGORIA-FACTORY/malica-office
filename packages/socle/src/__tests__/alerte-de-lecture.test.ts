@@ -106,6 +106,29 @@ describe("l'alerte de lecture d'une pièce", () => {
     expect(alerteDeLecture(lue({ total: null, typeSansTotal: false }))?.code).toBe("total_absent");
   });
 
+  describe("une pièce dont le type n'est pas reconnu (lue sans grille)", () => {
+    it("bloque, et dit la cause : le type est à préciser, pas un total perdu", () => {
+      expect(
+        alerteDeLecture(
+          lue({
+            total: null,
+            emetteur: null,
+            dateDocument: null,
+            jugement: null,
+            typeNonReconnu: true,
+          }),
+        ),
+      ).toEqual({ code: "type_non_reconnu", niveau: "bloque" });
+    });
+
+    it("ne se relâche pas sur un total qu'une lecture antérieure aurait laissé", () => {
+      expect(alerteDeLecture(lue({ typeNonReconnu: true }))).toEqual({
+        code: "type_non_reconnu",
+        niveau: "bloque",
+      });
+    });
+  });
+
   describe("une pièce au nom d'une autre société (OCR-38)", () => {
     it("demande confirmation d'une quittance dont le titulaire n'est pas la société, total lu et prouvé", () => {
       expect(alerteDeLecture(lue({ autreSociete: true }))).toEqual({

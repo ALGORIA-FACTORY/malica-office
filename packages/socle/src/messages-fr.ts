@@ -391,6 +391,16 @@ export const fr = {
     "La lecture a pris trop de temps et je l’ai arrêtée. Réessayez ; si cela se reproduit, reprenez la photo plus près et bien à plat.",
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
+  "pme.lire.formatIllisible":
+    "Ce fichier ne s’ouvre pas comme une image : le format n’est pas lu (une photo HEIC, par exemple). Envoyez-la en JPEG ou en PDF.",
+  "pme.lire.lecteurIndisponible":
+    "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
+  "pme.lire.pageMuette":
+    "Mon lecteur de texte n’a trouvé aucun mot sur cette page, et le lecteur d’images n’est pas disponible pour la relire. Relancez la lecture plus tard ; si la page est floue, reprenez la photo.",
+  "pme.lire.pdfIllisible":
+    "Ce PDF ne s’ouvre pas : il est endommagé ou protégé par un mot de passe. Déposez une copie sans mot de passe, ou le PDF d’origine.",
+  "pme.lire.inattendue":
+    "Une erreur de notre côté a interrompu la lecture : ce n’est pas votre pièce. Relancez la lecture ; si elle échoue encore, signalez-la, nous la regarderons.",
   "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
   "pme.piece.title": "Pièce",
   "pme.read.run": "Lire la pièce",
@@ -481,6 +491,11 @@ export const fr = {
   "pme.lecture.court.vide": "Rien de lisible sur la photo",
   "pme.lecture.court.tropDense": "Page trop chargée",
   "pme.lecture.court.tropLongue": "Lecture trop longue",
+  "pme.lecture.court.formatIllisible": "Format de fichier non lu",
+  "pme.lecture.court.lecteurIndisponible": "Lecteur indisponible",
+  "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
+  "pme.lecture.court.pdfIllisible": "PDF endommagé ou protégé",
+  "pme.lecture.court.inattendue": "Erreur de notre côté",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
   "pme.lecture.court.attente": "Lecteur occupé · je réessaie seule",
   "pme.lecture.pasLue": "Pas lue",
@@ -515,6 +530,9 @@ export const fr = {
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
+  "pme.verif.alerte.type_non_reconnu":
+    "Type de pièce non reconnu : elle a été lue sans grille, et rien n’en a été affirmé. Indiquez de quel document il s’agit avant de continuer.",
+  "cab.file.alerte.type_non_reconnu": "Type non reconnu",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",
@@ -5750,6 +5768,8 @@ export const fr = {
   "pme.lecture.hf.preuve.pv_ago": "Je vérifie que les voix se recoupent…",
   "pme.lecture.hf.preuve.releve_bancaire": "Je vérifie que le relevé se ferme…",
   "pme.lecture.hf.preuve.recu_de_paiement": "Je vérifie le montant reçu…",
+  "pme.lecture.hf.texte": "Je lis ce qui est écrit…",
+  "pme.lecture.hf.verifie": "Je vérifie ce que j’ai lu…",
   "pme.capture.lu.corriger": "Corriger",
   "pme.capture.type.achat": "Facture d’achat",
   "pme.capture.type.vente": "Facture de vente",

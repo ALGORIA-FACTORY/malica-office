@@ -107,6 +107,17 @@ const REFUS_DE_LECTURE = `(
      and not exists (select 1 from extractions_v x where x.piece_id = p.id)
    order by e.at desc limit 1)`;
 
+/**
+ * Le motif d'un travail de lecture REFUSÉ, s'il est un code de la base (`lecture_autorisee` :
+ * `piece_personnelle`, `plafond_atteint`…). Un motif qui n'en a pas la forme ne voyage pas :
+ * il pourrait porter un message technique.
+ */
+function motifDuRefus(etat: EtatDUnTravail, motif: unknown): string | null {
+  return etat === "refuse" && typeof motif === "string" && /^[a-z][a-z0-9_]*$/.test(motif)
+    ? motif
+    : null;
+}
+
 /** Une lecture à persister — la première comme une relecture retenue. */
 interface LectureAPersister {
   pieceId: string;
@@ -523,6 +534,10 @@ async function piecesLuesDe(
                         order by e.role, e.ordre) t) as en_tete,
               (select x.grille_code from capture.champs_lus x
                 where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
+              -- La dernière lecture du sudoku n'a désigné AUCUNE grille : le type de la pièce
+              -- n'est pas reconnu (une tentative sans grille, migration 20261231661810).
+              (select x.grille_id is null from capture.champs_lus x
+                where x.piece_id = p.id order by x.created_at desc limit 1) as sans_grille,
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
               not exists (select 1 from ref.grille_en_tete e
                            where e.role = 'total'
@@ -776,6 +791,8 @@ function versPieceLue(
           dateDocument,
           // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
           totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
+          ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
           ...(typee
             ? {
@@ -843,6 +860,7 @@ function versPieceLue(
           etat: r["lecture_etat"] as EtatDUnTravail,
           demandeLe: new Date(r["lecture_demande_le"] as string | Date).toISOString(),
           code: codeDeLecture(r["lecture_motif"] as string | null),
+          refus: motifDuRefus(r["lecture_etat"] as EtatDUnTravail, r["lecture_motif"]),
           reessaieLe:
             r["lecture_reessaie_le"] == null
               ? null
@@ -1417,6 +1435,11 @@ export const capture = {
           piece["document_kind_statut"] as string | null,
           piece["cote_dit"] as string | null,
         ),
+        // Le type que la personne a CONFIRMÉ : sans titre reconnu, il désigne la grille de la
+        // pièce (`grilleDeLaPiece`). Un type seulement lu ou proposé n'est pas une déclaration.
+        ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]
+          ? { typeDeclare: piece["document_kind"] as string }
+          : {}),
       },
       jurisdiction,
       currency: org["currency"] as string,

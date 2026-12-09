@@ -16,15 +16,22 @@
  *
  * ====================================================================== NIVEAUX
  *
- * - `bloque` : il n'y a rien à confirmer (aucun total, aucune lecture). La personne corrige ou
- *   reprend la photo ; « C'est bon » ne s'offre pas.
+ * - `bloque` : il n'y a rien à confirmer (aucun total, aucune lecture, ou un type que ni le titre
+ *   ni la personne n'a dit : lue sans grille). La personne corrige ou reprend la photo ;
+ *   « C'est bon » ne s'offre pas.
  * - `confirmer` : une valeur existe mais rien ne la prouve (écart, aucune vérification possible)
  *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
  *   geste explicite de la personne, qui a regardé la pièce.
  */
 
 export type CodeAlerteDeLecture =
-  "non_lue" | "total_absent" | "avoir" | "autre_societe" | "total_en_ecart" | "total_non_verifie";
+  | "type_non_reconnu"
+  | "non_lue"
+  | "total_absent"
+  | "avoir"
+  | "autre_societe"
+  | "total_en_ecart"
+  | "total_non_verifie";
 
 export type NiveauDAlerte = "bloque" | "confirmer";
 
@@ -61,6 +68,13 @@ export interface FaitsDeLecture {
    * Absent ou faux : rien à dire (titulaire reconnu, ou rien de lu à comparer).
    */
   autreSociete?: boolean;
+  /**
+   * La lecture n'a reconnu le type de la pièce ni à son titre ni à une déclaration, et la grille
+   * facture n'y a trouvé aucune prise : la pièce est « lue sans grille » (pilote du 8 décembre
+   * 2026). Elle bloque comme une pièce non lue (la garde ne se relâche pas), mais dit la vraie cause :
+   * son type est à préciser.
+   */
+  typeNonReconnu?: boolean;
 }
 
 /** Les états de normalisation qui disent « ce total n'est pas prouvé par le calcul ». */
@@ -68,6 +82,8 @@ const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu", "il
 
 /** L'alerte la plus grave d'une pièce, ou `null` si rien ne doit se dire. */
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
+  // Avant « non lue » et « total absent » : la cause est connue, et ce n'est pas un total perdu.
+  if (f.typeNonReconnu) return { code: "type_non_reconnu", niveau: "bloque" };
   if (f.total === null && f.emetteur === null && f.dateDocument === null)
     return { code: "non_lue", niveau: "bloque" };
   const autre: AlerteDeLecture = { code: "autre_societe", niveau: "confirmer" };

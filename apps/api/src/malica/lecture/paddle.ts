@@ -62,6 +62,9 @@ export interface ReleveDuSecondLecteur {
   millisecondes: number;
 }
 
+/** Le statut que le service rend pour une image qu'il ne sait pas ouvrir (`infra/ocr/service.py`). */
+const IMAGE_INDECODABLE = 415;
+
 /** Le délai au-delà duquel on renonce : un rattrapage qui s'éternise n'en est plus un. */
 const DELAI_MS = 120_000;
 
@@ -134,8 +137,33 @@ export function refermerLeCoupeCircuit(): void {
  */
 export class SecondLecteurOccupe extends PanneFournisseur {
   constructor() {
-    super("second lecteur occupé");
+    super(`${LECTEUR_INDISPONIBLE} : second lecteur occupé`);
   }
+}
+
+/*
+ * ====================================== UNE PANNE DU SECOND LECTEUR PORTE SON CODE
+ *
+ * Pilote du 8 décembre 2026 : une panne de PaddleOCR sans autre lecteur remontait avec un
+ * motif nu (« second lecteur injoignable : … »). La file la rejouait, puis l'épuisait, et
+ * l'écran — qui ne lit que les codes `lecture.*` — disait « la lecture n'a pas abouti » en
+ * proposant de reprendre la photo. Chaque panne dit désormais laquelle elle est : un délai
+ * dépassé (`trop_longue`), ou un service qui ne répond pas (`lecteur_indisponible`). La classe
+ * reste `PanneFournisseur` : la file la rejoue comme avant.
+ */
+const LECTEUR_INDISPONIBLE = "lecture.lecteur_indisponible";
+const TROP_LONGUE = "lecture.trop_longue";
+
+/** Un délai dépassé (un minuteur `AbortSignal.timeout`) n'est pas un service tombé. */
+export function delaiDepasse(e: unknown): boolean {
+  return e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+}
+
+/** La panne d'un appel au service, avec son code et le détail pour le journal. */
+function panneDuService(detail: string, e?: unknown): PanneFournisseur {
+  const code = e !== undefined && delaiDepasse(e) ? TROP_LONGUE : LECTEUR_INDISPONIBLE;
+  const cause = e === undefined ? "" : ` : ${e instanceof Error ? e.message : String(e)}`;
+  return new PanneFournisseur(`${code} : ${detail}${cause}`);
 }
 
 /**
@@ -202,10 +230,7 @@ export async function lireAvecPaddle(
 
   // Service éteint, réseau coupé, délai dépassé, flux interrompu — et `OCR_URL`
   // est bien posée : quelqu'un a déployé ce lecteur et il ne répond pas.
-  const injoignable = (e: unknown) =>
-    new PanneFournisseur(
-      `second lecteur injoignable : ${e instanceof Error ? e.message : String(e)}`,
-    );
+  const injoignable = (e: unknown) => panneDuService("second lecteur injoignable", e);
   let reponse: Response;
   try {
     reponse = await fetch(`${base.replace(/\/+$/, "")}/lire`, {
@@ -218,8 +243,12 @@ export async function lireAvecPaddle(
   } catch (e) {
     throw injoignable(e);
   }
+  // Une image que le service ne sait pas ouvrir (un HEIC brut) : c'est la PIÈCE, pas le
+  // service. Un code, et surtout pas une panne : le coupe-circuit écarterait PaddleOCR de
+  // toutes les pièces pendant une minute (audit OCR du 8 décembre 2026, E-03).
+  if (reponse.status === IMAGE_INDECODABLE) throw new Error("lecture.format_illisible");
   if (!reponse.ok || !reponse.body) {
-    throw new PanneFournisseur(`second lecteur : ${String(reponse.status)}`);
+    throw panneDuService(`second lecteur : ${String(reponse.status)}`);
   }
 
   let complete: TempsDeLecture | null = null;
@@ -233,7 +262,7 @@ export async function lireAvecPaddle(
   } catch (e) {
     throw e instanceof PanneFournisseur ? e : injoignable(e);
   }
-  if (!complete) throw new PanneFournisseur("second lecteur : lecture interrompue");
+  if (!complete) throw panneDuService("second lecteur : lecture interrompue");
 
   const lignes = complete.lignes ?? [];
   if (lignes.length === 0) return null;
@@ -268,7 +297,7 @@ export async function relireDesCellules(
     body: JSON.stringify({ image: Buffer.from(image).toString("base64"), boites }),
     signal: AbortSignal.timeout(DELAI_MS),
   });
-  if (!reponse.ok) throw new PanneFournisseur(`second lecteur : ${String(reponse.status)}`);
+  if (!reponse.ok) throw panneDuService(`second lecteur : ${String(reponse.status)}`);
   const corps = (await reponse.json()) as { occupe?: boolean; lectures?: LectureDeCellule[] };
   if (corps.occupe) throw new SecondLecteurOccupe();
   return corps.lectures ?? null;

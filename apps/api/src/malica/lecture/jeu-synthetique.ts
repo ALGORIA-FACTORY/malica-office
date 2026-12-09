@@ -170,6 +170,7 @@ async function releverLaPiece(cas: CasSynthetique, mode: ModeDeReleve): Promise<
     dataUrl: `data:${mime};base64,${Buffer.from(octets).toString("base64")}`,
     mime,
     bytes: octets,
+    pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
   });
   return { tokens: r.tokens, lecteur: r.lecteur };
 }

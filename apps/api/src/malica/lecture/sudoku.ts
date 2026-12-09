@@ -34,10 +34,11 @@
  * telle qu'il l'a reçue. La seule décision de repli est vers le chemin éprouvé.
  */
 
-import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
+import { grilleDeLaPiece, type ReglesDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
 import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
+import { comparable } from "@malica/socle/mot-comparable";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
@@ -60,7 +61,13 @@ import { dateDeLaPiece } from "../../depots/dates.ts";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import type { VerdictDuSudoku } from "./etapes-de-lecture.ts";
-import { cleDeJeton, datesDuPlan, identifiantsDuPlan, lettresDuPlan } from "./experts.ts";
+import {
+  cleDeJeton,
+  datesDuPlan,
+  datesHorsPiece,
+  identifiantsDuPlan,
+  lettresDuPlan,
+} from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
@@ -190,7 +197,7 @@ export function jetonsDuSudoku(
    * Les règles de lecture du pack, la grille dont la preuve `lettres` nomme le champ, et
    * les formats d'identifiants du pack (`ref.identifiant_formats`), quand on les a.
    */
-  contexte: Pick<ContexteDuSudoku, "regles" | "grille"> & {
+  contexte: Pick<ContexteDuSudoku, "regles" | "grille" | "datesHorsPiece"> & {
     readonly pack?: Pick<ContexteDuSudoku["pack"], "formats">;
   },
   /**
@@ -203,7 +210,11 @@ export function jetonsDuSudoku(
    */
   lecteurGeneratif = false,
 ): JetonDuSudoku[] {
-  const dates = datesDuPlan(plan, contexte.regles);
+  const lues = datesDuPlan(plan, contexte.regles);
+  // Une date de naissance n'est la date d'aucun champ qui ne la demande pas : le moteur ne la
+  // reçoit pas (`datesHorsPiece`).
+  const horsPiece = datesHorsPiece(plan, lues, contexte.datesHorsPiece ?? []);
+  const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
   return plan.map((t, i) => ({
@@ -343,16 +354,31 @@ export interface ContexteDuSudoku {
    */
   readonly exigencesSansIa?: readonly ExigenceSansIa[];
   /**
-   * Les titres imprimés qui désignent la grille d'un type hors facture
-   * (`ref.formes_des_valeurs`, domaine `grille_du_titre`) : la pièce se lit par la grille de
-   * son titre, la grille « facture » à défaut.
+   * Les titres imprimés qui désignent la grille d'un type (`ref.formes_des_valeurs`, domaines
+   * `grille_du_titre` et, pour la facture, `titre_de_la_grille`) : la pièce se lit par la grille
+   * de son titre, la grille « facture » à défaut. Le titre de la facture concourt : « FACTURE »
+   * en tête l'emporte sur un « Bon de livraison » cité dans le corps.
    */
   readonly titresDeGrille?: readonly { readonly grille: string; readonly forme: string }[];
+  /** Le découpage de la page en blocs et le départage des titres (`ref.socle_params`). */
+  readonly reglesDuTitre?: ReglesDuTitre;
   /**
    * Les motifs de lecture de la grille (`ref.grille_motifs`) : ce que le moteur arithmétique
    * ne lit pas, une phrase l'écrit (`hors-facture/lecture-par-motifs.ts`).
    */
   readonly motifsDeLecture?: readonly MotifDeLecture[];
+  /**
+   * Les tournures d'une date étrangère à la pièce (`ref.formes_des_valeurs`, domaine
+   * `date_hors_piece` : « Date de naissance », « né le »), moins celles qu'un champ de date de la
+   * grille porte en repère : une grille qui demande une date de naissance la lit.
+   */
+  readonly datesHorsPiece?: readonly string[];
+  /**
+   * Les grilles en vigueur et le type de document qu'elles lisent (`ref.grilles.document_type`) :
+   * le type que la personne a DÉCLARÉ désigne la grille de la pièce quand aucun titre ne le fait
+   * (`grilleDeLaPiece`).
+   */
+  readonly grillesDesTypes?: readonly { readonly grille: string; readonly type: string }[];
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -413,6 +439,7 @@ export async function lireLeContexteDuSudoku(
     retenues,
     titres,
     motifs,
+    grillesDesTypes,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -451,7 +478,8 @@ export async function lireLeContexteDuSudoku(
       `select distinct on (code) code, value_num from ref_socle_params_v
         where pack_version_id = $1
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
-                       'lecture.confiance_du_caractere', 'lecture.manque_du_caractere')
+                       'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
+                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -534,9 +562,12 @@ export async function lireLeContexteDuSudoku(
     // Les titres imprimés qui désignent une grille hors facture (migration 20261231420100),
     // et ceux de la facture (`titre_de_la_grille`, migration 20261231601300) : le moteur lit
     // le numéro imprimé juste après le titre de la grille.
+    // Et les tournures d'une date étrangère à la pièce (`date_hors_piece`, migration
+    // 20261231661800).
     db.query<{ domaine: string; grille: string; forme: string }>(
       `select domaine, code as grille, forme from ref_valeurs_des_domaines_v
-        where domaine in ('grille_du_titre', 'titre_de_la_grille') order by code, forme`,
+        where domaine in ('grille_du_titre', 'titre_de_la_grille', 'date_hors_piece')
+        order by domaine, code, forme`,
     ),
     // Les motifs de lecture de la grille (migration 20261231420200).
     db.query<{
@@ -551,7 +582,15 @@ export async function lireLeContexteDuSudoku(
         order by ordre`,
       [packId, grilleCode, jour],
     ),
+    db.query<{ grille: string; type: string }>(
+      `select code as grille, document_type as type from ref_grilles_v
+        where pack_version_id = $1 and document_type is not null
+          and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+        order by code`,
+      [packId, jour],
+    ),
   ]);
+  const titresDesGrilles = titres.rows.filter((t) => t.domaine !== "date_hors_piece");
 
   const param = (code: string): number => {
     const v = params.rows.find((r) => r.code === code)?.value_num;
@@ -608,6 +647,11 @@ export async function lireLeContexteDuSudoku(
     return [...parCode].map(([code, f]) => ({ code, formes: f }));
   };
 
+  // Les repères des champs de date de la grille : une tournure qu'elle demande n'est pas étrangère.
+  const reperesDeDate = champs.rows
+    .filter((c) => c.type === "date")
+    .flatMap((c) => [...(c.reperes_fr ?? []), ...(c.reperes_ar ?? [])]);
+
   return {
     jour,
     grille: {
@@ -633,7 +677,7 @@ export async function lireLeContexteDuSudoku(
         variante: p.variante,
         ...(p.partielle ? { partielle: true } : {}),
       })),
-      titres: titres.rows.filter((t) => t.grille === grilleCode).map((t) => t.forme),
+      titres: titresDesGrilles.filter((t) => t.grille === grilleCode).map((t) => t.forme),
     },
     pack: {
       decimales,
@@ -672,10 +716,17 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     exigencesSansIa: sansIa.rows,
-    titresDeGrille: titres.rows
-      .filter((t) => t.domaine === "grille_du_titre")
-      .map(({ grille, forme }) => ({ grille, forme })),
+    titresDeGrille: titresDesGrilles.map(({ grille, forme }) => ({ grille, forme })),
+    reglesDuTitre: {
+      ecart: param("lecture.ecart_des_blocs_du_titre"),
+      tolerance: param("lecture.tolerance_de_hauteur_du_titre"),
+    },
     motifsDeLecture: motifs.rows,
+    datesHorsPiece: titres.rows
+      .filter((t) => t.domaine === "date_hors_piece")
+      .map((t) => t.forme)
+      .filter((forme) => !reperesDeDate.some((r) => comparable(r) === comparable(forme))),
+    grillesDesTypes: grillesDesTypes.rows,
   };
 }
 
@@ -1250,7 +1301,8 @@ export interface ChampsLusAInscrire {
   /** Le pack et le jour où la porte résout la grille et ses champs. */
   readonly packId: string;
   readonly jour: string;
-  readonly grille: string;
+  /** Nulle : la pièce est lue SANS GRILLE (`lueSansGrille`) — son type n'est pas reconnu. */
+  readonly grille: string | null;
   readonly issue: SortieDuSudoku["issue"];
   readonly champs: readonly ChampLuAInscrire[];
 }
@@ -1384,6 +1436,36 @@ export function champsLusAInscrire(
       champs.length > 0
         ? champs
         : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
+  };
+}
+
+/**
+ * La grille facture a-t-elle prise sur la pièce ? Son arithmétique y trouve une issue (prouvée,
+ * signalée ou ambiguë), ou des lignes d'articles. Une pièce où elle ne trouve rien, et qu'aucun
+ * titre ni aucune déclaration ne désigne, n'est pas lue comme une facture.
+ */
+function laFactureSeReconnait(sortie: SortieDuSudoku): boolean {
+  return sortie.issue !== "aucune" || (sortie.lignes?.instances.length ?? 0) > 0;
+}
+
+/**
+ * L'inscription d'une pièce LUE SANS GRILLE : une seule ligne de tentative, sans grille ni valeur.
+ * Elle remplace la lecture précédente (la plus récente fait foi) et dit à l'écran que le type de
+ * la pièce n'est pas reconnu (`type_non_reconnu`).
+ */
+function lueSansGrille(
+  piece: { readonly pieceId: string; readonly packId: string },
+  contexte: Pick<ContexteDuSudoku, "jour">,
+): ChampsLusAInscrire {
+  return {
+    pieceId: piece.pieceId,
+    packId: piece.packId,
+    jour: contexte.jour,
+    grille: null,
+    issue: "aucune",
+    champs: [
+      { champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] },
+    ],
   };
 }
 
@@ -1662,6 +1744,11 @@ export function creerLeSudoku(
      * « confirme ») ; absent, le moteur le cherche sur la pièce.
      */
     readonly sens?: "achat" | "vente";
+    /**
+     * Le type de document que la personne a DÉCLARÉ (`document_kind`, statut « confirme ») :
+     * sans titre reconnu, il désigne la grille de la pièce (`grilleDeLaPiece`).
+     */
+    readonly typeDeclare?: string;
     readonly tiers: readonly {
       readonly code: string;
       readonly identifiantFiscal: string | null;
@@ -1738,16 +1825,16 @@ export function creerLeSudoku(
     );
     return { ctx, jetons, sortie };
   };
-  /**
-   * La grille que le TITRE imprimé désigne, hors facture (`ref.formes_des_valeurs`, domaine
-   * `grille_du_titre`) ; nulle : la pièce se lit comme avant, par la grille « facture ».
-   */
+  /** La grille que le titre imprimé, sinon le type déclaré, désigne (`grilleDeLaPiece`). */
+  const grilleDesignee = (tokens: readonly PageToken[], ctx: ContexteDuSudoku) =>
+    grilleDeLaPiece(tokens, ctx, piece.typeDeclare ?? null, GRILLE_DE_LA_LECTURE_CITEE);
+  /** La grille d'un type HORS facture que la pièce désigne ; nulle : une facture, ou rien. */
   const grilleDuType = async (
     tokens: readonly PageToken[],
     jour: string,
     devise: DeviseLue,
   ): Promise<string | null> => {
-    const g = grilleDuTitre(tokens, (await contexteDuJour(jour, devise)).titresDeGrille ?? []);
+    const g = grilleDesignee(tokens, await contexteDuJour(jour, devise));
     return g !== null && g !== GRILLE_DE_LA_LECTURE_CITEE ? g : null;
   };
   /** Les jetons d'en-tête signalés, relus seuls ; rendus `relu` quand la relecture concorde. */
@@ -1890,7 +1977,7 @@ export function creerLeSudoku(
          * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
          * affirmée. La lecture rendue est celle du lecteur, telle quelle.
          */
-        const grilleTypee = grilleDuTitre(lecture.tokens, ctx.titresDeGrille ?? []);
+        const grilleTypee = grilleDesignee(lecture.tokens, ctx);
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
           const typee = await resoudreAuJour(
             lecture.tokens,
@@ -1908,7 +1995,18 @@ export function creerLeSudoku(
           lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
           return lecture;
         }
-        const aInscrire = champsLusAInscrire(piece, ctx, sortie);
+        /*
+         * AUCUNE GRILLE DÉSIGNÉE (pilote du 8 décembre 2026). Ni titre reconnu, ni type déclaré :
+         * la grille facture n'est retenue que si l'arithmétique d'une facture y trouve prise (une
+         * issue, des lignes). Sinon la pièce n'est PAS une facture lue de travers — statuts,
+         * extrait, attestation — : elle s'inscrit « lue sans grille », sans aucune valeur, et
+         * l'écran dit que son type n'est pas reconnu. Une date de naissance ne devient plus une
+         * date d'opération, un identifiant unique un registre de commerce.
+         */
+        const aInscrire =
+          grilleTypee === null && !laFactureSeReconnait(sortie)
+            ? lueSansGrille(piece, ctx)
+            : champsLusAInscrire(piece, ctx, sortie);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.

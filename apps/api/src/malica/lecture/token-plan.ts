@@ -1,5 +1,11 @@
 import { enChiffresLatins } from "@malica/socle/chiffres";
+import {
+  lireLaDateEnLettres,
+  type LexiqueDesDates,
+  type MotDeDate,
+} from "@malica/socle/date-en-lettres";
 import { sansMarquesDeSens } from "@malica/socle/marques-de-sens";
+import type { LexiqueDesLettres } from "@malica/socle/montant-en-lettres";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { FieldCitation, PageToken, ReadFlag, TokenRef } from "@malica/socle/ports/malica";
@@ -96,6 +102,32 @@ export interface ConventionDeDate {
   readonly suffixesOrdinaux: readonly string[];
   /** Le numéro de chaque nom de mois, tel qu'il s'imprime. */
   readonly mois: Readonly<Record<string, number>>;
+  /**
+   * Une date écrite en toutes lettres (« le trente juin deux mille vingt-six ») : les nombres
+   * du pack (`ref.nombres_en_lettres`) et ses mots des dates (`ref.mots_des_dates`). Absents :
+   * une telle date ne se lit pas (elle reste muette, jamais devinée).
+   */
+  readonly lettres?: {
+    readonly nombres: LexiqueDesLettres;
+    readonly mots: readonly MotDeDate[];
+  };
+}
+
+const LEXIQUES_DES_DATES = new WeakMap<ConventionDeDate, LexiqueDesDates>();
+
+/** Le lexique de la date en lettres de la convention ; nul si le pack n'en porte pas. */
+export function lexiqueDesDates(convention: ConventionDeDate): LexiqueDesDates | null {
+  if (!convention.lettres) return null;
+  const deja = LEXIQUES_DES_DATES.get(convention);
+  if (deja) return deja;
+  const lexique: LexiqueDesDates = {
+    mois: convention.mois,
+    suffixesOrdinaux: convention.suffixesOrdinaux,
+    nombres: convention.lettres.nombres,
+    mots: convention.lettres.mots,
+  };
+  LEXIQUES_DES_DATES.set(convention, lexique);
+  return lexique;
 }
 
 interface MotifsDeDate {
@@ -200,6 +232,13 @@ export function normalizeDate(text: string, convention: ConventionDeDate): strin
     const m = motifs.mois.get(lettres[2]!);
     return y && m ? rendre(y, String(m), lettres[1]!) : null;
   }
+
+  // Toute en lettres (« trente juin deux mille vingt-six ») : le texte ENTIER doit être lu.
+  const lexique = lexiqueDesDates(convention);
+  const mots = s.split(/\s+/u).filter((m) => m !== "");
+  const enMots = lexique ? lireLaDateEnLettres(mots, lexique) : null;
+  if (enMots && enMots.mots === mots.length)
+    return rendre(String(enMots.annee), String(enMots.mois), String(enMots.jour));
 
   return null;
 }

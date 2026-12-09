@@ -1118,6 +1118,79 @@ export function quadPlausible(q: readonly Point[], w: number, h: number): boolea
 }
 
 /**
+ * Écart toléré, en part de la diagonale de l'image, pour dire qu'un coin est DANS un
+ * quadrilatère : les deux détecteurs ne posent pas le bord de la feuille au même pixel.
+ */
+const TOLERANCE_D_INCLUSION = 0.02;
+
+/**
+ * Au-delà de cette part de l'image, le quadrilatère retenu EST l'image : il n'y a rien à
+ * redresser, et l'homographie ne ferait que rogner les marges (« affinerLesCoins » les
+ * resserre sur le premier contraste venu, parfois la première colonne du texte).
+ */
+const PART_DEJA_LA_PAGE = 0.97;
+
+/** Le point est-il dans le quadrilatère convexe, à `tol` près ? */
+function dansLeQuadrilatere(p: Point, q: readonly Point[], tol: number): boolean {
+  // Le sens de parcours du quadrilatère (horaire ou non), lu sur son aire signée.
+  let aire = 0;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!;
+    const b = q[(i + 1) % q.length]!;
+    aire += a.x * b.y - b.x * a.y;
+  }
+  const sens = aire >= 0 ? 1 : -1;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!;
+    const b = q[(i + 1) % q.length]!;
+    const longueur = Math.hypot(b.x - a.x, b.y - a.y);
+    if (longueur === 0) continue;
+    // Distance signée au bord, positive du côté intérieur.
+    const d = (sens * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x))) / longueur;
+    if (d < -tol) return false;
+  }
+  return true;
+}
+
+/**
+ * Les coins à redresser : ceux de la cascade, sauf quand ils coupent la page.
+ *
+ * =========================================== LA CARTE COUPÉE, LA CNSS ROGNÉE (8 déc. 2026)
+ *
+ * Pilote, images importées : une carte d'identification fiscale posée sur une feuille, sur un
+ * bureau, et une déclaration CNSS scannée avec une bande d'ombre sur un bord. Le modèle de la
+ * cascade (certitude 0,99999) a rendu, pour la carte, des coins qui coupaient le bas de la
+ * feuille d'un cinquième et l'inclinaient de cinq degrés ; pour la CNSS, un trapèze qui rognait
+ * la marge gauche jusque dans le tableau. Le détecteur de la maison, lui, avait trouvé la
+ * feuille entière — et ses coins ENGLOBAIENT ceux du modèle.
+ *
+ * La règle de `preparePage` s'applique donc entre détecteurs : on ne recadre jamais au prix du
+ * contenu. Quand le quadrilatère de la maison contient celui de la cascade et couvre davantage,
+ * la cascade a coupé : on garde la maison. Une marge de trop ne coûte rien. Et un quadrilatère
+ * qui couvre presque toute l'image n'est pas redressé : l'image est déjà la page.
+ *
+ * `null` : aucun redressement.
+ */
+export function coinsARedresser(
+  cascade: readonly Point[] | null,
+  maison: readonly Point[] | null,
+  w: number,
+  h: number,
+): Point[] | null {
+  const plausible = (q: readonly Point[] | null): q is readonly Point[] =>
+    q !== null && quadPlausible(q, w, h);
+  let retenu = plausible(cascade) ? cascade : null;
+  if (plausible(maison) && retenu) {
+    const tol = TOLERANCE_D_INCLUSION * Math.hypot(w, h);
+    const englobe = retenu.every((p) => dansLeQuadrilatere(p, maison, tol));
+    if (englobe && aireDuQuad(maison) > aireDuQuad(retenu)) retenu = maison;
+  }
+  if (!retenu) return null;
+  if (aireDuQuad(retenu) / (w * h) >= PART_DEJA_LA_PAGE) return null;
+  return retenu.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/**
  * Les bords de l'image sont-ils déjà du papier ? Une bande de 2 % sur les
  * quatre côtés, presque uniformément claire : l'image est un scan ou une
  * capture où la page occupe tout le cadre — il n'y a rien à recadrer.
@@ -1214,10 +1287,8 @@ export async function preparePage(
    * sont déjà du papier — l'image EST la page. Garder une marge de trop ne
    * coûte rien ; perdre le bas d'une facture coûte la pièce.
    */
-  const quadSmall =
-    cadrage.coins && quadPlausible(cadrage.coins, aw, ah) && !bordsDejaPapier(petite)
-      ? cadrage.coins
-      : null;
+  const coins = coinsARedresser(cadrage.coins, analysis.quad, aw, ah);
+  const quadSmall = coins && !bordsDejaPapier(petite) ? coins : null;
   if (quadSmall && quadSmall.length === 4) {
     const quad = quadSmall.map((p) => ({
       x: Math.min(fullW - 1, Math.max(0, p.x * (fullW / aw))),

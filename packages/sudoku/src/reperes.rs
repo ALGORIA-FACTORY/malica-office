@@ -112,6 +112,22 @@ pub fn reperes_de(champ: &Champ) -> Vec<String> {
         .collect()
 }
 
+/// Les fins d'au moins deux mots des repères d'un champ (« exercice clos le » : « clos le »,
+/// « exercice clos le »), normalisées : ce qui, devant une valeur, la désigne déjà pour lui.
+pub fn fins_de_reperes(champ: &Champ) -> Vec<String> {
+    let mut fins: Vec<String> = Vec::new();
+    for r in champ.reperes_fr.iter().chain(champ.reperes_ar.iter()) {
+        let mots: Vec<&str> = r.split_whitespace().collect();
+        for debut in 0..mots.len().saturating_sub(1) {
+            let fin = normaliser(&mots[debut..].join(" "));
+            if !fin.is_empty() && !fins.contains(&fin) {
+                fins.push(fin);
+            }
+        }
+    }
+    fins
+}
+
 /// Le plan des jetons avec, pour chacun, son texte normalisé et ses voisins
 /// immédiats à gauche (même ligne) et au-dessus (même colonne).
 pub struct Plan<'a> {
@@ -820,7 +836,9 @@ fn taux_sur_rangees_chiffrees(jetons: &[Jeton]) -> BTreeSet<i64> {
         if arabe {
             let dernier = r.last().map(|&t| jetons[t].texte.trim());
             let c = match r.as_slice() {
-                [.., pc, t] if jetons[*pc].texte.trim() == "%" => nombre.captures(jetons[*t].texte.trim()),
+                [.., pc, t] if jetons[*pc].texte.trim() == "%" => {
+                    nombre.captures(jetons[*t].texte.trim())
+                }
                 _ => dernier
                     .and_then(|d| d.strip_prefix('%'))
                     .and_then(|d| nombre.captures(d.trim())),

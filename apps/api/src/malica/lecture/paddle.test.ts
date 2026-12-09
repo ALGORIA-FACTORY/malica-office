@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, it } from "node:test";
 
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+
 import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-execution.ts";
 
 import {
@@ -272,7 +274,7 @@ describe("le second lecteur", () => {
      * distraction.
      */
     const source = readFileSync(resolve(process.cwd(), "src/malica/lecture/vision.ts"), "utf8");
-    const coucheTexte = source.indexOf("readPdfTextLayer(params.bytes)");
+    const coucheTexte = source.indexOf("readPdfTextLayer(params.bytes");
     const premierPaddle = source.indexOf("releverDesPages(pages");
     assert.ok(coucheTexte > 0 && premierPaddle > 0);
     assert.ok(
@@ -327,5 +329,44 @@ describe("le second lecteur", () => {
     process.env["OCR_URL"] = "http://ocr:8000";
     serviceQuiDit({ vague: 1, lignes: [{ texte: "TOTAL", boite: [0, 0, 1, 1], confiance: 1 }] });
     await assert.rejects(() => lireAvecPaddle(new Uint8Array([1]), 1), PanneFournisseur);
+  });
+
+  /*
+   * Pilote du 8 décembre 2026 : une panne de PaddleOCR sans autre lecteur s'inscrivait avec un
+   * motif nu, et l'écran — qui ne lit que les codes — disait « la lecture n'a pas abouti » en
+   * proposant de reprendre la photo. Chaque panne porte désormais son code, et reste une panne.
+   */
+  describe("chaque panne du second lecteur porte son code", () => {
+    const codeDe = async () => {
+      const echec = await lireAvecPaddle(new Uint8Array([1]), 1).catch((e: unknown) => e);
+      assert.ok(echec instanceof PanneFournisseur, "la file doit pouvoir la rejouer");
+      return codeDeLecture(echec.message);
+    };
+
+    it("injoignable : lecteur indisponible", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      globalThis.fetch = (async () => {
+        throw new Error("ECONNREFUSED");
+      }) as typeof fetch;
+      assert.equal(await codeDe(), "lecture.lecteur_indisponible");
+    });
+
+    it("délai dépassé : lecture trop longue", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      globalThis.fetch = (async () => {
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      }) as typeof fetch;
+      assert.equal(await codeDe(), "lecture.trop_longue");
+    });
+
+    it("en erreur, occupé, ou coupé : lecteur indisponible", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiRend({ lignes: [] }, false);
+      assert.equal(await codeDe(), "lecture.lecteur_indisponible");
+      serviceQuiDit({ occupe: true });
+      assert.equal(await codeDe(), "lecture.lecteur_indisponible");
+      serviceQuiDit({ vague: 1, lignes: [] });
+      assert.equal(await codeDe(), "lecture.lecteur_indisponible");
+    });
   });
 });
