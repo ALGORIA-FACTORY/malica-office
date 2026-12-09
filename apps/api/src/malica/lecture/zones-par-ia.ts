@@ -27,14 +27,21 @@
  * - Ce qu'il lit n'est jamais cru tel quel : le jeton porte `luPar`, le moteur le tient pour
  *   douteux, et seul le calcul ou un recoupement le prouve (`lecture-par-champ.ts`).
  * - Il ne choisit pas son modèle : la chaîne réglée par la tour le lui donne (R8), avec son
- *   budget. Il ne porte ni tarif ni plafond.
+ *   budget — Claude d'abord, DeepSeek en repli. Il ne porte ni tarif ni plafond.
  */
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 import type { AppelApi } from "../appel-local.ts";
 
+import {
+  callDeepSeek,
+  type DeepSeekMessage,
+  type MessageAvecImages,
+  type PartieDeMessage,
+} from "../conseil/deepseek.ts";
+
 import { envoyerAClaude } from "./claude.ts";
-import { lireLaChaine } from "./designation.ts";
+import { lireLaChaine, type MaillonDeDesignation } from "./designation.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
 import { DELAI_DESIGNATION_MS, parseJsonLoose } from "./vision.ts";
 
@@ -131,6 +138,25 @@ export function corpsDeLaRequete(modele: string, decoupes: readonly Uint8Array[]
   };
 }
 
+/** Les messages pour DeepSeek (format OpenAI) : la consigne, puis chaque découpe numérotée. */
+function messagesPourDeepSeek(
+  decoupes: readonly Uint8Array[],
+): [DeepSeekMessage, MessageAvecImages] {
+  return [
+    { role: "system", content: CONSIGNE_DES_ZONES },
+    {
+      role: "user",
+      content: decoupes.flatMap((png, i): PartieDeMessage[] => [
+        { type: "text", text: `Zone ${String(i + 1)} :` },
+        {
+          type: "image_url",
+          image_url: { url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` },
+        },
+      ]),
+    },
+  ];
+}
+
 /**
  * La réponse du modèle, zone par zone, dans l'ordre des boîtes. Une zone absente, vide ou d'un
  * autre type qu'un texte vaut `null` : rien lu. Rien n'est inventé pour combler un trou. Une
@@ -151,11 +177,13 @@ export function lecturesDeLaReponse(reponse: string, nombre: number): LectureDeZ
 
 /**
  * Lire des zones d'une page par un modèle de vision : UN appel pour toutes les zones. Rend les
- * lectures dans l'ordre des boîtes, et ce que l'appel a coûté.
+ * lectures dans l'ordre des boîtes, et ce que l'appel a coûté. Le fournisseur dit le format :
+ * l'API Messages d'Anthropic, ou celle, au format OpenAI, de DeepSeek.
  */
 export async function lireDesZones(input: {
   image: Uint8Array;
   boites: readonly Boite[];
+  fournisseur: MaillonDeDesignation["fournisseur"];
   modele: string;
   apiKey: string | undefined;
   signal?: AbortSignal;
@@ -168,6 +196,25 @@ export async function lireDesZones(input: {
       usage: { modele: input.modele, tokensIn: null, tokensOut: null, latencyMs: 0, zones: 0 },
     };
   const decoupes = await decouper(input.image, input.boites);
+  const lu =
+    input.fournisseur === "anthropic"
+      ? await parClaude(input, decoupes)
+      : await parDeepSeek(input, decoupes);
+  return {
+    lectures: lecturesDeLaReponse(lu.texte, input.boites.length),
+    usage: { ...lu.usage, modele: input.modele, zones: input.boites.length },
+  };
+}
+
+type Lu = {
+  texte: string;
+  usage: Pick<UsageDesZones, "tokensIn" | "tokensOut" | "latencyMs">;
+};
+
+async function parClaude(
+  input: Parameters<typeof lireDesZones>[0],
+  decoupes: readonly Uint8Array[],
+): Promise<Lu> {
   const { reponse, latencyMs } = await envoyerAClaude<{
     content?: Array<{ type?: string; text?: string }>;
     stop_reason?: string;
@@ -178,19 +225,36 @@ export async function lireDesZones(input: {
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
   });
-  const texte = (reponse.content ?? [])
-    .filter((b) => b.type === "text" && typeof b.text === "string")
-    .map((b) => b.text)
-    .join("");
   return {
-    lectures: lecturesDeLaReponse(texte, input.boites.length),
+    texte: (reponse.content ?? [])
+      .filter((b) => b.type === "text" && typeof b.text === "string")
+      .map((b) => b.text)
+      .join(""),
     usage: {
-      modele: input.modele,
       tokensIn: reponse.usage?.input_tokens ?? null,
       tokensOut: reponse.usage?.output_tokens ?? null,
       latencyMs,
-      zones: input.boites.length,
     },
+  };
+}
+
+async function parDeepSeek(
+  input: Parameters<typeof lireDesZones>[0],
+  decoupes: readonly Uint8Array[],
+): Promise<Lu> {
+  const cle = input.apiKey?.trim();
+  if (!cle) throw new Error("DEEPSEEK_API_KEY absente");
+  const r = await callDeepSeek({
+    apiKey: cle,
+    role: "chat",
+    model: input.modele,
+    messages: messagesPourDeepSeek(decoupes),
+    format: "json",
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  return {
+    texte: r.answer,
+    usage: { tokensIn: r.tokensIn, tokensOut: r.tokensOut, latencyMs: r.latencyMs },
   };
 }
 
@@ -199,12 +263,20 @@ export const AGENT_DES_ZONES = "malica.lecture.zones";
 /** Le rôle tarifé : une lecture d'image, comme le relevé (`agents.model_pricing`). */
 export const ROLE_DES_ZONES = "vision";
 
+/** La clé de chaque fournisseur, lue dans l'environnement du serveur. */
+const CLE_DU_FOURNISSEUR: Readonly<Record<MaillonDeDesignation["fournisseur"], string>> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+};
+
 /**
- * Le lecteur de zones BRANCHÉ : le modèle est celui de la chaîne réglée par la tour
- * (`plateforme.reglages_designation`), le premier maillon Claude dont le budget n'est pas
- * épuisé — la dépense des zones compte sur ce même budget, celui du fournisseur. Chaque appel
- * se journalise. Il ne lève jamais : sans maillon, sans clé, sur une panne, il rend `null` et
- * la lecture continue comme avant.
+ * Le lecteur de zones BRANCHÉ : les maillons de la chaîne réglée par la tour
+ * (`plateforme.reglages_designation`), dans l'ordre — Claude, puis DeepSeek —, chacun avec le
+ * modèle de son fournisseur qui lit les images (`modele_vision`, déduit du tarif par la base),
+ * tant que son budget n'est pas épuisé ; la dépense des zones compte sur ce même budget, celui du
+ * fournisseur. Un maillon en panne passe la main au suivant. Chaque appel se journalise. Il ne
+ * lève jamais : sans maillon, sans clé, toutes pannes, il rend `null` et la lecture continue
+ * comme avant.
  */
 export function lecteurDeZonesDeLaChaine(
   api: AppelApi,
@@ -241,33 +313,43 @@ export function lecteurDeZonesDeLaChaine(
         );
       });
   return async (image, boites) => {
-    let modele: string | null = null;
-    const debut = Date.now();
+    let chaine: MaillonDeDesignation[];
     try {
-      const chaine = lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", []));
-      const maillon = chaine.find((m) => m.fournisseur === "anthropic" && !m.epuise);
-      if (!maillon) return null;
-      modele = maillon.modele;
-      const { lectures, usage } = await lire({
-        image,
-        boites,
-        modele,
-        apiKey: process.env["ANTHROPIC_API_KEY"],
-        signal: AbortSignal.timeout(DELAI_DESIGNATION_MS.anthropic),
-      });
-      await journaliser(modele, "ok", usage, null);
-      return { lectures, modele };
+      chaine = lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", []));
     } catch (e: unknown) {
-      const message = e instanceof Error ? `${e.name} : ${e.message}`.slice(0, 200) : String(e);
-      console.error(`zones par l'IA : rien lu — pièce ${piece.pieceId} : ${message}`);
-      if (modele)
+      console.error(`zones par l'IA : chaîne illisible — pièce ${piece.pieceId} : ${message(e)}`);
+      return null;
+    }
+    for (const m of chaine) {
+      if (m.epuise || !m.modeleVision) continue;
+      const modele = m.modeleVision;
+      const debut = Date.now();
+      try {
+        const { lectures, usage } = await lire({
+          image,
+          boites,
+          fournisseur: m.fournisseur,
+          modele,
+          apiKey: process.env[CLE_DU_FOURNISSEUR[m.fournisseur]],
+          signal: AbortSignal.timeout(DELAI_DESIGNATION_MS[m.fournisseur]),
+        });
+        await journaliser(modele, "ok", usage, null);
+        return { lectures, modele };
+      } catch (e: unknown) {
+        console.error(
+          `zones par l'IA : ${modele} n'a rien lu — pièce ${piece.pieceId} : ${message(e)}`,
+        );
         await journaliser(
           modele,
           "error",
           { latencyMs: Date.now() - debut, tokensIn: null, tokensOut: null },
-          message,
+          message(e),
         );
-      return null;
+      }
     }
+    return null;
   };
 }
+
+const message = (e: unknown) =>
+  e instanceof Error ? `${e.name} : ${e.message}`.slice(0, 200) : String(e);

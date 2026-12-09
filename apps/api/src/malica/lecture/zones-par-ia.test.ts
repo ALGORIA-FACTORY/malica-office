@@ -94,6 +94,7 @@ describe("ce qui part chez le modèle", () => {
         [0.1, 0.2, 0.4, 0.32],
         [0.5, 0.5, 0.7, 0.6],
       ],
+      fournisseur: "anthropic",
       modele: "claude-haiku-5-5",
       apiKey: "cle-d-epreuve",
       fetch: faux,
@@ -114,11 +115,61 @@ describe("ce qui part chez le modèle", () => {
     const r = await lireDesZones({
       image: unePage(),
       boites: [],
+      fournisseur: "anthropic",
       modele: "m",
       apiKey: "k",
       fetch: faux,
     });
     assert.deepEqual(r.lectures, []);
+  });
+});
+
+describe("DeepSeek, en repli : le même contenu, au format OpenAI", () => {
+  it("la consigne, puis les découpes en URL de données ; la réponse JSON se lit pareil", async () => {
+    const envoyes: string[] = [];
+    globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
+      assert.equal(String(url), "https://api.deepseek.com/chat/completions");
+      envoyes.push(String(init?.body));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"zones":[{"n":1,"texte":"451,250"}]}' } }],
+            usage: { prompt_tokens: 90, completion_tokens: 12 },
+          }),
+          { status: 200 },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      const { lectures, usage } = await lireDesZones({
+        image: unePage(),
+        boites: [[0.1, 0.2, 0.4, 0.32]],
+        fournisseur: "deepseek",
+        modele: "deepseek-flash",
+        apiKey: "cle-d-epreuve",
+      });
+      assert.deepEqual(lectures, [{ texte: "451,250" }]);
+      assert.equal(usage.tokensIn, 90);
+      const corps = JSON.parse(envoyes[0]!) as {
+        model: string;
+        messages: Array<{ role: string; content: unknown }>;
+      };
+      assert.equal(corps.model, "deepseek-flash");
+      assert.deepEqual(corps.messages[0], { role: "system", content: CONSIGNE_DES_ZONES });
+      const parties = corps.messages[1]!.content as Array<{
+        type: string;
+        text?: string;
+        image_url?: { url: string };
+      }>;
+      assert.deepEqual(
+        parties.map((p) => p.type),
+        ["text", "image_url"],
+      );
+      assert.equal(parties[0]!.text, "Zone 1 :");
+      assert.match(parties[1]!.image_url!.url, /^data:image\/png;base64,/);
+    } finally {
+      globalThis.fetch = () => Promise.reject(new Error("réseau interdit dans l'épreuve"));
+    }
   });
 });
 
@@ -162,6 +213,7 @@ describe("une photo tournée par son EXIF se découpe redressée, comme le secon
     await lireDesZones({
       image: photo,
       boites: [[0.6, 0.05, 0.9, 0.2]],
+      fournisseur: "anthropic",
       modele: "m",
       apiKey: "k",
       fetch: faux,
@@ -193,6 +245,7 @@ describe("le lecteur branché sur la chaîne", () => {
     plafond: 500,
     depense: 0,
     epuise,
+    modele_vision: fournisseur === "anthropic" ? "claude-haiku-5-5" : "deepseek-flash",
   });
   const api = (chaine: unknown[], journal: unknown[]): AppelApi => ({
     rpc: <T>(_: string, methode: string, args?: unknown[]) => {
@@ -203,16 +256,58 @@ describe("le lecteur branché sur la chaîne", () => {
     contenu: () => Promise.reject(new Error("inutile")),
   });
 
-  it("sans maillon Claude disponible, il ne lit rien et n'appelle rien", async () => {
+  it("tous les maillons épuisés, ou sans modèle qui lise une image : rien ne part", async () => {
     const journal: unknown[] = [];
     const lire = (() => assert.fail("aucun appel attendu")) as never;
     const l = lecteurDeZonesDeLaChaine(
-      api([maillon("deepseek"), maillon("anthropic", true)], journal),
+      api([maillon("anthropic", true), { ...maillon("deepseek"), modele_vision: null }], journal),
       { pieceId: "p", tenantId: "t" },
       lire,
     );
     assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null);
     assert.equal(journal.length, 0);
+  });
+
+  it("Claude épuisé : DeepSeek lit, avec son modèle de vision", async () => {
+    const journal: Array<Record<string, unknown>> = [];
+    const appels: string[] = [];
+    const l = lecteurDeZonesDeLaChaine(
+      api([maillon("anthropic", true), { ...maillon("deepseek"), rang: 2 }], journal as unknown[]),
+      { pieceId: "p", tenantId: "t" },
+      (input) => {
+        appels.push(`${input.fournisseur}:${input.modele}`);
+        return Promise.resolve({
+          lectures: [{ texte: "7" }],
+          usage: { modele: input.modele, tokensIn: 1, tokensOut: 1, latencyMs: 1, zones: 1 },
+        });
+      },
+    );
+    assert.deepEqual(await l(new Uint8Array(), [[0, 0, 1, 1]]), {
+      lectures: [{ texte: "7" }],
+      modele: "deepseek-flash",
+    });
+    assert.deepEqual(appels, ["deepseek:deepseek-flash"]);
+    assert.equal(journal[0]!["model"], "deepseek-flash");
+  });
+
+  it("Claude en panne : la panne se journalise, et DeepSeek prend la main", async () => {
+    const journal: Array<Record<string, unknown>> = [];
+    const l = lecteurDeZonesDeLaChaine(
+      api([maillon("anthropic"), { ...maillon("deepseek"), rang: 2 }], journal as unknown[]),
+      { pieceId: "p", tenantId: "t" },
+      (input) =>
+        input.fournisseur === "anthropic"
+          ? Promise.reject(new Error("surcharge"))
+          : Promise.resolve({
+              lectures: [{ texte: "7" }],
+              usage: { modele: input.modele, tokensIn: 1, tokensOut: 1, latencyMs: 1, zones: 1 },
+            }),
+    );
+    assert.equal((await l(new Uint8Array(), [[0, 0, 1, 1]]))?.modele, "deepseek-flash");
+    assert.deepEqual(
+      journal.map((j) => `${String(j["model"])}:${String(j["status"])}`),
+      ["claude-haiku-5-5:error", "deepseek-flash:ok"],
+    );
   });
 
   it("il lit avec le modèle de la chaîne et journalise la dépense", async () => {
@@ -236,7 +331,7 @@ describe("le lecteur branché sur la chaîne", () => {
     assert.equal(journal[0]!["status"], "ok");
   });
 
-  it("sur une panne, il rend null et journalise l'erreur", async () => {
+  it("toutes en panne : il rend null et journalise l'erreur", async () => {
     const journal: Array<Record<string, unknown>> = [];
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
