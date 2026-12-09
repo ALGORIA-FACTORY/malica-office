@@ -12,7 +12,7 @@
 import { useState } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
-import type { GestesDeLaPiece } from "@/components/malica/gestes-de-la-piece";
+import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { IconeDuPlus } from "@/components/malica/icone-du-plus";
 import { useNoteDeLaPiece } from "@/hooks/use-note-de-la-piece";
 import { useI18n } from "@/i18n";

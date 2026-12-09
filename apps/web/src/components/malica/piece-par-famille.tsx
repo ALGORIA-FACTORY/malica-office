@@ -51,14 +51,10 @@ import {
   CarteDeDecision,
   CarteDuCircuit,
   CarteDuRetourDuCircuit,
-  decisionDuCircuit,
   DemandesDuCircuit,
   GestesQuiFinissent,
-  gestesSobres,
   RefusDuRappel,
-  retourDuCircuit,
   SortiesDuCircuit,
-  useGestesDeLaPiece,
 } from "@/components/malica/gestes-de-la-piece";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
@@ -73,6 +69,8 @@ import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useBureau } from "@/hooks/use-bureau";
 import { useSuperposition } from "@/hooks/use-superposition";
+import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
+import { decisionDuCircuit, gestesSobres, retourDuCircuit } from "@/lib/gestes-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import {

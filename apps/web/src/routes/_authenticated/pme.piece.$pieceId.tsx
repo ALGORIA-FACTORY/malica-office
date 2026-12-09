@@ -57,15 +57,17 @@ import {
   CarteDuCircuit,
   CarteDuRetourDuCircuit,
   ConfirmerLaSuppression,
-  decisionDuCircuit,
   DemandesDuCircuit,
   RefusDuRappel,
-  retourDuCircuit,
   SortiesDuCircuit,
   SuiviDeLaSuppression,
-  useGestesDeLaPiece,
-  type DecisionDeLaPiece,
 } from "@/components/malica/gestes-de-la-piece";
+import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
+import {
+  decisionDuCircuit,
+  retourDuCircuit,
+  type DecisionDeLaPiece,
+} from "@/lib/gestes-de-la-piece";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
 import { EcranEnvoye } from "@/components/malica/envoye";
 import { RefusDeLecture } from "@/components/malica/lecture-refusee";
