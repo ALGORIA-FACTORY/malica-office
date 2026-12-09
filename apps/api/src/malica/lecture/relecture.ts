@@ -144,3 +144,32 @@ export function avecLesConfirmations(
   });
   return out;
 }
+
+/*
+ * ============================================================ LA LECTURE PAR L'IA
+ *
+ * 9 décembre 2026, décision du dirigeant : quand le moteur n'a pas su lire une zone — ici, une
+ * cellule que l'arithmétique contredit et que le second lecteur n'a pas su relire —, un modèle de
+ * vision la lit, découpée seule (`zones-par-ia.ts`). Son texte remplace celui du jeton, marqué
+ * `luPar` et de confiance nulle : douteux pour le moteur, il n'est jamais cru tel quel. Le moteur
+ * rejoue ; la lecture n'est retenue que si la pièce s'en trouve mieux prouvée
+ * (`relectureRetenue`), et un champ qui le cite reste « à vérifier » tant que le calcul ne le
+ * ferme pas, ou que la personne ne l'a pas confirmé.
+ */
+
+/** Le plan, chaque jeton que le modèle a lu autrement remplacé par sa lecture, marquée. */
+export function avecLesLecturesDeLIa(
+  tokens: readonly PageToken[],
+  indices: readonly number[],
+  lectures: readonly { readonly texte: string | null }[],
+  modele: string,
+): PageToken[] {
+  const out = [...tokens];
+  indices.forEach((i, k) => {
+    const texte = lectures[k]?.texte?.trim();
+    const t = out[i]!;
+    if (!texte || texte === t.text.trim()) return;
+    out[i] = { ...t, text: texte, confidence: 0, luPar: modele };
+  });
+  return out;
+}

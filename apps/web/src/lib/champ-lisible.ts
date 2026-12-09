@@ -282,6 +282,8 @@ export function libelleDuCode(code: string, t: T): string {
      * le seul drapeau qui annonce qu'un format a peut-etre change.
      */
     DESIGNATION_AMBIGUE: "cab.code.designationAmbigue",
+    // Pas un refus : le texte vient d'un modèle de vision, dans une zone que l'OCR n'a pas lue.
+    LU_PAR_IA: "cab.code.luParIa",
   };
   return t(CODES[code] ?? "cab.code.autre");
 }

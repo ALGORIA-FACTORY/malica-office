@@ -1904,6 +1904,7 @@ export const fr = {
     "Montant tranché par l’arithmétique de la facture : c’est la seule lecture qui boucle.",
   "cab.code.ampute":
     "Montant non rendu : il est collé au nombre voisin sur la pièce, et une lecture amputée vaut moins que pas de lecture.",
+  "cab.code.luParIa": "Lu par l'IA dans une zone que l'OCR n'a pas su lire : à vérifier.",
   "cab.code.invraisemblable":
     "Montant non rendu : la TVA lue dépasse la base de sa ligne, l’une des deux est mal lue. Relisez-les sur la pièce.",
   "cab.code.incoherent":

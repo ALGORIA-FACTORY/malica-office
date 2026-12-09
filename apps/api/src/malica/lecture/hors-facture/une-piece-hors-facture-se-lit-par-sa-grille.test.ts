@@ -74,6 +74,7 @@ describe(
                   ...contexte,
                   mode: "observe",
                   relectureDesCellules: false,
+                  zonesParIa: false,
                 } satisfies ContexteDuSudokuBranche as T;
               } finally {
                 c.release();

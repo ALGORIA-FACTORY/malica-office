@@ -367,6 +367,7 @@ describe("le Sudoku d'abord, sur le vrai moteur", { skip: !(MOTEUR && BASE) }, (
               ...contexte,
               mode: "observe",
               relectureDesCellules: true,
+              zonesParIa: false,
             } satisfies ContexteDuSudokuBranche as T;
           return undefined as T;
         },
