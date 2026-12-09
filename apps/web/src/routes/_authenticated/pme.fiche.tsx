@@ -303,6 +303,12 @@ function FicheFiscale() {
    *
    * Seulement après une lecture RÉUSSIE : une photo floue que l'œil n'a pas pu
    * lire n'a rien à faire dans la bibliothèque.
+   *
+   * La carte arrive donc dans Privé, pas dans la bibliothèque de la société :
+   * c'est le choix le plus sûr (aucune pièce ne quitte l'espace privé sans un
+   * geste), et le message `pme.fiche.carteRangee` le dit tel quel au lieu de
+   * promettre la bibliothèque. Le geste « Ranger » de la page de la pièce fait
+   * le reste.
    */
   const rangement = useMutation({
     mutationFn: async (papier: CarteALire["papier"]) => {

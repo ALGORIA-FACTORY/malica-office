@@ -27,6 +27,8 @@ import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import {
   construireLaVue,
   type ChampLuPourLaVue,
+  type CitationDeLaVue,
+  type EcranDeLaFamille,
   type RoleDeVue,
   type VueDeLaLecture,
 } from "@malica/socle/vue-de-la-lecture";
@@ -1647,14 +1649,33 @@ export const capture = {
       rang: number | null;
       valeur: string | null;
       statut: ChampLuPourLaVue["statut"];
+      citation: CitationDeLaVue | null;
     }>(
+      /*
+       * La zone de chaque valeur : l'union des jetons qu'elle cite, dans le plan de la dernière
+       * lecture, sur une seule page (une valeur à cheval sur deux pages ne se montre pas en zone).
+       */
       `with derniere as (
          select l.lecture_id
            from capture.champs_lus l
           where l.piece_id = $1
           order by l.created_at desc, l.lecture_id
+          limit 1),
+       plan as (
+         select x.id from capture.extractions x
+          where x.piece_id = $1
+          order by x.created_at desc
           limit 1)
-       select l.grille_code, l.champ_code, l.rang, l.valeur, l.statut
+       select l.grille_code, l.champ_code, l.rang, l.valeur, l.statut,
+              (select jsonb_build_object(
+                        'page', min(t.page),
+                        'bbox', jsonb_build_object('x0', min(t.x0)::float8, 'y0', min(t.y0)::float8,
+                                                   'x1', max(t.x1)::float8, 'y1', max(t.y1)::float8))
+                 from jsonb_to_recordset(coalesce(l.citations, '[]'::jsonb)) as c(page int, ordinal int)
+                 join capture.token_plan t
+                   on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
+                  and t.extraction_id is not distinct from (select id from plan)
+               having count(*) > 0 and count(distinct t.page) = 1) as citation
          from capture.champs_lus l
          join derniere d on d.lecture_id = l.lecture_id
         where l.piece_id = $1 and l.champ_code is not null and l.statut is not null`,
@@ -1670,16 +1691,20 @@ export const capture = {
       sens_champ_code: string | null;
       ordre: number;
       type: string | null;
+      masque: number | null;
+      domaine: string | null;
       devise: string;
+      pack: string;
     }>(
       `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
-              o.currency as devise
+              v.masque, c.domaine, o.currency as devise, jp.id as pack
          from pieces_v pv
          join organizations_v o on o.id = pv.tenant_id
          join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
          join ref.grille_vue v on v.pack_version_id = jp.id and v.grille_code = $2
          left join ref.grilles g on g.pack_version_id = v.pack_version_id and g.code = v.grille_code
          left join ref.grille_champs gc on gc.grille_id = g.id and gc.code = v.champ_code
+         left join ref.concepts c on c.id = gc.concept_id
         where pv.id = $1
           and v.valid_from <= current_date and (v.valid_to is null or v.valid_to >= current_date)
         order by v.ordre`,
@@ -1691,6 +1716,35 @@ export const capture = {
       [roles[0]!.devise],
     );
     const decimales = devises[0] ? Number(devises[0].exposant) : undefined;
+    /*
+     * L'écran de la famille (`ref.grille_ecran`) : ce qui fait l'information clé, le contrôle
+     * montré dessous, les onglets. Sans ligne, la pièce garde l'écran commun.
+     */
+    const { rows: ecrans } = await db.query<{
+      famille: string;
+      groupe_cle: string;
+      controle: EcranDeLaFamille["controle"];
+      onglets: string[];
+      echeance_posee: boolean;
+    }>(
+      `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
+         from ref.grille_ecran e
+        where e.pack_version_id = $1 and e.grille_code = $2
+          and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+        order by e.valid_from desc
+        limit 1`,
+      [roles[0]!.pack, grille],
+    );
+    const e = ecrans[0];
+    const ecran: EcranDeLaFamille | null = e
+      ? {
+          famille: e.famille,
+          groupeCle: e.groupe_cle,
+          controle: e.controle,
+          onglets: e.onglets,
+          echeancePosee: e.echeance_posee,
+        }
+      : null;
     // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
     const montant = (mineure: string) =>
       decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);
@@ -1704,14 +1758,18 @@ export const capture = {
         sensChamp: r.sens_champ_code,
         ordre: Number(r.ordre),
         type: r.type ?? "texte",
+        masque: r.masque === null ? null : Number(r.masque),
+        domaine: r.domaine,
       })),
       lus.map((l) => ({
         champ: l.champ_code,
         rang: l.rang === null ? null : Number(l.rang),
         valeur: l.valeur,
         statut: l.statut,
+        citation: l.citation,
       })),
       { montant },
+      ecran,
     );
   },
 

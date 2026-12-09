@@ -38,9 +38,24 @@ const ETAPES_PAR_TYPE: Readonly<Record<string, readonly MessageKey[]>> = {
     "pme.lecture.hf.contenu.recu_de_paiement",
     "pme.lecture.hf.preuve.recu_de_paiement",
   ],
+  carte_identification_fiscale: [
+    "pme.lecture.hf.titre",
+    "pme.lecture.hf.contenu.carte_identification_fiscale",
+    "pme.lecture.hf.preuve.carte_identification_fiscale",
+  ],
+  declaration_cnss: [
+    "pme.lecture.hf.titre",
+    "pme.lecture.hf.parties",
+    "pme.lecture.hf.contenu.declaration_cnss",
+    "pme.lecture.hf.preuve.declaration_cnss",
+  ],
 };
 
-/** Les étapes à montrer pour le type que la personne a déclaré à l'import. */
+/**
+ * Les étapes à montrer pour le type que la personne a déclaré à l'import. Les codes sont ceux de
+ * `ref.document_types` ; la carte et la déclaration CNSS n'y sont pas proposées à la capture
+ * (`propose_a_la_capture = false`) : leurs étapes ne s'affichent que si le type est connu.
+ */
 export function etapesDeLecture(typeDeDocument: string | null | undefined): readonly MessageKey[] {
   return (typeDeDocument ? ETAPES_PAR_TYPE[typeDeDocument] : undefined) ?? ETAPES_DE_LECTURE;
 }

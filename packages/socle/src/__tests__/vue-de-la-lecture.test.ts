@@ -11,7 +11,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { construireLaVue, type ChampLuPourLaVue, type RoleDeVue } from "../vue-de-la-lecture.ts";
+import {
+  construireLaVue,
+  masquer,
+  type ChampLuPourLaVue,
+  type EcranDeLaFamille,
+  type RoleDeVue,
+} from "../vue-de-la-lecture.ts";
 
 const montant = (m: string) => {
   const n = BigInt(m);
@@ -250,5 +256,66 @@ describe("la vue d'un procès-verbal : résolutions, voix, affectation", () => {
     const v = vue(resolution(1, "2000", "0", "conforme"), ROLES_PV, "pv_ago");
     expect(v.fermeture).toEqual({ statut: "non_prouvee", rang: null, motif: null });
     expect(v.rangees[0]!.statut).toBe("lu");
+  });
+});
+
+describe("une valeur masquée ne quitte jamais le serveur en clair (écran de famille, 8 décembre 2026)", () => {
+  it("garde les derniers signes visibles, et masque tout ce qui est trop court", () => {
+    expect(masquer("99418273-06", 3)).toBe("••• 306");
+    expect(masquer("0001834526710", 4)).toBe("••• 6710");
+    expect(masquer("12345678", 0)).toBe("•••");
+    expect(masquer("12", 3)).toBe("•••");
+  });
+
+  it("masque l'affiliation de l'employeur et la CIN d'une ligne, garde la masse salariale en clair", () => {
+    const roles: RoleDeVue[] = [
+      {
+        ...r("resume", "sous_titre", "affiliation", "employeur_numero_cnss", "identifiant"),
+        masque: 3,
+      },
+      r("resume", "masse", "masse_salariale", "masse_salariale_declaree"),
+      { ...r("rangee", null, "cin", "ligne_cin", "identifiant"), masque: 0 },
+      r("rangee", null, "salaire_trimestre", "ligne_salaire_trimestre"),
+    ];
+    const citation = { page: 1, bbox: { x0: 0.1, y0: 0.2, x1: 0.3, y1: 0.25 } };
+    const ecran: EcranDeLaFamille = {
+      famille: "social",
+      groupeCle: "masse",
+      controle: "moteur",
+      onglets: ["lecture", "rangees", "piece", "suivi"],
+      echeancePosee: true,
+    };
+    const v = construireLaVue(
+      "declaration_cnss_trimestrielle",
+      roles,
+      [
+        { ...champ("employeur_numero_cnss", "99418273-06", null, "conforme"), citation },
+        champ("masse_salariale_declaree", "12450000", null, "conforme"),
+        champ("ligne_cin", "08123456", 1, "conforme"),
+        champ("ligne_salaire_trimestre", "3112500", 1, "conforme"),
+      ],
+      { montant },
+      ecran,
+    );
+    const affiliation = v.groupes[0]!.valeurs[0]!;
+    expect(affiliation).toMatchObject({ valeur: "••• 306", masquee: true, citation });
+    expect(v.groupes[1]!.valeurs[0]).toMatchObject({ valeur: "12450.000", masquee: false });
+    expect(v.rangees[0]!.valeurs.map((x) => x.valeur)).toEqual(["•••", "3112.500"]);
+    expect(JSON.stringify(v)).not.toContain("08123456");
+    expect(JSON.stringify(v)).not.toContain("99418273");
+    expect(v.ecran).toEqual(ecran);
+  });
+
+  it("une valeur non lue n'a ni masque ni citation", () => {
+    const roles: RoleDeVue[] = [
+      { ...r("resume", "titre", "compte", "compte_numero", "identifiant"), masque: 4 },
+    ];
+    const v = construireLaVue("releve_bancaire", roles, [], { montant });
+    expect(v.groupes[0]!.valeurs[0]).toMatchObject({
+      valeur: null,
+      masquee: false,
+      citation: null,
+    });
+    expect(v.ecran).toBeNull();
   });
 });

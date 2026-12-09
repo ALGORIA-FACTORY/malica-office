@@ -49,6 +49,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
 import { Aide } from "@/components/malica/aide";
 import { PieceQuiAccompagneFiche } from "@/components/malica/piece-qui-accompagne";
+import { EcranSelonLaFamille } from "@/components/malica/piece-par-famille";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
 import { CarteDuRetour } from "@/components/malica/retour-du-cabinet";
 import { DemandeDuSiege } from "@/components/malica/demande-du-siege";
@@ -176,7 +177,8 @@ function PieceScreenDeLaPiece() {
   return (
     <>
       <BandeauSocieteDeLaPiece />
-      <PieceScreen key={pieceId} />
+      {/* Une carte fiscale, une déclaration CNSS, un PV, un relevé ont leur écran (planche A). */}
+      <EcranSelonLaFamille key={pieceId} pieceId={pieceId} commun={<PieceScreen />} />
     </>
   );
 }
