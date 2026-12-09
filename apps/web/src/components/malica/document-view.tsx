@@ -38,6 +38,7 @@ import { useI18n } from "@/i18n";
 import { noterAuJournal } from "@/lib/journal-atelier";
 import { cn } from "@/lib/utils";
 import type { Citation } from "@malica/socle/ports/repositories";
+import { TETE_D_UN_FICHIER, typeDesOctets } from "@malica/socle/type-des-octets";
 
 interface Props {
   /** Les octets de la pièce. On ne les consomme jamais : on les copie. */
@@ -129,7 +130,10 @@ export function DocumentView({ contenu, highlight, label, attente }: Props) {
   // essai repart d'une URL neuve : « Réessayer » ne réaffiche pas l'URL morte.
   const [urlLocale, setUrlLocale] = useState<string | undefined>(undefined);
   useEffect(() => {
-    const url = URL.createObjectURL(new Blob([contenu]));
+    // Le type vient des octets : sans lui, « Ouvrir » donnait au navigateur un fichier sans type,
+    // que l'appareil enregistrait en .txt (pilote, 9 décembre 2026).
+    const type = typeDesOctets(new Uint8Array(contenu.slice(0, TETE_D_UN_FICHIER)));
+    const url = URL.createObjectURL(new Blob([contenu], type ? { type } : {}));
     setUrlLocale(url);
     return () => URL.revokeObjectURL(url);
   }, [contenu, essai]);
