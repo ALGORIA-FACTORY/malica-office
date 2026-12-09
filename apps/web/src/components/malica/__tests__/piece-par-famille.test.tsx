@@ -2,7 +2,9 @@
  * L'aiguillage de l'écran d'une pièce : une pièce dont la vue porte un écran de famille
  * (`ref.grille_ecran`) a son écran ; une facture (aucun écran) garde l'écran commun, tel quel.
  * La carte fiscale dont le matricule diffère de la fiche propose « Corriger la fiche » ; les
- * données personnelles d'une CNSS arrivent masquées. Noms et numéros fictifs.
+ * données personnelles d'une CNSS arrivent masquées. Des statuts se lisent sans un mot de facture ;
+ * une pièce lue sans grille dit qu'elle n'est pas reconnue et propose de choisir son type. Noms et
+ * numéros fictifs.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -81,6 +83,7 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 vi.mock("@/styles-pme-famille.css", () => ({}));
+vi.mock("@/components/malica/question-du-type", () => ({ QuestionDuType: () => null }));
 
 import { EcranSelonLaFamille } from "../piece-par-famille";
 
@@ -156,5 +159,71 @@ describe("l'écran d'une pièce selon sa famille", () => {
     expect(html).toContain("pme.famille.controle.conforme");
     expect(html).not.toContain("pme.famille.matricule.corriger");
     etat.matricule = "0000001A/A/M/000";
+  });
+
+  /** Ce que l'écran d'une facture dit, et qu'aucune pièce hors facture ne doit dire. */
+  const MOTS_DE_FACTURE = ["pme.extract.ttc", "pme.extract.base", "pme.extract.vat", "TTC", "TVA"];
+
+  it("des statuts : la tête, le capital en information clé, chaque champ lu ou « je n'ai pas lu », aucun mot de facture", () => {
+    etat.vue = {
+      grille: "statuts",
+      groupes: [
+        { code: "titre", valeurs: [v("denomination", "texte", "SOCIETE FICTIVE SARL")] },
+        { code: "sous_titre", valeurs: [v("acte_du", "date", "2024-03-15")] },
+        {
+          code: "capital",
+          valeurs: [v("capital", "montant", "10000.000"), v("nombre_titres", "nombre", "1000")],
+        },
+        {
+          code: "societe",
+          valeurs: [v("siege", "adresse", "1 rue Fictive, Tunis"), v("duree", "nombre", null)],
+        },
+      ],
+      colonnes: [],
+      rangees: [],
+      fermeture: null,
+      ecran: {
+        famille: "juridique",
+        groupeCle: "capital",
+        controle: "moteur",
+        onglets: ["lecture", "piece", "suivi"],
+        echeancePosee: false,
+      },
+    } satisfies VueDeLaLecture;
+    const html = rendre();
+    expect(html).not.toContain('id="commun"');
+    expect(html).toContain("pme.famille.juridique");
+    expect(html).toContain("SOCIETE FICTIVE SARL");
+    expect(html).toContain("pme.vue.role.capital");
+    expect(html).toContain("1 rue Fictive, Tunis");
+    expect(html).toContain("pme.capture.lu.nonLu");
+    expect(html).toContain("pme.famille.controle.lu");
+    expect(html).not.toContain("pme.famille.echeance");
+    for (const mot of MOTS_DE_FACTURE) expect(html).not.toContain(mot);
+  });
+
+  it("lue sans grille : « je n'ai pas reconnu ce document », le choix du type, rien d'affirmé", () => {
+    etat.vue = {
+      grille: "sans_grille",
+      groupes: [],
+      colonnes: [],
+      rangees: [],
+      fermeture: null,
+      ecran: {
+        famille: "non_reconnu",
+        groupeCle: null,
+        controle: "type",
+        onglets: ["piece", "suivi"],
+        echeancePosee: false,
+      },
+    } satisfies VueDeLaLecture;
+    const html = rendre();
+    expect(html).not.toContain('id="commun"');
+    expect(html).toContain("pme.famille.nonReconnu.titre");
+    expect(html).toContain("pme.famille.etat.nonReconnue");
+    expect(html).toContain("pme.famille.nonReconnu.choisir");
+    expect(html).not.toContain("pme.famille.etat.lue");
+    expect(html).not.toContain("pme.famille.ranger");
+    for (const mot of MOTS_DE_FACTURE) expect(html).not.toContain(mot);
   });
 });

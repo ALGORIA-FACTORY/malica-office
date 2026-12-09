@@ -26,6 +26,7 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import {
   construireLaVue,
+  GRILLE_DE_LA_PIECE_NON_RECONNUE,
   type ChampLuPourLaVue,
   type CitationDeLaVue,
   type EcranDeLaFamille,
@@ -724,6 +725,69 @@ async function piecesLuesDe(
   }));
 }
 
+/** L'écran de famille d'une grille (`ref.grille_ecran`), en vigueur, pour un pack. */
+const ECRAN_DE_LA_GRILLE = `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
+   from ref.grille_ecran e
+  where e.pack_version_id = $1 and e.grille_code = $2
+    and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+  order by e.valid_from desc
+  limit 1`;
+
+function versEcranDeLaFamille(
+  e:
+    | {
+        famille: string;
+        groupe_cle: string | null;
+        controle: EcranDeLaFamille["controle"];
+        onglets: string[];
+        echeance_posee: boolean;
+      }
+    | undefined,
+): EcranDeLaFamille | null {
+  return e
+    ? {
+        famille: e.famille,
+        groupeCle: e.groupe_cle,
+        controle: e.controle,
+        onglets: e.onglets,
+        echeancePosee: e.echeance_posee,
+      }
+    : null;
+}
+
+/**
+ * La vue d'une pièce lue SANS grille (`20261231661810`) : ni son titre ni sa déclaration n'ont
+ * désigné de type. Aucune valeur n'est affirmée ; l'écran est celui que `ref.grille_ecran` décrit
+ * pour la grille réservée (`GRILLE_DE_LA_PIECE_NON_RECONNUE`) : la pièce, son suivi, et la
+ * question du type. `null` : la pièce n'a pas été lue, ou sa dernière lecture a une grille.
+ */
+async function vueSansGrille(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+  const { rows } = await db.query<{ pack: string }>(
+    `select jp.id as pack
+       from pieces_v pv
+       join organizations_v o on o.id = pv.tenant_id
+       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+      where pv.id = $1
+        and (select x.grille_id is null from capture.champs_lus x
+              where x.piece_id = pv.id order by x.created_at desc, x.lecture_id limit 1)
+      order by jp.effective_from desc
+      limit 1`,
+    [pieceId],
+  );
+  const pack = rows[0]?.pack;
+  if (!pack) return null;
+  const { rows: ecrans } = await db.query<{
+    famille: string;
+    groupe_cle: string | null;
+    controle: EcranDeLaFamille["controle"];
+    onglets: string[];
+    echeance_posee: boolean;
+  }>(ECRAN_DE_LA_GRILLE, [pack, GRILLE_DE_LA_PIECE_NON_RECONNUE]);
+  const ecran = versEcranDeLaFamille(ecrans[0]);
+  if (!ecran) return null;
+  return construireLaVue(GRILLE_DE_LA_PIECE_NON_RECONNUE, [], [], { montant: (m) => m }, ecran);
+}
+
 /** Le sens (achat ou vente) que porte un type déclaré, ou `null`. */
 function sensDeclare(type: unknown): "facture_achat" | "facture_vente" | null {
   return type === "facture_achat" || type === "facture_vente" ? type : null;
@@ -1145,6 +1209,7 @@ export const capture = {
       { rows: juge },
       { rows: exposant },
       { rows: archive },
+      { rows: client },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1210,6 +1275,40 @@ export const capture = {
       // comptabilité qui l'a prise en charge, sans aucun geste (1.6).
       db.query<{ a: { mandatClosLe: string } | null }>(
         `select public.piece_archive_lire($1) as a`,
+        [pieceId],
+      ),
+      /*
+       * Le client que la dernière lecture a nommé : le champ qui nomme une partie
+       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`. Sur une
+       * vente, l'émetteur est la société elle-même : c'est le client que l'écran nomme
+       * (audit du 9 décembre 2026).
+       */
+      db.query<{ valeur: string; citation: { page: number; bbox: Record<string, number> } | null }>(
+        `select l.valeur,
+                -- Sa zone : l'union des jetons qu'il cite, dans le plan de la lecture qui fait foi
+                -- (token_plan_v), sur une seule page, comme vueDeLaLecture.
+                (select jsonb_build_object(
+                          'page', min(t.page),
+                          'bbox', jsonb_build_object('x0', min(t.x0)::float8, 'y0', min(t.y0)::float8,
+                                                     'x1', max(t.x1)::float8, 'y1', max(t.y1)::float8))
+                   from jsonb_to_recordset(coalesce(l.citations, '[]'::jsonb)) as c(page int, ordinal int)
+                   join token_plan_v t
+                     on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
+                 having count(*) > 0 and count(distinct t.page) = 1) as citation
+           from capture.champs_lus l
+           join pieces_v pv on pv.id = l.piece_id
+           join organizations_v o on o.id = pv.tenant_id
+           join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+           join ref.grille_parties gp
+             on gp.pack_version_id = jp.id and gp.grille_code = l.grille_code
+            and gp.champ_code = l.champ_code and gp.nature = 'nom'
+            and gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)
+           join ref.grille_champs gc on gc.id = l.grille_champ_id and gc.role = 'client'
+          where l.piece_id = $1 and l.rang is null and nullif(btrim(l.valeur), '') is not null
+            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1
+                                 order by x.created_at desc, x.lecture_id limit 1)
+          limit 1`,
         [pieceId],
       ),
     ]);
@@ -1318,6 +1417,7 @@ export const capture = {
           ? null
           : Number((exposant as Record<string, unknown>[])[0]!["exposant"]),
       archive: archive[0]?.a ?? null,
+      client: client[0]?.valeur ?? null,
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,
@@ -1326,12 +1426,18 @@ export const capture = {
         motif: string;
         le: string;
       } | null,
-      citations: (cit as Record<string, unknown>[]).map((c) => ({
-        field: c["field"] as string,
-        page: Number(c["page"]),
-        bbox: c["bbox"] ?? { x0: 0, y0: 0, x1: 0, y1: 0 },
-        zone: (c["zone"] as string | null) ?? null,
-      })),
+      citations: [
+        ...(cit as Record<string, unknown>[]).map((c) => ({
+          field: c["field"] as string,
+          page: Number(c["page"]),
+          bbox: c["bbox"] ?? { x0: 0, y0: 0, x1: 0, y1: 0 },
+          zone: (c["zone"] as string | null) ?? null,
+        })),
+        // Le client lu garde sa preuve : la toucher ouvre la pièce sur sa zone.
+        ...(client[0]?.citation
+          ? [{ field: "client", ...client[0].citation, zone: null as string | null }]
+          : []),
+      ],
       tokens: (tok as Record<string, unknown>[]).map((t) => ({
         page: Number(t["page"]),
         ordinal: Number(t["ordinal"]),
@@ -1705,7 +1811,7 @@ export const capture = {
       [pieceId],
     );
     const grille = lus[0]?.grille_code;
-    if (!grille) return null;
+    if (!grille) return vueSansGrille(db, pieceId);
     const { rows: roles } = await db.query<{
       section: RoleDeVue["section"];
       groupe: string | null;
@@ -1745,29 +1851,12 @@ export const capture = {
      */
     const { rows: ecrans } = await db.query<{
       famille: string;
-      groupe_cle: string;
+      groupe_cle: string | null;
       controle: EcranDeLaFamille["controle"];
       onglets: string[];
       echeance_posee: boolean;
-    }>(
-      `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
-         from ref.grille_ecran e
-        where e.pack_version_id = $1 and e.grille_code = $2
-          and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
-        order by e.valid_from desc
-        limit 1`,
-      [roles[0]!.pack, grille],
-    );
-    const e = ecrans[0];
-    const ecran: EcranDeLaFamille | null = e
-      ? {
-          famille: e.famille,
-          groupeCle: e.groupe_cle,
-          controle: e.controle,
-          onglets: e.onglets,
-          echeancePosee: e.echeance_posee,
-        }
-      : null;
+    }>(ECRAN_DE_LA_GRILLE, [roles[0]!.pack, grille]);
+    const ecran = versEcranDeLaFamille(ecrans[0]);
     // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
     const montant = (mineure: string) =>
       decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);

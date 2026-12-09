@@ -1512,6 +1512,11 @@ export interface PieceDossier {
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
   /**
+   * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
+   * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
+   */
+  client?: string | null;
+  /**
    * La base qu'un code de TVA à taux nul prouve (TTC − droits) quand la base
    * SAISIE ne fait pas tenir la facture : l'écran la propose en un geste.
    * `null` sinon.

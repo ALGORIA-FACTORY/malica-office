@@ -1332,6 +1332,13 @@ function PieceScreen() {
   const sensDeLaPiece =
     duCabinet?.documentKind ?? coteDit ?? coteAConfirmer ?? payload?.document_kind;
   const dateDeLaPiece = duCabinet?.dateEcriture ?? payload?.document_date;
+  /*
+   * QUI LA PIÈCE NOMME (audit du 9 décembre 2026). Sur une vente, l'émetteur est la société
+   * elle-même : la tête et la ligne nomment le CLIENT que la lecture a lu (`dossier.client`), ou
+   * rien. Le nom de l'émetteur, et son crayon, restent ceux d'un achat.
+   */
+  const pieceDeVente = sensDeLaPiece === "facture_vente";
+  const nomDeLaTete = pieceDeVente ? (dossier.data?.client ?? null) : (payload?.issuer ?? null);
   const deviseDeLaPiece = duCabinet?.devise ?? payload?.currency ?? pme.currency;
 
   /** Le numéro porté par le document, s'il en porte un. */
@@ -1374,12 +1381,14 @@ function PieceScreen() {
     /** Le montant vient de l'écriture du cabinet : il n'a pas de source sur la pièce. */
     parLeCabinet?: boolean;
   }> = [
-    {
-      cle: "issuer",
-      label: t("pme.extract.issuer"),
-      valeur: payload?.issuer ?? null,
-      champ: "issuer",
-    },
+    pieceDeVente
+      ? { cle: "client", label: t("pme.extract.client"), valeur: nomDeLaTete, champ: "client" }
+      : {
+          cle: "issuer",
+          label: t("pme.extract.issuer"),
+          valeur: payload?.issuer ?? null,
+          champ: "issuer",
+        },
     {
       cle: "date",
       label: t("pme.extract.date"),
@@ -1473,7 +1482,7 @@ function PieceScreen() {
       <EcranEnvoye
         titre={t("envoi.titre")}
         quoi={t("envoi.piece.chez", {
-          piece: payload?.issuer ?? t("envoi.piece.sansNom"),
+          piece: nomDeLaTete ?? t("envoi.piece.sansNom"),
           qui,
           quand: depuis.quand,
         })}
@@ -2551,10 +2560,13 @@ function PieceScreen() {
                   : resteAPayer
                     ? {
                         ton: "az",
-                        titre: t("pme.piece.decision.reste", {
-                          montant: resteLisible ?? "",
-                          devise,
-                        }),
+                        titre: t(
+                          vente ? "pme.piece.decision.resteVente" : "pme.piece.decision.reste",
+                          {
+                            montant: resteLisible ?? "",
+                            devise,
+                          },
+                        ),
                         gestes: [
                           {
                             libelle: t("pme.paiement.ajouterUn"),
@@ -2669,12 +2681,13 @@ function PieceScreen() {
             </span>
             <div className="f-nom-bloc" data-retour-cle="issuer">
               <h1 className="f-nom">
-                <span>{payload?.issuer ?? t("pme.piece.title")}</span>
+                <span>{nomDeLaTete ?? t("pme.piece.title")}</span>
                 {/*
                  * Le nom se corrige tant que la pièce n'est pas engagée — la
-                 * base le redit (`capture_precision_persist`).
+                 * base le redit (`capture_precision_persist`). Sur une vente, le
+                 * nom est celui du client : aucune porte ne le corrige.
                  */}
-                {STATUTS_PRECISABLES.has(piece.status) ? (
+                {STATUTS_PRECISABLES.has(piece.status) && !pieceDeVente ? (
                   <button
                     type="button"
                     className="f-crayon"
@@ -3193,7 +3206,7 @@ function PieceScreen() {
                * propose pas — un reçu de dépense posé sur une vente est faux.
                */
               sens={achat ? "depense" : vente ? "revenu" : null}
-              tiers={payload?.issuer ?? null}
+              tiers={nomDeLaTete}
               reference={reference}
               decimales={decimales}
               ajoutOuvert={ajoutOuvert}

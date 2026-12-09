@@ -1,6 +1,7 @@
 /**
  * L'écran d'une pièce par famille de document : carte fiscale, déclaration CNSS, PV d'AGO, relevé
- * bancaire (maquettes validées par le dirigeant le 8 décembre 2026, planche A).
+ * bancaire (maquettes validées par le dirigeant le 8 décembre 2026, planche A) ; statuts, extrait
+ * RNE, attestation CNSS, contrat, bail, reçu, et la pièce lue sans grille (audit du 9 décembre 2026).
  *
  * ================================================================= CE QU'IL EST
  *
@@ -36,6 +37,7 @@ import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistreme
 import { DocumentView } from "@/components/malica/document-view";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { MalicaAvatar } from "@/components/malica/office-ui";
+import { QuestionDuType } from "@/components/malica/question-du-type";
 import { usePme } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
 import {
@@ -88,7 +90,12 @@ export function EcranSelonLaFamille({ pieceId, commun }: { pieceId: string; comm
     queryFn: () => office().capture.vueDeLaLecture(pieceId),
   });
   if (vue.isPending) return null;
-  return vue.data?.ecran ? <PieceParFamille pieceId={pieceId} vue={vue.data} /> : <>{commun}</>;
+  // Une relecture peut changer la grille (le type choisi) : l'écran repart de zéro.
+  return vue.data?.ecran ? (
+    <PieceParFamille key={vue.data.grille} pieceId={pieceId} vue={vue.data} />
+  ) : (
+    <>{commun}</>
+  );
 }
 
 function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLecture }) {
@@ -107,6 +114,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const [matriculeGarde, setMatriculeGarde] = useState(false);
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
   const [supprimerOuvert, setSupprimerOuvert] = useState(false);
+  const [choisirLeType, setChoisirLeType] = useState(false);
 
   const dossier = useQuery({
     queryKey: ["piece", pieceId],
@@ -126,7 +134,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const etat = etatDeLaTete(vue);
 
   /* ---------------------------------------------------- le matricule, comparé à la fiche */
-  const lu = valeursDuGroupe(vue, ecran.groupeCle)[0];
+  const cles = ecran.groupeCle ? valeursDuGroupe(vue, ecran.groupeCle) : [];
+  const lu = cles[0];
   const formatDuMatricule = useQuery({
     queryKey: ["format-du-matricule", pme.jurisdiction],
     queryFn: () => office().identity.formatDuMatricule(pme.jurisdiction),
@@ -218,6 +227,25 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
+  /**
+   * LE TYPE NON RECONNU (contrôle `type`) : la personne choisit le type, par la feuille et la porte
+   * de l'écran commun (`QuestionDuType`, `capture.preciser`), et le jugement suit (`analyser`). La
+   * pièce se range au dossier choisi. Elle n'est PAS relue : une pièce ne se lit qu'une fois
+   * (`lecture_autorisee` refuse `piece_deja_lue`). Rien n'est affirmé sur son contenu.
+   */
+  const retyper = useMutation({
+    mutationFn: async (code: string) => {
+      if (code !== piece?.documentKind)
+        await office().capture.preciser(pieceId, "document_kind", code);
+      await office().capture.analyser(pieceId);
+    },
+    onSuccess: async () => {
+      setErreur(null);
+      await invalider();
+    },
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+  const typeChoisi = Boolean(dossier.data?.precisions?.["document_kind"]);
   const libelleDuDossier = piece
     ? (sept.parCode(
         dossierDeLaPiece({ typeDeDocument: piece.documentKind, kind: null }, sept.types),
@@ -272,6 +300,35 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   /* ------------------------------------------------------------------ la décision */
   const proposition = etatMatricule?.proposition ?? null;
   const decision: ReactNode = (() => {
+    if (ecran.controle === "type")
+      return (
+        <div className="f-dec am" data-retour-cle="type">
+          <div className="f-dec-tete">
+            <MalicaAvatar size={44} alt="Malica" rond />
+            <div>
+              <p className="f-dec-titre">{t("pme.famille.nonReconnu.question")}</p>
+              <p className="f-dec-sous">
+                {typeChoisi && libelleDuDossier
+                  ? t("pme.famille.nonReconnu.choisi", { dossier: libelleDuDossier })
+                  : t("pme.famille.nonReconnu.aide")}
+              </p>
+            </div>
+          </div>
+          <div className="f-dec-gestes">
+            <BoutonDEnregistrement
+              libelle={t(
+                typeChoisi ? "pme.famille.nonReconnu.changer" : "pme.famille.nonReconnu.choisir",
+              )}
+              libelleEnCours={t("pme.enregistrement.enCours")}
+              fait={t("pme.retour.type")}
+              enCours={retyper.isPending}
+              faitLe={0}
+              classe="pr"
+              onClick={() => setChoisirLeType(true)}
+            />
+          </div>
+        </div>
+      );
     if (proposition && !matriculeGarde)
       return (
         <div className="f-dec am">
@@ -379,7 +436,6 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   })();
 
   /* ------------------------------------------------------------------ les panneaux */
-  const cles = valeursDuGroupe(vue, ecran.groupeCle);
   const [principale, ...autres] = cles;
   const renduPrincipal = principale ? rendreLaValeur(principale, mise) : null;
 
@@ -511,7 +567,11 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           <i />
           {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
         </span>
-        <h1>{tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`))}</h1>
+        <h1>
+          {ecran.controle === "type"
+            ? t("pme.famille.nonReconnu.titre")
+            : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
+        </h1>
         {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
       </div>
 
@@ -540,6 +600,19 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       ) : null}
 
       {decision}
+      {choisirLeType && piece ? (
+        <QuestionDuType
+          documents={[t(cle(`pme.famille.titre.${vue.grille}`))]}
+          actuel={{ typeDeDocument: piece.documentKind, kind: null }}
+          sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
+          mode="correction"
+          onRepondre={(code) => {
+            setChoisirLeType(false);
+            retyper.mutate(code);
+          }}
+          onAnnuler={() => setChoisirLeType(false)}
+        />
+      ) : null}
 
       {erreur ? (
         <div className="rev">

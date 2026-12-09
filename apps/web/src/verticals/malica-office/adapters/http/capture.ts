@@ -253,6 +253,7 @@ export function creerCaptureHttp(): CaptureRepository {
         corrections?: CorrectionDeLecture[];
         prouves?: string[];
         decimalesDeLaPiece?: number | null;
+        client?: string | null;
         baseProposee?: string | null;
         retenue?: { montant: string; totalTtc: string } | null;
         archive?: { mandatClosLe: string } | null;
@@ -280,6 +281,7 @@ export function creerCaptureHttp(): CaptureRepository {
         corrections: brut.corrections ?? [],
         prouves: brut.prouves ?? [],
         decimalesDeLaPiece: brut.decimalesDeLaPiece ?? null,
+        client: brut.client ?? null,
         baseProposee: brut.baseProposee ?? null,
         // La retenue à la source tranchée et le TTC avant elle : sans elle, le pied de la
         // fiche disait le net à payer « TTC » (pilote, 23 novembre 2026).
