@@ -75,14 +75,14 @@ describe("les étapes d'une pièce qui n'est pas une facture (OCR-26)", () => {
     ]);
   });
 
-  it("la déclaration CNSS se lit seulement : aucune étape d'échéance ni de vérification", () => {
+  it("la déclaration CNSS se lit seulement : aucune étape d'échéance", () => {
     const etapes = etapesDeLecture("declaration_cnss");
     expect(etapes).toEqual([
       "pme.lecture.hf.titre",
-      "pme.lecture.hf.parties.declaration_cnss",
       "pme.lecture.hf.contenu.declaration_cnss",
+      "pme.lecture.hf.preuve.declaration_cnss",
     ]);
-    for (const cle of etapes) expect(cle).not.toMatch(/preuve|verifie|echeance/);
+    for (const cle of etapes) expect(cle).not.toMatch(/echeance|penalite/);
   });
 
   it("l'étape montrée suit le nombre d'étapes du type, et tient la dernière", () => {

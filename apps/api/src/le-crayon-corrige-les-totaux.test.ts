@@ -217,6 +217,42 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     assert.equal(rows[0]?.etat, "tranche");
   });
 
+  it("la proposition dit les champs corrigés, par qui, et le jugement dit s'ils sont à revoir", async () => {
+    // 8 décembre 2026 : une TVA corrigée s'affichait « source » ou restait « à vérifier ».
+    const id = await lue();
+    type Proposition = {
+      champsAVerifier?: string[];
+      raisonsDeLecture?: Record<string, string>;
+      champsCorriges?: Array<{ champ: string; par: string | null; parVous: boolean }>;
+    };
+    const proposition = () => pmeFait("office.propositionDePiece", id) as Promise<Proposition>;
+
+    await corrige(id, "totals.vat", "2850.000");
+    const aRevoir = await proposition();
+    const tva = aRevoir.champsCorriges?.find((c) => c.champ === "totals.vat");
+    assert.ok(tva, JSON.stringify(aRevoir.champsCorriges));
+    assert.equal(tva.parVous, true, "corrigé par la personne qui regarde");
+    assert.ok(tva.par && tva.par.length > 1, "son nom se lit en entier");
+    // Le total ne ferme pas encore : la TVA corrigée reste à revoir, par le moteur.
+    assert.ok(aRevoir.champsAVerifier?.includes("totals.vat"), JSON.stringify(aRevoir));
+    assert.equal(aRevoir.raisonsDeLecture?.["totals.vat"], "ne_ferme_pas");
+
+    await corrige(id, "totals.ttc", "17851.000");
+    const juste = await proposition();
+    assert.deepEqual(juste.champsCorriges?.map((c) => c.champ).sort(), [
+      "totals.ttc",
+      "totals.vat",
+    ]);
+    assert.ok(!juste.champsAVerifier?.includes("totals.vat"), JSON.stringify(juste));
+    assert.ok(!juste.champsAVerifier?.includes("totals.ttc"), JSON.stringify(juste));
+
+    // Vue par une autre personne de la société, la correction n'est pas « la sienne ».
+    const autre = (await sousIdentite(etranger.id, (db) =>
+      executerRpc(db, { depot: "office", methode: "propositionDePiece", args: [id] }),
+    ).catch(() => null)) as Proposition | null;
+    assert.ok(!autre?.champsCorriges?.some((c) => c.parVous), "jamais « vous » pour un tiers");
+  });
+
   it("la lecture d'origine est intacte, et la fiche dit lu, saisi, qui et quand", async () => {
     const id = await lue();
     await corrige(id, "totals.vat", "2850.000");

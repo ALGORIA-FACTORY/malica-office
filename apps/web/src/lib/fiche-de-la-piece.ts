@@ -9,7 +9,7 @@
  * pastille sont partis avec la confirmation du client.
  */
 import type { RaisonDeLecture } from "@malica/socle/lecture-par-champ";
-import type { Visibility } from "@malica/socle/ports/repositories";
+import type { ChampCorrige, Visibility } from "@malica/socle/ports/repositories";
 import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
 /** Une étape de « Où elle en est » (maquette « Fiche PME sans écriture »). */
@@ -61,20 +61,77 @@ export function noteDeSuppression(
   return fait === "demandee" || fait === "refusee" ? fait : null;
 }
 
-/**
- * Ce que dit l'étiquette d'une ligne lue (maquette « C », 25 octobre 2026) :
- * la confiance du jugement décide ; tant qu'elle n'est pas connue, on ne dit
- * rien de faux (« inconnue » : l'écran propose seulement de voir la zone
- * source). La PME ne confirme rien : aucune ligne ne se dit « confirmée ».
- */
-export type EtiquetteDeLecture = "aVerifier" | "source" | "inconnue";
+/** La clé du message d'une raison de lecture (fr, en, ar). */
+type CleDeRaison = `pme.lecture.raison.${RaisonDeLecture}`;
 
-export function etiquetteDeLecture(ligne: {
+/**
+ * L'ÉTAT D'UN CHAMP LU, un seul pour toute la fiche (8 décembre 2026).
+ *
+ * L'onglet Lecture ne lisait que `champsAVerifier` et disait « source » ou « à vérifier » ; la vue
+ * détail parlait une autre langue (« · Lu », « Saisi par i »), et une TVA corrigée s'affichait
+ * « source » ici, « saisi » là. Les deux vues lisent désormais ce seul état :
+ *
+ *   - `corrige` : une personne a corrigé le champ (une précision, R7) — « Corrigé par vous », ou
+ *     par qui. `aRevoir` vient du JUGEMENT : le champ corrigé reste à vérifier (le total ne
+ *     ferme pas). L'écran ne tranche rien ;
+ *   - `aVerifier` : le jugement le dit douteux, avec sa raison ;
+ *   - `prouve` : l'arithmétique de la pièce le ferme ;
+ *   - `lu` : lu sur la pièce, rien ne le met en cause ;
+ *   - `inconnu` : le jugement n'est pas arrivé — on ne dit rien de faux.
+ */
+export type EtatDuChamp =
+  | { genre: "inconnu" }
+  | { genre: "lu" }
+  | { genre: "prouve" }
+  | { genre: "aVerifier"; raison: CleDeRaison | null }
+  | {
+      genre: "corrige";
+      aRevoir: boolean;
+      raison: CleDeRaison | null;
+      /** Le nom lisible de la personne, ou `null` (c'est vous, ou il ne se dit pas). */
+      par: string | null;
+      parVous: boolean;
+    };
+
+/** Ce que la fiche sait de la lecture : le jugement, ce qu'il prouve, ce qui a été corrigé. */
+export interface FaitsDeLecture {
   confianceConnue: boolean;
-  aVerifier: boolean;
-}): EtiquetteDeLecture {
-  if (!ligne.confianceConnue) return "inconnue";
-  return ligne.aVerifier ? "aVerifier" : "source";
+  aVerifier: ReadonlySet<string>;
+  raisons?: Readonly<Record<string, RaisonDeLecture>> | undefined;
+  prouves: ReadonlySet<string>;
+  corriges: ReadonlyMap<string, ChampCorrige>;
+}
+
+/**
+ * Un nom qu'on peut lire : jamais une initiale seule (« Saisi par i », recette du 8 décembre
+ * 2026). Sans nom lisible, l'écran dit « une autre personne ».
+ */
+export function nomLisible(nom: string | null | undefined): string | null {
+  const n = nom?.trim() ?? "";
+  return [...n].length >= 2 ? n : null;
+}
+
+/**
+ * L'état d'un champ (`champs[0]`), et de ses équivalents pour la preuve du calcul (la base HT
+ * prouvée par sa ligne). Corrigé l'emporte : c'est ce que la personne a fait, et le jugement dit
+ * encore s'il est à revoir.
+ */
+export function etatDuChamp(f: FaitsDeLecture, champs: string | readonly string[]): EtatDuChamp {
+  const liste = typeof champs === "string" ? [champs] : champs;
+  const champ = liste[0]!;
+  const raison = raisonDeLecture(f.raisons, champ);
+  const correction = liste.map((c) => f.corriges.get(c)).find(Boolean);
+  if (correction)
+    return {
+      genre: "corrige",
+      aRevoir: f.confianceConnue && f.aVerifier.has(champ),
+      raison,
+      par: correction.parVous ? null : nomLisible(correction.par),
+      parVous: correction.parVous,
+    };
+  if (!f.confianceConnue) return { genre: "inconnu" };
+  if (f.aVerifier.has(champ)) return { genre: "aVerifier", raison };
+  return liste.some((c) => f.prouves.has(c)) ? { genre: "prouve" } : { genre: "lu" };
 }
 
 /**
@@ -84,7 +141,7 @@ export function etiquetteDeLecture(ligne: {
 export function raisonDeLecture(
   raisons: Readonly<Record<string, RaisonDeLecture>> | undefined,
   champ: string,
-): `pme.lecture.raison.${RaisonDeLecture}` | null {
+): CleDeRaison | null {
   const raison = raisons?.[champ];
   return raison ? `pme.lecture.raison.${raison}` : null;
 }

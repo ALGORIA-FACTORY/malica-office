@@ -290,9 +290,9 @@ export interface LectureAJuger {
   /** Les champs du pied qu'une personne a saisis (`capture.precisions`). */
   saisis?: ReadonlySet<string>;
   /**
-   * Les champs hors montants que la personne a donnés au crayon et qui remplacent la lecture : le
-   * nom de l'émetteur corrigé (`issuer`), la date saisie d'une pièce dont la date n'a pas été lue
-   * (`document_date`). Absent : aucun.
+   * Les champs que la personne a donnés au crayon et qui remplacent la lecture : le nom de
+   * l'émetteur corrigé (`issuer`), la date saisie d'une pièce dont la date n'a pas été lue
+   * (`document_date`), les montants corrigés (`totals.vat`…). Absent : aucun.
    */
   donnes?: readonly string[];
 }
@@ -798,7 +798,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-02.6088cf609ce5";
+export const REGLES_DU_JUGEMENT = "2026-12-08.0d9983125fdd";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1191,9 +1191,11 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
-    // corrigé, la date d'une pièce dont la date n'a pas été lue.
+    // corrigé, la date d'une pièce dont la date n'a pas été lue, et les montants corrigés
+    // (8 décembre 2026), que le calcul juge encore (`lecture-par-champ.ts`).
     donnes: [
       ...(nomDit ? ["issuer"] : []),
+      ...(corrige ? saisies.map((s) => s.champ) : []),
       ...(datePiece !== null && dateDeLaPiece(payload.document_date, null) === null
         ? ["document_date"]
         : []),

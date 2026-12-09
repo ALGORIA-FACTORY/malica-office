@@ -90,6 +90,7 @@ const RELEVE: VueDeLaLecture = {
     },
   ],
   fermeture: { statut: "prouvee", rang: null, motif: null },
+  ecran: null,
 };
 
 const PV: VueDeLaLecture = {
@@ -117,6 +118,7 @@ const PV: VueDeLaLecture = {
     },
   ],
   fermeture: { statut: "prouvee", rang: null, motif: null },
+  ecran: null,
 };
 
 function monter(vue: VueDeLaLecture | null) {

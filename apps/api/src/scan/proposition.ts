@@ -23,6 +23,7 @@ import { ExtractV1 } from "@malica/socle/contracts/extract.v1";
 import { contrepartieDuDocument } from "@malica/socle/domain/contrepartie";
 import type {
   AccountMapping,
+  ChampCorrige,
   CoursASaisir,
   FactureDOrigine,
   FiscalCharge,
@@ -201,10 +202,12 @@ export async function lectureDesChamps(db: Requete, pieceId: string): Promise<Le
     } =>
       typeof c === "object" && c !== null && (c as { code?: unknown }).code === "confiance_lecture",
   );
-  if (!confiance || confiance.statut === "conforme") return RIEN_A_DIRE;
+  if (!confiance) return RIEN_A_DIRE;
   const preuves = confiance.preuves;
   const confianceGlobale = typeof preuves?.globale === "number" ? preuves.globale : null;
   const etats = preuves?.etats;
+  // Un jugement conforme dit aussi ses états depuis le 8 décembre 2026 : un montant que le total ne
+  // ferme pas y est « à vérifier », même bien lu. Sans eux (jugement plus ancien), rien à dire.
   if (typeof etats === "object" && etats !== null && !Array.isArray(etats)) {
     const aVerifier = Object.entries(etats as Record<string, unknown>).filter(
       ([, e]) =>
@@ -221,6 +224,7 @@ export async function lectureDesChamps(db: Requete, pieceId: string): Promise<Le
       confianceGlobale,
     };
   }
+  if (confiance.statut === "conforme") return RIEN_A_DIRE;
   // Une anomalie nomme ses champs bloquants dans `champs`, et TOUS les champs
   // sous la réserve dans `aRelire` (jugements posés depuis le 22 octobre 2026).
   const champs = preuves?.aRelire ?? preuves?.champs;
@@ -239,12 +243,40 @@ export async function champsAVerifier(db: Requete, pieceId: string): Promise<str
 }
 
 /** Ce que la proposition rend de la confiance de lecture : seulement ce qui se dit. */
-function lecturePourLEcran(l: LectureDesChamps) {
+function lecturePourLEcran(l: LectureDesChamps, corriges: ChampCorrige[]) {
   return {
     champsAVerifier: l.champsAVerifier,
     raisonsDeLecture: l.raisons,
     confianceGlobale: l.confianceGlobale,
+    champsCorriges: corriges,
   };
+}
+
+/**
+ * Les précisions qui CORRIGENT la lecture, hors montants : le nom de l'émetteur, la date d'une
+ * pièce qui n'en portait pas, son type et son côté. Des noms de schéma, pas des valeurs métier.
+ */
+const CHAMPS_CORRIGEABLES = ["issuer", "document_date", "document_kind", "sens"] as const;
+
+/**
+ * LES CHAMPS QUE LA PERSONNE A CORRIGÉS (8 décembre 2026).
+ *
+ * La lecture de l'écran ne disait « corrigé » que pour l'émetteur : une TVA corrigée s'affichait
+ * « source » ou restait « à vérifier », et la vue détail parlait une autre langue (« Saisi par i »).
+ * Un seul état, dit par le serveur à partir des précisions (R7 : la lecture reste intacte) : quel
+ * champ, et qui — « vous », ou le nom de l'autre personne, tel que la base le rend à qui lit la
+ * pièce (`app.auteur_d_une_precision`). Le verdict reste celui du jugement (`champsAVerifier`).
+ */
+async function champsCorriges(db: Requete, pieceId: string): Promise<ChampCorrige[]> {
+  const { rows } = await db.query<{ champ: string; par: string | null; de_vous: boolean | null }>(
+    `select distinct on (champ) champ, app.auteur_d_une_precision(id) as par,
+            decided_by = auth.uid() as de_vous
+       from precisions_v
+      where piece_id = $1 and (app.est_un_champ_de_lecture(champ) or champ = any($2::text[]))
+      order by champ, decided_at desc`,
+    [pieceId, CHAMPS_CORRIGEABLES],
+  );
+  return rows.map((r) => ({ champ: r.champ, par: r.par, parVous: r.de_vous === true }));
 }
 
 export async function propositionDePiece(
@@ -255,7 +287,10 @@ export async function propositionDePiece(
   let resultat: PropositionDePiece;
   try {
     const r = await proposerDepuisLeJugement(db, pieceId, dateSaisie);
-    resultat = { ...r, ...lecturePourLEcran(await lectureDesChamps(db, pieceId)) };
+    resultat = {
+      ...r,
+      ...lecturePourLEcran(await lectureDesChamps(db, pieceId), await champsCorriges(db, pieceId)),
+    };
   } catch (e) {
     if (e instanceof PackUnavailable) resultat = await propositionHorsDuReferentiel(db, pieceId, e);
     else throw e;
@@ -326,7 +361,7 @@ export async function propositionHorsDuReferentiel(
     raison: `Aucune écriture ne se propose : aucun pack n'est en vigueur au ${e.at}, la date de la pièce est à vérifier.`,
     raisonCode: "date_hors_referentiel",
     dateHorsReferentiel: e.at,
-    ...lecturePourLEcran(await lectureDesChamps(db, pieceId)),
+    ...lecturePourLEcran(await lectureDesChamps(db, pieceId), await champsCorriges(db, pieceId)),
   };
 }
 

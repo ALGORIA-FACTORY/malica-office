@@ -20,10 +20,12 @@
  * s'accroche à aucune ligne : elle se dit une fois (`globale`).
  *
  * LA CORRECTION AU CRAYON VALIDE (décision du dirigeant, 3 décembre 2026). Un champ que la
- * personne a donné elle-même (le nom de l'émetteur corrigé, une date saisie) est prouvé PAR LA
- * PERSONNE : la mauvaise lecture du jeton qu'il remplace ne le dit plus « à vérifier ». Le calcul
- * garde le dernier mot : une date donnée hors de la période reste à vérifier, et un montant saisi
- * n'est prouvé que si l'arithmétique de la pièce le ferme.
+ * personne a donné elle-même (le nom de l'émetteur corrigé, une date saisie, un montant corrigé)
+ * est prouvé PAR LA PERSONNE : la mauvaise lecture du jeton qu'il remplace ne le dit plus « à
+ * vérifier ». Le calcul garde le dernier mot : une date donnée hors de la période reste à vérifier,
+ * et un montant corrigé que l'arithmétique de la pièce ne ferme pas reste « à vérifier »
+ * (`ne_ferme_pas`) — l'écran le dit « corrigé par vous · total à revoir ». Fermé, il est prouvé par
+ * la personne et non « par le calcul » : c'est elle qui l'a donné (8 décembre 2026).
  *
  * ================================================================ CE QUE C'EST
  *
@@ -83,7 +85,8 @@ export interface FaitsParChamp {
   emetteurRecoupe: boolean;
   /**
    * Les champs que la personne a donnés elle-même, au crayon (chemins de citation : `issuer`,
-   * `document_date`). Un montant n'y figure pas : saisi, il se juge par le calcul.
+   * `document_date`, `totals.vat`…). Un montant donné reste jugé par le calcul : prouvé par la
+   * personne si l'arithmétique ne le contredit pas, à vérifier sinon.
    */
   donnes?: readonly string[];
 }
@@ -100,16 +103,24 @@ export interface LectureParChamp {
 
 export function etatsDeLecture(f: FaitsParChamp): LectureParChamp {
   const champs: Record<string, EtatDeChamp> = {};
-  for (const [champ, confiance] of Object.entries(f.confiance)) {
+  // Un champ donné sans jeton lu (un montant que la lecture n'avait pas trouvé) a son état aussi.
+  const tous = new Set([...Object.keys(f.confiance), ...(f.donnes ?? [])]);
+  for (const champ of tous) {
+    const confiance = f.confiance[champ] ?? 0;
     const propre = f.propres?.[champ] ?? confiance;
     const bienLu = propre >= f.reserve;
-    if (f.fermes.includes(champ)) {
+    const donne = f.donnes?.includes(champ) ?? false;
+    if (donne && MONTANT.test(champ)) {
+      champs[champ] = NE_FERMENT_PAS.has(f.arithmetique)
+        ? { etat: "a_verifier", raison: "ne_ferme_pas" }
+        : { etat: "prouve", preuve: "personne" };
+    } else if (f.fermes.includes(champ)) {
       champs[champ] = { etat: "prouve", preuve: "calcul" };
     } else if (champ === CHAMP_DATE && f.date === "hors_periode") {
       champs[champ] = { etat: "a_verifier", raison: "date_hors_periode" };
     } else if (champ === CHAMP_EMETTEUR && f.emetteurRecoupe) {
       champs[champ] = { etat: "prouve", preuve: "matricule" };
-    } else if (!MONTANT.test(champ) && f.donnes?.includes(champ)) {
+    } else if (donne) {
       champs[champ] = { etat: "prouve", preuve: "personne" };
     } else if (MONTANT.test(champ) && NE_FERMENT_PAS.has(f.arithmetique)) {
       champs[champ] = { etat: "a_verifier", raison: "ne_ferme_pas" };

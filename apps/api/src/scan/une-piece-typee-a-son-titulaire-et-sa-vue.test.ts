@@ -61,10 +61,10 @@ describe(
 
     let n = 0;
     /** Une pièce dont la lecture de facture n'a rien lu : tout ce qu'elle dit vient de sa grille. */
-    async function pieceVideDeFacture() {
+    async function pieceVideDeFacture(tenantId = societe) {
       n += 1;
       const p = (await rpc(dirigeant, "capture.enregistrer", {
-        tenantId: societe,
+        tenantId,
         source: "pdf",
         vis: "entite",
         idempotencyKey: `${marque}-${n}`,
@@ -452,6 +452,117 @@ describe(
         const id = await pieceVideDeFacture();
         await inscrire(id, "releve_bancaire", releve(false));
         assert.equal(await vue(etranger, id), null);
+      });
+    });
+
+    describe("l'écran d'une carte fiscale et d'une déclaration CNSS suit sa famille", () => {
+      type Valeur = {
+        role: string;
+        valeur: string | null;
+        masquee: boolean;
+        citation: { page: number; bbox: Record<string, number> } | null;
+      };
+      type VueDeFamille = {
+        grille: string;
+        groupes: Array<{ code: string; valeurs: Valeur[] }>;
+        rangees: Array<{ valeurs: Valeur[] }>;
+        ecran: {
+          famille: string;
+          groupeCle: string;
+          controle: string;
+          onglets: string[];
+          echeancePosee: boolean;
+        } | null;
+      };
+      const vue = (id: string) =>
+        rpc(dirigeant, "capture.vueDeLaLecture", id) as Promise<VueDeFamille>;
+      const valeur = (v: VueDeFamille, groupe: string, role: string) =>
+        v.groupes.find((g) => g.code === groupe)!.valeurs.find((x) => x.role === role)!;
+
+      it("la carte : son matricule en information clé, comparé à la fiche, et sa citation", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "carte_identification_fiscale", [
+          ["raison_sociale", nom, "conforme"],
+          ["matricule_fiscal_complet", mf, "conforme"],
+          ["date_delivrance", "2026-09-02", "conforme"],
+        ]);
+        const v = await vue(id);
+        assert.deepEqual(v.ecran, {
+          famille: "fiscal",
+          groupeCle: "matricule",
+          controle: "matricule",
+          onglets: ["lecture", "piece", "suivi"],
+          echeancePosee: false,
+        });
+        const m = valeur(v, "matricule", "matricule");
+        assert.equal(m.valeur, mf);
+        assert.equal(m.masquee, false);
+        assert.equal(m.citation?.page, 1);
+        assert.deepEqual(Object.keys(m.citation?.bbox ?? {}).sort(), ["x0", "x1", "y0", "y1"]);
+        // Non lue : ni valeur, ni citation.
+        assert.equal(valeur(v, "titulaire", "forme_juridique").citation, null);
+      });
+
+      it("la CNSS : lecture seule, l'échéance posée par le comptable, les données personnelles masquées", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "declaration_cnss_trimestrielle", [
+          ["employeur_numero_cnss", "123456306", "conforme"],
+          ["masse_salariale_declaree", "12500000", "conforme"],
+          ["ligne_nom_prenom", "SALARIE FICTIF", "conforme", 1],
+          ["ligne_cin", "01234567", "conforme", 1],
+          ["ligne_matricule_cnss", "987654321", "conforme", 1],
+        ]);
+        const v = await vue(id);
+        assert.equal(v.ecran?.famille, "social");
+        assert.equal(v.ecran?.echeancePosee, true);
+        assert.equal(v.ecran?.groupeCle, "masse");
+        const affiliation = valeur(v, "sous_titre", "affiliation");
+        assert.deepEqual([affiliation.valeur, affiliation.masquee], ["••• 306", true]);
+        assert.equal(valeur(v, "masse", "masse_salariale").valeur, "12500.000");
+        const brut = JSON.stringify(v);
+        for (const secret of ["01234567", "987654321", "123456306"])
+          assert.ok(!brut.includes(secret), `${secret} ne sort pas de la base`);
+      });
+
+      it("une carte lue comme telle, même déclarée autrement, ne fige pas le matricule", async () => {
+        const fige = async () =>
+          (
+            await admin.query<{ r: boolean }>(`select app.matricule_fige_par_les_pieces($1) as r`, [
+              societe,
+            ])
+          ).rows[0]!.r;
+        // La société a déjà d'autres pièces (les cas plus haut) : figé. On le vérifie sur une
+        // société neuve, dont la seule pièce est une carte lue sous un autre type déclaré.
+        assert.equal(await fige(), true);
+        const neuve = await sousIdentite(dirigeant.id, async (db) => {
+          const { rows } = await organisationDEssai(db, `$1, $2, $3, $4, 'TN', 'TND'`, [
+            "pme",
+            `${nom} BIS`,
+            "mandate",
+            matriculeDEssai("B", "M"),
+          ]);
+          return rows[0]!.id;
+        });
+        try {
+          const figee = async () =>
+            (
+              await admin.query<{ r: boolean }>(
+                `select app.matricule_fige_par_les_pieces($1) as r`,
+                [neuve],
+              )
+            ).rows[0]!.r;
+          const id = await pieceVideDeFacture(neuve);
+          assert.equal(await figee(), true, "déclarée autrement, lue comme une facture : figé");
+          await inscrire(id, "carte_identification_fiscale", [["raison_sociale", nom, "conforme"]]);
+          assert.equal(await figee(), false, "lue comme une carte : le matricule se corrige");
+        } finally {
+          await admin.query(
+            `update identity.organizations
+                set archived_at = now(), archived_reason = 'fixture de test automatisé'
+              where id = $1 and archived_at is null`,
+            [neuve],
+          );
+        }
       });
     });
 

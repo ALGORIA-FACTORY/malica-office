@@ -349,7 +349,17 @@ function Dossier() {
                             >
                               <ApercuDePiece pieceId={p.id} className="vignette" />
                               <span className="bd">
-                                <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
+                                <b>
+                                  {/* Une pièce lue sans émetteur (une déclaration dont
+                                      l'employeur n'est pas lu) n'est pas « non lue » :
+                                      elle porte le nom de son type. */}
+                                  {p.emetteur ??
+                                    (e === "nonLue"
+                                      ? null
+                                      : sept.types.find((x) => x.code === p.typeDeDocument)
+                                          ?.libelle) ??
+                                    t("pme.capture.pieceNonLue")}
+                                </b>
                                 <span>
                                   <i data-ton={tonDe(e)} />
                                   {[nom ? t(nom.cle) : null, jour(p.dateDocument ?? p.createdAt)]

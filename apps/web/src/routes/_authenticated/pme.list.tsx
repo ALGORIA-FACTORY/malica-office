@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { AvisDeSuppression } from "@/components/malica/avis-de-suppression";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { CarteDeGroupe, IconeCalendrier } from "@/components/malica/carte-de-groupe";
 import { RangeeDesSieges, type Siege } from "@/components/malica/rangee-des-sieges";
@@ -454,6 +455,7 @@ function Bibliotheque() {
       </div>
       <div className="pad">
         <h1>{t("pme.home.bibliotheque")}</h1>
+        <AvisDeSuppression />
 
         {/*
          * Ce que la bibliothèque contient, et ce que le forfait laisse. Les

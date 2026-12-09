@@ -69,8 +69,8 @@ const ETAPES_PAR_TYPE: Readonly<Record<string, readonly MessageKey[]>> = {
   ],
   declaration_cnss: [
     "pme.lecture.hf.titre",
-    "pme.lecture.hf.parties.declaration_cnss",
     "pme.lecture.hf.contenu.declaration_cnss",
+    "pme.lecture.hf.preuve.declaration_cnss",
   ],
 };
 
