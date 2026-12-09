@@ -5534,9 +5534,6 @@ export const en: Dict = {
   "pme.vue.groupe.declaration": "Return",
   "pme.vue.groupe.decisions": "Decisions and signatories",
   "pme.vue.groupe.frais": "Fees",
-  "pme.vue.role.acte_du": "Date of the deed",
-  "pme.vue.role.signe_le": "Signed on",
-  "pme.vue.role.paye_le": "Paid on",
   "pme.vue.role.montant_recu": "Amount received",
   "pme.vue.groupe.montant": "Amount received",
   "pme.vue.note.statuts":
@@ -5639,14 +5636,11 @@ export const en: Dict = {
   "pme.famille.titre.bail_commercial": "Lease",
   "pme.famille.titre.recu_quittance": "Receipt",
   "pme.famille.titre.sans_grille": "Document",
-  "pme.famille.sous.paye_le": "Paid on {valeur}",
   "pme.famille.controle.prouve.recu_quittance": "The amount received adds up on the document",
   "pme.famille.etat.nonReconnue": "Type not recognised",
   "pme.famille.nonReconnu.titre": "I did not recognise this document",
   "pme.famille.nonReconnu.question": "What is this document?",
   "pme.famille.nonReconnu.choisir": "Choose the type",
-  "pme.famille.nonReconnu.aide":
-    "Choose its type and I will file it in the right folder. I assume nothing about its content.",
   "pme.famille.nonReconnu.choisi":
     "Filed under “{dossier}”, as you chose. I do not read it again under this type: nothing is assumed about its content.",
   "pme.famille.nonReconnu.changer": "Change the type",
@@ -6869,4 +6863,7 @@ export const en: Dict = {
   "tour.licences.effet.reprendre": "The licence is served again.",
   "tour.licences.confirmer": "Confirm",
   "tour.licences.aucune": "No licence.",
+  "pme.famille.geste.transmettre": "Send to the accountant",
+  "pme.famille.geste.classer": "File in the company",
+  "pme.famille.geste.prive": "Keep private",
 };

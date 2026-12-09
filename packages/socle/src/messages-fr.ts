@@ -5677,9 +5677,6 @@ export const fr = {
   "pme.vue.groupe.declaration": "Déclaration",
   "pme.vue.groupe.decisions": "Décisions et signataires",
   "pme.vue.groupe.frais": "Frais",
-  "pme.vue.role.acte_du": "Date de l’acte",
-  "pme.vue.role.signe_le": "Signé le",
-  "pme.vue.role.paye_le": "Payé le",
   "pme.vue.role.montant_recu": "Montant reçu",
   "pme.vue.groupe.montant": "Montant reçu",
   "pme.vue.note.statuts":
@@ -5782,14 +5779,11 @@ export const fr = {
   "pme.famille.titre.bail_commercial": "Bail",
   "pme.famille.titre.recu_quittance": "Reçu",
   "pme.famille.titre.sans_grille": "Document",
-  "pme.famille.sous.paye_le": "Payé le {valeur}",
   "pme.famille.controle.prouve.recu_quittance": "Le montant reçu se recompte sur la pièce",
   "pme.famille.etat.nonReconnue": "Type non reconnu",
   "pme.famille.nonReconnu.titre": "Je n’ai pas reconnu ce document",
   "pme.famille.nonReconnu.question": "Quel est ce document ?",
   "pme.famille.nonReconnu.choisir": "Choisir le type",
-  "pme.famille.nonReconnu.aide":
-    "Choisissez son type : je la range au bon dossier. Je n’affirme rien sur son contenu.",
   "pme.famille.nonReconnu.choisi":
     "Rangée en « {dossier} », sur votre choix. Je ne la relis pas sous ce type : rien n’est affirmé sur son contenu.",
   "pme.famille.nonReconnu.changer": "Changer le type",
@@ -7104,6 +7098,9 @@ export const fr = {
   "tour.licences.effet.reprendre": "La licence est de nouveau servie.",
   "tour.licences.confirmer": "Confirmer",
   "tour.licences.aucune": "Aucune licence.",
+  "pme.famille.geste.transmettre": "Transmettre au comptable",
+  "pme.famille.geste.classer": "Classer dans la société",
+  "pme.famille.geste.prive": "Garder en privé",
 } as const;
 
 export type MessageKey = keyof typeof fr;

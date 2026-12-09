@@ -5299,9 +5299,6 @@ export const ar: Dict = {
   "pme.vue.groupe.declaration": "التصريح",
   "pme.vue.groupe.decisions": "القرارات والموقّعون",
   "pme.vue.groupe.frais": "المصاريف",
-  "pme.vue.role.acte_du": "تاريخ العقد",
-  "pme.vue.role.signe_le": "أُمضي في",
-  "pme.vue.role.paye_le": "دُفع في",
   "pme.vue.role.montant_recu": "المبلغ المقبوض",
   "pme.vue.groupe.montant": "المبلغ المقبوض",
   "pme.vue.note.statuts":
@@ -5403,14 +5400,11 @@ export const ar: Dict = {
   "pme.famille.titre.bail_commercial": "عقد كراء",
   "pme.famille.titre.recu_quittance": "وصل",
   "pme.famille.titre.sans_grille": "وثيقة",
-  "pme.famille.sous.paye_le": "دُفع في {valeur}",
   "pme.famille.controle.prouve.recu_quittance": "المبلغ المقبوض متطابق مع الوثيقة",
   "pme.famille.etat.nonReconnue": "نوع غير معروف",
   "pme.famille.nonReconnu.titre": "لم أتعرّف على هذه الوثيقة",
   "pme.famille.nonReconnu.question": "ما هذه الوثيقة؟",
   "pme.famille.nonReconnu.choisir": "اختيار النوع",
-  "pme.famille.nonReconnu.aide":
-    "اختاروا نوعها وسأرتّبها في الملف المناسب. لا أؤكّد شيئًا عن محتواها.",
   "pme.famille.nonReconnu.choisi":
     "رُتّبت في «{dossier}» حسب اختياركم. لا أعيد قراءتها بهذا النوع: لا شيء مؤكّد عن محتواها.",
   "pme.famille.nonReconnu.changer": "تغيير النوع",
@@ -6585,4 +6579,7 @@ export const ar: Dict = {
   "tour.licences.effet.reprendre": "يُخدم الترخيص مجددًا.",
   "tour.licences.confirmer": "تأكيد",
   "tour.licences.aucune": "لا يوجد ترخيص.",
+  "pme.famille.geste.transmettre": "إرسال إلى المحاسب",
+  "pme.famille.geste.classer": "الترتيب في الشركة",
+  "pme.famille.geste.prive": "الاحتفاظ بها في الخاص",
 };

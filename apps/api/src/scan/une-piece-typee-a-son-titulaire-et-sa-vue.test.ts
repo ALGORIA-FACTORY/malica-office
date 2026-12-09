@@ -630,13 +630,18 @@ describe(
         (
           await admin.query<GrilleHorsFacture>(
             `select g.code as grille, g.document_type as type,
-                    (select v.champ_code from ref.grille_vue v
-                      where v.pack_version_id = g.pack_version_id and v.grille_code = g.code
-                        and v.section = 'resume' order by v.ordre limit 1) as champ,
+                    -- Un écran sobre n'a pas de vue : un champ de sa grille suffit à la lire.
+                    coalesce((select v.champ_code from ref.grille_vue v
+                               where v.pack_version_id = g.pack_version_id and v.grille_code = g.code
+                                 and v.section = 'resume' order by v.ordre limit 1),
+                             (select c.code from ref.grille_champs c
+                               where c.grille_id = g.id order by c.code limit 1)) as champ,
                     coalesce((select c.type from ref.grille_vue v
                                join ref.grille_champs c on c.grille_id = g.id and c.code = v.champ_code
                               where v.pack_version_id = g.pack_version_id and v.grille_code = g.code
-                                and v.section = 'resume' order by v.ordre limit 1), 'texte') as nature
+                                and v.section = 'resume' order by v.ordre limit 1),
+                             (select c.type from ref.grille_champs c
+                               where c.grille_id = g.id order by c.code limit 1), 'texte') as nature
                from ref.grilles g
                join ref.document_types d on d.code = g.document_type
               where g.pack_version_id = $1
@@ -655,8 +660,9 @@ describe(
           famille: string;
           groupe_cle: string | null;
           controle: string;
+          onglets: string[];
         }>(
-          `select grille_code, famille, groupe_cle, controle from ref.grille_ecran
+          `select grille_code, famille, groupe_cle, controle, onglets from ref.grille_ecran
              where pack_version_id = $1`,
           [packId],
         );
@@ -674,8 +680,11 @@ describe(
           const roles = vue.filter((v) => v.grille_code === e.grille_code);
           if (e.groupe_cle !== null && !roles.some((v) => v.groupe === e.groupe_cle))
             manques.push(`${e.grille_code}: groupe clé ${e.groupe_cle} absent de la vue`);
-          if (e.controle !== "type" && roles.length === 0)
-            manques.push(`${e.grille_code}: aucune vue`);
+          // Sans vue, l'écran est sobre : rien à relire, la pièce et son suivi (9 décembre 2026).
+          if (roles.length === 0 && e.onglets.some((o) => o !== "piece" && o !== "suivi"))
+            manques.push(`${e.grille_code}: aucune vue, mais un onglet à relire`);
+          if (e.groupe_cle === null && e.controle !== "type" && e.controle !== "moteur")
+            manques.push(`${e.grille_code}: contrôle ${e.controle} sans groupe clé`);
           const cles = [
             `pme.famille.${e.famille}`,
             `pme.famille.titre.${e.grille_code}`,
@@ -699,6 +708,7 @@ describe(
         const valeurDEssai = (nature: string) =>
           nature === "montant" ? "1000000" : nature === "date" ? "2026-03-15" : "VALEUR FICTIVE";
         for (const g of await grillesHorsFacture()) {
+          assert.ok(g.champ, `${g.type} (${g.grille}) a un champ à inscrire`);
           const id = await pieceVideDeFacture();
           await inscrire(id, g.grille, [[g.champ, valeurDEssai(g.nature), "conforme"]]);
           const v = (await rpc(dirigeant, "capture.vueDeLaLecture", id)) as {

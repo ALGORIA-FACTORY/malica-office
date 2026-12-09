@@ -762,14 +762,31 @@ function versEcranDeLaFamille(
  * question du type. `null` : la pièce n'a pas été lue, ou sa dernière lecture a une grille.
  */
 async function vueSansGrille(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+  const { rows } = await db.query<{ sans: boolean | null }>(
+    `select x.grille_id is null as sans from capture.champs_lus x
+      where x.piece_id = $1 order by x.created_at desc, x.lecture_id limit 1`,
+    [pieceId],
+  );
+  return rows[0]?.sans ? vueDeLEcranSeul(db, pieceId, GRILLE_DE_LA_PIECE_NON_RECONNUE) : null;
+}
+
+/**
+ * La vue d'une pièce dont l'écran n'affirme AUCUNE valeur : la pièce non reconnue, ou un document
+ * de référence (statuts, extrait RNE, attestation CNSS, contrat, bail) que la décision du dirigeant
+ * du 9 décembre 2026 réduit à son type et à son aperçu — sa grille n'a aucune ligne de vue. L'écran
+ * est celui que `ref.grille_ecran` décrit pour la grille, au pack du dossier ; `null` sans écran.
+ */
+async function vueDeLEcranSeul(
+  db: Requete,
+  pieceId: string,
+  grille: string,
+): Promise<VueDeLaLecture | null> {
   const { rows } = await db.query<{ pack: string }>(
     `select jp.id as pack
        from pieces_v pv
        join organizations_v o on o.id = pv.tenant_id
        join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
       where pv.id = $1
-        and (select x.grille_id is null from capture.champs_lus x
-              where x.piece_id = pv.id order by x.created_at desc, x.lecture_id limit 1)
       order by jp.effective_from desc
       limit 1`,
     [pieceId],
@@ -782,10 +799,10 @@ async function vueSansGrille(db: Requete, pieceId: string): Promise<VueDeLaLectu
     controle: EcranDeLaFamille["controle"];
     onglets: string[];
     echeance_posee: boolean;
-  }>(ECRAN_DE_LA_GRILLE, [pack, GRILLE_DE_LA_PIECE_NON_RECONNUE]);
+  }>(ECRAN_DE_LA_GRILLE, [pack, grille]);
   const ecran = versEcranDeLaFamille(ecrans[0]);
   if (!ecran) return null;
-  return construireLaVue(GRILLE_DE_LA_PIECE_NON_RECONNUE, [], [], { montant: (m) => m }, ecran);
+  return construireLaVue(grille, [], [], { montant: (m) => m }, ecran);
 }
 
 /** Le sens (achat ou vente) que porte un type déclaré, ou `null`. */
@@ -1839,7 +1856,8 @@ export const capture = {
         order by v.ordre`,
       [pieceId, grille],
     );
-    if (roles.length === 0) return null;
+    // Aucune ligne de vue : l'écran de la grille, s'il en a un, sans aucune valeur affichée.
+    if (roles.length === 0) return vueDeLEcranSeul(db, pieceId, grille);
     const { rows: devises } = await db.query<{ exposant: number }>(
       `select exposant from ref.devises where code = $1`,
       [roles[0]!.devise],

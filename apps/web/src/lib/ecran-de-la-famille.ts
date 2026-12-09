@@ -62,6 +62,19 @@ export function ongletsDeLaFamille(vue: VueDeLaLecture): OngletDeLaFamille[] {
   );
 }
 
+/**
+ * Un écran SOBRE : rien d'autre à lire que la pièce et son suivi (`ref.grille_ecran.onglets`) —
+ * statuts, extrait RNE, attestation CNSS, contrat, bail, reçu, pièce non reconnue (décision du
+ * dirigeant, 9 décembre 2026). Il garde l'en-tête de la fiche (le type en titre, la vignette, le
+ * statut, la pastille du type et son crayon), trois gestes et peu de mots. Une famille qui a une
+ * lecture ou des rangées à relire (carte fiscale, CNSS trimestrielle, PV, relevé) garde son écran.
+ * La base le dit par ses onglets : aucune famille n'est nommée ici.
+ */
+export function ecranSobre(vue: VueDeLaLecture): boolean {
+  const onglets = vue.ecran?.onglets ?? [];
+  return onglets.length > 0 && onglets.every((o) => o === "piece" || o === "suivi");
+}
+
 /** Les groupes de l'onglet Lecture : tout ce que la tête, la carte clé et un onglet propre ne montrent pas. */
 export function groupesDeLaLecture(vue: VueDeLaLecture): VueDeLaLecture["groupes"] {
   const aLeurOnglet = new Set(ongletsDeLaFamille(vue).flatMap((o) => (o.groupe ? [o.groupe] : [])));

@@ -23,8 +23,18 @@
  * Lecture seule : rien ne se corrige au crayon sur ces familles. Le seul geste qui écrit une donnée
  * est la correction du matricule de la société d'après la carte, par sa porte auditée
  * (`organisation_corriger_matricule`). Aucune échéance n'est calculée : elle est posée par le
- * comptable ou la Tour. Les gestes du circuit (ranger, transmettre, garder, supprimer) sont ceux de
- * `use-gestes-du-circuit.ts`, par leurs seules portes.
+ * comptable ou la Tour. Les gestes du circuit sont ceux de la fiche d'une facture, par le même
+ * composant (`gestes-de-la-piece.tsx`) : envoyer, garder, ranger, rappeler, demander la suppression,
+ * supprimer, renvoyer ou garder un retour du comptable, mettre au privé, retourner au siège.
+ *
+ * ================================================================ L'ÉCRAN SOBRE
+ *
+ * Une famille qui n'a rien d'autre à lire que la pièce (`ecranSobre` : statuts, extrait RNE,
+ * attestation CNSS, contrat, bail, reçu, pièce non reconnue — décision du dirigeant, 9 décembre
+ * 2026) prend l'en-tête de la fiche : le TYPE en titre (jamais « Pièce », sans crayon), la vignette,
+ * le statut, la pastille « famille · type » et son crayon. Aucun champ, sauf le montant reçu d'un
+ * reçu prouvé par le moteur. Puis la note, trois gestes (« Transmettre au comptable », « Classer dans
+ * la société », « Garder en privé ») et peu de mots.
  *
  * Le vocabulaire des états et des gestes est celui de l'écran commun : `MotDuChamp` (lu, prouvé,
  * à vérifier), `BoutonDEnregistrement` (la roue, puis la coche, jamais « Enregistré. »),
@@ -33,19 +43,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
 
+import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { DocumentView } from "@/components/malica/document-view";
+import {
+  CarteDeDecision,
+  CarteDuCircuit,
+  CarteDuRetourDuCircuit,
+  decisionDuCircuit,
+  DemandesDuCircuit,
+  GestesQuiFinissent,
+  gestesSobres,
+  RefusDuRappel,
+  retourDuCircuit,
+  SortiesDuCircuit,
+  useGestesDeLaPiece,
+} from "@/components/malica/gestes-de-la-piece";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { MalicaAvatar } from "@/components/malica/office-ui";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { usePme } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
-import {
-  useEnvoyer,
-  useGarder,
-  useResteAEnvoyer,
-  useSupprimer,
-} from "@/hooks/use-gestes-du-circuit";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
@@ -55,6 +73,7 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import {
   aRapprocher,
   controleDeLaFamille,
+  ecranSobre,
   etatDeLaTete,
   etatDeLaValeur,
   montantAVerifier,
@@ -73,6 +92,8 @@ import { isoleEnLtr, jourOuInstant, momentDeLEnvoi } from "@/lib/lisible";
 import { motDuStatut } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
 import type { Citation } from "@malica/socle/ports/repositories";
+import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
+import { statutDuCircuit, TON_PME } from "@malica/socle/statut-d-envoi";
 import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 
 import "@/styles-pme-famille.css";
@@ -108,13 +129,13 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const cabinet = useMonCabinet(pme.tenantId);
   const { signaler, region } = useRetourDuGeste();
   const ecran = vue.ecran!;
+  const sobre = ecranSobre(vue);
   const onglets = ongletsDeLaFamille(vue);
   const [onglet, setOnglet] = useState(onglets[0]?.code ?? "piece");
   const [zone, setZone] = useState<Citation | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [matriculeGarde, setMatriculeGarde] = useState(false);
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
-  const [supprimerOuvert, setSupprimerOuvert] = useState(false);
   const [choisirLeType, setChoisirLeType] = useState(false);
 
   const dossier = useQuery({
@@ -133,6 +154,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const mise: MiseEnForme = { t, locale, devise: pme.currency, jour };
   const tete = teteDeLaFamille(vue, mise);
   const etat = etatDeLaTete(vue);
+  const puceDuType = `${t(cle(`pme.famille.${ecran.famille}`))} · ${t(cle(`pme.famille.titre.${vue.grille}`))}`;
 
   /* ---------------------------------------------------- le matricule, comparé à la fiche */
   const cles = ecran.groupeCle ? valeursDuGroupe(vue, ecran.groupeCle) : [];
@@ -183,6 +205,18 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         lectureRefusee: dossier.data!.lectureRefusee ?? null,
       }
     : null;
+  /** Le statut du Socle, le même que la liste : sans comptabilité, la pièce est « Rangée ». */
+  const statut =
+    piece && dossier.data
+      ? statutDuCircuit({
+          vis: piece.vis,
+          status: piece.status,
+          gardeeLe: piece.gardeeLe ?? null,
+          suivi: dossier.data.suivi,
+          circuit: dossier.data.circuit,
+          comptabilite: cabinet.isSuccess ? cabinet.data !== null : null,
+        })
+      : null;
   const invalider = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
@@ -190,44 +224,30 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) }),
     ]);
   };
-  const resteAEnvoyerDe = useResteAEnvoyer(pme.tenantId);
-  const envoyer = useEnvoyer(pme.tenantId, faits, {
-    onSuccess: async () => {
-      await invalider();
-      signaler("statut", t("pme.transmettre.faite", { cabinet: cabinet.data?.name ?? "" }), "ok");
-    },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
-  const garder = useGarder(pme.tenantId, faits, {
-    onSuccess: async () => {
-      await invalider();
-      signaler("statut", t("pme.garder.confirme"), "ok");
-    },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
-  const supprimer = useSupprimer(pme.tenantId, faits, {
-    onSuccess: async () => {
+  const g = useGestesDeLaPiece({
+    pieceId,
+    faits,
+    statut,
+    auteurDuCircuit: dossier.data?.circuit?.auteur ?? null,
+    vueParLeCabinet: dossier.data?.suivi?.vuePar ?? null,
+    ou: OU,
+    invalider,
+    surErreur: setErreur,
+    surEnvoyee: () =>
+      signaler("statut", t("pme.transmettre.faite", { cabinet: cabinet.data?.name ?? "" }), "ok"),
+    surGardee: () => signaler("statut", t("pme.garder.confirme"), "ok"),
+    surRangee: () => signaler("statut", t("pme.famille.suivi.bibliotheque"), "ok"),
+    surSupprimee: async () => {
       await invalider();
       revenir("/pme/list");
     },
-    onError: (e: unknown) => {
-      setSupprimerOuvert(false);
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
   });
-  /**
-   * Ranger : la sortie de l'espace privé vers la bibliothèque de la société (`entite`). Ce n'est
-   * pas une transmission — seul `partage` prévient le cabinet ; la porte est celle de l'écran commun.
-   */
-  const ranger = useMutation({
-    mutationFn: () => office().collab.setPieceVis(pieceId, "entite"),
-    onSuccess: async () => {
-      setErreur(null);
-      await invalider();
-      signaler("statut", t("pme.famille.suivi.bibliotheque"), "ok");
-    },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
+  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
+  const allerA = (o: string) => {
+    if (!onglets.some((x) => x.code === o)) return;
+    setOnglet(o);
+    document.getElementById("onglets-de-la-piece")?.scrollIntoView({ behavior: "smooth" });
+  };
   /**
    * LE TYPE NON RECONNU (contrôle `type`) : la personne choisit le type, par la feuille et la porte
    * de l'écran commun (`QuestionDuType`, `capture.preciser`), et le jugement suit (`analyser`). La
@@ -312,18 +332,38 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   /* ------------------------------------------------------------------ la décision */
   const proposition = etatMatricule?.proposition ?? null;
   const decision: ReactNode = (() => {
-    if (ecran.controle === "type")
+    // Retournée par le comptable : la carte du retour remplace la décision (renvoyer, garder,
+    // supprimer, selon le circuit). Tant que le retour se lit, aucune carte.
+    if (retourSeLit)
       return (
+        <div className="f-dec az" role="status">
+          <p className="f-dec-titre">{t("common.loading")}</p>
+        </div>
+      );
+    if (retourEnCours)
+      return (
+        <CarteDuRetourDuCircuit
+          g={g}
+          retour={retourEnCours}
+          onGeste={() => allerA("suivi")}
+          onReprendreLaPhoto={() =>
+            piece && pme.reprendreLaPhoto({ id: piece.id, vis: piece.vis, ensuite: "fiche" })
+          }
+          onVoirLeFait={() => allerA("suivi")}
+        />
+      );
+    const typeAChoisir =
+      ecran.controle === "type" ? (
         <div className="f-dec am" data-retour-cle="type">
           <div className="f-dec-tete">
             <MalicaAvatar size={44} alt="Malica" rond />
             <div>
               <p className="f-dec-titre">{t("pme.famille.nonReconnu.question")}</p>
-              <p className="f-dec-sous">
-                {typeChoisi && libelleDuDossier
-                  ? t("pme.famille.nonReconnu.choisi", { dossier: libelleDuDossier })
-                  : t("pme.famille.nonReconnu.aide")}
-              </p>
+              {typeChoisi && libelleDuDossier ? (
+                <p className="f-dec-sous">
+                  {t("pme.famille.nonReconnu.choisi", { dossier: libelleDuDossier })}
+                </p>
+              ) : null}
             </div>
           </div>
           <div className="f-dec-gestes">
@@ -340,7 +380,26 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             />
           </div>
         </div>
+      ) : null;
+    if (sobre) {
+      // Le siège envoie au propriétaire, le propriétaire tranche ce qu'il en a reçu : la décision
+      // du circuit. Sinon, les trois gestes ; décidée, la carte du résultat.
+      const duSiege = g.auProprietaire || g.recu ? decisionDuCircuit(g, t) : null;
+      return (
+        <>
+          {typeAChoisir}
+          {!piece ? null : duSiege ? (
+            <CarteDeDecision decision={duSiege} sansSous />
+          ) : (
+            <GestesQuiFinissent
+              gestes={gestesSobres(g, t)}
+              apres={<CarteDuCircuit g={g} sobre />}
+            />
+          )}
+        </>
       );
+    }
+    if (typeAChoisir) return typeAChoisir;
     if (proposition && !matriculeGarde)
       return (
         <div className="f-dec am">
@@ -390,61 +449,32 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </div>
       );
     if (!piece) return null;
-    const gestes = (question: string, principal: ReactNode, second: ReactNode) => (
-      <div className="f-dec">
-        <div className="f-dec-tete">
-          <MalicaAvatar size={44} alt="Malica" rond />
-          <p className="f-dec-titre">{question}</p>
-        </div>
-        <div className={second ? "f-dec-gestes deux" : "f-dec-gestes"}>
-          {principal}
-          {second}
-        </div>
-      </div>
-    );
-    const garderChezMoi = garder ? (
-      <BoutonDEnregistrement
-        libelle={t("pme.garder.action")}
-        libelleEnCours={t("pme.enregistrement.enCours")}
-        fait={t("pme.garder.confirme")}
-        enCours={garder.isPending}
-        faitLe={0}
-        classe=""
-        onClick={() => garder.mutate()}
-      />
-    ) : null;
     if (piece.vis === "personnel")
-      return gestes(
-        libelleDuDossier
-          ? t("pme.famille.ranger.question", { dossier: libelleDuDossier })
-          : t("pme.famille.ranger.bibliotheque"),
-        <BoutonDEnregistrement
-          libelle={t("pme.prive.ranger")}
-          libelleEnCours={t("pme.enregistrement.enCours")}
-          fait={t("pme.famille.suivi.bibliotheque")}
-          enCours={ranger.isPending}
-          faitLe={0}
-          classe="pr"
-          onClick={() => ranger.mutate()}
-        />,
-        null,
+      return (
+        <div className="f-dec">
+          <div className="f-dec-tete">
+            <MalicaAvatar size={44} alt="Malica" rond />
+            <p className="f-dec-titre">
+              {libelleDuDossier
+                ? t("pme.famille.ranger.question", { dossier: libelleDuDossier })
+                : t("pme.famille.ranger.bibliotheque")}
+            </p>
+          </div>
+          <div className="f-dec-gestes">
+            <BoutonDEnregistrement
+              libelle={t("pme.prive.ranger")}
+              libelleEnCours={t("pme.enregistrement.enCours")}
+              fait={t("pme.famille.suivi.bibliotheque")}
+              enCours={g.versLaSociete.isPending}
+              faitLe={0}
+              classe="pr"
+              onClick={() => g.versLaSociete.mutate()}
+            />
+          </div>
+        </div>
       );
-    if (envoyer && faits && resteAEnvoyerDe(faits) === "cabinet" && cabinet.data)
-      return gestes(
-        t("pme.transmettre.question", { cabinet: cabinet.data.name }),
-        <BoutonDEnregistrement
-          libelle={t("pme.transmettre.action")}
-          libelleEnCours={t("pme.envoi.enCours")}
-          fait={t("pme.transmettre.action")}
-          enCours={envoyer.isPending}
-          faitLe={0}
-          incomplet={Boolean(garder?.isPending)}
-          classe="pr"
-          onClick={() => envoyer.mutate()}
-        />,
-        garderChezMoi,
-      );
-    return null;
+    const duCircuit = decisionDuCircuit(g, t);
+    return duCircuit ? <CarteDeDecision decision={duCircuit} /> : null;
   })();
 
   /* ------------------------------------------------------------------ les panneaux */
@@ -538,23 +568,18 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       ) : (
         <p className="fam-note">{t("pme.doc.error")}</p>
       );
+    // Le suivi : où elle est rangée, son passage chez le cabinet, la carte du circuit (sur un écran
+    // sobre, elle suit déjà les gestes), puis les sorties — dont « Supprimer cette pièce ».
     return piece ? (
-      <Suivi
-        piece={piece}
-        suivi={dossier.data!.suivi}
-        nomDuCabinet={dossier.data!.suivi?.vuePar ?? cabinet.data?.name ?? null}
-        supprimer={
-          supprimer
-            ? {
-                ouvert: supprimerOuvert,
-                ouvrir: () => setSupprimerOuvert(true),
-                fermer: () => setSupprimerOuvert(false),
-                confirmer: () => supprimer.mutate(),
-                enCours: supprimer.isPending,
-              }
-            : null
-        }
-      />
+      <>
+        <Suivi
+          piece={piece}
+          suivi={dossier.data!.suivi}
+          nomDuCabinet={dossier.data!.suivi?.vuePar ?? cabinet.data?.name ?? null}
+        />
+        {sobre ? null : <CarteDuCircuit g={g} />}
+        <SortiesDuCircuit g={g} />
+      </>
     ) : null;
   })();
 
@@ -572,21 +597,94 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           </svg>
         </button>
         <span className="ttl">{t(cle(`pme.famille.titre.${vue.grille}`))}</span>
-        <span className="fam-pastille">{t(cle(`pme.famille.${ecran.famille}`))}</span>
+        {sobre ? (
+          <button
+            type="button"
+            className="bk"
+            aria-label={t("pme.piece.plusDActions")}
+            onClick={() => allerA("suivi")}
+          >
+            <svg viewBox="0 0 24 24" className="g" aria-hidden>
+              <circle cx="5" cy="12" r="1.2" />
+              <circle cx="12" cy="12" r="1.2" />
+              <circle cx="19" cy="12" r="1.2" />
+            </svg>
+          </button>
+        ) : (
+          <span className="fam-pastille">{t(cle(`pme.famille.${ecran.famille}`))}</span>
+        )}
       </div>
 
-      <div className="fam-tete">
-        <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
-          <i />
-          {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
-        </span>
-        <h1>
-          {ecran.controle === "type"
-            ? t("pme.famille.nonReconnu.titre")
-            : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
-        </h1>
-        {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
-      </div>
+      {sobre ? (
+        /*
+         * L'EN-TÊTE SOBRE, fidèle à la facture : la vignette, la pastille du circuit, le nom du
+         * type (sans crayon : il ne se corrige pas, il se choisit) et la puce famille · type, dont
+         * le crayon change le type tant que la pièce n'est pas engagée — la base le redit.
+         */
+        <div className="f-id">
+          <button
+            type="button"
+            className="f-vign"
+            aria-label={t("pme.piece.voir")}
+            onClick={() => allerA("piece")}
+          >
+            <ApercuDePiece pieceId={pieceId} />
+          </button>
+          <div className="f-qui">
+            {statut && ecran.controle !== "type" ? (
+              <span className={`f-etat ${TON_PME[statut.statut]}`} data-retour-cle="statut">
+                <i />
+                {g.motDuStatut(statut)}
+              </span>
+            ) : (
+              <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
+                <i />
+                {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
+              </span>
+            )}
+            <div className="f-nom-bloc">
+              <h1 className="f-nom">
+                <span>
+                  {ecran.controle === "type"
+                    ? t("pme.famille.nonReconnu.titre")
+                    : t(cle(`pme.famille.titre.${vue.grille}`))}
+                </span>
+              </h1>
+            </div>
+            <div className="f-typ" data-retour-cle="type">
+              {piece && STATUTS_PRECISABLES.has(piece.status) ? (
+                <button
+                  type="button"
+                  className="puce"
+                  disabled={retyper.isPending}
+                  onClick={() => setChoisirLeType(true)}
+                  aria-label={`${puceDuType} — ${t("pme.piece.type.modifier")}`}
+                >
+                  {puceDuType}
+                  <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                    <path d="M4 20h4L19 9l-4-4L4 16z" />
+                  </svg>
+                </button>
+              ) : (
+                <span className="puce">{puceDuType}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="fam-tete">
+          <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
+            <i />
+            {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
+          </span>
+          <h1>
+            {ecran.controle === "type"
+              ? t("pme.famille.nonReconnu.titre")
+              : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
+          </h1>
+          {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
+        </div>
+      )}
 
       {principale ? (
         <div className="fam-cle" data-retour-cle="cle">
@@ -616,6 +714,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </div>
       ) : null}
 
+      <DemandesDuCircuit g={g} />
+      <RefusDuRappel g={g} />
       {decision}
       {choisirLeType && piece ? (
         <QuestionDuType
@@ -644,6 +744,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       <div
         className={onglets.length > 3 ? "f-ong fam-ong serre" : "f-ong fam-ong"}
         role="tablist"
+        id="onglets-de-la-piece"
         aria-label={t("pme.piece.onglets")}
         style={{ "--n": onglets.length } as CSSProperties}
       >
@@ -690,23 +791,15 @@ function LigneDEcheance() {
   );
 }
 
-/** Où en est la pièce : où elle est rangée, son passage chez le cabinet, et sa suppression. */
+/** Où en est la pièce : où elle est rangée, et son passage chez le cabinet. */
 function Suivi({
   piece,
   suivi,
   nomDuCabinet,
-  supprimer,
 }: {
   piece: { vis: string; createdAt: string };
   suivi: Parameters<typeof ouEnEstLaPiece>[0];
   nomDuCabinet: string | null;
-  supprimer: {
-    ouvert: boolean;
-    ouvrir: () => void;
-    fermer: () => void;
-    confirmer: () => void;
-    enCours: boolean;
-  } | null;
 }) {
   const { t, locale } = useI18n();
   const etapes = ouEnEstLaPiece(suivi);
@@ -736,35 +829,6 @@ function Suivi({
             </div>
           ))}
         </div>
-      ) : null}
-      {supprimer ? (
-        supprimer.ouvert ? (
-          <div className="f-dec ve" role="alertdialog" aria-label={t("pme.supprimer.action")}>
-            <p className="f-dec-titre">{t("pme.supprimer.sur")}</p>
-            <div className="f-dec-gestes deux">
-              <BoutonDEnregistrement
-                libelle={t("pme.supprimer.oui")}
-                libelleEnCours={t("pme.suppression.enCours")}
-                fait={t("pme.supprimer.oui")}
-                enCours={supprimer.enCours}
-                faitLe={0}
-                classe="sup"
-                onClick={supprimer.confirmer}
-              />
-              <button type="button" onClick={supprimer.fermer}>
-                {t("common.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="f-carte">
-            <button type="button" className="f-ligne sup" onClick={supprimer.ouvrir}>
-              <span className="bd">
-                <span className="lb-a">{t("pme.supprimer.action")}</span>
-              </span>
-            </button>
-          </div>
-        )
       ) : null}
     </>
   );

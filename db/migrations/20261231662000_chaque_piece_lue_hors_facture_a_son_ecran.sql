@@ -24,14 +24,18 @@
 --   2. `ref.grille_ecran.controle` admet `type` : le contrôle montré est la question du type, que
 --      la personne tranche (« Je n'ai pas reconnu ce document »). Un tel écran n'a pas de groupe
 --      clé : rien n'est affirmé.
---   3. `ref.grille_vue` pour les six grilles, réduite au minimum (règle du dirigeant, 9 décembre
---      2026) : un document de référence montre son type et sa date ; un reçu, sa date et son
---      montant, qui ne paraît que prouvé par le moteur. Aucun champ de TVA, de HT ni de TTC. Le
---      reste est lu en base pour l'IA et se voit dans l'aperçu de la pièce, jamais comme valeur.
+--   3. `ref.grille_vue` réduite au minimum (décision du dirigeant, 9 décembre 2026) : un document
+--      de référence (statuts, extrait RNE, attestation CNSS, contrat, bail) n'affiche AUCUN champ,
+--      pas même sa date — l'écran dit son type, et l'aperçu de la pièce montre le reste. Un reçu
+--      n'affiche que le montant reçu, qui ne paraît que prouvé par le moteur (sinon « À vérifier
+--      sur la pièce »). Aucun champ de TVA, de HT ni de TTC. Tout reste lu en base pour l'IA.
 --   4. `ref.grille_ecran` pour les six grilles, et pour la grille réservée `sans_grille` : la
 --      pièce que ni un titre ni une déclaration n'a désignée (`20261231661810`). Ses onglets sont la
 --      pièce et son suivi ; son contrôle est la question du type. Les autres ont aussi pour onglets
---      la pièce (son aperçu, en premier) et son suivi : rien d'autre à lire.
+--      la pièce (son aperçu, en premier) et son suivi : rien d'autre à lire. Un document de
+--      référence n'a pas de groupe clé : son écran n'affirme rien, comme celui de la pièce non
+--      reconnue. Seuls les contrôles qui comparent une valeur (`matricule`, `fermeture`) exigent
+--      un groupe clé.
 --   5. `ref.grille_parties` : le nom du client sur la facture (`nom_client`). Sur une facture de
 --      VENTE, l'écran nomme le client, pas la société elle-même (`capture.dossier`). La liste des
 --      pièces typées (`titulaire-des-pieces.ts`) ne lit pas la grille facture : rien n'y change.
@@ -53,14 +57,21 @@ alter table ref.grille_ecran add constraint grille_ecran_controle_check
 
 alter table ref.grille_ecran alter column groupe_cle drop not null;
 alter table ref.grille_ecran drop constraint if exists grille_ecran_groupe_cle_selon_controle;
+-- `type` n'affirme rien : jamais de groupe clé. `matricule` et `fermeture` comparent une valeur
+-- lue : toujours un groupe clé. `moteur` en a un s'il a quelque chose à montrer.
 alter table ref.grille_ecran add constraint grille_ecran_groupe_cle_selon_controle
-  check ((groupe_cle is null) = (controle = 'type'));
+  check (case controle
+           when 'type' then groupe_cle is null
+           when 'moteur' then true
+           else groupe_cle is not null
+         end);
 
 comment on column ref.grille_ecran.groupe_cle is
-  'Le groupe du résumé (`ref.grille_vue.groupe`) qui fait l''information clé. Nul pour le seul '
-  'contrôle `type` : la pièce n''est pas reconnue, rien n''est affirmé.';
+  'Le groupe du résumé (`ref.grille_vue.groupe`) qui fait l''information clé. Nul quand l''écran '
+  'n''affirme aucune valeur : la pièce non reconnue (contrôle `type`), ou un document de référence '
+  '(contrôle `moteur`) qui ne montre que son type et son aperçu.';
 
--- 3. La vue de la lecture des six grilles.
+-- 3. La vue de la lecture : le reçu seul. Les documents de référence n'ont aucune ligne.
 insert into ref.grille_vue
   (pack_version_id, grille_code, section, groupe, role, champ_code, sens_champ_code, ordre,
    masque, fondement, statut, valid_from)
@@ -70,19 +81,12 @@ select p.id, v.grille, 'resume', v.groupe, v.role, v.champ, null, v.ordre, v.mas
        'defaut_a_valider', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   -- Documents de référence (statuts, RNE, attestation CNSS, contrat, bail) : l'écran dit le type
-   -- et la date, rien d'autre (règle du dirigeant, 9 décembre 2026). Le reste de la pièce — noms,
-   -- capital, prix, loyer, clauses — reste lu en base pour l'IA, et se voit dans l'aperçu de la
-   -- pièce ; il n'est jamais affiché comme valeur.
-   ('statuts', 'date', 'acte_du', 'date_acte', 1, null::smallint),
-   ('extrait_rne', 'date', 'delivree_le', 'date_delivrance', 1, null),
-   ('certificat_affiliation_cnss', 'date', 'delivree_le', 'date_cachet', 1, null),
-   ('contrat_commercial', 'date', 'signe_le', 'date_signature', 1, null),
-   ('bail_commercial', 'date', 'signe_le', 'date_signature', 1, null),
-   -- Reçu ou quittance (de l'argent bouge) : la date, puis le montant reçu, affiché seulement
-   -- prouvé par le moteur (P01a), sinon « À vérifier sur la pièce ». Pas de TVA hors facture.
-   ('recu_quittance', 'sous_titre', 'paye_le', 'date_paiement', 1, null),
-   ('recu_quittance', 'montant', 'montant_recu', 'montant_recu', 2, null)
+   -- Reçu ou quittance (de l'argent bouge) : le montant reçu seul, affiché seulement prouvé par le
+   -- moteur (P01a), sinon « À vérifier sur la pièce ». Ni date, ni TVA hors facture. Les documents
+   -- de référence (statuts, RNE, attestation CNSS, contrat, bail) n'ont aucune ligne : noms,
+   -- dates, capital, prix, loyer, clauses restent lus en base pour l'IA, et se voient dans
+   -- l'aperçu de la pièce ; aucun n'est affiché comme valeur.
+   ('recu_quittance', 'montant', 'montant_recu', 'montant_recu', 1, null::smallint)
  ) as v(grille, groupe, role, champ, ordre, masque)
  where p.jurisdiction = 'TN'
    and exists (select 1 from ref.grilles g where g.pack_version_id = p.id and g.code = v.grille)
@@ -98,11 +102,11 @@ select p.id, v.grille, v.famille, v.cle, v.controle, v.onglets, false,
        'defaut_a_valider', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   ('statuts', 'juridique', 'date', 'moteur', array['piece', 'suivi']),
-   ('extrait_rne', 'juridique', 'date', 'moteur', array['piece', 'suivi']),
-   ('certificat_affiliation_cnss', 'social', 'date', 'moteur', array['piece', 'suivi']),
-   ('contrat_commercial', 'contrat', 'date', 'moteur', array['piece', 'suivi']),
-   ('bail_commercial', 'contrat', 'date', 'moteur', array['piece', 'suivi']),
+   ('statuts', 'juridique', null, 'moteur', array['piece', 'suivi']),
+   ('extrait_rne', 'juridique', null, 'moteur', array['piece', 'suivi']),
+   ('certificat_affiliation_cnss', 'social', null, 'moteur', array['piece', 'suivi']),
+   ('contrat_commercial', 'contrat', null, 'moteur', array['piece', 'suivi']),
+   ('bail_commercial', 'contrat', null, 'moteur', array['piece', 'suivi']),
    ('recu_quittance', 'reglement', 'montant', 'moteur', array['piece', 'suivi']),
    ('sans_grille', 'non_reconnu', null, 'type', array['piece', 'suivi'])
  ) as v(grille, famille, cle, controle, onglets)
@@ -157,6 +161,18 @@ begin
    limit 1;
   if v_manque is not null then
     raise exception 'écran de famille : l''onglet % n''est ni connu ni un groupe de la vue', v_manque;
+  end if;
+  -- Un écran sans groupe clé n'affirme rien : aucune ligne de vue à montrer, et rien d'autre à
+  -- lire que la pièce et son suivi (pas d'onglet de lecture qui resterait vide).
+  select e.grille_code into v_manque
+    from ref.grille_ecran e
+   where e.groupe_cle is null
+     and (exists (select 1 from ref.grille_vue v
+                   where v.pack_version_id = e.pack_version_id and v.grille_code = e.grille_code)
+          or exists (select 1 from unnest(e.onglets) o where o not in ('piece', 'suivi')))
+   limit 1;
+  if v_manque is not null then
+    raise exception 'écran de famille : % n''a pas de groupe clé mais montre des valeurs', v_manque;
   end if;
 end $$;
 
