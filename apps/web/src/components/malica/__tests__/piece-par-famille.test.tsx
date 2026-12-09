@@ -439,7 +439,8 @@ describe("chaque geste que le circuit permet est sur l'écran sobre (gestesDuCir
     expect(container.textContent).toContain("pme.transmettre.faite");
     fireEvent.click(screen.getByText(/pme\.transmettre\.rappeler/));
     expect(etat.appels).toContain("collab.demanderSurPiece");
-    fireEvent.click(container.querySelector("#onglet-suivi")!);
+    // Écran sobre : pas d'onglets, le suivi est sous les gestes.
+    expect(container.querySelector("#onglet-suivi")).toBeNull();
     expect(container.textContent).toContain("demande-de-suppression");
     expect(container.textContent).not.toContain("pme.supprimer.action");
   });
@@ -490,7 +491,8 @@ describe("chaque geste que le circuit permet est sur l'écran sobre (gestesDuCir
   it("« Supprimer cette pièce » reste au bas du suivi, avec sa confirmation", () => {
     etat.dossier = dossierDe({ vis: "personnel" });
     const { container } = monter();
-    fireEvent.click(container.querySelector("#onglet-suivi")!);
+    // Écran sobre : pas d'onglets, le suivi est sous les gestes.
+    expect(container.querySelector("#onglet-suivi")).toBeNull();
     fireEvent.click(screen.getByText("pme.supprimer.action"));
     expect(container.textContent).toContain("pme.supprimer.sur");
     expect(etat.appels).not.toContain("capture.supprimer");

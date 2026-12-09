@@ -70,6 +70,7 @@ import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { useRevenir } from "@/hooks/use-revenir";
+import { useBureau } from "@/hooks/use-bureau";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dossierDeLaPiece } from "@/lib/dossiers";
@@ -133,6 +134,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const { signaler, region } = useRetourDuGeste();
   const ecran = vue.ecran!;
   const sobre = ecranSobre(vue);
+  const bureau = useBureau();
   const onglets = ongletsDeLaFamille(vue);
   const [onglet, setOnglet] = useState(onglets[0]?.code ?? "piece");
   const [zone, setZone] = useState<Citation | null>(null);
@@ -515,8 +517,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     </>
   );
 
-  const panneau = (() => {
-    const o = onglets.find((x) => x.code === onglet);
+  const panneauDe = (code: string) => {
+    const o = onglets.find((x) => x.code === code);
     if (!o) return null;
     if (o.groupe)
       return panneauDesGroupes(
@@ -591,7 +593,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         <SortiesDuCircuit g={g} />
       </>
     ) : null;
-  })();
+  };
+  const panneau = panneauDe(onglet);
 
   if (montrerPiece)
     return (
@@ -762,35 +765,49 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </div>
       ) : null}
 
-      <div
-        className={onglets.length > 3 ? "f-ong fam-ong serre" : "f-ong fam-ong"}
-        role="tablist"
-        id="onglets-de-la-piece"
-        aria-label={t("pme.piece.onglets")}
-        style={{ "--n": onglets.length } as CSSProperties}
-      >
-        {onglets.map((o) => (
-          <button
-            key={o.code}
-            type="button"
-            role="tab"
-            id={`onglet-${o.code}`}
-            aria-controls={`panneau-${o.code}`}
-            aria-selected={onglet === o.code}
-            onClick={() => setOnglet(o.code)}
+      {sobre ? (
+        /*
+         * L'écran sobre n'a rien à lire : pas d'onglets. La pièce s'ouvre par la vignette, en plein
+         * écran, comme sur la facture ; dessous, son suivi et ses sorties. Au bureau, la pièce reste
+         * à côté, comme sur la facture (recette du 9 décembre 2026).
+         */
+        <>
+          <div className="f-pan">{panneauDe("suivi")}</div>
+          {bureau ? <div className="f-pan">{panneauDe("piece")}</div> : null}
+        </>
+      ) : (
+        <>
+          <div
+            className={onglets.length > 3 ? "f-ong fam-ong serre" : "f-ong fam-ong"}
+            role="tablist"
+            id="onglets-de-la-piece"
+            aria-label={t("pme.piece.onglets")}
+            style={{ "--n": onglets.length } as CSSProperties}
           >
-            {t(o.libelle)}
-          </button>
-        ))}
-      </div>
-      <div
-        className="f-pan"
-        role="tabpanel"
-        id={`panneau-${onglet}`}
-        aria-labelledby={`onglet-${onglet}`}
-      >
-        {panneau}
-      </div>
+            {onglets.map((o) => (
+              <button
+                key={o.code}
+                type="button"
+                role="tab"
+                id={`onglet-${o.code}`}
+                aria-controls={`panneau-${o.code}`}
+                aria-selected={onglet === o.code}
+                onClick={() => setOnglet(o.code)}
+              >
+                {t(o.libelle)}
+              </button>
+            ))}
+          </div>
+          <div
+            className="f-pan"
+            role="tabpanel"
+            id={`panneau-${onglet}`}
+            aria-labelledby={`onglet-${onglet}`}
+          >
+            {panneau}
+          </div>
+        </>
+      )}
       {region}
     </div>
   );
