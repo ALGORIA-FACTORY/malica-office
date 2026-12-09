@@ -1632,7 +1632,7 @@ export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
  * prouvées gardent leur preuve et leur sens, et chaque champ prouvé garde sa preuve et sa
  * valeur. Elle peut en gagner (un total qui ferme enfin) ; elle n'en retire aucune.
  */
-export function rienDePerdu(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+function rienDePerdu(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
   if (avant.issue === "prouvee" && apres.issue !== "prouvee") return false;
   if (
     avant.parties?.statut === "prouve" &&
