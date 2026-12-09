@@ -40,6 +40,7 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
   "pme.verif.confirme",
   "pme.verif.passer",
   "pme.capture.fin.aRevoir",
+  "pme.verif.casesAVerifier",
 ];
 
 export interface GardeDeVerification {
@@ -49,11 +50,18 @@ export interface GardeDeVerification {
   aConfirmer: boolean;
 }
 
+/**
+ * `casesAVerifier` (9 décembre 2026, « un geste ») : les cases que le jugement dit « à vérifier »
+ * et que personne n'a encore réglées. Tant qu'il en reste, « C'est bon » attend : la personne
+ * touche la case, et son crayon dit « C'est juste » ou enregistre la correction.
+ */
 export function gardeDeVerification(
   alerte: AlerteDeLecture | null | undefined,
   confirmee: boolean,
+  casesAVerifier = 0,
 ): GardeDeVerification {
+  if (alerte?.niveau === "bloque") return { offert: false, aConfirmer: false };
+  if (casesAVerifier > 0) return { offert: false, aConfirmer: false };
   if (!alerte) return { offert: true, aConfirmer: false };
-  if (alerte.niveau === "bloque") return { offert: false, aConfirmer: false };
   return { offert: confirmee, aConfirmer: true };
 }

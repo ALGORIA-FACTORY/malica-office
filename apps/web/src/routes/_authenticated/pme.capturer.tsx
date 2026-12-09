@@ -1073,6 +1073,23 @@ function PmeCapturer() {
 
   /** La pièce montrée à « Vérifier » : une à la fois. */
   const enVerification = lues[Math.min(verifiee, Math.max(0, lues.length - 1))] ?? null;
+  /*
+   * Les cases que le jugement dit « à vérifier » sur la pièce regardée (9 décembre 2026, « un
+   * geste ») : la même lecture que la fiche (`propositionDePiece`). Une case corrigée ou confirmée
+   * (« C'est juste ») en sort ; au retour de la fiche, la requête se relit.
+   */
+  const jugementEnVerification = useQuery({
+    queryKey: ["proposition", enVerification?.id ?? null, "verifier-la-lecture"],
+    queryFn: () => office().office.propositionDePiece(enVerification!.id),
+    enabled: etape === 4 && enVerification !== null,
+    refetchOnMount: "always",
+  });
+  const casesAVerifier = useMemo(() => {
+    const regles = new Set((jugementEnVerification.data?.champsCorriges ?? []).map((c) => c.champ));
+    return new Set(
+      (jugementEnVerification.data?.champsAVerifier ?? []).filter((c) => !regles.has(c)),
+    );
+  }, [jugementEnVerification.data]);
   const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
   /** « Plus tard » se propose tant que rien n'a été lu ni décidé. */
   const plusTardPossible =
@@ -1723,6 +1740,7 @@ function PmeCapturer() {
               devise={pme.currency}
               jour={jour}
               libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
+              aVerifier={casesAVerifier}
               onCorriger={() =>
                 void navigate({
                   to: "/pme/piece/$pieceId",
@@ -1739,6 +1757,7 @@ function PmeCapturer() {
                 pieceId={enVerification.id}
                 alerte={enVerification.alerte}
                 derniere={verifiee + 1 >= lues.length}
+                casesAVerifier={casesAVerifier.size}
                 onBon={() => {
                   setConfirmees((avant) => new Set(avant).add(enVerification.id));
                   if (verifiee + 1 < lues.length) setVerifiee(verifiee + 1);

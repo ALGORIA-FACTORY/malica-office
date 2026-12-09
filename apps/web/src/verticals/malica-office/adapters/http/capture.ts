@@ -259,6 +259,7 @@ export function creerCaptureHttp(): CaptureRepository {
         lectureRefusee?: { motif: string; le: string } | null;
         suivi?: SuiviDEnvoi | null;
         circuit?: CircuitInterne | null;
+        remiseLue?: { valeur: string; prouvee: boolean } | null;
         montantsDuCabinet?: MontantsDuCabinet | null;
         ecritureIllisible?: boolean;
         citations: Citation[];
@@ -285,6 +286,7 @@ export function creerCaptureHttp(): CaptureRepository {
         // fiche disait le net à payer « TTC » (pilote, 23 novembre 2026).
         retenue: brut.retenue ?? null,
         archive: brut.archive ?? null,
+        remiseLue: brut.remiseLue ?? null,
         lectureRefusee: brut.lectureRefusee ?? null,
         suivi: brut.suivi ?? null,
         circuit: brut.circuit ?? null,

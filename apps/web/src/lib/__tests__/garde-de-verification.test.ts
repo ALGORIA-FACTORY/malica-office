@@ -44,4 +44,19 @@ describe("la garde de « C'est bon »", () => {
       ].sort(),
     );
   });
+
+  /*
+   * 9 décembre 2026, « un geste » : des cases « À vérifier » encore à régler retiennent le
+   * bouton, même confirmé ; un blocage reste un blocage.
+   */
+  it("attend les cases à vérifier, même après la confirmation", () => {
+    expect(gardeDeVerification(null, false, 2)).toEqual({ offert: false, aConfirmer: false });
+    const alerte = { code: "total_non_verifie", niveau: "confirmer" } as const;
+    expect(gardeDeVerification(alerte, true, 1)).toEqual({ offert: false, aConfirmer: false });
+    expect(gardeDeVerification(alerte, true, 0)).toEqual({ offert: true, aConfirmer: true });
+    expect(gardeDeVerification({ code: "non_lue", niveau: "bloque" }, true, 3)).toEqual({
+      offert: false,
+      aConfirmer: false,
+    });
+  });
 });

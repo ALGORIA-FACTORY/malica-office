@@ -1529,6 +1529,12 @@ export interface PieceDossier {
    */
   archive: { mandatClosLe: string } | null;
   /**
+   * La remise globale lue au pied par le sudoku, montrée sans crayon : la base HT lue est
+   * déjà nette, la corriger ne changerait aucun total. `prouvee` : l'arithmétique l'a fermée.
+   * `null` sans remise lue.
+   */
+  remiseLue?: { valeur: string; prouvee: boolean } | null;
+  /**
    * Où elle en est chez le cabinet — envoyée, vue, corrigée, prise en charge —
    * ou `null` si elle n'y est jamais partie. Le mot se dérive au Socle
    * (`statut-d-envoi.ts`), le même pour la PME et le cabinet.
@@ -2445,6 +2451,11 @@ export interface ChampCorrige {
   par: string | null;
   /** C'est la personne qui regarde l'écran qui l'a corrigé. */
   parVous: boolean;
+  /**
+   * La précision redit la valeur lue (« C'est juste », 9 décembre 2026) : une confirmation,
+   * dite « Confirmé par … », pas une correction.
+   */
+  confirme: boolean;
 }
 
 /** L'origine d'un sens (achat ou vente), dite pour que la comptabilité sache qui l'a posé. */

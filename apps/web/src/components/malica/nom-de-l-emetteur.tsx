@@ -15,7 +15,7 @@
  * corrigé. Ce qui s'enregistre est une précision (R7) ; la lecture d'origine
  * reste telle qu'elle a été faite, et la base borne la saisie.
  */
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
@@ -32,6 +32,8 @@ function nomSaisi(v: string): string {
 
 export function NomDeLEmetteur({
   actuel,
+  aConfirmer = false,
+  zone = null,
   enCours,
   faitLe,
   erreur,
@@ -40,6 +42,13 @@ export function NomDeLEmetteur({
   onTermine,
 }: {
   actuel: string;
+  /**
+   * Personne n'a encore dit ce nom : le laisser tel qu'il a été lu, c'est « C'est juste »
+   * (9 décembre 2026), et cela s'inscrit. Faux une fois le nom dit : le redire n'écrit rien.
+   */
+  aConfirmer?: boolean;
+  /** La zone de la photo où le nom a été lu (`ZoneDeLaPhoto`), comme pour les montants. */
+  zone?: ReactNode;
   enCours: boolean;
   /** L'instant de l'écriture réussie (`submittedAt`), 0 sinon : la coche du bouton. */
   faitLe: number;
@@ -56,6 +65,9 @@ export function NomDeLEmetteur({
   const [valeur, setValeur] = useState(actuel);
   const nom = nomSaisi(valeur);
   const fait = faitLe > 0;
+  const inchange = nom === nomSaisi(actuel);
+  /** Ce qui est parti : la lecture confirmée, ou un nom corrigé. */
+  const [envoiConfirme, setEnvoiConfirme] = useState(false);
   return (
     <FeuilleDuBas
       titre={t("pme.piece.nom.modifier")}
@@ -63,11 +75,15 @@ export function NomDeLEmetteur({
       feuilleRef={feuille}
       disposition="flex flex-col gap-3.5 overflow-y-auto"
     >
+      {zone}
       <form
         className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (nom && !fait) onEnregistrer(nom);
+          if (nom && !fait && (!inchange || aConfirmer)) {
+            setEnvoiConfirme(inchange);
+            onEnregistrer(nom);
+          }
         }}
       >
         <label htmlFor="nom-de-l-emetteur" className="text-[12px] font-semibold text-text-2">
@@ -88,7 +104,8 @@ export function NomDeLEmetteur({
           aria-describedby="nom-de-l-emetteur-aide"
           className="min-h-[48px] rounded-xl border border-border bg-background px-3 text-[17px] font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground"
         />
-        <p id="nom-de-l-emetteur-aide" className="text-[12.5px] leading-[1.45] text-text-2">
+        {/* Moins de texte à l'écran (9 décembre 2026) : l'aide reste lue par le lecteur d'écran. */}
+        <p id="nom-de-l-emetteur-aide" className="sr-only">
           {t("pme.piece.nom.aide")}
         </p>
         {erreur ? (
@@ -100,12 +117,12 @@ export function NomDeLEmetteur({
           </p>
         ) : null}
         <BoutonDEnregistrement
-          libelle={t("pme.crayon.enregistrer")}
+          libelle={inchange && aConfirmer ? t("pme.crayon.cestJuste") : t("pme.crayon.enregistrer")}
           libelleEnCours={t("pme.enregistrement.enCours")}
-          fait={t("pme.retour.nom")}
+          fait={envoiConfirme ? t("pme.champ.confirme.vous") : t("pme.retour.nom")}
           enCours={enCours}
           faitLe={faitLe}
-          inchange={!fait && nom === nomSaisi(actuel)}
+          inchange={!fait && inchange && !aConfirmer}
           incomplet={!fait && !nom}
           classe="min-h-[48px] w-full rounded-full bg-foreground px-4 text-[14.5px] font-semibold text-background disabled:opacity-40"
           auRepos={onTermine}

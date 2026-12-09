@@ -268,15 +268,26 @@ const CHAMPS_CORRIGEABLES = ["issuer", "document_date", "document_kind", "sens"]
  * pièce (`app.auteur_d_une_precision`). Le verdict reste celui du jugement (`champsAVerifier`).
  */
 async function champsCorriges(db: Requete, pieceId: string): Promise<ChampCorrige[]> {
-  const { rows } = await db.query<{ champ: string; par: string | null; de_vous: boolean | null }>(
+  const { rows } = await db.query<{
+    champ: string;
+    par: string | null;
+    de_vous: boolean | null;
+    confirme: boolean | null;
+  }>(
     `select distinct on (champ) champ, app.auteur_d_une_precision(id) as par,
-            decided_by = auth.uid() as de_vous
+            decided_by = auth.uid() as de_vous,
+            app.precision_confirme_la_lecture(id) as confirme
        from precisions_v
       where piece_id = $1 and (app.est_un_champ_de_lecture(champ) or champ = any($2::text[]))
       order by champ, decided_at desc`,
     [pieceId, CHAMPS_CORRIGEABLES],
   );
-  return rows.map((r) => ({ champ: r.champ, par: r.par, parVous: r.de_vous === true }));
+  return rows.map((r) => ({
+    champ: r.champ,
+    par: r.par,
+    parVous: r.de_vous === true,
+    confirme: r.confirme === true,
+  }));
 }
 
 export async function propositionDePiece(

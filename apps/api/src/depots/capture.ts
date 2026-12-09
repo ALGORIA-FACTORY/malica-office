@@ -1145,6 +1145,7 @@ export const capture = {
       { rows: juge },
       { rows: exposant },
       { rows: archive },
+      { rows: remise },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1210,6 +1211,23 @@ export const capture = {
       // comptabilité qui l'a prise en charge, sans aucun geste (1.6).
       db.query<{ a: { mandatClosLe: string } | null }>(
         `select public.piece_archive_lire($1) as a`,
+        [pieceId],
+      ),
+      /*
+       * La remise globale que le sudoku a lue au pied (9 décembre 2026) : elle n'est pas dans
+       * l'extraction, la base HT lue est déjà nette. La fiche la MONTRE, sans crayon. Le champ
+       * se désigne par son concept (R12), pas par le code d'une grille ; une remise de ligne
+       * porte un rang.
+       */
+      db.query<{ valeur: string; prouvee: boolean }>(
+        `select l.valeur, l.statut = 'prouve' as prouvee
+           from capture.champs_lus l
+           join ref.grille_champs gc on gc.id = l.grille_champ_id
+           join ref.concepts c on c.id = gc.concept_id
+          where l.piece_id = $1 and c.code = 'remise' and l.rang is null and l.valeur is not null
+            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1 order by x.created_at desc limit 1)
+          limit 1`,
         [pieceId],
       ),
     ]);
@@ -1318,6 +1336,7 @@ export const capture = {
           ? null
           : Number((exposant as Record<string, unknown>[])[0]!["exposant"]),
       archive: archive[0]?.a ?? null,
+      remiseLue: remise[0] ?? null,
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,
