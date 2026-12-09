@@ -33,6 +33,9 @@ const SIGNES_D_UNE_CELLULE = 12;
 /** Une rangée d'articles porte au moins tant de montants à décimales (un prix, un montant). */
 const MONTANTS_D_UNE_RANGEE = 2;
 
+/** Un montant à décimales, tel qu'une cellule l'imprime : « 3 020,000 », « 451.25 ». */
+const MONTANT_A_DECIMALES = /\d[.,]\d{2,3}\D?$/u;
+
 const recouvrent = (a: PageToken, b: PageToken) =>
   a.page === b.page &&
   Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
@@ -50,7 +53,7 @@ export function cellulesContredites(
     : undefined;
   if (!total) return [];
   const chiffre = (t: PageToken) => /\d/u.test(t.text);
-  const decimal = (t: PageToken) => /\d[.,]\d{2,3}\D?$/u.test(t.text.trim());
+  const decimal = (t: PageToken) => MONTANT_A_DECIMALES.test(t.text.trim());
   const dessus = tokens
     .map((t, i) => ({ t, i }))
     .filter(({ t }) => t.page === total.page && t.y1 <= total.y0 + 0.5 * (total.y1 - total.y0));
@@ -156,6 +159,50 @@ export function avecLesConfirmations(
  * (`relectureRetenue`), et un champ qui le cite reste « à vérifier » tant que le calcul ne le
  * ferme pas, ou que la personne ne l'a pas confirmé.
  */
+
+/** Les montants du pied : chacun seul montant à décimales de sa rangée. */
+export function montantsDuPied(tokens: readonly PageToken[]): number[] {
+  const montant = (t: PageToken) => MONTANT_A_DECIMALES.test(t.text.trim());
+  return tokens
+    .map((t, i) => ({ t, i }))
+    .filter(
+      ({ t }) => montant(t) && tokens.filter((u) => montant(u) && recouvrent(t, u)).length === 1,
+    )
+    .map(({ i }) => i);
+}
+
+/** Les genres des champs dont l'IA lit le jeton resté signalé. */
+const GENRES_LUS_PAR_L_IA: ReadonlySet<string> = new Set(["montant", "identifiant", "date"]);
+
+/**
+ * Les indices des jetons que l'IA lit : ceux que cite un champ de montant, d'identifiant ou de
+ * date resté SIGNALÉ, porteurs d'un chiffre, ni confirmés par le second lecteur, ni déjà lus
+ * par elle. Une lettre arabe n'en exclut pas un jeton : le modèle lit l'arabe, à la différence
+ * du second lecteur.
+ */
+export function jetonsALireParLIa(
+  tokens: readonly PageToken[],
+  sortie: SortieDuSudoku,
+  genres: ReadonlyMap<string, string>,
+): number[] {
+  const indices = new Set<number>();
+  const aLire = (i: number) => !tokens[i]!.relu && !tokens[i]!.luPar;
+  // Une pièce non prouvée : un total est mal lu, et le moteur ne sait pas lequel — un montant
+  // qu'il n'a pas reconnu, il ne le cite pas. Les montants du pied se lisent tous : une rangée
+  // qui n'en porte qu'un (« Total HT … 3 020,000 »), là où une rangée d'article en porte
+  // plusieurs. Le calcul dira lequel était faux.
+  if (sortie.issue !== "prouvee")
+    for (const i of montantsDuPied(tokens)) if (aLire(i)) indices.add(i);
+  for (const [code, champ] of Object.entries(sortie.champs)) {
+    if (champ?.statut !== "signale" || !GENRES_LUS_PAR_L_IA.has(genres.get(code) ?? "")) continue;
+    for (const r of champ.refs ?? []) {
+      const i = tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal);
+      if (i < 0 || !aLire(i) || !/[\p{N}]/u.test(tokens[i]!.text)) continue;
+      indices.add(i);
+    }
+  }
+  return [...indices].sort((a, b) => a - b);
+}
 
 /** Le plan, chaque jeton que le modèle a lu autrement remplacé par sa lecture, marquée. */
 export function avecLesLecturesDeLIa(

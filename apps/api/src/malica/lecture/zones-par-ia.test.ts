@@ -9,9 +9,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import type { FieldCitation, PageToken } from "@malica/socle/ports/malica";
 
+import { avecOrientation, quartiers } from "../../photo-d-essai.ts";
 import { champsLusParIa } from "../../scan/analyse.ts";
 import type { AppelApi } from "../appel-local.ts";
 
@@ -141,6 +142,44 @@ describe("la découpe", () => {
     assert.deepEqual(d, { x: 0, y: 0, l: 400, h: 200 });
     const p = decoupe([0.25, 0.4, 0.5, 0.5], 400, 200);
     assert.ok(p.x < 100 && p.y < 80 && p.x + p.l > 200 && p.y + p.h > 100);
+  });
+});
+
+describe("une photo tournée par son EXIF se découpe redressée, comme le second lecteur la lit", () => {
+  // Orientation 6 : la photo 200 × 100 se lit 100 × 200, vert en haut à gauche, rouge en haut à
+  // droite (`une-miniature-montre-la-piece-sans-la-livrer.test.ts`). Une boîte du quart haut
+  // droit, dans l'image redressée, doit découper du rouge.
+  it("orientation 6", async () => {
+    const photo = new Uint8Array(avecOrientation(await quartiers(), 6));
+    let decoupe = "";
+    const faux = ((_: unknown, init?: RequestInit) => {
+      const corps = JSON.parse(String(init?.body)) as {
+        messages: Array<{ content: Array<{ type: string; source?: { data: string } }> }>;
+      };
+      decoupe = corps.messages[0]!.content.find((b) => b.type === "image")!.source!.data;
+      return Promise.resolve(reponseDeClaude('{"zones":[{"n":1,"texte":null}]}'));
+    }) as typeof fetch;
+    await lireDesZones({
+      image: photo,
+      boites: [[0.6, 0.05, 0.9, 0.2]],
+      modele: "m",
+      apiKey: "k",
+      fetch: faux,
+    });
+    const image = await loadImage(Buffer.from(decoupe, "base64"));
+    const toile = createCanvas(image.width, image.height);
+    const ctx = toile.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const [r, g, b] = ctx.getImageData(
+      Math.floor(image.width / 2),
+      Math.floor(image.height / 2),
+      1,
+      1,
+    ).data;
+    assert.ok(
+      (r ?? 0) > 160 && (g ?? 0) < 100 && (b ?? 0) < 100,
+      `rouge attendu, lu ${String([r, g, b])}`,
+    );
   });
 });
 

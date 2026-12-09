@@ -73,6 +73,7 @@ import { relireDesCellules } from "./paddle.ts";
 import {
   avecLesConfirmations,
   avecLesLecturesDeLIa,
+  jetonsALireParLIa,
   avecLesRelectures,
   cellulesContredites,
   jetonsDEnTeteARelire,
@@ -1626,9 +1627,13 @@ export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
  *
  * Sinon le plan reste celui du relevé, à l'octet près.
  */
-export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
-  if (avant.issue !== "prouvee" || apres.issue !== "prouvee") return false;
-  if (etatDesLignes(avant) === "prouvees" || etatDesLignes(apres) !== "prouvees") return false;
+/**
+ * Une lecture de champs par l'IA ne fait rien perdre : une pièce prouvée le reste, des parties
+ * prouvées gardent leur preuve et leur sens, et chaque champ prouvé garde sa preuve et sa
+ * valeur. Elle peut en gagner (un total qui ferme enfin) ; elle n'en retire aucune.
+ */
+export function rienDePerdu(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+  if (avant.issue === "prouvee" && apres.issue !== "prouvee") return false;
   if (
     avant.parties?.statut === "prouve" &&
     (apres.parties?.statut !== "prouve" || apres.parties.sens !== avant.parties.sens)
@@ -1639,6 +1644,18 @@ export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): 
     const d = apres.champs[code];
     return d !== undefined && d.statut === "prouve" && d.valeur === c.valeur;
   });
+}
+
+export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+  if (avant.issue !== "prouvee" || apres.issue !== "prouvee") return false;
+  // Les MONTANTS des lignes : une relecture lit des chiffres, et c'est le calcul des lignes
+  // qu'elle doit faire fermer. Une désignation que le moteur tient pour incertaine (un mot
+  // douteux) reste « à vérifier » de son côté ; elle ne doit pas interdire de garder des
+  // montants enfin prouvés — la facture réelle du jeu d'or n'en gardait jamais aucun
+  // (9 décembre 2026). Elle ne doit pas non plus devenir plus incertaine.
+  if (avant.lignes?.statut === "prouve" || apres.lignes?.statut !== "prouve") return false;
+  if (designationsIncertaines(apres) > designationsIncertaines(avant)) return false;
+  return rienDePerdu(avant, apres);
 }
 
 /**
@@ -1720,6 +1737,12 @@ export interface Sudoku {
 export type EtatDesLignes = "prouvees" | "a_verifier" | "sans";
 
 /** L'état des lignes d'une sortie du moteur. */
+/** Le nombre de désignations de lignes que le moteur tient pour incertaines. */
+function designationsIncertaines(sortie: SortieDuSudoku): number {
+  return (sortie.lignes?.instances ?? []).filter((i) => i.designation?.statut === "incertain")
+    .length;
+}
+
 export function etatDesLignes(sortie: SortieDuSudoku): EtatDesLignes {
   const l = sortie.lignes;
   if (!l || l.instances.length === 0) return "sans";
@@ -1908,6 +1931,43 @@ export function creerLeSudoku(
     const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
     return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
   };
+  /**
+   * Les champs restés signalés que l'IA lit : un montant, un identifiant, une date, dont le
+   * jeton cité n'a été ni confirmé par le second lecteur ni déjà lu par elle. Une page, un
+   * appel. `null` : rien à lire, réglage coupé, plafond dépassé, rien de changé, ou une lecture
+   * qui ferait perdre une preuve.
+   */
+  const champsParLIa = async (
+    tokens: readonly PageToken[],
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>,
+    releve: Pick<Releve, "pages" | "marques" | "lecteur">,
+  ): Promise<{
+    tokens: PageToken[];
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>;
+    changees: number;
+  } | null> => {
+    const plafond = resolu.ctx.zonesParIa;
+    if (!lireParIa || plafond === 0 || !piece.devise) return null;
+    const genres = new Map(resolu.ctx.grille.champs.map((c) => [c.code, c.type] as const));
+    const aLire = jetonsALireParLIa(tokens, resolu.sortie, genres);
+    if (aLire.length === 0) return null;
+    const page = tokens[aLire[0]!]!.page;
+    const surLaPage = aLire.filter((i) => tokens[i]!.page === page);
+    const image = releve.pages?.find((p) => p.page === page);
+    if (!image || surLaPage.length > plafond) return null;
+    const lu = await lireParIa(
+      octetsDuDataUrl(image.dataUrl),
+      surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+    );
+    if (!lu) return null;
+    const parIa = avecLesLecturesDeLIa(tokens, surLaPage, lu.lectures, lu.modele);
+    const changees = parIa.filter((t, i) => t !== tokens[i]).length;
+    if (changees === 0) return null;
+    const apres = await resoudreAuJour(parIa, piece.recueLe, piece.devise, releve);
+    return rienDePerdu(resolu.sortie, apres.sortie)
+      ? { tokens: parIa, resolu: apres, changees }
+      : null;
+  };
   return {
     async relireLesCellules(tokens, releve) {
       const debut = Date.now();
@@ -1931,16 +1991,30 @@ export function creerLeSudoku(
         // relus seuls ; confirmés, ils sont `relu` (`relecture.ts`, `jetonsDEnTeteARelire`).
         const confirmes = await confirmerLEnTete(tokens, premier, releve);
         const relusALEnTete = confirmes !== tokens;
-        const avant = relusALEnTete
+        let avant = relusALEnTete
           ? await resoudreAuJour(confirmes, jour, piece.devise, releve)
           : premier;
         tokens = confirmes;
+        // Ce qui reste signalé — un total, un numéro, une date, un matricule — et que le second
+        // lecteur n'a pas confirmé, le modèle de vision le lit, découpé seul. Gardé seulement si
+        // rien de ce qui était prouvé ne se perd ; un total qui ferme alors est prouvé par le
+        // calcul, le reste demeure « à vérifier » (ses jetons sont douteux).
+        const champs = await champsParLIa(tokens, avant, releve);
+        if (champs) {
+          tokens = champs.tokens;
+          avant = champs.resolu;
+        }
+        const parIaALEnTete = champs?.changees ?? 0;
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
-        if (indices.length === 0)
-          return relusALEnTete
-            ? rendre("retenue", tokens, { changees: tokens.filter((t) => t.relu).length })
-            : rendre("sans_objet");
+        const relusOuLus = () =>
+          relusALEnTete || parIaALEnTete > 0
+            ? rendre("retenue", tokens, {
+                changees: tokens.filter((t) => t.relu || t.luPar).length,
+                ...(parIaALEnTete > 0 ? { parIa: parIaALEnTete } : {}),
+              })
+            : null;
+        if (indices.length === 0) return relusOuLus() ?? rendre("sans_objet");
         // Les cellules contredites sont toutes sur la page du total HT (`cellulesContredites`).
         const page = tokens[indices[0]!]!.page;
         const image = releve.pages.find((p) => p.page === page);

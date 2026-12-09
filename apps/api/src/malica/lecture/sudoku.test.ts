@@ -1368,6 +1368,130 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     assert.equal(justes, 55);
   });
 
+  /**
+   * La relecture de production, sans réseau : le second lecteur ne relit rien, et l'« IA » rend,
+   * pour chaque boîte, `lecture` du texte juste du jeton qu'elle couvre.
+   */
+  const relireAvecLIa = async (
+    juste: readonly PageToken[],
+    fausse: readonly PageToken[],
+    lecture: (texteJuste: string) => string | null,
+    zonesParIa: number,
+  ) => {
+    const releve = {
+      tokens: fausse,
+      marques: [],
+      pages: [{ page: 1, dataUrl: "data:image/png;base64,AA==" }],
+      source: "essai",
+      lecteur: "paddle",
+      paddleTente: true,
+      tokensIn: null,
+      tokensOut: null,
+    } as unknown as Releve;
+    const envoyees: number[] = [];
+    const api = {
+      async rpc<T>(_depot: string, methode: string): Promise<T> {
+        if (methode === "contexteSudoku")
+          return {
+            ...contexte,
+            mode: "designe",
+            relectureDesCellules: true,
+            zonesParIa,
+          } as ContexteDuSudokuBranche as T;
+        return undefined as T;
+      },
+      async contenu(): Promise<never> {
+        throw new Error("hors base");
+      },
+    };
+    const sudoku = creerLeSudoku(
+      api,
+      {
+        pieceId: "p",
+        dossierId: "d",
+        packId: "k",
+        recueLe: JOUR,
+        dates: REGLES_DE_LECTURE_D_ESSAI.dates,
+        devise,
+        dossier: { matricule: null, raisonSociale: "ESSAI" },
+        tiers: [],
+      },
+      async () => null,
+      async (_image, boites) => {
+        envoyees.push(boites.length);
+        return {
+          modele: "claude-haiku-5-5",
+          lectures: boites.map((b) => {
+            const t = juste.find(
+              (j) => j.x0 === b[0] && j.y0 === b[1] && j.x1 === b[2] && j.y1 === b[3],
+            );
+            return { texte: t ? lecture(t.text) : null };
+          }),
+        };
+      },
+    );
+    return { r: await sudoku.relireLesCellules([...fausse], releve), envoyees };
+  };
+
+  it("la facture réelle du jeu d'or : une désignation incertaine n'empêche plus de garder des montants prouvés", async () => {
+    const juste = recollerLesMilliers(JEU_D_OR[0]!.tokens);
+    // Le second article, 220,000 au prix comme au montant, lu 290,000 : les lignes ne font plus
+    // le HT, le centre reste prouvé.
+    const fausse = juste.map((t) =>
+      t.ordinal === 92 || t.ordinal === 93 ? { ...t, text: "290,000" } : t,
+    );
+    assert.notEqual(jouer(fausse).lignes?.statut, "prouve");
+    const lue = await relireAvecLIa(juste, fausse, (t) => t, 60);
+    assert.equal(lue.r.issue, "retenue");
+    assert.equal(jouer(lue.r.tokens).lignes?.statut, "prouve");
+    assert.ok(lue.r.tokens.filter((t) => t.luPar).every((t) => t.text === "220,000"));
+  });
+
+  it("un total mal lu laisse la pièce non prouvée : l'IA le lit, et la pièce se prouve par le calcul", async () => {
+    // La première facture du banc prouvée dont le total HT, un chiffre changé, ne prouve plus rien.
+    let cas: { juste: PageToken[]; fausse: PageToken[]; total: number } | null = null;
+    for (const id of Object.keys(releves).sort()) {
+      if (verites.get(id)?.type !== "facture") continue;
+      const juste = planDe(releves[id]!.lignes);
+      const o = jouer(juste);
+      if (o.issue !== "prouvee") continue;
+      const ref = o.champs["total_ht"]?.refs?.[0];
+      const i = ref ? juste.findIndex((t) => t.page === ref.page && t.ordinal === ref.ordinal) : -1;
+      if (i < 0) continue;
+      const m = /\d/u.exec(juste[i]!.text);
+      if (!m) continue;
+      const fausse = juste.map((u, k) =>
+        k === i
+          ? {
+              ...u,
+              text:
+                u.text.slice(0, m.index) +
+                String((Number(m[0]) + 1) % 10) +
+                u.text.slice(m.index + 1),
+            }
+          : u,
+      );
+      const f = jouer(fausse);
+      if (f.issue === "prouvee") continue;
+      cas = { juste, fausse, total: i };
+      break;
+    }
+    assert.ok(cas, "le banc porte au moins une facture de ce cas");
+    const { juste, fausse, total } = cas;
+
+    const lue = await relireAvecLIa(juste, fausse, (t) => t, 60);
+    assert.equal(lue.r.issue, "retenue");
+    assert.ok((lue.r.parIa ?? 0) > 0);
+    assert.equal(lue.r.tokens[total]!.text, juste[total]!.text);
+    assert.equal(lue.r.tokens[total]!.luPar, "claude-haiku-5-5");
+    assert.equal(jouer(lue.r.tokens).issue, "prouvee", "le calcul prouve la pièce relue");
+
+    // Coupée : rien ne part, et la pièce reste non prouvée.
+    const coupe = await relireAvecLIa(juste, fausse, (t) => t, 0);
+    assert.equal(coupe.envoyees.length, 0);
+    assert.notEqual(jouer(coupe.r.tokens).issue, "prouvee");
+  });
+
   it("le second lecteur n'a rien relu : l'IA lit les cellules contredites, retenue si les lignes se prouvent", async () => {
     // Une facture du banc dont les lignes se prouvent, et UNE cellule d'article mal lue
     // (un chiffre changé) qui laisse le centre prouvé mais les lignes à vérifier : la
@@ -1407,61 +1531,8 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     }
     assert.ok(cas, "le banc porte au moins une facture de ce cas");
     const { juste, fausse, cellule } = cas;
-    const releve = {
-      tokens: fausse,
-      marques: [],
-      pages: [{ page: 1, dataUrl: "data:image/png;base64,AA==" }],
-      source: "essai",
-      lecteur: "paddle",
-      paddleTente: true,
-      tokensIn: null,
-      tokensOut: null,
-    } as unknown as Releve;
-    const essayer = async (lecture: (texteJuste: string) => string | null, zonesParIa = 60) => {
-      const envoyees: number[] = [];
-      const api = {
-        async rpc<T>(_depot: string, methode: string): Promise<T> {
-          if (methode === "contexteSudoku")
-            return {
-              ...contexte,
-              mode: "designe",
-              relectureDesCellules: true,
-              zonesParIa,
-            } as ContexteDuSudokuBranche as T;
-          return undefined as T;
-        },
-        async contenu(): Promise<never> {
-          throw new Error("hors base");
-        },
-      };
-      const sudoku = creerLeSudoku(
-        api,
-        {
-          pieceId: "p",
-          dossierId: "d",
-          packId: "k",
-          recueLe: JOUR,
-          dates: REGLES_DE_LECTURE_D_ESSAI.dates,
-          devise,
-          dossier: { matricule: null, raisonSociale: "ESSAI" },
-          tiers: [],
-        },
-        async () => null,
-        async (_image, boites) => {
-          envoyees.push(boites.length);
-          return {
-            modele: "claude-haiku-5-5",
-            lectures: boites.map((b) => {
-              const t = juste.find(
-                (j) => j.x0 === b[0] && j.y0 === b[1] && j.x1 === b[2] && j.y1 === b[3],
-              );
-              return { texte: t ? lecture(t.text) : null };
-            }),
-          };
-        },
-      );
-      return { r: await sudoku.relireLesCellules(fausse, releve), envoyees };
-    };
+    const essayer = (lecture: (texteJuste: string) => string | null, zonesParIa = 60) =>
+      relireAvecLIa(juste, fausse, lecture, zonesParIa);
 
     // L'IA lit juste : retenue, et la trace reste sur le jeton.
     const lue = await essayer((t) => t);
