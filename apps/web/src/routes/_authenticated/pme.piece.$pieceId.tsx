@@ -25,6 +25,7 @@ import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
+import { VisionneuseDeLaPiece } from "@/components/malica/visionneuse-de-la-piece";
 import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
 import {
   AUCUNE_RETENUE,
@@ -1314,44 +1315,12 @@ function PieceScreen() {
    */
   if (montrerPiece) {
     return (
-      <div className="pt-safe fixed inset-0 z-40 flex w-full flex-col bg-background">
-        {/*
-         * Le retour est le bouton rond du produit, comme partout ailleurs
-         * (7 novembre 2026, demande du dirigeant) : plus de « ‹ Vos documents »
-         * en texte.
-         */}
-        <div className="top border-b border-border">
-          <button
-            type="button"
-            className="bk"
-            aria-label={t("pme.piece.retour")}
-            onClick={() => setPiece(false)}
-          >
-            <svg viewBox="0 0 24 24" className="g" aria-hidden>
-              <path d="M14.5 5.5L8 12l6.5 6.5" />
-            </svg>
-          </button>
-          {/*
-           * Le NOM du champ, pas son chemin. Cette ligne rendait `zoom.field`
-           * — le chemin machine — en capitales anglaises : la personne lisait
-           * « ISSUER » sous la photo de sa facture. C'est la dette D42.
-           */}
-          {zoom ? (
-            <span className="ms-auto text-[11px] uppercase tracking-wide text-muted-foreground">
-              {libelleDuChamp(zoom.field, t)}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex-1 overflow-y-auto p-[22px]">
-          {contenu ? (
-            <DocumentView contenu={contenu} highlight={zoom} label={t("pme.piece.title")} />
-          ) : (
-            <p className="border border-border bg-card p-4 text-xs text-muted-foreground">
-              {t("pme.doc.error")}
-            </p>
-          )}
-        </div>
-      </div>
+      <VisionneuseDeLaPiece
+        contenu={contenu}
+        zone={zoom}
+        label={t("pme.piece.title")}
+        fermer={() => setPiece(false)}
+      />
     );
   }
 

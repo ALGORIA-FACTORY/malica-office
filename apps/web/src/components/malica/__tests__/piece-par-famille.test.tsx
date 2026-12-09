@@ -381,6 +381,16 @@ describe("chaque geste que le circuit permet est sur l'écran sobre (gestesDuCir
   });
   afterEach(cleanup);
 
+  it("la vignette ouvre la pièce en plein écran, comme sur la facture ; le retour la referme", () => {
+    etat.dossier = dossierDe({ vis: "entite" });
+    const { container } = monter();
+    fireEvent.click(screen.getByLabelText("pme.piece.voir"));
+    expect(container.querySelector(".fixed.inset-0")).not.toBeNull();
+    fireEvent.click(screen.getByLabelText("pme.piece.retour"));
+    expect(container.querySelector(".fixed.inset-0")).toBeNull();
+    expect(screen.getByLabelText("pme.piece.voir")).toBeTruthy();
+  });
+
   it("privée : « Classer dans la société », seul — le circuit ne transmet pas d'ici", () => {
     etat.dossier = dossierDe({ vis: "personnel" });
     const { container } = monter();

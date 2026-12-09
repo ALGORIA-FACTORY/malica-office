@@ -61,6 +61,7 @@ import {
 } from "@/components/malica/gestes-de-la-piece";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
+import { VisionneuseDeLaPiece } from "@/components/malica/visionneuse-de-la-piece";
 import { MalicaAvatar } from "@/components/malica/office-ui";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { usePme } from "@/components/malica/pme-context";
@@ -69,6 +70,7 @@ import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { useRevenir } from "@/hooks/use-revenir";
+import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import {
@@ -134,6 +136,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const onglets = ongletsDeLaFamille(vue);
   const [onglet, setOnglet] = useState(onglets[0]?.code ?? "piece");
   const [zone, setZone] = useState<Citation | null>(null);
+  // La vignette ouvre la pièce en plein écran, comme sur la facture ; le retour la referme d'abord.
+  const [montrerPiece, setMontrerPiece] = useState(false);
+  useSuperposition(
+    montrerPiece,
+    useCallback(() => setMontrerPiece(false), []),
+  );
   const [erreur, setErreur] = useState<string | null>(null);
   const [matriculeGarde, setMatriculeGarde] = useState(false);
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
@@ -585,6 +593,16 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     ) : null;
   })();
 
+  if (montrerPiece)
+    return (
+      <VisionneuseDeLaPiece
+        contenu={dossier.data?.contenu}
+        zone={zone}
+        label={t(cle(`pme.famille.titre.${vue.grille}`))}
+        fermer={() => setMontrerPiece(false)}
+      />
+    );
+
   return (
     <div data-ecran="dossier" className="fam">
       <div className="top">
@@ -628,7 +646,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             type="button"
             className="f-vign"
             aria-label={t("pme.piece.voir")}
-            onClick={() => allerA("piece")}
+            onClick={() => setMontrerPiece(true)}
           >
             <ApercuDePiece pieceId={pieceId} />
           </button>
