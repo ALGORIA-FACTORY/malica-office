@@ -57,6 +57,7 @@ import {
   controleDeLaFamille,
   etatDeLaTete,
   etatDeLaValeur,
+  montantAVerifier,
   groupesDeLaLecture,
   ligneDeRangee,
   ongletsDeLaFamille,
@@ -262,21 +263,32 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       : undefined;
 
   const ligne = (x: ValeurDeLaVue) => {
-    const rendu = rendreLaValeur(x, mise);
+    const cache = montantAVerifier(x);
+    const rendu = cache ? null : rendreLaValeur(x, mise);
     const libelle = t(cle(`pme.vue.role.${x.role}`));
     const action = voir(x);
     const contenu = (
       <>
         <span className="bd">
           <span className="lb">{libelle}</span>
-          {rendu === null ? null : <MotDuChamp etat={etatDeLaValeur(x.statut)} />}
+          {cache ? (
+            <MotDuChamp etat={etatDeLaValeur("signale")} />
+          ) : rendu === null ? null : (
+            <MotDuChamp etat={etatDeLaValeur(x.statut)} />
+          )}
           {x.masquee ? <span className="rs">{t("pme.famille.masquee")}</span> : null}
         </span>
         <span
           className={rendu === null ? "vl am" : x.type === "montant" ? "vl" : "vl fam-texte"}
           data-type={x.type}
         >
-          {rendu === null ? t("pme.capture.lu.nonLu") : <bdi>{rendu}</bdi>}
+          {cache ? (
+            t("pme.famille.montantSurLaPiece")
+          ) : rendu === null ? (
+            t("pme.capture.lu.nonLu")
+          ) : (
+            <bdi>{rendu}</bdi>
+          )}
         </span>
       </>
     );
@@ -437,7 +449,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
 
   /* ------------------------------------------------------------------ les panneaux */
   const [principale, ...autres] = cles;
-  const renduPrincipal = principale ? rendreLaValeur(principale, mise) : null;
+  const principalCache = principale ? montantAVerifier(principale) : false;
+  const renduPrincipal = principale && !principalCache ? rendreLaValeur(principale, mise) : null;
 
   const panneauDesGroupes = (groupes: VueDeLaLecture["groupes"], avecEcheance: boolean) => (
     <>
@@ -585,7 +598,11 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             disabled={!voir(principale)}
             aria-label={t("pme.famille.voir", { champ: t(cle(`pme.vue.role.${principale.role}`)) })}
           >
-            <bdi>{renduPrincipal ?? t("pme.capture.lu.nonLu")}</bdi>
+            <bdi>
+              {principalCache
+                ? t("pme.famille.montantSurLaPiece")
+                : (renduPrincipal ?? t("pme.capture.lu.nonLu"))}
+            </bdi>
           </button>
           {autres.length > 0 ? <div className="fam-cle-autres">{autres.map(ligne)}</div> : null}
           {controle ? (

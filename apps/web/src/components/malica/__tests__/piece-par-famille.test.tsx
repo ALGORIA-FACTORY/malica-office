@@ -164,19 +164,15 @@ describe("l'écran d'une pièce selon sa famille", () => {
   /** Ce que l'écran d'une facture dit, et qu'aucune pièce hors facture ne doit dire. */
   const MOTS_DE_FACTURE = ["pme.extract.ttc", "pme.extract.base", "pme.extract.vat", "TTC", "TVA"];
 
-  it("des statuts : la tête, le capital en information clé, chaque champ lu ou « je n'ai pas lu », aucun mot de facture", () => {
+  it("des statuts : la tête, la société en information clé, aucun montant, chaque champ lu ou « je n'ai pas lu », aucun mot de facture", () => {
     etat.vue = {
       grille: "statuts",
       groupes: [
         { code: "titre", valeurs: [v("denomination", "texte", "SOCIETE FICTIVE SARL")] },
         { code: "sous_titre", valeurs: [v("acte_du", "date", "2024-03-15")] },
         {
-          code: "capital",
-          valeurs: [v("capital", "montant", "10000.000"), v("nombre_titres", "nombre", "1000")],
-        },
-        {
           code: "societe",
-          valeurs: [v("siege", "adresse", "1 rue Fictive, Tunis"), v("duree", "nombre", null)],
+          valeurs: [v("siege", "adresse", "1 rue Fictive, Tunis"), v("gerants", "texte", null)],
         },
       ],
       colonnes: [],
@@ -184,7 +180,7 @@ describe("l'écran d'une pièce selon sa famille", () => {
       fermeture: null,
       ecran: {
         famille: "juridique",
-        groupeCle: "capital",
+        groupeCle: "societe",
         controle: "moteur",
         onglets: ["lecture", "piece", "suivi"],
         echeancePosee: false,
@@ -194,12 +190,67 @@ describe("l'écran d'une pièce selon sa famille", () => {
     expect(html).not.toContain('id="commun"');
     expect(html).toContain("pme.famille.juridique");
     expect(html).toContain("SOCIETE FICTIVE SARL");
-    expect(html).toContain("pme.vue.role.capital");
     expect(html).toContain("1 rue Fictive, Tunis");
     expect(html).toContain("pme.capture.lu.nonLu");
     expect(html).toContain("pme.famille.controle.lu");
     expect(html).not.toContain("pme.famille.echeance");
+    expect(html).not.toContain('data-type="montant"');
     for (const mot of MOTS_DE_FACTURE) expect(html).not.toContain(mot);
+  });
+
+  it("un reçu : le montant lu sans preuve du moteur ne s'affiche pas, il est « à vérifier sur la pièce »", () => {
+    etat.vue = {
+      grille: "recu_quittance",
+      groupes: [
+        { code: "titre", valeurs: [v("creancier", "texte", "BAILLEUR FICTIF")] },
+        {
+          code: "montant",
+          valeurs: [
+            v("montant_recu", "montant", "1234.500", { statut: "deduit" }),
+            v("mode_reglement", "texte", "virement"),
+          ],
+        },
+      ],
+      colonnes: [],
+      rangees: [],
+      fermeture: null,
+      ecran: {
+        famille: "reglement",
+        groupeCle: "montant",
+        controle: "moteur",
+        onglets: ["lecture", "piece", "suivi"],
+        echeancePosee: false,
+      },
+    } satisfies VueDeLaLecture;
+    const html = rendre();
+    expect(html).toContain("pme.famille.montantSurLaPiece");
+    expect(html).not.toContain("1234");
+    expect(html).not.toContain("234,5");
+  });
+
+  it("un reçu : le montant prouvé par le moteur s'affiche", () => {
+    etat.vue = {
+      grille: "recu_quittance",
+      groupes: [
+        {
+          code: "montant",
+          valeurs: [v("montant_recu", "montant", "1234.500", { statut: "prouve" })],
+        },
+      ],
+      colonnes: [],
+      rangees: [],
+      fermeture: null,
+      ecran: {
+        famille: "reglement",
+        groupeCle: "montant",
+        controle: "moteur",
+        onglets: ["lecture", "piece", "suivi"],
+        echeancePosee: false,
+      },
+    } satisfies VueDeLaLecture;
+    const html = rendre();
+    expect(html).not.toContain("pme.famille.montantSurLaPiece");
+    expect(html).toMatch(/1[\s\u202f\u00a0.,]?234/u);
   });
 
   it("lue sans grille : « je n'ai pas reconnu ce document », le choix du type, rien d'affirmé", () => {

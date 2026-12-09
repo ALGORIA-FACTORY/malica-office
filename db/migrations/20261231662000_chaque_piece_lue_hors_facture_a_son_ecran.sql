@@ -24,14 +24,15 @@
 --   2. `ref.grille_ecran.controle` admet `type` : le contrôle montré est la question du type, que
 --      la personne tranche (« Je n'ai pas reconnu ce document »). Un tel écran n'a pas de groupe
 --      clé : rien n'est affirmé.
---   3. `ref.grille_vue` pour les six grilles : la tête (`titre`, `sous_titre`), l'information clé,
---      puis les groupes de l'onglet Lecture. Aucun champ de TVA, de HT ni de TTC n'y figure.
---   4. `ref.grille_en_tete` : le contrat nomme sa partie dans la bibliothèque (il n'avait que sa
---      date).
---   5. `ref.grille_ecran` pour les six grilles, et pour la grille réservée `sans_grille` : la
+--   3. `ref.grille_vue` pour les six grilles, réduite au minimum (règle du dirigeant, 9 décembre
+--      2026) : un document de référence montre son type et sa date ; un reçu, sa date et son
+--      montant, qui ne paraît que prouvé par le moteur. Aucun champ de TVA, de HT ni de TTC. Le
+--      reste est lu en base pour l'IA et se voit dans l'aperçu de la pièce, jamais comme valeur.
+--   4. `ref.grille_ecran` pour les six grilles, et pour la grille réservée `sans_grille` : la
 --      pièce que ni un titre ni une déclaration n'a désignée (`20261231661810`). Ses onglets sont la
---      pièce et son suivi ; son contrôle est la question du type.
---   6. `ref.grille_parties` : le nom du client sur la facture (`nom_client`). Sur une facture de
+--      pièce et son suivi ; son contrôle est la question du type. Les autres ont aussi pour onglets
+--      la pièce (son aperçu, en premier) et son suivi : rien d'autre à lire.
+--   5. `ref.grille_parties` : le nom du client sur la facture (`nom_client`). Sur une facture de
 --      VENTE, l'écran nomme le client, pas la société elle-même (`capture.dossier`). La liste des
 --      pièces typées (`titulaire-des-pieces.ts`) ne lit pas la grille facture : rien n'y change.
 --
@@ -69,108 +70,25 @@ select p.id, v.grille, 'resume', v.groupe, v.role, v.champ, null, v.ordre, v.mas
        'defaut_a_valider', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   -- Statuts : la dénomination, l'acte, le capital, puis la société.
-   ('statuts', 'titre', 'denomination', 'denomination', 1, null::smallint),
-   ('statuts', 'sous_titre', 'acte_du', 'date_acte', 2, null),
-   ('statuts', 'sous_titre', 'lieu', 'lieu_acte', 3, null),
-   ('statuts', 'capital', 'capital', 'capital_montant', 4, null),
-   ('statuts', 'capital', 'nombre_titres', 'nombre_titres', 5, null),
-   ('statuts', 'capital', 'valeur_nominale', 'valeur_nominale', 6, null),
-   ('statuts', 'societe', 'forme_juridique', 'forme_juridique', 7, null),
-   ('statuts', 'societe', 'objet_social', 'objet_social', 8, null),
-   ('statuts', 'societe', 'siege', 'siege_social', 9, null),
-   ('statuts', 'societe', 'duree_annees', 'duree_annees', 10, null),
-   ('statuts', 'societe', 'exercice_cloture', 'exercice_cloture', 11, null),
-   ('statuts', 'societe', 'gerants', 'gerants_designes', 12, null),
-   -- Extrait du RNE : la dénomination, l'extrait, l'identifiant unique, puis la société.
-   ('extrait_rne', 'titre', 'denomination', 'denomination', 1, null),
-   ('extrait_rne', 'sous_titre', 'delivree_le', 'date_delivrance', 2, null),
-   ('extrait_rne', 'sous_titre', 'numero_extrait', 'numero_extrait', 3, null),
-   ('extrait_rne', 'identifiant', 'identifiant_rne', 'identifiant_unique', 4, null),
-   ('extrait_rne', 'identifiant', 'statut_entreprise', 'statut_entreprise', 5, null),
-   ('extrait_rne', 'societe', 'forme_juridique', 'forme_juridique', 6, null),
-   ('extrait_rne', 'societe', 'capital', 'capital', 7, null),
-   ('extrait_rne', 'societe', 'siege', 'siege', 8, null),
-   ('extrait_rne', 'societe', 'activite', 'activite_principale', 9, null),
-   ('extrait_rne', 'societe', 'immatriculee_le', 'date_immatriculation', 10, null),
-   ('extrait_rne', 'societe', 'matricule', 'matricule_fiscal', 11, null),
-   ('extrait_rne', 'societe', 'nom_commercial', 'nom_commercial_enseigne', 12, null),
-   ('extrait_rne', 'dirigeant', 'dirigeant', 'dirigeant_nom', 13, null),
-   ('extrait_rne', 'dirigeant', 'qualite', 'dirigeant_qualite', 14, null),
-   -- Attestation d'affiliation CNSS : l'employeur, l'affiliation (numéro masqué, comme sur la
-   -- déclaration trimestrielle), puis le titulaire.
-   ('certificat_affiliation_cnss', 'titre', 'raison_sociale', 'employeur_raison_sociale', 1, null),
-   ('certificat_affiliation_cnss', 'sous_titre', 'delivree_le', 'date_cachet', 2, null),
-   ('certificat_affiliation_cnss', 'sous_titre', 'bureau_cnss', 'bureau_cnss', 3, null),
-   ('certificat_affiliation_cnss', 'affiliation', 'affiliation', 'employeur_numero_cnss', 4, 3),
-   ('certificat_affiliation_cnss', 'affiliation', 'affiliee_le', 'date_affiliation', 5, null),
-   ('certificat_affiliation_cnss', 'titulaire', 'matricule', 'employeur_matricule_fiscal', 6, null),
-   ('certificat_affiliation_cnss', 'titulaire', 'activite', 'activite', 7, null),
-   ('certificat_affiliation_cnss', 'titulaire', 'adresse', 'employeur_adresse', 8, null),
-   ('certificat_affiliation_cnss', 'titulaire', 'regime_social', 'regime', 9, null),
-   ('certificat_affiliation_cnss', 'titulaire', 'numero_document', 'numero_document', 10, null),
-   -- Contrat commercial ou de prestation : l'intitulé, la signature, les conditions, puis les
-   -- clauses et la partie.
-   ('contrat_commercial', 'titre', 'intitule', 'intitule', 1, null),
-   ('contrat_commercial', 'sous_titre', 'signe_le', 'date_signature', 2, null),
-   ('contrat_commercial', 'sous_titre', 'lieu', 'lieu_signature', 3, null),
-   ('contrat_commercial', 'conditions', 'prix', 'prix_montant', 4, null),
-   ('contrat_commercial', 'conditions', 'duree', 'duree', 5, null),
-   ('contrat_commercial', 'conditions', 'effet', 'date_effet', 6, null),
-   ('contrat_commercial', 'clauses', 'objet', 'objet', 7, null),
-   ('contrat_commercial', 'clauses', 'modalites_paiement', 'modalites_paiement', 8, null),
-   ('contrat_commercial', 'clauses', 'renouvellement', 'renouvellement', 9, null),
-   ('contrat_commercial', 'clauses', 'resiliation', 'resiliation', 10, null),
-   ('contrat_commercial', 'parties', 'partie', 'partie_denomination', 11, null),
-   ('contrat_commercial', 'parties', 'role_partie', 'partie_role', 12, null),
-   ('contrat_commercial', 'parties', 'representant', 'partie_representant', 13, null),
-   -- Bail commercial : le local, la signature et le bailleur, le loyer, puis les parties et le
-   -- local.
-   ('bail_commercial', 'titre', 'local', 'adresse_local', 1, null),
-   ('bail_commercial', 'sous_titre', 'signe_le', 'date_signature', 2, null),
-   ('bail_commercial', 'sous_titre', 'bailleur', 'bailleur_identite', 3, null),
-   ('bail_commercial', 'loyer', 'loyer', 'loyer_montant', 4, null),
-   ('bail_commercial', 'loyer', 'periodicite', 'periodicite', 5, null),
-   ('bail_commercial', 'loyer', 'duree', 'duree', 6, null),
-   ('bail_commercial', 'loyer', 'effet', 'date_effet', 7, null),
-   ('bail_commercial', 'parties', 'preneur', 'preneur_identite', 8, null),
-   ('bail_commercial', 'parties', 'matricule_bailleur', 'bailleur_matricule_fiscal', 9, null),
-   ('bail_commercial', 'local', 'destination', 'destination', 10, null),
-   ('bail_commercial', 'local', 'description_local', 'description_local', 11, null),
-   ('bail_commercial', 'local', 'depot_garantie', 'depot_garantie', 12, null),
-   -- Reçu ou quittance : qui a reçu, quand, le montant reçu, puis le détail et les parties. La TVA
-   -- imprimée n'est pas un rôle de l'écran (règle du dirigeant : pas de TVA hors facture).
-   ('recu_quittance', 'titre', 'creancier', 'nom_creancier', 1, null),
-   ('recu_quittance', 'sous_titre', 'paye_le', 'date_paiement', 2, null),
-   ('recu_quittance', 'sous_titre', 'numero_recu', 'numero_recu', 3, null),
-   ('recu_quittance', 'montant', 'montant_recu', 'montant_recu', 4, null),
-   ('recu_quittance', 'detail', 'objet', 'objet_paiement', 5, null),
-   ('recu_quittance', 'detail', 'periode', 'periode_loyer', 6, null),
-   ('recu_quittance', 'detail', 'loyer', 'montant_loyer_principal', 7, null),
-   ('recu_quittance', 'detail', 'charges', 'charges', 8, null),
-   ('recu_quittance', 'detail', 'retenue_loyer', 'retenue_source_loyer', 9, null),
-   ('recu_quittance', 'detail', 'mode_reglement', 'mode_reglement', 10, null),
-   ('recu_quittance', 'parties', 'debiteur', 'nom_debiteur', 11, null),
-   ('recu_quittance', 'parties', 'matricule_creancier', 'matricule_fiscal_creancier', 12, null),
-   ('recu_quittance', 'parties', 'matricule_debiteur', 'matricule_fiscal_debiteur', 13, null)
+   -- Documents de référence (statuts, RNE, attestation CNSS, contrat, bail) : l'écran dit le type
+   -- et la date, rien d'autre (règle du dirigeant, 9 décembre 2026). Le reste de la pièce — noms,
+   -- capital, prix, loyer, clauses — reste lu en base pour l'IA, et se voit dans l'aperçu de la
+   -- pièce ; il n'est jamais affiché comme valeur.
+   ('statuts', 'date', 'acte_du', 'date_acte', 1, null::smallint),
+   ('extrait_rne', 'date', 'delivree_le', 'date_delivrance', 1, null),
+   ('certificat_affiliation_cnss', 'date', 'delivree_le', 'date_cachet', 1, null),
+   ('contrat_commercial', 'date', 'signe_le', 'date_signature', 1, null),
+   ('bail_commercial', 'date', 'signe_le', 'date_signature', 1, null),
+   -- Reçu ou quittance (de l'argent bouge) : la date, puis le montant reçu, affiché seulement
+   -- prouvé par le moteur (P01a), sinon « À vérifier sur la pièce ». Pas de TVA hors facture.
+   ('recu_quittance', 'sous_titre', 'paye_le', 'date_paiement', 1, null),
+   ('recu_quittance', 'montant', 'montant_recu', 'montant_recu', 2, null)
  ) as v(grille, groupe, role, champ, ordre, masque)
  where p.jurisdiction = 'TN'
    and exists (select 1 from ref.grilles g where g.pack_version_id = p.id and g.code = v.grille)
 on conflict (pack_version_id, grille_code, section, role, valid_from) do nothing;
 
--- 4. Le contrat nomme sa partie dans la bibliothèque.
-insert into ref.grille_en_tete
-  (pack_version_id, grille_code, role, champ_code, ordre, fondement, statut, valid_from)
-select p.id, 'contrat_commercial', 'emetteur', 'partie_denomination', 1,
-       'Le champ de la grille qui nomme la pièce dans la bibliothèque (audit du 9 décembre 2026).',
-       'defaut_a_valider', date '2026-01-01'
-  from ref.jurisdiction_packs p
- where p.jurisdiction = 'TN'
-   and exists (select 1 from ref.grilles g
-                where g.pack_version_id = p.id and g.code = 'contrat_commercial')
-on conflict (pack_version_id, grille_code, role, ordre, valid_from) do nothing;
-
--- 5. L'écran de chaque grille, et celui de la pièce lue sans grille.
+-- 4. L'écran de chaque grille, et celui de la pièce lue sans grille.
 insert into ref.grille_ecran
   (pack_version_id, grille_code, famille, groupe_cle, controle, onglets, echeance_posee,
    fondement, statut, valid_from)
@@ -180,19 +98,18 @@ select p.id, v.grille, v.famille, v.cle, v.controle, v.onglets, false,
        'defaut_a_valider', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   ('statuts', 'juridique', 'capital', 'moteur', array['lecture', 'piece', 'suivi']),
-   ('extrait_rne', 'juridique', 'identifiant', 'moteur', array['lecture', 'piece', 'suivi']),
-   ('certificat_affiliation_cnss', 'social', 'affiliation', 'moteur',
-    array['lecture', 'piece', 'suivi']),
-   ('contrat_commercial', 'contrat', 'conditions', 'moteur', array['lecture', 'piece', 'suivi']),
-   ('bail_commercial', 'contrat', 'loyer', 'moteur', array['lecture', 'piece', 'suivi']),
-   ('recu_quittance', 'reglement', 'montant', 'moteur', array['lecture', 'piece', 'suivi']),
+   ('statuts', 'juridique', 'date', 'moteur', array['piece', 'suivi']),
+   ('extrait_rne', 'juridique', 'date', 'moteur', array['piece', 'suivi']),
+   ('certificat_affiliation_cnss', 'social', 'date', 'moteur', array['piece', 'suivi']),
+   ('contrat_commercial', 'contrat', 'date', 'moteur', array['piece', 'suivi']),
+   ('bail_commercial', 'contrat', 'date', 'moteur', array['piece', 'suivi']),
+   ('recu_quittance', 'reglement', 'montant', 'moteur', array['piece', 'suivi']),
    ('sans_grille', 'non_reconnu', null, 'type', array['piece', 'suivi'])
  ) as v(grille, famille, cle, controle, onglets)
  where p.jurisdiction = 'TN'
 on conflict (pack_version_id, grille_code, valid_from) do nothing;
 
--- 6. Le nom du client sur la facture : l'écran d'une vente le nomme.
+-- 5. Le nom du client sur la facture : l'écran d'une vente le nomme.
 insert into ref.grille_parties
   (pack_version_id, grille_code, champ_code, nature, fondement, statut, valid_from)
 select p.id, 'facture', 'nom_client', 'nom',

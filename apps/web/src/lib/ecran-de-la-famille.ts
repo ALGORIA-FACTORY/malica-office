@@ -97,6 +97,17 @@ export interface MiseEnForme {
 }
 
 /**
+ * Un montant ne paraît à l'écran que si le moteur l'a établi (`prouve`, `conforme`). Lu sans preuve,
+ * il ne s'affiche pas : la case dit « À vérifier » et renvoie à la pièce (règle du dirigeant,
+ * 9 décembre 2026 : aucun risque d'afficher un montant faux).
+ */
+export function montantAVerifier(x: ValeurDeLaVue): boolean {
+  return (
+    x.type === "montant" && x.valeur !== null && x.statut !== "prouve" && x.statut !== "conforme"
+  );
+}
+
+/**
  * Une valeur de la vue, rendue pour l'écran. Nulle : non lue (jamais zéro, jamais le silence —
  * l'écran dit « non lu »). Un code d'une liste se nomme par le dictionnaire quand il le connaît,
  * sinon il se dit tel que la pièce l'imprime ; une valeur masquée se rend telle quelle.
