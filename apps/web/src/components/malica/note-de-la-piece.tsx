@@ -32,7 +32,7 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
   const apresLeGeste = !n.modifiable || g.faits?.vis === "partage" || g.statut?.statut === "gardee";
   if (apresLeGeste)
     return n.texte ? (
-      <div className="f-carte f-note-piece" data-lecture-seule>
+      <div className="f-carte f-note-bloc f-note-piece" data-lecture-seule>
         <span className="lb">{t("pme.note.titre")}</span>
         <p dir="auto">
           <bdi>{n.texte}</bdi>
@@ -42,7 +42,7 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
 
   if (!ouverte && !n.texte)
     return (
-      <div className="f-carte">
+      <div className="f-carte f-note-bloc">
         <button
           type="button"
           className="f-ligne f-note-ajout"
@@ -59,7 +59,7 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
   const valeur = brouillon ?? n.texte ?? "";
   const inchange = valeur.trim() === (n.texte ?? "");
   return (
-    <div className="f-carte f-note-piece">
+    <div className="f-carte f-note-bloc f-note-piece">
       <label className="lb" htmlFor={`note-${g.pieceId}`}>
         {t("pme.note.titre")}
       </label>

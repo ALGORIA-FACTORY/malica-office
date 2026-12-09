@@ -3471,6 +3471,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .avis-supprimee .ic{font-weight:700}
 [data-surface="pme"] .avis-supprimee .dt{font-family:var(--mono);font-size:.8125rem}
 /* La note de la pièce : une ligne « ＋ Note » repliée, un champ ouvert, une lecture après le geste. */
+[data-surface="pme"] [data-ecran="dossier"] .f-note-bloc{margin:1rem var(--gout) 0}
 [data-surface="pme"] [data-ecran="dossier"] .f-note-ajout{display:flex;align-items:center;gap:.625rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-note-piece{display:flex;flex-direction:column;gap:.5rem;padding:.75rem 1rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-note-piece .lb{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t2)}

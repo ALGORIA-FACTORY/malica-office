@@ -83,7 +83,11 @@ vi.mock("@tanstack/react-query", () => ({
     isIdle: true,
     submittedAt: 0,
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    getQueryData: vi.fn(),
+    setQueryData: vi.fn(),
+  }),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({

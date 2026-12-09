@@ -45,6 +45,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
+import { CoteACote } from "@/components/malica/cote-a-cote";
 import { DocumentView } from "@/components/malica/document-view";
 import {
   CarteDeDecision,
@@ -165,7 +166,10 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const mise: MiseEnForme = { t, locale, devise: pme.currency, jour };
   const tete = teteDeLaFamille(vue, mise);
   const etat = etatDeLaTete(vue);
-  const puceDuType = `${t(cle(`pme.famille.${ecran.famille}`))} · ${t(cle(`pme.famille.titre.${vue.grille}`))}`;
+  // La famille, puis le type — une seule fois quand ils portent le même mot (« Contrat »).
+  const motDeLaFamille = t(cle(`pme.famille.${ecran.famille}`));
+  const motDuType = t(cle(`pme.famille.titre.${vue.grille}`));
+  const puceDuType = motDeLaFamille === motDuType ? motDuType : `${motDeLaFamille} · ${motDuType}`;
 
   /* ---------------------------------------------------- le matricule, comparé à la fiche */
   const cles = ecran.groupeCle ? valeursDuGroupe(vue, ecran.groupeCle) : [];
@@ -638,176 +642,196 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         )}
       </div>
 
-      {sobre ? (
-        /*
-         * L'EN-TÊTE SOBRE, fidèle à la facture : la vignette, la pastille du circuit, le nom du
-         * type (sans crayon : il ne se corrige pas, il se choisit) et la puce famille · type, dont
-         * le crayon change le type tant que la pièce n'est pas engagée — la base le redit.
-         */
-        <div className="f-id">
-          <button
-            type="button"
-            className="f-vign"
-            aria-label={t("pme.famille.voirLaPiece")}
-            onClick={() => setMontrerPiece(true)}
-          >
-            <ApercuDePiece pieceId={pieceId} />
-          </button>
-          <div className="f-qui">
-            {statut && ecran.controle !== "type" ? (
-              <span className={`f-etat ${TON_PME[statut.statut]}`} data-retour-cle="statut">
-                <i />
-                {g.motDuStatut(statut)}
-              </span>
+      <CoteACote
+        document={
+          sobre && bureau ? (
+            dossier.data?.contenu ? (
+              <DocumentView
+                contenu={dossier.data.contenu}
+                highlight={zone}
+                label={t(cle(`pme.famille.titre.${vue.grille}`))}
+              />
             ) : (
-              <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
-                <i />
-                {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
-              </span>
-            )}
-            <div className="f-nom-bloc">
-              <h1 className="f-nom">
-                <span>
-                  {ecran.controle === "type"
-                    ? t("pme.famille.nonReconnu.titre")
-                    : t(cle(`pme.famille.titre.${vue.grille}`))}
+              <p className="pb-vide">{t("pme.doc.error")}</p>
+            )
+          ) : null
+        }
+      >
+        {sobre ? (
+          /*
+           * L'EN-TÊTE SOBRE, fidèle à la facture : la vignette, la pastille du circuit, le nom du
+           * type (sans crayon : il ne se corrige pas, il se choisit) et la puce famille · type, dont
+           * le crayon change le type tant que la pièce n'est pas engagée — la base le redit.
+           */
+          <div className="f-id">
+            <button
+              type="button"
+              className="f-vign"
+              aria-label={t("pme.famille.voirLaPiece")}
+              onClick={() => setMontrerPiece(true)}
+            >
+              <ApercuDePiece pieceId={pieceId} />
+            </button>
+            <div className="f-qui">
+              {statut && ecran.controle !== "type" ? (
+                <span className={`f-etat ${TON_PME[statut.statut]}`} data-retour-cle="statut">
+                  <i />
+                  {g.motDuStatut(statut)}
                 </span>
-              </h1>
-            </div>
-            <div className="f-typ" data-retour-cle="type">
-              {piece && STATUTS_PRECISABLES.has(piece.status) ? (
-                <button
-                  type="button"
-                  className="puce"
-                  disabled={retyper.isPending}
-                  onClick={() => setChoisirLeType(true)}
-                  aria-label={`${puceDuType} — ${t("pme.piece.type.modifier")}`}
-                >
-                  {puceDuType}
-                  <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                    <path d="M4 20h4L19 9l-4-4L4 16z" />
-                  </svg>
-                </button>
               ) : (
-                <span className="puce">{puceDuType}</span>
+                <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
+                  <i />
+                  {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
+                </span>
               )}
+              <div className="f-nom-bloc">
+                <h1 className="f-nom">
+                  <span>
+                    {ecran.controle === "type"
+                      ? t("pme.famille.nonReconnu.titre")
+                      : t(cle(`pme.famille.titre.${vue.grille}`))}
+                  </span>
+                </h1>
+              </div>
+              <div className="f-typ" data-retour-cle="type">
+                {piece && STATUTS_PRECISABLES.has(piece.status) ? (
+                  <button
+                    type="button"
+                    className="puce"
+                    disabled={retyper.isPending}
+                    onClick={() => setChoisirLeType(true)}
+                    aria-label={`${puceDuType} — ${t("pme.piece.type.modifier")}`}
+                  >
+                    {puceDuType}
+                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                      <path d="M4 20h4L19 9l-4-4L4 16z" />
+                    </svg>
+                  </button>
+                ) : (
+                  <span className="puce">{puceDuType}</span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="fam-tete">
-          <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
-            <i />
-            {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
-          </span>
-          <h1>
-            {ecran.controle === "type"
-              ? t("pme.famille.nonReconnu.titre")
-              : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
-          </h1>
-          {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
-        </div>
-      )}
-
-      {principale ? (
-        <div className="fam-cle" data-retour-cle="cle">
-          <span className="fam-cle-lb">{t(cle(`pme.vue.role.${principale.role}`))}</span>
-          <button
-            type="button"
-            className={renduPrincipal === null ? "fam-cle-v am" : "fam-cle-v"}
-            onClick={voir(principale)}
-            disabled={!voir(principale)}
-            aria-label={t("pme.famille.voir", { champ: t(cle(`pme.vue.role.${principale.role}`)) })}
-          >
-            <bdi>
-              {principalCache
-                ? t("pme.famille.montantSurLaPiece")
-                : (renduPrincipal ?? t("pme.capture.lu.nonLu"))}
-            </bdi>
-          </button>
-          {autres.length > 0 ? <div className="fam-cle-autres">{autres.map(ligne)}</div> : null}
-          {controle ? (
-            <p className="fam-controle" data-ton={controle.ton}>
-              <span aria-hidden className="ic">
-                {controle.ton === "ok" ? "✓" : controle.ton === "am" ? "!" : "·"}
-              </span>
-              <span>{controle.texte}</span>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <DemandesDuCircuit g={g} />
-      <RefusDuRappel g={g} />
-      {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
-      {decision}
-      {choisirLeType && piece ? (
-        <QuestionDuType
-          documents={[t(cle(`pme.famille.titre.${vue.grille}`))]}
-          actuel={{ typeDeDocument: piece.documentKind, kind: null }}
-          sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
-          mode="correction"
-          onRepondre={(code) => {
-            setChoisirLeType(false);
-            retyper.mutate(code);
-          }}
-          onAnnuler={() => setChoisirLeType(false)}
-        />
-      ) : null}
-
-      {erreur ? (
-        <div className="rev">
-          <span className="q lock">
-            <i />
-            {t("common.error")}
-          </span>
-          <p>{erreur}</p>
-        </div>
-      ) : null}
-
-      {sobre ? (
-        /*
-         * L'écran sobre n'a rien à lire : pas d'onglets. La pièce s'ouvre par la vignette, en plein
-         * écran, comme sur la facture ; dessous, son suivi et ses sorties. Au bureau, la pièce reste
-         * à côté, comme sur la facture (recette du 9 décembre 2026).
-         */
-        <>
-          <div className="f-pan">{panneauDe("suivi")}</div>
-          {bureau ? <div className="f-pan">{panneauDe("piece")}</div> : null}
-        </>
-      ) : (
-        <>
-          <div
-            className={onglets.length > 3 ? "f-ong fam-ong serre" : "f-ong fam-ong"}
-            role="tablist"
-            id="onglets-de-la-piece"
-            aria-label={t("pme.piece.onglets")}
-            style={{ "--n": onglets.length } as CSSProperties}
-          >
-            {onglets.map((o) => (
-              <button
-                key={o.code}
-                type="button"
-                role="tab"
-                id={`onglet-${o.code}`}
-                aria-controls={`panneau-${o.code}`}
-                aria-selected={onglet === o.code}
-                onClick={() => setOnglet(o.code)}
-              >
-                {t(o.libelle)}
-              </button>
-            ))}
+        ) : (
+          <div className="fam-tete">
+            <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
+              <i />
+              {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
+            </span>
+            <h1>
+              {ecran.controle === "type"
+                ? t("pme.famille.nonReconnu.titre")
+                : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
+            </h1>
+            {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
           </div>
-          <div
-            className="f-pan"
-            role="tabpanel"
-            id={`panneau-${onglet}`}
-            aria-labelledby={`onglet-${onglet}`}
-          >
-            {panneau}
+        )}
+
+        {principale ? (
+          <div className="fam-cle" data-retour-cle="cle">
+            <span className="fam-cle-lb">{t(cle(`pme.vue.role.${principale.role}`))}</span>
+            <button
+              type="button"
+              className={renduPrincipal === null ? "fam-cle-v am" : "fam-cle-v"}
+              onClick={voir(principale)}
+              disabled={!voir(principale)}
+              aria-label={t("pme.famille.voir", {
+                champ: t(cle(`pme.vue.role.${principale.role}`)),
+              })}
+            >
+              <bdi>
+                {principalCache
+                  ? t("pme.famille.montantSurLaPiece")
+                  : (renduPrincipal ?? t("pme.capture.lu.nonLu"))}
+              </bdi>
+            </button>
+            {autres.length > 0 ? <div className="fam-cle-autres">{autres.map(ligne)}</div> : null}
+            {controle ? (
+              <p className="fam-controle" data-ton={controle.ton}>
+                <span aria-hidden className="ic">
+                  {controle.ton === "ok" ? "✓" : controle.ton === "am" ? "!" : "·"}
+                </span>
+                <span>{controle.texte}</span>
+              </p>
+            ) : null}
           </div>
-        </>
-      )}
+        ) : null}
+
+        <DemandesDuCircuit g={g} />
+        <RefusDuRappel g={g} />
+        {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
+        {decision}
+        {choisirLeType && piece ? (
+          <QuestionDuType
+            documents={[t(cle(`pme.famille.titre.${vue.grille}`))]}
+            actuel={{ typeDeDocument: piece.documentKind, kind: null }}
+            sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
+            mode="correction"
+            onRepondre={(code) => {
+              setChoisirLeType(false);
+              retyper.mutate(code);
+            }}
+            onAnnuler={() => setChoisirLeType(false)}
+          />
+        ) : null}
+
+        {erreur ? (
+          <div className="rev">
+            <span className="q lock">
+              <i />
+              {t("common.error")}
+            </span>
+            <p>{erreur}</p>
+          </div>
+        ) : null}
+
+        {sobre ? (
+          /*
+           * L'écran sobre n'a rien à lire : pas d'onglets. La pièce s'ouvre par la vignette, en plein
+           * écran, comme sur la facture ; dessous, son suivi, titré, et ses sorties. Au bureau, la
+           * pièce est à gauche, comme sur la facture (recette du 9 décembre 2026).
+           */
+          <section className="f-pan f-suivi" aria-labelledby="titre-du-suivi">
+            <h2 id="titre-du-suivi" className="f-sec">
+              {t("pme.famille.onglet.suivi")}
+            </h2>
+            {panneauDe("suivi")}
+          </section>
+        ) : (
+          <>
+            <div
+              className={onglets.length > 3 ? "f-ong fam-ong serre" : "f-ong fam-ong"}
+              role="tablist"
+              id="onglets-de-la-piece"
+              aria-label={t("pme.piece.onglets")}
+              style={{ "--n": onglets.length } as CSSProperties}
+            >
+              {onglets.map((o) => (
+                <button
+                  key={o.code}
+                  type="button"
+                  role="tab"
+                  id={`onglet-${o.code}`}
+                  aria-controls={`panneau-${o.code}`}
+                  aria-selected={onglet === o.code}
+                  onClick={() => setOnglet(o.code)}
+                >
+                  {t(o.libelle)}
+                </button>
+              ))}
+            </div>
+            <div
+              className="f-pan"
+              role="tabpanel"
+              id={`panneau-${onglet}`}
+              aria-labelledby={`onglet-${onglet}`}
+            >
+              {panneau}
+            </div>
+          </>
+        )}
+      </CoteACote>
       {region}
     </div>
   );
