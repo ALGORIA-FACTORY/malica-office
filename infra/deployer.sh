@@ -5,6 +5,8 @@
 #   deployer.sh <version>             l'entrée standard porte, ou non, un jeton
 #   deployer.sh --journal <réf>[,…]   relit les pannes citées, en lecture seule
 #   deployer.sh --lectures <jours>    relit les lectures échouées, en lecture seule
+#   deployer.sh --remise-a-zero <confirmation>
+#                                     remet le PILOTE à zéro (voir remise_a_zero)
 #
 # ================================================== LE SERVEUR NE DÉTIENT RIEN
 #
@@ -39,9 +41,39 @@
 # malica. Un seul déploiement à la fois.
 set -euo pipefail
 
-RACINE=/srv/malica
+# `MALICA_RACINE` ne sert qu'aux épreuves (infra/porte-ssh.test.mjs), comme
+# `DEPLOYEUR` dans la porte : sshd ne transmet pas l'environnement du client
+# (ni `PermitUserEnvironment`, ni `AcceptEnv` au-delà de LANG et LC_*).
+RACINE="${MALICA_RACINE:-/srv/malica}"
 DEPOT=$RACINE/depot
 ENV=$RACINE/.env
+
+# La phrase que la remise à zéro exige, tapée à l'identique. Elle vit en trois
+# endroits — deployer.yml, porte-ssh.sh, ici — parce que chacun la contrôle
+# avant le suivant ; une épreuve (porte-ssh.test.mjs) exige qu'ils l'écrivent
+# pareil.
+CONFIRMATION_REMISE_A_ZERO=EFFACER-LE-PILOTE
+
+# Une valeur du .env du serveur ; la dernière ligne l'emporte, comme pour compose.
+valeur_env() {
+  sed -n "s/^$1=//p" "$ENV" 2>/dev/null | tail -1
+}
+
+# Un seul geste à la fois sur ce serveur : déployer ou remettre à zéro.
+verrouiller() {
+  exec 9>"$RACINE/.deployer.verrou"
+  flock -n 9 || {
+    echo "un déploiement est déjà en cours" >&2
+    exit 3
+  }
+}
+
+exiger_env() {
+  [ -f "$ENV" ] || {
+    echo "$ENV absent : cp $DEPOT/infra/env.exemple $ENV, puis renseigner" >&2
+    exit 2
+  }
+}
 
 compose() {
   # Les profils actifs, lus dans le FICHIER d'environnement du serveur.
@@ -110,22 +142,56 @@ deposer() {
   echo "▶ déposé  $(git -C "$DEPOT" log -1 --format='%h %s' "refs/depose/$version")"
 }
 
+# Les migrations (le service `migrer`, dont l'API et le site attendent la fin),
+# puis les services. Commun au déploiement et à la remise à zéro.
+demarrer() {
+  echo "▶ migrations, puis les services"
+  if ! compose up -d --remove-orphans; then
+    echo "KO : le démarrage a échoué — journal de migrer :" >&2
+    compose logs --no-log-prefix --tail 80 migrer >&2 || true
+    exit 1
+  fi
+}
+
+# La sonde profonde, par l'origine publique. Rouge après 90 s : les journaux
+# s'affichent et le script meurt.
+sonder() {
+  local version="$1"
+  echo "▶ sonde"
+  local domaine
+  domaine=$(valeur_env DOMAINE)
+  local i
+  for i in $(seq 1 45); do
+    if curl -fsS --max-time 5 "https://$domaine/sante/profonde" >/dev/null 2>&1; then
+      echo "OK  $version sert https://$domaine"
+      curl -sS --max-time 5 "https://$domaine/sante/profonde"
+      echo
+      # Les en-têtes du Caddyfile sont-ils servis ? Le dire, sans bloquer.
+      if curl -sSI --max-time 5 "https://$domaine/" | grep -qi '^content-security-policy:'; then
+        echo "OK  en-têtes de sécurité servis"
+      else
+        echo "ATTENTION : Content-Security-Policy absente — Caddy sert-il le Caddyfile du dépôt ?" >&2
+      fi
+      docker image prune -f >/dev/null
+      return 0
+    fi
+    sleep 2
+  done
+
+  echo "KO : https://$domaine/sante/profonde ne répond pas en 200 après 90 s" >&2
+  compose ps >&2
+  compose logs --tail 40 api web caddy >&2 || true
+  exit 1
+}
+
 principal() {
   local version="${1:?usage : deployer.sh <version>}"
   [[ "$version" =~ ^[A-Za-z0-9._/-]+$ ]] || {
     echo "version invalide : $version" >&2
     exit 2
   }
-  [ -f "$ENV" ] || {
-    echo "$ENV absent : cp $DEPOT/infra/env.exemple $ENV, puis renseigner" >&2
-    exit 2
-  }
-
-  exec 9>"$RACINE/.deployer.verrou"
-  flock -n 9 || {
-    echo "un déploiement est déjà en cours" >&2
-    exit 3
-  }
+  exiger_env
+  verrouiller
 
   echo "▶ dépôt → $version"
   # Aucun appel à GitHub : le code a été DÉPOSÉ juste avant (`--deposer`), et
@@ -218,6 +284,16 @@ principal() {
           continue
         }
         ;;
+      # 9 décembre 2026 : l'environnement GitHub qui a déployé ce serveur.
+      # C'est par lui que `remise_a_zero` sait qu'elle tourne sur le pilote :
+      # la clé SSH et l'hôte de l'environnement « production » ne mènent qu'à
+      # la production, qui reçoit donc « production ».
+      MALICA_ENVIRONNEMENT)
+        [[ "$valeur" =~ ^(staging|pilote|production)$ ]] || {
+          echo "KO : MALICA_ENVIRONNEMENT vaut staging, pilote ou production, ignoré" >&2
+          continue
+        }
+        ;;
       *) continue ;;
       esac
       [ -n "$valeur" ] || continue
@@ -240,7 +316,7 @@ principal() {
   fi
   if [ -n "$jeton" ]; then
     local registre
-    registre=$(grep -E '^REGISTRE=' "$ENV" | cut -d= -f2- | cut -d/ -f1)
+    registre=$(valeur_env REGISTRE | cut -d/ -f1)
     registre=${registre:-ghcr.io}
     [ -n "$utilisateur" ] || {
       echo "KO : un jeton de registre est arrivé sans son nom de porteur." >&2
@@ -258,12 +334,7 @@ principal() {
   fi
   compose pull --quiet
 
-  echo "▶ migrations, puis les services"
-  if ! compose up -d --remove-orphans; then
-    echo "KO : le démarrage a échoué — journal de migrer :" >&2
-    compose logs --no-log-prefix --tail 80 migrer >&2 || true
-    exit 1
-  fi
+  demarrer
 
   # Le Caddyfile est MONTÉ, pas copié dans une image : `up -d` ne recrée pas
   # Caddy quand seul son contenu change, et Caddy garde l'ancien en mémoire.
@@ -276,31 +347,7 @@ principal() {
     exit 1
   fi
 
-  echo "▶ sonde"
-  local domaine
-  domaine=$(grep -E '^DOMAINE=' "$ENV" | cut -d= -f2-)
-  local i
-  for i in $(seq 1 45); do
-    if curl -fsS --max-time 5 "https://$domaine/sante/profonde" >/dev/null 2>&1; then
-      echo "OK  $version sert https://$domaine"
-      curl -sS --max-time 5 "https://$domaine/sante/profonde"
-      echo
-      # Les en-têtes du Caddyfile sont-ils servis ? Le dire, sans bloquer.
-      if curl -sSI --max-time 5 "https://$domaine/" | grep -qi '^content-security-policy:'; then
-        echo "OK  en-têtes de sécurité servis"
-      else
-        echo "ATTENTION : Content-Security-Policy absente — Caddy sert-il le Caddyfile du dépôt ?" >&2
-      fi
-      docker image prune -f >/dev/null
-      return 0
-    fi
-    sleep 2
-  done
-
-  echo "KO : https://$domaine/sante/profonde ne répond pas en 200 après 90 s" >&2
-  compose ps >&2
-  compose logs --tail 40 api web caddy >&2 || true
-  exit 1
+  sonder "$version"
 }
 
 # Relire, en lecture seule, les pannes qu'un écran a citées par leur référence.
@@ -367,6 +414,97 @@ lectures() {
        limit 60"
 }
 
+# Remettre le PILOTE à zéro : une base vide comme neuve, comptes compris.
+#
+# 9 décembre 2026, décision du dirigeant : tout le pilote repart de rien. Il
+# n'existait aucun outil pour le faire, et le serveur n'est joignable que par
+# deployer.yml et cette porte. Ce que fait ce geste, dans l'ordre, et rien
+# d'autre :
+#
+#   1. refuse hors du pilote — le .env doit porter MALICA_ENVIRONNEMENT=pilote,
+#      posé par deployer.yml à chaque déploiement du pilote (voir principal) ;
+#   2. un pg_dump dans le dossier des sauvegardes (sauvegarder.sh, mode
+#      `avant-remise-a-zero`) : un nom que la rotation ne touche jamais, et
+#      que la sauvegarde suivante emporte hors site avec le reste du dossier ;
+#   3. arrête l'API — la fabrique (la file `fabrique.travaux`) tourne dans
+#      son processus — et le site ;
+#   4. supprime la base et la recrée vide, puis rejoue db/migrer.mjs par le
+#      même service `migrer` que le déploiement ;
+#   5. vide les pièces téléversées (et les photos de profil) et la file
+#      d'attente du journal : sans quoi des traces d'avant seraient rejouées
+#      dans la base neuve ;
+#   6. relance les services et vérifie la sonde profonde.
+#
+# Ce qu'il GARDE : le .env (secrets, domaine, OCR), les certificats de Caddy,
+# les images, les sauvegardes locales et hors site. L'instantané du disque de
+# la machine est pris AVANT, par deployer.yml, et c'est le vrai filet : ce
+# script ne le voit pas.
+#
+# La confirmation est revérifiée ici, comme la porte l'a fait : ce script se
+# lance aussi à la main.
+remise_a_zero() {
+  local confirmation="${1:-}"
+  [ "$confirmation" = "$CONFIRMATION_REMISE_A_ZERO" ] || {
+    echo "refusé : la remise à zéro exige la confirmation exacte" >&2
+    exit 2
+  }
+  exiger_env
+  local environnement
+  environnement=$(valeur_env MALICA_ENVIRONNEMENT)
+  [ "$environnement" = "pilote" ] || {
+    echo "refusé : ce serveur n'est pas le pilote (MALICA_ENVIRONNEMENT=${environnement:-absent} dans $ENV)." >&2
+    echo "     Rien n'est effacé. Sur le pilote, la valeur est posée par deployer.yml ;" >&2
+    echo "     si elle manque, redéployer le pilote (deux fois si la version d'avant" >&2
+    echo "     ne connaissait pas MALICA_ENVIRONNEMENT : c'est elle qui lit l'entrée)." >&2
+    exit 4
+  }
+  verrouiller
+
+  echo "▶ remise à zéro du pilote ($(valeur_env DOMAINE)), version $(valeur_env VERSION)"
+
+  echo "▶ sauvegarde de la base avant effacement"
+  compose exec -T sauvegarde sauvegarder.sh avant-remise-a-zero
+
+  # La base neuve reprendra l'encodage et la collation de celle qu'elle
+  # remplace : une base qui trierait autrement ne serait plus le même pilote.
+  # Lus AVANT tout arrêt : si la lecture échoue, rien n'a encore bougé.
+  local reglages
+  reglages=$(compose exec -T postgres psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+    "select format('encoding %L lc_collate %L lc_ctype %L', pg_encoding_to_char(encoding), datcollate, datctype)
+       from pg_database where datname = 'malica'")
+  [ -n "$reglages" ] || {
+    echo "KO : la base malica est introuvable — rien n'est supprimé." >&2
+    exit 1
+  }
+
+  echo "▶ arrêt de l'API (et de sa fabrique) et du site"
+  compose stop api web
+
+  echo "▶ base supprimée, puis recréée vide"
+  compose exec -T postgres psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 \
+    -c "drop database malica with (force)" \
+    -c "create database malica template template0 $reglages"
+
+  echo "▶ pièces téléversées et file d'attente du journal vidées"
+  # Par le conteneur de l'API : les fichiers sont à SON uid (provisionner.sh),
+  # et l'utilisateur malica ne peut pas les effacer. Les dossiers montés
+  # restent, avec leurs droits ; seul leur contenu part.
+  compose run --rm --no-deps -T --entrypoint sh api -c \
+    'find /pieces /journal -mindepth 1 -delete && test -z "$(find /pieces /journal -mindepth 1 -print -quit)"'
+
+  echo "▶ migrations sur la base neuve"
+  if ! compose run --rm -T migrer; then
+    echo "KO : les migrations ont échoué sur la base neuve." >&2
+    exit 1
+  fi
+
+  demarrer
+  sonder "$(valeur_env VERSION)"
+
+  echo "▶ comptes dans la base neuve : $(compose exec -T postgres psql -X -qAt -U postgres -d malica -c 'select count(*) from auth.users')"
+  echo "OK  pilote remis à zéro"
+}
+
 # ================================== LE SCRIPT NE SE LIT PAS PENDANT QU'IL CHANGE
 #
 # `deployer` fait un `git checkout` du dépôt — et ce script EST dans le dépôt.
@@ -416,6 +554,9 @@ elif [ "${1:-}" = "--journal" ]; then
 elif [ "${1:-}" = "--lectures" ]; then
   shift
   lectures "$@"
+elif [ "${1:-}" = "--remise-a-zero" ]; then
+  shift
+  remise_a_zero "$@"
 else
   principal "$@"
 fi

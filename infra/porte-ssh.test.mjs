@@ -1,5 +1,5 @@
 /**
- * La porte SSH du déploiement ne laisse passer que quatre phrases.
+ * La porte SSH du déploiement ne laisse passer que cinq phrases.
  *
  * ================================================================= POURQUOI
  *
@@ -8,7 +8,7 @@
  * client demande. C'est tout ce qui empêche une clé volée d'ouvrir un shell
  * sur le serveur de production.
  *
- * Ce garde-fou ne tient que par un `case` de quatre lignes, et rien ne le
+ * Ce garde-fou ne tient que par un `case` de cinq lignes, et rien ne le
  * vérifiait. Le 12 octobre 2026, en ajoutant la commande `deposer`, il a
  * fallu rouvrir ce `case` — et une porte qu'on modifie sans épreuve est une
  * porte qu'on finit par laisser ouverte.
@@ -18,7 +18,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -163,6 +163,51 @@ describe(
         const r = demander(demande);
         assert.equal(r.code, 1, demande);
         assert.equal(r.args, null, demande);
+      }
+    });
+
+    it("laisse passer « remise-a-zero <confirmation> » avec la phrase exacte, et elle seule", () => {
+      const r = demander("remise-a-zero EFFACER-LE-PILOTE");
+      assert.equal(r.code, 0);
+      assert.deepEqual(r.args, ["--remise-a-zero", "EFFACER-LE-PILOTE"]);
+    });
+
+    it("refuse une « remise-a-zero » sans la confirmation exacte", () => {
+      // Effacer le pilote ne se devine pas : ni casse, ni phrase approchée, ni
+      // espace de plus. Le déployeur ne doit pas même être appelé.
+      for (const demande of [
+        "remise-a-zero",
+        "remise-a-zero ",
+        "remise-a-zero effacer-le-pilote",
+        "remise-a-zero EFFACER-LE-PILOT",
+        "remise-a-zero EFFACER LE PILOTE",
+        "remise-a-zero  EFFACER-LE-PILOTE",
+        "remise-a-zero EFFACER-LE-PILOTE ",
+        "remise-a-zero oui",
+        "remise-a-zeros EFFACER-LE-PILOTE",
+        "remise-a-zero-EFFACER-LE-PILOTE",
+        "EFFACER-LE-PILOTE",
+      ]) {
+        const r = demander(demande);
+        assert.equal(r.code, 1, JSON.stringify(demande));
+        assert.equal(r.args, null, JSON.stringify(demande));
+      }
+    });
+
+    it("refuse une « remise-a-zero » qui porte une injection", () => {
+      for (const demande of [
+        "remise-a-zero EFFACER-LE-PILOTE;id",
+        "remise-a-zero EFFACER-LE-PILOTE && bash -i",
+        "remise-a-zero EFFACER-LE-PILOTE $(id)",
+        "remise-a-zero EFFACER-LE-PILOTE`id`",
+        "remise-a-zero EFFACER-LE-PILOTE\nid",
+        "remise-a-zero EFFACER-LE-PILOTE | sh",
+        "remise-a-zero $(echo EFFACER-LE-PILOTE)",
+        "remise-a-zero EFFACER-LE-PILOTE --deposer main",
+      ]) {
+        const r = demander(demande);
+        assert.equal(r.code, 1, JSON.stringify(demande));
+        assert.equal(r.args, null, JSON.stringify(demande));
       }
     });
 
@@ -410,5 +455,274 @@ describe("l'espace des références déposées", () => {
   it("et relit au même endroit — le dépôt et la lecture ne peuvent pas diverger", () => {
     assert.match(code, /rev-parse --verify --quiet "refs\/depose\/\$version"/);
     assert.match(code, /checkout --quiet --detach "refs\/depose\/\$version"/);
+  });
+});
+
+/**
+ * La remise à zéro, derrière la porte : le vrai déployeur, de faux outils.
+ *
+ * ================================================================= POURQUOI
+ *
+ * 9 décembre 2026 : le dirigeant décide de remettre tout le pilote à zéro, et
+ * ce geste efface une base et des pièces. La porte ne contrôle que la phrase ;
+ * c'est le déployeur qui sait s'il tourne sur le pilote. Ces épreuves le
+ * lancent pour de vrai, dans un dossier jetable (`MALICA_RACINE`), avec un
+ * faux `docker` et un faux `curl` qui écrivent ce qu'on leur demande : hors
+ * du pilote, AUCUN appel à docker ; sur le pilote, la sauvegarde d'abord,
+ * l'effacement ensuite, la configuration intacte.
+ */
+describe(
+  "la remise à zéro du pilote",
+  { skip: BASH ? false : "bash absent du PATH : le déployeur ne peut pas être joué" },
+  () => {
+    const DEPLOYEUR = fileURLToPath(new URL("./deployer.sh", import.meta.url));
+
+    /** Un serveur jetable : un .env, et de faux docker et curl dans le PATH. */
+    function serveur(env) {
+      const racine = mkdtempSync(join(tmpdir(), "remise-"));
+      const outils = join(racine, "outils");
+      mkdirSync(outils);
+      const trace = join(racine, "docker.txt");
+      writeFileSync(join(racine, ".env"), env);
+      writeFileSync(
+        join(outils, "docker"),
+        `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "${trace}"
+case "$*" in
+*pg_database*) echo "encoding 'UTF8' lc_collate 'C.UTF-8' lc_ctype 'C.UTF-8'" ;;
+*auth.users*) echo 0 ;;
+esac
+exit 0
+`,
+      );
+      writeFileSync(join(outils, "curl"), "#!/usr/bin/env bash\nexit 0\n");
+      chmodSync(join(outils, "docker"), 0o755);
+      chmodSync(join(outils, "curl"), 0o755);
+      return { racine, outils, trace };
+    }
+
+    function remettre(env, confirmation = "EFFACER-LE-PILOTE") {
+      const s = serveur(env);
+      let code = 0;
+      let sortie = "";
+      let erreur = "";
+      try {
+        sortie = execFileSync("bash", [DEPLOYEUR, "--remise-a-zero", confirmation], {
+          env: { ...process.env, MALICA_RACINE: s.racine, PATH: `${s.outils}:${process.env.PATH}` },
+          stdio: ["ignore", "pipe", "pipe"],
+          encoding: "utf8",
+        });
+      } catch (e) {
+        code = e.status ?? 1;
+        erreur = String(e.stderr ?? "");
+      }
+      let appels = [];
+      try {
+        appels = readFileSync(s.trace, "utf8").trim().split("\n");
+      } catch {
+        appels = [];
+      }
+      return { code, sortie, erreur, appels, env: readFileSync(join(s.racine, ".env"), "utf8") };
+    }
+
+    const PILOTE =
+      "DOMAINE=pilote.exemple.test\nVERSION=v0.0.1\nMALICA_ENVIRONNEMENT=pilote\nJWT_SECRET=garde-moi\n";
+
+    it("refuse hors du pilote, sans appeler docker une seule fois", () => {
+      for (const env of [
+        "DOMAINE=app.exemple.test\nVERSION=v0.0.1\n",
+        "DOMAINE=app.exemple.test\nMALICA_ENVIRONNEMENT=production\n",
+        "DOMAINE=staging.exemple.test\nMALICA_ENVIRONNEMENT=staging\n",
+        "MALICA_ENVIRONNEMENT=Pilote\n",
+        "MALICA_ENVIRONNEMENT=pilote2\n",
+        "MALICA_ENVIRONNEMENT=pilote \n",
+        // La dernière ligne l'emporte, comme pour compose.
+        "MALICA_ENVIRONNEMENT=pilote\nMALICA_ENVIRONNEMENT=production\n",
+        "# MALICA_ENVIRONNEMENT=pilote\n",
+      ]) {
+        const r = remettre(env);
+        assert.equal(r.code, 4, env);
+        assert.match(r.erreur, /n'est pas le pilote/, env);
+        assert.deepEqual(r.appels, [], `${env} : docker ne doit pas être appelé`);
+      }
+    });
+
+    it("refuse sans la confirmation exacte, même lancé à la main sur le pilote", () => {
+      for (const confirmation of ["", "effacer-le-pilote", "EFFACER-LE-PILOTE;id", "oui"]) {
+        const r = remettre(PILOTE, confirmation);
+        assert.equal(r.code, 2, confirmation);
+        assert.deepEqual(r.appels, [], confirmation);
+      }
+    });
+
+    it("sur le pilote : sauvegarde, arrêt, base recréée, pièces vidées, migrations, relance — dans cet ordre", () => {
+      const r = remettre(PILOTE);
+      assert.equal(r.code, 0, r.erreur);
+      const rang = (motif) => {
+        const i = r.appels.findIndex((a) => motif.test(a));
+        assert.notEqual(i, -1, `appel attendu : ${motif}\n${r.appels.join("\n")}`);
+        return i;
+      };
+      const sauvegarde = rang(/exec -T sauvegarde sauvegarder\.sh avant-remise-a-zero$/);
+      const arret = rang(/ stop api web$/);
+      const effacement = rang(/drop database malica with \(force\)/);
+      const pieces = rang(
+        /run --rm --no-deps -T --entrypoint sh api -c find \/pieces \/journal -mindepth 1 -delete/,
+      );
+      const migrations = rang(/ run --rm -T migrer$/);
+      const relance = rang(/ up -d --remove-orphans$/);
+      assert.ok(sauvegarde < arret, "la sauvegarde précède l'arrêt");
+      assert.ok(arret < effacement, "l'API est arrêtée avant que la base ne tombe");
+      assert.ok(effacement < pieces && pieces < migrations && migrations < relance);
+      assert.match(
+        r.appels[effacement],
+        /create database malica template template0 encoding 'UTF8'/,
+      );
+      // Ce qui ne doit JAMAIS partir : les volumes (certificats, sauvegardes), les images.
+      for (const a of r.appels) {
+        assert.doesNotMatch(a, /\bdown\b|\bvolume\b|\brm -[a-z]*f|sauvegardes/, a);
+      }
+      assert.equal(r.env, PILOTE, "le .env — secrets, domaine, OCR — reste tel quel");
+      assert.match(r.sortie, /comptes dans la base neuve : 0/);
+    });
+  },
+);
+
+/**
+ * La phrase est la même partout, et le workflow refuse avant toute machine.
+ *
+ * Trois endroits la contrôlent — deployer.yml, porte-ssh.sh, deployer.sh — et
+ * une divergence rendrait le geste impossible (au mieux) ou ferait croire
+ * qu'un verrou existe alors qu'il n'est jamais atteint. La vérification de la
+ * demande du workflow est extraite et JOUÉE, pas relue.
+ */
+describe("la remise à zéro dans le workflow de déploiement", () => {
+  const WORKFLOW = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/deployer.yml", import.meta.url)),
+    "utf8",
+  );
+  const PORTE_SOURCE = readFileSync(PORTE, "utf8");
+  const DEPLOYEUR_SOURCE = readFileSync(
+    fileURLToPath(new URL("./deployer.sh", import.meta.url)),
+    "utf8",
+  );
+  const phrase = WORKFLOW.match(/^ {2}CONFIRMATION_REMISE_A_ZERO: (\S+)$/m)?.[1];
+
+  /** Le bloc `run: |` d'une étape, désindenté. */
+  function etape(nom) {
+    const lignes = WORKFLOW.split("\n");
+    const debut = lignes.findIndex((l) => l.trim() === `- name: ${nom}`);
+    assert.notEqual(debut, -1, `étape « ${nom} » introuvable`);
+    const run = lignes.findIndex((l, i) => i > debut && /^\s+run: \|$/.test(l));
+    const retrait = lignes[run].search(/\S/);
+    const corps = [];
+    for (const l of lignes.slice(run + 1)) {
+      if (l.trim() !== "" && l.search(/\S/) <= retrait) break;
+      corps.push(l.slice(retrait + 2));
+    }
+    return corps.join("\n");
+  }
+
+  it("écrit la même phrase que la porte et le déployeur", () => {
+    assert.ok(phrase, "CONFIRMATION_REMISE_A_ZERO absente de l'env du workflow");
+    assert.match(DEPLOYEUR_SOURCE, new RegExp(`^CONFIRMATION_REMISE_A_ZERO=${phrase}$`, "m"));
+    assert.match(PORTE_SOURCE, new RegExp(`= "${phrase}" \\]`));
+    assert.match(PORTE_SOURCE, new RegExp(`--remise-a-zero ${phrase}$`, "m"));
+  });
+
+  it(
+    "refuse la production, une phrase inexacte, et tout mélange avec version, journal ou lectures",
+    { skip: BASH ? false : "bash absent du PATH" },
+    () => {
+      const script = etape("Vérifier la demande");
+      const jouer = (entrees) => {
+        try {
+          execFileSync("bash", ["-e", "-c", script], {
+            env: {
+              PATH: process.env.PATH,
+              CONFIRMATION_REMISE_A_ZERO: phrase,
+              VERSION: "",
+              JOURNAL: "",
+              LECTURES: "",
+              REMISE_A_ZERO: "",
+              ENVIRONNEMENT: "pilote",
+              ...entrees,
+            },
+            stdio: "ignore",
+          });
+          return 0;
+        } catch (e) {
+          return e.status ?? 1;
+        }
+      };
+      assert.equal(jouer({ REMISE_A_ZERO: phrase }), 0);
+      for (const cas of [
+        { REMISE_A_ZERO: phrase, ENVIRONNEMENT: "production" },
+        { REMISE_A_ZERO: phrase, ENVIRONNEMENT: "staging" },
+        { REMISE_A_ZERO: phrase, VERSION: "v0.2.141" },
+        { REMISE_A_ZERO: phrase, JOURNAL: "28AE8D15" },
+        { REMISE_A_ZERO: phrase, LECTURES: "3" },
+        { REMISE_A_ZERO: phrase.toLowerCase() },
+        { REMISE_A_ZERO: `${phrase} ` },
+        { REMISE_A_ZERO: `${phrase}; id` },
+        { REMISE_A_ZERO: "oui" },
+      ]) {
+        assert.equal(jouer(cas), 1, JSON.stringify(cas));
+      }
+      // Ce qui marchait avant marche encore.
+      assert.equal(jouer({ VERSION: "v0.2.141" }), 0);
+      assert.equal(jouer({ JOURNAL: "28AE8D15" }), 0);
+      assert.equal(jouer({ LECTURES: "3" }), 0);
+    },
+  );
+
+  it("prend l'instantané AVANT la remise à zéro, et ne touche que le pilote", () => {
+    const instantane = WORKFLOW.indexOf(
+      "- name: Remise à zéro — instantané des disques de la machine",
+    );
+    const remise = WORKFLOW.indexOf("- name: Remettre le pilote à zéro");
+    assert.ok(instantane > 0 && remise > instantane, "l'instantané précède la demande à la porte");
+    for (const debut of [instantane, remise]) {
+      const condition = WORKFLOW.slice(debut).match(/\n\s+if: (.*)\n/)?.[1] ?? "";
+      assert.match(condition, /github\.event\.inputs\.environnement == 'pilote'/);
+      assert.match(condition, /github\.event\.inputs\.remise_a_zero != ''/);
+    }
+    // La relecture ne part pas à la place de la remise à zéro.
+    const relecture = WORKFLOW.indexOf("- name: Relire le pilote");
+    assert.match(
+      WORKFLOW.slice(relecture).match(/\n\s+if: (.*)\n/)?.[1] ?? "",
+      /remise_a_zero == ''/,
+    );
+    // Le serveur apprend qu'il est le pilote par le déploiement.
+    assert.match(
+      WORKFLOW,
+      /MALICA_ENVIRONNEMENT: \$\{\{ github\.event\.inputs\.environnement \}\}/,
+    );
+    assert.match(DEPLOYEUR_SOURCE, /^\s+MALICA_ENVIRONNEMENT\)$/m);
+  });
+});
+
+/**
+ * La sauvegarde d'avant la remise à zéro ne se perd pas dans la rotation.
+ *
+ * `sauvegarder.sh` ne garde que les deux derniers `malica-*.dump`, et
+ * `restaurer.sh` prend le dernier `malica-*.dump` pour « le plus récent ». Un
+ * dump d'avant-effacement nommé comme eux serait supprimé à la sauvegarde
+ * suivante — ou pris pour la base d'aujourd'hui.
+ */
+describe("la sauvegarde d'avant la remise à zéro", () => {
+  const source = readFileSync(
+    fileURLToPath(new URL("./sauvegarde/sauvegarder.sh", import.meta.url)),
+    "utf8",
+  );
+
+  it("porte un nom que la rotation ne voit pas, et se relit avant de rendre la main", () => {
+    const nom = source.match(
+      /dump="\$DUMPS\/([a-z-]+)\$\(horodatage\)\.dump"\n\s+dumper "\$dump"\n\s+pg_restore --list/,
+    )?.[1];
+    assert.equal(nom, "avant-remise-a-zero-");
+    assert.ok(!nom.startsWith("malica-"));
+    assert.match(source, /ls -1t "\$DUMPS"\/malica-\*\.dump \| tail -n \+3/);
+    assert.match(source, /^avant-remise-a-zero\) avant_remise_a_zero ;;$/m);
   });
 });
