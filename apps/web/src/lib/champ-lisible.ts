@@ -228,6 +228,19 @@ export function refusDuPlafond(motif: string): boolean {
   return motif === "plafond_atteint";
 }
 
+/**
+ * Les signalements qui ne regardent que la tour d'ALGORIA, pas le cabinet. `LU_PAR_IA` dit
+ * qu'un modèle de vision a lu une zone que l'OCR n'a pas su lire : la trace reste sur
+ * l'extraction et au journal des agents, mais le cabinet n'a pas à la voir. Ce qui compte pour
+ * lui est l'état du champ, « à vérifier » tant que rien ne le prouve (9 décembre 2026).
+ */
+const SIGNALEMENTS_DE_LA_TOUR: ReadonlySet<string> = new Set(["LU_PAR_IA"]);
+
+/** Un signalement que l'écran du cabinet montre. */
+export function signalementDuCabinet(code: string): boolean {
+  return !SIGNALEMENTS_DE_LA_TOUR.has(code);
+}
+
 /** Ce qu'un code de signalement veut dire. */
 export function libelleDuCode(code: string, t: T): string {
   /*
@@ -282,8 +295,6 @@ export function libelleDuCode(code: string, t: T): string {
      * le seul drapeau qui annonce qu'un format a peut-etre change.
      */
     DESIGNATION_AMBIGUE: "cab.code.designationAmbigue",
-    // Pas un refus : le texte vient d'un modèle de vision, dans une zone que l'OCR n'a pas lue.
-    LU_PAR_IA: "cab.code.luParIa",
   };
   return t(CODES[code] ?? "cab.code.autre");
 }

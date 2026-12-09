@@ -1835,7 +1835,6 @@ export const en: Dict = {
     "Amount settled by the invoice arithmetic: it is the only reading that balances.",
   "cab.code.ampute":
     "Amount not returned: it runs into the neighbouring number on the document, and a clipped reading is worth less than none.",
-  "cab.code.luParIa": "Read by AI in an area the OCR could not read: to check.",
   "cab.code.invraisemblable":
     "Amount not returned: the VAT read is larger than the base on its line, so one of them is misread. Check both on the document.",
   "cab.code.incoherent":

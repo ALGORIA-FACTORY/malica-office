@@ -262,7 +262,7 @@ describe("la retenue imprimée se lit", { skip: !MOTEUR || !BASE }, () => {
               ...contexte,
               mode: "observe",
               relectureDesCellules: true,
-              zonesParIa: false,
+              zonesParIa: 0,
             } satisfies ContexteDuSudokuBranche as T;
           return undefined as T;
         },

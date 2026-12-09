@@ -267,7 +267,7 @@ describe(
                 ...contexte,
                 mode: o.mode ?? "observe",
                 relectureDesCellules: true,
-                zonesParIa: false,
+                zonesParIa: 0,
               } satisfies ContexteDuSudokuBranche as T;
             return undefined as T;
           },

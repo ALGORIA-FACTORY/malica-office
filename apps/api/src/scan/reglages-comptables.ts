@@ -73,7 +73,11 @@ export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
  * Les réglages à un nombre que le Socle lit. Le délai de la relecture de nuit
  * est lu par la base, qui en tire l'heure du travail (`fabrique.relecture_inscrire`).
  */
-export const NOMBRES_APPLIQUES: readonly string[] = [SEUIL, "lecture.relecture_delai_heures"];
+export const NOMBRES_APPLIQUES: readonly string[] = [
+  SEUIL,
+  "lecture.relecture_delai_heures",
+  "lecture.zones_ia_max",
+];
 
 /**
  * Les réglages du dossier (ou du cabinet) au jour dit. La base dit qui peut

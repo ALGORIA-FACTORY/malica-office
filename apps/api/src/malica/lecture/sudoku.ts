@@ -1559,17 +1559,22 @@ export function relectureDesCellules(r: ReglagesResolus): boolean {
 
 /** Le réglage qui fait lire par l'IA les zones que le moteur n'a pas su lire (`ref.reglages_comptables`). */
 const REGLAGE_DES_ZONES_PAR_IA = "lecture.zones_ia";
+/** `lecture.zones_ia_max` : le plus de zones qu'une page envoie au modèle. */
+const REGLAGE_DU_PLAFOND_DES_ZONES = "lecture.zones_ia_max";
 
 /**
- * Les zones que le moteur n'a pas su lire se lisent-elles par un modèle de vision, pour ce
- * dossier ? Décision du dirigeant du 9 décembre 2026 ; le cabinet la coupe comme tout réglage.
- * Absent ou inconnu : une erreur nommée (R4), que le sudoku crie — la lecture continue sans.
+ * Combien de zones qu'il n'a pas su lire le moteur peut-il faire lire, au plus, par page, à un
+ * modèle de vision, pour ce dossier ? 0 : aucune (le réglage est coupé, son défaut livré, parce
+ * que les découpes partent chez le fournisseur du modèle). Le cabinet l'active. Absent ou
+ * inconnu : une erreur nommée (R4), que le sudoku crie — la lecture continue sans.
  */
-export function zonesParIa(r: ReglagesResolus): boolean {
+export function zonesParIa(r: ReglagesResolus): number {
   const v = r.get(REGLAGE_DES_ZONES_PAR_IA);
-  if (v === "active") return true;
-  if (v === "coupee") return false;
-  throw new Error("reglage.lecture.illisible");
+  if (v === "coupee") return 0;
+  if (v !== "active") throw new Error("reglage.lecture.illisible");
+  const max = Number(r.get(REGLAGE_DU_PLAFOND_DES_ZONES) ?? Number.NaN);
+  if (!Number.isInteger(max) || max < 0) throw new Error("reglage.lecture.illisible");
+  return max;
 }
 
 /**
@@ -1604,8 +1609,11 @@ export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
   readonly mode: ModeDuSudoku;
   /** `lecture.relecture_cellules` = `active` : relire les cellules que l'arithmétique contredit. */
   readonly relectureDesCellules: boolean;
-  /** `lecture.zones_ia` = `active` : ce que le second lecteur n'a pas su relire, l'IA le lit. */
-  readonly zonesParIa: boolean;
+  /**
+   * Le plus de zones que l'IA lit par page quand le second lecteur n'a pas su les relire
+   * (`lecture.zones_ia`, `lecture.zones_ia_max`) ; 0 : elle ne lit rien.
+   */
+  readonly zonesParIa: number;
 }
 
 /**
@@ -1951,7 +1959,10 @@ export function creerLeSudoku(
          * changé — et ses jetons restent douteux (`avecLesLecturesDeLIa`).
          */
         const parLIa = async (repli: RelectureDesCellules): Promise<RelectureDesCellules> => {
-          if (!lireParIa || !(await contexteDuJour(jour, devise)).zonesParIa) return repli;
+          // Coupée, ou trop de cases à lire : la page est trop mal lue pour qu'une lecture de
+          // cases la sauve, et rien ne part.
+          const plafond = (await contexteDuJour(jour, devise)).zonesParIa;
+          if (!lireParIa || indices.length > plafond) return repli;
           const lu = await lireParIa(
             octetsDuDataUrl(image.dataUrl),
             indices.map((i) => {

@@ -945,7 +945,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
               ...contexte,
               mode: designe ? "designe" : "observe",
               relectureDesCellules: true,
-              zonesParIa: false,
+              zonesParIa: 0,
             };
             return branche as T;
           }
@@ -1417,7 +1417,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
       tokensIn: null,
       tokensOut: null,
     } as unknown as Releve;
-    const essayer = async (lecture: (texteJuste: string) => string | null, zonesParIa = true) => {
+    const essayer = async (lecture: (texteJuste: string) => string | null, zonesParIa = 60) => {
       const envoyees: number[] = [];
       const api = {
         async rpc<T>(_depot: string, methode: string): Promise<T> {
@@ -1478,9 +1478,14 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     assert.ok(!autreFaux.r.tokens.some((t) => t.luPar));
 
     // Réglage coupé : le modèle n'est pas appelé.
-    const coupe = await essayer((t) => t, false);
+    const coupe = await essayer((t) => t, 0);
     assert.equal(coupe.envoyees.length, 0);
     assert.notEqual(coupe.r.issue, "retenue");
+
+    // Plus de cases à lire que le plafond : rien ne part.
+    const auDela = await essayer((t) => t, lue.envoyees[0]! - 1);
+    assert.equal(auDela.envoyees.length, 0);
+    assert.notEqual(auDela.r.issue, "retenue");
   });
 
   it("banc 3 : 3 000 lectures corrompues, zéro fausse preuve", () => {
