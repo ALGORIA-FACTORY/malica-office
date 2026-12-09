@@ -22,7 +22,7 @@ const OU = "components/malica/note-de-la-piece";
 
 export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
   const { t } = useI18n();
-  const { note, ecrire } = useNoteDeLaPiece(g.pieceId);
+  const { note, ecrire, retenirLeBrouillon } = useNoteDeLaPiece(g.pieceId);
   const [ouverte, setOuverte] = useState(false);
   const [brouillon, setBrouillon] = useState<string | null>(null);
   const n = note.data;
@@ -70,7 +70,10 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
         maxLength={n.longueurMax}
         value={valeur}
         placeholder={t("pme.note.placeholder")}
-        onChange={(e) => setBrouillon(e.target.value)}
+        onChange={(e) => {
+          setBrouillon(e.target.value);
+          retenirLeBrouillon(e.target.value);
+        }}
       />
       <div className="f-note-pied">
         <span className="f-note-compte" aria-live="polite">
@@ -85,7 +88,14 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
           inchange={inchange}
           incomplet={valeur.length > n.longueurMax}
           classe="f-bouton"
-          onClick={() => ecrire.mutate(valeur, { onSuccess: () => setBrouillon(null) })}
+          onClick={() =>
+            ecrire.mutate(valeur, {
+              onSuccess: () => {
+                setBrouillon(null);
+                retenirLeBrouillon(null);
+              },
+            })
+          }
         />
       </div>
       {ecrire.isError ? (

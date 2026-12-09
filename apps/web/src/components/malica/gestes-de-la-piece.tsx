@@ -48,6 +48,7 @@ import {
   useSupprimer,
   type PieceDuCircuitWeb,
 } from "@/hooks/use-gestes-du-circuit";
+import { useNoteAvantLeGeste } from "@/hooks/use-note-de-la-piece";
 import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -126,8 +127,12 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
    * LA DIRE À LA SOCIÉTÉ — la sortie de l'espace privé, sans mandat. `entite` n'est pas une
    * transmission : seul `partage` prévient le cabinet, et le retour au privé reste libre.
    */
+  // Une note tapée et pas encore enregistrée part avant le geste (jamais perdue, jamais figée vide).
+  const avantLeGeste = useNoteAvantLeGeste(pieceId);
+
   const versLaSociete = useMutation({
     mutationFn: () => office().collab.setPieceVis(pieceId, "entite"),
+    onMutate: avantLeGeste,
     onSuccess: async () => {
       surErreur(null);
       await invalider();
@@ -138,6 +143,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
 
   /** « Envoyer » — le siège au propriétaire, le propriétaire au comptable : la base choisit. */
   const transmettre = useEnvoyer(pme.tenantId, faits, {
+    onMutate: avantLeGeste,
     onSuccess: async (r) => {
       surErreur(null);
       // Relire d'abord : l'écran dit l'heure posée par la base, pas celle du téléphone.
@@ -149,6 +155,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
 
   /** La remettre dans l'espace privé — la sienne, qui n'est pas en route. */
   const remettreAuPrive = useMettreAuPrive(pme.tenantId, faits, {
+    onMutate: avantLeGeste,
     onSuccess: async () => {
       surErreur(null);
       await invalider();
@@ -158,6 +165,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
 
   /** Garder chez soi — l'autre moitié de la décision ; aussi la sortie d'un retour du comptable. */
   const garder = useGarder(pme.tenantId, faits, {
+    onMutate: avantLeGeste,
     onSuccess: async () => {
       surErreur(null);
       await invalider();
@@ -186,6 +194,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
 
   /** « Renvoyer » une pièce retournée : elle repart là d'où elle est revenue. */
   const renvoyer = useRenvoyer(pme.tenantId, faits, {
+    onMutate: avantLeGeste,
     onSuccess: async ({ le }) => {
       surErreur(null);
       const chez = statut?.chez === "proprietaire" ? "proprietaire" : "cabinet";
