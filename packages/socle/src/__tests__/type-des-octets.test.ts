@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { typeDesOctets } from "../type-des-octets";
+import { typeDesOctets } from "../type-des-octets.ts";
 
 const octets = (...x: Array<number | string>) =>
   new Uint8Array(
