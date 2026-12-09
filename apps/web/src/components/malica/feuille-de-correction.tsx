@@ -8,6 +8,11 @@
  * La feuille monte du bas, montre LA ZONE DE LA PHOTO du champ au-dessus de la
  * saisie, puis — la correction inscrite — le message du JUGEMENT.
  *
+ * Le retour se voit (8 décembre 2026) : le bouton qui enregistre passe en Azure
+ * avec sa roue, se resserre en pastille cochée, le jugement s'écrit au-dessus,
+ * puis la feuille se ferme seule et l'écran ramène la ligne touchée. Il n'y a
+ * plus de « Valider ces montants » : il fermait la feuille, rien de plus.
+ *
  * ================================================================ CE QU'ELLE NE FAIT PAS
  *
  *   — elle ne calcule rien : « la facture tombe juste » est la réponse du
@@ -22,6 +27,7 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 
+import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
@@ -64,14 +70,14 @@ export function FeuilleDeCorrection({
   decimales,
   zone,
   enCours,
+  faitLe,
   erreur,
   jugement,
   montantsRetenus,
   champsAVerifier,
   onEnregistrer,
   onFermer,
-  onEncore,
-  onValider,
+  onTermine,
 }: {
   /** Le nom du champ, dans la langue de la personne (« TVA », « Total »). */
   champ: string;
@@ -91,18 +97,20 @@ export function FeuilleDeCorrection({
   /** La zone de la photo (`ZoneDeLaPhoto`). */
   zone: ReactNode;
   enCours: boolean;
+  /** L'instant de l'écriture réussie (`submittedAt`), 0 sinon : la coche du bouton. */
+  faitLe: number;
   /** Le refus, dit dans la langue de la personne. */
   erreur: string | null;
   /** Le jugement rendu après l'enregistrement ; `null` tant que la personne saisit. */
   jugement: JugementDUneCorrection | null;
-  /** Les montants que le moteur retient, déjà libellés, quand la facture ferme. */
-  montantsRetenus: Array<{ libelle: string; valeur: string }>;
+  /** Les montants que le moteur retient, déjà libellés, quand la facture ferme ; ✎ sur le corrigé. */
+  montantsRetenus: Array<{ libelle: string; valeur: string; corrige?: boolean }>;
   /** Les champs à vérifier, déjà libellés, quand elle ne ferme pas. */
   champsAVerifier: string[];
   onEnregistrer: (canonique: string) => void;
   onFermer: () => void;
-  onEncore: () => void;
-  onValider: () => void;
+  /** La coche a fini : la feuille se ferme, l'écran montre la ligne corrigée. */
+  onTermine: () => void;
 }) {
   const { t, locale } = useI18n();
   const feuille = useRef<HTMLDivElement | null>(null);
@@ -174,174 +182,166 @@ export function FeuilleDeCorrection({
           <p className="num text-[13px] text-text-2">
             {lu !== null ? t("pme.crayon.lu", { valeur: lu }) : t("pme.crayon.luRien")}
           </p>
-          <form
-            className="grid gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (peutEnregistrer && canonique !== null) onEnregistrer(canonique);
-            }}
-          >
-            {aUneListe ? (
-              <div
-                role="radiogroup"
-                aria-label={
-                  genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")
-                }
-                className="grid gap-1.5"
-              >
-                <p className="text-[12px] font-semibold text-text-2">
-                  {genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")}
-                </p>
-                {options.map((o) => (
-                  <button
-                    key={o.cle}
-                    type="button"
-                    role="radio"
-                    aria-checked={choisi === o.cle}
-                    disabled={enCours}
-                    onClick={() => setChoisi(o.cle)}
-                    className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border px-3 py-1.5 text-start text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${
-                      choisi === o.cle
-                        ? "border-2 border-foreground font-semibold"
-                        : "border-border"
-                    }`}
-                  >
-                    <span>{o.contenu}</span>
-                    <span aria-hidden>{choisi === o.cle ? "●" : "○"}</span>
-                  </button>
-                ))}
-                {genre === "code" && choix.length === 0 ? (
-                  <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
-                ) : null}
-                {genre === "retenue" && retenues === undefined ? (
-                  <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
-                ) : null}
-                {genre === "retenue" && retenues?.length === 0 ? (
-                  <p className="text-[12.5px] text-text-2">{t("pme.crayon.retenue.vide")}</p>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <label htmlFor="valeur-corrigee" className="text-[12px] font-semibold text-text-2">
-                  {genre === "montant"
-                    ? t("pme.crayon.champ", { devise })
-                    : genre === "quantite"
-                      ? t("pme.crayon.champQuantite")
-                      : t("pme.crayon.champTexte")}
-                </label>
-                <input
-                  id="valeur-corrigee"
-                  type="text"
-                  inputMode={decimal ? "decimal" : "text"}
-                  dir={decimal ? "ltr" : "auto"}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  maxLength={decimal ? undefined : 200}
-                  autoFocus
-                  value={saisie}
-                  disabled={enCours}
-                  onChange={(e) => setSaisie(e.target.value)}
-                  aria-invalid={refus !== null}
-                  aria-describedby="valeur-corrigee-aide"
-                  className={`min-h-[48px] rounded-xl border border-border bg-background px-3 text-[17px] font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${decimal ? "num" : ""}`}
-                />
-              </>
-            )}
-            <p id="valeur-corrigee-aide" className="text-[12.5px] leading-[1.45] text-text-2">
-              {genre === "retenue" ? t("pme.crayon.aideRetenue") : t("pme.crayon.aide")}
-            </p>
-            {refus !== null ? (
-              <p
-                role="alert"
-                className="border-s-4 border-signal-stop ps-2 text-[12.5px] leading-[1.45]"
-              >
-                {t(refus, { max: bornes })}
-              </p>
-            ) : null}
-            {erreur ? (
-              <p
-                role="alert"
-                className="border-s-4 border-signal-stop ps-2 text-[12.5px] leading-[1.45]"
-              >
-                {erreur}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              disabled={!peutEnregistrer}
-              className="min-h-[48px] rounded-xl bg-foreground px-4 text-[14.5px] font-semibold text-background disabled:opacity-40"
-            >
-              {enCours ? t("common.loading") : t("pme.crayon.enregistrer")}
-            </button>
-            <button
-              type="button"
-              onClick={onFermer}
-              disabled={enCours}
-              className="min-h-[44px] text-[13.5px] font-semibold"
-            >
-              {t("common.cancel")}
-            </button>
-          </form>
         </>
-      ) : jugement.ferme ? (
-        <div className="grid gap-3" role="status" data-testid="correction-ferme">
-          {/* Le texte est à l'encre (contraste AAA) ; la couleur du sens est la barre. */}
-          <p className="border-s-4 border-signal-ok ps-3 text-[16px] font-semibold leading-[1.35]">
-            {t("pme.crayon.ferme")}
-          </p>
-          <div className="border border-border bg-card p-3">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-2">
-              {t("pme.crayon.retenus")}
+      ) : null}
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (peutEnregistrer && canonique !== null && jugement === null) onEnregistrer(canonique);
+        }}
+      >
+        {aUneListe ? (
+          <div
+            role="radiogroup"
+            aria-label={
+              genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")
+            }
+            className="grid gap-1.5"
+          >
+            <p className="text-[12px] font-semibold text-text-2">
+              {genre === "retenue" ? t("pme.crayon.champRetenue") : t("pme.crayon.champCode")}
             </p>
-            {montantsRetenus.map((m) => (
-              <div key={m.libelle} className="flex items-baseline justify-between gap-3 py-0.5">
-                <span className="text-[13.5px]">{m.libelle}</span>
-                <span className="num text-[13.5px] font-semibold">
-                  {m.valeur} {devise}
-                </span>
-              </div>
+            {options.map((o) => (
+              <button
+                key={o.cle}
+                type="button"
+                role="radio"
+                aria-checked={choisi === o.cle}
+                disabled={enCours || jugement !== null}
+                onClick={() => setChoisi(o.cle)}
+                className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border px-3 py-1.5 text-start text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${
+                  choisi === o.cle ? "border-2 border-foreground font-semibold" : "border-border"
+                }`}
+              >
+                <span>{o.contenu}</span>
+                <span aria-hidden>{choisi === o.cle ? "●" : "○"}</span>
+              </button>
             ))}
+            {genre === "code" && choix.length === 0 ? (
+              <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
+            ) : null}
+            {genre === "retenue" && retenues === undefined ? (
+              <p className="text-[12.5px] text-text-2">{t("common.loading")}</p>
+            ) : null}
+            {genre === "retenue" && retenues?.length === 0 ? (
+              <p className="text-[12.5px] text-text-2">{t("pme.crayon.retenue.vide")}</p>
+            ) : null}
           </div>
-          <button
-            type="button"
-            onClick={onValider}
-            className="min-h-[48px] rounded-xl bg-foreground px-4 text-[14.5px] font-semibold text-background"
+        ) : (
+          <>
+            <label htmlFor="valeur-corrigee" className="text-[12px] font-semibold text-text-2">
+              {genre === "montant"
+                ? t("pme.crayon.champ", { devise })
+                : genre === "quantite"
+                  ? t("pme.crayon.champQuantite")
+                  : t("pme.crayon.champTexte")}
+            </label>
+            <input
+              id="valeur-corrigee"
+              type="text"
+              inputMode={decimal ? "decimal" : "text"}
+              dir={decimal ? "ltr" : "auto"}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              maxLength={decimal ? undefined : 200}
+              autoFocus
+              value={saisie}
+              disabled={enCours || jugement !== null}
+              onChange={(e) => setSaisie(e.target.value)}
+              aria-invalid={refus !== null}
+              aria-describedby="valeur-corrigee-aide"
+              className={`min-h-[48px] rounded-xl border border-border bg-background px-3 text-[17px] font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${decimal ? "num" : ""}`}
+            />
+          </>
+        )}
+        <p id="valeur-corrigee-aide" className="text-[12.5px] leading-[1.45] text-text-2">
+          {genre === "retenue" ? t("pme.crayon.aideRetenue") : t("pme.crayon.aide")}
+        </p>
+        {refus !== null ? (
+          <p
+            role="alert"
+            className="border-s-4 border-signal-stop ps-2 text-[12.5px] leading-[1.45]"
           >
-            {t("pme.crayon.valider")}
-          </button>
-        </div>
-      ) : (
-        <div className="grid gap-3" role="status" data-testid="correction-ne-ferme-pas">
-          <p className="border-s-4 border-signal-warn ps-3 text-[16px] font-semibold leading-[1.35]">
-            {t("pme.crayon.neFermePas")}
+            {t(refus, { max: bornes })}
           </p>
-          {champsAVerifier.length > 0 ? (
-            <p className="text-[13.5px] leading-[1.5]">
-              {t("pme.crayon.aVerifier", {
-                champs: new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
-                  champsAVerifier,
-                ),
-              })}
-            </p>
-          ) : null}
-          <p className="text-[13px] leading-[1.45] text-text-2">{t("pme.crayon.sansBloquer")}</p>
-          <button
-            type="button"
-            onClick={onEncore}
-            className="min-h-[48px] rounded-xl bg-foreground px-4 text-[14.5px] font-semibold text-background"
+        ) : null}
+        {erreur ? (
+          <p
+            role="alert"
+            className="border-s-4 border-signal-stop ps-2 text-[12.5px] leading-[1.45]"
           >
-            {t("pme.crayon.encore")}
-          </button>
+            {erreur}
+          </p>
+        ) : null}
+        {jugement !== null ? (
+          jugement.ferme ? (
+            <div className="grid gap-3" role="status" data-testid="correction-ferme">
+              {/* Le texte est à l'encre (contraste AAA) ; la couleur du sens est la barre. */}
+              <p className="border-s-4 border-signal-ok ps-3 text-[16px] font-semibold leading-[1.35]">
+                <span aria-hidden className="text-signal-ok">
+                  ✓{" "}
+                </span>
+                {t("pme.crayon.ferme")}
+              </p>
+              <div className="border border-border bg-card p-3">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-2">
+                  {t("pme.crayon.retenus")}
+                </p>
+                {montantsRetenus.map((m) => (
+                  <div key={m.libelle} className="flex items-baseline justify-between gap-3 py-0.5">
+                    <span className="text-[13.5px]">
+                      {m.corrige ? <span aria-hidden>✎ </span> : null}
+                      {m.libelle}
+                    </span>
+                    <span className="num whitespace-nowrap text-[13.5px] font-semibold">
+                      {m.valeur} {devise}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-2" role="status" data-testid="correction-ne-ferme-pas">
+              <p className="border-s-4 border-signal-warn ps-3 text-[16px] font-semibold leading-[1.35]">
+                {t("pme.crayon.neFermePas")}
+              </p>
+              <p className="text-[13px] leading-[1.45] text-text-2">
+                {champsAVerifier.length > 0
+                  ? `${t("pme.crayon.aVerifier", {
+                      champs: new Intl.ListFormat(locale, {
+                        style: "long",
+                        type: "conjunction",
+                      }).format(champsAVerifier),
+                    })} `
+                  : ""}
+                {t("pme.crayon.sansBloquer")}
+              </p>
+            </div>
+          )
+        ) : null}
+        <BoutonDEnregistrement
+          libelle={t("pme.crayon.enregistrer")}
+          libelleEnCours={t("pme.enregistrement.enCours")}
+          fait={jugement?.ferme === false ? t("pme.crayon.neFermePas") : t("pme.crayon.ferme")}
+          enCours={enCours}
+          faitLe={faitLe}
+          incomplet={!peutEnregistrer && faitLe === 0}
+          classe="min-h-[48px] w-full rounded-full bg-foreground px-4 text-[14.5px] font-semibold text-background disabled:opacity-40"
+          auRepos={onTermine}
+        />
+        {jugement === null ? (
           <button
             type="button"
             onClick={onFermer}
+            disabled={enCours}
             className="min-h-[44px] text-[13.5px] font-semibold"
           >
-            {t("common.fermer")}
+            {t("common.cancel")}
           </button>
-        </div>
-      )}
+        ) : null}
+      </form>
     </FeuilleDuBas>
   );
 }

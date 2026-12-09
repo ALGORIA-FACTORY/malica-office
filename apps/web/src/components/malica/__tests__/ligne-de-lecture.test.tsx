@@ -18,6 +18,7 @@ vi.mock("@/i18n", () => ({
 }));
 
 import type { CorrectionDeLecture } from "@malica/socle/ports/repositories";
+import type { EtatDuChamp } from "@/lib/fiche-de-la-piece";
 
 import { LigneDeLecture } from "../ligne-de-lecture";
 
@@ -30,9 +31,12 @@ const article = {
   tax_code: "TVA19",
 };
 
+const LU: EtatDuChamp = { genre: "lu" };
+
 function monter(
   corrections: ReadonlyMap<string, CorrectionDeLecture> = new Map(),
   onCorriger: ((champ: string, libelle: string) => void) | null = vi.fn(),
+  etatDe: (champ: string) => EtatDuChamp = () => LU,
 ) {
   render(
     <LigneDeLecture
@@ -41,6 +45,7 @@ function monter(
       lisible={(v) => (v ? v.replace(".", ",") : null)}
       quantite={(v) => v}
       corrections={corrections}
+      etatDe={etatDe}
       devise="TND"
       onCorriger={onCorriger ?? undefined}
     />,
@@ -86,8 +91,39 @@ describe("une ligne de la facture, avec son crayon sur chaque composante", () =>
           },
         ],
       ]),
+      vi.fn(),
+      (champ) =>
+        champ === "articles[1].unit_price_ht"
+          ? {
+              genre: "corrige",
+              aRevoir: false,
+              raison: null,
+              par: "Amel Ben Salah",
+              parVous: false,
+            }
+          : LU,
     );
-    expect(screen.getByText(/pme\.crayon\.etat\.saisi/).textContent).toContain("Amel Ben Salah");
-    expect(screen.getByText(/pme\.crayon\.etat\.valeurLue/).textContent).toContain("25,000 TND");
+    expect(screen.getByText(/pme\.champ\.corrige\.par/).textContent).toContain("Amel Ben Salah");
+    expect(screen.getByText(/pme\.champ\.lue/).textContent).toContain("25,000 TND");
+  });
+
+  it("tant que le jugement n'a pas dit qui a corrigé, la ligne ne dit rien de faux", () => {
+    monter(
+      new Map([
+        [
+          "articles[1].quantity",
+          {
+            champ: "articles[1].quantity",
+            valeur: "210",
+            lue: "200",
+            par: "Amel Ben Salah",
+            le: "2026-11-10T10:00:00Z",
+          },
+        ],
+      ]),
+      vi.fn(),
+      () => ({ genre: "inconnu" }),
+    );
+    expect(screen.queryByText(/pme\.champ\./)).toBeNull();
   });
 });

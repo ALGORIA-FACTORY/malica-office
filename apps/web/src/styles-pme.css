@@ -1455,6 +1455,8 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-qui h1{margin:.125rem 0 0;font-size:1.5rem;line-height:1.15;font-weight:800;letter-spacing:-.025em; overflow-wrap:anywhere}
 [data-surface="pme"] [data-ecran="dossier"] .f-etat{align-self:flex-start;display:inline-flex;align-items:center;gap:.375rem;padding:.25rem .625rem; border-radius:999px;background:var(--d2);color:var(--t2);font-size:.75rem;font-weight:600}
 [data-surface="pme"] [data-ecran="dossier"] .f-etat i{width:6px;height:6px;border-radius:50%;background:currentColor}
+[data-surface="pme"] [data-ecran="dossier"] .f-etat .g{width:12px;height:12px;stroke-width:2.2}
+[data-surface="pme"] [data-ecran="dossier"] .f-nom-bloc{display:grid;gap:.125rem;border-radius:var(--r-sm)}
 [data-surface="pme"] [data-ecran="dossier"] .f-etat.am{background:var(--am-d);color:var(--am)}
 [data-surface="pme"] [data-ecran="dossier"] .f-etat.az{background:var(--az-d);color:var(--az)}
 [data-surface="pme"] [data-ecran="dossier"] .f-etat.ok{background:var(--me);color:var(--me-tx)}
@@ -1467,11 +1469,6 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-crayon:hover{color:var(--tx);background:var(--d1)}
 [data-surface="pme"] [data-ecran="dossier"] .f-crayon:focus-visible{outline:2px solid var(--tx);outline-offset:-4px}
 [data-surface="pme"] [data-ecran="dossier"] .f-crayon .g{width:16px;height:16px;stroke-width:2}
-[data-surface="pme"] [data-ecran="dossier"] .f-nom-saisie{display:grid;gap:.5rem}
-[data-surface="pme"] [data-ecran="dossier"] .f-nom-saisie label{font-size:.75rem;font-weight:600;color:var(--t2)}
-[data-surface="pme"] [data-ecran="dossier"] .f-nom-saisie input{min-height:48px;border:1px solid var(--dl);border-radius:12px;background:var(--d0);color:var(--tx); padding:0 .75rem;font-family:inherit;font-size:1.0625rem;font-weight:700}
-[data-surface="pme"] [data-ecran="dossier"] .f-nom-saisie input:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
-[data-surface="pme"] [data-ecran="dossier"] .f-nom-gestes{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-bouton.pr{border:0;background:var(--acc);color:var(--on-acc);font-weight:700}
 [data-surface="pme"] [data-ecran="dossier"] .f-typ .puce{display:inline-flex;align-items:center;gap:.375rem;min-height:34px;padding:0 .75rem; border-radius:999px;border:1px solid var(--dl);background:none;color:var(--tx);font-family:inherit;font-size:.8125rem;font-weight:600}
 [data-surface="pme"] [data-ecran="dossier"] .f-typ button.puce{cursor:pointer}
@@ -1500,6 +1497,9 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes button.pr{border:0;background:var(--acc);color:var(--on-acc);font-weight:700}
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes button.sup{border-color:var(--ve);color:var(--ve)}
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes button:disabled{opacity:.4;cursor:default}
+/* Un geste qui écrit garde la largeur de sa colonne pendant « Envoi… » (8 décembre 2026). */
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes button.bouton-enregistrer{justify-self:stretch}
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-constat{margin:.375rem 0 0;font-size:.875rem;line-height:1.45;font-weight:600;color:var(--me-tx)}
 /* La pièce retournée par la comptabilité (maquettes du 25 et du 28 octobre 2026) : ce que le
    cabinet dit, puis toutes les sorties, deux par ligne (`.f-dec-gestes.deux`) — rien ne bloque. */
 [data-surface="pme"] [data-ecran="dossier"] .f-ret{margin:1.25rem var(--gout) 0;display:grid;gap:.875rem}
@@ -1551,6 +1551,50 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .ch{flex:none;width:18px;height:18px;stroke-width:2;color:var(--t3)}
 [dir="rtl"] [data-surface="pme"] [data-ecran="dossier"] .f-ligne .ch{transform:scaleX(-1)}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne input[type="date"]{min-height:44px;border:1px solid var(--dl);border-radius:12px; background:var(--d2);color:var(--tx);padding:0 .625rem;font-family:var(--mono);font-size:.875rem}
+/*
+ * LE RETOUR D'UN GESTE (8 décembre 2026). Une ligne de Lecture porte son crayon ; son montant ne se
+ * coupe plus au milieu (« 109,0 / 00 ») ; et après un geste, la ligne touchée s'éclaire 600 ms —
+ * vert quand le moteur dit juste, ambre quand il reste à revoir (`use-retour-du-geste.tsx`).
+ */
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .vl.mt{white-space:nowrap;overflow-wrap:normal}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.75rem;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source:focus-visible{outline:2px solid var(--tx);outline-offset:2px;border-radius:8px}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon{margin:0;border:1px solid var(--dl);background:var(--d0)}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon:active{background:var(--d2);border-color:var(--tx)}
+[data-surface="pme"] .mot-champ{display:grid;gap:.125rem}
+[data-surface="pme"] .mot-champ .mot{font-size:.75rem;font-weight:600;line-height:1.35;color:var(--t2)}
+[data-surface="pme"] .mot-champ[data-ton="lu"] .mot{font-weight:500}
+[data-surface="pme"] .mot-champ[data-ton="ok"] .mot{color:var(--acc)}
+[data-surface="pme"] .mot-champ[data-ton="am"] .mot{color:var(--am)}
+[data-surface="pme"] .mot-champ .rs{font-size:.75rem;line-height:1.35;color:var(--t2)}
+[data-surface="pme"] .mot-champ .lue{font-family:var(--mono);font-size:.6875rem;color:var(--t3)}
+[data-surface="pme"] [data-retour]{transition:background-color var(--t-touche);animation:retour-du-geste .6s var(--e-entre)}
+[data-surface="pme"] [data-retour-cle][data-retour="ok"]{background-color:color-mix(in srgb,var(--acc) 9%,transparent);--halo:var(--acc)}
+[data-surface="pme"] [data-retour-cle][data-retour="attente"]{background-color:color-mix(in srgb,var(--am) 10%,transparent);--halo:var(--am)}
+@keyframes retour-du-geste{
+  0%{box-shadow:inset 0 0 0 0 transparent}
+  25%{box-shadow:inset 0 0 0 2px var(--halo)}
+  100%{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--halo) 0%,transparent)}
+}
+@media (prefers-reduced-motion: reduce){
+  [data-surface="pme"] [data-retour]{animation:none;transition:none}
+}
+/* Le champ de date, écrit dans la langue de l'application ; le sélecteur natif dessous. */
+[data-surface="pme"] .champ-date{position:relative;display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:0 .625rem; border:1px solid var(--dl);border-radius:12px;background:var(--d0);color:var(--tx)}
+[data-surface="pme"] .champ-date .affichee{font-family:var(--mono);font-size:.875rem}
+[data-surface="pme"] .champ-date .motif{font-size:.6875rem;color:var(--t3)}
+[data-surface="pme"] .champ-date .g{width:16px;height:16px;flex:none;stroke-width:1.75;color:var(--t2)}
+[data-surface="pme"] .champ-date input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;margin:0;cursor:pointer;font:inherit}
+[data-surface="pme"] .champ-date input:focus-visible{opacity:1;background:var(--d0);border-radius:12px;padding:0 .625rem}
+[data-surface="pme"] .champ-date:focus-within{outline:2px solid var(--tx);outline-offset:1px}
+[data-surface="pme"] .champ-date[data-en-cours]{border-color:var(--az);box-shadow:0 0 0 1px var(--az)}
+[data-surface="pme"] .champ-date[data-en-cours] input{cursor:progress}
+/* « Enregistrement… » à côté d'un champ qui s'enregistre : Azure et sa roue, jamais l'ambre. */
+[data-surface="pme"] .en-cours{display:inline-flex;align-items:center;gap:.375rem;font-size:.75rem;font-weight:600;color:var(--az)}
+[data-surface="pme"] .en-cours::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid color-mix(in srgb,var(--az) 30%,transparent);border-top-color:var(--az);animation:bouton-enregistrer-tourne .7s linear infinite}
+@media (prefers-reduced-motion: reduce){
+  [data-surface="pme"] .en-cours::before{animation-duration:1.6s}
+}
 [data-surface="pme"] [data-ecran="dossier"] .f-note{margin:0;font-size:.8125rem;line-height:1.45;color:var(--t2)}
 [data-surface="pme"] [data-ecran="dossier"] .f-note.am{color:var(--tx);padding-inline-start:.75rem;border-inline-start:3px solid var(--am)}
 [data-surface="pme"] [data-ecran="dossier"] .f-bouton{min-height:48px;border-radius:999px;border:1px solid var(--dl);background:none;color:var(--tx); font-family:inherit;font-size:.9375rem;font-weight:600;cursor:pointer}
@@ -3420,3 +3464,9 @@ html.dark:has([data-surface="pme"]),
 .dark [data-surface="pme"] .essai[data-essai-alerte]{background:var(--d1)}
 .dark [data-surface="pme"] .essai[data-essai-alerte] button{color:var(--bg)}
 
+/* « Pièce supprimée » (8 décembre 2026) : une ligne d'état verte qui s'efface seule ; vide, elle
+ * ne prend aucune place mais reste là pour que son annonce soit entendue. */
+[data-surface="pme"] .avis-supprimee{margin:0;font-size:.875rem;line-height:1.45;color:var(--tx)}
+[data-surface="pme"] .avis-supprimee:not(:empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem;margin:.75rem 0 0;padding:.625rem .875rem;border-radius:var(--r-sm);background:var(--me);color:var(--me-tx)}
+[data-surface="pme"] .avis-supprimee .ic{font-weight:700}
+[data-surface="pme"] .avis-supprimee .dt{font-family:var(--mono);font-size:.8125rem}

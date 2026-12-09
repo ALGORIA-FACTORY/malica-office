@@ -2429,7 +2429,23 @@ export type PropositionDePiece = (
    * la pièce, ou une confirmation (PME ou comptabilité). `null` : aucun sens retenu.
    */
   sensOrigine?: OrigineDuSens | null;
+  /**
+   * Les champs qu'une personne a corrigés (une précision, R7) : le nom, la date donnée, le type,
+   * un montant du pied, une ligne. L'écran les dit « corrigé par vous » (ou par qui) ; le jugement
+   * dit encore s'ils sont à revoir (`champsAVerifier`).
+   */
+  champsCorriges?: ChampCorrige[];
 };
+
+/** Un champ corrigé par une personne, et par qui. */
+export interface ChampCorrige {
+  /** Le chemin du champ (`issuer`, `totals.vat`, `document_kind`…). */
+  champ: string;
+  /** Le nom de la personne, tel que la base le rend à qui lit la pièce ; `null` s'il ne se dit pas. */
+  par: string | null;
+  /** C'est la personne qui regarde l'écran qui l'a corrigé. */
+  parVous: boolean;
+}
 
 /** L'origine d'un sens (achat ou vente), dite pour que la comptabilité sache qui l'a posé. */
 export type OrigineDuSens = "declare" | "lu" | "confirme";

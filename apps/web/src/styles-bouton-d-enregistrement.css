@@ -75,6 +75,32 @@
     bouton-enregistrer-trace 0.36s cubic-bezier(0.65, 0, 0.35, 1) 0.3s forwards,
     bouton-enregistrer-tient 1.4s linear forwards;
 }
+/*
+ * Côté PME (règle du dirigeant, 8 décembre 2026) : pendant l'envoi, le bouton passe en Azure — la
+ * couleur de « en cours » —, jamais en ambre ni en gris ; fait, la pastille est verte, quelle que
+ * soit la peau du bouton (noir de la feuille, vert du produit).
+ */
+[data-surface="pme"] button.bouton-enregistrer[data-etat="cours"] {
+  background: var(--az);
+  border-color: var(--az);
+  color: #fff;
+  opacity: 1;
+}
+[data-surface="pme"] button.bouton-enregistrer[data-etat="fait"] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on-acc);
+}
+[data-surface="pme"] button.bouton-enregistrer .cours {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+[data-surface="pme"] button.bouton-enregistrer .cours .anneau {
+  width: 16px;
+  height: 16px;
+}
 @keyframes bouton-enregistrer-tourne {
   to {
     transform: rotate(360deg);
