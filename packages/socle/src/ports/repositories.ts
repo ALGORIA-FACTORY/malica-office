@@ -1889,7 +1889,28 @@ export interface RangementPrive {
   nom: string | null;
 }
 
+/**
+ * La note courte qu'une personne pose sur une pièce (`capture.notes_de_piece`). Elle se lit comme la
+ * pièce, se fige dès que la pièce est transmise, et n'est donnée à aucun modèle.
+ */
+export interface NoteDeLaPiece {
+  /** Le texte, ou `null` : aucune note (ou la personne ne la lit pas). */
+  texte: string | null;
+  ecriteLe: string | null;
+  /** La note se change encore : la pièce n'est ni transmise, ni archivée, ni remplacée. */
+  modifiable: boolean;
+  /** La longueur maximale en caractères, réglée à la Tour (`plateforme.reglages_note_de_piece`). */
+  longueurMax: number;
+}
+
 export interface CaptureRepository {
+  /** La note d'une pièce, son état et sa borne. */
+  noteDeLaPiece(pieceId: string): Promise<NoteDeLaPiece>;
+  /** Écrire, remplacer ou (texte vide) effacer la note, par sa porte (`piece_note_ecrire`). */
+  ecrireLaNote(
+    pieceId: string,
+    texte: string,
+  ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }>;
   /** Son Mon espace hors des sociétés quittées : il part avec son compte (lot 4). */
   monEspaceHorsSociete(): Promise<PieceDeMonEspace[]>;
   /** Les rangements de son espace privé dans cette société ; à soi seul (planche 10). */

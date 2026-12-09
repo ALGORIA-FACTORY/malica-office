@@ -38,6 +38,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
+  NoteDeLaPiece,
   RangementPrive,
   ChampObserve,
   EtatDUnTravail,
@@ -1119,6 +1120,52 @@ export const capture = {
       [tenantId],
     );
     return rows.map((r) => ({ pieceId: r.piece_id, rayon: r.rayon, nom: r.nom }));
+  },
+
+  /**
+   * La note d'une pièce : son texte (s'il y en a une et que l'appelant lit la pièce — la politique
+   * de la table suit `app.piece_lisible`), si elle se change encore, et sa longueur maximale (le
+   * réglage de la Tour). Rien n'en part vers un modèle.
+   */
+  async noteDeLaPiece(db: Requete, pieceId: string): Promise<NoteDeLaPiece> {
+    const { rows } = await db.query<{
+      texte: string | null;
+      ecrite_le: Date | null;
+      modifiable: boolean;
+      longueur_max: number;
+    }>(
+      `select n.texte, n.ecrite_le,
+              app.note_de_piece_modifiable($1::uuid) as modifiable,
+              app.note_de_piece_longueur_max() as longueur_max
+         from (select 1) x
+         left join capture.notes_de_piece n on n.piece_id = $1::uuid`,
+      [pieceId],
+    );
+    const r = rows[0]!;
+    return {
+      texte: r.texte,
+      ecriteLe: r.ecrite_le ? new Date(r.ecrite_le).toISOString() : null,
+      modifiable: r.modifiable,
+      longueurMax: Number(r.longueur_max),
+    };
+  },
+
+  /** Écrire, remplacer ou (vide) effacer la note d'une pièce, par sa porte. La base borne et fige. */
+  async ecrireLaNote(
+    db: Requete,
+    pieceId: string,
+    texte: string,
+  ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }> {
+    if (typeof texte !== "string") throw new Error("refus.saisie.mal_formee");
+    const { rows } = await db.query<{
+      r: { pieceId: string; texte: string | null; ecriteLe: string | null };
+    }>(`select public.piece_note_ecrire($1, $2) as r`, [pieceId, texte]);
+    const r = rows[0]!.r;
+    return {
+      pieceId: r.pieceId,
+      texte: r.texte,
+      ecriteLe: r.ecriteLe ? new Date(r.ecriteLe).toISOString() : null,
+    };
   },
 
   /** Ranger un papier privé : son rayon, et son nom s'il en a un. Pour soi seul. */

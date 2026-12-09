@@ -18,6 +18,7 @@
 
 import type {
   MotifDAnnulation,
+  NoteDeLaPiece,
   RangementPrive,
   CaptureRepository,
   Citation,
@@ -92,6 +93,19 @@ export function creerCaptureHttp(): CaptureRepository {
     // L'API rend déjà la forme du port : rien à transposer ici.
     async listAvecLecture(tenantId: string): Promise<PieceLue[]> {
       return rpc<PieceLue[]>("capture", "listAvecLecture", [tenantId]);
+    },
+
+    // La note d'une pièce : elle suit la pièce, se fige à la transmission.
+    async noteDeLaPiece(pieceId: string) {
+      return rpc<NoteDeLaPiece>("capture", "noteDeLaPiece", [pieceId]);
+    },
+
+    async ecrireLaNote(pieceId: string, texte: string) {
+      return rpc<{ pieceId: string; texte: string | null; ecriteLe: string | null }>(
+        "capture",
+        "ecrireLaNote",
+        [pieceId, texte],
+      );
     },
 
     // Planche 10 : le rayon et le nom des papiers privés — à soi seul.

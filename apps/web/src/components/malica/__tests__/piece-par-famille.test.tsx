@@ -510,10 +510,11 @@ describe("l'écran d'une famille à relire (carte fiscale) porte les mêmes gest
     etat.matricule = "0000001A/A/M/000";
   });
 
-  it("dans la société : la décision de la facture — transmettre ou garder ", () => {
+  it("dans la société : la décision de la facture — transmettre ou garder — et la note avant elle", () => {
     etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
     const { container } = monter();
     expect(gestesAffiches(container)).toEqual(["pme.transmettre.action", "pme.garder.action"]);
+    expect(screen.getByLabelText("pme.note.ajouter")).toBeTruthy();
     // L'en-tête de la famille ne change pas.
     expect(container.querySelector(".fam-pastille")).not.toBeNull();
   });
@@ -531,5 +532,52 @@ describe("l'écran d'une famille à relire (carte fiscale) porte les mêmes gest
     expect(container.textContent).toContain("pme.transmettre.faite");
     expect(screen.getByText(/pme\.transmettre\.rappeler/)).toBeTruthy();
     expect(container.textContent).toContain("demande-de-suppression");
+  });
+});
+
+describe("la note de la pièce, sur l'écran sobre", () => {
+  beforeEach(() => {
+    etat.vue = SOBRE("contrat_commercial", "contrat");
+    etat.droits = DIRIGEANT;
+    etat.cabinet = CABINET;
+    etat.appels = [];
+  });
+  afterEach(cleanup);
+
+  it("repliée en « ＋ Note », elle s'ouvre en un champ borné par la base, AVANT les gestes", () => {
+    etat.note = { texte: null, ecriteLe: null, modifiable: true, longueurMax: 280 };
+    etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
+    const { container } = monter();
+    const ajout = screen.getByLabelText("pme.note.ajouter");
+    const gestes = container.querySelector(".f-dec-gestes")!;
+    expect(ajout.compareDocumentPosition(gestes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(ajout);
+    const champ = container.querySelector("textarea")!;
+    expect(champ.maxLength).toBe(280);
+    fireEvent.change(champ, { target: { value: "Loyer de décembre" } });
+    fireEvent.click(screen.getByText("pme.note.enregistrer"));
+    expect(etat.appels).toContain("capture.ecrireLaNote");
+  });
+
+  it("transmise : la note se lit, elle ne se change plus", () => {
+    etat.note = {
+      texte: "Loyer de décembre",
+      ecriteLe: "2026-12-02T09:00:00Z",
+      modifiable: false,
+      longueurMax: 280,
+    };
+    etat.dossier = dossierDe(
+      { vis: "partage" },
+      {
+        circuit: CIRCUIT,
+        suivi: { prise: null, envoyeeLe: "2026-12-02T09:00:00Z", vueLe: null, corrigeeLe: null },
+      },
+    );
+    const { container } = monter();
+    expect(container.querySelector("[data-lecture-seule]")?.textContent).toContain(
+      "Loyer de décembre",
+    );
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(screen.queryByLabelText("pme.note.ajouter")).toBeNull();
   });
 });

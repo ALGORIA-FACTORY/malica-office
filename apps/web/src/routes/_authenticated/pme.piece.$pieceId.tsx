@@ -49,6 +49,7 @@ import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
 import { Aide } from "@/components/malica/aide";
 import { PieceQuiAccompagneFiche } from "@/components/malica/piece-qui-accompagne";
 import { EcranSelonLaFamille } from "@/components/malica/piece-par-famille";
+import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
 import {
   CarteDeDecision,
   CarteDuCircuit,
@@ -2411,6 +2412,8 @@ function PieceScreen() {
 
         {/* ── 2 · LA décision du moment ─────────────────────────────────── */}
         <DemandesDuCircuit g={g} />
+        {/* La note de la personne, avant le geste ; après, elle se lit au-dessus du résultat. */}
+        <NoteDeLaPiece g={g} />
         {retourSeLit ? (
           <div className="f-dec az" role="status">
             <p className="f-dec-titre">{t("common.loading")}</p>

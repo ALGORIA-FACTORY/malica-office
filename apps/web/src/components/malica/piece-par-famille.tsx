@@ -60,6 +60,7 @@ import {
   useGestesDeLaPiece,
 } from "@/components/malica/gestes-de-la-piece";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
+import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
 import { MalicaAvatar } from "@/components/malica/office-ui";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { usePme } from "@/components/malica/pme-context";
@@ -388,6 +389,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       return (
         <>
           {typeAChoisir}
+          {piece ? <NoteDeLaPiece g={g} /> : null}
           {!piece ? null : duSiege ? (
             <CarteDeDecision decision={duSiege} sansSous />
           ) : (
@@ -716,6 +718,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
 
       <DemandesDuCircuit g={g} />
       <RefusDuRappel g={g} />
+      {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
       {decision}
       {choisirLeType && piece ? (
         <QuestionDuType
