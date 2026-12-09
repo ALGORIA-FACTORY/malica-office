@@ -645,7 +645,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           <button
             type="button"
             className="f-vign"
-            aria-label={t("pme.piece.voir")}
+            aria-label={t("pme.famille.voirLaPiece")}
             onClick={() => setMontrerPiece(true)}
           >
             <ApercuDePiece pieceId={pieceId} />

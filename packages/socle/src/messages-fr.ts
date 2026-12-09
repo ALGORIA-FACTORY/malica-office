@@ -682,6 +682,7 @@ export const fr = {
   "pme.lecture.raison.date_hors_periode": "Cette date ne cadre pas avec la réception de la pièce.",
   "pme.piece.retour": "Vos documents",
   "pme.piece.voir": "Voir la facture",
+  "pme.famille.voirLaPiece": "Voir la pièce",
   "pme.detail.voir": "Voir le détail",
   "pme.crayon.baseProposee": "Base = {montant} ?",
   "pme.detail.titre": "Ce que j'ai lu, ligne par ligne",
@@ -4224,7 +4225,7 @@ export const fr = {
   // le cabinet.
   "pme.transmettre.action": "Transmettre",
   "pme.garder.action": "Garder dans la société",
-  "pme.garder.faite": "Gardée dans la société, sans l’envoyer au cabinet.",
+  "pme.garder.faite": "Gardée dans la société, sans l’envoyer à votre comptabilité.",
   "pme.garder.quandmeme": "La transmettre à {cabinet} finalement",
   "pme.transmettre.faite": "Transmise à {cabinet}.",
   "pme.supprimer.action": "Supprimer cette pièce",
