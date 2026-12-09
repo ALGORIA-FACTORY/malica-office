@@ -326,7 +326,9 @@ function Bibliotheque() {
   /** Les dossiers présents dans un lot, dans l'ordre de l'accueil. */
   const dossiersDe = (ps: readonly PieceLue[]) =>
     sept.dossiers
-      .filter((d) => ps.some((p) => dossierDeLaPiece(p, sept.types) === d.code))
+      .filter((d) =>
+        ps.some((p) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null) === d.code),
+      )
       .map((d) => d.libelle)
       .join(" · ");
 
@@ -582,7 +584,8 @@ function Bibliotheque() {
                       </span>
                       <span className="mt">
                         {[
-                          sept.parCode(dossierDeLaPiece(p, sept.types))?.libelle ?? null,
+                          sept.parCode(dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null))
+                            ?.libelle ?? null,
                           jour(p),
                           // Une retenue à la source : le montant est le net à payer, le TTC et
                           // la retenue se disent ici, comme sur la fiche (23 novembre 2026).
@@ -782,7 +785,7 @@ function TableauDuBureau({
   const [avecRetenue, setAvecRetenue] = useState(false);
   const [coches, setCoches] = useState<ReadonlySet<string>>(new Set());
 
-  const dossierDe = (p: PieceLue) => dossierDeLaPiece(p, sept.types);
+  const dossierDe = (p: PieceLue) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null);
   const etatDeLaPiece = (p: PieceLue) =>
     p.status === "capturee" ? null : statutDuCircuit(p).statut;
   const choisi = sept.parCode(dossier);

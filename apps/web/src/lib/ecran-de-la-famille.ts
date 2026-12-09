@@ -266,8 +266,6 @@ export function etatDeLaTete(vue: VueDeLaLecture): {
     vue.groupes.some((g) => g.valeurs.some((x) => x.statut === "signale")) ||
     vue.rangees.some((r) => r.statut === "signale");
   if (signale) return { ton: "am", cle: "pme.famille.etat.aVerifier" };
-  // Lue sans grille : son type n'est pas reconnu, elle ne se dit pas « Lue ».
-  if (vue.ecran?.controle === "type") return { ton: "am", cle: "pme.famille.etat.nonReconnue" };
   // L'information clé n'a pas été lue : la pièce ne se dit pas « Lue ».
   const cles = vue.ecran?.groupeCle ? valeursDuGroupe(vue, vue.ecran.groupeCle) : [];
   if (cles.length > 0 && cles.every((x) => x.valeur === null))

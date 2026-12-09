@@ -164,10 +164,6 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const mise: MiseEnForme = { t, locale, devise: pme.currency, jour };
   const tete = teteDeLaFamille(vue, mise);
   const etat = etatDeLaTete(vue);
-  // La famille, puis le type — une seule fois quand ils portent le même mot (« Contrat »).
-  const motDeLaFamille = t(cle(`pme.famille.${ecran.famille}`));
-  const motDuType = t(cle(`pme.famille.titre.${vue.grille}`));
-  const puceDuType = motDeLaFamille === motDuType ? motDuType : `${motDeLaFamille} · ${motDuType}`;
 
   /* ---------------------------------------------------- le matricule, comparé à la fiche */
   const cles = ecran.groupeCle ? valeursDuGroupe(vue, ecran.groupeCle) : [];
@@ -279,12 +275,33 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
-  const typeChoisi = Boolean(dossier.data?.precisions?.["document_kind"]);
-  const libelleDuDossier = piece
-    ? (sept.parCode(
-        dossierDeLaPiece({ typeDeDocument: piece.documentKind, kind: null }, sept.types),
-      )?.libelle ?? null)
-    : null;
+  /*
+   * LE NOM DE LA PIÈCE (décision du dirigeant, 9 décembre 2026, 21 h 14) : Malica a reconnu le
+   * type, l'écran dit sa grille ; sinon (`controle` « type » : aucune grille désignée), il dit le
+   * type que la personne a choisi — le dossier de la capture, ou un type précis du crayon —, et
+   * sans choix, celui du dossier qui reçoit l'inconnu (« Autre »). Jamais « non reconnu ».
+   * La puce dit la famille, puis le type — une seule fois quand ils portent le même mot.
+   */
+  const typeDeLaPersonne = ecran.controle === "type";
+  const libelleDuDossier =
+    sept.parCode(
+      piece
+        ? dossierDeLaPiece(
+            { typeDeDocument: piece.documentKind, kind: null },
+            sept.types,
+            sept.inconnu?.code ?? null,
+          )
+        : null,
+    )?.libelle ?? null;
+  const motDeLaGrille = t(cle(`pme.famille.titre.${vue.grille}`));
+  const motDuType = typeDeLaPersonne
+    ? (sept.types.find((x) => x.code === (piece?.documentKind ?? sept.inconnu?.typeParDefaut))
+        ?.libelle ?? motDeLaGrille)
+    : motDeLaGrille;
+  const motDeLaFamille = typeDeLaPersonne
+    ? (libelleDuDossier ?? motDuType)
+    : t(cle(`pme.famille.${ecran.famille}`));
+  const puceDuType = motDeLaFamille === motDuType ? motDuType : `${motDeLaFamille} · ${motDuType}`;
 
   /* ------------------------------------------------------------- une valeur et sa zone */
   const voir = (x: ValeurDeLaVue) =>
@@ -365,42 +382,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           onVoirLeFait={() => allerA("suivi")}
         />
       );
-    const typeAChoisir =
-      ecran.controle === "type" ? (
-        <div className="f-dec am" data-retour-cle="type">
-          <div className="f-dec-tete">
-            <MalicaAvatar size={44} alt="Malica" rond />
-            <div>
-              <p className="f-dec-titre">{t("pme.famille.nonReconnu.question")}</p>
-              {typeChoisi && libelleDuDossier ? (
-                <p className="f-dec-sous">
-                  {t("pme.famille.nonReconnu.choisi", { dossier: libelleDuDossier })}
-                </p>
-              ) : null}
-            </div>
-          </div>
-          <div className="f-dec-gestes">
-            <BoutonDEnregistrement
-              libelle={t(
-                typeChoisi ? "pme.famille.nonReconnu.changer" : "pme.famille.nonReconnu.choisir",
-              )}
-              libelleEnCours={t("pme.enregistrement.enCours")}
-              fait={t("pme.retour.type")}
-              enCours={retyper.isPending}
-              faitLe={0}
-              classe="pr"
-              onClick={() => setChoisirLeType(true)}
-            />
-          </div>
-        </div>
-      ) : null;
     if (sobre) {
       // Le siège envoie au propriétaire, le propriétaire tranche ce qu'il en a reçu : la décision
       // du circuit. Sinon, les trois gestes ; décidée, la carte du résultat.
       const duSiege = g.auProprietaire || g.recu ? decisionDuCircuit(g, t) : null;
       return (
         <>
-          {typeAChoisir}
           {piece ? <NoteDeLaPiece g={g} /> : null}
           {!piece ? null : duSiege ? (
             <CarteDeDecision decision={duSiege} sansSous />
@@ -413,7 +400,6 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </>
       );
     }
-    if (typeAChoisir) return typeAChoisir;
     if (proposition && !matriculeGarde)
       return (
         <div className="f-dec am">
@@ -493,8 +479,16 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
 
   /* ------------------------------------------------------------------ les panneaux */
   const [principale, ...autres] = cles;
-  const principalCache = principale ? montantAVerifier(principale) : false;
-  const renduPrincipal = principale && !principalCache ? rendreLaValeur(principale, mise) : null;
+  const renduLu =
+    principale && !montantAVerifier(principale) ? rendreLaValeur(principale, mise) : null;
+  /*
+   * Sur un écran sobre, le montant se montre prouvé ou se lit sur la pièce : jamais « je n'ai pas
+   * lu » (décision du dirigeant, 9 décembre 2026 : ni « non reconnu », ni « non lu »).
+   */
+  const principalCache = principale
+    ? montantAVerifier(principale) || (sobre && renduLu === null)
+    : false;
+  const renduPrincipal = principalCache ? null : renduLu;
 
   const panneauDesGroupes = (groupes: VueDeLaLecture["groupes"], avecEcheance: boolean) => (
     <>
@@ -574,11 +568,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       );
     if (o.code === "piece")
       return dossier.data?.contenu ? (
-        <DocumentView
-          contenu={dossier.data.contenu}
-          highlight={zone}
-          label={t(cle(`pme.famille.titre.${vue.grille}`))}
-        />
+        <DocumentView contenu={dossier.data.contenu} highlight={zone} label={motDuType} />
       ) : (
         <p className="fam-note">{t("pme.doc.error")}</p>
       );
@@ -603,7 +593,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       <VisionneuseDeLaPiece
         contenu={dossier.data?.contenu}
         zone={zone}
-        label={t(cle(`pme.famille.titre.${vue.grille}`))}
+        label={motDuType}
         fermer={() => setMontrerPiece(false)}
       />
     );
@@ -621,7 +611,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             <path d="M14.5 5.5L8 12l6.5 6.5" />
           </svg>
         </button>
-        <span className="ttl">{t(cle(`pme.famille.titre.${vue.grille}`))}</span>
+        <span className="ttl">{motDuType}</span>
         {sobre ? (
           <button
             type="button"
@@ -644,11 +634,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         document={
           sobre && bureau ? (
             dossier.data?.contenu ? (
-              <DocumentView
-                contenu={dossier.data.contenu}
-                highlight={zone}
-                label={t(cle(`pme.famille.titre.${vue.grille}`))}
-              />
+              <DocumentView contenu={dossier.data.contenu} highlight={zone} label={motDuType} />
             ) : (
               <p className="pb-vide">{t("pme.doc.error")}</p>
             )
@@ -671,7 +657,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
               <ApercuDePiece pieceId={pieceId} />
             </button>
             <div className="f-qui">
-              {statut && ecran.controle !== "type" ? (
+              {statut ? (
                 <span className={`f-etat ${TON_PME[statut.statut]}`} data-retour-cle="statut">
                   <i />
                   {g.motDuStatut(statut)}
@@ -684,11 +670,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
               )}
               <div className="f-nom-bloc">
                 <h1 className="f-nom">
-                  <span>
-                    {ecran.controle === "type"
-                      ? t("pme.famille.nonReconnu.titre")
-                      : t(cle(`pme.famille.titre.${vue.grille}`))}
-                  </span>
+                  <span>{motDuType}</span>
                 </h1>
               </div>
               <div className="f-typ" data-retour-cle="type">
@@ -717,11 +699,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
               <i />
               {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
             </span>
-            <h1>
-              {ecran.controle === "type"
-                ? t("pme.famille.nonReconnu.titre")
-                : (tete.titre ?? t(cle(`pme.famille.titre.${vue.grille}`)))}
-            </h1>
+            <h1>{typeDeLaPersonne ? motDuType : (tete.titre ?? motDeLaGrille)}</h1>
             {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
           </div>
         )}
@@ -762,7 +740,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         {decision}
         {choisirLeType && piece ? (
           <QuestionDuType
-            documents={[t(cle(`pme.famille.titre.${vue.grille}`))]}
+            documents={[motDuType]}
             actuel={{ typeDeDocument: piece.documentKind, kind: null }}
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"

@@ -99,7 +99,11 @@ vi.mock("@/components/malica/pme-context", () => ({
   }),
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
-  useDossiers: () => ({ types: [], parCode: () => ({ libelle: "Fiscal et social" }) }),
+  useDossiers: () => ({
+    types: [{ code: "document_fiscal_social", libelle: "Document fiscal ou social" }],
+    parCode: () => ({ libelle: "Fiscal et social" }),
+    inconnu: { code: "autres", typeParDefaut: "autre_document" },
+  }),
 }));
 vi.mock("@/hooks/use-mon-cabinet", () => ({
   useMonCabinet: () => ({ data: etat.cabinet, isSuccess: true }),
@@ -298,6 +302,18 @@ describe("l'écran d'une pièce selon sa famille", () => {
     expect(html).not.toContain("pme.vue.role.paye_le");
   });
 
+  it("un montant que le moteur n'a pas lu se lit sur la pièce, jamais « je n'ai pas lu »", () => {
+    etat.vue = {
+      ...RECU("prouve"),
+      groupes: [
+        { code: "montant", valeurs: [v("montant_recu", "montant", null, { statut: "absent" })] },
+      ],
+    };
+    const html = rendre();
+    expect(html).toContain("pme.famille.montantSurLaPiece");
+    expect(html).not.toContain("pme.capture.lu.nonLu");
+  });
+
   it("un reçu : le montant prouvé par le moteur s'affiche", () => {
     etat.vue = RECU("prouve");
     const html = rendre();
@@ -305,7 +321,7 @@ describe("l'écran d'une pièce selon sa famille", () => {
     expect(html).toMatch(/1[\s\u202f\u00a0.,]?234/u);
   });
 
-  it("lue sans grille : « je n'ai pas reconnu ce document », le choix du type, rien d'affirmé", () => {
+  it("lue sans grille : l'écran dit le type choisi par la personne, jamais « non reconnu », et les gestes restent", () => {
     etat.vue = {
       grille: "sans_grille",
       groupes: [],
@@ -322,10 +338,10 @@ describe("l'écran d'une pièce selon sa famille", () => {
     } satisfies VueDeLaLecture;
     const html = rendre();
     expect(html).not.toContain('id="commun"');
-    expect(html).toContain("pme.famille.nonReconnu.titre");
-    expect(html).toContain("pme.famille.etat.nonReconnue");
-    expect(html).toContain("pme.famille.nonReconnu.choisir");
-    expect(html).not.toContain("pme.famille.etat.lue");
+    expect(html).toContain("Document fiscal ou social");
+    expect(html).toContain("Fiscal et social");
+    expect(html).not.toContain("nonReconnu");
+    expect(html).not.toContain("pme.famille.titre.sans_grille");
     expect(html).not.toContain("pme.famille.ranger");
     for (const mot of MOTS_DE_FACTURE) expect(html).not.toContain(mot);
   });

@@ -757,18 +757,27 @@ function versEcranDeLaFamille(
 }
 
 /**
- * La vue d'une pièce lue SANS grille (`20261231661810`) : ni son titre ni sa déclaration n'ont
- * désigné de type. Aucune valeur n'est affirmée ; l'écran est celui que `ref.grille_ecran` décrit
- * pour la grille réservée (`GRILLE_DE_LA_PIECE_NON_RECONNUE`) : la pièce, son suivi, et la
- * question du type. `null` : la pièce n'a pas été lue, ou sa dernière lecture a une grille.
+ * La vue d'une pièce lue sans AUCUNE valeur retenue : sa dernière lecture n'a rendu aucun champ.
+ *
+ * - Lue SANS grille (`20261231661810`) : ni son titre ni sa déclaration n'ont désigné de type ;
+ *   l'écran est celui de la grille réservée (`GRILLE_DE_LA_PIECE_NON_RECONNUE`) : il dit le type
+ *   choisi par la personne, ou « Autre » (décision du dirigeant, 9 décembre 2026).
+ * - Lue sous une grille qui a son écran, sans champ lu (un bulletin de paie que le moteur n'a pas
+ *   prouvé) : l'écran de SA grille, sans valeur — jamais celui d'une facture (recette du
+ *   9 décembre 2026 : un bulletin, une déclaration mensuelle retombaient sur « TND TTC »).
+ *
+ * `null` : la pièce n'a pas été lue, ou sa grille n'a pas d'écran (une facture).
  */
-async function vueSansGrille(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
-  const { rows } = await db.query<{ sans: boolean | null }>(
-    `select x.grille_id is null as sans from capture.champs_lus x
+async function vueSansChampLu(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+  const { rows } = await db.query<{ grille: string | null; sans: boolean }>(
+    `select x.grille_code as grille, x.grille_id is null as sans from capture.champs_lus x
       where x.piece_id = $1 order by x.created_at desc, x.lecture_id limit 1`,
     [pieceId],
   );
-  return rows[0]?.sans ? vueDeLEcranSeul(db, pieceId, GRILLE_DE_LA_PIECE_NON_RECONNUE) : null;
+  const derniere = rows[0];
+  if (!derniere) return null;
+  if (derniere.sans) return vueDeLEcranSeul(db, pieceId, GRILLE_DE_LA_PIECE_NON_RECONNUE);
+  return derniere.grille ? vueDeLEcranSeul(db, pieceId, derniere.grille) : null;
 }
 
 /**
@@ -1875,7 +1884,7 @@ export const capture = {
       [pieceId],
     );
     const grille = lus[0]?.grille_code;
-    if (!grille) return vueSansGrille(db, pieceId);
+    if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<{
       section: RoleDeVue["section"];
       groupe: string | null;

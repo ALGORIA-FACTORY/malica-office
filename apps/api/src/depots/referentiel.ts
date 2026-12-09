@@ -487,7 +487,7 @@ export const referentiel = {
   async typesDeDocument(db: Requete, locale: string) {
     const { rows } = await db.query(
       `select d.code, d.famille, d.porte_ecriture, d.transmissible, d.propose_a_la_capture,
-              d.dossier, d.dossier_si_vente, d.signe,
+              d.propose_en_correction, d.dossier, d.dossier_si_vente, d.signe,
               coalesce(demandee.value, francais.value, d.libelle) as libelle
          from ref.document_types d
          left join ref_labels_v demandee
@@ -506,6 +506,7 @@ export const referentiel = {
       porteEcriture: Boolean(r["porte_ecriture"]),
       transmissible: Boolean(r["transmissible"]),
       proposeALaCapture: Boolean(r["propose_a_la_capture"]),
+      proposeEnCorrection: Boolean(r["propose_en_correction"]),
       dossier: r["dossier"] as string,
       dossierSiVente: (r["dossier_si_vente"] as string | null) ?? null,
       signe: Number(r["signe"]) === -1 ? (-1 as const) : (1 as const),
@@ -540,7 +541,7 @@ export const referentiel = {
    */
   async dossiers(db: Requete, locale: string) {
     const { rows } = await db.query(
-      `select x.code, x.teinte, x.periode, x.type_par_defaut,
+      `select x.code, x.teinte, x.periode, x.type_par_defaut, x.recoit_l_inconnu,
               coalesce(demandee.value, francais.value, x.code) as libelle
          from ref.dossiers x
          left join ref_labels_v demandee
@@ -556,6 +557,7 @@ export const referentiel = {
       teinte: r["teinte"] as string,
       periode: r["periode"] as "mois" | "annee",
       typeParDefaut: r["type_par_defaut"] as string,
+      recoitLInconnu: Boolean(r["recoit_l_inconnu"]),
     }));
   },
 

@@ -22,6 +22,8 @@ export interface Dossier {
   teinte: string;
   periode: "mois" | "annee";
   typeParDefaut: string;
+  /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+  recoitLInconnu?: boolean;
 }
 
 export interface TypeRange {
@@ -30,6 +32,10 @@ export interface TypeRange {
   dossierSiVente: string | null;
   /** Le signe de ses montants dans un total : -1 retranche (un avoir). */
   signe?: 1 | -1;
+  /** Proposé à la photo (le type par défaut de son dossier). */
+  proposeALaCapture?: boolean;
+  /** Proposé au second niveau du crayon, sous son dossier. */
+  proposeEnCorrection?: boolean;
 }
 
 type PieceTypee = Pick<PieceLue, "typeDeDocument" | "kind">;
@@ -37,12 +43,32 @@ type PieceTypee = Pick<PieceLue, "typeDeDocument" | "kind">;
 /**
  * Le dossier d'une pièce : celui de son type ; pour un type qui change de
  * dossier selon le sens (un avoir émis), celui de la vente quand la lecture a
- * lu une vente. Sans type, aucun — jamais deviné.
+ * lu une vente. Sans type, le dossier qui reçoit l'inconnu quand l'appelant le
+ * donne (« Je ne sais pas » se range dans « Autres », décision du 9 décembre
+ * 2026) ; sinon aucun — jamais deviné.
  */
-export function dossierDeLaPiece(p: PieceTypee, types: readonly TypeRange[]): string | null {
+export function dossierDeLaPiece(
+  p: PieceTypee,
+  types: readonly TypeRange[],
+  dossierDeLInconnu: string | null = null,
+): string | null {
   const t = types.find((x) => x.code === p.typeDeDocument);
-  if (!t) return null;
+  if (!t) return p.typeDeDocument ? null : dossierDeLInconnu;
   return p.kind === "facture_vente" && t.dossierSiVente ? t.dossierSiVente : t.dossier;
+}
+
+/**
+ * Les types précis d'un dossier, au second niveau du crayon : ceux que le
+ * référentiel propose à la photo ou en correction et que ce dossier range (un
+ * avoir ou un bon de livraison, des deux côtés). L'ordre est celui du
+ * référentiel ; rien n'est écrit ici (fin de la liste `SOUS_TYPES`).
+ */
+export function typesPrecisDuDossier<T extends TypeRange>(d: Dossier, types: readonly T[]): T[] {
+  return types.filter(
+    (x) =>
+      (x.proposeALaCapture || x.proposeEnCorrection) &&
+      (x.dossier === d.code || x.dossierSiVente === d.code),
+  );
 }
 
 /**

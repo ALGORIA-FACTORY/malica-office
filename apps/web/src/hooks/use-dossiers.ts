@@ -31,5 +31,7 @@ export function useDossiers() {
     types: types.data ?? [],
     pret: dossiers.isSuccess && types.isSuccess,
     parCode: (code: string | null | undefined) => liste.find((d) => d.code === code) ?? null,
+    /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+    inconnu: liste.find((d) => d.recoitLInconnu) ?? null,
   };
 }

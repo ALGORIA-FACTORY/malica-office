@@ -656,6 +656,8 @@ export interface ReferentialRepository {
       transmissible: boolean;
       /** Vrai pour les types qu'un dossier donne à la capture — sept, un par dossier. */
       proposeALaCapture: boolean;
+      /** Se choisit au second niveau du crayon, sous son dossier (`ref.document_types`). */
+      proposeEnCorrection: boolean;
       /** Le dossier qui range ce type (`ref.dossiers`). */
       dossier: string;
       /** Le dossier quand la pièce est une vente (un avoir émis) ; sinon `null`. */
@@ -680,6 +682,8 @@ export interface ReferentialRepository {
       periode: "mois" | "annee";
       /** Le type qu'une pièce reçoit quand on choisit ce dossier à la capture. */
       typeParDefaut: string;
+      /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+      recoitLInconnu: boolean;
     }>
   >;
   /**
