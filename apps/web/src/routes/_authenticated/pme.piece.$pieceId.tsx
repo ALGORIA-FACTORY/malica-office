@@ -661,12 +661,17 @@ function PieceScreen() {
     mutationFn: async ({
       valeur,
       sens,
+      grille,
     }: {
       valeur: string;
       /** Le côté d'un type qui ne le fixe pas (un avoir) : la porte touchée le dit. */
       sens?: "facture_achat" | "facture_vente";
+      /** Le type PRÉCIS (un chèque, une vignette) : la base inscrit la grille, le type suit. */
+      grille?: string;
     }) => {
-      if (valeur !== piece?.documentKind) {
+      if (grille) {
+        await office().capture.preciser(pieceId, "grille", grille);
+      } else if (valeur !== piece?.documentKind) {
         await office().capture.preciser(pieceId, "document_kind", valeur);
       }
       /*
@@ -686,7 +691,11 @@ function PieceScreen() {
     onSuccess: async () => {
       setError(null);
       setCorrigerType(false);
-      await invalidate();
+      // Un type précis (un chèque) a son écran : la vue de la pièce change avec lui.
+      await Promise.all([
+        invalidate(),
+        qc.invalidateQueries({ queryKey: ["vue-de-la-lecture", pieceId] }),
+      ]);
       signaler("type", t("pme.retour.type"), "ok");
     },
     onError: (e: unknown) =>
@@ -2325,10 +2334,14 @@ function PieceScreen() {
             actuel={{ typeDeDocument: piece.documentKind, kind: vente ? "facture_vente" : null }}
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
-            onRepondre={(code, sens) =>
-              code === piece.documentKind && (!sens || sens === sensDeLaPiece)
+            onRepondre={(code, sens, grille) =>
+              !grille && code === piece.documentKind && (!sens || sens === sensDeLaPiece)
                 ? setCorrigerType(false)
-                : preciser.mutate({ valeur: code, ...(sens ? { sens } : {}) })
+                : preciser.mutate({
+                    valeur: code,
+                    ...(sens ? { sens } : {}),
+                    ...(grille ? { grille } : {}),
+                  })
             }
             onAnnuler={() => setCorrigerType(false)}
           />

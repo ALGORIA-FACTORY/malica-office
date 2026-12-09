@@ -63,12 +63,44 @@ export function dossierDeLaPiece(
  * avoir ou un bon de livraison, des deux côtés). L'ordre est celui du
  * référentiel ; rien n'est écrit ici (fin de la liste `SOUS_TYPES`).
  */
-export function typesPrecisDuDossier<T extends TypeRange>(d: Dossier, types: readonly T[]): T[] {
+function typesPrecisDuDossier<T extends TypeRange>(d: Dossier, types: readonly T[]): T[] {
   return types.filter(
     (x) =>
       (x.proposeALaCapture || x.proposeEnCorrection) &&
       (x.dossier === d.code || x.dossierSiVente === d.code),
   );
+}
+
+/** Une grille que le crayon propose, sous le type de document qui la range (`type_au_crayon`). */
+export interface GrilleAuCrayon {
+  grille: string;
+  type: string;
+}
+
+/** Un choix du second niveau : un type, ou une grille précise de ce type. */
+export interface ChoixPrecis<T extends TypeRange> {
+  type: T;
+  /** La grille précise (un chèque sous « Justificatif de paiement ») ; `null` : le type seul. */
+  grille: string | null;
+}
+
+/**
+ * Le second niveau du crayon, au plus précis (9 décembre 2026) : les types précis du dossier, et
+ * un type que plusieurs grilles lisent s'ouvre sur elles — « Justificatif de paiement » devient
+ * chèque, virement, lettre de change… ; « Contrat », CDI, CDD, bail… Un chèque ou une déclaration
+ * en douane n'impriment pas de titre qui les distingue : c'est ici que la personne les désigne.
+ */
+export function choixPrecisDuDossier<T extends TypeRange>(
+  d: Dossier,
+  types: readonly T[],
+  grilles: readonly GrilleAuCrayon[],
+): ChoixPrecis<T>[] {
+  return typesPrecisDuDossier(d, types).flatMap((type): ChoixPrecis<T>[] => {
+    const siennes = grilles.filter((g) => g.type === type.code);
+    return siennes.length > 1
+      ? siennes.map((g) => ({ type, grille: g.grille }))
+      : [{ type, grille: null }];
+  });
 }
 
 /**

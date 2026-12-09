@@ -3016,6 +3016,7 @@ export const fr = {
   "refus.precision.engagee":
     "Une pièce engagée ne se précise plus : elle se corrige par une écriture.",
   "refus.precision.type_non_propose": "Ce type de pièce n’est pas proposé : {type}.",
+  "refus.precision.grille_non_proposee": "Ce type précis n’est pas proposé : {grille}.",
   "refus.precision.sens_inconnu":
     "Ce côté n’existe pas : {sens}. Une pièce est un achat ou une vente.",
   "refus.precision.sens_sans_objet":

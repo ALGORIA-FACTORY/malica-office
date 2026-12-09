@@ -85,6 +85,7 @@ import {
   ongletsDeLaFamille,
   rendreLaValeur,
   teteDeLaFamille,
+  titreDeLaGrille,
   valeursDuGroupe,
   type MiseEnForme,
 } from "@/lib/ecran-de-la-famille";
@@ -264,14 +265,20 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
    * (`lecture_autorisee` refuse `piece_deja_lue`). Rien n'est affirmé sur son contenu.
    */
   const retyper = useMutation({
-    mutationFn: async (code: string) => {
-      if (code !== piece?.documentKind)
+    mutationFn: async ({ code, grille }: { code: string; grille?: string }) => {
+      // Un type PRÉCIS (un chèque, une vignette) : la base inscrit la grille et son type suit.
+      if (grille) await office().capture.preciser(pieceId, "grille", grille);
+      else if (code !== piece?.documentKind)
         await office().capture.preciser(pieceId, "document_kind", code);
       await office().capture.analyser(pieceId);
     },
     onSuccess: async () => {
       setErreur(null);
-      await invalider();
+      // Le type choisi a son écran (un chèque, une déclaration d'import) : la vue change avec lui.
+      await Promise.all([
+        invalider(),
+        qc.invalidateQueries({ queryKey: ["vue-de-la-lecture", pieceId] }),
+      ]);
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
@@ -293,7 +300,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           )
         : null,
     )?.libelle ?? null;
-  const motDeLaGrille = t(cle(`pme.famille.titre.${vue.grille}`));
+  const motDeLaGrille = t(titreDeLaGrille(vue.grille));
   const motDuType = typeDeLaPersonne
     ? (sept.types.find((x) => x.code === (piece?.documentKind ?? sept.inconnu?.typeParDefaut))
         ?.libelle ?? motDeLaGrille)
@@ -741,12 +748,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         {choisirLeType && piece ? (
           <QuestionDuType
             documents={[motDuType]}
-            actuel={{ typeDeDocument: piece.documentKind, kind: null }}
+            actuel={{ typeDeDocument: piece.documentKind, kind: null, grille: vue.grille }}
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
-            onRepondre={(code) => {
+            onRepondre={(code, _sens, grille) => {
               setChoisirLeType(false);
-              retyper.mutate(code);
+              retyper.mutate({ code, ...(grille ? { grille } : {}) });
             }}
             onAnnuler={() => setChoisirLeType(false)}
           />

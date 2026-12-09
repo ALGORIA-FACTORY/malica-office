@@ -2919,6 +2919,7 @@ export const en: Dict = {
   "refus.precision.engagee":
     "A committed document can no longer be specified: it is corrected by an entry.",
   "refus.precision.type_non_propose": "This document type is not offered: {type}.",
+  "refus.precision.grille_non_proposee": "This precise document type is not offered: {grille}.",
   "refus.precision.sens_inconnu":
     "This side does not exist: {sens}. A document is a purchase or a sale.",
   "refus.precision.sens_sans_objet":

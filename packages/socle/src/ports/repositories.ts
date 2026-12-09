@@ -687,6 +687,11 @@ export interface ReferentialRepository {
     }>
   >;
   /**
+   * Les types précis que le crayon propose : chaque grille qui a son écran, sous le type de
+   * document qui la range (donc son dossier), et sa famille d'écran.
+   */
+  grillesAuCrayon(): Promise<Array<{ grille: string; type: string; famille: string }>>;
+  /**
    * Les mentions que le pack exige, traduites.
    *
    * R4 : aucune mention obligatoire n'est écrite dans le code. Le reçu de
@@ -2088,13 +2093,14 @@ export interface CaptureRepository {
    * Ce que la personne précise ou corrige : le type de la pièce, un code que
    * le référentiel propose au choix (`propose_a_la_capture`), ou le nom de
    * son émetteur (`issuer`, 3 novembre 2026), ou le côté d'un avoir (`sens`,
-   * 22 novembre 2026 : proposé au cabinet quand il tient les livres). Une entrée
+   * 22 novembre 2026 : proposé au cabinet quand il tient les livres), ou son type
+   * précis (`grille`, 9 décembre 2026 : le type de la pièce suit). Une entrée
    * nouvelle, jamais une modification de la lecture (R7) ; la base contraint
    * le champ, la valeur et l'état de la pièce.
    */
   preciser(
     pieceId: string,
-    champ: "document_kind" | "issuer" | "sens",
+    champ: "document_kind" | "grille" | "issuer" | "sens",
     valeur: string,
   ): Promise<{ id: string | null; champ: string; valeur: string }>;
   /**

@@ -36,7 +36,8 @@ import { usePiegeDeFocus } from "@/hooks/use-superposition";
 
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
-import { dossierDeLaPiece, typePourLeDossier, typesPrecisDuDossier } from "@/lib/dossiers";
+import { choixPrecisDuDossier, dossierDeLaPiece, typePourLeDossier } from "@/lib/dossiers";
+import { titreDeLaGrille } from "@/lib/ecran-de-la-famille";
 
 /**
  * Le côté d'un type précis choisi sous une porte : un type rangé des deux côtés
@@ -84,9 +85,21 @@ export function QuestionDuType({
    * un sous-type choisi derrière une porte vient avec son CÔTÉ : « Ventes → Avoir »
    * est un avoir sur vente, « Achats → Avoir » un avoir sur achat (22 novembre 2026).
    */
-  onRepondre: (code: string, sens?: "facture_achat" | "facture_vente") => void;
-  /** La pièce corrigée : son type et le sens lu, pour marquer son dossier. */
-  actuel?: { typeDeDocument: string | null; kind: "facture_achat" | "facture_vente" | null } | null;
+  onRepondre: (
+    code: string,
+    sens?: "facture_achat" | "facture_vente",
+    /** Le type PRÉCIS (une grille : un chèque, une vignette) ; le type `code` le range. */
+    grille?: string,
+  ) => void;
+  /**
+   * La pièce corrigée : son type et le sens lu, pour marquer son dossier ; la grille de son écran,
+   * pour marquer son type précis.
+   */
+  actuel?: {
+    typeDeDocument: string | null;
+    kind: "facture_achat" | "facture_vente" | null;
+    grille?: string | null;
+  } | null;
   /**
    * Le cabinet tient les livres du dossier : en correction, un dossier dont le
    * type porte une écriture — un achat, une vente — n'est pas proposé. Le sens
@@ -100,7 +113,7 @@ export function QuestionDuType({
    */
   avis?: string | null;
 } & Sortie) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   /*
    * La feuille recouvre l'ecran : sans ce piege, on tabule dans la page qu'on
    * ne voit plus. Elle n'est PAS sur la pile des superpositions — elle se
@@ -117,16 +130,26 @@ export function QuestionDuType({
    * son type par défaut ; la lecture précise ensuite. En correction, choisir
    * le dossier où la pièce est déjà garde son type précis.
    */
-  const { dossiers, types, inconnu } = useDossiers();
+  const { dossiers, types, grilles, inconnu } = useDossiers();
   const dossierActuel = actuel ? dossierDeLaPiece(actuel, types, inconnu?.code ?? null) : null;
   /*
    * LE SECOND NIVEAU vient du référentiel (9 décembre 2026) : en correction,
    * un dossier qui range plus d'un type précis s'ouvre sur eux — facture, avoir,
-   * bon de livraison sous Achats ; PV d'AGE, statuts, contrat sous Gouvernance…
+   * bon de livraison sous Achats ; PV d'AGE, statuts, contrat sous Gouvernance… Un type que
+   * plusieurs grilles lisent s'ouvre sur elles : chèque, virement, déclaration en douane…, nommées
+   * comme leur écran et rangées dans l'ordre de la langue.
    */
+  const nomDuChoix = (x: { type: { libelle: string }; grille: string | null }) =>
+    x.grille ? t(titreDeLaGrille(x.grille)) : x.type.libelle;
   const precis = (code: string) => {
     const d = dossiers.find((x) => x.code === code);
-    const liste = d ? typesPrecisDuDossier(d, types) : [];
+    const liste = d
+      ? choixPrecisDuDossier(d, types, grilles).sort((a, b) =>
+          a.grille && b.grille && a.type.code === b.type.code
+            ? nomDuChoix(a).localeCompare(nomDuChoix(b), locale)
+            : 0,
+        )
+      : [];
     return liste.length > 1 ? liste : null;
   };
   // Le dossier où la pièce est déjà reste proposé : le choisir ne change rien.
@@ -231,7 +254,7 @@ export function QuestionDuType({
 
         {/*
          * LE SECOND NIVEAU (planche 3) : n'apparaît qu'en correction, sous le
-         * dossier touché. Ses types viennent du référentiel (`typesPrecisDuDossier`).
+         * dossier touché. Ses choix viennent du référentiel (`choixPrecisDuDossier`).
          */}
         {sortie.mode === "correction" && porte && precis(porte) ? (
           <div className="mt-3 rounded-[18px] border border-border bg-card p-3.5">
@@ -246,17 +269,28 @@ export function QuestionDuType({
                 // écriture) ne se choisit pas ici ; un avoir, oui — son côté part au
                 // cabinet comme une proposition « à confirmer » (22 novembre 2026).
                 .filter(
-                  (x) => !sensAuCabinet || !x.porteEcriture || x.code === actuel?.typeDeDocument,
+                  (x) =>
+                    !sensAuCabinet ||
+                    !x.type.porteEcriture ||
+                    x.type.code === actuel?.typeDeDocument,
                 )
                 .map((x) => (
                   <button
-                    key={x.code}
+                    key={x.grille ?? x.type.code}
                     type="button"
-                    aria-pressed={actuel?.typeDeDocument === x.code && porte === dossierActuel}
-                    onClick={() => onRepondre(x.code, sensSousLaPorte(porte, x))}
+                    aria-pressed={
+                      x.grille
+                        ? actuel?.grille === x.grille
+                        : actuel?.typeDeDocument === x.type.code && porte === dossierActuel
+                    }
+                    onClick={() =>
+                      x.grille
+                        ? onRepondre(x.type.code, sensSousLaPorte(porte, x.type), x.grille)
+                        : onRepondre(x.type.code, sensSousLaPorte(porte, x.type))
+                    }
                     className="h-9 rounded-full border border-border bg-background px-3.5 text-[13.5px] font-semibold aria-pressed:border-[var(--acc)] aria-pressed:bg-[var(--acc)] aria-pressed:text-[var(--on-acc)]"
                   >
-                    {x.libelle}
+                    {nomDuChoix(x)}
                   </button>
                 ))}
             </div>

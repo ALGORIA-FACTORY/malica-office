@@ -781,6 +781,27 @@ async function vueSansChampLu(db: Requete, pieceId: string): Promise<VueDeLaLect
 }
 
 /**
+ * Le type PRÉCIS que la personne a choisi au crayon (`capture.precisions`, champ `grille`,
+ * 9 décembre 2026), ou `null`. Il ne vaut que s'il n'a pas été suivi d'un autre type : choisir
+ * ensuite « Relevé bancaire » défait « Chèque ». Le choix d'une grille inscrit son type dans la même
+ * transaction, à la même heure : les deux tiennent ensemble.
+ */
+async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
+  const { rows } = await db.query<{ grille: string }>(
+    `select g.valeur as grille
+       from precisions_v g
+      where g.piece_id = $1 and g.champ = 'grille'
+        and g.decided_at >= coalesce((select max(t.decided_at) from precisions_v t
+                                       where t.piece_id = $1 and t.champ = 'document_kind'),
+                                     g.decided_at)
+      order by g.decided_at desc, g.id
+      limit 1`,
+    [pieceId],
+  );
+  return rows[0]?.grille ?? null;
+}
+
+/**
  * La vue d'une pièce dont l'écran n'affirme AUCUNE valeur : la pièce non reconnue, ou un document
  * de référence (statuts, extrait RNE, attestation CNSS, contrat, bail) que la décision du dirigeant
  * du 9 décembre 2026 réduit à son type et à son aperçu — sa grille n'a aucune ligne de vue. L'écran
@@ -1884,6 +1905,12 @@ export const capture = {
       [pieceId],
     );
     const grille = lus[0]?.grille_code;
+    // Le type précis choisi au crayon l'emporte sur la grille lue : la personne a corrigé.
+    const choisie = await grilleChoisie(db, pieceId);
+    if (choisie && choisie !== grille) {
+      const vue = await vueDeLEcranSeul(db, pieceId, choisie);
+      if (vue) return vue;
+    }
     if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<{
       section: RoleDeVue["section"];

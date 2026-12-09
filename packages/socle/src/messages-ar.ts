@@ -2797,6 +2797,7 @@ export const ar: Dict = {
   "refus.suppression.justificatif": "هذه الوثيقة مؤيّد: لم يعد بالإمكان حذفها.",
   "refus.precision.engagee": "الوثيقة المُلتزَم بها لم تعد تُدقَّق: تُصحَّح بقيد.",
   "refus.precision.type_non_propose": "نوع الوثيقة هذا غير مقترح: {type}.",
+  "refus.precision.grille_non_proposee": "هذا النوع الدقيق من الوثائق غير مقترح: {grille}.",
   "refus.precision.sens_inconnu": "هذا الجانب غير موجود: {sens}. الوثيقة إمّا شراء وإمّا بيع.",
   "refus.precision.sens_sans_objet": "نوع هذه الوثيقة يحدّد بنفسه إن كانت شراءً أم بيعًا.",
   "refus.precision.date_illisible": "هذا التاريخ غير مقروء: {date}.",

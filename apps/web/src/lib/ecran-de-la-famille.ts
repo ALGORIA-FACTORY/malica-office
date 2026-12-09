@@ -32,6 +32,9 @@ type Traduire = (k: MessageKey, vars?: Record<string, string | number>) => strin
 
 const cle = (c: string) => c as MessageKey;
 
+/** Le nom d'une grille, celui de son écran (`pme.famille.titre.<grille>`, fr/en/ar). */
+export const titreDeLaGrille = (grille: string): MessageKey => cle(`pme.famille.titre.${grille}`);
+
 /** Les deux groupes du résumé qui font la tête de l'écran, et rien d'autre. */
 const GROUPES_DE_TETE: ReadonlySet<string> = new Set(["titre", "sous_titre"]);
 

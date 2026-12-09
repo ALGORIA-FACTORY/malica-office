@@ -562,6 +562,25 @@ export const referentiel = {
   },
 
   /**
+   * Les types PRÉCIS que le crayon propose (9 décembre 2026) : chaque grille qui a son écran, sous
+   * le type de document qui la range (`ref.grille_ecran.type_au_crayon`, donc son dossier). Un
+   * chèque, une déclaration en douane, une vignette n'ont pas de titre qui les distingue : la
+   * personne les désigne. Le nom de chaque grille est celui de son écran (`pme.famille.titre.*`).
+   */
+  async grillesAuCrayon(db: Requete) {
+    const { rows } = await db.query<{ grille: string; type: string; famille: string }>(
+      `select distinct on (e.grille_code) e.grille_code as grille, e.type_au_crayon as type,
+              e.famille
+         from ref.grille_ecran e
+         join ref.jurisdiction_packs jp on jp.id = e.pack_version_id
+        where e.type_au_crayon is not null
+          and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+        order by e.grille_code, jp.effective_from desc`,
+    );
+    return rows;
+  },
+
+  /**
    * Les mentions que le pack exige, TRADUITES.
    *
    * ================================================================= POURQUOI

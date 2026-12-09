@@ -21,6 +21,12 @@ vi.mock("@/hooks/use-dossiers", () => ({
       { code: "banque", libelle: "Banque", teinte: "b", periode: "mois", typeParDefaut: "rb" },
       { code: "gouv", libelle: "Gouvernance", teinte: "g", periode: "annee", typeParDefaut: "dg" },
     ],
+    // Les grilles au crayon : un type que plusieurs grilles lisent s'ouvre sur elles.
+    grilles: [
+      { grille: "rapport_cac", type: "dg" },
+      { grille: "procuration", type: "dg" },
+      { grille: "pv_age", type: "pv_age" },
+    ],
     // Les codes sont ceux du référentiel de l'essai : seul `porteEcriture` décide.
     types: [
       {
@@ -227,5 +233,28 @@ describe("corriger le type d'une pièce", () => {
     fireEvent.click(screen.getByRole("button", { name: /Gouvernance/ }));
     fireEvent.click(screen.getByRole("button", { name: "PV d'AGE" }));
     expect(onRepondre).toHaveBeenLastCalledWith("pv_age", undefined);
+  });
+
+  it("un type que plusieurs grilles lisent s'ouvre sur elles : la grille part avec son type", () => {
+    const onRepondre = vi.fn();
+    render(
+      <QuestionDuType
+        documents={["Rapport"]}
+        actuel={{ typeDeDocument: "dg", kind: null, grille: "procuration" }}
+        mode="correction"
+        onRepondre={onRepondre}
+        onAnnuler={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Gouvernance/ }));
+    // « Document de gouvernance » ne se propose plus seul : ses grilles le remplacent.
+    expect(screen.queryByRole("button", { name: "Document de gouvernance" })).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "pme.famille.titre.procuration" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "pme.famille.titre.rapport_cac" }));
+    expect(onRepondre).toHaveBeenLastCalledWith("dg", undefined, "rapport_cac");
   });
 });
