@@ -4747,6 +4747,7 @@ export const en: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
   "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
+  "tour.atraiter.famille.montee_a_regler": "Upgrade awaiting payment",
   "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
   "tour.atraiter.geste.prolonger": "Extend the deadline",
   "tour.atraiter.montant": "Amount received",
