@@ -184,6 +184,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "plateforme.a_traiter_du_dossier_ferme()",
           "plateforme.a_traiter_du_perimetre_coupe()",
           "plateforme.accorder_lectures(uuid,integer,text,date,date)",
+          "plateforme.banque_en_vigueur()",
           "plateforme.catalogue_lire(text,text,text,integer,integer)",
           "plateforme.cgv_en_vigueur(date)",
           "plateforme.cgv_regler(date,text,date,text)",
@@ -199,7 +200,6 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "prix_ttc(numeric,date)",
           "recharge_acheter(text,uuid)",
           "recharge_automatique_regler(boolean,text,numeric,uuid)",
-          "releves_du_cabinet(uuid)",
         ],
       );
     });

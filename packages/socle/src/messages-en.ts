@@ -2469,6 +2469,10 @@ export const en: Dict = {
   "refus.introuvable.invitation": "Invitation not found, or you do not have access to it.",
   "refus.introuvable.article": "Item not found, or you do not have access to it.",
   "refus.introuvable.exemple": "Example not found, or you do not have access to it.",
+  "refus.apprentissage.sans_accord":
+    "Your accountant has not validated this document yet: nothing is learned from it.",
+  "refus.apprentissage.provenance": "Only a human validation or correction teaches the reading.",
+  "refus.apprentissage.saisie": "This example points to no field: nothing to learn.",
   "refus.introuvable.travail": "Job not found, or you do not have access to it.",
   "refus.introuvable.ligne_de_releve": "Statement line not found, or you do not have access to it.",
   "refus.introuvable.message": "Message not found, or you do not have access to it.",
@@ -4708,7 +4712,15 @@ export const en: Dict = {
   "cab.releve.payer": "Pay online",
   "cab.releve.aide":
     "Pay online, or by bank transfer of the exact amount. Your invoice is issued on payment, already settled.",
-  "cab.releve.virement": "By bank transfer: {montant}, to account",
+  "paiement.virement.montant": "By bank transfer: {montant}, to account",
+  "paiement.virement.effet": "The transfer takes effect as soon as we have received it.",
+  "paiement.virement.absent": "The bank transfer details are not published yet.",
+  "paiement.virement.titulaire": "Account holder",
+  "paiement.virement.banque": "Bank",
+  "paiement.virement.agence": "Branch",
+  "paiement.virement.rib": "RIB",
+  "paiement.virement.iban": "IBAN",
+  "paiement.virement.bic": "BIC",
   "cab.releve.avant": "Without payment before {date}, new assignments will be closed.",
   "cab.releve.bloque":
     "New assignments are closed. Without payment before {date}, your clients' subscriptions will be suspended.",
@@ -4990,7 +5002,7 @@ export const en: Dict = {
   "pme.reglages.paiement.montant": "{ttc} {devise} incl. VAT to pay now",
   "pme.reglages.paiement.payer": "Pay online",
   "pme.reglages.paiement.ferme":
-    "Online payment is not open yet. Your plan is active; this amount will appear on the month's invoice.",
+    "Online payment is not open yet. Nothing is paid for now, and nothing changes until the payment is received.",
   "pme.reglages.paiement.paye": "Paid, thank you. It will appear on the month's invoice.",
   "pme.reglages.paiement.factureReglee": "Paid, thank you: the invoice is settled.",
   "pme.reglages.paiement.simuleSansEffet":

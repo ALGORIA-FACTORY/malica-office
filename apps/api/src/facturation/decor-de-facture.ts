@@ -15,6 +15,23 @@ import type pg from "pg";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
+/** Un réglage des factures avec une banque manifestement fausse : jamais une vraie coordonnée dans le dépôt. */
+export const BANQUE_D_ESSAI = {
+  serie: "MO-TN-I11",
+  chiffres: 6,
+  adresse: "1 rue de l'Essai\n1000 Ville d'essai",
+  rne: "RNE-ESSAI-0000",
+  site_web: "essai.example",
+  conditions_paiement: "Paiement à réception, par virement (essai).",
+  banque_titulaire: "TITULAIRE D'ESSAI",
+  banque_nom: "BANQUE D'ESSAI",
+  banque_agence: "AGENCE D'ESSAI",
+  banque_rib: "00 000 0000000000000 00",
+  banque_iban: "XX00 0000 0000 0000 0000 0000",
+  banque_bic: "ESSAIXXX",
+  banque_devise: null,
+};
+
 export interface Decor {
   operateur: string;
   titulaire: string;
