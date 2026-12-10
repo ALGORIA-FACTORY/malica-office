@@ -54,7 +54,9 @@ export function RailDesDossiers({ pieces }: { pieces: readonly PieceLue[] }) {
     );
 
   const dossiers = sept.dossiers.map((d) => {
-    const duDossier = pieces.filter((p) => dossierDeLaPiece(p, sept.types) === d.code);
+    const duDossier = pieces.filter(
+      (p) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null) === d.code,
+    );
     // La période la plus récente qui a des pièces (`periodeMontree`) : le 1er
     // du mois, Achats et Ventes ne se disent plus vides sur un dossier plein.
     const montree = periodeMontree(duDossier, d.periode, periode);

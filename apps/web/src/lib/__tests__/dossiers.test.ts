@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  choixPrecisDuDossier,
   dansLaPeriodeMontree,
   dossierDeLaPiece,
   etendueDesPeriodes,
@@ -142,5 +143,45 @@ describe("l'en-tête d'un dossier dit toute l'étendue de ses périodes", () => 
   });
   it("aucune pièce : rien", () => {
     expect(etendueDesPeriodes([], false, nom)).toBe("");
+  });
+});
+
+describe("le second niveau du crayon, au plus précis", () => {
+  const precis = [
+    {
+      code: "ticket_caisse",
+      dossier: "tickets_recus",
+      dossierSiVente: null,
+      proposeALaCapture: true,
+    },
+    {
+      code: "justificatif_paiement",
+      dossier: "tickets_recus",
+      dossierSiVente: null,
+      proposeEnCorrection: true,
+    },
+    {
+      code: "recu_de_paiement",
+      dossier: "tickets_recus",
+      dossierSiVente: null,
+      proposeEnCorrection: true,
+    },
+  ];
+  const grilles = [
+    { grille: "cheque", type: "justificatif_paiement" },
+    { grille: "virement", type: "justificatif_paiement" },
+    { grille: "recu_quittance", type: "recu_de_paiement" },
+  ];
+  it("un type que plusieurs grilles lisent s'ouvre sur elles ; un type d'une grille reste lui-même", () => {
+    const choix = choixPrecisDuDossier(tickets, precis, grilles).map(
+      (c) => c.grille ?? c.type.code,
+    );
+    expect(choix).toEqual(["ticket_caisse", "cheque", "virement", "recu_de_paiement"]);
+  });
+  it("chaque grille part avec le type qui la range", () => {
+    const cheque = choixPrecisDuDossier(tickets, precis, grilles).find(
+      (c) => c.grille === "cheque",
+    );
+    expect(cheque?.type.code).toBe("justificatif_paiement");
   });
 });

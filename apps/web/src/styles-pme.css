@@ -3473,3 +3473,18 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .avis-supprimee:not(:empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem;margin:.75rem 0 0;padding:.625rem .875rem;border-radius:var(--r-sm);background:var(--me);color:var(--me-tx)}
 [data-surface="pme"] .avis-supprimee .ic{font-weight:700}
 [data-surface="pme"] .avis-supprimee .dt{font-family:var(--mono);font-size:.8125rem}
+/* La note de la pièce : une ligne « ＋ Note » repliée, un champ ouvert, une lecture après le geste. */
+[data-surface="pme"] [data-ecran="dossier"] .f-note-bloc{margin:1rem var(--gout) 0}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-ajout{display:flex;align-items:center;gap:.625rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece{display:flex;flex-direction:column;gap:.5rem;padding:.75rem 1rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece .lb{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t2)}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece p{margin:0;font-size:.9375rem;line-height:1.5;color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece textarea{min-height:64px;resize:vertical;border:1px solid var(--dl);border-radius:12px;background:var(--d2);color:var(--tx);padding:.625rem .75rem;font-family:inherit;font-size:.9375rem;line-height:1.45;text-align:start}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece textarea:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-pied{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-compte{font-family:var(--mono);font-size:.75rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-pied .f-bouton{padding-inline:1rem}
+/* Les gestes d’un écran sobre : empilés, le principal en tête, pleine largeur. */
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile{display:flex;flex-direction:column;align-items:stretch;gap:.5rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button{width:100%}
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button[data-etat="fait"]{align-self:center}
