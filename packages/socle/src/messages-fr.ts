@@ -526,6 +526,8 @@ export const fr = {
   "pme.verif.casesAVerifier": "Touchez d’abord les {count} cases « À vérifier ».",
   "pme.verif.casesAVerifier#one": "Touchez d’abord la case « À vérifier ».",
   "pme.verif.casesAVerifier#other": "Touchez d’abord les {count} cases « À vérifier ».",
+  "pme.verif.jugementEnCours": "Malica vérifie encore la lecture…",
+  "pme.verif.jugementEchec": "La vérification de la lecture n’a pas abouti.",
   "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
   "cab.file.alerte.non_lue": "Non lue",
   "cab.file.alerte.total_absent": "Total absent",

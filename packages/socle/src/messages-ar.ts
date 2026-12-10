@@ -470,6 +470,8 @@ export const ar: Dict = {
   "pme.verif.casesAVerifier": "المس أولاً الخانات «للتحقّق» (العدد: {count}).",
   "pme.verif.casesAVerifier#one": "المس أولاً الخانة «للتحقّق».",
   "pme.verif.casesAVerifier#other": "المس أولاً الخانات «للتحقّق» (العدد: {count}).",
+  "pme.verif.jugementEnCours": "ما زالت مليكة تتحقّق من القراءة…",
+  "pme.verif.jugementEchec": "لم يكتمل التحقّق من القراءة.",
   "pme.verif.confirme": "راجعتُ هذه الوثيقة وأؤكّد",
   "cab.file.alerte.non_lue": "غير مقروءة",
   "cab.file.alerte.total_absent": "المجموع غائب",

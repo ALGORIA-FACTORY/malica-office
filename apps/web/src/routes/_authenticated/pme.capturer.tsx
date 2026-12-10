@@ -7,6 +7,7 @@ import { DetailDeLaPiece } from "@/components/malica/detail-de-la-piece";
 import { GardeDuBon } from "@/components/malica/garde-du-bon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
 import { CLE_DU_TYPE } from "@/lib/cle-du-type";
+import { seRegleAuCrayon } from "@/lib/garde-de-verification";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
@@ -1087,7 +1088,9 @@ function PmeCapturer() {
   const casesAVerifier = useMemo(() => {
     const regles = new Set((jugementEnVerification.data?.champsCorriges ?? []).map((c) => c.champ));
     return new Set(
-      (jugementEnVerification.data?.champsAVerifier ?? []).filter((c) => !regles.has(c)),
+      (jugementEnVerification.data?.champsAVerifier ?? []).filter(
+        (c) => !regles.has(c) && seRegleAuCrayon(c),
+      ),
     );
   }, [jugementEnVerification.data]);
   const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
@@ -1758,6 +1761,14 @@ function PmeCapturer() {
                 alerte={enVerification.alerte}
                 derniere={verifiee + 1 >= lues.length}
                 casesAVerifier={casesAVerifier.size}
+                jugement={
+                  jugementEnVerification.isSuccess
+                    ? "connu"
+                    : jugementEnVerification.isError
+                      ? "echec"
+                      : "en_cours"
+                }
+                onReessayer={() => void jugementEnVerification.refetch()}
                 onBon={() => {
                   setConfirmees((avant) => new Set(avant).add(enVerification.id));
                   if (verifiee + 1 < lues.length) setVerifiee(verifiee + 1);

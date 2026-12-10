@@ -488,6 +488,8 @@ export const en: Dict = {
   "pme.verif.casesAVerifier": "First tap the {count} boxes marked “To check”.",
   "pme.verif.casesAVerifier#one": "First tap the box marked “To check”.",
   "pme.verif.casesAVerifier#other": "First tap the {count} boxes marked “To check”.",
+  "pme.verif.jugementEnCours": "Malica is still checking the reading…",
+  "pme.verif.jugementEchec": "The reading check did not complete.",
   "pme.verif.confirme": "I have checked this document, I confirm",
   "cab.file.alerte.non_lue": "Not read",
   "cab.file.alerte.total_absent": "Total missing",
