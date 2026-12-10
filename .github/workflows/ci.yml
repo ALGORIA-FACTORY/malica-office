@@ -327,6 +327,14 @@ jobs:
             exit 1
           fi
 
+      # La sauvegarde se restaure en une base qui SERT (MAL-02, audit du
+      # 9 décembre 2026) : l'image de sauvegarde, construite ici, dumpe la base
+      # peuplée, la restaure à côté, vérifie sa signature, et le rôle de l'API
+      # y lit tout ce qu'il lit dans la vivante. Restic écrit dans un dépôt
+      # local à la place de la Storage Box.
+      - name: La sauvegarde se restaure en une base qui sert
+        run: node --test infra/sauvegarde/restauration.test.mjs
+
       - name: Journaux des serveurs
         if: failure()
         run: |
