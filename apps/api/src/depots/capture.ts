@@ -2812,6 +2812,16 @@ export const capture = {
     return rows[0]?.c ?? [];
   },
 
+  /**
+   * La chaîne des zones en vigueur (`plateforme.reglages_zones`) : maillon par maillon, son
+   * fournisseur et comment l'appeler (protocole, URL, accès, délai — jamais une clé), la dépense
+   * de la période et le verdict `epuise`. Réservée au serveur.
+   */
+  async chaineDesZones(db: Requete): Promise<unknown> {
+    const { rows } = await db.query<{ c: unknown }>("select public.zones_chaine() as c");
+    return rows[0]?.c ?? [];
+  },
+
   async journaliserAgent(
     db: Requete,
     input: {

@@ -2546,6 +2546,18 @@ export const en: Dict = {
     "This model has no current price at Anthropic or DeepSeek: its cost could not be counted.",
   "refus.designation.meme_fournisseur":
     "The primary and the fallback must come from two different providers.",
+  "refus.zones.saisie":
+    "Incomplete setting: a rank (primary or fallback), a period (day or month), a positive cap and a reason.",
+  "refus.zones.fournisseur_inconnu":
+    "This provider is not connected: set its protocol, address and access first.",
+  "refus.zones.modele_sans_tarif":
+    "This model has no image-reading price in force at this provider: its cost could not be counted.",
+  "refus.zones.meme_fournisseur":
+    "The primary and the fallback must come from two different providers.",
+  "refus.fournisseur_ia.saisie":
+    "Incomplete setting: a lowercase code (letters, digits, hyphens) and a reason.",
+  "refus.fournisseur_ia.acces":
+    "Setting refused: an https address, a timeout of 1 to 600 seconds; a key can only be one of the AI keys (ANTHROPIC_API_KEY, DEEPSEEK_API_KEY or IA_…_API_KEY); the Google service account only goes to googleapis.com.",
   "refus.ecriture.desequilibree":
     "The entry is unbalanced: debit {debit} against credit {credit}. Balance it before saving.",
   "refus.ecriture.sans_ligne": "An entry without lines cannot be posted.",
@@ -4644,6 +4656,28 @@ export const en: Dict = {
   "tour.designation.motif.arret.budgets_epuises":
     "stopped: both budgets spent, read by the Sudoku alone",
   "tour.designation.motif.arret.chaine_vide": "stopped: no chain set",
+  "tour.zones": "AI reading of zones",
+  "tour.zones.aide":
+    "When the engine cannot read a cell, a model reads its crop, and the engine checks what it read. Rank 1 is the primary, rank 2 the fallback, each at its own provider and with its own cap. Settings here affect neither the designation nor the assistant.",
+  "tour.zones.modele": "Provider and model",
+  "tour.zones.fournisseurs": "Connected providers",
+  "tour.zones.fournisseur.ligne": "{fournisseur}: {protocole}, {acces}, {delai} s timeout",
+  "tour.zones.brancher": "Connect or set a provider",
+  "tour.zones.code": "Provider code (lowercase, digits, hyphens)",
+  "tour.zones.protocole": "Protocol",
+  "tour.zones.protocole.anthropic": "Anthropic (Messages)",
+  "tour.zones.protocole.openai": "OpenAI format (chat/completions)",
+  "tour.zones.protocole.gemini": "Google (generateContent)",
+  "tour.zones.url": "Address (https)",
+  "tour.zones.url.aide":
+    "If the address must carry the model, write modele between curly braces: it is replaced by the link's model.",
+  "tour.zones.acces": "Access",
+  "tour.zones.acces.cle": "server key",
+  "tour.zones.acces.gcp": "Google Cloud service account",
+  "tour.zones.cleEnv": "Name of the variable holding the key (never the key)",
+  "tour.zones.delai": "Timeout (seconds)",
+  "tour.zones.pannes": "Latest failures (30 days)",
+  "tour.zones.aucunePanne": "No failures.",
   "tour.menu.facturation": "Automatic invoicing",
   "tour.menu.factures": "Invoices",
   "tour.factures": "Platform invoices",

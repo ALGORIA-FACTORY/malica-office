@@ -62,6 +62,11 @@ export async function callDeepSeek(input: {
    * désignation) ; à défaut, celui que `modeles.ts` attache au rôle.
    */
   model?: string;
+  /**
+   * L'URL réglée par la tour, pour un fournisseur qui parle le même format (chat/completions) ;
+   * à défaut, celle de DeepSeek.
+   */
+  url?: string;
   messages: readonly (DeepSeekMessage | MessageAvecImages)[];
   /** Le raisonneur n'accepte ni température ni pénalités : on ne les envoie pas. */
   temperature?: number;
@@ -88,7 +93,7 @@ export async function callDeepSeek(input: {
   const started = Date.now();
   let res: Response;
   try {
-    res = await fetch(DEEPSEEK_URL, {
+    res = await fetch(input.url ?? DEEPSEEK_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

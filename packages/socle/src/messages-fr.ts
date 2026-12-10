@@ -2628,6 +2628,18 @@ export const fr = {
     "Ce modèle n'a pas de tarif en vigueur chez Anthropic ou DeepSeek : son coût ne pourrait pas être compté.",
   "refus.designation.meme_fournisseur":
     "Le principal et le repli doivent venir de deux fournisseurs différents.",
+  "refus.zones.saisie":
+    "Réglage incomplet : un rang (principal ou repli), une période (jour ou mois), un plafond positif et un motif.",
+  "refus.zones.fournisseur_inconnu":
+    "Ce fournisseur n'est pas branché : réglez d'abord son protocole, son adresse et son accès.",
+  "refus.zones.modele_sans_tarif":
+    "Ce modèle n'a pas de tarif de lecture d'image en vigueur chez ce fournisseur : son coût ne pourrait pas être compté.",
+  "refus.zones.meme_fournisseur":
+    "Le principal et le repli doivent venir de deux fournisseurs différents.",
+  "refus.fournisseur_ia.saisie":
+    "Réglage incomplet : un code en minuscules (lettres, chiffres, tirets) et un motif.",
+  "refus.fournisseur_ia.acces":
+    "Réglage refusé : une adresse https, un délai de 1 à 600 secondes ; une clé ne se nomme que parmi les clés d'IA (ANTHROPIC_API_KEY, DEEPSEEK_API_KEY ou IA_…_API_KEY) ; le compte de service Google ne sert que vers googleapis.com.",
   "refus.ecriture.desequilibree":
     "L’écriture est déséquilibrée : débit {debit} pour crédit {credit}. Équilibrez-la avant de l’enregistrer.",
   "refus.ecriture.sans_ligne": "Une écriture sans ligne ne se comptabilise pas.",
@@ -4773,6 +4785,28 @@ export const fr = {
   "tour.designation.motif.arret.budgets_epuises":
     "arrêt : les deux budgets sont épuisés, lecture par le Sudoku seul",
   "tour.designation.motif.arret.chaine_vide": "arrêt : aucune chaîne réglée",
+  "tour.zones": "Lecture des zones par l'IA",
+  "tour.zones.aide":
+    "Quand le moteur ne lit pas une case, un modèle lit sa découpe, et le moteur vérifie ce qu'il a lu. Rang 1 le principal, rang 2 le repli, chacun chez son fournisseur et avec son plafond. Régler ici ne touche ni la désignation ni l'assistant.",
+  "tour.zones.modele": "Fournisseur et modèle",
+  "tour.zones.fournisseurs": "Fournisseurs branchés",
+  "tour.zones.fournisseur.ligne": "{fournisseur} : {protocole}, {acces}, délai de {delai} s",
+  "tour.zones.brancher": "Brancher ou régler un fournisseur",
+  "tour.zones.code": "Code du fournisseur (minuscules, chiffres, tirets)",
+  "tour.zones.protocole": "Protocole",
+  "tour.zones.protocole.anthropic": "Anthropic (Messages)",
+  "tour.zones.protocole.openai": "Format OpenAI (chat/completions)",
+  "tour.zones.protocole.gemini": "Google (generateContent)",
+  "tour.zones.url": "Adresse (https)",
+  "tour.zones.url.aide":
+    "Si l'adresse doit porter le modèle, écrivez modele entre accolades : il y est remplacé par celui du maillon.",
+  "tour.zones.acces": "Accès",
+  "tour.zones.acces.cle": "clé du serveur",
+  "tour.zones.acces.gcp": "compte de service Google Cloud",
+  "tour.zones.cleEnv": "Nom de la variable qui porte la clé (jamais la clé)",
+  "tour.zones.delai": "Délai (secondes)",
+  "tour.zones.pannes": "Dernières pannes (30 jours)",
+  "tour.zones.aucunePanne": "Aucune panne.",
   "tour.menu.facturation": "Facturation automatique",
   "tour.menu.factures": "Factures",
   "tour.factures": "Les factures de la plateforme",

@@ -6060,6 +6060,43 @@ export interface EtatDeLaDesignation {
   mois: { sans_ia: number; par_modele: number };
 }
 
+/** Un fournisseur d'IA branché par la tour : comment l'appeler, jamais sa clé. */
+export interface FournisseurIa {
+  fournisseur: string;
+  protocole: "anthropic" | "openai" | "gemini";
+  url: string;
+  acces: "cle" | "gcp";
+  /** Le NOM de la variable d'environnement du serveur qui porte la clé ; `null` pour `gcp`. */
+  cle_env: string | null;
+  delai_ms: number;
+  motif: string;
+  decide_le: string;
+}
+
+/** Un maillon de la chaîne des zones (rang 1 le principal, rang 2 le repli). */
+export interface MaillonDesZones {
+  rang: 1 | 2;
+  fournisseur: string;
+  modele: string;
+  periode: "jour" | "mois";
+  plafond: number;
+  depense: number;
+  epuise: boolean;
+  motif: string;
+  decide_le: string;
+  protocole: FournisseurIa["protocole"];
+  url: string;
+  acces: FournisseurIa["acces"];
+}
+
+/** La chaîne des zones, les fournisseurs branchés, les modèles possibles, les dernières pannes. */
+export interface EtatDesZones {
+  maillons: MaillonDesZones[];
+  fournisseurs: FournisseurIa[];
+  modeles: Array<{ fournisseur: string; modele: string; prix_entree: number; prix_sortie: number }>;
+  pannes: Array<{ le: string; modele: string; erreur: string }>;
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -6336,6 +6373,30 @@ export interface TourRepository {
     role: string,
     periode: "jour" | "mois",
     plafondUsd: string,
+    motif: string,
+  ): Promise<unknown>;
+  /**
+   * La lecture des zones que le moteur n'a pas lues (10 décembre 2026) : sa chaîne, à part de la
+   * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
+   */
+  zones(): Promise<EtatDesZones>;
+  /** La tour règle un rang de la chaîne des zones : fournisseur, modèle, période, plafond. */
+  reglerZones(
+    rang: 1 | 2,
+    fournisseur: string,
+    modele: string,
+    periode: "jour" | "mois",
+    plafondUsd: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** La tour branche ou règle un fournisseur : protocole, URL, accès, délai. Daté, motivé. */
+  reglerFournisseurIa(
+    fournisseur: string,
+    protocole: FournisseurIa["protocole"],
+    url: string,
+    acces: FournisseurIa["acces"],
+    cleEnv: string | null,
+    delaiMs: number,
     motif: string,
   ): Promise<unknown>;
   /** Le conseil cité (Claude sur le corpus) : consigne, ses versions, réglage, modèles, coût du mois. */

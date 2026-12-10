@@ -1,12 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import type { MaillonDeLaDesignation } from "@malica/socle/ports/repositories";
 
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { CARTE, TEXTE, TITRE } from "./commun";
+import { MaillonReglable } from "./maillon-reglable";
 
 /**
  * La chaîne de désignation (décision du dirigeant, 8 novembre 2026).
@@ -79,119 +79,20 @@ function UnMaillon({
   maillon: MaillonDeLaDesignation;
   modeles: ReadonlyArray<{ modele: string; role: string; fournisseur: string }>;
 }) {
-  const { t, locale } = useI18n();
-  const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
-  const [choix, setChoix] = useState(`${maillon.modele}|${maillon.role}`);
-  const [periode, setPeriode] = useState<"jour" | "mois">(maillon.periode);
-  const [plafond, setPlafond] = useState(String(maillon.plafond));
-  const [motif, setMotif] = useState("");
-
-  useEffect(() => {
-    setChoix(`${maillon.modele}|${maillon.role}`);
-    setPeriode(maillon.periode);
-    setPlafond(String(maillon.plafond));
-  }, [maillon]);
-
-  const valide = /^\d+(\.\d{1,4})?$/.test(plafond.trim());
-  const [modele = "", role = ""] = choix.split("|");
-  const regler = useMutation({
-    mutationFn: () =>
-      office().tour.reglerDesignation(maillon.rang, modele, role, periode, plafond.trim(), motif),
-    onSuccess: async () => {
-      setRetour(t("tour.fait"));
-      setMotif("");
-      await qc.invalidateQueries({ queryKey: ["tour-designation"] });
-    },
-    onError: echec,
-  });
-  const libellePeriode = (p: "jour" | "mois") =>
-    t(p === "jour" ? "tour.designation.periode.jour" : "tour.designation.periode.mois");
-
   return (
-    <div className="space-y-2 border-t border-border pt-3" data-maillon={maillon.rang}>
-      <p className="text-[13px] font-semibold">
-        {t(maillon.rang === 1 ? "tour.designation.rang.1" : "tour.designation.rang.2")} —{" "}
-        {maillon.modele}{" "}
-        <span className={maillon.epuise ? ALERTE : TEXTE}>
-          ({t(maillon.epuise ? "tour.designation.epuise" : "tour.designation.disponible")})
-        </span>
-      </p>
-      <p className={TEXTE}>
-        {t("tour.designation.depense", {
-          depense: String(Number(maillon.depense).toFixed(4)),
-          plafond: String(maillon.plafond),
-          periode: libellePeriode(maillon.periode),
-        })}
-      </p>
-      <p className={TEXTE}>
-        {t("tour.designation.decide", {
-          date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
-            new Date(maillon.decide_le),
-          ),
-          motif: maillon.motif,
-        })}
-      </p>
-      <div className="flex flex-col gap-2">
-        <label className={TEXTE}>
-          {t("tour.designation.modele")}
-          <select
-            value={choix}
-            onChange={(e) => setChoix(e.target.value)}
-            aria-label={t("tour.designation.modele")}
-            className={`${CHAMP} mt-1 w-full`}
-          >
-            {modeles.map((m) => (
-              <option key={`${m.modele}|${m.role}`} value={`${m.modele}|${m.role}`}>
-                {m.fournisseur} — {m.modele} ({m.role})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={TEXTE}>
-          {t("tour.designation.periode")}
-          <select
-            value={periode}
-            onChange={(e) => setPeriode(e.target.value === "jour" ? "jour" : "mois")}
-            aria-label={t("tour.designation.periode")}
-            className={`${CHAMP} mt-1 w-full`}
-          >
-            <option value="jour">{libellePeriode("jour")}</option>
-            <option value="mois">{libellePeriode("mois")}</option>
-          </select>
-        </label>
-        <label className={TEXTE}>
-          {t("tour.designation.plafond")}
-          <input
-            value={plafond}
-            onChange={(e) => setPlafond(e.target.value)}
-            inputMode="decimal"
-            aria-label={t("tour.designation.plafond")}
-            className={`${CHAMP} mt-1 w-full`}
-          />
-        </label>
-        {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
-        <button
-          type="button"
-          className={BOUTON}
-          disabled={regler.isPending || motif.trim() === "" || !valide}
-          onClick={() => regler.mutate()}
-        >
-          {t("tour.enregistrer")}
-        </button>
-      </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
-    </div>
+    <MaillonReglable
+      maillon={{ ...maillon, nom: maillon.modele }}
+      choixInitial={`${maillon.modele}|${maillon.role}`}
+      choix={modeles.map((m) => ({
+        valeur: `${m.modele}|${m.role}`,
+        libelle: `${m.fournisseur} — ${m.modele} (${m.role})`,
+      }))}
+      libelleDuChoix="tour.designation.modele"
+      cleDeRequete={["tour-designation"]}
+      regler={(choix, periode, plafond, motif) => {
+        const [modele = "", role = ""] = choix.split("|");
+        return office().tour.reglerDesignation(maillon.rang, modele, role, periode, plafond, motif);
+      }}
+    />
   );
 }

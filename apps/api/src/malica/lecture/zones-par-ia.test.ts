@@ -26,6 +26,7 @@ import {
   lecteurDeZonesDeLaChaine,
   lecturesDeLaReponse,
   lireDesZones,
+  lireLaChaineDesZones,
   ROLE_DES_ZONES,
 } from "./zones-par-ia.ts";
 
@@ -94,9 +95,11 @@ describe("ce qui part chez le modèle", () => {
         [0.1, 0.2, 0.4, 0.32],
         [0.5, 0.5, 0.7, 0.6],
       ],
-      fournisseur: "anthropic",
+      protocole: "anthropic",
+      url: "https://api.anthropic.com/v1/messages",
+      acces: "cle",
       modele: "claude-haiku-5-5",
-      apiKey: "cle-d-epreuve",
+      secret: "cle-d-epreuve",
       fetch: faux,
     });
     assert.equal(corps.length, 1);
@@ -115,16 +118,18 @@ describe("ce qui part chez le modèle", () => {
     const r = await lireDesZones({
       image: unePage(),
       boites: [],
-      fournisseur: "anthropic",
+      protocole: "anthropic",
+      url: "https://api.anthropic.com/v1/messages",
+      acces: "cle",
       modele: "m",
-      apiKey: "k",
+      secret: "k",
       fetch: faux,
     });
     assert.deepEqual(r.lectures, []);
   });
 });
 
-describe("DeepSeek, en repli : le même contenu, au format OpenAI", () => {
+describe("le format OpenAI (DeepSeek, et tout fournisseur qui le parle) : le même contenu", () => {
   it("la consigne, puis les découpes en URL de données ; la réponse JSON se lit pareil", async () => {
     const envoyes: string[] = [];
     globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
@@ -144,9 +149,11 @@ describe("DeepSeek, en repli : le même contenu, au format OpenAI", () => {
       const { lectures, usage } = await lireDesZones({
         image: unePage(),
         boites: [[0.1, 0.2, 0.4, 0.32]],
-        fournisseur: "deepseek",
+        protocole: "openai",
+        url: "https://api.deepseek.com/chat/completions",
+        acces: "cle",
         modele: "deepseek-flash",
-        apiKey: "cle-d-epreuve",
+        secret: "cle-d-epreuve",
       });
       assert.deepEqual(lectures, [{ texte: "451,250" }]);
       assert.equal(usage.tokensIn, 90);
@@ -213,9 +220,11 @@ describe("une photo tournée par son EXIF se découpe redressée, comme le secon
     await lireDesZones({
       image: photo,
       boites: [[0.6, 0.05, 0.9, 0.2]],
-      fournisseur: "anthropic",
+      protocole: "anthropic",
+      url: "https://api.anthropic.com/v1/messages",
+      acces: "cle",
       modele: "m",
-      apiKey: "k",
+      secret: "k",
       fetch: faux,
     });
     const image = await loadImage(Buffer.from(decoupe, "base64"));
@@ -235,73 +244,95 @@ describe("une photo tournée par son EXIF se découpe redressée, comme le secon
   });
 });
 
-describe("le lecteur branché sur la chaîne", () => {
-  const maillon = (fournisseur: string, epuise = false) => ({
-    rang: 1,
+describe("le lecteur branché sur la chaîne des zones", () => {
+  const maillon = (fournisseur: string, epuise = false, rang = 1) => ({
+    rang,
     fournisseur,
-    modele: fournisseur === "anthropic" ? "claude-haiku-5-5" : "deepseek-x",
-    role: "designation",
+    modele:
+      fournisseur === "anthropic"
+        ? "claude-haiku-5-5"
+        : fournisseur === "deepseek"
+          ? "deepseek-flash"
+          : "gemini-3.5-flash-lite",
     periode: "mois",
     plafond: 500,
     depense: 0,
     epuise,
-    modele_vision: fournisseur === "anthropic" ? "claude-haiku-5-5" : "deepseek-flash",
+    protocole:
+      fournisseur === "anthropic" ? "anthropic" : fournisseur === "deepseek" ? "openai" : "gemini",
+    url:
+      fournisseur === "anthropic"
+        ? "https://api.anthropic.com/v1/messages"
+        : fournisseur === "deepseek"
+          ? "https://api.deepseek.com/chat/completions"
+          : "https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+    acces: fournisseur === "vertex-eu" ? "gcp" : "cle",
+    cle_env:
+      fournisseur === "anthropic"
+        ? "ANTHROPIC_API_KEY"
+        : fournisseur === "deepseek"
+          ? "DEEPSEEK_API_KEY"
+          : null,
+    delai_ms: 90000,
   });
   const api = (chaine: unknown[], journal: unknown[]): AppelApi => ({
     rpc: <T>(_: string, methode: string, args?: unknown[]) => {
-      if (methode === "chaineDeDesignation") return Promise.resolve(chaine as T);
-      journal.push(args?.[0]);
-      return Promise.resolve(null as T);
+      if (methode === "chaineDesZones") return Promise.resolve(chaine as T);
+      if (methode === "journaliserAgent") {
+        journal.push(args?.[0]);
+        return Promise.resolve(null as T);
+      }
+      return Promise.reject(new Error(`appel inattendu : ${methode}`));
     },
     contenu: () => Promise.reject(new Error("inutile")),
   });
+  const secret = () => Promise.resolve("secret-d-epreuve");
+  const lu = (input: Parameters<typeof lireDesZones>[0]) =>
+    Promise.resolve({
+      lectures: [{ texte: "7" }],
+      usage: { modele: input.modele, tokensIn: 1, tokensOut: 1, latencyMs: 1, zones: 1 },
+    });
 
-  it("tous les maillons épuisés, ou sans modèle qui lise une image : rien ne part", async () => {
+  it("tous les maillons épuisés : rien ne part", async () => {
     const journal: unknown[] = [];
-    const lire = (() => assert.fail("aucun appel attendu")) as never;
     const l = lecteurDeZonesDeLaChaine(
-      api([maillon("anthropic", true), { ...maillon("deepseek"), modele_vision: null }], journal),
+      api([maillon("anthropic", true), maillon("deepseek", true, 2)], journal),
       { pieceId: "p", tenantId: "t" },
-      lire,
+      (() => assert.fail("aucun appel attendu")) as never,
+      secret,
     );
     assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null);
     assert.equal(journal.length, 0);
   });
 
-  it("Claude épuisé : DeepSeek lit, avec son modèle de vision", async () => {
+  it("Claude épuisé : Gemini, branché par la tour, lit sur Vertex avec le jeton de la machine", async () => {
     const journal: Array<Record<string, unknown>> = [];
     const appels: string[] = [];
     const l = lecteurDeZonesDeLaChaine(
-      api([maillon("anthropic", true), { ...maillon("deepseek"), rang: 2 }], journal as unknown[]),
+      api([maillon("anthropic", true), maillon("vertex-eu", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
       (input) => {
-        appels.push(`${input.fournisseur}:${input.modele}`);
-        return Promise.resolve({
-          lectures: [{ texte: "7" }],
-          usage: { modele: input.modele, tokensIn: 1, tokensOut: 1, latencyMs: 1, zones: 1 },
-        });
+        appels.push(`${input.protocole}:${input.acces}:${input.modele}:${input.secret ?? ""}`);
+        return lu(input);
       },
+      (acces) => Promise.resolve(acces.acces === "gcp" ? "jeton-gcp" : "cle"),
     );
     assert.deepEqual(await l(new Uint8Array(), [[0, 0, 1, 1]]), {
       lectures: [{ texte: "7" }],
-      modele: "deepseek-flash",
+      modele: "gemini-3.5-flash-lite",
     });
-    assert.deepEqual(appels, ["deepseek:deepseek-flash"]);
-    assert.equal(journal[0]!["model"], "deepseek-flash");
+    assert.deepEqual(appels, ["gemini:gcp:gemini-3.5-flash-lite:jeton-gcp"]);
+    assert.equal(journal[0]!["model"], "gemini-3.5-flash-lite");
   });
 
-  it("Claude en panne : la panne se journalise, et DeepSeek prend la main", async () => {
+  it("Claude en panne : la panne se journalise, et le repli prend la main", async () => {
     const journal: Array<Record<string, unknown>> = [];
     const l = lecteurDeZonesDeLaChaine(
-      api([maillon("anthropic"), { ...maillon("deepseek"), rang: 2 }], journal as unknown[]),
+      api([maillon("anthropic"), maillon("deepseek", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
       (input) =>
-        input.fournisseur === "anthropic"
-          ? Promise.reject(new Error("surcharge"))
-          : Promise.resolve({
-              lectures: [{ texte: "7" }],
-              usage: { modele: input.modele, tokensIn: 1, tokensOut: 1, latencyMs: 1, zones: 1 },
-            }),
+        input.protocole === "anthropic" ? Promise.reject(new Error("surcharge")) : lu(input),
+      secret,
     );
     assert.equal((await l(new Uint8Array(), [[0, 0, 1, 1]]))?.modele, "deepseek-flash");
     assert.deepEqual(
@@ -315,16 +346,10 @@ describe("le lecteur branché sur la chaîne", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
-      (input) =>
-        Promise.resolve({
-          lectures: [{ texte: "12" }],
-          usage: { modele: input.modele, tokensIn: 50, tokensOut: 5, latencyMs: 9, zones: 1 },
-        }),
+      lu,
+      secret,
     );
-    assert.deepEqual(await l(new Uint8Array(), [[0, 0, 1, 1]]), {
-      lectures: [{ texte: "12" }],
-      modele: "claude-haiku-5-5",
-    });
+    assert.equal((await l(new Uint8Array(), [[0, 0, 1, 1]]))?.modele, "claude-haiku-5-5");
     assert.equal(journal.length, 1);
     assert.equal(journal[0]!["agent"], AGENT_DES_ZONES);
     assert.equal(journal[0]!["role"], ROLE_DES_ZONES);
@@ -337,9 +362,124 @@ describe("le lecteur branché sur la chaîne", () => {
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
       () => Promise.reject(new Error("surcharge")),
+      secret,
     );
     assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null);
     assert.equal(journal[0]!["status"], "error");
+  });
+
+  it("un maillon dont l'accès ne doit pas partir vers son URL n'est jamais appelé", () => {
+    const chaine = lireLaChaineDesZones([
+      { ...maillon("anthropic"), cle_env: "BREVO_API_KEY" },
+      { ...maillon("deepseek", false, 2), cle_env: "JWT_SECRET" },
+      { ...maillon("vertex-eu"), url: "https://ailleurs.example.com/v1/x" },
+      { ...maillon("vertex-eu"), protocole: "inconnu" },
+      { ...maillon("deepseek"), url: "http://api.deepseek.com/chat/completions" },
+      { ...maillon("deepseek", false, 2), cle_env: "IA_MISTRAL_API_KEY" },
+    ]);
+    assert.deepEqual(
+      chaine.map((m) => `${m.fournisseur}:${m.acces.acces}`),
+      ["deepseek:cle"],
+    );
+  });
+});
+
+describe("Gemini (generateContent) : le même contenu, sous un schéma imposé", () => {
+  const reponseDeGemini = (texte: string) =>
+    new Response(
+      JSON.stringify({
+        candidates: [
+          { content: { parts: [{ text: "je réfléchis", thought: true }, { text: texte }] } },
+        ],
+        usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 20, thoughtsTokenCount: 40 },
+      }),
+      { status: 200 },
+    );
+  const URL_VERTEX =
+    "https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu/publishers/google/models/gemini-3.5-flash-lite:generateContent";
+
+  it("la consigne, puis les découpes numérotées ; le jeton de la machine en porteur ; la réflexion comptée en sortie", async () => {
+    const vus: Array<{ url: string; entetes: Record<string, string>; corps: string }> = [];
+    const faux = ((url: string | URL | Request, init?: RequestInit) => {
+      vus.push({
+        url: String(url),
+        entetes: init?.headers as Record<string, string>,
+        corps: String(init?.body),
+      });
+      return Promise.resolve(reponseDeGemini('{"zones":[{"n":1,"texte":"451,250"}]}'));
+    }) as typeof fetch;
+    const { lectures, usage } = await lireDesZones({
+      image: unePage(),
+      boites: [[0.1, 0.2, 0.4, 0.32]],
+      protocole: "gemini",
+      url: URL_VERTEX,
+      acces: "gcp",
+      modele: "gemini-3.5-flash-lite",
+      secret: "jeton-gcp",
+      fetch: faux,
+    });
+    assert.deepEqual(lectures, [{ texte: "451,250" }]);
+    assert.equal(usage.tokensIn, 300);
+    assert.equal(usage.tokensOut, 60);
+    assert.equal(vus[0]!.url, URL_VERTEX);
+    assert.equal(vus[0]!.entetes["authorization"], "Bearer jeton-gcp");
+    assert.equal(vus[0]!.entetes["x-goog-api-key"], undefined);
+    const corps = JSON.parse(vus[0]!.corps) as {
+      systemInstruction: { parts: Array<{ text: string }> };
+      contents: Array<{ parts: Array<{ text?: string; inlineData?: { mimeType: string } }> }>;
+      generationConfig: {
+        responseSchema: unknown;
+        responseMimeType: string;
+        thinkingConfig: unknown;
+      };
+    };
+    assert.equal(corps.systemInstruction.parts[0]!.text, CONSIGNE_DES_ZONES);
+    const parties = corps.contents[0]!.parts;
+    assert.equal(parties[0]!.text, "Zone 1 :");
+    assert.equal(parties[1]!.inlineData!.mimeType, "image/png");
+    assert.equal(parties.length, 2);
+    assert.equal(corps.generationConfig.responseMimeType, "application/json");
+    assert.deepEqual(corps.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+    assert.ok(corps.generationConfig.responseSchema);
+  });
+
+  it("avec une clé : en-tête x-goog-api-key ; une erreur HTTP lève", async () => {
+    const entetes: Array<Record<string, string>> = [];
+    const faux = ((_: unknown, init?: RequestInit) => {
+      entetes.push(init?.headers as Record<string, string>);
+      return Promise.resolve(new Response("quota", { status: 429 }));
+    }) as typeof fetch;
+    await assert.rejects(
+      lireDesZones({
+        image: unePage(),
+        boites: [[0.1, 0.2, 0.4, 0.32]],
+        protocole: "gemini",
+        url: URL_VERTEX,
+        acces: "cle",
+        modele: "gemini-3.5-flash-lite",
+        secret: "cle",
+        fetch: faux,
+      }),
+      /Gemini 429/,
+    );
+    assert.equal(entetes[0]!["x-goog-api-key"], "cle");
+    assert.equal(entetes[0]!["authorization"], undefined);
+  });
+
+  it("sans accès, rien ne part", async () => {
+    await assert.rejects(
+      lireDesZones({
+        image: unePage(),
+        boites: [[0.1, 0.2, 0.4, 0.32]],
+        protocole: "gemini",
+        url: URL_VERTEX,
+        acces: "gcp",
+        modele: "gemini-3.5-flash-lite",
+        secret: undefined,
+        fetch: (() => assert.fail("aucun appel attendu")) as typeof fetch,
+      }),
+      /accès absent/,
+    );
   });
 });
 
