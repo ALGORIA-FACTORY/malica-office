@@ -41,6 +41,19 @@
  * nommés) : sa part du droit ne se devine pas, et un montant imprimé n'est
  * jamais remplacé par celui de la facture.
  *
+ * ============================================== CE QUE D'AUTRES AVOIRS ONT REPRIS
+ *
+ * MAL-05 (audit du 9 décembre 2026) : la borne se comparait à TOUTE la
+ * facture. Deux avoirs totaux de numéros distincts se proposaient et se
+ * validaient tous deux — charge et TVA extournées deux fois. Les lignes des
+ * avoirs VIVANTS déjà comptabilisés sur la même facture (`dejaRepris`) sont
+ * retirées des soldes de ses lignes AVANT l'avoir proposé, par les mêmes
+ * réserves que lui (base et TVA par taux, droit par code, contrepartie) : ce
+ * qu'ils ont repris n'est plus disponible. Le traitement « selon l'avoir »
+ * compare toujours l'avoir à la facture entière : un avoir qui solde le
+ * reste après un rabais reste un rabais. Une ligne déjà reprise qu'aucune
+ * réserve ne porte refuse l'avoir, nommée : elle n'est jamais ignorée.
+ *
  * ================================================================ CE QUI REFUSE
  *
  * Rien n'est proposé — et le refus se nomme — quand l'avoir excède la facture
@@ -247,6 +260,11 @@ export function ecritureDAvoir(p: {
   reference: string | null;
   /** Les droits que la lecture de la facture porte : ceux portés au coût s'y retrouvent. */
   droitsDeLaFacture: readonly DroitDeLaFacture[];
+  /**
+   * Les lignes, rangées par nature, des écritures VIVANTES des autres avoirs
+   * déjà comptabilisés sur cette facture : ce qu'ils ont repris (MAL-05).
+   */
+  dejaRepris?: readonly LigneDeLaFacture[];
 }): ResultatDAvoir {
   const n = p.decimales;
   const u = (s: string) => enUnitesExactes(s, n);
@@ -293,7 +311,13 @@ export function ecritureDAvoir(p: {
     lues.reduce((s, b) => s + b.ht + b.tva, 0n) + droitsLus.reduce((s, d) => s + d.montant, 0n);
   if (totalAvoir !== u(p.avoir.ttc) || totalAvoir <= 0n || lues.some((b) => b.ht < 0n))
     return { ok: false, refus: "avoir_desequilibre" };
-  if (totalAvoir > totalFacture) return { ok: false, refus: "avoir_excede_la_facture" };
+  // Ce que les avoirs déjà comptabilisés ont rendu à la contrepartie.
+  const dejaRepris = p.dejaRepris ?? [];
+  const totalDejaRepris = dejaRepris
+    .filter((l) => l.nature === "tiers")
+    .reduce((s, l) => s + cote(l), 0n);
+  if (totalAvoir > totalFacture - totalDejaRepris)
+    return { ok: false, refus: "avoir_excede_la_facture" };
   // Ce que l'avoir imprime, CUMULÉ par taux et par droit : deux lignes au
   // même taux reprennent ensemble, jamais chacune toute la facture.
   const bases = cumuler(lues, (a, b) => ({ code: a.code, ht: a.ht + b.ht, tva: a.tva + b.tva }));
@@ -318,17 +342,68 @@ export function ecritureDAvoir(p: {
   // retire, changent de signe.
   const signe = (l: LigneDeLaFacture) => (l.nature === "tiers" ? -1n : 1n);
   const solde = new Map(lignes.map((l) => [l, cote(l) * signe(l)]));
-  /** Retire `montant` des soldes de `pool`, à leur prorata ; faux s'il les excède. */
-  const retirer = (pool: readonly LigneDeLaFacture[], montant: bigint, code: string | null) => {
+  /**
+   * Retire `montant` des soldes de `pool`, à leur prorata ; faux s'il les
+   * excède. `inscrire` : le retrait devient une ligne de l'avoir proposé ;
+   * sinon c'est ce qu'un autre avoir a déjà repris.
+   */
+  const retirer = (
+    pool: readonly LigneDeLaFacture[],
+    montant: bigint,
+    code: string | null,
+    inscrire = true,
+  ) => {
     const soldes = pool.map((l) => solde.get(l)!);
     if (montant > soldes.reduce((s, x) => s + x, 0n)) return false;
     const parts = repartir(montant, soldes);
     pool.forEach((l, i) => {
       solde.set(l, soldes[i]! - parts[i]!);
-      retraits.push({ ligne: l, montant: parts[i]! * signe(l), code });
+      if (inscrire) retraits.push({ ligne: l, montant: parts[i]! * signe(l), code });
     });
     return true;
   };
+  /** Les lignes de base d'un taux, sinon celles sans code : la réserve d'une base. */
+  const basesDu = (code: string) => {
+    const parCode = lignes.filter((l) => l.nature === "base" && codeDe(l) === code);
+    return parCode.length > 0 ? parCode : lignes.filter((l) => l.nature === "base" && !codeDe(l));
+  };
+
+  // Ce que les autres avoirs ont repris, cumulé par réserve, sort des soldes.
+  const reprises = new Map<string, { pool: LigneDeLaFacture[]; montant: bigint }>();
+  for (const l of dejaRepris) {
+    // Une ligne de base sans code qui porte le compte et le libellé d'un droit
+    // au coût retrouvé est la reprise de ce droit, comme à la facture.
+    const droitAuCout =
+      l.nature === "base" && l.tax_code === null
+        ? [...attribues].find(
+            ([f]) => f.account_code === l.account_code && f.libelle === l.libelle,
+          )?.[1]
+        : undefined;
+    const nature = droitAuCout ? "droit" : l.nature;
+    const droit = droitAuCout ?? l.droit_code;
+    const code = l.nature === "tva" ? l.tax_code : (l.tax_code ?? codeUnique);
+    const cle = JSON.stringify([nature, nature === "droit" ? droit : code]);
+    const pool =
+      nature === "tiers"
+        ? tiers
+        : nature === "tva" && code
+          ? tvasDu(code)
+          : nature === "droit"
+            ? lignes.filter((f) => f.nature === "droit" && f.droit_code === droit)
+            : nature === "base"
+              ? code
+                ? basesDu(code)
+                : lignes.filter((f) => f.nature === "base" && !codeDe(f))
+              : [];
+    if (pool.length === 0) return { ok: false, refus: "avoir_hors_facture" };
+    const r = reprises.get(cle) ?? { pool, montant: 0n };
+    // Côté pièce, une reprise est l'opposé de la facture : elle réduit le solde.
+    r.montant -= cote(l) * signe(l);
+    reprises.set(cle, r);
+  }
+  for (const r of reprises.values())
+    if (r.montant > 0n && !retirer(r.pool, r.montant, null, false))
+      return { ok: false, refus: "avoir_excede_la_facture" };
 
   const reserves: Array<{ code: "droit_au_cout"; droit: string }> = [];
   const sansLigne = droits.find(
@@ -365,9 +440,7 @@ export function ecritureDAvoir(p: {
     reserves.push({ code: "droit_au_cout", droit: sansLigne.code });
   } else {
     for (const b of bases) {
-      const parCode = lignes.filter((l) => l.nature === "base" && codeDe(l) === b.code);
-      const pool =
-        parCode.length > 0 ? parCode : lignes.filter((l) => l.nature === "base" && !codeDe(l));
+      const pool = basesDu(b.code);
       if (pool.length === 0) return { ok: false, refus: "avoir_hors_facture" };
       const tvas = tvasDu(b.code);
       // Une TVA non déduite à la facture était dans la base : elle y retourne.

@@ -41,7 +41,6 @@ import {
   ecritureDAvoir,
   type EcritureDAvoir,
   type LigneDeLaFacture,
-  type NatureDeLigne,
 } from "@malica/socle/use-cases/ecriture-d-avoir";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
 import { buildProposal, LectureIncomplete } from "@malica/socle/use-cases/propose-ecriture";
@@ -442,6 +441,8 @@ interface AvoirAProposer {
     devise: string;
     lignes: LigneDeLaFacture[];
     droits: DroitDeLaFacture[];
+    /** Les lignes rangées des autres avoirs vivants déjà comptabilisés sur elle (MAL-05). */
+    dejaRepris: LigneDeLaFacture[];
   } | null;
   /** L'extourne, le rabais, ou selon l'avoir (`avoirs.ecriture`). */
   traitement: EcritureDAvoir;
@@ -929,6 +930,7 @@ function proposerLAvoir(
     contrepartie: contrepartieDuDocument(e),
     reference: referenceDuDocument(e.references),
     droitsDeLaFacture: a.ecriture.droits,
+    dejaRepris: a.ecriture.dejaRepris,
   });
   if (!ecriture.ok) return refus(ecriture.refus, RAISON_DE_L_AVOIR[ecriture.refus]);
   return {
@@ -1027,28 +1029,44 @@ async function lireLAvoirAProposer(
   );
   const e = ecritures[0];
   if (!e) return sans({ ...origine, manque: "non_comptabilisee" });
-  const { rows: lignes } = await db.query<{
-    account_code: string;
-    libelle: string;
-    debit: string;
-    credit: string;
-    tax_code: string | null;
-    nature: NatureDeLigne;
-    droit_code: string | null;
-  }>(
-    `with l as (select account_code, libelle, debit::text as debit, credit::text as credit,
-                       tax_code, ordinal
-                  from ecriture_lignes_v where ecriture_id = $1)
-     select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, n.nature, n.droit_code
-       from l
-       join app.nature_des_comptes(
-              (select g.cabinet_org_id from engagements_v g
-                where g.pme_org_id = $2 and g.status = 'actif' limit 1),
-              $2, $3::uuid, $4, $5::date,
-              array(select distinct account_code from l)) n on n.account_code = l.account_code
-      order by l.ordinal`,
-    [e.id, p.dossier, e.pack, p.sens, e.jour],
+  /*
+   * Les lignes d'écritures, rangées par nature au pack et au jour de la
+   * facture : la sienne, et celles des autres avoirs VIVANTS déjà
+   * comptabilisés sur elle (MAL-05).
+   */
+  const rangees = async (ecritures: readonly string[]) =>
+    (
+      await db.query<LigneDeLaFacture>(
+        `with l as (select account_code, libelle, debit::text as debit, credit::text as credit,
+                           tax_code, ecriture_id, ordinal
+                      from ecriture_lignes_v where ecriture_id = any ($1::uuid[]))
+         select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, n.nature, n.droit_code
+           from l
+           join app.nature_des_comptes(
+                  (select g.cabinet_org_id from engagements_v g
+                    where g.pme_org_id = $2 and g.status = 'actif' limit 1),
+                  $2, $3::uuid, $4, $5::date,
+                  array(select distinct account_code from l)) n on n.account_code = l.account_code
+          order by l.ecriture_id, l.ordinal`,
+        [ecritures, p.dossier, e.pack, p.sens, e.jour],
+      )
+    ).rows;
+  const lignes = await rangees([e.id]);
+  // Les autres avoirs dont le DERNIER lien désigne cette facture, et leur
+  // écriture prise en charge vivante.
+  const { rows: autres } = await db.query<{ id: string }>(
+    `select app.ecriture_prise_en_charge_de(r.avoir) as id
+       from (select distinct on (app.version_courante(x.piece_id))
+                    app.version_courante(x.piece_id) as avoir, x.facture_piece_id
+               from capture.avoirs_rattaches x
+              where x.tenant_id = $1
+              order by app.version_courante(x.piece_id), x.decide_le desc) r
+      where r.facture_piece_id in (select app.versions_de_la_piece($2))
+        and r.avoir not in (select app.versions_de_la_piece($3))
+        and app.ecriture_prise_en_charge_de(r.avoir) is not null`,
+    [p.dossier, origine.facture, p.pieceId],
   );
+  const dejaRepris = autres.length > 0 ? await rangees(autres.map((x) => x.id)) : [];
   /*
    * Les droits que la LECTURE de la facture porte, aux montants que son
    * jugement a retenus, et le libellé que son écriture leur a donné
@@ -1096,7 +1114,7 @@ async function lireLAvoirAProposer(
   }
   return {
     origine,
-    ecriture: { journal: e.journal, devise: e.devise, lignes, droits },
+    ecriture: { journal: e.journal, devise: e.devise, lignes, droits, dejaRepris },
     traitement: p.traitement,
     comptesDeRabais,
   };
