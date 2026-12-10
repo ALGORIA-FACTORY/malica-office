@@ -65,4 +65,30 @@ describe("le cabinet voit ce que la personne a corrigé", () => {
     expect(document.body.textContent).toContain("pme.crayon.cabinet.luRien");
     expect(document.body.textContent).toContain("pme.crayon.etat.saisiSans");
   });
+
+  // 9 décembre 2026 : « C'est juste » n'est pas une correction ; le cabinet le lit à part.
+  it("dit à part ce que la personne a confirmé tel que lu", () => {
+    const { container } = render(
+      <CorrectionsDeLaLecture
+        corrections={[
+          {
+            champ: "totals.vat",
+            valeur: "237.500",
+            lue: "237.500",
+            par: "Amel",
+            le: "2026-12-09T10:30:00Z",
+            confirme: true,
+          },
+        ]}
+        confirmations={[
+          { champ: "issuer", par: "Amel" },
+          { champ: "totals.vat", par: "Amel" },
+        ]}
+      />,
+    );
+    expect(container.textContent).toContain("cab.lecture.confirmeePar");
+    expect(container.textContent).toContain("cab.lecture.validerVautAccord");
+    // La confirmation ne se lit pas comme une correction.
+    expect(container.textContent).not.toContain("pme.crayon.cabinet.titre");
+  });
 });

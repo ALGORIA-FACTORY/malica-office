@@ -95,4 +95,27 @@ describe("le bouton « C'est bon »", () => {
         .disabled,
     ).toBe(true);
   });
+
+  it("tant que le jugement charge, « C'est bon » attend, et l'écran le dit", () => {
+    poser({ jugement: "en_cours" });
+    expect(
+      (screen.getByRole("button", { name: "pme.capture.verif.suivante" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("pme.verif.jugementEnCours");
+  });
+
+  it("si le jugement échoue, « C'est bon » attend ; on peut réessayer ou passer la pièce", () => {
+    const onReessayer = vi.fn();
+    const { onPasser } = poser({ jugement: "echec", onReessayer });
+    expect(
+      (screen.getByRole("button", { name: "pme.capture.verif.suivante" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain("pme.verif.jugementEchec");
+    fireEvent.click(screen.getByRole("button", { name: "common.reessayer" }));
+    expect(onReessayer).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "pme.verif.passer" }));
+    expect(onPasser).toHaveBeenCalledOnce();
+  });
 });

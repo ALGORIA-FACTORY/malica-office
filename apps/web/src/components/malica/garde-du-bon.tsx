@@ -19,6 +19,9 @@ export function GardeDuBon({
   derniere,
   onBon,
   onPasser,
+  casesAVerifier = 0,
+  jugement = "connu",
+  onReessayer,
 }: {
   /** La pièce regardée : la confirmation donnée à l'une ne vaut pas pour la suivante. */
   pieceId?: string;
@@ -28,6 +31,12 @@ export function GardeDuBon({
   onBon: () => void;
   /** Passer la pièce SANS la valider : elle ne part pas. */
   onPasser: () => void;
+  /** Les cases « À vérifier » que personne n'a encore réglées : « C'est bon » les attend. */
+  casesAVerifier?: number;
+  /** Le jugement de la pièce : arrivé, en cours, ou en échec. Seul « connu » libère le bouton. */
+  jugement?: "connu" | "en_cours" | "echec";
+  /** Relire le jugement après un échec. */
+  onReessayer?: () => void;
 }) {
   const { t } = useI18n();
   const [confirmee, setConfirmee] = useState<{ pour: string | undefined; oui: boolean }>({
@@ -35,7 +44,7 @@ export function GardeDuBon({
     oui: false,
   });
   const oui = confirmee.pour === pieceId && confirmee.oui;
-  const garde = gardeDeVerification(alerte, oui);
+  const garde = gardeDeVerification(alerte, oui, casesAVerifier, jugement === "connu");
   return (
     <>
       {alerte ? (
@@ -53,10 +62,30 @@ export function GardeDuBon({
           <span>{t("pme.verif.confirme")}</span>
         </label>
       ) : null}
+      {casesAVerifier > 0 && alerte?.niveau !== "bloque" ? (
+        <p className="foot" role="status">
+          {t("pme.verif.casesAVerifier", { count: casesAVerifier })}
+        </p>
+      ) : null}
+      {jugement === "en_cours" && alerte?.niveau !== "bloque" ? (
+        <p className="foot" role="status">
+          {t("pme.verif.jugementEnCours")}
+        </p>
+      ) : null}
+      {jugement === "echec" && alerte?.niveau !== "bloque" ? (
+        <p className="foot" role="alert">
+          {t("pme.verif.jugementEchec")}
+        </p>
+      ) : null}
       <button type="button" className="pr" disabled={!garde.offert} onClick={onBon}>
         {t(derniere ? "pme.capture.verif.bon" : "pme.capture.verif.suivante")}
       </button>
-      {alerte?.niveau === "bloque" ? (
+      {jugement === "echec" && onReessayer ? (
+        <button type="button" className="sc" onClick={onReessayer}>
+          {t("common.reessayer")}
+        </button>
+      ) : null}
+      {alerte?.niveau === "bloque" || casesAVerifier > 0 || jugement === "echec" ? (
         <button type="button" className="sc" onClick={onPasser}>
           {t("pme.verif.passer")}
         </button>

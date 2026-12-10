@@ -164,10 +164,17 @@ describe("l'état de lecture de chaque champ", () => {
       expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
     });
 
-    it("le calcul garde le dernier mot : une date donnée hors de la période reste à vérifier", () => {
+    it("une date donnée hors de la période est validée : le contrôle des dates juge la pièce", () => {
+      // Règle générale du 10 décembre 2026 : la case touchée par la personne n'est plus « à
+      // vérifier ». `coherence_dates` garde son verdict sur la pièce.
       const r = etatsDeLecture(
         globalementPeuSure({ ...malLu, date: "hors_periode", donnes: ["document_date"] }),
       );
+      expect(r.champs["document_date"]).toEqual({ etat: "prouve", preuve: "personne" });
+    });
+
+    it("sans geste de la personne, une date hors de la période reste à vérifier", () => {
+      const r = etatsDeLecture(globalementPeuSure({ ...malLu, date: "hors_periode" }));
       expect(r.champs["document_date"]).toEqual({
         etat: "a_verifier",
         raison: "date_hors_periode",
@@ -179,7 +186,7 @@ describe("l'état de lecture de chaque champ", () => {
       expect(r.champs["document_date"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
 
-    it("un montant corrigé que le calcul ne ferme pas reste à vérifier : total à revoir", () => {
+    it("un montant corrigé que le calcul ne ferme pas est validé", () => {
       const r = etatsDeLecture(
         globalementPeuSure({
           confiance: { "totals.ttc": 0.3 },
@@ -189,7 +196,9 @@ describe("l'état de lecture de chaque champ", () => {
           donnes: ["totals.ttc"],
         }),
       );
-      expect(r.champs["totals.ttc"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+      // La case touchée est validée (10 décembre 2026) ; le total qui ne ferme pas se dit par le
+      // contrôle de la pièce et par les montants qu'on n'a pas touchés.
+      expect(r.champs["totals.ttc"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
 
     it("un montant corrigé que le calcul ferme est prouvé par la personne, pas par le calcul", () => {
@@ -215,6 +224,54 @@ describe("l'état de lecture de chaque champ", () => {
         }),
       );
       expect(r.champs["totals.vat"]).toEqual({ etat: "prouve", preuve: "personne" });
+    });
+  });
+  /*
+   * Décision du dirigeant (9 décembre 2026) : le moteur échoue, un modèle de vision lit la zone,
+   * le moteur vérifie. Prouvé par le calcul ou un recoupement : on écrit. Sinon : affiché, mais
+   * « à vérifier · lu par l'IA ». La personne le confirme ou le corrige au crayon.
+   */
+  describe("un champ lu par l'IA", () => {
+    it("que le calcul ferme est prouvé par le calcul", () => {
+      const r = etatsDeLecture(globalementPeuSure({ luParIa: ["totals.ttc"] }));
+      expect(r.champs["totals.ttc"]).toEqual({ etat: "prouve", preuve: "calcul" });
+    });
+
+    it("que rien ne prouve reste à vérifier, même bien lu", () => {
+      const r = etatsDeLecture(globalementPeuSure({ luParIa: ["issuer"] }));
+      expect(r.champs["issuer"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+    });
+
+    it("une date lue par l'IA dans la période reste à vérifier : la période prouve le mois, pas le jour", () => {
+      const r = etatsDeLecture(globalementPeuSure({ luParIa: ["document_date"] }));
+      expect(r.champs["document_date"]).toEqual({ etat: "a_verifier", raison: "lecture_peu_sure" });
+    });
+
+    it("hors période, elle reste à vérifier pour sa date", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({ luParIa: ["document_date"], date: "hors_periode" }),
+      );
+      expect(r.champs["document_date"]).toEqual({
+        etat: "a_verifier",
+        raison: "date_hors_periode",
+      });
+    });
+
+    it("un émetteur recoupé par le matricule du dossier est prouvé", () => {
+      const r = etatsDeLecture(globalementPeuSure({ luParIa: ["issuer"], emetteurRecoupe: true }));
+      expect(r.champs["issuer"]).toEqual({ etat: "prouve", preuve: "matricule" });
+    });
+
+    it("un montant lu par l'IA que le total ne ferme pas dit le total, pas l'IA", () => {
+      const r = etatsDeLecture(
+        globalementPeuSure({ luParIa: ["totals.ttc"], fermes: [], arithmetique: "incoherent" }),
+      );
+      expect(r.champs["totals.ttc"]).toEqual({ etat: "a_verifier", raison: "ne_ferme_pas" });
+    });
+
+    it("confirmé au crayon, il est prouvé par la personne", () => {
+      const r = etatsDeLecture(globalementPeuSure({ luParIa: ["issuer"], donnes: ["issuer"] }));
+      expect(r.champs["issuer"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
   });
 });

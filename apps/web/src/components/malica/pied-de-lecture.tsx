@@ -72,6 +72,7 @@ export function PiedDeLecture({
   droits,
   total,
   retenue,
+  remise,
   totalAvantRetenue,
   devise,
   parLeCabinet,
@@ -89,6 +90,11 @@ export function PiedDeLecture({
    * au-dessus. Sans valeur, la ligne se montre vide avec son crayon : on la dit.
    */
   retenue?: MontantDuPied | undefined;
+  /**
+   * La remise globale lue au pied (9 décembre 2026), montrée SANS crayon : la base HT lue est
+   * déjà nette, la corriger ne changerait aucun total. Absente : aucune ligne.
+   */
+  remise?: { libelle: string; valeur: string; prouvee: boolean } | null | undefined;
   totalAvantRetenue?: string | null | undefined;
   devise: string;
   /** Les montants viennent de l'écriture du cabinet : ils n'ont pas à être « lus ». */
@@ -128,6 +134,7 @@ export function PiedDeLecture({
     contenu: ReactNode,
     m: { etat?: EtatDuChamp | undefined; lue?: string | null | undefined },
     classes: { ligne: string; libelle: string; valeur: string },
+    crayon = true,
   ) => (
     <div
       data-retour-cle={champ}
@@ -144,7 +151,7 @@ export function PiedDeLecture({
       </span>
       <span className="flex items-baseline gap-1">
         <span className={cn("num whitespace-nowrap", classes.valeur)}>{contenu}</span>
-        {!parLeCabinet && onCorriger ? (
+        {!parLeCabinet && onCorriger && crayon ? (
           <Crayon libelle={libelle} onClick={() => onCorriger(champ, libelle)} />
         ) : null}
       </span>
@@ -153,8 +160,22 @@ export function PiedDeLecture({
 
   return (
     <>
+      {remise && !parLeCabinet
+        ? ligne(
+            "remise",
+            remise.libelle,
+            `${remise.valeur} ${devise}`,
+            { etat: remise.prouvee ? { genre: "prouve" } : { genre: "lu" } },
+            {
+              ligne: "border-t border-foreground pt-3",
+              libelle: "text-[13.5px] text-text-2",
+              valeur: "text-[13.5px] text-text-2",
+            },
+            false,
+          )
+        : null}
       {ligne(base.champ, base.libelle, valeur(base), base, {
-        ligne: "border-t border-foreground pt-3",
+        ligne: remise && !parLeCabinet ? "pt-1.5" : "border-t border-foreground pt-3",
         libelle: "text-[13.5px] font-semibold",
         valeur: "text-[13.5px] font-semibold",
       })}
@@ -209,11 +230,27 @@ export function PiedDeLecture({
         },
       )}
       {retenue && retenue.valeur === null && !parLeCabinet
-        ? ligne(retenue.champ, retenue.libelle, "—", retenue, {
-            ligne: "pt-1.5",
-            libelle: "text-[13.5px] text-text-2",
-            valeur: "text-[13.5px] text-text-2",
-          })
+        ? /*
+           * Rien de lu (9 décembre 2026) : la ligne le dit en mots, et ne porte pas « Lu sur la
+           * pièce » — rien ne l'a été. Le crayon reste : la personne pose le taux.
+           */
+          ligne(
+            retenue.champ,
+            retenue.libelle,
+            t("pme.extract.retenue.rienDeLu"),
+            {
+              ...retenue,
+              etat:
+                retenue.etat?.genre === "lu" || retenue.etat?.genre === "prouve"
+                  ? undefined
+                  : retenue.etat,
+            },
+            {
+              ligne: "pt-1.5",
+              libelle: "text-[13.5px] text-text-2",
+              valeur: "text-[13.5px] text-text-2",
+            },
+          )
         : null}
       {nonLus.length > 0 ? (
         <p role="alert" className="mt-1.5 text-[12px] leading-[1.45] text-signal-warn">

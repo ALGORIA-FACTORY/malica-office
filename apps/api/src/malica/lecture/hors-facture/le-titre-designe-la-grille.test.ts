@@ -133,6 +133,58 @@ describe("le titre en tête d'un bloc (audit OCR du 8 décembre 2026, E-05 à E-
   });
 });
 
+describe("un titre qui passe à la ligne (limite du 9 décembre 2026)", () => {
+  it("« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE » est un PV d'AGE", () => {
+    const plan = [
+      ...ligne("PROCÈS-VERBAL DE L'ASSEMBLÉE", 0.05, 0.03),
+      ...ligne("GÉNÉRALE EXTRAORDINAIRE", 0.085, 0.03, 0.05, 10),
+      ...ligne("La société NORVALINE SARL", 0.2, 0.015, 0.05, 20),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "pv_age");
+  });
+  it("« FACTURE / D'AVOIR » sur deux lignes est un avoir", () => {
+    const plan = [...ligne("FACTURE", 0.05, 0.03), ...ligne("D'AVOIR", 0.085, 0.03, 0.05, 5)];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "avoir");
+  });
+  it("la ligne suivante qui ne continue aucun titre ne change rien", () => {
+    const plan = [...ligne("FACTURE", 0.05, 0.03), ...ligne("N° 2026-045", 0.085, 0.03, 0.05, 5)];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), "facture");
+  });
+  it("une ligne imprimée plus petite dessous ne continue pas le titre", () => {
+    const plan = [
+      ...ligne("PROCÈS-VERBAL DE L'ASSEMBLÉE", 0.05, 0.03),
+      ...ligne("GÉNÉRALE EXTRAORDINAIRE", 0.085, 0.012, 0.05, 10),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), null);
+  });
+  it("un titre arabe sur deux lignes se lit de droite à gauche, puis à la ligne", () => {
+    const rtl = (texte: string, y: number, depart: number) =>
+      texte.split(" ").map((text, i) => ({
+        page: 1,
+        ordinal: depart + i,
+        text,
+        x0: 0.85 - i * 0.12,
+        y0: y,
+        x1: 0.95 - i * 0.12,
+        y1: y + 0.03,
+      }));
+    const plan = [...rtl("محضر الجلسة العامة", 0.05, 0), ...rtl("الخارقة للعادة", 0.085, 10)];
+    const titres = [
+      ...AVEC_FACTURE,
+      { grille: "pv_age", forme: "محضر الجلسة العامة الخارقة للعادة" },
+      { grille: "pv_ago", forme: "محضر الجلسة العامة العادية" },
+    ];
+    assert.equal(grilleDuTitre(plan, titres, REGLES), "pv_age");
+  });
+  it("une ligne éloignée de plus d'une hauteur ne continue pas le titre", () => {
+    const plan = [
+      ...ligne("PROCÈS-VERBAL DE L'ASSEMBLÉE", 0.05, 0.03),
+      ...ligne("GÉNÉRALE EXTRAORDINAIRE", 0.2, 0.03, 0.05, 10),
+    ];
+    assert.equal(grilleDuTitre(plan, AVEC_FACTURE, REGLES), null);
+  });
+});
+
 describe("un titre arabe et le type déclaré (pilote du 8 décembre 2026)", () => {
   const ARABE: readonly TitreDeGrille[] = [
     ...AVEC_FACTURE,
@@ -217,6 +269,28 @@ describe("les titres de la base", { skip: !BASE }, () => {
       grilleDuTitre(plan, contexte.titresDeGrille ?? [], contexte.reglesDuTitre ?? null),
       "facture",
     );
+  });
+  it("chaque titre de la base, imprimé seul en tête, désigne sa grille et nulle autre", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "facture");
+    const titres = contexte.titresDeGrille ?? [];
+    const regles = contexte.reglesDuTitre ?? null;
+    for (const t of titres) {
+      const arabe = /\p{Script=Arabic}/u.test(t.forme);
+      const mots = t.forme.split(" ");
+      const plan = mots.map((text, i) => {
+        const k = arabe ? mots.length - 1 - i : i;
+        return {
+          page: 1,
+          ordinal: i,
+          text,
+          x0: 0.05 + k * 0.08,
+          y0: 0.05,
+          x1: 0.12 + k * 0.08,
+          y1: 0.08,
+        };
+      });
+      assert.equal(grilleDuTitre(plan, titres, regles), t.grille, `« ${t.forme} »`);
+    }
   });
   it("chaque titre désigne sa seule grille, et une grille qui existe", async () => {
     const { contexte } = await contexteDeLaGrille(pool, "facture");

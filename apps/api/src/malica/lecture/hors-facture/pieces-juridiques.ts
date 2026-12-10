@@ -65,6 +65,8 @@ export interface PieceJuridique {
   readonly lignes: readonly Ligne[];
   /** Ce que la pièce imprime, par champ de sa grille (dates `JJ/MM/AAAA`, montants décimaux). */
   readonly verite: Readonly<Record<string, string>>;
+  /** Les rangées imprimées (mouvements d'un relevé), champ par champ, dans l'ordre de la page. */
+  readonly rangees?: readonly Readonly<Record<string, string>>[];
   /** Les champs que la lecture DOIT rendre justes (le reste peut rester muet, jamais faux). */
   readonly attendus: readonly string[];
 }
@@ -362,7 +364,29 @@ export const PIECES_JURIDIQUES: readonly PieceJuridique[] = [
       solde_final: "5800.000",
       solde_final_date: "31/10/2026",
     },
-    attendus: ["periode_debut", "periode_fin", "solde_initial", "solde_final"],
+    // Aucune colonne de solde : le sens de chaque mouvement se prouve par la fermeture de l'extrait.
+    rangees: [
+      {
+        ligne_date_operation: "05/10/2026",
+        ligne_libelle: "Virement reçu client",
+        ligne_credit: "2000.000",
+        ligne_sens: "credit",
+      },
+      {
+        ligne_date_operation: "12/10/2026",
+        ligne_libelle: "Prélèvement loyer",
+        ligne_debit: "1200.000",
+        ligne_sens: "debit",
+      },
+    ],
+    attendus: [
+      "periode_debut",
+      "periode_fin",
+      "solde_initial",
+      "solde_final",
+      "rangee.ligne_credit",
+      "rangee.ligne_debit",
+    ],
   },
   {
     // Une pièce qu'aucun titre ne désigne, et qui imprime une date de naissance : elle se lit

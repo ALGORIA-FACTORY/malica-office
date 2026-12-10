@@ -27,7 +27,7 @@ import type { SortieDuSudoku } from "@malica/sudoku";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import { refermerLeCoupeCircuit } from "./paddle.ts";
-import { relectureDesCellules, relectureRetenue } from "./sudoku.ts";
+import { relectureDesCellules, relectureRetenue, zonesParIa } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
 import { runVisionRead, type Releve, type VisionSelection } from "./vision.ts";
 
@@ -207,6 +207,38 @@ describe("le réglage `lecture.relecture_cellules` se lit sans repli", () => {
   it("absent ou inconnu : une erreur nommée, jamais un défaut deviné (R4)", () => {
     assert.throws(() => relectureDesCellules(reglages(null)), /reglage\.lecture\.illisible/);
     assert.throws(() => relectureDesCellules(reglages("parfois")), /reglage\.lecture\.illisible/);
+  });
+});
+
+describe("les réglages `lecture.zones_ia` et `lecture.zones_ia_max` se lisent sans repli", () => {
+  const reglages = (v: Record<string, string>) =>
+    new Map(Object.entries(v)) as unknown as ReglagesResolus;
+
+  it("coupée : aucune zone, quel que soit le plafond", () => {
+    assert.equal(zonesParIa(reglages({ "lecture.zones_ia": "coupee" })), 0);
+  });
+
+  it("active : le plafond réglé", () => {
+    assert.equal(
+      zonesParIa(reglages({ "lecture.zones_ia": "active", "lecture.zones_ia_max": "20" })),
+      20,
+    );
+  });
+
+  it("absent, inconnu, ou un plafond qui n'est pas un entier : une erreur nommée (R4)", () => {
+    assert.throws(() => zonesParIa(reglages({})), /reglage\.lecture\.illisible/);
+    assert.throws(
+      () => zonesParIa(reglages({ "lecture.zones_ia": "parfois" })),
+      /reglage\.lecture\.illisible/,
+    );
+    assert.throws(
+      () => zonesParIa(reglages({ "lecture.zones_ia": "active" })),
+      /reglage\.lecture\.illisible/,
+    );
+    assert.throws(
+      () => zonesParIa(reglages({ "lecture.zones_ia": "active", "lecture.zones_ia_max": "2,5" })),
+      /reglage\.lecture\.illisible/,
+    );
   });
 });
 

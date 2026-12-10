@@ -298,7 +298,7 @@ function citer(
  */
 type Cadre = NonNullable<FieldCitation["bbox"]>;
 
-function dansLaVue(b: Cadre, versLaPhoto: readonly number[] | undefined): Cadre {
+export function dansLaVue(b: Cadre, versLaPhoto: readonly number[] | undefined): Cadre {
   if (!versLaPhoto || versLaPhoto.length !== 9) return b;
   const h = versLaPhoto;
   const coins = [

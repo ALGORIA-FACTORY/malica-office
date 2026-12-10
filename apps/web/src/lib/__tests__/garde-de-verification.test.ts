@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { gardeDeVerification, CLE_DE_L_ALERTE } from "../garde-de-verification";
+import { gardeDeVerification, CLE_DE_L_ALERTE, seRegleAuCrayon } from "../garde-de-verification";
 
 describe("la garde de « C'est bon »", () => {
   it("laisse passer une pièce sans alerte, sans rien demander", () => {
@@ -43,5 +43,44 @@ describe("la garde de « C'est bon »", () => {
         "type_non_reconnu",
       ].sort(),
     );
+  });
+
+  /*
+   * 9 décembre 2026, « un geste » : des cases « À vérifier » encore à régler retiennent le
+   * bouton, même confirmé ; un blocage reste un blocage.
+   */
+  it("attend les cases à vérifier, même après la confirmation", () => {
+    expect(gardeDeVerification(null, false, 2)).toEqual({ offert: false, aConfirmer: false });
+    const alerte = { code: "total_non_verifie", niveau: "confirmer" } as const;
+    expect(gardeDeVerification(alerte, true, 1)).toEqual({ offert: false, aConfirmer: false });
+    expect(gardeDeVerification(alerte, true, 0)).toEqual({ offert: true, aConfirmer: true });
+    expect(gardeDeVerification({ code: "non_lue", niveau: "bloque" }, true, 3)).toEqual({
+      offert: false,
+      aConfirmer: false,
+    });
+  });
+});
+
+describe("ce que « C'est bon » attend (revue du 10 décembre 2026)", () => {
+  it("un jugement inconnu (en cours, en échec) n'offre pas le bouton", () => {
+    expect(gardeDeVerification(null, false, 0, false)).toEqual({
+      offert: false,
+      aConfirmer: false,
+    });
+    expect(gardeDeVerification(null, false, 0, true).offert).toBe(true);
+  });
+
+  it("seules les cases réglables au crayon attendent un geste", () => {
+    for (const c of [
+      "issuer",
+      "document_date",
+      "totals.vat",
+      "totals.withholding",
+      "other_charges[0].amount",
+      "articles[2].tax_code",
+    ])
+      expect(seRegleAuCrayon(c), c).toBe(true);
+    for (const c of ["references.invoice_number", "references.matricule_fiscal", "currency"])
+      expect(seRegleAuCrayon(c), c).toBe(false);
   });
 });

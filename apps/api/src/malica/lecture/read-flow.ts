@@ -40,10 +40,11 @@ import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerDesignateurDeRecette } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
-import { secondLecteurDisponible } from "./paddle.ts";
+import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
 import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
+import { lecteurDeZonesDeLaChaine } from "./zones-par-ia.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
 interface ContexteLecture {
@@ -58,6 +59,8 @@ interface ContexteLecture {
     sens?: "achat" | "vente";
     /** Le type de document confirmé par la personne, s'il l'est. */
     typeDeclare?: string;
+    /** La grille choisie au crayon parmi celles d'un même type, s'il y en a une. */
+    grilleChoisie?: string;
   };
   packId: string;
   /** La devise du dossier. */
@@ -188,6 +191,67 @@ export function autreLecteur(
  * lisent la même pièce, dans le même dossier : elles partagent ceci, à
  * l'instruction près.
  */
+/** Le sudoku d'une pièce, sur le contexte que la base rend (`contexteLecture`). */
+function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLecture) {
+  return creerLeSudoku(
+    api,
+    {
+      pieceId,
+      dossierId: contexte.piece.tenantId,
+      packId: contexte.packId,
+      recueLe: contexte.piece.recueLe,
+      dates: contexte.regles.dates,
+      devise: contexte.devises.find((d) => d.code === contexte.currency),
+      dossier: {
+        matricule: contexte.dossier.identifiantFiscal,
+        raisonSociale: contexte.dossier.raisonSociale,
+      },
+      tiers: contexte.tiers,
+      ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+      ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
+      ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
+    },
+    relireDesCellules,
+    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }),
+  );
+}
+
+/**
+ * Le relevé d'un plan RELU depuis la base : le lecteur qui l'a relevé n'y est pas gardé, ni ses
+ * marques. Ses mots sont donc tenus pour DOUTEUX, comme ceux d'un lecteur génératif : ce que le
+ * moteur ne prouve pas se montre signalé, jamais affirmé (`jetonsDuSudoku`). Aucune foi de plus
+ * que la première lecture n'en accordait.
+ */
+const RELEVE_DE_LA_BASE: Pick<VisionRead, "lecteur" | "marques"> = {
+  lecteur: "vision",
+  marques: [],
+};
+
+/**
+ * LA PIÈCE SE RELIT SOUS LE TYPE CHOISI AU CRAYON (10 décembre 2026). Une pièce déjà lue ne
+ * se relit plus (`piece_deja_lue`, R7) : le crayon change son type, mais l'écran restait vide.
+ * Ici, le plan de la dernière lecture se rejoue par le MOTEUR SEUL sous la grille du type
+ * choisi (`Sudoku.relireSousLeType`) : aucun lecteur, aucun modèle, aucune lecture décomptée,
+ * aucune extraction nouvelle — seuls les champs lus s'inscrivent, et la dernière inscription
+ * fait foi pour l'écran.
+ */
+export async function relireSousLeTypeChoisi(
+  api: AppelApi,
+  pieceId: string,
+): Promise<{ issue: "relue" | "facture" | "sans_type" | "jamais_lue" }> {
+  const [contexte, plan] = await Promise.all([
+    api.rpc<ContexteLecture>("capture", "contexteLecture", [pieceId]),
+    api.rpc<PageToken[]>("capture", "planDeLaPiece", [pieceId]),
+  ]);
+  noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
+  if (plan.length === 0) return { issue: "jamais_lue" };
+  const issue = await sudokuDeLaPiece(api, pieceId, contexte).relireSousLeType(
+    plan,
+    RELEVE_DE_LA_BASE,
+  );
+  return { issue };
+}
+
 async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   // La pièce, son organisation, le pack en vigueur, les taux et les charges :
   // un appel là où il en fallait cinq, mêmes requêtes côté base.
@@ -306,21 +370,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * les droits. Il rend un `VisionRead` : tout l'aval — relecture dans le
    * plan, contrôles, persistance — est celui d'avant. Voir `sudoku.ts`.
    */
-  const sudoku = creerLeSudoku(api, {
-    pieceId,
-    dossierId: contexte.piece.tenantId,
-    packId: contexte.packId,
-    recueLe: contexte.piece.recueLe,
-    dates: contexte.regles.dates,
-    devise: contexte.devises.find((d) => d.code === contexte.currency),
-    dossier: {
-      matricule: contexte.dossier.identifiantFiscal,
-      raisonSociale: contexte.dossier.raisonSociale,
-    },
-    tiers: contexte.tiers,
-    ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
-    ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
-  });
+  const sudoku = sudokuDeLaPiece(api, pieceId, contexte);
   const decimalesDe = (lu: Construite) =>
     (
       contexte.devises.find((d) => d.code === lu.extract["currency"]) ??

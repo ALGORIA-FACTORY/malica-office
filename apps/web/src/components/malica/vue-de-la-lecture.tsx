@@ -37,7 +37,8 @@ export function VueDeLaLecture({
     queryFn: () => office().capture.vueDeLaLecture(pieceId),
   });
   const vue = lecture.data;
-  if (!vue) return null;
+  // Une pièce lue sans grille n'a rien à relire : son écran dit que le type n'est pas reconnu.
+  if (!vue || (vue.groupes.length === 0 && vue.rangees.length === 0)) return null;
 
   const mise = { t, locale, devise, jour };
   const rendre = (x: Parameters<typeof rendreLaValeur>[0]) => rendreLaValeur(x, mise);

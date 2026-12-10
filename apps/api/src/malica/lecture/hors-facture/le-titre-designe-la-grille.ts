@@ -21,7 +21,9 @@
  *   tête l'emporte sur « Bon de livraison N° 45 » cité en petit dans le corps ;
  * - zéro ou deux grilles à égalité : le titre ne désigne rien — le moteur ne devine pas un type.
  *   `grilleDeLaPiece` décide alors : le type déclaré, sinon aucune grille ;
- * - une ligne arabe se lit de droite à gauche : ses blocs se rangent du bord droit.
+ * - une ligne arabe se lit de droite à gauche : ses blocs se rangent du bord droit ;
+ * - un titre long peut passer à la ligne : le bloc juste dessous, aussi grand et qui le chevauche,
+ *   le continue (« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE »).
  *
  * Sans réglage (`regles` nul), la règle stricte d'origine : la forme commence la ligne entière, et
  * toute concurrence ne désigne rien.
@@ -58,6 +60,11 @@ interface Bloc {
   /** Après chaque mot, le texte brut qui le termine porte-t-il un deux-points ? */
   readonly deuxPoints: readonly boolean[];
   readonly hauteur: number;
+  /** Le cadre du bloc sur la page, pour trouver la ligne qui le continue. */
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
 }
 
 /**
@@ -96,6 +103,10 @@ function blocsDeLaPage(plan: readonly PageToken[], ecart: number): Bloc[] {
         mots: ms,
         deuxPoints: dp,
         hauteur: Math.max(...courant.map((t) => t.y1 - t.y0)),
+        x0: Math.min(...courant.map((t) => t.x0)),
+        x1: Math.max(...courant.map((t) => t.x1)),
+        y0: Math.min(...courant.map((t) => t.y0)),
+        y1: Math.max(...courant.map((t) => t.y1)),
       });
       courant = [];
     };
@@ -130,6 +141,35 @@ function formeEnTete(
   return null;
 }
 
+/**
+ * Le bloc qui CONTINUE `bloc` à la ligne suivante, nul s'il n'y en a pas : un titre long passe
+ * souvent sur deux lignes (« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE »). C'est le
+ * plus proche bloc juste dessous, à moins d'une hauteur de ligne, qui chevauche le bloc en largeur
+ * et est imprimé aussi grand, à la `tolerance` près.
+ */
+function suiteALaLigne(bloc: Bloc, blocs: readonly Bloc[], tolerance: number): Bloc | null {
+  const suites = blocs.filter(
+    (b) =>
+      b !== bloc &&
+      b.y0 >= bloc.y1 - bloc.hauteur / 2 &&
+      b.y0 - bloc.y1 <= Math.max(bloc.hauteur, b.hauteur) &&
+      Math.min(b.x1, bloc.x1) > Math.max(b.x0, bloc.x0) &&
+      Math.min(b.hauteur, bloc.hauteur) >= Math.max(b.hauteur, bloc.hauteur) * (1 - tolerance),
+  );
+  if (suites.length === 0) return null;
+  return suites.reduce((a, b) => (b.y0 < a.y0 ? b : a));
+}
+
+/** Le bloc suivi de sa ligne de continuation, quand le titre passe sur deux lignes. */
+function surDeuxLignes(bloc: Bloc, suite: Bloc): Bloc {
+  return {
+    ...bloc,
+    mots: [...bloc.mots, ...suite.mots],
+    deuxPoints: [...bloc.deuxPoints, ...suite.deuxPoints],
+    hauteur: Math.max(bloc.hauteur, suite.hauteur),
+  };
+}
+
 /** La grille que le titre de la pièce désigne ; nulle si aucun titre, ou si deux grilles. */
 export function grilleDuTitre(
   plan: readonly PageToken[],
@@ -140,18 +180,33 @@ export function grilleDuTitre(
     .map((t) => ({ grille: t.grille, mots: mots(t.forme) }))
     .filter((f) => f.mots.length > 0);
   const candidats: { grille: string; hauteur: number }[] = [];
-  for (const bloc of blocsDeLaPage(plan, regles?.ecart ?? Number.POSITIVE_INFINITY)) {
+  const blocs = blocsDeLaPage(plan, regles?.ecart ?? Number.POSITIVE_INFINITY);
+  for (const seul of blocs) {
     if (!regles) {
-      // la règle stricte d'origine : mot pour mot
+      // la règle stricte d'origine : mot pour mot, sur une seule ligne
       for (const f of formes)
-        if (f.mots.every((m, i) => bloc.mots[i] === m))
-          candidats.push({ grille: f.grille, hauteur: bloc.hauteur });
+        if (f.mots.every((m, i) => seul.mots[i] === m))
+          candidats.push({ grille: f.grille, hauteur: seul.hauteur });
       continue;
     }
-    const lues = formes.flatMap((f) => {
-      const l = formeEnTete(bloc, f.mots);
-      return l ? [{ grille: f.grille, ...l }] : [];
-    });
+    // Le titre peut passer à la ligne : une forme lue sur le bloc ET sa suite ne compte que si
+    // elle déborde sur la suite, et la plus longue l'emporte comme sur une seule ligne.
+    const suite = suiteALaLigne(seul, blocs, regles.tolerance);
+    const joint = suite ? surDeuxLignes(seul, suite) : null;
+    const lire = (b: Bloc, debordant: boolean) =>
+      formes.flatMap((f) => {
+        const l = formeEnTete(b, f.mots);
+        return l && (!debordant || l.mot >= seul.mots.length) ? [{ grille: f.grille, ...l }] : [];
+      });
+    const surLaLigne = lire(seul, false);
+    const debordantes = joint ? lire(joint, true) : [];
+    const bloc =
+      debordantes.length > 0 &&
+      Math.max(...debordantes.map((l) => l.lettres)) >
+        Math.max(0, ...surLaLigne.map((l) => l.lettres))
+        ? joint!
+        : seul;
+    const lues = bloc === seul ? surLaLigne : debordantes;
     if (lues.length === 0) continue;
     const longueur = Math.max(...lues.map((l) => l.lettres));
     const plusLongues = lues.filter((l) => l.lettres === longueur);

@@ -10,6 +10,7 @@ import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lect
 
 import {
   controleDeLaFamille,
+  ecranSobre,
   etatDeLaTete,
   groupesDeLaLecture,
   ligneDeRangee,
@@ -172,5 +173,22 @@ describe("l'écran d'une pièce suit sa famille", () => {
     });
     expect(diff?.ton).toBe("am");
     expect(diff?.texte).toContain("0000000A/A/M/000");
+  });
+
+  it("un écran est sobre quand la base ne lui donne que la pièce et son suivi", () => {
+    const sobre = (onglets: string[]): VueDeLaLecture => ({
+      ...CNSS,
+      groupes: [],
+      ecran: { ...CNSS.ecran!, groupeCle: null, onglets },
+    });
+    expect(ecranSobre(sobre(["piece", "suivi"]))).toBe(true);
+    expect(ecranSobre(sobre(["suivi"]))).toBe(true);
+    // Une lecture ou des rangées à relire : l'écran de la famille, tel quel.
+    expect(ecranSobre(CNSS)).toBe(false);
+    expect(ecranSobre(RELEVE)).toBe(false);
+    expect(ecranSobre(sobre(["lecture", "piece", "suivi"]))).toBe(false);
+    // Aucun onglet n'est pas un écran.
+    expect(ecranSobre(sobre([]))).toBe(false);
+    expect(ecranSobre({ ...CNSS, ecran: null })).toBe(false);
   });
 });
