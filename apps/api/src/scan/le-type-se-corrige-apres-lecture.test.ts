@@ -115,8 +115,8 @@ describe("le type d'une pièce se corrige après la lecture", { skip: !BASE_CONF
   it("un type que le référentiel ne propose pas au choix est refusé", async () => {
     const id = await piece("hors-liste", "lue");
     await assert.rejects(
-      preciser(id, "justificatif_paiement"),
-      /refus\.precision\.type_non_propose\?type=justificatif_paiement$/,
+      preciser(id, "non_comptable"),
+      /refus\.precision\.type_non_propose\?type=non_comptable$/,
     );
   });
 

@@ -19,6 +19,7 @@ import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
 import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
+import { VirementALEmetteur } from "@/components/malica/virement-a-l-emetteur";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useChoixDuMoyen, useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
@@ -296,6 +297,7 @@ export function PayerEnLigneSociete() {
     attente,
     paiement,
     prestataire,
+    virement,
     payer,
     message,
     empechement,
@@ -476,6 +478,14 @@ export function PayerEnLigneSociete() {
           <FactureA payeur={payeur} completer={completerPayeur} />
 
           {prestataire ? null : <p className="arv-msg">{t("pme.reglages.paiement.ferme")}</p>}
+          {!prestataire && paiement.par_virement ? (
+            <VirementALEmetteur
+              banque={virement}
+              aRegler={paiement.montant_ttc}
+              devise={paiement.devise}
+              className="arv-msg"
+            />
+          ) : null}
 
           {retour.simulateur && revenuIci && !retour.verdict ? (
             <div className="arv-colonne" data-simulateur>
@@ -567,6 +577,7 @@ export function PayerEnLigneCabinet() {
     attente,
     paiement,
     prestataire,
+    virement,
     payer,
     message,
     empechement,
@@ -630,6 +641,14 @@ export function PayerEnLigneCabinet() {
           {prestataire ? null : (
             <p className="text-sm text-muted-foreground">{t("pme.reglages.paiement.ferme")}</p>
           )}
+          {!prestataire && paiement.par_virement ? (
+            <VirementALEmetteur
+              banque={virement}
+              aRegler={paiement.montant_ttc}
+              devise={paiement.devise}
+              className="space-y-2 rounded-lg border border-border p-4 text-sm [&_dd]:m-0 [&_dl>div]:flex [&_dl>div]:justify-between [&_dl>div]:gap-4 [&_dt]:text-muted-foreground"
+            />
+          ) : null}
 
           <div className="space-y-1 rounded-lg border border-border p-4 text-sm [&_.kick]:block [&_.kick]:text-xs [&_.kick]:uppercase [&_.kick]:text-muted-foreground [&_b]:block [&>section>span]:block">
             <BlocDuPayeur payeur={payeur} completer={completerPayeur} />

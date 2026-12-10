@@ -26,8 +26,11 @@
  * - Il ne devine pas : une zone illisible rend `null`, et la case reste vide.
  * - Ce qu'il lit n'est jamais cru tel quel : le jeton porte `luPar`, le moteur le tient pour
  *   douteux, et seul le calcul ou un recoupement le prouve (`lecture-par-champ.ts`).
- * - Il ne choisit pas son modèle : la chaîne réglée par la tour le lui donne (R8), avec son
- *   budget — Claude d'abord, DeepSeek en repli. Il ne porte ni tarif ni plafond.
+ * - Il ne choisit pas son modèle : la chaîne DES ZONES réglée par la tour le lui donne (R8), avec
+ *   son fournisseur, son accès et son budget (`plateforme.reglages_zones`, 10 décembre 2026 :
+ *   « quel que soit le modèle, géré par la tour, plug and play »). Il ne porte ni tarif ni
+ *   plafond, ni URL ni clé : il parle trois protocoles — Messages d'Anthropic, chat/completions
+ *   (DeepSeek, Mistral, OpenAI…) et generateContent de Google — et la tour dit qui parle lequel.
  */
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
@@ -40,10 +43,15 @@ import {
   type PartieDeMessage,
 } from "../conseil/deepseek.ts";
 
+import {
+  estChezGoogle,
+  estUneCleDIa,
+  secretDuFournisseur,
+  type Acces,
+} from "./acces-fournisseur.ts";
 import { envoyerAClaude } from "./claude.ts";
-import { lireLaChaine, type MaillonDeDesignation } from "./designation.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
-import { DELAI_DESIGNATION_MS, parseJsonLoose } from "./vision.ts";
+import { parseJsonLoose } from "./vision.ts";
 
 /** Une boîte normalisée (0..1) dans l'image de la page : `[x0, y0, x1, y1]`. */
 export type Boite = readonly [number, number, number, number];
@@ -138,7 +146,7 @@ export function corpsDeLaRequete(modele: string, decoupes: readonly Uint8Array[]
   };
 }
 
-/** Les messages pour DeepSeek (format OpenAI) : la consigne, puis chaque découpe numérotée. */
+/** Les messages au format chat/completions : la consigne, puis chaque découpe numérotée. */
 function messagesPourDeepSeek(
   decoupes: readonly Uint8Array[],
 ): [DeepSeekMessage, MessageAvecImages] {
@@ -175,17 +183,22 @@ export function lecturesDeLaReponse(reponse: string, nombre: number): LectureDeZ
   return Array.from({ length: nombre }, (_, i) => ({ texte: parNumero.get(i + 1) ?? null }));
 }
 
+/** Les protocoles que le serveur sait parler. Un fournisseur nouveau en choisit un dans la tour. */
+export type Protocole = "anthropic" | "openai" | "gemini";
+
 /**
  * Lire des zones d'une page par un modèle de vision : UN appel pour toutes les zones. Rend les
- * lectures dans l'ordre des boîtes, et ce que l'appel a coûté. Le fournisseur dit le format :
- * l'API Messages d'Anthropic, ou celle, au format OpenAI, de DeepSeek.
+ * lectures dans l'ordre des boîtes, et ce que l'appel a coûté. Le protocole dit le format.
  */
 export async function lireDesZones(input: {
   image: Uint8Array;
   boites: readonly Boite[];
-  fournisseur: MaillonDeDesignation["fournisseur"];
+  protocole: Protocole;
+  url: string;
+  acces: Acces["acces"];
   modele: string;
-  apiKey: string | undefined;
+  /** La clé ou le jeton (`acces-fournisseur.ts`) ; absent, le maillon est en panne. */
+  secret: string | undefined;
   signal?: AbortSignal;
   /** Injectable pour les épreuves : aucune épreuve n'appelle le réseau. */
   fetch?: typeof fetch;
@@ -197,9 +210,11 @@ export async function lireDesZones(input: {
     };
   const decoupes = await decouper(input.image, input.boites);
   const lu =
-    input.fournisseur === "anthropic"
+    input.protocole === "anthropic"
       ? await parClaude(input, decoupes)
-      : await parDeepSeek(input, decoupes);
+      : input.protocole === "openai"
+        ? await parChatCompletions(input, decoupes)
+        : await parGemini(input, decoupes);
   return {
     lectures: lecturesDeLaReponse(lu.texte, input.boites.length),
     usage: { ...lu.usage, modele: input.modele, zones: input.boites.length },
@@ -220,8 +235,9 @@ async function parClaude(
     stop_reason?: string;
     usage?: { input_tokens?: number; output_tokens?: number };
   }>({
-    apiKey: input.apiKey,
+    apiKey: input.secret,
     corps: corpsDeLaRequete(input.modele, decoupes),
+    url: input.url,
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
   });
@@ -238,16 +254,18 @@ async function parClaude(
   };
 }
 
-async function parDeepSeek(
+/** Le format chat/completions : DeepSeek, et tout fournisseur qui le parle. */
+async function parChatCompletions(
   input: Parameters<typeof lireDesZones>[0],
   decoupes: readonly Uint8Array[],
 ): Promise<Lu> {
-  const cle = input.apiKey?.trim();
-  if (!cle) throw new Error("DEEPSEEK_API_KEY absente");
+  const cle = input.secret?.trim();
+  if (!cle) throw new Error(`accès absent pour ${input.url}`);
   const r = await callDeepSeek({
     apiKey: cle,
     role: "chat",
     model: input.modele,
+    url: input.url,
     messages: messagesPourDeepSeek(decoupes),
     format: "json",
     ...(input.signal ? { signal: input.signal } : {}),
@@ -258,30 +276,181 @@ async function parDeepSeek(
   };
 }
 
+/*
+ * Le schéma de la réponse, imposé à Gemini : sans lui, la mesure du 10 décembre 2026 a vu des
+ * réponses tronquées en JSON invalide. Le même contenu que la consigne demande.
+ */
+const SCHEMA_DES_ZONES = {
+  type: "OBJECT",
+  required: ["zones"],
+  properties: {
+    zones: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        required: ["n", "texte"],
+        properties: { n: { type: "INTEGER" }, texte: { type: "STRING", nullable: true } },
+      },
+    },
+  },
+} as const;
+
+/*
+ * La configuration MESURÉE le 10 décembre 2026 (banc des replis, 1 043 zones fictives, Gemini 3.5
+ * Flash-Lite : 99,3 % justes, 0 panne) : réflexion basse, et une sortie large, parce que la
+ * réflexion compte dans `maxOutputTokens` — à 2 048 sans réglage, des réponses tronquées.
+ */
+const REFLEXION_GEMINI = "low";
+const SORTIE_MAX_JETONS_GEMINI = 8192;
+
+/** Le corps generateContent : la consigne, puis chaque découpe numérotée — rien d'autre. */
+function corpsPourGemini(decoupes: readonly Uint8Array[]): unknown {
+  return {
+    systemInstruction: { parts: [{ text: CONSIGNE_DES_ZONES }] },
+    contents: [
+      {
+        role: "user",
+        parts: decoupes.flatMap((png, i) => [
+          { text: `Zone ${String(i + 1)} :` },
+          { inlineData: { mimeType: "image/png", data: Buffer.from(png).toString("base64") } },
+        ]),
+      },
+    ],
+    generationConfig: {
+      temperature: 0,
+      maxOutputTokens: SORTIE_MAX_JETONS_GEMINI,
+      responseMimeType: "application/json",
+      responseSchema: SCHEMA_DES_ZONES,
+      thinkingConfig: { thinkingLevel: REFLEXION_GEMINI },
+    },
+  };
+}
+
+/** generateContent de Google (Vertex AI, ou l'API Gemini avec une clé). */
+async function parGemini(
+  input: Parameters<typeof lireDesZones>[0],
+  decoupes: readonly Uint8Array[],
+): Promise<Lu> {
+  const secret = input.secret?.trim();
+  if (!secret) throw new Error(`accès absent pour ${input.url}`);
+  const debut = Date.now();
+  const res = await (input.fetch ?? fetch)(input.url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(input.acces === "gcp"
+        ? { authorization: `Bearer ${secret}` }
+        : { "x-goog-api-key": secret }),
+    },
+    body: JSON.stringify(corpsPourGemini(decoupes)),
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  const brut = await res.text();
+  if (!res.ok) throw new Error(`Gemini ${String(res.status)} : ${brut.slice(0, 300)}`);
+  const r = JSON.parse(brut) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      thoughtsTokenCount?: number;
+    };
+  };
+  const u = r.usageMetadata;
+  return {
+    texte: (r.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join(""),
+    usage: {
+      tokensIn: u?.promptTokenCount ?? null,
+      // La réflexion se facture au tarif de sortie : elle compte dans la dépense.
+      tokensOut:
+        u?.candidatesTokenCount === undefined && u?.thoughtsTokenCount === undefined
+          ? null
+          : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
+      latencyMs: Date.now() - debut,
+    },
+  };
+}
+
 /** L'organe au journal : une ligne par appel, à son tarif (`agents_run_log`). */
 export const AGENT_DES_ZONES = "malica.lecture.zones";
 /** Le rôle tarifé : une lecture d'image, comme le relevé (`agents.model_pricing`). */
 export const ROLE_DES_ZONES = "vision";
 
-/** La clé de chaque fournisseur, lue dans l'environnement du serveur. */
-const CLE_DU_FOURNISSEUR: Readonly<Record<MaillonDeDesignation["fournisseur"], string>> = {
-  anthropic: "ANTHROPIC_API_KEY",
-  deepseek: "DEEPSEEK_API_KEY",
-};
+/** Un maillon de la chaîne des zones, tel que la base le sert (`app.chaine_des_zones`). */
+export interface MaillonDesZones {
+  readonly rang: number;
+  readonly fournisseur: string;
+  readonly modele: string;
+  readonly epuise: boolean;
+  readonly protocole: Protocole;
+  readonly url: string;
+  readonly acces: Acces;
+  readonly delaiMs: number;
+}
+
+const PROTOCOLES: readonly Protocole[] = ["anthropic", "openai", "gemini"];
 
 /**
- * Le lecteur de zones BRANCHÉ : les maillons de la chaîne réglée par la tour
- * (`plateforme.reglages_designation`), dans l'ordre — Claude, puis DeepSeek —, chacun avec le
- * modèle de son fournisseur qui lit les images (`modele_vision`, déduit du tarif par la base),
- * tant que son budget n'est pas épuisé ; la dépense des zones compte sur ce même budget, celui du
- * fournisseur. Un maillon en panne passe la main au suivant. Chaque appel se journalise. Il ne
- * lève jamais : sans maillon, sans clé, toutes pannes, il rend `null` et la lecture continue
- * comme avant.
+ * La chaîne des zones, relue maillon par maillon. Un maillon mal formé, d'un protocole que le
+ * serveur ne parle pas, ou dont l'accès ne doit pas partir vers son URL (une clé qui n'est pas
+ * une clé d'IA, un jeton GCP hors de Google) est écarté et dit : jamais appelé.
+ */
+export function lireLaChaineDesZones(brute: unknown): MaillonDesZones[] {
+  if (!Array.isArray(brute)) throw new Error("chaîne des zones illisible");
+  const chaine: MaillonDesZones[] = [];
+  for (const x of brute as Array<Record<string, unknown>>) {
+    const protocole = PROTOCOLES.find((p) => p === x["protocole"]);
+    const { rang, fournisseur, modele, url, cle_env: cleEnv, delai_ms: delaiMs } = x;
+    const acces: Acces | null =
+      x["acces"] === "cle" && typeof cleEnv === "string" && estUneCleDIa(cleEnv)
+        ? { acces: "cle", cleEnv }
+        : x["acces"] === "gcp" && typeof url === "string" && estChezGoogle(url)
+          ? { acces: "gcp" }
+          : null;
+    if (
+      !protocole ||
+      !acces ||
+      typeof rang !== "number" ||
+      typeof fournisseur !== "string" ||
+      typeof modele !== "string" ||
+      typeof url !== "string" ||
+      !url.startsWith("https://") ||
+      typeof delaiMs !== "number" ||
+      delaiMs <= 0
+    ) {
+      console.error(
+        `zones par l'IA : maillon écarté (${String(fournisseur)}, ${String(modele)}) : réglage invalide`,
+      );
+      continue;
+    }
+    chaine.push({
+      rang,
+      fournisseur,
+      modele,
+      epuise: x["epuise"] === true,
+      protocole,
+      url,
+      acces,
+      delaiMs,
+    });
+  }
+  return chaine.sort((a, b) => a.rang - b.rang);
+}
+
+/**
+ * Le lecteur de zones BRANCHÉ : les maillons de la chaîne des zones réglée par la tour
+ * (`plateforme.reglages_zones`), dans l'ordre, chacun chez son fournisseur, avec son accès et
+ * son délai, tant que la dépense de son fournisseur n'atteint pas son plafond. Un maillon en
+ * panne passe la main au suivant. Chaque appel se journalise. Il ne lève jamais : sans maillon,
+ * sans accès, toutes pannes, il rend `null` et la lecture continue comme avant.
  */
 export function lecteurDeZonesDeLaChaine(
   api: AppelApi,
   piece: { readonly pieceId: string; readonly tenantId: string },
   lire: typeof lireDesZones = lireDesZones,
+  secret: typeof secretDuFournisseur = secretDuFournisseur,
 ): LecteurDeZonesParIa {
   const journaliser = (
     modele: string,
@@ -313,34 +482,35 @@ export function lecteurDeZonesDeLaChaine(
         );
       });
   return async (image, boites) => {
-    let chaine: MaillonDeDesignation[];
+    let chaine: MaillonDesZones[];
     try {
-      chaine = lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", []));
+      chaine = lireLaChaineDesZones(await api.rpc<unknown>("capture", "chaineDesZones", []));
     } catch (e: unknown) {
       console.error(`zones par l'IA : chaîne illisible — pièce ${piece.pieceId} : ${message(e)}`);
       return null;
     }
     for (const m of chaine) {
-      if (m.epuise || !m.modeleVision) continue;
-      const modele = m.modeleVision;
+      if (m.epuise) continue;
       const debut = Date.now();
       try {
         const { lectures, usage } = await lire({
           image,
           boites,
-          fournisseur: m.fournisseur,
-          modele,
-          apiKey: process.env[CLE_DU_FOURNISSEUR[m.fournisseur]],
-          signal: AbortSignal.timeout(DELAI_DESIGNATION_MS[m.fournisseur]),
+          protocole: m.protocole,
+          url: m.url,
+          acces: m.acces.acces,
+          modele: m.modele,
+          secret: await secret(m.acces, m.url),
+          signal: AbortSignal.timeout(m.delaiMs),
         });
-        await journaliser(modele, "ok", usage, null);
-        return { lectures, modele };
+        await journaliser(m.modele, "ok", usage, null);
+        return { lectures, modele: m.modele };
       } catch (e: unknown) {
         console.error(
-          `zones par l'IA : ${modele} n'a rien lu — pièce ${piece.pieceId} : ${message(e)}`,
+          `zones par l'IA : ${m.modele} n'a rien lu — pièce ${piece.pieceId} : ${message(e)}`,
         );
         await journaliser(
-          modele,
+          m.modele,
           "error",
           { latencyMs: Date.now() - debut, tokensIn: null, tokensOut: null },
           message(e),

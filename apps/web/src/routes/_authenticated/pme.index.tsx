@@ -418,7 +418,8 @@ function PmeHome() {
   const catalogue = useCatalogueDesOffres().data;
 
   // Une pièce se nomme par son dossier, comme sa carte et sa tuile de capture.
-  const nomDuDossier = (p: PieceLue) => sept.parCode(dossierDeLaPiece(p, sept.types))?.libelle;
+  const nomDuDossier = (p: PieceLue) =>
+    sept.parCode(dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null))?.libelle;
   const jour = (iso: string) => jourOuInstant(iso, locale);
   const { enRetard } = useEcheancesDeLAccueil();
   // Le montant d'une pièce lue et sa devise : la carte du téléphone et le tableau du poste.

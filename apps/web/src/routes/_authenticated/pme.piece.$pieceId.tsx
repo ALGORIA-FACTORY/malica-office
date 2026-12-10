@@ -25,6 +25,8 @@ import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
+import { VisionneuseDeLaPiece } from "@/components/malica/visionneuse-de-la-piece";
+import { CoteACote } from "@/components/malica/cote-a-cote";
 import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
 import {
   AUCUNE_RETENUE,
@@ -35,7 +37,6 @@ import { LigneDeLecture } from "@/components/malica/ligne-de-lecture";
 import { PiedDeLecture } from "@/components/malica/pied-de-lecture";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { ChampDeDate } from "@/components/malica/champ-de-date";
-import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
@@ -50,11 +51,27 @@ import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
 import { Aide } from "@/components/malica/aide";
 import { PieceQuiAccompagneFiche } from "@/components/malica/piece-qui-accompagne";
 import { EcranSelonLaFamille } from "@/components/malica/piece-par-famille";
+import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
+import {
+  CarteDeDecision,
+  CarteDuCircuit,
+  CarteDuRetourDuCircuit,
+  ConfirmerLaSuppression,
+  DemandesDuCircuit,
+  GestesQuiFinissent,
+  RefusDuRappel,
+  SortiesDuCircuit,
+  SuiviDeLaSuppression,
+} from "@/components/malica/gestes-de-la-piece";
+import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
+import {
+  decisionDuCircuit,
+  gestesSobres,
+  retourDuCircuit,
+  type DecisionDeLaPiece,
+} from "@/lib/gestes-de-la-piece";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
-import { CarteDuRetour } from "@/components/malica/retour-du-cabinet";
-import { DemandeDuSiege } from "@/components/malica/demande-du-siege";
-import { RetournerAuClient } from "@/components/malica/retourner-au-client";
-import { ConfirmationSurPlace, EcranEnvoye, PasEncoreParti } from "@/components/malica/envoye";
+import { EcranEnvoye } from "@/components/malica/envoye";
 import { RefusDeLecture } from "@/components/malica/lecture-refusee";
 import { LignesAVerifier } from "@/components/malica/lignes-a-verifier";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
@@ -75,6 +92,7 @@ import {
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { pieceSuivanteATransmettre } from "@/lib/envoi";
 import { office } from "@/verticals/malica-office/composition";
+import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
 import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
@@ -87,16 +105,6 @@ import { useDossiers } from "@/hooks/use-dossiers";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
-import {
-  useDemander,
-  useEnvoyer,
-  useGarder,
-  useGestesDuCircuit,
-  useMettreAuPrive,
-  useRenvoyer,
-  useResteAEnvoyer,
-  useSupprimer,
-} from "@/hooks/use-gestes-du-circuit";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { RAISON_LONGUE } from "@/lib/lecture";
 import {
@@ -105,18 +113,11 @@ import {
   etatDuChamp,
   type FaitsDeLecture,
   lectureGlobalementPeuSure,
-  noteDeSuppression,
   ouEnEstLaPiece,
   retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
-import { carteDuRecu, demandeDuSiegeATrancher, etatDeMaDemande } from "@malica/socle/circuit";
-import {
-  statutDuCircuit,
-  TON_PME,
-  type StatutDuCircuit,
-  type TonDuStatut,
-} from "@malica/socle/statut-d-envoi";
+import { statutDuCircuit, TON_PME, type StatutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { codeDeLecture, demandeUnGeste, issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useBureau } from "@/hooks/use-bureau";
@@ -353,8 +354,6 @@ function PieceScreen() {
    * posée, et chez qui : le propriétaire (le siège renvoie) ou le cabinet.
    */
   const [renvoye, setRenvoye] = useState<{ le: string; chez: EnvoiDUnePiece["chez"] } | null>(null);
-  /** La feuille « Retourner à {prénom} » du propriétaire. */
-  const [retournerOuvert, setRetournerOuvert] = useState(false);
   const [montrerPiece, setPiece] = useState(false);
   const [montrerDetail, setDetail] = useState(false);
   /**
@@ -486,11 +485,6 @@ function PieceScreen() {
         comptabilite: cabinet.isSuccess ? cabinet.data !== null : null,
       })
     : null;
-  const retour = useQuery({
-    queryKey: ["piece", pieceId, "retour", locale],
-    queryFn: () => office().capture.retourDeLaPiece(pieceId, locale),
-    enabled: leStatut?.statut === "retour",
-  });
   /*
    * Le nom de l'émetteur des documents rattachés : la lecture que la
    * bibliothèque a déjà faite, sous sa clé. « Facture achat » seul ne dit pas
@@ -603,24 +597,6 @@ function PieceScreen() {
   };
 
   /*
-   * ================================================ EFFACER UN BROUILLON
-   *
-   * Une photo ratée, un reçu personnel, un document qui n'a rien à faire là.
-   *
-   * La base décide, pas cet écran : `capture_piece_supprimer` refuse une pièce
-   * transmise, engagée dans une écriture, ou servant de justificatif. On ne
-   * propose donc le geste que lorsqu'il a une chance d'aboutir — mais si
-   * quelqu'un le tente ailleurs, le refus vient quand même.
-   *
-   * Deux temps, jamais un seul : un effacement ne se déclenche pas par mégarde.
-   */
-  const [confirmerSuppression, setConfirmerSuppression] = useState(false);
-  useSuperposition(
-    confirmerSuppression,
-    useCallback(() => setConfirmerSuppression(false), []),
-  );
-
-  /*
    * LES GESTES DU CIRCUIT — par leur seule porte (`use-gestes-du-circuit.ts`).
    *
    * Chaque hook rend `null` quand le Socle ne propose pas le geste : la fiche
@@ -642,13 +618,19 @@ function PieceScreen() {
         lectureRefusee: dossier.data.lectureRefusee ?? null,
       }
     : null;
-  const gestes = useGestesDuCircuit(pme.tenantId, faitsDuCircuit);
-  /** À qui elle reste à envoyer, par moi : le seul prédicat (`resteAEnvoyer`). */
-  const resteAEnvoyerDe = useResteAEnvoyer(pme.tenantId);
-  const resteIci = faitsDuCircuit ? resteAEnvoyerDe(faitsDuCircuit) : null;
-
-  const supprimer = useSupprimer(pme.tenantId, faitsDuCircuit, {
-    onSuccess: async () => {
+  const g = useGestesDeLaPiece({
+    pieceId,
+    faits: faitsDuCircuit,
+    statut: leStatut,
+    auteurDuCircuit: dossier.data?.circuit?.auteur ?? null,
+    vueParLeCabinet: dossier.data?.suivi?.vuePar ?? null,
+    ou: "routes/_authenticated/pme.piece.$pieceId",
+    invalider: invalidate,
+    surErreur: setError,
+    surEnvoyee: setEnvoye,
+    surRenvoyee: setRenvoye,
+    surGardee: () => signaler("statut", t("pme.garder.confirme"), "ok"),
+    surSupprimee: async () => {
       // La bibliothèque le dit en arrivant, une fois : rien ne se fait en silence.
       const lue = dossier.data?.extraction?.payload as ExtractPayload | undefined;
       annoncerLaSuppression({
@@ -661,34 +643,15 @@ function PieceScreen() {
       // `replace` : le retour de la bibliothèque ne ramène pas à la pièce effacée.
       void navigate({ to: "/pme/list", replace: true });
     },
-    onError: (e: unknown) => {
-      setConfirmerSuppression(false);
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error")));
-    },
   });
-
-  /**
-   * LA DIRE À LA SOCIÉTÉ — la sortie de l'espace privé, sans mandat.
-   *
-   * `entite` n'est pas une transmission : la base ne pose `transmise_le` que
-   * pour `partage`, et seul `partage` prévient le cabinet. La pièce entre dans
-   * la bibliothèque de la société, devient lisible (B6 ne vise que
-   * `personnel`), et la transmission reste la décision séparée qu'elle doit
-   * être.
-   *
-   * Et le retour est libre : `capture_piece_set_vis` n'exige un accord que
-   * pour quitter `partage`. On ne ferme donc rien en ouvrant ceci.
-   */
-  const versLaSociete = useMutation({
-    mutationFn: () => office().collab.setPieceVis(pieceId, "entite"),
-    onSuccess: async () => {
-      setError(null);
-      await invalidate();
-    },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
+  const {
+    resteAEnvoyerDe,
+    supprimer,
+    confirmerSuppression,
+    setConfirmerSuppression,
+    rappeler,
+    demandeDeRappel,
+  } = g;
   /**
    * UNE CORRECTION EST UNE ÉCRITURE NOUVELLE (R7).
    *
@@ -703,24 +666,23 @@ function PieceScreen() {
     mutationFn: async ({
       valeur,
       sens,
+      grille,
     }: {
       valeur: string;
       /** Le côté d'un type qui ne le fixe pas (un avoir) : la porte touchée le dit. */
       sens?: "facture_achat" | "facture_vente";
+      /** Le type PRÉCIS (un chèque, une vignette) : la base inscrit la grille, le type suit. */
+      grille?: string;
     }) => {
-      if (valeur !== piece?.documentKind) {
-        await office().capture.preciser(pieceId, "document_kind", valeur);
-      }
-      /*
-       * « Ventes → Avoir » est un avoir sur vente (22 novembre 2026). Le côté
-       * s'écrit à part, et seulement pour un type rangé selon le côté. Quand le
-       * cabinet tient les livres, la base l'inscrit comme une proposition « à
-       * confirmer » : le comptable tranche, rien ne bloque.
-       */
-      const rangeSelonLeCote = sept.types.find((x) => x.code === valeur)?.dossierSiVente;
-      if (sens && rangeSelonLeCote && sens !== sensDeLaPiece) {
-        await office().capture.preciser(pieceId, "sens", sens);
-      }
+      await poserLeType(
+        pieceId,
+        { code: valeur, ...(grille ? { grille } : {}), ...(sens ? { sens } : {}) },
+        {
+          type: piece?.documentKind,
+          sens: sensDeLaPiece,
+          rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === valeur)?.dossierSiVente),
+        },
+      );
       // Le jugement suit la réponse : sans nouvelle analyse, le verdict
       // d'avant (« sens à confirmer ») resterait affiché.
       await office().capture.analyser(pieceId);
@@ -728,7 +690,11 @@ function PieceScreen() {
     onSuccess: async () => {
       setError(null);
       setCorrigerType(false);
-      await invalidate();
+      // Un type précis (un chèque) a son écran : la vue de la pièce change avec lui.
+      await Promise.all([
+        invalidate(),
+        qc.invalidateQueries({ queryKey: ["vue-de-la-lecture", pieceId] }),
+      ]);
       signaler("type", t("pme.retour.type"), "ok");
     },
     onError: (e: unknown) =>
@@ -800,38 +766,6 @@ function PieceScreen() {
   });
 
   /**
-   * « Envoyer » — un seul geste, deux passages (lot 4) : le siège au
-   * propriétaire, le propriétaire au comptable. La base choisit d'après les
-   * droits de la personne, jamais d'après l'écran, et rend chez qui c'est parti.
-   */
-  const transmettre = useEnvoyer(pme.tenantId, faitsDuCircuit, {
-    onSuccess: async (r) => {
-      setError(null);
-      // Relire d'abord : l'écran dit « depuis 10:42 » avec l'heure posée par
-      // la base, pas celle du téléphone.
-      await invalidate();
-      setEnvoye(r);
-    },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
-  /**
-   * La remettre dans l'espace privé — le geste du dessin, « LIBRE » seulement.
-   *
-   * La base tient le mur (R6) : elle refuse dès que la pièce est partie ou
-   * comptabilisée. L'écran ne l'offre donc que là où il peut aboutir.
-   */
-  const remettreAuPrive = useMettreAuPrive(pme.tenantId, faitsDuCircuit, {
-    onSuccess: async () => {
-      setError(null);
-      await invalidate();
-    },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
-  /**
    * Donner la date que la lecture n'a pas su lire.
    *
    * La base refuse une date a venir : un doigt qui ripe sur un selecteur
@@ -858,109 +792,6 @@ function PieceScreen() {
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
-  /**
-   * Garder chez soi — l'autre moitié de la décision.
-   *
-   * Rien ne distinguait « j'ai décidé de la garder » de « je n'ai pas encore
-   * répondu », donc la question revenait à chaque visite — et un écran qui
-   * redemande ce qu'on vient de lui dire apprend à ne plus répondre.
-   */
-  const garder = useGarder(pme.tenantId, faitsDuCircuit, {
-    onSuccess: async () => {
-      setError(null);
-      await invalidate();
-      signaler("statut", t("pme.garder.confirme"), "ok");
-    },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
-  /**
-   * LE GESTE INVERSE SE DEMANDE, IL NE SE PREND PAS.
-   *
-   * Le 10 octobre 2026 j'avais livré un rappel unilatéral, pour sortir d'un
-   * état qu'on n'avait pas choisi. Le commanditaire a tranché le lendemain :
-   * « le rappel de la pièce doit être approuvé par le cabinet ».
-   *
-   * Il a raison : le cabinet travaille sur ce qu'il a reçu, et une pièce qui
-   * disparaît de sa file sans un mot est pire que l'état bloqué.
-   */
-  const rappeler = useDemander(pme.tenantId, faitsDuCircuit, "rappel", {
-    onSuccess: async () => {
-      setError(null);
-      // La demande se lit dans `demandes-piece` : sans elle, le bouton restait
-      // et rien ne disait que la demande était partie (audit du 27 octobre).
-      await qc.invalidateQueries({ queryKey: ["demandes-piece", pieceId] });
-      await invalidate();
-    },
-    // « Pas encore parti » se dit sur place ; seul un refus rédigé (4xx) a
-    // une phrase à ajouter. Une panne reste au journal.
-    onError: (e: unknown) => {
-      const refus = texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", "");
-      if (refus) setError(refus);
-    },
-  });
-
-  /**
-   * Et la suppression d'une pièce déjà reçue se demande, elle aussi.
-   *
-   * Même mécanisme, autre objet : le cabinet la conserve, c'est son métier.
-   * La décision s'inscrit au journal, quelle qu'elle soit.
-   */
-  const demanderSuppression = useDemander(pme.tenantId, faitsDuCircuit, "suppression", {
-    onSuccess: async () => {
-      setError(null);
-      await qc.invalidateQueries({ queryKey: ["demandes-piece", pieceId] });
-      await invalidate();
-    },
-    // « Pas encore parti » se dit sur place ; seul un refus rédigé (4xx) a
-    // une phrase à ajouter. Une panne reste au journal.
-    onError: (e: unknown) => {
-      const refus = texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", "");
-      if (refus) setError(refus);
-    },
-  });
-
-  // L'état des demandes, par objet et par étape, tel que la base le lit.
-  const demandes = useQuery({
-    queryKey: ["demandes-piece", pieceId],
-    queryFn: () => office().collab.etatDesDemandes(pieceId),
-  });
-  const mesDroits = acces.data?.droits ?? [];
-  // MA demande, à l'étape où je la fais : au propriétaire (siège), au cabinet.
-  const dernierFaitDuRappel = etatDeMaDemande(
-    demandes.data ?? [],
-    "rappel",
-    gestes?.demanderA ?? null,
-  );
-  const demandeDeRappel = dernierFaitDuRappel?.fait ?? null;
-  const noteDuRappel = dernierFaitDuRappel?.note ?? null;
-  /**
-   * Le refus du rappel, dit UNE fois et visible quel que soit l'onglet ou l'état
-   * de la pièce (lue ou non) : avant, il ne se lisait que dans « Suivi », et pas
-   * du tout sur une pièce encore chez le cabinet sans lecture.
-   */
-  const refusDuRappel =
-    demandeDeRappel === "refusee" ? (
-      <p className="f-note" role="status">
-        {t("pme.transmettre.rappel.refuse", { note: noteDuRappel ?? "" })}
-      </p>
-    ) : null;
-  const dernierFaitDeSuppression = etatDeMaDemande(
-    demandes.data ?? [],
-    "suppression",
-    gestes?.demanderA ?? null,
-  );
-  const demandeDeSuppression = dernierFaitDeSuppression?.fait ?? null;
-  // La demande d'un siège qui attend le propriétaire.
-  const aTrancher = demandeDuSiegeATrancher(demandes.data ?? [], mesDroits);
-  // Les motifs gouvernés de « Retourner à {prénom} » : le référentiel, comme au cabinet.
-  const motifs = useQuery({
-    queryKey: ["rejet-motifs", locale],
-    queryFn: () => office().supervision.motifs(locale),
-    enabled: gestes?.retournerAuSiege ?? false,
   });
 
   const read = useMutation({
@@ -1105,46 +936,6 @@ function PieceScreen() {
     corriges: new Map((propositionServeur.data?.champsCorriges ?? []).map((c) => [c.champ, c])),
   };
   const etatDe = (...champs: string[]) => etatDuChamp(faitsDeLecture, champs);
-
-  /**
-   * « Renvoyer » une pièce retournée : elle repart au cabinet, son retour
-   * clos, et RIEN ne s'inscrit ici (« Malica sans blocage », 28 octobre 2026).
-   * Le renvoi passait par le « Oui » ci-dessous et inscrivait l'écriture — après
-   * une contre-passation, celle de l'ancienne lecture, avec ses montants faux.
-   * Le cabinet propose sur la lecture courante, ou force. L'écran « Envoyé. »
-   * dit l'heure de la base.
-   */
-  const renvoyer = useRenvoyer(pme.tenantId, faitsDuCircuit, {
-    onSuccess: async ({ le }) => {
-      setError(null);
-      // Renvoyée là d'où elle est revenue : au propriétaire, ou au cabinet.
-      const chez = leStatut?.chez === "proprietaire" ? "proprietaire" : "cabinet";
-      await invalidate();
-      setRenvoye({ le, chez });
-    },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
-  });
-
-  /*
-   * OUVRIR, C'EST VOIR (lot 4). Le propriétaire qui ouvre la pièce qu'un siège
-   * lui a envoyée la « voit » : le siège lit « Vue par {prénom} ». Une fois
-   * par envoi ; deux propriétaires qui ouvrent ensemble n'en écrivent qu'une
-   * (la base tranche). Un refus rédigé se dit ; une panne va au journal.
-   */
-  const voir = useMutation({
-    mutationFn: () => office().supervision.voir(pieceId),
-    onSuccess: () => invalidate(),
-    onError: (e: unknown) => {
-      const refus = texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", "");
-      if (refus) setError(refus);
-    },
-  });
-  const aVoir = gestes?.voirALOuverture ?? false;
-  const { mutate: marquerVue, isIdle: pasEncoreVue } = voir;
-  useEffect(() => {
-    if (aVoir && pasEncoreVue) marquerVue();
-  }, [aVoir, pasEncoreVue, marquerVue]);
 
   if (dossier.isPending)
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
@@ -1368,6 +1159,13 @@ function PieceScreen() {
   const sensDeLaPiece =
     duCabinet?.documentKind ?? coteDit ?? coteAConfirmer ?? payload?.document_kind;
   const dateDeLaPiece = duCabinet?.dateEcriture ?? payload?.document_date;
+  /*
+   * QUI LA PIÈCE NOMME (audit du 9 décembre 2026). Sur une vente, l'émetteur est la société
+   * elle-même : la tête et la ligne nomment le CLIENT que la lecture a lu (`dossier.client`), ou
+   * rien. Le nom de l'émetteur, et son crayon, restent ceux d'un achat.
+   */
+  const pieceDeVente = sensDeLaPiece === "facture_vente";
+  const nomDeLaTete = pieceDeVente ? (dossier.data?.client ?? null) : (payload?.issuer ?? null);
   const deviseDeLaPiece = duCabinet?.devise ?? payload?.currency ?? pme.currency;
 
   /** Le numéro porté par le document, s'il en porte un. */
@@ -1416,12 +1214,14 @@ function PieceScreen() {
      */
     luSousLeCabinet?: string | null;
   }> = [
-    {
-      cle: "issuer",
-      label: t("pme.extract.issuer"),
-      valeur: payload?.issuer ?? null,
-      champ: "issuer",
-    },
+    pieceDeVente
+      ? { cle: "client", label: t("pme.extract.client"), valeur: nomDeLaTete, champ: "client" }
+      : {
+          cle: "issuer",
+          label: t("pme.extract.issuer"),
+          valeur: payload?.issuer ?? null,
+          champ: "issuer",
+        },
     {
       cle: "date",
       label: t("pme.extract.date"),
@@ -1523,7 +1323,7 @@ function PieceScreen() {
       <EcranEnvoye
         titre={t("envoi.titre")}
         quoi={t("envoi.piece.chez", {
-          piece: payload?.issuer ?? t("envoi.piece.sansNom"),
+          piece: nomDeLaTete ?? t("envoi.piece.sansNom"),
           qui,
           quand: depuis.quand,
         })}
@@ -1570,44 +1370,12 @@ function PieceScreen() {
    */
   if (montrerPiece) {
     return (
-      <div className="pt-safe fixed inset-0 z-40 flex w-full flex-col bg-background">
-        {/*
-         * Le retour est le bouton rond du produit, comme partout ailleurs
-         * (7 novembre 2026, demande du dirigeant) : plus de « ‹ Vos documents »
-         * en texte.
-         */}
-        <div className="top border-b border-border">
-          <button
-            type="button"
-            className="bk"
-            aria-label={t("pme.piece.retour")}
-            onClick={() => setPiece(false)}
-          >
-            <svg viewBox="0 0 24 24" className="g" aria-hidden>
-              <path d="M14.5 5.5L8 12l6.5 6.5" />
-            </svg>
-          </button>
-          {/*
-           * Le NOM du champ, pas son chemin. Cette ligne rendait `zoom.field`
-           * — le chemin machine — en capitales anglaises : la personne lisait
-           * « ISSUER » sous la photo de sa facture. C'est la dette D42.
-           */}
-          {zoom ? (
-            <span className="ms-auto text-[11px] uppercase tracking-wide text-muted-foreground">
-              {libelleDuChamp(zoom.field, t)}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex-1 overflow-y-auto p-[22px]">
-          {contenu ? (
-            <DocumentView contenu={contenu} highlight={zoom} label={t("pme.piece.title")} />
-          ) : (
-            <p className="border border-border bg-card p-4 text-xs text-muted-foreground">
-              {t("pme.doc.error")}
-            </p>
-          )}
-        </div>
-      </div>
+      <VisionneuseDeLaPiece
+        contenu={contenu}
+        zone={zoom}
+        label={t("pme.piece.title")}
+        fermer={() => setPiece(false)}
+      />
     );
   }
 
@@ -1953,50 +1721,8 @@ function PieceScreen() {
     );
   }
 
-  // Une demande ne se suit qu'où elle se fait : au propriétaire, ou au cabinet.
-  const noteSuppression = demanderSuppression
-    ? demandeDeSuppression === "demandee" || demandeDeSuppression === "refusee"
-      ? demandeDeSuppression
-      : null
-    : noteDeSuppression(demandeDeSuppression, vis);
-  /** À qui je demande : mon propriétaire (le siège), ou le cabinet. */
-  const aQuiJeDemande = envoiVers.quiPour(demanderSuppression?.a ?? "cabinet");
-  /**
-   * « Demander la suppression », quand elle peut l'être : une demande déjà
-   * inscrite ne se redemande pas ; une demande retirée (la pièce était revenue
-   * au privé) ou accordée peut l'être. La fiche lue et la pièce partie sans
-   * avoir été lue l'offrent toutes deux, par ce seul calcul.
-   */
-  const demanderLaSuppression =
-    demanderSuppression &&
-    (!demandeDeSuppression ||
-      demandeDeSuppression === "retiree" ||
-      demandeDeSuppression === "accordee")
-      ? demanderSuppression
-      : null;
-  /** Où en est ma demande de suppression : dite une fois, lue aux deux endroits. */
-  const suiviDeLaSuppression =
-    noteSuppression === "demandee" && dernierFaitDeSuppression ? (
-      <ConfirmationSurPlace
-        titre={
-          dernierFaitDeSuppression.transmise
-            ? t("circuit.demande.transmise", { cabinet: aQuiJeDemande })
-            : t("envoi.suppression.fait", { qui: aQuiJeDemande })
-        }
-        detail={t("envoi.demande.detail", {
-          qui: dernierFaitDeSuppression.transmise ? envoiVers.quiPour("cabinet") : aQuiJeDemande,
-          quand: momentDeLEnvoi(dernierFaitDeSuppression.createdAt, locale).quand,
-        })}
-      />
-    ) : demanderSuppression?.isError ? (
-      <PasEncoreParti
-        qui={aQuiJeDemande}
-        reessayer={() => demanderSuppression.mutate(demanderSuppression.variables)}
-        enCours={demanderSuppression.isPending}
-      />
-    ) : noteSuppression === "refusee" ? (
-      <p className="f-note">{t("pme.piece.suppressionRefusee")}</p>
-    ) : null;
+  /** À qui je demande, et la demande de suppression quand elle peut l'être (`useGestesDeLaPiece`). */
+  const { aQuiJeDemande, demanderLaSuppression } = g;
 
   /**
    * Chez le cabinet, pas encore lue, et plus supprimable d'ici : la seule
@@ -2061,7 +1787,7 @@ function PieceScreen() {
          * Le bouton reste : c'est la base qui tranche, et un plafond relevé la
          * minute d'après doit pouvoir être essayé sans quitter l'écran.
          */}
-        {refusDuRappel}
+        <RefusDuRappel g={g} />
         {motifNonLue === null ? null : (
           <RefusDeLecture
             motif={motifNonLue}
@@ -2146,14 +1872,13 @@ function PieceScreen() {
         {vis === "personnel" ? (
           <div className="manque" data-k="attente">
             <p className="t-body">{t("pme.piece.versLaSociete.sous")}</p>
-            <button
-              type="button"
-              disabled={versLaSociete.isPending}
-              onClick={() => versLaSociete.mutate()}
-              className="mt-3 h-[54px] w-full bg-foreground text-[16px] font-semibold text-background disabled:opacity-50"
-            >
-              {t("pme.piece.versLaSociete")}
-            </button>
+            {/* Les gestes de l'espace privé, les mêmes que sur l'écran sobre : la classer, ou la
+                transmettre après confirmation quand le circuit l'enverrait (10 décembre 2026). */}
+            <GestesQuiFinissent
+              gestes={gestesSobres(g, t)}
+              apres={null}
+              sansComptable={g.sansComptable}
+            />
           </div>
         ) : null}
         {/*
@@ -2208,7 +1933,7 @@ function PieceScreen() {
             onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
           />
         ) : null}
-        {chezLeCabinetNonLue ? suiviDeLaSuppression : null}
+        {chezLeCabinetNonLue ? <SuiviDeLaSuppression g={g} /> : null}
         {/*
          * Supprimer, tout court (26 octobre 2026) : « Reprendre » efface ET
          * rouvre l'appareil photo ; une photo prise par erreur n'avait aucune
@@ -2381,40 +2106,16 @@ function PieceScreen() {
    * n'est perdu : chacun a aussi sa place dans un onglet.
    */
   /*
-   * Retournée par la comptabilité : la carte du retour remplace la décision.
-   * Une pièce retournée n'est jamais prise en charge (son écriture est
-   * contre-passée), et rien ne s'y confirme.
+   * Retournée par la comptabilité : la carte du retour remplace la décision. Une pièce retournée
+   * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
+   * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
    */
-  const retourEnCours = statut === "retour" ? (retour.data ?? null) : null;
-  /** Le prénom du siège, pour « Retourner à Sami ». */
-  const leSiege = dossier.data.circuit?.auteur ?? t("circuit.siege");
-  /*
-   * Retournée, la pièce est RENDUE au client : il la supprime ou la garde sans
-   * rien demander, et les demandes au cabinet ne se proposent plus
-   * (« Malica sans blocage ») — c'est `gestesDuCircuit` qui le dit.
-   */
-  // Tant que le retour se lit, aucune carte (relecture de #114).
-  const retourSeLit = statut === "retour" && retour.isPending;
+  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
   // Où elle en est chez le cabinet : envoyée, vue, prise en charge.
   const ouEnEst = ouEnEstLaPiece(dossier.data.suivi);
   const derniereFaite = ouEnEst.map((e) => e.le !== null).lastIndexOf(true);
-  /*
-   * La décision d'envoyer : le geste de la fiche (`useEnvoyer`), quand la pièce
-   * reste à envoyer — une pièce gardée ne se propose plus ici ; elle garde
-   * « Transmettre quand même » dans le Suivi.
-   */
-  const envoyerIci = transmettre && resteIci === transmettre.vers ? transmettre : null;
-  const aTransmettre = envoyerIci?.vers === "cabinet" ? envoyerIci : null;
-  const auProprietaire = envoyerIci?.vers === "proprietaire" ? envoyerIci : null;
-  const recu = carteDuRecu(gestes, resteIci);
-  /** La carte d'une pièce reçue porte l'envoi au comptable : avec un cabinet. */
-  const recuAuComptable = recu?.envoyerAuComptable && cabinet.data ? aTransmettre : null;
-  /** L'envoi au comptable, gardée ou non : le Suivi y porte « Transmettre quand même ». */
-  const versLeComptable = transmettre?.vers === "cabinet" ? transmettre : null;
-  /** « Garder » sur la décision d'envoyer — pas la sortie d'une carte de retour. */
-  const garderIci = gestes?.garder ? garder : null;
-  /** « Garder » sur la carte d'un retour du comptable. */
-  const garderLeRetour = gestes?.garderLeRetour ? garder : null;
+  /** La décision d'envoyer, et « Garder » à côté : ceux du circuit (`useGestesDeLaPiece`). */
+  const { envoyerIci, auProprietaire, garderIci } = g;
   const resteAPayer = resteMineur !== null && resteMineur > 0;
   const bloquee = !proposable && !sensAuCabinet && proposalAttempt != null && !proposalAttempt.ok;
 
@@ -2467,25 +2168,19 @@ function PieceScreen() {
     else allerA("lecture");
   };
 
-  /**
-   * Un geste de la carte. `envoi` : le geste écrit en base — pendant l'écriture, son bouton passe
-   * en Azure avec son mot (« Envoi… »), le bouton qui enregistre de tout le produit.
+  /*
+   * La carte du circuit (envoyer au propriétaire, la pièce reçue d'un siège, la transmettre). Des
+   * cases à vérifier passent devant la TRANSMISSION, jamais devant l'envoi au propriétaire ni la
+   * pièce reçue (même ordre qu'avant).
    */
-  type Geste = {
-    libelle: string;
-    action: () => void;
-    principal?: boolean;
-    eteint?: boolean;
-    envoi?: { enCours: boolean; libelle: string };
-  };
-  const decision: {
-    ton: "ve" | TonDuStatut;
-    titre: string;
-    sous?: string;
-    /** Ce que le moteur vient d'établir, en une ligne verte (« La facture tombe juste »). */
-    constat?: string;
-    gestes: Geste[];
-  } =
+  const carteDuCircuit = decisionDuCircuit(
+    g,
+    t,
+    // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+    montantsCorriges && !totalNeFermePas ? t("pme.decision.tombeJuste") : undefined,
+  );
+  const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
+  const decision: DecisionDeLaPiece =
     !priseEnCharge && dateAbsente
       ? {
           ton: "am",
@@ -2574,150 +2269,61 @@ function PieceScreen() {
                   { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
                 ],
               }
-            : auProprietaire
-              ? {
-                  // Le siège envoie au propriétaire : un geste, jamais « Garder ».
-                  ton: "am",
-                  titre: t("circuit.envoyer.question"),
-                  sous: t("circuit.envoyer.aide"),
-                  gestes: [
-                    {
-                      libelle: t("circuit.envoyer"),
-                      action: () => auProprietaire.mutate(),
-                      principal: true,
-                      envoi: { enCours: auProprietaire.isPending, libelle: t("pme.envoi.enCours") },
-                    },
-                  ],
-                }
-              : recu
+            : ((carteDuCircuit && !transmissionSeule ? carteDuCircuit : null) ??
+              (casesAVerifier.length > 0
                 ? {
                     /*
-                     * La pièce d'un siège, reçue : le propriétaire l'envoie au
-                     * comptable s'il y en a un et qu'il ne l'a pas gardée — et
-                     * la retourne au siège dans tous les cas (lot 4, revue
-                     * Codex de #146).
+                     * Des cases à vérifier passent devant la transmission : un compte, un bouton.
+                     * Rien n'est bloqué (« Malica sans blocage ») : transmettre reste offert, le
+                     * cabinet tranchera.
                      */
-                    ton: TON_PME[statut],
-                    titre:
-                      recuAuComptable && cabinet.data
-                        ? t("circuit.recue.question", { qui: leSiege, cabinet: cabinet.data.name })
-                        : t("circuit.recue.titre", { qui: leSiege }),
-                    sous: recuAuComptable
-                      ? t("circuit.recue.aide", { qui: leSiege })
-                      : t("circuit.recue.aide.sansEnvoi", { qui: leSiege }),
+                    ton: "am",
+                    titre: t("pme.decision.aVerifier.titre", { count: casesAVerifier.length }),
                     gestes: [
-                      ...(recuAuComptable
+                      {
+                        libelle: t("pme.decision.aVerifier.geste"),
+                        action: () => ouvrirLaCaseAVerifier(casesAVerifier[0] as string),
+                        principal: true,
+                      },
+                      ...(g.aTransmettre && g.cabinet
                         ? [
                             {
                               libelle: t("pme.transmettre.action"),
-                              action: () => recuAuComptable.mutate(),
-                              principal: true,
+                              action: () => g.aTransmettre?.mutate(),
                               envoi: {
-                                enCours: recuAuComptable.isPending,
+                                enCours: g.aTransmettre.isPending,
                                 libelle: t("pme.envoi.enCours"),
                               },
                             },
                           ]
                         : []),
+                    ],
+                  }
+                : null) ??
+              carteDuCircuit ??
+              (resteAPayer
+                ? {
+                    ton: "az",
+                    titre: t(vente ? "pme.piece.decision.resteVente" : "pme.piece.decision.reste", {
+                      montant: resteLisible ?? "",
+                      devise,
+                    }),
+                    gestes: [
                       {
-                        libelle: t("circuit.retourner", { qui: leSiege }),
-                        action: () => setRetournerOuvert(true),
-                        eteint: Boolean(recuAuComptable?.isPending),
-                        principal: !recuAuComptable,
+                        libelle: t("pme.paiement.ajouterUn"),
+                        action: ouvrirLeReglement,
+                        principal: true,
                       },
                     ],
                   }
-                : casesAVerifier.length > 0
-                  ? {
-                      /*
-                       * Des cases à vérifier passent devant la transmission : un compte, un
-                       * bouton. Rien n'est bloqué (« Malica sans blocage ») : transmettre reste
-                       * offert, le cabinet tranchera.
-                       */
-                      ton: "am",
-                      titre: t("pme.decision.aVerifier.titre", { count: casesAVerifier.length }),
-                      gestes: [
-                        {
-                          libelle: t("pme.decision.aVerifier.geste"),
-                          action: () => ouvrirLaCaseAVerifier(casesAVerifier[0] as string),
-                          principal: true,
-                        },
-                        ...(aTransmettre && cabinet.data
-                          ? [
-                              {
-                                libelle: t("pme.transmettre.action"),
-                                action: () => aTransmettre.mutate(),
-                                envoi: {
-                                  enCours: aTransmettre.isPending,
-                                  libelle: t("pme.envoi.enCours"),
-                                },
-                              },
-                            ]
-                          : []),
-                      ],
-                    }
-                  : aTransmettre && cabinet.data
-                    ? {
-                        /*
-                         * La transmission est une DÉCISION (4 et 7 octobre) : deux
-                         * boutons de même poids — garder chez soi est légitime.
-                         */
-                        ton: "az",
-                        titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
-                        sous: t("pme.transmettre.chezvous"),
-                        // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-                        ...(montantsCorriges && !totalNeFermePas
-                          ? { constat: t("pme.decision.tombeJuste") }
-                          : {}),
-                        gestes: [
-                          {
-                            libelle: t("pme.transmettre.action"),
-                            action: () => aTransmettre.mutate(),
-                            eteint: Boolean(garderIci?.isPending),
-                            principal: true,
-                            envoi: {
-                              enCours: aTransmettre.isPending,
-                              libelle: t("pme.envoi.enCours"),
-                            },
-                          },
-                          ...(garderIci
-                            ? [
-                                {
-                                  libelle: t("pme.garder.action"),
-                                  action: () => garderIci.mutate(),
-                                  eteint: aTransmettre.isPending,
-                                  envoi: {
-                                    enCours: garderIci.isPending,
-                                    libelle: t("pme.enregistrement.enCours"),
-                                  },
-                                },
-                              ]
-                            : []),
-                        ],
-                      }
-                    : resteAPayer
-                      ? {
-                          ton: "az",
-                          titre: t("pme.piece.decision.reste", {
-                            montant: resteLisible ?? "",
-                            devise,
-                          }),
-                          gestes: [
-                            {
-                              libelle: t("pme.paiement.ajouterUn"),
-                              action: ouvrirLeReglement,
-                              principal: true,
-                            },
-                          ],
-                        }
-                      : // Rien à faire : la carte dit où la pièce en est, un mot.
-                        {
-                          ton: TON_PME[statut],
-                          titre: motDuStatut(statutComplet),
-                          // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
-                          ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
-                          gestes: [],
-                        };
+                : // Rien à faire : la carte dit où la pièce en est, un mot.
+                  {
+                    ton: TON_PME[statut],
+                    titre: motDuStatut(statutComplet),
+                    // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
+                    ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
+                    gestes: [],
+                  }));
 
   return (
     <div data-ecran="dossier">
@@ -2816,12 +2422,13 @@ function PieceScreen() {
             </span>
             <div className="f-nom-bloc" data-retour-cle="issuer">
               <h1 className="f-nom">
-                <span>{payload?.issuer ?? t("pme.piece.title")}</span>
+                <span>{nomDeLaTete ?? t("pme.piece.title")}</span>
                 {/*
                  * Le nom se corrige tant que la pièce n'est pas engagée — la
-                 * base le redit (`capture_precision_persist`).
+                 * base le redit (`capture_precision_persist`). Sur une vente, le
+                 * nom est celui du client : aucune porte ne le corrige.
                  */}
-                {STATUTS_PRECISABLES.has(piece.status) ? (
+                {STATUTS_PRECISABLES.has(piece.status) && !pieceDeVente ? (
                   <button
                     type="button"
                     className="f-crayon"
@@ -2875,10 +2482,14 @@ function PieceScreen() {
             actuel={{ typeDeDocument: piece.documentKind, kind: vente ? "facture_vente" : null }}
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
-            onRepondre={(code, sens) =>
-              code === piece.documentKind && (!sens || sens === sensDeLaPiece)
+            onRepondre={(code, sens, grille) =>
+              !grille && code === piece.documentKind && (!sens || sens === sensDeLaPiece)
                 ? setCorrigerType(false)
-                : preciser.mutate({ valeur: code, ...(sens ? { sens } : {}) })
+                : preciser.mutate({
+                    valeur: code,
+                    ...(sens ? { sens } : {}),
+                    ...(grille ? { grille } : {}),
+                  })
             }
             onAnnuler={() => setCorrigerType(false)}
           />
@@ -2933,112 +2544,34 @@ function PieceScreen() {
         </div>
 
         {/* ── 2 · LA décision du moment ─────────────────────────────────── */}
-        {aTrancher ? (
-          <DemandeDuSiege
-            pieceId={pieceId}
-            objet={aTrancher}
-            auteur={dossier.data.circuit?.auteur ?? null}
-            chezLeComptable={piece.vis === "partage"}
-            onTranchee={async () => {
-              await qc.invalidateQueries({ queryKey: ["demandes-piece", pieceId] });
-              await invalidate();
-            }}
-          />
-        ) : null}
-        {retournerOuvert ? (
-          <RetournerAuClient
-            pieceId={pieceId}
-            motifs={motifs.data ?? []}
-            destinataire={leSiege}
-            onFermer={() => setRetournerOuvert(false)}
-            onRetournee={async () => {
-              setRetournerOuvert(false);
-              await invalidate();
-            }}
-          />
-        ) : null}
+        <DemandesDuCircuit g={g} />
+        {/* La note de la personne, avant le geste ; après, elle se lit au-dessus du résultat. */}
+        <NoteDeLaPiece g={g} />
         {retourSeLit ? (
           <div className="f-dec az" role="status">
             <p className="f-dec-titre">{t("common.loading")}</p>
           </div>
         ) : retourEnCours ? (
-          <CarteDuRetour
-            pieceId={pieceId}
+          <CarteDuRetourDuCircuit
+            g={g}
             retour={retourEnCours}
             onGeste={() => faireLeGesteDuRetour(retourEnCours.geste)}
             onReprendreLaPhoto={reprendreLaPhoto}
             onVoirLeFait={() => allerA("suivi")}
-            renvoyer={
-              renvoyer ? { action: () => renvoyer.mutate(), enCours: renvoyer.isPending } : null
-            }
-            garder={
-              garderLeRetour
-                ? { action: () => garderLeRetour.mutate(), enCours: garderLeRetour.isPending }
-                : null
-            }
-            supprimer={
-              supprimer ? { action: () => supprimer.mutate(), enCours: supprimer.isPending } : null
-            }
           />
         ) : (
-          <div className={`f-dec ${decision.ton}`}>
-            <div className="f-dec-tete">
-              <MalicaAvatar size={44} alt="Malica" rond />
-              <div>
-                <p className="f-dec-titre">
-                  {decision.titre}
-                  <Aide
-                    titre={t("pme.piece.revenir")}
-                    paragraphes={[
-                      ...(decision.sous ? [{ texte: decision.sous }] : []),
-                      { texte: t("pme.piece.foot") },
-                    ]}
-                  />
-                </p>
-                {decision.sous && decision.gestes.length === 0 ? (
-                  <p className="f-dec-sous">{decision.sous}</p>
-                ) : null}
-                {decision.constat ? (
-                  <p className="f-dec-constat" role="status">
-                    <span aria-hidden>✓ </span>
-                    {decision.constat}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            {decision.gestes.length > 0 ? (
-              <div className={decision.gestes.length > 1 ? "f-dec-gestes deux" : "f-dec-gestes"}>
-                {/* Le principal plein d'abord : à gauche, à droite en arabe. */}
-                {[...decision.gestes]
-                  .sort((a, b) => Number(Boolean(b.principal)) - Number(Boolean(a.principal)))
-                  .map((g) =>
-                    g.envoi ? (
-                      <BoutonDEnregistrement
-                        key={g.libelle}
-                        libelle={g.libelle}
-                        libelleEnCours={g.envoi.libelle}
-                        fait={g.libelle}
-                        enCours={g.envoi.enCours}
-                        faitLe={0}
-                        incomplet={g.eteint ?? false}
-                        classe={g.principal ? "pr" : ""}
-                        onClick={g.action}
-                      />
-                    ) : (
-                      <button
-                        key={g.libelle}
-                        type="button"
-                        className={g.principal ? "pr" : undefined}
-                        disabled={g.eteint}
-                        onClick={g.action}
-                      >
-                        {g.libelle}
-                      </button>
-                    ),
-                  )}
-              </div>
-            ) : null}
-          </div>
+          <CarteDeDecision
+            decision={decision}
+            aide={
+              <Aide
+                titre={t("pme.piece.revenir")}
+                paragraphes={[
+                  ...(decision.sous ? [{ texte: decision.sous }] : []),
+                  { texte: t("pme.piece.foot") },
+                ]}
+              />
+            }
+          />
         )}
 
         {error ? (
@@ -3077,7 +2610,7 @@ function PieceScreen() {
           </div>
         ) : null}
 
-        {refusDuRappel}
+        <RefusDuRappel g={g} />
 
         {/* ── 4 · les onglets ───────────────────────────────────────────── */}
         <div
@@ -3385,7 +2918,7 @@ function PieceScreen() {
                * propose pas — un reçu de dépense posé sur une vente est faux.
                */
               sens={achat ? "depense" : vente ? "revenu" : null}
-              tiers={payload?.issuer ?? null}
+              tiers={nomDeLaTete}
               reference={reference}
               decimales={decimales}
               ajoutOuvert={ajoutOuvert}
@@ -3406,150 +2939,12 @@ function PieceScreen() {
               </div>
             ) : null}
 
-            {/* Le cabinet : transmise, gardée, ou à décider. */}
             {/*
-             * Une pièce comptée et transmise ne se rappelle plus — mais la
-             * réponse à un rappel demandé avant reste lisible ici (audit du
-             * 25 octobre 2026 : le refus du cabinet ne se voyait nulle part).
+             * Le cabinet : transmise, gardée, ou à décider ; le siège suit SON passage. Une pièce
+             * comptée et transmise ne se rappelle plus — mais la réponse à un rappel demandé
+             * avant reste lisible ici.
              */}
-            {siege ? (
-              /*
-               * Le siège suit SON passage (lot 4) : chez le propriétaire, ou
-               * passée par lui chez le comptable. Il demande au propriétaire ;
-               * accordée sur une pièce chez le comptable, la demande y part
-               * d'elle-même, et il le lit.
-               */
-              <div className="f-carte f-cab">
-                <p className="f-cab-etat">{motDuStatut(statutComplet)}</p>
-                {dernierFaitDuRappel?.transmise && dernierFaitDuRappel.fait === "demandee" ? (
-                  <ConfirmationSurPlace
-                    titre={t("circuit.demande.transmise", {
-                      cabinet: envoiVers.quiPour("cabinet"),
-                    })}
-                    detail={t("envoi.demande.detail", {
-                      qui: envoiVers.quiPour("cabinet"),
-                      quand: momentDeLEnvoi(dernierFaitDuRappel.createdAt, locale).quand,
-                    })}
-                  />
-                ) : demandeDeRappel === "demandee" && dernierFaitDuRappel ? (
-                  <ConfirmationSurPlace
-                    titre={t("envoi.rappel.fait", { qui: envoiVers.quiPour("proprietaire") })}
-                    detail={t("envoi.demande.detail", {
-                      qui: envoiVers.quiPour("proprietaire"),
-                      quand: momentDeLEnvoi(dernierFaitDuRappel.createdAt, locale).quand,
-                    })}
-                  />
-                ) : demandeDeRappel === "refusee" ? null : rappeler?.a === "proprietaire" ? (
-                  rappeler.isError ? (
-                    <PasEncoreParti
-                      qui={envoiVers.quiPour("proprietaire")}
-                      reessayer={() => rappeler.mutate()}
-                      enCours={rappeler.isPending}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="f-bouton"
-                      disabled={rappeler.isPending}
-                      onClick={() => rappeler.mutate()}
-                    >
-                      {rappeler.isPending ? t("common.loading") : t("envoi.rappel")}
-                    </button>
-                  )
-                ) : null}
-              </div>
-            ) : cabinet.data &&
-              (piece.vis === "partage"
-                ? !priseEnCharge || demandeDeRappel === "demandee" || demandeDeRappel === "refusee"
-                : versLeComptable) ? (
-              <div className="f-carte f-cab">
-                {piece.vis === "partage" ? (
-                  <>
-                    <p className="f-cab-etat">
-                      {t("pme.transmettre.faite", { cabinet: cabinet.data.name })}
-                    </p>
-                    {demandeDeRappel === "demandee" && dernierFaitDuRappel ? (
-                      /* Un geste court : la confirmation remplace le bouton, et reste. */
-                      <ConfirmationSurPlace
-                        titre={t("envoi.rappel.fait", { qui: cabinet.data.name })}
-                        detail={t("envoi.demande.detail", {
-                          qui: cabinet.data.name,
-                          quand: momentDeLEnvoi(dernierFaitDuRappel.createdAt, locale).quand,
-                        })}
-                      />
-                    ) : demandeDeRappel === "refusee" ? null : rappeler?.a !==
-                      "cabinet" ? null : rappeler.isError ? (
-                      <PasEncoreParti
-                        qui={cabinet.data.name}
-                        reessayer={() => rappeler.mutate()}
-                        enCours={rappeler.isPending}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="f-bouton"
-                        disabled={rappeler.isPending}
-                        onClick={() => rappeler.mutate()}
-                      >
-                        {rappeler.isPending
-                          ? t("common.loading")
-                          : t("pme.transmettre.rappeler", { cabinet: cabinet.data.name })}
-                      </button>
-                    )}
-                  </>
-                ) : !versLeComptable ? null : resteIci !== "cabinet" ? (
-                  /*
-                   * Gardée : la décision prise, et son chemin de retour —
-                   * « Transmettre quand même » ne se ferme jamais, tant que le
-                   * circuit offre l'envoi (pas sur une pièce retournée au siège).
-                   */
-                  <>
-                    <p className="f-cab-etat">{t("pme.garder.faite")}</p>
-                    <BoutonDEnregistrement
-                      libelle={t("pme.garder.quandmeme", { cabinet: cabinet.data.name })}
-                      libelleEnCours={t("pme.envoi.enCours")}
-                      fait={t("pme.transmettre.action")}
-                      enCours={versLeComptable.isPending}
-                      faitLe={0}
-                      classe="f-bouton"
-                      onClick={() => versLeComptable.mutate()}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <p className="f-cab-etat">
-                      {t("pme.transmettre.question", { cabinet: cabinet.data.name })}
-                    </p>
-                    <p className="f-note">{t("pme.transmettre.chezvous")}</p>
-                    {/* Le principal plein d'abord : à gauche, à droite en arabe. */}
-                    <div className={garderIci ? "f-dec-gestes deux" : "f-dec-gestes"}>
-                      <BoutonDEnregistrement
-                        libelle={t("pme.transmettre.action")}
-                        libelleEnCours={t("pme.envoi.enCours")}
-                        fait={t("pme.transmettre.action")}
-                        enCours={versLeComptable.isPending}
-                        faitLe={0}
-                        incomplet={Boolean(garderIci?.isPending)}
-                        classe="pr"
-                        onClick={() => versLeComptable.mutate()}
-                      />
-                      {garderIci ? (
-                        <BoutonDEnregistrement
-                          libelle={t("pme.garder.action")}
-                          libelleEnCours={t("pme.enregistrement.enCours")}
-                          fait={t("pme.garder.confirme")}
-                          enCours={garderIci.isPending}
-                          faitLe={0}
-                          incomplet={versLeComptable.isPending}
-                          classe=""
-                          onClick={() => garderIci.mutate()}
-                        />
-                      ) : null}
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : null}
+            <CarteDuCircuit g={g} />
 
             {/*
              * Documents liés : ce qui est né de cette pièce (reçus, talons), puis
@@ -3768,171 +3163,49 @@ function PieceScreen() {
                     : t("pme.piece.revenir.libre")}
               </span>
             </div>
-            {confirmerSuppression && supprimer ? (
-              /* Deux temps, jamais un seul : un effacement ne part pas par mégarde. */
-              <ConfirmerLaSuppression
-                enCours={supprimer.isPending}
-                onConfirmer={() => supprimer.mutate()}
-                onAnnuler={() => setConfirmerSuppression(false)}
-              />
-            ) : (
-              <div className="f-carte">
-                {/* Imprimer l'original (7.7) : une pièce de la société, jamais le privé. */}
-                {vis === "partage" ? (
-                  <ImprimerDepuisLaPme
-                    pieces={[piece.id]}
-                    portee="piece"
-                    nom={payload?.issuer ?? t("cab.biblio.imprimer")}
-                    libelle={t("cab.biblio.imprimer")}
-                    classe="f-ligne"
-                    classeDuTexte="lb"
-                    enLigne
-                  />
-                ) : null}
-                <button type="button" className="f-ligne" onClick={reprendreLaPhoto}>
+            <SortiesDuCircuit g={g}>
+              {/* Imprimer l'original (7.7) : une pièce de la société, jamais le privé. */}
+              {vis === "partage" ? (
+                <ImprimerDepuisLaPme
+                  pieces={[piece.id]}
+                  portee="piece"
+                  nom={payload?.issuer ?? t("cab.biblio.imprimer")}
+                  libelle={t("cab.biblio.imprimer")}
+                  classe="f-ligne"
+                  classeDuTexte="lb"
+                  enLigne
+                />
+              ) : null}
+              <button type="button" className="f-ligne" onClick={reprendreLaPhoto}>
+                <span className="bd">
+                  <span className="lb-a">{t("pme.verifie.corriger")}</span>
+                </span>
+                <svg viewBox="0 0 24 24" className="g ch" aria-hidden>
+                  <path d="M9.5 5.5L16 12l-6.5 6.5" />
+                </svg>
+              </button>
+              {STATUTS_PRECISABLES.has(piece.status) ? (
+                <button
+                  type="button"
+                  className="f-ligne"
+                  disabled={preciser.isPending}
+                  onClick={() => setCorrigerType(true)}
+                >
                   <span className="bd">
-                    <span className="lb-a">{t("pme.verifie.corriger")}</span>
+                    <span className="lb-a">{t("pme.piece.type.modifier")}</span>
                   </span>
                   <svg viewBox="0 0 24 24" className="g ch" aria-hidden>
                     <path d="M9.5 5.5L16 12l-6.5 6.5" />
                   </svg>
                 </button>
-                {STATUTS_PRECISABLES.has(piece.status) ? (
-                  <button
-                    type="button"
-                    className="f-ligne"
-                    disabled={preciser.isPending}
-                    onClick={() => setCorrigerType(true)}
-                  >
-                    <span className="bd">
-                      <span className="lb-a">{t("pme.piece.type.modifier")}</span>
-                    </span>
-                    <svg viewBox="0 0 24 24" className="g ch" aria-hidden>
-                      <path d="M9.5 5.5L16 12l-6.5 6.5" />
-                    </svg>
-                  </button>
-                ) : null}
-                {/* La remettre au privé n'a de sens que si elle n'y est pas. */}
-                {remettreAuPrive ? (
-                  <button
-                    type="button"
-                    className="f-ligne"
-                    disabled={remettreAuPrive.isPending}
-                    onClick={() => remettreAuPrive.mutate()}
-                  >
-                    <span className="bd">
-                      <span className="lb-a">
-                        {remettreAuPrive.isPending
-                          ? t("common.loading")
-                          : t("pme.piece.mettreAuPrive")}
-                      </span>
-                    </span>
-                  </button>
-                ) : null}
-                {demanderLaSuppression ? (
-                  <DemandeDeSuppression
-                    variante="dossier"
-                    qui={aQuiJeDemande}
-                    enCours={demanderLaSuppression.isPending}
-                    onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
-                  />
-                ) : null}
-                {/*
-                 * Effacer : tant que la pièce n'est pas partie au cabinet ni
-                 * comptée. `entite` est encore « chez le client » — la base le
-                 * dit (`capture_piece_supprimer`) ; l'écran ne l'offrait qu'au
-                 * privé, et une pièce de la société restait sans sortie
-                 * (26 octobre 2026). Le collaborateur, lui, demande. Rendue par
-                 * le comptable, elle se supprime sans rien demander : le Socle
-                 * le dit (`gestesDuCircuit`), pas cet écran.
-                 */}
-                {supprimer ? (
-                  <button
-                    type="button"
-                    className="f-ligne sup"
-                    onClick={() => setConfirmerSuppression(true)}
-                  >
-                    <span className="bd">
-                      <span className="lb-a">{t("pme.supprimer.action")}</span>
-                    </span>
-                  </button>
-                ) : null}
-              </div>
-            )}
-            {/* Hors partage, une vieille demande ne parle plus : le « Supprimer » ordinaire suffit. */}
-            {suiviDeLaSuppression}
+              ) : null}
+            </SortiesDuCircuit>
           </div>
         ) : null}
       </CoteACote>
       {feuilleDuCrayon}
       {feuilleDuNom}
       {regionDuRetour}
-    </div>
-  );
-}
-
-/**
- * « Supprimer cette pièce ? » — la même confirmation partout où la fiche l'offre (la pièce non
- * lue, le Suivi). Elle dit la conséquence (la photo part, rien ne s'annule), puis les gestes
- * empilés : le bouton qui supprime passe en Azure pendant l'effacement (8 décembre 2026).
- */
-function ConfirmerLaSuppression({
-  enCours,
-  onConfirmer,
-  onAnnuler,
-}: {
-  enCours: boolean;
-  onConfirmer: () => void;
-  onAnnuler: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div
-      className="flex flex-col gap-2 rounded-[18px] border border-border bg-card p-4"
-      role="group"
-      aria-labelledby="confirmer-la-suppression"
-      data-testid="confirmer-la-suppression"
-    >
-      <p id="confirmer-la-suppression" className="text-[15px] font-semibold leading-[1.35]">
-        {t("pme.supprimer.sur")}
-      </p>
-      <p className="text-[13px] leading-[1.45] text-text-2">{t("pme.supprimer.consequence")}</p>
-      <BoutonDEnregistrement
-        libelle={t("pme.supprimer.oui")}
-        libelleEnCours={t("pme.suppression.enCours")}
-        fait={t("pme.supprimee.titre")}
-        enCours={enCours}
-        faitLe={0}
-        classe="mt-1 min-h-[48px] w-full rounded-full border border-signal-stop px-4 text-[14.5px] font-semibold text-signal-stop"
-        onClick={onConfirmer}
-      />
-      <button
-        type="button"
-        onClick={onAnnuler}
-        disabled={enCours}
-        className="min-h-[44px] text-[13.5px] font-semibold disabled:opacity-40"
-      >
-        {t("common.cancel")}
-      </button>
-    </div>
-  );
-}
-
-/**
- * La pièce à côté de sa lecture, au bureau. Sans `document` — le téléphone —, la
- * lecture seule, sans enveloppe : le dessin du téléphone ne change pas d'un nœud.
- */
-function CoteACote({ document, children }: { document: ReactNode; children: ReactNode }) {
-  const { t } = useI18n();
-  if (document === null) return <>{children}</>;
-  return (
-    <div className="pb-cote">
-      <section className="pb-doc" aria-label={t("pme.piece.bureau.laPiece")}>
-        {document}
-      </section>
-      <section className="pb-lec" aria-label={t("pme.piece.bureau.lecture")}>
-        {children}
-      </section>
     </div>
   );
 }

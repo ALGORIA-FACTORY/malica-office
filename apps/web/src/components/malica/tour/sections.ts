@@ -53,6 +53,7 @@ import {
 } from "./assistant";
 import { LeCatalogueDeReferences } from "./catalogue";
 import { LaChaineDeDesignation } from "./chaine-de-designation";
+import { LaLectureDesZones } from "./lecture-des-zones";
 import { LaConsigneDuConseil, LeReglageDuConseil } from "./conseil-cite";
 import { DesignerLEmetteur } from "./emetteur";
 import { LaFacturationAutomatique } from "./facturation-automatique";
@@ -134,7 +135,7 @@ export const SECTIONS = {
   modeles: {
     libelle: "tour.menu.modeles",
     icone: Gauge,
-    cartes: [LaChaineDeDesignation, ReglerLePlafondIa],
+    cartes: [LaChaineDeDesignation, LaLectureDesZones, ReglerLePlafondIa],
   },
   conseil: {
     libelle: "tour.menu.conseil",

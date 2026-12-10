@@ -32,6 +32,9 @@ type Traduire = (k: MessageKey, vars?: Record<string, string | number>) => strin
 
 const cle = (c: string) => c as MessageKey;
 
+/** Le nom d'une grille, celui de son écran (`pme.famille.titre.<grille>`, fr/en/ar). */
+export const titreDeLaGrille = (grille: string): MessageKey => cle(`pme.famille.titre.${grille}`);
+
 /** Les deux groupes du résumé qui font la tête de l'écran, et rien d'autre. */
 const GROUPES_DE_TETE: ReadonlySet<string> = new Set(["titre", "sous_titre"]);
 
@@ -60,6 +63,19 @@ export function ongletsDeLaFamille(vue: VueDeLaLecture): OngletDeLaFamille[] {
           groupe: null,
         },
   );
+}
+
+/**
+ * Un écran SOBRE : rien d'autre à lire que la pièce et son suivi (`ref.grille_ecran.onglets`) —
+ * statuts, extrait RNE, attestation CNSS, contrat, bail, reçu, pièce non reconnue (décision du
+ * dirigeant, 9 décembre 2026). Il garde l'en-tête de la fiche (le type en titre, la vignette, le
+ * statut, la pastille du type et son crayon), trois gestes et peu de mots. Une famille qui a une
+ * lecture ou des rangées à relire (carte fiscale, CNSS trimestrielle, PV, relevé) garde son écran.
+ * La base le dit par ses onglets : aucune famille n'est nommée ici.
+ */
+export function ecranSobre(vue: VueDeLaLecture): boolean {
+  const onglets = vue.ecran?.onglets ?? [];
+  return onglets.length > 0 && onglets.every((o) => o === "piece" || o === "suivi");
 }
 
 /** Les groupes de l'onglet Lecture : tout ce que la tête, la carte clé et un onglet propre ne montrent pas. */
@@ -94,6 +110,17 @@ export interface MiseEnForme {
   readonly devise: string;
   /** Une date ISO mise en forme pour la langue ; nulle si illisible. */
   readonly jour: (iso: string | null) => string | null;
+}
+
+/**
+ * Un montant ne paraît à l'écran que si le moteur l'a établi (`prouve`, `conforme`). Lu sans preuve,
+ * il ne s'affiche pas : la case dit « À vérifier » et renvoie à la pièce (règle du dirigeant,
+ * 9 décembre 2026 : aucun risque d'afficher un montant faux).
+ */
+export function montantAVerifier(x: ValeurDeLaVue): boolean {
+  return (
+    x.type === "montant" && x.valeur !== null && x.statut !== "prouve" && x.statut !== "conforme"
+  );
 }
 
 /**
@@ -211,6 +238,8 @@ export function controleDeLaFamille(
       texte: m.t(e.statut === "illisible" ? "fiche.mf.illisible" : "fiche.mf.partiel"),
     };
   }
+  // La pièce n'est pas reconnue : rien d'affirmé, la question du type tient lieu de contrôle.
+  if (ecran.controle === "type" || ecran.groupeCle === null) return null;
   if (ecran.controle === "fermeture") {
     const phrase = phraseDeFermeture(vue, m);
     if (phrase === null || vue.fermeture === null) return null;
@@ -241,7 +270,7 @@ export function etatDeLaTete(vue: VueDeLaLecture): {
     vue.rangees.some((r) => r.statut === "signale");
   if (signale) return { ton: "am", cle: "pme.famille.etat.aVerifier" };
   // L'information clé n'a pas été lue : la pièce ne se dit pas « Lue ».
-  const cles = vue.ecran ? valeursDuGroupe(vue, vue.ecran.groupeCle) : [];
+  const cles = vue.ecran?.groupeCle ? valeursDuGroupe(vue, vue.ecran.groupeCle) : [];
   if (cles.length > 0 && cles.every((x) => x.valeur === null))
     return { ton: "am", cle: "pme.famille.etat.partielle" };
   if (aRapprocher(vue) && vue.rangees.length > 0)

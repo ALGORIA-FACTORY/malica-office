@@ -656,6 +656,8 @@ export interface ReferentialRepository {
       transmissible: boolean;
       /** Vrai pour les types qu'un dossier donne à la capture — sept, un par dossier. */
       proposeALaCapture: boolean;
+      /** Se choisit au second niveau du crayon, sous son dossier (`ref.document_types`). */
+      proposeEnCorrection: boolean;
       /** Le dossier qui range ce type (`ref.dossiers`). */
       dossier: string;
       /** Le dossier quand la pièce est une vente (un avoir émis) ; sinon `null`. */
@@ -680,8 +682,15 @@ export interface ReferentialRepository {
       periode: "mois" | "annee";
       /** Le type qu'une pièce reçoit quand on choisit ce dossier à la capture. */
       typeParDefaut: string;
+      /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+      recoitLInconnu: boolean;
     }>
   >;
+  /**
+   * Les types précis que le crayon propose : chaque grille qui a son écran, sous le type de
+   * document qui la range (donc son dossier), et sa famille d'écran.
+   */
+  grillesAuCrayon(): Promise<Array<{ grille: string; type: string; famille: string }>>;
   /**
    * Les mentions que le pack exige, traduites.
    *
@@ -1514,6 +1523,11 @@ export interface PieceDossier {
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
   /**
+   * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
+   * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
+   */
+  client?: string | null;
+  /**
    * La base qu'un code de TVA à taux nul prouve (TTC − droits) quand la base
    * SAISIE ne fait pas tenir la facture : l'écran la propose en un geste.
    * `null` sinon.
@@ -1905,7 +1919,28 @@ export interface RangementPrive {
   nom: string | null;
 }
 
+/**
+ * La note courte qu'une personne pose sur une pièce (`capture.notes_de_piece`). Elle se lit comme la
+ * pièce, se fige dès que la pièce est transmise, et n'est donnée à aucun modèle.
+ */
+export interface NoteDeLaPiece {
+  /** Le texte, ou `null` : aucune note (ou la personne ne la lit pas). */
+  texte: string | null;
+  ecriteLe: string | null;
+  /** La note se change encore : la pièce n'est ni transmise, ni archivée, ni remplacée. */
+  modifiable: boolean;
+  /** La longueur maximale en caractères, réglée à la Tour (`plateforme.reglages_note_de_piece`). */
+  longueurMax: number;
+}
+
 export interface CaptureRepository {
+  /** La note d'une pièce, son état et sa borne. */
+  noteDeLaPiece(pieceId: string): Promise<NoteDeLaPiece>;
+  /** Écrire, remplacer ou (texte vide) effacer la note, par sa porte (`piece_note_ecrire`). */
+  ecrireLaNote(
+    pieceId: string,
+    texte: string,
+  ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }>;
   /** Son Mon espace hors des sociétés quittées : il part avec son compte (lot 4). */
   monEspaceHorsSociete(): Promise<PieceDeMonEspace[]>;
   /** Les rangements de son espace privé dans cette société ; à soi seul (planche 10). */
@@ -2079,13 +2114,14 @@ export interface CaptureRepository {
    * Ce que la personne précise ou corrige : le type de la pièce, un code que
    * le référentiel propose au choix (`propose_a_la_capture`), ou le nom de
    * son émetteur (`issuer`, 3 novembre 2026), ou le côté d'un avoir (`sens`,
-   * 22 novembre 2026 : proposé au cabinet quand il tient les livres). Une entrée
+   * 22 novembre 2026 : proposé au cabinet quand il tient les livres), ou son type
+   * précis (`grille`, 9 décembre 2026 : le type de la pièce suit). Une entrée
    * nouvelle, jamais une modification de la lecture (R7) ; la base contraint
    * le champ, la valeur et l'état de la pièce.
    */
   preciser(
     pieceId: string,
-    champ: "document_kind" | "issuer" | "sens",
+    champ: "document_kind" | "grille" | "issuer" | "sens",
     valeur: string,
   ): Promise<{ id: string | null; champ: string; valeur: string }>;
   /**
@@ -4754,7 +4790,8 @@ export interface FacturationRepository {
   /** Préparer le paiement en ligne du reste dû d'une facture (en entier). */
   payerFacture(factureId: string): Promise<PaiementEnLigne>;
   /**
-   * `ouvert: false` : aucun prestataire dans cet environnement — l'offre reste ouverte.
+   * `ouvert: false` : aucun prestataire dans cet environnement — rien n'est réglé, et l'offre ne
+   * change pas tant que l'argent n'est pas reçu.
    * `cgvId` : la version des CGV que le client a acceptée en cochant la case (CGV, art. 2) ;
    * la base refuse une version périmée, et toute page de paiement sans elle.
    */
@@ -5017,13 +5054,7 @@ export interface ReleveDuCabinet {
 
 /** Les relevés d'une comptabilité, et où virer. */
 export interface RelevesDuCabinet {
-  banque: {
-    titulaire: string | null;
-    banque: string | null;
-    rib: string | null;
-    iban: string | null;
-    bic: string | null;
-  } | null;
+  banque: CoordonneesDeVirement | null;
   releves: ReleveDuCabinet[];
 }
 
@@ -5190,15 +5221,7 @@ export interface EnteteDeFacture {
   } | null;
   conditions_paiement: string | null;
   /** Les coordonnées bancaires réglées à la tour ; `null` tant qu'aucune ne l'est. */
-  banque: {
-    titulaire: string | null;
-    banque: string | null;
-    agence: string | null;
-    rib: string | null;
-    iban: string | null;
-    bic: string | null;
-    devise: string | null;
-  } | null;
+  banque: CoordonneesDeVirement | null;
   /** Les décimales de la devise de la facture (`ref.devises.exposant`). */
   exposant: number | null;
   /** Les noms de la devise, par langue ; une langue absente n'écrit pas de lettres. */
@@ -5400,6 +5423,11 @@ export interface PaiementEnLigne {
   payeur_tenant_id: string | null;
   /** Les faits du paiement, quand la base sait les dire ; sinon l'écran garde `libelle`. */
   detail?: DetailDuPaiement | null;
+  /**
+   * Un virement le règle : la tour sait l'inscrire à réception (`facturation.se_regle_par_virement`).
+   * Absent ou faux : l'écran ne propose pas de virement.
+   */
+  par_virement?: boolean;
 }
 
 /**
@@ -5436,6 +5464,22 @@ export interface MoyensDePaiement {
   moyens: MoyenDePaiement[];
   /** Les CGV en vigueur, à accepter avant de payer ; `null` si aucune n'est publiée. */
   cgv: { id: string; version: string; url: string } | null;
+  /** Où virer (`plateforme.banque_en_vigueur`) ; `null` tant que la tour n'a réglé ni RIB ni IBAN. */
+  virement: CoordonneesDeVirement | null;
+}
+
+/**
+ * Les coordonnées bancaires de l'émetteur, réglées à la tour (`plateforme.reglages_factures`) :
+ * celles que la facture imprime, et où virer. Jamais écrites dans le code.
+ */
+export interface CoordonneesDeVirement {
+  titulaire: string | null;
+  banque: string | null;
+  agence: string | null;
+  rib: string | null;
+  iban: string | null;
+  bic: string | null;
+  devise: string | null;
 }
 
 /** Un prestataire parmi lesquels la tour choisit (`facturation.prestataires_paiement`). */
@@ -6016,6 +6060,43 @@ export interface EtatDeLaDesignation {
   mois: { sans_ia: number; par_modele: number };
 }
 
+/** Un fournisseur d'IA branché par la tour : comment l'appeler, jamais sa clé. */
+export interface FournisseurIa {
+  fournisseur: string;
+  protocole: "anthropic" | "openai" | "gemini";
+  url: string;
+  acces: "cle" | "gcp";
+  /** Le NOM de la variable d'environnement du serveur qui porte la clé ; `null` pour `gcp`. */
+  cle_env: string | null;
+  delai_ms: number;
+  motif: string;
+  decide_le: string;
+}
+
+/** Un maillon de la chaîne des zones (rang 1 le principal, rang 2 le repli). */
+export interface MaillonDesZones {
+  rang: 1 | 2;
+  fournisseur: string;
+  modele: string;
+  periode: "jour" | "mois";
+  plafond: number;
+  depense: number;
+  epuise: boolean;
+  motif: string;
+  decide_le: string;
+  protocole: FournisseurIa["protocole"];
+  url: string;
+  acces: FournisseurIa["acces"];
+}
+
+/** La chaîne des zones, les fournisseurs branchés, les modèles possibles, les dernières pannes. */
+export interface EtatDesZones {
+  maillons: MaillonDesZones[];
+  fournisseurs: FournisseurIa[];
+  modeles: Array<{ fournisseur: string; modele: string; prix_entree: number; prix_sortie: number }>;
+  pannes: Array<{ le: string; modele: string; erreur: string }>;
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -6292,6 +6373,30 @@ export interface TourRepository {
     role: string,
     periode: "jour" | "mois",
     plafondUsd: string,
+    motif: string,
+  ): Promise<unknown>;
+  /**
+   * La lecture des zones que le moteur n'a pas lues (10 décembre 2026) : sa chaîne, à part de la
+   * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
+   */
+  zones(): Promise<EtatDesZones>;
+  /** La tour règle un rang de la chaîne des zones : fournisseur, modèle, période, plafond. */
+  reglerZones(
+    rang: 1 | 2,
+    fournisseur: string,
+    modele: string,
+    periode: "jour" | "mois",
+    plafondUsd: string,
+    motif: string,
+  ): Promise<unknown>;
+  /** La tour branche ou règle un fournisseur : protocole, URL, accès, délai. Daté, motivé. */
+  reglerFournisseurIa(
+    fournisseur: string,
+    protocole: FournisseurIa["protocole"],
+    url: string,
+    acces: FournisseurIa["acces"],
+    cleEnv: string | null,
+    delaiMs: number,
     motif: string,
   ): Promise<unknown>;
   /** Le conseil cité (Claude sur le corpus) : consigne, ses versions, réglage, modèles, coût du mois. */

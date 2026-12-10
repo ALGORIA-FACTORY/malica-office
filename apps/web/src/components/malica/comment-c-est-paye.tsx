@@ -979,7 +979,9 @@ export function CommentCEstPaye({
             {/* En correction, la borne dit le vrai plafond ; « reste 0 » trompait. */}
             {!enCorrection && restantMineur !== null && payeMineur !== null && payeMineur > 0 ? (
               <p className="flex items-baseline justify-between gap-3 text-[13px]">
-                <span className="text-text-2">{t("pme.paiement.reste")}</span>
+                <span className="text-text-2">
+                  {t(vente ? "pme.paiement.resteVente" : "pme.paiement.reste")}
+                </span>
                 <span className="num font-medium">{lisible(restantMineur)}</span>
               </p>
             ) : null}

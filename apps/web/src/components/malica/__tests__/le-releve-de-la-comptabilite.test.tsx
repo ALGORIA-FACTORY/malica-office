@@ -47,9 +47,11 @@ const RELEVES: RelevesDuCabinet = {
   banque: {
     titulaire: "TITULAIRE D'ESSAI",
     banque: "BANQUE D'ESSAI",
+    agence: null,
     rib: "00 000 0000000000000 00",
     iban: null,
     bic: null,
+    devise: null,
   },
   releves: [
     {

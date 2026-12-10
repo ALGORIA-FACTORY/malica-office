@@ -32,6 +32,8 @@ import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
+import { apprendreDeLAccord } from "../fabrique/apprendre-de-l-accord.ts";
+import { consigner, issueDeLErreur } from "../observabilite/journal.ts";
 import { analyserPiece, exposantDeLaDevise, rejugerLaPiece } from "../scan/analyse.ts";
 import {
   dansLaFenetre,
@@ -182,6 +184,31 @@ function memesLignes(
  * L'écriture VIVANTE de la pièce (toutes ses versions), son pack, sa devise,
  * et si un cabinet l'a prise en charge — `null` si la pièce n'en porte pas.
  */
+/**
+ * L'ACCORD DU CABINET APPREND À LA LECTURE (9 décembre 2026) : la pièce validée devient un
+ * exemple de son format (`fabrique/apprendre-de-l-accord.ts`). Apprendre ne bloque jamais la
+ * validation : un échec revient au point de sauvegarde, se consigne, et l'écriture reste validée.
+ */
+async function apprendreALAccord(db: Requete, pieceId: string): Promise<void> {
+  await db.query("savepoint apprentissage");
+  try {
+    const issue = await apprendreDeLAccord(db, pieceId);
+    await db.query("release savepoint apprentissage");
+    consigner("apprentissage", "ok", {
+      piece: pieceId,
+      detail: issue.inscrit
+        ? { inscrit: true, generation: issue.generationProposee !== null }
+        : { inscrit: false, raison: issue.raison },
+    });
+  } catch (erreur) {
+    await db.query("rollback to savepoint apprentissage");
+    consigner("apprentissage", issueDeLErreur(erreur), {
+      piece: pieceId,
+      detail: { message: (erreur as Error).message },
+    });
+  }
+}
+
 async function ecritureVivante(
   db: Requete,
   pieceId: string,
@@ -501,6 +528,7 @@ export const office = {
     if (await memeFactureInscrite(db, pieceId)) throw refusMetier("refus.ecriture.doublon");
     if (vivante) {
       await db.query(`select public.socle_ecriture_review($1, 'valide')`, [vivante.id]);
+      await apprendreALAccord(db, pieceId);
       return vivante.id;
     }
     const etaitEnRetour = await enRetour(db, pieceId);
@@ -529,6 +557,7 @@ export const office = {
     });
     await office.book(db, id);
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
+    await apprendreALAccord(db, pieceId);
     return id;
   },
 

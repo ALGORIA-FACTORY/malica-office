@@ -36,10 +36,12 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 /**
  * Les seules fonctions de `plateforme` que tout compte connecté peut appeler : le texte des CGV en
  * vigueur, l'ouverture d'une fonction pour soi, le jour de la plateforme, la cohérence du réglage de
- * paiement. Aucune ne porte un client, une clé ni un prix non publié. Ajouter ici est une décision, pas un
+ * paiement, et où virer (les coordonnées bancaires que toute facture imprime, MAL-20 ; rien d'autre du
+ * réglage des factures). Aucune ne porte un client, une clé ni un prix non publié. Ajouter ici est une décision, pas un
  * réflexe : la porte doit alors être dite ouverte à dessein.
  */
 const OUVERTES_A_DESSEIN = [
+  "banque_en_vigueur",
   "cgv_en_vigueur",
   "fonction_ouverte",
   "jour_de_la_plateforme",

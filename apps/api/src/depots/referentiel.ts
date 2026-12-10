@@ -487,7 +487,7 @@ export const referentiel = {
   async typesDeDocument(db: Requete, locale: string) {
     const { rows } = await db.query(
       `select d.code, d.famille, d.porte_ecriture, d.transmissible, d.propose_a_la_capture,
-              d.dossier, d.dossier_si_vente, d.signe,
+              d.propose_en_correction, d.dossier, d.dossier_si_vente, d.signe,
               coalesce(demandee.value, francais.value, d.libelle) as libelle
          from ref.document_types d
          left join ref_labels_v demandee
@@ -506,6 +506,7 @@ export const referentiel = {
       porteEcriture: Boolean(r["porte_ecriture"]),
       transmissible: Boolean(r["transmissible"]),
       proposeALaCapture: Boolean(r["propose_a_la_capture"]),
+      proposeEnCorrection: Boolean(r["propose_en_correction"]),
       dossier: r["dossier"] as string,
       dossierSiVente: (r["dossier_si_vente"] as string | null) ?? null,
       signe: Number(r["signe"]) === -1 ? (-1 as const) : (1 as const),
@@ -540,7 +541,7 @@ export const referentiel = {
    */
   async dossiers(db: Requete, locale: string) {
     const { rows } = await db.query(
-      `select x.code, x.teinte, x.periode, x.type_par_defaut,
+      `select x.code, x.teinte, x.periode, x.type_par_defaut, x.recoit_l_inconnu,
               coalesce(demandee.value, francais.value, x.code) as libelle
          from ref.dossiers x
          left join ref_labels_v demandee
@@ -556,7 +557,27 @@ export const referentiel = {
       teinte: r["teinte"] as string,
       periode: r["periode"] as "mois" | "annee",
       typeParDefaut: r["type_par_defaut"] as string,
+      recoitLInconnu: Boolean(r["recoit_l_inconnu"]),
     }));
+  },
+
+  /**
+   * Les types PRÉCIS que le crayon propose (9 décembre 2026) : chaque grille qui a son écran, sous
+   * le type de document qui la range (`ref.grille_ecran.type_au_crayon`, donc son dossier). Un
+   * chèque, une déclaration en douane, une vignette n'ont pas de titre qui les distingue : la
+   * personne les désigne. Le nom de chaque grille est celui de son écran (`pme.famille.titre.*`).
+   */
+  async grillesAuCrayon(db: Requete) {
+    const { rows } = await db.query<{ grille: string; type: string; famille: string }>(
+      `select distinct on (e.grille_code) e.grille_code as grille, e.type_au_crayon as type,
+              e.famille
+         from ref.grille_ecran e
+         join ref.jurisdiction_packs jp on jp.id = e.pack_version_id
+        where e.type_au_crayon is not null
+          and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+        order by e.grille_code, jp.effective_from desc`,
+    );
+    return rows;
   },
 
   /**
