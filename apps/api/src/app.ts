@@ -53,7 +53,7 @@ import { configurationCourriel } from "./courriel/brevo.ts";
 import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
-import { sonderLaBase, sousIdentite } from "./db.ts";
+import { laSauvegardeEstALHeure, sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { origineAutorisee } from "./origines.ts";
 import { imprimer } from "./impression.ts";
@@ -868,6 +868,23 @@ app.get("/sante/profonde", async (_req, res) => {
   const sain = verdict.base === "ok" && verdict.stockage === "ok";
   verdict.etat = sain ? "ok" : "degrade";
   res.status(sain ? 200 : 503).json(verdict);
+});
+
+/**
+ * La sonde des sauvegardes — ce que la surveillance externe interroge.
+ *
+ * 200 si la dernière sauvegarde réussie est plus récente que l'âge admis en
+ * base, 503 sinon (« en_retard »), ou si la base ne répond pas (« hs »). Rien
+ * d'autre : ni date, ni fichier. Séparée de `/sante/profonde`, que les
+ * déploiements attendent : une sauvegarde en retard ne bloque pas un
+ * déploiement, elle prévient.
+ */
+app.get("/sante/sauvegarde", async (_req, res) => {
+  const etat = await laSauvegardeEstALHeure().then(
+    (aLHeure) => (aLHeure ? "ok" : "en_retard"),
+    () => "hs",
+  );
+  res.status(etat === "ok" ? 200 : 503).json({ etat });
 });
 
 /**
