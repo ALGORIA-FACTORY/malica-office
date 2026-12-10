@@ -67,7 +67,7 @@ begin
   end if;
 end $$;
 
--- La porte reprend la définition COURANTE, celle de `20261231662700` (« C'est juste » : le nom
+-- La porte reprend la définition COURANTE, celle de `20261231665050` (« C'est juste » : le nom
 -- lu, redit, s'inscrit), et n'y ajoute que la branche `grille`.
 CREATE OR REPLACE FUNCTION public.capture_precision_persist(p_piece uuid, p_champ text, p_valeur text)
  RETURNS jsonb

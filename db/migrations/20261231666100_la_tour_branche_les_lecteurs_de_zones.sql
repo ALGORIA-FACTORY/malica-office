@@ -4,7 +4,7 @@
 --
 -- Le dirigeant, le 10 décembre 2026 : « quel que soit le modèle, il doit être géré par la tour,
 -- plug and play » — fournisseur, modèle ET budget. Le repli de Claude pour lire les zones que le
--- moteur n'a pas lues (`20261231662500`, `20261231662600`) se choisit donc dans la tour, sans
+-- moteur n'a pas lues (`20261231665030`, `20261231665040`) se choisit donc dans la tour, sans
 -- code : Gemini sur Vertex AI (projet GCP dédié `malica-lecture`, plafond bloquant de 5 $ par
 -- mois posé chez Google le même jour) se branche en réglant le rang 2, après la mesure.
 --
@@ -201,7 +201,7 @@ create trigger reglages_zones_ne_se_reecrivent_pas
   for each row execute function app.deny_mutation();
 
 -- À l'identique de ce qui tournait : les zones suivaient la chaîne de la désignation EN VIGUEUR
--- (`20261231662600`), rang, fournisseur, période et plafond compris, et son modèle de lecture
+-- (`20261231665040`), rang, fournisseur, période et plafond compris, et son modèle de lecture
 -- d'image se déduisait du tarif. On reprend donc les réglages en vigueur, pas des valeurs semées :
 -- un plafond que la tour a baissé ou mis à zéro reste tel quel. Le modèle se déduit comme avant
 -- (`modele_vision`) : celui du maillon s'il est tarifé en `vision`, sinon le seul modèle `vision`
@@ -221,7 +221,7 @@ vision as (
      and (p.effective_to is null or p.effective_to > date '2026-12-10')
 )
 select e.rang, e.fournisseur, m.modele, e.periode, e.plafond_usd,
-       'Repris de la chaîne de la désignation en vigueur le 10 décembre 2026 (20261231662600), '
+       'Repris de la chaîne de la désignation en vigueur le 10 décembre 2026 (20261231665040), '
        || 'qui réglait aussi les zones. Les deux chaînes se règlent désormais à part dans la tour.',
        timestamptz '2026-12-10 00:00:00+00'
   from en_vigueur e

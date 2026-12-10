@@ -3,7 +3,7 @@
  *
  * Décision du dirigeant : une case « À vérifier » se règle d'un seul geste, le crayon. Valeur
  * gardée : « C'est juste » ; valeur changée : « Enregistrer la correction ». Cette épreuve tient
- * la migration 20261231662700 :
+ * la migration 20261231665050 :
  *
  *   - redire un montant lu inscrit une précision, et la proposition la dit CONFIRMÉE ;
  *   - une valeur changée reste une correction (`confirme` faux) ;
