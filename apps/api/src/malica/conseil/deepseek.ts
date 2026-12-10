@@ -15,9 +15,20 @@ import { DEEPSEEK_MODELS, type DeepSeekRole } from "../modeles.ts";
 
 export type { DeepSeekRole };
 
+/** Une partie d'un message : un texte, ou une image (une URL de données `data:image/png;base64,…`). */
+export type PartieDeMessage =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
+
 export interface DeepSeekMessage {
   role: "system" | "user" | "assistant";
   content: string;
+}
+
+/** Un message de l'utilisateur fait de parties : seul un modèle qui lit les images l'accepte. */
+export interface MessageAvecImages {
+  role: "user";
+  content: readonly PartieDeMessage[];
 }
 
 export interface DeepSeekResult {
@@ -51,7 +62,7 @@ export async function callDeepSeek(input: {
    * désignation) ; à défaut, celui que `modeles.ts` attache au rôle.
    */
   model?: string;
-  messages: DeepSeekMessage[];
+  messages: readonly (DeepSeekMessage | MessageAvecImages)[];
   /** Le raisonneur n'accepte ni température ni pénalités : on ne les envoie pas. */
   temperature?: number;
   signal?: AbortSignal;

@@ -145,7 +145,9 @@ function Dossier() {
   const libelle = dossier?.libelle ?? "";
 
   const toutes = dePme.filter(
-    (x) => dossier !== null && dossierDeLaPiece(x.piece, sept.types) === dossier.code,
+    (x) =>
+      dossier !== null &&
+      dossierDeLaPiece(x.piece, sept.types, sept.inconnu?.code ?? null) === dossier.code,
   );
 
   const deLaSociete = toutes.filter((x) => !parSociete || !societe || x.societe === societe);

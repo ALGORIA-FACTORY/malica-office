@@ -27,6 +27,7 @@
  * de ce qu'elle vise.
  */
 import type { PageToken } from "@malica/socle/ports/malica";
+import { glypheNulRemplace } from "@malica/socle/texte-sans-unicode";
 
 /** Une boîte en coordonnées NORMALISÉES — de 0 à 1 dans la page. */
 export interface Boite {
@@ -53,7 +54,8 @@ export function decouperEnMots(
   page: number,
   depuis: number,
 ): PageToken[] {
-  const texte = fragment.trim();
+  // Un glyphe perdu (U+0000) reste perdu, mais dit autrement : aucun U+0000 n'atteint la base.
+  const texte = glypheNulRemplace(fragment).trim();
   if (texte.length === 0) return [];
 
   const total = texte.length;

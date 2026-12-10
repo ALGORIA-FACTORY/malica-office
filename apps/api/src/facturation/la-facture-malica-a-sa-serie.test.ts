@@ -33,7 +33,7 @@ import {
 } from "../relances/courriel-de-notification.ts";
 
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
-import { factureDuCabinet, payerEnLigne } from "./decor-de-facture.ts";
+import { BANQUE_D_ESSAI, factureDuCabinet, payerEnLigne } from "./decor-de-facture.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -53,23 +53,6 @@ async function anneeDuNumero(db: pg.PoolClient): Promise<string> {
   );
   return rows[0]!.annee;
 }
-
-/** Une banque manifestement fausse : jamais une vraie coordonnée dans le dépôt. */
-const BANQUE_D_ESSAI = {
-  serie: "MO-TN-I11",
-  chiffres: 6,
-  adresse: "1 rue de l'Essai\n1000 Ville d'essai",
-  rne: "RNE-ESSAI-0000",
-  site_web: "essai.example",
-  conditions_paiement: "Paiement à réception, par virement (essai).",
-  banque_titulaire: "TITULAIRE D'ESSAI",
-  banque_nom: "BANQUE D'ESSAI",
-  banque_agence: "AGENCE D'ESSAI",
-  banque_rib: "00 000 0000000000000 00",
-  banque_iban: "XX00 0000 0000 0000 0000 0000",
-  banque_bic: "ESSAIXXX",
-  banque_devise: null,
-};
 
 async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {
   const db = await pool!.connect();

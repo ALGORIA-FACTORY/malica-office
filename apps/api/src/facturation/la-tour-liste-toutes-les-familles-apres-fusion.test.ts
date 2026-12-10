@@ -53,6 +53,8 @@ const SUITE_DE_S1A: Record<string, string[]> = {
   "plateforme.a_traiter_de_la_notification_inconnue()": ["notification_inconnue"],
   // Décision du CEO du 30/11/2026 (S23) : une société sans licence est bloquée et listée.
   "plateforme.a_traiter_de_la_societe_sans_licence()": ["societe_sans_licence"],
+  // MAL-20 (10 décembre 2026) : une montée demandée qui attend son règlement (virement).
+  "plateforme.a_traiter_de_la_montee_a_regler()": ["montee_a_regler"],
 };
 
 /** S1b : cinq familles, rendues par `a_traiter_s1b`. */

@@ -33,6 +33,7 @@ import { motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
 import { piecesALire, statutDeLaPieceLue } from "@/lib/lecture";
 import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
 import { statutDuCircuit, TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
+import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { MOT_PME, motDuStatut } from "@/lib/statut";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { LectureLaPlusBasse } from "@/components/malica/lecture-la-plus-basse";
@@ -264,6 +265,14 @@ function Bibliotheque() {
     () => aLireHorsDeLaFile(piecesALire(brutes), pme.file.elements),
     [brutes, pme.file.elements],
   );
+  /*
+   * Les pièces dont une case reste « À vérifier » (9 décembre 2026, « un geste ») : la puce mène à
+   * la première ; régler ses cases (« C'est juste » ou une correction) la fait sortir du compte.
+   */
+  const aVerifier = useMemo(
+    () => brutes.filter((p) => STATUTS_PRECISABLES.has(p.status) && (p.casesAVerifier ?? 0) > 0),
+    [brutes],
+  );
   const { toutes, parSiege, parSociete, nomDeSociete, chargement, parSieges, ouvrirSaSociete } =
     usePiecesDesSocietes();
   // Les sociétés d'un lot à exporter, avec le nombre de pièces de chacune : la feuille
@@ -326,7 +335,9 @@ function Bibliotheque() {
   /** Les dossiers présents dans un lot, dans l'ordre de l'accueil. */
   const dossiersDe = (ps: readonly PieceLue[]) =>
     sept.dossiers
-      .filter((d) => ps.some((p) => dossierDeLaPiece(p, sept.types) === d.code))
+      .filter((d) =>
+        ps.some((p) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null) === d.code),
+      )
       .map((d) => d.libelle)
       .join(" · ");
 
@@ -479,11 +490,22 @@ function Bibliotheque() {
         <TransmettreCeQuiReste pieces={brutes} />
 
         {/* Les pièces remises « à plus tard » : on les retrouve d'ici aussi. */}
-        {aLire.length > 0 ? (
+        {aLire.length > 0 || aVerifier.length > 0 ? (
           <div className="fil">
-            <Link to="/pme/a-lire" className="alire">
-              {t("pme.list.aLire", { count: aLire.length })}
-            </Link>
+            {aVerifier.length > 0 ? (
+              <Link
+                to="/pme/piece/$pieceId"
+                params={{ pieceId: aVerifier[0]!.id }}
+                className="alire"
+              >
+                {t("pme.list.aVerifier", { count: aVerifier.length })}
+              </Link>
+            ) : null}
+            {aLire.length > 0 ? (
+              <Link to="/pme/a-lire" className="alire">
+                {t("pme.list.aLire", { count: aLire.length })}
+              </Link>
+            ) : null}
           </div>
         ) : null}
 
@@ -582,7 +604,8 @@ function Bibliotheque() {
                       </span>
                       <span className="mt">
                         {[
-                          sept.parCode(dossierDeLaPiece(p, sept.types))?.libelle ?? null,
+                          sept.parCode(dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null))
+                            ?.libelle ?? null,
                           jour(p),
                           // Une retenue à la source : le montant est le net à payer, le TTC et
                           // la retenue se disent ici, comme sur la fiche (23 novembre 2026).
@@ -782,7 +805,7 @@ function TableauDuBureau({
   const [avecRetenue, setAvecRetenue] = useState(false);
   const [coches, setCoches] = useState<ReadonlySet<string>>(new Set());
 
-  const dossierDe = (p: PieceLue) => dossierDeLaPiece(p, sept.types);
+  const dossierDe = (p: PieceLue) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null);
   const etatDeLaPiece = (p: PieceLue) =>
     p.status === "capturee" ? null : statutDuCircuit(p).statut;
   const choisi = sept.parCode(dossier);

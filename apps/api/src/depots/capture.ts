@@ -26,6 +26,7 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import {
   construireLaVue,
+  GRILLE_DE_LA_PIECE_NON_RECONNUE,
   type ChampLuPourLaVue,
   type CitationDeLaVue,
   type EcranDeLaFamille,
@@ -37,6 +38,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
+  NoteDeLaPiece,
   RangementPrive,
   ChampObserve,
   EtatDUnTravail,
@@ -71,6 +73,7 @@ import {
   lireLeContexteDuSudoku,
   modeDuSudoku,
   relectureDesCellules,
+  zonesParIa,
   type ChampsLusAInscrire,
   type ContexteDuSudoku,
   type ContexteDuSudokuBranche,
@@ -100,6 +103,11 @@ interface VerdictDeLecture {
  * au journal d'audit, tant que la pièce n'a pas été lue. `motif` est le CODE de
  * la base ; l'écran le traduit, ce fichier n'écrit aucune phrase (R4).
  */
+/** Le nom de l'émetteur : une précision qui n'est pas un « champ de lecture », mais se confirme. */
+const CHAMP_DE_L_EMETTEUR = "issuer";
+/** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
+const CHAMP_DE_LA_DATE = "document_date";
+
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
     from event_log_v e
@@ -635,7 +643,7 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir
+        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir, j.cases_a_verifier
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
@@ -646,7 +654,19 @@ async function piecesLuesDe(
                     exists (select 1 from jsonb_array_elements(a.controles) c
                              where c ->> 'code' = 'nature_piece'
                                and (c -> 'preuves' ->> 'avoir' = 'true'
-                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir
+                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir,
+                    -- Les cases que le jugement dit « à vérifier » et qu'aucune précision n'a
+                    -- encore réglées (« C'est juste » ou une correction, 9 décembre 2026) : la
+                    -- Bibliothèque les compte. Les états par champ, comme lectureDesChamps.
+                    (select count(*)::int
+                       from jsonb_array_elements(a.controles) c
+                       cross join lateral jsonb_each(
+                         case when jsonb_typeof(c -> 'preuves' -> 'etats') = 'object'
+                              then c -> 'preuves' -> 'etats' else '{}'::jsonb end) e(champ, v)
+                      where c ->> 'code' = 'confiance_lecture' and v ->> 'etat' = 'a_verifier'
+                        and not exists (select 1 from precisions_v q
+                                         where q.piece_id = a.piece_id and q.champ = e.champ)
+                    ) as cases_a_verifier
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -722,6 +742,156 @@ async function piecesLuesDe(
     tenantId,
     pieces: parSociete.get(tenantId.toLowerCase()) ?? [],
   }));
+}
+
+/** L'écran de famille d'une grille (`ref.grille_ecran`), en vigueur, pour un pack. */
+const ECRAN_DE_LA_GRILLE = `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
+   from ref.grille_ecran e
+  where e.pack_version_id = $1 and e.grille_code = $2
+    and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+  order by e.valid_from desc
+  limit 1`;
+
+function versEcranDeLaFamille(
+  e:
+    | {
+        famille: string;
+        groupe_cle: string | null;
+        controle: EcranDeLaFamille["controle"];
+        onglets: string[];
+        echeance_posee: boolean;
+      }
+    | undefined,
+): EcranDeLaFamille | null {
+  return e
+    ? {
+        famille: e.famille,
+        groupeCle: e.groupe_cle,
+        controle: e.controle,
+        onglets: e.onglets,
+        echeancePosee: e.echeance_posee,
+      }
+    : null;
+}
+
+/**
+ * La vue d'une pièce lue sans AUCUNE valeur retenue : sa dernière lecture n'a rendu aucun champ.
+ *
+ * - Lue SANS grille (`20261231661810`) : ni son titre ni sa déclaration n'ont désigné de type ;
+ *   l'écran est celui de la grille réservée (`GRILLE_DE_LA_PIECE_NON_RECONNUE`) : il dit le type
+ *   choisi par la personne, ou « Autre » (décision du dirigeant, 9 décembre 2026).
+ * - Lue sous une grille qui a son écran, sans champ lu (un bulletin de paie que le moteur n'a pas
+ *   prouvé) : l'écran de SA grille, sans valeur — jamais celui d'une facture (recette du
+ *   9 décembre 2026 : un bulletin, une déclaration mensuelle retombaient sur « TND TTC »).
+ *
+ * `null` : la pièce n'a pas été lue, ou sa grille n'a pas d'écran (une facture).
+ */
+async function vueSansChampLu(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+  const { rows } = await db.query<{ grille: string | null; sans: boolean }>(
+    `select x.grille_code as grille, x.grille_id is null as sans from capture.champs_lus x
+      where x.piece_id = $1 order by x.created_at desc, x.lecture_id limit 1`,
+    [pieceId],
+  );
+  const derniere = rows[0];
+  if (!derniere) return null;
+  if (derniere.sans) return vueDeLEcranSeul(db, pieceId, GRILLE_DE_LA_PIECE_NON_RECONNUE);
+  return derniere.grille ? vueDeLEcranSeul(db, pieceId, derniere.grille) : null;
+}
+
+/**
+ * Le type PRÉCIS que la personne a choisi au crayon (`capture.precisions`, champ `grille`,
+ * 9 décembre 2026), ou `null`. Il ne vaut que s'il n'a pas été suivi d'un autre type : choisir
+ * ensuite « Relevé bancaire » défait « Chèque ». Le choix d'une grille inscrit son type dans la même
+ * transaction, à la même heure : les deux tiennent ensemble.
+ */
+/** Un jeton du plan (`token_plan_v`), ses coordonnées en nombres. */
+function jetonDuPlan(t: Record<string, unknown>) {
+  return {
+    page: Number(t["page"]),
+    ordinal: Number(t["ordinal"]),
+    text: t["text"] as string,
+    x0: Number(t["x0"]),
+    y0: Number(t["y0"]),
+    x1: Number(t["x1"]),
+    y1: Number(t["y1"]),
+  };
+}
+
+async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
+  const { rows } = await db.query<{ grille: string }>(
+    `select g.valeur as grille
+       from precisions_v g
+      where g.piece_id = $1 and g.champ = 'grille'
+        and g.decided_at >= coalesce((select max(t.decided_at) from precisions_v t
+                                       where t.piece_id = $1 and t.champ = 'document_kind'),
+                                     g.decided_at)
+      order by g.decided_at desc, g.id
+      limit 1`,
+    [pieceId],
+  );
+  return rows[0]?.grille ?? null;
+}
+
+/**
+ * Le type que la personne a choisi APRÈS la dernière lecture inscrite n'a aucun écran de famille
+ * (`ref.grille_ecran.type_au_crayon`) : une facture, un avoir, un bon de commande… La pièce lue
+ * comme un chèque puis corrigée en facture d'achat prend alors l'écran commun : la lecture d'avant
+ * ne décide plus de son écran (revue de la PR 520). Un type précis choisi ensuite au crayon
+ * (`grille`) l'emporte, comme partout.
+ */
+async function typeChoisiSansEcran(db: Requete, pieceId: string): Promise<boolean> {
+  const { rows } = await db.query<{ sans: boolean }>(
+    `with dit as (
+       select q.valeur, q.decided_at
+         from precisions_v q
+        where q.piece_id = $1 and q.champ in ('document_kind', 'grille')
+        order by q.decided_at desc, q.id
+        limit 1)
+     select not exists (select 1 from ref.grille_ecran e where e.type_au_crayon = d.valeur) as sans
+       from dit d
+       join precisions_v k on k.piece_id = $1 and k.champ = 'document_kind'
+                          and k.decided_at = d.decided_at and k.valeur = d.valeur
+      -- Une pièce jamais lue n'a pas de lecture d'avant : la règle ne la touche pas.
+      where d.decided_at > (select max(l.created_at) from capture.champs_lus l
+                             where l.piece_id = $1)`,
+    [pieceId],
+  );
+  return rows[0]?.sans ?? false;
+}
+
+/**
+ * La vue d'une pièce dont l'écran n'affirme AUCUNE valeur : la pièce non reconnue, ou un document
+ * de référence (statuts, extrait RNE, attestation CNSS, contrat, bail) que la décision du dirigeant
+ * du 9 décembre 2026 réduit à son type et à son aperçu — sa grille n'a aucune ligne de vue. L'écran
+ * est celui que `ref.grille_ecran` décrit pour la grille, au pack du dossier ; `null` sans écran.
+ */
+async function vueDeLEcranSeul(
+  db: Requete,
+  pieceId: string,
+  grille: string,
+): Promise<VueDeLaLecture | null> {
+  const { rows } = await db.query<{ pack: string }>(
+    `select jp.id as pack
+       from pieces_v pv
+       join organizations_v o on o.id = pv.tenant_id
+       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+      where pv.id = $1
+      order by jp.effective_from desc
+      limit 1`,
+    [pieceId],
+  );
+  const pack = rows[0]?.pack;
+  if (!pack) return null;
+  const { rows: ecrans } = await db.query<{
+    famille: string;
+    groupe_cle: string | null;
+    controle: EcranDeLaFamille["controle"];
+    onglets: string[];
+    echeance_posee: boolean;
+  }>(ECRAN_DE_LA_GRILLE, [pack, grille]);
+  const ecran = versEcranDeLaFamille(ecrans[0]);
+  if (!ecran) return null;
+  return construireLaVue(grille, [], [], { montant: (m) => m }, ecran);
 }
 
 /** Le sens (achat ou vente) que porte un type déclaré, ou `null`. */
@@ -848,6 +1018,7 @@ function versPieceLue(
     typeLuDocument: typee ? typeLuDocument : null,
     typeSansTotal: typee ? r["type_sans_total"] === true : false,
     alerte,
+    casesAVerifier: Number(juge?.["cases_a_verifier"] ?? 0),
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
     suivi: versSuivi(r),
@@ -1040,6 +1211,52 @@ export const capture = {
     return rows.map((r) => ({ pieceId: r.piece_id, rayon: r.rayon, nom: r.nom }));
   },
 
+  /**
+   * La note d'une pièce : son texte (s'il y en a une et que l'appelant lit la pièce — la politique
+   * de la table suit `app.piece_lisible`), si elle se change encore, et sa longueur maximale (le
+   * réglage de la Tour). Rien n'en part vers un modèle.
+   */
+  async noteDeLaPiece(db: Requete, pieceId: string): Promise<NoteDeLaPiece> {
+    const { rows } = await db.query<{
+      texte: string | null;
+      ecrite_le: Date | null;
+      modifiable: boolean;
+      longueur_max: number;
+    }>(
+      `select n.texte, n.ecrite_le,
+              app.note_de_piece_modifiable($1::uuid) as modifiable,
+              app.note_de_piece_longueur_max() as longueur_max
+         from (select 1) x
+         left join capture.notes_de_piece n on n.piece_id = $1::uuid`,
+      [pieceId],
+    );
+    const r = rows[0]!;
+    return {
+      texte: r.texte,
+      ecriteLe: r.ecrite_le ? new Date(r.ecrite_le).toISOString() : null,
+      modifiable: r.modifiable,
+      longueurMax: Number(r.longueur_max),
+    };
+  },
+
+  /** Écrire, remplacer ou (vide) effacer la note d'une pièce, par sa porte. La base borne et fige. */
+  async ecrireLaNote(
+    db: Requete,
+    pieceId: string,
+    texte: string,
+  ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }> {
+    if (typeof texte !== "string") throw new Error("refus.saisie.mal_formee");
+    const { rows } = await db.query<{
+      r: { pieceId: string; texte: string | null; ecriteLe: string | null };
+    }>(`select public.piece_note_ecrire($1, $2) as r`, [pieceId, texte]);
+    const r = rows[0]!.r;
+    return {
+      pieceId: r.pieceId,
+      texte: r.texte,
+      ecriteLe: r.ecriteLe ? new Date(r.ecriteLe).toISOString() : null,
+    };
+  },
+
   /** Ranger un papier privé : son rayon, et son nom s'il en a un. Pour soi seul. */
   async rangerPrive(
     db: Requete,
@@ -1145,6 +1362,8 @@ export const capture = {
       { rows: juge },
       { rows: exposant },
       { rows: archive },
+      { rows: client },
+      { rows: remise },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1164,10 +1383,13 @@ export const capture = {
       db.query(
         `select distinct on (champ) champ, valeur, decided_at,
                 app.est_un_champ_de_lecture(champ) as de_lecture,
-                case when app.est_un_champ_de_lecture(champ)
-                     then app.auteur_d_une_precision(id) end as par
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
+                     then app.auteur_d_une_precision(id) end as par,
+                -- « C'est juste » : la précision redit la valeur lue (9 décembre 2026).
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
+                     then app.precision_confirme_la_lecture(id) end as confirme
            from precisions_v where piece_id = $1 order by champ, decided_at desc`,
-        [pieceId],
+        [pieceId, [CHAMP_DE_L_EMETTEUR, CHAMP_DE_LA_DATE]],
       ),
       db.query(`select ${REFUS_DE_LECTURE} as lecture_refusee from pieces_v p where p.id = $1`, [
         pieceId,
@@ -1212,6 +1434,57 @@ export const capture = {
         `select public.piece_archive_lire($1) as a`,
         [pieceId],
       ),
+      /*
+       * Le client que la dernière lecture a nommé : le champ qui nomme une partie
+       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`. Sur une
+       * vente, l'émetteur est la société elle-même : c'est le client que l'écran nomme
+       * (audit du 9 décembre 2026).
+       */
+      db.query<{ valeur: string; citation: { page: number; bbox: Record<string, number> } | null }>(
+        `select l.valeur,
+                -- Sa zone : l'union des jetons qu'il cite, dans le plan de la lecture qui fait foi
+                -- (token_plan_v), sur une seule page, comme vueDeLaLecture.
+                (select jsonb_build_object(
+                          'page', min(t.page),
+                          'bbox', jsonb_build_object('x0', min(t.x0)::float8, 'y0', min(t.y0)::float8,
+                                                     'x1', max(t.x1)::float8, 'y1', max(t.y1)::float8))
+                   from jsonb_to_recordset(coalesce(l.citations, '[]'::jsonb)) as c(page int, ordinal int)
+                   join token_plan_v t
+                     on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
+                 having count(*) > 0 and count(distinct t.page) = 1) as citation
+           from capture.champs_lus l
+           join pieces_v pv on pv.id = l.piece_id
+           join organizations_v o on o.id = pv.tenant_id
+           join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+           join ref.grille_parties gp
+             on gp.pack_version_id = jp.id and gp.grille_code = l.grille_code
+            and gp.champ_code = l.champ_code and gp.nature = 'nom'
+            and gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)
+           join ref.grille_champs gc on gc.id = l.grille_champ_id and gc.role = 'client'
+          where l.piece_id = $1 and l.rang is null and nullif(btrim(l.valeur), '') is not null
+            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1
+                                 order by x.created_at desc, x.lecture_id limit 1)
+          limit 1`,
+        [pieceId],
+      ),
+      /*
+       * La remise globale que le sudoku a lue au pied (9 décembre 2026) : elle n'est pas dans
+       * l'extraction, la base HT lue est déjà nette. La fiche la MONTRE, sans crayon. Le champ
+       * se désigne par son concept (R12), pas par le code d'une grille ; une remise de ligne
+       * porte un rang.
+       */
+      db.query<{ valeur: string; prouvee: boolean }>(
+        `select l.valeur, l.statut = 'prouve' as prouvee
+           from capture.champs_lus l
+           join ref.grille_champs gc on gc.id = l.grille_champ_id
+           join ref.concepts c on c.id = gc.concept_id
+          where l.piece_id = $1 and c.code = 'remise' and l.rang is null and l.valeur is not null
+            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1 order by x.created_at desc limit 1)
+          limit 1`,
+        [pieceId],
+      ),
     ]);
 
     const extraction = (ex as Record<string, unknown>[])[0];
@@ -1242,14 +1515,31 @@ export const capture = {
       : { rows: [] };
     const typeSelonLeCote = rangement[0]?.selon_le_cote === true;
     const corrections: CorrectionDeLecture[] = (prec as Record<string, unknown>[])
-      .filter((r) => r["de_lecture"] === true)
+      /*
+       * La date dite au crayon corrige la lecture quand une date AVAIT été lue (10 décembre 2026) ;
+       * donnée à une pièce sans date lue, elle comble un manque et n'est pas une correction.
+       */
+      .filter(
+        (r) =>
+          r["de_lecture"] === true ||
+          (r["champ"] === CHAMP_DE_LA_DATE && valeurDuChemin(brutLu, CHAMP_DE_LA_DATE) !== null),
+      )
       .map((r) => ({
         champ: r["champ"] as string,
         valeur: r["valeur"] as string,
         lue: valeurDuChemin(brutLu, r["champ"] as string),
         par: (r["par"] as string | null) ?? null,
         le: new Date(r["decided_at"] as string).toISOString(),
+        confirme: r["confirme"] === true,
       }));
+    /*
+     * Ce que la personne a CONFIRMÉ (« C'est juste », 9 décembre 2026) : les champs de la lecture
+     * et le nom de l'émetteur dont la dernière précision redit la valeur lue. Le cabinet le voit
+     * avant de valider.
+     */
+    const confirmations = (prec as Record<string, unknown>[])
+      .filter((r) => r["confirme"] === true)
+      .map((r) => ({ champ: r["champ"] as string, par: (r["par"] as string | null) ?? null }));
     const payloadRendu = (() => {
       const brutPayload = extraction?.["payload"];
       if (!brutPayload || typeof brutPayload !== "object") return brutPayload;
@@ -1258,8 +1548,8 @@ export const capture = {
         p["document_kind"] = precisions["document_kind"];
       }
       if (precisions["sens"]) p["document_kind"] = precisions["sens"];
-      // La date donnée à la main complète une date non lue — jamais une date
-      // lue. Sans elle, la fiche redemandait la date pour toujours.
+      // La date donnée à la main l'emporte sur la date lue (10 décembre 2026,
+      // `dateDeLaPiece`). Sans elle, la fiche redemandait la date pour toujours.
       const date = dateDeLaPiece(
         p["document_date"] as string | null | undefined,
         precisions["document_date"],
@@ -1288,6 +1578,7 @@ export const capture = {
         : null,
       precisions,
       corrections,
+      confirmations,
       prouves:
         (juge as Record<string, unknown>[])[0]?.["etat"] === "tranche" &&
         Array.isArray((juge as Record<string, unknown>[])[0]?.["fermes"])
@@ -1318,6 +1609,8 @@ export const capture = {
           ? null
           : Number((exposant as Record<string, unknown>[])[0]!["exposant"]),
       archive: archive[0]?.a ?? null,
+      client: client[0]?.valeur ?? null,
+      remiseLue: remise[0] ?? null,
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,
@@ -1326,21 +1619,19 @@ export const capture = {
         motif: string;
         le: string;
       } | null,
-      citations: (cit as Record<string, unknown>[]).map((c) => ({
-        field: c["field"] as string,
-        page: Number(c["page"]),
-        bbox: c["bbox"] ?? { x0: 0, y0: 0, x1: 0, y1: 0 },
-        zone: (c["zone"] as string | null) ?? null,
-      })),
-      tokens: (tok as Record<string, unknown>[]).map((t) => ({
-        page: Number(t["page"]),
-        ordinal: Number(t["ordinal"]),
-        text: t["text"] as string,
-        x0: Number(t["x0"]),
-        y0: Number(t["y0"]),
-        x1: Number(t["x1"]),
-        y1: Number(t["y1"]),
-      })),
+      citations: [
+        ...(cit as Record<string, unknown>[]).map((c) => ({
+          field: c["field"] as string,
+          page: Number(c["page"]),
+          bbox: c["bbox"] ?? { x0: 0, y0: 0, x1: 0, y1: 0 },
+          zone: (c["zone"] as string | null) ?? null,
+        })),
+        // Le client lu garde sa preuve : la toucher ouvre la pièce sur sa zone.
+        ...(client[0]?.citation
+          ? [{ field: "client", ...client[0].citation, zone: null as string | null }]
+          : []),
+      ],
+      tokens: (tok as Record<string, unknown>[]).map(jetonDuPlan),
     };
   },
 
@@ -1365,6 +1656,7 @@ export const capture = {
     );
     const piece = (pieces as Record<string, unknown>[])[0];
     if (!piece) throw new Error("piece.introuvable");
+    const choisie = await grilleChoisie(db, pieceId);
 
     // Le nom et le matricule du dossier : c'est ce qui permet de dire si la
     // pièce est émise PAR lui (vente) ou POUR lui (achat) — et, quand aucune
@@ -1440,6 +1732,9 @@ export const capture = {
         ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]
           ? { typeDeclare: piece["document_kind"] as string }
           : {}),
+        // La grille que la personne a choisie AU CRAYON, parmi celles d'un même type
+        // (`grilleChoisie`) : elle l'emporte sur le titre imprimé et sur le type déclaré.
+        ...(choisie ? { grilleChoisie: choisie } : {}),
       },
       jurisdiction,
       currency: org["currency"] as string,
@@ -1506,6 +1801,7 @@ export const capture = {
       ...contexte,
       mode: modeDuSudoku(reglages),
       relectureDesCellules: relectureDesCellules(reglages),
+      zonesParIa: zonesParIa(reglages),
     };
   },
 
@@ -1705,7 +2001,14 @@ export const capture = {
       [pieceId],
     );
     const grille = lus[0]?.grille_code;
-    if (!grille) return null;
+    // Le type précis choisi au crayon l'emporte sur la grille lue : la personne a corrigé.
+    const choisie = await grilleChoisie(db, pieceId);
+    if (choisie && choisie !== grille) {
+      const vue = await vueDeLEcranSeul(db, pieceId, choisie);
+      if (vue) return vue;
+    }
+    if (await typeChoisiSansEcran(db, pieceId)) return null;
+    if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<{
       section: RoleDeVue["section"];
       groupe: string | null;
@@ -1733,7 +2036,8 @@ export const capture = {
         order by v.ordre`,
       [pieceId, grille],
     );
-    if (roles.length === 0) return null;
+    // Aucune ligne de vue : l'écran de la grille, s'il en a un, sans aucune valeur affichée.
+    if (roles.length === 0) return vueDeLEcranSeul(db, pieceId, grille);
     const { rows: devises } = await db.query<{ exposant: number }>(
       `select exposant from ref.devises where code = $1`,
       [roles[0]!.devise],
@@ -1745,29 +2049,12 @@ export const capture = {
      */
     const { rows: ecrans } = await db.query<{
       famille: string;
-      groupe_cle: string;
+      groupe_cle: string | null;
       controle: EcranDeLaFamille["controle"];
       onglets: string[];
       echeance_posee: boolean;
-    }>(
-      `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
-         from ref.grille_ecran e
-        where e.pack_version_id = $1 and e.grille_code = $2
-          and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
-        order by e.valid_from desc
-        limit 1`,
-      [roles[0]!.pack, grille],
-    );
-    const e = ecrans[0];
-    const ecran: EcranDeLaFamille | null = e
-      ? {
-          famille: e.famille,
-          groupeCle: e.groupe_cle,
-          controle: e.controle,
-          onglets: e.onglets,
-          echeancePosee: e.echeance_posee,
-        }
-      : null;
+    }>(ECRAN_DE_LA_GRILLE, [roles[0]!.pack, grille]);
+    const ecran = versEcranDeLaFamille(ecrans[0]);
     // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
     const montant = (mineure: string) =>
       decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);
@@ -2089,6 +2376,23 @@ export const capture = {
     return { travailId: r.travail_id, deja: r.deja, pasAvant: r.pas_avant };
   },
 
+  /**
+   * Le plan de jetons de la DERNIÈRE lecture de la pièce, tel que la base le garde : la relecture
+   * sous le type choisi au crayon le rejoue par le moteur seul (`relireSousLeTypeChoisi`), sans
+   * relever la pièce une seconde fois. Vide : la pièce n'a jamais été lue.
+   */
+  async planDeLaPiece(db: Requete, pieceId: string) {
+    const { rows } = await db.query(
+      `select page, ordinal, text, x0, y0, x1, y1, confidence
+         from token_plan_v where piece_id = $1 order by page, ordinal`,
+      [pieceId],
+    );
+    return (rows as Record<string, unknown>[]).map((t) => ({
+      ...jetonDuPlan(t),
+      confidence: t["confidence"] === null ? null : Number(t["confidence"]),
+    }));
+  },
+
   /** Ce qu'une relecture doit savoir avant de payer un modèle (`fabrique.relecture_a_faire`). */
   async relectureAFaire(db: Requete, travailId: string): Promise<RelectureAFaire> {
     const { rows } = await db.query<{
@@ -2134,7 +2438,8 @@ export const capture = {
   },
 
   /**
-   * Donner à la main la date qu'on n'a pas su lire.
+   * Donner à la main la date qu'on n'a pas su lire — ou confirmer, ou corriger, une date lue
+   * (10 décembre 2026 : la date dite l'emporte, `dateDeLaPiece`).
    *
    * ================================================================= POURQUOI
    *

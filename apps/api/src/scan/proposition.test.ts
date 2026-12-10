@@ -149,7 +149,7 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
     assert.ok(montants.includes("1.000"), "timbre");
     assert.equal(r.proposition.pivot.entry_date, JOUR_D_ESSAI);
     assert.equal(r.verdict, "à comptabiliser");
-    // Une date LUE n'est jamais remplacée par une saisie.
+    // Une date LUE n'est jamais remplacée par un jour que l'écran propose sans l'avoir enregistré.
     const saisie = (await rpc("office", "propositionDePiece", piece, "2026-01-01")) as Proposition;
     assert.ok(saisie.ok);
     assert.equal(saisie.proposition.pivot.entry_date, JOUR_D_ESSAI);
@@ -209,13 +209,15 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
     assert.equal(r.proposition.pivot.entry_date, "2026-09-03");
   });
 
-  it("une précision de date ne remplace jamais une date lue", async () => {
+  it("une date dite au crayon l'emporte sur la date lue (10 décembre 2026)", async () => {
+    // Décision du dirigeant : la date « À vérifier » se confirme ou se change, et la date dite
+    // l'emporte. Avant, une précision ne complétait qu'une date absente.
     const piece = await pieceLue("lue-et-precisee", lecture({ numero: "P-LUE-PRECISEE" }));
     await rpc("capture", "daterLaPiece", piece, "2026-08-01");
     const dossier = (await rpc("capture", "dossier", piece)) as {
       extraction: { payload: { document_date?: string | null } };
     };
-    assert.equal(dossier.extraction.payload.document_date, JOUR_D_ESSAI);
+    assert.equal(dossier.extraction.payload.document_date, "2026-08-01");
   });
 
   it("le jour de réception est celui du dossier, pas celui d'UTC", async () => {

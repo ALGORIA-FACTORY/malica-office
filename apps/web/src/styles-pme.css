@@ -1332,6 +1332,7 @@
 [data-surface="pme"] [data-ecran="capture"] .lu .v{flex:1;font-size:.875rem;font-weight:500;letter-spacing:-.015em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.mono{font-family:var(--mono);font-weight:600;letter-spacing:-.03em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.am{color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .lu .k .av{display:block;margin-top:.1875rem;font-size:.75rem;font-weight:600;color:var(--am)}
 [data-surface="pme"] [data-ecran="capture"] .lu .ed{font-size:.6875rem;color:var(--t3);flex:none}
 /* LE DÉTAIL D'UNE PIÈCE TYPÉE (relevé, procès-verbal) — « Vérifier la lecture » (OCR-26, OCR-27).
    Couleurs fonctionnelles seulement : Evergreen = se recoupe, Vermilion = écart, Amber = non lu. Un statut
@@ -1560,6 +1561,8 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.75rem;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source:focus-visible{outline:2px solid var(--tx);outline-offset:2px;border-radius:8px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon{margin:0;border:1px solid var(--dl);background:var(--d0)}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-cadenas{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:var(--t3)}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-cadenas .g{width:16px;height:16px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon:active{background:var(--d2);border-color:var(--tx)}
 [data-surface="pme"] .mot-champ{display:grid;gap:.125rem}
 [data-surface="pme"] .mot-champ .mot{font-size:.75rem;font-weight:600;line-height:1.35;color:var(--t2)}
@@ -3470,3 +3473,18 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .avis-supprimee:not(:empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem;margin:.75rem 0 0;padding:.625rem .875rem;border-radius:var(--r-sm);background:var(--me);color:var(--me-tx)}
 [data-surface="pme"] .avis-supprimee .ic{font-weight:700}
 [data-surface="pme"] .avis-supprimee .dt{font-family:var(--mono);font-size:.8125rem}
+/* La note de la pièce : une ligne « ＋ Note » repliée, un champ ouvert, une lecture après le geste. */
+[data-surface="pme"] [data-ecran="dossier"] .f-note-bloc{margin:1rem var(--gout) 0}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-ajout{display:flex;align-items:center;gap:.625rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece{display:flex;flex-direction:column;gap:.5rem;padding:.75rem 1rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece .lb{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t2)}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece p{margin:0;font-size:.9375rem;line-height:1.5;color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece textarea{min-height:64px;resize:vertical;border:1px solid var(--dl);border-radius:12px;background:var(--d2);color:var(--tx);padding:.625rem .75rem;font-family:inherit;font-size:.9375rem;line-height:1.45;text-align:start}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-piece textarea:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-pied{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-compte{font-family:var(--mono);font-size:.75rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="dossier"] .f-note-pied .f-bouton{padding-inline:1rem}
+/* Les gestes d’un écran sobre : empilés, le principal en tête, pleine largeur. */
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile{display:flex;flex-direction:column;align-items:stretch;gap:.5rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button{width:100%}
+[data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button[data-etat="fait"]{align-self:center}

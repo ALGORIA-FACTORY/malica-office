@@ -12,26 +12,47 @@
 # (SFTP, port 23, la clé montée dans /root/.ssh). Deux dumps restent sur le
 # volume local pour une restauration rapide ; tout le reste est hors site.
 #
+# Chaque dump part avec sa SIGNATURE (signature.sql) : droits, propriétaires,
+# RLS, politiques de la base au moment du dump. restaurer.sh la compare à la
+# base qu'il vient de charger ; c'est elle qui dit qu'une restauration SERT.
+#
 # Quand SAUVEGARDE_SIGNAL_URL est renseignée, chaque sauvegarde réussie
 # l'appelle : la surveillance alerte sur le SILENCE, pas sur un message
 # d'erreur qui pourrait ne jamais partir.
+#
+# Un disque trop plein tait aussi le signal : la sauvegarde est faite, mais
+# au-delà de SAUVEGARDE_DISQUE_MAX % d'occupation (85 par défaut) des pièces
+# ou des dumps, elle échoue sans appeler le signal. Le disque est alors vu
+# par la même alerte, avant qu'une pièce de client ne soit refusée.
 set -euo pipefail
+shopt -s inherit_errexit
+# shellcheck source=commun.sh
+source "$(dirname "$(readlink -f "$0")")/commun.sh"
 
 DUMPS=/sauvegardes
 PIECES=/pieces
-ARGS_SFTP="-i /root/.ssh/id_ed25519 -p 23 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-
-r() { restic -o "sftp.args=$ARGS_SFTP" "$@"; }
-maintenant() { date +%Y-%m-%dT%H:%M:%S; }
+DISQUE_MAX="${SAUVEGARDE_DISQUE_MAX:-85}"
 
 horodatage() { date +%Y%m%d-%H%M%S; }
 
-# Un dump complet, écrit sous un nom provisoire puis renommé : un dump coupé
-# en route ne porte jamais le nom d'un dump valide.
+# Un dump complet et sa signature, écrits sous un nom provisoire puis renommés :
+# un dump coupé en route ne porte jamais le nom d'un dump valide.
 dumper() {
   local dump="$1"
+  local sig="${dump%.dump}.signature"
   echo "[$(maintenant)] dump → $dump"
-  pg_dump -h "${PGHOST:-postgres}" -U "${PGUSER:-postgres}" -d "${PGDATABASE:-malica}" -Fc --no-owner -f "$dump.tmp"
+  # Le format personnalisé garde propriétaires et droits ; c'est à la
+  # restauration de ne pas les jeter. La signature est prise avant et après :
+  # si une migration est passée pendant le dump, elles diffèrent, et ce dump-là
+  # ne part pas avec une signature qui ne serait pas la sienne.
+  signature "$PGDATABASE" >"$sig.tmp"
+  pg_dump -Fc -f "$dump.tmp"
+  if ! signature "$PGDATABASE" | cmp -s - "$sig.tmp"; then
+    rm -f "$dump.tmp" "$sig.tmp"
+    echo "[$(maintenant)] le schéma a changé pendant le dump (un déploiement ?) : dump écarté, à relancer" >&2
+    exit 1
+  fi
+  mv "$sig.tmp" "$sig"
   mv "$dump.tmp" "$dump"
 }
 
@@ -39,7 +60,11 @@ sauvegarder() {
   local dump
   dump="$DUMPS/malica-$(horodatage).dump"
   dumper "$dump"
-  ls -1t "$DUMPS"/malica-*.dump | tail -n +3 | xargs -r rm -f
+  # Les deux plus récents restent sur place, chacun avec sa signature
+  # (l'horodatage du nom se trie comme le temps).
+  find "$DUMPS" -maxdepth 1 -name 'malica-*.dump' | sort -r | tail -n +3 | while read -r ancien; do
+    rm -f "$ancien" "${ancien%.dump}.signature"
+  done
 
   echo "[$(maintenant)] hors site"
   r snapshots >/dev/null 2>&1 || r init
@@ -47,9 +72,29 @@ sauvegarder() {
   r backup --quiet --tag pieces "$PIECES"
   echo "[$(maintenant)] ok : $(du -h "$dump" | cut -f1) de base, $(du -sh "$PIECES" | cut -f1) de pièces"
 
+  disque_sous_le_seuil
+
   if [ -n "${SAUVEGARDE_SIGNAL_URL:-}" ]; then
     curl -fsS --max-time 10 "$SAUVEGARDE_SIGNAL_URL" >/dev/null || echo "[$(maintenant)] le signal n'est pas parti"
   fi
+}
+
+# L'occupation des volumes des pièces et des dumps, en pour cent ; échoue
+# au-delà du seuil, avant le signal.
+disque_sous_le_seuil() {
+  local volume occupe
+  # Un seuil illisible ne bloque pas la sauvegarde, déjà faite : il tait le signal.
+  [[ "$DISQUE_MAX" =~ ^[1-9][0-9]?$ ]] || {
+    echo "[$(maintenant)] SAUVEGARDE_DISQUE_MAX illisible : « $DISQUE_MAX » (un pourcentage de 1 à 99) : le signal ne part pas" >&2
+    exit 1
+  }
+  for volume in "$PIECES" "$DUMPS"; do
+    occupe=$(df -P "$volume" | awk 'NR == 2 { sub(/%/, "", $5); print $5 }')
+    if [ "$occupe" -gt "$DISQUE_MAX" ]; then
+      echo "[$(maintenant)] disque de $volume occupé à $occupe % (seuil $DISQUE_MAX %) : le signal ne part pas" >&2
+      exit 1
+    fi
+  done
 }
 
 # 9 décembre 2026 : la base du pilote avant sa remise à zéro. Le nom ne

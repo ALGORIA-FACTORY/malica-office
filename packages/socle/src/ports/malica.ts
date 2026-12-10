@@ -54,6 +54,14 @@ export interface PageToken {
    */
   relu?: boolean;
   /**
+   * Le modèle qui a lu ce jeton, quand ce n'est pas l'OCR : une zone que le moteur n'a pas
+   * su lire, découpée seule et lue par un modèle de vision (`zones-par-ia.ts`, décision du
+   * dirigeant du 9 décembre 2026). Son texte n'est jamais cru tel quel : le jeton est douteux
+   * pour le moteur, et un champ qui le cite reste « à vérifier · lu par l'IA » tant que le
+   * calcul ou un recoupement ne le prouve pas (`lecture-par-champ.ts`).
+   */
+  luPar?: string;
+  /**
    * Quand l'OCR a lu la page redressée ou remise d'aplomb (une photo prise de travers) et non
    * l'image reçue : l'homographie 3×3, ligne par ligne, qui porte un point de la page lue
    * (coordonnées normalisées, celles de `x0`…`y1`) dans l'image reçue. Le moteur raisonne sur
@@ -190,7 +198,13 @@ export interface ReadFlag {
      * modèle : la règle AVERTIT, elle ne refuse pas — le matricule reste, et
      * l'écran dit qu'il est à vérifier.
      */
-    | "LETTRE_DE_CONTROLE_DISCORDANTE";
+    | "LETTRE_DE_CONTROLE_DISCORDANTE"
+    /**
+     * Le champ cite un jeton qu'un modèle de vision a lu dans une zone découpée, le moteur
+     * n'ayant pas su la lire (`PageToken.luPar`, 9 décembre 2026). `detail` nomme le modèle.
+     * Le drapeau ne refuse rien : il dit d'où vient le texte, et l'état du champ en tient compte.
+     */
+    | "LU_PAR_IA";
   detail?: string;
 }
 
@@ -401,6 +415,15 @@ export interface MalicaPort {
    * relancer la lecture.
    */
   etatDeLecture(pieceId: string): Promise<EtatDeLecture>;
+  /**
+   * Relire une pièce DÉJÀ lue sous le type que la personne vient de choisir au crayon, par le
+   * moteur seul, sur le plan gardé : ni lecteur, ni modèle, ni lecture décomptée. `facture` :
+   * le type est lu par la grille de facture, rien n'est rejoué ; `sans_type` : aucune grille
+   * unique ne lit ce type ; `jamais_lue` : la pièce n'a pas de plan.
+   */
+  relireSousLeType(
+    pieceId: string,
+  ): Promise<{ issue: "relue" | "facture" | "sans_type" | "jamais_lue" }>;
   /**
    * Lancer la lecture sans l'attendre : ce que la file hors ligne demande
    * après avoir déposé les octets. Le dossier dira quand c'est lu.

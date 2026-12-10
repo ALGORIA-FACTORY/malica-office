@@ -60,12 +60,22 @@ export interface CitationDeLaVue {
   };
 }
 
+/**
+ * Le code réservé de `ref.grille_ecran` pour une pièce lue SANS grille : ni son titre ni sa
+ * déclaration n'ont désigné de type (`20261231661810`). Son écran dit que le type n'est pas reconnu.
+ */
+export const GRILLE_DE_LA_PIECE_NON_RECONNUE = "sans_grille";
+
 /** L'écran d'une famille de pièce, tel que `ref.grille_ecran` le décrit. */
 export interface EcranDeLaFamille {
   readonly famille: string;
-  /** Le groupe du résumé qui fait l'information clé. */
-  readonly groupeCle: string;
-  readonly controle: "matricule" | "fermeture" | "moteur";
+  /** Le groupe du résumé qui fait l'information clé ; nul pour le contrôle `type` (rien d'affirmé). */
+  readonly groupeCle: string | null;
+  /**
+   * Ce qui se montre sous l'information clé. `type` : la pièce n'est pas reconnue, la personne
+   * choisit son type (ce qui relance la lecture).
+   */
+  readonly controle: "matricule" | "fermeture" | "moteur" | "type";
   /** Dans l'ordre : `lecture`, `rangees`, `piece`, `suivi`, ou le code d'un groupe du résumé. */
   readonly onglets: readonly string[];
   /** La famille porte une échéance posée par le comptable : Malica ne la calcule jamais. */

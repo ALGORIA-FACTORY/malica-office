@@ -27,10 +27,13 @@ import {
   ligneNormalisee,
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
+import { extraitSigne } from "@malica/socle/engines/tva/des-extraits";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
+import { apprendreDeLAccord } from "../fabrique/apprendre-de-l-accord.ts";
+import { consigner, issueDeLErreur } from "../observabilite/journal.ts";
 import { analyserPiece, exposantDeLaDevise, rejugerLaPiece } from "../scan/analyse.ts";
 import {
   dansLaFenetre,
@@ -181,6 +184,31 @@ function memesLignes(
  * L'écriture VIVANTE de la pièce (toutes ses versions), son pack, sa devise,
  * et si un cabinet l'a prise en charge — `null` si la pièce n'en porte pas.
  */
+/**
+ * L'ACCORD DU CABINET APPREND À LA LECTURE (9 décembre 2026) : la pièce validée devient un
+ * exemple de son format (`fabrique/apprendre-de-l-accord.ts`). Apprendre ne bloque jamais la
+ * validation : un échec revient au point de sauvegarde, se consigne, et l'écriture reste validée.
+ */
+async function apprendreALAccord(db: Requete, pieceId: string): Promise<void> {
+  await db.query("savepoint apprentissage");
+  try {
+    const issue = await apprendreDeLAccord(db, pieceId);
+    await db.query("release savepoint apprentissage");
+    consigner("apprentissage", "ok", {
+      piece: pieceId,
+      detail: issue.inscrit
+        ? { inscrit: true, generation: issue.generationProposee !== null }
+        : { inscrit: false, raison: issue.raison },
+    });
+  } catch (erreur) {
+    await db.query("rollback to savepoint apprentissage");
+    consigner("apprentissage", issueDeLErreur(erreur), {
+      piece: pieceId,
+      detail: { message: (erreur as Error).message },
+    });
+  }
+}
+
 async function ecritureVivante(
   db: Requete,
   pieceId: string,
@@ -369,6 +397,15 @@ async function closLeRetour(db: Requete, pieceId: string, ecritureId: string): P
 const AVEC_LEURS_EXTRAITS = "with choisies as (";
 
 /**
+ * La lecture d'un avoir retranche (MAL-01) : la porte la marque, le Socle la
+ * rend négative (`extraitSigne`). Après les montants corrigés au crayon, que la
+ * personne dit positifs ; avant la conversion d'une pièce en devise, qui relit
+ * l'extrait au contrat et en perdrait la marque.
+ */
+const avecLeSigneDeLAvoir = <T extends { extract: unknown }>(lignes: readonly T[]): T[] =>
+  lignes.map((l) => ({ ...l, extract: extraitSigne(l.extract) }));
+
+/**
  * Les hypothèses du jour d'imputation d'une pièce (`app.jour_d_imputation_tva`,
  * une par exigibilité), et si l'une tombe dans la fenêtre ($2, $3). L'option
  * est celle de la période du dossier en vigueur au JOUR DE LA FACTURE (les
@@ -491,6 +528,7 @@ export const office = {
     if (await memeFactureInscrite(db, pieceId)) throw refusMetier("refus.ecriture.doublon");
     if (vivante) {
       await db.query(`select public.socle_ecriture_review($1, 'valide')`, [vivante.id]);
+      await apprendreALAccord(db, pieceId);
       return vivante.id;
     }
     const etaitEnRetour = await enRetour(db, pieceId);
@@ -519,6 +557,7 @@ export const office = {
     });
     await office.book(db, id);
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
+    await apprendreALAccord(db, pieceId);
     return id;
   },
 
@@ -920,6 +959,9 @@ export const office = {
       [id, vivante?.id ?? null],
     );
     if (etaitEnRetour) await closLeRetour(db, input.pieceId, id);
+    // Ce que l'écriture change à la lecture, la personne qui a déposé la pièce le sait (9 décembre
+    // 2026) : la base compare et notifie, une fois par écriture.
+    await db.query(`select public.piece_corrections_du_cabinet_dire($1)`, [input.pieceId]);
     return id;
   },
 
@@ -1343,14 +1385,16 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     return extraitsEnDeviseDuDossier(
       db,
-      await avecLesMontantsCorriges(
-        db,
-        (rows as Record<string, unknown>[])
-          .filter((r) => dansLaFenetre(jourDuMois(r, mois).jour, from, to))
-          .map((r) => ({
-            pieceId: r["piece_id"] as string,
-            extract: r["payload"],
-          })),
+      avecLeSigneDeLAvoir(
+        await avecLesMontantsCorriges(
+          db,
+          (rows as Record<string, unknown>[])
+            .filter((r) => dansLaFenetre(jourDuMois(r, mois).jour, from, to))
+            .map((r) => ({
+              pieceId: r["piece_id"] as string,
+              extract: r["payload"],
+            })),
+        ),
       ),
     );
   },
@@ -1456,25 +1500,27 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     return extraitsEnDeviseDuDossier(
       db,
-      await avecLesMontantsCorriges(
-        db,
-        (rows as Record<string, unknown>[]).flatMap((r) => {
-          /** Le jour où la pièce pèse dans la TVA (app.jour_d_imputation_tva). */
-          const { jour } = jourDuMois(r, mois);
-          return dansLaFenetre(jour, from, to)
-            ? [
-                {
-                  pieceId: r["piece_id"] as string,
-                  extract: r["payload"],
-                  // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
-                  transmiseLe: r["transmise_le"]
-                    ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
-                    : jour,
-                  imputeeLe: jour,
-                },
-              ]
-            : [];
-        }),
+      avecLeSigneDeLAvoir(
+        await avecLesMontantsCorriges(
+          db,
+          (rows as Record<string, unknown>[]).flatMap((r) => {
+            /** Le jour où la pièce pèse dans la TVA (app.jour_d_imputation_tva). */
+            const { jour } = jourDuMois(r, mois);
+            return dansLaFenetre(jour, from, to)
+              ? [
+                  {
+                    pieceId: r["piece_id"] as string,
+                    extract: r["payload"],
+                    // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
+                    transmiseLe: r["transmise_le"]
+                      ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
+                      : jour,
+                    imputeeLe: jour,
+                  },
+                ]
+              : [];
+          }),
+        ),
       ),
     );
   },

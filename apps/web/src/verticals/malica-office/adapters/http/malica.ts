@@ -85,6 +85,12 @@ export function creerMalicaHttp(): MalicaPort {
       });
     },
 
+    relireSousLeType(pieceId: string) {
+      return appelerRoute(`/lectures/${pieceId}/sous-le-type`, {
+        suivi: suiviDesArguments([pieceId]),
+      });
+    },
+
     async demanderLaLecture(
       pieceId: string,
       suivi?: SuiviDeTrace | null,

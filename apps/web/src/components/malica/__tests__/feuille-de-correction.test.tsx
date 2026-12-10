@@ -297,3 +297,46 @@ describe("la feuille du crayon pour la retenue à la source non lue", () => {
     expect(screen.queryByText("pme.crayon.aide")).toBeNull();
   });
 });
+
+describe("la feuille du crayon pour la date (10 décembre 2026)", () => {
+  afterEach(cleanup);
+  const date = (surcharge: Partial<Parameters<typeof FeuilleDeCorrection>[0]> = {}) =>
+    monter({
+      champ: "Date",
+      genre: "date",
+      lu: "03/11/2026",
+      luCanonique: "2026-11-03",
+      ...surcharge,
+    });
+
+  it("s'ouvre sur la date retenue, et la garder telle que lue, c'est « C'est juste »", () => {
+    const g = date();
+    const champ = screen.getByLabelText("pme.crayon.champDate") as HTMLInputElement;
+    expect(champ.type).toBe("date");
+    expect(champ.value).toBe("2026-11-03");
+    fireEvent.click(screen.getByRole("button", { name: "pme.crayon.cestJuste" }));
+    expect(g.onEnregistrer).toHaveBeenCalledWith("2026-11-03");
+  });
+
+  it("une autre date s'enregistre comme une correction", () => {
+    const g = date();
+    fireEvent.change(screen.getByLabelText("pme.crayon.champDate"), {
+      target: { value: "2026-11-08" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "pme.crayon.enregistrer" }));
+    expect(g.onEnregistrer).toHaveBeenCalledWith("2026-11-08");
+  });
+
+  it("une date déjà corrigée rouvre la date dite, pas la date lue", () => {
+    date({ retenue: "2026-11-08" });
+    expect((screen.getByLabelText("pme.crayon.champDate") as HTMLInputElement).value).toBe(
+      "2026-11-08",
+    );
+  });
+
+  it("une date à venir ne se propose pas au sélecteur", () => {
+    date();
+    const max = (screen.getByLabelText("pme.crayon.champDate") as HTMLInputElement).max;
+    expect(max).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});

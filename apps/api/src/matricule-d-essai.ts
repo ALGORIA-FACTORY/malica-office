@@ -21,9 +21,20 @@ type Tirage = (min: number, max: number) => number;
 
 let compteur = 0;
 
+/**
+ * Sans générateur graine, les sept chiffres sont tous tirés (le premier jamais nul, comme avant) (CI du 9 décembre 2026, lot 3/4 :
+ * « refus.societe.matricule_archive ») : chaque fichier d'épreuve est un processus dont le
+ * compteur repart de zéro, si bien que quatre chiffres tirés seulement (9 000 × 26 formes par
+ * valeur du compteur) se recroisaient d'une épreuve à l'autre sur la même base, y compris avec
+ * les sociétés déjà archivées. Avec un générateur graine (jeu synthétique), la forme reste celle
+ * d'avant : ses matricules ne changent pas d'une génération à l'autre.
+ */
 export function matriculeDEssai(tva = "A", categorie = "M", tirer: Tirage = randomInt): string {
   compteur = (compteur + 1) % 1000;
-  const chiffres = String(tirer(1_000, 9_999)).padStart(4, "0") + String(compteur).padStart(3, "0");
+  const chiffres =
+    tirer === randomInt
+      ? String(tirer(1_000_000, 10_000_000))
+      : String(tirer(1_000, 9_999)).padStart(4, "0") + String(compteur).padStart(3, "0");
   const lettre = String.fromCharCode(65 + tirer(0, 26));
   return `${chiffres}${lettre}/${tva}/${categorie}/000`;
 }

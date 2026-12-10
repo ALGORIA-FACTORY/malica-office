@@ -70,6 +70,7 @@ import {
   libelleDeLAction,
   libelleDuChamp,
   libelleDuCode,
+  signalementDuCabinet,
   libelleDuService,
 } from "@/lib/champ-lisible";
 import { feuDuStatut, montantDuTitre } from "@/lib/file-cabinet";
@@ -1166,9 +1167,12 @@ function CabinetReviewDeLaPiece() {
             </>
           ) : null}
 
-          <CorrectionsDeLaLecture corrections={dossier.data.corrections ?? []} />
+          <CorrectionsDeLaLecture
+            corrections={dossier.data.corrections ?? []}
+            confirmations={dossier.data.confirmations ?? []}
+          />
 
-          {extraction && extraction.flags.length > 0 ? (
+          {extraction && grouperLesSignalements(extraction.flags).length > 0 ? (
             <div className="border border-s-2 border-border border-s-signal-warn bg-card p-3">
               <button
                 type="button"
@@ -1354,6 +1358,7 @@ function grouperLesSignalements(
     { code: string; detail: string | undefined; champs: string[] }
   >();
   for (const f of flags) {
+    if (!signalementDuCabinet(f.code)) continue;
     const cle = `${f.code}|${f.detail ?? ""}`;
     const vu = parCause.get(cle);
     if (vu) {

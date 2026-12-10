@@ -95,7 +95,8 @@
         "public.socle_ecriture_propose",
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
-        "public.stocks_inventaire_constater"
+        "public.stocks_inventaire_constater",
+        "public.piece_note_ecrire"
       ]
     },
     {
@@ -361,7 +362,7 @@
     {
       "objet": "fabrique.exemples",
       "privilege": "INSERT",
-      "chemins": ["fabrique.exemple_qualifier"]
+      "chemins": ["fabrique.exemple_de_l_accord", "fabrique.exemple_qualifier"]
     },
     {
       "objet": "fabrique.promotions",
@@ -638,6 +639,21 @@
       "objet": "tiers.auxiliaires",
       "privilege": "UPDATE",
       "chemins": ["public.tiers_activer", "public.tiers_classer", "public.tiers_modifier"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "DELETE",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "INSERT",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "UPDATE",
+      "chemins": ["public.piece_note_ecrire"]
     }
   ]
 }

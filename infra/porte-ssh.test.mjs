@@ -722,7 +722,7 @@ describe("la sauvegarde d'avant la remise à zéro", () => {
     )?.[1];
     assert.equal(nom, "avant-remise-a-zero-");
     assert.ok(!nom.startsWith("malica-"));
-    assert.match(source, /ls -1t "\$DUMPS"\/malica-\*\.dump \| tail -n \+3/);
+    assert.match(source, /find "\$DUMPS" -maxdepth 1 -name 'malica-\*\.dump' \| sort -r \| tail -n \+3/);
     assert.match(source, /^avant-remise-a-zero\) avant_remise_a_zero ;;$/m);
   });
 });

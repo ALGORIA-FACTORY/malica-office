@@ -771,6 +771,8 @@ export function buildExtractFromTokenPlan(params: {
     });
   }
 
+  flags.push(...drapeauxLusParIa(citations, tokens));
+
   const parsed = ExtractV1.safeParse(candidate);
   return {
     contract: parsed.success ? "extract.v1" : "extract.v1.partiel",
@@ -779,4 +781,29 @@ export function buildExtractFromTokenPlan(params: {
     flags,
     valid: parsed.success,
   };
+}
+
+/**
+ * Un drapeau `LU_PAR_IA` par champ dont un jeton cité a été lu par un modèle de vision
+ * (`PageToken.luPar`, `zones-par-ia.ts`) : il dit d'où vient le texte, au journal et au cabinet,
+ * et l'état du champ en tient compte (`lecture-par-champ.ts`). Il ne refuse rien.
+ */
+export function drapeauxLusParIa(
+  citations: readonly FieldCitation[],
+  tokens: readonly PageToken[],
+): ReadFlag[] {
+  const parPlace = new Map(tokens.map((t) => [`${t.page}:${t.ordinal}`, t]));
+  const vus = new Set<string>();
+  const drapeaux: ReadFlag[] = [];
+  for (const c of citations) {
+    if (vus.has(c.field)) continue;
+    for (let o = c.ordinal; o <= (c.ordinalEnd ?? c.ordinal); o++) {
+      const modele = parPlace.get(`${c.page}:${o}`)?.luPar;
+      if (!modele) continue;
+      vus.add(c.field);
+      drapeaux.push({ field: c.field, code: "LU_PAR_IA", detail: modele });
+      break;
+    }
+  }
+  return drapeaux;
 }

@@ -111,12 +111,206 @@ function montantDuJeton(j: JetonDuSudoku): number | null {
 
 const unites = (n: number): string => String(n);
 
+/** Une suite de sens (+1 crédit, −1 débit) au plus pour fermer un extrait sans colonne de solde. */
+const SENS_A_ESSAYER_AU_PLUS = 12;
+
+interface MontantDeFin {
+  readonly v: number;
+  readonly jetons: readonly JetonDuSudoku[];
+  /** −1 quand la ligne imprime le sens débiteur (« (D) », un signe moins), sinon +1. */
+  readonly signe: 1 | -1;
+}
+
+/**
+ * Le montant qui FINIT la ligne, lu dans le texte des jetons (un montant que l'espace des milliers
+ * a coupé en deux jetons se lit entier), à la précision de la devise ; un suffixe « (C) » / « (D) »
+ * est admis après lui. Rend les jetons qui le portent (R2).
+ */
+function montantDeFin(ligne: readonly JetonDuSudoku[], decimales: number): MontantDeFin | null {
+  let texte = "";
+  const spans: { debut: number; fin: number; j: JetonDuSudoku }[] = [];
+  for (const j of ligne) {
+    if (texte !== "") texte += " ";
+    spans.push({ debut: texte.length, fin: texte.length + j.texte.length, j });
+    texte += j.texte;
+  }
+  const m = new RegExp(
+    `(?:^|\\s)([-−–]\\s*)?(\\d{1,3}(?:[ \u00a0\u202f]\\d{3})*[,.]\\d{${decimales}})(?:\\s*\\(\\s*([CD])\\s*\\))?$`,
+    "u",
+  ).exec(texte);
+  if (!m) return null;
+  const debut = m.index + m[0].length - m[0].trimStart().length;
+  const porteurs = spans.filter((s) => s.fin > debut).map((s) => s.j);
+  const v = Number(m[2]!.replace(/\D/gu, ""));
+  return { v, jetons: porteurs, signe: m[1] || m[3] === "D" ? -1 : 1 };
+}
+
+/** Les jetons de `a` couvrent-ils, en abscisse, une part de la boîte `b` ? */
+const chevauche = (a: readonly JetonDuSudoku[], b: JetonDuSudoku): boolean =>
+  Math.min(...a.map((j) => j.x0)) < b.x1 && Math.max(...a.map((j) => j.x1)) > b.x0;
+
+/**
+ * L'extrait de compte SANS colonne de solde (« Date Libellé Débit Crédit », l'ancien et le nouveau
+ * solde sur leur ligne datée) : aucun solde progressif ne dit le sens d'un mouvement. Il se prouve
+ * par la fermeture de l'extrait entier : ancien solde + crédits − débits = nouveau solde.
+ *
+ * - un montant posé sous UNE colonne (sa boîte chevauche l'en-tête « Débit » ou « Crédit », et lui
+ *   seul) a le sens de sa colonne ; la fermeture doit alors le confirmer ;
+ * - un montant qui n'est sous aucune colonne prend le sens que la fermeture impose, si elle n'en
+ *   admet qu'UN pour l'ensemble des mouvements ; deux suites de sens qui ferment, aucune ne ferme,
+ *   ou trop de mouvements à essayer : aucune ligne n'est rendue (jamais un sens deviné) ;
+ * - un solde sans sens imprimé est lu créditeur, comme le moteur le lit pour les totaux de l'extrait
+ *   (`lecture-typee.ts`) ; « (D) » ou un signe moins le rend débiteur. Un autre mot de sens
+ *   (les repères du sens des soldes) sur la ligne d'un solde : aucune ligne n'est rendue.
+ */
+function lireSansColonneDeSolde(
+  lignes: readonly Ligne[],
+  entete: number,
+  grille: Grille,
+  decimales: number,
+  rDebit: readonly string[],
+  rCredit: readonly string[],
+): LecturePuLesLignes {
+  const vide = (raison: string): LecturePuLesLignes => ({
+    lignes: [],
+    fermeture: { statut: "absent", ecarts: [], raison },
+  });
+  const tete = lignes[entete]!.jetons;
+  const cDebit = tete.find((j) => rDebit.includes(mot(j.texte)))!;
+  const cCredit = tete.find((j) => rCredit.includes(mot(j.texte)))!;
+  const rSoldeInitial = reperesDe(grille, "solde_initial");
+  const rSoldeFinal = reperesDe(grille, "solde_final");
+  const rTotalDebits = reperesDe(grille, "total_debits");
+  const rTotalCredits = reperesDe(grille, "total_credits");
+  const motsDeSens = new Set(
+    [...reperesDe(grille, "solde_initial_sens"), ...reperesDe(grille, "solde_final_sens")].flat(),
+  );
+  const ref = (j: JetonDuSudoku): RefDeJeton => ({ page: j.page, ordinal: j.ordinal });
+
+  let ouverture: { v: number; refs: RefDeJeton[] } | undefined;
+  let fermeture: { v: number; refs: RefDeJeton[] } | undefined;
+  let totalDebits: number | undefined;
+  let totalCredits: number | undefined;
+  const mouvements: {
+    date: JetonDuSudoku;
+    libelle: JetonDuSudoku[];
+    montant: MontantDeFin;
+    colonne: 1 | -1 | null;
+  }[] = [];
+
+  for (const l of lignes.slice(entete + 1)) {
+    const j = l.jetons;
+    const estTotalDebits = debutePar(j, rTotalDebits) > 0;
+    if (estTotalDebits || debutePar(j, rTotalCredits) > 0) {
+      const m = montantDeFin(j, decimales);
+      if (m) {
+        if (estTotalDebits) totalDebits = m.v;
+        else totalCredits = m.v;
+      }
+      continue;
+    }
+    // Après le nouveau solde, seuls les totaux imprimés se lisent encore (ils contraignent la
+    // fermeture) ; aucune ligne n'y devient un mouvement.
+    if (fermeture !== undefined) continue;
+    const date = j[0];
+    if (!date || date.date === null) continue;
+    const m = montantDeFin(j.slice(1), decimales);
+    if (!m) {
+      // Une ligne datée qui porte un nombre décimal que le montant de fin ne lit pas : l'ensemble
+      // des mouvements est incomplet, aucun sens ne peut s'en déduire.
+      if (j.slice(1).some((x) => /\d[,.]\d/u.test(x.texte)))
+        return vide("montant illisible sur une ligne datée");
+      continue;
+    }
+    const libelle = j.slice(1).filter((x) => !m.jetons.includes(x));
+    const solde = (reperes: string[][]) => debutePar(libelle, reperes) > 0;
+    if (ouverture === undefined && mouvements.length === 0 && solde(rSoldeInitial)) {
+      if (libelle.some((x) => motsDeSens.has(mot(x.texte))))
+        return vide("sens de l'ancien solde illisible");
+      ouverture = { v: m.v * m.signe, refs: m.jetons.map(ref) };
+      continue;
+    }
+    if (ouverture !== undefined && solde(rSoldeFinal)) {
+      if (libelle.some((x) => motsDeSens.has(mot(x.texte))))
+        return vide("sens du nouveau solde illisible");
+      fermeture = { v: m.v * m.signe, refs: m.jetons.map(ref) };
+      continue;
+    }
+    const sousDebit = chevauche(m.jetons, cDebit);
+    const sousCredit = chevauche(m.jetons, cCredit);
+    mouvements.push({
+      date,
+      libelle,
+      montant: m,
+      colonne: sousDebit === sousCredit ? null : sousDebit ? -1 : 1,
+    });
+  }
+
+  if (mouvements.length === 0) return vide("aucun mouvement lu");
+  if (!ouverture || !fermeture) return vide("ancien ou nouveau solde introuvable");
+  if (mouvements.some((x) => x.montant.signe === -1)) return vide("montant signé dans une colonne");
+  const libres = mouvements.flatMap((x, i) => (x.colonne === null ? [i] : []));
+  if (libres.length > SENS_A_ESSAYER_AU_PLUS) return vide("trop de mouvements sans colonne");
+
+  // Chaque suite de sens des mouvements libres, et celles qui ferment l'extrait.
+  const ferment: (1 | -1)[][] = [];
+  for (let k = 0; k < 2 ** libres.length; k++) {
+    const sens = mouvements.map((x, i) => {
+      const libre = libres.indexOf(i);
+      return x.colonne ?? (libre >= 0 && (k >> libre) & 1 ? -1 : 1);
+    }) as (1 | -1)[];
+    const credits = mouvements.reduce((a, x, i) => a + (sens[i] === 1 ? x.montant.v : 0), 0);
+    const debits = mouvements.reduce((a, x, i) => a + (sens[i] === -1 ? x.montant.v : 0), 0);
+    if (
+      ouverture.v + credits - debits === fermeture.v &&
+      (totalDebits === undefined || totalDebits === debits) &&
+      (totalCredits === undefined || totalCredits === credits)
+    )
+      ferment.push(sens);
+  }
+  if (ferment.length !== 1)
+    return vide(
+      ferment.length === 0
+        ? "l'extrait ne se ferme pas"
+        : "plusieurs sens des mouvements ferment l'extrait",
+    );
+  const sens = ferment[0]!;
+  const lues: LigneDeReleve[] = mouvements.map((x, i) => {
+    const code = sens[i] === 1 ? "ligne_credit" : "ligne_debit";
+    return {
+      ligne_date_operation: x.date.date!,
+      ligne_libelle: x.libelle.map((t) => t.texte).join(" "),
+      [code]: unites(x.montant.v),
+      ligne_sens: sens[i] === 1 ? "credit" : "debit",
+      refs: {
+        ligne_date_operation: [ref(x.date)],
+        ligne_libelle: x.libelle.map(ref),
+        [code]: x.montant.jetons.map(ref),
+      },
+      statut: "prouve",
+    } as LigneDeReleve;
+  });
+  const credits = lues.reduce((a, l) => a + Number(l.ligne_credit ?? 0), 0);
+  const debits = lues.reduce((a, l) => a + Number(l.ligne_debit ?? 0), 0);
+  return {
+    ouverture: { valeur: unites(ouverture.v), refs: ouverture.refs },
+    lignes: lues,
+    fermeture: {
+      statut: "prouve",
+      attendu: unites(fermeture.v),
+      calcule: unites(ouverture.v + credits - debits),
+      ...(totalDebits !== undefined ? { totalDebits: unites(totalDebits) } : {}),
+      ...(totalCredits !== undefined ? { totalCredits: unites(totalCredits) } : {}),
+      ecarts: [],
+    },
+  };
+}
+
 export function lireLesLignesDuReleve(
   jetons: readonly JetonDuSudoku[],
   grille: Grille,
   decimales: number,
 ): LecturePuLesLignes {
-  void decimales;
   const lignes = lignesDe(jetons);
   // Un titre de colonne est un repère d'UN mot ; « Date » titre la date d'opération, jamais la
   // date de valeur (dont « Date valeur » partage le mot).
@@ -137,7 +331,16 @@ export function lireLesLignesDuReleve(
     lignes: [],
     fermeture: { statut: "absent", ecarts: [], raison },
   });
-  if (entete < 0) return vide("en-tête du tableau introuvable");
+  if (entete < 0) {
+    // L'extrait sans colonne de solde : « Date Libellé Débit Crédit ».
+    const sansSolde = lignes.findIndex(
+      (l) =>
+        l.jetons.some((j) => rDebit.includes(mot(j.texte))) &&
+        l.jetons.some((j) => rCredit.includes(mot(j.texte))),
+    );
+    if (sansSolde < 0) return vide("en-tête du tableau introuvable");
+    return lireSansColonneDeSolde(lignes, sansSolde, grille, decimales, rDebit, rCredit);
+  }
   const tete = lignes[entete]!.jetons;
   const col = (rep: readonly string[]) => tete.find((j) => rep.includes(mot(j.texte)));
   const cDebit = col(rDebit);

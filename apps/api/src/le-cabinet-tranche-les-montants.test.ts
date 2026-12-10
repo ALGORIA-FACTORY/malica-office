@@ -735,4 +735,65 @@ describe("le cabinet tranche les montants", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual(await lignesDeLaTva(id), [["TVA19", "1000.000", "190.000"]]);
     assert.equal(Number((await montantsVusParLaPme(id))?.ttc), 1190);
   });
+
+  /*
+   * 9 décembre 2026 : le comptable a le dernier mot, et la personne le sait. Le forçage qui change
+   * la lecture notifie, une fois, la personne qui a déposé la pièce, en nommant les champs.
+   */
+  it("forcer autre chose que la lecture le dit à la personne qui a déposé la pièce, une fois", async () => {
+    const id = await transmise();
+    const ecriture = await forcer(id);
+    const { rows } = await admin.query<{ destinataire: string; donnees: { champs: string[] } }>(
+      `select destinataire, donnees from notif.envois
+        where code = 'piece.corrigee_par_le_cabinet' and canal = 'app' and sujet_cle = $1`,
+      [ecriture],
+    );
+    assert.equal(rows.length, 1, JSON.stringify(rows));
+    assert.equal(rows[0]!.destinataire, dirigeant.id);
+    assert.ok(rows[0]!.donnees.champs.includes("totals.vat"), JSON.stringify(rows[0]!.donnees));
+
+    // Un second appel ne redit rien ; la société, elle, ne l'appelle pas.
+    const redit = await sousIdentite(expert.id, (db) =>
+      db.query<{ n: number }>(`select public.piece_corrections_du_cabinet_dire($1) as n`, [id]),
+    );
+    assert.equal(redit.rows[0]?.n, 0);
+    await assert.rejects(
+      sousIdentite(dirigeant.id, (db) =>
+        db.query(`select public.piece_corrections_du_cabinet_dire($1)`, [id]),
+      ),
+      /refus.piece.cabinet_seulement/,
+    );
+  });
+
+  it("forcer la lecture telle quelle ne notifie rien", async () => {
+    const id = await transmise();
+    const lu = (
+      await admin.query<{ ht: string; tva: string; ttc: string; timbre: string; jour: string }>(
+        `select payload ->> 'document_date' as jour, payload #>> '{totals,base_ht}' as ht, payload #>> '{totals,vat}' as tva,
+                payload #>> '{totals,ttc}' as ttc, payload #>> '{other_charges,0,amount}' as timbre
+           from capture.extractions where piece_id = $1 order by created_at desc limit 1`,
+        [id],
+      )
+    ).rows[0]!;
+    // La date de la pièce, ses montants : l'écriture redit la lecture.
+    const ecriture = (await cabinetFait("office.forcer", {
+      pieceId: id,
+      journal: "ACH",
+      date: lu.jour,
+      libelle: "Facture saisie par le cabinet",
+      lignes: [
+        L("601", lu.ht, "0"),
+        L("4366", lu.tva, "0", "TVA19"),
+        ...(lu.timbre ? [L("6654", lu.timbre, "0")] : []),
+        L("401", "0", lu.ttc),
+      ],
+      typeDeDocument: null,
+    })) as string;
+    const { rows } = await admin.query<{ champs: unknown }>(
+      `select donnees -> 'champs' as champs from notif.envois
+        where code = 'piece.corrigee_par_le_cabinet' and sujet_cle = $1`,
+      [ecriture],
+    );
+    assert.equal(rows.length, 0, JSON.stringify(rows));
+  });
 });
