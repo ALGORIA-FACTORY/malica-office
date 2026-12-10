@@ -64,13 +64,20 @@ export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
   // La relecture des cellules d'un tableau que l'arithmétique contredit (24 novembre 2026) :
   // `sudoku.ts` la fait sur le plan de jetons, avant le Sudoku d'abord, quand elle est active.
   "lecture.relecture_cellules": ["active", "coupee"],
+  // Les zones que ni l'OCR ni sa relecture n'ont su lire, lues découpées par le modèle de la
+  // chaîne (9 décembre 2026, `zones-par-ia.ts`) ; le moteur vérifie ce qu'il a lu.
+  "lecture.zones_ia": ["active", "coupee"],
 };
 
 /**
  * Les réglages à un nombre que le Socle lit. Le délai de la relecture de nuit
  * est lu par la base, qui en tire l'heure du travail (`fabrique.relecture_inscrire`).
  */
-export const NOMBRES_APPLIQUES: readonly string[] = [SEUIL, "lecture.relecture_delai_heures"];
+export const NOMBRES_APPLIQUES: readonly string[] = [
+  SEUIL,
+  "lecture.relecture_delai_heures",
+  "lecture.zones_ia_max",
+];
 
 /**
  * Les réglages du dossier (ou du cabinet) au jour dit. La base dit qui peut
