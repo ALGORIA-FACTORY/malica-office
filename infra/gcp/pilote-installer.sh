@@ -96,9 +96,6 @@ if [ ! -f "$RACINE/.env" ]; then
   pose JWT_SECRET "$(genere)"
   pose RESTIC_REPOSITORY "sftp:$STORAGE_BOX@$STORAGE_BOX.your-storagebox.de:malica-pilote"
   pose RESTIC_PASSWORD "$(genere)"
-  pose SAUVEGARDE_CRON "0 11,17,23 * * *"
-  pose ELAGUER_CRON "0 21 * * 0"
-  pose VERIFIER_CRON "0 20 1 * *"
   echo "  .env créé, secrets générés sur la machine"
 else
   echo "  .env existant, inchangé"
