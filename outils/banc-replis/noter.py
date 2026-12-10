@@ -1,9 +1,11 @@
 """Note les lectures : juste (valeur normalisee identique), vide (null : le modele s'abstient), faux.
 Un faux est le pire cas : c'est ce que le moteur doit attraper."""
-import json, re, sys, unicodedata, collections, statistics
+import json, sys, collections, statistics
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
+from commun import norm
 from pathlib import Path
-AR = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-def norm(s): return re.sub(r"[^0-9A-Za-z]", "", unicodedata.normalize("NFKC", str(s)).translate(AR)).upper()
+
+
 OUT = Path(sys.argv[1])
 for f in sorted(OUT.glob("lu_*.jsonl")):
     rs = [json.loads(l) for l in f.open(encoding="utf-8")]

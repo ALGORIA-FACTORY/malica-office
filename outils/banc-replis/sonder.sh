@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sonde : quels modeles Gemini repondent sur quels endpoints Vertex (code HTTP d'un appel texte minimal).
-P="$(gcloud config get-value project 2>/dev/null)"; TOK="$(gcloud auth print-access-token)"
+P=malica-lecture; TOK="$(gcloud auth print-access-token)"
 url() { case "$1" in global) echo "https://aiplatform.googleapis.com/v1/projects/$P/locations/global";;
   eu) echo "https://aiplatform.eu.rep.googleapis.com/v1/projects/$P/locations/eu";;
   *) echo "https://$1-aiplatform.googleapis.com/v1/projects/$P/locations/$1";; esac; }

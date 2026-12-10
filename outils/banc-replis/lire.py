@@ -1,5 +1,5 @@
 """Fait lire les zones par un fournisseur, avec la consigne de zones-par-ia.ts, une requete par page.
-Usage : python3 -I lire.py <out> <fournisseur> [--echecs-seulement]
+Usage : python3 lire.py <out> <fournisseur> [--echecs-seulement]
 Fournisseurs : claude, gemini, deepseek, mistral-ocr. Cles lues dans l'environnement, jamais ecrites.
 Le modele ne recoit que les decoupes : ni champ, ni valeur attendue."""
 import base64, json, os, sys, time, collections
@@ -16,7 +16,7 @@ reformule rien, ne convertis rien. Si un caractère est illisible, ou si la zone
 lisible, rends null pour cette zone : ne devine jamais.
 Réponds STRICTEMENT en JSON : {"zones":[{"n":1,"texte":"..."},{"n":2,"texte":null}]}"""
 MODELE = {"claude": os.environ.get("BANC_MODELE_CLAUDE", "claude-haiku-5-5"),
-          "gemini": os.environ.get("BANC_MODELE_GEMINI", "gemini-2.5-flash-lite"),
+          "gemini": os.environ["BANC_MODELE_GEMINI"],
           "deepseek": os.environ.get("BANC_MODELE_DEEPSEEK", "deepseek-flash"),
           "mistral-ocr": os.environ.get("BANC_MODELE_MISTRAL", "mistral-ocr-4-1")}[F]
 
@@ -32,6 +32,15 @@ def json_souple(t):
     except Exception:
         i, j = t.find("{"), t.rfind("}")
         return json.loads(t[i:j+1]) if i >= 0 else {}
+
+_jeton = [None, 0.0]
+def jeton_gcp():
+    """Jeton d'acces de gcloud, renouvele toutes les 20 min (il expire au bout d'une heure)."""
+    if time.time() - _jeton[1] > 1200:
+        import subprocess
+        _jeton[0] = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, check=True).stdout.strip()
+        _jeton[1] = time.time()
+    return _jeton[0]
 
 def appeler(images):
     if F == "claude":
@@ -52,11 +61,16 @@ def appeler(images):
         return d["choices"][0]["message"]["content"], d["usage"]["prompt_tokens"], d["usage"]["completion_tokens"]
     if F == "gemini":
         parts = [x for i, b in enumerate(images) for x in ({"text": f"Zone {i+1} :"}, {"inline_data": {"mime_type": "image/png", "data": b}})]
-        corps = {"system_instruction": {"parts": [{"text": CONSIGNE}]}, "contents": [{"role": "user", "parts": parts}],
-                 "generationConfig": {"maxOutputTokens": 2048, "responseMimeType": "application/json", "temperature": 0}}
+        # Gemini 3.x reflechit avant de repondre et ces jetons comptent dans maxOutputTokens : a 2048, la
+        # reponse etait tronquee (JSON invalide). Reflexion basse, budget large et schema impose.
+        schema = {"type": "OBJECT", "required": ["zones"], "properties": {"zones": {"type": "ARRAY", "items": {
+            "type": "OBJECT", "required": ["n", "texte"], "properties": {"n": {"type": "INTEGER"}, "texte": {"type": "STRING", "nullable": True}}}}}}
+        gc = {"maxOutputTokens": 8192, "responseMimeType": "application/json", "responseSchema": schema, "temperature": 0}
+        if os.environ.get("BANC_GEMINI_REFLEXION"): gc["thinkingConfig"] = {"thinkingLevel": os.environ["BANC_GEMINI_REFLEXION"]}
+        corps = {"system_instruction": {"parts": [{"text": CONSIGNE}]}, "contents": [{"role": "user", "parts": parts}], "generationConfig": gc}
         url = os.environ.get("GEMINI_URL")  # Vertex : https://<endpoint>/v1/projects/<p>/locations/<l>/publishers/google/models/<m>:generateContent
         if url:
-            h = {"Authorization": f"Bearer {os.environ['GEMINI_TOKEN']}"}
+            h = {"Authorization": f"Bearer {jeton_gcp()}"}
         else:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODELE}:generateContent"
             h = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}

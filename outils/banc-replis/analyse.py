@@ -1,10 +1,12 @@
 """Pourquoi les zones « echec_local » sont fausses : la decoupe montre-t-elle la valeur attendue ?
 Compare la lecture du modele a celle de l'OCR local. Si le modele lit comme l'OCR local,
-la decoupe montre probablement un AUTRE texte (boite voisine prise par rapprochement)."""
-import json, re, sys, unicodedata, collections
+la decoupe montre probablement un AUTRE texte (ancien banc : boite voisine prise par rapprochement)."""
+import json, sys, collections
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
+from commun import norm
 from pathlib import Path
-AR = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-def norm(s): return re.sub(r"[^0-9A-Za-z]", "", unicodedata.normalize("NFKC", str(s)).translate(AR)).upper()
+
+
 OUT = Path(sys.argv[1])
 for f in sorted(OUT.glob("lu_*.jsonl")):
     rs = [json.loads(l) for l in f.open(encoding="utf-8")]
