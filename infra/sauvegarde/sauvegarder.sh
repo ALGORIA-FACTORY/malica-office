@@ -16,6 +16,11 @@
 # Quand SAUVEGARDE_SIGNAL_URL est renseignée, chaque sauvegarde réussie
 # l'appelle : la surveillance alerte sur le SILENCE, pas sur un message
 # d'erreur qui pourrait ne jamais partir.
+#
+# Un disque trop plein tait aussi le signal : la sauvegarde est faite, mais
+# au-delà de SAUVEGARDE_DISQUE_MAX % d'occupation (85 par défaut) des pièces
+# ou des dumps, elle échoue sans appeler le signal. Le disque est alors vu
+# par la même alerte, avant qu'une pièce de client ne soit refusée.
 set -euo pipefail
 shopt -s inherit_errexit
 # shellcheck source=commun.sh
@@ -23,6 +28,7 @@ source "$(dirname "$(readlink -f "$0")")/commun.sh"
 
 DUMPS=/sauvegardes
 PIECES=/pieces
+DISQUE_MAX="${SAUVEGARDE_DISQUE_MAX:-85}"
 
 sauvegarder() {
   local horodatage
@@ -56,9 +62,29 @@ sauvegarder() {
   r backup --quiet --tag pieces "$PIECES"
   echo "[$(maintenant)] ok : $(du -h "$dump" | cut -f1) de base, $(du -sh "$PIECES" | cut -f1) de pièces"
 
+  disque_sous_le_seuil
+
   if [ -n "${SAUVEGARDE_SIGNAL_URL:-}" ]; then
     curl -fsS --max-time 10 "$SAUVEGARDE_SIGNAL_URL" >/dev/null || echo "[$(maintenant)] le signal n'est pas parti"
   fi
+}
+
+# L'occupation des volumes des pièces et des dumps, en pour cent ; échoue
+# au-delà du seuil, avant le signal.
+disque_sous_le_seuil() {
+  local volume occupe
+  # Un seuil illisible ne bloque pas la sauvegarde, déjà faite : il tait le signal.
+  [[ "$DISQUE_MAX" =~ ^[1-9][0-9]?$ ]] || {
+    echo "[$(maintenant)] SAUVEGARDE_DISQUE_MAX illisible : « $DISQUE_MAX » (un pourcentage de 1 à 99) : le signal ne part pas" >&2
+    exit 1
+  }
+  for volume in "$PIECES" "$DUMPS"; do
+    occupe=$(df -P "$volume" | awk 'NR == 2 { sub(/%/, "", $5); print $5 }')
+    if [ "$occupe" -gt "$DISQUE_MAX" ]; then
+      echo "[$(maintenant)] disque de $volume occupé à $occupe % (seuil $DISQUE_MAX %) : le signal ne part pas" >&2
+      exit 1
+    fi
+  done
 }
 
 elaguer() {
