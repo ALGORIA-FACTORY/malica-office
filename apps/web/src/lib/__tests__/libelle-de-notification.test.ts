@@ -108,4 +108,3 @@ describe("l'échéance qui approche", () => {
     ).toEqual({ champs: "Date et TVA" });
   });
 });
-

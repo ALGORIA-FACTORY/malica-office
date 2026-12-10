@@ -92,4 +92,3 @@ describe("le cabinet voit ce que la personne a corrigé", () => {
     expect(container.textContent).not.toContain("pme.crayon.cabinet.titre");
   });
 });
-
