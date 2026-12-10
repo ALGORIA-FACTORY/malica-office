@@ -1020,8 +1020,8 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   if (!org) throw new Error("piece.introuvable");
 
   /*
-   * La date lue d'abord ; à défaut, celle que la personne a donnée
-   * (`precisions`, R7) — sans quoi une pièce datée à la main restait jugée
+   * La date que la personne a donnée (`precisions`, R7) d'abord, puis la date
+   * lue (10 décembre 2026) — sans quoi une pièce datée à la main restait jugée
    * « date à saisir » et rangée au barème du jour de sa réception.
    */
   const { rows: dites } = await db.query<{ valeur: string }>(
@@ -1200,14 +1200,13 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
-    // corrigé, la date d'une pièce dont la date n'a pas été lue, et les montants corrigés
+    // corrigé, la date dite au crayon, et les montants corrigés
     // (8 décembre 2026), que le calcul juge encore (`lecture-par-champ.ts`).
     donnes: [
       ...(nomDit ? ["issuer"] : []),
       ...(corrige ? saisies.map((s) => s.champ) : []),
-      ...(datePiece !== null && dateDeLaPiece(payload.document_date, null) === null
-        ? ["document_date"]
-        : []),
+      // La date dite au crayon, qu'elle confirme ou change la date lue (10 décembre 2026).
+      ...(dateDeLaPiece(null, dites[0]?.valeur ?? null) !== null ? ["document_date"] : []),
     ],
   };
 

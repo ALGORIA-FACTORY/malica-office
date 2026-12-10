@@ -87,8 +87,8 @@ export interface FaitsParChamp {
   emetteurRecoupe: boolean;
   /**
    * Les champs que la personne a donnés elle-même, au crayon (chemins de citation : `issuer`,
-   * `document_date`, `totals.vat`…). Un montant donné reste jugé par le calcul : prouvé par la
-   * personne si l'arithmétique ne le contredit pas, à vérifier sinon.
+   * `document_date`, `totals.vat`…) : validés par elle (10 décembre 2026). Le calcul juge encore
+   * la pièce, par ses contrôles.
    */
   donnes?: readonly string[];
   /**
@@ -119,18 +119,21 @@ export function etatsDeLecture(f: FaitsParChamp): LectureParChamp {
     const propre = f.propres?.[champ] ?? confiance;
     const bienLu = propre >= f.reserve;
     const donne = f.donnes?.includes(champ) ?? false;
-    if (donne && MONTANT.test(champ)) {
-      champs[champ] = NE_FERMENT_PAS.has(f.arithmetique)
-        ? { etat: "a_verifier", raison: "ne_ferme_pas" }
-        : { etat: "prouve", preuve: "personne" };
+    /*
+     * Règle générale du dirigeant (10 décembre 2026) : dès que la personne a agi sur une case —
+     * confirmée (« C'est juste ») ou corrigée —, elle n'est plus « à vérifier », elle est validée.
+     * Le calcul garde le dernier mot sur la PIÈCE, pas sur la case : un total qui ne ferme pas
+     * (`coherence_arithmetique`) ou une date hors de la période (`coherence_dates`) restent des
+     * contrôles du jugement, qui bloquent l'écriture et se disent à part.
+     */
+    if (donne) {
+      champs[champ] = { etat: "prouve", preuve: "personne" };
     } else if (f.fermes.includes(champ)) {
       champs[champ] = { etat: "prouve", preuve: "calcul" };
     } else if (champ === CHAMP_DATE && f.date === "hors_periode") {
       champs[champ] = { etat: "a_verifier", raison: "date_hors_periode" };
     } else if (champ === CHAMP_EMETTEUR && f.emetteurRecoupe) {
       champs[champ] = { etat: "prouve", preuve: "matricule" };
-    } else if (donne) {
-      champs[champ] = { etat: "prouve", preuve: "personne" };
     } else if (MONTANT.test(champ) && NE_FERMENT_PAS.has(f.arithmetique)) {
       champs[champ] = { etat: "a_verifier", raison: "ne_ferme_pas" };
     } else if (f.luParIa?.includes(champ) ?? false) {

@@ -201,7 +201,7 @@ function PmeNotifications() {
   });
 
   const kindLabel = (kind: string, payload: Record<string, unknown> = {}) =>
-    t(cleDuGenre(kind, payload), variablesDuGenre(kind, payload, locale));
+    t(cleDuGenre(kind, payload), variablesDuGenre(kind, payload, locale, t));
 
   // Dans la coque, rien ne parle d'abonnement (`seMontreIci`).
   const rows = (notifs.data ?? []).filter((n) => seMontreIci(n.kind, CIBLE_COQUE));

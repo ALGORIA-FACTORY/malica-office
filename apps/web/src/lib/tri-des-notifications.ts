@@ -38,6 +38,7 @@ export interface NotificationTriee {
 const DE_LA_COMPTABILITE: ReadonlySet<string> = new Set([
   "piece.retournee",
   "piece.validee",
+  "piece.corrigee_par_le_cabinet",
   "piece.demande",
   "piece.demande_tranchee",
   "piece.a_valider",

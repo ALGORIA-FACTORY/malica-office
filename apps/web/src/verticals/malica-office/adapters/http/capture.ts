@@ -37,7 +37,11 @@ import type {
   PieceQuiAccompagne,
   RetourDuCabinet,
 } from "@malica/socle/ports/repositories";
-import type { CorrectionDeLecture, SuiviDeTrace } from "@malica/socle/ports/repositories";
+import type {
+  ConfirmationDeLecture,
+  CorrectionDeLecture,
+  SuiviDeTrace,
+} from "@malica/socle/ports/repositories";
 import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
@@ -265,6 +269,7 @@ export function creerCaptureHttp(): CaptureRepository {
         extraction: Extraction | null;
         precisions?: Record<string, string>;
         corrections?: CorrectionDeLecture[];
+        confirmations?: ConfirmationDeLecture[];
         prouves?: string[];
         decimalesDeLaPiece?: number | null;
         client?: string | null;
@@ -294,6 +299,7 @@ export function creerCaptureHttp(): CaptureRepository {
         extraction: brut.extraction,
         precisions: brut.precisions ?? {},
         corrections: brut.corrections ?? [],
+        confirmations: brut.confirmations ?? [],
         prouves: brut.prouves ?? [],
         decimalesDeLaPiece: brut.decimalesDeLaPiece ?? null,
         client: brut.client ?? null,

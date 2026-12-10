@@ -5,12 +5,14 @@
  * choses différentes du même événement.
  */
 import type { MessageKey } from "@/i18n";
+import { libelleDuChamp } from "@/lib/champ-lisible";
 import { phraseDeLaReponse } from "@/lib/demande-sur-piece";
 
 /** Les genres que la base pose sur le dossier d'une PME, et leur phrase. */
 const GENRES: Record<string, MessageKey> = {
   "piece.retournee": "notif.kind.piece.retournee",
   "piece.validee": "notif.kind.piece.validee",
+  "piece.corrigee_par_le_cabinet": "notif.kind.piece.corrigee_par_le_cabinet",
   "piece.partagee": "notif.kind.piece.partagee",
   "pv.envoye": "notif.kind.pv.envoye",
   "mandat.propose": "notif.kind.mandat.propose",
@@ -123,7 +125,21 @@ export function variablesDuGenre(
   kind: string,
   payload: Record<string, unknown>,
   locale: string,
+  t?: (cle: MessageKey, vars?: Record<string, string | number>) => string,
 ): Record<string, string | number> | undefined {
+  // Ce que le cabinet a corrigé, nommé dans la langue de la personne (9 décembre 2026).
+  if (kind === "piece.corrigee_par_le_cabinet") {
+    const champs = Array.isArray(payload["champs"])
+      ? payload["champs"].filter((c): c is string => typeof c === "string")
+      : [];
+    return {
+      champs: t
+        ? new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+            champs.map((c) => libelleDuChamp(c, t)),
+          )
+        : "",
+    };
+  }
   if (kind !== "echeance.approche") return undefined;
   const iso = chaine(payload, "due_date");
   const nombre = Number(payload["nombre"]);
