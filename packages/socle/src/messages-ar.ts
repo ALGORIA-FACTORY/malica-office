@@ -2463,6 +2463,16 @@ export const ar: Dict = {
     "لا تسعيرة سارية لهذا النموذج لدى Anthropic أو DeepSeek: لا يمكن احتساب كلفته.",
   "refus.designation.meme_fournisseur":
     "يجب أن يأتي النموذج الرئيسي والاحتياطي من مزوّدين مختلفين.",
+  "refus.zones.saisie":
+    "ضبط غير مكتمل: رتبة (رئيسي أو احتياطي)، وفترة (يوم أو شهر)، وسقف موجب، وسبب.",
+  "refus.zones.fournisseur_inconnu":
+    "هذا المزوّد غير موصول: اضبط أولًا بروتوكوله وعنوانه وطريقة الوصول إليه.",
+  "refus.zones.modele_sans_tarif":
+    "ليس لهذا النموذج سعر ساري لقراءة الصور لدى هذا المزوّد: لا يمكن احتساب تكلفته.",
+  "refus.zones.meme_fournisseur": "يجب أن يأتي النموذج الرئيسي والاحتياطي من مزوّدين مختلفين.",
+  "refus.fournisseur_ia.saisie": "ضبط غير مكتمل: رمز بأحرف صغيرة (حروف وأرقام وشرطات) وسبب.",
+  "refus.fournisseur_ia.acces":
+    "ضبط مرفوض: عنوان https ومهلة بين 1 و600 ثانية؛ لا يُسمّى مفتاح إلا من مفاتيح الذكاء الاصطناعي (ANTHROPIC_API_KEY أو DEEPSEEK_API_KEY أو IA_…_API_KEY)؛ وحساب خدمة Google لا يُستعمل إلا نحو googleapis.com.",
   "refus.ecriture.desequilibree":
     "القيد غير متوازن: مدين {debit} مقابل دائن {credit}. وازنه قبل تسجيله.",
   "refus.ecriture.sans_ligne": "القيد بلا أسطر لا يُرحَّل.",
@@ -4439,6 +4449,28 @@ export const ar: Dict = {
   "tour.designation.motif.repli.budget": "عيّن بدل النموذج الرئيسي بلا ميزانية",
   "tour.designation.motif.arret.budgets_epuises": "توقّف: نفدت الميزانيتان، قراءة بالسودوكو وحده",
   "tour.designation.motif.arret.chaine_vide": "توقّف: لا سلسلة مضبوطة",
+  "tour.zones": "قراءة المناطق بالذكاء الاصطناعي",
+  "tour.zones.aide":
+    "حين لا يقرأ المحرّك خانة، يقرأ نموذجٌ القصاصة، ويتحقّق المحرّك ممّا قرأه. الرتبة 1 هي الرئيسية والرتبة 2 الاحتياطية، كلٌّ لدى مزوّده وبسقفه. الضبط هنا لا يمسّ التعيين ولا المساعد.",
+  "tour.zones.modele": "المزوّد والنموذج",
+  "tour.zones.fournisseurs": "المزوّدون الموصولون",
+  "tour.zones.fournisseur.ligne": "{fournisseur}: {protocole}، {acces}، مهلة {delai} ث",
+  "tour.zones.brancher": "وصل مزوّد أو ضبطه",
+  "tour.zones.code": "رمز المزوّد (أحرف صغيرة وأرقام وشرطات)",
+  "tour.zones.protocole": "البروتوكول",
+  "tour.zones.protocole.anthropic": "Anthropic (Messages)",
+  "tour.zones.protocole.openai": "صيغة OpenAI (chat/completions)",
+  "tour.zones.protocole.gemini": "Google (generateContent)",
+  "tour.zones.url": "العنوان (https)",
+  "tour.zones.url.aide":
+    "إن وجب أن يحمل العنوان النموذج، فاكتب modele بين معقوفين: يُستبدل بنموذج الحلقة.",
+  "tour.zones.acces": "الوصول",
+  "tour.zones.acces.cle": "مفتاح الخادم",
+  "tour.zones.acces.gcp": "حساب خدمة Google Cloud",
+  "tour.zones.cleEnv": "اسم المتغيّر الذي يحمل المفتاح (لا المفتاح أبدًا)",
+  "tour.zones.delai": "المهلة (بالثواني)",
+  "tour.zones.pannes": "آخر الأعطال (30 يومًا)",
+  "tour.zones.aucunePanne": "لا أعطال.",
   "tour.menu.facturation": "الفوترة الآلية",
   "tour.menu.factures": "الفواتير",
   "tour.factures": "فواتير المنصة",

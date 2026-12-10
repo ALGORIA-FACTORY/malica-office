@@ -63,6 +63,8 @@ export interface ClaudeResult {
 export async function envoyerAClaude<R extends { stop_reason?: string | null }>(input: {
   apiKey: string | undefined;
   corps: unknown;
+  /** L'URL réglée par la tour (`plateforme.reglages_fournisseurs_ia`) ; à défaut, celle d'Anthropic. */
+  url?: string;
   signal?: AbortSignal;
   /** Injectable pour les épreuves : aucune épreuve n'appelle le réseau. */
   fetch?: typeof fetch;
@@ -73,7 +75,7 @@ export async function envoyerAClaude<R extends { stop_reason?: string | null }>(
   const started = Date.now();
   let res: Response;
   try {
-    res = await (input.fetch ?? fetch)(ANTHROPIC_URL, {
+    res = await (input.fetch ?? fetch)(input.url ?? ANTHROPIC_URL, {
       method: "POST",
       headers: {
         "content-type": "application/json",
