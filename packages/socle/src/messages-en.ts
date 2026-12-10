@@ -2470,7 +2470,7 @@ export const en: Dict = {
   "refus.introuvable.article": "Item not found, or you do not have access to it.",
   "refus.introuvable.exemple": "Example not found, or you do not have access to it.",
   "refus.apprentissage.sans_accord":
-    "The firm has not validated this document yet: nothing is learned from it.",
+    "Your accountant has not validated this document yet: nothing is learned from it.",
   "refus.apprentissage.provenance": "Only a human validation or correction teaches the reading.",
   "refus.apprentissage.saisie": "This example points to no field: nothing to learn.",
   "refus.introuvable.travail": "Job not found, or you do not have access to it.",
