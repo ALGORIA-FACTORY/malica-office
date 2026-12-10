@@ -1703,6 +1703,18 @@ export interface Sudoku {
     releve?: Pick<VisionRead, "marques" | "lecteur">,
   ): Promise<VisionSelection | null>;
   /**
+   * LA RELECTURE SOUS LE TYPE CHOISI (10 décembre 2026) : la personne a changé le type au
+   * crayon après la lecture. Le plan déjà relevé se relit par le MOTEUR SEUL sous la grille
+   * qu'elle a choisie — sinon celle de son type déclaré, quel que soit le titre imprimé — et
+   * ce qu'il lit s'inscrit (`inscrireChampsLus`). Ni lecteur, ni modèle, ni lecture décomptée.
+   * Rend `relue`, ou `facture` quand le type est lu par la grille de facture (la chaîne entière
+   * en décide, pas ce rejeu), ou `sans_type` quand aucune grille unique ne le lit.
+   */
+  relireSousLeType(
+    tokens: readonly PageToken[],
+    releve: Pick<VisionRead, "marques" | "lecteur">,
+  ): Promise<"relue" | "facture" | "sans_type">;
+  /**
    * Inscrire ce que le sudoku a lu sur la lecture RETENUE — après sa
    * persistance, jamais avant : un rattrapage écarté ne laisse pas de champs
    * dont les citations pointeraient dans un plan de jetons qui n'est pas
@@ -1824,6 +1836,11 @@ export function creerLeSudoku(
      * sans titre reconnu, il désigne la grille de la pièce (`grilleDeLaPiece`).
      */
     readonly typeDeclare?: string;
+    /**
+     * La grille que la personne a choisie AU CRAYON parmi celles d'un même type : elle
+     * l'emporte sur le titre imprimé et sur le type déclaré.
+     */
+    readonly grilleChoisie?: string;
     readonly tiers: readonly {
       readonly code: string;
       readonly identifiantFiscal: string | null;
@@ -1907,8 +1924,12 @@ export function creerLeSudoku(
     );
     return { ctx, jetons, sortie };
   };
-  /** La grille que le titre imprimé, sinon le type déclaré, désigne (`grilleDeLaPiece`). */
+  /**
+   * La grille que la personne a choisie au crayon ; sinon celle que le titre imprimé, sinon le
+   * type déclaré, désigne (`grilleDeLaPiece`).
+   */
   const grilleDesignee = (tokens: readonly PageToken[], ctx: ContexteDuSudoku) =>
+    piece.grilleChoisie ??
     grilleDeLaPiece(tokens, ctx, piece.typeDeclare ?? null, GRILLE_DE_LA_LECTURE_CITEE);
   /** La grille d'un type HORS facture que la pièce désigne ; nulle : une facture, ou rien. */
   const grilleDuType = async (
@@ -2232,6 +2253,27 @@ export function creerLeSudoku(
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;
       }
+    },
+
+    async relireSousLeType(tokens, releve) {
+      if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
+      // Le jour des règles est celui de la réception, comme au Sudoku d'abord : seule la
+      // grille change, les règles d'une pièce relue restent celles de sa réception.
+      const jour = piece.recueLe;
+      const ctx = await contexteDuJour(jour, piece.devise);
+      // Le type que la personne vient de poser l'emporte sur le titre : le plan n'est pas
+      // regardé pour désigner la grille, seul son choix l'est.
+      const grille =
+        piece.grilleChoisie ??
+        grilleDeLaPiece([], ctx, piece.typeDeclare ?? null, GRILLE_DE_LA_LECTURE_CITEE);
+      if (grille === null) return "sans_type";
+      if (grille === GRILLE_DE_LA_LECTURE_CITEE) return "facture";
+      const typee = await resoudreAuJour(tokens, jour, piece.devise, releve, grille);
+      const lue = lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales);
+      await api.rpc<void>("capture", "inscrireChampsLus", [
+        champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+      ]);
+      return "relue";
     },
 
     verdict(lecture) {

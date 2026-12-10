@@ -57,7 +57,11 @@ import {
   type ContexteDeLaCarte,
   type RegimeDisponible,
 } from "./malica/lecture/lire-carte.ts";
-import { LectureRefusee, readPieceFlow } from "./malica/lecture/read-flow.ts";
+import {
+  LectureRefusee,
+  readPieceFlow,
+  relireSousLeTypeChoisi,
+} from "./malica/lecture/read-flow.ts";
 import { redigerLePv } from "./malica/pv/rediger.ts";
 import { introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { RpcIntrouvable } from "./rpc.ts";
@@ -274,6 +278,21 @@ malica.get("/lectures/:pieceId", (req, res, next) => {
     if (!(await pieceVisible(req, pieceId))) return { enCours: false, depuisMs: null };
     const l = registre().etat(pieceId);
     return { enCours: l !== null, depuisMs: l ? Date.now() - l.depuis : null };
+  });
+});
+
+/**
+ * Relire une pièce déjà lue sous le type que la personne vient de choisir au crayon — par le
+ * moteur seul, sur le plan gardé en base (`relireSousLeTypeChoisi`). Aucun lecteur ni modèle
+ * n'est appelé et aucune lecture n'est décomptée : la route n'a donc ni quota ni débit à
+ * tenir. La base garde l'écriture : seul le serveur inscrit des champs lus, et seulement sur
+ * une pièce encore modifiable.
+ */
+malica.post("/lectures/:pieceId/sous-le-type", (req, res, next) => {
+  repondre(res, next, async () => {
+    const pieceId = Uuid.parse(req.params["pieceId"]);
+    await exigerPieceVisible(req, pieceId);
+    return relireSousLeTypeChoisi(api(req), pieceId);
   });
 });
 

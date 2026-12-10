@@ -656,6 +656,8 @@ export interface ReferentialRepository {
       transmissible: boolean;
       /** Vrai pour les types qu'un dossier donne à la capture — sept, un par dossier. */
       proposeALaCapture: boolean;
+      /** Se choisit au second niveau du crayon, sous son dossier (`ref.document_types`). */
+      proposeEnCorrection: boolean;
       /** Le dossier qui range ce type (`ref.dossiers`). */
       dossier: string;
       /** Le dossier quand la pièce est une vente (un avoir émis) ; sinon `null`. */
@@ -680,8 +682,15 @@ export interface ReferentialRepository {
       periode: "mois" | "annee";
       /** Le type qu'une pièce reçoit quand on choisit ce dossier à la capture. */
       typeParDefaut: string;
+      /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+      recoitLInconnu: boolean;
     }>
   >;
+  /**
+   * Les types précis que le crayon propose : chaque grille qui a son écran, sous le type de
+   * document qui la range (donc son dossier), et sa famille d'écran.
+   */
+  grillesAuCrayon(): Promise<Array<{ grille: string; type: string; famille: string }>>;
   /**
    * Les mentions que le pack exige, traduites.
    *
@@ -1514,6 +1523,11 @@ export interface PieceDossier {
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
   /**
+   * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
+   * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
+   */
+  client?: string | null;
+  /**
    * La base qu'un code de TVA à taux nul prouve (TTC − droits) quand la base
    * SAISIE ne fait pas tenir la facture : l'écran la propose en un geste.
    * `null` sinon.
@@ -1905,7 +1919,28 @@ export interface RangementPrive {
   nom: string | null;
 }
 
+/**
+ * La note courte qu'une personne pose sur une pièce (`capture.notes_de_piece`). Elle se lit comme la
+ * pièce, se fige dès que la pièce est transmise, et n'est donnée à aucun modèle.
+ */
+export interface NoteDeLaPiece {
+  /** Le texte, ou `null` : aucune note (ou la personne ne la lit pas). */
+  texte: string | null;
+  ecriteLe: string | null;
+  /** La note se change encore : la pièce n'est ni transmise, ni archivée, ni remplacée. */
+  modifiable: boolean;
+  /** La longueur maximale en caractères, réglée à la Tour (`plateforme.reglages_note_de_piece`). */
+  longueurMax: number;
+}
+
 export interface CaptureRepository {
+  /** La note d'une pièce, son état et sa borne. */
+  noteDeLaPiece(pieceId: string): Promise<NoteDeLaPiece>;
+  /** Écrire, remplacer ou (texte vide) effacer la note, par sa porte (`piece_note_ecrire`). */
+  ecrireLaNote(
+    pieceId: string,
+    texte: string,
+  ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }>;
   /** Son Mon espace hors des sociétés quittées : il part avec son compte (lot 4). */
   monEspaceHorsSociete(): Promise<PieceDeMonEspace[]>;
   /** Les rangements de son espace privé dans cette société ; à soi seul (planche 10). */
@@ -2079,13 +2114,14 @@ export interface CaptureRepository {
    * Ce que la personne précise ou corrige : le type de la pièce, un code que
    * le référentiel propose au choix (`propose_a_la_capture`), ou le nom de
    * son émetteur (`issuer`, 3 novembre 2026), ou le côté d'un avoir (`sens`,
-   * 22 novembre 2026 : proposé au cabinet quand il tient les livres). Une entrée
+   * 22 novembre 2026 : proposé au cabinet quand il tient les livres), ou son type
+   * précis (`grille`, 9 décembre 2026 : le type de la pièce suit). Une entrée
    * nouvelle, jamais une modification de la lecture (R7) ; la base contraint
    * le champ, la valeur et l'état de la pièce.
    */
   preciser(
     pieceId: string,
-    champ: "document_kind" | "issuer" | "sens",
+    champ: "document_kind" | "grille" | "issuer" | "sens",
     valeur: string,
   ): Promise<{ id: string | null; champ: string; valeur: string }>;
   /**

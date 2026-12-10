@@ -325,7 +325,17 @@ describe(
         };
         assert.equal(observee.grille, null);
         assert.deepEqual(observee.champs, [], "aucune valeur de la grille facture ne survit");
-        assert.equal(await rpc(dirigeant, "capture.vueDeLaLecture", id), null);
+        // L'écran ne retombe pas sur la facture : il dit que le type n'est pas reconnu.
+        const vue = (await rpc(dirigeant, "capture.vueDeLaLecture", id)) as {
+          grille: string;
+          groupes: unknown[];
+          ecran: { famille: string; groupeCle: string | null; controle: string } | null;
+        };
+        assert.equal(vue.grille, "sans_grille");
+        assert.deepEqual(vue.groupes, [], "rien n'est affirmé");
+        assert.equal(vue.ecran?.famille, "non_reconnu");
+        assert.equal(vue.ecran?.controle, "type");
+        assert.equal(vue.ecran?.groupeCle, null);
         for (const langue of [fr, en, ar])
           assert.ok(langue["pme.verif.alerte.type_non_reconnu"], "le texte est dit en fr, en, ar");
       });
@@ -572,7 +582,13 @@ describe(
           grille_code: string;
           groupe: string | null;
           role: string;
-        }>(`select distinct grille_code, groupe, role from ref.grille_vue`);
+          rangees: boolean;
+        }>(
+          `select distinct grille_code, groupe, role,
+                  exists (select 1 from ref.grille_vue r
+                           where r.grille_code = v.grille_code and r.section = 'rangee') as rangees
+             from ref.grille_vue v`,
+        );
         assert.ok(rows.length > 0);
         const manques: string[] = [];
         for (const [langue, dico] of Object.entries({ fr, en, ar }) as Array<
@@ -581,18 +597,143 @@ describe(
           for (const r of rows) {
             const cles = [
               `pme.vue.role.${r.role}`,
-              `pme.vue.rangee.${r.grille_code}`,
-              `pme.vue.rangees.${r.grille_code}`,
               `pme.vue.note.${r.grille_code}`,
-              `pme.vue.fermeture.prouvee.${r.grille_code}`,
-              `pme.vue.fermeture.non_prouvee.${r.grille_code}`,
-              `pme.vue.fermeture.signalee.ligne.${r.grille_code}`,
+              // Les lignes et leur fermeture ne se disent que pour une grille qui a des rangées.
+              ...(r.rangees
+                ? [
+                    `pme.vue.rangee.${r.grille_code}`,
+                    `pme.vue.rangees.${r.grille_code}`,
+                    `pme.vue.fermeture.prouvee.${r.grille_code}`,
+                    `pme.vue.fermeture.non_prouvee.${r.grille_code}`,
+                    `pme.vue.fermeture.signalee.ligne.${r.grille_code}`,
+                  ]
+                : []),
               ...(r.groupe ? [`pme.vue.groupe.${r.groupe}`] : []),
             ];
             for (const c of cles) if (!dico[c]?.trim()) manques.push(`${langue}:${c}`);
           }
         }
         assert.deepEqual([...new Set(manques)], []);
+      });
+    });
+
+    /*
+     * AUCUNE PIÈCE LUE HORS FACTURE NE RETOMBE SUR L'ÉCRAN DE LA FACTURE (audit des écrans par type de
+     * document, 9 décembre 2026). Une grille « hors facture » est une grille que la bibliothèque
+     * nomme par son propre en-tête (`ref.grille_en_tete`) : la facture, elle, se nomme par sa lecture.
+     * La liste vient de la base, jamais d'ici : une grille qui reçoit un en-tête sans écran fait
+     * échouer cette épreuve.
+     */
+    describe("chaque type porteur d'une grille hors facture a son écran", () => {
+      type GrilleHorsFacture = { grille: string; type: string; champ: string; nature: string };
+      const grillesHorsFacture = async () =>
+        (
+          await admin.query<GrilleHorsFacture>(
+            `select g.code as grille, g.document_type as type,
+                    -- Un écran sobre n'a pas de vue : un champ de sa grille suffit à la lire.
+                    coalesce((select v.champ_code from ref.grille_vue v
+                               where v.pack_version_id = g.pack_version_id and v.grille_code = g.code
+                                 and v.section = 'resume' order by v.ordre limit 1),
+                             (select c.code from ref.grille_champs c
+                               where c.grille_id = g.id order by c.code limit 1)) as champ,
+                    coalesce((select c.type from ref.grille_vue v
+                               join ref.grille_champs c on c.grille_id = g.id and c.code = v.champ_code
+                              where v.pack_version_id = g.pack_version_id and v.grille_code = g.code
+                                and v.section = 'resume' order by v.ordre limit 1),
+                             (select c.type from ref.grille_champs c
+                               where c.grille_id = g.id order by c.code limit 1), 'texte') as nature
+               from ref.grilles g
+               join ref.document_types d on d.code = g.document_type
+              where g.pack_version_id = $1
+                and exists (select 1 from ref.grille_en_tete e
+                             where e.pack_version_id = g.pack_version_id and e.grille_code = g.code)
+              order by g.code`,
+            [packId],
+          )
+        ).rows;
+
+      it("chaque grille hors facture a son écran, sa vue, son groupe clé et ses textes en fr, en, ar", async () => {
+        const grilles = await grillesHorsFacture();
+        assert.ok(grilles.length >= 10, "la base porte les grilles hors facture");
+        const { rows: ecrans } = await admin.query<{
+          grille_code: string;
+          famille: string;
+          groupe_cle: string | null;
+          controle: string;
+          onglets: string[];
+        }>(
+          `select grille_code, famille, groupe_cle, controle, onglets from ref.grille_ecran
+             where pack_version_id = $1`,
+          [packId],
+        );
+        const { rows: vue } = await admin.query<{
+          grille_code: string;
+          groupe: string | null;
+          role: string;
+        }>(`select grille_code, groupe, role from ref.grille_vue where pack_version_id = $1`, [
+          packId,
+        ]);
+        const sansEcran = grilles.filter((g) => !ecrans.some((e) => e.grille_code === g.grille));
+        assert.deepEqual(sansEcran, [], "aucune grille hors facture sans écran");
+        const manques: string[] = [];
+        for (const e of ecrans) {
+          const roles = vue.filter((v) => v.grille_code === e.grille_code);
+          if (e.groupe_cle !== null && !roles.some((v) => v.groupe === e.groupe_cle))
+            manques.push(`${e.grille_code}: groupe clé ${e.groupe_cle} absent de la vue`);
+          // Sans vue, l'écran est sobre : rien à relire, la pièce et son suivi (9 décembre 2026).
+          if (roles.length === 0 && e.onglets.some((o) => o !== "piece" && o !== "suivi"))
+            manques.push(`${e.grille_code}: aucune vue, mais un onglet à relire`);
+          if (e.groupe_cle === null && e.controle !== "type" && e.controle !== "moteur")
+            manques.push(`${e.grille_code}: contrôle ${e.controle} sans groupe clé`);
+          const cles = [
+            `pme.famille.${e.famille}`,
+            `pme.famille.titre.${e.grille_code}`,
+            ...roles.flatMap((v) =>
+              v.groupe === "titre"
+                ? [`pme.famille.h1.${v.role}`]
+                : v.groupe === "sous_titre"
+                  ? [`pme.famille.sous.${v.role}`]
+                  : [],
+            ),
+          ];
+          for (const [langue, dico] of Object.entries({ fr, en, ar }) as Array<
+            [string, Record<string, string>]
+          >)
+            for (const c of cles) if (!dico[c]?.trim()) manques.push(`${langue}:${c}`);
+        }
+        assert.deepEqual([...new Set(manques)], []);
+      });
+
+      it("une pièce lue sous chacune de ces grilles prend son écran, jamais celui de la facture", async () => {
+        const valeurDEssai = (nature: string) =>
+          nature === "montant" ? "1000000" : nature === "date" ? "2026-03-15" : "VALEUR FICTIVE";
+        for (const g of await grillesHorsFacture()) {
+          assert.ok(g.champ, `${g.type} (${g.grille}) a un champ à inscrire`);
+          const id = await pieceVideDeFacture();
+          await inscrire(id, g.grille, [[g.champ, valeurDEssai(g.nature), "conforme"]]);
+          const v = (await rpc(dirigeant, "capture.vueDeLaLecture", id)) as {
+            grille: string;
+            ecran: unknown;
+          } | null;
+          assert.equal(v?.grille, g.grille, `${g.type} (${g.grille}) a sa vue`);
+          assert.ok(v?.ecran, `${g.type} (${g.grille}) a son écran`);
+        }
+      });
+
+      it("une facture de vente nomme son client : le dossier rend le nom lu", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "facture", [
+          ["raison_sociale_emetteur", nom, "prouve"],
+          ["nom_client", "GROUPE MERIDANE FICTIF SA", "conforme"],
+        ]);
+        const d = (await rpc(dirigeant, "capture.dossier", id)) as { client: string | null };
+        assert.equal(d.client, "GROUPE MERIDANE FICTIF SA");
+        const autre = await pieceVideDeFacture();
+        await inscrire(autre, "facture", [["raison_sociale_emetteur", nom, "prouve"]]);
+        const sansClient = (await rpc(dirigeant, "capture.dossier", autre)) as {
+          client: string | null;
+        };
+        assert.equal(sansClient.client, null, "non lu : rien, jamais l'émetteur");
       });
     });
   },
