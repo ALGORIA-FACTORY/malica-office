@@ -76,7 +76,9 @@ def appeler(images):
             h = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}
         r = requests.post(url, timeout=90, headers=h, json=corps); r.raise_for_status(); d = r.json()
         u = d.get("usageMetadata", {})
-        return d["candidates"][0]["content"]["parts"][0]["text"], u.get("promptTokenCount"), u.get("candidatesTokenCount")
+        # La reflexion se facture au tarif de sortie : elle compte dans les jetons de sortie.
+        texte = "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        return texte, u.get("promptTokenCount"), (u.get("candidatesTokenCount") or 0) + (u.get("thoughtsTokenCount") or 0)
     if F == "mistral-ocr":  # pas de consigne possible : une page par zone, texte brut
         textes = []
         for b in images:
