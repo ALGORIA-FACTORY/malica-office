@@ -636,14 +636,11 @@ function PieceScreen() {
     },
   });
   const {
-    gestes,
-    resteIci,
     resteAEnvoyerDe,
     supprimer,
     confirmerSuppression,
     setConfirmerSuppression,
     versLaSociete,
-    transmettre,
     rappeler,
     demandeDeRappel,
   } = g;

@@ -40,7 +40,6 @@ import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { useI18n } from "@/i18n";
 import {
-  decisionDuCircuit,
   type DecisionDeLaPiece,
   type GesteDeLaDecision,
   type GesteQuiFinit,
