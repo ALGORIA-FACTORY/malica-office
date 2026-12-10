@@ -2,7 +2,7 @@
  * La date dite au crayon l'emporte sur la date lue (10 décembre 2026).
  *
  * Décision du dirigeant : une date « À vérifier » se confirme ou se change au crayon, et après
- * l'intervention la case est validée. Cette épreuve tient la migration 20261231662900 et la règle
+ * l'intervention la case est validée. Cette épreuve tient la migration 20261231665070 et la règle
  * `dateDeLaPiece` :
  *
  *   - une autre date, dite sur une pièce dont la date a été lue, l'emporte : la fiche, la base

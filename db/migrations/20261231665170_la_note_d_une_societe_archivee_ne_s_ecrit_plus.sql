@@ -1,6 +1,6 @@
 -- La note d'une pièce suit le garde des sociétés archivées (F-03).
 --
--- `capture.notes_de_piece` (`20261231664010`) est une table d'organisation : une société
+-- `capture.notes_de_piece` (`20261231665090`) est une table d'organisation : une société
 -- archivée se lit, elle ne s'écrit plus. Le garde commun (`20261231600600`) n'est posé qu'aux
 -- tables qui existaient alors ; il manquait à celle-ci. On le pose à toute table que
 -- `app.tables_qu_une_archive_fige()` couvre et qui ne le porte pas encore : aucune table n'est

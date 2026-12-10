@@ -3,7 +3,7 @@
  *
  * Le cas 144 du jeu d'ALGORIA (fictif ; c'est aussi le fichier pilote `144.pdf`), par sa couche de
  * texte et le banc sans IA, vérité complète. Avant les motifs de la grille
- * (`20261231664100`), seuls le n° employeur et le matricule fiscal se lisaient (2 champs justes
+ * (`20261231665180`), seuls le n° employeur et le matricule fiscal se lisaient (2 champs justes
  * sur 51) ; la masse salariale, le nombre de salariés, le régime et la date de dépôt, imprimés,
  * restaient muets. La nature de la déclaration n'est pas imprimée : elle reste vide.
  *

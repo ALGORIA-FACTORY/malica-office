@@ -49,7 +49,7 @@ grant execute on function plateforme.banque_en_vigueur() to authenticated;
 comment on function plateforme.banque_en_vigueur() is
   'Où virer : la banque du réglage des factures en vigueur (titulaire, banque, agence, RIB, '
   'IBAN, BIC, devise), ou null sans RIB ni IBAN. Lue par l''en-tête de facture, les relevés '
-  'du cabinet et la page de paiement (20261231665010).';
+  'du cabinet et la page de paiement (20261231665190).';
 
 create function facturation.se_regle_par_virement(p_objet text)
  returns boolean
@@ -65,7 +65,7 @@ grant execute on function facturation.se_regle_par_virement(text) to authenticat
 comment on function facturation.se_regle_par_virement(text) is
   'Ce qu''un virement règle : les objets de paiement que la tour inscrit à réception '
   '(montee_demandee : plateforme.demande_regler_hors_ligne ; releve : '
-  'plateforme.virement_constater). Ajouter un objet suppose sa porte (20261231665010).';
+  'plateforme.virement_constater). Ajouter un objet suppose sa porte (20261231665190).';
 
 -- ---------------------------------------------------------------- l'en-tête de facture
 CREATE OR REPLACE FUNCTION facturation.entete_de_facture(p_facture uuid)

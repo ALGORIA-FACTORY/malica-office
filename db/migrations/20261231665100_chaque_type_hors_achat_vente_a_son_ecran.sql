@@ -10,7 +10,7 @@
 --
 -- ================================================================== CE QUI CHANGE
 --
--- Même mécanisme que `20261231664000`, EN DONNÉES : aucun écran n'est écrit par type.
+-- Même mécanisme que `20261231665080`, EN DONNÉES : aucun écran n'est écrit par type.
 --
 --   1. Les familles `tresorerie`, `comptable`, `patrimoine` et `douane` rejoignent les familles
 --      admises.

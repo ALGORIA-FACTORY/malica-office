@@ -1,7 +1,7 @@
 -- DeepSeek lit les zones quand Claude manque (9 décembre 2026).
 --
 -- LA DÉCISION. Le dirigeant, le 9 décembre 2026 : la lecture des zones que le moteur n'a pas su
--- lire (`20261231662500`) a un repli, comme la désignation : Claude d'abord, DeepSeek ensuite,
+-- lire (`20261231665030`) a un repli, comme la désignation : Claude d'abord, DeepSeek ensuite,
 -- dans l'ordre et les budgets de la chaîne réglée par la tour (`plateforme.reglages_designation`).
 --
 -- LE MODÈLE DE VISION D'UN MAILLON. La chaîne nomme le modèle qui DÉSIGNE (`deepseek-chat` ne lit
