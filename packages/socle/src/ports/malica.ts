@@ -402,6 +402,15 @@ export interface MalicaPort {
    */
   etatDeLecture(pieceId: string): Promise<EtatDeLecture>;
   /**
+   * Relire une pièce DÉJÀ lue sous le type que la personne vient de choisir au crayon, par le
+   * moteur seul, sur le plan gardé : ni lecteur, ni modèle, ni lecture décomptée. `facture` :
+   * le type est lu par la grille de facture, rien n'est rejoué ; `sans_type` : aucune grille
+   * unique ne lit ce type ; `jamais_lue` : la pièce n'a pas de plan.
+   */
+  relireSousLeType(
+    pieceId: string,
+  ): Promise<{ issue: "relue" | "facture" | "sans_type" | "jamais_lue" }>;
+  /**
    * Lancer la lecture sans l'attendre : ce que la file hors ligne demande
    * après avoir déposé les octets. Le dossier dira quand c'est lu.
    *

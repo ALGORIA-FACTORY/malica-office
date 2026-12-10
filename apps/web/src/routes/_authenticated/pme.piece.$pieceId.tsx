@@ -90,6 +90,7 @@ import {
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { pieceSuivanteATransmettre } from "@/lib/envoi";
 import { office } from "@/verticals/malica-office/composition";
+import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
 import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
@@ -666,11 +667,11 @@ function PieceScreen() {
       /** Le type PRÉCIS (un chèque, une vignette) : la base inscrit la grille, le type suit. */
       grille?: string;
     }) => {
-      if (grille) {
-        await office().capture.preciser(pieceId, "grille", grille);
-      } else if (valeur !== piece?.documentKind) {
-        await office().capture.preciser(pieceId, "document_kind", valeur);
-      }
+      await poserLeType(
+        pieceId,
+        { code: valeur, ...(grille ? { grille } : {}) },
+        piece?.documentKind,
+      );
       /*
        * « Ventes → Avoir » est un avoir sur vente (22 novembre 2026). Le côté
        * s'écrit à part, et seulement pour un type rangé selon le côté. Quand le

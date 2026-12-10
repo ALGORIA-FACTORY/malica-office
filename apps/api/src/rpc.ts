@@ -99,6 +99,7 @@ type NomDepot = keyof typeof DEPOTS;
 const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string>>>> = {
   capture: new Set([
     "contexteLecture",
+    "planDeLaPiece",
     "contexteAssistant",
     "contexteSudoku",
     "contexteHorsDossier",

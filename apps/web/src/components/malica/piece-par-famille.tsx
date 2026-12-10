@@ -95,6 +95,7 @@ import { ouEnEstLaPiece } from "@/lib/fiche-de-la-piece";
 import { isoleEnLtr, jourOuInstant, momentDeLEnvoi } from "@/lib/lisible";
 import { motDuStatut } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
+import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation } from "@malica/socle/ports/repositories";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { statutDuCircuit, TON_PME } from "@malica/socle/statut-d-envoi";
@@ -261,15 +262,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   /**
    * LE TYPE NON RECONNU (contrôle `type`) : la personne choisit le type, par la feuille et la porte
    * de l'écran commun (`QuestionDuType`, `capture.preciser`), et le jugement suit (`analyser`). La
-   * pièce se range au dossier choisi. Elle n'est PAS relue : une pièce ne se lit qu'une fois
-   * (`lecture_autorisee` refuse `piece_deja_lue`). Rien n'est affirmé sur son contenu.
+   * pièce se range au dossier choisi et se relit sous ce type par le moteur seul (`poserLeType`) :
+   * ce qu'il ne prouve pas se montre signalé, jamais affirmé.
    */
   const retyper = useMutation({
     mutationFn: async ({ code, grille }: { code: string; grille?: string }) => {
-      // Un type PRÉCIS (un chèque, une vignette) : la base inscrit la grille et son type suit.
-      if (grille) await office().capture.preciser(pieceId, "grille", grille);
-      else if (code !== piece?.documentKind)
-        await office().capture.preciser(pieceId, "document_kind", code);
+      await poserLeType(pieceId, { code, ...(grille ? { grille } : {}) }, piece?.documentKind);
       await office().capture.analyser(pieceId);
     },
     onSuccess: async () => {

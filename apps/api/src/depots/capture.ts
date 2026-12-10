@@ -786,6 +786,19 @@ async function vueSansChampLu(db: Requete, pieceId: string): Promise<VueDeLaLect
  * ensuite « Relevé bancaire » défait « Chèque ». Le choix d'une grille inscrit son type dans la même
  * transaction, à la même heure : les deux tiennent ensemble.
  */
+/** Un jeton du plan (`token_plan_v`), ses coordonnées en nombres. */
+function jetonDuPlan(t: Record<string, unknown>) {
+  return {
+    page: Number(t["page"]),
+    ordinal: Number(t["ordinal"]),
+    text: t["text"] as string,
+    x0: Number(t["x0"]),
+    y0: Number(t["y0"]),
+    x1: Number(t["x1"]),
+    y1: Number(t["y1"]),
+  };
+}
+
 async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
   const { rows } = await db.query<{ grille: string }>(
     `select g.valeur as grille
@@ -1532,15 +1545,7 @@ export const capture = {
           ? [{ field: "client", ...client[0].citation, zone: null as string | null }]
           : []),
       ],
-      tokens: (tok as Record<string, unknown>[]).map((t) => ({
-        page: Number(t["page"]),
-        ordinal: Number(t["ordinal"]),
-        text: t["text"] as string,
-        x0: Number(t["x0"]),
-        y0: Number(t["y0"]),
-        x1: Number(t["x1"]),
-        y1: Number(t["y1"]),
-      })),
+      tokens: (tok as Record<string, unknown>[]).map(jetonDuPlan),
     };
   },
 
@@ -1565,6 +1570,7 @@ export const capture = {
     );
     const piece = (pieces as Record<string, unknown>[])[0];
     if (!piece) throw new Error("piece.introuvable");
+    const choisie = await grilleChoisie(db, pieceId);
 
     // Le nom et le matricule du dossier : c'est ce qui permet de dire si la
     // pièce est émise PAR lui (vente) ou POUR lui (achat) — et, quand aucune
@@ -1640,6 +1646,9 @@ export const capture = {
         ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]
           ? { typeDeclare: piece["document_kind"] as string }
           : {}),
+        // La grille que la personne a choisie AU CRAYON, parmi celles d'un même type
+        // (`grilleChoisie`) : elle l'emporte sur le titre imprimé et sur le type déclaré.
+        ...(choisie ? { grilleChoisie: choisie } : {}),
       },
       jurisdiction,
       currency: org["currency"] as string,
@@ -2277,6 +2286,23 @@ export const capture = {
     ]);
     const r = rows[0]!.r;
     return { travailId: r.travail_id, deja: r.deja, pasAvant: r.pas_avant };
+  },
+
+  /**
+   * Le plan de jetons de la DERNIÈRE lecture de la pièce, tel que la base le garde : la relecture
+   * sous le type choisi au crayon le rejoue par le moteur seul (`relireSousLeTypeChoisi`), sans
+   * relever la pièce une seconde fois. Vide : la pièce n'a jamais été lue.
+   */
+  async planDeLaPiece(db: Requete, pieceId: string) {
+    const { rows } = await db.query(
+      `select page, ordinal, text, x0, y0, x1, y1, confidence
+         from token_plan_v where piece_id = $1 order by page, ordinal`,
+      [pieceId],
+    );
+    return (rows as Record<string, unknown>[]).map((t) => ({
+      ...jetonDuPlan(t),
+      confidence: t["confidence"] === null ? null : Number(t["confidence"]),
+    }));
   },
 
   /** Ce qu'une relecture doit savoir avant de payer un modèle (`fabrique.relecture_a_faire`). */
