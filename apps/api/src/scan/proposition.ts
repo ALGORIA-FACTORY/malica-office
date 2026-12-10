@@ -161,6 +161,54 @@ export interface LectureDesChamps {
 
 const RIEN_A_DIRE: LectureDesChamps = { champsAVerifier: [], raisons: {}, confianceGlobale: null };
 
+/** Le contrôle `confiance_lecture` du DERNIER jugement de la DERNIÈRE lecture, s'il existe. */
+async function confianceDuDernierJugement(
+  db: Requete,
+  pieceId: string,
+): Promise<
+  | {
+      statut: string;
+      preuves?: { champs?: unknown; aRelire?: unknown; etats?: unknown; globale?: unknown };
+    }
+  | undefined
+> {
+  const { rows } = await db.query<{ controles: unknown }>(
+    `select a.controles
+       from capture.analyses a
+       join lateral (select id from capture.extractions x
+                      where x.piece_id = a.piece_id order by created_at desc limit 1) e
+         on e.id = a.extraction_id
+      where a.piece_id = $1
+      order by a.created_at desc limit 1`,
+    [pieceId],
+  );
+  const controles = rows[0]?.controles;
+  if (!Array.isArray(controles)) return undefined;
+  return controles.find(
+    (
+      c,
+    ): c is {
+      statut: string;
+      preuves?: { champs?: unknown; aRelire?: unknown; etats?: unknown; globale?: unknown };
+    } =>
+      typeof c === "object" && c !== null && (c as { code?: unknown }).code === "confiance_lecture",
+  );
+}
+
+/**
+ * L'état de chaque champ tel que le dernier jugement l'a posé (`lecture-par-champ.ts`) : `null`
+ * pour un jugement d'avant les états, ou sans jugement. Rien n'est recalculé.
+ */
+export async function etatsDuDernierJugement(
+  db: Requete,
+  pieceId: string,
+): Promise<Record<string, { etat?: unknown; preuve?: unknown }> | null> {
+  const etats = (await confianceDuDernierJugement(db, pieceId))?.preuves?.etats;
+  return typeof etats === "object" && etats !== null && !Array.isArray(etats)
+    ? (etats as Record<string, { etat?: unknown; preuve?: unknown }>)
+    : null;
+}
+
 /**
  * Les champs à vérifier, tels que le DERNIER jugement de la DERNIÈRE lecture les a posés (contrôle
  * `confiance_lecture`), avec leur raison, et la confiance globale quand c'est elle qui abaisse des
@@ -180,27 +228,7 @@ const RIEN_A_DIRE: LectureDesChamps = { champsAVerifier: [], raisons: {}, confia
  * ignoré. Un jugement posé avant `etats` garde sa liste — par prudence, rien n'est caché.
  */
 export async function lectureDesChamps(db: Requete, pieceId: string): Promise<LectureDesChamps> {
-  const { rows } = await db.query<{ controles: unknown }>(
-    `select a.controles
-       from capture.analyses a
-       join lateral (select id from capture.extractions x
-                      where x.piece_id = a.piece_id order by created_at desc limit 1) e
-         on e.id = a.extraction_id
-      where a.piece_id = $1
-      order by a.created_at desc limit 1`,
-    [pieceId],
-  );
-  const controles = rows[0]?.controles;
-  if (!Array.isArray(controles)) return RIEN_A_DIRE;
-  const confiance = controles.find(
-    (
-      c,
-    ): c is {
-      statut: string;
-      preuves?: { champs?: unknown; aRelire?: unknown; etats?: unknown; globale?: unknown };
-    } =>
-      typeof c === "object" && c !== null && (c as { code?: unknown }).code === "confiance_lecture",
-  );
+  const confiance = await confianceDuDernierJugement(db, pieceId);
   if (!confiance) return RIEN_A_DIRE;
   const preuves = confiance.preuves;
   const confianceGlobale = typeof preuves?.globale === "number" ? preuves.globale : null;
