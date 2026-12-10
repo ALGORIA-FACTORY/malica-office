@@ -379,7 +379,7 @@
       "lignes.taux": ["signale", "19"],
       "lignes.designation": [
         "signale",
-        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+        "ﺻ \ufffd \ufffd ﺎ ٔ \ufffd ﺢ ﻣ \ufffd ﺤ ﻠ \ufffd \ufffd \ufffd \ufffd \ufffd ﻪ 2 ﻣ ﻢ"
       ]
     }
   },
@@ -398,7 +398,7 @@
       "lignes.taux": ["signale", "19"],
       "lignes.designation": [
         "signale",
-        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+        "ﺻ \ufffd \ufffd ﺎ ٔ \ufffd ﺢ ﻣ \ufffd ﺤ ﻠ \ufffd \ufffd \ufffd \ufffd \ufffd ﻪ 2 ﻣ ﻢ"
       ]
     }
   },
@@ -416,7 +416,7 @@
       "lignes.taux": ["signale", "19"],
       "lignes.designation": [
         "signale",
-        "ﻛ ﺮ اء را \u0000 \u0000 ﻌ \u0000 ﻪ \u0000 ﺳ ﻮ ﻛ \u0000 \u0000 \u0000 ﻪ"
+        "ﻛ ﺮ اء را \ufffd \ufffd ﻌ \ufffd ﻪ \ufffd ﺳ ﻮ ﻛ \ufffd \ufffd \ufffd ﻪ"
       ]
     }
   },
@@ -434,7 +434,7 @@
       "lignes.montant": ["juste", "656624"],
       "lignes.designation": [
         "signale",
-        "ﺻ \u0000 \u0000 ﺎ ٔ \u0000 ﺢ ﻣ \u0000 ﺤ ﻠ \u0000 \u0000 \u0000 \u0000 \u0000 ﻪ 2 ﻣ ﻢ"
+        "ﺻ \ufffd \ufffd ﺎ ٔ \ufffd ﺢ ﻣ \ufffd ﺤ ﻠ \ufffd \ufffd \ufffd \ufffd \ufffd ﻪ 2 ﻣ ﻢ"
       ]
     }
   },
@@ -447,7 +447,7 @@
       "lignes.montant": ["signale", "444017"],
       "lignes.designation": [
         "signale",
-        "\u0000 ر \u0000 \u0000 \u0000 \u0000 \u0000 ر \u0000 \u0000 \u0000 \u0000 ﻮ ں ﺳ ﺎ ٔ ، \u0000 \u0000 \u0000 ﻃ ں \u0000 \u0000"
+        "\ufffd ر \ufffd \ufffd \ufffd \ufffd \ufffd ر \ufffd \ufffd \ufffd \ufffd ﻮ ں ﺳ ﺎ ٔ ، \ufffd \ufffd \ufffd ﻃ ں \ufffd \ufffd"
       ]
     }
   },
@@ -464,7 +464,7 @@
       "lignes.montant": ["juste", "2115378"],
       "lignes.designation": [
         "signale",
-        "\u0000 ﺣ ﺮ ﻃ ﻮ \u0000 ﺳ \u0000 ﻪ ﺣ \u0000 \u0000 ﺮ ٔ ا ﺳ ﻮ د"
+        "\ufffd ﺣ ﺮ ﻃ ﻮ \ufffd ﺳ \ufffd ﻪ ﺣ \ufffd \ufffd ﺮ ٔ ا ﺳ ﻮ د"
       ]
     }
   },
@@ -483,7 +483,7 @@
       "lignes.montant": ["juste", "604940"],
       "lignes.designation": [
         "signale",
-        "ٕ ا \u0000 \u0000 ﺎ ﻣ \u0000 ﻪ \u0000 \u0000 ﺎ ﻟ \u0000 \u0000 \u0000 ﺮ ل ﻟ \u0000 \u0000 ﻠ \u0000 ﻪ"
+        "ٕ ا \ufffd \ufffd ﺎ ﻣ \ufffd ﻪ \ufffd \ufffd ﺎ ﻟ \ufffd \ufffd \ufffd ﺮ ل ﻟ \ufffd \ufffd ﻠ \ufffd ﻪ"
       ]
     }
   },
@@ -501,7 +501,7 @@
       "lignes.montant": ["juste", "169092"],
       "lignes.designation": [
         "signale",
-        "ور \u0000 ٯ ﻃ \u0000 \u0000 ﺎ ﻋ \u0000 ﻪ A4 ر \u0000 ر ﻣ \u0000 ﻪ"
+        "ور \ufffd ٯ ﻃ \ufffd \ufffd ﺎ ﻋ \ufffd ﻪ A4 ر \ufffd ر ﻣ \ufffd ﻪ"
       ]
     }
   },
@@ -519,7 +519,7 @@
       "lignes.montant": ["juste", "1242649"],
       "lignes.designation": [
         "signale",
-        "\u0000 ﺣ ﺪ ﻣ ﺎ \u0000 ٮ ﺻ \u0000 \u0000 ﺎ \u0000 \u0000 \u0000 ﻪ"
+        "\ufffd ﺣ ﺪ ﻣ ﺎ \ufffd ٮ ﺻ \ufffd \ufffd ﺎ \ufffd \ufffd \ufffd ﻪ"
       ]
     }
   },
@@ -539,7 +539,7 @@
       "lignes.taux": ["signale", "19"],
       "lignes.designation": [
         "signale",
-        "ور \u0000 ٯ ﻃ \u0000 \u0000 ﺎ ﻋ \u0000 ﻪ A4 ر \u0000 ر ﻣ \u0000 ﻪ"
+        "ور \ufffd ٯ ﻃ \ufffd \ufffd ﺎ ﻋ \ufffd ﻪ A4 ر \ufffd ر ﻣ \ufffd ﻪ"
       ]
     }
   },

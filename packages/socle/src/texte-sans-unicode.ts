@@ -34,3 +34,17 @@ const PERDU = /(?![\t\n\r\u0080-\u009f])[\p{Cc}�ﭐ-﷿ﹰ-﻾]/u;
 export function texteSansUnicode(texte: string): boolean {
   return PERDU.test(texte);
 }
+
+/**
+ * Le glyphe perdu, dit par le caractère de remplacement : U+0000 devient U+FFFD.
+ *
+ * Pilote du 9 décembre 2026 (`144.pdf`, une déclaration CNSS à en-tête arabe) : la couche de
+ * texte portait ses 27 mots perdus en U+0000. La page gardait sa couche, à bon droit (les pertes
+ * admises du pack), mais PostgreSQL refuse U+0000 dans un texte comme dans un `jsonb` : la
+ * lecture échouait à l'inscription (`refus.moteur.caractere_illisible`). U+FFFD dit la même
+ * perte (`texteSansUnicode` le reconnaît) : le mot reste perdu, compté comme tel page par page,
+ * et il s'inscrit.
+ */
+export function glypheNulRemplace(texte: string): string {
+  return texte.replaceAll("\u0000", "\uFFFD");
+}

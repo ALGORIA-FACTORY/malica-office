@@ -14,6 +14,7 @@ import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille, type NomDePlan } from "./jeu.ts";
 import { lireLesLignesDuReleve } from "./lignes-de-releve.ts";
+import { planDesLignes } from "./pieces-juridiques.ts";
 
 const BASE = process.env["DATABASE_URL_ADMIN"];
 
@@ -97,5 +98,146 @@ describe("les lignes d'un relevé", { skip: !BASE }, () => {
     assert.deepEqual(r.fermeture.ecarts, [0]);
     assert.equal(r.lignes[0]!.statut, "signale");
     assert.equal(r.lignes[1]!.statut, "prouve");
+  });
+
+  describe("l'extrait sans colonne de solde (« Date Libellé Débit Crédit »)", () => {
+    const extrait = (mouvements: string[], ancien: string, nouveau: string, apres: string[] = []) =>
+      lireLesLignesDuReleve(
+        jetonsDuSudoku(
+          planDesLignes([
+            { texte: "EXTRAIT DE COMPTE", taille: 1.6 },
+            { texte: "Date Libellé Débit Crédit" },
+            { texte: `01/10/2026 Ancien solde ${ancien}` },
+            ...mouvements.map((texte) => ({ texte })),
+            { texte: `31/10/2026 Nouveau solde ${nouveau}` },
+            ...apres.map((texte) => ({ texte })),
+          ]),
+          deviseDEssai(3),
+          contexte,
+          false,
+        ),
+        contexte.grille,
+        3,
+      );
+
+    it("le sens de chaque mouvement se prouve par la fermeture de l'extrait", () => {
+      const r = extrait(
+        ["05/10/2026 Virement reçu client 2 000,000", "12/10/2026 Prélèvement loyer 1 200,000"],
+        "5 000,000",
+        "5 800,000",
+      );
+      assert.equal(r.fermeture.statut, "prouve");
+      assert.deepEqual(
+        r.lignes.map((l) => [
+          l.ligne_date_operation,
+          l.ligne_libelle,
+          l.ligne_credit ?? null,
+          l.ligne_debit ?? null,
+          l.statut,
+        ]),
+        [
+          ["2026-10-05", "Virement reçu client", "2000000", null, "prouve"],
+          ["2026-10-12", "Prélèvement loyer", null, "1200000", "prouve"],
+        ],
+      );
+      // Chaque montant cite ses deux jetons (« 2 » et « 000,000 »).
+      assert.equal(r.lignes[0]!.refs["ligne_credit"]!.length, 2);
+    });
+
+    it("deux suites de sens ferment l'extrait : aucune ligne, jamais un sens deviné", () => {
+      const r = extrait(
+        ["05/10/2026 Virement 1 000,000", "12/10/2026 Retrait 1 000,000"],
+        "5 000,000",
+        "5 000,000",
+      );
+      assert.deepEqual(r.lignes, []);
+      assert.equal(r.fermeture.statut, "absent");
+    });
+
+    it("l'extrait qui ne se ferme pas ne rend aucune ligne", () => {
+      const r = extrait(["05/10/2026 Virement 2 000,000"], "5 000,000", "5 900,000");
+      assert.deepEqual(r.lignes, []);
+    });
+
+    it("un mouvement au montant illisible : l'extrait est incomplet, aucune ligne", () => {
+      // « 1600,000 » sans espace des milliers ne se lit pas : sans lui, le retrait de 800
+      // deviendrait un crédit « prouvé ».
+      const r = extrait(
+        ["05/10/2026 Retrait 800,000", "12/10/2026 Virement 1600,000"],
+        "5 000,000",
+        "5 800,000",
+      );
+      assert.deepEqual(r.lignes, []);
+      assert.equal(r.fermeture.statut, "absent");
+    });
+
+    it("les totaux imprimés après le nouveau solde contraignent encore la fermeture", () => {
+      const repere = (code: string) =>
+        contexte.grille.champs.find((c) => c.code === code)!.reperes_fr![0]!;
+      const mouvements = [
+        "05/10/2026 Virement reçu client 2 000,000",
+        "12/10/2026 Prélèvement loyer 1 200,000",
+      ];
+      const totaux = (debits: string, credits: string) => [
+        `${repere("total_debits")} ${debits}`,
+        `${repere("total_credits")} ${credits}`,
+      ];
+      // Débits et crédits inversés : la preuve imprimée contredit le seul sens qui ferme.
+      const contraire = extrait(
+        mouvements,
+        "5 000,000",
+        "5 800,000",
+        totaux("2 000,000", "1 200,000"),
+      );
+      assert.deepEqual(contraire.lignes, []);
+      assert.equal(contraire.fermeture.statut, "absent");
+      // Les mêmes totaux dans le bon sens : prouvé, et les deux totaux sont rendus.
+      const juste = extrait(mouvements, "5 000,000", "5 800,000", totaux("1 200,000", "2 000,000"));
+      assert.equal(juste.fermeture.statut, "prouve");
+      assert.equal(juste.lignes.length, 2);
+      assert.equal(juste.fermeture.totalDebits, "1200000");
+      assert.equal(juste.fermeture.totalCredits, "2000000");
+    });
+
+    it("un solde au sens écrit en toutes lettres ne se suppose pas créditeur", () => {
+      const r = extrait(["05/10/2026 Virement 2 000,000"], "5 000,000", "Débiteur 7 000,000");
+      assert.deepEqual(r.lignes, []);
+    });
+
+    it("un montant posé sous sa colonne garde son sens, et la fermeture le confirme", () => {
+      const plan = planDesLignes([
+        { texte: "Date Libellé Débit Crédit" },
+        { texte: "01/10/2026 Ancien solde 5 000,000" },
+        { texte: "05/10/2026 Virement 2 000,000" },
+        { texte: "31/10/2026 Nouveau solde 3 000,000" },
+      ]);
+      const yVirement = plan.find((x) => x.text === "Virement")!.y0;
+      // Les colonnes à droite de la page, et les deux jetons du montant (« 2 », « 000,000 »)
+      // posés sous l'en-tête de l'une d'elles.
+      const X = { Débit: 0.6, Crédit: 0.75 } as const;
+      const sous = (colonne: keyof typeof X) =>
+        plan.map((t) =>
+          t.text in X
+            ? { ...t, x0: X[t.text as keyof typeof X], x1: X[t.text as keyof typeof X] + 0.05 }
+            : t.y0 === yVirement && t.text === "2"
+              ? { ...t, x0: X[colonne] - 0.012, x1: X[colonne] - 0.004 }
+              : t.y0 === yVirement && t.text === "000,000"
+                ? { ...t, x0: X[colonne], x1: X[colonne] + 0.05 }
+                : t,
+        );
+      const lire = (p: typeof plan) =>
+        lireLesLignesDuReleve(
+          jetonsDuSudoku(p, deviseDEssai(3), contexte, false),
+          contexte.grille,
+          3,
+        );
+      // « 2 000,000 » sous « Débit » : le plan le dit, la fermeture (5 000 − 2 000) le confirme.
+      assert.deepEqual(
+        lire(sous("Débit")).lignes.map((l) => [l.ligne_debit ?? null, l.ligne_credit ?? null]),
+        [["2000000", null]],
+      );
+      // Le même montant sous « Crédit » contredit la fermeture : aucune ligne.
+      assert.deepEqual(lire(sous("Crédit")).lignes, []);
+    });
   });
 });
