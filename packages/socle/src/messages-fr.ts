@@ -526,6 +526,8 @@ export const fr = {
   "pme.verif.casesAVerifier": "Touchez d’abord les {count} cases « À vérifier ».",
   "pme.verif.casesAVerifier#one": "Touchez d’abord la case « À vérifier ».",
   "pme.verif.casesAVerifier#other": "Touchez d’abord les {count} cases « À vérifier ».",
+  "pme.verif.jugementEnCours": "Malica vérifie encore la lecture…",
+  "pme.verif.jugementEchec": "La vérification de la lecture n’a pas abouti.",
   "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
   "cab.file.alerte.non_lue": "Non lue",
   "cab.file.alerte.total_absent": "Total absent",
@@ -4893,6 +4895,7 @@ export const fr = {
   "refus.paiement.prestataire_hors_ligne":
     "Un règlement hors ligne se constate par une porte de la tour : il ne se choisit pas comme prestataire du paiement en ligne.",
   "tour.atraiter.famille.dossier_ferme_impaye": "Dossier fermé pour impayé",
+  "tour.atraiter.famille.montee_a_regler": "Montée en attente de règlement",
   "tour.atraiter.geste.regler_hors_ligne": "Inscrire le règlement reçu",
   "tour.atraiter.geste.prolonger": "Prolonger le délai",
   "tour.atraiter.montant": "Montant reçu",

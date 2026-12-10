@@ -11,7 +11,12 @@ import { describe, it } from "node:test";
 
 import type { SortieDuSudoku } from "@malica/sudoku";
 
-import { avecLesRelectures, cellulesContredites } from "./relecture.ts";
+import {
+  avecLesRelectures,
+  cellulesContredites,
+  jetonsALireParLIa,
+  montantsDuPied,
+} from "./relecture.ts";
 import type { PageToken } from "./token-plan.ts";
 
 const jeton = (
@@ -75,5 +80,53 @@ describe("la relecture guidée par la contradiction", () => {
     assert.equal(relu[8]!.text, "1");
     assert.equal(relu[9]!.text, "38,000");
     assert.equal(plan[6]!.text, "71.950");
+  });
+});
+
+describe("ce que l'IA lit quand le moteur n'a pas su", () => {
+  const genres = new Map([
+    ["total_ht", "montant"],
+    ["numero", "identifiant"],
+    ["emetteur", "texte"],
+  ]);
+  const avecEnTete: PageToken[] = [
+    ...plan,
+    jeton(12, "F-2O26/O14", 0.7, 0.05),
+    jeton(13, "SARL 3 ETOILES", 0.1, 0.05),
+  ];
+  const signalee = (issue: string, champs: Record<string, number>) =>
+    ({
+      issue,
+      champs: Object.fromEntries(
+        Object.entries(champs).map(([code, ordinal]) => [
+          code,
+          { valeur: null, refs: [{ page: 1, ordinal }], statut: "signale" },
+        ]),
+      ),
+    }) as unknown as SortieDuSudoku;
+
+  it("les montants du pied : seuls montants à décimales de leur rangée", () => {
+    assert.deepEqual(montantsDuPied(plan), [11]);
+  });
+
+  it("pièce prouvée : seuls les jetons chiffrés des champs signalés de montant, d'identifiant ou de date", () => {
+    assert.deepEqual(
+      jetonsALireParLIa(avecEnTete, signalee("prouvee", { numero: 12, emetteur: 13 }), genres),
+      [12],
+    );
+  });
+
+  it("pièce non prouvée : les montants du pied aussi", () => {
+    assert.deepEqual(
+      jetonsALireParLIa(avecEnTete, signalee("aucune", { numero: 12 }), genres),
+      [11, 12],
+    );
+  });
+
+  it("un jeton confirmé par le second lecteur ou déjà lu par l'IA ne se relit pas", () => {
+    const vus = avecEnTete.map((t) =>
+      t.ordinal === 11 ? { ...t, relu: true } : t.ordinal === 12 ? { ...t, luPar: "m" } : t,
+    );
+    assert.deepEqual(jetonsALireParLIa(vus, signalee("aucune", { numero: 12 }), genres), []);
   });
 });

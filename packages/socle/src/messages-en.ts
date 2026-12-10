@@ -488,6 +488,8 @@ export const en: Dict = {
   "pme.verif.casesAVerifier": "First tap the {count} boxes marked “To check”.",
   "pme.verif.casesAVerifier#one": "First tap the box marked “To check”.",
   "pme.verif.casesAVerifier#other": "First tap the {count} boxes marked “To check”.",
+  "pme.verif.jugementEnCours": "Malica is still checking the reading…",
+  "pme.verif.jugementEchec": "The reading check did not complete.",
   "pme.verif.confirme": "I have checked this document, I confirm",
   "cab.file.alerte.non_lue": "Not read",
   "cab.file.alerte.total_absent": "Total missing",
@@ -4763,6 +4765,7 @@ export const en: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
   "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
+  "tour.atraiter.famille.montee_a_regler": "Upgrade awaiting payment",
   "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
   "tour.atraiter.geste.prolonger": "Extend the deadline",
   "tour.atraiter.montant": "Amount received",

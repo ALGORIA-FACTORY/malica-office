@@ -71,6 +71,7 @@ import {
   lireLeContexteDuSudoku,
   modeDuSudoku,
   relectureDesCellules,
+  zonesParIa,
   type ChampsLusAInscrire,
   type ContexteDuSudoku,
   type ContexteDuSudokuBranche,
@@ -1564,6 +1565,7 @@ export const capture = {
       ...contexte,
       mode: modeDuSudoku(reglages),
       relectureDesCellules: relectureDesCellules(reglages),
+      zonesParIa: zonesParIa(reglages),
     };
   },
 

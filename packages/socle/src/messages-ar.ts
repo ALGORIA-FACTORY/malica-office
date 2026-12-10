@@ -470,6 +470,8 @@ export const ar: Dict = {
   "pme.verif.casesAVerifier": "المس أولاً الخانات «للتحقّق» (العدد: {count}).",
   "pme.verif.casesAVerifier#one": "المس أولاً الخانة «للتحقّق».",
   "pme.verif.casesAVerifier#other": "المس أولاً الخانات «للتحقّق» (العدد: {count}).",
+  "pme.verif.jugementEnCours": "ما زالت مليكة تتحقّق من القراءة…",
+  "pme.verif.jugementEchec": "لم يكتمل التحقّق من القراءة.",
   "pme.verif.confirme": "راجعتُ هذه الوثيقة وأؤكّد",
   "cab.file.alerte.non_lue": "غير مقروءة",
   "cab.file.alerte.total_absent": "المجموع غائب",
@@ -4559,6 +4561,7 @@ export const ar: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "تُسجَّل الدفعة خارج الإنترنت عبر باب في البرج: ولا تُختار كمزوّد للدفع عبر الإنترنت.",
   "tour.atraiter.famille.dossier_ferme_impaye": "ملف مغلق لعدم الدفع",
+  "tour.atraiter.famille.montee_a_regler": "ترقية في انتظار الدفع",
   "tour.atraiter.geste.regler_hors_ligne": "تسجيل الدفعة المستلمة",
   "tour.atraiter.geste.prolonger": "تمديد الأجل",
   "tour.atraiter.montant": "المبلغ المستلم",

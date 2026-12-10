@@ -155,6 +155,7 @@ describe("les libellés des totaux se lisent", { skip: !MOTEUR || !BASE }, () =>
               ...contexte,
               mode: "observe",
               relectureDesCellules: true,
+              zonesParIa: 0,
             } satisfies ContexteDuSudokuBranche as T;
           return undefined as T;
         },

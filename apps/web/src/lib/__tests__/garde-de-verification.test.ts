@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { gardeDeVerification, CLE_DE_L_ALERTE } from "../garde-de-verification";
+import { gardeDeVerification, CLE_DE_L_ALERTE, seRegleAuCrayon } from "../garde-de-verification";
 
 describe("la garde de « C'est bon »", () => {
   it("laisse passer une pièce sans alerte, sans rien demander", () => {
@@ -58,5 +58,29 @@ describe("la garde de « C'est bon »", () => {
       offert: false,
       aConfirmer: false,
     });
+  });
+});
+
+describe("ce que « C'est bon » attend (revue du 10 décembre 2026)", () => {
+  it("un jugement inconnu (en cours, en échec) n'offre pas le bouton", () => {
+    expect(gardeDeVerification(null, false, 0, false)).toEqual({
+      offert: false,
+      aConfirmer: false,
+    });
+    expect(gardeDeVerification(null, false, 0, true).offert).toBe(true);
+  });
+
+  it("seules les cases réglables au crayon attendent un geste", () => {
+    for (const c of [
+      "issuer",
+      "document_date",
+      "totals.vat",
+      "totals.withholding",
+      "other_charges[0].amount",
+      "articles[2].tax_code",
+    ])
+      expect(seRegleAuCrayon(c), c).toBe(true);
+    for (const c of ["references.invoice_number", "references.matricule_fiscal", "currency"])
+      expect(seRegleAuCrayon(c), c).toBe(false);
   });
 });

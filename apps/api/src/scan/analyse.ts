@@ -295,6 +295,12 @@ export interface LectureAJuger {
    * (`document_date`), les montants corrigés (`totals.vat`…). Absent : aucun.
    */
   donnes?: readonly string[];
+  /**
+   * Les champs qui citent un jeton lu par un modèle de vision, là où l'OCR n'avait rien su lire
+   * (drapeau `LU_PAR_IA`, 9 décembre 2026) : prouvés seulement par le calcul, un recoupement ou
+   * la personne (`lecture-par-champ.ts`).
+   */
+  luParIa?: readonly string[];
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -729,6 +735,7 @@ export function jugerLaLecture(
     confianceParChamp: l.confianceParChamp,
     ...(l.confianceDesJetons ? { confianceDesJetons: l.confianceDesJetons } : {}),
     ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
+    ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -951,8 +958,9 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     id: string;
     payload: Record<string, unknown>;
     confiance_par_champ: Record<string, number>;
+    flags: Array<{ field?: unknown; code?: unknown }> | null;
   }>(
-    `select id, payload, confiance_par_champ from capture.extractions
+    `select id, payload, confiance_par_champ, flags from capture.extractions
       where piece_id = $1 order by created_at desc limit 1`,
     [pieceId],
   );
@@ -1188,6 +1196,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     confianceParChamp: extraction.confiance_par_champ ?? {},
     // Les jetons seuls, sans la désignation : la confiance de chaque champ, telle que le relevé la donne.
     confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
+    luParIa: champsLusParIa(extraction.flags),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
@@ -1391,4 +1400,17 @@ async function poserLeJugement(db: Requete, j: JugementDeLaPiece): Promise<Analy
 
   const { verdict, motifs, controles, normalisation } = j;
   return { id: poses[0]!.id, verdict, motifs, controles, normalisation };
+}
+
+/** Les champs que la lecture dit lus par un modèle de vision (drapeau `LU_PAR_IA`), sans doublon. */
+export function champsLusParIa(
+  flags: ReadonlyArray<{ field?: unknown; code?: unknown }> | null,
+): string[] {
+  return [
+    ...new Set(
+      (flags ?? [])
+        .filter((f) => f.code === "LU_PAR_IA" && typeof f.field === "string")
+        .map((f) => f.field as string),
+    ),
+  ];
 }

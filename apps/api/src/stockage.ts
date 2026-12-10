@@ -362,7 +362,9 @@ function hacheur(): { flux: Transform; empreinte: () => string } {
  * première pièce d'un client.
  */
 export async function sonderLeStockage(): Promise<void> {
-  const temoin = path.join(racine(), `.sonde-${process.pid}`);
+  // Un témoin par sonde : deux sondes croisées sous un même nom s'effaçaient
+  // l'une l'autre, et l'une concluait « stockage hs » (audit, INF-05).
+  const temoin = path.join(racine(), `.sonde-${randomUUID()}`);
   await mkdir(racine(), { recursive: true });
   await writeFile(temoin, "ok");
   const relu = await readFile(temoin, "utf8");

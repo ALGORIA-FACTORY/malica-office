@@ -13,7 +13,9 @@
  *
  *   - ses montants ne ferment pas le total (`ne_ferme_pas`) ;
  *   - sa date est hors de la période de la pièce (`date_hors_periode`) ;
- *   - le jeton cité a été mal lu, sous la réserve du pack (`lecture_peu_sure`).
+ *   - le jeton cité a été mal lu, sous la réserve du pack (`lecture_peu_sure`). Un jeton que
+ *     l'OCR n'a pas su lire et qu'un modèle de vision a lu (`luParIa`) en est un : décision du
+ *     dirigeant du 9 décembre 2026, l'écran dit « à vérifier », sans nommer l'IA.
  *
  * Sinon il est prouvé : par le calcul (HT + TVA + droits = TTC), par un recoupement (matricule,
  * période), ou par sa source (un jeton cité, bien lu). Une confiance qui n'est que GLOBALE ne
@@ -89,6 +91,13 @@ export interface FaitsParChamp {
    * la pièce, par ses contrôles.
    */
   donnes?: readonly string[];
+  /**
+   * Les champs qui citent un jeton lu par un modèle de vision (`PageToken.luPar`, drapeau
+   * `LU_PAR_IA`). Le moteur n'avait pas su les lire ; le modèle les a lus dans une zone
+   * découpée. Décision du dirigeant (9 décembre 2026) : prouvés seulement par le calcul, un
+   * recoupement (le matricule du dossier, la période) ou la personne ; sinon « à vérifier ».
+   */
+  luParIa?: readonly string[];
 }
 
 export interface LectureParChamp {
@@ -127,6 +136,11 @@ export function etatsDeLecture(f: FaitsParChamp): LectureParChamp {
       champs[champ] = { etat: "prouve", preuve: "matricule" };
     } else if (MONTANT.test(champ) && NE_FERMENT_PAS.has(f.arithmetique)) {
       champs[champ] = { etat: "a_verifier", raison: "ne_ferme_pas" };
+    } else if (f.luParIa?.includes(champ) ?? false) {
+      // Lu par l'IA là où l'OCR n'a rien su lire : seule une preuve le dit sûr, sa source n'en
+      // est pas une, et la période non plus : elle prouve le mois, pas le jour (9 décembre 2026).
+      // L'écran dit « à vérifier », comme pour toute lecture peu sûre.
+      champs[champ] = { etat: "a_verifier", raison: "lecture_peu_sure" };
     } else if (!bienLu) {
       champs[champ] = { etat: "a_verifier", raison: "lecture_peu_sure" };
     } else if (champ === CHAMP_DATE && f.date === "dans_la_periode") {
