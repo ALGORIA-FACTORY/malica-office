@@ -28,19 +28,25 @@ export function enDate(d: unknown): string | null {
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * La date d'une pièce : celle LUE sur le document, à défaut celle que la
- * personne a donnée (la dernière précision `document_date`), sinon rien.
+ * La date d'une pièce : celle que la personne a DITE (la dernière précision
+ * `document_date`), à défaut celle LUE sur le document, sinon rien.
  *
- * Une date lue n'est jamais remplacée ; la précision ne complète que ce qui
- * manque. Une seule règle pour la fiche, le jugement et la proposition —
- * trois copies divergeaient : la fiche ignorait la précision et redemandait
- * la date pour toujours (audit du 25 octobre 2026).
+ * Décision du 10 décembre 2026 : une date « à vérifier » se confirme ou se
+ * change au crayon, et la date dite l'emporte sur la date lue — à l'écran,
+ * dans le jugement, la proposition et la projection des articles (le mois de
+ * TVA). La lecture reste intacte (R7) : la précision s'ajoute, rien ne
+ * s'efface. Avant, la précision ne complétait qu'une date absente.
+ *
+ * Une seule règle pour la fiche, le jugement et la proposition — trois copies
+ * divergeaient : la fiche ignorait la précision et redemandait la date pour
+ * toujours (audit du 25 octobre 2026). La base suit la même règle
+ * (`app.date_de_la_piece`).
  */
 export function dateDeLaPiece(
   lue: string | null | undefined,
-  precisee: string | null | undefined,
+  dite: string | null | undefined,
 ): string | null {
+  if (dite && JOUR_ISO.test(dite)) return dite;
   if (lue && JOUR_ISO.test(lue)) return lue;
-  if (precisee && JOUR_ISO.test(precisee)) return precisee;
   return null;
 }

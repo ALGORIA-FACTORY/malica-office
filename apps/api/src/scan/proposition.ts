@@ -1233,9 +1233,11 @@ async function proposerDepuisLeJugement(
     };
   const pack = ligne.pack_version_id!;
   const payload = ligne.payload as { document_date?: string | null };
-  // Une date lue n'est jamais remplacée ; à défaut, la date que la personne a
-  // ENREGISTRÉE l'emporte sur celle que l'écran propose sans l'avoir écrite.
-  const date = dateDeLaPiece(payload.document_date, ligne.date_dite ?? dateSaisie);
+  // La date que la personne a ENREGISTRÉE l'emporte sur la date lue (10 décembre 2026) ; celle
+  // que l'écran propose sans l'avoir écrite ne vient qu'en dernier, faute de toute autre.
+  const date =
+    dateDeLaPiece(payload.document_date, ligne.date_dite ?? null) ??
+    dateDeLaPiece(null, dateSaisie);
   const jugement: JugementAProposer = {
     pieceId,
     payload: ligne.payload,

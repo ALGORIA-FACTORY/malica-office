@@ -146,7 +146,10 @@ export function ClocheDeLEntete({ nonLues, derniere }: ClocheProps) {
             {t("pme.cloche.nouvelle")}
           </span>
           <b>
-            {t(cleDuGenre(ile.kind, ile.payload), variablesDuGenre(ile.kind, ile.payload, locale))}
+            {t(
+              cleDuGenre(ile.kind, ile.payload),
+              variablesDuGenre(ile.kind, ile.payload, locale, t),
+            )}
           </b>
           {detailDe(ile.kind, ile.payload) ? <span>{detailDe(ile.kind, ile.payload)}</span> : null}
           <i className="temps" aria-hidden />

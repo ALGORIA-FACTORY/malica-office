@@ -101,6 +101,11 @@ interface VerdictDeLecture {
  * au journal d'audit, tant que la pièce n'a pas été lue. `motif` est le CODE de
  * la base ; l'écran le traduit, ce fichier n'écrit aucune phrase (R4).
  */
+/** Le nom de l'émetteur : une précision qui n'est pas un « champ de lecture », mais se confirme. */
+const CHAMP_DE_L_EMETTEUR = "issuer";
+/** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
+const CHAMP_DE_LA_DATE = "document_date";
+
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
     from event_log_v e
@@ -636,7 +641,7 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir
+        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir, j.cases_a_verifier
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
@@ -647,7 +652,19 @@ async function piecesLuesDe(
                     exists (select 1 from jsonb_array_elements(a.controles) c
                              where c ->> 'code' = 'nature_piece'
                                and (c -> 'preuves' ->> 'avoir' = 'true'
-                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir
+                                    or c -> 'preuves' ->> 'avoirHorsDuTitre' = 'true')) as avoir,
+                    -- Les cases que le jugement dit « à vérifier » et qu'aucune précision n'a
+                    -- encore réglées (« C'est juste » ou une correction, 9 décembre 2026) : la
+                    -- Bibliothèque les compte. Les états par champ, comme lectureDesChamps.
+                    (select count(*)::int
+                       from jsonb_array_elements(a.controles) c
+                       cross join lateral jsonb_each(
+                         case when jsonb_typeof(c -> 'preuves' -> 'etats') = 'object'
+                              then c -> 'preuves' -> 'etats' else '{}'::jsonb end) e(champ, v)
+                      where c ->> 'code' = 'confiance_lecture' and v ->> 'etat' = 'a_verifier'
+                        and not exists (select 1 from precisions_v q
+                                         where q.piece_id = a.piece_id and q.champ = e.champ)
+                    ) as cases_a_verifier
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -849,6 +866,7 @@ function versPieceLue(
     typeLuDocument: typee ? typeLuDocument : null,
     typeSansTotal: typee ? r["type_sans_total"] === true : false,
     alerte,
+    casesAVerifier: Number(juge?.["cases_a_verifier"] ?? 0),
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
     sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
     suivi: versSuivi(r),
@@ -1166,10 +1184,13 @@ export const capture = {
       db.query(
         `select distinct on (champ) champ, valeur, decided_at,
                 app.est_un_champ_de_lecture(champ) as de_lecture,
-                case when app.est_un_champ_de_lecture(champ)
-                     then app.auteur_d_une_precision(id) end as par
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
+                     then app.auteur_d_une_precision(id) end as par,
+                -- « C'est juste » : la précision redit la valeur lue (9 décembre 2026).
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
+                     then app.precision_confirme_la_lecture(id) end as confirme
            from precisions_v where piece_id = $1 order by champ, decided_at desc`,
-        [pieceId],
+        [pieceId, [CHAMP_DE_L_EMETTEUR, CHAMP_DE_LA_DATE]],
       ),
       db.query(`select ${REFUS_DE_LECTURE} as lecture_refusee from pieces_v p where p.id = $1`, [
         pieceId,
@@ -1261,14 +1282,31 @@ export const capture = {
       : { rows: [] };
     const typeSelonLeCote = rangement[0]?.selon_le_cote === true;
     const corrections: CorrectionDeLecture[] = (prec as Record<string, unknown>[])
-      .filter((r) => r["de_lecture"] === true)
+      /*
+       * La date dite au crayon corrige la lecture quand une date AVAIT été lue (10 décembre 2026) ;
+       * donnée à une pièce sans date lue, elle comble un manque et n'est pas une correction.
+       */
+      .filter(
+        (r) =>
+          r["de_lecture"] === true ||
+          (r["champ"] === CHAMP_DE_LA_DATE && valeurDuChemin(brutLu, CHAMP_DE_LA_DATE) !== null),
+      )
       .map((r) => ({
         champ: r["champ"] as string,
         valeur: r["valeur"] as string,
         lue: valeurDuChemin(brutLu, r["champ"] as string),
         par: (r["par"] as string | null) ?? null,
         le: new Date(r["decided_at"] as string).toISOString(),
+        confirme: r["confirme"] === true,
       }));
+    /*
+     * Ce que la personne a CONFIRMÉ (« C'est juste », 9 décembre 2026) : les champs de la lecture
+     * et le nom de l'émetteur dont la dernière précision redit la valeur lue. Le cabinet le voit
+     * avant de valider.
+     */
+    const confirmations = (prec as Record<string, unknown>[])
+      .filter((r) => r["confirme"] === true)
+      .map((r) => ({ champ: r["champ"] as string, par: (r["par"] as string | null) ?? null }));
     const payloadRendu = (() => {
       const brutPayload = extraction?.["payload"];
       if (!brutPayload || typeof brutPayload !== "object") return brutPayload;
@@ -1277,8 +1315,8 @@ export const capture = {
         p["document_kind"] = precisions["document_kind"];
       }
       if (precisions["sens"]) p["document_kind"] = precisions["sens"];
-      // La date donnée à la main complète une date non lue — jamais une date
-      // lue. Sans elle, la fiche redemandait la date pour toujours.
+      // La date donnée à la main l'emporte sur la date lue (10 décembre 2026,
+      // `dateDeLaPiece`). Sans elle, la fiche redemandait la date pour toujours.
       const date = dateDeLaPiece(
         p["document_date"] as string | null | undefined,
         precisions["document_date"],
@@ -1307,6 +1345,7 @@ export const capture = {
         : null,
       precisions,
       corrections,
+      confirmations,
       prouves:
         (juge as Record<string, unknown>[])[0]?.["etat"] === "tranche" &&
         Array.isArray((juge as Record<string, unknown>[])[0]?.["fermes"])
@@ -2155,7 +2194,8 @@ export const capture = {
   },
 
   /**
-   * Donner à la main la date qu'on n'a pas su lire.
+   * Donner à la main la date qu'on n'a pas su lire — ou confirmer, ou corriger, une date lue
+   * (10 décembre 2026 : la date dite l'emporte, `dateDeLaPiece`).
    *
    * ================================================================= POURQUOI
    *
