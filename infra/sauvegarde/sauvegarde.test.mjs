@@ -31,7 +31,7 @@
  * exactement ce qui a laissé passer MAL-02.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, appendFileSync } from "node:fs";
@@ -79,22 +79,23 @@ const lancer = (commande, args = [], env = {}, montes = dossiers) => {
     RESTIC_CACHE_DIR: "/restauration/.cache",
     ...env,
   };
-  const r = spawnSync(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--network=host",
-      `--user=${process.getuid()}:${process.getgid()}`,
-      ...Object.entries(variables).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-      ...Object.entries(montes).flatMap(([nom, chemin]) => ["-v", `${chemin}:/${nom}`]),
-      IMAGE,
-      commande,
-      ...args,
-    ],
-    { encoding: "utf8" },
-  );
-  return { code: r.status, sortie: `${r.stdout}${r.stderr}` };
+  // Asynchrone, et pas spawnSync : le moniteur du signal est un serveur de CE
+  // processus, et une boucle d'événements bloquée ne lui répondrait jamais.
+  const docker = spawn("docker", [
+    "run",
+    "--rm",
+    "--network=host",
+    `--user=${process.getuid()}:${process.getgid()}`,
+    ...Object.entries(variables).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
+    ...Object.entries(montes).flatMap(([nom, chemin]) => ["-v", `${chemin}:/${nom}`]),
+    IMAGE,
+    commande,
+    ...args,
+  ]);
+  let sortie = "";
+  docker.stdout.on("data", (morceau) => (sortie += morceau));
+  docker.stderr.on("data", (morceau) => (sortie += morceau));
+  return new Promise((fini) => docker.on("close", (code) => fini({ code, sortie })));
 };
 
 const avec = async (url, base, travail) => {
@@ -147,8 +148,8 @@ before(() => {
 });
 
 describe("la sauvegarde se restaure en une base qui sert", () => {
-  before(() => {
-    const s = lancer("sauvegarder.sh");
+  before(async () => {
+    const s = await lancer("sauvegarder.sh");
     assert.equal(s.code, 0, s.sortie);
   });
 
@@ -169,7 +170,7 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
   });
 
   it("repeter dit VÉRIFIÉE, et le rôle de l'API lit tout ce qu'il lit dans la base vivante", async () => {
-    const r = lancer("restaurer.sh", ["repeter"]);
+    const r = await lancer("restaurer.sh", ["repeter"]);
     assert.equal(r.code, 0, r.sortie);
     assert.match(r.sortie, /VÉRIFIÉE : \d+ objets identiques à la signature de malica-/);
 
@@ -197,16 +198,22 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     assert.equal(await portesDuPortier(RESTAUREE), portes);
   });
 
-  it("une base qui ne correspond pas à sa signature est refusée", () => {
+  it("une base qui ne correspond pas à sa signature est refusée", async () => {
     const [signature] = readdirSync(dossiers.sauvegardes).filter((f) => f.endsWith(".signature"));
     appendFileSync(
       join(dossiers.sauvegardes, signature),
       "relation\tapp.droit_perdu_a_la_restauration\tgenre=r\n",
     );
-    const instantane = lancer("restic", ["backup", "--quiet", "--tag", "base", "/sauvegardes"]);
+    const instantane = await lancer("restic", [
+      "backup",
+      "--quiet",
+      "--tag",
+      "base",
+      "/sauvegardes",
+    ]);
     assert.equal(instantane.code, 0, instantane.sortie);
 
-    const r = lancer("restaurer.sh", ["repeter"]);
+    const r = await lancer("restaurer.sh", ["repeter"]);
     assert.notEqual(r.code, 0, r.sortie);
     assert.match(r.sortie, /NON CONFORME/);
     assert.match(r.sortie, /app\.droit_perdu_a_la_restauration/);
@@ -217,14 +224,14 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     await supprimer(CIBLE);
     await avec(admin, "postgres", (c) => c.query(`create database ${CIBLE}`));
     // L'instantané d'avant celui dont la signature a été altérée : le premier.
-    const premier = lancer("restic", ["snapshots", "--tag", "base", "--json"]);
+    const premier = await lancer("restic", ["snapshots", "--tag", "base", "--json"]);
     assert.equal(premier.code, 0, premier.sortie);
     const [{ short_id: instantane }] = JSON.parse(premier.sortie);
 
-    const refus = lancer("restaurer.sh", ["remplacer", instantane], { PGDATABASE: CIBLE });
+    const refus = await lancer("restaurer.sh", ["remplacer", instantane], { PGDATABASE: CIBLE });
     assert.equal(refus.code, 2, refus.sortie);
 
-    const r = lancer("restaurer.sh", ["remplacer", instantane], {
+    const r = await lancer("restaurer.sh", ["remplacer", instantane], {
       PGDATABASE: CIBLE,
       REMPLACER: "oui",
     });
@@ -252,15 +259,15 @@ describe("la sauvegarde prévient par son signal", () => {
   });
   after(() => new Promise((fin) => moniteur.close(fin)));
 
-  it("une sauvegarde réussie appelle le signal", () => {
-    const r = lancer("sauvegarder.sh", [], { SAUVEGARDE_SIGNAL_URL: url }, montes);
+  it("une sauvegarde réussie appelle le signal", async () => {
+    const r = await lancer("sauvegarder.sh", [], { SAUVEGARDE_SIGNAL_URL: url }, montes);
     assert.equal(r.code, 0, r.sortie);
-    assert.equal(appels, 1);
+    assert.equal(appels, 1, r.sortie);
   });
 
-  it("un disque au-delà du seuil tait le signal, la sauvegarde étant faite", () => {
+  it("un disque au-delà du seuil tait le signal, la sauvegarde étant faite", async () => {
     const avant = dumps();
-    const r = lancer(
+    const r = await lancer(
       "sauvegarder.sh",
       [],
       { SAUVEGARDE_SIGNAL_URL: url, SAUVEGARDE_DISQUE_MAX: "1" },
@@ -268,12 +275,12 @@ describe("la sauvegarde prévient par son signal", () => {
     );
     assert.notEqual(r.code, 0, r.sortie);
     assert.match(r.sortie, /occupé à \d+ % \(seuil 1 %\) : le signal ne part pas/);
-    assert.equal(appels, 1);
+    assert.equal(appels, 1, r.sortie);
     assert.equal(dumps(), Math.min(avant + 1, 2), "la sauvegarde n'a pas été faite");
   });
 
-  it("un seuil illisible tait le signal", () => {
-    const r = lancer(
+  it("un seuil illisible tait le signal", async () => {
+    const r = await lancer(
       "sauvegarder.sh",
       [],
       { SAUVEGARDE_SIGNAL_URL: url, SAUVEGARDE_DISQUE_MAX: "quatre-vingt" },
@@ -281,6 +288,6 @@ describe("la sauvegarde prévient par son signal", () => {
     );
     assert.notEqual(r.code, 0, r.sortie);
     assert.match(r.sortie, /SAUVEGARDE_DISQUE_MAX illisible/);
-    assert.equal(appels, 1);
+    assert.equal(appels, 1, r.sortie);
   });
 });
