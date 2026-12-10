@@ -151,6 +151,19 @@ describe("la pièce se relit sous le type choisi au crayon", { skip: !BASE_CONFI
     assert.equal(await compter("capture.champs_lus", piece), avant);
   });
 
+  it("un chèque corrigé ensuite en facture d'achat prend l'écran commun (vue nulle)", async () => {
+    const piece = await pieceLue();
+    await rpc("capture", "preciser", [piece, "grille", "cheque"]);
+    await relireSousLeTypeChoisi(apiDe(u), piece);
+    assert.equal(
+      ((await rpc("capture", "vueDeLaLecture", [piece])) as { grille: string } | null)?.grille,
+      "cheque",
+    );
+    await rpc("capture", "preciser", [piece, "document_kind", "facture_achat"]);
+    assert.deepEqual(await relireSousLeTypeChoisi(apiDe(u), piece), { issue: "facture" });
+    assert.equal(await rpc("capture", "vueDeLaLecture", [piece]), null);
+  });
+
   it("jamais lue : une pièce sans plan n'a rien à relire", async () => {
     const piece = await deposer();
     assert.deepEqual(await relireSousLeTypeChoisi(apiDe(u), piece), { issue: "jamais_lue" });

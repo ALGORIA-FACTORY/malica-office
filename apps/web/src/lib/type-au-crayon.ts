@@ -7,20 +7,34 @@ import { office } from "@/verticals/malica-office/composition";
  * - un type PRÉCIS (un chèque, une vignette) inscrit sa grille, et la base fait suivre le type ;
  * - sinon le type, s'il change.
  *
+ * - le côté (achat ou vente), quand le type choisi se range selon le côté (« Ventes → Avoir ») et
+ *   qu'il change : quand le cabinet tient les livres, la base l'inscrit « à confirmer ».
+ *
  * Puis la pièce se RELIT sous ce type par le moteur seul, sur le plan déjà relevé
  * (`malica.relireSousLeType`) : ni lecteur, ni modèle, ni lecture décomptée. Sans cela, une
  * pièce lue sous une autre grille gardait un écran vide, puisqu'une pièce ne se lit qu'une fois
  * (`piece_deja_lue`). La relecture part même quand le type ne change pas : confirmer un type
  * que le titre contredisait le fait primer, et une relecture qui avait échoué se rejoue.
- * Le jugement (`analyser`) reste à l'appelant, après ce qu'il précise d'autre (le sens).
+ * Le jugement (`analyser`) reste à l'appelant.
  */
 export async function poserLeType(
   pieceId: string,
-  choix: { readonly code: string; readonly grille?: string },
-  typeActuel: string | null | undefined,
+  choix: {
+    readonly code: string;
+    readonly grille?: string;
+    readonly sens?: "facture_achat" | "facture_vente";
+  },
+  actuel: {
+    readonly type: string | null | undefined;
+    readonly sens: string | null | undefined;
+    /** Le type choisi se range selon le côté (`dossierSiVente` du référentiel). */
+    readonly rangeSelonLeCote: boolean;
+  },
 ): Promise<void> {
   if (choix.grille) await office().capture.preciser(pieceId, "grille", choix.grille);
-  else if (choix.code !== typeActuel)
+  else if (choix.code !== actuel.type)
     await office().capture.preciser(pieceId, "document_kind", choix.code);
+  if (choix.sens && actuel.rangeSelonLeCote && choix.sens !== actuel.sens)
+    await office().capture.preciser(pieceId, "sens", choix.sens);
   await office().malica.relireSousLeType(pieceId);
 }

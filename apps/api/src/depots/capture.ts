@@ -833,6 +833,33 @@ async function grilleChoisie(db: Requete, pieceId: string): Promise<string | nul
 }
 
 /**
+ * Le type que la personne a choisi APRÈS la dernière lecture inscrite n'a aucun écran de famille
+ * (`ref.grille_ecran.type_au_crayon`) : une facture, un avoir, un bon de commande… La pièce lue
+ * comme un chèque puis corrigée en facture d'achat prend alors l'écran commun : la lecture d'avant
+ * ne décide plus de son écran (revue de la PR 520). Un type précis choisi ensuite au crayon
+ * (`grille`) l'emporte, comme partout.
+ */
+async function typeChoisiSansEcran(db: Requete, pieceId: string): Promise<boolean> {
+  const { rows } = await db.query<{ sans: boolean }>(
+    `with dit as (
+       select q.valeur, q.decided_at
+         from precisions_v q
+        where q.piece_id = $1 and q.champ in ('document_kind', 'grille')
+        order by q.decided_at desc, q.id
+        limit 1)
+     select not exists (select 1 from ref.grille_ecran e where e.type_au_crayon = d.valeur) as sans
+       from dit d
+       join precisions_v k on k.piece_id = $1 and k.champ = 'document_kind'
+                          and k.decided_at = d.decided_at and k.valeur = d.valeur
+      -- Une pièce jamais lue n'a pas de lecture d'avant : la règle ne la touche pas.
+      where d.decided_at > (select max(l.created_at) from capture.champs_lus l
+                             where l.piece_id = $1)`,
+    [pieceId],
+  );
+  return rows[0]?.sans ?? false;
+}
+
+/**
  * La vue d'une pièce dont l'écran n'affirme AUCUNE valeur : la pièce non reconnue, ou un document
  * de référence (statuts, extrait RNE, attestation CNSS, contrat, bail) que la décision du dirigeant
  * du 9 décembre 2026 réduit à son type et à son aperçu — sa grille n'a aucune ligne de vue. L'écran
@@ -1980,6 +2007,7 @@ export const capture = {
       const vue = await vueDeLEcranSeul(db, pieceId, choisie);
       if (vue) return vue;
     }
+    if (await typeChoisiSansEcran(db, pieceId)) return null;
     if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<{
       section: RoleDeVue["section"];

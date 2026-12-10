@@ -676,19 +676,13 @@ function PieceScreen() {
     }) => {
       await poserLeType(
         pieceId,
-        { code: valeur, ...(grille ? { grille } : {}) },
-        piece?.documentKind,
+        { code: valeur, ...(grille ? { grille } : {}), ...(sens ? { sens } : {}) },
+        {
+          type: piece?.documentKind,
+          sens: sensDeLaPiece,
+          rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === valeur)?.dossierSiVente),
+        },
       );
-      /*
-       * « Ventes → Avoir » est un avoir sur vente (22 novembre 2026). Le côté
-       * s'écrit à part, et seulement pour un type rangé selon le côté. Quand le
-       * cabinet tient les livres, la base l'inscrit comme une proposition « à
-       * confirmer » : le comptable tranche, rien ne bloque.
-       */
-      const rangeSelonLeCote = sept.types.find((x) => x.code === valeur)?.dossierSiVente;
-      if (sens && rangeSelonLeCote && sens !== sensDeLaPiece) {
-        await office().capture.preciser(pieceId, "sens", sens);
-      }
       // Le jugement suit la réponse : sans nouvelle analyse, le verdict
       // d'avant (« sens à confirmer ») resterait affiché.
       await office().capture.analyser(pieceId);

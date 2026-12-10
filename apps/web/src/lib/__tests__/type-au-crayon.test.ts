@@ -13,6 +13,12 @@ vi.mock("@/verticals/malica-office/composition", () => ({ office: () => o }));
 
 import { poserLeType } from "../type-au-crayon";
 
+const actuel = (type: string | null, sens: string | null = null, rangeSelonLeCote = false) => ({
+  type,
+  sens,
+  rangeSelonLeCote,
+});
+
 describe("poserLeType", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -27,23 +33,50 @@ describe("poserLeType", () => {
   });
 
   it("un type précis inscrit sa grille, puis la pièce se relit", async () => {
-    await poserLeType("p", { code: "document_fiscal_social", grille: "cheque" }, "facture_achat");
+    await poserLeType(
+      "p",
+      { code: "document_fiscal_social", grille: "cheque" },
+      actuel("facture_achat"),
+    );
     expect(appels).toEqual(["grille=cheque", "relire"]);
   });
 
   it("un type nouveau s'inscrit, puis la pièce se relit", async () => {
-    await poserLeType("p", { code: "pv_ago" }, "autre_document");
+    await poserLeType("p", { code: "pv_ago" }, actuel("autre_document"));
     expect(appels).toEqual(["document_kind=pv_ago", "relire"]);
   });
 
   it("le même type ne s'inscrit pas une seconde fois, mais la pièce se relit", async () => {
-    await poserLeType("p", { code: "pv_ago" }, "pv_ago");
+    await poserLeType("p", { code: "pv_ago" }, actuel("pv_ago"));
     expect(appels).toEqual(["relire"]);
+  });
+
+  it("« Ventes → Avoir » : le côté s'inscrit après le type, puis la pièce se relit", async () => {
+    await poserLeType(
+      "p",
+      { code: "avoir", sens: "facture_vente" },
+      actuel("facture_achat", "facture_achat", true),
+    );
+    expect(appels).toEqual(["document_kind=avoir", "sens=facture_vente", "relire"]);
+  });
+
+  it("le même côté, ou un type qui ne se range pas selon le côté, n'inscrit pas de côté", async () => {
+    await poserLeType(
+      "p",
+      { code: "avoir", sens: "facture_vente" },
+      actuel("avoir", "facture_vente", true),
+    );
+    await poserLeType(
+      "p",
+      { code: "pv_ago", sens: "facture_vente" },
+      actuel("avoir", "facture_achat"),
+    );
+    expect(appels).toEqual(["relire", "document_kind=pv_ago", "relire"]);
   });
 
   it("une précision refusée n'est suivie d'aucune relecture", async () => {
     o.capture.preciser.mockRejectedValueOnce(new Error("refus.precision.grille_non_proposee"));
-    await expect(poserLeType("p", { code: "x", grille: "y" }, null)).rejects.toThrow();
+    await expect(poserLeType("p", { code: "x", grille: "y" }, actuel(null))).rejects.toThrow();
     expect(o.malica.relireSousLeType).not.toHaveBeenCalled();
   });
 });

@@ -266,8 +266,26 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
    * ce qu'il ne prouve pas se montre signalé, jamais affirmé.
    */
   const retyper = useMutation({
-    mutationFn: async ({ code, grille }: { code: string; grille?: string }) => {
-      await poserLeType(pieceId, { code, ...(grille ? { grille } : {}) }, piece?.documentKind);
+    mutationFn: async ({
+      code,
+      grille,
+      sens,
+    }: {
+      code: string;
+      grille?: string;
+      sens?: "facture_achat" | "facture_vente";
+    }) => {
+      // Le côté dit (ou proposé au cabinet) l'emporte sur le côté lu, comme sur l'écran commun.
+      const precisions = dossier.data?.precisions ?? {};
+      await poserLeType(
+        pieceId,
+        { code, ...(grille ? { grille } : {}), ...(sens ? { sens } : {}) },
+        {
+          type: piece?.documentKind,
+          sens: precisions["sens"] ?? precisions["sens_propose"] ?? piece?.documentKind,
+          rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === code)?.dossierSiVente),
+        },
+      );
       await office().capture.analyser(pieceId);
     },
     onSuccess: async () => {
@@ -750,9 +768,9 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             actuel={{ typeDeDocument: piece.documentKind, kind: null, grille: vue.grille }}
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
-            onRepondre={(code, _sens, grille) => {
+            onRepondre={(code, sens, grille) => {
               setChoisirLeType(false);
-              retyper.mutate({ code, ...(grille ? { grille } : {}) });
+              retyper.mutate({ code, ...(grille ? { grille } : {}), ...(sens ? { sens } : {}) });
             }}
             onAnnuler={() => setChoisirLeType(false)}
           />
