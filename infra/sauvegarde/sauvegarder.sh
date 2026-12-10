@@ -9,27 +9,46 @@
 # (SFTP, port 23, la clé montée dans /root/.ssh). Deux dumps restent sur le
 # volume local pour une restauration rapide ; tout le reste est hors site.
 #
+# Chaque dump part avec sa SIGNATURE (signature.sql) : droits, propriétaires,
+# RLS, politiques de la base au moment du dump. restaurer.sh la compare à la
+# base qu'il vient de charger ; c'est elle qui dit qu'une restauration SERT.
+#
 # Quand SAUVEGARDE_SIGNAL_URL est renseignée, chaque sauvegarde réussie
 # l'appelle : la surveillance alerte sur le SILENCE, pas sur un message
 # d'erreur qui pourrait ne jamais partir.
 set -euo pipefail
+shopt -s inherit_errexit
+# shellcheck source=commun.sh
+source "$(dirname "$(readlink -f "$0")")/commun.sh"
 
 DUMPS=/sauvegardes
 PIECES=/pieces
-ARGS_SFTP="-i /root/.ssh/id_ed25519 -p 23 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-
-r() { restic -o "sftp.args=$ARGS_SFTP" "$@"; }
-maintenant() { date +%Y-%m-%dT%H:%M:%S; }
 
 sauvegarder() {
   local horodatage
   horodatage=$(date +%Y%m%d-%H%M%S)
   local dump="$DUMPS/malica-$horodatage.dump"
+  local sig="${dump%.dump}.signature"
 
   echo "[$(maintenant)] dump → $dump"
-  pg_dump -h "${PGHOST:-postgres}" -U "${PGUSER:-postgres}" -d "${PGDATABASE:-malica}" -Fc --no-owner -f "$dump.tmp"
+  # Le format personnalisé garde propriétaires et droits ; c'est à la
+  # restauration de ne pas les jeter. La signature est prise avant et après :
+  # si une migration est passée pendant le dump, elles diffèrent, et ce dump-là
+  # ne part pas avec une signature qui ne serait pas la sienne.
+  signature "$PGDATABASE" >"$sig.tmp"
+  pg_dump -Fc -f "$dump.tmp"
+  if ! signature "$PGDATABASE" | cmp -s - "$sig.tmp"; then
+    rm -f "$dump.tmp" "$sig.tmp"
+    echo "[$(maintenant)] le schéma a changé pendant le dump (un déploiement ?) : dump écarté, à relancer" >&2
+    exit 1
+  fi
+  mv "$sig.tmp" "$sig"
   mv "$dump.tmp" "$dump"
-  ls -1t "$DUMPS"/malica-*.dump | tail -n +3 | xargs -r rm -f
+  # Les deux plus récents restent sur place, chacun avec sa signature
+  # (l'horodatage du nom se trie comme le temps).
+  find "$DUMPS" -maxdepth 1 -name 'malica-*.dump' | sort -r | tail -n +3 | while read -r ancien; do
+    rm -f "$ancien" "${ancien%.dump}.signature"
+  done
 
   echo "[$(maintenant)] hors site"
   r snapshots >/dev/null 2>&1 || r init
