@@ -209,10 +209,19 @@ function lireSansColonneDeSolde(
       }
       continue;
     }
+    // Après le nouveau solde, seuls les totaux imprimés se lisent encore (ils contraignent la
+    // fermeture) ; aucune ligne n'y devient un mouvement.
+    if (fermeture !== undefined) continue;
     const date = j[0];
     if (!date || date.date === null) continue;
     const m = montantDeFin(j.slice(1), decimales);
-    if (!m) continue;
+    if (!m) {
+      // Une ligne datée qui porte un nombre décimal que le montant de fin ne lit pas : l'ensemble
+      // des mouvements est incomplet, aucun sens ne peut s'en déduire.
+      if (j.slice(1).some((x) => /\d[,.]\d/u.test(x.texte)))
+        return vide("montant illisible sur une ligne datée");
+      continue;
+    }
     const libelle = j.slice(1).filter((x) => !m.jetons.includes(x));
     const solde = (reperes: string[][]) => debutePar(libelle, reperes) > 0;
     if (ouverture === undefined && mouvements.length === 0 && solde(rSoldeInitial)) {
@@ -225,7 +234,7 @@ function lireSansColonneDeSolde(
       if (libelle.some((x) => motsDeSens.has(mot(x.texte))))
         return vide("sens du nouveau solde illisible");
       fermeture = { v: m.v * m.signe, refs: m.jetons.map(ref) };
-      break;
+      continue;
     }
     const sousDebit = chevauche(m.jetons, cDebit);
     const sousCredit = chevauche(m.jetons, cCredit);

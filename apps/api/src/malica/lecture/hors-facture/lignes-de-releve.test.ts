@@ -101,7 +101,7 @@ describe("les lignes d'un relevé", { skip: !BASE }, () => {
   });
 
   describe("l'extrait sans colonne de solde (« Date Libellé Débit Crédit »)", () => {
-    const extrait = (mouvements: string[], ancien: string, nouveau: string) =>
+    const extrait = (mouvements: string[], ancien: string, nouveau: string, apres: string[] = []) =>
       lireLesLignesDuReleve(
         jetonsDuSudoku(
           planDesLignes([
@@ -110,6 +110,7 @@ describe("les lignes d'un relevé", { skip: !BASE }, () => {
             { texte: `01/10/2026 Ancien solde ${ancien}` },
             ...mouvements.map((texte) => ({ texte })),
             { texte: `31/10/2026 Nouveau solde ${nouveau}` },
+            ...apres.map((texte) => ({ texte })),
           ]),
           deviseDEssai(3),
           contexte,
@@ -156,6 +157,46 @@ describe("les lignes d'un relevé", { skip: !BASE }, () => {
     it("l'extrait qui ne se ferme pas ne rend aucune ligne", () => {
       const r = extrait(["05/10/2026 Virement 2 000,000"], "5 000,000", "5 900,000");
       assert.deepEqual(r.lignes, []);
+    });
+
+    it("un mouvement au montant illisible : l'extrait est incomplet, aucune ligne", () => {
+      // « 1600,000 » sans espace des milliers ne se lit pas : sans lui, le retrait de 800
+      // deviendrait un crédit « prouvé ».
+      const r = extrait(
+        ["05/10/2026 Retrait 800,000", "12/10/2026 Virement 1600,000"],
+        "5 000,000",
+        "5 800,000",
+      );
+      assert.deepEqual(r.lignes, []);
+      assert.equal(r.fermeture.statut, "absent");
+    });
+
+    it("les totaux imprimés après le nouveau solde contraignent encore la fermeture", () => {
+      const repere = (code: string) =>
+        contexte.grille.champs.find((c) => c.code === code)!.reperes_fr![0]!;
+      const mouvements = [
+        "05/10/2026 Virement reçu client 2 000,000",
+        "12/10/2026 Prélèvement loyer 1 200,000",
+      ];
+      const totaux = (debits: string, credits: string) => [
+        `${repere("total_debits")} ${debits}`,
+        `${repere("total_credits")} ${credits}`,
+      ];
+      // Débits et crédits inversés : la preuve imprimée contredit le seul sens qui ferme.
+      const contraire = extrait(
+        mouvements,
+        "5 000,000",
+        "5 800,000",
+        totaux("2 000,000", "1 200,000"),
+      );
+      assert.deepEqual(contraire.lignes, []);
+      assert.equal(contraire.fermeture.statut, "absent");
+      // Les mêmes totaux dans le bon sens : prouvé, et les deux totaux sont rendus.
+      const juste = extrait(mouvements, "5 000,000", "5 800,000", totaux("1 200,000", "2 000,000"));
+      assert.equal(juste.fermeture.statut, "prouve");
+      assert.equal(juste.lignes.length, 2);
+      assert.equal(juste.fermeture.totalDebits, "1200000");
+      assert.equal(juste.fermeture.totalCredits, "2000000");
     });
 
     it("un solde au sens écrit en toutes lettres ne se suppose pas créditeur", () => {
