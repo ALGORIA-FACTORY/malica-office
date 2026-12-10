@@ -200,19 +200,40 @@ create trigger reglages_zones_ne_se_reecrivent_pas
   before update or delete on plateforme.reglages_zones
   for each row execute function app.deny_mutation();
 
--- À l'identique de ce qui tournait : Claude Haiku 5.5 (le modèle du rang 1 de la désignation,
--- tarifé en `vision`), puis `deepseek-flash` (le seul modèle DeepSeek tarifé en `vision`), aux
--- plafonds semés pour la désignation le 8 novembre 2026.
+-- À l'identique de ce qui tournait : les zones suivaient la chaîne de la désignation EN VIGUEUR
+-- (`20261231662600`), rang, fournisseur, période et plafond compris, et son modèle de lecture
+-- d'image se déduisait du tarif. On reprend donc les réglages en vigueur, pas des valeurs semées :
+-- un plafond que la tour a baissé ou mis à zéro reste tel quel. Le modèle se déduit comme avant
+-- (`modele_vision`) : celui du maillon s'il est tarifé en `vision`, sinon le seul modèle `vision`
+-- de son fournisseur ; aucun ou plusieurs, et le rang n'est pas semé, comme il était sauté.
+-- R11 : la date du tarif est un littéral, celle de la séparation des deux chaînes.
 insert into plateforme.reglages_zones (rang, fournisseur, modele, periode, plafond_usd, motif, decide_le)
-select v.rang, v.fournisseur, v.modele, 'mois', v.plafond, v.motif,
+with en_vigueur as (
+  select distinct on (r.rang) r.rang, r.fournisseur, r.modele, r.periode, r.plafond_usd
+    from plateforme.reglages_designation r
+   order by r.rang, r.decide_le desc, r.id desc
+),
+vision as (
+  select distinct p.provider, p.model
+    from agents.model_pricing p
+   where p.role = 'vision'
+     and p.effective_from <= date '2026-12-10'
+     and (p.effective_to is null or p.effective_to > date '2026-12-10')
+)
+select e.rang, e.fournisseur, m.modele, e.periode, e.plafond_usd,
+       'Repris de la chaîne de la désignation en vigueur le 10 décembre 2026 (20261231662600), '
+       || 'qui réglait aussi les zones. Les deux chaînes se règlent désormais à part dans la tour.',
        timestamptz '2026-12-10 00:00:00+00'
-  from (values
-    (1::smallint, 'anthropic', 'claude-haiku-5-5', 500::numeric,
-     'Ce qui tournait le 10 décembre 2026 (chaîne de la désignation, 20261231662600) : Claude lit les zones. Valeur initiale à régler par la tour.'),
-    (2::smallint, 'deepseek', 'deepseek-flash', 20::numeric,
-     'Ce qui tournait le 10 décembre 2026 : DeepSeek lit les zones quand Claude manque. Le dirigeant a décidé de le remplacer par Gemini après la mesure : à régler par la tour.')
-  ) as v (rang, fournisseur, modele, plafond, motif)
- where not exists (select 1 from plateforme.reglages_zones r where r.rang = v.rang);
+  from en_vigueur e
+  cross join lateral (
+    select coalesce(
+      (select v.model from vision v where v.provider = e.fournisseur and v.model = e.modele),
+      (select min(v.model) from vision v where v.provider = e.fournisseur having count(*) = 1)
+    ) as modele
+  ) m
+ where m.modele is not null
+   and e.fournisseur in (select f.code from plateforme.fournisseurs_ia f)
+   and not exists (select 1 from plateforme.reglages_zones z where z.rang = e.rang);
 
 create or replace function app.chaine_des_zones()
 returns jsonb

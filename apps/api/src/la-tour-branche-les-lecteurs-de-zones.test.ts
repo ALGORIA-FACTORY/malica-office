@@ -130,6 +130,36 @@ describe("la chaîne des zones, en base", { skip: !ADMIN }, () => {
     });
   });
 
+  it("reprend les budgets que la tour avait réglés sur la désignation, sans rien rallumer", async () => {
+    await aBlanc(async (db) => {
+      // La semence des zones vient de la désignation EN VIGUEUR à la séparation : un plafond
+      // baissé ou mis à zéro par la tour reste tel quel, jamais remis aux valeurs d'origine.
+      const { rows } = await db.query<{ rang: number; ecart: boolean }>(
+        `with designation as (
+           select distinct on (r.rang) r.rang, r.fournisseur, r.periode, r.plafond_usd
+             from plateforme.reglages_designation r
+            where r.decide_le <= timestamptz '2026-12-10 00:00:00+00'
+            order by r.rang, r.decide_le desc, r.id desc
+         ), semence as (
+           select distinct on (z.rang) z.rang, z.fournisseur, z.periode, z.plafond_usd
+             from plateforme.reglages_zones z
+            where z.decide_le = timestamptz '2026-12-10 00:00:00+00'
+            order by z.rang, z.id
+         )
+         select s.rang,
+                (s.fournisseur, s.periode, s.plafond_usd)
+                  is distinct from (d.fournisseur, d.periode, d.plafond_usd) as ecart
+           from semence s
+           left join designation d using (rang)
+          order by s.rang`,
+      );
+      assert.deepEqual(rows, [
+        { rang: 1, ecart: false },
+        { rang: 2, ecart: false },
+      ]);
+    });
+  });
+
   it("chaque maillon en vigueur a un tarif de lecture d'image chez son fournisseur (R8)", async () => {
     await aBlanc(async (db) => {
       const { rows } = await db.query(
