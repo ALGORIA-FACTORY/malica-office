@@ -2545,6 +2545,11 @@ export const fr = {
   "refus.introuvable.invitation": "Invitation introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.article": "Article introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.exemple": "Exemple introuvable, ou vous n’y avez pas accès.",
+  "refus.apprentissage.sans_accord":
+    "Cette pièce n’est pas encore validée par la comptabilité : rien n’en est appris.",
+  "refus.apprentissage.provenance":
+    "Seule une validation ou une correction humaine apprend à la lecture.",
+  "refus.apprentissage.saisie": "Cet exemple ne désigne aucun champ : rien à apprendre.",
   "refus.introuvable.travail": "Travail introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.ligne_de_releve": "Ligne de relevé introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.message": "Message introuvable, ou vous n’y avez pas accès.",

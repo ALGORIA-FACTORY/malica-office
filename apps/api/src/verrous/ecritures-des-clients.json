@@ -362,7 +362,7 @@
     {
       "objet": "fabrique.exemples",
       "privilege": "INSERT",
-      "chemins": ["fabrique.exemple_qualifier"]
+      "chemins": ["fabrique.exemple_de_l_accord", "fabrique.exemple_qualifier"]
     },
     {
       "objet": "fabrique.promotions",
