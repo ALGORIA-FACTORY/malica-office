@@ -27,6 +27,7 @@ import {
   ligneNormalisee,
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
+import { extraitSigne } from "@malica/socle/engines/tva/des-extraits";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { z } from "zod";
 
@@ -367,6 +368,15 @@ async function closLeRetour(db: Requete, pieceId: string, ecritureId: string): P
  * charges ». Le coût suit les pièces forcées, pas le nombre de pièces.
  */
 const AVEC_LEURS_EXTRAITS = "with choisies as (";
+
+/**
+ * La lecture d'un avoir retranche (MAL-01) : la porte la marque, le Socle la
+ * rend négative (`extraitSigne`). Après les montants corrigés au crayon, que la
+ * personne dit positifs ; avant la conversion d'une pièce en devise, qui relit
+ * l'extrait au contrat et en perdrait la marque.
+ */
+const avecLeSigneDeLAvoir = <T extends { extract: unknown }>(lignes: readonly T[]): T[] =>
+  lignes.map((l) => ({ ...l, extract: extraitSigne(l.extract) }));
 
 /**
  * Les hypothèses du jour d'imputation d'une pièce (`app.jour_d_imputation_tva`,
@@ -1343,14 +1353,16 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     return extraitsEnDeviseDuDossier(
       db,
-      await avecLesMontantsCorriges(
-        db,
-        (rows as Record<string, unknown>[])
-          .filter((r) => dansLaFenetre(jourDuMois(r, mois).jour, from, to))
-          .map((r) => ({
-            pieceId: r["piece_id"] as string,
-            extract: r["payload"],
-          })),
+      avecLeSigneDeLAvoir(
+        await avecLesMontantsCorriges(
+          db,
+          (rows as Record<string, unknown>[])
+            .filter((r) => dansLaFenetre(jourDuMois(r, mois).jour, from, to))
+            .map((r) => ({
+              pieceId: r["piece_id"] as string,
+              extract: r["payload"],
+            })),
+        ),
       ),
     );
   },
@@ -1456,25 +1468,27 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     return extraitsEnDeviseDuDossier(
       db,
-      await avecLesMontantsCorriges(
-        db,
-        (rows as Record<string, unknown>[]).flatMap((r) => {
-          /** Le jour où la pièce pèse dans la TVA (app.jour_d_imputation_tva). */
-          const { jour } = jourDuMois(r, mois);
-          return dansLaFenetre(jour, from, to)
-            ? [
-                {
-                  pieceId: r["piece_id"] as string,
-                  extract: r["payload"],
-                  // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
-                  transmiseLe: r["transmise_le"]
-                    ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
-                    : jour,
-                  imputeeLe: jour,
-                },
-              ]
-            : [];
-        }),
+      avecLeSigneDeLAvoir(
+        await avecLesMontantsCorriges(
+          db,
+          (rows as Record<string, unknown>[]).flatMap((r) => {
+            /** Le jour où la pièce pèse dans la TVA (app.jour_d_imputation_tva). */
+            const { jour } = jourDuMois(r, mois);
+            return dansLaFenetre(jour, from, to)
+              ? [
+                  {
+                    pieceId: r["piece_id"] as string,
+                    extract: r["payload"],
+                    // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
+                    transmiseLe: r["transmise_le"]
+                      ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
+                      : jour,
+                    imputeeLe: jour,
+                  },
+                ]
+              : [];
+          }),
+        ),
       ),
     );
   },
