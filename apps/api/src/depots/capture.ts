@@ -102,6 +102,8 @@ interface VerdictDeLecture {
  */
 /** Le nom de l'émetteur : une précision qui n'est pas un « champ de lecture », mais se confirme. */
 const CHAMP_DE_L_EMETTEUR = "issuer";
+/** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
+const CHAMP_DE_LA_DATE = "document_date";
 
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
@@ -1181,13 +1183,13 @@ export const capture = {
       db.query(
         `select distinct on (champ) champ, valeur, decided_at,
                 app.est_un_champ_de_lecture(champ) as de_lecture,
-                case when app.est_un_champ_de_lecture(champ) or champ = $2
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
                      then app.auteur_d_une_precision(id) end as par,
                 -- « C'est juste » : la précision redit la valeur lue (9 décembre 2026).
-                case when app.est_un_champ_de_lecture(champ) or champ = $2
+                case when app.est_un_champ_de_lecture(champ) or champ = any($2::text[])
                      then app.precision_confirme_la_lecture(id) end as confirme
            from precisions_v where piece_id = $1 order by champ, decided_at desc`,
-        [pieceId, CHAMP_DE_L_EMETTEUR],
+        [pieceId, [CHAMP_DE_L_EMETTEUR, CHAMP_DE_LA_DATE]],
       ),
       db.query(`select ${REFUS_DE_LECTURE} as lecture_refusee from pieces_v p where p.id = $1`, [
         pieceId,
@@ -1279,7 +1281,15 @@ export const capture = {
       : { rows: [] };
     const typeSelonLeCote = rangement[0]?.selon_le_cote === true;
     const corrections: CorrectionDeLecture[] = (prec as Record<string, unknown>[])
-      .filter((r) => r["de_lecture"] === true)
+      /*
+       * La date dite au crayon corrige la lecture quand une date AVAIT été lue (10 décembre 2026) ;
+       * donnée à une pièce sans date lue, elle comble un manque et n'est pas une correction.
+       */
+      .filter(
+        (r) =>
+          r["de_lecture"] === true ||
+          (r["champ"] === CHAMP_DE_LA_DATE && valeurDuChemin(brutLu, CHAMP_DE_LA_DATE) !== null),
+      )
       .map((r) => ({
         champ: r["champ"] as string,
         valeur: r["valeur"] as string,
@@ -1304,8 +1314,8 @@ export const capture = {
         p["document_kind"] = precisions["document_kind"];
       }
       if (precisions["sens"]) p["document_kind"] = precisions["sens"];
-      // La date donnée à la main complète une date non lue — jamais une date
-      // lue. Sans elle, la fiche redemandait la date pour toujours.
+      // La date donnée à la main l'emporte sur la date lue (10 décembre 2026,
+      // `dateDeLaPiece`). Sans elle, la fiche redemandait la date pour toujours.
       const date = dateDeLaPiece(
         p["document_date"] as string | null | undefined,
         precisions["document_date"],
@@ -2182,7 +2192,8 @@ export const capture = {
   },
 
   /**
-   * Donner à la main la date qu'on n'a pas su lire.
+   * Donner à la main la date qu'on n'a pas su lire — ou confirmer, ou corriger, une date lue
+   * (10 décembre 2026 : la date dite l'emporte, `dateDeLaPiece`).
    *
    * ================================================================= POURQUOI
    *

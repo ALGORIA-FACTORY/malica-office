@@ -267,6 +267,9 @@ interface ExtractPayload {
 /** Les composantes d'une ligne que le crayon corrige, et leur chemin de citation. */
 type ChampDeLigne = "designation" | "quantity" | "unit_price_ht" | "total_ht" | "tax_code";
 const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
+/** La date de la pièce : elle se confirme ou se corrige au crayon (10 décembre 2026). */
+const CHAMP_DE_LA_DATE = "document_date";
+
 /** Les montants du pied et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
 const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount)$/;
 
@@ -276,6 +279,7 @@ const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[
  */
 function genreDeSaisie(champ: string): GenreDeSaisie {
   if (champ === CHAMP_DE_LA_RETENUE) return "retenue";
+  if (champ === CHAMP_DE_LA_DATE) return "date";
   const ligne = ARTICLE.exec(champ);
   if (!ligne) return "montant";
   return ligne[2] === "designation"
@@ -848,7 +852,9 @@ function PieceScreen() {
       await qc.invalidateQueries({ queryKey: ["charges-sans-date", pme.tenantId] });
       await qc.invalidateQueries({ queryKey: ["charges-articles", pme.tenantId] });
       await invalidate();
-      signaler("lecture:document_date", t("pme.retour.date"));
+      // Depuis le crayon, la feuille dit elle-même « Date confirmée » ou « Date corrigée ».
+      if (crayon?.champ !== CHAMP_DE_LA_DATE)
+        signaler("lecture:document_date", t("pme.retour.date"));
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -1245,11 +1251,22 @@ function PieceScreen() {
    * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
   const corrections = new Map(dossier.data.corrections.map((c) => [c.champ, c]));
-  /** Les corrections qui changent la lecture ; « C'est juste » n'en est pas une. */
-  const aCorrigeLaLecture = dossier.data.corrections.some((c) => !c.confirme);
+  /**
+   * Les corrections qui changent les MONTANTS lus ; « C'est juste » n'en est pas une, ni la date
+   * corrigée (sa ligne dit elle-même « Corrigé »).
+   */
+  const aCorrigeLaLecture = dossier.data.corrections.some(
+    (c) => !c.confirme && c.champ !== CHAMP_DE_LA_DATE,
+  );
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
   /** La remise globale lue au pied, lisible ; montrée sans crayon. */
   const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
+  /** La date LUE sur la pièce, avant toute précision ; `null` si la lecture n'en a pas trouvé. */
+  const dateLueDeLaPiece = corrections.has(CHAMP_DE_LA_DATE)
+    ? (corrections.get(CHAMP_DE_LA_DATE)?.lue ?? null)
+    : datePrecisee === null
+      ? (payload?.document_date ?? null)
+      : null;
   /** La valeur lue d'origine sous un champ corrigé, lisible ; rien sinon. */
   const lueSous = (champ: string) => {
     const c = corrections.get(champ);
@@ -1281,8 +1298,21 @@ function PieceScreen() {
           setCrayon({ champ, libelle, retour });
         }
       : undefined;
+  /**
+   * Le crayon de la date (10 décembre 2026) : une date lue, « À vérifier » ou non, se confirme ou
+   * se corrige tant que la pièce n'est pas engagée, et la date dite l'emporte. Une écriture du
+   * cabinet la fige (cadenas).
+   */
+  const ouvrirLeCrayonDeDate =
+    STATUTS_PRECISABLES.has(piece.status) && duCabinet === null && dateLueDeLaPiece !== null
+      ? (retour: string) => {
+          dater.reset();
+          setCrayon({ champ: CHAMP_DE_LA_DATE, libelle: t("pme.extract.date"), retour });
+        }
+      : undefined;
   /** Ce que la lecture avait lu à ce champ, tel qu'on l'affiche dans la feuille. */
   const luPourLaFeuille = (champ: string): string | null => {
+    if (champ === CHAMP_DE_LA_DATE) return jourLisible(dateLueDeLaPiece) ?? null;
     const v = valeurLueDe(champ);
     if (v === null) return null;
     const genre = genreDeSaisie(champ);
@@ -1629,8 +1659,13 @@ function PieceScreen() {
    * (8 décembre 2026 : le crayon est sur la ligne). Elle se ferme seule quand la coche du bouton a
    * fini, et la fiche ramène la ligne touchée avec son halo.
    */
+  /*
+   * La date passe par la même feuille (10 décembre 2026, « un geste ») ; elle s'enregistre par
+   * `dater`, qui reprojette les articles au mois de la date retenue puis rejuge la pièce.
+   */
+  const crayonDeDate = crayon?.champ === CHAMP_DE_LA_DATE;
   const feuilleDuCrayon =
-    crayon && decimalesDeLaPiece !== null ? (
+    crayon && (decimalesDeLaPiece !== null || crayonDeDate) ? (
       <FeuilleDeCorrection
         key={crayon.champ}
         champ={crayon.libelle}
@@ -1644,12 +1679,15 @@ function PieceScreen() {
          * le référentiel et ne se lit pas comme un code.
          */
         luCanonique={
-          corrections.has(crayon.champ) || genreDeSaisie(crayon.champ) === "retenue"
-            ? null
-            : valeurLueDe(crayon.champ)
+          crayonDeDate
+            ? dateLueDeLaPiece
+            : corrections.has(crayon.champ) || genreDeSaisie(crayon.champ) === "retenue"
+              ? null
+              : valeurLueDe(crayon.champ)
         }
+        retenue={crayonDeDate ? (dateDeLaPiece ?? null) : null}
         devise={deviseDeLaPiece}
-        decimales={decimalesDeLaPiece}
+        decimales={decimalesDeLaPiece ?? 0}
         zone={
           <ZoneDeLaPhoto
             contenu={contenu}
@@ -1661,28 +1699,42 @@ function PieceScreen() {
             }}
           />
         }
-        enCours={corrigerUnChamp.isPending}
-        faitLe={corrigerUnChamp.isSuccess ? corrigerUnChamp.submittedAt : 0}
+        enCours={crayonDeDate ? dater.isPending : corrigerUnChamp.isPending}
+        faitLe={
+          crayonDeDate
+            ? dater.isSuccess
+              ? dater.submittedAt
+              : 0
+            : corrigerUnChamp.isSuccess
+              ? corrigerUnChamp.submittedAt
+              : 0
+        }
         erreur={
-          corrigerUnChamp.isError
+          (crayonDeDate ? dater.isError : corrigerUnChamp.isError)
             ? texteDeLErreur(
-                corrigerUnChamp.error,
+                crayonDeDate ? dater.error : corrigerUnChamp.error,
                 "routes/_authenticated/pme.piece.$pieceId",
                 t("common.error"),
               )
             : null
         }
-        jugement={corrigerUnChamp.data?.jugement ?? null}
+        jugement={crayonDeDate ? null : (corrigerUnChamp.data?.jugement ?? null)}
         montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null, crayon.champ)}
         champsAVerifier={(corrigerUnChamp.data?.jugement.aVerifier ?? []).map(libelleDuChampDuPied)}
-        onEnregistrer={(valeur) => corrigerUnChamp.mutate({ champ: crayon.champ, valeur })}
+        onEnregistrer={(valeur) =>
+          crayonDeDate
+            ? dater.mutate(valeur)
+            : corrigerUnChamp.mutate({ champ: crayon.champ, valeur })
+        }
         onFermer={() => {
           corrigerUnChamp.reset();
+          dater.reset();
           setCrayon(null);
         }}
         onTermine={() => {
           const retour = crayon.retour;
           corrigerUnChamp.reset();
+          dater.reset();
           setCrayon(null);
           // Une ligne de Lecture : la fiche revient dessus ; sinon, le détail reste ouvert.
           if (retour.startsWith("lecture:")) {
@@ -2408,6 +2460,8 @@ function PieceScreen() {
     : [];
   const ouvrirLaCaseAVerifier = (champ: string) => {
     if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer" });
+    else if (champ === CHAMP_DE_LA_DATE && ouvrirLeCrayonDeDate)
+      ouvrirLeCrayonDeDate(`lecture:${CHAMP_DE_LA_DATE}`);
     else if (ouvrirLeCrayon && (MONTANT_DU_PIED.test(champ) || ARTICLE.test(champ)))
       ouvrirLeCrayon(champ, libelleDuChampDuPied(champ));
     else allerA("lecture");
@@ -3075,8 +3129,8 @@ function PieceScreen() {
                 const etat = etatDe(l.champ);
                 /*
                  * Le crayon sur la ligne (8 décembre 2026) : l'émetteur ouvre la feuille du nom, la
-                 * TVA celle du montant. La date lue n'a pas de crayon : une précision ne remplace
-                 * jamais une date lue (`dateDeLaPiece`), elle complète une date absente.
+                 * TVA celle du montant. La date lue aussi (10 décembre 2026) : la confirmer ou la
+                 * changer, et la date dite l'emporte (`dateDeLaPiece`).
                  */
                 const crayonDeLaLigne =
                   l.cle === "issuer" && STATUTS_PRECISABLES.has(piece.status) ? (
@@ -3086,6 +3140,18 @@ function PieceScreen() {
                       onClick={() => setCorrigerNom({ retour: cle })}
                       aria-label={t("pme.piece.nom.modifier")}
                       title={t("pme.piece.nom.modifier")}
+                    >
+                      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                        <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      </svg>
+                    </button>
+                  ) : l.cle === "date" && ouvrirLeCrayonDeDate ? (
+                    <button
+                      type="button"
+                      className="f-crayon"
+                      onClick={() => ouvrirLeCrayonDeDate(cle)}
+                      aria-label={t("pme.crayon.modifier", { champ: l.label })}
+                      title={t("pme.crayon.modifier", { champ: l.label })}
                     >
                       <svg viewBox="0 0 24 24" className="g" aria-hidden>
                         <path d="M4 20h4L19 9l-4-4L4 16z" />
@@ -3210,7 +3276,13 @@ function PieceScreen() {
                             <MotDuChamp
                               etat={etat}
                               avecRaison
-                              lue={l.cle === "tva" ? lueSous(l.champ) : null}
+                              lue={
+                                l.cle === "tva"
+                                  ? lueSous(l.champ)
+                                  : l.cle === "date" && !corrections.get(l.champ)?.confirme
+                                    ? (jourLisible(corrections.get(l.champ)?.lue) ?? null)
+                                    : null
+                              }
                             />
                           )}
                         </span>

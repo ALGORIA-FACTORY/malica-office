@@ -1084,8 +1084,9 @@ function confiance(
   /*
    * 3 décembre 2026 : un champ que la personne a donné au crayon n'est plus jugé par la lecture
    * qu'il remplace. Un nom d'émetteur corrigé restait « à vérifier », et bloquait la pièce quand
-   * le logo avait été très mal lu. Prouvé par la personne, sauf ce que le calcul contredit
-   * (une date hors période reste à vérifier, `lecture-par-champ.ts`).
+   * le logo avait été très mal lu. Prouvé par la personne (10 décembre 2026 : toute case touchée
+   * est validée, `lecture-par-champ.ts`) ; ce que le calcul contredit — un total qui ne ferme
+   * pas, une date hors période — reste jugé par `coherence_arithmetique` et `coherence_dates`.
    */
   const prouveParLaPersonne = (k: string) => {
     const e = lecture.champs[k];

@@ -217,7 +217,7 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     assert.equal(rows[0]?.etat, "tranche");
   });
 
-  it("la proposition dit les champs corrigés, par qui, et le jugement dit s'ils sont à revoir", async () => {
+  it("la proposition dit les champs corrigés, par qui, et le jugement dit ce qui reste à revoir", async () => {
     // 8 décembre 2026 : une TVA corrigée s'affichait « source » ou restait « à vérifier ».
     const id = await lue();
     type Proposition = {
@@ -233,9 +233,11 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     assert.ok(tva, JSON.stringify(aRevoir.champsCorriges));
     assert.equal(tva.parVous, true, "corrigé par la personne qui regarde");
     assert.ok(tva.par && tva.par.length > 1, "son nom se lit en entier");
-    // Le total ne ferme pas encore : la TVA corrigée reste à revoir, par le moteur.
-    assert.ok(aRevoir.champsAVerifier?.includes("totals.vat"), JSON.stringify(aRevoir));
-    assert.equal(aRevoir.raisonsDeLecture?.["totals.vat"], "ne_ferme_pas");
+    // Règle générale du 10 décembre 2026 : la case que la personne a touchée est validée. Le
+    // total ne ferme pas encore : c'est le TTC, qu'elle n'a pas touché, qui reste à revoir.
+    assert.ok(!aRevoir.champsAVerifier?.includes("totals.vat"), JSON.stringify(aRevoir));
+    assert.ok(aRevoir.champsAVerifier?.includes("totals.ttc"), JSON.stringify(aRevoir));
+    assert.equal(aRevoir.raisonsDeLecture?.["totals.ttc"], "ne_ferme_pas");
 
     await corrige(id, "totals.ttc", "17851.000");
     const juste = await proposition();
