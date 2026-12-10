@@ -15,8 +15,10 @@
 --     non abouti, refusé), sur une licence non résiliée. Une demande remplacée ou retirée est
 --     « remplacée » dans `facturation.paiements_en_ligne_v` : elle ne se liste pas.
 --   - Ce qu'un prestataire tient encore ne s'y liste pas, pour qu'aucun virement ne s'inscrive
---     par-dessus un argent déjà reçu : un lien ouvert (`lien_cree` ; s'il traîne, il a sa famille
---     `lien_non_constate`), un paiement reçu dont l'effet a échoué (`paiement_a_regulariser`).
+--     par-dessus un argent peut-être reçu : un lien ouvert (`lien_cree`), un lien expiré que
+--     personne n'a constaté (la vue le dit `non_abouti`, mais le prestataire a pu encaisser : il
+--     reste dans sa famille `lien_non_constate`, `fabrique.paiements_a_reconcilier`), un paiement
+--     reçu dont l'effet a échoué (`paiement_a_regulariser`).
 --   - Sa porte : `plateforme.demande_regler_hors_ligne`, la même que le dossier fermé.
 --   - Un dossier déjà fermé pour impayé reste dans SA famille : il ne se liste pas deux fois.
 
@@ -39,6 +41,8 @@ as $function$
      and v.etat in ('a_payer', 'non_abouti', 'refuse')
      and not exists (select 1 from facturation.paiements_a_regulariser_ouverts_v r
                       where r.paiement_id = p.id)
+     and not exists (select 1 from fabrique.paiements_a_reconcilier() c
+                      where c.paiement_id = p.id)
      and not exists (select 1 from plateforme.a_traiter_du_dossier_ferme() f
                       where f.objet_id = d.id)
 $function$;

@@ -136,6 +136,30 @@ describe("une montée non payée se voit à la tour", { skip: !ADMIN }, () => {
     });
   });
 
+  it("un lien expiré que personne n'a constaté reste au prestataire : pas de virement par-dessus", async () => {
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      await ouvrirLePerimetrePme(db, d);
+      const m = await demander(db, d, "team");
+      // Un lien créé au-delà de sa durée de validité, sans « payé » ni « refusé » du prestataire.
+      await db.query("reset role");
+      await db.query(
+        `insert into facturation.paiement_evenements (paiement_id, etat, prestataire, reference, detail, le)
+         values ($1, 'lien_cree', 'clictopay', 'REF-EXPIRE', '{}',
+                 now() - make_interval(mins => (public.abonnement_reglage() ->> 'lien_valide_minutes')::integer + 1))`,
+        [m.paiement],
+      );
+      const tour = await laTour(db, d.operateur);
+      assert.deepEqual(
+        tour
+          .filter((t) => t.objet_id === m.demande || t.objet_id === m.paiement)
+          .map((t) => t.famille),
+        ["lien_non_constate"],
+        "le lien se constate d'abord chez le prestataire",
+      );
+    });
+  });
+
   it("un dossier fermé pour impayé se liste une seule fois, dans sa famille", async () => {
     await aBlanc(async (db) => {
       const f = await unePmeFermeePourImpaye(db);
