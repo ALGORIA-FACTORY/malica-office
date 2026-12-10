@@ -71,7 +71,8 @@ describe(
         jour: JOUR,
         sens: null,
         dossier: { matricule: DOSSIER_FICTIF.matricule, raison: DOSSIER_FICTIF.raisonSociale },
-        concepts: grille === p.grille ? p.verite : {},
+        concepts:
+          grille === p.grille ? { ...p.verite, ...(p.rangees ? { lignes: p.rangees } : {}) } : {},
         confondus: {},
         verite: "complete",
         releve: () =>

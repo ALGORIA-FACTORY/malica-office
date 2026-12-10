@@ -122,6 +122,29 @@ export function useEnvoyer(
 }
 
 /**
+ * TRANSMETTRE UNE PIÈCE PRIVÉE, d'un geste (dirigeant, 10 décembre 2026, confirmation à l'écran).
+ * Le circuit n'envoie que de la société (`envoyer`, et le lot ne touche jamais au privé) : la
+ * pièce privée se transmet si le circuit l'enverrait UNE FOIS dans la société — mêmes droits,
+ * même lecture d'abord. La porte (`piece_envoyer`) la fait passer au comptable en une seule
+ * transaction. `null` hors de l'espace privé, ou quand le circuit ne l'enverrait pas au comptable.
+ */
+export function useEnvoyerDuPrive(
+  tenantId: string | null | undefined,
+  piece: PieceDuCircuitWeb | null,
+  options: Options<EnvoiDUnePiece, void> = {},
+): GesteOffert<EnvoiDUnePiece> | null {
+  const { gestesDe } = useLeCircuit(tenantId);
+  const id = piece?.id ?? null;
+  const mutation = useMutation({
+    ...options,
+    mutationFn: () => office().collab.envoyer(exiger(id)),
+  });
+  const offert =
+    piece?.vis === "personnel" && gestesDe({ ...piece, vis: "entite" })?.envoyer === "cabinet";
+  return offert ? mutation : null;
+}
+
+/**
  * ENVOYER EN LOT — ce qui reste à envoyer, et rien d'autre (`resteAEnvoyer`).
  * Une pièce gardée, retournée, partie ou d'un autre passage est écartée ici,
  * et la porte de la base (`piece_envoyer_en_lot`) l'écarte aussi. Rend les

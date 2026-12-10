@@ -25,11 +25,20 @@ export function useDossiers() {
     queryFn: () => office().referential.typesDeDocument(locale),
     staleTime: UNE_HEURE,
   });
+  const grilles = useQuery({
+    queryKey: ["grilles-au-crayon"],
+    queryFn: () => office().referential.grillesAuCrayon(),
+    staleTime: UNE_HEURE,
+  });
   const liste: readonly Dossier[] = dossiers.data ?? [];
   return {
     dossiers: liste,
     types: types.data ?? [],
+    /** Les grilles que le crayon propose sous leur type (un chèque, une vignette…). */
+    grilles: grilles.data ?? [],
     pret: dossiers.isSuccess && types.isSuccess,
     parCode: (code: string | null | undefined) => liste.find((d) => d.code === code) ?? null,
+    /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
+    inconnu: liste.find((d) => d.recoitLInconnu) ?? null,
   };
 }

@@ -18,6 +18,7 @@
 
 import type {
   MotifDAnnulation,
+  NoteDeLaPiece,
   RangementPrive,
   CaptureRepository,
   Citation,
@@ -96,6 +97,19 @@ export function creerCaptureHttp(): CaptureRepository {
     // L'API rend déjà la forme du port : rien à transposer ici.
     async listAvecLecture(tenantId: string): Promise<PieceLue[]> {
       return rpc<PieceLue[]>("capture", "listAvecLecture", [tenantId]);
+    },
+
+    // La note d'une pièce : elle suit la pièce, se fige à la transmission.
+    async noteDeLaPiece(pieceId: string) {
+      return rpc<NoteDeLaPiece>("capture", "noteDeLaPiece", [pieceId]);
+    },
+
+    async ecrireLaNote(pieceId: string, texte: string) {
+      return rpc<{ pieceId: string; texte: string | null; ecriteLe: string | null }>(
+        "capture",
+        "ecrireLaNote",
+        [pieceId, texte],
+      );
     },
 
     // Planche 10 : le rayon et le nom des papiers privés — à soi seul.
@@ -258,6 +272,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations?: ConfirmationDeLecture[];
         prouves?: string[];
         decimalesDeLaPiece?: number | null;
+        client?: string | null;
         baseProposee?: string | null;
         retenue?: { montant: string; totalTtc: string } | null;
         archive?: { mandatClosLe: string } | null;
@@ -287,6 +302,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations: brut.confirmations ?? [],
         prouves: brut.prouves ?? [],
         decimalesDeLaPiece: brut.decimalesDeLaPiece ?? null,
+        client: brut.client ?? null,
         baseProposee: brut.baseProposee ?? null,
         // La retenue à la source tranchée et le TTC avant elle : sans elle, le pied de la
         // fiche disait le net à payer « TTC » (pilote, 23 novembre 2026).
@@ -330,7 +346,11 @@ export function creerCaptureHttp(): CaptureRepository {
       return reponse.status === 200 ? await reponse.blob() : null;
     },
 
-    async preciser(pieceId: string, champ: "document_kind" | "issuer" | "sens", valeur: string) {
+    async preciser(
+      pieceId: string,
+      champ: "document_kind" | "grille" | "issuer" | "sens",
+      valeur: string,
+    ) {
       return (await appeler("capture", "preciser", [pieceId, champ, valeur])) as {
         id: string | null;
         champ: string;

@@ -17,11 +17,12 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
+import { tour } from "../depots/tour.ts";
 import { ADAPTATEURS } from "../paiement/prestataires.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { constaterLArgent, uneMonteeAPayer } from "./decor-de-facture.ts";
+import { BANQUE_D_ESSAI, constaterLArgent, uneMonteeAPayer } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -301,6 +302,104 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
       );
       assert.equal(ferme.prestataire, null, "paiement fermé : aucun prestataire");
       assert.ok(ferme.moyens.every((m) => m["accepte"] === false));
+    });
+  });
+
+  it("paiement fermé : où virer se lit dans le réglage des factures, jamais dans le code (MAL-20)", async () => {
+    await aBlanc(async (db) => {
+      const d = await unPaiement(db);
+      await sous(db, d.operateur, () =>
+        db.query("select plateforme.paiement_regler('aucun', null, null, 'fermé')"),
+      );
+      const avant = await sous(db, d.principal, () =>
+        facturation.moyensDePaiementEnLigne(db, "fr"),
+      );
+      assert.equal(avant.virement, null, "sans RIB ni IBAN réglé, rien n'est inventé");
+
+      const { rows: j } = await db.query<{ d: string }>(
+        "select plateforme.jour_de_la_plateforme()::text as d",
+      );
+      await sous(db, d.operateur, () =>
+        tour.reglerFactures(db, BANQUE_D_ESSAI, j[0]!.d, "Coordonnées d'essai"),
+      );
+      const apres = await sous(db, d.principal, () =>
+        facturation.moyensDePaiementEnLigne(db, "fr"),
+      );
+      assert.deepEqual(apres.virement, {
+        titulaire: BANQUE_D_ESSAI.banque_titulaire,
+        banque: BANQUE_D_ESSAI.banque_nom,
+        agence: BANQUE_D_ESSAI.banque_agence,
+        rib: BANQUE_D_ESSAI.banque_rib,
+        iban: BANQUE_D_ESSAI.banque_iban,
+        bic: BANQUE_D_ESSAI.banque_bic,
+        devise: BANQUE_D_ESSAI.banque_devise,
+      });
+      // Le payeur lit où virer, pas le reste du réglage (série, motif, auteur).
+      await assert.rejects(
+        () =>
+          sous(db, d.principal, async () => {
+            const { rows } = await db.query("select * from plateforme.reglages_factures");
+            if (rows.length === 0) throw new Error("réglage invisible");
+          }),
+        /réglage invisible/,
+      );
+    });
+  });
+
+  it("un virement ne se propose que pour ce que la tour sait inscrire à réception", async () => {
+    await aBlanc(async (db) => {
+      const d = await unPaiement(db);
+      const p = await sous(db, d.principal, () => facturation.mesPaiements(db));
+      const demande = p.find((x) => x.paiement_id === d.paiement);
+      assert.equal(demande?.objet, "montee_demandee");
+      assert.equal(demande?.par_virement, true, "la demande d'abonnement se règle par virement");
+      const { rows } = await db.query<{ objet: string; oui: boolean; porte: string | null }>(
+        `select o.objet, facturation.se_regle_par_virement(o.objet) as oui, o.porte
+           from (values ('montee_demandee', 'plateforme.demande_regler_hors_ligne(uuid,numeric,date,text,text)'),
+                        ('releve', 'plateforme.virement_constater(uuid,numeric,date,text,text)'),
+                        ('recharge', null), ('facture', null), ('reglement', null)) as o(objet, porte)`,
+      );
+      for (const r of rows) {
+        assert.equal(r.oui, r.porte !== null, r.objet);
+        if (r.porte) {
+          const { rows: g } = await db.query<{ ok: boolean }>(
+            "select to_regprocedure($1) is not null as ok",
+            [r.porte],
+          );
+          assert.equal(g[0]!.ok, true, `la porte qui inscrit le virement : ${r.porte}`);
+        }
+      }
+    });
+  });
+
+  it("la banque de l'émetteur se choisit à un seul endroit : la facture, le relevé et la page de paiement la lisent", async () => {
+    await aBlanc(async (db) => {
+      const { rows } = await db.query<{ f: string }>(
+        `select p.oid::regprocedure::text as f
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname not in ('pg_catalog', 'information_schema', 'extensions')
+            and p.prosrc ~ 'banque_rib'
+          order by p.oid::regprocedure::text collate "C"`,
+      );
+      // La lecture : `banque_en_vigueur` ; l'écriture : la porte de la tour et son garde-fou.
+      assert.deepEqual(
+        rows.map((r) => r.f),
+        [
+          "plateforme.banque_en_vigueur()",
+          "plateforme.factures_regler(jsonb,date,text)",
+          "plateforme.un_reglage_des_factures_ne_se_double_pas()",
+        ],
+      );
+      for (const lecteur of [
+        "facturation.entete_de_facture(uuid)",
+        "public.releves_du_cabinet(uuid)",
+      ]) {
+        const { rows: d } = await db.query<{ def: string }>(
+          "select pg_get_functiondef($1::regprocedure) as def",
+          [lecteur],
+        );
+        assert.match(d[0]!.def, /plateforme\.banque_en_vigueur\(\)/, lecteur);
+      }
     });
   });
 });

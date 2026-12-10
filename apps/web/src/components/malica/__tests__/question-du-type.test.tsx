@@ -19,6 +19,13 @@ vi.mock("@/hooks/use-dossiers", () => ({
       { code: "ventes", libelle: "Ventes", teinte: "v", periode: "mois", typeParDefaut: "fv" },
       { code: "tickets", libelle: "Tickets", teinte: "t", periode: "mois", typeParDefaut: "tk" },
       { code: "banque", libelle: "Banque", teinte: "b", periode: "mois", typeParDefaut: "rb" },
+      { code: "gouv", libelle: "Gouvernance", teinte: "g", periode: "annee", typeParDefaut: "dg" },
+    ],
+    // Les grilles au crayon : un type que plusieurs grilles lisent s'ouvre sur elles.
+    grilles: [
+      { grille: "rapport_cac", type: "dg" },
+      { grille: "procuration", type: "dg" },
+      { grille: "pv_age", type: "pv_age" },
     ],
     // Les codes sont ceux du référentiel de l'essai : seul `porteEcriture` décide.
     types: [
@@ -50,9 +57,26 @@ vi.mock("@/hooks/use-dossiers", () => ({
         dossierSiVente: null,
         porteEcriture: false,
       },
+      {
+        code: "dg",
+        libelle: "Document de gouvernance",
+        dossier: "gouv",
+        dossierSiVente: null,
+        porteEcriture: false,
+        proposeALaCapture: true,
+      },
+      {
+        code: "pv_age",
+        libelle: "PV d'AGE",
+        dossier: "gouv",
+        dossierSiVente: null,
+        porteEcriture: false,
+        proposeEnCorrection: true,
+      },
       // Les sous-types des deux portes (planche 3) : leurs codes sont ceux du référentiel.
       {
         code: "facture_achat",
+        proposeEnCorrection: true,
         libelle: "Facture d'achat",
         dossier: "achats",
         dossierSiVente: null,
@@ -60,6 +84,7 @@ vi.mock("@/hooks/use-dossiers", () => ({
       },
       {
         code: "facture_vente",
+        proposeEnCorrection: true,
         libelle: "Facture de vente",
         dossier: "ventes",
         dossierSiVente: null,
@@ -67,6 +92,7 @@ vi.mock("@/hooks/use-dossiers", () => ({
       },
       {
         code: "avoir",
+        proposeEnCorrection: true,
         libelle: "Avoir",
         dossier: "achats",
         dossierSiVente: "ventes",
@@ -187,5 +213,48 @@ describe("corriger le type d'une pièce", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ventes/ }));
     expect(screen.queryByRole("button", { name: "Avoir" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Facture de vente" })).toBeNull();
+  });
+
+  /*
+   * Le dirigeant, 9 décembre 2026 : la personne doit pouvoir dire « PV d'AGE ». Le second niveau
+   * vient du référentiel pour chaque dossier, pas d'une liste écrite dans le code.
+   */
+  it("en correction, Gouvernance ouvre ses types précis, tirés du référentiel", () => {
+    const onRepondre = vi.fn();
+    render(
+      <QuestionDuType
+        documents={["PV"]}
+        actuel={{ typeDeDocument: "dg", kind: null }}
+        mode="correction"
+        onRepondre={onRepondre}
+        onAnnuler={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Gouvernance/ }));
+    fireEvent.click(screen.getByRole("button", { name: "PV d'AGE" }));
+    expect(onRepondre).toHaveBeenLastCalledWith("pv_age", undefined);
+  });
+
+  it("un type que plusieurs grilles lisent s'ouvre sur elles : la grille part avec son type", () => {
+    const onRepondre = vi.fn();
+    render(
+      <QuestionDuType
+        documents={["Rapport"]}
+        actuel={{ typeDeDocument: "dg", kind: null, grille: "procuration" }}
+        mode="correction"
+        onRepondre={onRepondre}
+        onAnnuler={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Gouvernance/ }));
+    // « Document de gouvernance » ne se propose plus seul : ses grilles le remplacent.
+    expect(screen.queryByRole("button", { name: "Document de gouvernance" })).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "pme.famille.titre.procuration" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "pme.famille.titre.rapport_cac" }));
+    expect(onRepondre).toHaveBeenLastCalledWith("dg", undefined, "rapport_cac");
   });
 });

@@ -16,6 +16,7 @@
  */
 
 import type {
+  CoordonneesDeVirement,
   DetailDuPaiement,
   ReglementAPayer,
   EtatDeFacture,
@@ -61,11 +62,14 @@ interface PaiementLu {
   payeur_tenant_id: string | null;
   /** Les faits du paiement, dits par l'écran dans la langue de la personne (recette H-02). */
   detail: DetailDuPaiement | null;
+  /** Un virement le règle : la tour sait l'inscrire à réception. */
+  par_virement: boolean;
 }
 
 const COLONNES_PAIEMENT = `paiement_id, objet, libelle, montant_ht, montant_tva, timbre, montant_ttc, devise,
   etat, prestataire, reference, lien, impute, cree_le, payeur_tenant_id,
-  facturation.detail_du_paiement(paiement_id) as detail`;
+  facturation.detail_du_paiement(paiement_id) as detail,
+  facturation.se_regle_par_virement(objet) as par_virement`;
 
 /**
  * Le réglage de la tour (`public.paiement_reglage()`), joint à ce que la table
@@ -1029,8 +1033,8 @@ export const facturation = {
 
   /**
    * Le lien vers la page du prestataire. `{ ouvert: false }` quand aucun
-   * prestataire n'est ouvert dans cet environnement : l'offre reste ouverte,
-   * et la facture du mois suit.
+   * prestataire n'est ouvert dans cet environnement : rien n'est réglé, et
+   * l'offre ne change pas tant que l'argent n'est pas reçu.
    */
   async payerEnLigne(db: Requete, paiementId: string, moyen: string, cgvId: string) {
     await verrouiller(db, paiementId);
@@ -1156,7 +1160,12 @@ export const facturation = {
          from plateforme.cgv_en_vigueur() c`,
     );
     const cgv = c[0]?.cgv ?? null;
-    if (!code) return { prestataire: null, moyens, cgv };
+    // Où virer, tant que le paiement en ligne est fermé : réglé à la tour, jamais dans le code.
+    const { rows: b } = await db.query<{ virement: CoordonneesDeVirement | null }>(
+      "select plateforme.banque_en_vigueur() as virement",
+    );
+    const virement = b[0]?.virement ?? null;
+    if (!code) return { prestataire: null, moyens, cgv, virement };
     const { rows: p } = await db.query(
       `select p.code, p.logo, coalesce(demandee.value, francais.value, p.code) as libelle
          from facturation.prestataires_paiement p
@@ -1169,7 +1178,7 @@ export const facturation = {
         where p.code = $1`,
       [code, locale],
     );
-    return { prestataire: p[0] ?? null, moyens, cgv };
+    return { prestataire: p[0] ?? null, moyens, cgv, virement };
   },
 
   /**

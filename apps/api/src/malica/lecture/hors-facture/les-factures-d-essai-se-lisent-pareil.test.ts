@@ -7,7 +7,9 @@
  * e50615e, base sans les migrations 20261231661800 et suivantes) : l'issue du moteur, la grille
  * que le titre désigne, et chaque champ lu avec son jugement. Il ne se régénère pas pour faire
  * passer l'épreuve : une lecture qui change est une régression tant qu'on n'a pas montré qu'elle
- * progresse.
+ * progresse. Seule retouche, le 9 décembre 2026 : les glyphes perdus U+0000 des désignations
+ * arabes s'y écrivent U+FFFD, le même mot perdu dit autrement (`glypheNulRemplace`, `mots.ts`) —
+ * aucune autre valeur n'a changé.
  *
  * Un PDF arabe ou hybride dont la couche a perdu ses mots se relit en image en production ; sans
  * OCR ici, il se mesure sur sa couche crue, comme le diagnostic du jeu (`diagnostic_couche_crue`).
@@ -102,6 +104,10 @@ describe("les factures d'essai", { skip: !(BASE && moteurDisponible()) }, () => 
       .filter((id) => JSON.stringify(lues[id]) !== JSON.stringify(AVANT[id]))
       .map((id) => `${id} : ${JSON.stringify(AVANT[id])} → ${JSON.stringify(lues[id])}`);
     assert.deepEqual(changees, []);
+  });
+
+  it("aucun glyphe nul ne sort de la lecture", () => {
+    assert.ok(!JSON.stringify(lues).includes("\\u0000"));
   });
 
   it("aucune valeur fausse ni inventée", () => {

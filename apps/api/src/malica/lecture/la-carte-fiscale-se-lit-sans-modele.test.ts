@@ -21,6 +21,8 @@ import { moteurDisponible } from "@malica/sudoku";
 import type { PageToken } from "@malica/socle/ports/malica";
 
 import { executerRpc } from "../../rpc.ts";
+import { lireParLesMotifs } from "./hors-facture/lecture-par-motifs.ts";
+import { jetonsDuSudoku } from "./sudoku.ts";
 import {
   GRILLE_DE_LA_CARTE,
   lireLaCarteSurLePlan,
@@ -226,6 +228,28 @@ describe(
         assert.deepEqual(lue.vides, []);
       });
     }
+
+    it("cas 150 : la forme juridique et le nom commercial imprimés se lisent par leur phrase", () => {
+      const { tokens, attendu } = planDuCas("150");
+      const { contexte: grille, devise } = contexte;
+      const lus = lireParLesMotifs(
+        jetonsDuSudoku(tokens, devise, grille, false),
+        grille,
+        devise.decimales,
+      ).champs;
+      assert.equal(lus["forme_juridique"]?.valeur, attendu["forme_juridique"]);
+      assert.equal(lus["nom_commercial"]?.valeur, attendu["nom_commercial"]);
+      // L'attestation 151 n'imprime pas de nom commercial : il reste vide.
+      const attestation = planDuCas("151").tokens;
+      assert.equal(
+        lireParLesMotifs(
+          jetonsDuSudoku(attestation, devise, grille, false),
+          grille,
+          devise.decimales,
+        ).champs["nom_commercial"],
+        undefined,
+      );
+    });
 
     it("une lettre de contrôle discordante avertit : le matricule reste, le drapeau le dit", (t) => {
       if (!contexte.contexte.regles.matricule.controle) {
