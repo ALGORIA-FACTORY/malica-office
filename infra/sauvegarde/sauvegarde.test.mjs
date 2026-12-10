@@ -1,5 +1,6 @@
 /**
- * Une sauvegarde se restaure en une base qui SERT, et le contrôle ne ment pas.
+ * Une sauvegarde se restaure en une base qui SERT, le contrôle ne ment pas,
+ * et une sauvegarde qui manque se fait entendre.
  *
  * ================================================================= POURQUOI
  *
@@ -8,6 +9,8 @@
  * rien lire (pg_restore --no-privileges : 409 droits perdus) et où les portes
  * `security definer` du rôle portier appartenaient au superutilisateur
  * (--no-owner). Rien ne lançait ces scripts : le défaut a vécu sans bruit.
+ * Le même audit (INF-03) : aucune alerte, ni sur une sauvegarde manquée, ni
+ * sur un disque qui se remplit.
  *
  * Cette épreuve lance l'IMAGE de sauvegarde, construite depuis ce dossier,
  * contre la base de la CI (peuplée par le jeu de données), avec un dépôt
@@ -18,7 +21,9 @@
  *      l'API lit, dans la base restaurée, tout ce qu'il lit dans la vivante ;
  *   3. une signature qui ne correspond plus fait échouer repeter (le contrôle
  *      compare vraiment) ;
- *   4. remplacer refuse sans REMPLACER=oui, puis échange une base cible.
+ *   4. remplacer refuse sans REMPLACER=oui, puis échange une base cible ;
+ *   5. une sauvegarde réussie appelle son signal ; un disque au-delà du seuil,
+ *      ou un seuil illisible, le taisent — la sauvegarde étant faite.
  *
  * Elle exige Docker et les URL de la base (DATABASE_URL, DATABASE_URL_ADMIN) :
  * elle tourne dans le job « epreuves » de la CI, pas dans `npm test`. Sans
@@ -26,7 +31,8 @@
  * exactement ce qui a laissé passer MAL-02.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,14 +58,16 @@ const BASE = admin.pathname.slice(1);
 const RESTAUREE = `${BASE}_restauree`;
 const CIBLE = `${BASE}_cible_de_l_epreuve`;
 
-const dossiers = {
+// Les volumes du conteneur, chacun dans un dossier jetable.
+const volumes = () => ({
   sauvegardes: mkdtempSync(join(tmpdir(), "sauvegardes-")),
   pieces: mkdtempSync(join(tmpdir(), "pieces-")),
   restauration: mkdtempSync(join(tmpdir(), "restauration-")),
   depot: mkdtempSync(join(tmpdir(), "depot-restic-")),
-};
+});
+const dossiers = volumes();
 
-const lancer = (commande, args = [], env = {}) => {
+const lancer = (commande, args = [], env = {}, montes = dossiers) => {
   const variables = {
     PGHOST: admin.hostname,
     PGPORT: admin.port || "5432",
@@ -71,22 +79,23 @@ const lancer = (commande, args = [], env = {}) => {
     RESTIC_CACHE_DIR: "/restauration/.cache",
     ...env,
   };
-  const r = spawnSync(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--network=host",
-      `--user=${process.getuid()}:${process.getgid()}`,
-      ...Object.entries(variables).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-      ...Object.entries(dossiers).flatMap(([nom, chemin]) => ["-v", `${chemin}:/${nom}`]),
-      IMAGE,
-      commande,
-      ...args,
-    ],
-    { encoding: "utf8" },
-  );
-  return { code: r.status, sortie: `${r.stdout}${r.stderr}` };
+  // Asynchrone, et pas spawnSync : le moniteur du signal est un serveur de CE
+  // processus, et une boucle d'événements bloquée ne lui répondrait jamais.
+  const docker = spawn("docker", [
+    "run",
+    "--rm",
+    "--network=host",
+    `--user=${process.getuid()}:${process.getgid()}`,
+    ...Object.entries(variables).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
+    ...Object.entries(montes).flatMap(([nom, chemin]) => ["-v", `${chemin}:/${nom}`]),
+    IMAGE,
+    commande,
+    ...args,
+  ]);
+  let sortie = "";
+  docker.stdout.on("data", (morceau) => (sortie += morceau));
+  docker.stderr.on("data", (morceau) => (sortie += morceau));
+  return new Promise((fini) => docker.on("close", (code) => fini({ code, sortie })));
 };
 
 const avec = async (url, base, travail) => {
@@ -131,13 +140,16 @@ const portesDuPortier = (base) =>
 const supprimer = (base) =>
   avec(admin, "postgres", (c) => c.query(`drop database if exists ${base} with (force)`));
 
+before(() => {
+  const construction = spawnSync("docker", ["build", "-q", "-t", IMAGE, DOSSIER], {
+    encoding: "utf8",
+  });
+  assert.equal(construction.status, 0, construction.stderr);
+});
+
 describe("la sauvegarde se restaure en une base qui sert", () => {
-  before(() => {
-    const construction = spawnSync("docker", ["build", "-q", "-t", IMAGE, DOSSIER], {
-      encoding: "utf8",
-    });
-    assert.equal(construction.status, 0, construction.stderr);
-    const s = lancer("sauvegarder.sh");
+  before(async () => {
+    const s = await lancer("sauvegarder.sh");
     assert.equal(s.code, 0, s.sortie);
   });
 
@@ -158,7 +170,7 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
   });
 
   it("repeter dit VÉRIFIÉE, et le rôle de l'API lit tout ce qu'il lit dans la base vivante", async () => {
-    const r = lancer("restaurer.sh", ["repeter"]);
+    const r = await lancer("restaurer.sh", ["repeter"]);
     assert.equal(r.code, 0, r.sortie);
     assert.match(r.sortie, /VÉRIFIÉE : \d+ objets identiques à la signature de malica-/);
 
@@ -186,16 +198,22 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     assert.equal(await portesDuPortier(RESTAUREE), portes);
   });
 
-  it("une base qui ne correspond pas à sa signature est refusée", () => {
+  it("une base qui ne correspond pas à sa signature est refusée", async () => {
     const [signature] = readdirSync(dossiers.sauvegardes).filter((f) => f.endsWith(".signature"));
     appendFileSync(
       join(dossiers.sauvegardes, signature),
       "relation\tapp.droit_perdu_a_la_restauration\tgenre=r\n",
     );
-    const instantane = lancer("restic", ["backup", "--quiet", "--tag", "base", "/sauvegardes"]);
+    const instantane = await lancer("restic", [
+      "backup",
+      "--quiet",
+      "--tag",
+      "base",
+      "/sauvegardes",
+    ]);
     assert.equal(instantane.code, 0, instantane.sortie);
 
-    const r = lancer("restaurer.sh", ["repeter"]);
+    const r = await lancer("restaurer.sh", ["repeter"]);
     assert.notEqual(r.code, 0, r.sortie);
     assert.match(r.sortie, /NON CONFORME/);
     assert.match(r.sortie, /app\.droit_perdu_a_la_restauration/);
@@ -206,14 +224,14 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     await supprimer(CIBLE);
     await avec(admin, "postgres", (c) => c.query(`create database ${CIBLE}`));
     // L'instantané d'avant celui dont la signature a été altérée : le premier.
-    const premier = lancer("restic", ["snapshots", "--tag", "base", "--json"]);
+    const premier = await lancer("restic", ["snapshots", "--tag", "base", "--json"]);
     assert.equal(premier.code, 0, premier.sortie);
     const [{ short_id: instantane }] = JSON.parse(premier.sortie);
 
-    const refus = lancer("restaurer.sh", ["remplacer", instantane], { PGDATABASE: CIBLE });
+    const refus = await lancer("restaurer.sh", ["remplacer", instantane], { PGDATABASE: CIBLE });
     assert.equal(refus.code, 2, refus.sortie);
 
-    const r = lancer("restaurer.sh", ["remplacer", instantane], {
+    const r = await lancer("restaurer.sh", ["remplacer", instantane], {
       PGDATABASE: CIBLE,
       REMPLACER: "oui",
     });
@@ -221,5 +239,55 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     assert.match(r.sortie, /VÉRIFIÉE/);
     assert.match(r.sortie, new RegExp(`l'ancienne est ${CIBLE}_avant_`));
     assert.deepEqual(await lisiblesParLApi(CIBLE), await lisiblesParLApi(BASE));
+  });
+});
+
+describe("la sauvegarde prévient par son signal", () => {
+  // Le moniteur « push » : il compte les appels qu'il reçoit.
+  let appels = 0;
+  let url = "";
+  const moniteur = createServer((_requete, reponse) => {
+    appels += 1;
+    reponse.end("ok");
+  });
+  const montes = volumes();
+  const dumps = () => readdirSync(montes.sauvegardes).filter((f) => f.endsWith(".dump")).length;
+
+  before(async () => {
+    await new Promise((pret) => moniteur.listen(0, "127.0.0.1", pret));
+    url = `http://127.0.0.1:${moniteur.address().port}/signal`;
+  });
+  after(() => new Promise((fin) => moniteur.close(fin)));
+
+  it("une sauvegarde réussie appelle le signal", async () => {
+    const r = await lancer("sauvegarder.sh", [], { SAUVEGARDE_SIGNAL_URL: url }, montes);
+    assert.equal(r.code, 0, r.sortie);
+    assert.equal(appels, 1, r.sortie);
+  });
+
+  it("un disque au-delà du seuil tait le signal, la sauvegarde étant faite", async () => {
+    const avant = dumps();
+    const r = await lancer(
+      "sauvegarder.sh",
+      [],
+      { SAUVEGARDE_SIGNAL_URL: url, SAUVEGARDE_DISQUE_MAX: "1" },
+      montes,
+    );
+    assert.notEqual(r.code, 0, r.sortie);
+    assert.match(r.sortie, /occupé à \d+ % \(seuil 1 %\) : le signal ne part pas/);
+    assert.equal(appels, 1, r.sortie);
+    assert.equal(dumps(), Math.min(avant + 1, 2), "la sauvegarde n'a pas été faite");
+  });
+
+  it("un seuil illisible tait le signal", async () => {
+    const r = await lancer(
+      "sauvegarder.sh",
+      [],
+      { SAUVEGARDE_SIGNAL_URL: url, SAUVEGARDE_DISQUE_MAX: "quatre-vingt" },
+      montes,
+    );
+    assert.notEqual(r.code, 0, r.sortie);
+    assert.match(r.sortie, /SAUVEGARDE_DISQUE_MAX illisible/);
+    assert.equal(appels, 1, r.sortie);
   });
 });
