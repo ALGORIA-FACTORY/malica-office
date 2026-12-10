@@ -93,7 +93,12 @@ describe("un paiement reçu à régulariser", { skip: !ADMIN }, () => {
   it("naît avec sa clé sans argument, se dit à l'audit et se lit dans la tour", async () => {
     await aBlanc(async (db) => {
       const { d, paiement, ttc } = await unPaiement(db);
-      assert.equal((await laTour(db, d.operateur)).length, 0, "rien à traiter au départ");
+      // Au départ, la seule attente est la montée elle-même, qu'un virement pourrait régler (MAL-20).
+      assert.deepEqual(
+        (await laTour(db, d.operateur)).map((t) => t.famille),
+        ["montee_a_regler"],
+        "rien d'autre à traiter au départ",
+      );
 
       await inscrire(db, paiement, "periode", CLE + ARGUMENT, '{"attendu":"devis_obsolete"}');
 
@@ -108,6 +113,7 @@ describe("un paiement reçu à régulariser", { skip: !ADMIN }, () => {
       assert.deepEqual(a[0]!.payload, { effet: "periode", cle: CLE });
       assert.equal(a[0]!.tenant_id, d.tenant, "au nom de la société qui a payé");
 
+      // L'argent est reçu : la montée quitte « à régler », aucun virement ne s'inscrit par-dessus.
       const tour = await laTour(db, d.operateur);
       assert.equal(tour.length, 1);
       assert.equal(tour[0]!.famille, "paiement_a_regulariser");

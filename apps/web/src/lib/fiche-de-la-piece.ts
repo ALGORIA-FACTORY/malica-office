@@ -91,6 +91,8 @@ export type EtatDuChamp =
       /** Le nom lisible de la personne, ou `null` (c'est vous, ou il ne se dit pas). */
       par: string | null;
       parVous: boolean;
+      /** La personne a redit la valeur lue (« C'est juste ») : confirmé, pas corrigé. */
+      confirme: boolean;
     };
 
 /** Ce que la fiche sait de la lecture : le jugement, ce qu'il prouve, ce qui a été corrigé. */
@@ -128,6 +130,7 @@ export function etatDuChamp(f: FaitsDeLecture, champs: string | readonly string[
       raison,
       par: correction.parVous ? null : nomLisible(correction.par),
       parVous: correction.parVous,
+      confirme: correction.confirme,
     };
   if (!f.confianceConnue) return { genre: "inconnu" };
   if (f.aVerifier.has(champ)) return { genre: "aVerifier", raison };

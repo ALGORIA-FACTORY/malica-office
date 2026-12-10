@@ -267,6 +267,11 @@ interface ExtractPayload {
 /** Les composantes d'une ligne que le crayon corrige, et leur chemin de citation. */
 type ChampDeLigne = "designation" | "quantity" | "unit_price_ht" | "total_ht" | "tax_code";
 const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
+/** La date de la pièce : elle se confirme ou se corrige au crayon (10 décembre 2026). */
+const CHAMP_DE_LA_DATE = "document_date";
+
+/** Les montants du pied et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
+const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount)$/;
 
 /**
  * Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, un montant —
@@ -274,6 +279,7 @@ const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_h
  */
 function genreDeSaisie(champ: string): GenreDeSaisie {
   if (champ === CHAMP_DE_LA_RETENUE) return "retenue";
+  if (champ === CHAMP_DE_LA_DATE) return "date";
   const ligne = ARTICLE.exec(champ);
   if (!ligne) return "montant";
   return ligne[2] === "designation"
@@ -846,7 +852,9 @@ function PieceScreen() {
       await qc.invalidateQueries({ queryKey: ["charges-sans-date", pme.tenantId] });
       await qc.invalidateQueries({ queryKey: ["charges-articles", pme.tenantId] });
       await invalidate();
-      signaler("lecture:document_date", t("pme.retour.date"));
+      // Depuis le crayon, la feuille dit elle-même « Date confirmée » ou « Date corrigée ».
+      if (crayon?.champ !== CHAMP_DE_LA_DATE)
+        signaler("lecture:document_date", t("pme.retour.date"));
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -1243,7 +1251,22 @@ function PieceScreen() {
    * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
   const corrections = new Map(dossier.data.corrections.map((c) => [c.champ, c]));
+  /**
+   * Les corrections qui changent les MONTANTS lus ; « C'est juste » n'en est pas une, ni la date
+   * corrigée (sa ligne dit elle-même « Corrigé »).
+   */
+  const aCorrigeLaLecture = dossier.data.corrections.some(
+    (c) => !c.confirme && c.champ !== CHAMP_DE_LA_DATE,
+  );
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
+  /** La remise globale lue au pied, lisible ; montrée sans crayon. */
+  const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
+  /** La date LUE sur la pièce, avant toute précision ; `null` si la lecture n'en a pas trouvé. */
+  const dateLueDeLaPiece = corrections.has(CHAMP_DE_LA_DATE)
+    ? (corrections.get(CHAMP_DE_LA_DATE)?.lue ?? null)
+    : datePrecisee === null
+      ? (payload?.document_date ?? null)
+      : null;
   /** La valeur lue d'origine sous un champ corrigé, lisible ; rien sinon. */
   const lueSous = (champ: string) => {
     const c = corrections.get(champ);
@@ -1275,8 +1298,21 @@ function PieceScreen() {
           setCrayon({ champ, libelle, retour });
         }
       : undefined;
+  /**
+   * Le crayon de la date (10 décembre 2026) : une date lue, « À vérifier » ou non, se confirme ou
+   * se corrige tant que la pièce n'est pas engagée, et la date dite l'emporte. Une écriture du
+   * cabinet la fige (cadenas).
+   */
+  const ouvrirLeCrayonDeDate =
+    STATUTS_PRECISABLES.has(piece.status) && duCabinet === null && dateLueDeLaPiece !== null
+      ? (retour: string) => {
+          dater.reset();
+          setCrayon({ champ: CHAMP_DE_LA_DATE, libelle: t("pme.extract.date"), retour });
+        }
+      : undefined;
   /** Ce que la lecture avait lu à ce champ, tel qu'on l'affiche dans la feuille. */
   const luPourLaFeuille = (champ: string): string | null => {
+    if (champ === CHAMP_DE_LA_DATE) return jourLisible(dateLueDeLaPiece) ?? null;
     const v = valeurLueDe(champ);
     if (v === null) return null;
     const genre = genreDeSaisie(champ);
@@ -1373,6 +1409,12 @@ function PieceScreen() {
     champ: string;
     /** Le montant vient de l'écriture du cabinet : il n'a pas de source sur la pièce. */
     parLeCabinet?: boolean;
+    /**
+     * Ce que la lecture portait, quand le cabinet a écrit AUTRE CHOSE (9 décembre 2026) : la ligne
+     * dit « Corrigé par » le cabinet, la valeur lue dessous, et un cadenas — la personne ne la
+     * change plus. `null` : le cabinet a gardé la lecture.
+     */
+    luSousLeCabinet?: string | null;
   }> = [
     {
       cle: "issuer",
@@ -1386,6 +1428,10 @@ function PieceScreen() {
       valeur: jourLisible(dateDeLaPiece),
       champ: "document_date",
       parLeCabinet: duCabinet !== null,
+      luSousLeCabinet:
+        duCabinet && payload?.document_date && payload.document_date !== duCabinet.dateEcriture
+          ? jourLisible(payload.document_date)
+          : null,
     },
     {
       cle: "tva",
@@ -1396,6 +1442,10 @@ function PieceScreen() {
       valeur: lisible(totaux?.vat),
       champ: "totals.vat",
       parLeCabinet: duCabinet !== null,
+      luSousLeCabinet:
+        duCabinet && payload?.totals?.vat && Number(payload.totals.vat) !== Number(duCabinet.tva)
+          ? lisible(payload.totals.vat)
+          : null,
     },
   ];
 
@@ -1609,8 +1659,13 @@ function PieceScreen() {
    * (8 décembre 2026 : le crayon est sur la ligne). Elle se ferme seule quand la coche du bouton a
    * fini, et la fiche ramène la ligne touchée avec son halo.
    */
+  /*
+   * La date passe par la même feuille (10 décembre 2026, « un geste ») ; elle s'enregistre par
+   * `dater`, qui reprojette les articles au mois de la date retenue puis rejuge la pièce.
+   */
+  const crayonDeDate = crayon?.champ === CHAMP_DE_LA_DATE;
   const feuilleDuCrayon =
-    crayon && decimalesDeLaPiece !== null ? (
+    crayon && (decimalesDeLaPiece !== null || crayonDeDate) ? (
       <FeuilleDeCorrection
         key={crayon.champ}
         champ={crayon.libelle}
@@ -1618,8 +1673,21 @@ function PieceScreen() {
         choix={codesDeTva.data ?? []}
         retenues={retenuesAChoisir.data}
         lu={luPourLaFeuille(crayon.champ)}
+        /*
+         * « C'est juste » (9 décembre 2026) : la valeur lue, redite telle quelle. Pas sur un champ
+         * déjà corrigé (ce serait défaire la correction), ni sur la retenue, qui se choisit dans
+         * le référentiel et ne se lit pas comme un code.
+         */
+        luCanonique={
+          crayonDeDate
+            ? dateLueDeLaPiece
+            : corrections.has(crayon.champ) || genreDeSaisie(crayon.champ) === "retenue"
+              ? null
+              : valeurLueDe(crayon.champ)
+        }
+        retenue={crayonDeDate ? (dateDeLaPiece ?? null) : null}
         devise={deviseDeLaPiece}
-        decimales={decimalesDeLaPiece}
+        decimales={decimalesDeLaPiece ?? 0}
         zone={
           <ZoneDeLaPhoto
             contenu={contenu}
@@ -1631,28 +1699,42 @@ function PieceScreen() {
             }}
           />
         }
-        enCours={corrigerUnChamp.isPending}
-        faitLe={corrigerUnChamp.isSuccess ? corrigerUnChamp.submittedAt : 0}
+        enCours={crayonDeDate ? dater.isPending : corrigerUnChamp.isPending}
+        faitLe={
+          crayonDeDate
+            ? dater.isSuccess
+              ? dater.submittedAt
+              : 0
+            : corrigerUnChamp.isSuccess
+              ? corrigerUnChamp.submittedAt
+              : 0
+        }
         erreur={
-          corrigerUnChamp.isError
+          (crayonDeDate ? dater.isError : corrigerUnChamp.isError)
             ? texteDeLErreur(
-                corrigerUnChamp.error,
+                crayonDeDate ? dater.error : corrigerUnChamp.error,
                 "routes/_authenticated/pme.piece.$pieceId",
                 t("common.error"),
               )
             : null
         }
-        jugement={corrigerUnChamp.data?.jugement ?? null}
+        jugement={crayonDeDate ? null : (corrigerUnChamp.data?.jugement ?? null)}
         montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null, crayon.champ)}
         champsAVerifier={(corrigerUnChamp.data?.jugement.aVerifier ?? []).map(libelleDuChampDuPied)}
-        onEnregistrer={(valeur) => corrigerUnChamp.mutate({ champ: crayon.champ, valeur })}
+        onEnregistrer={(valeur) =>
+          crayonDeDate
+            ? dater.mutate(valeur)
+            : corrigerUnChamp.mutate({ champ: crayon.champ, valeur })
+        }
         onFermer={() => {
           corrigerUnChamp.reset();
+          dater.reset();
           setCrayon(null);
         }}
         onTermine={() => {
           const retour = crayon.retour;
           corrigerUnChamp.reset();
+          dater.reset();
           setCrayon(null);
           // Une ligne de Lecture : la fiche revient dessus ; sinon, le détail reste ouvert.
           if (retour.startsWith("lecture:")) {
@@ -1668,6 +1750,18 @@ function PieceScreen() {
   const feuilleDuNom = corrigerNom ? (
     <NomDeLEmetteur
       actuel={payload?.issuer ?? ""}
+      aConfirmer={etatDe("issuer").genre !== "corrige"}
+      zone={
+        <ZoneDeLaPhoto
+          contenu={contenu}
+          citation={byField.get("issuer")}
+          onVoirLaPhoto={() => {
+            setCorrigerNom(null);
+            voirLaSource("issuer");
+            setPiece(true);
+          }}
+        />
+      }
       enCours={corrigerLeNom.isPending}
       faitLe={corrigerLeNom.isSuccess ? corrigerLeNom.submittedAt : 0}
       erreur={
@@ -1806,6 +1900,15 @@ function PieceScreen() {
                   aUneSource: byField.has(CHAMP_DE_LA_RETENUE),
                   etat: etatDe(CHAMP_DE_LA_RETENUE),
                 }}
+                remise={
+                  remiseLisible && dossier.data.remiseLue
+                    ? {
+                        libelle: t("pme.extract.remise"),
+                        valeur: remiseLisible,
+                        prouvee: dossier.data.remiseLue.prouvee,
+                      }
+                    : null
+                }
                 totalAvantRetenue={lisible(dossier.data.retenue?.totalTtc ?? null)}
                 devise={deviseDeLaPiece}
                 parLeCabinet={duCabinet !== null}
@@ -1841,9 +1944,7 @@ function PieceScreen() {
             </div>
           )}
           <p className="mt-4 text-[11.5px] leading-[1.5] text-muted-foreground">
-            {dossier.data.corrections.length > 0
-              ? t("pme.crayon.provenance")
-              : t("pme.detail.provenance")}
+            {aCorrigeLaLecture ? t("pme.crayon.provenance") : t("pme.detail.provenance")}
           </p>
         </div>
         {feuilleDuCrayon}
@@ -2319,7 +2420,7 @@ function PieceScreen() {
 
   const constats = controles.filter((c) => c.k === "ok" || c.cle === "refus");
   /** La lecture a été corrigée à la main (une précision, R7) : la carte dit ce que le moteur en pense. */
-  const montantsCorriges = dossier.data.corrections.length > 0;
+  const montantsCorriges = aCorrigeLaLecture;
   /**
    * « À envoyer », et le jugement n'a rien à redire : la fiche dit « Prête à envoyer », en vert —
    * le mot vient du moteur (la proposition passe), jamais d'un calcul d'écran.
@@ -2347,6 +2448,23 @@ function PieceScreen() {
       setRattacherOuvert(true);
     } else if (geste === "corriger_date") allerA("lecture");
     else if (geste === "voir_reglement") allerA("reglement");
+  };
+
+  /*
+   * Les cases que le jugement dit « à vérifier » et que personne n'a encore réglées (9 décembre
+   * 2026, « un geste ») : la carte les compte, et « Vérifier » ouvre la feuille de la première —
+   * le nom, ou le crayon d'un montant. Une case corrigée ou confirmée sort du compte.
+   */
+  const casesAVerifier = STATUTS_PRECISABLES.has(piece.status)
+    ? [...aVerifier].filter((c) => etatDe(c).genre === "aVerifier")
+    : [];
+  const ouvrirLaCaseAVerifier = (champ: string) => {
+    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer" });
+    else if (champ === CHAMP_DE_LA_DATE && ouvrirLeCrayonDeDate)
+      ouvrirLeCrayonDeDate(`lecture:${CHAMP_DE_LA_DATE}`);
+    else if (ouvrirLeCrayon && (MONTANT_DU_PIED.test(champ) || ARTICLE.test(champ)))
+      ouvrirLeCrayon(champ, libelleDuChampDuPied(champ));
+    else allerA("lecture");
   };
 
   /**
@@ -2509,68 +2627,97 @@ function PieceScreen() {
                       },
                     ],
                   }
-                : aTransmettre && cabinet.data
+                : casesAVerifier.length > 0
                   ? {
                       /*
-                       * La transmission est une DÉCISION (4 et 7 octobre) : deux
-                       * boutons de même poids — garder chez soi est légitime.
+                       * Des cases à vérifier passent devant la transmission : un compte, un
+                       * bouton. Rien n'est bloqué (« Malica sans blocage ») : transmettre reste
+                       * offert, le cabinet tranchera.
                        */
-                      ton: "az",
-                      titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
-                      sous: t("pme.transmettre.chezvous"),
-                      // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-                      ...(montantsCorriges && !totalNeFermePas
-                        ? { constat: t("pme.decision.tombeJuste") }
-                        : {}),
+                      ton: "am",
+                      titre: t("pme.decision.aVerifier.titre", { count: casesAVerifier.length }),
                       gestes: [
                         {
-                          libelle: t("pme.transmettre.action"),
-                          action: () => aTransmettre.mutate(),
-                          eteint: Boolean(garderIci?.isPending),
+                          libelle: t("pme.decision.aVerifier.geste"),
+                          action: () => ouvrirLaCaseAVerifier(casesAVerifier[0] as string),
                           principal: true,
-                          envoi: {
-                            enCours: aTransmettre.isPending,
-                            libelle: t("pme.envoi.enCours"),
-                          },
                         },
-                        ...(garderIci
+                        ...(aTransmettre && cabinet.data
                           ? [
                               {
-                                libelle: t("pme.garder.action"),
-                                action: () => garderIci.mutate(),
-                                eteint: aTransmettre.isPending,
+                                libelle: t("pme.transmettre.action"),
+                                action: () => aTransmettre.mutate(),
                                 envoi: {
-                                  enCours: garderIci.isPending,
-                                  libelle: t("pme.enregistrement.enCours"),
+                                  enCours: aTransmettre.isPending,
+                                  libelle: t("pme.envoi.enCours"),
                                 },
                               },
                             ]
                           : []),
                       ],
                     }
-                  : resteAPayer
+                  : aTransmettre && cabinet.data
                     ? {
+                        /*
+                         * La transmission est une DÉCISION (4 et 7 octobre) : deux
+                         * boutons de même poids — garder chez soi est légitime.
+                         */
                         ton: "az",
-                        titre: t("pme.piece.decision.reste", {
-                          montant: resteLisible ?? "",
-                          devise,
-                        }),
+                        titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
+                        sous: t("pme.transmettre.chezvous"),
+                        // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+                        ...(montantsCorriges && !totalNeFermePas
+                          ? { constat: t("pme.decision.tombeJuste") }
+                          : {}),
                         gestes: [
                           {
-                            libelle: t("pme.paiement.ajouterUn"),
-                            action: ouvrirLeReglement,
+                            libelle: t("pme.transmettre.action"),
+                            action: () => aTransmettre.mutate(),
+                            eteint: Boolean(garderIci?.isPending),
                             principal: true,
+                            envoi: {
+                              enCours: aTransmettre.isPending,
+                              libelle: t("pme.envoi.enCours"),
+                            },
                           },
+                          ...(garderIci
+                            ? [
+                                {
+                                  libelle: t("pme.garder.action"),
+                                  action: () => garderIci.mutate(),
+                                  eteint: aTransmettre.isPending,
+                                  envoi: {
+                                    enCours: garderIci.isPending,
+                                    libelle: t("pme.enregistrement.enCours"),
+                                  },
+                                },
+                              ]
+                            : []),
                         ],
                       }
-                    : // Rien à faire : la carte dit où la pièce en est, un mot.
-                      {
-                        ton: TON_PME[statut],
-                        titre: motDuStatut(statutComplet),
-                        // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
-                        ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
-                        gestes: [],
-                      };
+                    : resteAPayer
+                      ? {
+                          ton: "az",
+                          titre: t("pme.piece.decision.reste", {
+                            montant: resteLisible ?? "",
+                            devise,
+                          }),
+                          gestes: [
+                            {
+                              libelle: t("pme.paiement.ajouterUn"),
+                              action: ouvrirLeReglement,
+                              principal: true,
+                            },
+                          ],
+                        }
+                      : // Rien à faire : la carte dit où la pièce en est, un mot.
+                        {
+                          ton: TON_PME[statut],
+                          titre: motDuStatut(statutComplet),
+                          // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
+                          ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
+                          gestes: [],
+                        };
 
   return (
     <div data-ecran="dossier">
@@ -2982,8 +3129,8 @@ function PieceScreen() {
                 const etat = etatDe(l.champ);
                 /*
                  * Le crayon sur la ligne (8 décembre 2026) : l'émetteur ouvre la feuille du nom, la
-                 * TVA celle du montant. La date lue n'a pas de crayon : une précision ne remplace
-                 * jamais une date lue (`dateDeLaPiece`), elle complète une date absente.
+                 * TVA celle du montant. La date lue aussi (10 décembre 2026) : la confirmer ou la
+                 * changer, et la date dite l'emporte (`dateDeLaPiece`).
                  */
                 const crayonDeLaLigne =
                   l.cle === "issuer" && STATUTS_PRECISABLES.has(piece.status) ? (
@@ -2993,6 +3140,18 @@ function PieceScreen() {
                       onClick={() => setCorrigerNom({ retour: cle })}
                       aria-label={t("pme.piece.nom.modifier")}
                       title={t("pme.piece.nom.modifier")}
+                    >
+                      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                        <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      </svg>
+                    </button>
+                  ) : l.cle === "date" && ouvrirLeCrayonDeDate ? (
+                    <button
+                      type="button"
+                      className="f-crayon"
+                      onClick={() => ouvrirLeCrayonDeDate(cle)}
+                      aria-label={t("pme.crayon.modifier", { champ: l.label })}
+                      title={t("pme.crayon.modifier", { champ: l.label })}
                     >
                       <svg viewBox="0 0 24 24" className="g" aria-hidden>
                         <path d="M4 20h4L19 9l-4-4L4 16z" />
@@ -3068,9 +3227,36 @@ function PieceScreen() {
                     <div className="f-ligne" key={l.cle}>
                       <span className="bd">
                         <span className="lb">{l.label}</span>
-                        <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
+                        {l.luSousLeCabinet ? (
+                          <MotDuChamp
+                            etat={{
+                              genre: "corrige",
+                              aRevoir: false,
+                              raison: null,
+                              par: cabinet.data?.name ?? nomDuCabinet,
+                              parVous: false,
+                              confirme: false,
+                            }}
+                            lue={l.luSousLeCabinet}
+                          />
+                        ) : (
+                          <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
+                        )}
                       </span>
                       {valeur}
+                      {l.luSousLeCabinet ? (
+                        // Corrigée par le cabinet, la valeur ne se change plus ici : un cadenas, nommé.
+                        <span
+                          className="f-cadenas"
+                          role="img"
+                          aria-label={t("pme.champ.verrouille")}
+                        >
+                          <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                            <rect x="5" y="11" width="14" height="9" rx="2" />
+                            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                          </svg>
+                        </span>
+                      ) : null}
                     </div>
                   );
                 return (
@@ -3090,7 +3276,13 @@ function PieceScreen() {
                             <MotDuChamp
                               etat={etat}
                               avecRaison
-                              lue={l.cle === "tva" ? lueSous(l.champ) : null}
+                              lue={
+                                l.cle === "tva"
+                                  ? lueSous(l.champ)
+                                  : l.cle === "date" && !corrections.get(l.champ)?.confirme
+                                    ? (jourLisible(corrections.get(l.champ)?.lue) ?? null)
+                                    : null
+                              }
                             />
                           )}
                         </span>

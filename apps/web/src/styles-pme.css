@@ -1332,6 +1332,7 @@
 [data-surface="pme"] [data-ecran="capture"] .lu .v{flex:1;font-size:.875rem;font-weight:500;letter-spacing:-.015em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.mono{font-family:var(--mono);font-weight:600;letter-spacing:-.03em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.am{color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .lu .k .av{display:block;margin-top:.1875rem;font-size:.75rem;font-weight:600;color:var(--am)}
 [data-surface="pme"] [data-ecran="capture"] .lu .ed{font-size:.6875rem;color:var(--t3);flex:none}
 /* LE DÉTAIL D'UNE PIÈCE TYPÉE (relevé, procès-verbal) — « Vérifier la lecture » (OCR-26, OCR-27).
    Couleurs fonctionnelles seulement : Evergreen = se recoupe, Vermilion = écart, Amber = non lu. Un statut
@@ -1560,6 +1561,8 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.75rem;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source:focus-visible{outline:2px solid var(--tx);outline-offset:2px;border-radius:8px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon{margin:0;border:1px solid var(--dl);background:var(--d0)}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-cadenas{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:var(--t3)}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-cadenas .g{width:16px;height:16px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon:active{background:var(--d2);border-color:var(--tx)}
 [data-surface="pme"] .mot-champ{display:grid;gap:.125rem}
 [data-surface="pme"] .mot-champ .mot{font-size:.75rem;font-weight:600;line-height:1.35;color:var(--t2)}

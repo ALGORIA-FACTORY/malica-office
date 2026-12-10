@@ -16,6 +16,7 @@
 import { ExtractV1 } from "../../contracts/extract.v1.ts";
 import type { TvaV1 } from "../../contracts/tva.v1.ts";
 import type { DeclarationTva, TaxRate } from "../../ports/repositories.ts";
+import { D } from "../../domain/decimal.ts";
 import { computeTva } from "./compute.ts";
 
 type Entree = { item_id: string | null; extract: ExtractV1 };
@@ -46,6 +47,66 @@ export const CONVERSION_REFUSEE = "CONVERSION_REFUSEE";
 
 /** Les motifs qui écartent une pièce ENTIÈRE du calcul (et non une ligne). */
 export const HORS_DU_CALCUL = [EXTRAIT_ILLISIBLE, EXTRAIT_EN_DEVISE, CONVERSION_REFUSEE] as const;
+
+/**
+ * La marque que `app.extraits_de_la_tva` pose sur la LECTURE d'un avoir
+ * (`signe` = -1) : ses montants imprimés, positifs, retranchent.
+ */
+export const SIGNE_DE_L_AVOIR = -1;
+
+/** Un montant qui retranche : négatif quel que soit son signe imprimé, à ses décimales. */
+function retranche(montant: unknown): unknown {
+  if (typeof montant !== "string" || !/^-?\d+(\.\d+)?$/.test(montant)) return montant;
+  const d = D(montant);
+  if (d.isZero()) return montant;
+  return d
+    .abs()
+    .negated()
+    .toFixed(montant.split(".")[1]?.length ?? 0);
+}
+
+/**
+ * MAL-01 (audit du 9 décembre 2026) : la lecture d'un avoir pèse en MOINS dans
+ * la TVA du mois. Une facture et son avoir total donnaient le double de la TVA
+ * au lieu de zéro : le calcul additionnait l'avoir, lu aux montants positifs
+ * qu'il imprime et au sens d'une facture, comme une facture de plus.
+ *
+ * Un extrait marqué par la porte (`signe` = {@link SIGNE_DE_L_AVOIR}) rend ses
+ * lignes, ses droits et ses totaux négatifs — qu'ils aient été imprimés positifs
+ * ou négatifs — et perd la marque. Tout autre extrait passe tel quel. À appliquer
+ * APRÈS les montants corrigés au crayon, que la personne dit positifs.
+ */
+export function extraitSigne(extract: unknown): unknown {
+  if (!estUnObjet(extract) || !("signe" in extract)) return extract;
+  const { signe, ...reste } = extract;
+  if (signe !== SIGNE_DE_L_AVOIR) return reste;
+  const { lines, other_charges, totals } = reste;
+  return {
+    ...reste,
+    ...(Array.isArray(lines) ? { lines: lines.map((l) => retrancher(l, LIGNE)) } : {}),
+    ...(Array.isArray(other_charges)
+      ? { other_charges: other_charges.map((c) => retrancher(c, DROIT)) }
+      : {}),
+    ...(estUnObjet(totals) ? { totals: retrancher(totals, Object.keys(totals)) } : {}),
+  };
+}
+
+/** Les montants d'une ligne et d'un droit d'extrait (`ExtractLineV1`, `ExtractChargeV1`). */
+const LIGNE = ["base_ht", "vat_amount", "ttc"] as const;
+const DROIT = ["amount"] as const;
+
+function estUnObjet(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Les champs nommés d'un objet, retranchés ; le reste tel quel. */
+function retrancher(v: unknown, champs: readonly string[]): unknown {
+  if (!estUnObjet(v)) return v;
+  return {
+    ...v,
+    ...Object.fromEntries(champs.filter((c) => c in v).map((c) => [c, retranche(v[c])])),
+  };
+}
 
 export function tvaDesExtraits(args: {
   period: string;

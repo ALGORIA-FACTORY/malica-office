@@ -50,6 +50,7 @@ const corrige = (aRevoir: boolean): EtatDuChamp => ({
   raison: aRevoir ? "pme.lecture.raison.ne_ferme_pas" : null,
   par: null,
   parVous: true,
+  confirme: false,
 });
 
 function mouvement(reduit: boolean) {
@@ -136,6 +137,7 @@ describe("le mot d'un champ", () => {
           raison: null,
           par: "Amel Ben Salah",
           parVous: false,
+          confirme: false,
         }}
       />,
     );

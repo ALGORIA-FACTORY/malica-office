@@ -40,9 +40,13 @@ import { saisieDecimale } from "@malica/socle/saisie-decimale";
  * une quantité, un libellé, un code de TVA CHOISI dans la liste du référentiel
  * à la date de la pièce — jamais un taux saisi (R4) —, ou une retenue à la source
  * CHOISIE dans la liste du référentiel (un taux, ou « aucune retenue ») : le
- * montant s'en calcule côté serveur, la personne ne le saisit pas.
+ * montant s'en calcule côté serveur, la personne ne le saisit pas. Une date
+ * (10 décembre 2026) s'ouvre sur la date lue : la garder, c'est « C'est juste ».
  */
-export type GenreDeSaisie = "montant" | "quantite" | "texte" | "code" | "retenue";
+export type GenreDeSaisie = "montant" | "quantite" | "texte" | "code" | "retenue" | "date";
+
+/** Une date au format de la base, `AAAA-MM-JJ`. */
+const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * La valeur que `onEnregistrer` rend pour « aucune retenue » : vide, qu'aucun code du
@@ -66,6 +70,8 @@ export function FeuilleDeCorrection({
   choix = [],
   retenues,
   lu,
+  luCanonique = null,
+  retenue = null,
   devise,
   decimales,
   zone,
@@ -91,6 +97,14 @@ export function FeuilleDeCorrection({
   retenues?: readonly ChoixDeRetenue[] | undefined;
   /** Ce que la lecture a lu, tel qu'on l'affiche ; `null` si rien n'a été lu. */
   lu: string | null;
+  /**
+   * Ce que la lecture a lu, sous la forme que la porte attend (« 237.500 », « TVA19 ») ; `null`
+   * si rien n'a été lu. Le redire, c'est « C'est juste » (9 décembre 2026) : le champ vide, ou le
+   * choix lu laissé tel quel, confirme la lecture au lieu de laisser le bouton éteint.
+   */
+  luCanonique?: string | null;
+  /** Une date : celle que la pièce retient aujourd'hui (dite, sinon lue), où le champ s'ouvre. */
+  retenue?: string | null;
   devise: string;
   /** Les décimales de la devise du référentiel (R4), pour un montant. */
   decimales: number;
@@ -114,19 +128,38 @@ export function FeuilleDeCorrection({
 }) {
   const { t, locale } = useI18n();
   const feuille = useRef<HTMLDivElement | null>(null);
-  const [saisie, setSaisie] = useState("");
+  // Une date s'ouvre sur la date lue (le sélecteur n'a pas de « vide » commode sur un téléphone).
+  const [saisie, setSaisie] = useState(genre === "date" ? (retenue ?? luCanonique ?? "") : "");
   useSuperposition(true, onFermer, feuille);
 
-  const [choisi, setChoisi] = useState<string | null>(null);
   const aUneListe = genre === "code" || genre === "retenue";
+  // Une liste s'ouvre sur ce que la lecture a lu, coché : le laisser, c'est « C'est juste ».
+  const [choisi, setChoisi] = useState<string | null>(aUneListe ? luCanonique : null);
   const bornes = genre === "quantite" ? DECIMALES_DE_QUANTITE : decimales;
   const decimal = genre === "montant" || genre === "quantite";
-  const canonique = decimal
-    ? saisieDecimale(saisie)
-    : aUneListe
-      ? choisi
-      : saisie.replace(/\s+/g, " ").trim() || null;
-  const refus = decimal ? phraseDuRefus(saisie, bornes) : null;
+  /** La personne ne change rien à ce qui a été lu : le bouton confirme la lecture. */
+  const confirme =
+    luCanonique !== null &&
+    jugement === null &&
+    (aUneListe
+      ? choisi === luCanonique
+      : genre === "date"
+        ? saisie === luCanonique
+        : saisie.trim() === "");
+  const canonique = confirme
+    ? luCanonique
+    : decimal
+      ? saisieDecimale(saisie)
+      : aUneListe
+        ? choisi
+        : genre === "date"
+          ? JOUR_ISO.test(saisie)
+            ? saisie
+            : null
+          : saisie.replace(/\s+/g, " ").trim() || null;
+  const refus = decimal && !confirme ? phraseDuRefus(saisie, bornes) : null;
+  /** Ce qui est parti : une confirmation se dit sans « votre correction ». */
+  const [envoiConfirme, setEnvoiConfirme] = useState(false);
   const peutEnregistrer = !enCours && canonique !== null && refus === null;
   const pourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 3 });
   const montantDuSeuil = new Intl.NumberFormat(locale, {
@@ -188,7 +221,10 @@ export function FeuilleDeCorrection({
         className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (peutEnregistrer && canonique !== null && jugement === null) onEnregistrer(canonique);
+          if (peutEnregistrer && canonique !== null && jugement === null) {
+            setEnvoiConfirme(confirme);
+            onEnregistrer(canonique);
+          }
         }}
       >
         {aUneListe ? (
@@ -235,28 +271,33 @@ export function FeuilleDeCorrection({
                 ? t("pme.crayon.champ", { devise })
                 : genre === "quantite"
                   ? t("pme.crayon.champQuantite")
-                  : t("pme.crayon.champTexte")}
+                  : genre === "date"
+                    ? t("pme.crayon.champDate")
+                    : t("pme.crayon.champTexte")}
             </label>
             <input
               id="valeur-corrigee"
-              type="text"
+              type={genre === "date" ? "date" : "text"}
+              // La base refuse une date à venir : le sélecteur ne la propose pas.
+              max={genre === "date" ? new Date().toISOString().slice(0, 10) : undefined}
               inputMode={decimal ? "decimal" : "text"}
-              dir={decimal ? "ltr" : "auto"}
+              dir={decimal || genre === "date" ? "ltr" : "auto"}
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
-              maxLength={decimal ? undefined : 200}
+              maxLength={decimal || genre === "date" ? undefined : 200}
               autoFocus
               value={saisie}
               disabled={enCours || jugement !== null}
               onChange={(e) => setSaisie(e.target.value)}
               aria-invalid={refus !== null}
               aria-describedby="valeur-corrigee-aide"
-              className={`min-h-[48px] rounded-xl border border-border bg-background px-3 text-[17px] font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${decimal ? "num" : ""}`}
+              className={`min-h-[48px] rounded-xl border border-border bg-background px-3 text-[17px] font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground ${decimal || genre === "date" ? "num" : ""}`}
             />
           </>
         )}
-        <p id="valeur-corrigee-aide" className="text-[12.5px] leading-[1.45] text-text-2">
+        {/* Moins de texte à l'écran (planches du 9 décembre 2026) : l'aide reste lue par le lecteur d'écran. */}
+        <p id="valeur-corrigee-aide" className="sr-only">
           {genre === "retenue" ? t("pme.crayon.aideRetenue") : t("pme.crayon.aide")}
         </p>
         {refus !== null ? (
@@ -283,7 +324,7 @@ export function FeuilleDeCorrection({
                 <span aria-hidden className="text-signal-ok">
                   ✓{" "}
                 </span>
-                {t("pme.crayon.ferme")}
+                {envoiConfirme ? t("pme.crayon.fermeConfirme") : t("pme.crayon.ferme")}
               </p>
               <div className="border border-border bg-card p-3">
                 <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-2">
@@ -305,7 +346,7 @@ export function FeuilleDeCorrection({
           ) : (
             <div className="grid gap-2" role="status" data-testid="correction-ne-ferme-pas">
               <p className="border-s-4 border-signal-warn ps-3 text-[16px] font-semibold leading-[1.35]">
-                {t("pme.crayon.neFermePas")}
+                {envoiConfirme ? t("pme.crayon.neFermePasConfirme") : t("pme.crayon.neFermePas")}
               </p>
               <p className="text-[13px] leading-[1.45] text-text-2">
                 {champsAVerifier.length > 0
@@ -322,9 +363,15 @@ export function FeuilleDeCorrection({
           )
         ) : null}
         <BoutonDEnregistrement
-          libelle={t("pme.crayon.enregistrer")}
+          libelle={confirme ? t("pme.crayon.cestJuste") : t("pme.crayon.enregistrer")}
           libelleEnCours={t("pme.enregistrement.enCours")}
-          fait={jugement?.ferme === false ? t("pme.crayon.neFermePas") : t("pme.crayon.ferme")}
+          fait={
+            genre === "date"
+              ? t(envoiConfirme ? "pme.crayon.date.confirmee" : "pme.crayon.date.corrigee")
+              : jugement?.ferme === false
+                ? t(envoiConfirme ? "pme.crayon.neFermePasConfirme" : "pme.crayon.neFermePas")
+                : t(envoiConfirme ? "pme.crayon.fermeConfirme" : "pme.crayon.ferme")
+          }
           enCours={enCours}
           faitLe={faitLe}
           incomplet={!peutEnregistrer && faitLe === 0}

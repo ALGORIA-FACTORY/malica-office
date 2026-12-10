@@ -40,10 +40,11 @@ import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerDesignateurDeRecette } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
-import { secondLecteurDisponible } from "./paddle.ts";
+import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
 import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
+import { lecteurDeZonesDeLaChaine } from "./zones-par-ia.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
 interface ContexteLecture {
@@ -306,21 +307,26 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * les droits. Il rend un `VisionRead` : tout l'aval — relecture dans le
    * plan, contrôles, persistance — est celui d'avant. Voir `sudoku.ts`.
    */
-  const sudoku = creerLeSudoku(api, {
-    pieceId,
-    dossierId: contexte.piece.tenantId,
-    packId: contexte.packId,
-    recueLe: contexte.piece.recueLe,
-    dates: contexte.regles.dates,
-    devise: contexte.devises.find((d) => d.code === contexte.currency),
-    dossier: {
-      matricule: contexte.dossier.identifiantFiscal,
-      raisonSociale: contexte.dossier.raisonSociale,
+  const sudoku = creerLeSudoku(
+    api,
+    {
+      pieceId,
+      dossierId: contexte.piece.tenantId,
+      packId: contexte.packId,
+      recueLe: contexte.piece.recueLe,
+      dates: contexte.regles.dates,
+      devise: contexte.devises.find((d) => d.code === contexte.currency),
+      dossier: {
+        matricule: contexte.dossier.identifiantFiscal,
+        raisonSociale: contexte.dossier.raisonSociale,
+      },
+      tiers: contexte.tiers,
+      ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+      ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
     },
-    tiers: contexte.tiers,
-    ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
-    ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
-  });
+    relireDesCellules,
+    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }),
+  );
   const decimalesDe = (lu: Construite) =>
     (
       contexte.devises.find((d) => d.code === lu.extract["currency"]) ??
