@@ -40,7 +40,23 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
   "pme.verif.confirme",
   "pme.verif.passer",
   "pme.capture.fin.aRevoir",
+  "pme.verif.casesAVerifier",
+  "pme.verif.jugementEnCours",
+  "pme.verif.jugementEchec",
 ];
+
+/**
+ * Les cases que la personne peut régler elle-même, au crayon ou à la feuille du nom : l'émetteur,
+ * la date, les montants du pied, les droits et les lignes. Une autre case que le jugement dirait
+ * « à vérifier » (un numéro, un matricule) se montre, mais n'attend pas un geste que l'écran
+ * n'offre pas : « C'est bon » ne l'attend pas (revue du 10 décembre 2026).
+ */
+const REGLABLE_AU_CRAYON =
+  /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
+
+export function seRegleAuCrayon(champ: string): boolean {
+  return REGLABLE_AU_CRAYON.test(champ);
+}
 
 export interface GardeDeVerification {
   /** « C'est bon » est offert. */
@@ -49,11 +65,23 @@ export interface GardeDeVerification {
   aConfirmer: boolean;
 }
 
+/**
+ * `casesAVerifier` (9 décembre 2026, « un geste ») : les cases que le jugement dit « à vérifier »
+ * et que personne n'a encore réglées. Tant qu'il en reste, « C'est bon » attend : la personne
+ * touche la case, et son crayon dit « C'est juste » ou enregistre la correction.
+ */
 export function gardeDeVerification(
   alerte: AlerteDeLecture | null | undefined,
   confirmee: boolean,
+  casesAVerifier = 0,
+  /**
+   * Le jugement de la pièce est-il arrivé ? Tant qu'il charge, ou s'il a échoué, on ne sait pas
+   * ce qui reste à vérifier : « C'est bon » attend (revue du 10 décembre 2026).
+   */
+  jugementConnu = true,
 ): GardeDeVerification {
+  if (alerte?.niveau === "bloque") return { offert: false, aConfirmer: false };
+  if (!jugementConnu || casesAVerifier > 0) return { offert: false, aConfirmer: false };
   if (!alerte) return { offert: true, aConfirmer: false };
-  if (alerte.niveau === "bloque") return { offert: false, aConfirmer: false };
   return { offert: confirmee, aConfirmer: true };
 }

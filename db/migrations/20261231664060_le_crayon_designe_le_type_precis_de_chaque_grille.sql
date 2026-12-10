@@ -67,6 +67,8 @@ begin
   end if;
 end $$;
 
+-- La porte reprend la définition COURANTE, celle de `20261231662700` (« C'est juste » : le nom
+-- lu, redit, s'inscrit), et n'y ajoute que la branche `grille`.
 CREATE OR REPLACE FUNCTION public.capture_precision_persist(p_piece uuid, p_champ text, p_valeur text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -173,8 +175,10 @@ begin
     v_lu := coalesce(app.emetteur_dit(p_piece),
                      (select x.payload ->> 'issuer' from capture.extractions x
                        where x.piece_id = p_piece order by x.created_at desc limit 1));
-    if v_lu is not distinct from v_nom then
-      -- Redire le même nom n'écrit rien : la pièce ne change pas.
+    -- Redire le nom LU, quand personne ne l'a encore dit, c'est « C'est juste » : la personne
+    -- confirme la lecture, et cela s'inscrit (9 décembre 2026). Redire le nom déjà DIT par une
+    -- personne n'écrit rien : la pièce ne change pas.
+    if app.emetteur_dit(p_piece) is not distinct from v_nom then
       return jsonb_build_object('id', null, 'piece_id', p_piece, 'champ', p_champ,
                                 'valeur', v_nom);
     end if;

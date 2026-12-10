@@ -40,10 +40,11 @@ import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerDesignateurDeRecette } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
-import { secondLecteurDisponible } from "./paddle.ts";
+import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
 import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
+import { lecteurDeZonesDeLaChaine } from "./zones-par-ia.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
 interface ContexteLecture {
@@ -192,22 +193,27 @@ export function autreLecteur(
  */
 /** Le sudoku d'une pièce, sur le contexte que la base rend (`contexteLecture`). */
 function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLecture) {
-  return creerLeSudoku(api, {
-    pieceId,
-    dossierId: contexte.piece.tenantId,
-    packId: contexte.packId,
-    recueLe: contexte.piece.recueLe,
-    dates: contexte.regles.dates,
-    devise: contexte.devises.find((d) => d.code === contexte.currency),
-    dossier: {
-      matricule: contexte.dossier.identifiantFiscal,
-      raisonSociale: contexte.dossier.raisonSociale,
+  return creerLeSudoku(
+    api,
+    {
+      pieceId,
+      dossierId: contexte.piece.tenantId,
+      packId: contexte.packId,
+      recueLe: contexte.piece.recueLe,
+      dates: contexte.regles.dates,
+      devise: contexte.devises.find((d) => d.code === contexte.currency),
+      dossier: {
+        matricule: contexte.dossier.identifiantFiscal,
+        raisonSociale: contexte.dossier.raisonSociale,
+      },
+      tiers: contexte.tiers,
+      ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+      ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
+      ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
     },
-    tiers: contexte.tiers,
-    ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
-    ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
-    ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
-  });
+    relireDesCellules,
+    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }),
+  );
 }
 
 /**

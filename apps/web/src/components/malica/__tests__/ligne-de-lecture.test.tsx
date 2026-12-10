@@ -100,6 +100,7 @@ describe("une ligne de la facture, avec son crayon sur chaque composante", () =>
               raison: null,
               par: "Amel Ben Salah",
               parVous: false,
+              confirme: false,
             }
           : LU,
     );

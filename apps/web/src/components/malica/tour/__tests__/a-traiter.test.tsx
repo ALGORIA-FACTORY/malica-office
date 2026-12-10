@@ -169,6 +169,26 @@ describe("les portes du lot S1a, de la ligne à la méthode du dépôt", () => {
     tour.aTraiter.mockImplementation(async () => LIGNES);
   });
 
+  it("une montée qui attend son virement : règlement reçu hors ligne, sans délai à prolonger", async () => {
+    const l = [ligne("montee_a_regler", "m-1", "plateforme.demande_regler_hors_ligne")];
+    await ouvrir(l, "regler_hors_ligne");
+    expect(screen.getByText("tour.atraiter.famille.montee_a_regler")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "tour.atraiter.geste.prolonger" })).toBeNull();
+    fireEvent.change(champ("montant"), { target: { value: "59.000" } });
+    fireEvent.change(champ("date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(champ("reference"), { target: { value: "VIR-M" } });
+    motifEt();
+    await waitFor(() =>
+      expect(tour.demandeReglerHorsLigne).toHaveBeenCalledWith(
+        "m-1",
+        "59.000",
+        "2026-12-10",
+        "VIR-M",
+        "Motif de la tour",
+      ),
+    );
+  });
+
   it("un dossier fermé : règlement reçu hors ligne (montant, date, référence) ou délai prolongé", async () => {
     const l = [ligne("dossier_ferme_impaye", "d-1", "plateforme.demande_regler_hors_ligne")];
     await ouvrir(l, "regler_hors_ligne");

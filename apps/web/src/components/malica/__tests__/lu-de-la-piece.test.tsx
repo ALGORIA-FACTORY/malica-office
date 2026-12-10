@@ -141,4 +141,21 @@ describe("LuDeLaPiece", () => {
       expect(ligne("pme.capture.lu.type")?.textContent).toContain("pme.capture.type.achat");
     });
   });
+
+  // 9 décembre 2026, « un geste » : la case que le jugement dit douteuse porte « À vérifier ».
+  it("marque « À vérifier » les seules cases que le jugement nomme", () => {
+    render(
+      <LuDeLaPiece
+        piece={piece()}
+        devise="TND"
+        jour={(d) => d}
+        onCorriger={() => {}}
+        aVerifier={new Set(["issuer", "totals.vat"])}
+      />,
+    );
+    expect(ligne("pme.extract.issuer")?.textContent).toContain("pme.champ.aVerifier");
+    expect(ligne("pme.extract.vat")?.textContent).toContain("pme.champ.aVerifier");
+    expect(ligne("pme.extract.base")?.textContent).not.toContain("pme.champ.aVerifier");
+    expect(screen.getAllByText("pme.champ.aVerifier")).toHaveLength(2);
+  });
 });

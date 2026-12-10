@@ -72,12 +72,15 @@ import { treillisMontant } from "./montants.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
   avecLesConfirmations,
+  avecLesLecturesDeLIa,
+  jetonsALireParLIa,
   avecLesRelectures,
   cellulesContredites,
   jetonsDEnTeteARelire,
 } from "./relecture.ts";
 import { lireLesReglesDeLecture, type ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
+  dansLaVue,
   resolveFromTokenPlan,
   type ConventionDeDate,
   type PageToken,
@@ -86,6 +89,7 @@ import {
 import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import { octetsDuDataUrl, type Releve, type VisionRead, type VisionSelection } from "./vision.ts";
 import { jetonDouteux } from "./lexique.ts";
+import type { LectureDeZone } from "./zones-par-ia.ts";
 
 /** La grille de la lecture citée : elle lit des factures (voir l'en-tête). */
 export const GRILLE_DE_LA_LECTURE_CITEE = "facture";
@@ -93,6 +97,16 @@ export const GRILLE_DE_LA_LECTURE_CITEE = "facture";
 /* ================================================ LES RÔLES DES CHAMPS (§2) = */
 
 /** Un nom de champ d'une expression, sans son « ? » de champ facultatif. */
+/**
+ * La boîte d'un jeton dans l'IMAGE REÇUE, celle qu'on découpe pour le modèle de vision. Une photo
+ * que l'OCR a redressée a ses jetons dans la page redressée : l'homographie (`versLaPhoto`) les
+ * ramène dans la photo, comme pour la citation (`dansLaVue`). Sans elle, la boîte telle quelle.
+ */
+function boiteDansLaPhoto(t: PageToken): readonly [number, number, number, number] {
+  const b = dansLaVue({ x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 }, t.versLaPhoto);
+  return [b.x0, b.y0, b.x1, b.y1] as const;
+}
+
 function nomDuChamp(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v.replace(/\?$/u, "") : null;
 }
@@ -226,7 +240,9 @@ export function jetonsDuSudoku(
     x1: t.x1,
     y1: t.y1,
     ...(typeof t.confidence === "number" ? { confiance: t.confidence } : {}),
-    ...(lecteurGeneratif || jetonDouteux(t.text) ? { douteux: true } : {}),
+    // Un jeton qu'un modèle de vision a lu dans une zone découpée (`zones-par-ia.ts`) est douteux
+    // comme tout mot d'un lecteur génératif : seul le calcul le prouve.
+    ...(lecteurGeneratif || t.luPar || jetonDouteux(t.text) ? { douteux: true } : {}),
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
@@ -1553,6 +1569,26 @@ export function relectureDesCellules(r: ReglagesResolus): boolean {
   throw new Error("reglage.lecture.illisible");
 }
 
+/** Le réglage qui fait lire par l'IA les zones que le moteur n'a pas su lire (`ref.reglages_comptables`). */
+const REGLAGE_DES_ZONES_PAR_IA = "lecture.zones_ia";
+/** `lecture.zones_ia_max` : le plus de zones qu'une page envoie au modèle. */
+const REGLAGE_DU_PLAFOND_DES_ZONES = "lecture.zones_ia_max";
+
+/**
+ * Combien de zones qu'il n'a pas su lire le moteur peut-il faire lire, au plus, par page, à un
+ * modèle de vision, pour ce dossier ? 0 : aucune (le réglage est coupé, son défaut livré, parce
+ * que les découpes partent chez le fournisseur du modèle). Le cabinet l'active. Absent ou
+ * inconnu : une erreur nommée (R4), que le sudoku crie — la lecture continue sans.
+ */
+export function zonesParIa(r: ReglagesResolus): number {
+  const v = r.get(REGLAGE_DES_ZONES_PAR_IA);
+  if (v === "coupee") return 0;
+  if (v !== "active") throw new Error("reglage.lecture.illisible");
+  const max = Number(r.get(REGLAGE_DU_PLAFOND_DES_ZONES) ?? Number.NaN);
+  if (!Number.isInteger(max) || max < 0) throw new Error("reglage.lecture.illisible");
+  return max;
+}
+
 /**
  * Ce que la relecture des cellules a fait : le plan à garder, et pourquoi. `sans_objet` :
  * elle n'avait pas lieu d'être (un autre lecteur, un réglage coupé, rien de contredit). Le
@@ -1564,15 +1600,32 @@ export interface RelectureDesCellules {
   readonly issue: "sans_objet" | "inchangee" | "retenue" | "ecartee" | "erreur";
   readonly cellules?: number;
   readonly changees?: number;
+  /** Les cellules que le modèle de vision a lues et que la relecture a retenues (`lireParIa`). */
+  readonly parIa?: number;
   readonly erreur?: string;
   readonly dureeMs: number;
 }
+
+/**
+ * Lire des cellules par un modèle de vision : l'image de la page et des boîtes normalisées
+ * entrent ; les lectures, dans l'ordre des boîtes, et le modèle qui les a faites sortent. `null` :
+ * aucune lecture (réglage coupé, budget épuisé, panne).
+ */
+export type LecteurDeZonesParIa = (
+  image: Uint8Array,
+  boites: readonly (readonly [number, number, number, number])[],
+) => Promise<{ readonly lectures: readonly LectureDeZone[]; readonly modele: string } | null>;
 
 /** Le contexte d'une pièce, avec le mode que son dossier a arrêté. */
 export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
   readonly mode: ModeDuSudoku;
   /** `lecture.relecture_cellules` = `active` : relire les cellules que l'arithmétique contredit. */
   readonly relectureDesCellules: boolean;
+  /**
+   * Le plus de zones que l'IA lit par page quand le second lecteur n'a pas su les relire
+   * (`lecture.zones_ia`, `lecture.zones_ia_max`) ; 0 : elle ne lit rien.
+   */
+  readonly zonesParIa: number;
 }
 
 /**
@@ -1585,9 +1638,13 @@ export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
  *
  * Sinon le plan reste celui du relevé, à l'octet près.
  */
-export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
-  if (avant.issue !== "prouvee" || apres.issue !== "prouvee") return false;
-  if (etatDesLignes(avant) === "prouvees" || etatDesLignes(apres) !== "prouvees") return false;
+/**
+ * Une lecture de champs par l'IA ne fait rien perdre : une pièce prouvée le reste, des parties
+ * prouvées gardent leur preuve et leur sens, et chaque champ prouvé garde sa preuve et sa
+ * valeur. Elle peut en gagner (un total qui ferme enfin) ; elle n'en retire aucune.
+ */
+function rienDePerdu(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+  if (avant.issue === "prouvee" && apres.issue !== "prouvee") return false;
   if (
     avant.parties?.statut === "prouve" &&
     (apres.parties?.statut !== "prouve" || apres.parties.sens !== avant.parties.sens)
@@ -1598,6 +1655,18 @@ export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): 
     const d = apres.champs[code];
     return d !== undefined && d.statut === "prouve" && d.valeur === c.valeur;
   });
+}
+
+export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+  if (avant.issue !== "prouvee" || apres.issue !== "prouvee") return false;
+  // Les MONTANTS des lignes : une relecture lit des chiffres, et c'est le calcul des lignes
+  // qu'elle doit faire fermer. Une désignation que le moteur tient pour incertaine (un mot
+  // douteux) reste « à vérifier » de son côté ; elle ne doit pas interdire de garder des
+  // montants enfin prouvés — la facture réelle du jeu d'or n'en gardait jamais aucun
+  // (9 décembre 2026). Elle ne doit pas non plus devenir plus incertaine.
+  if (avant.lignes?.statut === "prouve" || apres.lignes?.statut !== "prouve") return false;
+  if (designationsIncertaines(apres) > designationsIncertaines(avant)) return false;
+  return rienDePerdu(avant, apres);
 }
 
 /**
@@ -1691,6 +1760,12 @@ export interface Sudoku {
 export type EtatDesLignes = "prouvees" | "a_verifier" | "sans";
 
 /** L'état des lignes d'une sortie du moteur. */
+/** Le nombre de désignations de lignes que le moteur tient pour incertaines. */
+function designationsIncertaines(sortie: SortieDuSudoku): number {
+  return (sortie.lignes?.instances ?? []).filter((i) => i.designation?.statut === "incertain")
+    .length;
+}
+
 export function etatDesLignes(sortie: SortieDuSudoku): EtatDesLignes {
   const l = sortie.lignes;
   if (!l || l.instances.length === 0) return "sans";
@@ -1774,6 +1849,13 @@ export function creerLeSudoku(
   },
   /** Le second lecteur qui relit une cellule seule ; injectable pour une épreuve sans service. */
   relire: typeof relireDesCellules = relireDesCellules,
+  /**
+   * Le modèle de vision qui lit, découpées seules, les cellules que ni la page ni le second
+   * lecteur n'ont su lire (`zones-par-ia.ts`, décision du dirigeant du 9 décembre 2026). Injecté :
+   * ce module ne connaît ni la chaîne, ni le budget, ni le journal. Absent, ou s'il rend `null`
+   * (réglage coupé, budget épuisé, panne), rien ne change.
+   */
+  lireParIa?: LecteurDeZonesParIa,
 ): Sudoku {
   const contextes = new Map<string, Promise<ContexteDuSudokuBranche>>();
   const lus = new WeakMap<VisionRead, ChampsLusAInscrire>();
@@ -1873,13 +1955,55 @@ export function creerLeSudoku(
     const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
     const image = releve.pages?.find((p) => p.page === page);
     if (!image) return tokens;
+    // Le second lecteur en panne ne coupe pas la suite : l'en-tête reste tel que lu, et le modèle
+    // de vision garde sa chance sur ce qui reste signalé (`champsParLIa`).
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-    );
+    ).catch((e: unknown) => {
+      console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
+      return null;
+    });
     if (!lues) return tokens;
     const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
     return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
+  };
+  /**
+   * Les champs restés signalés que l'IA lit : un montant, un identifiant, une date, dont le
+   * jeton cité n'a été ni confirmé par le second lecteur ni déjà lu par elle. Une page, un
+   * appel. `null` : rien à lire, réglage coupé, plafond dépassé, rien de changé, ou une lecture
+   * qui ferait perdre une preuve.
+   */
+  const champsParLIa = async (
+    tokens: readonly PageToken[],
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>,
+    releve: Pick<Releve, "pages" | "marques" | "lecteur">,
+  ): Promise<{
+    tokens: PageToken[];
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>;
+    changees: number;
+  } | null> => {
+    const plafond = resolu.ctx.zonesParIa;
+    if (!lireParIa || plafond === 0 || !piece.devise) return null;
+    const genres = new Map(resolu.ctx.grille.champs.map((c) => [c.code, c.type] as const));
+    const aLire = jetonsALireParLIa(tokens, resolu.sortie, genres);
+    if (aLire.length === 0) return null;
+    const page = tokens[aLire[0]!]!.page;
+    const surLaPage = aLire.filter((i) => tokens[i]!.page === page);
+    const image = releve.pages?.find((p) => p.page === page);
+    if (!image || surLaPage.length > plafond) return null;
+    const lu = await lireParIa(
+      octetsDuDataUrl(image.dataUrl),
+      surLaPage.map((i) => boiteDansLaPhoto(tokens[i]!)),
+    );
+    if (!lu) return null;
+    const parIa = avecLesLecturesDeLIa(tokens, surLaPage, lu.lectures, lu.modele);
+    const changees = parIa.filter((t, i) => t !== tokens[i]).length;
+    if (changees === 0) return null;
+    const apres = await resoudreAuJour(parIa, piece.recueLe, piece.devise, releve);
+    return rienDePerdu(resolu.sortie, apres.sortie)
+      ? { tokens: parIa, resolu: apres, changees }
+      : null;
   };
   return {
     async relireLesCellules(tokens, releve) {
@@ -1887,11 +2011,14 @@ export function creerLeSudoku(
       const rendre = (
         issue: RelectureDesCellules["issue"],
         plan: readonly PageToken[] = tokens,
-        detail: Partial<Pick<RelectureDesCellules, "cellules" | "changees" | "erreur">> = {},
+        detail: Partial<
+          Pick<RelectureDesCellules, "cellules" | "changees" | "parIa" | "erreur">
+        > = {},
       ): RelectureDesCellules => ({ tokens: plan, issue, ...detail, dureeMs: Date.now() - debut });
       if (releve.lecteur !== "paddle" || !releve.pages?.length || !piece.devise)
         return rendre("sans_objet");
       const jour = piece.recueLe;
+      const devise = piece.devise;
       try {
         // Le réglage d'abord : coupée, la relecture ne coûte pas même un passage du moteur.
         if (!(await contexteDuJour(jour, piece.devise)).relectureDesCellules)
@@ -1901,35 +2028,95 @@ export function creerLeSudoku(
         // relus seuls ; confirmés, ils sont `relu` (`relecture.ts`, `jetonsDEnTeteARelire`).
         const confirmes = await confirmerLEnTete(tokens, premier, releve);
         const relusALEnTete = confirmes !== tokens;
-        const avant = relusALEnTete
+        let avant = relusALEnTete
           ? await resoudreAuJour(confirmes, jour, piece.devise, releve)
           : premier;
         tokens = confirmes;
+        // Ce qui reste signalé — un total, un numéro, une date, un matricule — et que le second
+        // lecteur n'a pas confirmé, le modèle de vision le lit, découpé seul. Gardé seulement si
+        // rien de ce qui était prouvé ne se perd ; un total qui ferme alors est prouvé par le
+        // calcul, le reste demeure « à vérifier » (ses jetons sont douteux).
+        const champs = await champsParLIa(tokens, avant, releve);
+        if (champs) {
+          tokens = champs.tokens;
+          avant = champs.resolu;
+        }
+        const parIaALEnTete = champs?.changees ?? 0;
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
-        if (indices.length === 0)
-          return relusALEnTete
-            ? rendre("retenue", tokens, { changees: tokens.filter((t) => t.relu).length })
-            : rendre("sans_objet");
+        const relusOuLus = () =>
+          relusALEnTete || parIaALEnTete > 0
+            ? rendre("retenue", tokens, {
+                changees: tokens.filter((t) => t.relu || t.luPar).length,
+                ...(parIaALEnTete > 0 ? { parIa: parIaALEnTete } : {}),
+              })
+            : null;
+        if (indices.length === 0) return relusOuLus() ?? rendre("sans_objet");
         // Les cellules contredites sont toutes sur la page du total HT (`cellulesContredites`).
         const page = tokens[indices[0]!]!.page;
         const image = releve.pages.find((p) => p.page === page);
         if (!image) return rendre("sans_objet");
-        const lues = await relire(
-          octetsDuDataUrl(image.dataUrl),
-          indices.map((i) => {
-            const t = tokens[i]!;
-            return [t.x0, t.y0, t.x1, t.y1] as const;
-          }),
-        );
-        if (!lues) return rendre("sans_objet", tokens, { cellules: indices.length });
+        /*
+         * Ce que le second lecteur n'a pas su relire, le modèle de vision le lit, découpé seul :
+         * les mêmes cellules, sur le plan d'avant. Sa lecture n'est retenue qu'aux mêmes
+         * conditions que celle du second lecteur — la pièce mieux prouvée, aucun total prouvé
+         * changé — et ses jetons restent douteux (`avecLesLecturesDeLIa`).
+         */
+        const parLIa = async (repli: RelectureDesCellules): Promise<RelectureDesCellules> => {
+          // Coupée, ou trop de cases à lire : la page est trop mal lue pour qu'une lecture de
+          // cases la sauve, et rien ne part.
+          const plafond = (await contexteDuJour(jour, devise)).zonesParIa;
+          if (!lireParIa || indices.length > plafond) return repli;
+          const lu = await lireParIa(
+            octetsDuDataUrl(image.dataUrl),
+            indices.map((i) => boiteDansLaPhoto(tokens[i]!)),
+          );
+          if (!lu) return repli;
+          const parIa = avecLesLecturesDeLIa(tokens, indices, lu.lectures, lu.modele);
+          const changeesParIa = parIa.filter((t, i) => t !== tokens[i]).length;
+          if (changeesParIa === 0) return { ...repli, parIa: 0 };
+          const apresIa = await resoudreAuJour(parIa, jour, devise, releve);
+          return relectureRetenue(avant.sortie, apresIa.sortie)
+            ? rendre("retenue", parIa, {
+                cellules: indices.length,
+                changees: changeesParIa,
+                parIa: changeesParIa,
+              })
+            : { ...repli, parIa: 0 };
+        };
+        /*
+         * Le second lecteur en panne (délai, réponse refusée, lecteur occupé) ne prive pas la pièce
+         * du modèle de vision : la panne se dit au journal, et les cellules passent au repli.
+         */
+        let lues: Awaited<ReturnType<typeof relire>>;
+        try {
+          lues = await relire(
+            octetsDuDataUrl(image.dataUrl),
+            indices.map((i) => {
+              const t = tokens[i]!;
+              return [t.x0, t.y0, t.x1, t.y1] as const;
+            }),
+          );
+        } catch (e: unknown) {
+          console.error(
+            `relecture des cellules : second lecteur en panne — pièce ${piece.pieceId} : ${message(e)}`,
+          );
+          return parLIa(
+            rendre("erreur", tokens, {
+              cellules: indices.length,
+              erreur: e instanceof Error ? e.name : typeof e,
+            }),
+          );
+        }
+        if (!lues) return parLIa(rendre("sans_objet", tokens, { cellules: indices.length }));
         const relus = avecLesRelectures(tokens, indices, lues);
         const changees = relus.filter((t, i) => t !== tokens[i]).length;
-        if (changees === 0) return rendre("inchangee", tokens, { cellules: indices.length });
+        if (changees === 0)
+          return parLIa(rendre("inchangee", tokens, { cellules: indices.length }));
         const apres = await resoudreAuJour(relus, jour, piece.devise, releve);
         return relectureRetenue(avant.sortie, apres.sortie)
           ? rendre("retenue", relus, { cellules: indices.length, changees })
-          : rendre("ecartee", tokens, { cellules: indices.length, changees });
+          : parLIa(rendre("ecartee", tokens, { cellules: indices.length, changees }));
       } catch (e: unknown) {
         oublier(jour);
         console.error(
