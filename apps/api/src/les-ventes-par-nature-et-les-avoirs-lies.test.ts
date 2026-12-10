@@ -20,7 +20,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import type { PropositionDePiece } from "@malica/socle/ports/repositories";
+import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
+import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
+import type { DeclarationTva, PropositionDePiece, TaxRate } from "@malica/socle/ports/repositories";
 import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "./auth.ts";
@@ -28,7 +30,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -96,8 +98,30 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
               t.ordinal === 3 ? { ...t, text: mf } : t.ordinal === 6 ? { ...t, text: client } : t,
             )
           : l.tokens;
+      // Les montants imprimés autrement que ceux de la lecture d'essai : l'extrait
+      // les porte aussi, comme le ferait la lecture (un avoir partiel).
+      const imprime = (parts: readonly string[]) => parts.join("").replace(",", ".");
+      const montants =
+        opts.ht && opts.tva && opts.ttc
+          ? {
+              lines: [
+                {
+                  ...l.extract.lines[0]!,
+                  base_ht: imprime(opts.ht),
+                  vat_amount: imprime([opts.tva]),
+                  ttc: (Number(imprime(opts.ht)) + Number(imprime([opts.tva]))).toFixed(3),
+                },
+              ],
+              totals: {
+                base_ht: imprime(opts.ht),
+                vat: imprime([opts.tva]),
+                ttc: imprime(opts.ttc),
+              },
+            }
+          : {};
       const extract = {
         ...l.extract,
+        ...montants,
         ...(sens === "facture_vente" ? { issuer: nomDuDossier } : {}),
         document_kind: sens,
         references: {
@@ -178,7 +202,39 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
         depuis: "2026-01-01",
         valeurs: [{ code, valeur }],
       });
+    /**
+     * Les totaux de la TVA du dossier par le SEUL calcul de l'application
+     * (`tvaDesExtraits`), sur ce que lit le cabinet (`bookedExtracts`) ou la
+     * PME (`extraitsTransmis`) : la synthèse, la carte TVA et `tva_du_mois`.
+     */
+    const tva = async (cote: "cabinet" | "pme"): Promise<TvaV1["totals"]> => {
+      const u = cote === "cabinet" ? expert : dirigeant;
+      const depot = cote === "cabinet" ? "bookedExtracts" : "extraitsTransmis";
+      const rows = (await rpc(u, `office.${depot}`, pme, "2000-01-01", "2100-12-31")) as Array<{
+        pieceId: string;
+        extract: unknown;
+      }>;
+      const taux = (await rpc(u, "referentiel.taxRates", packId, "TN")) as TaxRate[];
+      const declaration = (await rpc(
+        u,
+        "referentiel.declarationTva",
+        packId,
+        pme,
+        JOUR_D_ESSAI,
+        "fr",
+      )) as DeclarationTva;
+      const calcul = tvaDesExtraits({
+        period: JOUR_D_ESSAI.slice(0, 7),
+        currency: { code: "TND", decimals: 3 },
+        taux,
+        declaration,
+        rows,
+      });
+      assert.deepEqual(calcul.refused, [], `pièces écartées du calcul (${cote})`);
+      return calcul.totals;
+    };
     return {
+      tva,
       dirigeant,
       expert,
       etranger,
@@ -603,5 +659,173 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     const p = await s.proposition(id);
     assert.equal(p.ok, false);
     assert.deepEqual(!p.ok && p.controlesEnDefaut, ["nature_piece"]);
+  });
+
+  /* ------------------------------------------------------------------ la TVA du mois */
+
+  /*
+   * MAL-01 (audit du 9 décembre 2026) : un avoir lié, validé par le cabinet,
+   * s'inscrit en extourne de sa facture — le journal est juste. Mais la TVA du
+   * mois le comptait comme une facture DE PLUS : `app.montants_pris_en_charge`
+   * tenait son écriture à rebours pour illisible, `app.extraits_de_la_tva`
+   * retombait sur la lecture (montants positifs) et le calcul additionnait.
+   * Facture 234,566 de TVA + son avoir total : 469,132 au lieu de 0,000, sur la
+   * synthèse du cabinet, la carte TVA de la PME et l'outil `tva_du_mois`.
+   * La TVA du mois doit recouper le journal : l'avoir retranche.
+   */
+  it("un avoir total d'achat, validé : la TVA déductible du mois revient à zéro", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-T1`);
+    assert.equal((await s.tva("cabinet")).deductible, "234.566");
+    const id = await avoir(s, `AV-${s.m}-T1`, { factureDOrigine: `F-${s.m}-T1` });
+    await s.valider(id);
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "0.000", solde: "0.000" },
+        cote,
+      );
+  });
+
+  it("un avoir partiel d'achat (rabais), validé : la TVA déductible baisse de ce qu'il imprime", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-T2`);
+    const id = await avoir(s, `AV-${s.m}-T2`, {
+      factureDOrigine: `F-${s.m}-T2`,
+      ht: ["1", "000,000"],
+      tva: "190,000",
+      ttc: ["1", "191,000"],
+    });
+    await s.valider(id);
+    // 234,566 − 190,000
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "44.566", solde: "-44.566" },
+        cote,
+      );
+  });
+
+  it("un avoir partiel d'achat en extourne, validé : la même TVA, la base à son compte", async () => {
+    const s = await monter();
+    await s.arreter("avoirs.ecriture", "extourne");
+    await factureValidee(s, `F-${s.m}-T3`);
+    const id = await avoir(s, `AV-${s.m}-T3`, {
+      factureDOrigine: `F-${s.m}-T3`,
+      ht: ["1", "000,000"],
+      tva: "190,000",
+      ttc: ["1", "191,000"],
+    });
+    await s.valider(id);
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "44.566", solde: "-44.566" },
+        cote,
+      );
+  });
+
+  it("un avoir total de vente, validé : la TVA collectée du mois revient à zéro", async () => {
+    const s = await monter();
+    const facture = await s.piece("facture_vente", {
+      numero: `V-${s.m}-T4`,
+      articles: [{ designation: "Prestation de maintenance" }],
+    });
+    await s.valider(facture);
+    assert.equal((await s.tva("cabinet")).collectee, "234.566");
+    const id = await s.piece("facture_vente", {
+      titre: `AVOIR N° AV-${s.m}-T4`,
+      numero: `AV-${s.m}-T4`,
+      factureDOrigine: `V-${s.m}-T4`,
+      articles: [{ designation: "Prestation de maintenance" }],
+    });
+    await s.valider(id);
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "0.000", solde: "0.000" },
+        cote,
+      );
+  });
+
+  it("un avoir FORCÉ par le cabinet, à rebours : la TVA du mois suit son écriture", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-T5`);
+    const id = await avoir(s, `AV-${s.m}-T5`, { factureDOrigine: `F-${s.m}-T5` });
+    // Le cabinet saisit lui-même une extourne de la moitié, autre que la lecture :
+    // seule son écriture la dit. 617,280 HT, 117,283 de TVA.
+    const ligne = (role: string, debit: string, credit: string, tax: string | null) => ({
+      account_code: compte[role]!,
+      libelle: "Avoir saisi par le cabinet",
+      debit,
+      credit,
+      tax_code: tax,
+    });
+    await rpc(s.expert, "office.forcer", {
+      pieceId: id,
+      journal: "ACH",
+      date: JOUR_D_ESSAI,
+      libelle: "Avoir saisi par le cabinet",
+      lignes: [
+        ligne("facture_achat.tiers", "734.563", "0", null),
+        ligne("facture_achat.tva", "0", "117.283", "TVA19"),
+        ligne("facture_achat.base", "0", "617.280", "TVA19"),
+      ],
+    });
+    // 234,566 − 117,283
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "117.283", solde: "-117.283" },
+        cote,
+      );
+  });
+  /*
+   * Revue de #523 : un avoir dont le type est confirmé (« avoir », qui ne porte
+   * pas d'écriture) ne se force pas, et une pièce forcée ne change plus de
+   * type : aucune écriture prise en charge ne porte le type « avoir ».
+   */
+  it("un avoir de type confirmé ne se force pas, une pièce forcée ne devient pas un avoir", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-T7`);
+    const lignes = (id: string) => ({
+      pieceId: id,
+      journal: "ACH",
+      date: JOUR_D_ESSAI,
+      libelle: "Avoir saisi par le cabinet",
+      lignes: [
+        {
+          account_code: compte["facture_achat.tiers"]!,
+          libelle: "x",
+          debit: "734.563",
+          credit: "0",
+          tax_code: null,
+        },
+        {
+          account_code: compte["facture_achat.tva"]!,
+          libelle: "x",
+          debit: "0",
+          credit: "117.283",
+          tax_code: "TVA19",
+        },
+        {
+          account_code: compte["facture_achat.base"]!,
+          libelle: "x",
+          debit: "0",
+          credit: "617.280",
+          tax_code: "TVA19",
+        },
+      ],
+    });
+    const type = await avoir(s, `AV-${s.m}-T7A`, { factureDOrigine: `F-${s.m}-T7` });
+    await rpc(s.dirigeant, "capture.preciser", type, "document_kind", "avoir");
+    await rpc(s.expert, "office.trancherLeSens", type, "facture_achat");
+    await assert.rejects(
+      rpc(s.expert, "office.forcer", lignes(type)),
+      /refus\.inscription\.type_sans_ecriture/,
+    );
+    const force = await avoir(s, `AV-${s.m}-T7B`, { factureDOrigine: `F-${s.m}-T7` });
+    await rpc(s.expert, "office.forcer", lignes(force));
+    await assert.rejects(rpc(s.dirigeant, "capture.preciser", force, "document_kind", "avoir"));
   });
 });

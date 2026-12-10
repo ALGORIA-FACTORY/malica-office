@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { tvaDesExtraits } from "../engines/tva/des-extraits.ts";
+import { extraitSigne, tvaDesExtraits } from "../engines/tva/des-extraits.ts";
 import type { DeclarationTva } from "../ports/repositories.ts";
 
 const extrait = (lignes: unknown[], sens = "facture_achat") => ({
@@ -275,5 +275,50 @@ describe("la déclaration sépare la TVA des immobilisations", () => {
     expect(ligneDe(r, "L_IMMO")?.vat).toBe("0.000");
     expect(r.deductible[0]!.ligne).toBe("L_AUTRE");
     expect(r.par_defaut).toEqual([]);
+  });
+});
+
+/*
+ * MAL-01 (audit du 9 décembre 2026) : une facture et son avoir total donnaient
+ * le double de la TVA au lieu de zéro. La lecture d'un avoir, marquée par la
+ * porte (`signe` = -1), retranche.
+ */
+describe("la lecture d'un avoir retranche", () => {
+  const lue = ligne("TVA19", "1234.560", "234.566");
+  const avoir = {
+    ...extrait([lue]),
+    other_charges: [{ code: "DROIT_TIMBRE", label: "Timbre", amount: "1.000" }],
+    totals: { base_ht: "1234.560", vat: "234.566", ttc: "1470.126" },
+  };
+
+  it("lignes, droits et totaux négatifs, à leurs décimales, et la marque retirée", () => {
+    expect(extraitSigne({ ...avoir, signe: -1 })).toEqual({
+      ...avoir,
+      lines: [{ ...lue, base_ht: "-1234.560", vat_amount: "-234.566", ttc: "-1469.126" }],
+      other_charges: [{ code: "DROIT_TIMBRE", label: "Timbre", amount: "-1.000" }],
+      totals: { base_ht: "-1234.560", vat: "-234.566", ttc: "-1470.126" },
+    });
+  });
+
+  it("un avoir imprimé en négatif reste négatif, un zéro reste zéro", () => {
+    const lu = extraitSigne({
+      ...extrait([ligne("TVA19", "-100.000", "0.000")]),
+      signe: -1,
+    }) as { lines: Array<{ base_ht: string; vat_amount: string }> };
+    expect([lu.lines[0]!.base_ht, lu.lines[0]!.vat_amount]).toEqual(["-100.000", "0.000"]);
+  });
+
+  it("sans marque, l'extrait passe tel quel", () => {
+    const f = extrait([ligne("TVA19", "1234.560", "234.566")]);
+    expect(extraitSigne(f)).toBe(f);
+    expect(extraitSigne(null)).toBe(null);
+  });
+
+  it("une facture et son avoir total : la TVA du mois est nulle", () => {
+    const tva = calcul([
+      { pieceId: "facture", extract: avoir },
+      { pieceId: "avoir", extract: extraitSigne({ ...avoir, signe: -1 }) },
+    ]);
+    expect(tva.totals).toEqual({ collectee: "0.000", deductible: "0.000", solde: "0.000" });
   });
 });
