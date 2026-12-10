@@ -1332,6 +1332,7 @@
 [data-surface="pme"] [data-ecran="capture"] .lu .v{flex:1;font-size:.875rem;font-weight:500;letter-spacing:-.015em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.mono{font-family:var(--mono);font-weight:600;letter-spacing:-.03em}
 [data-surface="pme"] [data-ecran="capture"] .lu .v.am{color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .lu .k .av{display:block;margin-top:.1875rem;font-size:.75rem;font-weight:600;color:var(--am)}
 [data-surface="pme"] [data-ecran="capture"] .lu .ed{font-size:.6875rem;color:var(--t3);flex:none}
 /* LE DÉTAIL D'UNE PIÈCE TYPÉE (relevé, procès-verbal) — « Vérifier la lecture » (OCR-26, OCR-27).
    Couleurs fonctionnelles seulement : Evergreen = se recoupe, Vermilion = écart, Amber = non lu. Un statut

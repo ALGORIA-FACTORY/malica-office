@@ -13,6 +13,7 @@ export function DetailDeLaPiece({
   jour,
   libelleDuType,
   onCorriger,
+  aVerifier,
 }: {
   pieceId: string;
   piece: PieceAVerifier;
@@ -20,6 +21,7 @@ export function DetailDeLaPiece({
   jour: (iso: string | null) => string | null;
   libelleDuType?: string | null | undefined;
   onCorriger: () => void;
+  aVerifier?: ReadonlySet<string> | undefined;
 }) {
   return (
     <>
@@ -29,6 +31,7 @@ export function DetailDeLaPiece({
         jour={jour}
         libelleDuType={libelleDuType}
         onCorriger={onCorriger}
+        aVerifier={aVerifier}
       />
       {piece.typeLu ? (
         <VueDeLaLecture pieceId={pieceId} devise={piece.devise ?? devise} jour={jour} />

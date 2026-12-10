@@ -330,6 +330,9 @@ function PmeNotifications() {
           <span className="sg" data-source={sourceDe(n.kind)} aria-hidden>
             {piece ? (
               <ApercuDePiece pieceId={piece} className="vignette" />
+            ) : sourceDe(n.kind) === "malica" ? (
+              // Ce que Malica dit porte son visage, pas une étincelle (9 décembre 2026).
+              <img src={portraitMalica} alt="" className="vignette" width={40} height={40} />
             ) : (
               <IconeDe kind={n.kind} />
             )}

@@ -10,6 +10,8 @@
  * Aucun calcul ici : chaque montant est la chaîne décimale que le Socle a rendue,
  * mise en forme pour la langue (`montant`). Chaque ligne se corrige sur la fiche.
  */
+import { createContext, useContext } from "react";
+
 import { useI18n } from "@/i18n";
 import { CLE_DU_TYPE } from "@/lib/cle-du-type";
 import { montant } from "@/lib/lisible";
@@ -20,6 +22,10 @@ export type PieceAVerifier = Pick<
   PieceLue,
   "emetteur" | "dateDocument" | "kind" | "total" | "devise" | "retenue" | "typeLu" | "typeSansTotal"
 > & { ht?: string | null; tva?: string | null };
+
+/** Les cases que le jugement dit « à vérifier », encore à régler (vide : rien à dire). */
+const AUCUNE: ReadonlySet<string> = new Set();
+const CasesAVerifier = createContext<ReadonlySet<string>>(AUCUNE);
 
 /**
  * Une ligne de ce que Malica a lu.
@@ -33,20 +39,33 @@ function LigneLue({
   v,
   mono,
   onCorriger,
+  champs,
 }: {
   k: string;
   v: string | null;
   mono?: boolean;
   onCorriger?: () => void;
+  /** Les chemins de la lecture que la ligne montre : « À vérifier » si le jugement en nomme un. */
+  champs?: readonly string[];
 }) {
   const { t } = useI18n();
+  const aVerifier = useContext(CasesAVerifier);
+  const douteuse = (champs ?? []).some((c) => aVerifier.has(c));
   return (
     <button
       type="button"
       onClick={onCorriger}
       aria-label={`${k} — ${t("pme.capture.lu.corriger")}`}
     >
-      <span className="k">{k}</span>
+      <span className="k">
+        {k}
+        {douteuse ? (
+          <span className="av">
+            <span aria-hidden>! </span>
+            {t("pme.champ.aVerifier")}
+          </span>
+        ) : null}
+      </span>
       <span className={["v", mono ? "mono" : "", v === null ? "am" : ""].filter(Boolean).join(" ")}>
         {v ?? t("pme.capture.lu.nonLu")}
       </span>
@@ -65,6 +84,7 @@ export function LuDeLaPiece({
   jour,
   libelleDuType,
   onCorriger,
+  aVerifier,
 }: {
   piece: PieceAVerifier;
   /** La devise affichée : celle de la pièce, à défaut celle du dossier. */
@@ -77,6 +97,8 @@ export function LuDeLaPiece({
    */
   libelleDuType?: string | null | undefined;
   onCorriger: () => void;
+  /** Les chemins que le jugement dit « à vérifier » et que personne n'a réglés. */
+  aVerifier?: ReadonlySet<string> | undefined;
 }) {
   const { t, locale } = useI18n();
   const avecDevise = (v: string | null | undefined) =>
@@ -93,45 +115,72 @@ export function LuDeLaPiece({
       ? null
       : t(CLE_DU_TYPE[p.kind]);
   return (
-    <div className="lu">
-      <LigneLue k={t("pme.extract.issuer")} v={p.emetteur} onCorriger={onCorriger} />
-      <LigneLue k={t("pme.extract.date")} v={jour(p.dateDocument)} onCorriger={onCorriger} />
-      <LigneLue k={t("pme.capture.lu.type")} v={typeDit} onCorriger={onCorriger} />
-      {typee ? null : (
-        <>
-          <LigneLue k={t("pme.extract.base")} v={avecDevise(p.ht)} mono onCorriger={onCorriger} />
-          <LigneLue k={t("pme.extract.vat")} v={avecDevise(p.tva)} mono onCorriger={onCorriger} />
-        </>
-      )}
-      {typee && p.typeSansTotal ? null : p.retenue ? (
-        <>
-          <LigneLue
-            k={t("pme.extract.totalAvantRetenue")}
-            v={avecDevise(p.retenue.totalTtc)}
-            mono
-            onCorriger={onCorriger}
-          />
-          <LigneLue
-            k={t("pme.extract.retenue")}
-            v={avecDevise(p.retenue.montant)}
-            mono
-            onCorriger={onCorriger}
-          />
-          <LigneLue
-            k={t("pme.extract.netAPayer")}
-            v={avecDevise(p.total)}
-            mono
-            onCorriger={onCorriger}
-          />
-        </>
-      ) : (
+    <CasesAVerifier.Provider value={aVerifier ?? AUCUNE}>
+      <div className="lu">
         <LigneLue
-          k={t("pme.capture.lu.total")}
-          v={avecDevise(p.total)}
-          mono
+          k={t("pme.extract.issuer")}
+          v={p.emetteur}
+          champs={["issuer"]}
           onCorriger={onCorriger}
         />
-      )}
-    </div>
+        <LigneLue
+          k={t("pme.extract.date")}
+          v={jour(p.dateDocument)}
+          champs={["document_date"]}
+          onCorriger={onCorriger}
+        />
+        <LigneLue k={t("pme.capture.lu.type")} v={typeDit} onCorriger={onCorriger} />
+        {typee ? null : (
+          <>
+            <LigneLue
+              k={t("pme.extract.base")}
+              v={avecDevise(p.ht)}
+              mono
+              champs={["totals.base_ht"]}
+              onCorriger={onCorriger}
+            />
+            <LigneLue
+              k={t("pme.extract.vat")}
+              v={avecDevise(p.tva)}
+              mono
+              champs={["totals.vat"]}
+              onCorriger={onCorriger}
+            />
+          </>
+        )}
+        {typee && p.typeSansTotal ? null : p.retenue ? (
+          <>
+            <LigneLue
+              k={t("pme.extract.totalAvantRetenue")}
+              v={avecDevise(p.retenue.totalTtc)}
+              mono
+              onCorriger={onCorriger}
+            />
+            <LigneLue
+              k={t("pme.extract.retenue")}
+              v={avecDevise(p.retenue.montant)}
+              mono
+              champs={["totals.withholding"]}
+              onCorriger={onCorriger}
+            />
+            <LigneLue
+              k={t("pme.extract.netAPayer")}
+              v={avecDevise(p.total)}
+              mono
+              champs={["totals.ttc"]}
+              onCorriger={onCorriger}
+            />
+          </>
+        ) : (
+          <LigneLue
+            k={t("pme.capture.lu.total")}
+            v={avecDevise(p.total)}
+            mono
+            champs={["totals.ttc"]}
+            onCorriger={onCorriger}
+          />
+        )}
+      </div>
+    </CasesAVerifier.Provider>
   );
 }

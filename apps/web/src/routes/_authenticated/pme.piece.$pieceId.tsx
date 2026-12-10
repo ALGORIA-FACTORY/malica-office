@@ -267,6 +267,8 @@ interface ExtractPayload {
 /** Les composantes d'une ligne que le crayon corrige, et leur chemin de citation. */
 type ChampDeLigne = "designation" | "quantity" | "unit_price_ht" | "total_ht" | "tax_code";
 const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
+/** Les montants du pied et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
+const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount)$/;
 
 /**
  * Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, un montant —
@@ -1244,6 +1246,8 @@ function PieceScreen() {
    */
   const corrections = new Map(dossier.data.corrections.map((c) => [c.champ, c]));
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
+  /** La remise globale lue au pied, lisible ; montrée sans crayon. */
+  const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
   /** La valeur lue d'origine sous un champ corrigé, lisible ; rien sinon. */
   const lueSous = (champ: string) => {
     const c = corrections.get(champ);
@@ -1618,6 +1622,16 @@ function PieceScreen() {
         choix={codesDeTva.data ?? []}
         retenues={retenuesAChoisir.data}
         lu={luPourLaFeuille(crayon.champ)}
+        /*
+         * « C'est juste » (9 décembre 2026) : la valeur lue, redite telle quelle. Pas sur un champ
+         * déjà corrigé (ce serait défaire la correction), ni sur la retenue, qui se choisit dans
+         * le référentiel et ne se lit pas comme un code.
+         */
+        luCanonique={
+          corrections.has(crayon.champ) || genreDeSaisie(crayon.champ) === "retenue"
+            ? null
+            : valeurLueDe(crayon.champ)
+        }
         devise={deviseDeLaPiece}
         decimales={decimalesDeLaPiece}
         zone={
@@ -1668,6 +1682,18 @@ function PieceScreen() {
   const feuilleDuNom = corrigerNom ? (
     <NomDeLEmetteur
       actuel={payload?.issuer ?? ""}
+      aConfirmer={etatDe("issuer").genre !== "corrige"}
+      zone={
+        <ZoneDeLaPhoto
+          contenu={contenu}
+          citation={byField.get("issuer")}
+          onVoirLaPhoto={() => {
+            setCorrigerNom(null);
+            voirLaSource("issuer");
+            setPiece(true);
+          }}
+        />
+      }
       enCours={corrigerLeNom.isPending}
       faitLe={corrigerLeNom.isSuccess ? corrigerLeNom.submittedAt : 0}
       erreur={
@@ -1806,6 +1832,15 @@ function PieceScreen() {
                   aUneSource: byField.has(CHAMP_DE_LA_RETENUE),
                   etat: etatDe(CHAMP_DE_LA_RETENUE),
                 }}
+                remise={
+                  remiseLisible && dossier.data.remiseLue
+                    ? {
+                        libelle: t("pme.extract.remise"),
+                        valeur: remiseLisible,
+                        prouvee: dossier.data.remiseLue.prouvee,
+                      }
+                    : null
+                }
                 totalAvantRetenue={lisible(dossier.data.retenue?.totalTtc ?? null)}
                 devise={deviseDeLaPiece}
                 parLeCabinet={duCabinet !== null}
@@ -2349,6 +2384,21 @@ function PieceScreen() {
     else if (geste === "voir_reglement") allerA("reglement");
   };
 
+  /*
+   * Les cases que le jugement dit « à vérifier » et que personne n'a encore réglées (9 décembre
+   * 2026, « un geste ») : la carte les compte, et « Vérifier » ouvre la feuille de la première —
+   * le nom, ou le crayon d'un montant. Une case corrigée ou confirmée sort du compte.
+   */
+  const casesAVerifier = STATUTS_PRECISABLES.has(piece.status)
+    ? [...aVerifier].filter((c) => etatDe(c).genre === "aVerifier")
+    : [];
+  const ouvrirLaCaseAVerifier = (champ: string) => {
+    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer" });
+    else if (ouvrirLeCrayon && (MONTANT_DU_PIED.test(champ) || ARTICLE.test(champ)))
+      ouvrirLeCrayon(champ, libelleDuChampDuPied(champ));
+    else allerA("lecture");
+  };
+
   /**
    * Un geste de la carte. `envoi` : le geste écrit en base — pendant l'écriture, son bouton passe
    * en Azure avec son mot (« Envoi… »), le bouton qui enregistre de tout le produit.
@@ -2509,68 +2559,97 @@ function PieceScreen() {
                       },
                     ],
                   }
-                : aTransmettre && cabinet.data
+                : casesAVerifier.length > 0
                   ? {
                       /*
-                       * La transmission est une DÉCISION (4 et 7 octobre) : deux
-                       * boutons de même poids — garder chez soi est légitime.
+                       * Des cases à vérifier passent devant la transmission : un compte, un
+                       * bouton. Rien n'est bloqué (« Malica sans blocage ») : transmettre reste
+                       * offert, le cabinet tranchera.
                        */
-                      ton: "az",
-                      titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
-                      sous: t("pme.transmettre.chezvous"),
-                      // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-                      ...(montantsCorriges && !totalNeFermePas
-                        ? { constat: t("pme.decision.tombeJuste") }
-                        : {}),
+                      ton: "am",
+                      titre: t("pme.decision.aVerifier.titre", { count: casesAVerifier.length }),
                       gestes: [
                         {
-                          libelle: t("pme.transmettre.action"),
-                          action: () => aTransmettre.mutate(),
-                          eteint: Boolean(garderIci?.isPending),
+                          libelle: t("pme.decision.aVerifier.geste"),
+                          action: () => ouvrirLaCaseAVerifier(casesAVerifier[0] as string),
                           principal: true,
-                          envoi: {
-                            enCours: aTransmettre.isPending,
-                            libelle: t("pme.envoi.enCours"),
-                          },
                         },
-                        ...(garderIci
+                        ...(aTransmettre && cabinet.data
                           ? [
                               {
-                                libelle: t("pme.garder.action"),
-                                action: () => garderIci.mutate(),
-                                eteint: aTransmettre.isPending,
+                                libelle: t("pme.transmettre.action"),
+                                action: () => aTransmettre.mutate(),
                                 envoi: {
-                                  enCours: garderIci.isPending,
-                                  libelle: t("pme.enregistrement.enCours"),
+                                  enCours: aTransmettre.isPending,
+                                  libelle: t("pme.envoi.enCours"),
                                 },
                               },
                             ]
                           : []),
                       ],
                     }
-                  : resteAPayer
+                  : aTransmettre && cabinet.data
                     ? {
+                        /*
+                         * La transmission est une DÉCISION (4 et 7 octobre) : deux
+                         * boutons de même poids — garder chez soi est légitime.
+                         */
                         ton: "az",
-                        titre: t("pme.piece.decision.reste", {
-                          montant: resteLisible ?? "",
-                          devise,
-                        }),
+                        titre: t("pme.transmettre.question", { cabinet: cabinet.data.name }),
+                        sous: t("pme.transmettre.chezvous"),
+                        // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+                        ...(montantsCorriges && !totalNeFermePas
+                          ? { constat: t("pme.decision.tombeJuste") }
+                          : {}),
                         gestes: [
                           {
-                            libelle: t("pme.paiement.ajouterUn"),
-                            action: ouvrirLeReglement,
+                            libelle: t("pme.transmettre.action"),
+                            action: () => aTransmettre.mutate(),
+                            eteint: Boolean(garderIci?.isPending),
                             principal: true,
+                            envoi: {
+                              enCours: aTransmettre.isPending,
+                              libelle: t("pme.envoi.enCours"),
+                            },
                           },
+                          ...(garderIci
+                            ? [
+                                {
+                                  libelle: t("pme.garder.action"),
+                                  action: () => garderIci.mutate(),
+                                  eteint: aTransmettre.isPending,
+                                  envoi: {
+                                    enCours: garderIci.isPending,
+                                    libelle: t("pme.enregistrement.enCours"),
+                                  },
+                                },
+                              ]
+                            : []),
                         ],
                       }
-                    : // Rien à faire : la carte dit où la pièce en est, un mot.
-                      {
-                        ton: TON_PME[statut],
-                        titre: motDuStatut(statutComplet),
-                        // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
-                        ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
-                        gestes: [],
-                      };
+                    : resteAPayer
+                      ? {
+                          ton: "az",
+                          titre: t("pme.piece.decision.reste", {
+                            montant: resteLisible ?? "",
+                            devise,
+                          }),
+                          gestes: [
+                            {
+                              libelle: t("pme.paiement.ajouterUn"),
+                              action: ouvrirLeReglement,
+                              principal: true,
+                            },
+                          ],
+                        }
+                      : // Rien à faire : la carte dit où la pièce en est, un mot.
+                        {
+                          ton: TON_PME[statut],
+                          titre: motDuStatut(statutComplet),
+                          // Gardée : ce que cela change, dit une fois (la comptabilité ne la voit pas).
+                          ...(statut === "gardee" ? { sous: t("pme.decision.gardee") } : {}),
+                          gestes: [],
+                        };
 
   return (
     <div data-ecran="dossier">

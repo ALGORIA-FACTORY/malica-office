@@ -96,7 +96,7 @@ describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", (
     ...sur,
   });
   const parVous = new Map([
-    ["totals.vat", { champ: "totals.vat", par: "Inès Trabelsi", parVous: true }],
+    ["totals.vat", { champ: "totals.vat", par: "Inès Trabelsi", parVous: true, confirme: false }],
   ]);
 
   it("le jugement décide : à vérifier (avec sa raison), prouvé par le calcul, ou lu", () => {
@@ -124,7 +124,14 @@ describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", (
   it("une TVA corrigée se dit « corrigée par vous », jamais « source » ni « à vérifier »", () => {
     expect(
       etatDuChamp(faits({ corriges: parVous, prouves: new Set(["totals.vat"]) }), "totals.vat"),
-    ).toEqual({ genre: "corrige", aRevoir: false, raison: null, par: null, parVous: true });
+    ).toEqual({
+      genre: "corrige",
+      aRevoir: false,
+      raison: null,
+      par: null,
+      parVous: true,
+      confirme: false,
+    });
   });
 
   it("corrigée mais le moteur ne ferme pas : à revoir, avec la raison du jugement", () => {
@@ -143,18 +150,33 @@ describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", (
       raison: "pme.lecture.raison.ne_ferme_pas",
       par: null,
       parVous: true,
+      confirme: false,
     });
   });
 
   it("corrigée par un tiers : son nom lisible, jamais une initiale seule", () => {
     const tiers = (par: string | null) =>
       etatDuChamp(
-        faits({ corriges: new Map([["issuer", { champ: "issuer", par, parVous: false }]]) }),
+        faits({
+          corriges: new Map([
+            ["issuer", { champ: "issuer", par, parVous: false, confirme: false }],
+          ]),
+        }),
         "issuer",
       );
     expect(tiers("Sami Gharbi")).toMatchObject({ genre: "corrige", par: "Sami Gharbi" });
-    expect(tiers("i")).toMatchObject({ genre: "corrige", par: null, parVous: false });
-    expect(tiers(null)).toMatchObject({ genre: "corrige", par: null, parVous: false });
+    expect(tiers("i")).toMatchObject({
+      genre: "corrige",
+      par: null,
+      parVous: false,
+      confirme: false,
+    });
+    expect(tiers(null)).toMatchObject({
+      genre: "corrige",
+      par: null,
+      parVous: false,
+      confirme: false,
+    });
   });
 
   it("nomLisible garde un nom, refuse une initiale ou un blanc", () => {

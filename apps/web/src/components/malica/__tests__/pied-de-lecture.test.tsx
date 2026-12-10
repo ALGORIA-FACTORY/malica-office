@@ -123,6 +123,7 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
           raison: null,
           par: "Amel Ben Salah",
           parVous: false,
+          confirme: false,
         },
         lue: "2 350,000",
       },
@@ -148,6 +149,7 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
           raison: "pme.lecture.raison.ne_ferme_pas",
           par: null,
           parVous: true,
+          confirme: false,
         },
       },
     });
@@ -185,5 +187,34 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
     });
     expect(screen.getByText("Retenue à la source")).toBeTruthy();
     expect(screen.queryByText("pme.extract.totalAvantRetenue")).toBeNull();
+  });
+
+  // 9 décembre 2026 : une retenue que rien n'a lue se dit en mots, jamais « Lu sur la pièce ».
+  it("dit « Rien de lu » d'une retenue absente, sans la dire lue", () => {
+    monter({
+      retenue: {
+        champ: "totals.withholding",
+        libelle: "Retenue à la source",
+        valeur: null,
+        aUneSource: false,
+        etat: { genre: "lu" },
+      },
+      onCorriger: vi.fn(),
+    });
+    expect(screen.getByText("pme.extract.retenue.rienDeLu")).toBeTruthy();
+    expect(screen.queryByText("pme.champ.lu")).toBeNull();
+    expect(screen.queryByText("—")).toBeNull();
+  });
+
+  // La remise lue par le moteur se MONTRE, sans crayon : la base lue est déjà nette.
+  it("montre la remise lue, sans crayon", () => {
+    monter({
+      remise: { libelle: "Remise", valeur: "50,000", prouvee: true },
+      onCorriger: vi.fn(),
+    });
+    expect(screen.getByText("50,000 TND")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Remise/ })).toBeNull();
+    // Les montants, eux, gardent leur crayon.
+    expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
   });
 });
