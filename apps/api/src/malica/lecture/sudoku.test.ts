@@ -1377,9 +1377,23 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     fausse: readonly PageToken[],
     lecture: (texteJuste: string) => string | null,
     zonesParIa: number,
+    options: {
+      /** Le second lecteur ; par défaut, il ne relit rien. */
+      relire?: () => Promise<null>;
+      /**
+       * Une photo que l'OCR a redressée : ses jetons sont dans la page redressée, décalée de tant
+       * sur la photo (`versLaPhoto`, une translation en x).
+       */
+      decalage?: number;
+    } = {},
   ) => {
+    const decalage = options.decalage ?? 0;
+    const plan =
+      decalage === 0
+        ? fausse
+        : fausse.map((t) => ({ ...t, versLaPhoto: [1, 0, decalage, 0, 1, 0, 0, 0, 1] }));
     const releve = {
-      tokens: fausse,
+      tokens: plan,
       marques: [],
       pages: [{ page: 1, dataUrl: "data:image/png;base64,AA==" }],
       source: "essai",
@@ -1416,21 +1430,26 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         dossier: { matricule: null, raisonSociale: "ESSAI" },
         tiers: [],
       },
-      async () => null,
+      options.relire ?? (async () => null),
       async (_image, boites) => {
         envoyees.push(boites.length);
         return {
           modele: "claude-haiku-5-5",
+          // La boîte reçue est celle de la PHOTO : le jeton juste qu'elle couvre, décalage compris.
           lectures: boites.map((b) => {
             const t = juste.find(
-              (j) => j.x0 === b[0] && j.y0 === b[1] && j.x1 === b[2] && j.y1 === b[3],
+              (j) =>
+                Math.abs(j.x0 + decalage - b[0]) < 1e-9 &&
+                j.y0 === b[1] &&
+                Math.abs(j.x1 + decalage - b[2]) < 1e-9 &&
+                j.y1 === b[3],
             );
             return { texte: t ? lecture(t.text) : null };
           }),
         };
       },
     );
-    return { r: await sudoku.relireLesCellules([...fausse], releve), envoyees };
+    return { r: await sudoku.relireLesCellules([...plan], releve), envoyees };
   };
 
   it("la facture réelle du jeu d'or : une désignation incertaine n'empêche plus de garder des montants prouvés", async () => {
@@ -1444,6 +1463,35 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     const lue = await relireAvecLIa(juste, fausse, (t) => t, 60);
     assert.equal(lue.r.issue, "retenue");
     assert.equal(jouer(lue.r.tokens).lignes?.statut, "prouve");
+    assert.ok(lue.r.tokens.filter((t) => t.luPar).every((t) => t.text === "220,000"));
+  });
+
+  it("le second lecteur en panne ne prive pas la pièce du modèle de vision", async () => {
+    // Revue du 10 décembre 2026 : un délai, une réponse refusée ou un lecteur occupé levait une
+    // erreur qui sautait le repli par l'IA.
+    const juste = recollerLesMilliers(JEU_D_OR[0]!.tokens);
+    const fausse = juste.map((t) =>
+      t.ordinal === 92 || t.ordinal === 93 ? { ...t, text: "290,000" } : t,
+    );
+    const lue = await relireAvecLIa(juste, fausse, (t) => t, 60, {
+      relire: async () => {
+        throw new Error("relire : délai dépassé");
+      },
+    });
+    assert.ok(lue.envoyees.length > 0, "le modèle de vision est appelé");
+    assert.equal(lue.r.issue, "retenue");
+    assert.equal(jouer(lue.r.tokens).lignes?.statut, "prouve");
+  });
+
+  it("sur une photo redressée, la découpe suit la photo, pas la page redressée", async () => {
+    // Revue du 10 décembre 2026 : les boîtes de l'OCR sont dans la page remise d'aplomb ; la
+    // découpe se fait dans la photo reçue, par l'homographie `versLaPhoto`.
+    const juste = recollerLesMilliers(JEU_D_OR[0]!.tokens);
+    const fausse = juste.map((t) =>
+      t.ordinal === 92 || t.ordinal === 93 ? { ...t, text: "290,000" } : t,
+    );
+    const lue = await relireAvecLIa(juste, fausse, (t) => t, 60, { decalage: 0.01 });
+    assert.equal(lue.r.issue, "retenue", "chaque boîte reçue couvre le bon jeton de la photo");
     assert.ok(lue.r.tokens.filter((t) => t.luPar).every((t) => t.text === "220,000"));
   });
 

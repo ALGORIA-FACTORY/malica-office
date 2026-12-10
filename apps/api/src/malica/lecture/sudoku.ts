@@ -80,6 +80,7 @@ import {
 } from "./relecture.ts";
 import { lireLesReglesDeLecture, type ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
+  dansLaVue,
   resolveFromTokenPlan,
   type ConventionDeDate,
   type PageToken,
@@ -96,6 +97,16 @@ export const GRILLE_DE_LA_LECTURE_CITEE = "facture";
 /* ================================================ LES RÔLES DES CHAMPS (§2) = */
 
 /** Un nom de champ d'une expression, sans son « ? » de champ facultatif. */
+/**
+ * La boîte d'un jeton dans l'IMAGE REÇUE, celle qu'on découpe pour le modèle de vision. Une photo
+ * que l'OCR a redressée a ses jetons dans la page redressée : l'homographie (`versLaPhoto`) les
+ * ramène dans la photo, comme pour la citation (`dansLaVue`). Sans elle, la boîte telle quelle.
+ */
+function boiteDansLaPhoto(t: PageToken): readonly [number, number, number, number] {
+  const b = dansLaVue({ x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 }, t.versLaPhoto);
+  return [b.x0, b.y0, b.x1, b.y1] as const;
+}
+
 function nomDuChamp(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v.replace(/\?$/u, "") : null;
 }
@@ -1923,10 +1934,15 @@ export function creerLeSudoku(
     const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
     const image = releve.pages?.find((p) => p.page === page);
     if (!image) return tokens;
+    // Le second lecteur en panne ne coupe pas la suite : l'en-tête reste tel que lu, et le modèle
+    // de vision garde sa chance sur ce qui reste signalé (`champsParLIa`).
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-    );
+    ).catch((e: unknown) => {
+      console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
+      return null;
+    });
     if (!lues) return tokens;
     const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
     return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
@@ -1957,7 +1973,7 @@ export function creerLeSudoku(
     if (!image || surLaPage.length > plafond) return null;
     const lu = await lireParIa(
       octetsDuDataUrl(image.dataUrl),
-      surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+      surLaPage.map((i) => boiteDansLaPhoto(tokens[i]!)),
     );
     if (!lu) return null;
     const parIa = avecLesLecturesDeLIa(tokens, surLaPage, lu.lectures, lu.modele);
@@ -2019,13 +2035,6 @@ export function creerLeSudoku(
         const page = tokens[indices[0]!]!.page;
         const image = releve.pages.find((p) => p.page === page);
         if (!image) return rendre("sans_objet");
-        const lues = await relire(
-          octetsDuDataUrl(image.dataUrl),
-          indices.map((i) => {
-            const t = tokens[i]!;
-            return [t.x0, t.y0, t.x1, t.y1] as const;
-          }),
-        );
         /*
          * Ce que le second lecteur n'a pas su relire, le modèle de vision le lit, découpé seul :
          * les mêmes cellules, sur le plan d'avant. Sa lecture n'est retenue qu'aux mêmes
@@ -2039,10 +2048,7 @@ export function creerLeSudoku(
           if (!lireParIa || indices.length > plafond) return repli;
           const lu = await lireParIa(
             octetsDuDataUrl(image.dataUrl),
-            indices.map((i) => {
-              const t = tokens[i]!;
-              return [t.x0, t.y0, t.x1, t.y1] as const;
-            }),
+            indices.map((i) => boiteDansLaPhoto(tokens[i]!)),
           );
           if (!lu) return repli;
           const parIa = avecLesLecturesDeLIa(tokens, indices, lu.lectures, lu.modele);
@@ -2057,6 +2063,30 @@ export function creerLeSudoku(
               })
             : { ...repli, parIa: 0 };
         };
+        /*
+         * Le second lecteur en panne (délai, réponse refusée, lecteur occupé) ne prive pas la pièce
+         * du modèle de vision : la panne se dit au journal, et les cellules passent au repli.
+         */
+        let lues: Awaited<ReturnType<typeof relire>>;
+        try {
+          lues = await relire(
+            octetsDuDataUrl(image.dataUrl),
+            indices.map((i) => {
+              const t = tokens[i]!;
+              return [t.x0, t.y0, t.x1, t.y1] as const;
+            }),
+          );
+        } catch (e: unknown) {
+          console.error(
+            `relecture des cellules : second lecteur en panne — pièce ${piece.pieceId} : ${message(e)}`,
+          );
+          return parLIa(
+            rendre("erreur", tokens, {
+              cellules: indices.length,
+              erreur: e instanceof Error ? e.name : typeof e,
+            }),
+          );
+        }
         if (!lues) return parLIa(rendre("sans_objet", tokens, { cellules: indices.length }));
         const relus = avecLesRelectures(tokens, indices, lues);
         const changees = relus.filter((t, i) => t !== tokens[i]).length;
