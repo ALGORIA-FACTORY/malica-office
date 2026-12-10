@@ -26,6 +26,7 @@ import { useState } from "react";
 import { Users } from "lucide-react";
 
 import { Fleche } from "@/components/malica/fleche";
+import { VirementALEmetteur } from "@/components/malica/virement-a-l-emetteur";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import {
   EmptyState,
@@ -200,16 +201,13 @@ export function AbonnementsDuCabinet({
               ) : null}
             </div>
             <p className="mt-1 text-[12.5px] text-muted-foreground">{t("cab.releve.aide")}</p>
-            {banque?.rib || banque?.iban ? (
-              <p className="mt-1 text-[12.5px] text-muted-foreground" data-virement>
-                {t("cab.releve.virement", { montant: montant(r.montant_ttc, r.devise) })}{" "}
-                <span className="num" dir="ltr">
-                  {banque.rib ?? banque.iban}
-                </span>
-                {banque.titulaire ? ` · ${banque.titulaire}` : ""}
-                {banque.banque ? ` · ${banque.banque}` : ""}
-              </p>
-            ) : null}
+            <VirementALEmetteur
+              banque={banque}
+              aRegler={r.montant_ttc}
+              devise={r.devise}
+              resume
+              className="mt-1 text-[12.5px] text-muted-foreground"
+            />
             {suspendu || bloque || r.bloque_le ? (
               <p
                 role={suspendu || bloque ? "alert" : undefined}
