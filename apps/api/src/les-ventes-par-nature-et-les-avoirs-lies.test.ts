@@ -725,4 +725,52 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
         cote,
       );
   });
+  /*
+   * Revue de #523 : un avoir dont le type est confirmé (« avoir », qui ne porte
+   * pas d'écriture) ne se force pas, et une pièce forcée ne change plus de
+   * type : aucune écriture prise en charge ne porte le type « avoir ».
+   */
+  it("un avoir de type confirmé ne se force pas, une pièce forcée ne devient pas un avoir", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-T7`);
+    const lignes = (id: string) => ({
+      pieceId: id,
+      journal: "ACH",
+      date: JOUR_D_ESSAI,
+      libelle: "Avoir saisi par le cabinet",
+      lignes: [
+        {
+          account_code: compte["facture_achat.tiers"]!,
+          libelle: "x",
+          debit: "734.563",
+          credit: "0",
+          tax_code: null,
+        },
+        {
+          account_code: compte["facture_achat.tva"]!,
+          libelle: "x",
+          debit: "0",
+          credit: "117.283",
+          tax_code: "TVA19",
+        },
+        {
+          account_code: compte["facture_achat.base"]!,
+          libelle: "x",
+          debit: "0",
+          credit: "617.280",
+          tax_code: "TVA19",
+        },
+      ],
+    });
+    const type = await avoir(s, `AV-${s.m}-T7A`, { factureDOrigine: `F-${s.m}-T7` });
+    await rpc(s.dirigeant, "capture.preciser", type, "document_kind", "avoir");
+    await rpc(s.expert, "office.trancherLeSens", type, "facture_achat");
+    await assert.rejects(
+      rpc(s.expert, "office.forcer", lignes(type)),
+      /refus\.inscription\.type_sans_ecriture/,
+    );
+    const force = await avoir(s, `AV-${s.m}-T7B`, { factureDOrigine: `F-${s.m}-T7` });
+    await rpc(s.expert, "office.forcer", lignes(force));
+    await assert.rejects(rpc(s.dirigeant, "capture.preciser", force, "document_kind", "avoir"));
+  });
 });
