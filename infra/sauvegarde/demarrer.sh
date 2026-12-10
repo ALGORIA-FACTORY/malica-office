@@ -16,6 +16,11 @@
 # rétention. Chaque environnement pose donc ses horaires dans son .env ; une
 # expression refusée arrête le conteneur au lieu de sauter une sauvegarde
 # en silence.
+#
+# 10 décembre 2026 : le pilote ne s'arrête plus la nuit (depuis le 7/12), et
+# ses horaires de jour (11 h, 17 h, 23 h) laissaient 12 h sans dump (audit,
+# INF-04). Il reprend les horaires par défaut : toutes les six heures, la
+# nuit comprise.
 set -eu
 
 SAUVEGARDE_CRON="${SAUVEGARDE_CRON:-0 */6 * * *}"
@@ -39,6 +44,11 @@ $SAUVEGARDE_CRON /usr/local/bin/sauvegarder.sh >>/proc/1/fd/1 2>&1
 $ELAGUER_CRON /usr/local/bin/sauvegarder.sh elaguer >>/proc/1/fd/1 2>&1
 $VERIFIER_CRON /usr/local/bin/sauvegarder.sh verifier >>/proc/1/fd/1 2>&1
 EOF
+# Sans signal, une sauvegarde manquée ou un disque plein ne préviennent
+# personne : c'est dit à chaque démarrage, dans le journal du conteneur.
+[ -n "${SAUVEGARDE_SIGNAL_URL:-}" ] ||
+  echo "ATTENTION : SAUVEGARDE_SIGNAL_URL est vide, aucune alerte si une sauvegarde manque ou si le disque se remplit" >&2
+
 echo "horaires (Africa/Tunis) :"
 sed 's/ \/usr.*//' /etc/crontabs/root | paste -sd ';' - | sed 's/;/ · /g'
 

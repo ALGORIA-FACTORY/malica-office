@@ -104,6 +104,8 @@ export interface PieceAControler {
    * du 3 décembre 2026, `lecture-par-champ.ts`). Absent : aucun.
    */
   donnesParLaPersonne?: readonly string[];
+  /** Les champs qui citent un jeton lu par un modèle de vision (`analyse.ts`, `champsLusParIa`). */
+  luParIa?: readonly string[];
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -1071,6 +1073,7 @@ function confiance(
       sens.statut === "conforme" &&
       typeof sens.preuves["matricule"] === "string",
     ...(p.donnesParLaPersonne ? { donnes: p.donnesParLaPersonne } : {}),
+    ...(p.luParIa ? { luParIa: p.luParIa } : {}),
   });
   const etats = { etats: lecture.champs, globale: lecture.globale };
   /*

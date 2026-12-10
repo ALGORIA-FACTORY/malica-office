@@ -54,6 +54,26 @@ describe("la sonde profonde", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual(await readdir(racineEssai), []);
   });
 
+  /*
+   * Audit du 9 décembre 2026 (INF-05) : le témoin portait le seul numéro de
+   * processus. Deux sondes croisées s'effaçaient l'une l'autre, et l'une
+   * concluait « stockage hs » — 54 réponses 503 sur 1 190 avec deux sondes.
+   * Un moniteur externe et la sonde du déploiement se croisent : chaque fausse
+   * alerte use la confiance dans les vraies.
+   */
+  it("des sondes simultanées disent toutes ok", async () => {
+    const reponses = await Promise.all(
+      Array.from({ length: 40 }, () => fetch(`${base}/sante/profonde`)),
+    );
+    const etats = await Promise.all(
+      reponses.map(
+        async (r) => `${r.status} ${((await r.json()) as { stockage: string }).stockage}`,
+      ),
+    );
+    assert.deepEqual(new Set(etats), new Set(["200 ok"]));
+    assert.deepEqual(await readdir(racineEssai), []);
+  });
+
   it("reste gratuite : aucune identité n'est exigée", async () => {
     const r = await fetch(`${base}/sante/profonde`, { headers: { "X-Malica-Client": "web/x" } });
     assert.equal(r.status, 200);

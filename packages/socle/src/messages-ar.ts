@@ -4552,6 +4552,7 @@ export const ar: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "تُسجَّل الدفعة خارج الإنترنت عبر باب في البرج: ولا تُختار كمزوّد للدفع عبر الإنترنت.",
   "tour.atraiter.famille.dossier_ferme_impaye": "ملف مغلق لعدم الدفع",
+  "tour.atraiter.famille.montee_a_regler": "ترقية في انتظار الدفع",
   "tour.atraiter.geste.regler_hors_ligne": "تسجيل الدفعة المستلمة",
   "tour.atraiter.geste.prolonger": "تمديد الأجل",
   "tour.atraiter.montant": "المبلغ المستلم",

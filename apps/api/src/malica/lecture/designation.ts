@@ -48,6 +48,11 @@ export interface MaillonDeDesignation {
   plafond: number | string;
   depense: number | string;
   epuise: boolean;
+  /**
+   * Le modèle du fournisseur qui lit une IMAGE, déduit du tarif par la base
+   * (`app.chaine_de_designation`) ; `null` : ce maillon ne lit pas d'image.
+   */
+  modeleVision?: string | null;
 }
 
 type MotifDeBascule = "technique" | "budget";
@@ -113,6 +118,7 @@ export function lireLaChaine(brute: unknown): MaillonDeDesignation[] {
         plafond: x["plafond"] as number | string,
         depense: x["depense"] as number | string,
         epuise: x["epuise"],
+        modeleVision: typeof x["modele_vision"] === "string" ? x["modele_vision"] : null,
       } satisfies MaillonDeDesignation;
     })
     .sort((a, b) => a.rang - b.rang);
