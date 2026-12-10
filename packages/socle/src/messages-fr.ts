@@ -4776,7 +4776,15 @@ export const fr = {
   "cab.releve.payer": "Payer en ligne",
   "cab.releve.aide":
     "Réglez en ligne, ou par virement du montant exact. Votre facture naît au paiement, déjà réglée.",
-  "cab.releve.virement": "Par virement : {montant}, sur le compte",
+  "paiement.virement.montant": "Par virement : {montant}, sur le compte",
+  "paiement.virement.effet": "Le virement prend effet dès que nous l'avons reçu.",
+  "paiement.virement.absent": "Les coordonnées de virement ne sont pas encore publiées.",
+  "paiement.virement.titulaire": "Titulaire",
+  "paiement.virement.banque": "Banque",
+  "paiement.virement.agence": "Agence",
+  "paiement.virement.rib": "RIB",
+  "paiement.virement.iban": "IBAN",
+  "paiement.virement.bic": "BIC",
   "cab.releve.avant": "Sans paiement avant le {date}, les nouvelles attributions seront fermées.",
   "cab.releve.bloque":
     "Les nouvelles attributions sont fermées. Sans paiement avant le {date}, les abonnements de vos clients seront suspendus.",
@@ -5059,7 +5067,7 @@ export const fr = {
   "pme.reglages.paiement.montant": "{ttc} {devise} TTC à régler maintenant",
   "pme.reglages.paiement.payer": "Payer en ligne",
   "pme.reglages.paiement.ferme":
-    "Le paiement en ligne n'est pas encore ouvert. Votre offre est active ; ce montant figurera sur la facture du mois.",
+    "Le paiement en ligne n'est pas encore ouvert. Rien n'est réglé pour l'instant, et rien ne change avant la réception du paiement.",
   "pme.reglages.paiement.paye": "Payé, merci. Il figurera sur la facture du mois.",
   "pme.reglages.paiement.factureReglee": "Payé, merci : la facture est réglée.",
   "pme.reglages.paiement.simuleSansEffet":

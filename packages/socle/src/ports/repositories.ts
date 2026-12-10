@@ -4728,7 +4728,8 @@ export interface FacturationRepository {
   /** Préparer le paiement en ligne du reste dû d'une facture (en entier). */
   payerFacture(factureId: string): Promise<PaiementEnLigne>;
   /**
-   * `ouvert: false` : aucun prestataire dans cet environnement — l'offre reste ouverte.
+   * `ouvert: false` : aucun prestataire dans cet environnement — rien n'est réglé, et l'offre ne
+   * change pas tant que l'argent n'est pas reçu.
    * `cgvId` : la version des CGV que le client a acceptée en cochant la case (CGV, art. 2) ;
    * la base refuse une version périmée, et toute page de paiement sans elle.
    */
@@ -4991,13 +4992,7 @@ export interface ReleveDuCabinet {
 
 /** Les relevés d'une comptabilité, et où virer. */
 export interface RelevesDuCabinet {
-  banque: {
-    titulaire: string | null;
-    banque: string | null;
-    rib: string | null;
-    iban: string | null;
-    bic: string | null;
-  } | null;
+  banque: CoordonneesDeVirement | null;
   releves: ReleveDuCabinet[];
 }
 
@@ -5164,15 +5159,7 @@ export interface EnteteDeFacture {
   } | null;
   conditions_paiement: string | null;
   /** Les coordonnées bancaires réglées à la tour ; `null` tant qu'aucune ne l'est. */
-  banque: {
-    titulaire: string | null;
-    banque: string | null;
-    agence: string | null;
-    rib: string | null;
-    iban: string | null;
-    bic: string | null;
-    devise: string | null;
-  } | null;
+  banque: CoordonneesDeVirement | null;
   /** Les décimales de la devise de la facture (`ref.devises.exposant`). */
   exposant: number | null;
   /** Les noms de la devise, par langue ; une langue absente n'écrit pas de lettres. */
@@ -5374,6 +5361,11 @@ export interface PaiementEnLigne {
   payeur_tenant_id: string | null;
   /** Les faits du paiement, quand la base sait les dire ; sinon l'écran garde `libelle`. */
   detail?: DetailDuPaiement | null;
+  /**
+   * Un virement le règle : la tour sait l'inscrire à réception (`facturation.se_regle_par_virement`).
+   * Absent ou faux : l'écran ne propose pas de virement.
+   */
+  par_virement?: boolean;
 }
 
 /**
@@ -5410,6 +5402,22 @@ export interface MoyensDePaiement {
   moyens: MoyenDePaiement[];
   /** Les CGV en vigueur, à accepter avant de payer ; `null` si aucune n'est publiée. */
   cgv: { id: string; version: string; url: string } | null;
+  /** Où virer (`plateforme.banque_en_vigueur`) ; `null` tant que la tour n'a réglé ni RIB ni IBAN. */
+  virement: CoordonneesDeVirement | null;
+}
+
+/**
+ * Les coordonnées bancaires de l'émetteur, réglées à la tour (`plateforme.reglages_factures`) :
+ * celles que la facture imprime, et où virer. Jamais écrites dans le code.
+ */
+export interface CoordonneesDeVirement {
+  titulaire: string | null;
+  banque: string | null;
+  agence: string | null;
+  rib: string | null;
+  iban: string | null;
+  bic: string | null;
+  devise: string | null;
 }
 
 /** Un prestataire parmi lesquels la tour choisit (`facturation.prestataires_paiement`). */

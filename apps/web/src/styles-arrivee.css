@@ -560,6 +560,43 @@
   color: var(--a-metx);
 }
 
+/* Où virer, tant que le paiement en ligne est fermé : chaque coordonnée sur sa ligne. */
+.arv-msg[data-virement] {
+  display: grid;
+  gap: 8px;
+}
+
+.arv-msg[data-virement] p,
+.arv-msg[data-virement] dl,
+.arv-msg[data-virement] dt,
+.arv-msg[data-virement] dd {
+  margin: 0;
+}
+
+.arv-msg[data-virement] dl {
+  display: grid;
+  gap: 4px;
+}
+
+.arv-msg[data-virement] dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.arv-msg[data-virement] dt {
+  color: var(--a-t2);
+}
+
+.arv-msg[data-virement] dd {
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.arv-msg[data-virement] dd.num {
+  font-family: "IBM Plex Mono", monospace;
+}
+
 /* ------------------------------------------------- le sélecteur à deux choix */
 
 .arv-segment {

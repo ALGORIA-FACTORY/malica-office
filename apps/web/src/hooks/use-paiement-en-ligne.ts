@@ -121,6 +121,8 @@ export function useChoixDuMoyen(paiementId: string, ou: string) {
     attente,
     paiement,
     prestataire: choix.data?.prestataire ?? null,
+    /** Où virer tant que le paiement en ligne est fermé ; `null` si la tour ne l'a pas réglé. */
+    virement: choix.data?.virement ?? null,
     payer,
     message,
     empechement,
