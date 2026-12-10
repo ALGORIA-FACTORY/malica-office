@@ -27,6 +27,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,8 @@ import pg from "pg";
 
 const DOSSIER = fileURLToPath(new URL(".", import.meta.url));
 const IMAGE = "malica-sauvegarde:epreuve";
-const MOT_DE_PASSE_RESTIC = "epreuve-de-restauration";
+// Le dépôt restic de l'épreuve vit le temps de l'épreuve : sa clé aussi.
+const CLE_RESTIC = randomBytes(24).toString("hex");
 
 const exiger = (nom) => {
   const valeur = process.env[nom];
@@ -65,7 +67,7 @@ const lancer = (commande, args = [], env = {}) => {
     PGPASSWORD: decodeURIComponent(admin.password),
     PGDATABASE: BASE,
     RESTIC_REPOSITORY: "/depot",
-    RESTIC_PASSWORD: MOT_DE_PASSE_RESTIC,
+    RESTIC_PASSWORD: CLE_RESTIC,
     RESTIC_CACHE_DIR: "/restauration/.cache",
     ...env,
   };
