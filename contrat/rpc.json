@@ -475,6 +475,7 @@
     "reglerFacturationAuto",
     "reglerFactures",
     "reglerFonction",
+    "reglerFournisseurIa",
     "reglerIa",
     "reglerLesPannes",
     "reglerPaiement",
@@ -482,6 +483,7 @@
     "reglerRelectureDeLAssistant",
     "reglerRelectureNuit",
     "reglerTransactionnel",
+    "reglerZones",
     "relectureDeLAssistant",
     "relecturesDeNuit",
     "relevesAEncaisser",
@@ -498,6 +500,7 @@
     "suspendre",
     "trousDeLaGrille",
     "validerAvoir",
-    "virementConstater"
+    "virementConstater",
+    "zones"
   ]
 }

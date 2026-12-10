@@ -629,6 +629,51 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
+  /**
+   * La chaîne des zones : ses maillons (fournisseur, modèle, plafond, dépense, épuisé ou non),
+   * les fournisseurs branchés, les modèles tarifés en lecture d'image chez eux, et les dernières
+   * pannes (`plateforme.zones_etat`).
+   */
+  async zones(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.zones_etat() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /** La tour règle un rang de la chaîne des zones. Daté, motivé, en ajout seul. */
+  async reglerZones(
+    db: Requete,
+    rang: number,
+    fournisseur: string,
+    modele: string,
+    periode: string,
+    plafondUsd: string,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.zones_regler($1::smallint, $2, $3, $4, $5::numeric, $6) as r`,
+      [rang, fournisseur, modele, periode, plafondUsd, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /** La tour branche ou règle un fournisseur d'IA. Daté, motivé, en ajout seul. */
+  async reglerFournisseurIa(
+    db: Requete,
+    fournisseur: string,
+    protocole: string,
+    url: string,
+    acces: string,
+    cleEnv: string | null,
+    delaiMs: number,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.fournisseur_ia_regler($1, $2, $3, $4, $5, $6::integer, $7) as r`,
+      [fournisseur, protocole, url, acces, cleEnv, delaiMs, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
   /** Le conseil cité : consigne en vigueur et ses versions, réglage, modèles, coût du mois. */
   async conseilCiteEtat(db: Requete) {
     const { rows } = await db.query<{ r: unknown }>(`select plateforme.conseil_cite_etat() as r`);

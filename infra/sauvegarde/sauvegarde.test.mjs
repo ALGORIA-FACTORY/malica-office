@@ -242,7 +242,7 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
   });
 });
 
-describe("la sauvegarde prévient par son signal", () => {
+describe("la sauvegarde prévient par son signal et par la base", () => {
   // Le moniteur « push » : il compte les appels qu'il reçoit.
   let appels = 0;
   let url = "";
@@ -252,6 +252,11 @@ describe("la sauvegarde prévient par son signal", () => {
   });
   const montes = volumes();
   const dumps = () => readdirSync(montes.sauvegardes).filter((f) => f.endsWith(".dump")).length;
+  // Ce que /sante/sauvegarde lit : les réussites inscrites dans la base.
+  const inscrites = () =>
+    avec(admin, BASE, async (c) =>
+      Number((await c.query("select count(*) from observabilite.sauvegardes")).rows[0].count),
+    );
 
   before(async () => {
     await new Promise((pret) => moniteur.listen(0, "127.0.0.1", pret));
@@ -259,14 +264,17 @@ describe("la sauvegarde prévient par son signal", () => {
   });
   after(() => new Promise((fin) => moniteur.close(fin)));
 
-  it("une sauvegarde réussie appelle le signal", async () => {
+  it("une sauvegarde réussie appelle le signal et s'inscrit dans la base", async () => {
+    const avant = await inscrites();
     const r = await lancer("sauvegarder.sh", [], { SAUVEGARDE_SIGNAL_URL: url }, montes);
     assert.equal(r.code, 0, r.sortie);
     assert.equal(appels, 1, r.sortie);
+    assert.equal(await inscrites(), avant + 1, r.sortie);
   });
 
   it("un disque au-delà du seuil tait le signal, la sauvegarde étant faite", async () => {
     const avant = dumps();
+    const inscritesAvant = await inscrites();
     const r = await lancer(
       "sauvegarder.sh",
       [],
@@ -277,6 +285,11 @@ describe("la sauvegarde prévient par son signal", () => {
     assert.match(r.sortie, /occupé à \d+ % \(seuil 1 %\) : le signal ne part pas/);
     assert.equal(appels, 1, r.sortie);
     assert.equal(dumps(), Math.min(avant + 1, 2), "la sauvegarde n'a pas été faite");
+    assert.equal(
+      await inscrites(),
+      inscritesAvant,
+      "un disque plein ne s'inscrit pas comme réussi",
+    );
   });
 
   it("un seuil illisible tait le signal", async () => {

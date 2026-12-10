@@ -352,6 +352,18 @@ export async function sonderLaBase(): Promise<void> {
   await pool.query("select 1");
 }
 
+/**
+ * La sonde de `/sante/sauvegarde` : la dernière sauvegarde réussie est-elle
+ * assez récente ? L'âge admis est en base (`observabilite.reglages_sauvegarde`),
+ * et la réponse n'est que vrai ou faux.
+ */
+export async function laSauvegardeEstALHeure(): Promise<boolean> {
+  const { rows } = await pool.query<{ a_l_heure: boolean }>(
+    "select observabilite.sauvegarde_a_l_heure() as a_l_heure",
+  );
+  return rows[0]?.a_l_heure === true;
+}
+
 export async function fermerLePool(): Promise<void> {
   await pool.end();
 }

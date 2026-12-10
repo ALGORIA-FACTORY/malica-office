@@ -80,7 +80,7 @@ const DELAI_RELEVE_MS = 120_000;
  * cinq minutes avant de passer au repli ferait attendre la personne pour rien.
  * DeepSeek garde sa marge d'avant. Plafonds techniques, pas des règles (R4).
  */
-export const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"], number>> = {
+const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"], number>> = {
   anthropic: 90_000,
   deepseek: 300_000,
 };
