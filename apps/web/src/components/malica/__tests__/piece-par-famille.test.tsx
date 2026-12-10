@@ -411,12 +411,46 @@ describe("chaque geste que le circuit permet est sur l'écran sobre (gestesDuCir
     expect(screen.getByLabelText("pme.famille.voirLaPiece")).toBeTruthy();
   });
 
-  it("privée : « Classer dans la société », seul — le circuit ne transmet pas d'ici", () => {
+  it("privée, avec un comptable : Transmettre (après confirmation), puis Classer", () => {
+    etat.dossier = dossierDe({ vis: "personnel" });
+    const { container } = monter();
+    expect(gestesAffiches(container)).toEqual([
+      "pme.famille.geste.transmettre",
+      "pme.famille.geste.classer",
+    ]);
+    fireEvent.click(screen.getByText("pme.famille.geste.transmettre"));
+    // Rien ne part avant le « oui » : elle quitte l'espace privé.
+    expect(etat.appels).not.toContain("collab.envoyer");
+    expect(screen.getByTestId("confirmer-le-geste")).toBeTruthy();
+    fireEvent.click(screen.getByText("pme.famille.prive.transmettre.oui"));
+    expect(etat.appels).toContain("collab.envoyer");
+  });
+
+  it("privée : la confirmation s'annule, et rien ne part", () => {
+    etat.dossier = dossierDe({ vis: "personnel" });
+    monter();
+    fireEvent.click(screen.getByText("pme.famille.geste.transmettre"));
+    fireEvent.click(screen.getByText("common.cancel"));
+    expect(screen.queryByTestId("confirmer-le-geste")).toBeNull();
+    expect(etat.appels).not.toContain("collab.envoyer");
+  });
+
+  it("privée, sans comptable : Classer seul, et l'écran dit qu'aucun comptable n'est lié", () => {
+    etat.cabinet = null;
     etat.dossier = dossierDe({ vis: "personnel" });
     const { container } = monter();
     expect(gestesAffiches(container)).toEqual(["pme.famille.geste.classer"]);
+    expect(screen.getByTestId("aucun-comptable").textContent).toBe("pme.famille.sansComptable");
     fireEvent.click(screen.getByText("pme.famille.geste.classer"));
     expect(etat.appels).toContain("collab.setPieceVis");
+  });
+
+  it("dans la société, sans comptable : Garder en privé, et la ligne « Aucun comptable lié »", () => {
+    etat.cabinet = null;
+    etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
+    const { container } = monter();
+    expect(gestesAffiches(container)).toEqual(["pme.famille.geste.prive"]);
+    expect(screen.getByTestId("aucun-comptable")).toBeTruthy();
   });
 
   it("dans la société, avec un cabinet : Transmettre au comptable, Classer dans la société, Garder en privé — dans cet ordre", () => {
@@ -545,7 +579,10 @@ describe("l'écran d'une famille à relire (carte fiscale) porte les mêmes gest
   it("dans la société : la décision de la facture — transmettre ou garder — et la note avant elle", () => {
     etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
     const { container } = monter();
-    expect(gestesAffiches(container)).toEqual(["pme.transmettre.action", "pme.garder.action"]);
+    expect(gestesAffiches(container)).toEqual([
+      "pme.transmettre.action",
+      "pme.famille.geste.classer",
+    ]);
     expect(screen.getByLabelText("pme.note.ajouter")).toBeTruthy();
     // L'en-tête de la famille ne change pas.
     expect(container.querySelector(".fam-pastille")).not.toBeNull();

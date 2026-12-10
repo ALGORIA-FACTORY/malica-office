@@ -10,6 +10,7 @@ import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import {
   useDemander,
   useEnvoyer,
+  useEnvoyerDuPrive,
   useGarder,
   useGestesDuCircuit,
   useMettreAuPrive,
@@ -116,6 +117,17 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
     onSuccess: async (r) => {
       surErreur(null);
       // Relire d'abord : l'écran dit l'heure posée par la base, pas celle du téléphone.
+      await invalider();
+      p.surEnvoyee?.(r);
+    },
+    onError: erreur,
+  });
+
+  /** La transmettre de l'espace privé, après confirmation : elle quitte le privé pour le cabinet. */
+  const transmettreDuPrive = useEnvoyerDuPrive(pme.tenantId, faits, {
+    onMutate: avantLeGeste,
+    onSuccess: async (r) => {
+      surErreur(null);
       await invalider();
       p.surEnvoyee?.(r);
     },
@@ -281,6 +293,8 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
     resteIci,
     resteAEnvoyerDe,
     cabinet: cabinet.data ?? null,
+    /** Sans comptable lié, dit seulement quand la base a répondu (jamais pendant le chargement). */
+    sansComptable: cabinet.isSuccess && !cabinet.data,
     envoiVers,
     siege,
     nomDuCabinet,
@@ -292,6 +306,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
     setConfirmerSuppression,
     versLaSociete,
     transmettre,
+    transmettreDuPrive: cabinet.data ? transmettreDuPrive : null,
     remettreAuPrive,
     garder,
     rappeler,

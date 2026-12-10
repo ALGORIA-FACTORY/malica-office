@@ -365,7 +365,6 @@ export const ar: Dict = {
   "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
   "pme.piece.title": "وثيقة",
   "pme.read.run": "قراءة الوثيقة",
-  "pme.piece.versLaSociete": "نقلها إلى الشركة",
   "pme.piece.versLaSociete.sous":
     "تدخل مكتبة الشركة وأقرؤها. ولا تُرسل إلى أحد: الإرسال قرار منفصل.",
   "pme.lecture.titre": "أقرأ وثيقتك.",
@@ -3923,7 +3922,6 @@ export const ar: Dict = {
   "pme.transmettre.question": "إرسال هذه الوثيقة إلى {cabinet}؟",
   "pme.transmettre.chezvous": "وإلا تبقى في الشركة، ولا يراها محاسبك.",
   "pme.transmettre.action": "إرسالها",
-  "pme.garder.action": "الاحتفاظ بها في الشركة",
   "pme.garder.faite": "محفوظة في الشركة، دون إرسالها إلى محاسبك.",
   "pme.garder.quandmeme": "إرسالها إلى {cabinet} في النهاية",
   "pme.transmettre.faite": "أُرسلت إلى {cabinet}.",
@@ -6660,4 +6658,8 @@ export const ar: Dict = {
   "pme.famille.geste.transmettre": "إرسال إلى المحاسب",
   "pme.famille.geste.classer": "الترتيب في الشركة",
   "pme.famille.geste.prive": "الاحتفاظ بها في الخاص",
+  "pme.famille.prive.transmettre.question": "إرسالها إلى {cabinet}؟",
+  "pme.famille.prive.transmettre.consequence": "ستخرج من مساحتك الخاصة: ستراها الشركة ومحاسبك.",
+  "pme.famille.prive.transmettre.oui": "نعم، إرسال",
+  "pme.famille.sansComptable": "لا يوجد محاسب مرتبط",
 };

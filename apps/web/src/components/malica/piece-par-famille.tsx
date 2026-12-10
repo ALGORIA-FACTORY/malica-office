@@ -400,6 +400,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             <GestesQuiFinissent
               gestes={gestesSobres(g, t)}
               apres={<CarteDuCircuit g={g} sobre />}
+              sansComptable={g.sansComptable}
             />
           )}
         </>

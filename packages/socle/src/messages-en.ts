@@ -380,7 +380,6 @@ export const en: Dict = {
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
   "pme.piece.title": "Document",
   "pme.read.run": "Read the document",
-  "pme.piece.versLaSociete": "Move it to the company",
   "pme.piece.versLaSociete.sous":
     "It joins the company library and I read it. It goes to no one: sending it stays a separate decision.",
   "pme.lecture.titre": "I'm reading your document.",
@@ -4109,7 +4108,6 @@ export const en: Dict = {
   "pme.transmettre.chezvous":
     "Otherwise it stays in the company, and your accountant cannot see it.",
   "pme.transmettre.action": "Send it",
-  "pme.garder.action": "Keep in the company",
   "pme.garder.faite": "Kept in the company, not sent to your accountant.",
   "pme.garder.quandmeme": "Send it to {cabinet} after all",
   "pme.transmettre.faite": "Sent to {cabinet}.",
@@ -6945,4 +6943,9 @@ export const en: Dict = {
   "pme.famille.geste.transmettre": "Send to the accountant",
   "pme.famille.geste.classer": "File in the company",
   "pme.famille.geste.prive": "Keep private",
+  "pme.famille.prive.transmettre.question": "Send it to {cabinet}?",
+  "pme.famille.prive.transmettre.consequence":
+    "It leaves your private space: the company and your accountant will see it.",
+  "pme.famille.prive.transmettre.oui": "Yes, send it",
+  "pme.famille.sansComptable": "No accountant linked",
 };

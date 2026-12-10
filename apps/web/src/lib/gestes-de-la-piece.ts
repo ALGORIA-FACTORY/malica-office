@@ -106,7 +106,7 @@ export function decisionDuCircuit(
         ...(garderIci
           ? [
               {
-                libelle: t("pme.garder.action"),
+                libelle: t("pme.famille.geste.classer"),
                 action: () => garderIci.mutate(),
                 eteint: aTransmettre.isPending,
                 envoi: { enCours: garderIci.isPending, libelle: t("pme.enregistrement.enCours") },
@@ -120,41 +120,73 @@ export function decisionDuCircuit(
 
 /**
  * Un geste d'écran sobre : il se fait, puis son bouton se resserre en pastille et s'y trace la
- * coche (`BoutonDEnregistrement`) avant que la carte du résultat ne prenne sa place.
+ * coche (`BoutonDEnregistrement`) avant que la carte du résultat ne prenne sa place. Un geste qui
+ * fait sortir la pièce de l'espace privé demande d'abord sa `confirmation`.
  */
 export interface GesteQuiFinit {
   libelle: string;
   principal?: boolean;
   libelleEnCours: string;
+  confirmation?: { question: string; consequence: string; oui: string };
   faire: (suite: { onSuccess: () => void; onError: () => void }) => void;
 }
 
+type Suite = { onSuccess: () => void; onError: () => void };
+
 /**
- * Les trois gestes d'un écran sobre, dans l'ordre du dirigeant (9 décembre 2026), chacun porté par
- * le circuit et seulement s'il l'offre :
- *   - « Transmettre au comptable » (principal) : l'envoi au cabinet (`useEnvoyer`) ;
+ * Les gestes d'un écran sobre, dans l'ordre du dirigeant (9 décembre 2026), chacun porté par le
+ * circuit et seulement s'il l'offre :
+ *   - « Transmettre au comptable » (principal) : l'envoi au cabinet (`useEnvoyer`) ; sur une pièce
+ *     privée, après confirmation (`useEnvoyerDuPrive`, décision du 10 décembre 2026) ;
  *   - « Classer dans la société » : sur une pièce privée, la sortir vers la bibliothèque
  *     (`entite`) ; sur une pièce de la société, la décision de ne pas l'envoyer (`useGarder`) ;
  *   - « Garder en privé » : la rendre à son espace privé (`useMettreAuPrive`).
- * Une pièce privée ne se transmet pas d'ici : le circuit ne l'envoie que de la société.
+ * Sans comptable lié, il ne reste que classer et garder en privé (l'écran dit « Aucun comptable
+ * lié », `GestesQuiFinissent`).
  */
 export function gestesSobres(
   g: GestesDeLaPiece,
   t: ReturnType<typeof useI18n>["t"],
 ): GesteQuiFinit[] {
   const enregistrement = t("pme.enregistrement.enCours");
+  const { aTransmettre, transmettreDuPrive, garderIci, remettreAuPrive, cabinet } = g;
   if (g.faits?.vis === "personnel") {
     const ranger = g.versLaSociete;
     return [
+      ...(transmettreDuPrive && cabinet
+        ? [
+            {
+              libelle: t("pme.famille.geste.transmettre"),
+              principal: true,
+              libelleEnCours: t("pme.envoi.enCours"),
+              confirmation: {
+                question: t("pme.famille.prive.transmettre.question", { cabinet: cabinet.name }),
+                consequence: t("pme.famille.prive.transmettre.consequence"),
+                oui: t("pme.famille.prive.transmettre.oui"),
+              },
+              faire: (suite: Suite) => transmettreDuPrive.mutate(undefined, suite),
+            },
+          ]
+        : []),
       {
         libelle: t("pme.famille.geste.classer"),
-        principal: true,
+        principal: !transmettreDuPrive || !cabinet,
         libelleEnCours: enregistrement,
         faire: (suite) => ranger.mutate(undefined, suite),
       },
     ];
   }
-  const { aTransmettre, garderIci, remettreAuPrive, cabinet } = g;
+  const auPrive = remettreAuPrive
+    ? [
+        {
+          libelle: t("pme.famille.geste.prive"),
+          libelleEnCours: enregistrement,
+          faire: (suite: Suite) => remettreAuPrive.mutate(undefined, suite),
+        },
+      ]
+    : [];
+  // Sans comptable lié, la pièce est déjà classée : seul le retour au privé reste à offrir.
+  if (g.sansComptable) return auPrive;
   if (!aTransmettre || !cabinet) return [];
   return [
     {
@@ -168,21 +200,11 @@ export function gestesSobres(
           {
             libelle: t("pme.famille.geste.classer"),
             libelleEnCours: enregistrement,
-            faire: (suite: { onSuccess: () => void; onError: () => void }) =>
-              garderIci.mutate(undefined, suite),
+            faire: (suite: Suite) => garderIci.mutate(undefined, suite),
           },
         ]
       : []),
-    ...(remettreAuPrive
-      ? [
-          {
-            libelle: t("pme.famille.geste.prive"),
-            libelleEnCours: enregistrement,
-            faire: (suite: { onSuccess: () => void; onError: () => void }) =>
-              remettreAuPrive.mutate(undefined, suite),
-          },
-        ]
-      : []),
+    ...auPrive,
   ];
 }
 

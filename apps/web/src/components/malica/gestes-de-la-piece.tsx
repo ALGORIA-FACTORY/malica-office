@@ -128,19 +128,64 @@ export function CarteDeDecision({
 export function GestesQuiFinissent({
   gestes,
   apres,
+  sansComptable = false,
 }: {
   gestes: readonly GesteQuiFinit[];
   apres: ReactNode;
+  /** Aucun comptable lié à la société : l'écran le dit en une ligne (décision du 10 décembre 2026). */
+  sansComptable?: boolean;
 }) {
+  const { t } = useI18n();
   const [instant, setInstant] = useState<{
     gestes: readonly GesteQuiFinit[];
     libelle: string;
     faitLe: number;
   } | null>(null);
+  /** Le geste qui attend sa confirmation : il ne part qu'au « oui ». */
+  const [aConfirmer, setAConfirmer] = useState<GesteQuiFinit | null>(null);
   const liste = instant?.gestes ?? gestes;
-  if (liste.length === 0) return <>{apres}</>;
+  const lancer = (x: GesteQuiFinit) => {
+    setInstant({ gestes: liste, libelle: x.libelle, faitLe: 0 });
+    x.faire({
+      onSuccess: () => {
+        setAConfirmer(null);
+        setInstant((i) => (i ? { ...i, faitLe: Date.now() } : i));
+      },
+      onError: () => {
+        setAConfirmer(null);
+        setInstant(null);
+      },
+    });
+  };
+  const ligne = sansComptable ? (
+    <p className="f-dec-sous" role="note" data-testid="aucun-comptable">
+      {t("pme.famille.sansComptable")}
+    </p>
+  ) : null;
+  if (liste.length === 0)
+    return (
+      <>
+        {ligne}
+        {apres}
+      </>
+    );
+  if (aConfirmer?.confirmation)
+    return (
+      <ConfirmerLeGeste
+        question={aConfirmer.confirmation.question}
+        consequence={aConfirmer.confirmation.consequence}
+        oui={aConfirmer.confirmation.oui}
+        libelleEnCours={aConfirmer.libelleEnCours}
+        fait={aConfirmer.libelle}
+        enCours={instant?.libelle === aConfirmer.libelle && instant.faitLe === 0}
+        onConfirmer={() => lancer(aConfirmer)}
+        onAnnuler={() => setAConfirmer(null)}
+        testId="confirmer-le-geste"
+      />
+    );
   return (
     <div className="f-dec f-dec-sobre">
+      {ligne}
       <div className="f-dec-gestes pile">
         {liste.map((x) => {
           const lui = instant?.libelle === x.libelle;
@@ -154,13 +199,7 @@ export function GestesQuiFinissent({
               faitLe={lui ? (instant?.faitLe ?? 0) : 0}
               incomplet={instant !== null && !lui}
               classe={x.principal ? "pr" : ""}
-              onClick={() => {
-                setInstant({ gestes: liste, libelle: x.libelle, faitLe: 0 });
-                x.faire({
-                  onSuccess: () => setInstant((i) => (i ? { ...i, faitLe: Date.now() } : i)),
-                  onError: () => setInstant(null),
-                });
-              }}
+              onClick={() => (x.confirmation ? setAConfirmer(x) : lancer(x))}
               auRepos={() => setInstant(null)}
             />
           );
@@ -375,7 +414,7 @@ export function CarteDuCircuit({ g, sobre = false }: { g: GestesDeLaPiece; sobre
             />
             {garderIci ? (
               <BoutonDEnregistrement
-                libelle={t("pme.garder.action")}
+                libelle={t("pme.famille.geste.classer")}
                 libelleEnCours={t("pme.enregistrement.enCours")}
                 fait={t("pme.garder.confirme")}
                 enCours={garderIci.isPending}
@@ -490,9 +529,73 @@ export function SortiesDuCircuit({ g, children }: { g: GestesDeLaPiece; children
 }
 
 /**
+ * La confirmation d'un geste qui engage : elle dit la question et sa conséquence, puis les gestes
+ * empilés — le bouton qui confirme passe en Azure pendant l'écriture. `stop` : le geste efface.
+ */
+function ConfirmerLeGeste({
+  question,
+  consequence,
+  oui,
+  libelleEnCours,
+  fait,
+  enCours,
+  stop = false,
+  onConfirmer,
+  onAnnuler,
+  testId,
+}: {
+  question: string;
+  consequence: string;
+  oui: string;
+  libelleEnCours: string;
+  fait: string;
+  enCours: boolean;
+  stop?: boolean;
+  onConfirmer: () => void;
+  onAnnuler: () => void;
+  testId: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-[18px] border border-border bg-card p-4"
+      role="group"
+      aria-labelledby={testId}
+      data-testid={testId}
+    >
+      <p id={testId} className="text-[15px] font-semibold leading-[1.35]">
+        {question}
+      </p>
+      <p className="text-[13px] leading-[1.45] text-text-2">{consequence}</p>
+      <BoutonDEnregistrement
+        libelle={oui}
+        libelleEnCours={libelleEnCours}
+        fait={fait}
+        enCours={enCours}
+        faitLe={0}
+        classe={
+          stop
+            ? "mt-1 min-h-[48px] w-full rounded-full border border-signal-stop px-4 text-[14.5px] font-semibold text-signal-stop"
+            : "f-bouton pr mt-1 min-h-[48px] w-full rounded-full px-4 text-[14.5px]"
+        }
+        onClick={onConfirmer}
+      />
+      <button
+        type="button"
+        onClick={onAnnuler}
+        disabled={enCours}
+        className="min-h-[44px] text-[13.5px] font-semibold disabled:opacity-40"
+      >
+        {t("common.cancel")}
+      </button>
+    </div>
+  );
+}
+
+/**
  * « Supprimer cette pièce ? » — la même confirmation partout où une pièce l'offre. Elle dit la
- * conséquence (la photo part, rien ne s'annule), puis les gestes empilés : le bouton qui supprime
- * passe en Azure pendant l'effacement (8 décembre 2026).
+ * conséquence (la photo part, rien ne s'annule) ; le bouton qui supprime passe en Azure pendant
+ * l'effacement (8 décembre 2026).
  */
 export function ConfirmerLaSuppression({
   enCours,
@@ -505,33 +608,17 @@ export function ConfirmerLaSuppression({
 }) {
   const { t } = useI18n();
   return (
-    <div
-      className="flex flex-col gap-2 rounded-[18px] border border-border bg-card p-4"
-      role="group"
-      aria-labelledby="confirmer-la-suppression"
-      data-testid="confirmer-la-suppression"
-    >
-      <p id="confirmer-la-suppression" className="text-[15px] font-semibold leading-[1.35]">
-        {t("pme.supprimer.sur")}
-      </p>
-      <p className="text-[13px] leading-[1.45] text-text-2">{t("pme.supprimer.consequence")}</p>
-      <BoutonDEnregistrement
-        libelle={t("pme.supprimer.oui")}
-        libelleEnCours={t("pme.suppression.enCours")}
-        fait={t("pme.supprimee.titre")}
-        enCours={enCours}
-        faitLe={0}
-        classe="mt-1 min-h-[48px] w-full rounded-full border border-signal-stop px-4 text-[14.5px] font-semibold text-signal-stop"
-        onClick={onConfirmer}
-      />
-      <button
-        type="button"
-        onClick={onAnnuler}
-        disabled={enCours}
-        className="min-h-[44px] text-[13.5px] font-semibold disabled:opacity-40"
-      >
-        {t("common.cancel")}
-      </button>
-    </div>
+    <ConfirmerLeGeste
+      question={t("pme.supprimer.sur")}
+      consequence={t("pme.supprimer.consequence")}
+      oui={t("pme.supprimer.oui")}
+      libelleEnCours={t("pme.suppression.enCours")}
+      fait={t("pme.supprimee.titre")}
+      enCours={enCours}
+      stop
+      onConfirmer={onConfirmer}
+      onAnnuler={onAnnuler}
+      testId="confirmer-la-suppression"
+    />
   );
 }

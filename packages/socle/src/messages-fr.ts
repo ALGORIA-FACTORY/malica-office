@@ -416,7 +416,6 @@ export const fr = {
    * la bibliothèque de la société, elle est lue, et elle ne part chez
    * personne. C'est la sortie qui n'a besoin de personne.
    */
-  "pme.piece.versLaSociete": "La dire à la société",
   "pme.piece.versLaSociete.sous":
     "Elle entre dans la bibliothèque de la société et je la lis. Elle ne part chez personne : la transmission reste une décision à part.",
   "pme.lecture.titre": "Je lis votre document.",
@@ -4225,7 +4224,6 @@ export const fr = {
   // « garder dans la société » occupe l'autre, et la question au-dessus nomme déjà
   // le cabinet.
   "pme.transmettre.action": "Transmettre",
-  "pme.garder.action": "Garder dans la société",
   "pme.garder.faite": "Gardée dans la société, sans l’envoyer à votre comptabilité.",
   "pme.garder.quandmeme": "La transmettre à {cabinet} finalement",
   "pme.transmettre.faite": "Transmise à {cabinet}.",
@@ -7183,6 +7181,11 @@ export const fr = {
   "pme.famille.geste.transmettre": "Transmettre au comptable",
   "pme.famille.geste.classer": "Classer dans la société",
   "pme.famille.geste.prive": "Garder en privé",
+  "pme.famille.prive.transmettre.question": "La transmettre à {cabinet} ?",
+  "pme.famille.prive.transmettre.consequence":
+    "Elle quitte votre espace privé : la société et votre comptable la verront.",
+  "pme.famille.prive.transmettre.oui": "Oui, transmettre",
+  "pme.famille.sansComptable": "Aucun comptable lié",
 } as const;
 
 export type MessageKey = keyof typeof fr;

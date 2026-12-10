@@ -58,6 +58,7 @@ import {
   CarteDuRetourDuCircuit,
   ConfirmerLaSuppression,
   DemandesDuCircuit,
+  GestesQuiFinissent,
   RefusDuRappel,
   SortiesDuCircuit,
   SuiviDeLaSuppression,
@@ -65,6 +66,7 @@ import {
 import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import {
   decisionDuCircuit,
+  gestesSobres,
   retourDuCircuit,
   type DecisionDeLaPiece,
 } from "@/lib/gestes-de-la-piece";
@@ -641,7 +643,6 @@ function PieceScreen() {
     supprimer,
     confirmerSuppression,
     setConfirmerSuppression,
-    versLaSociete,
     rappeler,
     demandeDeRappel,
   } = g;
@@ -1776,14 +1777,13 @@ function PieceScreen() {
         {vis === "personnel" ? (
           <div className="manque" data-k="attente">
             <p className="t-body">{t("pme.piece.versLaSociete.sous")}</p>
-            <button
-              type="button"
-              disabled={versLaSociete.isPending}
-              onClick={() => versLaSociete.mutate()}
-              className="mt-3 h-[54px] w-full bg-foreground text-[16px] font-semibold text-background disabled:opacity-50"
-            >
-              {t("pme.piece.versLaSociete")}
-            </button>
+            {/* Les gestes de l'espace privé, les mêmes que sur l'écran sobre : la classer, ou la
+                transmettre après confirmation quand le circuit l'enverrait (10 décembre 2026). */}
+            <GestesQuiFinissent
+              gestes={gestesSobres(g, t)}
+              apres={null}
+              sansComptable={g.sansComptable}
+            />
           </div>
         ) : null}
         {/*
