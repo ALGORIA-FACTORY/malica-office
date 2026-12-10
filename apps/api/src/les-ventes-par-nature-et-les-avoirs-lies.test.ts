@@ -545,6 +545,61 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     assert.equal(!p.ok && p.raisonCode, "avoir_excede_la_facture");
   });
 
+  /*
+   * MAL-05 (audit du 9 décembre 2026) : la borne ne déduisait pas les avoirs
+   * déjà comptabilisés sur la facture. Deux avoirs totaux de numéros distincts
+   * se proposaient et se VALIDAIENT tous deux : la charge et la TVA déductible
+   * extournées deux fois (journal faux de 1 470,126).
+   */
+  it("un second avoir total sur une facture déjà reprise ne se propose pas", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-8`);
+    const premier = await avoir(s, `AV-${s.m}-8A`, { factureDOrigine: `F-${s.m}-8` });
+    await s.valider(premier);
+    const second = await avoir(s, `AV-${s.m}-8B`, { factureDOrigine: `F-${s.m}-8` });
+    const p = await s.proposition(second);
+    assert.equal(p.ok, false);
+    assert.equal(!p.ok && p.raisonCode, "avoir_excede_la_facture");
+  });
+
+  it("après un rabais partiel, un second avoir se borne à ce qui reste de la facture", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-9`);
+    // 1 000 / 190 + timbre repris : il reste 234,560 / 44,566, et plus de timbre.
+    const premier = await avoir(s, `AV-${s.m}-9A`, {
+      factureDOrigine: `F-${s.m}-9`,
+      ht: ["1", "000,000"],
+      tva: "190,000",
+      ttc: ["1", "191,000"],
+    });
+    await s.valider(premier);
+    // Le même avoir partiel une seconde fois excède ce qui reste.
+    const second = await avoir(s, `AV-${s.m}-9B`, {
+      factureDOrigine: `F-${s.m}-9`,
+      ht: ["1", "000,000"],
+      tva: "190,000",
+      ttc: ["1", "191,000"],
+    });
+    const p = await s.proposition(second);
+    assert.equal(!p.ok && p.raisonCode, "avoir_excede_la_facture");
+  });
+
+  it("un avoir contre-passé ne compte plus : la facture redevient disponible", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-10`);
+    const premier = await avoir(s, `AV-${s.m}-10A`, { factureDOrigine: `F-${s.m}-10` });
+    const ecriture = await s.valider(premier);
+    const { rows: motif } = await admin.query<{ id: string }>(
+      `select id from ref.rejet_motifs where code = 'montant_incoherent'`,
+    );
+    await sousIdentite(s.expert.id, (db) =>
+      db.query(`select public.socle_ecriture_contre_passer($1, $2)`, [ecriture, motif[0]!.id]),
+    );
+    const second = await avoir(s, `AV-${s.m}-10B`, { factureDOrigine: `F-${s.m}-10` });
+    const p = await s.proposition(second);
+    assert.ok(p.ok, `l'avoir ne se propose pas : ${"raison" in p ? p.raison : ""}`);
+  });
+
   it("sans facture : « facture d'origine à rattacher » ; le geste du cabinet, et l'avoir se propose", async () => {
     const s = await monter();
     const facture = await factureValidee(s, `F-${s.m}-4`);

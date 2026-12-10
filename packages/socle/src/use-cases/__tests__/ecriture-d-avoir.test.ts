@@ -43,6 +43,7 @@ const avoir = (
   lignes = ACHAT,
   droits: Array<{ code: string; montant: string }> = [],
   droitsDeLaFacture: Array<{ code: string; libelle: string; montant: string }> = [],
+  dejaRepris: LigneDeLaFacture[] = [],
 ) =>
   ecritureDAvoir({
     pieceId: "00000000-0000-4000-8000-000000000001",
@@ -58,6 +59,7 @@ const avoir = (
     contrepartie: "FOURNISSEUR D'ESSAI",
     reference: "AV-1",
     droitsDeLaFacture,
+    dejaRepris,
   });
 
 const lignes = (r: ReturnType<typeof avoir>) =>
@@ -419,5 +421,119 @@ describe("l'écriture d'un avoir lié à sa facture", () => {
         ),
       ),
     ).toBe("droit_au_cout_non_attribue");
+  });
+
+  /*
+   * MAL-05 (audit du 9 décembre 2026) : la borne « l'avoir n'excède pas sa
+   * facture » se comparait à TOUTE la facture, sans déduire les avoirs déjà
+   * comptabilisés sur elle. Deux avoirs totaux, de numéros distincts, se
+   * proposaient et se validaient tous deux : la charge et la TVA extournées
+   * deux fois. Ce qu'un avoir vivant a repris n'est plus disponible.
+   */
+  describe("après un avoir déjà comptabilisé sur la même facture", () => {
+    /** L'extourne exacte de ACHAT, telle qu'un premier avoir l'a inscrite. */
+    const EXTOURNE: LigneDeLaFacture[] = ACHAT.map((l) => ({
+      ...l,
+      debit: l.credit,
+      credit: l.debit,
+    }));
+    const TOTAL = [
+      { code: "TVA19", ht: "1000.000", tva: "190.000" },
+      { code: "TVA07", ht: "500.000", tva: "35.000" },
+    ];
+    const TIMBRE = [{ code: "DROIT_TIMBRE", montant: "1.000" }];
+
+    it("un second avoir total se refuse : la facture est déjà entièrement reprise", () => {
+      expect(lignes(avoir(TOTAL, "1726.000", "selon_avoir", ACHAT, TIMBRE, [], EXTOURNE))).toBe(
+        "avoir_excede_la_facture",
+      );
+      // Sans le premier, le même avoir se propose (témoin).
+      expect(avoir(TOTAL, "1726.000", "selon_avoir", ACHAT, TIMBRE).ok).toBe(true);
+    });
+
+    it("un second partiel qui tient dans ce qui reste se propose, au prorata du reste", () => {
+      // Un premier rabais de 100 / 19 sur le taux à 19 %, au compte des RRR.
+      const rabais = [
+        ligne("609", "base", "0", "100.000", "TVA19"),
+        ligne("4366", "tva", "0", "19.000", "TVA19"),
+        ligne("401", "tiers", "119.000", "0"),
+      ];
+      const r = avoir(
+        [{ code: "TVA19", ht: "100.000", tva: "19.000" }],
+        "119.000",
+        "rabais",
+        ACHAT,
+        [],
+        [],
+        rabais,
+      );
+      expect(lignes(r)).toEqual([
+        ["609", "0", "60.000", "TVA19"],
+        ["622", "0", "40.000", "TVA19"],
+        ["4366", "0", "19.000", "TVA19"],
+        ["401", "119.000", "0", null],
+      ]);
+    });
+
+    it("la borne tient par taux et par droit, pas seulement au total", () => {
+      // 900 / 171 déjà repris à 19 % : il n'y reste que 100 / 19.
+      const premier = [
+        ligne("606", "base", "0", "540.000", "TVA19"),
+        ligne("622", "base", "0", "360.000", "TVA19"),
+        ligne("4366", "tva", "0", "171.000", "TVA19"),
+        ligne("401", "tiers", "1071.000", "0"),
+      ];
+      expect(
+        lignes(
+          avoir(
+            [{ code: "TVA19", ht: "200.000", tva: "38.000" }],
+            "238.000",
+            "extourne",
+            ACHAT,
+            [],
+            [],
+            premier,
+          ),
+        ),
+      ).toBe("avoir_excede_la_facture");
+      // Le timbre déjà extourné ne s'extourne pas deux fois.
+      const timbre = [
+        ligne("6654", "droit", "0", "1.000", null, "DROIT_TIMBRE"),
+        ligne("401", "tiers", "1.000", "0"),
+      ];
+      expect(
+        lignes(
+          avoir(
+            [{ code: "TVA07", ht: "100.000", tva: "7.000" }],
+            "108.000",
+            "extourne",
+            ACHAT,
+            TIMBRE,
+            [],
+            timbre,
+          ),
+        ),
+      ).toBe("avoir_excede_la_facture");
+    });
+
+    it("une ligne déjà reprise qu'aucune ligne de la facture ne porte : refusée, jamais ignorée", () => {
+      const etranger = [
+        ligne("601", "base", "0", "10.000", "TVA13"),
+        ligne("401", "tiers", "10.000", "0"),
+      ];
+      expect(
+        lignes(
+          avoir(
+            [{ code: "TVA19", ht: "10.000", tva: "1.900" }],
+            "11.900",
+            "extourne",
+            ACHAT,
+            [],
+            [],
+            etranger,
+          ),
+        ),
+      ).toBe("avoir_hors_facture");
+    });
   });
 });
