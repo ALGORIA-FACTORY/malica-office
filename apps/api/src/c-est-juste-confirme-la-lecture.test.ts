@@ -239,4 +239,40 @@ describe("« C'est juste » confirme la lecture", { skip: !BASE_CONFIGUREE }, ()
     const nom = await etatDe(id, "issuer");
     assert.equal(nom?.confirme, false, JSON.stringify(nom));
   });
+
+  it("le cabinet lit ce qui est confirmé, à part des corrections", async () => {
+    const id = await lue();
+    await corrige(id, "totals.base_ht", "15000.000");
+    await corrige(id, "totals.vat", "2850.000");
+    const fiche = (await pmeFait("capture.dossier", id)) as {
+      corrections: Array<{ champ: string; confirme?: boolean }>;
+      confirmations: Array<{ champ: string; par: string | null }>;
+    };
+    assert.deepEqual(
+      fiche.confirmations.map((c) => c.champ),
+      ["totals.base_ht"],
+      JSON.stringify(fiche.confirmations),
+    );
+    assert.equal(fiche.corrections.find((c) => c.champ === "totals.vat")?.confirme, false);
+  });
+
+  it("la Bibliothèque compte les cases à vérifier que personne n'a réglées", async () => {
+    const id = await lue();
+    const compte = async () => {
+      const liste = (await pmeFait("capture.listAvecLecture", societe)) as Array<{
+        id: string;
+        casesAVerifier?: number;
+      }>;
+      return liste.find((p) => p.id === id)?.casesAVerifier ?? 0;
+    };
+    const attendu = async () => {
+      const p = (await proposition(id)) as Proposition & { champsAVerifier?: string[] };
+      const regles = new Set((p.champsCorriges ?? []).map((c) => c.champ));
+      return (p.champsAVerifier ?? []).filter((c) => !regles.has(c)).length;
+    };
+    // La même règle que l'écran de la pièce, avant et après un geste.
+    assert.equal(await compte(), await attendu());
+    await corrige(id, "totals.vat", "2850.000");
+    assert.equal(await compte(), await attendu());
+  });
 });

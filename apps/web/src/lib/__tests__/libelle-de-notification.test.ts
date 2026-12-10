@@ -97,4 +97,15 @@ describe("l'échéance qui approche", () => {
   it("c'est Malica qui la dit", () => {
     expect(sourceDe("echeance.approche")).toBe("malica");
   });
+
+  it("ce que le cabinet a corrigé se nomme dans la langue de la personne", () => {
+    const kind = "piece.corrigee_par_le_cabinet";
+    expect(cleDuGenre(kind)).toBe("notif.kind.piece.corrigee_par_le_cabinet");
+    expect(sourceDe(kind)).toBe("comptabilite");
+    const t = (cle: string) => (cle === "pme.extract.date" ? "Date" : "TVA");
+    expect(
+      variablesDuGenre(kind, { champs: ["document_date", "totals.vat"] }, "fr", t as never),
+    ).toEqual({ champs: "Date et TVA" });
+  });
 });
+

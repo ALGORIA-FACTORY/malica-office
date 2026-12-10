@@ -1245,6 +1245,8 @@ function PieceScreen() {
    * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
   const corrections = new Map(dossier.data.corrections.map((c) => [c.champ, c]));
+  /** Les corrections qui changent la lecture ; « C'est juste » n'en est pas une. */
+  const aCorrigeLaLecture = dossier.data.corrections.some((c) => !c.confirme);
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
   /** La remise globale lue au pied, lisible ; montrée sans crayon. */
   const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
@@ -1377,6 +1379,12 @@ function PieceScreen() {
     champ: string;
     /** Le montant vient de l'écriture du cabinet : il n'a pas de source sur la pièce. */
     parLeCabinet?: boolean;
+    /**
+     * Ce que la lecture portait, quand le cabinet a écrit AUTRE CHOSE (9 décembre 2026) : la ligne
+     * dit « Corrigé par » le cabinet, la valeur lue dessous, et un cadenas — la personne ne la
+     * change plus. `null` : le cabinet a gardé la lecture.
+     */
+    luSousLeCabinet?: string | null;
   }> = [
     {
       cle: "issuer",
@@ -1390,6 +1398,10 @@ function PieceScreen() {
       valeur: jourLisible(dateDeLaPiece),
       champ: "document_date",
       parLeCabinet: duCabinet !== null,
+      luSousLeCabinet:
+        duCabinet && payload?.document_date && payload.document_date !== duCabinet.dateEcriture
+          ? jourLisible(payload.document_date)
+          : null,
     },
     {
       cle: "tva",
@@ -1400,6 +1412,10 @@ function PieceScreen() {
       valeur: lisible(totaux?.vat),
       champ: "totals.vat",
       parLeCabinet: duCabinet !== null,
+      luSousLeCabinet:
+        duCabinet && payload?.totals?.vat && Number(payload.totals.vat) !== Number(duCabinet.tva)
+          ? lisible(payload.totals.vat)
+          : null,
     },
   ];
 
@@ -1876,9 +1892,7 @@ function PieceScreen() {
             </div>
           )}
           <p className="mt-4 text-[11.5px] leading-[1.5] text-muted-foreground">
-            {dossier.data.corrections.length > 0
-              ? t("pme.crayon.provenance")
-              : t("pme.detail.provenance")}
+            {aCorrigeLaLecture ? t("pme.crayon.provenance") : t("pme.detail.provenance")}
           </p>
         </div>
         {feuilleDuCrayon}
@@ -2354,7 +2368,7 @@ function PieceScreen() {
 
   const constats = controles.filter((c) => c.k === "ok" || c.cle === "refus");
   /** La lecture a été corrigée à la main (une précision, R7) : la carte dit ce que le moteur en pense. */
-  const montantsCorriges = dossier.data.corrections.length > 0;
+  const montantsCorriges = aCorrigeLaLecture;
   /**
    * « À envoyer », et le jugement n'a rien à redire : la fiche dit « Prête à envoyer », en vert —
    * le mot vient du moteur (la proposition passe), jamais d'un calcul d'écran.
@@ -3147,9 +3161,36 @@ function PieceScreen() {
                     <div className="f-ligne" key={l.cle}>
                       <span className="bd">
                         <span className="lb">{l.label}</span>
-                        <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
+                        {l.luSousLeCabinet ? (
+                          <MotDuChamp
+                            etat={{
+                              genre: "corrige",
+                              aRevoir: false,
+                              raison: null,
+                              par: cabinet.data?.name ?? nomDuCabinet,
+                              parVous: false,
+                              confirme: false,
+                            }}
+                            lue={l.luSousLeCabinet}
+                          />
+                        ) : (
+                          <span className="et ok">{t("statut.pme.prise_en_charge")}</span>
+                        )}
                       </span>
                       {valeur}
+                      {l.luSousLeCabinet ? (
+                        // Corrigée par le cabinet, la valeur ne se change plus ici : un cadenas, nommé.
+                        <span
+                          className="f-cadenas"
+                          role="img"
+                          aria-label={t("pme.champ.verrouille")}
+                        >
+                          <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                            <rect x="5" y="11" width="14" height="9" rx="2" />
+                            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                          </svg>
+                        </span>
+                      ) : null}
                     </div>
                   );
                 return (

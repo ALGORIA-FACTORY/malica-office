@@ -920,6 +920,9 @@ export const office = {
       [id, vivante?.id ?? null],
     );
     if (etaitEnRetour) await closLeRetour(db, input.pieceId, id);
+    // Ce que l'écriture change à la lecture, la personne qui a déposé la pièce le sait (9 décembre
+    // 2026) : la base compare et notifie, une fois par écriture.
+    await db.query(`select public.piece_corrections_du_cabinet_dire($1)`, [input.pieceId]);
     return id;
   },
 

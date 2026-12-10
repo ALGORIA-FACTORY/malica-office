@@ -1504,6 +1504,8 @@ export interface PieceDossier {
    * quand. Le cabinet les lit comme la PME.
    */
   corrections: CorrectionDeLecture[];
+  /** Ce que la personne a confirmé tel que lu (« C'est juste ») : le cabinet le voit. */
+  confirmations?: ConfirmationDeLecture[];
   /**
    * Les champs que l'arithmétique de la dernière lecture a VÉRIFIÉS (chemins de
    * citation) : « prouvé par le calcul », à côté de « lu » et de « saisi ».
@@ -1571,6 +1573,14 @@ export interface CorrectionDeLecture {
   /** Le nom de la personne qui a saisi, tel que la base le donne à qui lit la pièce. */
   par: string | null;
   le: string;
+  /** La valeur saisie redit la valeur lue : « C'est juste », pas une correction. */
+  confirme?: boolean;
+}
+
+/** Un champ que la personne a confirmé tel que lu (« C'est juste »), et qui l'a dit. */
+export interface ConfirmationDeLecture {
+  champ: string;
+  par: string | null;
 }
 
 /**
@@ -1802,6 +1812,11 @@ export interface PieceLue {
    * (`alerteDeLecture`, une seule règle). `null` ou absent : rien à dire.
    */
   alerte?: AlerteDeLecture | null;
+  /**
+   * Les cases que le jugement dit « à vérifier » et que personne n'a réglées (9 décembre 2026) :
+   * la Bibliothèque les compte. 0 ou absent : rien à vérifier.
+   */
+  casesAVerifier?: number;
   /** Un côté proposé par la PME au cabinet qui tient les livres, pas encore tranché. */
   sensAConfirmer?: boolean;
   /**

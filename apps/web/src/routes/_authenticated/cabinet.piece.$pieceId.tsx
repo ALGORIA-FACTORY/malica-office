@@ -1166,7 +1166,10 @@ function CabinetReviewDeLaPiece() {
             </>
           ) : null}
 
-          <CorrectionsDeLaLecture corrections={dossier.data.corrections ?? []} />
+          <CorrectionsDeLaLecture
+            corrections={dossier.data.corrections ?? []}
+            confirmations={dossier.data.confirmations ?? []}
+          />
 
           {extraction && extraction.flags.length > 0 ? (
             <div className="border border-s-2 border-border border-s-signal-warn bg-card p-3">
