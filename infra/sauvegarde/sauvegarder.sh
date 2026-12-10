@@ -21,6 +21,11 @@
 # au-delà de SAUVEGARDE_DISQUE_MAX % d'occupation (85 par défaut) des pièces
 # ou des dumps, elle échoue sans appeler le signal. Le disque est alors vu
 # par la même alerte, avant qu'une pièce de client ne soit refusée.
+#
+# Chaque réussite s'inscrit aussi dans la base (observabilite.sauvegarde_faite),
+# aux mêmes conditions que le signal : /sante/sauvegarde répond 503 quand la
+# dernière est plus vieille que l'âge admis en base. C'est ce qu'interroge une
+# surveillance qui ne reçoit rien (une vérification de disponibilité).
 set -euo pipefail
 shopt -s inherit_errexit
 # shellcheck source=commun.sh
@@ -63,6 +68,7 @@ sauvegarder() {
   echo "[$(maintenant)] ok : $(du -h "$dump" | cut -f1) de base, $(du -sh "$PIECES" | cut -f1) de pièces"
 
   disque_sous_le_seuil
+  psql_admin -c "select observabilite.sauvegarde_faite()" >/dev/null
 
   if [ -n "${SAUVEGARDE_SIGNAL_URL:-}" ]; then
     curl -fsS --max-time 10 "$SAUVEGARDE_SIGNAL_URL" >/dev/null || echo "[$(maintenant)] le signal n'est pas parti"

@@ -241,7 +241,8 @@ Tranché par le code et la configuration (`infra/gcp/pilote.sh`, `.github/workfl
 - Alertes minimales, toutes sur le silence ou sur une sonde externe ; les destinataires se règlent dans le service de surveillance, jamais dans le dépôt :
   - `SAUVEGARDE_SIGNAL_URL` : moniteur « push » (Uptime Kuma, Healthchecks.io…) attendu toutes les 6 h, avec 1 h de grâce. Il se tait si la sauvegarde échoue, si la machine ou le conteneur s'arrêtent, et si le disque des pièces ou des dumps dépasse `SAUVEGARDE_DISQUE_MAX` % (85 par défaut ; la sauvegarde est faite quand même). Vide, le conteneur le dit à chaque démarrage.
   - Moniteur HTTP externe sur `https://<domaine>/sante/profonde`, toutes les 2 min, alerte après 2 échecs. La sonde ne donne plus de faux 503 quand deux sondes se croisent (témoin unique par sonde, INF-05).
-  - INCERTAIN : moniteurs réellement créés et `SAUVEGARDE_SIGNAL_URL` posée sur le pilote. À faire par le CEO (comptes du service de surveillance).
+  - `/sante/sauvegarde` (depuis le 10/12/2026) : 200 `{"etat":"ok"}` si la dernière sauvegarde réussie est plus récente que `observabilite.reglages_sauvegarde.age_max` (7 h au départ, la dernière décision vaut), sinon 503 `en_retard` (ou `hs` si la base ne répond pas). Chaque réussite s'inscrit par `observabilite.sauvegarde_faite()`, aux mêmes conditions que le signal (disque sous le seuil). Pour une surveillance qui interroge et ne reçoit rien : décision du CEO du 10/12, Google Cloud Monitoring du projet du pilote (vérifications de disponibilité sur `/sante/profonde` et `/sante/sauvegarde`, alerte par e-mail), sans compte externe. `/sante/profonde` ne dépend pas des sauvegardes : un retard ne bloque pas un déploiement.
+  - INCERTAIN : vérifications et alerte réellement créées dans Google Cloud Monitoring ; `SAUVEGARDE_SIGNAL_URL` reste vide sur le pilote (pas de moniteur « push »).
 
 ### 2.9 Observabilité
 
