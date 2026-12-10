@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# La porte SSH de la CI : la clé de déploiement ne sait faire que quatre choses.
+# La porte SSH de la CI : la clé de déploiement ne sait faire que cinq choses.
 #
 # Dans ~malica/.ssh/authorized_keys, la clé publique de la CI est préfixée :
 #   command="/srv/malica/depot/infra/porte-ssh.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA…
 #
 # sshd lance alors ce script à la place de ce que le client demande, et lui
-# passe la demande dans SSH_ORIGINAL_COMMAND. Quatre formes passent ; tout le
+# passe la demande dans SSH_ORIGINAL_COMMAND. Cinq formes passent ; tout le
 # reste — un shell, une copie, un tunnel — est refusé.
 #
 #   deposer <version>    l'entrée standard porte un paquet git (bundle)
@@ -17,6 +17,20 @@
 #                        ont échoué ces <jours> derniers (1 à 7) et leur motif
 #                        technique — la note d'honoraires « illisible » du
 #                        21 novembre se lisait parfaitement hors du pilote.
+#   remise-a-zero <confirmation>
+#                        remet le PILOTE à zéro — base vide, comptes compris,
+#                        pièces vidées, configuration gardée. La confirmation
+#                        est une phrase exacte, rien d'autre ; le déployeur
+#                        refuse ensuite tout serveur qui n'est pas le pilote.
+#
+# ========================================== POURQUOI « REMISE-A-ZERO » EXISTE
+#
+# 9 décembre 2026. Le dirigeant décide de remettre tout le pilote à zéro.
+# Aucun outil ne le permettait, et ce serveur n'a ni shell ni copie pour la CI.
+# Trois verrous se suivent : deployer.yml (pilote seulement, la même phrase,
+# l'approbation de l'environnement, un instantané du disque d'abord), cette
+# porte (la phrase exacte), puis le déployeur (MALICA_ENVIRONNEMENT=pilote
+# dans .env, et la phrase encore). Un seul qui manque, rien n'est effacé.
 #
 # ================================================= POURQUOI « JOURNAL » EXISTE
 #
@@ -68,8 +82,17 @@ lectures\ *)
   }
   exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --lectures "$jours"
   ;;
+remise-a-zero\ *)
+  # Comparaison exacte, pas un motif : ni espace de plus, ni suffixe, ni
+  # caractère du shell ne passe. La même phrase est revérifiée derrière.
+  [ "${SSH_ORIGINAL_COMMAND#remise-a-zero }" = "EFFACER-LE-PILOTE" ] || {
+    echo "refusé : « remise-a-zero » attend la confirmation exacte, et rien d'autre" >&2
+    exit 1
+  }
+  exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --remise-a-zero EFFACER-LE-PILOTE
+  ;;
 *)
-  echo "refusé : cette clé ne sait que « deposer <version> », « deployer <version> », « journal <réf> » et « lectures <jours> »" >&2
+  echo "refusé : cette clé ne sait que « deposer <version> », « deployer <version> », « journal <réf> », « lectures <jours> » et « remise-a-zero <confirmation> »" >&2
   exit 1
   ;;
 esac

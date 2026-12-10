@@ -11,6 +11,14 @@
 # pièces échouées. Même approbation, même tunnel, même porte SSH
 # (infra/porte-ssh.sh, commandes « journal » et « lectures ») ; rien n'est
 # déposé ni déployé, et la base est lue en transaction en lecture seule.
+#
+# Et il REMET LE PILOTE À ZÉRO (décision du dirigeant, 9 décembre 2026) : on
+# laisse version, journal et lectures vides et l'on tape la confirmation
+# exacte dans `remise_a_zero`. Refusé ailleurs que sur le pilote. Un
+# instantané du disque de la machine est pris d'abord, par gcloud ; s'il
+# échoue, rien n'est effacé. Puis la porte SSH (« remise-a-zero ») et le
+# déployeur, qui revérifient chacun la phrase, et refusent un serveur dont le
+# .env ne dit pas MALICA_ENVIRONNEMENT=pilote.
 
 name: Déployer
 
@@ -34,10 +42,20 @@ on:
         description: "Ou : relire les lectures échouées de ces N derniers jours (1 à 7) — seulement si la version est vide"
         type: string
         required: false
+      remise_a_zero:
+        description: "Ou : REMETTRE LE PILOTE À ZÉRO (base, comptes, pièces) — taper EFFACER-LE-PILOTE, tout le reste vide"
+        type: string
+        required: false
 
 concurrency:
   group: deployer-${{ github.event.inputs.environnement }}
   cancel-in-progress: false
+
+# La phrase que la remise à zéro exige. Écrite aussi dans infra/porte-ssh.sh et
+# infra/deployer.sh, qui la revérifient ; infra/porte-ssh.test.mjs exige que les
+# trois soient identiques.
+env:
+  CONFIRMATION_REMISE_A_ZERO: EFFACER-LE-PILOTE
 
 jobs:
   deployer:
@@ -60,7 +78,17 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
           JOURNAL: ${{ github.event.inputs.journal }}
           LECTURES: ${{ github.event.inputs.lectures }}
+          REMISE_A_ZERO: ${{ github.event.inputs.remise_a_zero }}
+          ENVIRONNEMENT: ${{ github.event.inputs.environnement }}
         run: |
+          if [ -n "$REMISE_A_ZERO" ]; then
+            # Une liste blanche, pas « différent de production » : un
+            # environnement ajouté demain ne devient pas effaçable par défaut.
+            [ "$ENVIRONNEMENT" = pilote ] || { echo "remise à zéro refusée : réservée au pilote, jamais à « $ENVIRONNEMENT »" >&2; exit 1; }
+            [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "remise à zéro refusée : seule, sans version, journal ni lectures" >&2; exit 1; }
+            [ "$REMISE_A_ZERO" = "$CONFIRMATION_REMISE_A_ZERO" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte" >&2; exit 1; }
+            exit 0
+          fi
           if [ -z "$VERSION" ]; then
             if [ -n "$LECTURES" ]; then
               [ -z "$JOURNAL" ] || { echo "des références OU un nombre de jours, pas les deux" >&2; exit 1; }
@@ -119,6 +147,69 @@ jobs:
         if: vars.GCP_FOURNISSEUR_IDENTITE != ''
         uses: google-github-actions/setup-gcloud@v3
 
+      # ======================================= L'INSTANTANÉ AVANT TOUT EFFACEMENT
+      #
+      # Chaque disque de la machine, nommé « remise-a-zero-<horodatage UTC>-<disque> »,
+      # avant que la porte SSH ne reçoive la demande. S'il échoue — le plus
+      # probable la première fois : le compte de déploiement n'a, d'après
+      # infra/gcp/pilote-installer.sh, que roles/iap.tunnelResourceAccessor et
+      # roles/compute.viewer, et ni l'un ni l'autre ne crée d'instantané —, le
+      # job s'arrête ici et rien n'est effacé.
+      - name: Remise à zéro — instantané des disques de la machine, avant tout effacement
+        if: github.event.inputs.remise_a_zero != '' && github.event.inputs.environnement == 'pilote'
+        env:
+          PROJET: ${{ vars.GCP_PROJET }}
+          ZONE: ${{ vars.GCP_ZONE }}
+          MACHINE: ${{ vars.GCP_MACHINE }}
+          COMPTE: ${{ vars.GCP_COMPTE_DEPLOI }}
+          EXECUTION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$PROJET" ] && [ -n "$ZONE" ] && [ -n "$MACHINE" ] || {
+            echo "remise à zéro refusée : GCP_PROJET, GCP_ZONE et GCP_MACHINE manquent à l'environnement — aucun instantané possible, rien n'est effacé" >&2
+            exit 1
+          }
+          conseil() {
+            echo "Rien n'a été effacé." >&2
+            echo "Si la cause est un droit refusé : le compte $COMPTE doit pouvoir créer un instantané." >&2
+            echo "Rôle à ajouter (INCERTAIN, à confirmer dans la documentation IAM de Compute Engine) :" >&2
+            echo "  un rôle personnalisé portant compute.disks.createSnapshot et compute.snapshots.create," >&2
+            echo "  par exemple, depuis Cloud Shell :" >&2
+            echo "    gcloud iam roles create malicaInstantane --project=$PROJET --title='Malica - instantane avant remise a zero' --permissions=compute.disks.createSnapshot,compute.snapshots.create" >&2
+            echo "    gcloud projects add-iam-policy-binding $PROJET --condition=None --member=serviceAccount:$COMPTE --role=projects/$PROJET/roles/malicaInstantane" >&2
+            echo "  ou roles/compute.storageAdmin, plus large : il permet aussi de SUPPRIMER disques et instantanés." >&2
+          }
+          horodatage=$(date -u +%Y%m%d-%H%M%S)
+          disques=$(gcloud compute instances describe "$MACHINE" --project="$PROJET" --zone="$ZONE" \
+            --flatten=disks --format='value(disks.source)') || { conseil; exit 1; }
+          [ -n "$disques" ] || { echo "aucun disque trouvé sur $MACHINE" >&2; conseil; exit 1; }
+          noms=()
+          while IFS= read -r source; do
+            [ -n "$source" ] || continue
+            disque=${source##*/}
+            # …/projects/<p>/zones/<zone>/disks/<disque> : un disque régional n'est pas prévu.
+            zone_disque=$(printf '%s' "$source" | sed -n 's#.*/zones/\([^/]*\)/disks/.*#\1#p')
+            [ -n "$zone_disque" ] || { echo "disque $disque : zone introuvable dans $source" >&2; conseil; exit 1; }
+            # 63 caractères au plus, minuscules, chiffres et tirets, sans tiret final.
+            nom=$(printf 'remise-a-zero-%s-%s' "$horodatage" "$disque" | tr -c 'a-z0-9-' '-' | cut -c1-63 | sed 's/-*$//')
+            echo "▶ instantané $nom ← $disque ($zone_disque)"
+            gcloud compute snapshots create "$nom" --project="$PROJET" \
+              --source-disk="$disque" --source-disk-zone="$zone_disque" \
+              --description="Avant remise a zero du pilote - $EXECUTION" || { conseil; exit 1; }
+            noms+=("$nom")
+          done <<<"$disques"
+          # Attendre READY : l'effacement ne part que sur un instantané terminé.
+          for nom in "${noms[@]}"; do
+            for _ in $(seq 180); do
+              etat=$(gcloud compute snapshots describe "$nom" --project="$PROJET" --format='value(status)')
+              [ "$etat" = READY ] && break
+              [ "$etat" = FAILED ] && { echo "l'instantané $nom a échoué" >&2; conseil; exit 1; }
+              sleep 10
+            done
+            [ "$etat" = READY ] || { echo "l'instantané $nom n'est pas prêt après 30 min" >&2; conseil; exit 1; }
+            echo "OK  instantané $nom prêt"
+            echo "- instantané \`$nom\` (projet $PROJET)" >>"$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Google Cloud — tunnel IAP vers le port 22
         if: vars.GCP_FOURNISSEUR_IDENTITE != ''
         env:
@@ -148,7 +239,7 @@ jobs:
           exit 1
 
       - name: Relire le pilote (journal des pannes ou lectures échouées), en lecture seule
-        if: github.event.inputs.version == ''
+        if: github.event.inputs.version == '' && github.event.inputs.remise_a_zero == ''
         env:
           CLE: ${{ secrets.DEPLOI_CLE_SSH }}
           HOTE: ${{ vars.DEPLOI_HOTE }}
@@ -164,6 +255,22 @@ jobs:
           # La demande a été vérifiée plus haut ; la porte la revérifie.
           if [ -n "$LECTURES" ]; then demande="lectures $LECTURES"; else demande="journal $JOURNAL"; fi
           ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "$demande" </dev/null
+
+      # La demande a été vérifiée plus haut, l'instantané est prêt ; la porte
+      # revérifie la phrase, le déployeur la phrase et le serveur.
+      - name: Remettre le pilote à zéro
+        if: github.event.inputs.remise_a_zero != '' && github.event.inputs.environnement == 'pilote'
+        env:
+          CLE: ${{ secrets.DEPLOI_CLE_SSH }}
+          HOTE: ${{ vars.DEPLOI_HOTE }}
+          PORT: ${{ vars.DEPLOI_PORT || '22' }}
+          EMPREINTE: ${{ vars.DEPLOI_EMPREINTE_HOTE }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/deploi
+          chmod 600 ~/.ssh/deploi
+          printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "remise-a-zero $CONFIRMATION_REMISE_A_ZERO" </dev/null
 
       - name: Déposer ${{ github.event.inputs.version }}, puis déployer sur ${{ github.event.inputs.environnement }}
         if: github.event.inputs.version != ''
@@ -192,6 +299,9 @@ jobs:
           DOMAINE_ALIAS: ${{ vars.DOMAINE_ALIAS }}
           # L'identifiant public du client Google : une variable, rien de secret.
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # L'environnement visé, retenu dans le .env du serveur : c'est par lui
+          # que la remise à zéro reconnaît le pilote (infra/deployer.sh).
+          MALICA_ENVIRONNEMENT: ${{ github.event.inputs.environnement }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$CLE" > ~/.ssh/deploi
@@ -205,9 +315,9 @@ jobs:
           # Le nom, le jeton, puis les secrets d'application, sur l'entrée
           # standard et jamais sur la ligne de commande. Le nom doit être celui
           # du porteur du jeton (voir images.yml).
-          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nPAIEMENT_SIMULATEUR=non\n' \
+          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nMALICA_ENVIRONNEMENT=%s\nPAIEMENT_SIMULATEUR=non\n' \
             "$GITHUB_ACTOR" "$JETON" "$BREVO_API_KEY" "$ANTHROPIC_API_KEY" "$DEEPSEEK_API_KEY" "$QWEN_API_KEY" "$DOMAINE" "$DOMAINE_ALIAS" \
-            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" |
+            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" "$MALICA_ENVIRONNEMENT" |
             ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "deployer $VERSION"
 
   # L'application suit le serveur (le dirigeant, 23 novembre 2026). Le pilote
