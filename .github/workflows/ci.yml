@@ -107,6 +107,44 @@ jobs:
       - name: La coque ne vend rien
         run: node --experimental-strip-types outils/coque-sans-commerce.mjs
 
+  # Le miroir de l'image Postgres (11 décembre 2026). La CI tirait
+  # pgvector/pgvector chez Docker Hub, et une panne de son serveur
+  # d'authentification suffisait à rendre la CI rouge sans que rien n'ait
+  # changé. L'image est recopiée sur le registre du dépôt, À L'OCTET PRÈS
+  # (`--preserve-digests` : même empreinte sha256), une seule fois : si
+  # l'empreinte que nomme infra/compose.yml est déjà là, Docker Hub n'est même
+  # pas appelé. La CI, les bancs et les serveurs tirent ensuite de GHCR.
+  image-postgres:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Recopier l'image nommée par compose.yml, si elle manque
+        env:
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+          ACTEUR: ${{ github.actor }}
+        run: |
+          # `${REGISTRE}/malica-postgres:<étiquette>@sha256:<empreinte>`
+          ref=$(sed -nE 's#^ +image: \$\{REGISTRE\}/malica-postgres:([^@ ]+@sha256:[0-9a-f]{64})$#\1#p' infra/compose.yml)
+          [ -n "$ref" ] || { echo "KO : aucune image malica-postgres dans infra/compose.yml" >&2; exit 1; }
+          etiquette=${ref%@*}
+          empreinte=${ref#*@}
+          miroir="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/malica-postgres"
+          printf '%s' "$JETON" | skopeo login ghcr.io -u "$ACTEUR" --password-stdin
+          if skopeo inspect --raw "docker://$miroir@$empreinte" >/dev/null 2>&1; then
+            echo "Déjà au miroir : $miroir@$empreinte"
+            exit 0
+          fi
+          # La source : l'image publiée par pgvector, à la même étiquette.
+          skopeo copy --all --preserve-digests --retry-times 3 \
+            "docker://docker.io/pgvector/pgvector:$etiquette@$empreinte" \
+            "docker://$miroir:$etiquette"
+          skopeo inspect --raw "docker://$miroir@$empreinte" >/dev/null
+          echo "Recopiée : $miroir:$etiquette ($empreinte)"
+
   # L'API est vérifiée contre un PostgreSQL réel : la preuve d'isolation ne veut
   # rien dire sans RLS, et la RLS n'existe pas dans un bouchon.
   #
@@ -117,6 +155,11 @@ jobs:
   api-lot:
     name: api (lot ${{ matrix.lot }}/4)
     runs-on: ubuntu-latest
+    # Tirer l\'image Postgres du miroir GHCR.
+    permissions:
+      contents: read
+      packages: read
+    needs: [image-postgres]
     strategy:
       fail-fast: false
       matrix:
@@ -124,7 +167,11 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        image: ghcr.io/algoria-factory/malica-postgres:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        # Le miroir GHCR du dépôt (job image-postgres de ci.yml) : plus de Docker Hub.
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: malica
@@ -192,11 +239,19 @@ jobs:
   # `epreuve-reelle.yml`, la nuit.
   epreuves:
     runs-on: ubuntu-latest
-    needs: [atelier]
+    # Tirer l\'image Postgres du miroir GHCR.
+    permissions:
+      contents: read
+      packages: read
+    needs: [atelier, image-postgres]
 
     services:
       postgres:
-        image: pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        image: ghcr.io/algoria-factory/malica-postgres:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        # Le miroir GHCR du dépôt (job image-postgres de ci.yml) : plus de Docker Hub.
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: malica
