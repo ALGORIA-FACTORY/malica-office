@@ -185,6 +185,11 @@
       ]
     },
     {
+      "objet": "capture.pages_lues",
+      "privilege": "INSERT",
+      "chemins": ["capture.lecture_inscrire"]
+    },
+    {
       "objet": "capture.paiements",
       "privilege": "INSERT",
       "chemins": ["public.paiement_annuler", "public.paiement_corriger", "public.paiement_inscrire"]
