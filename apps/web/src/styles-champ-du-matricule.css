@@ -10,12 +10,13 @@
   position: relative;
   display: block;
 }
-.champ-mf-saisie {
+/* Deux classes : `:lang(ar)` pose le Kufi sur chaque élément, à égalité d'une classe. */
+.champ-mf .champ-mf-saisie {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
 }
-.champ-mf-gabarit {
+.champ-mf .champ-mf-gabarit {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -28,7 +29,8 @@
   color: var(--muted-foreground);
   opacity: 0.55;
 }
-.champ-mf-tape {
+.champ-mf .champ-mf-tape {
+  font-family: inherit;
   visibility: hidden;
 }
 .champ-mf-refus {
