@@ -1,0 +1,41 @@
+/*
+ * Le champ du matricule fiscal (`champ-du-matricule.tsx`) : le gabarit des cases derrière la
+ * saisie. Le champ garde la peau de son écran ; cette feuille ne pose que la police à chasse fixe
+ * (chaque caractère tombe sur sa case) et le gabarit, en gris, aligné sur le texte tapé.
+ */
+.champ-mf {
+  display: block;
+}
+.champ-mf-boite {
+  position: relative;
+  display: block;
+}
+/* Deux classes : `:lang(ar)` pose le Kufi sur chaque élément, à égalité d'une classe. */
+.champ-mf .champ-mf-saisie {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+.champ-mf .champ-mf-gabarit {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  opacity: 0.55;
+}
+.champ-mf .champ-mf-tape {
+  font-family: inherit;
+  visibility: hidden;
+}
+.champ-mf-refus {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--am, var(--muted-foreground));
+}

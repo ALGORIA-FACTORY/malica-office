@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
@@ -326,11 +327,11 @@ export function NouveauClient({
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className={ETIQUETTE}>{t("cab.cli.champ.mf")} *</span>
-            <input
+            <ChampDuMatricule
               required
+              jurisdiction={org.jurisdiction}
               value={mf}
-              onChange={(e) => setMf(e.target.value)}
-              placeholder="1234567A/A/M/000"
+              onChange={setMf}
               className={cn(CHAMP, "num")}
               autoFocus
             />
@@ -714,10 +715,11 @@ function OngletSociete({
         </label>
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.cli.champ.mf")}</span>
-          <input
+          <ChampDuMatricule
             required
+            jurisdiction={org.jurisdiction}
             value={mf}
-            onChange={(e) => setMf(e.target.value)}
+            onChange={setMf}
             disabled={matriculeFige}
             aria-describedby="fiche-mf-aide"
             className={cn(CHAMP, "num", matriculeFige && "cursor-not-allowed opacity-60")}

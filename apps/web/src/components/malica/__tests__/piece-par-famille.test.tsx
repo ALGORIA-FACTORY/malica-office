@@ -193,7 +193,7 @@ const CARTE: VueDeLaLecture = {
     famille: "fiscal",
     groupeCle: "matricule",
     controle: "matricule",
-    onglets: ["lecture", "piece", "suivi"],
+    onglets: ["lecture", "suivi"],
     echeancePosee: false,
   },
 };
@@ -231,6 +231,29 @@ describe("l'écran d'une pièce selon sa famille", () => {
     expect(html).toContain("0000002B/A/M/000");
     expect(html).toContain("pme.famille.controle.different");
     expect(html).toContain("pme.famille.matricule.corriger");
+  });
+
+  it("la carte : la vignette ouvre la pièce, et l'onglet « Pièce » n'existe plus", () => {
+    etat.vue = CARTE;
+    const html = rendre();
+    expect(html).toContain('class="f-vign"');
+    expect(html).toContain("pme.famille.voirLaPiece");
+    expect(html).not.toContain('id="onglet-piece"');
+    expect(html).toContain('id="onglet-lecture"');
+  });
+
+  it("la carte sans matricule lu dit « pas trouvé », avec celui de la fiche", () => {
+    etat.vue = {
+      ...CARTE,
+      groupes: CARTE.groupes.map((g) =>
+        g.code === "matricule"
+          ? { ...g, valeurs: [v("matricule_fiscal", "identifiant", null)] }
+          : g,
+      ),
+    };
+    const html = rendre();
+    expect(html).toContain("pme.famille.controle.pasTrouve");
+    expect(html).toContain("<bdi>fiche.mf.illisible</bdi>");
   });
 
   it("la carte conforme ne propose aucune correction", () => {

@@ -26,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { CadreArrivee, ListeDesEtapes } from "@/components/malica/cadre-arrivee";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
@@ -318,13 +319,11 @@ function VotreSociete({ retour }: { retour: () => void }) {
 
         <label className="arv-champ">
           {t("pme.recu.matricule")}
-          <input
+          <ChampDuMatricule
+            jurisdiction={choisie}
             value={legalId}
-            onChange={(e) => setLegalId(e.target.value)}
+            onChange={setLegalId}
             data-matricule
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
           />
           <span className="arv-aide">{t("pme.bienvenue.matricule.aide")}</span>
         </label>

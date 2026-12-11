@@ -501,7 +501,8 @@ describe(
           famille: "fiscal",
           groupeCle: "matricule",
           controle: "matricule",
-          onglets: ["lecture", "piece", "suivi"],
+          // La pièce s'ouvre par sa vignette, plus par un onglet (11 décembre 2026).
+          onglets: ["lecture", "suivi"],
           echeancePosee: false,
         });
         const m = valeur(v, "matricule", "matricule");
@@ -509,8 +510,13 @@ describe(
         assert.equal(m.masquee, false);
         assert.equal(m.citation?.page, 1);
         assert.deepEqual(Object.keys(m.citation?.bbox ?? {}).sort(), ["x0", "x1", "y0", "y1"]);
-        // Non lue : ni valeur, ni citation.
-        assert.equal(valeur(v, "titulaire", "forme_juridique").citation, null);
+        // La carte n'imprime pas de forme juridique : non lue, la ligne ne se montre pas.
+        assert.equal(
+          v.groupes.flatMap((g) => g.valeurs).some((x) => x.role === "forme_juridique"),
+          false,
+        );
+        // Non lu, un champ que la carte imprime reste montré : ni valeur, ni citation.
+        assert.equal(valeur(v, "titulaire", "activite").citation, null);
       });
 
       it("la CNSS : lecture seule, l'échéance posée par le comptable, les données personnelles masquées", async () => {

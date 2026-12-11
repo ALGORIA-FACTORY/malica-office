@@ -219,10 +219,11 @@ describe(
             lue.citations.some((c) => c.field === champ),
             `${champ} sans citation : ${JSON.stringify(lue.citations)}`,
           );
-        // Ni la carte ni l'attestation n'impriment le régime de TVA : il ne se déduit pas de la
-        // lettre du matricule, il reste vide et le dit.
-        assert.equal(lue.carte.regime_tva, null);
-        assert.ok(lue.flags.some((f) => f.field === "regime_tva" && f.code === "MISSING_CITATION"));
+        // Ni la carte ni l'attestation n'impriment la phrase du régime de TVA : il se lit sur la
+        // lettre du code TVA du matricule (« A », décision du dirigeant du 11 décembre 2026),
+        // cité sur le matricule.
+        assert.equal(lue.carte.regime_tva, "assujetti");
+        assert.ok(lue.citations.some((c) => c.field === "regime_tva"));
         assert.ok(!lue.flags.some((f) => f.code === "LETTRE_DE_CONTROLE_DISCORDANTE"));
         // Rien n'appelle le départage : aucun modèle ne serait sollicité.
         assert.deepEqual(lue.vides, []);
@@ -271,7 +272,10 @@ describe(
     });
 
     it("le régime de TVA n'est rendu que si son libellé est imprimé, entier et seul", () => {
-      const { tokens } = planDuCas("150");
+      // Un code TVA « B », dont le sens n'est pas établi (INCERTAIN) : seule la phrase décide.
+      const tokens = planDuCas("150").tokens.map((x) =>
+        x.text === "1958330V/A/M/000" ? { ...x, text: "1958330V/B/M/000" } : x,
+      );
       const avec = (texte: string): PageToken[] => [
         ...tokens,
         ...texte.split(" ").map((mot, k) => ({
