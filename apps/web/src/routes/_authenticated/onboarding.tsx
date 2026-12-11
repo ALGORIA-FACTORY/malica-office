@@ -58,8 +58,12 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   }),
   // Depuis une invitation à tenir la comptabilité d'une société, ou « Créer ma comptabilité »
   // sur le site, l'écran s'ouvre déjà sur « comptabilité ». `accueil` : l'accès vient d'être créé.
-  validateSearch: (search: Record<string, unknown>): { nature?: "cabinet"; accueil?: Accueil } => ({
+  // `suite` : la comptabilité créée revient à l'invitation qui l'attendait (seule suite admise).
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { nature?: "cabinet"; accueil?: Accueil; suite?: "/invitation" } => ({
     ...(search["nature"] === "cabinet" ? { nature: "cabinet" as const } : {}),
+    ...(search["suite"] === "/invitation" ? { suite: "/invitation" as const } : {}),
     ...(search["accueil"] === "email" || search["accueil"] === "google"
       ? { accueil: search["accueil"] }
       : {}),
@@ -223,7 +227,7 @@ function VotreSociete({ retour }: { retour: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const arrivee = useArriveeVue();
-  const { nature } = Route.useSearch();
+  const { nature, suite } = Route.useSearch();
   const [kind, setKind] = useState<OrgKind>(nature ?? "pme");
   const [name, setName] = useState("");
   const [legalId, setLegalId] = useState("");
@@ -273,7 +277,8 @@ function VotreSociete({ retour }: { retour: () => void }) {
         arrivee.marquerVue();
         await navigate({ to: "/pme/suite", search: { etape: "forfait" } });
       } else {
-        await navigate({ to: "/office" });
+        // Venue d'une invitation à tenir une comptabilité : elle y revient pour accepter le mandat.
+        await navigate({ to: suite ?? "/office" });
       }
     } catch (err) {
       setError(texteDeLErreur(err, "routes/_authenticated/onboarding", t("onboarding.error")));

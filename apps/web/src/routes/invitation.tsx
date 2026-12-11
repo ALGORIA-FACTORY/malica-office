@@ -217,9 +217,16 @@ function Invitation() {
                 </select>
               </label>
             ) : mesOrgs.isSuccess ? (
-              <Link to="/onboarding" className="cx-secondary">
-                {t("invitation.comptabilite.creer")}
-              </Link>
+              <>
+                <p className="cx-sub">{t("invitation.comptabilite.aucune")}</p>
+                <Link
+                  to="/onboarding"
+                  search={{ nature: "cabinet", suite: "/invitation" }}
+                  className="cx-submit"
+                >
+                  {t("invitation.comptabilite.creer")}
+                </Link>
+              </>
             ) : null}
             {accepterLeMandat.isError ? (
               <p role="alert" className="cx-msg cx-err">

@@ -6,17 +6,20 @@
  * non réglé, une descente refusée, une licence sans tarif, un solde créditeur, un dossier fermé pour
  * impayé, un virement d'un autre montant, une licence sans société ni titulaire nommable, une échéance
  * hors fenêtre, un périmètre coupé, un courriel de facture arrêté, une notification de paiement
- * inconnue (lot S1a). La cause est nommée,
+ * inconnue (lot S1a), un réglage de la tour qui manque encore (base neuve, 20261231667300). La cause est nommée,
  * la porte qui sort de l'état est un geste de la tour : nominatif, motivé, audité. La base juge ;
  * l'écran liste, transmet et dit le retour. Le compteur du menu lit le même résumé.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneATraiter } from "@malica/socle/ports/repositories";
+
+import type { CleDeSection } from "./cles-des-sections";
 
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { CLE_LICENCES } from "./donnees";
@@ -51,6 +54,21 @@ const FAMILLES: Record<string, MessageKey> = {
   courriel_bloque: "tour.atraiter.famille.courriel_bloque",
   recharge_automatique_inoperante: "tour.atraiter.famille.recharge_automatique_inoperante",
   notification_paiement_rejetee: "tour.atraiter.famille.notification_paiement_rejetee",
+  reglage_manquant_emetteur: "tour.atraiter.famille.reglage_manquant_emetteur",
+  reglage_manquant_banque: "tour.atraiter.famille.reglage_manquant_banque",
+  reglage_manquant_paiement: "tour.atraiter.famille.reglage_manquant_paiement",
+  reglage_manquant_facturation_pme: "tour.atraiter.famille.reglage_manquant_facturation_pme",
+};
+
+/**
+ * Un réglage qui manque (base neuve ou remise à zéro) n'a pas de porte dans cette liste : il se règle
+ * dans sa section de la tour, où l'écran mène. La ligne disparaît dès que le réglage est en vigueur.
+ */
+const SECTION_DU_REGLAGE: Partial<Record<string, CleDeSection>> = {
+  reglage_manquant_emetteur: "emetteur",
+  reglage_manquant_banque: "factures",
+  reglage_manquant_paiement: "paiement",
+  reglage_manquant_facturation_pme: "facturation",
 };
 
 /**
@@ -342,7 +360,16 @@ export function LesChosesATraiter() {
                   </span>
                 ) : null}
                 <span className="flex flex-wrap gap-2">
-                  {gestes.length === 0 ? (
+                  {SECTION_DU_REGLAGE[l.famille] ? (
+                    <Link
+                      to="/tour/$section"
+                      params={{ section: SECTION_DU_REGLAGE[l.famille]! }}
+                      className={`${SECONDAIRE} min-h-11`}
+                      data-regler-dans={SECTION_DU_REGLAGE[l.famille]}
+                    >
+                      {t("tour.atraiter.regler_dans_la_section")}
+                    </Link>
+                  ) : gestes.length === 0 ? (
                     <span className={TEXTE}>
                       {t(
                         PORTE_AILLEURS.has(l.famille)
