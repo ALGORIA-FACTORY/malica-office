@@ -15,7 +15,7 @@ import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { identite } from "../depots/identite.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
-import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
+import { inviteeParLaComptabilite, personnesDEssai, sansEssai } from "../personne-d-essai.ts";
 
 import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
 
@@ -68,6 +68,7 @@ describe("le cabinet attribue un abonnement, la PME choisit", { skip: !BASE_CONF
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
     // La comptabilité a invité son client dans Malica : elle peut lui attribuer un abonnement.
     await inviteeParLaComptabilite(admin, pme, expert.id);
+    await sansEssai(admin, pme);
   });
 
   after(async () => {

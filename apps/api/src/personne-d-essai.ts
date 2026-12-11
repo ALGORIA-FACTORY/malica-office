@@ -51,3 +51,17 @@ export async function inviteeParLaComptabilite(
     [pme, membreDeLaComptabilite],
   );
 }
+
+/**
+ * La société que le décor crée seule avant de la dire amenée par sa comptabilité : sa licence ne
+ * garde pas d'essai. Une vraie arrivée par la comptabilité n'en ouvre pas (`facturation.licence_naitre`) ;
+ * depuis que toute base neuve porte l'essai de 14 jours (20261231667300), le décor le clôt, avec le
+ * motif que la base connaît pour une prise en charge.
+ */
+export async function sansEssai(db: Pick<pg.ClientBase, "query">, pme: string): Promise<void> {
+  await db.query(
+    `select facturation.essai_clore(lo.licence_id, current_date, 'prise_en_charge')
+       from facturation.licence_organisations lo where lo.tenant_id = $1::uuid`,
+    [pme],
+  );
+}
