@@ -1,8 +1,8 @@
 /**
  * Le bandeau « abonnement à payer » ne dit pas « renouveler » (ONB-01, REV-25) : il s'affiche aussi pour un
  * abonnement jamais payé (société qui sort de l'essai, titulaire après une révocation), où « à renouveler »
- * est faux. Le bandeau dit ce qui est dû, le montant et le dernier jour — dans les trois langues, avec les
- * mêmes paramètres.
+ * est faux. Le bandeau dit l'échéance, sans le montant (11 décembre 2026, comme Google, Anthropic ou
+ * OpenAI : le montant est sur la page de paiement) — dans les trois langues, avec les mêmes paramètres.
  */
 import { describe, expect, it } from "vitest";
 
@@ -10,13 +10,7 @@ import { ar } from "@malica/socle/messages-ar";
 import { en } from "@malica/socle/messages-en";
 import { fr } from "@malica/socle/messages-fr";
 
-const CLES = [
-  "pme.abonnement.aPayer",
-  "pme.abonnement.aPayer.credit",
-  "pme.abonnement.aPayer.premiere",
-  "pme.abonnement.aPayer.premiere.credit",
-  "notif.kind.abonnement.a_payer",
-] as const;
+const CLES = ["pme.abonnement.aPayer", "notif.kind.abonnement.a_payer"] as const;
 const RENOUVELLEMENT = { fr: /renouvel/i, en: /renew/i, ar: /تجديد/ };
 const parametres = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const dict = { fr, en, ar } as Record<string, Record<string, string>>;
@@ -29,8 +23,7 @@ describe("le bandeau d'abonnement à payer", () => {
         expect(phrase.trim().length).toBeGreaterThan(0);
         expect(phrase).not.toMatch(RENOUVELLEMENT[langue]);
         expect(parametres(phrase)).toEqual(parametres(dict["fr"]![cle]!));
-        if (cle.startsWith("pme."))
-          expect(parametres(phrase)).toEqual(expect.arrayContaining(["montant", "date"]));
+        if (cle.startsWith("pme.")) expect(parametres(phrase)).toEqual(["date"]);
       });
     }
   }

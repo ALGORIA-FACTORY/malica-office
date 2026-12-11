@@ -4630,8 +4630,6 @@ export const ar: Dict = {
   "tour.soldes.doubles#one": "رابط واحد دُفع مرتين",
   "tour.soldes.doubles#other": "{count} من الروابط دُفعت مرتين",
   "tour.soldes.depuis": "منذ {date}",
-  "pme.abonnement.aPayer.credit":
-    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
   "pme.reglages.recharges.aPayer": "للدفع: تُفتح قراءاته عند الدفع.",
   "pme.reglages.recharges.auto.indisponible":
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
@@ -4725,11 +4723,7 @@ export const ar: Dict = {
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
   "pme.abonnement.aPayer":
-    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات تُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
-  "pme.abonnement.aPayer.premiere":
-    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}. تصدر الفاتورة عند الدفع.",
-  "pme.abonnement.aPayer.premiere.credit":
-    "اشتراككم مستحق الدفع: {montant} باعتبار كل الأداءات يُدفع في أجل أقصاه {date}، بعد خصم رصيدكم البالغ {credit}. تصدر الفاتورة عند الدفع.",
+    "يحلّ أجل دفع اشتراككم في {date}.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.resiliee.titre": "تمّ إنهاء اشتراككم",

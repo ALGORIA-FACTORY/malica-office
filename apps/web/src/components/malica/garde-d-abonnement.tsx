@@ -10,7 +10,7 @@
  *     (décision du 11 décembre 2026).
  *
  * Ce qui est dû (D7, D12) — aucune facture avant le paiement :
- *   - à payer : une ligne en haut dit le montant et le dernier jour, et « Payer » ;
+ *   - à payer : une ligne en haut dit le dernier jour, et « Payer » (le montant est sur la page de paiement) ;
  *   - non payé dans le délai : le dossier est fermé.
  *
  * Un dossier fermé l'est entièrement : ses données restent, seule la page de paiement reste
@@ -41,24 +41,13 @@ import { office } from "@/verticals/malica-office/composition";
 
 const OU = "pme.abonnement";
 
-/**
- * Le mot de ce qui est dû : un PREMIER paiement ne se dit pas « à renouveler »
- * (recette du 27 novembre 2026, ONB-01) ; c'est la base qui dit si c'en est un.
- */
-function cleDeLEcheance(premiere: boolean, avecSolde: boolean) {
-  if (premiere) {
-    return avecSolde ? "pme.abonnement.aPayer.premiere.credit" : "pme.abonnement.aPayer.premiere";
-  }
-  return avecSolde ? "pme.abonnement.aPayer.credit" : "pme.abonnement.aPayer";
-}
-
 /** La page de paiement reste ouverte quand le dossier est fermé : c'est elle qui le rouvre. */
 const TOUJOURS_OUVERT = "/pme/payer/";
 /** Une licence résiliée garde ses Réglages consultables : compte, sociétés, factures. */
 const CONSULTABLE_RESILIEE = "/pme/reglages";
 
-const BOUTON =
-  "mt-3 min-h-[44px] border border-foreground bg-foreground px-4 text-xs uppercase tracking-wide text-background disabled:opacity-60";
+/** Le bouton principal du dessin (`.btn`, styles-pme.css), posé sous le texte de l'avis. */
+const BOUTON = "btn mt-4";
 
 export default function GardeDAbonnement({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
@@ -122,7 +111,8 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
       <section
         aria-labelledby="abonnement-resilie"
         data-abonnement-resilie
-        className={`border border-[var(--etat-warn)] bg-card ${dansLesReglages ? "mb-4 px-4 py-3" : "p-6"}`}
+        className={dansLesReglages ? "avis-abonnement mb-4" : "avis-abonnement"}
+        data-ton="am"
       >
         <h1 id="abonnement-resilie" className="text-lg font-semibold">
           {t("pme.abonnement.resiliee.titre")}
@@ -189,10 +179,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
     const corps = d?.etat === "ferme" ? "pme.abonnement.ferme.corps" : "pme.essai.termine.corps";
     const date = d?.etat === "ferme" ? d.dernier_jour : e!.dernier_jour;
     return (
-      <section
-        aria-labelledby="abonnement-ferme"
-        className="border border-[var(--etat-stop)] bg-card p-6"
-      >
+      <section aria-labelledby="abonnement-ferme" className="avis-abonnement" data-ton="ve">
         <h1 id="abonnement-ferme" className="text-lg font-semibold">
           {t(titre)}
         </h1>
@@ -242,23 +229,22 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
     );
   }
 
-  // Le solde déjà reçu se déduit, et se dit (comme le « solde appliqué » d'Anthropic).
-  const credit =
-    Number(d.credit_deduit) > 0
-      ? montantEtDevise(montant(d.credit_deduit, locale), d.devise)
-      : null;
-  const ligne = t(cleDeLEcheance(d.premiere, credit !== null), {
-    montant: montantEtDevise(montant(d.montant_ttc, locale), d.devise),
-    date: dateEnLettres(d.dernier_jour, locale),
-    credit: credit ?? "",
-  });
+  // Comme les bandeaux de facturation de Google, d'Anthropic ou d'OpenAI : l'échéance et un
+  // bouton. Le montant, le solde déduit et la facture se lisent sur la page de paiement.
+  const ligne = t("pme.abonnement.aPayer", { date: dateEnLettres(d.dernier_jour, locale) });
   return (
     <>
-      <div role="status" className="mb-4 border border-[var(--etat-warn)] bg-card px-4 py-3">
-        <p className="text-sm">{ligne}</p>
-        {bouton}
-        {erreur}
+      {/* L'avis de ce qui est dû a la forme de la pilule de l'essai, en Amber : une échéance. */}
+      <div role="status" className="essai" data-essai-alerte="" data-a-payer="">
+        <p>{ligne}</p>
+        {titulaire ? (
+          <button type="button" onClick={() => allerPayer(d.paiement_id)}>
+            {t("pme.abonnement.payer")}
+          </button>
+        ) : null}
       </div>
+      {titulaire ? null : nonTitulaire}
+      {erreur}
       {children}
     </>
   );

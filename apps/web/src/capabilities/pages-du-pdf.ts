@@ -48,6 +48,55 @@ function dernierIndexDe(octets: Uint8Array, motif: Uint8Array, avant: number): n
   return -1;
 }
 
+const ESPACE = (o: number | undefined): boolean => o === 0x20 || o === 0x0a || o === 0x0d;
+const CHIFFRE = (o: number | undefined): boolean => o !== undefined && o >= 0x30 && o <= 0x39;
+
+/** L'entier écrit à `depuis` (sans signe), et l'index qui le suit. */
+function entierA(
+  octets: Uint8Array,
+  depuis: number,
+  jusqua: number,
+): { valeur: number; fin: number } {
+  let valeur = 0;
+  let i = depuis;
+  while (i < jusqua && CHIFFRE(octets[i])) {
+    valeur = valeur * 10 + (octets[i]! - 0x30);
+    i += 1;
+  }
+  return { valeur, fin: i };
+}
+
+/**
+ * Après le premier entier d'une longueur, « 0 R » en fait un renvoi : rend le numéro de l'objet
+ * (le premier entier, relu), ou `null` pour une longueur écrite en clair.
+ */
+function renvoiA(octets: Uint8Array, apresNumero: number, jusqua: number): number | null {
+  let i = apresNumero;
+  if (!ESPACE(octets[i])) return null;
+  while (i < jusqua && ESPACE(octets[i])) i += 1;
+  const generation = entierA(octets, i, jusqua);
+  if (generation.fin === i) return null;
+  i = generation.fin;
+  while (i < jusqua && ESPACE(octets[i])) i += 1;
+  if (octets[i] !== 0x52 /* R */) return null;
+  let debut = apresNumero - 1;
+  while (debut > 0 && CHIFFRE(octets[debut - 1])) debut -= 1;
+  return entierA(octets, debut, apresNumero).valeur;
+}
+
+/** La valeur de l'objet « n 0 obj <entier> endobj », ou `null` s'il n'est pas un entier. */
+function longueurDeLObjet(octets: Uint8Array, numero: number): number | null {
+  const entete = CHERCHE.encode(`${numero} 0 obj`);
+  // Le numéro commence une ligne (après LF ou CR) : « 15 0 obj » ne répond pas à « 5 0 obj ».
+  let a = indexDe(octets, entete, 0);
+  while (a > 0 && !ESPACE(octets[a - 1])) a = indexDe(octets, entete, a + 1);
+  if (a < 0) return null;
+  let i = a + entete.length;
+  while (i < octets.length && ESPACE(octets[i])) i += 1;
+  const lue = entierA(octets, i, octets.length);
+  return lue.fin > i ? lue.valeur : null;
+}
+
 /**
  * Les pages JPEG d'un PDF, dans l'ordre du fichier.
  *
@@ -76,12 +125,11 @@ export function pagesJpegDuPdf(pdf: ArrayBuffer | Uint8Array): Blob[] {
       curseur = finDict + FLUX.length;
       continue;
     }
-    let n = 0;
-    let i = longueurA + LONGUEUR.length;
-    while (i < finDict && octets[i]! >= 0x30 && octets[i]! <= 0x39) {
-      n = n * 10 + (octets[i]! - 0x30);
-      i += 1;
-    }
+    const lue = entierA(octets, longueurA + LONGUEUR.length, finDict);
+    // « /Length 5 0 R » : la longueur est un objet à part, que les scanners écrivent après le
+    // flux. Lire « 5 » comme la longueur tronquait l'image (11 décembre 2026).
+    const renvoi = renvoiA(octets, lue.fin, finDict);
+    const n = renvoi === null ? lue.valeur : (longueurDeLObjet(octets, renvoi) ?? 0);
     // Après « stream » : un retour à la ligne (LF, ou CR LF).
     let debut = finDict + FLUX.length;
     if (octets[debut] === 0x0d) debut += 1;

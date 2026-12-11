@@ -229,6 +229,18 @@ export function refusDuPlafond(motif: string): boolean {
 }
 
 /**
+ * Le ton d'un motif de non-lecture (11 décembre 2026). Une pièce gardée en
+ * privé n'est pas en erreur : elle est là où la personne l'a mise, et le
+ * vermillon (réservé à l'erreur) la faisait passer pour un échec. Elle prend
+ * donc un ton neutre ; le plafond garde le marigold, tout autre refus le
+ * vermillon.
+ */
+export function tonDuRefus(motif: string): "plafond" | "prive" | "refus" {
+  if (refusDuPlafond(motif)) return "plafond";
+  return motif === "piece_personnelle" ? "prive" : "refus";
+}
+
+/**
  * Les signalements qui ne regardent que la tour d'ALGORIA, pas le cabinet. `LU_PAR_IA` dit
  * qu'un modèle de vision a lu une zone que l'OCR n'a pas su lire : la trace reste sur
  * l'extraction et au journal des agents, mais le cabinet n'a pas à la voir. Ce qui compte pour

@@ -417,6 +417,7 @@ function PieceScreen() {
     [contenuBrut],
   );
   useEffect(() => () => pagesScan.forEach((u) => URL.revokeObjectURL(u)), [pagesScan]);
+  const [scanIllisible, setScanIllisible] = useState(false);
 
   /*
    * Une lecture tourne-t-elle déjà pour cette pièce ? Demandé au retour sur
@@ -1591,7 +1592,7 @@ function PieceScreen() {
           </p>
           <LignesAVerifier pieceId={pieceId} />
           {articles.length === 0 ? (
-            <p className="mt-4 border border-border bg-card p-4 text-[13.5px] leading-[1.55] text-text-2">
+            <p className="mt-4 rounded-[var(--r-md)] bg-card p-4 text-[13.5px] leading-[1.55] text-text-2">
               {t("pme.detail.aucun")}
             </p>
           ) : (
@@ -1770,195 +1771,219 @@ function PieceScreen() {
   );
 
   if (!extraction) {
-    return (
-      <div className="rg-rise flex flex-col gap-4 px-1 pt-2">
-        <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
-          {t("pme.piece.title")}
+    /** La page telle qu'elle sera lue : à gauche au bureau, dans la colonne sur téléphone. */
+    const apercuAvantLecture =
+      pagesScan.length > 0 && !scanIllisible ? (
+        <div className="flex flex-col gap-3">
+          {pagesScan.map((url, i) => (
+            <figure key={url} className="overflow-hidden rounded-[var(--r-md)] bg-card">
+              <img
+                src={url}
+                alt={t("pme.scan.page", { n: i + 1 })}
+                className="block w-full"
+                // Une image que le navigateur ne sait pas afficher : la visionneuse prend le relais.
+                onError={() => setScanIllisible(true)}
+              />
+              {pagesScan.length > 1 ? (
+                <figcaption className="num px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  {t("pme.scan.page", { n: i + 1 })}
+                </figcaption>
+              ) : null}
+            </figure>
+          ))}
+        </div>
+      ) : contenu ? (
+        <DocumentView contenu={contenu} highlight={null} label={t("pme.piece.title")} />
+      ) : (
+        <p className="rounded-[var(--r-md)] bg-card p-4 text-xs text-muted-foreground">
+          {t("pme.doc.error")}
         </p>
-        <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
-        {/*
-         * ============================ POURQUOI ELLE N'A PAS ÉTÉ LUE, ÉCRIT ICI
-         *
-         * La base inscrit le motif depuis le 19 octobre, et aucun écran ne le
-         * lisait : le dirigeant au plafond de son forfait voyait cet écran
-         * exactement comme celui d'une pièce qui attend son tour. Il tapait
-         * « Lire », et rien ne se passait.
-         *
-         * Le bouton reste : c'est la base qui tranche, et un plafond relevé la
-         * minute d'après doit pouvoir être essayé sans quitter l'écran.
-         */}
-        <RefusDuRappel g={g} />
-        {motifNonLue === null ? null : (
-          <RefusDeLecture
-            motif={motifNonLue}
-            dateLisible={
-              lectureRefusee
-                ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(
-                    new Date(lectureRefusee.le),
-                  )
-                : null
-            }
-          />
-        )}
-        {echecDeLecture ? (
-          <div className="echec-lecture" role="alert">
-            <p className="tt">{t("pme.lecture.echec.titre")}</p>
-            <p>
-              {t(
-                echecDeLecture.code
-                  ? RAISON_LONGUE[echecDeLecture.code]
-                  : "pme.lecture.court.echec",
-              )}
+      );
+    return (
+      // L'écran de la pièce, avant sa lecture : les classes du dessin (gestes, cartes) sont
+      // relevées sous `[data-ecran="dossier"]`, comme après la lecture (11 décembre 2026).
+      // Le même dessin que l'écran sobre d'une famille (`fam`) : au bureau, la pièce à gauche
+      // et une colonne de gestes à mesure humaine à droite, jamais une barre pleine largeur.
+      <div data-ecran="dossier" className="fam rg-rise">
+        <CoteACote document={bureau ? apercuAvantLecture : null}>
+          <div className="flex flex-col gap-4 px-1 pt-2">
+            <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
+              {t("pme.piece.title")}
             </p>
-            <p className="nd">{t("pme.lecture.echec.nonDecomptee")}</p>
+            <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
             {/*
-             * Le geste principal suit la cause, comme à la capture : la photo en cause, la
-             * reprendre ; sinon (un lecteur absent, une erreur de notre côté, une cause
-             * inconnue) relire d'abord, et reprendre la photo reste offert en second.
+             * ============================ POURQUOI ELLE N'A PAS ÉTÉ LUE, ÉCRIT ICI
+             *
+             * La base inscrit le motif depuis le 19 octobre, et aucun écran ne le
+             * lisait : le dirigeant au plafond de son forfait voyait cet écran
+             * exactement comme celui d'une pièce qui attend son tour. Il tapait
+             * « Lire », et rien ne se passait.
+             *
+             * Le bouton reste : c'est la base qui tranche, et un plafond relevé la
+             * minute d'après doit pouvoir être essayé sans quitter l'écran.
              */}
-            {echecDeLecture.kind === "a_reprendre" ? (
-              <>
-                {reprendreEnEchec("pr")}
-                {relireEnEchec("sc", "pme.lecture.relireMeme")}
-              </>
-            ) : (
-              <>
-                {relireEnEchec("pr", "pme.lecture.relire")}
-                {reprendreEnEchec("sc")}
-              </>
+            <RefusDuRappel g={g} />
+            {motifNonLue === null ? null : (
+              <RefusDeLecture
+                motif={motifNonLue}
+                dateLisible={
+                  lectureRefusee
+                    ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(
+                        new Date(lectureRefusee.le),
+                      )
+                    : null
+                }
+              />
             )}
-          </div>
-        ) : null}
-        {pagesScan.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            {pagesScan.map((url, i) => (
-              <figure key={url} className="border border-border bg-card">
-                <img src={url} alt={t("pme.scan.page", { n: i + 1 })} className="block w-full" />
-                {pagesScan.length > 1 ? (
-                  <figcaption className="num px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-                    {t("pme.scan.page", { n: i + 1 })}
-                  </figcaption>
-                ) : null}
-              </figure>
-            ))}
-          </div>
-        ) : contenu ? (
-          <DocumentView contenu={contenu} highlight={null} label={t("pme.piece.title")} />
-        ) : (
-          <p className="border border-border bg-card p-4 text-xs text-muted-foreground">
-            {t("pme.doc.error")}
-          </p>
-        )}
-        {/*
-         * ================================== LA SORTIE DE L'ESPACE PRIVÉ, SANS CABINET
-         *
-         * Une pièce `personnel` n'est jamais lue (B6), et « Lire la pièce »
-         * sur une pièce privée ne pouvait donc QUE échouer. Le message disait
-         * la sortie — « tant que vous ne la transmettez pas » — mais le seul
-         * bouton qui l'offrait était gardé par `cabinet.data` : sans mandat de
-         * cabinet, il n'y avait aucun bouton, donc aucune sortie. Le dirigeant
-         * qui essaie seul était dans une impasse fermée.
-         *
-         * « La dire à la société » n'est pas une transmission : `entite` est
-         * la bibliothèque de la société — lue, rangée, et elle ne part chez
-         * personne. Elle n'a besoin d'aucun mandat, et la transmission reste
-         * la décision séparée qu'elle doit être.
-         *
-         * Le bouton de lecture ne disparaît pas pour autant : c'est la base
-         * qui tranche, et un plafond relevé la minute d'après doit pouvoir
-         * être essayé sans quitter l'écran. Il passe seulement SECOND quand
-         * on sait qu'il ne peut pas aboutir.
-         */}
-        {vis === "personnel" ? (
-          <div className="manque" data-k="attente">
-            <p className="t-body">{t("pme.piece.versLaSociete.sous")}</p>
-            {/* Les gestes de l'espace privé, les mêmes que sur l'écran sobre : la classer, ou la
+            {echecDeLecture ? (
+              <div className="echec-lecture" role="alert">
+                <p className="tt">{t("pme.lecture.echec.titre")}</p>
+                <p>
+                  {t(
+                    echecDeLecture.code
+                      ? RAISON_LONGUE[echecDeLecture.code]
+                      : "pme.lecture.court.echec",
+                  )}
+                </p>
+                <p className="nd">{t("pme.lecture.echec.nonDecomptee")}</p>
+                {/*
+                 * Le geste principal suit la cause, comme à la capture : la photo en cause, la
+                 * reprendre ; sinon (un lecteur absent, une erreur de notre côté, une cause
+                 * inconnue) relire d'abord, et reprendre la photo reste offert en second.
+                 */}
+                {echecDeLecture.kind === "a_reprendre" ? (
+                  <>
+                    {reprendreEnEchec("pr")}
+                    {relireEnEchec("sc", "pme.lecture.relireMeme")}
+                  </>
+                ) : (
+                  <>
+                    {relireEnEchec("pr", "pme.lecture.relire")}
+                    {reprendreEnEchec("sc")}
+                  </>
+                )}
+              </div>
+            ) : null}
+            {bureau ? null : apercuAvantLecture}
+            {/*
+             * ================================== LA SORTIE DE L'ESPACE PRIVÉ, SANS CABINET
+             *
+             * Une pièce `personnel` n'est jamais lue (B6), et « Lire la pièce »
+             * sur une pièce privée ne pouvait donc QUE échouer. Le message disait
+             * la sortie — « tant que vous ne la transmettez pas » — mais le seul
+             * bouton qui l'offrait était gardé par `cabinet.data` : sans mandat de
+             * cabinet, il n'y avait aucun bouton, donc aucune sortie. Le dirigeant
+             * qui essaie seul était dans une impasse fermée.
+             *
+             * « La dire à la société » n'est pas une transmission : `entite` est
+             * la bibliothèque de la société — lue, rangée, et elle ne part chez
+             * personne. Elle n'a besoin d'aucun mandat, et la transmission reste
+             * la décision séparée qu'elle doit être.
+             *
+             * Le bouton de lecture ne disparaît pas pour autant : c'est la base
+             * qui tranche, et un plafond relevé la minute d'après doit pouvoir
+             * être essayé sans quitter l'écran. Il passe seulement SECOND quand
+             * on sait qu'il ne peut pas aboutir.
+             */}
+            {vis === "personnel" ? (
+              <div className="f-prive flex flex-col gap-3">
+                <p className="t-body text-text-2">{t("pme.piece.versLaSociete.sous")}</p>
+                {/* Les gestes de l'espace privé, les mêmes que sur l'écran sobre : la classer, ou la
                 transmettre après confirmation quand le circuit l'enverrait (10 décembre 2026). */}
-            <GestesQuiFinissent
-              gestes={gestesSobres(g, t)}
-              apres={null}
-              sansComptable={g.sansComptable}
-            />
+                <GestesQuiFinissent
+                  gestes={gestesSobres(g, t)}
+                  apres={null}
+                  sansComptable={g.sansComptable}
+                />
+              </div>
+            ) : null}
+            {/*
+             * ============================ CHEZ LE CABINET, PAS ENCORE LUE
+             *
+             * Plus aucune pièce ne part sans être lue (`une_piece_non_lue_ne_part_pas`).
+             * Deux cas restent : celles parties avant le 3 novembre, et la nouvelle
+             * photo d'une pièce déjà partie, qui hérite de son partage. L'écran les
+             * montrait comme une pièce qui attend chez soi, sans « Supprimer » ni
+             * raison : la personne restait devant deux boutons sans comprendre. Il
+             * dit maintenant où elle est, garde la lecture, et offre la seule
+             * sortie qui existe : la demander au cabinet.
+             */}
+            {chezLeCabinetNonLue ? (
+              <div className="manque" data-k="attente">
+                <p className="t-body font-semibold">
+                  {t("pme.piece.partieNonLue", { cabinet: envoiVers.quiPour("cabinet") })}
+                </p>
+                <p className="t-body mt-1">
+                  {t("pme.piece.partieNonLue.sous", { qui: aQuiJeDemande })}
+                </p>
+              </div>
+            ) : null}
+            {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
+            {echecDeLecture ? null : (
+              <div className="f-dec-sobre en-ligne">
+                <div className="f-dec-gestes pile">
+                  <button
+                    type="button"
+                    onClick={() => read.mutate()}
+                    className={vis === "personnel" ? undefined : "pr"}
+                  >
+                    {t("pme.read.run")}
+                  </button>
+                  <button type="button" onClick={reprendreLaPhoto}>
+                    {t("pme.verifie.corriger")}
+                  </button>
+                  {supprimer && !confirmerSuppression ? (
+                    <button
+                      type="button"
+                      className="sup"
+                      onClick={() => setConfirmerSuppression(true)}
+                    >
+                      {t("pme.supprimer.action")}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )}
+            {chezLeCabinetNonLue && demanderLaSuppression ? (
+              <DemandeDeSuppression
+                variante="mobile"
+                qui={aQuiJeDemande}
+                enCours={demanderLaSuppression.isPending}
+                onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
+              />
+            ) : null}
+            {chezLeCabinetNonLue ? <SuiviDeLaSuppression g={g} /> : null}
+            {/*
+             * Supprimer, tout court (26 octobre 2026) : « Reprendre » efface ET
+             * rouvre l'appareil photo ; une photo prise par erreur n'avait aucune
+             * sortie sans en reprendre une autre. Offert quand le circuit le
+             * permet (`gestesDuCircuit`) : la sienne, ou toutes pour qui en a le
+             * droit — pas la pièce que le siège a déjà envoyée au propriétaire.
+             */}
+            {supprimer && confirmerSuppression ? (
+              <ConfirmerLaSuppression
+                enCours={supprimer.isPending}
+                onConfirmer={() => supprimer.mutate()}
+                onAnnuler={() => setConfirmerSuppression(false)}
+              />
+            ) : null}
+            {/* Après un échec, « Supprimer » garde sa place sous la carte d'échec. */}
+            {supprimer && echecDeLecture && !confirmerSuppression ? (
+              <div className="f-dec-sobre en-ligne">
+                <div className="f-dec-gestes pile">
+                  <button
+                    type="button"
+                    className="sup"
+                    onClick={() => setConfirmerSuppression(true)}
+                  >
+                    {t("pme.supprimer.action")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {error ? <p className="text-xs text-signal-warn">{error}</p> : null}
           </div>
-        ) : null}
-        {/*
-         * ============================ CHEZ LE CABINET, PAS ENCORE LUE
-         *
-         * Plus aucune pièce ne part sans être lue (`une_piece_non_lue_ne_part_pas`).
-         * Deux cas restent : celles parties avant le 3 novembre, et la nouvelle
-         * photo d'une pièce déjà partie, qui hérite de son partage. L'écran les
-         * montrait comme une pièce qui attend chez soi, sans « Supprimer » ni
-         * raison : la personne restait devant deux boutons sans comprendre. Il
-         * dit maintenant où elle est, garde la lecture, et offre la seule
-         * sortie qui existe : la demander au cabinet.
-         */}
-        {chezLeCabinetNonLue ? (
-          <div className="manque" data-k="attente">
-            <p className="t-body font-semibold">
-              {t("pme.piece.partieNonLue", { cabinet: envoiVers.quiPour("cabinet") })}
-            </p>
-            <p className="t-body mt-1">
-              {t("pme.piece.partieNonLue.sous", { qui: aQuiJeDemande })}
-            </p>
-          </div>
-        ) : null}
-        {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-        {echecDeLecture ? null : (
-          <>
-            <button
-              type="button"
-              onClick={() => read.mutate()}
-              className={
-                vis === "personnel"
-                  ? "h-[48px] w-full border border-border text-[14px] font-medium"
-                  : "h-[54px] w-full bg-foreground text-[16px] font-semibold text-background"
-              }
-            >
-              {t("pme.read.run")}
-            </button>
-            <button
-              type="button"
-              onClick={reprendreLaPhoto}
-              className="h-[48px] w-full border border-border text-[14px] font-medium"
-            >
-              {t("pme.verifie.corriger")}
-            </button>
-          </>
-        )}
-        {chezLeCabinetNonLue && demanderLaSuppression ? (
-          <DemandeDeSuppression
-            variante="mobile"
-            qui={aQuiJeDemande}
-            enCours={demanderLaSuppression.isPending}
-            onConfirmer={(motif) => demanderLaSuppression.mutate(motif)}
-          />
-        ) : null}
-        {chezLeCabinetNonLue ? <SuiviDeLaSuppression g={g} /> : null}
-        {/*
-         * Supprimer, tout court (26 octobre 2026) : « Reprendre » efface ET
-         * rouvre l'appareil photo ; une photo prise par erreur n'avait aucune
-         * sortie sans en reprendre une autre. Offert quand le circuit le
-         * permet (`gestesDuCircuit`) : la sienne, ou toutes pour qui en a le
-         * droit — pas la pièce que le siège a déjà envoyée au propriétaire.
-         */}
-        {supprimer ? (
-          confirmerSuppression ? (
-            <ConfirmerLaSuppression
-              enCours={supprimer.isPending}
-              onConfirmer={() => supprimer.mutate()}
-              onAnnuler={() => setConfirmerSuppression(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmerSuppression(true)}
-              className="h-[48px] w-full text-[14px] font-medium text-signal-stop"
-            >
-              {t("pme.supprimer.action")}
-            </button>
-          )
-        ) : null}
-        {error ? <p className="text-xs text-signal-warn">{error}</p> : null}
+        </CoteACote>
       </div>
     );
   }

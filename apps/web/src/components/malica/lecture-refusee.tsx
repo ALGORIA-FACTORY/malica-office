@@ -43,10 +43,11 @@
  *
  * Aucune information n'est portée par la seule couleur : la puce vient
  * toujours avec son mot écrit à côté (interdit n° 3 du langage visuel). Le
- * plafond, et lui seul, porte le marigold — partout ailleurs un refus est
- * vermillon.
+ * plafond, et lui seul, porte le marigold ; une pièce gardée en privé n'est
+ * pas une erreur et reste neutre (11 décembre 2026) — partout ailleurs un
+ * refus est vermillon.
  */
-import { libelleDuRefus, motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
+import { libelleDuRefus, motifDeLEtat, tonDuRefus } from "@/lib/champ-lisible";
 import { presentation } from "@/lib/lecture";
 import { useI18n } from "@/i18n";
 import { issueDeLecture, type DerniereLecture } from "@malica/socle/issue-de-lecture";
@@ -116,10 +117,10 @@ export function EtatDeLecture({
       </span>
     );
   }
-  const plafond = refusDuPlafond(motif);
+  const ton = tonDuRefus(motif);
   return (
     <span className="mt-px block">
-      <span className="etat t-meta" data-k={plafond ? "plafond" : "refus"}>
+      <span className="etat t-meta" data-k={ton}>
         <i aria-hidden />
         {t("pme.refus.titre")}
       </span>
@@ -152,10 +153,10 @@ export function RefusDeLecture({
   dateLisible: string | null;
 }) {
   const { t } = useI18n();
-  const plafond = refusDuPlafond(motif);
+  const ton = tonDuRefus(motif);
   return (
-    <div className="manque mt-4" data-k={plafond ? "plafond" : "refus"} role="status">
-      <p className="etat t-label" data-k={plafond ? "plafond" : "refus"}>
+    <div className="manque mt-4" data-k={ton} role="status">
+      <p className="etat t-label" data-k={ton}>
         <i aria-hidden />
         {t("pme.refus.titre")}
       </p>
