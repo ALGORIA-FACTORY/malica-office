@@ -57,10 +57,17 @@ ramener_le_dump() {
 }
 
 # Charge un dump dans une base neuve, avec ses propriétaires et ses droits.
+#
+# La base neuve part de template0, comme le recommande la documentation de
+# pg_restore : template1 peut porter des objets ajoutés, et surtout une version
+# de collation périmée. Relevé sur le pilote le 11/12/2026 : l'image
+# pgvector/pgvector:pg17 est passée de glibc 2.36 à 2.41, template1 restait en
+# 2.36, et « create database » refusait (« collation version mismatch ») :
+# aucune restauration n'était possible. template0 n'a pas de version figée.
 charger() {
   local dump="$1" base="$2"
   psql_admin -d postgres -c "drop database if exists $base with (force)"
-  psql_admin -d postgres -c "create database $base"
+  psql_admin -d postgres -c "create database $base template template0"
   pg_restore -d "$base" --exit-on-error "$dump" || {
     echo "pg_restore a échoué sur $dump (un rôle absent ? le service migrer les crée)" >&2
     return 1
