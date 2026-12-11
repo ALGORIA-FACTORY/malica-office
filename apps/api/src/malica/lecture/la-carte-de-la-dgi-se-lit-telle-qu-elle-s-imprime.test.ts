@@ -238,6 +238,8 @@ describe(
         devise.decimales,
       ).champs;
       assert.equal(lus["numero_etablissement"]?.valeur, "000");
+      // L'écran de la pièce montre le régime lu dans l'encadré : un code du domaine.
+      assert.equal(lus["regime_fiscal"]?.valeur, "reel");
     });
   },
 );

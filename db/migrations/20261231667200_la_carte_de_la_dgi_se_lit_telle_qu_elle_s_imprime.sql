@@ -155,7 +155,13 @@ select jp.id, 'carte_identification_fiscale', m.ordre, m.motif, false, '{}'::jso
    (13,
     $m$tablissement\s+secondaire[^\n]*\n[ \t]*(?<numero_etablissement>\d{3})(?![\p{L}\d])$m$,
     '{}',
-    'Carte d''identification fiscale de la DGI (11 décembre 2026) : « 000 » sous « N° établissement secondaire », les lettres M et A des cases voisines non relevées par l''OCR local.')
+    'Carte d''identification fiscale de la DGI (11 décembre 2026) : « 000 » sous « N° établissement secondaire », les lettres M et A des cases voisines non relevées par l''OCR local.'),
+   -- Le régime d'imposition, dans l'encadré sous le titre : la phrase lit un code du domaine
+   -- `regime_imposition` par ses formes en base (« … régime réel » → reel), jamais le mot.
+   (14,
+    $m$(?:^|\n)[ \t]*(?<regime_fiscal>Soumis\s+au\s+r[ée]gime\s+[^\n]{2,40}?)[ \t]*(?=\n|$)$m$,
+    '{}',
+    'Carte d''identification fiscale de la DGI (11 décembre 2026) : « Soumis au régime réel » imprimé dans l''encadré, sous « Carte d''Identification Fiscale ».')
  ) as m(ordre, motif, composition, fondement)
  where jp.jurisdiction = 'TN';
 
