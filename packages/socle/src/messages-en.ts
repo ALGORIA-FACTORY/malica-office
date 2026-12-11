@@ -1211,7 +1211,7 @@ export const en: Dict = {
   "fiche.mf.different": "Differs from the card",
   "fiche.mf.aInscrire": "Missing from the file",
   "fiche.mf.illisible": "Not found on the card",
-  "pme.famille.controle.pasTrouve": "Not found on the card · your record: {mf}",
+  "pme.famille.controle.pasTrouve": "Your record: {mf}",
   "fiche.mf.partiel": "Incomplete on the card",
   "mf.masque.chiffre": "A digit goes here",
   "mf.masque.lettre": "A letter goes here",

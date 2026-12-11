@@ -253,7 +253,7 @@ describe("l'écran d'une pièce selon sa famille", () => {
     };
     const html = rendre();
     expect(html).toContain("pme.famille.controle.pasTrouve");
-    expect(html).not.toContain("fiche.mf.illisible");
+    expect(html).toContain("<bdi>fiche.mf.illisible</bdi>");
   });
 
   it("la carte conforme ne propose aucune correction", () => {

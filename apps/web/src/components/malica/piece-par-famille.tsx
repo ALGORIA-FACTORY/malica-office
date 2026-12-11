@@ -752,7 +752,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
               <bdi>
                 {principalCache
                   ? t("pme.famille.montantSurLaPiece")
-                  : (renduPrincipal ?? t("pme.capture.lu.nonLu"))}
+                  : (renduPrincipal ?? controle?.vide ?? t("pme.capture.lu.nonLu"))}
               </bdi>
             </button>
             {autres.length > 0 ? <div className="fam-cle-autres">{autres.map(ligne)}</div> : null}

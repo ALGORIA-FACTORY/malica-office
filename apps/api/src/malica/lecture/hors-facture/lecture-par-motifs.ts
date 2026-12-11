@@ -69,7 +69,8 @@ const SANS_POINTILLES = (s: string): string =>
   s
     .replace(/^[.…_·\s]{2,}/u, "")
     .replace(/[.…_·\s]{2,}$/u, "")
-    .replace(/(?<=[\p{L}\d,])[ \t]*(?:[.…_·]{2,}|…)[ \t]*(?=[\p{L}\d])/gu, " ");
+    .replace(/(?<=[\p{L}\d,])[ \t]*(?:[.…_·]{2,}|…)[ \t]*(?=[\p{L}\d])/gu, " ")
+    .replace(/(?<=\d)\.$/u, "");
 
 /** Un montant imprimé « 296 533,934 » en unités mineures ; la précision de la devise est exigée. */
 function montantEnUnites(brut: string, decimales: number): string | { refus: string } {

@@ -1197,7 +1197,7 @@ export const ar: Dict = {
   "fiche.mf.different": "مختلف عن البطاقة",
   "fiche.mf.aInscrire": "غير مسجّل في الملف",
   "fiche.mf.illisible": "لم يُعثر عليه في البطاقة",
-  "pme.famille.controle.pasTrouve": "لم يُعثر عليه في البطاقة · في بطاقة شركتكم: {mf}",
+  "pme.famille.controle.pasTrouve": "في بطاقة شركتكم: {mf}",
   "fiche.mf.partiel": "ناقص على البطاقة",
   "mf.masque.chiffre": "هنا رقم",
   "mf.masque.lettre": "هنا حرف",

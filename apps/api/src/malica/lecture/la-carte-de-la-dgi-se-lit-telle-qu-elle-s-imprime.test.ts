@@ -225,7 +225,7 @@ describe(
       const tokens = plan([...ENTETE, ...sansLettres, ...CORPS].map(abime));
       const lue = lireLaCarteSurLePlan(tokens, contexte, regimes);
       assert.equal(lue.carte.raison_sociale, "ATLAS VERGER CONSEIL");
-      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis 2070.");
+      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis 2070");
       assert.equal(lue.carte.debut_activite, "2024-03-15");
       assert.equal(lue.carte.matricule_fiscal, null);
       // L'encadré seul coche les deux boutons, quand les lettres des cases manquent.
