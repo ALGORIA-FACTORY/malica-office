@@ -397,6 +397,10 @@ export interface RegimeDisponible {
   code: string;
   libelle: string;
   fondement: string;
+  /** Les phrases qu'une carte d'identification fiscale imprime pour ce régime. */
+  formes: string[];
+  /** La lettre de sa case sur la carte (« Code TVA », « Code Catégorie »). */
+  lettres: string[];
 }
 
 /** Une forme juridique ou un mode de dépôt que le calendrier distingue. */

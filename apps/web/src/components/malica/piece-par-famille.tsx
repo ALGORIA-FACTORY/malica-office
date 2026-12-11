@@ -327,11 +327,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const puceDuType = motDeLaFamille === motDuType ? motDuType : `${motDeLaFamille} · ${motDuType}`;
 
   /* ------------------------------------------------------------- une valeur et sa zone */
+  // Une valeur citée montre sa zone : sur la pièce de gauche au bureau, en plein écran ailleurs.
   const voir = (x: ValeurDeLaVue) =>
-    x.citation && onglets.some((o) => o.code === "piece")
+    x.citation
       ? () => {
           setZone({ field: x.role, page: x.citation!.page, bbox: x.citation!.bbox, zone: null });
-          setOnglet("piece");
+          if (!bureau) setMontrerPiece(true);
         }
       : undefined;
 
@@ -590,12 +591,6 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           <p className="fam-note">{t(cle(`pme.vue.note.${vue.grille}`))}</p>
         </>
       );
-    if (o.code === "piece")
-      return dossier.data?.contenu ? (
-        <DocumentView contenu={dossier.data.contenu} highlight={zone} label={motDuType} />
-      ) : (
-        <p className="fam-note">{t("pme.doc.error")}</p>
-      );
     // Le suivi : où elle est rangée, son passage chez le cabinet, la carte du circuit (sur un écran
     // sobre, elle suit déjà les gestes), puis les sorties — dont « Supprimer cette pièce ».
     return piece ? (
@@ -656,7 +651,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
 
       <CoteACote
         document={
-          sobre && bureau ? (
+          bureau ? (
             dossier.data?.contenu ? (
               <DocumentView contenu={dossier.data.contenu} highlight={zone} label={motDuType} />
             ) : (
@@ -718,13 +713,27 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             </div>
           </div>
         ) : (
-          <div className="fam-tete">
-            <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
-              <i />
-              {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
-            </span>
-            <h1>{typeDeLaPersonne ? motDuType : (tete.titre ?? motDeLaGrille)}</h1>
-            {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
+          /*
+           * L'en-tête d'un écran à relire : la vignette, comme sur la facture et l'écran sobre — elle
+           * ouvre la pièce en plein écran (11 décembre 2026 : ces écrans n'en avaient pas).
+           */
+          <div className="fam-tete avec-vignette">
+            <button
+              type="button"
+              className="f-vign"
+              aria-label={t("pme.famille.voirLaPiece")}
+              onClick={() => setMontrerPiece(true)}
+            >
+              <ApercuDePiece pieceId={pieceId} />
+            </button>
+            <div className="fam-tete-texte">
+              <span className={`f-etat ${etat.ton}`} data-retour-cle="statut">
+                <i />
+                {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
+              </span>
+              <h1>{typeDeLaPersonne ? motDuType : (tete.titre ?? motDeLaGrille)}</h1>
+              {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
+            </div>
           </div>
         )}
 

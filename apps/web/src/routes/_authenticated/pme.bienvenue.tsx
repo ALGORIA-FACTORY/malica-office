@@ -13,6 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import portraitMalica from "@/assets/malica.webp";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { EtapesDuDepart } from "@/components/malica/etapes-du-depart";
@@ -277,12 +278,12 @@ function Bienvenue() {
                   <b>{t("pme.bienvenue.matricule.saisir")}</b>
                   <span>{t("pme.bienvenue.matricule.aide")}</span>
                 </label>
-                <input
+                <ChampDuMatricule
                   id="matricule-saisie"
                   className="num"
+                  jurisdiction={pme.jurisdiction}
                   value={saisie}
-                  onChange={(e) => setSaisie(e.target.value)}
-                  autoComplete="off"
+                  onChange={setSaisie}
                 />
                 {erreur ? <span role="alert">{erreur}</span> : null}
               </span>

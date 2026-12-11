@@ -591,8 +591,9 @@ export async function lireLeContexteDuSudoku(
       motif: string;
       repete: boolean;
       traductions: MotifDeLecture["traductions"];
+      composition: MotifDeLecture["composition"];
     }>(
-      `select ordre::int as ordre, motif, repete, traductions from ref.grille_motifs
+      `select ordre::int as ordre, motif, repete, traductions, composition from ref.grille_motifs
         where pack_version_id = $1 and grille_code = $2
           and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)
         order by ordre`,

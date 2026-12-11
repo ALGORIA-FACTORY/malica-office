@@ -2021,9 +2021,10 @@ export const capture = {
       domaine: string | null;
       devise: string;
       pack: string;
+      montre_si_lu: boolean;
     }>(
       `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
-              v.masque, c.domaine, o.currency as devise, jp.id as pack
+              v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu
          from pieces_v pv
          join organizations_v o on o.id = pv.tenant_id
          join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
@@ -2058,19 +2059,26 @@ export const capture = {
     // Une devise absente du référentiel ne se devine pas (R4) : les montants restent en unités mineures.
     const montant = (mineure: string) =>
       decimales === undefined ? mineure : depuisUniteMineure(Number(mineure), decimales);
+    /*
+     * Une rubrique que toutes les pièces de la grille n'impriment pas (`montre_si_lu` : la forme
+     * juridique d'une carte de la DGI) ne se montre que lue : son absence n'est pas un échec.
+     */
+    const champsLus = new Set(lus.filter((l) => l.valeur !== null).map((l) => l.champ_code));
     return construireLaVue(
       grille,
-      roles.map((r) => ({
-        section: r.section,
-        groupe: r.groupe,
-        role: r.role,
-        champ: r.champ_code,
-        sensChamp: r.sens_champ_code,
-        ordre: Number(r.ordre),
-        type: r.type ?? "texte",
-        masque: r.masque === null ? null : Number(r.masque),
-        domaine: r.domaine,
-      })),
+      roles
+        .filter((r) => !r.montre_si_lu || champsLus.has(r.champ_code))
+        .map((r) => ({
+          section: r.section,
+          groupe: r.groupe,
+          role: r.role,
+          champ: r.champ_code,
+          sensChamp: r.sens_champ_code,
+          ordre: Number(r.ordre),
+          type: r.type ?? "texte",
+          masque: r.masque === null ? null : Number(r.masque),
+          domaine: r.domaine,
+        })),
       lus.map((l) => ({
         champ: l.champ_code,
         rang: l.rang === null ? null : Number(l.rang),

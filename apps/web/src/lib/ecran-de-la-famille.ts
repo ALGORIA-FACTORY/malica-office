@@ -233,6 +233,9 @@ export function controleDeLaFamille(
         texte: m.t("pme.famille.controle.different", { mf: matricule.inscrit ?? "" }),
       };
     if (e.statut === "absent") return { ton: "am", texte: m.t("pme.famille.controle.absent") };
+    // Rien trouvé sur la carte : le matricule de la fiche est dit, l'écran ne parle pas d'échec.
+    if (e.statut === "illisible" && matricule.inscrit)
+      return { ton: "am", texte: m.t("pme.famille.controle.pasTrouve", { mf: matricule.inscrit }) };
     return {
       ton: "am",
       texte: m.t(e.statut === "illisible" ? "fiche.mf.illisible" : "fiche.mf.partiel"),
