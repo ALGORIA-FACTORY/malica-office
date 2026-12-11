@@ -96,12 +96,12 @@ select jp.id, 'carte_identification_fiscale', m.ordre, m.motif, false, '{}'::jso
  cross join (values
    -- Le matricule, ses cases de gauche à droite : établissement, catégorie, TVA, identifiant.
    (1,
-    $m$(?:^|\n)[ \t]*(?<numero_etablissement>\d{3})[ \t]+(?<code_categorie>[MCPNE])[ \t]+(?<code_tva>[ABPDN])[ \t]+(?<identifiant_unique>\d{7})[ \t]*/?[ \t]*(?<cle_controle>[A-HJ-NP-TV-Z])(?![\p{L}\d])$m$,
+    $m$(?:^|\n)[ \t]*(?<numero_etablissement>\d{3})[ \t]+(?<code_categorie>[MCPNE])[ \t]+(?<code_tva>[ABPDN])[ \t]+(?<identifiant_unique>\d{7})[ \t]*/?[ \t]*(?<cle_controle>[A-Z])(?![\p{L}\d])$m$,
     '{"matricule_fiscal_complet": "{identifiant_unique}{cle_controle}/{code_tva}/{code_categorie}/{numero_etablissement}"}',
     'Carte d''identification fiscale de la DGI relevée le 11 décembre 2026 : tableau « N° établissement secondaire | Code Catégorie | Code TVA | Matricule Fiscal », les valeurs sous les intitulés.'),
    -- Les mêmes cases lues de droite à gauche (le sens de l'arabe).
    (2,
-    $m$(?<![\p{L}\d])(?<identifiant_unique>\d{7})[ \t]*/?[ \t]*(?<cle_controle>[A-HJ-NP-TV-Z])[ \t]+(?<code_tva>[ABPDN])[ \t]+(?<code_categorie>[MCPNE])[ \t]+(?<numero_etablissement>\d{3})(?!\d)$m$,
+    $m$(?<![\p{L}\d])(?<identifiant_unique>\d{7})[ \t]*/?[ \t]*(?<cle_controle>[A-Z])[ \t]+(?<code_tva>[ABPDN])[ \t]+(?<code_categorie>[MCPNE])[ \t]+(?<numero_etablissement>\d{3})(?!\d)$m$,
     '{"matricule_fiscal_complet": "{identifiant_unique}{cle_controle}/{code_tva}/{code_categorie}/{numero_etablissement}"}',
     'Carte d''identification fiscale de la DGI (11 décembre 2026) : les cases du matricule lues dans l''ordre de l''arabe, de droite à gauche.'),
    -- La case du matricule illisible (imprimée par-dessus son intitulé) : les trois autres cases.
@@ -111,7 +111,7 @@ select jp.id, 'carte_identification_fiscale', m.ordre, m.motif, false, '{}'::jso
     'Carte d''identification fiscale de la DGI (11 décembre 2026) : sur la carte relevée, la valeur de la case « Matricule Fiscal » chevauche son intitulé et ne se lit pas ; les trois autres cases se lisent.'),
    -- Le matricule écrit d'un seul tenant : ses cases se lisent aussi.
    (4,
-    $m$(?<![\p{L}\d])(?<identifiant_unique>\d{7})[ \t]*(?<cle_controle>[A-HJ-NP-TV-Z])[ \t]*/[ \t]*(?<code_tva>[ABPDN])[ \t]*/[ \t]*(?<code_categorie>[MCPNE])[ \t]*/[ \t]*(?<numero_etablissement>\d{3})(?!\d)$m$,
+    $m$(?<![\p{L}\d])(?<identifiant_unique>\d{7})[ \t]*(?<cle_controle>[A-Z])[ \t]*/[ \t]*(?<code_tva>[ABPDN])[ \t]*/[ \t]*(?<code_categorie>[MCPNE])[ \t]*/[ \t]*(?<numero_etablissement>\d{3})(?!\d)$m$,
     '{}',
     'Forme pleine du matricule fiscal (ref.identifiant_formats, TN) : identifiant, clé, code TVA, code catégorie, établissement.'),
    -- La raison sociale, au-dessus ou devant « Nom et prénom ».

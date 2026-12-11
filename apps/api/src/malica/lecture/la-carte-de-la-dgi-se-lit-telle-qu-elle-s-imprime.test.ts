@@ -208,6 +208,24 @@ describe(
       assert.equal(lus["numero_etablissement"]?.valeur, "000");
     });
 
+    it("toute lettre de contrôle se lit : le format du pack n'en exclut aucune", () => {
+      const { contexte: grille, devise } = contexte;
+      for (const lettre of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+        const lus = lireParLesMotifs(
+          jetonsDuSudoku(
+            plan([...ENTETE, ...cases(`${MATRICULE}${lettre}`), ...CORPS]),
+            devise,
+            grille,
+            false,
+          ),
+          grille,
+          devise.decimales,
+        ).champs;
+        assert.equal(lus["cle_controle"]?.valeur, lettre, `lettre ${lettre}`);
+        assert.equal(lus["code_tva"]?.valeur, "A", `lettre ${lettre}`);
+      }
+    });
+
     it("un OCR qui perd les accents, les lettres des cases et garde les pointillés", () => {
       // Ce que l'OCR local rend d'une carte de ce modèle (relevé du 11 décembre 2026) : sans
       // accents, « No » pour « N° », les lettres M et A des cases perdues, la case du matricule
