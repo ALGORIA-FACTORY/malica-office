@@ -222,7 +222,7 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
 
   it("remplacer exige REMPLACER=oui, puis échange la base cible", async () => {
     await supprimer(CIBLE);
-    await avec(admin, "postgres", (c) => c.query(`create database ${CIBLE}`));
+    await avec(admin, "postgres", (c) => c.query(`create database ${CIBLE} template template0`));
     // L'instantané d'avant celui dont la signature a été altérée : le premier.
     const premier = await lancer("restic", ["snapshots", "--tag", "base", "--json"]);
     assert.equal(premier.code, 0, premier.sortie);
