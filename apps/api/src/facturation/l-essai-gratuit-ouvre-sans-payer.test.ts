@@ -104,8 +104,10 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       const jour = await jourDe(db);
+      // Une base neuve porte l'essai décidé le 11 décembre 2026 (20261231667300) ; 0 = pas d'essai.
+      await reglerLEssai(db, s, 0);
       const avant = await uneEntree(db, jour);
-      assert.equal(await essai(db, avant.licence), null, "sans réglage, pas d'essai");
+      assert.equal(await essai(db, avant.licence), null, "à 0 jour, pas d'essai");
 
       await reglerLEssai(db, s, 14);
       const apres = await uneEntree(db, jour);

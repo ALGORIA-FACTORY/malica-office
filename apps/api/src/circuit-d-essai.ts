@@ -17,7 +17,7 @@ import { lireLaPieceDEssai } from "./lecture-d-essai.ts";
 import { office } from "./depots/office.ts";
 import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
-import { inviteeParLaComptabilite } from "./personne-d-essai.ts";
+import { inviteeParLaComptabilite, sansEssai } from "./personne-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
 import { ouvrirLOffreEnBase } from "./facturation/ouvrir-une-offre.ts";
 
@@ -205,7 +205,11 @@ export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
     deposer,
     lire,
     priseEnCharge,
-    inviteeParLaComptabilite: () => inviteeParLaComptabilite(admin, pme, gens.expert.id),
+    // Amenée par sa comptabilité : ni invitation à refaire, ni essai (20261231667300).
+    inviteeParLaComptabilite: async () => {
+      await inviteeParLaComptabilite(admin, pme, gens.expert.id);
+      await sansEssai(admin, pme);
+    },
     fermer,
   };
 }

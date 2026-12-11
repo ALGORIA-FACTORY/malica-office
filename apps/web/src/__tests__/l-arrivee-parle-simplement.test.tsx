@@ -354,6 +354,17 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
     expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });
     expect(arrivee.marquer).not.toHaveBeenCalled();
   });
+
+  it("une comptabilité créée depuis une invitation revient à l'invitation (11 déc. 2026)", async () => {
+    recherche.valeur = { nature: "cabinet", suite: "/invitation" };
+    await remplir();
+    expect(
+      screen.getByRole("radio", { name: "arrivee.societe.cabinet" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/invitation" }));
+    expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });
+  });
 });
 
 describe("4.3 — la bienvenue ne promet que ce qu'on peut faire", () => {

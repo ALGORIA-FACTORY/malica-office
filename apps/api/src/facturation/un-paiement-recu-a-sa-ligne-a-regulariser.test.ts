@@ -71,7 +71,14 @@ const laTour = (db: pg.PoolClient, operateur: string) =>
   enPersonne(
     db,
     operateur,
-    async () => (await db.query<DeLaTour>("select * from plateforme.a_traiter()")).rows,
+    // Les réglages de la tour qui manquent à une base d'épreuve (banque, prestataire…) ont leur propre
+    // épreuve (`une-base-neuve-dit-ses-reglages-manquants`) : ici, seulement ce qu'un paiement fait naître.
+    async () =>
+      (
+        await db.query<DeLaTour>(
+          "select * from plateforme.a_traiter() where famille not like 'reglage\\_manquant\\_%'",
+        )
+      ).rows,
   );
 
 /** Une PME, une demande à payer (donc un paiement), un opérateur. */

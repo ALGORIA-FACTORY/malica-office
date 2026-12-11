@@ -21,7 +21,7 @@ import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { identite } from "../depots/identite.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
-import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
+import { inviteeParLaComptabilite, personnesDEssai, sansEssai } from "../personne-d-essai.ts";
 
 import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
 
@@ -74,6 +74,7 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
     // La comptabilité a invité son client dans Malica : elle peut lui attribuer un abonnement.
     await inviteeParLaComptabilite(admin, pme, expert.id);
+    await sansEssai(admin, pme);
     // Le cabinet attribue Team ; la PME accepte : le cabinet devient payeur.
     // Les portes `acces_*` datent leurs effets du jour de la plateforme : un émetteur existe le temps des deux appels.
     await leTempsDUnEmetteur(admin, cabinet, async () => {

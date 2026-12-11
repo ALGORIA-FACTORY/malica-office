@@ -12,7 +12,7 @@ import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { identite } from "../depots/identite.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
-import { inviteeParLaComptabilite } from "../personne-d-essai.ts";
+import { inviteeParLaComptabilite, sansEssai } from "../personne-d-essai.ts";
 
 import { leTempsDUnEmetteur } from "./decor-d-avance.ts";
 
@@ -63,6 +63,7 @@ describe("la proposition retirée ne s'accepte plus", { skip: !BASE_CONFIGUREE }
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
     await inviteeParLaComptabilite(admin, pme, expert.id);
+    await sansEssai(admin, pme);
   });
 
   after(async () => {

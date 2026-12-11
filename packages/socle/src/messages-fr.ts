@@ -1987,7 +1987,7 @@ export const fr = {
   "invitation.titre": "Votre espace est prêt.",
   "invitation.titreLienMort": "Ce lien n'ouvre rien.",
   "invitation.anonyme":
-    "Pour rejoindre votre dossier, créez votre accès — ou connectez-vous — avec l'adresse à laquelle votre comptabilité vous a invité.",
+    "Pour répondre à cette invitation, créez votre accès — ou connectez-vous — avec l'adresse qui l'a reçue.",
   "invitation.creer": "Créer mon accès",
   "invitation.connecter": "J'ai déjà un accès",
   "invitation.dossier": "{cabinet} a ouvert le dossier de {pme}, et vous invite à le rejoindre.",
@@ -1996,13 +1996,15 @@ export const fr = {
     "Vous êtes connecté avec une autre adresse. Déconnectez-vous, puis entrez avec {email}.",
   "invitation.comptabilite": "{pme} vous invite à tenir sa comptabilité.",
   "invitation.comptabilite.choisir": "La comptabilité qui accepte",
-  "invitation.comptabilite.creer": "Ou créez votre comptabilité",
+  "invitation.comptabilite.aucune":
+    "Pour accepter, créez d'abord l'espace de votre comptabilité. Vous reviendrez ici ensuite.",
+  "invitation.comptabilite.creer": "Créer ma comptabilité",
   "invitation.comptabilite.accepter": "Accepter le mandat",
   "invitation.rejoindre": "Rejoindre mon espace",
   "invitation.plusValable":
-    "Ce lien n'est plus valable. Demandez-en un nouveau à votre comptabilité.",
+    "Ce lien n'est plus valable. Demandez-en un nouveau à la personne qui vous a invité.",
   "invitation.introuvable":
-    "Ce lien n'ouvre aucun dossier. Vérifiez-le, ou demandez-en un nouveau à votre comptabilité.",
+    "Ce lien n'ouvre aucun dossier. Vérifiez-le, ou demandez-en un nouveau à la personne qui vous a invité.",
   "cab.clients.termines.titre": "Mandats terminés",
   "cab.clients.termines.periode": "Du {debut} au {fin}",
   "cab.notif.motif": "Motif : {motif}",
@@ -7015,6 +7017,12 @@ export const fr = {
   "tour.atraiter.compteur": "{count} à traiter",
   "tour.atraiter.cause": "Cause",
   "tour.atraiter.depuis": "Depuis le {date}",
+  "tour.atraiter.famille.reglage_manquant_emetteur": "Émetteur des factures non désigné",
+  "tour.atraiter.famille.reglage_manquant_banque": "Coordonnées bancaires non réglées",
+  "tour.atraiter.famille.reglage_manquant_paiement": "Paiement en ligne non réglé",
+  "tour.atraiter.famille.reglage_manquant_facturation_pme":
+    "Facturation des sociétés jamais ouverte",
+  "tour.atraiter.regler_dans_la_section": "Régler",
   "tour.atraiter.sans_porte": "Pas encore de geste dans la tour pour cet état.",
   "tour.atraiter.reference": "Référence du prestataire ou du remboursement",
   "tour.atraiter.unites": "Unités encaissées (millimes), signées par vous",
