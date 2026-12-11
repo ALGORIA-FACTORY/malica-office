@@ -221,17 +221,6 @@ fn a_un_chiffre_pres(a: &str, b: &str) -> bool {
             .all(|(x, y)| x == y || (x.is_ascii_digit() && y.is_ascii_digit()))
 }
 
-/// Les chiffres qu'un OCR rend à la place d'une lettre de même dessin. Ce n'est pas une
-/// règle d'un pays (R4) : c'est la forme des glyphes, la même pour tout alphabet latin.
-const GLYPHES_CONFONDUS: [(char, char); 6] = [
-    ('0', 'O'),
-    ('1', 'I'),
-    ('2', 'Z'),
-    ('5', 'S'),
-    ('6', 'G'),
-    ('8', 'B'),
-];
-
 /// Deux réparations d'une lecture d'identifiant, toutes deux sous la lettre de contrôle
 /// du pack (`ref.identifiant_controles`) : une valeur réparée n'est retenue que si la
 /// lettre calculée sur son noyau est celle qu'elle porte. Sans règle de contrôle, rien
@@ -287,7 +276,9 @@ impl<'c> Reparations<'c> {
             let Some(attendue) = self.controle.lettre(&noyau) else {
                 continue;
             };
-            if GLYPHES_CONFONDUS
+            if self
+                .controle
+                .glyphes_confondus
                 .iter()
                 .any(|&(chiffre, lettre)| c[i] == chiffre && lettre == attendue)
             {
@@ -4087,5 +4078,55 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             }
         };
         champs.insert(ch.code.clone(), sortie);
+    }
+}
+
+#[cfg(test)]
+mod les_glyphes_viennent_du_pack {
+    use super::Reparations;
+    use crate::entree::Controle;
+
+    /// La règle du pack d'essai (`ref.identifiant_controles`), avec la table des glyphes que la
+    /// base lui joint (`ref.glyphes_confondus`), ou une table donnée.
+    fn controle(glyphes: &[(char, char)]) -> Controle {
+        Controle {
+            poids: vec![7, 6, 5, 4, 3, 2, 1],
+            modulo: 23,
+            alphabet: "ABCDEFGHJKLMNPQRSTVWXYZ".into(),
+            glyphes_confondus: glyphes.to_vec(),
+        }
+    }
+
+    #[test]
+    fn une_lettre_lue_en_chiffre_ne_se_repare_que_par_la_table_du_pack() {
+        // 1000009 appelle S, 1000003 appelle L, 1000007 appelle Q (somme pondérée mod 23).
+        let table = [('5', 'S'), ('1', 'L'), ('0', 'Q')];
+        let c = controle(&table);
+        let r = Reparations::nouvelles("[0-9]{7}[A-Z]", &c);
+        assert_eq!(
+            r.lettre_lue_en_chiffre("10000095").as_deref(),
+            Some("1000009S")
+        );
+        assert_eq!(
+            r.lettre_lue_en_chiffre("10000031").as_deref(),
+            Some("1000003L")
+        );
+        assert_eq!(
+            r.lettre_lue_en_chiffre("10000070").as_deref(),
+            Some("1000007Q")
+        );
+
+        // La même lecture, sans la paire en base : rien n'est réparé.
+        let vide = controle(&[]);
+        let r = Reparations::nouvelles("[0-9]{7}[A-Z]", &vide);
+        assert_eq!(r.lettre_lue_en_chiffre("10000095"), None);
+    }
+
+    #[test]
+    fn un_chiffre_qui_ne_ressemble_pas_a_la_lettre_attendue_reste_tel_quel() {
+        let c = controle(&[('5', 'S'), ('8', 'B')]);
+        let r = Reparations::nouvelles("[0-9]{7}[A-Z]", &c);
+        // 1000009 appelle S : un 8 lu n'est pas un S, la lettre calculée ne s'invente pas.
+        assert_eq!(r.lettre_lue_en_chiffre("10000098"), None);
     }
 }

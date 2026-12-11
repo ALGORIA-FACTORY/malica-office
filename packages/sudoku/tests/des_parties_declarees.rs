@@ -273,7 +273,9 @@ fn un_numero_colle_a_son_libelle_qui_a_la_forme_d_une_reference_est_conforme() {
 fn avec_groupes_et_adresses(id: &str) -> Value {
     let mut e = entree(id);
     e["pack"]["controles"] = json!({"matricule_fiscal": {
-        "poids": [7, 6, 5, 4, 3, 2, 1], "modulo": 23, "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ"}});
+        "poids": [7, 6, 5, 4, 3, 2, 1], "modulo": 23, "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
+        "glyphes_confondus": [["0", "O"], ["0", "Q"], ["1", "I"], ["1", "L"], ["1", "|"],
+                              ["5", "S"], ["8", "B"], ["6", "G"], ["2", "Z"]]}});
     for p in e["grille"]["preuves"].as_array_mut().expect("preuves") {
         if p["expression"]["op"] == "parties" {
             p["expression"]["groupes_emetteur"] = json!("code_tva_categorie_etablissement");

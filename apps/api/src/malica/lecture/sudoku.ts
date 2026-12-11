@@ -726,6 +726,7 @@ export async function lireLeContexteDuSudoku(
               poids: [...regles.matricule.controle.poids],
               modulo: regles.matricule.controle.modulo,
               alphabet: regles.matricule.controle.alphabet,
+              glyphes_confondus: regles.matricule.confusions.map((g) => [g.chiffre, g.glyphe]),
             },
           }
         : {},

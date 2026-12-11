@@ -11,6 +11,7 @@ const FORMAT: FormatDuMatricule = {
   separateur: "/",
   etiquettes: [],
   controle: null,
+  confusions: [],
 };
 
 describe("le masque du matricule fiscal", () => {

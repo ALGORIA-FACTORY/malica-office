@@ -58,7 +58,7 @@ export async function lireLesReglesDeLecture(
   packId: string,
   jour: string,
 ): Promise<ReglesDeLecture> {
-  const [conventions, mois, formats, controles, mots, unites, motsDesDates, reglages] =
+  const [conventions, mois, formats, controles, mots, unites, motsDesDates, reglages, glyphes] =
     await Promise.all([
       db.query<{
         ordre: ConventionDeDate["ordre"];
@@ -117,6 +117,13 @@ export async function lireLesReglesDeLecture(
         order by code, valid_from desc`,
         [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX]],
       ),
+      // Les glyphes qu'une OCR rend à la place d'un chiffre : une table pour le Socle, l'écran
+      // et le sudoku (audit de la lecture du 11 décembre 2026).
+      db.query<{ chiffre: string; glyphe: string }>(
+        `select chiffre, glyphe from ref.glyphes_confondus
+        where pack_version_id = $1 and ${EN_VIGUEUR} order by glyphe collate "C"`,
+        [packId, jour],
+      ),
     ]);
 
   const convention = conventions.rows[0];
@@ -126,6 +133,8 @@ export async function lireLesReglesDeLecture(
     throw new Error(`lecture : aucune forme de lecture du matricule au pack (${jour})`);
   }
   const controle = controles.rows[0];
+  if (glyphes.rows.length === 0)
+    throw new Error(`lecture : aucun glyphe confondu au pack (${jour})`);
   const reglage = (code: string): number => {
     const v = reglages.rows.find((r) => r.code === code)?.value_num;
     if (v === null || v === undefined)
@@ -166,6 +175,7 @@ export async function lireLesReglesDeLecture(
             effet: controle.effet,
           }
         : null,
+      confusions: glyphes.rows.map((g) => ({ chiffre: g.chiffre, glyphe: g.glyphe })),
     },
     codeDuMatricule: MATRICULE,
     lettres,
