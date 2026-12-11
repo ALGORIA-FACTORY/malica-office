@@ -33,11 +33,19 @@ on:
 jobs:
   bout-en-bout:
     runs-on: ubuntu-latest
+    # Tirer l\'image Postgres du miroir GHCR.
+    permissions:
+      contents: read
+      packages: read
     if: github.repository_owner != '' # ne tourne pas sur un fork sans secrets
 
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        image: ghcr.io/algoria-factory/malica-postgres:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        # Le miroir GHCR du dépôt (job image-postgres de ci.yml) : plus de Docker Hub.
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: malica

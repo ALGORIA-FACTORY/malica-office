@@ -523,6 +523,9 @@
  * toute l'application — et jamais le vermillon, qui dit « refusé ». */
 [data-surface="pme"] .etat[data-k="plafond"]   i { background: var(--mg) }
 [data-surface="pme"] .etat[data-k="plafond"]     { color: var(--mg) }
+/* Privée : un état, pas une erreur — gris, comme ce qui situe. */
+[data-surface="pme"] .etat[data-k="prive"]     i { background: var(--t3) }
+[data-surface="pme"] .etat[data-k="prive"]       { color: var(--t3) }
 
 /* --- la barre de progression (charges, plafond, solde) ------------------- */
 [data-surface="pme"] .bar {
@@ -548,6 +551,7 @@
  * bordure : les deux seules vraies ombres de l'application sont ailleurs. */
 [data-surface="pme"] .manque[data-k="refus"]   { box-shadow: inset 0 0 0 1.5px var(--ve) }
 [data-surface="pme"] .manque[data-k="plafond"] { box-shadow: inset 0 0 0 1.5px var(--mg) }
+[data-surface="pme"] .manque[data-k="prive"]   { box-shadow: inset 0 0 0 1px var(--dl) }
 
 /* --- une note de Malica, en pied de bloc ---------------------------------
  * `.foot` etait declaree DEUX fois — ici, puis plus bas dans le pont, qui
@@ -3463,6 +3467,14 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .essai button{flex:none;border:0;border-radius:var(--r-pill);background:var(--acc);color:var(--on-acc);font:inherit;font-size:.8125rem;font-weight:700;padding:.5rem 1rem;min-height:44px;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 [data-surface="pme"] .essai button:disabled{opacity:.6;cursor:default}
 [data-surface="pme"] .essai[data-essai-alerte]{background:var(--am-d);color:var(--am);box-shadow:inset 0 0 0 1px var(--am)}
+/* Ce qui est dû : la pilule de l'essai, en Amber ; la phrase porte un montant et une date, elle
+   tient sur deux lignes : les coins s'arrondissent sans faire une gélule (11 décembre 2026). */
+[data-surface="pme"] .essai[data-a-payer]{border-radius:var(--r-lg);padding:.75rem .75rem .75rem 1rem}
+[data-surface="pme"] .essai[data-a-payer] p{font-weight:500}
+/* L'avis d'un abonnement résilié ou fermé : une carte du dessin, cerclée de sa couleur d'état. */
+[data-surface="pme"] .avis-abonnement{border-radius:var(--r-lg);background:var(--d1);padding:1.5rem;box-shadow:inset 0 0 0 1px var(--dl)}
+[data-surface="pme"] .avis-abonnement[data-ton="am"]{box-shadow:inset 0 0 0 1px var(--am)}
+[data-surface="pme"] .avis-abonnement[data-ton="ve"]{box-shadow:inset 0 0 0 1px var(--ve)}
 [data-surface="pme"] .essai[data-essai-alerte] button{background:var(--am);color:var(--am-d)}
 .dark [data-surface="pme"] .essai[data-essai-alerte]{background:var(--d1)}
 .dark [data-surface="pme"] .essai[data-essai-alerte] button{color:var(--bg)}

@@ -1,0 +1,19 @@
+-- Deux décisions d'abonnement prises dans la même transaction gardent leur ordre
+-- (11 décembre 2026).
+--
+-- POURQUOI. La décision « en vigueur » des réglages d'abonnement est la plus récente :
+-- `order by decide_le desc, id desc limit 1`. `decide_le` valait `now()`, l'heure du
+-- DÉBUT de la transaction : deux décisions prises dans la même transaction portaient la
+-- même heure, et l'égalité se tranchait par `id`, un uuid tiré au hasard. La CI l'a
+-- montré sur main (l-essai-gratuit-ouvre-sans-payer : 0 jour, puis 14, et la base
+-- retenait 0 une fois sur deux).
+--
+-- CE QUI CHANGE. `decide_le` prend `clock_timestamp()`, l'heure réelle de l'écriture,
+-- comme parametrage.reglages_comptables depuis le 8 novembre 2026. Seul le DÉFAUT change ;
+-- aucune ligne n'est réécrite.
+--
+-- CE QUI NE CHANGE PAS, exprès. Les autres tables à `decide_le` gardent `now()` : certaines
+-- comparent cette heure à d'autres colonnes datées de la même transaction (la fabrique juge
+-- une version sur les exécutions inscrites depuis sa promotion), et l'heure réelle les
+-- placerait avant. Chacune se juge à part, sur preuve.
+alter table plateforme.reglages_abonnement alter column decide_le set default clock_timestamp();

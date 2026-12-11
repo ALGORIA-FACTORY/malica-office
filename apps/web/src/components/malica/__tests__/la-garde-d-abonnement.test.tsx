@@ -101,27 +101,18 @@ describe("la garde d'abonnement", () => {
     expect(screen.getByText("contenu")).toBeTruthy();
   });
 
-  it("un solde déjà déduit se dit, avec ce qui reste à payer", async () => {
-    api.echeance = { ...DU, credit_deduit: "6.950" };
-    monter();
-    const ligne = await screen.findByText(/^pme\.abonnement\.aPayer\.credit /);
-    expect(ligne.textContent).toContain("6,950\u00A0TND");
-    expect(ligne.textContent).toContain("22,610\u00A0TND");
-  });
-
-  it("un premier paiement ne se dit jamais « à renouveler » (ONB-01, UX-06, REV-25)", async () => {
-    api.echeance = { ...DU, premiere: true };
-    monter();
-    expect(await screen.findByText(/^pme\.abonnement\.aPayer\.premiere /)).toBeTruthy();
-    expect(screen.queryByText(/^pme\.abonnement\.aPayer /)).toBeNull();
-  });
-
-  it("un premier paiement avec un solde déjà déduit se dit, lui aussi, sans « renouveler »", async () => {
-    api.echeance = { ...DU, premiere: true, credit_deduit: "6.950" };
-    monter();
-    const ligne = await screen.findByText(/^pme\.abonnement\.aPayer\.premiere\.credit /);
-    expect(ligne.textContent).toContain("6,950\u00A0TND");
-    expect(ligne.textContent).toContain("22,610\u00A0TND");
+  it("le bandeau dit l'échéance, sans montant ni solde : ils sont sur la page de paiement", async () => {
+    for (const echeance of [
+      { ...DU, credit_deduit: "6.950" },
+      { ...DU, premiere: true },
+      { ...DU, premiere: true, credit_deduit: "6.950" },
+    ]) {
+      api.echeance = echeance;
+      monter();
+      const ligne = await screen.findByText(/^pme\.abonnement\.aPayer /);
+      expect(ligne.textContent).not.toMatch(/TND|montant|credit/);
+      cleanup();
+    }
   });
 
   it("un renouvellement garde son mot", async () => {

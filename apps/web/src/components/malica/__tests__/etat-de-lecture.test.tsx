@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 
-import { EtatDeLecture } from "../lecture-refusee";
+import { EtatDeLecture, RefusDeLecture } from "../lecture-refusee";
 
 describe("l'état de lecture d'une pièce, dans une liste", () => {
   afterEach(cleanup);
@@ -31,5 +31,22 @@ describe("l'état de lecture d'une pièce, dans une liste", () => {
       />,
     );
     expect(screen.getByText("pme.refus.plafond_atteint")).toBeTruthy();
+  });
+
+  it("dit une pièce privée d'un ton neutre, pas du vermillon de l'erreur", () => {
+    render(<EtatDeLecture refus={null} vis="personnel" />);
+    expect(screen.getByText("pme.refus.titre").getAttribute("data-k")).toBe("prive");
+  });
+
+  it("garde le vermillon pour un vrai refus et le marigold pour le plafond", () => {
+    const { container } = render(
+      <>
+        <RefusDeLecture motif="format_illisible" dateLisible={null} />
+        <RefusDeLecture motif="plafond_atteint" dateLisible={null} />
+        <RefusDeLecture motif="piece_personnelle" dateLisible={null} />
+      </>,
+    );
+    const tons = [...container.querySelectorAll(".manque")].map((n) => n.getAttribute("data-k"));
+    expect(tons).toEqual(["refus", "plafond", "prive"]);
   });
 });

@@ -4971,8 +4971,6 @@ export const fr = {
   "tour.soldes.doubles#one": "un lien payé deux fois",
   "tour.soldes.doubles#other": "{count} liens payés deux fois",
   "tour.soldes.depuis": "depuis le {date}",
-  "pme.abonnement.aPayer.credit":
-    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
   "pme.reglages.recharges.aPayer": "À payer : ses lectures s'ouvrent au paiement.",
   "pme.reglages.recharges.auto.indisponible":
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
@@ -5067,12 +5065,7 @@ export const fr = {
   "notif.kind.essai.fin_proche": "Votre essai gratuit se termine bientôt.",
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
-  "pme.abonnement.aPayer":
-    "Votre abonnement est à régler : {montant} TTC au plus tard le {date}. La facture naît au paiement.",
-  "pme.abonnement.aPayer.premiere":
-    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}. La facture naît au paiement.",
-  "pme.abonnement.aPayer.premiere.credit":
-    "Votre abonnement est à payer : {montant} TTC à régler au plus tard le {date}, votre solde de {credit} déjà déduit. La facture naît au paiement.",
+  "pme.abonnement.aPayer": "Le paiement de votre abonnement est dû le {date}.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
   "pme.abonnement.resiliee.titre": "Votre abonnement est résilié",

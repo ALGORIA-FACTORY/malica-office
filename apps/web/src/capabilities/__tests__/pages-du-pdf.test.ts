@@ -47,4 +47,24 @@ describe("pagesJpegDuPdf", () => {
     );
     expect(pagesJpegDuPdf(tronque)).toEqual([]);
   });
+
+  it("lit la longueur donnée par renvoi (« /Length 5 0 R »), comme l'écrivent les scanners", async () => {
+    // La forme d'un PDF 1.3 de scanner (relevée le 11 décembre 2026) : la longueur du flux
+    // est un objet à part, écrit APRÈS le flux.
+    const jpeg = image(40, 900);
+    const avant = new TextEncoder().encode(
+      "%PDF-1.3\n4 0 obj\n<<\n/Length 5 0 R\n/Type /XObject\n/Subtype /Image\n" +
+        "/Filter [ /DCTDecode ]\n>>\nstream\n",
+    );
+    const apres = new TextEncoder().encode(
+      `\nendstream\nendobj\n5 0 obj\n${jpeg.length}\nendobj\ntrailer<<>>\n%%EOF\n`,
+    );
+    const pdf = new Uint8Array(avant.length + jpeg.length + apres.length);
+    pdf.set(avant, 0);
+    pdf.set(jpeg, avant.length);
+    pdf.set(apres, avant.length + jpeg.length);
+    const pages = pagesJpegDuPdf(pdf);
+    expect(pages).toHaveLength(1);
+    expect(new Uint8Array(await pages[0]!.arrayBuffer())).toEqual(jpeg);
+  });
 });

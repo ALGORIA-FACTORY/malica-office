@@ -309,3 +309,43 @@
     font-size: 0.875rem;
   }
 }
+
+/*
+ * Les gestes d'une pièce pas encore lue (11 décembre 2026) : dès la tablette, sur une
+ * ligne, chaque bouton à la taille de son mot, le principal en tête — pas une barre
+ * pleine largeur au bureau.
+ */
+@media (min-width: 600px) {
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-dec-sobre.en-ligne .f-dec-gestes.pile {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-dec-sobre.en-ligne .f-dec-gestes.pile > button {
+    flex: 0 0 auto;
+    width: auto;
+    padding-inline: 1.25rem;
+    white-space: nowrap;
+  }
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-dec-sobre.en-ligne .f-dec-gestes.pile > button.sup {
+    margin-inline-start: auto;
+  }
+}
+/* Sur une pièce privée pas encore lue, « Classer » n'a pas de cadre dans le cadre : la phrase, puis le geste. */
+[data-surface="pme"] [data-ecran="dossier"].fam .f-prive .f-dec.f-dec-sobre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+@media (min-width: 600px) {
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-prive .f-dec-gestes.pile {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-prive .f-dec-gestes.pile > button {
+    flex: 0 0 auto;
+    width: auto;
+    padding-inline: 1.25rem;
+    white-space: nowrap;
+  }
+}
