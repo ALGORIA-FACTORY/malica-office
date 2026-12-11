@@ -138,9 +138,10 @@ jobs:
             echo "Déjà au miroir : $miroir@$empreinte"
             exit 0
           fi
-          # La source : l'image publiée par pgvector, à la même étiquette.
+          # La source : l'image publiée par pgvector, nommée par son empreinte (skopeo
+          # refuse une étiquette ET une empreinte ensemble) ; le miroir garde l'étiquette.
           skopeo copy --all --preserve-digests --retry-times 3 \
-            "docker://docker.io/pgvector/pgvector:$etiquette@$empreinte" \
+            "docker://docker.io/pgvector/pgvector@$empreinte" \
             "docker://$miroir:$etiquette"
           skopeo inspect --raw "docker://$miroir@$empreinte" >/dev/null
           echo "Recopiée : $miroir:$etiquette ($empreinte)"
