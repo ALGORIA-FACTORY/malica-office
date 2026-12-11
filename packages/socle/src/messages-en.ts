@@ -4812,8 +4812,6 @@ export const en: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "An offline payment is recorded through a platform door: it cannot be chosen as the online payment provider.",
   "tour.atraiter.famille.dossier_ferme_impaye": "File closed for non-payment",
-  "tour.atraiter.famille.montee_a_regler": "Upgrade awaiting payment",
-  "tour.atraiter.geste.regler_hors_ligne": "Record the payment received",
   "tour.atraiter.geste.prolonger": "Extend the deadline",
   "tour.atraiter.montant": "Amount received",
   "tour.atraiter.date": "Date received",
@@ -5023,6 +5021,7 @@ export const en: Dict = {
   "pme.payer.indisponible": "Not available here",
   "pme.payer.securise": "Secure payment by {prestataire}",
   "pme.payer.rienARegler": "This payment is no longer due.",
+  "pme.payer.carteBientot": "Card payment coming soon.",
   "refus.paiement.moyen_indisponible": "This payment method is not available.",
   "refus.compte.adresse_non_confirmee":
     "This account's address is not confirmed yet: the person must first open the link received by email.",

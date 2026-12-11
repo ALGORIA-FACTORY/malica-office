@@ -22,13 +22,12 @@ import type pg from "pg";
 
 import { tour } from "../depots/tour.ts";
 import { ADMIN, pool } from "./decor-d-avance.ts";
+import { payerEnLigne } from "./decor-de-facture.ts";
 import {
   aBlanc,
   compter,
   enTour,
-  jourDe,
   laTour,
-  porte,
   refus,
   unePmeFermeePourImpaye,
 } from "./decor-des-silences.ts";
@@ -158,13 +157,8 @@ describe("la tour solde une licence sans société", { skip: !ADMIN }, () => {
   it("une demande payée ne se retire pas, et sa facture ne bouge pas", async () => {
     await aBlanc(async (db) => {
       const f = await unePmeFermeePourImpaye(db);
-      const recu = await jourDe(db);
-      await porte(
-        db,
-        f.s.operateur,
-        "select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5) as r",
-        [f.demande, f.ttc, recu, "VIR-PAYE", "Virement reçu"],
-      );
+      // Payée en ligne : le prestataire constate l'argent reçu.
+      await payerEnLigne(db, f.pme.titulaire, f.paiement, "PAYE-EN-LIGNE");
       assert.equal(await etatDuPaiement(db, f.paiement), "paye");
       assert.match(
         await essai(db, f.s.operateur, "select plateforme.demande_retirer($1, $2) as r", [

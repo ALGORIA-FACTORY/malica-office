@@ -4604,8 +4604,6 @@ export const ar: Dict = {
   "refus.paiement.prestataire_hors_ligne":
     "تُسجَّل الدفعة خارج الإنترنت عبر باب في البرج: ولا تُختار كمزوّد للدفع عبر الإنترنت.",
   "tour.atraiter.famille.dossier_ferme_impaye": "ملف مغلق لعدم الدفع",
-  "tour.atraiter.famille.montee_a_regler": "ترقية في انتظار الدفع",
-  "tour.atraiter.geste.regler_hors_ligne": "تسجيل الدفعة المستلمة",
   "tour.atraiter.geste.prolonger": "تمديد الأجل",
   "tour.atraiter.montant": "المبلغ المستلم",
   "tour.atraiter.date": "تاريخ الاستلام",
@@ -4810,6 +4808,7 @@ export const ar: Dict = {
   "pme.payer.indisponible": "غير متاحة هنا",
   "pme.payer.securise": "دفع آمن عبر {prestataire}",
   "pme.payer.rienARegler": "لم يعد هذا الدفع مستحقًا.",
+  "pme.payer.carteBientot": "الدفع بالبطاقة متاح قريبًا.",
   "refus.paiement.moyen_indisponible": "وسيلة الدفع هذه غير متاحة.",
   "refus.compte.adresse_non_confirmee":
     "عنوان هذا الحساب غير مؤكَّد بعد: على الشخص أن يفتح أولًا الرابط المستلم بالبريد.",

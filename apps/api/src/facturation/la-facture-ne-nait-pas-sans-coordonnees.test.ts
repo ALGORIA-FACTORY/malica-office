@@ -6,13 +6,14 @@
  *
  * Le paiement en ligne exige les coordonnées complètes du payeur (`paiement_cgv_accepter`,
  * `refus.facturation.coordonnees_incompletes`). Les chemins HORS LIGNE ne les contrôlaient pas :
- * `demande_regler_hors_ligne`, `virement_encaisser`, `virement_constater` pouvaient faire naître une
- * facture sans matricule ni adresse. Or une facture émise est figée : seul un avoir la corrige.
+ * `virement_encaisser`, `virement_constater` (et la porte d'une demande réglée hors ligne, retirée le
+ * 11 décembre 2026 : une société ne paie jamais par virement) pouvaient faire naître une facture sans
+ * matricule ni adresse. Or une facture émise est figée : seul un avoir la corrige.
  *
  * Désormais UNE garde, à l'endroit où toute facture fige son client (déclencheur d'insertion), qui
  * s'appuie sur la même fonction que le paiement en ligne (`facturation.coordonnees_completes`) :
  *   - le refus est nommé (`refus.facturation.coordonnees_incompletes`) ;
- *   - un argent déjà constaté (règlement hors ligne d'une demande, relevé payé) n'est jamais perdu :
+ *   - un argent déjà constaté (relevé payé) n'est jamais perdu :
  *     la ligne `a_regulariser` le dit à la tour, qui reprend (`paiement_reprendre`) une fois les
  *     coordonnées saisies ;
  *   - un virement pas encore constaté est refusé net, sans rien écrire : la tour le rejoue ensuite ;
@@ -27,20 +28,17 @@ import { after, describe, it } from "node:test";
 import type pg from "pg";
 
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
-import { ADMIN, facturesDuTitulaire, pool } from "./decor-d-avance.ts";
+import { ADMIN, pool } from "./decor-d-avance.ts";
 import { uneFactureEmise } from "./decor-d-un-avoir.ts";
 import {
   aBlanc,
   compter,
-  dossierOuvert,
   jourDe,
   laFamille,
   porte,
   refus,
   enTour,
-  unePmeFermeePourImpaye,
   unReleveAEncaisser,
-  type PmeFermee,
   type UnReleve,
 } from "./decor-des-silences.ts";
 
@@ -62,14 +60,6 @@ async function coordonnees(db: Db, tenant: string, manque: Manque): Promise<void
   ]);
 }
 
-const regler = (db: Db, f: PmeFermee, ttc: string, le: string, ref: string) =>
-  porte<{ paiement: string; facture_id: string | null }>(
-    db,
-    f.s.operateur,
-    "select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5) as r",
-    [f.demande, ttc, le, ref, "Virement reçu hors ligne"],
-  );
-
 const reprendre = (db: Db, operateur: string, paiement: string) =>
   porte<{ effet: string }>(db, operateur, "select plateforme.paiement_reprendre($1, $2) as r", [
     paiement,
@@ -78,11 +68,6 @@ const reprendre = (db: Db, operateur: string, paiement: string) =>
 
 const lignesARegulariser = async (db: Db, operateur: string, paiement: string) =>
   (await laFamille(db, operateur, "paiement_a_regulariser")).filter((l) => l.objet_id === paiement);
-
-const periodesPayees = (db: Db, paiement: string) =>
-  compter(db, "select count(*) as n from facturation.periodes_payees where paiement_id = $1", [
-    paiement,
-  ]);
 
 const argentConstate = (db: Db, paiement: string) =>
   compter(
@@ -100,66 +85,6 @@ const MANQUES: Array<[Manque, string]> = [
 describe("une facture ne naît pas sans coordonnées complètes", { skip: !ADMIN }, () => {
   after(async () => {
     await pool?.end();
-  });
-
-  // ------------------------------------------------------------ demande réglée hors ligne
-  for (const [manque, dit] of MANQUES) {
-    it(`règlement hors ligne d'une demande ${dit} : l'argent est constaté, aucune facture ne naît, la tour le dit, la reprise la fait naître`, async () => {
-      await aBlanc(async (db) => {
-        const f = await unePmeFermeePourImpaye(db);
-        await coordonnees(db, f.pme.tenant, manque);
-        const jour = await jourDe(db);
-
-        const r = await regler(db, f, f.ttc, jour, "VIR-HL-1");
-        assert.equal(r.facture_id, null, "aucune facture ne naît sans coordonnées");
-        assert.equal(
-          (await facturesDuTitulaire(db, f.pme.licence)).length,
-          0,
-          "pas une seule facture",
-        );
-        assert.equal(await argentConstate(db, f.paiement), 1, "l'argent reçu est constaté");
-        assert.equal(await periodesPayees(db, f.paiement), 0, "aucune période ne s'ouvre");
-
-        const l = await lignesARegulariser(db, f.s.operateur, f.paiement);
-        assert.equal(l.length, 1, "la tour liste l'argent à régulariser");
-        assert.equal(l[0]!.cle_du_refus, CLE, "le refus est nommé");
-        assert.equal(l[0]!.porte, "plateforme.paiement_reprendre");
-
-        // Tant que les coordonnées manquent, la reprise est refusée, sans rien défaire.
-        await db.query("savepoint avant");
-        const encore = await enTour(db, f.s.operateur, () =>
-          refus(db, "select plateforme.paiement_reprendre($1, 'encore')", [f.paiement]),
-        );
-        await db.query("rollback to savepoint avant");
-        assert.match(encore?.message ?? "(accepté)", CLE_RE);
-        assert.equal((await lignesARegulariser(db, f.s.operateur, f.paiement)).length, 1);
-
-        // Les coordonnées saisies, la reprise fait naître UNE facture, réglée.
-        await coordonnees(db, f.pme.tenant, "rien");
-        await reprendre(db, f.s.operateur, f.paiement);
-        const factures = await facturesDuTitulaire(db, f.pme.licence);
-        assert.equal(factures.length, 1, "UNE facture après la reprise");
-        const f1 = await db.query<{ legal: string | null; adresse: string | null }>(
-          "select destinataire_legal_id as legal, client_adresse as adresse from facturation.factures where id = $1",
-          [factures[0]!.id],
-        );
-        assert.ok(f1.rows[0]!.legal, "la facture porte le matricule");
-        assert.ok(f1.rows[0]!.adresse, "la facture porte l'adresse");
-        assert.equal(await periodesPayees(db, f.paiement), 1, "la période s'ouvre");
-        assert.equal(await dossierOuvert(db, f.pme.tenant), true, "le dossier est ouvert");
-        assert.equal((await lignesARegulariser(db, f.s.operateur, f.paiement)).length, 0);
-      });
-    });
-  }
-
-  it("coordonnées complètes : le règlement hors ligne fait naître sa facture comme avant", async () => {
-    await aBlanc(async (db) => {
-      const f = await unePmeFermeePourImpaye(db);
-      const r = await regler(db, f, f.ttc, await jourDe(db), "VIR-HL-OK");
-      assert.ok(r.facture_id, "la facture est née");
-      assert.equal((await facturesDuTitulaire(db, f.pme.licence)).length, 1);
-      assert.equal((await lignesARegulariser(db, f.s.operateur, f.paiement)).length, 0);
-    });
   });
 
   // ------------------------------------------------------------ relevé, virement exact

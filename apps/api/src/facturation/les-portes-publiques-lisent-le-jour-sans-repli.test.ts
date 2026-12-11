@@ -189,7 +189,6 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "plateforme.cgv_en_vigueur(date)",
           "plateforme.cgv_regler(date,text,date,text)",
           "plateforme.demande_prolonger(uuid,date,text)",
-          "plateforme.demande_regler_hors_ligne(uuid,numeric,date,text,text)",
           "plateforme.emetteur_designer(uuid,date,text)",
           "plateforme.emetteur_en_vigueur()",
           "plateforme.facturation_prerequis_manquants()",

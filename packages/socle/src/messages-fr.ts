@@ -4943,8 +4943,6 @@ export const fr = {
   "refus.paiement.prestataire_hors_ligne":
     "Un règlement hors ligne se constate par une porte de la tour : il ne se choisit pas comme prestataire du paiement en ligne.",
   "tour.atraiter.famille.dossier_ferme_impaye": "Dossier fermé pour impayé",
-  "tour.atraiter.famille.montee_a_regler": "Montée en attente de règlement",
-  "tour.atraiter.geste.regler_hors_ligne": "Inscrire le règlement reçu",
   "tour.atraiter.geste.prolonger": "Prolonger le délai",
   "tour.atraiter.montant": "Montant reçu",
   "tour.atraiter.date": "Date de réception",
@@ -5156,6 +5154,7 @@ export const fr = {
   "pme.payer.indisponible": "Indisponible ici",
   "pme.payer.securise": "Paiement sécurisé par {prestataire}",
   "pme.payer.rienARegler": "Ce paiement n'est plus à régler.",
+  "pme.payer.carteBientot": "Paiement par carte bientôt disponible.",
   "refus.paiement.moyen_indisponible": "Ce moyen de paiement n'est pas disponible.",
   "refus.compte.adresse_non_confirmee":
     "L'adresse de ce compte n'est pas encore confirmée : la personne doit d'abord ouvrir le lien reçu par courriel.",

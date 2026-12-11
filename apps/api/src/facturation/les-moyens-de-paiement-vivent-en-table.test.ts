@@ -346,16 +346,16 @@ describe("les moyens de paiement vivent en table", { skip: !ADMIN }, () => {
     });
   });
 
-  it("un virement ne se propose que pour ce que la tour sait inscrire à réception", async () => {
+  it("un virement ne règle que le relevé d'une comptabilité : une société paie en ligne seulement", async () => {
     await aBlanc(async (db) => {
       const d = await unPaiement(db);
       const p = await sous(db, d.principal, () => facturation.mesPaiements(db));
       const demande = p.find((x) => x.paiement_id === d.paiement);
       assert.equal(demande?.objet, "montee_demandee");
-      assert.equal(demande?.par_virement, true, "la demande d'abonnement se règle par virement");
+      assert.equal(demande?.par_virement, false, "une société ne paie jamais par virement");
       const { rows } = await db.query<{ objet: string; oui: boolean; porte: string | null }>(
         `select o.objet, facturation.se_regle_par_virement(o.objet) as oui, o.porte
-           from (values ('montee_demandee', 'plateforme.demande_regler_hors_ligne(uuid,numeric,date,text,text)'),
+           from (values ('montee_demandee', null),
                         ('releve', 'plateforme.virement_constater(uuid,numeric,date,text,text)'),
                         ('recharge', null), ('facture', null), ('reglement', null)) as o(objet, porte)`,
       );
