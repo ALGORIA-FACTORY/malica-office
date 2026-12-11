@@ -5065,8 +5065,7 @@ export const fr = {
   "notif.kind.essai.fin_proche": "Votre essai gratuit se termine bientôt.",
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
-  "pme.abonnement.aPayer":
-    "Le paiement de votre abonnement est dû le {date}.",
+  "pme.abonnement.aPayer": "Le paiement de votre abonnement est dû le {date}.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
   "pme.abonnement.resiliee.titre": "Votre abonnement est résilié",

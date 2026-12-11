@@ -4934,8 +4934,7 @@ export const en: Dict = {
   "notif.kind.essai.fin_proche": "Your free trial ends soon.",
   "notif.kind.essai.termine": "Your free trial has ended.",
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
-  "pme.abonnement.aPayer":
-    "Your subscription payment is due on {date}.",
+  "pme.abonnement.aPayer": "Your subscription payment is due on {date}.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
   "pme.abonnement.resiliee.titre": "Your subscription is cancelled",

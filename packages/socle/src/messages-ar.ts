@@ -4722,8 +4722,7 @@ export const ar: Dict = {
   "notif.kind.essai.fin_proche": "تنتهي تجربتكم المجانية قريبًا.",
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
-  "pme.abonnement.aPayer":
-    "يحلّ أجل دفع اشتراككم في {date}.",
+  "pme.abonnement.aPayer": "يحلّ أجل دفع اشتراككم في {date}.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
   "pme.abonnement.resiliee.titre": "تمّ إنهاء اشتراككم",
