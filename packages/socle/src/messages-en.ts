@@ -6952,8 +6952,6 @@ export const en: Dict = {
   "arrivee.payer.bouton": "Pay {montant} {devise}",
   "arrivee.payer.slogan1": "You make money.",
   "arrivee.payer.slogan2": "Malica handles the paperwork.",
-  "arrivee.payer.cgv": "I accept the",
-  "arrivee.payer.cgv.lien": "terms of sale",
   "arrivee.payer.moyens": "{moyens} · secure page",
   "arrivee.paye.titre": "Payment successful",
   "arrivee.refuse.titre": "Payment declined",

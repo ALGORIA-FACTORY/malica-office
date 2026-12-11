@@ -445,7 +445,7 @@ describe("C1 — « C'est exact » mène à l'offre, puis à la comptabilité et
     expect(window.sessionStorage.getItem("malica.arrivee-en-cours")).toBe("1");
   });
 
-  it("les offres se choisissent dans l'étape ; celle du site est choisie d'avance, rien n'est souscrit", async () => {
+  it("les offres se choisissent dans l'étape ; celle du site est signalée, jamais choisie d'avance (11 déc. 2026)", async () => {
     etapeDeLaSuite.valeur = "forfait";
     monde.forfait = { titulaire: true, pris_en_charge_par: null };
     const offre = (code: string, courant = false) => ({
@@ -463,15 +463,17 @@ describe("C1 — « C'est exact » mène à l'offre, puis à la comptabilité et
     monde.offres = [offre("basic", true), offre("solo"), offre("team")];
     window.sessionStorage.setItem("malica.offre-du-site", "solo");
     const { container } = rendre(composant(RouteSuite));
-    await waitFor(() =>
-      expect(container.querySelector('[data-offre="solo"]')?.getAttribute("aria-checked")).toBe(
-        "true",
-      ),
+    const coche = (code: string) =>
+      container.querySelector(`[data-offre="${code}"]`)?.getAttribute("aria-checked");
+    await waitFor(() => expect(coche("basic")).toBe("true"));
+    expect(coche("solo")).toBe("false");
+    expect(container.querySelector('[data-offre="solo"]')?.textContent).toContain(
+      "arrivee.offre.site",
     );
-    expect(container.querySelector('[data-offre="basic"]')?.getAttribute("aria-checked")).toBe(
-      "false",
-    );
-    expect(screen.getByRole("button", { name: /^arrivee\.payer\.bouton/ })).toBeTruthy();
+    // La personne choisit elle-même : alors seulement le paiement se propose.
+    fireEvent.click(container.querySelector('[data-offre="solo"]')!);
+    expect(coche("solo")).toBe("true");
+    expect(await screen.findByRole("button", { name: /^arrivee\.payer\.bouton/ })).toBeTruthy();
     expect(appels.creer).not.toHaveBeenCalled();
     // L'offre en cours se reprend : « Continuer » la garde, et la suggestion s'oublie.
     fireEvent.click(container.querySelector('[data-offre="basic"]')!);

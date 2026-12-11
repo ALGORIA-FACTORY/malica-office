@@ -6669,8 +6669,6 @@ export const ar: Dict = {
   "arrivee.payer.bouton": "ادفع {montant} {devise}",
   "arrivee.payer.slogan1": "أنت، اربح المال.",
   "arrivee.payer.slogan2": "مليكة تهتمّ بالأوراق.",
-  "arrivee.payer.cgv": "أوافق على",
-  "arrivee.payer.cgv.lien": "شروط البيع",
   "arrivee.payer.moyens": "{moyens} · صفحة آمنة",
   "arrivee.paye.titre": "تمّ الدفع بنجاح",
   "arrivee.refuse.titre": "رُفض الدفع",

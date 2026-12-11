@@ -176,8 +176,9 @@ function Cadenas() {
 }
 
 /**
- * Le payeur, sur la page de la société (maquette D) : « Facturé à », la raison sociale et le
- * matricule. S'il en manque, on les demande ici, et ils s'enregistrent dans son compte — la
+ * Le payeur, sur la page de la société (maquette D) : « Facturé à », la raison sociale, le
+ * matricule et l'adresse du siège, tels que la facture les imprimera (décision du 11 décembre
+ * 2026 : la personne voit avant de payer ce que sa facture portera). S'il en manque, on les demande ici, et ils s'enregistrent dans son compte — la
  * facture les reprendra. La base refuse de payer tant qu'ils manquent (20261231310000).
  */
 function FactureA({
@@ -199,6 +200,11 @@ function FactureA({
         <span>
           {f.nom}
           {f.matricule ? <small>{t("facture.pdf.mf", { mf: f.matricule })}</small> : null}
+          {f.adresse ? (
+            <span className="arv-payeur-adresse" data-adresse>
+              {f.adresse}
+            </span>
+          ) : null}
         </span>
       </div>
       {f.complet ? null : (
@@ -521,11 +527,14 @@ export function PayerEnLigneSociete() {
                 checked={cgvAcceptees}
                 onChange={(e) => accepterLesCgv(e.target.checked)}
               />
+              {/* Le texte entier nomme la case, avec la version acceptée : celle que le paiement garde
+                  (CGV, art. 2 ; décision du 11 décembre 2026). Toucher le texte coche, le lien ouvre. */}
               <span>
-                {t("arrivee.payer.cgv")}{" "}
+                {t("pme.payer.cgv.avant")}{" "}
                 <a href={cgv.url} target="_blank" rel="noopener noreferrer">
-                  {t("arrivee.payer.cgv.lien")}
-                </a>
+                  {t("pme.payer.cgv.lien")}
+                </a>{" "}
+                {t("pme.payer.cgv.version", { version: dateEnLettres(cgv.version, locale) })}
               </span>
             </label>
           ) : null}
