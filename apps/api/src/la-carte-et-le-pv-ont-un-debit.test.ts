@@ -241,8 +241,8 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
         activite: "SERVICES AUX ENTREPRISES",
         debut_activite: "2026-01-01",
         regime_imposition: "reel",
-        // Ni imprimé ni déduit de la lettre du matricule.
-        regime_tva: null,
+        // Aucune phrase imprimée : la lettre A de la case TVA du matricule décide (11 décembre 2026).
+        regime_tva: "assujetti",
       },
     );
     assert.equal(await admises(dirigeant), avant + 1);

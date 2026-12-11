@@ -28,9 +28,13 @@
  * ============================================ LE RÉGIME EST UN CODE, PAS UN MOT
  *
  * Le régime d'imposition sort du domaine `regime_imposition` (les codes de `ref.regimes_fiscaux`
- * et leurs libellés), lu par le moteur derrière son repère. Le régime de TVA ne se DÉDUIT pas de
- * la lettre du matricule (INCERTAIN) : il n'est rendu que si la carte imprime, mot pour mot,
- * le libellé d'un régime de TVA du référentiel, et un seul.
+ * et leurs libellés), lu par le moteur derrière son repère. Le régime de TVA se lit sur la phrase
+ * que la carte imprime (le libellé d'un régime du référentiel, ou l'une de ses phrases de carte).
+ *
+ * 11 décembre 2026, décision du dirigeant : la carte est standard, ses boutons se cochent seuls.
+ * Sans phrase, chaque axe se lit sur la LETTRE de sa case (« Code TVA », « Code Catégorie »),
+ * rangée en base avec sa source ; une lettre sans sens établi (B, D) n'est pas rangée et ne
+ * coche rien. Une phrase et une lettre qui se contredisent ne cochent rien non plus.
  *
  * ================================================== POURQUOI CE DOCUMENT-CI
  *
@@ -97,7 +101,14 @@ export interface RegimeDisponible {
   readonly axe: "imposition" | "tva";
   readonly code: string;
   readonly libelle: string;
+  /** Les phrases qu'une carte imprime pour ce régime (`regime_<axe>`, en base). */
+  readonly formes?: readonly string[];
+  /** La lettre de sa case sur la carte (« Code TVA », « Code Catégorie »), en base. */
+  readonly lettres?: readonly string[];
 }
+
+/** Le champ de la grille qui porte la lettre de chaque axe (la case de la carte). */
+const CASE_DE_L_AXE = { tva: "code_tva", imposition: "code_categorie" } as const;
 
 /** La grille de la carte et la devise du pack, au jour de la lecture (`capture.contexteDeLaCarte`). */
 export interface ContexteDeLaCarte {
@@ -141,8 +152,9 @@ function plageDe(refs: readonly { page: number; ordinal: number }[]): TokenRef |
 }
 
 /**
- * Le régime de TVA, s'il est IMPRIMÉ : le libellé d'un régime du référentiel, mot pour mot, sur
- * des jetons qui se suivent. Un libellé pris dans un plus long (« assujetti à la TVA » dans
+ * Le régime de TVA, s'il est IMPRIMÉ : le libellé d'un régime du référentiel, ou l'une de ses
+ * phrases de carte (« Assujetti obligatoire pour toute l'activité »), mot pour mot, sur des
+ * jetons qui se suivent. Un libellé pris dans un plus long (« assujetti à la TVA » dans
  * « non assujetti à la TVA ») n'en est pas un ; deux régimes lus, aucun n'est rendu.
  */
 function regimeImprime(
@@ -159,11 +171,13 @@ function regimeImprime(
     .flatMap((t) => mots(t.text).map((m) => ({ m, t })));
   const lus: { code: string; debut: number; fin: number }[] = [];
   for (const r of regimes) {
-    const cible = mots(r.libelle);
-    if (cible.length === 0) continue;
-    for (let i = 0; i + cible.length <= plan.length; i++) {
-      if (cible.every((m, k) => plan[i + k]!.m === m))
-        lus.push({ code: r.code, debut: i, fin: i + cible.length - 1 });
+    for (const phrase of [r.libelle, ...(r.formes ?? [])]) {
+      const cible = mots(phrase);
+      if (cible.length === 0) continue;
+      for (let i = 0; i + cible.length <= plan.length; i++) {
+        if (cible.every((m, k) => plan[i + k]!.m === m))
+          lus.push({ code: r.code, debut: i, fin: i + cible.length - 1 });
+      }
     }
   }
   const maximaux = lus.filter(
@@ -228,37 +242,63 @@ export function lireLaCarteSurLePlan(
     return lu.valeur;
   };
 
-  const regimeLu = typee.champs[CHAMPS_DE_LA_GRILLE.regime_imposition];
-  const regimeConnu =
-    regimeLu && regimes.some((r) => r.axe === "imposition" && r.code === regimeLu.valeur)
-      ? regimeLu
-      : null;
-  if (regimeConnu) {
-    const ref = plageDe(regimeConnu.refs);
-    const cite = ref
-      ? resolveFromTokenPlan(tokens, "regime_imposition", ref, "text", "corps", {
+  /**
+   * Le régime d'un axe, par la lettre de sa case (« Code TVA », « Code Catégorie ») : la lettre
+   * lue, et le seul régime du référentiel qui la porte.
+   */
+  const parLaLettre = (axe: RegimeDisponible["axe"]) => {
+    const lu = typee.champs[CASE_DE_L_AXE[axe]];
+    if (!lu) return null;
+    const lettre = lu.valeur.trim().toUpperCase();
+    const codes = regimes.filter(
+      (r) => r.axe === axe && (r.lettres ?? []).some((l) => l.toUpperCase() === lettre),
+    );
+    return codes.length === 1 ? { code: codes[0]!.code, ref: plageDe(lu.refs) } : null;
+  };
+
+  /**
+   * La phrase imprimée d'abord, la lettre ensuite (décision du dirigeant, 11 décembre 2026 : la
+   * carte est standard, le régime se coche seul). Une phrase et une lettre qui se contredisent :
+   * rien n'est choisi, la personne tranche (« À vérifier »).
+   */
+  const trancher = (
+    axe: RegimeDisponible["axe"],
+    imprime: { code: string; ref: TokenRef | null } | null,
+  ): string | null => {
+    const champ = axe === "tva" ? "regime_tva" : "regime_imposition";
+    const lettre = parLaLettre(axe);
+    if (imprime && lettre && imprime.code !== lettre.code) {
+      flags.push({ field: champ, code: "DESIGNATION_AMBIGUE" });
+      return null;
+    }
+    const retenu = imprime ?? lettre;
+    if (!retenu) {
+      flags.push(SANS_CITATION(champ));
+      return null;
+    }
+    const cite = retenu.ref
+      ? resolveFromTokenPlan(tokens, champ, retenu.ref, "text", "corps", {
           zone: "corps",
-          uiField: "carte.regime_imposition",
+          uiField: `carte.${champ}`,
         })
       : null;
     if (cite?.citation) citations.push(cite.citation);
-  } else {
-    flags.push(SANS_CITATION("regime_imposition"));
-  }
+    return retenu.code;
+  };
 
-  const tva = regimeImprime(
-    tokens,
-    regimes.filter((r) => r.axe === "tva"),
+  const regimeLu = typee.champs[CHAMPS_DE_LA_GRILLE.regime_imposition];
+  const regimeConnu =
+    regimeLu && regimes.some((r) => r.axe === "imposition" && r.code === regimeLu.valeur)
+      ? { code: regimeLu.valeur, ref: plageDe(regimeLu.refs) }
+      : null;
+  const regimeImposition = trancher("imposition", regimeConnu);
+  const regimeTva = trancher(
+    "tva",
+    regimeImprime(
+      tokens,
+      regimes.filter((r) => r.axe === "tva"),
+    ),
   );
-  if (tva) {
-    const cite = resolveFromTokenPlan(tokens, "regime_tva", tva.ref, "text", "corps", {
-      zone: "corps",
-      uiField: "carte.regime_tva",
-    });
-    if (cite.citation) citations.push(cite.citation);
-  } else {
-    flags.push(SANS_CITATION("regime_tva"));
-  }
 
   const carte: CarteLue = {
     contract: "carte_fiscale.v1",
@@ -270,8 +310,8 @@ export function lireLaCarteSurLePlan(
     // Le siège ou l'établissement n'a ni repère ni motif dans la grille : seul le départage
     // peut le désigner.
     etablissement: null,
-    regime_imposition: regimeConnu?.valeur ?? null,
-    regime_tva: tva?.code ?? null,
+    regime_imposition: regimeImposition,
+    regime_tva: regimeTva,
     // La carte ne porte pas la clôture d'exercice : l'expert la renseigne.
     cloture_exercice: null,
     field_confidence: {},

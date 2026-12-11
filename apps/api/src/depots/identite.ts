@@ -97,13 +97,31 @@ export const identite = {
    * suit sans qu'on touche au produit — R4.
    */
   async regimesDisponibles(db: Requete, jurisdiction: string, jour?: string | null) {
+    /*
+     * Avec chaque régime, ce qu'une carte d'identification fiscale imprime pour le dire : ses
+     * PHRASES (`regime_<axe>`) et la LETTRE de sa case (« Code TVA » : `regime_tva_du_code` ;
+     * « Code Catégorie » : `regime_imposition_de_la_categorie`), en base (20261231667200).
+     */
     const { rows } = await db.query<Record<string, unknown>>(
-      `select axe, code, libelle, fondement
-         from ref.regimes_fiscaux
-        where jurisdiction = $1
-          and valid_from <= coalesce($2::date, current_date)
-          and (valid_to is null or valid_to > coalesce($2::date, current_date))
-        order by axe, libelle`,
+      `select r.axe, r.code, r.libelle, r.fondement,
+              coalesce(array_agg(distinct f.forme) filter (where f.domaine = 'regime_' || r.axe),
+                       '{}') as formes,
+              coalesce(array_agg(distinct f.forme)
+                         filter (where f.domaine in ('regime_tva_du_code',
+                                                     'regime_imposition_de_la_categorie')
+                                   and f.domaine like 'regime_' || r.axe || '%'),
+                       '{}') as lettres
+         from ref.regimes_fiscaux r
+         left join ref.jurisdiction_packs jp on jp.jurisdiction = r.jurisdiction
+         left join ref.formes_des_valeurs f
+                on f.pack_version_id = jp.id and f.code = r.code
+               and f.valid_from <= coalesce($2::date, current_date)
+               and (f.valid_to is null or f.valid_to > coalesce($2::date, current_date))
+        where r.jurisdiction = $1
+          and r.valid_from <= coalesce($2::date, current_date)
+          and (r.valid_to is null or r.valid_to > coalesce($2::date, current_date))
+        group by r.axe, r.code, r.libelle, r.fondement
+        order by r.axe, r.libelle`,
       [jurisdiction, jour ?? null],
     );
     return rows.map((r) => ({
@@ -111,6 +129,8 @@ export const identite = {
       code: r["code"] as string,
       libelle: r["libelle"] as string,
       fondement: r["fondement"] as string,
+      formes: r["formes"] as string[],
+      lettres: r["lettres"] as string[],
     }));
   },
 

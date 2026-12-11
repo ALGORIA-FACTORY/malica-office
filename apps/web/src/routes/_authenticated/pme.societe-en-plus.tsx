@@ -21,6 +21,7 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { COMMERCE } from "@/capabilities/coque";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
@@ -152,10 +153,10 @@ function SocieteEnPlus() {
         <form onSubmit={(e) => void ajouter(e)} className="mt-2">
           <label className="block">
             <span className="t-body">{t("onboarding.legalId")}</span>
-            <input
+            <ChampDuMatricule
+              jurisdiction={pme.jurisdiction}
               value={matricule}
-              onChange={(e) => setMatricule(e.target.value)}
-              autoComplete="off"
+              onChange={setMatricule}
               className="num mt-2 h-[46px] w-full border border-line-strong bg-transparent px-3 text-[14px]"
             />
           </label>

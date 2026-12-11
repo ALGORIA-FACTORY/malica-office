@@ -205,6 +205,8 @@ type TonDuControle = "ok" | "am" | "neutre";
 export interface ControleMontre {
   readonly ton: TonDuControle;
   readonly texte: string;
+  /** Ce que l'information clé dit quand elle n'a pas été trouvée sur la pièce. */
+  readonly vide?: string;
 }
 
 /**
@@ -233,6 +235,13 @@ export function controleDeLaFamille(
         texte: m.t("pme.famille.controle.different", { mf: matricule.inscrit ?? "" }),
       };
     if (e.statut === "absent") return { ton: "am", texte: m.t("pme.famille.controle.absent") };
+    // Rien trouvé sur la carte : le matricule de la fiche est dit, l'écran ne parle pas d'échec.
+    if (e.statut === "illisible" && matricule.inscrit)
+      return {
+        ton: "am",
+        texte: m.t("pme.famille.controle.pasTrouve", { mf: matricule.inscrit }),
+        vide: m.t("fiche.mf.illisible"),
+      };
     return {
       ton: "am",
       texte: m.t(e.statut === "illisible" ? "fiche.mf.illisible" : "fiche.mf.partiel"),

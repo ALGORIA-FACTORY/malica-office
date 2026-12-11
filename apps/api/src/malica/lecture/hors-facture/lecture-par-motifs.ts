@@ -30,6 +30,13 @@ export interface MotifDeLecture {
   readonly repete: boolean;
   /** Par champ : l'écriture comparable d'un mot -> sa valeur (« première » -> « 1 »). */
   readonly traductions: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * Par champ : le gabarit qui le COMPOSE à partir d'autres groupes du même motif — champs de
+   * la grille ou simples parties (`{identifiant_unique}{cle_controle}/{code_tva}/…`, ou
+   * `{adresse_debut} {adresse_fin}` d'une adresse coupée par son libellé). Le champ composé cite
+   * les jetons de toutes ses parties ; il n'existe que si chacune a été lue. `{}` : aucune.
+   */
+  readonly composition: Readonly<Record<string, string>>;
 }
 
 interface ValeurDesMotifs {
@@ -53,6 +60,18 @@ export interface LectureParMotifs {
 
 const SANS_FIN = (s: string): string => s.replace(/[\s\u00a0\u202f]+/gu, " ").trim();
 
+/**
+ * Les pointillés d'un formulaire, de part et d'autre d'une valeur : la carte de la DGI imprime
+ * chaque valeur sur une ligne de points (« ……ALGORIA FACTORY…… »). Ils ne sont pas la valeur.
+ * Le lecteur rend aussi ceux qui courent ENTRE deux mots (« ..Tunis...1002. ») : une séparation.
+ */
+const SANS_POINTILLES = (s: string): string =>
+  s
+    .replace(/^[.…_·\s]{2,}/u, "")
+    .replace(/[.…_·\s]{2,}$/u, "")
+    .replace(/(?<=[\p{L}\d,])[ \t]*(?:[.…_·]{2,}|…)[ \t]*(?=[\p{L}\d])/gu, " ")
+    .replace(/(?<=\d)\.$/u, "");
+
 /** Un montant imprimé « 296 533,934 » en unités mineures ; la précision de la devise est exigée. */
 function montantEnUnites(brut: string, decimales: number): string | { refus: string } {
   const s = brut.replace(/[\s\u00a0\u202f]/gu, "");
@@ -71,8 +90,9 @@ function normaliser(
   decimales: number,
   traductions: Readonly<Record<string, string>> | undefined,
 ): string | { refus: string } {
-  const traduit = traductions?.[comparable(SANS_FIN(brut))];
-  const texte = traduit ?? SANS_FIN(brut);
+  const net = SANS_POINTILLES(SANS_FIN(brut));
+  const traduit = traductions?.[comparable(net)];
+  const texte = traduit ?? net;
   switch (champ.type) {
     case "date": {
       const d = normalizeDate(texte, regles.dates);
@@ -109,13 +129,36 @@ function normaliser(
   }
 }
 
-/** Les jetons dans l'ordre de la page, et l'intervalle de caractères de chacun dans le texte. */
+/**
+ * Deux jetons qui se suivent sont-ils sur la même ligne imprimée ? Leurs boîtes se recouvrent
+ * en hauteur sur au moins la moitié de la plus petite. Une autre page, ou un jeton plus bas,
+ * ouvre une ligne.
+ */
+function memeLigne(a: JetonDuSudoku, b: JetonDuSudoku): boolean {
+  if (a.page !== b.page) return false;
+  const commun = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  const plusPetite = Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  return plusPetite <= 0 || commun >= plusPetite / 2;
+}
+
+/**
+ * Les jetons dans l'ordre de la page, et l'intervalle de caractères de chacun dans le texte.
+ *
+ * Un blanc entre deux jetons d'une même ligne, un SAUT DE LIGNE entre deux lignes (11 décembre
+ * 2026, la vraie carte de la DGI : la valeur est imprimée sur sa propre ligne, au-dessus de son
+ * libellé — « Programmation informatique (02/12/2025) », puis « Activité principal ». Sans la
+ * ligne, une phrase ne sait pas où la valeur commence). `\s` et les classes niées couvrent le
+ * saut comme le blanc, et le motif s'applique avec `s` : `.` le couvre aussi. Un motif ne
+ * distingue la ligne qu'en l'écrivant (`\n`) : `^` et `$` restent le début et la fin du texte.
+ */
 function texteDuPlan(jetons: readonly JetonDuSudoku[]) {
   const ordre = [...jetons].sort((a, b) => a.page - b.page || a.ordinal - b.ordinal);
   let texte = "";
   const spans: { start: number; end: number; ref: RefDeJeton }[] = [];
+  let precedent: JetonDuSudoku | null = null;
   for (const j of ordre) {
-    if (texte !== "") texte += " ";
+    if (texte !== "") texte += precedent && memeLigne(precedent, j) ? " " : "\n";
+    precedent = j;
     const start = texte.length;
     texte += j.texte;
     spans.push({ start, end: texte.length, ref: { page: j.page, ordinal: j.ordinal } });
@@ -147,17 +190,34 @@ export function lireParLesMotifs(
     const indices = (
       m as RegExpExecArray & { indices?: { groups?: Record<string, [number, number] | undefined> } }
     ).indices?.groups;
+    // Chaque groupe lu, brut et cité : un champ de la grille, ou une partie d'une composition.
+    const bruts: Record<string, { brut: string; refs: RefDeJeton[] }> = {};
     for (const [nom, brut] of Object.entries(m.groups ?? {})) {
-      const champ = champsDeLaGrille.get(nom);
       const [gs, ge] = indices?.[nom] ?? [-1, -1];
-      if (brut === undefined || !champ || gs < 0) continue;
+      if (brut === undefined || gs < 0) continue;
+      const refs = spans.filter((s) => s.start < ge && s.end > gs).map((s) => s.ref);
+      if (refs.length > 0) bruts[nom] = { brut, refs };
+    }
+    // Les champs que le motif COMPOSE de ses parties, quand toutes sont lues : la valeur
+    // composée se normalise comme un groupe, et cite les jetons de chaque partie.
+    for (const [nom, gabarit] of Object.entries(motif.composition)) {
+      const parties = [...gabarit.matchAll(/\{([^{}]+)\}/gu)].map((p) => p[1]!);
+      if (parties.length === 0 || parties.some((p) => !bruts[p])) continue;
+      bruts[nom] = {
+        brut: gabarit.replace(/\{([^{}]+)\}/gu, (_, p: string) =>
+          SANS_POINTILLES(SANS_FIN(bruts[p]!.brut)),
+        ),
+        refs: parties.flatMap((p) => bruts[p]!.refs),
+      };
+    }
+    for (const [nom, { brut, refs }] of Object.entries(bruts)) {
+      const champ = champsDeLaGrille.get(nom);
+      if (!champ) continue;
       const valeur = normaliser(champ, brut, contexte.regles, decimales, motif.traductions[nom]);
       if (typeof valeur !== "string") {
         refuses.push({ champ: nom, brut: SANS_FIN(brut), raison: valeur.refus });
         continue;
       }
-      const refs = spans.filter((s) => s.start < ge && s.end > gs).map((s) => s.ref);
-      if (refs.length === 0) continue;
       lus[nom] = { valeur, refs };
     }
     return lus;
@@ -166,7 +226,7 @@ export function lireParLesMotifs(
   for (const motif of [...(contexte.motifsDeLecture ?? [])].sort((a, b) => a.ordre - b.ordre)) {
     let re: RegExp;
     try {
-      re = new RegExp(motif.motif, motif.repete ? "iudg" : "iud");
+      re = new RegExp(motif.motif, motif.repete ? "iudgs" : "iuds");
     } catch (e) {
       throw new Error(`motif de lecture n° ${motif.ordre} illisible : ${(e as Error).message}`);
     }
