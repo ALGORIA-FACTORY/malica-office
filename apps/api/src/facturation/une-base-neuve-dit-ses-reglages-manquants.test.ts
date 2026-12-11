@@ -61,6 +61,15 @@ describe("une base neuve dit ses réglages manquants", { skip: !ADMIN }, () => {
       );
       assert.ok(!(await manques(db)).includes("reglage_manquant_paiement"));
 
+      // Partir d'une base où la facturation des sociétés n'a JAMAIS été ouverte : une autre épreuve
+      // de la même base (la-page-clients-unique) l'ouvre puis la referme, et valide. Son
+      // historique est effacé ici, le temps de cette transaction seulement (annulée par aBlanc) ;
+      // la table refuse toute réécriture, d'où les déclencheurs suspendus pour ce seul geste.
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "delete from plateforme.reglages_facturation_auto where perimetre = 'pme' and actif",
+      );
+      await db.query("set local session_replication_role = origin");
       // Une décision fermée ne compte pas ; une décision ouverte, oui.
       await db.query(
         `insert into plateforme.reglages_facturation_auto (perimetre, actif, rattrapage_mois, motif)
