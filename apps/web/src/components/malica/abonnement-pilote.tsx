@@ -310,16 +310,11 @@ export function AbonnementDeLaComptabilite({
 /* --------------------------------------------------------------- l'offre */
 
 /**
- * `offreSuggeree` : l'offre cliquée sur le site, à l'étape « Votre forfait » de l'arrivée. Sa
- * carte s'ouvre ARMÉE — devis affiché, bouton « Confirmer » — sans rien souscrire : le second
- * geste reste celui de la personne. Une offre absente de la grille, courante ou empêchée ne
- * s'arme pas (la base en décide, l'écran ne la devine pas). `onChoisie` dit qu'un changement
- * a abouti, pour que l'arrivée oublie la suggestion.
+ * Le choix des offres. Aucune offre n'y est armée d'avance, pas même celle cliquée sur le site
+ * (décision du 11 décembre 2026) : la personne arme elle-même l'offre qu'elle veut. `onChoisie`
+ * dit qu'un changement a abouti, pour que l'arrivée oublie la suggestion du site.
  */
-export function ChangerDOffre({
-  offreSuggeree = null,
-  onChoisie,
-}: { offreSuggeree?: string | null; onChoisie?: (code: string) => void } = {}) {
+export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => void } = {}) {
   const navigate = useNavigate();
   const catalogue = useCatalogueDesOffres().data;
   const { t, locale } = useI18n();
@@ -334,15 +329,6 @@ export function ChangerDOffre({
     retry: false,
   });
   const [armee, setArmee] = useState<string | null>(null);
-  // La suggestion ne s'applique qu'une fois, à la première grille lue : un geste de la
-  // personne (désarmer, armer une autre offre) n'est jamais repris par elle.
-  const suggestionAppliquee = useRef(false);
-  useEffect(() => {
-    if (suggestionAppliquee.current || !offreSuggeree || !offres.data) return;
-    suggestionAppliquee.current = true;
-    const o = offres.data.find((x) => x.code === offreSuggeree);
-    if (o && !o.courant && !o.empechement) setArmee(o.code);
-  }, [offreSuggeree, offres.data]);
   // Le retour se dit SOUS la carte du geste, pas au pied de la liste où personne ne le voit
   // (recette Flouci du 24 novembre 2026, point 2) ; un refus se dit comme un refus.
   const [retour, setRetour] = useState<{ offre: string; texte: string; refus: boolean } | null>(
@@ -630,7 +616,9 @@ export function OffreDeLArrivee({
   const courante = grille.find((o) => o.courant) ?? null;
   const suggeree = grille.find((o) => o.code === offreSuggeree && !o.courant && !o.empechement);
   const [choix, setChoix] = useState<string | null>(null);
-  const choisie = choix ?? suggeree?.code ?? courante?.code ?? null;
+  // Rien n'est choisi d'avance, pas même l'offre cliquée sur le site (11 décembre 2026) : elle est
+  // seulement signalée ; sans geste, la personne garde son offre (l'essai).
+  const choisie = choix ?? courante?.code ?? null;
   const offre = grille.find((o) => o.code === choisie) ?? null;
   const garder = offre === null || offre.courant;
   // Ce que la base fera régler : le devis de la montée (au prorata), sinon le TTC de la grille.

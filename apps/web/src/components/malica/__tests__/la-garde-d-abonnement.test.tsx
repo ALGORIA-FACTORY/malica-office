@@ -33,8 +33,8 @@ vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "t-1", forfait: { ligne: { offre: "solo" } } }),
 }));
 vi.mock("@/components/malica/abonnement-pilote", () => ({
-  ChangerDOffre: ({ offreSuggeree }: { offreSuggeree: string | null }) => (
-    <p>{`choix des offres ${offreSuggeree ?? "aucune"}`}</p>
+  ChangerDOffre: (props: Record<string, unknown>) => (
+    <p>{`choix des offres ${"offreSuggeree" in props ? "armée" : "aucune armée"}`}</p>
   ),
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -152,13 +152,13 @@ describe("la garde d'abonnement", () => {
     expect(await screen.findByText(/^pme\.essai\.bandeau\.dernier/)).toBeTruthy();
   });
 
-  it("la fin d'essai garde l'offre en un geste et propose les autres, l'offre du site armée", async () => {
+  it("la fin d'essai garde l'offre en un geste et propose les autres, aucune armée d'avance (11 déc. 2026)", async () => {
     garderLOffreDuSite("team");
     api.essai = { ...ESSAI, etat: "termine", jours_restants: 0 };
     monter();
     expect(await screen.findByText("pme.essai.termine.titre")).toBeTruthy();
     expect(screen.getByText("pme.essai.passer")).toBeTruthy();
-    expect(screen.getByText("choix des offres team")).toBeTruthy();
+    expect(screen.getByText("choix des offres aucune armée")).toBeTruthy();
     expect(screen.queryByText("contenu")).toBeNull();
   });
 

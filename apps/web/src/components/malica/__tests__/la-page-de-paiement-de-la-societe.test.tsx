@@ -146,7 +146,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         tenant_id: "org-1",
         nom: "Atelier Ben Ali SARL",
         matricule: "1234567A/M/000",
-        adresse: "Tunis",
+        adresse: "1 rue de l'Essai\n1000 Tunis",
         juridiction: "TN",
         complet: true,
       }),
@@ -231,6 +231,16 @@ describe("la page de paiement de la société (maquette D)", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(bouton());
     await waitFor(() => expect(api.payer).toHaveBeenCalledWith("r-1", "visa", "cgv-1"));
+  });
+
+  it("« Facturé à » montre ce que la facture imprimera : nom, matricule, adresse du siège", async () => {
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    const payeur = container.querySelector("[data-payeur]")!;
+    expect(payeur.textContent).toContain("Atelier Ben Ali SARL");
+    expect(payeur.querySelector("[data-adresse]")?.textContent).toBe(
+      "1 rue de l'Essai\n1000 Tunis",
+    );
   });
 
   it("un seul bouton, et la ligne des moyens que le prestataire propose", async () => {

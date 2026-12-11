@@ -6,8 +6,8 @@
  *     (le choix des offres des Réglages, le seul) ; elle passe en Amber pendant le préavis
  *     que la base dit (`mon_essai.preavis`, le seuil de l'avis « fin proche ») ;
  *   - terminé sans paiement : le dossier est fermé ; l'écran garde l'offre de l'essai en un
- *     geste (« Passer à l'abonnement ») et propose les autres, l'offre cliquée sur le site
- *     déjà armée (`lireLOffreDuSite`).
+ *     geste (« Passer à l'abonnement ») et propose les autres, aucune armée d'avance
+ *     (décision du 11 décembre 2026).
  *
  * Ce qui est dû (D7, D12) — aucune facture avant le paiement :
  *   - à payer : une ligne en haut dit le montant et le dernier jour, et « Payer » ;
@@ -26,7 +26,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ChangerDOffre } from "@/components/malica/abonnement-pilote";
 import { usePme } from "@/components/malica/pme-context";
@@ -35,7 +35,7 @@ import { licenceResiliee } from "@/lib/etat-de-la-licence";
 import { demandeEnCours } from "@/lib/paiement";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
+import { oublierLOffreDuSite } from "@/lib/offre-du-site";
 import { dateEnLettres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -65,8 +65,6 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   const pme = usePme();
   const navigate = useNavigate();
   const chemin = useRouterState({ select: (s) => s.location.pathname });
-  // L'offre cliquée sur le site, lue une fois : la fin d'essai l'arme dans le choix des offres.
-  const [offreDuSite] = useState(() => lireLOffreDuSite());
   const essai = useQuery({
     queryKey: ["mon-essai", pme.tenantId],
     queryFn: () => office().facturation.monEssai(pme.tenantId),
@@ -210,7 +208,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
           <div className="mt-6" data-fin-d-essai-offres>
             <h2 className="text-sm font-semibold">{t("pme.essai.termine.autres")}</h2>
             <div className="mt-3">
-              <ChangerDOffre offreSuggeree={offreDuSite} onChoisie={oublierLOffreDuSite} />
+              <ChangerDOffre onChoisie={oublierLOffreDuSite} />
             </div>
           </div>
         ) : null}

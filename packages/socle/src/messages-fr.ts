@@ -7190,8 +7190,6 @@ export const fr = {
   "arrivee.payer.bouton": "Payer {montant} {devise}",
   "arrivee.payer.slogan1": "Vous, gagnez de l'argent.",
   "arrivee.payer.slogan2": "Malica s'occupe des papiers.",
-  "arrivee.payer.cgv": "J'accepte les",
-  "arrivee.payer.cgv.lien": "conditions de vente",
   "arrivee.payer.moyens": "{moyens} · page sécurisée",
   "arrivee.paye.titre": "Paiement réussi",
   "arrivee.refuse.titre": "Paiement refusé",
