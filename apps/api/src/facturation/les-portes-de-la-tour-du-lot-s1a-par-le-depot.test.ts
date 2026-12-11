@@ -37,7 +37,7 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
     await pool?.end();
   });
 
-  it("S08 : un règlement hors ligne se constate, un délai se prolonge ; l'identifiant mal formé est refusé", async () => {
+  it("S08 : un délai se prolonge ; l'identifiant mal formé est refusé", async () => {
     await aBlanc(async (db) => {
       const f = await unePmeFermeePourImpaye(db);
       const jour = await jourDe(db);
@@ -60,22 +60,6 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
           [f.demande],
         ),
         1,
-      );
-    });
-    await aBlanc(async (db) => {
-      const f = await unePmeFermeePourImpaye(db);
-      const recu = await jourDe(db);
-      await enTour(db, f.s.operateur, () =>
-        tour.demandeReglerHorsLigne(db, f.demande, f.ttc, recu, "VIR-DEPOT", MOTIF),
-      );
-      assert.equal(
-        await compter(
-          db,
-          "select count(*) as n from facturation.paiement_evenements where paiement_id = $1 and etat = 'paye'",
-          [f.paiement],
-        ),
-        1,
-        "le règlement est inscrit par le même chemin que le paiement en ligne",
       );
     });
   });

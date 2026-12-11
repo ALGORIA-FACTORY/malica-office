@@ -297,7 +297,6 @@ export function PayerEnLigneSociete() {
     attente,
     paiement,
     prestataire,
-    virement,
     payer,
     message,
     empechement,
@@ -477,15 +476,13 @@ export function PayerEnLigneSociete() {
 
           <FactureA payeur={payeur} completer={completerPayeur} />
 
-          {prestataire ? null : <p className="arv-msg">{t("pme.reglages.paiement.ferme")}</p>}
-          {!prestataire && paiement.par_virement ? (
-            <VirementALEmetteur
-              banque={virement}
-              aRegler={paiement.montant_ttc}
-              devise={paiement.devise}
-              className="arv-msg"
-            />
-          ) : null}
+          {/* Une société paie en ligne, jamais par virement (11 décembre 2026) : sans prestataire en
+              service, la page le dit, sans banque ni bouton de paiement. */}
+          {prestataire ? null : (
+            <p className="arv-msg" data-carte-bientot>
+              {t("pme.payer.carteBientot")}
+            </p>
+          )}
 
           {retour.simulateur && revenuIci && !retour.verdict ? (
             <div className="arv-colonne" data-simulateur>
@@ -533,21 +530,23 @@ export function PayerEnLigneSociete() {
             </label>
           ) : null}
 
-          <button
-            type="button"
-            id="payer"
-            className="arv-bouton"
-            disabled={!pret}
-            aria-busy={payer.isPending || undefined}
-            onClick={lancer}
-          >
-            {payer.isPending
-              ? t("auth.pending")
-              : t("arrivee.payer.bouton", {
-                  montant: montant(paiement.montant_ttc, locale),
-                  devise: paiement.devise,
-                })}
-          </button>
+          {prestataire ? (
+            <button
+              type="button"
+              id="payer"
+              className="arv-bouton"
+              disabled={!pret}
+              aria-busy={payer.isPending || undefined}
+              onClick={lancer}
+            >
+              {payer.isPending
+                ? t("auth.pending")
+                : t("arrivee.payer.bouton", {
+                    montant: montant(paiement.montant_ttc, locale),
+                    devise: paiement.devise,
+                  })}
+            </button>
+          ) : null}
           {ouverts.length > 0 ? (
             <p className="arv-securise">
               <Cadenas />

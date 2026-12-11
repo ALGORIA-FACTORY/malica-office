@@ -6465,14 +6465,6 @@ export interface TourRepository {
     objetId: string,
     motif: string,
   ): Promise<unknown>;
-  /** Inscrire un règlement reçu hors ligne pour une demande due : même chemin que le paiement en ligne. */
-  demandeReglerHorsLigne(
-    demandeId: string,
-    montant: string,
-    le: string,
-    reference: string,
-    motif: string,
-  ): Promise<unknown>;
   /** Accorder un délai exceptionnel à une demande due (dernier jour ouvert). */
   demandeProlonger(demandeId: string, jusquAu: string, motif: string): Promise<unknown>;
   /** Constater un virement reçu pour un relevé, quel qu'en soit le montant. */

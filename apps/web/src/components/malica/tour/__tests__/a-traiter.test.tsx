@@ -55,7 +55,6 @@ const tour = {
   aTraiterResume: vi.fn(async () => ({ n: 3, plus_ancien: null, par_famille: {} })),
   paiementReprendre: vi.fn(async () => ({})),
   facturationRejouer: vi.fn(async () => ({})),
-  demandeReglerHorsLigne: vi.fn(async () => ({})),
   demandeProlonger: vi.fn(async () => ({})),
   virementConstater: vi.fn(async () => ({})),
   licenceRattacher: vi.fn(async () => ({})),
@@ -169,48 +168,12 @@ describe("les portes du lot S1a, de la ligne à la méthode du dépôt", () => {
     tour.aTraiter.mockImplementation(async () => LIGNES);
   });
 
-  it("une montée qui attend son virement : règlement reçu hors ligne, sans délai à prolonger", async () => {
-    const l = [ligne("montee_a_regler", "m-1", "plateforme.demande_regler_hors_ligne")];
-    await ouvrir(l, "regler_hors_ligne");
-    expect(screen.getByText("tour.atraiter.famille.montee_a_regler")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "tour.atraiter.geste.prolonger" })).toBeNull();
-    fireEvent.change(champ("montant"), { target: { value: "59.000" } });
-    fireEvent.change(champ("date"), { target: { value: "2026-12-10" } });
-    fireEvent.change(champ("reference"), { target: { value: "VIR-M" } });
-    motifEt();
-    await waitFor(() =>
-      expect(tour.demandeReglerHorsLigne).toHaveBeenCalledWith(
-        "m-1",
-        "59.000",
-        "2026-12-10",
-        "VIR-M",
-        "Motif de la tour",
-      ),
-    );
-  });
-
-  it("un dossier fermé : règlement reçu hors ligne (montant, date, référence) ou délai prolongé", async () => {
-    const l = [ligne("dossier_ferme_impaye", "d-1", "plateforme.demande_regler_hors_ligne")];
-    await ouvrir(l, "regler_hors_ligne");
-    const valider = screen.getByRole("button", {
-      name: "tour.atraiter.valider",
-    }) as HTMLButtonElement;
-    fireEvent.change(champ("montant"), { target: { value: "119.000" } });
-    fireEvent.change(champ("date"), { target: { value: "2026-11-30" } });
-    fireEvent.change(champ("reference"), { target: { value: "VIR-1" } });
-    expect(valider.disabled).toBe(true);
-    motifEt();
-    await waitFor(() =>
-      expect(tour.demandeReglerHorsLigne).toHaveBeenCalledWith(
-        "d-1",
-        "119.000",
-        "2026-11-30",
-        "VIR-1",
-        "Motif de la tour",
-      ),
-    );
-    cleanup();
+  it("un dossier fermé : un délai prolongé, jamais un virement inscrit (une société paie en ligne)", async () => {
+    const l = [ligne("dossier_ferme_impaye", "d-1", "plateforme.demande_prolonger")];
     await ouvrir(l, "prolonger");
+    expect(
+      screen.queryByRole("button", { name: "tour.atraiter.geste.constater_virement" }),
+    ).toBeNull();
     fireEvent.change(champ("jusqu_au"), { target: { value: "2026-12-15" } });
     motifEt();
     await waitFor(() =>
@@ -341,8 +304,8 @@ describe("les portes du lot S1a, de la ligne à la méthode du dépôt", () => {
 
   it("cibles tactiles de 44 px : chaque geste, chaque champ et la validation", async () => {
     await ouvrir(
-      [ligne("dossier_ferme_impaye", "d-1", "plateforme.demande_regler_hors_ligne")],
-      "regler_hors_ligne",
+      [ligne("releve_partiel", "r-1", "plateforme.virement_constater")],
+      "constater_virement",
     );
     const cibles = [
       ...screen.getAllByRole("button"),

@@ -35,7 +35,6 @@ const FAMILLES: Record<string, MessageKey> = {
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
   dossier_ferme_impaye: "tour.atraiter.famille.dossier_ferme_impaye",
-  montee_a_regler: "tour.atraiter.famille.montee_a_regler",
   releve_partiel: "tour.atraiter.famille.releve_partiel",
   licence_sans_societe: "tour.atraiter.famille.licence_sans_societe",
   licence_sans_titulaire: "tour.atraiter.famille.licence_sans_titulaire",
@@ -71,7 +70,6 @@ type Geste =
   | "constater"
   | "reposer"
   | "rejouer"
-  | "regler_hors_ligne"
   | "prolonger"
   | "constater_virement"
   | "rattacher"
@@ -102,7 +100,6 @@ type Champ =
 const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rembourser: ["reference"],
   constater: ["reference", "unites"],
-  regler_hors_ligne: ["montant", "date", "reference"],
   prolonger: ["jusqu_au"],
   constater_virement: ["montant", "date", "reference"],
   rattacher: ["societe"],
@@ -130,19 +127,9 @@ const GESTES_DE_LA_FAMILLE: Partial<Record<string, readonly Geste[]>> = {
   licence_sans_societe: ["suspendre", "resilier"],
 };
 
-/**
- * Une famille qui ne prend qu'une part des gestes de sa porte. Une montée qui attend son virement
- * n'est pas encore due : `demande_prolonger` ne prolonge qu'une demande due, il n'a rien à y faire.
- */
-const SEULS_GESTES_DE_LA_FAMILLE: Partial<Record<string, readonly Geste[]>> = {
-  montee_a_regler: ["regler_hors_ligne"],
-};
-
 /** Les gestes que la porte d'une ligne offre : d'après la porte nommée par la base, jamais devinés. */
 function gestesDe(l: LigneATraiter): Geste[] {
-  const seuls = SEULS_GESTES_DE_LA_FAMILLE[l.famille];
-  const deLaPorte = gestesDeLaPorte(l).filter((g) => !seuls || seuls.includes(g));
-  return [...deLaPorte, ...(GESTES_DE_LA_FAMILLE[l.famille] ?? [])];
+  return [...gestesDeLaPorte(l), ...(GESTES_DE_LA_FAMILLE[l.famille] ?? [])];
 }
 
 function gestesDeLaPorte(l: LigneATraiter): Geste[] {
@@ -157,8 +144,8 @@ function gestesDeLaPorte(l: LigneATraiter): Geste[] {
       return ["reposer"];
     case "plateforme.facturation_rejouer":
       return ["rejouer"];
-    case "plateforme.demande_regler_hors_ligne":
-      return ["regler_hors_ligne", "prolonger"];
+    case "plateforme.demande_prolonger":
+      return ["prolonger"];
     case "plateforme.virement_constater":
       return ["constater_virement"];
     case "plateforme.licence_rattacher":
@@ -254,8 +241,6 @@ export function LesChosesATraiter() {
             id,
             m,
           );
-        case "regler_hors_ligne":
-          return tour.demandeReglerHorsLigne(id, v.montant.trim(), v.date, v.reference.trim(), m);
         case "prolonger":
           return tour.demandeProlonger(id, v.jusqu_au, m);
         case "constater_virement":

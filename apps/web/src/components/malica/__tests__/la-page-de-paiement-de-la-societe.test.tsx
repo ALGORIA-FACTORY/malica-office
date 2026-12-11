@@ -77,7 +77,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           impute: false,
           cree_le: "2026-12-06",
           payeur_tenant_id: null,
-          par_virement: true,
+          par_virement: false,
         },
         {
           // Un règlement (décision du 6 décembre 2026) : deux opérations, un timbre.
@@ -273,51 +273,26 @@ describe("la page de paiement de la société (maquette D)", () => {
     expect(await screen.findByText("arrivee.payer.slogan1")).toBeTruthy();
   });
 
-  it("paiement fermé : un texte vrai, et où virer, lu dans la base (MAL-20)", async () => {
+  it("paiement fermé : la carte arrive bientôt ; ni banque ni bouton, la case des CGV reste", async () => {
     api.prestataire = null;
+    // Même si la base a des coordonnées : une société ne paie jamais par virement (11 décembre 2026).
     api.virement = BANQUE_D_ESSAI;
     const { container } = rendre();
-    expect(await screen.findByText("pme.reglages.paiement.ferme")).toBeTruthy();
-    const virement = container.querySelector("[data-virement]")!;
-    expect(virement.textContent).toContain("paiement.virement.montant");
-    for (const valeur of [
-      BANQUE_D_ESSAI.titulaire,
-      BANQUE_D_ESSAI.banque,
-      BANQUE_D_ESSAI.agence,
-      BANQUE_D_ESSAI.rib,
-      BANQUE_D_ESSAI.iban,
-      BANQUE_D_ESSAI.bic,
-    ]) {
-      expect(virement.textContent).toContain(valeur);
-    }
-    expect(screen.getByText("paiement.virement.effet")).toBeTruthy();
-  });
-
-  it("paiement fermé sans coordonnées réglées : rien d'inventé, l'absence se dit", async () => {
-    api.prestataire = null;
-    const { container } = rendre();
-    expect(await screen.findByText("pme.reglages.paiement.ferme")).toBeTruthy();
-    expect(container.querySelector("[data-virement]")).toBeNull();
-    expect(screen.getByText("paiement.virement.absent")).toBeTruthy();
-  });
-
-  it("paiement fermé, ce qu'aucun virement ne règle : pas de virement proposé", async () => {
-    api.prestataire = null;
-    api.virement = BANQUE_D_ESSAI;
-    nav.paiementId = "r-1";
-    window.history.replaceState(null, "", "/pme/payer/r-1");
-    const { container } = rendre();
-    expect(await screen.findByText("pme.reglages.paiement.ferme")).toBeTruthy();
+    expect(await screen.findByText("pme.payer.carteBientot")).toBeTruthy();
     expect(container.querySelector("[data-virement]")).toBeNull();
     expect(screen.queryByText("paiement.virement.absent")).toBeNull();
+    expect(container.textContent).not.toContain(BANQUE_D_ESSAI.rib);
+    expect(container.querySelector("#payer")).toBeNull();
+    expect(container.querySelector("[data-cgv] input[type=checkbox]")).not.toBeNull();
   });
 
-  it("paiement ouvert : ni message de fermeture ni virement", async () => {
+  it("paiement ouvert : le bouton de paiement, sans message de fermeture ni virement", async () => {
     api.virement = BANQUE_D_ESSAI;
     const { container } = rendre();
     await screen.findByText("arrivee.payer.slogan1");
-    expect(screen.queryByText("pme.reglages.paiement.ferme")).toBeNull();
+    expect(screen.queryByText("pme.payer.carteBientot")).toBeNull();
     expect(container.querySelector("[data-virement]")).toBeNull();
+    expect(container.querySelector("#payer")).not.toBeNull();
   });
 
   it("le message de fermeture ne dit plus l'offre active ni une facture du mois, en aucune langue", () => {

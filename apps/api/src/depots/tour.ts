@@ -927,28 +927,6 @@ export const tour = {
     return rows[0]!.r;
   },
 
-  /** Inscrire un règlement reçu hors ligne (virement) pour une demande due : même chemin que le paiement en ligne. */
-  async demandeReglerHorsLigne(
-    db: Requete,
-    demandeId: string,
-    montant: string,
-    le: string,
-    reference: string,
-    motif: string,
-  ) {
-    const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.demande_regler_hors_ligne($1, $2::numeric, $3::date, $4, $5) as r`,
-      [
-        saisie(Id, demandeId),
-        saisie(Montant, montant),
-        saisie(Jour, le),
-        saisie(Motif, reference),
-        saisie(Motif, motif),
-      ],
-    );
-    return rows[0]!.r;
-  },
-
   /** Accorder un délai exceptionnel à une demande due : écrit, daté, signé, en ajout seul. */
   async demandeProlonger(db: Requete, demandeId: string, jusquAu: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
