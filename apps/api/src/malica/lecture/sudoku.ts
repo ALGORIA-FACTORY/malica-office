@@ -87,7 +87,13 @@ import {
   type TokenRef,
 } from "./token-plan.ts";
 import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
-import { octetsDuDataUrl, type Releve, type VisionRead, type VisionSelection } from "./vision.ts";
+import {
+  octetsDuDataUrl,
+  type PageLue,
+  type Releve,
+  type VisionRead,
+  type VisionSelection,
+} from "./vision.ts";
 import { jetonDouteux } from "./lexique.ts";
 import type { LectureDeZone } from "./zones-par-ia.ts";
 
@@ -365,6 +371,12 @@ export interface ContexteDuSudoku {
   /** Comment le pack écrit une date, un matricule et un montant en lettres. */
   readonly regles: ReglesDeLecture;
   /**
+   * La borne de l'image lue pour cette grille quand son type est connu avant la lecture (la
+   * carte fiscale) : celle de la grille (`ref.grilles.cote_de_lecture`), sinon celle du pack
+   * (`lecture.cote_de_lecture`).
+   */
+  readonly coteDeLecture: number;
+  /**
    * Ce que l'écriture exige de prouvé pour lire la pièce SANS AUCUN MODÈLE
    * (`ref.lecture_sans_ia`). Absent ou vide : la porte ne s'ouvre jamais.
    */
@@ -429,8 +441,8 @@ export async function lireLeContexteDuSudoku(
   jour: string,
 ): Promise<ContexteDuSudoku> {
   if (dateDeLaPiece(jour, null) === null) throw new Error(`sudoku : jour illisible : ${jour}`);
-  const { rows: grilles } = await db.query<{ id: string }>(
-    `select id from ref_grilles_v
+  const { rows: grilles } = await db.query<{ id: string; cote_de_lecture: number | null }>(
+    `select id, cote_de_lecture from ref_grilles_v
       where pack_version_id = $1 and code = $2
         and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
     [packId, grilleCode, jour],
@@ -732,6 +744,7 @@ export async function lireLeContexteDuSudoku(
     },
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
+    coteDeLecture: grilles[0]!.cote_de_lecture ?? regles.cotes.lecture,
     exigencesSansIa: sansIa.rows,
     titresDeGrille: titresDesGrilles.map(({ grille, forme }) => ({ grille, forme })),
     reglesDuTitre: {
@@ -1945,7 +1958,7 @@ export function creerLeSudoku(
   const confirmerLEnTete = async (
     tokens: readonly PageToken[],
     resolu: { ctx: ContexteDuSudokuBranche; sortie: SortieDuSudoku },
-    releve: { readonly pages?: ReadonlyArray<{ readonly dataUrl: string; readonly page: number }> },
+    releve: { readonly pages?: ReadonlyArray<PageLue> },
   ): Promise<readonly PageToken[]> => {
     const seuil = resolu.ctx.pack.confiance_du_texte;
     if (typeof seuil !== "number") return tokens;
@@ -1961,6 +1974,7 @@ export function creerLeSudoku(
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+      { coteLue: image.cote, cote: resolu.ctx.regles.cotes.relecture },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
       return null;
@@ -2097,6 +2111,7 @@ export function creerLeSudoku(
               const t = tokens[i]!;
               return [t.x0, t.y0, t.x1, t.y1] as const;
             }),
+            { coteLue: image.cote, cote: avant.ctx.regles.cotes.relecture },
           );
         } catch (e: unknown) {
           console.error(

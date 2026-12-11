@@ -164,7 +164,7 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
       throw new Error("arret du test");
     }) as typeof fetch;
     await assert.rejects(() =>
-      relever({ dataUrl: "data:image/png;base64,AA==", mime: "image/png" }),
+      relever({ dataUrl: "data:image/png;base64,AA==", mime: "image/png", cote: 1600 }),
     );
     return appels;
   }

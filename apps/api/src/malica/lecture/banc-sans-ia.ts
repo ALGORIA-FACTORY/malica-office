@@ -1263,7 +1263,11 @@ const jourDe = (v: unknown) =>
 /** Les relectures de cellules d'une image, gardées en cache par leurs boîtes. */
 function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc["relire"]> {
   return async (boites, page = 1) => {
-    const cle = JSON.stringify(page === 1 ? boites : { page, boites });
+    const bornes = bornesDuBanc();
+    // la borne de relecture entre dans la clé : une relecture à 1600 px n'en vaut pas une à 3200
+    const cle = JSON.stringify(
+      page === 1 && bornes.cote === bornes.coteLue ? boites : { page, boites, cote: bornes.cote },
+    );
     const deja = existsSync(garde)
       ? (JSON.parse(readFileSync(garde, "utf8")) as Record<string, LectureDeCellule[]>)
       : {};
@@ -1276,7 +1280,7 @@ function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc
       if (!p) return null;
       image = new Uint8Array(Buffer.from(p.dataUrl.slice(p.dataUrl.indexOf(",") + 1), "base64"));
     }
-    const lues = await relireDesCellules(image, boites);
+    const lues = await relireDesCellules(image, boites, bornes);
     if (lues) writeFileSync(garde, JSON.stringify({ ...deja, [cle]: lues }));
     return lues;
   };
@@ -1339,6 +1343,18 @@ let appelsEmis: () => number = () => 0;
 let pertesAdmises: PertesAdmises | undefined;
 /** Les premières pages d'un PDF relues en image : la borne du pack, comme la production. */
 let pagesMax: number | undefined;
+/**
+ * Les bornes de lecture et de relecture d'une image : celles du pack, comme la production
+ * (`lecture.cote_de_lecture`, `lecture.cote_de_relecture`), ou celles que le banc mesure
+ * (`--cote`, `--cote-relue`).
+ */
+let cotes: { lecture: number; relecture: number } | undefined;
+
+/** Les bornes du banc ; posées par `principal` avant toute lecture. */
+function bornesDuBanc(): { coteLue: number; cote: number } {
+  if (!cotes) throw new Error("banc : bornes de lecture non posées (lecture.cote_de_lecture)");
+  return { coteLue: cotes.lecture, cote: cotes.relecture };
+}
 
 /** Le relevé de production d'un fichier, gardé en cache. */
 function releveDuFichier(
@@ -1366,6 +1382,7 @@ function releveDuFichier(
       dataUrl: `data:${mime};base64,${Buffer.from(octets).toString("base64")}`,
       mime,
       bytes: octets,
+      cote: bornesDuBanc().coteLue,
       ...(pertesAdmises ? { pertesAdmises } : {}),
       ...(pagesMax === undefined ? {} : { pagesMax }),
       ...(lecteur === "qwen" ? { sansPaddle: true } : {}),
@@ -2371,6 +2388,9 @@ async function principal(): Promise<void> {
       // `paddle` (défaut) ou `qwen` : voir l'en-tête.
       lecteur: { type: "string" },
       "plafond-appels": { type: "string" },
+      // Les bornes à mesurer, en pixels ; sans elles, celles du pack (comme la production).
+      cote: { type: "string" },
+      "cote-relue": { type: "string" },
     },
   });
   const lecteur = lecteurDuBanc(values.lecteur, process.env);
@@ -2429,6 +2449,16 @@ async function principal(): Promise<void> {
         const regles = await lireLesReglesDeLecture(client, rows[0]!.id, JOUR_PAR_DEFAUT);
         pertesAdmises = regles.couche;
         pagesMax = regles.pagesMax;
+        const borne = (v: string | undefined, du: number, nom: string) => {
+          if (v === undefined) return du;
+          const n = Number(v);
+          if (!Number.isInteger(n) || n <= 0) throw new Error(`--${nom} invalide : ${v}`);
+          return n;
+        };
+        cotes = {
+          lecture: borne(values.cote, regles.cotes.lecture, "cote"),
+          relecture: borne(values["cote-relue"], regles.cotes.relecture, "cote-relue"),
+        };
       } finally {
         client.release();
       }

@@ -2103,7 +2103,11 @@
       "part": 0.35,
       "hauteur": 1.2
     },
-    "pagesMax": 5
+    "pagesMax": 5,
+    "cotes": {
+      "lecture": 1600,
+      "relecture": 3200
+    }
   },
   "devises": {
     "EUR": {

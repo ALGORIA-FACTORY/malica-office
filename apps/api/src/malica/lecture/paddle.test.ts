@@ -20,8 +20,12 @@ import {
   lecteursDuSecondLecteur,
   lireAvecPaddle,
   moteurDuSecondLecteur,
+  relireDesCellules,
   secondLecteurDisponible,
 } from "./paddle.ts";
+
+/** La borne de lecture des épreuves : celle du pack de test (`lecture.cote_de_lecture`). */
+const COTE = 1600;
 
 const vraiFetch = globalThis.fetch;
 const ancienneUrl = process.env["OCR_URL"];
@@ -33,7 +37,7 @@ const ancienneUrl = process.env["OCR_URL"];
 function serviceQuiRend(corps: object, ok = true, status = ok ? 200 : 500) {
   globalThis.fetch = (async (url: string) =>
     new Response(
-      String(url).endsWith("/lire")
+      new URL(String(url)).pathname === "/lire"
         ? `${JSON.stringify({ vague: 1, lignes: [] })}\n${JSON.stringify({ vague: 2, ...corps })}\n`
         : JSON.stringify(corps),
       { status },
@@ -85,7 +89,7 @@ describe("le second lecteur", () => {
      */
     delete process.env["OCR_URL"];
     assert.equal(secondLecteurDisponible(), false);
-    assert.equal(await lireAvecPaddle(new Uint8Array([1, 2, 3]), 1), null);
+    assert.equal(await lireAvecPaddle(new Uint8Array([1, 2, 3]), 1, COTE), null);
   });
 
   it("une ligne devient des MOTS, situés dans la page", async () => {
@@ -99,7 +103,7 @@ describe("le second lecteur", () => {
       millisecondes: 21300,
     });
 
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     assert.ok(r);
     // Quatre mots pour la première ligne, deux pour la seconde.
     assert.deepEqual(
@@ -124,7 +128,7 @@ describe("le second lecteur", () => {
     serviceQuiRend({
       lignes: [{ texte: "4 135,183", boite: [0.8, 0.71, 0.93, 0.74], confiance: 1 }],
     });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     assert.deepEqual(
       r!.tokens.map((t) => t.text),
       ["4", "135,183"],
@@ -142,7 +146,7 @@ describe("le second lecteur", () => {
     serviceQuiRend({
       lignes: [{ texte: "Total HT", boite: [0.1, 0.2, 0.3, 0.22], confiance: 0.93 }],
     });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     assert.equal(
       r!.tokens.every((t) => t.confidence === 0.93),
       true,
@@ -165,7 +169,7 @@ describe("le second lecteur", () => {
         { texte: "TVA", boite: [0.1, 0.4, 0.3, 0.42], confiance: 0.97, caracteres: [0.9, 0.9] },
       ],
     });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     assert.deepEqual(
       r!.tokens.map((t) => [t.text, t.faible]),
       [
@@ -193,7 +197,7 @@ describe("le second lecteur", () => {
         },
       ],
     });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     // le manque après le dernier caractère d'un mot (le blanc entre deux mots) ne compte pas
     assert.deepEqual(
       r!.tokens.map((t) => [t.text, t.manque]),
@@ -207,7 +211,7 @@ describe("le second lecteur", () => {
   it("les coordonnées restent dans la page, même si le service déborde", async () => {
     process.env["OCR_URL"] = "http://ocr:8000";
     serviceQuiRend({ lignes: [{ texte: "Total", boite: [-0.5, -1, 2, 3], confiance: 1 }] });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     const t = r!.tokens[0]!;
     assert.ok(t.x0 >= 0 && t.x1 <= 1 && t.y0 >= 0 && t.y1 <= 1);
   });
@@ -220,7 +224,7 @@ describe("le second lecteur", () => {
         { texte: "Total", boite: [0.1, 0.2, 0.3, 0.22], confiance: 1 },
       ],
     });
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1);
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
     assert.deepEqual(
       r!.tokens.map((t) => t.text),
       ["Total"],
@@ -250,7 +254,7 @@ describe("le second lecteur", () => {
     globalThis.fetch = (async () => {
       throw new Error("ECONNREFUSED");
     }) as typeof fetch;
-    const echec = await lireAvecPaddle(new Uint8Array([1]), 1).then(
+    const echec = await lireAvecPaddle(new Uint8Array([1]), 1, COTE).then(
       () => null,
       (e: unknown) => e,
     );
@@ -275,7 +279,7 @@ describe("le second lecteur", () => {
      */
     const source = readFileSync(resolve(process.cwd(), "src/malica/lecture/vision.ts"), "utf8");
     const coucheTexte = source.indexOf("readPdfTextLayer(params.bytes");
-    const premierPaddle = source.indexOf("releverDesPages(pages");
+    const premierPaddle = source.search(/await releverDesPages\(\s*pages,/u);
     assert.ok(coucheTexte > 0 && premierPaddle > 0);
     assert.ok(
       coucheTexte < premierPaddle,
@@ -286,18 +290,18 @@ describe("le second lecteur", () => {
   it("un service qui refuse est une panne ; un service MUET ne l'est pas", async () => {
     process.env["OCR_URL"] = "http://ocr:8000";
     serviceQuiRend({ lignes: [] }, false);
-    await assert.rejects(() => lireAvecPaddle(new Uint8Array([1]), 1), PanneFournisseur);
+    await assert.rejects(() => lireAvecPaddle(new Uint8Array([1]), 1, COTE), PanneFournisseur);
     // Aucune ligne reconnue : la pièce est illisible POUR LUI, et la chaîne
     // la relit avec l'autre lecteur. Ce n'est pas une panne, et le rejouer
     // rendrait exactement la même chose.
     serviceQuiRend({ lignes: [] });
-    assert.equal(await lireAvecPaddle(new Uint8Array([1]), 1), null);
+    assert.equal(await lireAvecPaddle(new Uint8Array([1]), 1, COTE), null);
   });
 
   it("un service OCCUPÉ est une panne d'un instant, nommée à part", async () => {
     process.env["OCR_URL"] = "http://ocr:8000";
     serviceQuiDit({ occupe: true });
-    const echec = await lireAvecPaddle(new Uint8Array([1]), 1).catch((e: unknown) => e);
+    const echec = await lireAvecPaddle(new Uint8Array([1]), 1, COTE).catch((e: unknown) => e);
     assert.ok(echec instanceof SecondLecteurOccupe);
     // Sans autre lecteur, la file durable doit pouvoir la rejouer.
     assert.ok(echec instanceof PanneFournisseur);
@@ -315,7 +319,7 @@ describe("le second lecteur", () => {
       { vague: 2, lignes: [ligne("TOTAL 1,000", 0.5), ligne("Conditions", 0.9)], modele: "m" },
     );
     const tableaux: string[][] = [];
-    const r = await lireAvecPaddle(new Uint8Array([1]), 1, undefined, (t) =>
+    const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE, undefined, (t) =>
       tableaux.push(t.map((j) => j.text)),
     );
     assert.deepEqual(tableaux, [["TOTAL", "1,000"]]);
@@ -328,7 +332,7 @@ describe("le second lecteur", () => {
   it("un flux coupé avant la lecture complète est une panne, pas une lecture", async () => {
     process.env["OCR_URL"] = "http://ocr:8000";
     serviceQuiDit({ vague: 1, lignes: [{ texte: "TOTAL", boite: [0, 0, 1, 1], confiance: 1 }] });
-    await assert.rejects(() => lireAvecPaddle(new Uint8Array([1]), 1), PanneFournisseur);
+    await assert.rejects(() => lireAvecPaddle(new Uint8Array([1]), 1, COTE), PanneFournisseur);
   });
 
   /*
@@ -338,7 +342,7 @@ describe("le second lecteur", () => {
    */
   describe("chaque panne du second lecteur porte son code", () => {
     const codeDe = async () => {
-      const echec = await lireAvecPaddle(new Uint8Array([1]), 1).catch((e: unknown) => e);
+      const echec = await lireAvecPaddle(new Uint8Array([1]), 1, COTE).catch((e: unknown) => e);
       assert.ok(echec instanceof PanneFournisseur, "la file doit pouvoir la rejouer");
       return codeDeLecture(echec.message);
     };
@@ -367,6 +371,84 @@ describe("le second lecteur", () => {
       assert.equal(await codeDe(), "lecture.lecteur_indisponible");
       serviceQuiDit({ vague: 1, lignes: [] });
       assert.equal(await codeDe(), "lecture.lecteur_indisponible");
+    });
+  });
+
+  /*
+   * Lot 1 de la lecture (11 décembre 2026) : la borne vient de la base, part avec la requête,
+   * et la réponse dit celle appliquée ; la relecture reprend la géométrie de la lecture. Un
+   * service d'avant n'en dit rien : la lecture se lit comme avant.
+   */
+  describe("la borne de lecture et la relecture en grand", () => {
+    const appels: { url: string; corps: unknown }[] = [];
+    const serviceQuiNote = (reponse: (url: URL) => string) => {
+      appels.length = 0;
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        const u = new URL(String(url));
+        appels.push({
+          url: String(url),
+          corps: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null,
+        });
+        return new Response(reponse(u));
+      }) as typeof fetch;
+    };
+    const ligne = { texte: "TOTAL 1,000", boite: [0.1, 0.5, 0.5, 0.52], confiance: 0.99 };
+
+    it("la borne part avec la requête, et la borne appliquée se lit", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiNote(
+        () =>
+          `${JSON.stringify({ vague: 1, lignes: [] })}\n${JSON.stringify({ vague: 2, lignes: [ligne], cote: 2339 })}\n`,
+      );
+      const r = await lireAvecPaddle(new Uint8Array([1]), 1, 2339);
+      assert.equal(new URL(appels[0]!.url).searchParams.get("cote"), "2339");
+      assert.equal(r?.cote, 2339);
+    });
+
+    it("un service d'avant ne dit pas sa borne : rien n'est inventé", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiRend({ lignes: [ligne] });
+      const r = await lireAvecPaddle(new Uint8Array([1]), 1, COTE);
+      assert.ok(r);
+      assert.equal("cote" in r, false);
+    });
+
+    it("la relecture envoie les deux bornes et lit les probabilités de chaque caractère", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiNote(() =>
+        JSON.stringify({
+          lectures: [
+            {
+              texte: "73.950",
+              confiance: 0.97,
+              caracteres: [0.99, 0.4, 0.99, 0.99, 0.99, 0.99],
+              manques: [0, 0, 0, 0, 0, 0],
+            },
+            { texte: "12", confiance: 0.9, caracteres: [0.9] },
+          ],
+          cote: 3200,
+        }),
+      );
+      const lues = await relireDesCellules(new Uint8Array([1]), [[0.1, 0.1, 0.2, 0.12]], {
+        coteLue: 1600,
+        cote: 3200,
+      });
+      const corps = appels[0]!.corps as Record<string, unknown>;
+      assert.equal(corps["cote_lue"], 1600);
+      assert.equal(corps["cote"], 3200);
+      assert.deepEqual(lues?.[0]?.caracteres, [0.99, 0.4, 0.99, 0.99, 0.99, 0.99]);
+      // une liste qui ne compte pas un nombre par caractère n'est pas lue
+      assert.deepEqual(lues?.[1], { texte: "12", confiance: 0.9 });
+    });
+
+    it("un service d'avant rend texte et confiance : ils se lisent comme avant", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiNote(() => JSON.stringify({ lectures: [{ texte: "1", confiance: 0.94 }] }));
+      const lues = await relireDesCellules(new Uint8Array([1]), [[0, 0, 1, 1]], {
+        coteLue: 1600,
+        cote: 3200,
+      });
+      assert.deepEqual(lues, [{ texte: "1", confiance: 0.94 }]);
     });
   });
 });

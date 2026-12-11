@@ -652,6 +652,7 @@ export function octetsDuDataUrl(dataUrl: string): Uint8Array {
 async function releverDesPages(
   pages: ReadonlyArray<{ dataUrl: string; page: number }>,
   sansPaddle: boolean,
+  cote: number,
   surLeTableau?: (tokens: PageToken[]) => void,
 ): Promise<{ releve: Releve | null; tente: boolean }> {
   if (sansPaddle || !secondLecteurDisponible()) return { releve: null, tente: false };
@@ -676,6 +677,7 @@ async function releverDesPages(
           lues[k] = await lireAvecPaddle(
             octetsDuDataUrl(image.dataUrl),
             image.page,
+            cote,
             undefined,
             surLeTableau && pages.length === 1
               ? (t) => surLeTableau(recollerLesMilliers(t))
@@ -717,7 +719,8 @@ async function releverDesPages(
     releve: {
       tokens,
       marques: lues.flatMap((lu) => lu!.marques),
-      pages,
+      // la borne que le service a appliquée (plafonnée), sinon celle demandée (un ancien service)
+      pages: pages.map((p, k) => ({ ...p, cote: lues[k]!.cote ?? cote })),
       source: modele,
       lecteur: "paddle",
       paddleTente: true,
@@ -817,9 +820,10 @@ export interface Releve {
   /**
    * Les images des pages que le second lecteur a lues, chacune à sa page : de quoi relire
    * une cellule seule, dans sa boîte (`sudoku.ts`, `relireLesCellules`). Absentes pour la
-   * couche de texte d'un PDF et pour le modèle de vision.
+   * couche de texte d'un PDF et pour le modèle de vision. `cote` : la borne à laquelle la page
+   * a été lue, que la relecture reprend pour retrouver la même géométrie (`POST /relire`).
    */
-  pages?: ReadonlyArray<{ dataUrl: string; page: number }>;
+  pages?: ReadonlyArray<PageLue>;
   source: string;
   lecteur: Lecteur;
   paddleTente: boolean;
@@ -827,10 +831,23 @@ export interface Releve {
   tokensOut: number | null;
 }
 
+/** Une page que le second lecteur a lue : son image, sa place, et la borne de sa lecture. */
+export interface PageLue {
+  dataUrl: string;
+  page: number;
+  cote: number;
+}
+
 export interface ParamsDeReleve {
   dataUrl: string;
   mime: string;
   bytes?: Uint8Array;
+  /**
+   * La borne, en pixels sur le grand côté, de l'image que le second lecteur lit
+   * (`lecture.cote_de_lecture` du pack, ou celle de la grille : `ContexteDuSudoku.coteDeLecture`).
+   * Obligatoire : aucune borne n'est supposée (R4).
+   */
+  cote: number;
   /** Forcer le modèle de vision : c'est le rattrapage, dans l'autre sens. */
   sansPaddle?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
@@ -920,7 +937,12 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     }
 
     // Le second lecteur passe DEVANT, quand il est là.
-    const parPaddle = await releverDesPages(pages, params.sansPaddle ?? false, params.surLeTableau);
+    const parPaddle = await releverDesPages(
+      pages,
+      params.sansPaddle ?? false,
+      params.cote,
+      params.surLeTableau,
+    );
     /*
      * LE NOM DU MODELE, SANS LE CHEMIN QUI L'A APPELE.
      *
@@ -963,6 +985,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   const parPaddle = await releverDesPages(
     [{ dataUrl: params.dataUrl, page: 1 }],
     params.sansPaddle ?? false,
+    params.cote,
     params.surLeTableau,
   );
   if (parPaddle.releve) return parPaddle.releve;
@@ -978,6 +1001,13 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     tokensIn: lecture.tokensIn || null,
     tokensOut: lecture.tokensOut || null,
   };
+}
+
+/** La borne d'un relevé : donnée par l'appelant, ou une erreur nommée (R4). */
+function coteDuReleve(cote: number | undefined): number {
+  if (cote === undefined)
+    throw new Error("lecture : réglage absent du pack : lecture.cote_de_lecture");
+  return cote;
 }
 
 /**
@@ -1109,6 +1139,11 @@ export async function runVisionRead(params: {
   pertesAdmises?: PertesAdmises;
   /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
   pagesMax?: number;
+  /**
+   * La borne de l'image que le second lecteur lit (`lecture.cote_de_lecture`). Obligatoire dès
+   * qu'un relevé se fait (sans `tokens`) : aucune borne n'est supposée (R4).
+   */
+  cote?: number;
   /*
    * ====================================== LE SEUL POINT D'INSERTION (tâche 5)
    *
@@ -1179,6 +1214,7 @@ export async function runVisionRead(params: {
     : await relever({
         dataUrl: params.dataUrl,
         mime: params.mime ?? "image/jpeg",
+        cote: coteDuReleve(params.cote),
         ...(params.bytes ? { bytes: params.bytes } : {}),
         sansPaddle: params.sansPaddle ?? false,
         sansCoucheTexte: params.sansCoucheTexte ?? false,
