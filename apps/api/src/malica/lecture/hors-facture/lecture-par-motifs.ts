@@ -63,9 +63,13 @@ const SANS_FIN = (s: string): string => s.replace(/[\s\u00a0\u202f]+/gu, " ").tr
 /**
  * Les pointillés d'un formulaire, de part et d'autre d'une valeur : la carte de la DGI imprime
  * chaque valeur sur une ligne de points (« ……ALGORIA FACTORY…… »). Ils ne sont pas la valeur.
+ * Le lecteur rend aussi ceux qui courent ENTRE deux mots (« ..Tunis...1002. ») : une séparation.
  */
 const SANS_POINTILLES = (s: string): string =>
-  s.replace(/^[.…_·\s]{2,}/u, "").replace(/[.…_·\s]{2,}$/u, "");
+  s
+    .replace(/^[.…_·\s]{2,}/u, "")
+    .replace(/[.…_·\s]{2,}$/u, "")
+    .replace(/(?<=[\p{L}\d,])[ \t]*(?:[.…_·]{2,}|…)[ \t]*(?=[\p{L}\d])/gu, " ");
 
 /** Un montant imprimé « 296 533,934 » en unités mineures ; la précision de la devise est exigée. */
 function montantEnUnites(brut: string, decimales: number): string | { refus: string } {

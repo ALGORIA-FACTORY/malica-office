@@ -207,5 +207,37 @@ describe(
       assert.equal(lus["code_categorie"]?.valeur, "M");
       assert.equal(lus["numero_etablissement"]?.valeur, "000");
     });
+
+    it("un OCR qui perd les accents, les lettres des cases et garde les pointillés", () => {
+      // Ce que l'OCR local rend d'une carte de ce modèle (relevé du 11 décembre 2026) : sans
+      // accents, « No » pour « N° », les lettres M et A des cases perdues, la case du matricule
+      // illisible, les points de la ligne de l'adresse autour de la ville.
+      const abime = (l: Ligne): Ligne => {
+        const texte = l[0]
+          .normalize("NFD")
+          .replace(/\p{M}/gu, "")
+          .replace("N°", "No")
+          .replace("l'activite", "I'activite")
+          .replace("Tunis, 2070", "..Tunis...2070.");
+        return [texte, l[1], l[2], l[3], l[4]];
+      };
+      const sansLettres = cases(null).filter(([t]) => /\d/u.test(t));
+      const tokens = plan([...ENTETE, ...sansLettres, ...CORPS].map(abime));
+      const lue = lireLaCarteSurLePlan(tokens, contexte, regimes);
+      assert.equal(lue.carte.raison_sociale, "ATLAS VERGER CONSEIL");
+      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis 2070.");
+      assert.equal(lue.carte.debut_activite, "2024-03-15");
+      assert.equal(lue.carte.matricule_fiscal, null);
+      // L'encadré seul coche les deux boutons, quand les lettres des cases manquent.
+      assert.equal(lue.carte.regime_imposition, "reel");
+      assert.equal(lue.carte.regime_tva, "assujetti");
+      const { contexte: grille, devise } = contexte;
+      const lus = lireParLesMotifs(
+        jetonsDuSudoku(tokens, devise, grille, false),
+        grille,
+        devise.decimales,
+      ).champs;
+      assert.equal(lus["numero_etablissement"]?.valeur, "000");
+    });
   },
 );

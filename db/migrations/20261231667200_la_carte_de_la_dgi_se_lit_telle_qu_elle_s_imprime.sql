@@ -149,7 +149,13 @@ select jp.id, 'carte_identification_fiscale', m.ordre, m.motif, false, '{}'::jso
    (12,
     $m$A\s*compter\s*du[ \t]+(?<date_debut_activite>\d{1,2}[ \t]*/[ \t]*\d{1,2}[ \t]*/[ \t]*\d{4})$m$,
     '{}',
-    'Carte d''identification fiscale de la DGI (11 décembre 2026) : la date de début lue sur la ligne de « A compter du ».')
+    'Carte d''identification fiscale de la DGI (11 décembre 2026) : la date de début lue sur la ligne de « A compter du ».'),
+   -- Le seul numéro d'établissement, sous l'intitulé du tableau, quand le lecteur perd les lettres
+   -- des cases (une lettre seule dans sa case échappe souvent à l'OCR).
+   (13,
+    $m$tablissement\s+secondaire[^\n]*\n[ \t]*(?<numero_etablissement>\d{3})(?![\p{L}\d])$m$,
+    '{}',
+    'Carte d''identification fiscale de la DGI (11 décembre 2026) : « 000 » sous « N° établissement secondaire », les lettres M et A des cases voisines non relevées par l''OCR local.')
  ) as m(ordre, motif, composition, fondement)
  where jp.jurisdiction = 'TN';
 
