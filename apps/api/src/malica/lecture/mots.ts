@@ -48,6 +48,37 @@ const RTL =
 /** Borne une coordonnée dans la page : rien ne se situe hors de la feuille. */
 const borne = (v: number) => Math.max(0, Math.min(1, v));
 
+/**
+ * Le « / » d'assiette COLLÉ au nombre qui le suit, en début de mot ou après un « % » :
+ * « TVA 7% /22,020 », « 7%/22,020 ». Pilote du 12 décembre 2026 (ticket de pharmacie à deux
+ * taux) : « /22,020 » restait un seul mot, aucun montant ne s'y lisait, la base du taux n'était
+ * pas citée et la pièce ne pouvait pas se clore. Détaché, le nombre est un mot à lui seul, et sa
+ * citation pointe le nombre ; le « / » reste un mot, le texte est inchangé.
+ *
+ * Seul ce « / »-là se détache : celui d'une date (« 11/12/2026 »), d'un conditionnement
+ * (« B/12 ») ou d'un matricule (« 1077315M/A/P/000 ») est entre deux caractères qui ne sont
+ * ni un début de mot ni un « % », et reste dans son mot.
+ */
+const ASSIETTE_COLLEE = /((?<=^|%)\/(?=\p{Nd}))/u;
+
+/**
+ * Les mots d'un texte, chacun avec sa position (en caractères) dans le texte : les suites sans
+ * blanc, dont le « / » d'assiette collé se détache. La seule définition d'un mot : le découpage
+ * ci-dessous, et ce qui se tire caractère par caractère d'une ligne lue (`paddle.ts`), la
+ * suivent.
+ */
+export function motsDuTexte(texte: string): Array<{ debut: number; mot: string }> {
+  const sortie: Array<{ debut: number; mot: string }> = [];
+  for (const m of texte.matchAll(/\S+/gu)) {
+    let debut = m.index ?? 0;
+    for (const mot of m[0].split(ASSIETTE_COLLEE)) {
+      if (mot.length > 0) sortie.push({ debut, mot });
+      debut += mot.length;
+    }
+  }
+  return sortie;
+}
+
 export function decouperEnMots(
   fragment: string,
   boite: Boite,
@@ -64,18 +95,17 @@ export function decouperEnMots(
   const sortie: PageToken[] = [];
   let ordinal = depuis;
 
-  for (const m of texte.matchAll(/\S+/g)) {
-    const debut = m.index ?? 0;
+  for (const { debut, mot } of motsDuTexte(texte)) {
     const part = total > 0 ? largeur / total : largeur;
-    const x0 = droiteAGauche ? boite.x1 - part * (debut + m[0].length) : boite.x0 + part * debut;
+    const x0 = droiteAGauche ? boite.x1 - part * (debut + mot.length) : boite.x0 + part * debut;
 
     sortie.push({
       page,
       ordinal,
-      text: m[0],
+      text: mot,
       x0: borne(x0),
       y0: borne(boite.y0),
-      x1: borne(x0 + part * m[0].length),
+      x1: borne(x0 + part * mot.length),
       y1: borne(boite.y1),
     });
     ordinal += 1;
