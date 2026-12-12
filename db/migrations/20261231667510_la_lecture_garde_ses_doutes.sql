@@ -80,6 +80,12 @@ create trigger service_sur_sa_piece before insert or update or delete on capture
 create policy service_hors_perimetre on capture.pages_lues as restrictive for select
   to authenticated using ((select app.service()) is null);
 
+-- Une société archivée se lit, elle ne s'écrit plus (F-03) : le garde commun, comme à
+-- `capture.token_plan` (`20261231600600`, `20261231665170`).
+create trigger une_societe_archivee_ne_s_ecrit_plus
+  before insert or update or delete on capture.pages_lues
+  for each row execute function app.une_societe_archivee_ne_s_ecrit_plus();
+
 -- ------------------------------------------------------- 3. Le corps de la persistance
 
 create or replace function capture.lecture_inscrire(
