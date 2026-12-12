@@ -86,6 +86,7 @@
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
+        "public.organisation_identifiant_unique_poser",
         "public.paiement_annuler",
         "public.paiement_rattacher_justificatif",
         "public.piece_renvoyer",
@@ -475,7 +476,8 @@
       "chemins": [
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
-        "public.organisation_definir"
+        "public.organisation_definir",
+        "public.organisation_identifiant_unique_poser"
       ]
     },
     {

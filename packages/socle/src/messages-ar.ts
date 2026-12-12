@@ -5863,6 +5863,9 @@ export const ar: Dict = {
   "pme.suite.telephone.continuer": "افتح مساحتي",
   "pme.bienvenue.matricule.saisir": "المعرّف الجبائي",
   "pme.bienvenue.matricule.aide": "مُدخل يدويًا، مرة واحدة: لا يُغيَّر بعد ذلك.",
+  "onboarding.identifiantUnique": "المعرّف الوحيد بالسجل الوطني للمؤسسات (اختياري)",
+  "onboarding.identifiantUnique.aide":
+    "الأرقام السبعة والحرف، دون بقية المعرّف الجبائي. يساعد Malica على التمييز بين فواتير الشراء وفواتير البيع؛ ولا شيء يشترطه.",
   "pme.bienvenue.corriger": "تصحيح · إدخال يدوي",
   "pme.bienvenue.pied":
     "بعد ذلك: اختاروا باقتكم. إن دعوتم محاسبكم فقد وصلته دعوتكم، وإلا فادعوه متى شئتم. تعمل الشركة دون وكالة: أنتم تلتقطون وتقرؤون وتصدّرون.",

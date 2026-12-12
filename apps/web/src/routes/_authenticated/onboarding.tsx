@@ -232,6 +232,7 @@ function VotreSociete({ retour }: { retour: () => void }) {
   const [kind, setKind] = useState<OrgKind>(nature ?? "pme");
   const [name, setName] = useState("");
   const [legalId, setLegalId] = useState("");
+  const [identifiantUnique, setIdentifiantUnique] = useState("");
   const [jurisdiction, setJurisdiction] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,6 +270,8 @@ function VotreSociete({ retour }: { retour: () => void }) {
         // comptabilité invitée à l'étape 4 les tient dès que le mandat est actif.
         validationMode: "mandate",
         adresse: null,
+        // Facultatif et jamais bloquant : la porte avertit, l'inscription continue.
+        identifiantUnique: identifiantUnique.trim() || null,
       });
       await queryClient.invalidateQueries();
       if (kind === "pme") {
@@ -326,6 +329,20 @@ function VotreSociete({ retour }: { retour: () => void }) {
             data-matricule
           />
           <span className="arv-aide">{t("pme.bienvenue.matricule.aide")}</span>
+        </label>
+
+        <label className="arv-champ">
+          {t("onboarding.identifiantUnique")}
+          <input
+            value={identifiantUnique}
+            onChange={(e) => setIdentifiantUnique(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={32}
+            dir="ltr"
+            data-identifiant-unique
+          />
+          <span className="arv-aide">{t("onboarding.identifiantUnique.aide")}</span>
         </label>
 
         {/*

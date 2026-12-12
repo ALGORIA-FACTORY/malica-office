@@ -6295,6 +6295,9 @@ export const fr = {
   "pme.bienvenue.matricule.saisir": "Matricule fiscal",
   "pme.bienvenue.matricule.aide":
     "Saisi au clavier, une seule fois : il ne se change plus ensuite.",
+  "onboarding.identifiantUnique": "Identifiant unique RNE (facultatif)",
+  "onboarding.identifiantUnique.aide":
+    "Les 7 chiffres et la lettre, sans le reste du matricule. Il aide Malica à reconnaître vos factures d'achat et de vente ; rien ne l'exige.",
   "pme.bienvenue.corriger": "Corriger · saisie au clavier",
   "pme.bienvenue.pied":
     "Ensuite : choisir votre forfait. Votre comptabilité, si vous l'avez invitée, a reçu votre invitation ; sinon, vous l'inviterez quand vous voudrez. Une société sans mandat fonctionne : vous capturez, vous lisez, vous exportez.",
