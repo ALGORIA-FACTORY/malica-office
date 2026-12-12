@@ -444,7 +444,8 @@ fn mesurer(
                     .or_default() += 1;
             }
         }
-        // dates et numéro (statut conforme : mesurés, pas exigés)
+        // dates et numéro : rendus (conformes), ils valent la vérité ; manquants, ils sont
+        // mesurés, pas exigés.
         let champ = |c: &str| o["champs"][c]["valeur"].as_str().map(String::from);
         if let Some(vd) = v.date.as_deref() {
             b.date_attendue += 1;
@@ -452,6 +453,12 @@ fn mesurer(
                 b.date_emise += 1;
                 if lu == iso(vd) {
                     b.date_juste += 1;
+                } else {
+                    fautes.push(format!(
+                        "{titre} {} : date d'émission {lu} rendue, vraie {}",
+                        p.id,
+                        iso(vd)
+                    ));
                 }
             }
         }
@@ -461,6 +468,12 @@ fn mesurer(
                 b.echeance_emise += 1;
                 if lu == iso(ve) {
                     b.echeance_juste += 1;
+                } else {
+                    fautes.push(format!(
+                        "{titre} {} : échéance {lu} rendue, vraie {}",
+                        p.id,
+                        iso(ve)
+                    ));
                 }
             }
         }
@@ -470,6 +483,8 @@ fn mesurer(
                 b.numero_emis += 1;
                 if norme_numero(&lu) == norme_numero(vn) {
                     b.numero_juste += 1;
+                } else {
+                    fautes.push(format!("{titre} {} : numéro {lu} rendu, vrai {vn}", p.id));
                 }
             }
         }
@@ -725,4 +740,104 @@ fn anneau2_forme_de_la_sortie() {
         o["champs"]["matricule_fiscal_emetteur"]["statut"],
         "signale"
     );
+}
+
+/// La grille en base, sans un repère de la date d'émission.
+fn sans_repere_de_date(repere: &str) -> Value {
+    let mut g = grille(true, false);
+    for c in g["champs"].as_array_mut().unwrap() {
+        if c["code"] == "date_emission" {
+            c["reperes_fr"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|r| r != repere);
+        }
+    }
+    g
+}
+
+/// Une date du CORPS de la pièce (« réglé le … », « à la demande du client le … ») n'est jamais
+/// affirmée comme date d'émission par le repère court « Le » : ni quand la vraie date n'a pas
+/// de libellé (la grille sans « Date »), ni quand une phrase datée est ajoutée sous le tableau.
+#[test]
+fn anneau2_aucune_date_du_corps_n_est_affirmee() {
+    let pieces: Vec<Piece> = jeux::pieces();
+    let connus_ = connus(&pieces);
+    let pk = pack(false);
+    // 1. la vraie date sans libellé : 100/B-12 (« réglé le 02/05/2026 »), 100/C-05 (« … le
+    //    30/06/2026. ») sortaient conformes, fausses.
+    let fautes = mesurer(
+        "grille en base sans « Date »",
+        &pieces,
+        &sans_repere_de_date("Date"),
+        &pk,
+        &connus_,
+    );
+    let dates: Vec<&String> = fautes
+        .iter()
+        .filter(|f| f.contains("date d'émission"))
+        .collect();
+    assert!(dates.is_empty(), "{dates:#?}");
+    // 2. une phrase datée sous le tableau de chaque pièce du jeu 100
+    let g = grille(true, false);
+    let (mut justes, mut justes_mutees, mut fausses) = (0, 0, Vec::new());
+    for p in pieces.iter().filter(|p| jeu(&p.id) == "100") {
+        let Some(vraie) = p.verite.entete.date.as_deref().map(iso) else {
+            continue;
+        };
+        let autre = if vraie == "2026-01-02" {
+            "2026-01-03"
+        } else {
+            "2026-01-02"
+        };
+        let c = &connus_[jeu(&p.id)];
+        let mut jetons: Vec<Value> = p.jetons.iter().map(jeton).collect();
+        let lu = |js: &[Value]| {
+            la_piece(&par_variante_avec(js, &g, &pk, Some(c)).0)["champs"]["date_emission"]
+                ["valeur"]
+                .as_str()
+                .map(String::from)
+        };
+        if lu(&jetons).as_deref() == Some(vraie.as_str()) {
+            justes += 1;
+        }
+        let page1 = jetons.iter().filter(|j| j["page"] == 1);
+        let bas = page1
+            .clone()
+            .map(|j| j["y1"].as_f64().unwrap())
+            .fold(0.0, f64::max);
+        let ordinal = jetons
+            .iter()
+            .map(|j| j["ordinal"].as_u64().unwrap())
+            .max()
+            .unwrap();
+        let (y0, y1) = ((bas + 0.012).min(0.97), (bas + 0.022).min(0.98));
+        let affiche = format!("{}/{}/{}", &autre[8..10], &autre[5..7], &autre[..4]);
+        for (k, (texte, x0, x1)) in [
+            ("Acompte", 0.05, 0.12),
+            ("réglé", 0.125, 0.17),
+            ("le", 0.175, 0.19),
+            (affiche.as_str(), 0.195, 0.27),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut j = json!({"page": 1, "ordinal": ordinal + 1 + k as u64, "texte": texte,
+                "x0": x0, "y0": y0, "x1": x1, "y1": y1, "montants": [], "date": null});
+            if k == 3 {
+                j["date"] = json!(autre);
+            }
+            jetons.push(j);
+        }
+        match lu(&jetons) {
+            Some(d) if d == vraie => justes_mutees += 1,
+            Some(d) => fausses.push(format!("{} : {d} affirmée, vraie {vraie}", p.id)),
+            None => {}
+        }
+    }
+    println!(
+        "MUTATIONS « réglé le » sous le tableau (jeu 100) : date juste {justes} avant, {justes_mutees} après ; fausses {}",
+        fausses.len()
+    );
+    assert!(fausses.is_empty(), "{fausses:#?}");
 }

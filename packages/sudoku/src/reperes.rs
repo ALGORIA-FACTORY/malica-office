@@ -46,7 +46,7 @@ fn sans_proclitique(mot: &str) -> String {
 pub const MOTS_D_UN_LIBELLE: usize = 4;
 
 /// En deçà de tant de lettres, un repère n'est reconnu que comme un mot entier.
-const REPERE_COURT: usize = 4;
+pub(crate) const REPERE_COURT: usize = 4;
 
 thread_local! {
     /// Les textes déjà normalisés, le temps d'une résolution (`oublier_les_normes`). Un
@@ -485,6 +485,11 @@ impl<'a> Plan<'a> {
                         reperes.iter().any(|r| suite.contains(r.as_str()))
                     })
             })
+    }
+
+    /// Le voisin de gauche du jeton `i`, sur sa ligne.
+    pub fn voisin_gauche(&self, i: usize) -> Option<usize> {
+        self.gauche[i]
     }
 
     /// Le jeton `i` est-il ancré par l'un des repères ? `avant` : le texte brut du
