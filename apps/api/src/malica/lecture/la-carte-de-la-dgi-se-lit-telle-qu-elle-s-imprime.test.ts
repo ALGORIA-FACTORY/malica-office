@@ -220,6 +220,42 @@ describe(
       assert.ok(lue.citations.some((c) => c.field === "adresse"));
     });
 
+    it("an Arabic label at the end of the first address line is not read into the address", () => {
+      // The label may close the first line of the address instead (motif 7, `adresse_debut`):
+      // the address stops before it, and the end of the address is still read after « Adresse ».
+      const bilingue = CORPS.flatMap((l): Ligne[] =>
+        l[0].startsWith("14 RUE") ? [l, ["العنوان", 0.76, 0.4331, 0.803, 0.4525]] : [l],
+      );
+      const lue = lireLaCarteSurLePlan(
+        plan([...ENTETE, ...cases(complet), ...bilingue]),
+        contexte,
+        regimes,
+      );
+      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis, 2070");
+      assert.equal(lue.carte.raison_sociale, "ATLAS VERGER CONSEIL");
+    });
+
+    it("forty glued Arabic letters after « Adresse » are read in linear time", async () => {
+      // 12 December 2026: a nested quantifier over Arabic words backtracked exponentially
+      // (26 letters: 1.7 s, four times more every two letters). PaddleOCR often glues Arabic
+      // words, and the image comes from the user: the address motifs must fail fast.
+      const { rows } = await pool.query<{ ordre: number; motif: string }>(
+        `select ordre, motif from ref.grille_motifs
+          where grille_code = 'carte_identification_fiscale' and ordre in (7, 8) order by ordre`,
+      );
+      assert.equal(rows.length, 2);
+      const texte = `ou raison sociale ATLAS\n14 RUE DES ORANGERS\nAdresse ${"ب".repeat(40)}:`;
+      for (const { ordre, motif } of rows) {
+        const expression = new RegExp(motif, "iu");
+        for (let passe = 0; passe < 3; passe++) {
+          const debut = performance.now();
+          expression.exec(texte);
+          const duree = performance.now() - debut;
+          assert.ok(duree < 50, `motif ${ordre}: ${duree.toFixed(0)} ms`);
+        }
+      }
+    });
+
     it("a category letter misread and a VAT letter lost: no matriculation number is made up", () => {
       // Pilot, 12 December 2026: the « M » of the category box read « V », the « A » of the VAT
       // box not seen. The number is not composed from what is left; the rest of the card reads.
