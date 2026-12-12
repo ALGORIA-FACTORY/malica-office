@@ -719,10 +719,17 @@ function PieceScreen() {
    * La feuille du nom, et où revenir ensuite : le titre, ou la ligne de Lecture d'où on l'a
    * ouverte. Elle se ferme quand la coche du bouton a fini (8 décembre 2026).
    */
-  const [corrigerNom, setCorrigerNom] = useState<{ retour: string } | null>(null);
+  /*
+   * La partie nommée : l'émetteur d'un achat, ou le CLIENT d'une vente (12 décembre 2026), que la
+   * base inscrit à part (`client`) : le nom du client ne s'écrit jamais dans `issuer`.
+   */
+  const [corrigerNom, setCorrigerNom] = useState<{
+    retour: string;
+    partie: "issuer" | "client";
+  } | null>(null);
   const corrigerLeNom = useMutation({
-    mutationFn: async (nom: string) => {
-      await office().capture.preciser(pieceId, "issuer", nom);
+    mutationFn: async ({ partie, nom }: { partie: "issuer" | "client"; nom: string }) => {
+      await office().capture.preciser(pieceId, partie, nom);
       await office().capture.analyser(pieceId);
     },
     onSuccess: async () => {
@@ -1529,15 +1536,20 @@ function PieceScreen() {
   /** La feuille du nom de l'émetteur : la même mécanique que le crayon (8 décembre 2026). */
   const feuilleDuNom = corrigerNom ? (
     <NomDeLEmetteur
-      actuel={payload?.issuer ?? ""}
-      aConfirmer={etatDe("issuer").genre !== "corrige"}
+      partie={corrigerNom.partie}
+      actuel={(corrigerNom.partie === "client" ? dossier.data?.client : payload?.issuer) ?? ""}
+      aConfirmer={
+        corrigerNom.partie === "client"
+          ? !dossier.data?.precisions["client"]
+          : etatDe("issuer").genre !== "corrige"
+      }
       zone={
         <ZoneDeLaPhoto
           contenu={contenu}
-          citation={byField.get("issuer")}
+          citation={byField.get(corrigerNom.partie)}
           onVoirLaPhoto={() => {
             setCorrigerNom(null);
-            voirLaSource("issuer");
+            voirLaSource(corrigerNom.partie);
             setPiece(true);
           }}
         />
@@ -1553,16 +1565,16 @@ function PieceScreen() {
             )
           : null
       }
-      onEnregistrer={(nom) => corrigerLeNom.mutate(nom)}
+      onEnregistrer={(nom) => corrigerLeNom.mutate({ partie: corrigerNom.partie, nom })}
       onFermer={() => {
         corrigerLeNom.reset();
         setCorrigerNom(null);
       }}
       onTermine={() => {
-        const retour = corrigerNom.retour;
+        const { retour, partie } = corrigerNom;
         corrigerLeNom.reset();
         setCorrigerNom(null);
-        signaler(retour, t("pme.retour.nom"));
+        signaler(retour, t(partie === "client" ? "pme.retour.client" : "pme.retour.nom"));
       }}
     />
   ) : null;
@@ -2196,7 +2208,7 @@ function PieceScreen() {
     ? [...aVerifier].filter((c) => etatDe(c).genre === "aVerifier")
     : [];
   const ouvrirLaCaseAVerifier = (champ: string) => {
-    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer" });
+    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer", partie: "issuer" });
     else if (champ === CHAMP_DE_LA_DATE && ouvrirLeCrayonDeDate)
       ouvrirLeCrayonDeDate(`lecture:${CHAMP_DE_LA_DATE}`);
     else if (ouvrirLeCrayon && (MONTANT_DU_PIED.test(champ) || ARTICLE.test(champ)))
@@ -2462,15 +2474,23 @@ function PieceScreen() {
                 {/*
                  * Le nom se corrige tant que la pièce n'est pas engagée — la
                  * base le redit (`capture_precision_persist`). Sur une vente, le
-                 * nom est celui du client : aucune porte ne le corrige.
+                 * nom est celui du client, qui se corrige à part (`client`).
                  */}
-                {STATUTS_PRECISABLES.has(piece.status) && !pieceDeVente ? (
+                {STATUTS_PRECISABLES.has(piece.status) ? (
                   <button
                     type="button"
                     className="f-crayon"
-                    onClick={() => setCorrigerNom({ retour: "issuer" })}
-                    aria-label={t("pme.piece.nom.modifier")}
-                    title={t("pme.piece.nom.modifier")}
+                    onClick={() =>
+                      setCorrigerNom(
+                        pieceDeVente
+                          ? { retour: "issuer", partie: "client" }
+                          : { retour: "issuer", partie: "issuer" },
+                      )
+                    }
+                    aria-label={t(
+                      pieceDeVente ? "pme.piece.client.modifier" : "pme.piece.nom.modifier",
+                    )}
+                    title={t(pieceDeVente ? "pme.piece.client.modifier" : "pme.piece.nom.modifier")}
                   >
                     <svg viewBox="0 0 24 24" className="g" aria-hidden>
                       <path d="M4 20h4L19 9l-4-4L4 16z" />
@@ -2707,14 +2727,23 @@ function PieceScreen() {
                  * TVA celle du montant. La date lue aussi (10 décembre 2026) : la confirmer ou la
                  * changer, et la date dite l'emporte (`dateDeLaPiece`).
                  */
+                const partie = l.cle === "issuer" || l.cle === "client" ? l.cle : null;
                 const crayonDeLaLigne =
-                  l.cle === "issuer" && STATUTS_PRECISABLES.has(piece.status) ? (
+                  partie && STATUTS_PRECISABLES.has(piece.status) ? (
                     <button
                       type="button"
                       className="f-crayon"
-                      onClick={() => setCorrigerNom({ retour: cle })}
-                      aria-label={t("pme.piece.nom.modifier")}
-                      title={t("pme.piece.nom.modifier")}
+                      onClick={() => setCorrigerNom({ retour: cle, partie })}
+                      aria-label={t(
+                        partie === "client"
+                          ? "pme.piece.client.modifier"
+                          : "pme.piece.nom.modifier",
+                      )}
+                      title={t(
+                        partie === "client"
+                          ? "pme.piece.client.modifier"
+                          : "pme.piece.nom.modifier",
+                      )}
                     >
                       <svg viewBox="0 0 24 24" className="g" aria-hidden>
                         <path d="M4 20h4L19 9l-4-4L4 16z" />

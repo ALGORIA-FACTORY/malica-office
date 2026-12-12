@@ -246,9 +246,52 @@ describe("le nom de l'émetteur se corrige", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual(await nomsDits(id), [IMPRIME]);
   });
 
+  /*
+   * Pilote du 12 décembre 2026 : sur une vente, la fiche nomme le CLIENT. Il se corrige par sa
+   * propre précision (`client`), sans jamais écrire dans `issuer`.
+   */
+  it("le client d'une vente se corrige à part, et l'émetteur ne bouge pas", async () => {
+    const id = await lue("autonome");
+    const CLIENT = "HSB JEWELRY SUARL";
+    const r = (await pmeFait("capture.preciser", id, "client", ` ${CLIENT} `)) as {
+      id: string | null;
+      champ: string;
+      valeur: string;
+    };
+    assert.ok(r.id, "une précision est écrite");
+    assert.deepEqual([r.champ, r.valeur], ["client", CLIENT]);
+
+    const fiche = (await dossierDe(id)) as Awaited<ReturnType<typeof dossierDe>> & {
+      client: string | null;
+    };
+    assert.equal(fiche.client, CLIENT, "la fiche nomme le client dit");
+    assert.equal(fiche.extraction?.payload.issuer, LU, "l'émetteur rendu ne bouge pas");
+    assert.equal(fiche.precisions["issuer"], undefined, "aucune précision d'émetteur");
+    assert.deepEqual(await nomsDits(id), [], "rien ne s'écrit dans issuer");
+
+    const { rows: journal } = await admin.query<{ payload: { avant: string | null } }>(
+      `select payload from audit.event_log
+        where action = 'piece.precisee' and payload ->> 'piece_id' = $1::text
+          and payload ->> 'champ' = 'client'`,
+      [id],
+    );
+    assert.equal(journal.length, 1, "le journal garde la correction");
+
+    const redit = (await pmeFait("capture.preciser", id, "client", CLIENT)) as {
+      id: string | null;
+    };
+    assert.equal(redit.id, null, "redire le même nom n'écrit rien");
+    await assert.rejects(pmeFait("capture.preciser", id, "client", "  "), /nom_vide/);
+    await assert.rejects(
+      pmeFait("capture.preciser", id, "client", "x".repeat(201)),
+      /nom_trop_long/,
+    );
+  });
+
   it("une pièce engagée ne se corrige plus", async () => {
     const id = await lue("autonome");
     await admin.query(`update capture.pieces set status = 'proposee' where id = $1`, [id]);
     await assert.rejects(pmeFait("capture.preciser", id, "issuer", IMPRIME), /engagee/);
+    await assert.rejects(pmeFait("capture.preciser", id, "client", IMPRIME), /engagee/);
   });
 });

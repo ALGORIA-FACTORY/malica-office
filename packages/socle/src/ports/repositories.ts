@@ -2131,7 +2131,7 @@ export interface CaptureRepository {
    */
   preciser(
     pieceId: string,
-    champ: "document_kind" | "grille" | "issuer" | "sens",
+    champ: "document_kind" | "grille" | "issuer" | "client" | "sens",
     valeur: string,
   ): Promise<{ id: string | null; champ: string; valeur: string }>;
   /**

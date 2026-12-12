@@ -1441,12 +1441,17 @@ export const capture = {
       ),
       /*
        * Le client que la dernière lecture a nommé : le champ qui nomme une partie
-       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`. Sur une
-       * vente, l'émetteur est la société elle-même : c'est le client que l'écran nomme
-       * (audit du 9 décembre 2026).
+       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`
+       * (`app.champ_client_lu`, la règle que la porte suit aussi). Sur une vente, l'émetteur est
+       * la société elle-même : c'est le client que l'écran nomme (audit du 9 décembre 2026).
+       * Le nom dit au crayon l'emporte (`app.client_dit`, 12 décembre 2026) ; la zone reste celle
+       * du nom lu.
        */
-      db.query<{ valeur: string; citation: { page: number; bbox: Record<string, number> } | null }>(
-        `select l.valeur,
+      db.query<{
+        valeur: string | null;
+        citation: { page: number; bbox: Record<string, number> } | null;
+      }>(
+        `select coalesce(app.client_dit($1), l.valeur) as valeur,
                 -- Sa zone : l'union des jetons qu'il cite, dans le plan de la lecture qui fait foi
                 -- (token_plan_v), sur une seule page, comme vueDeLaLecture.
                 (select jsonb_build_object(
@@ -1457,20 +1462,8 @@ export const capture = {
                    join token_plan_v t
                      on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
                  having count(*) > 0 and count(distinct t.page) = 1) as citation
-           from capture.champs_lus l
-           join pieces_v pv on pv.id = l.piece_id
-           join organizations_v o on o.id = pv.tenant_id
-           join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
-           join ref.grille_parties gp
-             on gp.pack_version_id = jp.id and gp.grille_code = l.grille_code
-            and gp.champ_code = l.champ_code and gp.nature = 'nom'
-            and gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)
-           join ref.grille_champs gc on gc.id = l.grille_champ_id and gc.role = 'client'
-          where l.piece_id = $1 and l.rang is null and nullif(btrim(l.valeur), '') is not null
-            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
-                                 where x.piece_id = $1
-                                 order by x.created_at desc, x.lecture_id limit 1)
-          limit 1`,
+           from (select 1) as un
+           left join capture.champs_lus l on l.id = app.champ_client_lu($1)`,
         [pieceId],
       ),
       /*

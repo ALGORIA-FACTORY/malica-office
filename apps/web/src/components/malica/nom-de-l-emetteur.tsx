@@ -14,16 +14,37 @@
  * resserre en coche, puis la feuille se ferme et la fiche ramène le nom
  * corrigé. Ce qui s'enregistre est une précision (R7) ; la lecture d'origine
  * reste telle qu'elle a été faite, et la base borne la saisie.
+ *
+ * Le nom du CLIENT d'une vente se corrige par la même feuille (12 décembre 2026) : sur une vente,
+ * l'émetteur est la société elle-même, et la fiche nomme le client. Seuls les mots changent ; la
+ * précision est `client`, jamais `issuer`.
  */
 import { useRef, useState, type ReactNode } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useSuperposition } from "@/hooks/use-superposition";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 
 /** La borne de la base (`capture_precision_persist`) : la saisie s'y arrête. */
 const LONGUEUR_MAX = 200;
+
+/** Les mots de la feuille, selon la partie nommée. */
+const MOTS: Record<
+  "issuer" | "client",
+  { titre: MessageKey; label: MessageKey; retour: MessageKey }
+> = {
+  issuer: {
+    titre: "pme.piece.nom.modifier",
+    label: "pme.piece.nom.label",
+    retour: "pme.retour.nom",
+  },
+  client: {
+    titre: "pme.piece.client.modifier",
+    label: "pme.piece.client.label",
+    retour: "pme.retour.client",
+  },
+};
 
 /** Les blancs resserrés, comme la base les range. */
 function nomSaisi(v: string): string {
@@ -31,6 +52,7 @@ function nomSaisi(v: string): string {
 }
 
 export function NomDeLEmetteur({
+  partie = "issuer",
   actuel,
   aConfirmer = false,
   zone = null,
@@ -41,6 +63,8 @@ export function NomDeLEmetteur({
   onFermer,
   onTermine,
 }: {
+  /** La partie nommée : l'émetteur (un achat) ou le client (une vente). */
+  partie?: "issuer" | "client";
   actuel: string;
   /**
    * Personne n'a encore dit ce nom : le laisser tel qu'il a été lu, c'est « C'est juste »
@@ -60,6 +84,7 @@ export function NomDeLEmetteur({
   onTermine: () => void;
 }) {
   const { t } = useI18n();
+  const mots = MOTS[partie];
   const feuille = useRef<HTMLDivElement | null>(null);
   useSuperposition(true, onFermer, feuille);
   const [valeur, setValeur] = useState(actuel);
@@ -70,7 +95,7 @@ export function NomDeLEmetteur({
   const [envoiConfirme, setEnvoiConfirme] = useState(false);
   return (
     <FeuilleDuBas
-      titre={t("pme.piece.nom.modifier")}
+      titre={t(mots.titre)}
       onFermer={onFermer}
       feuilleRef={feuille}
       disposition="flex flex-col gap-3.5 overflow-y-auto"
@@ -87,7 +112,7 @@ export function NomDeLEmetteur({
         }}
       >
         <label htmlFor="nom-de-l-emetteur" className="text-[12px] font-semibold text-text-2">
-          {t("pme.piece.nom.label")}
+          {t(mots.label)}
         </label>
         <input
           id="nom-de-l-emetteur"
@@ -119,7 +144,7 @@ export function NomDeLEmetteur({
         <BoutonDEnregistrement
           libelle={inchange && aConfirmer ? t("pme.crayon.cestJuste") : t("pme.crayon.enregistrer")}
           libelleEnCours={t("pme.enregistrement.enCours")}
-          fait={envoiConfirme ? t("pme.champ.confirme.vous") : t("pme.retour.nom")}
+          fait={envoiConfirme ? t("pme.champ.confirme.vous") : t(mots.retour)}
           enCours={enCours}
           faitLe={faitLe}
           inchange={!fait && inchange && !aConfirmer}
