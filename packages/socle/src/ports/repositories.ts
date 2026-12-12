@@ -68,6 +68,12 @@ export interface NewOrganization {
   defaultEntityName?: string;
   /** L'adresse du siège, quand on la donne à la création. */
   adresse?: string | null;
+  /**
+   * L'identifiant unique RNE (le noyau du matricule : chiffres et lettre de contrôle),
+   * facultatif. Il n'est jamais exigé et ne remplace pas `legalId` : il aide seulement la
+   * lecture à reconnaître le sens d'une pièce quand le matricule manque (12 décembre 2026).
+   */
+  identifiantUnique?: string | null;
 }
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */

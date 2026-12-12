@@ -40,8 +40,14 @@ const JETONS_D_UNE_DATE = 3;
  * ألفين وستة وعشرين » : dix ; « deux mille vingt-six, le vingt-deux juin » : sept).
  */
 const JETONS_D_UNE_DATE_EN_LETTRES = 16;
-/** Un matricule se coupe en quatre jetons au plus (« 1589037 », « /M/P/M/000 »…). */
-const JETONS_D_UN_MATRICULE = 4;
+/**
+ * Les jetons d'un matricule écrit groupe par groupe : le noyau, la lettre de contrôle, puis
+ * chaque groupe du pack (« 1958330 | V | A | M | 000 » : cinq). Les séparateurs seuls
+ * (« / ») ne comptent pas : `fenetres` les saute. La forme vient de la base
+ * (`ref.identifiant_formats`), le compte aussi (R4). Banc du 12 décembre 2026 : un matricule
+ * imprimé en cinq morceaux ne se lisait pas, la fenêtre s'arrêtait à quatre.
+ */
+const jetonsDUnMatricule = (format: ReglesDeLecture["matricule"]) => 2 + format.groupes.length;
 /** Un repère tient en douze jetons au plus (« Arrêtée la présente facture à la somme de »). */
 const JETONS_D_UN_REPERE = 12;
 /** Un montant en lettres tient en quarante mots au plus. */
@@ -250,6 +256,7 @@ export function identifiantsDuPlan(
   regles: Pick<ReglesDeLecture, "matricule" | "codeDuMatricule">,
   formats: Readonly<Record<string, string>> = {},
 ): { format: string; valeur: string; fin: number }[][] {
+  const texteDe = (f: readonly PageToken[]) => f.map((x) => x.text).join(" ");
   const complet = (texte: string) => {
     const lu = normaliserMatricule(texte, regles.matricule);
     return lu.forme === "complete" ? lu.complet : null;
@@ -263,9 +270,12 @@ export function identifiantsDuPlan(
       const seul = complet(t.text);
       if (seul) lus.push({ format: regles.codeDuMatricule, valeur: seul, fin: t.ordinal });
       else
-        for (const f of fenetres(plan, i, JETONS_D_UN_MATRICULE)) {
-          const v = complet(f.map((x) => x.text).join(" "));
-          if (v) {
+        for (const f of fenetres(plan, i, jetonsDUnMatricule(regles.matricule))) {
+          const v = complet(texteDe(f));
+          // Le matricule commence dans CE jeton : celui que les jetons suivants portent déjà
+          // seuls est le leur, il ne se recolle pas à un nombre voisin de la rangée.
+          const sansLui = complet(texteDe(f.slice(1)));
+          if (v && sansLui !== v) {
             lus.push({ format: regles.codeDuMatricule, valeur: v, fin: f[f.length - 1]!.ordinal });
             break;
           }

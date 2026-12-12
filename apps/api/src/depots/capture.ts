@@ -34,6 +34,7 @@ import {
   type VueDeLaLecture,
 } from "@malica/socle/vue-de-la-lecture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import { identiteDuDossier } from "@malica/socle/matricule";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
@@ -1662,7 +1663,7 @@ export const capture = {
     // pièce est émise PAR lui (vente) ou POUR lui (achat) — et, quand aucune
     // des deux parties n'est lui, de ne pas trancher.
     const { rows: orgs } = await db.query(
-      `select name, legal_id, jurisdiction, currency from organizations_v where id = $1`,
+      `select name, legal_id, identifiant_unique, jurisdiction, currency from organizations_v where id = $1`,
       [piece["tenant_id"] as string],
     );
     const org = (orgs as Record<string, unknown>[])[0];
@@ -1708,6 +1709,8 @@ export const capture = {
         [piece["tenant_id"] as string],
       ),
     ]);
+    // Comment le pack écrit une date et un matricule, au jour de réception.
+    const regles = await lireLesReglesDeLecture(db, packId, piece["recue_le"] as string);
 
     return {
       piece: {
@@ -1739,11 +1742,15 @@ export const capture = {
       jurisdiction,
       currency: org["currency"] as string,
       devises,
-      // Comment le pack écrit une date et un matricule, au jour de réception.
-      regles: await lireLesReglesDeLecture(db, packId, piece["recue_le"] as string),
+      regles,
       dossier: {
         raisonSociale: (org["name"] as string) ?? "",
-        identifiantFiscal: (org["legal_id"] as string | null) ?? null,
+        // Le matricule, ou à défaut l'identifiant RNE dont la lettre tient (`identiteDuDossier`).
+        identifiantFiscal: identiteDuDossier(
+          org["legal_id"] as string | null,
+          org["identifiant_unique"] as string | null,
+          regles.matricule,
+        ),
       },
       packId,
       // `rate` et les montants restent des NOMBRES ici, comme les rendait
