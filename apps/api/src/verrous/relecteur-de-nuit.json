@@ -7,6 +7,7 @@
     "capture.champs_lus": "Ce que le sudoku a lu sur la relecture (capture_champs_lus_inscrire).",
     "capture.citations": "Les citations de la relecture retenue, dans son propre plan (lecture_inscrire, R2).",
     "capture.extractions": "La relecture retenue est une lecture NOUVELLE (R7), par capture_relecture_persist.",
+    "capture.pages_lues": "L'homographie de chaque page de la relecture retenue, nommée par sa lecture (lecture_inscrire) — sur la pièce relue seulement.",
     "capture.piece_articles": "La projection des articles de la lecture qui fait foi, reconstruite à la relecture retenue.",
     "capture.pieces": "Le statut et le type lu de la pièce, mis à jour par lecture_inscrire — sur la pièce relue seulement.",
     "capture.token_plan": "Le plan de jetons de la relecture retenue, nommé par sa lecture (lecture_inscrire).",
