@@ -74,6 +74,13 @@ from paddlex.inference.pipelines.components import CropByPolys, SortQuadBoxes  #
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 import poids  # noqa: E402
+from redressement import (  # noqa: E402
+    _borne,
+    _fenetres_en_grand,
+    _image,
+    _page_d_aplomb,
+    _vers_la_photo,
+)
 
 # ============================================================= LE MOTEUR
 #
@@ -712,16 +719,38 @@ def _image_ouvrable(octets: bytes) -> bool:
         return False
 
 
+def _cote_de_la_requete(valeur):
+    """La borne demandee (`?cote=N`, ou la cle `cote` de `/relire`) : un entier positif, ou
+    rien. Autre chose est refuse (`_borne`) : on ne devine pas."""
+    if valeur is None:
+        return None
+    if isinstance(valeur, str):
+        if not valeur.isdigit():
+            raise ValueError(f"cote invalide : {valeur!r}")
+        valeur = int(valeur)
+    _borne(valeur)
+    return valeur
+
+
 @app.post("/lire")
 async def lire(requete: Request):
     """Une image en corps brut ; ses lignes et leurs boîtes normalisées, en DEUX temps — une
     ligne JSON par temps (`_vagues`) : le tableau d'abord, la page entière ensuite. Le second
     temps est la lecture complète. Une image qui ne s'ouvre pas rend 415 : l'API la dit
-    illisible sans ouvrir son coupe-circuit (audit OCR du 8 decembre 2026, E-03)."""
+    illisible sans ouvrir son coupe-circuit (audit OCR du 8 decembre 2026, E-03).
+
+    `?cote=N` (11 decembre 2026) : la borne de lecture, en pixels sur le grand cote, que la
+    base de l'API arrete (`lecture.cote_de_lecture`, ou celle de la grille). Sans elle,
+    `OCR_COTE_MAX`. Le second temps dit la borne appliquee (`cote`) : l'API la garde pour la
+    relecture. Une borne qui n'est pas un entier positif rend 422."""
+    try:
+        cote = _cote_de_la_requete(requete.query_params.get("cote"))
+    except ValueError:
+        return JSONResponse({"cote_invalide": True}, status_code=422)
     octets = await requete.body()
     if not _image_ouvrable(octets):
         return JSONResponse({"illisible": True}, status_code=415)
-    return StreamingResponse(_en_flux(octets), media_type="application/x-ndjson")
+    return StreamingResponse(_en_flux(octets, cote), media_type="application/x-ndjson")
 
 
 # LA RELECTURE D'UNE CELLULE, SEULE (4 novembre 2026). Lue dans sa ligne, une cellule
@@ -732,45 +761,95 @@ async def lire(requete: Request):
 RELECTURE_MARGE = float(os.environ.get("OCR_RELECTURE_MARGE", "0.15"))  # en hauteurs de cellule
 
 
-def _relire(lecteur: "_Lecteur", octets: bytes, boites: list) -> list:
-    tableau, _, _ = _image(octets)
-    # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
-    # y sont deja
-    tableau, _ = _page_d_aplomb(tableau)
-    hauteur, largeur = tableau.shape[:2]
-    decoupes = []
-    for x0, y0, x1, y1 in boites:
-        h = (y1 - y0) * hauteur
-        marge = RELECTURE_MARGE * h
-        decoupes.append(tableau[
-            int(max(0, y0 * hauteur - marge)):int(min(hauteur, y1 * hauteur + marge)),
-            int(max(0, x0 * largeur - marge)):int(min(largeur, x1 * largeur + marge)),
-        ])
+def _lectures_des_decoupes(lecteur: "_Lecteur", decoupes: list, arabe: bool) -> list:
+    """La lecture de chaque decoupe, dans l'ordre : `{texte, confiance}`, et les probabilites
+    de ses caracteres (`caracteres`, `manques`) quand elles comptent un nombre par caractere.
+    `arabe` (et le modele pose) : chaque decoupe est relue aussi en arabe, et la lecture gardee
+    est choisie aux memes portes que `/lire` (`_choisir`)."""
     valides = [i for i, d in enumerate(decoupes) if d.size > 0]
-    lus = [("", 0.0)] * len(decoupes)
+    lus: list = [("", 0.0, None)] * len(decoupes)
     for i, l in zip(valides, _reconnaitre(lecteur, [decoupes[i] for i in valides])):
-        lus[i] = l[:2]
-    return [{"texte": t, "confiance": c} for t, c in lus]
+        lus[i] = l
+    if arabe and valides:
+        relues = _predire_en_arabe(lecteur, [decoupes[i] for i in valides])
+        for i, (r, probabilites) in zip(valides, relues):
+            latin, s_latin, p_latin = lus[i]
+            texte_ar, s_ar = r.get("rec_text", ""), float(r.get("rec_score", 0.0))
+            texte, score, garde_l_arabe = _choisir(latin, s_latin, texte_ar, s_ar)
+            if garde_l_arabe:
+                lus[i] = (texte, score, probabilites if probabilites and len(probabilites[0]) == len(texte) else None)
+    return [
+        {
+            "texte": t,
+            "confiance": c,
+            **({"caracteres": p[0], "manques": p[1]} if p is not None and len(p[0]) == len(t) else {}),
+        }
+        for t, c, p in lus
+    ]
+
+
+def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cote=None, arabe=False) -> dict:
+    """Les cellules relues seules. Sans `cote_lue` ni `cote` (un ancien client) : la page de
+    `/lire` a `OCR_COTE_MAX`, redressee en entier, comme avant le 11 decembre 2026. Avec : la
+    geometrie de `/lire` (`cote_lue`) portee a la borne `cote`, fenetre par fenetre
+    (`_fenetres_en_grand`)."""
+    if cote_lue is None and cote is None:
+        tableau, _, _ = _image(octets)
+        # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
+        # y sont deja
+        tableau, _ = _page_d_aplomb(tableau)
+        hauteur, largeur = tableau.shape[:2]
+        decoupes = []
+        for x0, y0, x1, y1 in boites:
+            h = (y1 - y0) * hauteur
+            marge = RELECTURE_MARGE * h
+            decoupes.append(tableau[
+                int(max(0, y0 * hauteur - marge)):int(min(hauteur, y1 * hauteur + marge)),
+                int(max(0, x0 * largeur - marge)):int(min(largeur, x1 * largeur + marge)),
+            ])
+        borne = None
+    else:
+        decoupes, borne = _fenetres_en_grand(octets, boites, cote_lue, cote, RELECTURE_MARGE)
+    relue_en_arabe = bool(arabe) and lecteur.arabe is not None
+    lectures = _lectures_des_decoupes(lecteur, decoupes, relue_en_arabe)
+    return {
+        "lectures": lectures,
+        **({"cote": borne} if borne is not None else {}),
+        **({"arabe": relue_en_arabe} if arabe else {}),
+    }
 
 
 @app.post("/relire")
-async def relire(requete: Request) -> dict:
-    """`{"image": base64, "boites": [[x0, y0, x1, y1], ...]}` (boites normalisees) : la
-    lecture latine de chaque boite, seule, dans l'ordre (`{"lectures": [{texte, confiance}]}`).
-    Un lecteur occupe le dit (`{"occupe": true}`)."""
+async def relire(requete: Request):
+    """`{"image": base64, "boites": [[x0, y0, x1, y1], ...]}` (boites normalisees dans la page
+    de `/lire`) : la lecture de chaque boite, seule, dans l'ordre
+    (`{"lectures": [{texte, confiance, caracteres?, manques?}]}`). Un lecteur occupe le dit
+    (`{"occupe": true}`).
+
+    11 decembre 2026, cles facultatives : `cote_lue` (la borne que `/lire` a rendue), `cote`
+    (la borne de la relecture, `lecture.cote_de_relecture`), `arabe` (relire aussi avec le
+    modele arabe ; sans lui, la reponse dit `"arabe": false`). Avec une borne, la reponse dit
+    celle appliquee (`cote`)."""
     corps = json.loads(await requete.body())
+    try:
+        cote_lue = _cote_de_la_requete(corps.get("cote_lue"))
+        cote = _cote_de_la_requete(corps.get("cote"))
+    except ValueError:
+        return JSONResponse({"cote_invalide": True}, status_code=422)
     try:
         lecteur = await run_in_threadpool(_libres.get, True, ATTENTE_MAX_S)
     except queue.Empty:
         return {"occupe": True}
     try:
         octets = base64.b64decode(corps["image"])
-        return {"lectures": await run_in_threadpool(_relire, lecteur, octets, corps["boites"])}
+        return await run_in_threadpool(
+            _relire, lecteur, octets, corps["boites"], cote_lue, cote, bool(corps.get("arabe", False))
+        )
     finally:
         _libres.put(lecteur)
 
 
-async def _en_flux(octets: bytes):
+async def _en_flux(octets: bytes, cote=None):
     """Les deux temps de `_vagues`, une ligne JSON chacun, hors de la boucle d'evenements.
 
     Le statut HTTP part avant le premier temps : un lecteur occupe le dit DANS le flux
@@ -783,7 +862,7 @@ async def _en_flux(octets: bytes):
         yield json.dumps({"occupe": True}) + "\n"
         return
     try:
-        vagues = _vagues(lecteur, octets)
+        vagues = _vagues(lecteur, octets, cote)
         while (temps := await run_in_threadpool(next, vagues, None)) is not None:
             yield json.dumps(temps, ensure_ascii=False) + "\n"
     finally:
@@ -805,201 +884,6 @@ async def _en_flux(octets: bytes):
 VAGUE_RANG_DE_TABLEAU = int(os.environ.get("OCR_VAGUE_RANG_DE_TABLEAU", "4"))
 VAGUE_LARGEUR_COURTE = float(os.environ.get("OCR_VAGUE_LARGEUR_COURTE", "0.35"))
 
-# ============================= ON BORNE CE QU'ON REGARDE, ET ON MESURE POURQUOI
-#
-# 14 octobre 2026, sur la facture reelle, machine de staging, deux fils :
-#
-#     300 dpi (1913x2700)  46 s   tous les montants
-#     200 dpi (1275x1800)  34 s   tous les montants
-#     150 dpi ( 957x1350)  28 s   tous les montants
-#     120 dpi ( 765x1080)  27 s   tous les montants
-#     100 dpi ( 638x 900)  26 s   tous les montants
-#
-# Huit secondes gagnees sans perdre un seul chiffre — y compris le
-# « 4 135,183 » de la bande noire, qui est le cas difficile.
-#
-# En dessous de 150 dpi le gain s'eteint : le temps ne vient plus des
-# pixels mais du NOMBRE de lignes a reconnaitre, quatre-vingt-six ici, et
-# celui-la ne depend pas de la taille. On borne donc a 1600 pixels sur le
-# grand cote — environ 140 dpi pour une A4 — et on s'arrete la.
-#
-# Mesure aussi, et consignee pour qu'on ne la refasse pas : ni le nombre de
-# fils (1 : 37 s, 2 : 28 s, 4 : 30 s) ni le modele (PP-OCRv6 tiny : 31 s,
-# small : 30 s) ne font mieux. Le plancher de cette machine est la.
-COTE_MAX = int(os.environ.get("OCR_COTE_MAX", "1600"))
-
-
-def _image(octets: bytes):
-    """L'image en tableau BVR (Paddle attend du BVR), bornee a `COTE_MAX`.
-
-    L'orientation que le telephone a notee dans la photo est appliquee : sans elle, une
-    photo prise en portrait par un appareil qui enregistre en paysage arrive couchee, et
-    chaque ligne se lit de travers. L'image passe EN MEMOIRE, jamais par un fichier : un
-    chemin fixe, deux requetes simultanees l'ecraseraient l'une l'autre.
-
-    Le tableau est rendu CONTIGU. Le retournement RVB → BVR n'est qu'une vue (pas negatif) :
-    OpenCV la recopiait, image entiere, a CHAQUE decoupe de ligne. Mesure du 4 novembre
-    2026, MyTek, 140 lignes, deux processeurs : decoupe 1,2 s → 0,02 s, detection 1,3 s →
-    0,9 s ; decoupes et polygones identiques au pixel."""
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(octets))).convert("RGB")
-    if max(image.size) > COTE_MAX:
-        f = COTE_MAX / max(image.size)
-        image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
-    return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), image.width, image.height
-
-
-# La page dans la photo (`_page`) : une facture photographiee sans le scanner du telephone
-# (WhatsApp, galerie, courriel) arrive posee sur une table, de biais, avec une ombre. Comme
-# un scanner de documents, on retrouve ses quatre coins, on la redresse a plat et on efface
-# l'ombre ; l'OCR lit une page propre. Une image deja cadree (un scan, un PDF, une photo du
-# scanner) n'a pas de bord a trouver : elle passe telle quelle.
-PAGE_PART_MIN = float(os.environ.get("OCR_PAGE_PART_MIN", "0.25"))  # la page couvre au moins ce quart
-PAGE_PART_MAX = float(os.environ.get("OCR_PAGE_PART_MAX", "0.95"))  # au-dela, l'image EST la page
-PAGE_ANALYSE = 640  # cote de l'image reduite ou se cherchent les coins
-PAGE_CONTRASTE = float(os.environ.get("OCR_PAGE_CONTRASTE", "25"))  # la table, plus sombre que le papier
-
-
-def _ordonner(coins: numpy.ndarray) -> numpy.ndarray:
-    """Les quatre coins dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche."""
-    s, d = coins.sum(axis=1), numpy.diff(coins, axis=1).ravel()
-    return numpy.float32([coins[s.argmin()], coins[d.argmin()], coins[s.argmax()], coins[d.argmax()]])
-
-
-def _page(tableau: numpy.ndarray):
-    """L'homographie qui mene de la photo a la page redressee, et la taille de celle-ci ; ou
-    None quand aucune page n'est trouvee avec assurance (un seul quadrilatere convexe, ni trop
-    petit ni toute l'image). La photo n'est pas deformee ici (`_page_d_aplomb`)."""
-    h, w = tableau.shape[:2]
-    f = PAGE_ANALYSE / max(h, w)
-    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
-    gris = cv2.GaussianBlur(cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY), (5, 5), 0)
-    bords = cv2.dilate(cv2.Canny(gris, 50, 150), numpy.ones((3, 3), numpy.uint8))
-    contours, _ = cv2.findContours(bords, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    aire = petit.shape[0] * petit.shape[1]
-    for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
-        approx = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
-        part = cv2.contourArea(approx) / aire
-        if len(approx) != 4 or not cv2.isContourConvex(approx) or not PAGE_PART_MIN <= part <= PAGE_PART_MAX:
-            continue
-        # autour de la page, la table, pas du papier : un cadre imprime sur une page
-        # blanche (le bord d'un carnet) n'est pas une page dans une photo
-        masque = numpy.zeros(gris.shape, numpy.uint8)
-        cv2.fillConvexPoly(masque, approx.reshape(-1, 2), 1)
-        dedans, dehors = gris[masque == 1], gris[masque == 0]
-        if dehors.size == 0 or float(dehors.mean()) > float(dedans.mean()) - PAGE_CONTRASTE:
-            continue
-        coins = _ordonner(approx.reshape(4, 2).astype(numpy.float32) / f)
-        larg = int(max(numpy.linalg.norm(coins[1] - coins[0]), numpy.linalg.norm(coins[2] - coins[3])))
-        haut = int(max(numpy.linalg.norm(coins[3] - coins[0]), numpy.linalg.norm(coins[2] - coins[1])))
-        if larg < 100 or haut < 100:
-            continue
-        cible = numpy.float32([[0, 0], [larg - 1, 0], [larg - 1, haut - 1], [0, haut - 1]])
-        return cv2.getPerspectiveTransform(coins, cible), (larg, haut)
-    return None
-
-
-def _eclaircir(plate: numpy.ndarray) -> numpy.ndarray:
-    """L'ombre et la lumiere inegale otees : chaque canal divise par son fond (le papier), flou."""
-    fond = cv2.GaussianBlur(cv2.dilate(plate, numpy.ones((15, 15), numpy.uint8)), (0, 0), 25)
-    propre = numpy.clip(plate.astype(numpy.float32) / numpy.maximum(fond, 1) * 245, 0, 255).astype(numpy.uint8)
-    return numpy.ascontiguousarray(propre)
-
-
-# L'INCLINAISON d'une page prise de travers (le telephone tenu un peu en biais, la feuille
-# posee de biais sur le scanner) : les lignes de texte descendent vers la droite, et une
-# rangee du tableau se melange a la suivante (jeu tunisien, FACT_080 : le total TTC dans la
-# rangee du montant en lettres). L'angle est celui qui rend les rangees d'encre les plus
-# NETTES (le profil de projection : la somme de l'encre par rangee de pixels varie le plus
-# d'une rangee a l'autre quand les lignes sont horizontales), cherche par pas d'un demi-degre
-# puis d'un vingtieme, sur une copie reduite : ni modele ni detection. L'angle des polygones
-# de la detection ne vaut pas : l'arabe les penche (mesure du 6 decembre 2026, quatre pages
-# tournees a tort). Mesure sur le jeu tunisien : le meme angle a 100 et a 200 points par
-# pouce, au vingtieme de degre ; 70 ms par page.
-INCLINAISON_MIN = float(os.environ.get("OCR_INCLINAISON_MIN", "0.5"))  # en degres
-INCLINAISON_MAX = float(os.environ.get("OCR_INCLINAISON_MAX", "8"))
-INCLINAISON_ANALYSE = 1000  # le plus grand cote de la copie mesuree, en pixels
-
-
-def _nettete(encre: numpy.ndarray, angle: float) -> float:
-    """La nettete des rangees de l'encre tournee de `angle` degres : la somme des carres des
-    ecarts d'une rangee de pixels a la suivante."""
-    h, w = encre.shape
-    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
-    tournee = cv2.warpAffine(encre, m, (w, h), flags=cv2.INTER_NEAREST, borderValue=0)
-    profil = tournee.sum(axis=1, dtype=numpy.float64)
-    return float(numpy.sum(numpy.diff(profil) ** 2))
-
-
-def _inclinaison(tableau: numpy.ndarray) -> float:
-    """L'angle, en degres, qui remet la page d'aplomb (positif quand le texte descend vers la
-    droite) ; 0 sous le seuil, ou sur une page sans encre."""
-    h, w = tableau.shape[:2]
-    f = min(1.0, INCLINAISON_ANALYSE / max(h, w))
-    petit = cv2.resize(tableau, (max(1, int(w * f)), max(1, int(h * f))), interpolation=cv2.INTER_AREA)
-    gris = cv2.cvtColor(petit, cv2.COLOR_BGR2GRAY) if petit.ndim == 3 else petit
-    encre = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
-    if not encre.any():
-        return 0.0
-    grossier = numpy.arange(-INCLINAISON_MAX, INCLINAISON_MAX + 1e-9, 0.5)
-    a0 = float(grossier[int(numpy.argmax([_nettete(encre, a) for a in grossier]))])
-    fin = numpy.arange(a0 - 0.5, a0 + 0.5 + 1e-9, 0.05)
-    angle = round(float(fin[int(numpy.argmax([_nettete(encre, a) for a in fin]))]), 2)
-    return angle if INCLINAISON_MIN <= abs(angle) <= INCLINAISON_MAX else 0.0
-
-
-def _rotation(largeur: int, hauteur: int, angle: float):
-    """La rotation de `angle` degres d'une page, en matrice 3x3, et la taille qui la contient
-    entiere."""
-    m = cv2.getRotationMatrix2D((largeur / 2.0, hauteur / 2.0), angle, 1.0)
-    c, s = abs(m[0, 0]), abs(m[0, 1])
-    lw, lh = int(hauteur * s + largeur * c), int(hauteur * c + largeur * s)
-    m[0, 2] += lw / 2.0 - largeur / 2.0
-    m[1, 2] += lh / 2.0 - hauteur / 2.0
-    return numpy.vstack([m, [0.0, 0.0, 1.0]]), (lw, lh)
-
-
-def _page_d_aplomb(photo: numpy.ndarray):
-    """La page redressee (`_page`) puis remise d'aplomb (`_inclinaison`), et la transformation
-    (3x3, en pixels) qui y mene depuis la photo, ou None quand la photo est lue telle quelle.
-
-    La photo n'est deformee qu'UNE fois en pleine taille : l'angle se lit sur une petite page
-    redressee (et eclaircie : l'ombre trompe le seuil de l'encre), puis la rotation se compose
-    avec la mise a plat (deux interpolations de suite adoucissent le trait, et coutent deux
-    fois). Le fond hors de la page est blanc, comme le papier."""
-    page = _page(photo)
-    if page is None:
-        angle = _inclinaison(photo)
-        if angle == 0.0:
-            return photo, None
-        h, w = photo.shape[:2]
-        r, taille = _rotation(w, h, angle)
-        tournee = cv2.warpAffine(photo, r[:2], taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
-        return numpy.ascontiguousarray(tournee), r
-    m, (larg, haut) = page
-    f = min(1.0, INCLINAISON_ANALYSE / max(larg, haut))
-    reduite = numpy.float64([[f, 0, 0], [0, f, 0], [0, 0, 1]]) @ m
-    petite = cv2.warpPerspective(photo, reduite, (max(1, int(larg * f)), max(1, int(haut * f))),
-                                 flags=cv2.INTER_AREA)
-    angle = _inclinaison(_eclaircir(petite))
-    r, taille = _rotation(larg, haut, angle) if angle else (numpy.eye(3), (larg, haut))
-    t = r @ m
-    plate = cv2.warpPerspective(photo, t, taille, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
-    return _eclaircir(plate), t
-
-
-def _vers_la_photo(t, page_shape, photo_shape):
-    """L'homographie (3x3, ligne par ligne) qui porte un point de la page lue, en coordonnees
-    normalisees (0 a 1), dans l'image recue, normalisee de meme : l'ecran surligne la valeur
-    citee sur l'image qu'il montre, pas sur la page redressee que l'OCR a lue. None quand
-    l'image a ete lue telle quelle."""
-    if t is None:
-        return None
-    ph, pw = page_shape[:2]
-    h, w = photo_shape[:2]
-    depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
-    vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
-    n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
-    return [float(v) for v in (n / n[2, 2]).ravel()]
 
 
 def _boite(polygone, largeur: int, hauteur: int) -> list:
@@ -1090,11 +974,11 @@ def _reconnaitre(lecteur: "_Lecteur", decoupes: list) -> list:
     return lus
 
 
-def _vagues(lecteur: "_Lecteur", octets: bytes):
+def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None):
     """La lecture d'une page, en deux temps (voir plus haut). Chaque temps rend un dict
     `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete."""
     debut = time.time()
-    tableau, largeur, hauteur = _image(octets)
+    tableau, largeur, hauteur = _image(octets, cote)
     # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
     # colonnes droites pour le moteur) ; `vers_la_photo` les ramene dans l'image recue
     photo = tableau
@@ -1140,6 +1024,8 @@ def _vagues(lecteur: "_Lecteur", octets: bytes):
             **({"marques": marques} if marques is not None else {}),
             **({"vers_la_photo": vers_la_photo} if vers_la_photo is not None else {}),
             "modele": MODELE if arabe else MODELE_LATIN,
+            # la borne appliquee (`?cote=N`, plafonnee) : l'API la garde pour la relecture
+            "cote": _borne(cote),
             "millisecondes": int((time.time() - debut) * 1000),
         }
 

@@ -81,6 +81,48 @@ describe("la relecture guidée par la contradiction", () => {
     assert.equal(relu[9]!.text, "38,000");
     assert.equal(plan[6]!.text, "71.950");
   });
+
+  /*
+   * Lot 1 (11 décembre 2026) : le moins sûr contre le moins sûr. Une moyenne haute ne cache
+   * plus un chiffre lu à 0,40.
+   */
+  it("une relecture moyenne à 0,97 dont un chiffre est à 0,40 ne remplace pas un jeton sûr à 0,80", () => {
+    const sur: PageToken = { ...plan[6]!, confidence: 0.85, faible: 0.8 };
+    const relu = avecLesRelectures(
+      [...plan.slice(0, 6), sur, ...plan.slice(7)],
+      [6],
+      [{ texte: "73.950", confiance: 0.97, caracteres: [0.99, 0.4, 0.99, 0.99, 0.99, 0.99] }],
+    );
+    assert.equal(relu[6]!.text, "71.950");
+  });
+
+  it("l'inverse remplace, et le jeton relu porte les doutes de sa relecture", () => {
+    const douteux: PageToken = { ...plan[6]!, confidence: 0.97, faible: 0.4, manque: 0.3 };
+    const relu = avecLesRelectures(
+      [...plan.slice(0, 6), douteux, ...plan.slice(7)],
+      [6],
+      [
+        {
+          texte: "73.950",
+          confiance: 0.95,
+          caracteres: [0.98, 0.91, 0.99, 0.97, 0.99, 0.96],
+          manques: [0.01, 0.05, 0, 0.02, 0, 0.6],
+        },
+      ],
+    );
+    assert.equal(relu[6]!.text, "73.950");
+    assert.equal(relu[6]!.confidence, 0.95);
+    assert.equal(relu[6]!.faible, 0.91);
+    // le manque après le dernier caractère est le blanc qui suit : il ne compte pas
+    assert.equal(relu[6]!.manque, 0.05);
+  });
+
+  it("sans probabilités par caractère, la comparaison reste celle d'avant", () => {
+    const relu = avecLesRelectures(plan, [6], [{ texte: "73.950", confiance: 0.79 }]);
+    assert.equal(relu[6]!.text, "71.950", "0,79 n'est pas plus sûr que 0,80");
+    const sansDoute = relu[6]!;
+    assert.equal("faible" in sansDoute, false);
+  });
 });
 
 describe("ce que l'IA lit quand le moteur n'a pas su", () => {

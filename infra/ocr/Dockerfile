@@ -93,34 +93,20 @@ ENV PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True \
     OMP_NUM_THREADS=2
 
 COPY --from=poids /poids /app/poids
-COPY poids.json poids.py service.py /app/
+COPY poids.json poids.py redressement.py service.py /app/
 WORKDIR /app
 
-# Le contrat, éprouvé à la construction, sur chaque moteur : le service
-# démarre (empreintes revérifiées), lit une page fictive, et rend la forme
-# attendue sous le nom tarifé. Une image qui ne lit pas ne se publie pas.
+# Le contrat, éprouvé à la construction, sur chaque moteur (`contrat.py`) : le
+# service démarre (empreintes revérifiées), lit une page fictive et rend la
+# forme attendue sous le nom tarifé ; la géométrie de la relecture en grand
+# tombe où la lecture a vu. Une image qui ne tient pas son contrat ne se publie
+# pas. Le fichier du contrat ne reste pas dans l'image.
+COPY contrat.py /tmp/contrat/
 RUN for moteur in onnx paddle; do \
-      OCR_MOTEUR=$moteur OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec python -c "\
-import io; from PIL import Image, ImageDraw, ImageFont;\
-p = Image.new('RGB', (900, 300), 'white'); d = ImageDraw.Draw(p);\
-d.text((40, 60), 'TOTAL TTC 1 234,500', fill='black', font=ImageFont.load_default(size=48));\
-d.text((40, 170), 'Facture 293/2026', fill='black', font=ImageFont.load_default(size=48));\
-b = io.BytesIO(); p.save(b, 'PNG');\
-import service; temps = list(service._vagues(service._libres.get(), b.getvalue()));\
-assert [t['vague'] for t in temps] == [1, 2], temps;\
-r = temps[-1];\
-assert {'vague', 'lignes', 'millisecondes', 'modele'} <= set(r) <= {'vague', 'lignes', 'millisecondes', 'modele', 'marques'}, r;\
-assert r['modele'] in (service.MODELE, service.MODELE_LATIN), r['modele'];\
-assert service._a_relire_en_arabe('1 234,500', 0.10) and service._a_relire_en_arabe('Gill', 0.40)\
-  and not service._a_relire_en_arabe('Facture', 0.99) and not service._a_relire_en_arabe('1 234,500', 0.99)\
-  and not service._garder_l_arabe('1 234,500', '١ ٢٣٤', 0.10, 0.99)\
-  and not service._choisir('1 234,500', 0.10, '١ ٢٣٤', 0.99)[2], 'portes de la relecture arabe';\
-assert r['lignes'] and all({'texte', 'boite', 'confiance'} <= set(l) <= {'texte', 'boite', 'confiance', 'caracteres', 'manques'}\
-  and len(l['boite']) == 4 and all(0.0 <= v <= 1.0 for v in l['boite']) for l in r['lignes']), r;\
-assert any('234' in l['texte'] for l in r['lignes']), r;\
-assert service._ligne_arabe('\u062f\u062721 ', '21 \u0627\u062f', [0.1, 0.2, 0.3, 0.4, 0.5], [0, 0, 0, 0, 0])[0] == [0.5, 0.4, 0.1, 0.2, 0.3], 'probabilites arabes retournees';\
-print(service.MODELE, [l['texte'] for l in r['lignes']])" || exit 1; \
-    done
+      OCR_MOTEUR=$moteur OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
+        PYTHONPATH=/app python /tmp/contrat/contrat.py || exit 1; \
+    done \
+ && rm -rf /tmp/contrat
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8000/sante || exit 1

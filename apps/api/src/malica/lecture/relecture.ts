@@ -22,10 +22,16 @@ import type { SortieDuSudoku } from "@malica/sudoku";
 
 import type { PageToken } from "./token-plan.ts";
 
-/** Une cellule relue seule : son texte et la confiance du lecteur. */
+/**
+ * Une cellule relue seule : son texte et la confiance du lecteur ; et, quand le service les
+ * donne, la probabilité de chaque caractère et, après chacun, celle d'une lettre non émise
+ * (`caracteres`, `manques`, une valeur par caractère du texte).
+ */
 export interface LectureDeCellule {
   readonly texte: string;
   readonly confiance: number;
+  readonly caracteres?: readonly number[];
+  readonly manques?: readonly number[];
 }
 
 /** Une cellule n'est pas plus longue (un montant, une quantité, un taux, une remise). */
@@ -70,6 +76,28 @@ export function cellulesContredites(
     .map(({ i }) => i);
 }
 
+/*
+ * ================================================== LE MOINS SÛR CONTRE LE MOINS SÛR
+ *
+ * 11 décembre 2026 (lot 1, audit de la chaîne de lecture). La relecture remplaçait un jeton
+ * quand la confiance MOYENNE de la cellule relue passait celle de la LIGNE du jeton : une
+ * relecture à 0,97 de moyenne dont un chiffre est lu à 0,40 l'emportait sur un jeton dont le
+ * caractère le moins sûr est à 0,80. Un montant se lit chiffre par chiffre : c'est le plus
+ * faible qui dit s'il est sûr. On compare donc le moins sûr au moins sûr — le caractère le
+ * moins sûr de la relecture (`caracteres`) contre celui du jeton (`faible`) — et, sans eux,
+ * comme avant. La preuve, elle, reste l'arithmétique (`relectureRetenue`).
+ */
+
+/** La sûreté d'une relecture : son caractère le moins sûr, sinon sa confiance. */
+function sureteDeLaRelecture(l: LectureDeCellule): number {
+  return l.caracteres?.length ? Math.min(...l.caracteres) : l.confiance;
+}
+
+/** La sûreté d'un jeton : son caractère le moins sûr, sinon la confiance de sa ligne. */
+function sureteDuJeton(t: PageToken): number {
+  return t.faible ?? t.confidence ?? 0;
+}
+
 /** Le plan, chaque jeton relu remplacé quand sa relecture est plus sûre que lui. */
 export function avecLesRelectures(
   tokens: readonly PageToken[],
@@ -81,8 +109,19 @@ export function avecLesRelectures(
     const l = lectures[k];
     const t = out[i]!;
     if (!l || !l.texte.trim() || l.texte.trim() === t.text.trim()) return;
-    if (l.confiance <= (t.confidence ?? 0)) return;
-    out[i] = { ...t, text: l.texte.trim(), confidence: l.confiance };
+    if (sureteDeLaRelecture(l) <= sureteDuJeton(t)) return;
+    // Le jeton relu porte les doutes de SA relecture, pas ceux de la lecture qu'il remplace.
+    const { faible: _f, manque: _m, ...sansDoute } = t;
+    out[i] = {
+      ...sansDoute,
+      text: l.texte.trim(),
+      confidence: l.confiance,
+      ...(l.caracteres?.length ? { faible: Math.min(...l.caracteres) } : {}),
+      // le manque entre deux caractères, pas après le dernier : là commence le blanc (`paddle.ts`)
+      ...(l.manques?.length
+        ? { manque: l.manques.length > 1 ? Math.max(...l.manques.slice(0, -1)) : 0 }
+        : {}),
+    };
   });
   return out;
 }

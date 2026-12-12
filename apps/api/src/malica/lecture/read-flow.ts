@@ -326,6 +326,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     pertesAdmises: contexte.regles.couche,
     // Les premières pages d'un PDF relues en image : la borne du pack (`lecture.pages_max`).
     pagesMax: contexte.regles.pagesMax,
+    // La borne de l'image lue (`lecture.cote_de_lecture`) : le type n'est connu qu'après.
+    cote: contexte.regles.cotes.lecture,
     chargeCodes,
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.

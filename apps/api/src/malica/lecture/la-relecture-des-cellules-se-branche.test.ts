@@ -288,6 +288,7 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
     const lu = await runVisionRead({
       dataUrl: IMAGE,
       mime: "image/png",
+      cote: 1600,
       taxCodes: [],
       relireLesCellules: async (plan, releve) => {
         vus.releve = releve;
@@ -301,9 +302,9 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
     });
     assert.equal(vus.releve?.lecteur, "paddle");
     assert.deepEqual(
-      vus.releve?.pages?.map((p) => [p.page, p.dataUrl]),
-      [[1, IMAGE]],
-      "la relecture reçoit l'image de la page",
+      vus.releve?.pages?.map((p) => [p.page, p.dataUrl, p.cote]),
+      [[1, IMAGE, 1600]],
+      "la relecture reçoit l'image de la page, et la borne à laquelle elle a été lue",
     );
     assert.ok(
       vus.prouve?.some((t) => t.text === "100,500"),
@@ -320,6 +321,7 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
     const lu = await runVisionRead({
       dataUrl: IMAGE,
       mime: "image/png",
+      cote: 1600,
       taxCodes: [],
       relireLesCellules: async (plan) => plan,
       sudokuDAbord: async () => SELECTION,

@@ -171,6 +171,7 @@ async function releverLaPiece(cas: CasSynthetique, mode: ModeDeReleve): Promise<
     mime,
     bytes: octets,
     pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
+    cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
   });
   return { tokens: r.tokens, lecteur: r.lecteur };
 }

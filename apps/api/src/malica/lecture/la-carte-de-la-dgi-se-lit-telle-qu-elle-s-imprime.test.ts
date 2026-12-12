@@ -24,6 +24,7 @@ import { lireParLesMotifs } from "./hors-facture/lecture-par-motifs.ts";
 import { jetonsDuSudoku } from "./sudoku.ts";
 import {
   GRILLE_DE_LA_CARTE,
+  lireCarteFiscale,
   lireLaCarteSurLePlan,
   type ContexteDeLaCarte,
   type RegimeDisponible,
@@ -124,6 +125,38 @@ describe(
     });
     after(async () => {
       await pool.end();
+    });
+
+    /*
+     * Lot 1 (11 décembre 2026) : le matricule s'imprime en petit par-dessus son libellé, et ne se
+     * voyait pas à 1600 px. La grille de la carte porte sa borne (2339 px), lue en base, et c'est
+     * elle que le second lecteur reçoit.
+     */
+    it("la carte se lit à la borne de sa grille, envoyée au second lecteur", async () => {
+      assert.equal(contexte.contexte.coteDeLecture, 2339);
+      assert.notEqual(contexte.contexte.regles.cotes.lecture, 2339, "la grille surcharge le pack");
+      const ancienne = process.env["OCR_URL"];
+      const vrai = globalThis.fetch;
+      const demandes: string[] = [];
+      process.env["OCR_URL"] = "http://ocr.invalid";
+      globalThis.fetch = (async (url: string | URL | Request) => {
+        demandes.push(String(url instanceof Request ? url.url : url));
+        throw new Error("arret de l'epreuve");
+      }) as typeof fetch;
+      try {
+        await lireCarteFiscale({
+          dataUrl: "data:image/png;base64,AA==",
+          mime: "image/png",
+          regimes,
+          contexte,
+        }).catch(() => undefined);
+      } finally {
+        globalThis.fetch = vrai;
+        if (ancienne === undefined) delete process.env["OCR_URL"];
+        else process.env["OCR_URL"] = ancienne;
+      }
+      const lire = demandes.map((d) => new URL(d)).find((u) => u.pathname === "/lire");
+      assert.equal(lire?.searchParams.get("cote"), "2339");
     });
 
     it("chaque rubrique imprimée se lit, la valeur au-dessus de son libellé", () => {

@@ -1395,7 +1395,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     const releve = {
       tokens: plan,
       marques: [],
-      pages: [{ page: 1, dataUrl: "data:image/png;base64,AA==" }],
+      pages: [{ page: 1, dataUrl: "data:image/png;base64,AA==", cote: 1600 }],
       source: "essai",
       lecteur: "paddle",
       paddleTente: true,

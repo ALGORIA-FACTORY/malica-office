@@ -107,7 +107,7 @@ jobs:
           docker run -d --name ocr -p 8095:8000 \
             -e OMP_NUM_THREADS=2 -e OCR_LECTEURS=2 \
             -e OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
-            ${COTE_MAX:+-e OCR_COTE_MAX=$COTE_MAX} \
+            ${COTE_MAX:+-e OCR_COTE_MAX=$COTE_MAX -e OCR_COTE_PLAFOND=$(( COTE_MAX > 4000 ? COTE_MAX : 4000 ))} \
             malica-ocr:banc
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:8095/sante && break
@@ -157,6 +157,9 @@ jobs:
           [ -n "${{ inputs.cas }}" ] && cas="--cas ${{ inputs.cas }}"
           [ "${{ inputs.sens_declare }}" = "true" ] && cas="$cas --sens-declare"
           [ "${{ inputs.tiers_connus }}" = "true" ] && cas="$cas --tiers-connus"
+          # la borne mesurée part avec chaque requête (`?cote=N`) : depuis le 11 décembre 2026,
+          # l'API la donne au service, qui n'applique `OCR_COTE_MAX` qu'à une requête sans borne
+          [ -n "${{ inputs.cote_max }}" ] && cas="$cas --cote ${{ inputs.cote_max }}"
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \

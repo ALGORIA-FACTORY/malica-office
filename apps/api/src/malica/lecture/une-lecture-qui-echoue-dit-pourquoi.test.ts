@@ -30,7 +30,7 @@ import { creerAppelLocal } from "../appel-local.ts";
 
 import { extrairePagesScannees } from "./pdf-image.ts";
 import { LectureRefusee, nommerLEchec, readPieceFlow } from "./read-flow.ts";
-import { relever } from "./vision.ts";
+import { relever, runVisionRead } from "./vision.ts";
 
 /**
  * Un PDF scanné de `pages` pages, chaque page une image en niveaux de gris compressée en Flate
@@ -95,6 +95,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
       mime: "application/pdf",
       bytes: casse,
       pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
+      cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
     }).catch((e: unknown) => e);
     assert.ok(echec instanceof Error);
     assert.equal(codeDeLecture(echec.message), "lecture.pdf_illisible");
@@ -116,9 +117,20 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
       dataUrl: "data:,",
       mime: "application/pdf",
       bytes: pdfScanne(1),
+      cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
     }).catch((e: unknown) => e);
     assert.ok(echec instanceof Error);
     assert.match(echec.message, /lecture\.pages_max/);
+  });
+
+  it("sans borne d'image, un relevé refuse au lieu d'en supposer une (R4)", async () => {
+    const echec = await runVisionRead({
+      dataUrl: "data:image/png;base64,AA==",
+      mime: "image/png",
+      taxCodes: [],
+    }).catch((e: unknown) => e);
+    assert.ok(echec instanceof Error);
+    assert.match(echec.message, /lecture\.cote_de_lecture/);
   });
 });
 

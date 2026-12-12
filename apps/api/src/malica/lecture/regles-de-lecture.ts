@@ -39,6 +39,13 @@ export interface ReglesDeLecture {
   readonly couche: PertesAdmises;
   /** Le nombre de premières pages d'un PDF relues en image (`lecture.pages_max`). */
   readonly pagesMax: number;
+  /**
+   * Les bornes, en pixels sur le grand côté, d'une image que le second lecteur lit (`lecture` :
+   * `/lire`, `lecture.cote_de_lecture`) et relit (`relecture` : `/relire`,
+   * `lecture.cote_de_relecture`). Une grille peut porter la sienne pour la lecture
+   * (`ref.grilles.cote_de_lecture`, la carte fiscale).
+   */
+  readonly cotes: { readonly lecture: number; readonly relecture: number };
 }
 
 /** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
@@ -46,6 +53,9 @@ const PART_PERDUE = "lecture.part_perdue_admise";
 const HAUTEUR_PERDUE = "lecture.hauteur_perdue_admise";
 /** Les premières pages d'un PDF relues en image (`ref.socle_params`). */
 const PAGES_MAX = "lecture.pages_max";
+/** Les bornes de lecture et de relecture d'une image (`ref.socle_params`). */
+const COTE_DE_LECTURE = "lecture.cote_de_lecture";
+const COTE_DE_RELECTURE = "lecture.cote_de_relecture";
 
 /** Le format d'identifiant dont la forme de lecture est celle du matricule fiscal. */
 const MATRICULE = "matricule_fiscal";
@@ -115,7 +125,11 @@ export async function lireLesReglesDeLecture(
         `select distinct on (code) code, value_num from ref.socle_params
         where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
         order by code, valid_from desc`,
-        [packId, jour, [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX]],
+        [
+          packId,
+          jour,
+          [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX, COTE_DE_LECTURE, COTE_DE_RELECTURE],
+        ],
       ),
       // Les glyphes qu'une OCR rend à la place d'un chiffre : une table pour le Socle, l'écran
       // et le sudoku (audit de la lecture du 11 décembre 2026).
@@ -181,5 +195,6 @@ export async function lireLesReglesDeLecture(
     lettres,
     couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
     pagesMax: reglage(PAGES_MAX),
+    cotes: { lecture: reglage(COTE_DE_LECTURE), relecture: reglage(COTE_DE_RELECTURE) },
   };
 }

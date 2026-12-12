@@ -60,6 +60,8 @@ export interface ReleveDuSecondLecteur {
   marques: MarqueDeLaPage[];
   modele: string;
   millisecondes: number;
+  /** La borne que le service a appliquée (plafonnée) ; absente d'un service d'avant le 11 déc. 2026. */
+  cote?: number;
 }
 
 /** Le statut que le service rend pour une image qu'il ne sait pas ouvrir (`infra/ocr/service.py`). */
@@ -219,6 +221,8 @@ async function santeDuSecondLecteur(): Promise<{ moteur?: unknown; lecteurs?: un
 export async function lireAvecPaddle(
   image: Uint8Array,
   page: number,
+  /** La borne de lecture, en pixels sur le grand côté (`?cote=N`). */
+  cote: number,
   signal?: AbortSignal,
   surLeTableau?: (tokens: PageToken[]) => void,
 ): Promise<ReleveDuSecondLecteur | null> {
@@ -233,7 +237,7 @@ export async function lireAvecPaddle(
   const injoignable = (e: unknown) => panneDuService("second lecteur injoignable", e);
   let reponse: Response;
   try {
-    reponse = await fetch(`${base.replace(/\/+$/, "")}/lire`, {
+    reponse = await fetch(`${base.replace(/\/+$/, "")}/lire?cote=${String(cote)}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       // Les octets bruts : `fetch` accepte un tableau typé tel quel.
@@ -278,29 +282,80 @@ export async function lireAvecPaddle(
     })),
     modele: complete.modele ?? "paddleocr",
     millisecondes: complete.millisecondes ?? 0,
+    ...(entierPositif(complete.cote) ? { cote: complete.cote } : {}),
   };
+}
+
+/** Un entier positif, tel qu'une borne doit l'être. */
+function entierPositif(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0;
+}
+
+/** Les bornes d'une relecture : celle de la lecture de la page, et celle de la relecture. */
+export interface BornesDeRelecture {
+  /** La borne à laquelle `/lire` a lu la page (`PageLue.cote`) : la géométrie se refait à l'identique. */
+  readonly coteLue: number;
+  /** La borne de la relecture (`lecture.cote_de_relecture`). */
+  readonly cote: number;
 }
 
 /**
  * Relire des cellules, chacune SEULE dans sa boîte (`POST /relire`) : la relecture guidée
  * par la contradiction (`relecture.ts`). `null` quand le service n'est pas branché.
+ *
+ * Les boîtes sont celles de la page que `/lire` a lue à `bornes.coteLue` ; le service refait
+ * cette géométrie, puis relit chaque boîte à `bornes.cote` (11 décembre 2026). Un service
+ * d'avant ignore ces clés et relit comme avant : on peut déployer l'un avant l'autre.
  */
 export async function relireDesCellules(
   image: Uint8Array,
   boites: readonly (readonly [number, number, number, number])[],
+  bornes: BornesDeRelecture,
 ): Promise<LectureDeCellule[] | null> {
   const base = process.env["OCR_URL"];
   if (!base || boites.length === 0) return null;
   const reponse = await fetch(`${base.replace(/\/+$/, "")}/relire`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image: Buffer.from(image).toString("base64"), boites }),
+    body: JSON.stringify({
+      image: Buffer.from(image).toString("base64"),
+      boites,
+      cote_lue: bornes.coteLue,
+      cote: bornes.cote,
+    }),
     signal: AbortSignal.timeout(DELAI_MS),
   });
   if (!reponse.ok) throw panneDuService(`second lecteur : ${String(reponse.status)}`);
-  const corps = (await reponse.json()) as { occupe?: boolean; lectures?: LectureDeCellule[] };
+  const corps = (await reponse.json()) as { occupe?: boolean; lectures?: unknown[] };
   if (corps.occupe) throw new SecondLecteurOccupe();
-  return corps.lectures ?? null;
+  return corps.lectures?.map(lectureDeCellule) ?? null;
+}
+
+/**
+ * Une lecture de cellule telle que le service la rend : le texte et la confiance, et les
+ * probabilités de ses caractères quand il en donne une par caractère (`caracteres`,
+ * `manques`). Une liste qui ne compte pas un nombre par caractère est ignorée.
+ */
+function lectureDeCellule(brute: unknown): LectureDeCellule {
+  const l = (brute ?? {}) as {
+    texte?: unknown;
+    confiance?: unknown;
+    caracteres?: unknown;
+    manques?: unknown;
+  };
+  const texte = typeof l.texte === "string" ? l.texte : "";
+  const confiance = typeof l.confiance === "number" ? l.confiance : 0;
+  const parCaractere = (v: unknown): v is number[] =>
+    Array.isArray(v) &&
+    v.length === texte.length &&
+    v.every((n) => typeof n === "number" && Number.isFinite(n));
+  return {
+    texte,
+    confiance,
+    ...(parCaractere(l.caracteres) && parCaractere(l.manques)
+      ? { caracteres: l.caracteres, manques: l.manques }
+      : {}),
+  };
 }
 
 /** Un temps de la lecture, tel que le service le rend (une ligne JSON). */
@@ -318,6 +373,8 @@ interface TempsDeLecture {
   vers_la_photo?: number[];
   modele?: string;
   millisecondes?: number;
+  /** La borne appliquée (`?cote=N`, plafonnée par le service) ; absente d'un service d'avant. */
+  cote?: number;
 }
 
 /** Les temps d'une réponse en lignes JSON, à mesure qu'ils arrivent. */
