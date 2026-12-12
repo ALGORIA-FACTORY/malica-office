@@ -515,6 +515,8 @@ export const fr = {
     "Le total n’a pas été lu. Corrigez-le d’après la pièce avant de continuer.",
   "pme.verif.alerte.total_en_ecart":
     "Le total lu ne correspond pas au calcul de la pièce (hors taxes, TVA, droits). Vérifiez-le sur la pièce.",
+  "pme.verif.alerte.calcul_incomplet":
+    "Un montant de la pièce n’a pas pu être lu : son calcul (hors taxes, TVA, droits) n’a pas pu être vérifié. Complétez-le au crayon, ou vérifiez le total sur la pièce.",
   "pme.verif.alerte.total_non_verifie":
     "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
   "pme.verif.alerte.avoir":
@@ -531,6 +533,7 @@ export const fr = {
   "cab.file.alerte.non_lue": "Non lue",
   "cab.file.alerte.total_absent": "Total absent",
   "cab.file.alerte.total_en_ecart": "Total en écart",
+  "cab.file.alerte.calcul_incomplet": "Calcul incomplet",
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",

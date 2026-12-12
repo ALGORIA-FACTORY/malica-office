@@ -37,13 +37,20 @@ describe("l'alerte de lecture d'une pièce", () => {
     });
   });
 
-  it("demande confirmation d'un total que le jugement ne prouve pas", () => {
-    for (const etat of ["incoherent", "ambigu", "illisible"]) {
+  it("demande confirmation d'un total que le calcul contredit, ou qu'il admet plusieurs fois", () => {
+    for (const etat of ["incoherent", "ambigu"]) {
       expect(alerteDeLecture(lue({ jugement: { etat, avoir: false } }))).toEqual({
         code: "total_en_ecart",
         niveau: "confirmer",
       });
     }
+  });
+
+  it("un montant illisible dit « calcul incomplet », pas un écart (pilote du 12 décembre 2026)", () => {
+    expect(alerteDeLecture(lue({ jugement: { etat: "illisible", avoir: false } }))).toEqual({
+      code: "calcul_incomplet",
+      niveau: "confirmer",
+    });
   });
 
   it("demande confirmation d'un total que rien ne permet de vérifier", () => {

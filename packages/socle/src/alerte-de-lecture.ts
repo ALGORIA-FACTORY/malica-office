@@ -19,7 +19,8 @@
  * - `bloque` : il n'y a rien à confirmer (aucun total, aucune lecture, ou un type que ni le titre
  *   ni la personne n'a dit : lue sans grille). La personne corrige ou reprend la photo ;
  *   « C'est bon » ne s'offre pas.
- * - `confirmer` : une valeur existe mais rien ne la prouve (écart, aucune vérification possible)
+ * - `confirmer` : une valeur existe mais rien ne la prouve (écart, calcul incomplet, aucune
+ *   vérification possible)
  *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
  *   geste explicite de la personne, qui a regardé la pièce.
  */
@@ -31,6 +32,7 @@ export type CodeAlerteDeLecture =
   | "avoir"
   | "autre_societe"
   | "total_en_ecart"
+  | "calcul_incomplet"
   | "total_non_verifie";
 
 export type NiveauDAlerte = "bloque" | "confirmer";
@@ -77,8 +79,16 @@ export interface FaitsDeLecture {
   typeNonReconnu?: boolean;
 }
 
-/** Les états de normalisation qui disent « ce total n'est pas prouvé par le calcul ». */
-const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu", "illisible"]);
+/** Les états de normalisation qui disent « le calcul contredit ce total, ou en admet plusieurs ». */
+const ETATS_EN_ECART: ReadonlySet<string> = new Set(["incoherent", "ambigu"]);
+
+/**
+ * L'état qui dit « un montant n'a aucune lecture » : le calcul n'a pas pu se faire, il ne
+ * contredit rien. Pilote du 12 décembre 2026 (ticket de pharmacie à deux taux, base illisible) :
+ * il se disait « le total ne correspond pas au calcul », ce qui était faux, et la personne
+ * cherchait une erreur que la pièce n'avait pas. Même niveau, la vraie cause.
+ */
+const ETAT_INCOMPLET = "illisible";
 
 /** L'alerte la plus grave d'une pièce, ou `null` si rien ne doit se dire. */
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
@@ -100,6 +110,7 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   if (f.totalDitParLaPersonne) return null;
   if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
     return { code: "total_en_ecart", niveau: "confirmer" };
+  if (j.etat === ETAT_INCOMPLET) return { code: "calcul_incomplet", niveau: "confirmer" };
   if (j.etat === "non_verifie") return { code: "total_non_verifie", niveau: "confirmer" };
   return null;
 }

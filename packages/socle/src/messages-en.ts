@@ -477,6 +477,8 @@ export const en: Dict = {
     "The total was not read. Correct it from the document before you continue.",
   "pme.verif.alerte.total_en_ecart":
     "The total read does not match the document’s own arithmetic (net amount, VAT, duties). Check it on the document.",
+  "pme.verif.alerte.calcul_incomplet":
+    "An amount on the document could not be read, so its arithmetic (net amount, VAT, duties) could not be checked. Fill it in with the pencil, or check the total on the document.",
   "pme.verif.alerte.total_non_verifie":
     "No calculation can check this total. Compare it with the document.",
   "pme.verif.alerte.avoir":
@@ -493,6 +495,7 @@ export const en: Dict = {
   "cab.file.alerte.non_lue": "Not read",
   "cab.file.alerte.total_absent": "Total missing",
   "cab.file.alerte.total_en_ecart": "Total does not match",
+  "cab.file.alerte.calcul_incomplet": "Calculation incomplete",
   "cab.file.alerte.total_non_verifie": "Total unchecked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
