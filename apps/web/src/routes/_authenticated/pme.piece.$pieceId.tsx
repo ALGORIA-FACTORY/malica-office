@@ -272,8 +272,11 @@ const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_h
 /** La date de la pièce : elle se confirme ou se corrige au crayon (10 décembre 2026). */
 const CHAMP_DE_LA_DATE = "document_date";
 
-/** Les montants du pied et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
-const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount)$/;
+/** La base et la TVA d'un taux, au crayon du taux (12 décembre 2026). */
+const TAUX_DU_PIED = /^lines\[(\d+)\]\.(base_ht|vat_amount)$/;
+/** Les montants du pied, les taux et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
+const MONTANT_DU_PIED =
+  /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|lines\[\d+\]\.(base_ht|vat_amount))$/;
 
 /**
  * Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, un montant —
@@ -1048,6 +1051,25 @@ function PieceScreen() {
     packDroits.data ?? [],
   );
   /*
+   * LA TVA DE CHAQUE TAUX ET LEUR TOTAL (12 décembre 2026, ticket de pharmacie à deux taux) : à
+   * plusieurs taux sans total de TVA imprimé, la fiche disait « je n'ai pas lu » une TVA que le
+   * jugement prouvait. Le total et les taux viennent du jugement (`tvaDuJugement`) ; l'écran ne
+   * calcule rien, et rien ne se dit quand une base manque.
+   */
+  const tvaDuJugement = duCabinet ? null : (dossier.data.tvaDuJugement ?? null);
+  const tvaAffichee = totaux?.vat ?? tvaDuJugement?.total ?? null;
+  const tvaParLaSomme = !totaux?.vat && tvaDuJugement?.origineDuTotal === "somme";
+  /** « 7 % » : le taux du paramétrage, dans la langue de la personne. */
+  const pourcent = (taux: string) =>
+    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
+      Number(taux),
+    );
+  /** Le taux d'une ligne de TVA, nommé ; le code lu quand le jugement ne le dit pas. */
+  const tauxDeLaLigne = (i: number) => {
+    const x = tvaDuJugement?.parTaux[i];
+    return x ? pourcent(x.taux) : (payload?.lines?.[i]?.tax_code ?? String(i + 1));
+  };
+  /*
    * Ce que la lecture avait lu sous un montant corrigé : la précision le garde, à côté (R7). L'état
    * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
@@ -1079,6 +1101,9 @@ function PieceScreen() {
     if (c) return c.lue;
     const ligne = ARTICLE.exec(champ);
     if (ligne) return articles[Number(ligne[1])]?.[ligne[2] as ChampDeLigne] ?? null;
+    const taux = TAUX_DU_PIED.exec(champ);
+    if (taux)
+      return payload?.lines?.[Number(taux[1])]?.[taux[2] as "base_ht" | "vat_amount"] ?? null;
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.montant ?? null;
     if (champ === CHAMP_DE_LA_RETENUE) return payload?.totals?.withholding ?? null;
@@ -1130,6 +1155,11 @@ function PieceScreen() {
       return t("pme.crayon.ligne.de", {
         champ: t(`pme.crayon.ligne.${ligne[2] as ChampDeLigne}`),
         n: Number(ligne[1]) + 1,
+      });
+    const taux = TAUX_DU_PIED.exec(champ);
+    if (taux)
+      return t(taux[2] === "base_ht" ? "pme.extract.tauxBase" : "pme.extract.tauxTva", {
+        taux: tauxDeLaLigne(Number(taux[1])),
       });
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.libelle ?? champ;
@@ -1258,7 +1288,7 @@ function PieceScreen() {
         sensDeLaPiece === "facture_vente"
           ? t("pme.verifie.tvaCollectee")
           : t("pme.verifie.tvaRecuperee"),
-      valeur: lisible(totaux?.vat),
+      valeur: lisible(tvaAffichee),
       champ: "totals.vat",
       parLeCabinet: duCabinet !== null,
       luSousLeCabinet:
@@ -1652,11 +1682,48 @@ function PieceScreen() {
                 tva={{
                   champ: "totals.vat",
                   libelle: t("pme.extract.vat"),
-                  valeur: lisible(totaux?.vat),
+                  valeur: lisible(tvaAffichee),
                   aUneSource: byField.has("totals.vat"),
-                  etat: etatDe("totals.vat"),
-                  lue: lueSous("totals.vat"),
+                  // La somme des taux n'est pas lue : elle se dit telle (le jugement l'a prouvée).
+                  ...(tvaParLaSomme
+                    ? { etat: { genre: "prouve" } as const, note: t("pme.extract.tva.somme") }
+                    : { etat: etatDe("totals.vat"), lue: lueSous("totals.vat") }),
                 }}
+                taux={
+                  (tvaDuJugement?.parTaux.length ?? 0) > 1
+                    ? tvaDuJugement!.parTaux.map((x, i) => {
+                        const champBase = `lines[${i}].base_ht`;
+                        const champTva = `lines[${i}].vat_amount`;
+                        return {
+                          cle: `taux-${i}`,
+                          base: {
+                            champ: champBase,
+                            libelle: libelleDuChampDuPied(champBase),
+                            valeur: lisible(x.base),
+                            aUneSource: byField.has(champBase),
+                            etat: etatDe(champBase),
+                            lue: lueSous(champBase),
+                          },
+                          tva: {
+                            champ: champTva,
+                            libelle: libelleDuChampDuPied(champTva),
+                            valeur: lisible(x.tva),
+                            aUneSource: byField.has(champTva),
+                            ...(x.origine === "lue"
+                              ? { etat: { genre: "prouve" } as const }
+                              : {
+                                  note:
+                                    x.origine === "ecart"
+                                      ? t("pme.extract.tva.imprimee", {
+                                          montant: lisible(x.imprimee) ?? "",
+                                        })
+                                      : t("pme.extract.tva.calculee"),
+                                }),
+                          },
+                        };
+                      })
+                    : []
+                }
                 droits={droits.map((d, i) => ({
                   cle: `${d.code}-${i}`,
                   champ: `other_charges[${i}].amount`,
@@ -2584,7 +2651,7 @@ function PieceScreen() {
               {t("pme.extract.base")} <b>{lisible(totaux?.base_ht) ?? "—"}</b>
             </span>
             <span>
-              {t("pme.extract.vat")} <b>{lisible(totaux?.vat) ?? "—"}</b>
+              {t("pme.extract.vat")} <b>{lisible(tvaAffichee) ?? "—"}</b>
             </span>
             {droits.map((d, i) => (
               <span key={`${d.code}-${i}`}>

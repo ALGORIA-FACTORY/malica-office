@@ -54,7 +54,7 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
  * n'offre pas : « C'est bon » ne l'attend pas (revue du 10 décembre 2026).
  */
 const REGLABLE_AU_CRAYON =
-  /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
+  /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|lines\[\d+\]\.(base_ht|vat_amount)|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
 
 export function seRegleAuCrayon(champ: string): boolean {
   return REGLABLE_AU_CRAYON.test(champ);

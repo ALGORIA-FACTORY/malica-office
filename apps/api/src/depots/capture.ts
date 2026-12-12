@@ -62,6 +62,7 @@ import {
 } from "../scan/analyse.ts";
 import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
+import type { ResultatNormalisation } from "../scan/normaliser-montants.ts";
 import {
   appliquerLesPrecisions,
   mettreLaValeur,
@@ -69,6 +70,7 @@ import {
 } from "../scan/precisions-de-lecture.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
+import { tvaParTaux } from "../scan/tva-par-taux.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 import {
@@ -288,6 +290,52 @@ function retenueJugee(
  * La retenue tranchée, le TTC avant elle et le net à payer qui en découle, en décimales de
  * la devise. Le net se calcule en unités mineures : jamais une soustraction en flottant.
  */
+/**
+ * La TVA de chaque taux et leur total, que le jugement a PROUVÉS (pilote du 12 décembre 2026 :
+ * à plusieurs taux sans total imprimé, la fiche disait « je n'ai pas lu » une TVA prouvée). Le
+ * calcul est celui de la proposition (`tvaParTaux`), en décimales de la devise de la pièce ; la
+ * TVA lue de chaque taux (`lines[i].vat_amount`) est confrontée. `null` sans jugement qui ferme,
+ * ou dès qu'une base manque : rien ne se compose d'une base non prouvée.
+ */
+function tvaJugee(
+  juge: Record<string, unknown> | undefined,
+  exposant: unknown,
+  lignes: ReadonlyArray<{ vat_amount?: unknown; tax_code?: unknown }>,
+) {
+  const montants = juge?.["montants"] as
+    Pick<ResultatNormalisation["montants"], "bases" | "tva"> | null | undefined;
+  if (juge?.["etat"] !== "tranche" || !montants || exposant == null) return null;
+  const e = Number(exposant);
+  const lue = (v: unknown): number | null => {
+    if (typeof v !== "string" || v.trim() === "") return null;
+    try {
+      return Number(enUnitesExactes(v, e));
+    } catch {
+      return null;
+    }
+  };
+  const t = tvaParTaux(
+    montants,
+    lignes.length === montants.bases.length ? lignes.map((l) => lue(l.vat_amount)) : [],
+  );
+  if (!t || t.parTaux.length === 0) return null;
+  return {
+    total: depuisUniteMineure(t.total, e),
+    origineDuTotal: t.origineDuTotal,
+    parTaux: t.parTaux.map((x, i) => ({
+      taux: x.taux,
+      code:
+        lignes.length === montants.bases.length && typeof lignes[i]?.tax_code === "string"
+          ? (lignes[i]!.tax_code as string)
+          : null,
+      base: depuisUniteMineure(x.base, e),
+      tva: depuisUniteMineure(x.tva, e),
+      imprimee: x.imprimee === null ? null : depuisUniteMineure(x.imprimee, e),
+      origine: x.origine,
+    })),
+  };
+}
+
 function netDeLaRetenue(
   juge: Record<string, unknown> | undefined,
   exposant: unknown,
@@ -645,12 +693,16 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir, j.cases_a_verifier
+        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.montants, j.avoir,
+                j.cases_a_verifier
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
                     a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
                     a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                    -- Les bases et la TVA retenues : la TVA d'une pièce à plusieurs taux s'en
+                    -- compose (tvaJugee), comme sur la fiche.
+                    a.normalisation -> 'montants' as montants,
                     -- Le contrôle de nature a reconnu un avoir (titre, ou marque hors du
                     -- titre) : l'alerte de lecture le dit (audit du 1er décembre 2026).
                     exists (select 1 from jsonb_array_elements(a.controles) c
@@ -919,6 +971,7 @@ function versPieceLue(
     document_kind?: string;
     currency?: string;
     totals?: { ttc?: string; base_ht?: string; vat?: string };
+    lines?: Array<{ vat_amount?: unknown; tax_code?: unknown }>;
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
   /*
@@ -1011,9 +1064,13 @@ function versPieceLue(
     total,
     // Le TTC avant retenue et la retenue, que la ligne dit sous le net (`null` : aucune).
     retenue: cab || !retenue ? null : { montant: retenue.montant, totalTtc: retenue.totalTtc },
-    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40).
+    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40). À plusieurs
+    // taux sans total imprimé, la TVA que le jugement a prouvée (la somme des taux, 12 décembre 2026).
     ht: lu?.totals?.base_ht ?? null,
-    tva: lu?.totals?.vat ?? null,
+    tva:
+      lu?.totals?.vat ??
+      tvaJugee(juge, exposants.get(lu?.currency ?? ""), lu?.lines ?? [])?.total ??
+      null,
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
@@ -1413,7 +1470,9 @@ export const capture = {
                 -- La retenue à la source que le jugement a retenue, et le dû avant elle
                 -- (« Total TTC » quand le TTC imprimé est le net à payer), en unités mineures.
                 a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                a.normalisation -> 'montants' ->> 'ttc' as du_mineur
+                a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                -- Les bases et la TVA retenues : la TVA de chaque taux s'en compose (tvaJugee).
+                a.normalisation -> 'montants' as montants
            from capture.analyses a
            join lateral (select id from capture.extractions x
                           where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -1597,6 +1656,18 @@ export const capture = {
         : retenueJugee(
             (juge as Record<string, unknown>[])[0],
             (exposant as Record<string, unknown>[])[0]?.["exposant"],
+          ),
+      // La TVA de chaque taux et leur total, prouvés par le jugement ; jamais pour le cabinet,
+      // dont l'écriture dit sa propre TVA.
+      tvaDuJugement: duCabinet
+        ? null
+        : tvaJugee(
+            (juge as Record<string, unknown>[])[0],
+            (exposant as Record<string, unknown>[])[0]?.["exposant"],
+            ((payloadRendu as Record<string, unknown> | null)?.["lines"] ?? []) as Array<{
+              vat_amount?: unknown;
+              tax_code?: unknown;
+            }>,
           ),
       // La base qu'un taux nul prouverait sans la saisie qui ne tient pas : un geste la prend.
       baseProposee:

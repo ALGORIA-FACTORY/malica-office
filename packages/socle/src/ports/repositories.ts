@@ -1496,6 +1496,22 @@ export interface Extraction {
   createdAt: string;
 }
 
+/** La TVA de chaque taux et leur total, prouvés par le jugement (`PieceDossier.tvaDuJugement`). */
+export interface TvaDuJugement {
+  total: string;
+  origineDuTotal: "lue" | "somme";
+  parTaux: Array<{
+    /** Le taux décimal du paramétrage (« 0.07 »). */
+    taux: string;
+    /** Le code de TVA lu sur la ligne, s'il l'est. */
+    code: string | null;
+    base: string;
+    tva: string;
+    imprimee: string | null;
+    origine: "lue" | "calculee" | "ecart";
+  }>;
+}
+
 export interface PieceDossier {
   piece: Piece;
   /**
@@ -1547,6 +1563,13 @@ export interface PieceDossier {
    * (« Total TTC ») ; le TTC lu est alors le net à payer. `null` sans retenue.
    */
   retenue?: { montant: string; totalTtc: string } | null;
+  /**
+   * La TVA de chaque taux et leur total, que le jugement a prouvés (12 décembre 2026) : le
+   * calcul de la proposition, jamais un calcul d'écran. `origine` d'un taux : `lue` (la pièce
+   * imprime la même), `calculee` (elle ne l'imprime pas), `ecart` (elle imprime autre chose,
+   * `imprimee`). Le total : `lue` (imprimé) ou `somme` (des taux). `null` dès qu'une base manque.
+   */
+  tvaDuJugement?: TvaDuJugement | null;
   baseProposee: string | null;
   /**
    * La pièce se lit dans l'ARCHIVE d'une comptabilité dont le mandat a pris fin

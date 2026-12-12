@@ -73,8 +73,9 @@ import {
 } from "./nature-de-vente.ts";
 import { ventilerParCompte, type Ventilation } from "./ventilation.ts";
 import { reserveDuMoisDeTva } from "./mois-de-tva.ts";
-import { tvaDeBase, type ResultatNormalisation } from "./normaliser-montants.ts";
+import type { ResultatNormalisation } from "./normaliser-montants.ts";
 import { AMBIGU, compteDuRole } from "./reglement.ts";
+import { tvaParTaux } from "./tva-par-taux.ts";
 import {
   droitsAuCout,
   lireLesReglagesComptables,
@@ -687,12 +688,12 @@ export function composerLaProposition(
       raisonCode: "droit_non_lu",
     };
 
-  const tvas = m.bases.map((b, i) =>
-    lignesLues.length === 1 && m.tva !== null ? m.tva : tvaDeBase(b.ht!, m.bases[i]!.taux),
-  );
+  // La TVA de chaque taux et leur total : le calcul que la fiche montre aussi (`tva-par-taux.ts`).
+  const tvaDesTaux = tvaParTaux(m)!;
+  const tvas = tvaDesTaux.parTaux.map((t) => t.tva);
   const somme = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
   const totalHt = somme(m.bases.map((b) => b.ht!));
-  const totalTva = m.tva ?? somme(tvas);
+  const totalTva = tvaDesTaux.total;
   const autres = m.autres as number[];
 
   const normalise = {
