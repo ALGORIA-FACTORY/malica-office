@@ -1457,7 +1457,8 @@
           "matricule_fiscal": {
             "poids": [7, 6, 5, 4, 3, 2, 1],
             "modulo": 23,
-            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ"
+            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
+            "glyphes_confondus": [["0", "O"], ["0", "Q"], ["1", "I"], ["1", "L"], ["1", "|"], ["5", "S"], ["8", "B"], ["6", "G"], ["2", "Z"]]
           }
         }
       },
@@ -4212,7 +4213,8 @@
           "matricule_fiscal": {
             "poids": [7, 6, 5, 4, 3, 2, 1],
             "modulo": 23,
-            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ"
+            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
+            "glyphes_confondus": [["0", "O"], ["0", "Q"], ["1", "I"], ["1", "L"], ["1", "|"], ["5", "S"], ["8", "B"], ["6", "G"], ["2", "Z"]]
           }
         }
       },
@@ -6394,7 +6396,8 @@
           "matricule_fiscal": {
             "poids": [7, 6, 5, 4, 3, 2, 1],
             "modulo": 23,
-            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ"
+            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
+            "glyphes_confondus": [["0", "O"], ["0", "Q"], ["1", "I"], ["1", "L"], ["1", "|"], ["5", "S"], ["8", "B"], ["6", "G"], ["2", "Z"]]
           }
         }
       },
@@ -8760,7 +8763,8 @@
           "matricule_fiscal": {
             "poids": [7, 6, 5, 4, 3, 2, 1],
             "modulo": 23,
-            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ"
+            "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
+            "glyphes_confondus": [["0", "O"], ["0", "Q"], ["1", "I"], ["1", "L"], ["1", "|"], ["5", "S"], ["8", "B"], ["6", "G"], ["2", "Z"]]
           }
         }
       },

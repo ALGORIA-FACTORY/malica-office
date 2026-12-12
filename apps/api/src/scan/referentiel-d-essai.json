@@ -1420,7 +1420,45 @@
         "modulo": 23,
         "alphabet": "ABCDEFGHJKLMNPQRSTVWXYZ",
         "effet": "avertit"
-      }
+      },
+      "confusions": [
+        {
+          "chiffre": "8",
+          "glyphe": "B"
+        },
+        {
+          "chiffre": "6",
+          "glyphe": "G"
+        },
+        {
+          "chiffre": "1",
+          "glyphe": "I"
+        },
+        {
+          "chiffre": "1",
+          "glyphe": "L"
+        },
+        {
+          "chiffre": "0",
+          "glyphe": "O"
+        },
+        {
+          "chiffre": "0",
+          "glyphe": "Q"
+        },
+        {
+          "chiffre": "5",
+          "glyphe": "S"
+        },
+        {
+          "chiffre": "2",
+          "glyphe": "Z"
+        },
+        {
+          "chiffre": "1",
+          "glyphe": "|"
+        }
+      ]
     },
     "codeDuMatricule": "matricule_fiscal",
     "lettres": {
