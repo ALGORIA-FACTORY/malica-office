@@ -335,7 +335,9 @@ function VotreSociete({ retour }: { retour: () => void }) {
           {t("onboarding.identifiantUnique")}
           <input
             value={identifiantUnique}
-            onChange={(e) => setIdentifiantUnique(e.target.value)}
+            // La lettre s'écrit en majuscule, même tapée en minuscule (comme le matricule).
+            onChange={(e) => setIdentifiantUnique(e.target.value.toUpperCase())}
+            autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
             maxLength={32}
