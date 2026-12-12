@@ -305,6 +305,11 @@ pub struct Controle {
     pub poids: Vec<u32>,
     pub modulo: u32,
     pub alphabet: String,
+    /// Les glyphes qui se confondent avec un chiffre, `(chiffre, glyphe)` : une seule table,
+    /// en base (`ref.glyphes_confondus`), que lisent aussi le Socle et l'écran. Une lettre de
+    /// contrôle lue comme un chiffre de même dessin ne se répare que par elle. Pas de défaut :
+    /// une règle de contrôle arrive avec ses glyphes, ou elle ne se lit pas.
+    pub glyphes_confondus: Vec<(char, char)>,
 }
 
 impl Controle {

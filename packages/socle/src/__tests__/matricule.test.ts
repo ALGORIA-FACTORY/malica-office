@@ -107,7 +107,7 @@ describe("les treize écritures d'un même matricule", () => {
     // « l876543W » devient « 1876543W ». La personne doit pouvoir contester une
     // correction qu'on a faite sur son identifiant.
     expect(normaliserMatricule("l876543W/A/M/000", FORMAT_D_ESSAI).corrections).toContain(
-      "I ou L lu pour 1",
+      "L lu pour 1",
     );
     expect(normaliserMatricule("١٨٧٦٥٤٣W/A/M/000", FORMAT_D_ESSAI).corrections).toContain(
       "chiffres arabes convertis",
@@ -256,5 +256,23 @@ describe("la forme collée, sans un séparateur", () => {
   it("un numéro plus long ne s'y découpe pas", () => {
     expect(normaliserMatricule("91876543WAM000", FORMAT_D_ESSAI).forme).toBe("illisible");
     expect(normaliserMatricule("1876543WAM0001", FORMAT_D_ESSAI).forme).not.toBe("complete");
+  });
+});
+
+describe("les glyphes confondus viennent du pack (`ref.glyphes_confondus`)", () => {
+  it("le pack d'essai porte la table, et le Socle la suit", () => {
+    expect(FORMAT_D_ESSAI.confusions.length).toBeGreaterThan(0);
+    const lu = normaliserMatricule("|876543W/A/M/000", FORMAT_D_ESSAI);
+    expect(lu.cle).toBe("1876543W");
+    expect(lu.corrections).toContain("| lu pour 1");
+  });
+
+  it("un glyphe absent de la table ne se répare pas : rien n'est deviné", () => {
+    const sansL = {
+      ...FORMAT_D_ESSAI,
+      confusions: FORMAT_D_ESSAI.confusions.filter((g) => g.glyphe !== "L"),
+    };
+    expect(normaliserMatricule("l876543W/A/M/000", sansL).forme).toBe("illisible");
+    expect(normaliserMatricule("1876543W/A/M/000", sansL).cle).toBe("1876543W");
   });
 });

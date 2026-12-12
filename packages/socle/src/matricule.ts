@@ -44,8 +44,10 @@
  * avec elle ; la DGI ne la publie pas : elle avertit, elle ne bloque jamais
  * (décision du 1er novembre 2026).
  *
- * Les confusions d'OCR (« l » pour « 1 ») restent ici : elles tiennent à l'œil,
- * pas à la juridiction.
+ * Les confusions d'OCR (« l » pour « 1 ») arrivent aussi avec la forme
+ * (`confusions`, `ref.glyphes_confondus`) : une seule table, que le sudoku lit
+ * aussi pour la lettre de contrôle (audit de la lecture du 11 décembre 2026 :
+ * deux listes, dans deux langages, ne disaient pas la même chose).
  */
 
 import { enChiffresLatins } from "./chiffres.ts";
@@ -97,6 +99,19 @@ export interface FormatDuMatricule {
   readonly etiquettes: readonly string[];
   /** La règle de la lettre de contrôle (`ref.identifiant_controles`), s'il y en a une. */
   readonly controle: ControleDeLaLettre | null;
+  /**
+   * Les glyphes qu'une OCR rend à la place d'un chiffre (`ref.glyphes_confondus`) : réparés
+   * aux positions de chiffres seulement.
+   */
+  readonly confusions: readonly GlypheConfondu[];
+}
+
+/** Un glyphe de même dessin qu'un chiffre : « O » pour « 0 », « l » pour « 1 ». */
+export interface GlypheConfondu {
+  /** Le chiffre imité. */
+  readonly chiffre: string;
+  /** Ce que l'OCR rend à sa place, en capitale (la minuscule se lit pareil). */
+  readonly glyphe: string;
 }
 
 /** La lettre attendue : `alphabet[(Σ poids[i] × chiffre[i]) mod modulo]`. */
@@ -126,28 +141,29 @@ function sansTashkeel(s: string): string {
  * Jamais dans l'autre sens. Un chiffre vu à la place de la lettre de contrôle
  * ne se « répare » pas : la lettre peut être n'importe laquelle, donc toute
  * réparation y serait une invention. Le matricule part alors en question.
+ *
+ * Sept caractères qui devraient être des chiffres, réparés si besoin.
  */
-const CONFUSIONS: ReadonlyArray<readonly [RegExp, string, string]> = [
-  [/O/g, "0", "O lu pour 0"],
-  [/Q/g, "0", "Q lu pour 0"],
-  [/[IL|]/g, "1", "I ou L lu pour 1"],
-  [/S/g, "5", "S lu pour 5"],
-  [/B/g, "8", "B lu pour 8"],
-  [/G/g, "6", "G lu pour 6"],
-  [/Z/g, "2", "Z lu pour 2"],
-];
-
-/** Sept caractères qui devraient être des chiffres, réparés si besoin. */
-function reparerLesChiffres(sept: string): { chiffres: string; corrections: string[] } {
-  let sortie = sept;
+function reparerLesChiffres(
+  sept: string,
+  confusions: readonly GlypheConfondu[],
+): { chiffres: string; corrections: string[] } {
   const corrections: string[] = [];
-  for (const [motif, bon, dit] of CONFUSIONS) {
-    if (motif.test(sortie)) {
-      sortie = sortie.replace(motif, bon);
+  const chiffres = [...sept]
+    .map((c) => {
+      const g = confusions.find((x) => x.glyphe === c);
+      if (!g) return c;
+      const dit = `${g.glyphe} lu pour ${g.chiffre}`;
       if (!corrections.includes(dit)) corrections.push(dit);
-    }
-  }
-  return { chiffres: sortie, corrections };
+      return g.chiffre;
+    })
+    .join("");
+  return { chiffres, corrections };
+}
+
+/** Un caractère dans une classe `[...]` : ceux qui y ont un sens s'échappent. */
+function dansUneClasse(c: string): string {
+  return /[\\\]^-]/.test(c) ? `\\${c}` : c;
 }
 
 const RIEN: MatriculeLu = {
@@ -190,9 +206,13 @@ function motifsDe(format: FormatDuMatricule): Motifs {
    * est là ; deux lettres seulement, elle manque.
    */
   const SEP = "\\s*[/\\-.\\s]\\s*";
-  // Les caractères qu'une OCR rend à la place d'un chiffre. Un groupe de sept
-  // ne se forme pas par hasard dans un mot : « ALGORIA » n'en contient pas.
-  const C = "[0-9OQILSBGZoqilsbgz|]";
+  // Les caractères qu'une OCR rend à la place d'un chiffre (`ref.glyphes_confondus`), en
+  // capitale et en minuscule. Un groupe de sept ne se forme pas par hasard dans un mot :
+  // « ALGORIA » n'en contient pas.
+  const glyphes = [...new Set(format.confusions.flatMap((g) => [g.glyphe, g.glyphe.toLowerCase()]))]
+    .map(dansUneClasse)
+    .join("");
+  const C = `[0-9${glyphes}]`;
   // Le groupe de sept doit commencer après autre chose qu'un chiffre, sinon on
   // le trouverait décalé dans un nombre plus long.
   const DEBUT = "(?:^|[^0-9])";
@@ -268,7 +288,10 @@ export function normaliserMatricule(
 
   const pleine = texte.match(avecLettre) ?? texte.match(compacte);
   if (pleine) {
-    const { chiffres, corrections: reparees } = reparerLesChiffres(pleine[1]!.toUpperCase());
+    const { chiffres, corrections: reparees } = reparerLesChiffres(
+      pleine[1]!.toUpperCase(),
+      format.confusions,
+    );
     if (noyau.test(chiffres)) {
       const cle = `${chiffres}${pleine[2]!.toUpperCase()}`;
       return {
@@ -292,7 +315,10 @@ export function normaliserMatricule(
    */
   const sans = texte.match(sansLettre);
   if (sans) {
-    const { chiffres, corrections: reparees } = reparerLesChiffres(sans[1]!.toUpperCase());
+    const { chiffres, corrections: reparees } = reparerLesChiffres(
+      sans[1]!.toUpperCase(),
+      format.confusions,
+    );
     if (noyau.test(chiffres)) {
       const lettre = lettreCalculee(chiffres, format.controle);
       return {
@@ -311,7 +337,10 @@ export function normaliserMatricule(
 
   const court = texte.match(courte);
   if (court) {
-    const { chiffres, corrections: reparees } = reparerLesChiffres(court[1]!.toUpperCase());
+    const { chiffres, corrections: reparees } = reparerLesChiffres(
+      court[1]!.toUpperCase(),
+      format.confusions,
+    );
     if (noyau.test(chiffres)) {
       return {
         cle: `${chiffres}${court[2]!.toUpperCase()}`,
