@@ -30,6 +30,10 @@ const FORMAT: FormatDuMatricule = {
     alphabet: "ABCDEFGHJKLMNPQRSTVWXYZ",
     effet: "avertit",
   },
+  confusions: [
+    { chiffre: "0", glyphe: "O" },
+    { chiffre: "1", glyphe: "L" },
+  ],
 };
 const INSCRIT = "1234567R/A/M/000";
 const AUTRE = "7654321C/A/M/000";

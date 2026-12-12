@@ -153,9 +153,21 @@ export interface PackDuSudoku {
    * sa partie sans jamais se prouver.
    */
   readonly apparences?: Readonly<Record<string, string>>;
-  /** La règle de la lettre de contrôle, par code de format (`ref.identifiant_controles`). */
+  /**
+   * La règle de la lettre de contrôle, par code de format (`ref.identifiant_controles`), avec
+   * les glyphes qu'une OCR confond avec un chiffre (`ref.glyphes_confondus`, `[chiffre, glyphe]`) :
+   * une lettre lue comme un chiffre de même dessin ne se répare que par eux.
+   */
   readonly controles?: Readonly<
-    Record<string, { poids: readonly number[]; modulo: number; alphabet: string }>
+    Record<
+      string,
+      {
+        poids: readonly number[];
+        modulo: number;
+        alphabet: string;
+        glyphes_confondus: readonly (readonly [string, string])[];
+      }
+    >
   >;
   /**
    * Sous cette confiance de lecture, un texte qu'aucun calcul ne prouve (une

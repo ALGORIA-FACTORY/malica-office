@@ -29,6 +29,7 @@ const etat = vi.hoisted(() => ({
       alphabet: "ABCDEFGHJKLMNPQRSTVWXYZ",
       effet: "avertit",
     },
+    confusions: [{ chiffre: "0", glyphe: "O" }],
   },
   /** Le dossier de la pièce, tel que la base le lit. */
   dossier: null as unknown,
