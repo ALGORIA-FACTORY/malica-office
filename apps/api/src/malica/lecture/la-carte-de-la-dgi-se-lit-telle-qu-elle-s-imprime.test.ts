@@ -200,6 +200,39 @@ describe(
       assert.equal(lue.carte.debut_activite, "2024-03-15");
     });
 
+    it("the Arabic label on the address line does not hide the address", () => {
+      // Pilot, 12 December 2026: Paddle reads the Arabic labels too, and « العنوان » lands on the
+      // line of « Adresse » and of the end of the address, between the two. The values here are
+      // fictive; the labels and their places are those of the real card.
+      const bilingue = CORPS.flatMap((l): Ligne[] => {
+        if (l[0] === "ou raison sociale")
+          return [l, ["أو الاسم الاجتماعي", 0.693, 0.417, 0.803, 0.4331]];
+        if (l[0] === "Adresse") return [l, ["العنوان", 0.745, 0.4405, 0.803, 0.461]];
+        return [l];
+      });
+      const lue = lireLaCarteSurLePlan(
+        plan([...ENTETE, ...cases(complet), ...bilingue]),
+        contexte,
+        regimes,
+      );
+      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis, 2070");
+      assert.equal(lue.carte.raison_sociale, "ATLAS VERGER CONSEIL");
+      assert.ok(lue.citations.some((c) => c.field === "adresse"));
+    });
+
+    it("a category letter misread and a VAT letter lost: no matriculation number is made up", () => {
+      // Pilot, 12 December 2026: the « M » of the category box read « V », the « A » of the VAT
+      // box not seen. The number is not composed from what is left; the rest of the card reads.
+      const abimees = cases(complet).flatMap((l): Ligne[] =>
+        l[0] === "M" ? [["V", l[1], l[2], l[3], l[4]]] : l[0] === "A" ? [] : [l],
+      );
+      const lue = lireLaCarteSurLePlan(plan([...ENTETE, ...abimees, ...CORPS]), contexte, regimes);
+      assert.equal(lue.carte.matricule_fiscal, null);
+      assert.equal(lue.carte.adresse, "14 RUE DES ORANGERS, La Marsa, Tunis, 2070");
+      assert.equal(lue.carte.regime_imposition, "reel");
+      assert.equal(lue.carte.regime_tva, "assujetti");
+    });
+
     it("une phrase et une lettre qui se contredisent ne cochent rien : la personne tranche", () => {
       const contraire = ENTETE.map((l): Ligne =>
         l[0].startsWith("Assujetti") ? ["Non Assujetti A La TVA", l[1], l[2], l[3], l[4]] : l,
