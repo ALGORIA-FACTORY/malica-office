@@ -1084,6 +1084,24 @@ function PieceScreen() {
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
   /** La remise globale lue au pied, lisible ; montrée sans crayon. */
   const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
+  /*
+   * Le TTC imprimé avant le timbre, quand la pièce imprime aussi un net à payer (12 décembre
+   * 2026). Avec une retenue, la ligne « Total TTC » du moteur le dit déjà : pas deux fois.
+   */
+  const ttcImprimeLisible = dossier.data.retenue ? null : lisible(dossier.data.ttcImprime?.valeur);
+  const ttcImprime =
+    ttcImprimeLisible && dossier.data.ttcImprime
+      ? { valeur: ttcImprimeLisible, prouvee: dossier.data.ttcImprime.prouvee }
+      : null;
+  /** Les matricules fiscaux lus, émetteur puis client ; montrés au détail, sans crayon. */
+  const matriculesLus = [
+    dossier.data.matricules?.emetteur
+      ? { ...dossier.data.matricules.emetteur, libelle: t("pme.extract.matricule.emetteur") }
+      : null,
+    dossier.data.matricules?.client
+      ? { ...dossier.data.matricules.client, libelle: t("pme.extract.matricule.client") }
+      : null,
+  ].filter((m) => m !== null);
   /** La date LUE sur la pièce, avant toute précision ; `null` si la lecture n'en a pas trouvé. */
   const dateLueDeLaPiece = corrections.has(CHAMP_DE_LA_DATE)
     ? (corrections.get(CHAMP_DE_LA_DATE)?.lue ?? null)
@@ -1644,6 +1662,29 @@ function PieceScreen() {
             {t("pme.detail.titre")}
           </p>
           <LignesAVerifier pieceId={pieceId} />
+          {matriculesLus.length > 0 ? (
+            <section aria-label={t("pme.extract.matricules")} className="mt-4">
+              {matriculesLus.map((m) => (
+                <div
+                  key={m.champ}
+                  className="flex items-baseline justify-between gap-3 border-b border-border py-2"
+                >
+                  <span className="text-[13px] text-text-2">{m.libelle}</span>
+                  {byField.has(m.champ) ? (
+                    <button
+                      type="button"
+                      onClick={() => voirLaSource(m.champ)}
+                      className="num min-h-[44px] text-[13.5px] underline-offset-2 hover:underline"
+                    >
+                      {m.valeur}
+                    </button>
+                  ) : (
+                    <span className="num text-[13.5px]">{m.valeur}</span>
+                  )}
+                </div>
+              ))}
+            </section>
+          ) : null}
           {articles.length === 0 ? (
             <p className="mt-4 rounded-[var(--r-md)] bg-card p-4 text-[13.5px] leading-[1.55] text-text-2">
               {t("pme.detail.aucun")}
@@ -1735,11 +1776,12 @@ function PieceScreen() {
                 total={{
                   champ: "totals.ttc",
                   // Avec une retenue, le total imprimé est le net à payer (22 novembre 2026).
-                  libelle: dossier.data.retenue
-                    ? t("pme.extract.netAPayer")
-                    : duCabinet
-                      ? t("pme.verifie.totalTtc")
-                      : t("pme.verifie.total"),
+                  libelle:
+                    dossier.data.retenue || ttcImprime
+                      ? t("pme.extract.netAPayer")
+                      : duCabinet
+                        ? t("pme.verifie.totalTtc")
+                        : t("pme.verifie.total"),
                   valeur: lisible(totaux?.ttc),
                   aUneSource: byField.has("totals.ttc"),
                   etat: etatDe("totals.ttc"),
@@ -1765,6 +1807,15 @@ function PieceScreen() {
                         libelle: t("pme.extract.remise"),
                         valeur: remiseLisible,
                         prouvee: dossier.data.remiseLue.prouvee,
+                      }
+                    : null
+                }
+                ttcImprime={
+                  ttcImprime
+                    ? {
+                        libelle: t("pme.extract.totalAvantRetenue"),
+                        valeur: ttcImprime.valeur,
+                        prouvee: ttcImprime.prouvee,
                       }
                     : null
                 }
@@ -2643,7 +2694,10 @@ function PieceScreen() {
               ),
             ) ?? "—"}{" "}
             <u>
-              {devise} {dossier.data.retenue ? t("pme.extract.netAPayer") : t("pme.extract.ttc")}
+              {devise}{" "}
+              {dossier.data.retenue || ttcImprime
+                ? t("pme.extract.netAPayer")
+                : t("pme.extract.ttc")}
             </u>
           </div>
           <div className="f-puces">
@@ -2653,6 +2707,12 @@ function PieceScreen() {
             <span>
               {t("pme.extract.vat")} <b>{lisible(tvaAffichee) ?? "—"}</b>
             </span>
+            {/* Le TTC imprimé avant le timbre : la pièce le porte avant son net à payer. */}
+            {ttcImprime ? (
+              <span data-entete="ttc">
+                {t("pme.extract.ttc")} <b>{ttcImprime.valeur}</b>
+              </span>
+            ) : null}
             {droits.map((d, i) => (
               <span key={`${d.code}-${i}`}>
                 {d.libelle} <b>{lisible(d.montant) ?? "—"}</b>

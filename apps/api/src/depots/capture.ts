@@ -60,6 +60,7 @@ import {
   lireLesDevises,
   lireParametres,
 } from "../scan/analyse.ts";
+import { REFERENCES_QUI_TRANCHENT_LE_SENS } from "../fabrique/recette.ts";
 import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
 import type { ResultatNormalisation } from "../scan/normaliser-montants.ts";
@@ -334,6 +335,23 @@ function tvaJugee(
       origine: x.origine,
     })),
   };
+}
+
+/**
+ * Les matricules fiscaux de l'émetteur et du client tels que la lecture les porte, chacun avec
+ * le chemin de sa citation ; `null` pour celui qui n'est pas lu.
+ */
+function matriculesLus(payload: unknown) {
+  const references = ((payload as Record<string, unknown> | null | undefined)?.["references"] ??
+    {}) as Record<string, unknown>;
+  const lu = (cle: string) => {
+    const v = references[cle];
+    return typeof v === "string" && v.trim() !== ""
+      ? { valeur: v.trim(), champ: `references.${cle}` }
+      : null;
+  };
+  const [emetteur, client] = REFERENCES_QUI_TRANCHENT_LE_SENS;
+  return { emetteur: lu(emetteur), client: lu(client) };
 }
 
 function netDeLaRetenue(
@@ -1426,6 +1444,7 @@ export const capture = {
       { rows: archive },
       { rows: client },
       { rows: remise },
+      { rows: ttcImprime },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1542,6 +1561,29 @@ export const capture = {
           limit 1`,
         [pieceId],
       ),
+      /*
+       * LE TTC IMPRIMÉ AVANT LE TIMBRE (12 décembre 2026, ticket de pharmacie : « Total TTC
+       * 118,047 », timbre 1,000, « Net à payer 119,047 »). La chaîne reçoit le net comme total ;
+       * le TTC que la pièce imprime avant lui reste lu, au concept `total_ttc` (R12), et la fiche
+       * le MONTRE, sans crayon. Seulement quand la même lecture lit aussi un net à payer qui en
+       * diffère : sinon, le total suffit.
+       */
+      db.query<{ valeur: string; prouvee: boolean }>(
+        `select t.valeur, t.statut = 'prouve' as prouvee
+           from capture.champs_lus t
+           join ref.grille_champs gt on gt.id = t.grille_champ_id
+           join ref.concepts ct on ct.id = gt.concept_id and ct.code = 'total_ttc'
+           join capture.champs_lus n
+             on n.lecture_id = t.lecture_id and n.piece_id = t.piece_id
+            and n.rang is null and n.valeur is not null and n.valeur <> t.valeur
+           join ref.grille_champs gn on gn.id = n.grille_champ_id
+           join ref.concepts cn on cn.id = gn.concept_id and cn.code = 'net_a_payer'
+          where t.piece_id = $1 and t.rang is null and t.valeur is not null
+            and t.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1 order by x.created_at desc limit 1)
+          limit 1`,
+        [pieceId],
+      ),
     ]);
 
     const extraction = (ex as Record<string, unknown>[])[0];
@@ -1622,6 +1664,8 @@ export const capture = {
       return p;
     })();
     const duCabinet = versMontantsDuCabinet((montants as Record<string, unknown>[])[0]?.["m"]);
+    const exposantBrut = (exposant as Record<string, unknown>[])[0]?.["exposant"];
+    const exposantDeLaPiece = exposantBrut == null ? null : Number(exposantBrut);
     return {
       piece: versPiece(brut),
       extraction: extraction
@@ -1673,13 +1717,26 @@ export const capture = {
       baseProposee:
         ((juge as Record<string, unknown>[])[0]?.["base_proposee"] as string | null | undefined) ??
         null,
-      decimalesDeLaPiece:
-        (exposant as Record<string, unknown>[])[0]?.["exposant"] === undefined
-          ? null
-          : Number((exposant as Record<string, unknown>[])[0]!["exposant"]),
+      decimalesDeLaPiece: exposantDeLaPiece,
       archive: archive[0]?.a ?? null,
       client: client[0]?.valeur ?? null,
       remiseLue: remise[0] ?? null,
+      /*
+       * Le TTC imprimé avant le timbre, en décimales de la devise de la pièce (la lecture
+       * inscrit des unités mineures) ; `null` sans lui, ou quand le cabinet a écrit les montants.
+       */
+      ttcImprime:
+        duCabinet || !ttcImprime[0] || exposantDeLaPiece === null
+          ? null
+          : {
+              valeur: depuisUniteMineure(Number(ttcImprime[0].valeur), exposantDeLaPiece),
+              prouvee: ttcImprime[0].prouvee,
+            },
+      /*
+       * Les matricules fiscaux lus, émetteur et client (12 décembre 2026), avec le champ qui
+       * les cite : les clés sont celles du contrat de lecture, une seule fois définies.
+       */
+      matricules: matriculesLus(payloadRendu),
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,

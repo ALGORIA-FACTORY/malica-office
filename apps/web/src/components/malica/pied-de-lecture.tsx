@@ -85,6 +85,7 @@ export function PiedDeLecture({
   total,
   retenue,
   remise,
+  ttcImprime,
   totalAvantRetenue,
   devise,
   parLeCabinet,
@@ -109,6 +110,11 @@ export function PiedDeLecture({
    * déjà nette, la corriger ne changerait aucun total. Absente : aucune ligne.
    */
   remise?: { libelle: string; valeur: string; prouvee: boolean } | null | undefined;
+  /**
+   * Le TTC que la pièce imprime avant son timbre (12 décembre 2026), montré SANS crayon entre la
+   * TVA et les droits ; le total est alors le net à payer. Absent : aucune ligne.
+   */
+  ttcImprime?: { libelle: string; valeur: string; prouvee: boolean } | null | undefined;
   totalAvantRetenue?: string | null | undefined;
   devise: string;
   /** Les montants viennent de l'écriture du cabinet : ils n'ont pas à être « lus ». */
@@ -220,6 +226,20 @@ export function PiedDeLecture({
               ))}
             </Fragment>
           ))}
+      {ttcImprime && !parLeCabinet
+        ? ligne(
+            "ttc_imprime",
+            ttcImprime.libelle,
+            `${ttcImprime.valeur} ${devise}`,
+            { etat: ttcImprime.prouvee ? { genre: "prouve" } : { genre: "lu" } },
+            {
+              ligne: "pt-1.5",
+              libelle: "text-[13.5px] font-semibold",
+              valeur: "text-[13.5px] font-semibold",
+            },
+            false,
+          )
+        : null}
       {droits.map((d) => (
         <Fragment key={d.cle}>
           {ligne(d.champ, d.libelle, d.valeur ?? "—", d, {

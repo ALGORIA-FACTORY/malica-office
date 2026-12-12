@@ -1496,6 +1496,18 @@ export interface Extraction {
   createdAt: string;
 }
 
+/** Un matricule fiscal lu, et le champ de lecture qui le cite (`references.…`). */
+export interface MatriculeLu {
+  valeur: string;
+  champ: string;
+}
+
+/** Les matricules fiscaux lus sur la pièce (`PieceDossier.matricules`) ; `null` : non lu. */
+export interface MatriculesLus {
+  emetteur: MatriculeLu | null;
+  client: MatriculeLu | null;
+}
+
 /** La TVA de chaque taux et leur total, prouvés par le jugement (`PieceDossier.tvaDuJugement`). */
 export interface TvaDuJugement {
   total: string;
@@ -1583,6 +1595,13 @@ export interface PieceDossier {
    * `null` sans remise lue.
    */
   remiseLue?: { valeur: string; prouvee: boolean } | null;
+  /**
+   * Le TTC que la pièce imprime AVANT son timbre quand elle imprime aussi un net à payer qui en
+   * diffère (12 décembre 2026), en décimales de sa devise ; montré sans crayon. `null` sinon.
+   */
+  ttcImprime?: { valeur: string; prouvee: boolean } | null;
+  /** Les matricules fiscaux lus, émetteur et client, avec le champ qui les cite. */
+  matricules?: MatriculesLus;
   /**
    * Où elle en est chez le cabinet — envoyée, vue, corrigée, prise en charge —
    * ou `null` si elle n'y est jamais partie. Le mot se dérive au Socle

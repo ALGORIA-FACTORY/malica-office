@@ -221,6 +221,74 @@ describe("le ticket à deux taux se clôt", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal((await dansLaListe(id)).alerte, null);
   });
 
+  /** Ce que le sudoku inscrit sous la grille de facture, en unités mineures, cité. */
+  const inscrire = (id: string, champs: Array<[string, string]>) =>
+    sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(
+        db,
+        {
+          depot: "capture",
+          methode: "inscrireChampsLus",
+          args: [
+            {
+              pieceId: id,
+              packId,
+              jour: "2026-12-11",
+              grille: "facture",
+              issue: "prouvee",
+              champs: champs.map(([champ, valeur], i) => ({
+                champ,
+                rang: null,
+                instance: null,
+                valeur,
+                statut: "prouve",
+                citations: [{ page: 1, ordinal: 12 + i }],
+              })),
+            },
+          ],
+        },
+        "serveur",
+      ),
+    );
+  type Detail = {
+    ttcImprime: { valeur: string; prouvee: boolean } | null;
+    matricules: {
+      emetteur: { valeur: string; champ: string } | null;
+      client: { valeur: string; champ: string } | null;
+    };
+  };
+
+  it("le TTC imprimé avant le timbre se montre, en décimales, à côté du net à payer", async () => {
+    const id = await lu("22,020");
+    await inscrire(id, [
+      ["total_ttc", "118047"],
+      ["net_a_payer", "119047"],
+    ]);
+    const d = (await dossierDe(id)) as unknown as Detail;
+    assert.deepEqual(d.ttcImprime, { valeur: "118.047", prouvee: true });
+  });
+
+  it("sans net à payer distinct, aucun TTC de plus : le total suffit", async () => {
+    const id = await lu("22,020");
+    await inscrire(id, [["total_ttc", "119047"]]);
+    assert.equal(((await dossierDe(id)) as unknown as Detail).ttcImprime, null);
+    const egal = await lu("22,020");
+    await inscrire(egal, [
+      ["total_ttc", "119047"],
+      ["net_a_payer", "119047"],
+    ]);
+    assert.equal(((await dossierDe(egal)) as unknown as Detail).ttcImprime, null);
+  });
+
+  it("les matricules lus, émetteur et client, se donnent avec le champ qui les cite", async () => {
+    const id = await lu("22,020");
+    const { matricules } = (await dossierDe(id)) as unknown as Detail;
+    assert.deepEqual(matricules, {
+      emetteur: { valeur: "1234567B/B/M/000", champ: "references.matricule_fiscal" },
+      client: { valeur: mf, champ: "references.matricule_fiscal_client" },
+    });
+  });
+
   it("une ligne de TVA que la lecture n'a pas relevée ne se précise pas", async () => {
     const id = await lu("22,020");
     await assert.rejects(
