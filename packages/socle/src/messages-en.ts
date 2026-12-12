@@ -6114,6 +6114,9 @@ export const en: Dict = {
   "pme.suite.telephone.continuer": "Open my space",
   "pme.bienvenue.matricule.saisir": "Tax ID",
   "pme.bienvenue.matricule.aide": "Typed by hand, once: it cannot be changed afterwards.",
+  "onboarding.identifiantUnique": "RNE unique identifier (optional)",
+  "onboarding.identifiantUnique.aide":
+    "The 7 digits and the letter, without the rest of the tax ID. It helps Malica tell your purchase invoices from your sales invoices; nothing requires it.",
   "pme.bienvenue.corriger": "Edit · type it in",
   "pme.bienvenue.pied":
     "Next: choose your plan. Your accountant, if you invited them, has received your invitation; otherwise, invite them whenever you like. A company without a mandate works: you capture, you read, you export.",

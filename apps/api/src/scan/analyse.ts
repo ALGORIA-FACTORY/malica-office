@@ -31,6 +31,7 @@ import {
   type MarqueDeDevise,
 } from "@malica/socle/montant-imprime";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
+import { identiteDuDossier } from "@malica/socle/matricule";
 
 import type { Requete } from "../db.ts";
 import { dateDeLaPiece } from "../depots/dates.ts";
@@ -1011,11 +1012,14 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   const { rows: orgs } = await db.query<{
     name: string;
     legal_id: string | null;
+    identifiant_unique: string | null;
     jurisdiction: string;
     currency: string;
-  }>(`select name, legal_id, jurisdiction, currency from identity.organizations where id = $1`, [
-    piece.tenant_id,
-  ]);
+  }>(
+    `select name, legal_id, identifiant_unique, jurisdiction, currency
+       from identity.organizations where id = $1`,
+    [piece.tenant_id],
+  );
   const org = orgs[0];
   if (!org) throw new Error("piece.introuvable");
 
@@ -1140,7 +1144,12 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
       emetteur: lues[NOM_MATRICULE_EMETTEUR] ?? null,
       client: lues[NOM_MATRICULE_CLIENT] ?? null,
     },
-    dossier: { matricule: org.legal_id, raisonSociale: org.name },
+    // Le matricule, ou à défaut l'identifiant RNE dont la lettre tient : le SENS seulement.
+    // Les contrôles du destinataire (`tenant`, plus bas) lisent toujours `legal_id` seul.
+    dossier: {
+      matricule: identiteDuDossier(org.legal_id, org.identifiant_unique, formatDuMatricule),
+      raisonSociale: org.name,
+    },
     devise: (await lireLesDevises(db)).find((d) => d.code === org.currency),
     formatDuMatricule,
   });

@@ -398,3 +398,23 @@ export function lettreDeControle(
   if (attendue === null) return null;
   return attendue === lu.cle.slice(-1) ? "conforme" : "discordante";
 }
+
+/**
+ * L'identité du dossier que la lecture compare aux parties d'une pièce pour en dire le sens.
+ *
+ * Le matricule inscrit d'abord, tel quel. À défaut, l'identifiant unique RNE (le noyau : les
+ * chiffres et la lettre), mais SEULEMENT quand sa lettre de contrôle tient la règle du pack :
+ * un identifiant saisi avec une lettre fausse ne désigne personne de sûr, et un sens « prouvé »
+ * sur lui serait une fausse preuve. Sans règle au pack, rien ne le garantit : il ne sert pas.
+ * Décision du dirigeant du 12 décembre 2026 (l'identifiant aide le sens, il ne bloque rien).
+ */
+export function identiteDuDossier(
+  legalId: string | null | undefined,
+  identifiantUnique: string | null | undefined,
+  format: FormatDuMatricule,
+): string | null {
+  if (legalId?.trim()) return legalId;
+  if (!identifiantUnique?.trim()) return null;
+  const lu = normaliserMatricule(identifiantUnique, format);
+  return lettreDeControle(lu, format) === "conforme" ? lu.cle : null;
+}
