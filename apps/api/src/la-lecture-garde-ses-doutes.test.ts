@@ -7,7 +7,8 @@
  *     texte, qui ne les a pas, les laisse nuls ;
  *   - une ligne par page lue (`capture.pages_lues`), avec son homographie, jamais par jeton ;
  *   - une précision nomme la lecture en vigueur (`extraction_id`), quelle que soit la porte ;
- *   - la vue des lectures corrigées retrouve la boîte, le texte et le doute lus ;
+ *   - la vue des lectures corrigées retrouve la boîte, le texte et le doute lus ; sa boîte
+ *     est dans l'image reçue (portée par l'homographie de la page), pas dans la page lue ;
  *   - une autre organisation ne lit pas les pages lues d'une pièce qui n'est pas la sienne.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
@@ -21,6 +22,7 @@ import pg from "pg";
 import { creerCompte, type Utilisateur } from "./auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
+import { dansLaVue } from "./malica/lecture/token-plan.ts";
 import { executerRpc } from "./rpc.ts";
 import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 
@@ -206,9 +208,10 @@ describe("la lecture garde ses doutes", { skip: !BASE_CONFIGUREE }, () => {
       valeur: string;
       texte_lu: string;
       page: number;
-      bbox: Record<string, number>;
+      bbox: Record<"x0" | "y0" | "x1" | "y1", number>;
+      bbox_page_lue: Record<"x0" | "y0" | "x1" | "y1", number>;
     }>(
-      `select valeur, texte_lu, page, bbox from capture.lectures_corrigees_v
+      `select valeur, texte_lu, page, bbox, bbox_page_lue from capture.lectures_corrigees_v
         where piece_id = $1 and champ = 'totals.vat'`,
       [id],
     );
@@ -216,7 +219,14 @@ describe("la lecture garde ses doutes", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(vue.rows[0]?.valeur, "2850.000");
     assert.ok(vue.rows[0]?.texte_lu, "le texte que la lecture avait lu");
     assert.equal(vue.rows[0]?.page, 1);
-    assert.ok(vue.rows[0]?.bbox && "x0" in vue.rows[0].bbox);
+    const { bbox, bbox_page_lue } = vue.rows[0]!;
+    assert.ok(bbox_page_lue && "x0" in bbox_page_lue, "le cadre dans la page lue");
+    // Le cadre exporté est celui de l'image reçue : la page lue, portée par son homographie.
+    const attendu = dansLaVue(bbox_page_lue, VERS_LA_PHOTO);
+    for (const k of ["x0", "y0", "x1", "y1"] as const) {
+      assert.ok(Math.abs(bbox[k] - attendu[k]) < 1e-9, `${k} : ${bbox[k]} contre ${attendu[k]}`);
+    }
+    assert.notDeepEqual(bbox, bbox_page_lue, "l'homographie de la page a bien porté le cadre");
   });
 
   it("une autre organisation ne lit pas les pages lues de la pièce", async () => {

@@ -264,8 +264,42 @@ create trigger capture_precisions_nomme_sa_lecture
   before insert on capture.precisions
   for each row execute function app.precision_nomme_sa_lecture();
 
+-- Un cadre de la page lue (normalisé 0..1), porté dans l'image reçue par l'homographie de sa
+-- page : ses quatre coins passent par `h`, le cadre rendu les englobe, borné à l'image. Le
+-- jumeau SQL de `dansLaVue` (apps/api/src/malica/lecture/token-plan.ts). Sans homographie,
+-- le cadre tel quel : la page a été lue telle qu'elle a été reçue.
+create function app.cadre_dans_la_photo(p_cadre jsonb, h double precision[])
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $function$
+  select case
+    when p_cadre is null then null
+    when h is null then p_cadre
+    else (
+      select jsonb_build_object(
+               'x0', greatest(0, least(1, min(c.x))), 'y0', greatest(0, least(1, min(c.y))),
+               'x1', greatest(0, least(1, max(c.x))), 'y1', greatest(0, least(1, max(c.y))))
+        from (
+          select (h[1] * k.x + h[2] * k.y + h[3]) / (h[7] * k.x + h[8] * k.y + h[9]) as x,
+                 (h[4] * k.x + h[5] * k.y + h[6]) / (h[7] * k.x + h[8] * k.y + h[9]) as y
+            from (values ((p_cadre->>'x0')::double precision, (p_cadre->>'y0')::double precision),
+                         ((p_cadre->>'x1')::double precision, (p_cadre->>'y0')::double precision),
+                         ((p_cadre->>'x1')::double precision, (p_cadre->>'y1')::double precision),
+                         ((p_cadre->>'x0')::double precision, (p_cadre->>'y1')::double precision))
+                 as k (x, y)
+        ) c)
+  end
+$function$;
+
+revoke all on function app.cadre_dans_la_photo(jsonb, double precision[]) from public, anon;
+
 -- Ce que la personne a corrigé, en face de ce que la lecture avait lu à cet endroit : la
--- boîte citée (dans l'image reçue), la page et le texte des jetons. Une ligne par citation
+-- boîte citée, la page et le texte des jetons. `bbox` est DANS L'IMAGE REÇUE (celle qu'un
+-- export découpera) : le cadre que l'écran a montré quand la citation le garde, sinon le
+-- cadre des jetons porté par l'homographie de la page. `bbox_page_lue` est le même cadre
+-- dans la page que l'OCR a lue (redressée, remise d'aplomb). Une ligne par citation
 -- du champ dans la lecture corrigée. Aucun droit n'est ouvert aux clients : c'est la matière
 -- d'un export d'apprentissage, à ouvrir avec lui.
 create view capture.lectures_corrigees_v with (security_invoker = true) as
@@ -277,7 +311,8 @@ select q.id as precision_id,
        q.valeur,
        q.decided_at,
        c.page,
-       c.bbox,
+       coalesce(c.bbox_page_px, app.cadre_dans_la_photo(c.bbox, pl.vers_la_photo)) as bbox,
+       c.bbox as bbox_page_lue,
        (select string_agg(t.text, ' ' order by t.ordinal)
           from capture.token_plan t
          where t.extraction_id = c.extraction_id
@@ -290,10 +325,11 @@ select q.id as precision_id,
            and t.ordinal between tc.ordinal and coalesce(c.ordinal_end, tc.ordinal)) as faible_lu
   from capture.precisions q
   join capture.citations c on c.extraction_id = q.extraction_id and c.field = q.champ
-  join capture.token_plan tc on tc.id = c.token_id;
+  join capture.token_plan tc on tc.id = c.token_id
+  left join capture.pages_lues pl on pl.extraction_id = c.extraction_id and pl.page = c.page;
 
 revoke all on capture.lectures_corrigees_v from public, anon, authenticated;
 
 comment on view capture.lectures_corrigees_v is
-  'Chaque précision, en face de la lecture qu''elle corrige : boîte citée, page, texte et doute '
-  'lus. Matière des exemples d''apprentissage ; aucun droit client.';
+  'Chaque précision, en face de la lecture qu''elle corrige : boîte citée (bbox dans l''image '
+  'reçue, bbox_page_lue dans la page lue), page, texte et doute lus. Matière des exemples d''apprentissage ; aucun droit client.';
