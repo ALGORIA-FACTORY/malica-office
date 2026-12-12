@@ -905,6 +905,7 @@ export const identite = {
       defaultEntityName?: string;
       adresse?: string | null;
       supplementAccepte?: boolean;
+      identifiantUnique?: string | null;
     },
   ): Promise<string> {
     const { rows } = await db.query<{ id: string }>(
@@ -936,6 +937,15 @@ export const identite = {
     // comme nom de l'établissement (recette du 11 novembre 2026, 4.2).
     if (input.adresse?.trim()) {
       await db.query(`select public.organisation_adresse_poser($1, $2)`, [orgId, input.adresse]);
+    }
+
+    // L'identifiant unique RNE, quand il est donné : la porte ne refuse jamais une saisie,
+    // elle avertit (format, lettre) et l'inscription continue (décision du 12 décembre 2026).
+    if (input.identifiantUnique?.trim()) {
+      await db.query(`select public.organisation_identifiant_unique_poser($1, $2)`, [
+        orgId,
+        input.identifiantUnique,
+      ]);
     }
 
     return orgId;
