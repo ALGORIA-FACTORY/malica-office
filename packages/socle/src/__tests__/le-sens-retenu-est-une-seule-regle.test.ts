@@ -8,9 +8,9 @@ import { sensDecide, sensRetenuDeLaPiece } from "../sens-de-la-piece.ts";
 
 describe("le sens retenu est une seule règle", () => {
   it("le cas du pilote : déclarée vente, lecture muette → vente, déclarée", () => {
-    expect(
-      sensRetenuDeLaPiece({ type: "facture_vente", statut: "a_confirmer", lu: null }),
-    ).toEqual({ sens: "facture_vente", source: "declare" });
+    expect(sensRetenuDeLaPiece({ type: "facture_vente", statut: "a_confirmer", lu: null })).toEqual(
+      { sens: "facture_vente", source: "declare" },
+    );
   });
 
   it("la lecture l'emporte sur la déclaration", () => {
@@ -39,9 +39,9 @@ describe("le sens retenu est une seule règle", () => {
 
   it("un avoir ne prend pas la place d'un sens : son côté dit, sinon proposé, sinon lu", () => {
     const avoir = { type: "avoir", statut: "confirme" } as const;
-    expect(sensRetenuDeLaPiece({ ...avoir, coteDit: "facture_vente", lu: "facture_achat" })).toEqual(
-      { sens: "facture_vente", source: "cote_dit" },
-    );
+    expect(
+      sensRetenuDeLaPiece({ ...avoir, coteDit: "facture_vente", lu: "facture_achat" }),
+    ).toEqual({ sens: "facture_vente", source: "cote_dit" });
     expect(
       sensRetenuDeLaPiece({ ...avoir, cotePropose: "facture_vente", lu: "facture_achat" }),
     ).toEqual({ sens: "facture_vente", source: "propose" });

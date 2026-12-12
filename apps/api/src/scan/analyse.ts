@@ -380,10 +380,7 @@ interface PayloadLu {
 const sensRetenu = (
   l: Pick<LectureAJuger, "sensDit" | "payload" | "typeDeLaPiece">,
 ): string | null =>
-  l.sensDit ??
-  l.payload.document_kind ??
-  sensRetenuDeLaPiece({ ...l.typeDeLaPiece })?.sens ??
-  null;
+  l.sensDit ?? l.payload.document_kind ?? sensRetenuDeLaPiece({ ...l.typeDeLaPiece })?.sens ?? null;
 
 /**
  * Normaliser les montants d'une lecture, depuis le texte IMPRIMÉ de ses

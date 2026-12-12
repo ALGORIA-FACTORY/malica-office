@@ -44,6 +44,7 @@ describe("la base collée au « / » se détache", () => {
 
   it("la position de chaque mot est celle de son texte", () => {
     const t = "TVA 7% /22,020";
-    for (const { debut, mot } of motsDuTexte(t)) assert.equal(t.slice(debut, debut + mot.length), mot);
+    for (const { debut, mot } of motsDuTexte(t))
+      assert.equal(t.slice(debut, debut + mot.length), mot);
   });
 });

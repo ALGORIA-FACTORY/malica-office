@@ -27,9 +27,9 @@
  */
 import { tvaDeBase, type ResultatNormalisation } from "./normaliser-montants.ts";
 
-export type OrigineDeLaTvaDUnTaux = "lue" | "calculee" | "ecart";
+type OrigineDeLaTvaDUnTaux = "lue" | "calculee" | "ecart";
 
-export interface TvaDUnTaux {
+interface TvaDUnTaux {
   /** Le taux décimal du paramétrage (« 0.07 »). */
   taux: string;
   /** La base retenue, en unités mineures. */
