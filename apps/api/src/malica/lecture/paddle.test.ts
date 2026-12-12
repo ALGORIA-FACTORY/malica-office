@@ -381,7 +381,7 @@ describe("le second lecteur", () => {
    */
   describe("la borne de lecture et la relecture en grand", () => {
     const appels: { url: string; corps: unknown }[] = [];
-    const serviceQuiNote = (reponse: (url: URL) => string) => {
+    const serviceQuiNote = (corpsRendu: (url: URL) => string) => {
       appels.length = 0;
       globalThis.fetch = (async (url: string, init?: RequestInit) => {
         const u = new URL(String(url));
@@ -389,7 +389,7 @@ describe("le second lecteur", () => {
           url: String(url),
           corps: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null,
         });
-        return new Response(reponse(u));
+        return new Response(corpsRendu(u));
       }) as typeof fetch;
     };
     const ligne = { texte: "TOTAL 1,000", boite: [0.1, 0.5, 0.5, 0.52], confiance: 0.99 };
