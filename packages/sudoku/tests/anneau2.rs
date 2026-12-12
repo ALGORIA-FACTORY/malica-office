@@ -57,17 +57,6 @@ struct Verite {
 
 type Piece = jeux::Piece<Verite>;
 
-fn preuves_entete() -> [Value; 2] {
-    [
-        json!({"code": PREUVE_PARTIES, "regle": "émetteur, client et sens par les matricules du dossier et de ses tiers",
-               "genre": "relation", "statut": "defaut_a_valider", "variante": null,
-               "expression": {"op": "parties", "emetteur": "matricule_fiscal_emetteur", "client": "matricule_fiscal_client",
-                              "nom_emetteur": "raison_sociale_emetteur", "nom_client": "nom_client", "numero": "numero_facture"}}),
-        json!({"code": PREUVE_ORDRE, "regle": "émission avant échéance", "genre": "format", "statut": "defaut_a_valider",
-               "variante": null, "expression": {"op": "ordre", "avant": "date_emission", "apres": "date_echeance"}}),
-    ]
-}
-
 /// Les repères qu'un expert pourrait ajouter à la grille (ESSAI, pas en base) : ceux
 /// que les jeux impriment et que la grille ne porte pas.
 const REPERES_ESSAI: [(&str, &[&str]); 2] = [
@@ -85,15 +74,22 @@ const REPERES_ESSAI: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// La grille en base, avec L01 ; `entete` ajoute E01 et E02 ; `essai` ajoute les repères
-/// d'essai.
+/// La grille en base, avec L01 ; sans `entete`, sans E01 ni E02 (l'anneau 2) ; `essai` ajoute
+/// les repères d'essai.
 fn grille(entete: bool, essai: bool) -> Value {
-    let (mut g, _) = jeux::en_base();
-    let preuves = g["preuves"].as_array_mut().unwrap();
-    preuves.push(jeux::preuve_lignes(PREUVE_LIGNES));
-    if entete {
-        preuves.extend(preuves_entete());
-    }
+    let (mut g, _) = if entete {
+        jeux::en_base()
+    } else {
+        jeux::en_base_sans(&[PREUVE_PARTIES, PREUVE_ORDRE])
+    };
+    assert!(
+        g["preuves"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == PREUVE_LIGNES),
+        "la grille en base porte la preuve des lignes"
+    );
     if essai {
         for c in g["champs"].as_array_mut().unwrap() {
             for (code, reperes) in REPERES_ESSAI {
@@ -230,12 +226,29 @@ fn jouer(p: &Piece, grille: &Value, pack: &Value, connus: Option<&Value>) -> Val
     la_piece(&jouees)
 }
 
+/// Les champs que les preuves de l'anneau 2 de la grille en base nomment : ceux de
+/// `CHAMPS_ENTETE`, et ce que la base leur ajoute (adresses, contact, groupes de l'émetteur).
+fn champs_de_l_entete() -> BTreeSet<String> {
+    let (g, _) = jeux::en_base();
+    let mut out: BTreeSet<String> = CHAMPS_ENTETE.iter().map(|c| c.to_string()).collect();
+    for p in g["preuves"].as_array().unwrap() {
+        if p["code"] == PREUVE_PARTIES || p["code"] == PREUVE_ORDRE {
+            for (k, v) in p["expression"].as_object().unwrap() {
+                if let (true, Some(c)) = (k != "op", v.as_str()) {
+                    out.insert(c.trim_end_matches('?').to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// La pièce sans ce que l'anneau 2 établit : ce qui reste doit être identique.
 fn sans_entete(o: &Value) -> Value {
     let mut o = o.clone();
     o.as_object_mut().unwrap().remove("parties");
-    for c in CHAMPS_ENTETE {
-        o["champs"].as_object_mut().unwrap().remove(c);
+    for c in champs_de_l_entete() {
+        o["champs"].as_object_mut().unwrap().remove(&c);
     }
     for p in PREUVES_ENTETE {
         o["preuves"].as_object_mut().unwrap().remove(p);

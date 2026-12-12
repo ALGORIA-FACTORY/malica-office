@@ -8,8 +8,23 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Instant;
 
-/// Jeton compact : [page, ordinal, texte, x0, y0, x1, y1, [[v, forte]…], date].
-pub type JetonCompact = (
+/// Jeton compact : [page, ordinal, texte, x0, y0, x1, y1, [[v, forte]…], date, date_fin?].
+/// Le 10e élément, l'ordinal du dernier jeton d'une date en morceaux, manque aux relevés
+/// antérieurs (`outils/relever-les-jeux-du-dirigeant.mjs`) : ils se lisent toujours.
+pub struct JetonCompact(
+    pub u32,
+    pub u32,
+    pub String,
+    pub f64,
+    pub f64,
+    pub f64,
+    pub f64,
+    pub Vec<(i64, u8)>,
+    pub Option<String>,
+    pub Option<u32>,
+);
+
+type Neuf = (
     u32,
     u32,
     String,
@@ -20,6 +35,37 @@ pub type JetonCompact = (
     Vec<(i64, u8)>,
     Option<String>,
 );
+type Dix = (
+    u32,
+    u32,
+    String,
+    f64,
+    f64,
+    f64,
+    f64,
+    Vec<(i64, u8)>,
+    Option<String>,
+    Option<u32>,
+);
+
+impl<'de> Deserialize<'de> for JetonCompact {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Lu {
+            Dix(Dix),
+            Neuf(Neuf),
+        }
+        Ok(match Lu::deserialize(d)? {
+            Lu::Dix((a, b, c, x0, y0, x1, y1, m, dt, f)) => {
+                JetonCompact(a, b, c, x0, y0, x1, y1, m, dt, f)
+            }
+            Lu::Neuf((a, b, c, x0, y0, x1, y1, m, dt)) => {
+                JetonCompact(a, b, c, x0, y0, x1, y1, m, dt, None)
+            }
+        })
+    }
+}
 
 #[derive(Deserialize)]
 pub struct Piece<V> {
@@ -34,7 +80,7 @@ pub fn jeton(j: &JetonCompact) -> Value {
             .map(|(v, f)| json!({"v": v, "forte": *f == 1}))
             .collect();
     json!({"page": j.0, "ordinal": j.1, "texte": j.2, "x0": j.3, "y0": j.4, "x1": j.5, "y1": j.6,
-           "montants": ms, "date": j.8})
+           "montants": ms, "date": j.8, "date_fin": j.9})
 }
 
 pub fn pieces<V: DeserializeOwned>() -> Vec<Piece<V>> {
@@ -65,7 +111,18 @@ pub fn en_base() -> (Value, Value) {
     (grille, pack)
 }
 
-/// La preuve des lignes (anneau 1), ajoutée à la grille en attendant sa migration.
+/// La grille facture et le pack livrés par la base, sans les preuves nommées : une épreuve qui
+/// compare la pièce avec et sans une preuve (les lignes, l'anneau 2) la retire, puis l'ajoute.
+pub fn en_base_sans(codes: &[&str]) -> (Value, Value) {
+    let (mut grille, pack) = en_base();
+    grille["preuves"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|p| !codes.iter().any(|c| p["code"] == *c));
+    (grille, pack)
+}
+
+/// La preuve des lignes (anneau 1), telle que l'épreuve l'ajoute à une grille qui ne l'a pas.
 pub fn preuve_lignes(code: &str) -> Value {
     json!({
         "code": code,
@@ -106,8 +163,48 @@ pub fn par_variante_selon(
 ) -> (Vec<(String, Value)>, u128) {
     let mut moteur = 0;
     let preuves = grille["preuves"].as_array().unwrap();
+    // Comme l'adaptateur : une variante dont une preuve nomme un champ `si_annoncee` ne se joue
+    // que si l'un des repères de ce champ se lit sur la pièce (aucun repère : elle se joue).
+    let sans_accent = |t: &str| -> String {
+        t.chars()
+            .map(|c| match c {
+                'à' | 'â' | 'ä' | 'À' | 'Â' | 'Ä' => 'a',
+                'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => 'e',
+                'î' | 'ï' | 'Î' | 'Ï' => 'i',
+                'ô' | 'ö' | 'Ô' | 'Ö' => 'o',
+                'ù' | 'û' | 'ü' | 'Ù' | 'Û' | 'Ü' => 'u',
+                'ç' | 'Ç' => 'c',
+                c => c,
+            })
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let texte = sans_accent(
+        &jetons
+            .iter()
+            .map(|j| j["texte"].as_str().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    let annoncee = |champ: &str| {
+        let c = grille["champs"]
+            .as_array()
+            .and_then(|cs| cs.iter().find(|c| c["code"] == champ));
+        let reperes: Vec<&str> = c
+            .into_iter()
+            .flat_map(|c| {
+                ["reperes_fr", "reperes_ar"]
+                    .into_iter()
+                    .flat_map(|k| c[k].as_array().into_iter().flatten())
+            })
+            .filter_map(Value::as_str)
+            .collect();
+        reperes.is_empty() || reperes.iter().any(|r| texte.contains(&sans_accent(r)))
+    };
+    let attendue = |p: &Value| p["expression"]["si_annoncee"].as_str().is_none_or(annoncee);
     let mut noms: Vec<String> = preuves
         .iter()
+        .filter(|p| attendue(p))
         .filter_map(|p| p["variante"].as_str().map(String::from))
         .collect();
     noms.sort();
@@ -143,11 +240,23 @@ pub fn par_variante_selon(
 /// La combinaison des variantes, comme l'adaptateur : prouvée si toutes celles qui
 /// prouvent s'accordent sur HT et TVA par taux, ambiguë sinon.
 pub fn la_piece(jouees: &[(String, Value)]) -> Value {
-    let prouvees: Vec<&Value> = jouees
+    let toutes: Vec<&Value> = jouees
         .iter()
         .map(|(_, o)| o)
         .filter(|o| o["issue"] == "prouvee")
         .collect();
+    // Comme l'adaptateur : une variante prouvée par ses chiffres l'emporte sur une variante qui
+    // ne se prouve que par le montant en lettres.
+    let chiffres: Vec<&Value> = toutes
+        .iter()
+        .copied()
+        .filter(|o| o["par_lettres"] != true)
+        .collect();
+    let prouvees = if chiffres.is_empty() {
+        toutes
+    } else {
+        chiffres
+    };
     if prouvees.is_empty() {
         return jouees
             .iter()

@@ -68,6 +68,16 @@ fn deux_tranches_et_la_mention_ne_prouvent_pas_le_ttc_comme_ht() {
 fn le_refus_dit_sa_raison() {
     let (g, p) = grille_en_base();
     let outs = par_variante(&b15_exoneree(), &g, &p);
+    // Le TTC n'est jamais prouvé comme HT. La grille en base (P03, exonération partielle
+    // établie par les lignes) prouve la pièce avec son vrai HT : la variante qui ferme le dit.
+    assert!(
+        outs.iter().all(|(_, o)| o["issue"] != "prouvee"
+            || o["champs"]["total_ht"]["valeur"] == "1670000"),
+        "{outs:?}"
+    );
+    if outs.iter().any(|(_, o)| o["issue"] == "prouvee") {
+        return;
+    }
     assert!(
         // le TTC pris pour le HT : refusé par son libellé, ou parce que ce TTC, imprimé une
         // fois, ne se lit pas pour deux champs

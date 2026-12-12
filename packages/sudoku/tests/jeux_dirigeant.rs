@@ -41,14 +41,11 @@ fn pieces() -> Vec<Piece> {
 
 /// La grille facture et le pack livrés par la base ; `avec_lignes` ajoute la preuve L01.
 fn contexte(avec_lignes: bool) -> (Value, Value) {
-    let (mut grille, pack) = jeux::en_base();
     if avec_lignes {
-        grille["preuves"]
-            .as_array_mut()
-            .unwrap()
-            .push(jeux::preuve_lignes(PREUVE));
+        jeux::en_base()
+    } else {
+        jeux::en_base_sans(&[PREUVE])
     }
-    (grille, pack)
 }
 
 /// Les variantes, et le temps passé dans le moteur seul (µs), hors construction du JSON d'entrée.
@@ -153,9 +150,12 @@ fn jeux_dirigeant_lignes_prouvees_sans_fausse_preuve() {
         // promotion : un total HT sans son libellé, que des lignes JUSTES ferment
         // exactement (lib.rs, « le total HT porte son libellé, ou les lignes le ferment »).
         let (centre, us_centre) = par_variante_chrono(&jetons, &grille_centre, &pack);
+        // Une exonération partielle (P03 en base) ne se prouve que par les lignes : sans elles,
+        // la pièce est refusée pour cette raison, et des lignes justes la prouvent.
         let promue = |a: &Value, b: &Value| {
             a["issue"] == "prouvee"
-                && b["raison"] == "le total HT ne porte pas son libellé"
+                && (b["raison"] == "le total HT ne porte pas son libellé"
+                    || b["raison"] == "exonération partielle non confirmée par les lignes")
                 && a["lignes"]["statut"] == "prouve"
                 && justes(a, &p.verite, &ppm)
         };

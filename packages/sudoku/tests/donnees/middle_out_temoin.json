@@ -1,26 +1,26 @@
 {
   "ocr|100/A-01|ttc_avec_timbre": {
-    "centre": "875a275dbb976dfc",
+    "centre": "9bb97aa9bb3568b2",
     "lignes": null
   },
   "ocr|100/A-01|ttc_hors_timbre": {
-    "centre": "c7b5665a43e354f8",
+    "centre": "188c3c6a11abf77e",
     "lignes": null
   },
   "ocr|100/A-02|ttc_avec_timbre": {
-    "centre": "875a275dbb976dfc",
+    "centre": "a3147461132df08d",
     "lignes": null
   },
   "ocr|100/A-02|ttc_hors_timbre": {
-    "centre": "16f4588b8022a1cf",
+    "centre": "c1771f7fcb33f2ee",
     "lignes": null
   },
   "ocr|100/A-03|ttc_avec_timbre": {
-    "centre": "4623eb9f43e80d6a",
+    "centre": "af9eca2b17de33c8",
     "lignes": null
   },
   "ocr|100/A-03|ttc_hors_timbre": {
-    "centre": "f7f275983c11cacf",
+    "centre": "688fbaad4ea01191",
     "lignes": null
   },
   "ocr|100/A-04|ttc_avec_timbre": {
@@ -32,59 +32,59 @@
     "lignes": null
   },
   "ocr|100/A-05|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "2e12668c2cd272ea",
     "lignes": null
   },
   "ocr|100/A-05|ttc_hors_timbre": {
-    "centre": "1422d3c0deeef265",
+    "centre": "12ad126345888819",
     "lignes": null
   },
   "ocr|100/A-06|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "64fa25350521bf9e",
     "lignes": null
   },
   "ocr|100/A-06|ttc_hors_timbre": {
-    "centre": "4a7e650171c8080b",
+    "centre": "1a80d5eed442fdaf",
     "lignes": null
   },
   "ocr|100/A-07|ttc_avec_timbre": {
-    "centre": "30415ba29378db12",
+    "centre": "ad06a24f3af7c707",
     "lignes": null
   },
   "ocr|100/A-07|ttc_hors_timbre": {
-    "centre": "8f28e3795a5b6730",
-    "lignes": null
+    "centre": "0d7518920f386019",
+    "lignes": "2cabd5b38ddfeee0"
   },
   "ocr|100/A-08|ttc_avec_timbre": {
-    "centre": "a3a301fdcae50dac",
+    "centre": "661a3f4dcb4db757",
     "lignes": null
   },
   "ocr|100/A-08|ttc_hors_timbre": {
-    "centre": "29f3780cbd34ea20",
+    "centre": "ab91511a735b1421",
     "lignes": null
   },
   "ocr|100/A-09|ttc_avec_timbre": {
-    "centre": "97a9f16ce80bcd91",
+    "centre": "35ea77c3a2c321ab",
     "lignes": null
   },
   "ocr|100/A-09|ttc_hors_timbre": {
-    "centre": "062bfd218de1d292",
+    "centre": "31e99381b3fc26f6",
     "lignes": null
   },
   "ocr|100/A-10|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "8d4df0416df101b5",
     "lignes": null
   },
   "ocr|100/A-10|ttc_hors_timbre": {
-    "centre": "675e49be6812ecf8",
+    "centre": "bf1287aa871fccdd",
     "lignes": null
   },
   "ocr|100/A-11|ttc_avec_timbre": {
-    "centre": "0c92559b276652e3",
+    "centre": "7ef74d3a66fad761",
     "lignes": null
   },
   "ocr|100/A-11|ttc_hors_timbre": {
-    "centre": "52741b579804bcda",
+    "centre": "7f6af0ffd8091b16",
     "lignes": null
   },
   "ocr|100/A-12|ttc_avec_timbre": {
@@ -96,11 +96,11 @@
     "lignes": null
   },
   "ocr|100/A-13|ttc_avec_timbre": {
-    "centre": "6adfe9a1fa87b9df",
+    "centre": "90e3635f56b7695c",
     "lignes": null
   },
   "ocr|100/A-13|ttc_hors_timbre": {
-    "centre": "4107393837049c4d",
+    "centre": "5c33797e3b584582",
     "lignes": null
   },
   "ocr|100/A-14|ttc_avec_timbre": {
@@ -109,38 +109,38 @@
   },
   "ocr|100/A-14|ttc_hors_timbre": {
     "centre": "1e99e988fd302719",
-    "lignes": null
+    "lignes": "9d88df8923d3a05a"
   },
   "ocr|100/A-15|ttc_avec_timbre": {
-    "centre": "22c2b0326f02fbbe",
+    "centre": "e7afcb1adbc28e85",
     "lignes": null
   },
   "ocr|100/A-15|ttc_hors_timbre": {
-    "centre": "a0320ece7e9217ee",
+    "centre": "a64fda7ccca7a191",
     "lignes": null
   },
   "ocr|100/A-16|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "83ce486386516f0e",
     "lignes": null
   },
   "ocr|100/A-16|ttc_hors_timbre": {
-    "centre": "7ae9e410191591fd",
+    "centre": "faf9f77cd46216ef",
     "lignes": null
   },
   "ocr|100/A-17|ttc_avec_timbre": {
-    "centre": "875a275dbb976dfc",
+    "centre": "c17928e6c98b02f8",
     "lignes": null
   },
   "ocr|100/A-17|ttc_hors_timbre": {
-    "centre": "f67b61e54167cb54",
+    "centre": "f45225748577f948",
     "lignes": null
   },
   "ocr|100/A-18|ttc_avec_timbre": {
-    "centre": "ace4d98ae4c16d0d",
+    "centre": "e48dbd092e28d602",
     "lignes": null
   },
   "ocr|100/A-18|ttc_hors_timbre": {
-    "centre": "5f1ba9824cd0ea8d",
+    "centre": "7534754154af9806",
     "lignes": null
   },
   "ocr|100/A-19|ttc_avec_timbre": {
@@ -152,11 +152,11 @@
     "lignes": null
   },
   "ocr|100/A-20|ttc_avec_timbre": {
-    "centre": "75d1ea1861f9c18d",
+    "centre": "998ffd8e0142841c",
     "lignes": null
   },
   "ocr|100/A-20|ttc_hors_timbre": {
-    "centre": "b25073677cf02ae8",
+    "centre": "5767718229e3112f",
     "lignes": null
   },
   "ocr|100/B-01|ttc_avec_timbre": {
@@ -176,83 +176,83 @@
     "lignes": null
   },
   "ocr|100/B-03|ttc_avec_timbre": {
-    "centre": "875a275dbb976dfc",
+    "centre": "ed47d1322d3b85ea",
     "lignes": null
   },
   "ocr|100/B-03|ttc_hors_timbre": {
-    "centre": "04209fbcceacb7c3",
+    "centre": "35b3c4fcc68da955",
     "lignes": null
   },
   "ocr|100/B-04|ttc_avec_timbre": {
-    "centre": "288db54f91d73442",
+    "centre": "3004f595c7b39fff",
     "lignes": null
   },
   "ocr|100/B-04|ttc_hors_timbre": {
-    "centre": "0f88cc15e2eae7d0",
+    "centre": "41bab92451d1f96d",
     "lignes": null
   },
   "ocr|100/B-05|ttc_avec_timbre": {
-    "centre": "f416c337537e26bc",
+    "centre": "a6d6cb7f293016ee",
     "lignes": null
   },
   "ocr|100/B-05|ttc_hors_timbre": {
-    "centre": "2a7675bb6e5ffd1e",
+    "centre": "c0456da93f18955a",
     "lignes": null
   },
   "ocr|100/B-06|ttc_avec_timbre": {
-    "centre": "875a275dbb976dfc",
+    "centre": "bb6b02df330f3831",
     "lignes": null
   },
   "ocr|100/B-06|ttc_hors_timbre": {
-    "centre": "7e2b119d340ec70f",
+    "centre": "0a1f6bd3ad9aaeda",
     "lignes": null
   },
   "ocr|100/B-07|ttc_avec_timbre": {
-    "centre": "a3a301fdcae50dac",
+    "centre": "b50a925fecf7bb33",
     "lignes": null
   },
   "ocr|100/B-07|ttc_hors_timbre": {
-    "centre": "63f3ca8122df0a3e",
+    "centre": "b2a31f0c94d8cff9",
     "lignes": null
   },
   "ocr|100/B-08|ttc_avec_timbre": {
-    "centre": "f08d4b2fd033b510",
+    "centre": "44448c707810e2e9",
     "lignes": null
   },
   "ocr|100/B-08|ttc_hors_timbre": {
-    "centre": "ad686e95792d9e2e",
+    "centre": "873373e93f9f727d",
     "lignes": null
   },
   "ocr|100/B-09|ttc_avec_timbre": {
-    "centre": "6c90128b481d622c",
+    "centre": "594937a9761b93fa",
     "lignes": null
   },
   "ocr|100/B-09|ttc_hors_timbre": {
-    "centre": "bdd50d4b623c27ab",
+    "centre": "fe8c4939add27abd",
     "lignes": null
   },
   "ocr|100/B-10|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "eb4e4a0a9ffa37a8",
     "lignes": null
   },
   "ocr|100/B-10|ttc_hors_timbre": {
-    "centre": "203d901a04a26ea5",
+    "centre": "3b14d40152be98bf",
     "lignes": null
   },
   "ocr|100/B-11|ttc_avec_timbre": {
-    "centre": "73199ff46cb3a478",
+    "centre": "49e48325bd627bd2",
     "lignes": null
   },
   "ocr|100/B-11|ttc_hors_timbre": {
-    "centre": "551b004654e232ac",
+    "centre": "4031c5e3b121d1fa",
     "lignes": null
   },
   "ocr|100/B-12|ttc_avec_timbre": {
-    "centre": "11a72d1ad2aabc17",
+    "centre": "95d10e9a54af30e6",
     "lignes": null
   },
   "ocr|100/B-12|ttc_hors_timbre": {
-    "centre": "f1d99250627aaa31",
+    "centre": "aaff0d054ed1edf4",
     "lignes": null
   },
   "ocr|100/B-13|ttc_avec_timbre": {
@@ -264,187 +264,187 @@
     "lignes": "fd727bc3cc54f22c"
   },
   "ocr|100/B-14|ttc_avec_timbre": {
-    "centre": "4623eb9f43e80d6a",
+    "centre": "15abc47089e94d94",
     "lignes": null
   },
   "ocr|100/B-14|ttc_hors_timbre": {
-    "centre": "2c52f9a8a1f62eac",
+    "centre": "ae80366780db3cae",
     "lignes": null
   },
   "ocr|100/B-15|ttc_avec_timbre": {
-    "centre": "a3a301fdcae50dac",
+    "centre": "8e15caabadc818dc",
     "lignes": null
   },
   "ocr|100/B-15|ttc_hors_timbre": {
-    "centre": "63f3ca8122df0a3e",
+    "centre": "d91485b40876b36e",
     "lignes": null
   },
   "ocr|100/B-16|ttc_avec_timbre": {
-    "centre": "5d0f3548983d895b",
+    "centre": "9c6e2a7c4265495b",
     "lignes": null
   },
   "ocr|100/B-16|ttc_hors_timbre": {
-    "centre": "88f6c5c51b9ca329",
+    "centre": "63e45435b4c77cf1",
     "lignes": null
   },
   "ocr|100/B-17|ttc_avec_timbre": {
-    "centre": "a35db5a8ade1ad14",
+    "centre": "197678c5b132f5c1",
     "lignes": null
   },
   "ocr|100/B-17|ttc_hors_timbre": {
-    "centre": "f26c49ddcd12d1ef",
+    "centre": "0d6f3e8666635398",
     "lignes": null
   },
   "ocr|100/B-18|ttc_avec_timbre": {
-    "centre": "9d971f27bb32f7d6",
+    "centre": "cb9102e90166eaf0",
     "lignes": null
   },
   "ocr|100/B-18|ttc_hors_timbre": {
-    "centre": "0f88cc15e2eae7d0",
+    "centre": "a65623008c9a823a",
     "lignes": null
   },
   "ocr|100/B-19|ttc_avec_timbre": {
-    "centre": "eab741fee037d34b",
+    "centre": "1d0c17f7405de044",
     "lignes": null
   },
   "ocr|100/B-19|ttc_hors_timbre": {
-    "centre": "ee9000a14ebc779c",
+    "centre": "b6a3cab09489cd61",
     "lignes": null
   },
   "ocr|100/B-20|ttc_avec_timbre": {
-    "centre": "3e2761372f8c578f",
+    "centre": "f168bfa3ec180594",
     "lignes": null
   },
   "ocr|100/B-20|ttc_hors_timbre": {
-    "centre": "d524ad16b59812be",
+    "centre": "2a0c9b7b219c85a7",
     "lignes": null
   },
   "ocr|100/C-01|ttc_avec_timbre": {
-    "centre": "8484230f2306463e",
+    "centre": "ca137564417826ac",
     "lignes": null
   },
   "ocr|100/C-01|ttc_hors_timbre": {
-    "centre": "ab5d4d4ec3f67bd4",
+    "centre": "422c8d19f3df94f6",
     "lignes": null
   },
   "ocr|100/C-02|ttc_avec_timbre": {
-    "centre": "bd815560f95f45b4",
+    "centre": "a88dc76e048a1e4b",
     "lignes": null
   },
   "ocr|100/C-02|ttc_hors_timbre": {
-    "centre": "4f1a0da8d7b6578f",
+    "centre": "de9dcb7f22ae6cd2",
     "lignes": null
   },
   "ocr|100/C-03|ttc_avec_timbre": {
-    "centre": "12398d0b62349018",
+    "centre": "d4c1a2511f9eaa04",
     "lignes": null
   },
   "ocr|100/C-03|ttc_hors_timbre": {
-    "centre": "623df464d40db69b",
+    "centre": "9f96762dc199d1c7",
     "lignes": null
   },
   "ocr|100/C-04|ttc_avec_timbre": {
-    "centre": "1ff47b4f378c88fd",
+    "centre": "918f672877939fdb",
     "lignes": null
   },
   "ocr|100/C-04|ttc_hors_timbre": {
-    "centre": "83737f2ec39456b1",
+    "centre": "cc82637b5163cfbf",
     "lignes": null
   },
   "ocr|100/C-05|ttc_avec_timbre": {
-    "centre": "d3ed7b9bad5c9090",
+    "centre": "18ebd5d0ba0e5c40",
     "lignes": null
   },
   "ocr|100/C-05|ttc_hors_timbre": {
-    "centre": "058b62ea662b9618",
+    "centre": "273b61e89f17f608",
     "lignes": null
   },
   "ocr|100/C-06|ttc_avec_timbre": {
-    "centre": "6adfe9a1fa87b9df",
+    "centre": "88aedb595b5015a1",
     "lignes": null
   },
   "ocr|100/C-06|ttc_hors_timbre": {
-    "centre": "00767c826ba7fbb6",
+    "centre": "66c0add777b6648e",
     "lignes": null
   },
   "ocr|100/C-07|ttc_avec_timbre": {
-    "centre": "6adfe9a1fa87b9df",
+    "centre": "88aedb595b5015a1",
     "lignes": null
   },
   "ocr|100/C-07|ttc_hors_timbre": {
-    "centre": "00767c826ba7fbb6",
+    "centre": "66c0add777b6648e",
     "lignes": null
   },
   "ocr|100/C-08|ttc_avec_timbre": {
-    "centre": "b660f7bc66a6f76e",
+    "centre": "c7f02ba299cbdc6d",
     "lignes": null
   },
   "ocr|100/C-08|ttc_hors_timbre": {
-    "centre": "d9753eba24c5a76a",
+    "centre": "3ea11184559ecb35",
     "lignes": null
   },
   "ocr|100/C-09|ttc_avec_timbre": {
-    "centre": "a3a301fdcae50dac",
+    "centre": "852590700ae47f68",
     "lignes": null
   },
   "ocr|100/C-09|ttc_hors_timbre": {
-    "centre": "dab0be91b4d2b8ce",
+    "centre": "c802a745b1577208",
     "lignes": null
   },
   "ocr|100/C-10|ttc_avec_timbre": {
-    "centre": "9d971f27bb32f7d6",
+    "centre": "efca840f33f560a3",
     "lignes": null
   },
   "ocr|100/C-10|ttc_hors_timbre": {
-    "centre": "6c440111771e8eff",
+    "centre": "7a60486033238854",
     "lignes": null
   },
   "ocr|100/C-11|ttc_avec_timbre": {
-    "centre": "9e4d9d48d138d6db",
+    "centre": "2ee5d3ee18097e29",
     "lignes": null
   },
   "ocr|100/C-11|ttc_hors_timbre": {
-    "centre": "18602556258008f4",
+    "centre": "f2239a856897e0c2",
     "lignes": null
   },
   "ocr|100/C-12|ttc_avec_timbre": {
-    "centre": "9d971f27bb32f7d6",
+    "centre": "63f0c43ffd279461",
     "lignes": null
   },
   "ocr|100/C-12|ttc_hors_timbre": {
-    "centre": "6fbf6ec989a451a7",
+    "centre": "99c103d632ca99b2",
     "lignes": null
   },
   "ocr|100/C-13|ttc_avec_timbre": {
-    "centre": "190613ca39485bb8",
+    "centre": "f54644f8cc82e502",
     "lignes": null
   },
   "ocr|100/C-13|ttc_hors_timbre": {
-    "centre": "fc712ebff084ba0a",
+    "centre": "473e50ba74ef2a5c",
     "lignes": null
   },
   "ocr|100/C-14|ttc_avec_timbre": {
-    "centre": "b15160922ad6b6b1",
+    "centre": "8f865416c249567c",
     "lignes": null
   },
   "ocr|100/C-14|ttc_hors_timbre": {
-    "centre": "9a472340c7311ae7",
+    "centre": "689b9f0467433ac8",
     "lignes": null
   },
   "ocr|100/C-15|ttc_avec_timbre": {
-    "centre": "b15160922ad6b6b1",
+    "centre": "d87e40d88c55735a",
     "lignes": null
   },
   "ocr|100/C-15|ttc_hors_timbre": {
-    "centre": "cd4b52a3a3f73b89",
+    "centre": "0f9fa78719e19fd4",
     "lignes": null
   },
   "ocr|100/C-16|ttc_avec_timbre": {
-    "centre": "22c2b0326f02fbbe",
+    "centre": "5312f7b4f3770a64",
     "lignes": null
   },
   "ocr|100/C-16|ttc_hors_timbre": {
-    "centre": "ae3ffadd422bb2b1",
+    "centre": "7646d05ce5cb2563",
     "lignes": null
   },
   "ocr|100/C-17|ttc_avec_timbre": {
@@ -464,59 +464,59 @@
     "lignes": null
   },
   "ocr|100/C-19|ttc_avec_timbre": {
-    "centre": "3e2761372f8c578f",
+    "centre": "9cce31fe7e3a23ad",
     "lignes": null
   },
   "ocr|100/C-19|ttc_hors_timbre": {
-    "centre": "c22576aa73c72120",
+    "centre": "99f70f357f6eed6a",
     "lignes": null
   },
   "ocr|100/C-20|ttc_avec_timbre": {
-    "centre": "bd3de522e6da542d",
+    "centre": "e2b760c4fa9800ee",
     "lignes": null
   },
   "ocr|100/C-20|ttc_hors_timbre": {
-    "centre": "87a15e2f4e0564b5",
+    "centre": "a46cf1590de9b3ec",
     "lignes": null
   },
   "ocr|100/D-01|ttc_avec_timbre": {
-    "centre": "4623eb9f43e80d6a",
+    "centre": "b3a2ba9bcbcf7ee9",
     "lignes": null
   },
   "ocr|100/D-01|ttc_hors_timbre": {
-    "centre": "b687de4670ec6068",
+    "centre": "12f6d794b7b3836b",
     "lignes": null
   },
   "ocr|100/D-02|ttc_avec_timbre": {
-    "centre": "6adfe9a1fa87b9df",
+    "centre": "3d1a1251403a1b80",
     "lignes": null
   },
   "ocr|100/D-02|ttc_hors_timbre": {
-    "centre": "04209fbcceacb7c3",
+    "centre": "3eed262f9c4afa9c",
     "lignes": null
   },
   "ocr|100/D-03|ttc_avec_timbre": {
-    "centre": "2f548526c3799961",
+    "centre": "1199140e09eea5b6",
     "lignes": null
   },
   "ocr|100/D-03|ttc_hors_timbre": {
-    "centre": "9650b4224c8f04d1",
+    "centre": "15d1f43f7c87f21a",
     "lignes": null
   },
   "ocr|100/D-04|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "8335a9cade2ae079",
     "lignes": null
   },
   "ocr|100/D-04|ttc_hors_timbre": {
-    "centre": "7129f5f8a458f7de",
+    "centre": "655c76604644d64b",
     "lignes": null
   },
   "ocr|100/D-05|ttc_avec_timbre": {
-    "centre": "d6fcef715f18abfc",
+    "centre": "74bf37ceeb7361e6",
     "lignes": null
   },
   "ocr|100/D-05|ttc_hors_timbre": {
-    "centre": "4190a2e76274e41c",
+    "centre": "1b7c4b83f76fa8ea",
     "lignes": null
   },
   "ocr|100/D-06|ttc_avec_timbre": {
@@ -528,19 +528,19 @@
     "lignes": null
   },
   "ocr|100/D-07|ttc_avec_timbre": {
-    "centre": "2f548526c3799961",
+    "centre": "29c5c61a32f77473",
     "lignes": null
   },
   "ocr|100/D-07|ttc_hors_timbre": {
-    "centre": "c0d130431aedb4f5",
+    "centre": "2f03e40aa62387bb",
     "lignes": null
   },
   "ocr|100/D-08|ttc_avec_timbre": {
-    "centre": "f764212b81dbc862",
+    "centre": "6374699c48a4ade7",
     "lignes": null
   },
   "ocr|100/D-08|ttc_hors_timbre": {
-    "centre": "635104ef77dfba0b",
+    "centre": "bcc2e585141198ea",
     "lignes": null
   },
   "ocr|100/D-09|ttc_avec_timbre": {
@@ -552,91 +552,91 @@
     "lignes": null
   },
   "ocr|100/D-10|ttc_avec_timbre": {
-    "centre": "288db54f91d73442",
+    "centre": "e690033557cb4965",
     "lignes": null
   },
   "ocr|100/D-10|ttc_hors_timbre": {
-    "centre": "d308d170a2697fff",
+    "centre": "7dd0cf1a3c00f314",
     "lignes": null
   },
   "ocr|100/D-11|ttc_avec_timbre": {
-    "centre": "939aca0dce5f81c5",
+    "centre": "3bf3259f1b90561c",
     "lignes": null
   },
   "ocr|100/D-11|ttc_hors_timbre": {
-    "centre": "113b6e719b1e0e32",
+    "centre": "6d33ebfaae51d08f",
     "lignes": null
   },
   "ocr|100/D-12|ttc_avec_timbre": {
-    "centre": "30415ba29378db12",
+    "centre": "356e4873c3bb1ab4",
     "lignes": null
   },
   "ocr|100/D-12|ttc_hors_timbre": {
-    "centre": "4d04ee6512d4a07e",
+    "centre": "0354830e003933e0",
     "lignes": null
   },
   "ocr|100/D-13|ttc_avec_timbre": {
-    "centre": "ddb7dbb96444a388",
+    "centre": "ac15cb4c7881d8de",
     "lignes": null
   },
   "ocr|100/D-13|ttc_hors_timbre": {
-    "centre": "9f1a52913befb2c8",
+    "centre": "5d42c9225be9aac8",
     "lignes": null
   },
   "ocr|100/D-14|ttc_avec_timbre": {
-    "centre": "9d971f27bb32f7d6",
+    "centre": "16de896b7fccce61",
     "lignes": null
   },
   "ocr|100/D-14|ttc_hors_timbre": {
-    "centre": "6f21da02e091c4c2",
+    "centre": "f481593fb84b8417",
     "lignes": null
   },
   "ocr|100/D-15|ttc_avec_timbre": {
-    "centre": "30415ba29378db12",
+    "centre": "cc49e6a80d45d19c",
     "lignes": null
   },
   "ocr|100/D-15|ttc_hors_timbre": {
-    "centre": "286b66eba0963bae",
+    "centre": "30a8582f18c868a0",
     "lignes": null
   },
   "ocr|100/D-16|ttc_avec_timbre": {
-    "centre": "b15160922ad6b6b1",
+    "centre": "e7a8adf772f73923",
     "lignes": null
   },
   "ocr|100/D-16|ttc_hors_timbre": {
-    "centre": "60af8d86b7fd1ceb",
+    "centre": "eea5decdc2adf715",
     "lignes": null
   },
   "ocr|100/D-17|ttc_avec_timbre": {
-    "centre": "eb4f2f6b131ea92d",
+    "centre": "8c96f2ab38c1e408",
     "lignes": null
   },
   "ocr|100/D-17|ttc_hors_timbre": {
-    "centre": "dea6a5ce586dd125",
+    "centre": "fb123ac39250bc20",
     "lignes": null
   },
   "ocr|100/D-18|ttc_avec_timbre": {
-    "centre": "b15160922ad6b6b1",
+    "centre": "f964bae04e52599d",
     "lignes": null
   },
   "ocr|100/D-18|ttc_hors_timbre": {
-    "centre": "b687de4670ec6068",
+    "centre": "108b232c4e54424c",
     "lignes": null
   },
   "ocr|100/D-19|ttc_avec_timbre": {
-    "centre": "4623eb9f43e80d6a",
+    "centre": "5725d0104ca3fa87",
     "lignes": null
   },
   "ocr|100/D-19|ttc_hors_timbre": {
-    "centre": "752ab2088fb5884b",
+    "centre": "15325c084da94376",
     "lignes": null
   },
   "ocr|100/D-20|ttc_avec_timbre": {
-    "centre": "6adfe9a1fa87b9df",
+    "centre": "7b09e8db8315095b",
     "lignes": null
   },
   "ocr|100/D-20|ttc_hors_timbre": {
-    "centre": "96be1521bcd8b415",
+    "centre": "4d7bf123e9a3b487",
     "lignes": null
   },
   "ocr|100/E-01|ttc_avec_timbre": {
@@ -720,27 +720,27 @@
     "lignes": null
   },
   "ocr|100/E-11|ttc_avec_timbre": {
-    "centre": "b660f7bc66a6f76e",
+    "centre": "4a650417a85849a8",
     "lignes": null
   },
   "ocr|100/E-11|ttc_hors_timbre": {
-    "centre": "3eb205eeda432bf1",
+    "centre": "0c656f0bfcbbf031",
     "lignes": null
   },
   "ocr|100/E-12|ttc_avec_timbre": {
-    "centre": "8190a4c7900694bb",
+    "centre": "0d8b55caea95259a",
     "lignes": null
   },
   "ocr|100/E-12|ttc_hors_timbre": {
-    "centre": "766541858929fb27",
+    "centre": "fd9437a0f3ca3838",
     "lignes": null
   },
   "ocr|100/E-13|ttc_avec_timbre": {
-    "centre": "0c92559b276652e3",
+    "centre": "8b517071144c573a",
     "lignes": null
   },
   "ocr|100/E-13|ttc_hors_timbre": {
-    "centre": "8b8d30303600222f",
+    "centre": "f3a594694b3d82ae",
     "lignes": null
   },
   "ocr|100/E-14|ttc_avec_timbre": {
@@ -752,35 +752,35 @@
     "lignes": null
   },
   "ocr|100/E-15|ttc_avec_timbre": {
-    "centre": "b15160922ad6b6b1",
+    "centre": "8f290aa93b0a0ee4",
     "lignes": null
   },
   "ocr|100/E-15|ttc_hors_timbre": {
-    "centre": "fe5ecc0e12cd8e15",
+    "centre": "c410dcd28828c870",
     "lignes": null
   },
   "ocr|100/E-16|ttc_avec_timbre": {
-    "centre": "b750ec06159eea7d",
+    "centre": "77dc23917353676e",
     "lignes": null
   },
   "ocr|100/E-16|ttc_hors_timbre": {
-    "centre": "523e6c2e2a19fc93",
+    "centre": "08ee080db0548924",
     "lignes": null
   },
   "ocr|100/E-17|ttc_avec_timbre": {
-    "centre": "908724c8887ae54b",
+    "centre": "bbebee3f3cd8c58d",
     "lignes": null
   },
   "ocr|100/E-17|ttc_hors_timbre": {
-    "centre": "fad75a942ca205b4",
+    "centre": "3a5f65425f4b8f34",
     "lignes": null
   },
   "ocr|100/E-18|ttc_avec_timbre": {
-    "centre": "9d971f27bb32f7d6",
+    "centre": "da6d9627463af86c",
     "lignes": null
   },
   "ocr|100/E-18|ttc_hors_timbre": {
-    "centre": "d897e733be9faecd",
+    "centre": "552ce7b0c5f197a9",
     "lignes": null
   },
   "ocr|100/E-19|ttc_avec_timbre": {
@@ -808,19 +808,19 @@
     "lignes": null
   },
   "ocr|50/02|ttc_avec_timbre": {
-    "centre": "b0b6529ae7ccb8a4",
+    "centre": "7e03fd603d03d511",
     "lignes": null
   },
   "ocr|50/02|ttc_hors_timbre": {
-    "centre": "c804565d21593eac",
+    "centre": "cab85c4d4b32f9ef",
     "lignes": null
   },
   "ocr|50/03|ttc_avec_timbre": {
-    "centre": "c891e96517124bfd",
+    "centre": "a86688d9fdb14ad8",
     "lignes": null
   },
   "ocr|50/03|ttc_hors_timbre": {
-    "centre": "5f5df85cb8b17f7a",
+    "centre": "b9cf0d369f224db3",
     "lignes": null
   },
   "ocr|50/04|ttc_avec_timbre": {
@@ -832,11 +832,11 @@
     "lignes": null
   },
   "ocr|50/05|ttc_avec_timbre": {
-    "centre": "5bc154ad33eb7995",
+    "centre": "76429e7a604d62bf",
     "lignes": null
   },
   "ocr|50/05|ttc_hors_timbre": {
-    "centre": "0f50568554f1d171",
+    "centre": "f5f7c7f63ce61393",
     "lignes": null
   },
   "ocr|50/06|ttc_avec_timbre": {
@@ -856,11 +856,11 @@
     "lignes": null
   },
   "ocr|50/08|ttc_avec_timbre": {
-    "centre": "b3a576291af4dae3",
+    "centre": "434b4fd973566168",
     "lignes": null
   },
   "ocr|50/08|ttc_hors_timbre": {
-    "centre": "cfe085d80463e7ad",
+    "centre": "ee86ebdaaeb5f6be",
     "lignes": null
   },
   "ocr|50/09|ttc_avec_timbre": {
@@ -920,11 +920,11 @@
     "lignes": null
   },
   "ocr|50/16|ttc_avec_timbre": {
-    "centre": "e49cd1cfb9d1596f",
+    "centre": "b2308d42816c4461",
     "lignes": null
   },
   "ocr|50/16|ttc_hors_timbre": {
-    "centre": "78072085afe44aa6",
+    "centre": "74af550e023d0b4c",
     "lignes": null
   },
   "ocr|50/17|ttc_avec_timbre": {
@@ -944,11 +944,11 @@
     "lignes": null
   },
   "ocr|50/19|ttc_avec_timbre": {
-    "centre": "11606541af51455c",
+    "centre": "0de774d529134134",
     "lignes": null
   },
   "ocr|50/19|ttc_hors_timbre": {
-    "centre": "579bd6908032c619",
+    "centre": "8a3e062b9ad0d6c1",
     "lignes": null
   },
   "ocr|50/20|ttc_avec_timbre": {
@@ -969,7 +969,7 @@
   },
   "ocr|50/22|ttc_avec_timbre": {
     "centre": "870f12d08e75e03c",
-    "lignes": null
+    "lignes": "b3d60ae50a5206f2"
   },
   "ocr|50/22|ttc_hors_timbre": {
     "centre": "0414bc95a8db1d2d",
@@ -1016,11 +1016,11 @@
     "lignes": null
   },
   "ocr|50/28|ttc_avec_timbre": {
-    "centre": "15491b1fa47fa6ec",
+    "centre": "5295e4a28f027202",
     "lignes": null
   },
   "ocr|50/28|ttc_hors_timbre": {
-    "centre": "5bffebf078320322",
+    "centre": "46da3cb80c160b04",
     "lignes": null
   },
   "ocr|50/29|ttc_avec_timbre": {
@@ -1064,11 +1064,11 @@
     "lignes": null
   },
   "ocr|50/34|ttc_avec_timbre": {
-    "centre": "37c82242e0a6d0f3",
+    "centre": "3013d5f32a3f9774",
     "lignes": null
   },
   "ocr|50/34|ttc_hors_timbre": {
-    "centre": "6c1b3df7a9e1c661",
+    "centre": "f02ca38f769f1490",
     "lignes": null
   },
   "ocr|50/35|ttc_avec_timbre": {
@@ -1160,19 +1160,19 @@
     "lignes": null
   },
   "ocr|50/46|ttc_avec_timbre": {
-    "centre": "179149cdfca700ae",
+    "centre": "5226e5e4b15c6b26",
     "lignes": null
   },
   "ocr|50/46|ttc_hors_timbre": {
-    "centre": "771e09e07e9855a9",
+    "centre": "fc0b57071f5832c1",
     "lignes": null
   },
   "ocr|50/47|ttc_avec_timbre": {
-    "centre": "b99522db19d3e1c9",
+    "centre": "aea02c94ea49dff0",
     "lignes": null
   },
   "ocr|50/47|ttc_hors_timbre": {
-    "centre": "856cd39de8cd1b38",
+    "centre": "ae38ab11b286c925",
     "lignes": null
   },
   "ocr|50/48|ttc_avec_timbre": {
@@ -1200,643 +1200,643 @@
     "lignes": null
   },
   "texte|100/A-01|ttc_avec_timbre": {
-    "centre": "d0201f0d5c1d9a74",
+    "centre": "22f5a623f5bb1780",
     "lignes": null
   },
   "texte|100/A-01|ttc_hors_timbre": {
-    "centre": "9e9e31befb439dbd",
+    "centre": "92501952b7166d31",
     "lignes": "7eda7e95f6a61836"
   },
   "texte|100/A-02|ttc_avec_timbre": {
-    "centre": "52b43a21c0d4736e",
+    "centre": "89742d5efa9970c7",
     "lignes": null
   },
   "texte|100/A-02|ttc_hors_timbre": {
-    "centre": "b36a60a521f45d9a",
+    "centre": "18de63afa04054f1",
     "lignes": "898d8f0f6d265b76"
   },
   "texte|100/A-03|ttc_avec_timbre": {
-    "centre": "26ae9b74a6a976e7",
+    "centre": "7d3c7f332a0f2d63",
     "lignes": null
   },
   "texte|100/A-03|ttc_hors_timbre": {
-    "centre": "ba0bae86d654f21b",
+    "centre": "94113dbcd9a9a8d7",
     "lignes": "0319c8a9d1f88993"
   },
   "texte|100/A-04|ttc_avec_timbre": {
-    "centre": "d504fba957237534",
+    "centre": "65985fc7e3a9a7c1",
     "lignes": null
   },
   "texte|100/A-04|ttc_hors_timbre": {
-    "centre": "bff291518824973f",
+    "centre": "3bd9fe45f173b016",
     "lignes": "bc6d1f2948836a6e"
   },
   "texte|100/A-05|ttc_avec_timbre": {
-    "centre": "8e7dd5affa1ae990",
+    "centre": "684112b31948bdf1",
     "lignes": null
   },
   "texte|100/A-05|ttc_hors_timbre": {
-    "centre": "955d121a1baacbd1",
-    "lignes": null
+    "centre": "dad932c22756ebb6",
+    "lignes": "5a1d9c6774da22e3"
   },
   "texte|100/A-06|ttc_avec_timbre": {
-    "centre": "ff09f78956adbe61",
+    "centre": "03144931def930b8",
     "lignes": null
   },
   "texte|100/A-06|ttc_hors_timbre": {
-    "centre": "1642d1179933c56a",
+    "centre": "564eb5061bc71dcb",
     "lignes": "323e3e5baca3a1c5"
   },
   "texte|100/A-07|ttc_avec_timbre": {
-    "centre": "bbee5c27df04811b",
+    "centre": "14aaff377e7a1bc2",
     "lignes": null
   },
   "texte|100/A-07|ttc_hors_timbre": {
-    "centre": "f4d7f25e6823f576",
+    "centre": "335d921627581557",
     "lignes": "f0b7949f7c7f739e"
   },
   "texte|100/A-08|ttc_avec_timbre": {
-    "centre": "5b5e9e1a402973dd",
+    "centre": "2f0e82e0b3fcbfc4",
     "lignes": null
   },
   "texte|100/A-08|ttc_hors_timbre": {
-    "centre": "9a348824adbe73c7",
+    "centre": "8d1562eb3eb1256e",
     "lignes": "822f3aba6b0890ca"
   },
   "texte|100/A-09|ttc_avec_timbre": {
-    "centre": "b42048b55027e9bf",
+    "centre": "dc1c2b7442b9ee7f",
     "lignes": null
   },
   "texte|100/A-09|ttc_hors_timbre": {
-    "centre": "c20bf7694aa15f80",
+    "centre": "a1c004a74d8128d2",
     "lignes": "119ae799ae1b7e31"
   },
   "texte|100/A-10|ttc_avec_timbre": {
-    "centre": "49ea7f8176b8059b",
+    "centre": "16261e8913822f56",
     "lignes": null
   },
   "texte|100/A-10|ttc_hors_timbre": {
-    "centre": "b27214e15e9ae2ad",
-    "lignes": null
+    "centre": "97dfcfc901ed17b2",
+    "lignes": "48113c66d7028ada"
   },
   "texte|100/A-11|ttc_avec_timbre": {
-    "centre": "07d796e98b85f8ad",
+    "centre": "4802c3d12109845c",
     "lignes": null
   },
   "texte|100/A-11|ttc_hors_timbre": {
-    "centre": "b9c52d4f09f77ce0",
+    "centre": "fd6986b31e818ddb",
     "lignes": "dd1bc63224ce9c23"
   },
   "texte|100/A-12|ttc_avec_timbre": {
-    "centre": "badc38bd6c5b6422",
+    "centre": "c792e7da13a7c195",
     "lignes": null
   },
   "texte|100/A-12|ttc_hors_timbre": {
-    "centre": "4806e766b7d78c29",
+    "centre": "6d1476ada7bd66ac",
     "lignes": "0df13129c8fe429c"
   },
   "texte|100/A-13|ttc_avec_timbre": {
-    "centre": "d90d883cd0d8945f",
+    "centre": "8177faee730bf435",
     "lignes": null
   },
   "texte|100/A-13|ttc_hors_timbre": {
-    "centre": "5fb9b9cc30c05ddd",
+    "centre": "99e7ed41e5cb5f55",
     "lignes": "93f71acfef079642"
   },
   "texte|100/A-14|ttc_avec_timbre": {
-    "centre": "7712cf11d5436298",
+    "centre": "04b1e0245613be18",
     "lignes": null
   },
   "texte|100/A-14|ttc_hors_timbre": {
-    "centre": "e838257295678141",
+    "centre": "685aaec7c966ad23",
     "lignes": "859f02bdfc757bf9"
   },
   "texte|100/A-15|ttc_avec_timbre": {
-    "centre": "45018fdf4fd46f3c",
+    "centre": "daf32b278f2865db",
     "lignes": null
   },
   "texte|100/A-15|ttc_hors_timbre": {
-    "centre": "c33f3716b7f6e877",
-    "lignes": null
+    "centre": "d9d034cddb2c8f8e",
+    "lignes": "95215471cd3d8995"
   },
   "texte|100/A-16|ttc_avec_timbre": {
-    "centre": "b04616a2e01372a2",
+    "centre": "93d3dbb2762e81bf",
     "lignes": null
   },
   "texte|100/A-16|ttc_hors_timbre": {
-    "centre": "bc8f99ed1d9579c9",
+    "centre": "2876e966e74ff04c",
     "lignes": "920e27a3f2a77587"
   },
   "texte|100/A-17|ttc_avec_timbre": {
-    "centre": "b2ac4338674e915d",
+    "centre": "b1d1ea66a49b30a4",
     "lignes": null
   },
   "texte|100/A-17|ttc_hors_timbre": {
-    "centre": "c0ffe81e866c3e6f",
+    "centre": "be31b0e43dc75702",
     "lignes": "8fe2d269e6f8b11f"
   },
   "texte|100/A-18|ttc_avec_timbre": {
-    "centre": "fe4c2e374a69db6d",
+    "centre": "0c51a4a4e3372792",
     "lignes": null
   },
   "texte|100/A-18|ttc_hors_timbre": {
-    "centre": "ea3115118ec95fa4",
+    "centre": "0981b9b26fbc6481",
     "lignes": "451d6ea3673d3bad"
   },
   "texte|100/A-19|ttc_avec_timbre": {
-    "centre": "31be4357867585fd",
+    "centre": "792ac4d1811121bd",
     "lignes": null
   },
   "texte|100/A-19|ttc_hors_timbre": {
-    "centre": "663d221b97233df6",
+    "centre": "4f5031092b515b10",
     "lignes": "461710ae33bbaae7"
   },
   "texte|100/A-20|ttc_avec_timbre": {
-    "centre": "5b66d319f3f5a00b",
+    "centre": "7074719dcfeb898d",
     "lignes": null
   },
   "texte|100/A-20|ttc_hors_timbre": {
-    "centre": "e70dfdd15f6c5cd4",
-    "lignes": null
+    "centre": "60fea6b9db4498f0",
+    "lignes": "1591fb15857e66b0"
   },
   "texte|100/B-01|ttc_avec_timbre": {
-    "centre": "3c3c788d392b2e6a",
+    "centre": "28c87780f696f260",
     "lignes": null
   },
   "texte|100/B-01|ttc_hors_timbre": {
-    "centre": "5a2151ebd0dd95de",
+    "centre": "7ff7ba9734969c0c",
     "lignes": null
   },
   "texte|100/B-02|ttc_avec_timbre": {
-    "centre": "3039a44b3032b0fe",
+    "centre": "aa14ab0c1f06d771",
     "lignes": null
   },
   "texte|100/B-02|ttc_hors_timbre": {
-    "centre": "71d1aa60d6aef042",
+    "centre": "c8eb791ba9cc3ca9",
     "lignes": null
   },
   "texte|100/B-03|ttc_avec_timbre": {
-    "centre": "d5938e8c4e1606af",
+    "centre": "23ab6b9bc84f70f6",
     "lignes": null
   },
   "texte|100/B-03|ttc_hors_timbre": {
-    "centre": "eacaf3061cdd7c96",
+    "centre": "5d0f56ba019ceac3",
     "lignes": null
   },
   "texte|100/B-04|ttc_avec_timbre": {
-    "centre": "d28374f5dc0babfa",
+    "centre": "49dfe321ccfbdf45",
     "lignes": null
   },
   "texte|100/B-04|ttc_hors_timbre": {
-    "centre": "9a413722d175ffcc",
+    "centre": "e46c36917bf8f3df",
     "lignes": null
   },
   "texte|100/B-05|ttc_avec_timbre": {
-    "centre": "5d3096a152ce1639",
+    "centre": "864a93ed19d57299",
     "lignes": null
   },
   "texte|100/B-05|ttc_hors_timbre": {
-    "centre": "0070850b245e560d",
+    "centre": "feaf317db4ddc717",
     "lignes": "43ab96e633039793"
   },
   "texte|100/B-06|ttc_avec_timbre": {
-    "centre": "2562a1316a3f8642",
+    "centre": "95b35beec672c632",
     "lignes": null
   },
   "texte|100/B-06|ttc_hors_timbre": {
-    "centre": "a8e1f92641983317",
-    "lignes": null
+    "centre": "10598efbe540cf67",
+    "lignes": "6af8b7523cce9364"
   },
   "texte|100/B-07|ttc_avec_timbre": {
-    "centre": "d965e492d29479c6",
+    "centre": "f118e64ff9d4574b",
     "lignes": null
   },
   "texte|100/B-07|ttc_hors_timbre": {
-    "centre": "d4b788b7bcb74c82",
+    "centre": "c25509941c0aa737",
     "lignes": null
   },
   "texte|100/B-08|ttc_avec_timbre": {
-    "centre": "c6906aa37e27a772",
+    "centre": "ec5db7ca344e1e71",
     "lignes": "2602e3add601cee7"
   },
   "texte|100/B-08|ttc_hors_timbre": {
-    "centre": "960c1435b13ca44a",
+    "centre": "84ad2b3235b9f345",
     "lignes": "2602e3add601cee7"
   },
   "texte|100/B-09|ttc_avec_timbre": {
-    "centre": "5672cf1582e68675",
+    "centre": "9dcb9b643556eb5c",
     "lignes": null
   },
   "texte|100/B-09|ttc_hors_timbre": {
-    "centre": "c87debb1f05a60cf",
+    "centre": "a22d44be3f463d22",
     "lignes": "bcd39f527895773f"
   },
   "texte|100/B-10|ttc_avec_timbre": {
-    "centre": "99f2c80e6c4fef3c",
+    "centre": "543f29505828c9e2",
     "lignes": null
   },
   "texte|100/B-10|ttc_hors_timbre": {
-    "centre": "fda4772645552e09",
+    "centre": "e0677d46c51c3a3b",
     "lignes": "224e69bf5b49d687"
   },
   "texte|100/B-11|ttc_avec_timbre": {
-    "centre": "4c380cb7c5ba4ea6",
+    "centre": "ff92ec0f4cea799b",
     "lignes": null
   },
   "texte|100/B-11|ttc_hors_timbre": {
-    "centre": "b6a9b08cd4d642c7",
+    "centre": "a7dca95ca836982e",
     "lignes": "76efe628e3301bd6"
   },
   "texte|100/B-12|ttc_avec_timbre": {
-    "centre": "ea54b52df8f13b00",
+    "centre": "05157aa26edd0fe2",
     "lignes": null
   },
   "texte|100/B-12|ttc_hors_timbre": {
-    "centre": "c5897b4fb7a8632c",
+    "centre": "83db0f14d8caa1c6",
     "lignes": null
   },
   "texte|100/B-13|ttc_avec_timbre": {
-    "centre": "f70ea0faf4c61e7c",
+    "centre": "292d7ab14ef0d679",
     "lignes": null
   },
   "texte|100/B-13|ttc_hors_timbre": {
-    "centre": "3bebee4b66bc2672",
+    "centre": "6714dcbe55481cef",
     "lignes": null
   },
   "texte|100/B-14|ttc_avec_timbre": {
-    "centre": "b8ab41494f841365",
+    "centre": "61de3dd8b8a046d0",
     "lignes": null
   },
   "texte|100/B-14|ttc_hors_timbre": {
-    "centre": "04f48ea33ff21b26",
+    "centre": "d8e5840d07d4f22f",
     "lignes": null
   },
   "texte|100/B-15|ttc_avec_timbre": {
-    "centre": "143db2cd8f3d6331",
+    "centre": "ff3e0636f2f7701c",
     "lignes": null
   },
   "texte|100/B-15|ttc_hors_timbre": {
-    "centre": "da2bc01144726283",
+    "centre": "c29aeba4c8de6ea2",
     "lignes": null
   },
   "texte|100/B-16|ttc_avec_timbre": {
-    "centre": "8f722fc3d48739a2",
+    "centre": "b0018a667e01099e",
     "lignes": null
   },
   "texte|100/B-16|ttc_hors_timbre": {
-    "centre": "a8664c371dcb6d85",
+    "centre": "b457bb10c8afa84d",
     "lignes": "261b27718497978e"
   },
   "texte|100/B-17|ttc_avec_timbre": {
-    "centre": "f3618f985fc33bd3",
+    "centre": "cfe22dbf4e93a81d",
     "lignes": null
   },
   "texte|100/B-17|ttc_hors_timbre": {
-    "centre": "7684591e73424555",
+    "centre": "64ee44bcbd46d5d7",
     "lignes": "c7390b84277ecac4"
   },
   "texte|100/B-18|ttc_avec_timbre": {
-    "centre": "f50ad48ecf3feb78",
+    "centre": "81d4a73b53f13b48",
     "lignes": null
   },
   "texte|100/B-18|ttc_hors_timbre": {
-    "centre": "31e2d227c2324eef",
+    "centre": "66f659a9b0040e3f",
     "lignes": null
   },
   "texte|100/B-19|ttc_avec_timbre": {
-    "centre": "eba6531b93cdb759",
+    "centre": "2fa2ed71beb56dce",
     "lignes": "059ae9e3ea8006c9"
   },
   "texte|100/B-19|ttc_hors_timbre": {
-    "centre": "376e59828493d0cd",
+    "centre": "130f17be7b3f4036",
     "lignes": "059ae9e3ea8006c9"
   },
   "texte|100/B-20|ttc_avec_timbre": {
-    "centre": "364184cbf42bbd44",
+    "centre": "4c9c8e0cb462354b",
     "lignes": null
   },
   "texte|100/B-20|ttc_hors_timbre": {
-    "centre": "8697d27d2ef85b13",
+    "centre": "911c356a7f9a6dd4",
     "lignes": "aaf89dae67de901f"
   },
   "texte|100/C-01|ttc_avec_timbre": {
-    "centre": "23b78f975c0933eb",
+    "centre": "ed5975222f7e67f3",
     "lignes": "5e6fc66aff5153d8"
   },
   "texte|100/C-01|ttc_hors_timbre": {
-    "centre": "717ac22b4b8a70a8",
+    "centre": "a1c15853c9866380",
     "lignes": "5e6fc66aff5153d8"
   },
   "texte|100/C-02|ttc_avec_timbre": {
-    "centre": "6ce043eb3ed95401",
+    "centre": "d277e31ad8423e4d",
     "lignes": "ba7ce993cd4be36e"
   },
   "texte|100/C-02|ttc_hors_timbre": {
-    "centre": "570a3005fae34ae3",
+    "centre": "5a4b54a469dbda67",
     "lignes": "ba7ce993cd4be36e"
   },
   "texte|100/C-03|ttc_avec_timbre": {
-    "centre": "d6507a3acdf29d1d",
+    "centre": "871e717ae38373f2",
     "lignes": "7259e1fbf53ea5d9"
   },
   "texte|100/C-03|ttc_hors_timbre": {
-    "centre": "e0fa1e3d88215a8a",
+    "centre": "6d969463edbc10cd",
     "lignes": "7259e1fbf53ea5d9"
   },
   "texte|100/C-04|ttc_avec_timbre": {
-    "centre": "0de1c2438c343674",
+    "centre": "360f6915e5f10da7",
     "lignes": "d189bcd50cd9ea52"
   },
   "texte|100/C-04|ttc_hors_timbre": {
-    "centre": "dd968c44c7cbcdbb",
+    "centre": "96340e2cec04941e",
     "lignes": "d189bcd50cd9ea52"
   },
   "texte|100/C-05|ttc_avec_timbre": {
-    "centre": "c980018e111b882a",
+    "centre": "a5dae036c547923e",
     "lignes": null
   },
   "texte|100/C-05|ttc_hors_timbre": {
-    "centre": "cbb04c4b190e4e1e",
+    "centre": "3b77ac02089dacea",
     "lignes": null
   },
   "texte|100/C-06|ttc_avec_timbre": {
-    "centre": "3915d4e908e0cda0",
+    "centre": "8b212ab504e4c708",
     "lignes": null
   },
   "texte|100/C-06|ttc_hors_timbre": {
-    "centre": "0e4abe1d19467492",
+    "centre": "0042ba60465ec2ec",
     "lignes": "29d2658cce27086b"
   },
   "texte|100/C-07|ttc_avec_timbre": {
-    "centre": "3915d4e908e0cda0",
+    "centre": "8b212ab504e4c708",
     "lignes": null
   },
   "texte|100/C-07|ttc_hors_timbre": {
-    "centre": "0e4abe1d19467492",
+    "centre": "0042ba60465ec2ec",
     "lignes": "29d2658cce27086b"
   },
   "texte|100/C-08|ttc_avec_timbre": {
-    "centre": "b137fc89898e6ff4",
+    "centre": "a97f3e19bef46cc9",
     "lignes": null
   },
   "texte|100/C-08|ttc_hors_timbre": {
-    "centre": "53bd806a3fbb8755",
+    "centre": "2bf9f7330785cada",
     "lignes": "835a571635d335a3"
   },
   "texte|100/C-09|ttc_avec_timbre": {
-    "centre": "f490cf82699aee93",
+    "centre": "daebc7ed72f9e2a0",
     "lignes": null
   },
   "texte|100/C-09|ttc_hors_timbre": {
-    "centre": "dbab734265de3675",
+    "centre": "b359d59b0676d936",
     "lignes": "4706795e822af0a5"
   },
   "texte|100/C-10|ttc_avec_timbre": {
-    "centre": "1c2e19dd9fa4db9a",
+    "centre": "bcc54491e53224b4",
     "lignes": null
   },
   "texte|100/C-10|ttc_hors_timbre": {
-    "centre": "cfba9af021e1b9fa",
+    "centre": "51f6c82ea03a15e2",
     "lignes": "762b14793b6d736b"
   },
   "texte|100/C-11|ttc_avec_timbre": {
-    "centre": "c3316377aceedc0b",
+    "centre": "bc6fbc8f948361cf",
     "lignes": null
   },
   "texte|100/C-11|ttc_hors_timbre": {
-    "centre": "1b0916d2b8aee076",
+    "centre": "1b1af28761c4292a",
     "lignes": null
   },
   "texte|100/C-12|ttc_avec_timbre": {
-    "centre": "46c7f92fa7a600b4",
+    "centre": "c0d856822cf0d724",
     "lignes": null
   },
   "texte|100/C-12|ttc_hors_timbre": {
-    "centre": "3d011dde56e0eaad",
+    "centre": "1b6f87c9cfb50ddf",
     "lignes": "bf02d69a49de1991"
   },
   "texte|100/C-13|ttc_avec_timbre": {
-    "centre": "669451274a19fd19",
+    "centre": "f3fe46b7351cf886",
     "lignes": null
   },
   "texte|100/C-13|ttc_hors_timbre": {
-    "centre": "eb61cb01592a3e0f",
+    "centre": "63ccb111ab30ace8",
     "lignes": null
   },
   "texte|100/C-14|ttc_avec_timbre": {
-    "centre": "12a8ac2e2617c5ae",
+    "centre": "46821343b8ff9e0b",
     "lignes": null
   },
   "texte|100/C-14|ttc_hors_timbre": {
-    "centre": "797797a907e2c078",
+    "centre": "dcbc746c78497b61",
     "lignes": "84a8a295e2fb5e0f"
   },
   "texte|100/C-15|ttc_avec_timbre": {
-    "centre": "c962d4d7419e2de5",
+    "centre": "3dd7dbb7e8d65d61",
     "lignes": null
   },
   "texte|100/C-15|ttc_hors_timbre": {
-    "centre": "3519d651c5501124",
+    "centre": "d9e018ea405f9920",
     "lignes": "057626590dae256e"
   },
   "texte|100/C-16|ttc_avec_timbre": {
-    "centre": "868537fba5b39791",
+    "centre": "b980308c81ef2d0b",
     "lignes": null
   },
   "texte|100/C-16|ttc_hors_timbre": {
-    "centre": "acd8b5aa614925ae",
+    "centre": "867c7fa47371bf1c",
     "lignes": "de9fa15286b4eacb"
   },
   "texte|100/C-17|ttc_avec_timbre": {
-    "centre": "1454f983d3d2f524",
+    "centre": "a4de8e5dd4e73e2d",
     "lignes": null
   },
   "texte|100/C-17|ttc_hors_timbre": {
-    "centre": "624127cba9e7cb04",
+    "centre": "164848475775b3c1",
     "lignes": null
   },
   "texte|100/C-18|ttc_avec_timbre": {
-    "centre": "c02aafcac8befac1",
+    "centre": "22733a6c3c9fc519",
     "lignes": "63c832b079af8524"
   },
   "texte|100/C-18|ttc_hors_timbre": {
-    "centre": "f8de3bfc060062fe",
+    "centre": "998299c687ead1c6",
     "lignes": "63c832b079af8524"
   },
   "texte|100/C-19|ttc_avec_timbre": {
-    "centre": "c16db6e01e93b5f2",
+    "centre": "acf845c5bc5dde62",
     "lignes": null
   },
   "texte|100/C-19|ttc_hors_timbre": {
-    "centre": "160f6536e04dae04",
+    "centre": "92b9a0d7a6924074",
     "lignes": "4201fa4014ae68cc"
   },
   "texte|100/C-20|ttc_avec_timbre": {
-    "centre": "9a08b52c6332162e",
+    "centre": "b45853073e3f7e09",
     "lignes": null
   },
   "texte|100/C-20|ttc_hors_timbre": {
-    "centre": "4b82c7fbfe550286",
+    "centre": "41ce9c6777dfb7ad",
     "lignes": "66788f4330d7d714"
   },
   "texte|100/D-01|ttc_avec_timbre": {
-    "centre": "3e982f8d3ce6b212",
+    "centre": "39cda029ddb25ec5",
     "lignes": null
   },
   "texte|100/D-01|ttc_hors_timbre": {
-    "centre": "3ec6d64d8e5bc226",
+    "centre": "4661d95da8ec0769",
     "lignes": null
   },
   "texte|100/D-02|ttc_avec_timbre": {
-    "centre": "6de92c725e94a6db",
+    "centre": "5e76466bd6c119f1",
     "lignes": null
   },
   "texte|100/D-02|ttc_hors_timbre": {
-    "centre": "db607e31eab3eaa9",
+    "centre": "1aa518421479b207",
     "lignes": null
   },
   "texte|100/D-03|ttc_avec_timbre": {
-    "centre": "d44ee6977336698c",
+    "centre": "90263758f75b1a07",
     "lignes": null
   },
   "texte|100/D-03|ttc_hors_timbre": {
-    "centre": "fd3e2fdf54d58b7c",
+    "centre": "bb9680e1dabac3a3",
     "lignes": null
   },
   "texte|100/D-04|ttc_avec_timbre": {
-    "centre": "32285de7d9663234",
+    "centre": "75536061551a9040",
     "lignes": null
   },
   "texte|100/D-04|ttc_hors_timbre": {
-    "centre": "75a348ec2df79462",
+    "centre": "27285bd5959a37e2",
     "lignes": "c581d5f66799d4c3"
   },
   "texte|100/D-05|ttc_avec_timbre": {
-    "centre": "432083ee8786482c",
+    "centre": "e9934d1bae8f6157",
     "lignes": null
   },
   "texte|100/D-05|ttc_hors_timbre": {
-    "centre": "816c521f685d0709",
+    "centre": "6c29dbd22eaa4418",
     "lignes": "82692dece9da81b3"
   },
   "texte|100/D-06|ttc_avec_timbre": {
-    "centre": "624533882fc8c3ae",
+    "centre": "1e3fd21cf4832314",
     "lignes": null
   },
   "texte|100/D-06|ttc_hors_timbre": {
-    "centre": "c9051f968a22def7",
+    "centre": "eff888412da609ff",
     "lignes": "812095cfc6129640"
   },
   "texte|100/D-07|ttc_avec_timbre": {
-    "centre": "8507298064d6352c",
+    "centre": "4ef6b76dd883bb03",
     "lignes": null
   },
   "texte|100/D-07|ttc_hors_timbre": {
-    "centre": "dc71229d3e131750",
+    "centre": "36c6a0f6bad624b1",
     "lignes": "6b86c57294ecb35b"
   },
   "texte|100/D-08|ttc_avec_timbre": {
-    "centre": "75c113b1ccb3a9b8",
+    "centre": "3497e7e56158da8c",
     "lignes": null
   },
   "texte|100/D-08|ttc_hors_timbre": {
-    "centre": "4ef14f387b67f993",
+    "centre": "56a5c6f44a87e057",
     "lignes": null
   },
   "texte|100/D-09|ttc_avec_timbre": {
-    "centre": "a7ce30a93cfa2148",
+    "centre": "c1043ebcda79ea1f",
     "lignes": null
   },
   "texte|100/D-09|ttc_hors_timbre": {
-    "centre": "8c49f3e6705cf5ca",
+    "centre": "13bba7801e8f6fe7",
     "lignes": "bd4ec323c75e6128"
   },
   "texte|100/D-10|ttc_avec_timbre": {
-    "centre": "31004772a186897f",
-    "lignes": null
+    "centre": "7bcd357489dc8c03",
+    "lignes": "e90989215f5db6f9"
   },
   "texte|100/D-10|ttc_hors_timbre": {
-    "centre": "c9ad277ef703b924",
-    "lignes": null
+    "centre": "0f61375e61befd68",
+    "lignes": "e90989215f5db6f9"
   },
   "texte|100/D-11|ttc_avec_timbre": {
-    "centre": "c23fde3c9c5672c1",
+    "centre": "da958509a8852382",
     "lignes": null
   },
   "texte|100/D-11|ttc_hors_timbre": {
-    "centre": "1b5ad63676178447",
+    "centre": "bde84abf2725895e",
     "lignes": null
   },
   "texte|100/D-12|ttc_avec_timbre": {
-    "centre": "c6149503ab6c9177",
+    "centre": "015d0eee2a7715ba",
     "lignes": null
   },
   "texte|100/D-12|ttc_hors_timbre": {
-    "centre": "667d25a9b411f594",
+    "centre": "d3d78965247a23d1",
     "lignes": "4261628f847e6370"
   },
   "texte|100/D-13|ttc_avec_timbre": {
-    "centre": "6621052420bce8b4",
+    "centre": "b2ba378e58c8a856",
     "lignes": null
   },
   "texte|100/D-13|ttc_hors_timbre": {
-    "centre": "4ceea294d46e8308",
+    "centre": "134c6c383e78c256",
     "lignes": "2b46abea729ed557"
   },
   "texte|100/D-14|ttc_avec_timbre": {
-    "centre": "15dbc2376c2e45b4",
+    "centre": "07e66d630af55d00",
     "lignes": null
   },
   "texte|100/D-14|ttc_hors_timbre": {
-    "centre": "24253c89e0ac21ce",
+    "centre": "574ece564a281fdc",
     "lignes": "7e69757533d5c9c5"
   },
   "texte|100/D-15|ttc_avec_timbre": {
-    "centre": "e233fb0285029c9c",
+    "centre": "bf7b87aafc1b4dee",
     "lignes": null
   },
   "texte|100/D-15|ttc_hors_timbre": {
-    "centre": "297eb75a0d39f56f",
+    "centre": "638d876e95472ab5",
     "lignes": "e577b89b860d560f"
   },
   "texte|100/D-16|ttc_avec_timbre": {
-    "centre": "7c1c540846c8629b",
+    "centre": "b38a51fc08e0760a",
     "lignes": null
   },
   "texte|100/D-16|ttc_hors_timbre": {
-    "centre": "05f87b1ca65021b4",
+    "centre": "94dd545233fd4f1d",
     "lignes": "3306b20a89dd1a16"
   },
   "texte|100/D-17|ttc_avec_timbre": {
-    "centre": "db55446e405403a4",
+    "centre": "f2f372b20bae1d0e",
     "lignes": null
   },
   "texte|100/D-17|ttc_hors_timbre": {
-    "centre": "d9a8a0e4b55230e5",
+    "centre": "9c2350f3410addb3",
     "lignes": "a536ddb3a4d66ed0"
   },
   "texte|100/D-18|ttc_avec_timbre": {
-    "centre": "1e7c8e033a7c310c",
+    "centre": "b5f35dc8db33b2ed",
     "lignes": null
   },
   "texte|100/D-18|ttc_hors_timbre": {
-    "centre": "ba03b0674acbf9ad",
+    "centre": "07fd8b57ab295b9c",
     "lignes": null
   },
   "texte|100/D-19|ttc_avec_timbre": {
-    "centre": "a149210d711e6920",
+    "centre": "c7e08ef4f9694a66",
     "lignes": null
   },
   "texte|100/D-19|ttc_hors_timbre": {
-    "centre": "5ac6a434281e1ee5",
+    "centre": "b97f854f880f4a21",
     "lignes": "11a3c731df36a728"
   },
   "texte|100/D-20|ttc_avec_timbre": {
-    "centre": "3bbfcd08117893a3",
+    "centre": "124ff699f944c5c4",
     "lignes": null
   },
   "texte|100/D-20|ttc_hors_timbre": {
-    "centre": "f8847bb123bfb77e",
+    "centre": "6407fdd38bee6de3",
     "lignes": "ec6c7141896fd086"
   },
   "texte|100/E-01|ttc_avec_timbre": {
@@ -1872,83 +1872,83 @@
     "lignes": null
   },
   "texte|100/E-11|ttc_avec_timbre": {
-    "centre": "6b951075f744f6a8",
+    "centre": "92ac153310817a3f",
     "lignes": null
   },
   "texte|100/E-11|ttc_hors_timbre": {
-    "centre": "9cb005054caea85e",
+    "centre": "319e2f08934a02a1",
     "lignes": "b4aac6b17858055a"
   },
   "texte|100/E-12|ttc_avec_timbre": {
-    "centre": "718131a7b886d79b",
+    "centre": "946d225540b02256",
     "lignes": null
   },
   "texte|100/E-12|ttc_hors_timbre": {
-    "centre": "4e2007623d05b75e",
+    "centre": "87791954a570ea9b",
     "lignes": "070013d950927c13"
   },
   "texte|100/E-13|ttc_avec_timbre": {
-    "centre": "c7ae33e231b4e1f2",
+    "centre": "db67462897b0ca60",
     "lignes": null
   },
   "texte|100/E-13|ttc_hors_timbre": {
-    "centre": "de1f9cbfb96cb8ba",
+    "centre": "26a8211e0395673c",
     "lignes": "9b992910c20e5154"
   },
   "texte|100/E-14|ttc_avec_timbre": {
-    "centre": "6066f99e17d41b4c",
+    "centre": "5a03bc0a66ef00d4",
     "lignes": null
   },
   "texte|100/E-14|ttc_hors_timbre": {
-    "centre": "da1e366789829752",
+    "centre": "c9e0ab3e6179fed4",
     "lignes": "e3437d24ae0bb4ca"
   },
   "texte|100/E-15|ttc_avec_timbre": {
-    "centre": "aafb5ee4541161ea",
+    "centre": "c904e8de0b1e13b8",
     "lignes": null
   },
   "texte|100/E-15|ttc_hors_timbre": {
-    "centre": "0d564c7803674f6a",
+    "centre": "03d898ababdcea00",
     "lignes": null
   },
   "texte|100/E-16|ttc_avec_timbre": {
-    "centre": "81ade02e01706e06",
+    "centre": "4ceeef90489f4b3a",
     "lignes": null
   },
   "texte|100/E-16|ttc_hors_timbre": {
-    "centre": "23dbfa0880c740f1",
+    "centre": "d526881eec780b3d",
     "lignes": null
   },
   "texte|100/E-17|ttc_avec_timbre": {
-    "centre": "766add6fe1bc958b",
+    "centre": "4f92a8fe565ef1f8",
     "lignes": null
   },
   "texte|100/E-17|ttc_hors_timbre": {
-    "centre": "4dcb38e901eab091",
+    "centre": "3bd07303c02cbe16",
     "lignes": "11a98352f3c09c19"
   },
   "texte|100/E-18|ttc_avec_timbre": {
-    "centre": "28766fc293ed89e7",
+    "centre": "582012e803d0467d",
     "lignes": null
   },
   "texte|100/E-18|ttc_hors_timbre": {
-    "centre": "df6848b616ba540a",
+    "centre": "d449d7fe2d53f770",
     "lignes": "5703a58b0fce0db2"
   },
   "texte|100/E-19|ttc_avec_timbre": {
-    "centre": "c5533172f2ed311e",
+    "centre": "34abfc26cc954d2d",
     "lignes": null
   },
   "texte|100/E-19|ttc_hors_timbre": {
-    "centre": "41bc46eed4589c54",
+    "centre": "b5f5fed1eab3d955",
     "lignes": "53638abf8815b9d2"
   },
   "texte|100/E-20|ttc_avec_timbre": {
-    "centre": "fed08dd0a003e4d4",
+    "centre": "1d7ea963a877dc0d",
     "lignes": null
   },
   "texte|100/E-20|ttc_hors_timbre": {
-    "centre": "c6a70d517deb198c",
+    "centre": "6a6b77632d12b345",
     "lignes": null
   },
   "texte|50/01|ttc_avec_timbre": {
@@ -1960,19 +1960,19 @@
     "lignes": null
   },
   "texte|50/02|ttc_avec_timbre": {
-    "centre": "a91b509606cb7db7",
+    "centre": "fb2f1386ab17534e",
     "lignes": null
   },
   "texte|50/02|ttc_hors_timbre": {
-    "centre": "d5a72bcefd97bd0b",
+    "centre": "1b92ecf2582ce0f4",
     "lignes": null
   },
   "texte|50/03|ttc_avec_timbre": {
-    "centre": "1c163857de6947aa",
+    "centre": "be526737fa1573de",
     "lignes": "408e70e86c5b29c4"
   },
   "texte|50/03|ttc_hors_timbre": {
-    "centre": "45915c13f6878e7c",
+    "centre": "1254d228a3e84ad2",
     "lignes": null
   },
   "texte|50/04|ttc_avec_timbre": {
@@ -1992,19 +1992,19 @@
     "lignes": null
   },
   "texte|50/07|ttc_avec_timbre": {
-    "centre": "7ef2a7df12eff3d5",
+    "centre": "bda600795776d7ea",
     "lignes": "af72eac2d166d7d2"
   },
   "texte|50/07|ttc_hors_timbre": {
-    "centre": "5d833746f1147ff3",
+    "centre": "a8db94cd0505e576",
     "lignes": null
   },
   "texte|50/08|ttc_avec_timbre": {
-    "centre": "f41846879dae725a",
+    "centre": "a4be3d15a6f1ca30",
     "lignes": "0992a5edcf04de05"
   },
   "texte|50/08|ttc_hors_timbre": {
-    "centre": "728b8424426a570b",
+    "centre": "783d99ba246c8179",
     "lignes": null
   },
   "texte|50/09|ttc_avec_timbre": {
@@ -2025,7 +2025,7 @@
   },
   "texte|50/11|ttc_avec_timbre": {
     "centre": "7152d754bb5b27cf",
-    "lignes": null
+    "lignes": "66db50b34af40c2c"
   },
   "texte|50/11|ttc_hors_timbre": {
     "centre": "a00e8d12f982186c",
@@ -2040,11 +2040,11 @@
     "lignes": null
   },
   "texte|50/14|ttc_avec_timbre": {
-    "centre": "c6a77f59507f10ed",
+    "centre": "b46d16fe72577c28",
     "lignes": null
   },
   "texte|50/14|ttc_hors_timbre": {
-    "centre": "833f1b6c7683f3af",
+    "centre": "e56f85fb6f198e1a",
     "lignes": null
   },
   "texte|50/15|ttc_avec_timbre": {
@@ -2064,11 +2064,11 @@
     "lignes": null
   },
   "texte|50/17|ttc_avec_timbre": {
-    "centre": "2732cd64866bf12b",
+    "centre": "ebb4409c963070f8",
     "lignes": null
   },
   "texte|50/17|ttc_hors_timbre": {
-    "centre": "a7492b6902cac96d",
+    "centre": "0e3ba0201ad3d45e",
     "lignes": null
   },
   "texte|50/18|ttc_avec_timbre": {
@@ -2080,11 +2080,11 @@
     "lignes": null
   },
   "texte|50/19|ttc_avec_timbre": {
-    "centre": "5470a0125f4b4ff5",
+    "centre": "88cde838557f764c",
     "lignes": null
   },
   "texte|50/19|ttc_hors_timbre": {
-    "centre": "a94c1926e1f0e9cc",
+    "centre": "63947dffbf1b51a5",
     "lignes": null
   },
   "texte|50/20|ttc_avec_timbre": {
@@ -2105,7 +2105,7 @@
   },
   "texte|50/22|ttc_avec_timbre": {
     "centre": "a1565b61e7a863b8",
-    "lignes": null
+    "lignes": "506071f25b87a069"
   },
   "texte|50/22|ttc_hors_timbre": {
     "centre": "c57ecd7e231b3844",
@@ -2152,27 +2152,27 @@
     "lignes": null
   },
   "texte|50/32|ttc_avec_timbre": {
-    "centre": "b444b1f5d8624b8e",
+    "centre": "1850dc761e10b721",
     "lignes": "5697ae8eb3491715"
   },
   "texte|50/32|ttc_hors_timbre": {
-    "centre": "2bf22508abe12774",
+    "centre": "d071ce0c874ef65b",
     "lignes": null
   },
   "texte|50/33|ttc_avec_timbre": {
-    "centre": "d223c3a495a06755",
+    "centre": "52f4285fe040c8e9",
     "lignes": "977a284b4d314558"
   },
   "texte|50/33|ttc_hors_timbre": {
-    "centre": "7c40c5ff7788c2da",
+    "centre": "06f8373cdacad412",
     "lignes": null
   },
   "texte|50/34|ttc_avec_timbre": {
-    "centre": "f7190c39c4292fa9",
+    "centre": "bc1a57208db06639",
     "lignes": "f63964b21d01200f"
   },
   "texte|50/34|ttc_hors_timbre": {
-    "centre": "ff93130c94de0c22",
+    "centre": "6a6ed4367160ad6a",
     "lignes": null
   },
   "texte|50/36|ttc_avec_timbre": {
@@ -2240,27 +2240,27 @@
     "lignes": null
   },
   "texte|50/46|ttc_avec_timbre": {
-    "centre": "2b77db5bda22752b",
+    "centre": "dd64d143a7fe48ff",
     "lignes": "56b6701bdeeaa8a9"
   },
   "texte|50/46|ttc_hors_timbre": {
-    "centre": "a2a5f0addf5a5459",
+    "centre": "cd220e0e504e103b",
     "lignes": null
   },
   "texte|50/47|ttc_avec_timbre": {
-    "centre": "5c457f6bdf6b525a",
+    "centre": "258e7af73d36a098",
     "lignes": "c7f383afdf6988d3"
   },
   "texte|50/47|ttc_hors_timbre": {
-    "centre": "a97cf57016ba473b",
+    "centre": "3a2cc1adc30bac8d",
     "lignes": null
   },
   "texte|50/48|ttc_avec_timbre": {
-    "centre": "aa252877b98c7516",
+    "centre": "5aa4d163860eb6d6",
     "lignes": "e93fb813cc1f6a89"
   },
   "texte|50/48|ttc_hors_timbre": {
-    "centre": "b5354d914fc86969",
+    "centre": "173b2208dd05ec2f",
     "lignes": null
   },
   "texte|50/49|ttc_avec_timbre": {
