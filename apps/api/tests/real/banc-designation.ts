@@ -67,8 +67,10 @@ import {
   type MesureDeLaPiece,
   type MesureDuChamp,
   type PieceDuBanc,
+  poserLesBornesDuBanc,
 } from "../../src/malica/lecture/banc-sans-ia.ts";
 import { chaineDeBanc, type Fournisseur } from "../../src/malica/lecture/designation.ts";
+import { lireLesReglesDeLecture } from "../../src/malica/lecture/regles-de-lecture.ts";
 import { champsDeLaGrille, jetonsDuSudoku } from "../../src/malica/lecture/sudoku.ts";
 import {
   runVisionRead,
@@ -338,6 +340,15 @@ async function principal(): Promise<void> {
     );
     if (packs.length !== 1) throw new Error("aucun pack TN en vigueur");
     const packId = packs[0]!.id;
+    // Les bornes de lecture et de relecture d'une image : celles du pack, comme la production.
+    {
+      const client = await db.connect();
+      try {
+        poserLesBornesDuBanc((await lireLesReglesDeLecture(client, packId, JOUR_PAR_DEFAUT)).cotes);
+      } finally {
+        client.release();
+      }
+    }
     // Les codes que la production donne au désignateur (`capture.ts`, `contexteDeLecture`).
     const { rows: taux } = await db.query<{ code: string; label: string | null; rate: string }>(
       `select code, label, rate::text from ref_tva_rates_v where pack_version_id = $1`,

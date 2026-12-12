@@ -10,6 +10,7 @@ import {
   dateIso,
   enUnites,
   gardeDuReleve,
+  releveALaCote,
   lecteurDuBanc,
   matriculePiege,
   mesurerLesChamps,
@@ -198,6 +199,18 @@ describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
   it("les relevés de Qwen se gardent à part de ceux de PaddleOCR", () => {
     assert.equal(gardeDuReleve("/c", "algoria-001", "paddle"), "/c/algoria-001.json");
     assert.equal(gardeDuReleve("/c", "algoria-001", "qwen"), "/c/algoria-001.qwen.json");
+  });
+
+  it("la borne de lecture entre dans le nom du relevé gardé : 1600 px n'est pas 2339 px", () => {
+    assert.equal(releveALaCote("/c/algoria-001.json", 1600), "/c/algoria-001.1600px.json");
+    assert.equal(
+      releveALaCote("/c/algoria-001.qwen.json", 2339),
+      "/c/algoria-001.qwen.2339px.json",
+    );
+    assert.notEqual(
+      releveALaCote(gardeDuReleve("/c", "reel-carte.jpg", "paddle"), 1600),
+      releveALaCote(gardeDuReleve("/c", "reel-carte.jpg", "paddle"), 2339),
+    );
   });
 
   it("au-delà du plafond, l'appel n'est pas émis", async () => {
