@@ -230,6 +230,95 @@ export function leSensResteADemander(e: {
   return !estUnSens(e.sensLu) && !estUnSens(e.typeDeclare);
 }
 
+/* ============================== LE SENS RETENU, UNE SEULE RÈGLE ============= */
+
+/**
+ * D'où vient le sens retenu d'une pièce, de la source qui fait le plus foi à celle qui en
+ * fait le moins.
+ */
+export type SourceDuSens =
+  /** L'écriture que le cabinet a validée : elle fait foi sur tout le reste. */
+  | "cabinet"
+  /** Le type de facture qu'une personne a confirmé (une précision, ou le cabinet qui tranche). */
+  | "confirme"
+  /** Le côté dit par une personne d'un type qui ne le fixe pas (un avoir, un bon de livraison). */
+  | "cote_dit"
+  /** Le côté que la PME propose au cabinet qui tient les livres, encore à confirmer. */
+  | "propose"
+  /** Le sens que la lecture a trouvé sur la pièce. */
+  | "lu"
+  /** Le type que la personne a déclaré à l'import, que rien n'a lu ni confirmé. */
+  | "declare";
+
+export interface SensRetenu {
+  sens: SensDeLaPiece;
+  source: SourceDuSens;
+}
+
+/**
+ * Le sens (achat ou vente) qu'une pièce retient. Pure.
+ *
+ * ================================================= LE DÉFAUT QUI L'A FAIT NAÎTRE
+ *
+ * Pilote du 12 décembre 2026 : une facture de VENTE déclarée « Ventes » à l'import, dont la
+ * lecture n'a pas tranché le sens. Le chapeau de la fiche disait « Ventes » (le type
+ * déclaré), les lignes disaient « Émetteur », « TVA récupérée » et « Règlement » (le sens lu,
+ * sans repli), la liste rangeait la pièce en vente (repli sur le type déclaré), le jugement
+ * ne connaissait aucun sens (déclaré seulement s'il était confirmé) et la proposition
+ * retenait la vente. Quatre lecteurs du sens, quatre règles. Rechoisir « Ventes » au crayon
+ * du type ne faisait rien : l'écran tenait la réponse pour déjà donnée.
+ *
+ * ======================================================== LA RÈGLE, UNE FOIS
+ *
+ *   cabinet > confirmé > côté dit > proposé > lu > déclaré
+ *
+ * Seul un code de facture (`estUnSensDeFacture`) compte : un type qui ne dit pas son côté
+ * (« avoir ») passe la main à la source suivante, il ne prend jamais la place d'un sens.
+ *
+ * Le type déclaré vient en DERNIER : une déclaration est une intention, la lecture la
+ * contredit quand elle sait. Mais quand rien d'autre ne dit le sens, elle est ce que la
+ * personne a dit de sa pièce, et tous les écrans la suivent (G6c).
+ *
+ * Le côté PROPOSÉ par la PME au cabinet qui tient les livres n'est pas une décision : le
+ * moteur (jugement, proposition) ne le passe pas, l'écran de la PME le montre « à
+ * confirmer ». C'est la même règle, à qui il manque une entrée qui n'est pas la sienne.
+ */
+export function sensRetenuDeLaPiece(e: {
+  /** Le sens de l'écriture validée par le cabinet, s'il y en a une. */
+  cabinet?: string | null;
+  /** Le type porté par la pièce (`capture.pieces.document_kind`). */
+  type?: string | null;
+  /** Son statut (`document_kind_statut`) : seul « confirme » est une décision. */
+  statut?: string | null;
+  /** La dernière précision `sens`. */
+  coteDit?: string | null;
+  /** La dernière précision `sens_propose`. */
+  cotePropose?: string | null;
+  /** Le sens lu (`document_kind` de la lecture). */
+  lu?: string | null;
+}): SensRetenu | null {
+  const confirme = e.statut === "confirme";
+  const sources: ReadonlyArray<readonly [SourceDuSens, string | null | undefined]> = [
+    ["cabinet", e.cabinet],
+    ["confirme", confirme ? e.type : null],
+    ["cote_dit", e.coteDit],
+    ["propose", e.cotePropose],
+    ["lu", e.lu],
+    // Un type non confirmé, sur la pièce, est le lu ou le déclaré : le lu est passé avant.
+    ["declare", confirme ? null : e.type],
+  ];
+  for (const [source, valeur] of sources)
+    if (estUnSensDeFacture(valeur)) return { sens: valeur, source };
+  return null;
+}
+
+/** Une personne a-t-elle décidé ce sens (et non la lecture, ni une déclaration à l'import) ? */
+export function sensDecide(s: SensRetenu | null): SensDeLaPiece | null {
+  return s && (s.source === "cabinet" || s.source === "confirme" || s.source === "cote_dit")
+    ? s.sens
+    : null;
+}
+
 /* ======================= LE VOCABULAIRE QUI TRANCHE LE SENS ============= */
 
 /**

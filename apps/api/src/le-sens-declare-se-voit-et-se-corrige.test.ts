@@ -149,6 +149,33 @@ describe("le sens déclaré se voit et se corrige", { skip: !BASE_CONFIGUREE }, 
     assert.equal(p.sensOrigine, "lu");
   });
 
+  /*
+   * Pilote du 12 décembre 2026 : une vente déclarée à l'import, dont la lecture ne dit pas le
+   * sens. La liste, le jugement et la proposition retiennent la même vente
+   * (`sensRetenuDeLaPiece`) : avant, le jugement ne connaissait aucun sens.
+   */
+  it("une vente déclarée et non lue est une vente pour la liste, le jugement et la proposition", async () => {
+    const id = await piece("facture_vente", "sans");
+    const liste = (await pmeFait("capture.listAvecLecture", pme)) as Array<{
+      id: string;
+      kind: string;
+    }>;
+    assert.equal(liste.find((x) => x.id === id)?.kind, "facture_vente", "la liste");
+    const { rows } = await admin.query<{ controles: Array<{ code: string; preuves: unknown }> }>(
+      `select controles from capture.analyses where piece_id = $1::uuid
+        order by created_at desc limit 1`,
+      [id],
+    );
+    const nature = rows[0]!.controles.find((c) => c.code === "nature_piece");
+    assert.equal(
+      (nature?.preuves as { documentKind?: string } | undefined)?.documentKind,
+      "facture_vente",
+      "le jugement",
+    );
+    const p = (await pmeFait("office.propositionDePiece", id)) as { sensOrigine: string | null };
+    assert.equal(p.sensOrigine, "declare", "la proposition");
+  });
+
   it("le cabinet corrige le sens déclaré : la proposition le dit « confirmé », et le sens change", async () => {
     const id = await piece("facture_achat", "sans");
     assert.equal(

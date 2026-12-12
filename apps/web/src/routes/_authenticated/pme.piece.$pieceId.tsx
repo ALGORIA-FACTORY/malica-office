@@ -95,6 +95,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
 import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
+import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
 import { codeDuVerdict } from "@malica/socle/verdicts";
@@ -681,6 +682,7 @@ function PieceScreen() {
         {
           type: piece?.documentKind,
           sens: sensDeLaPiece,
+          confirme: piece?.documentKindStatut === "confirme",
           rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === valeur)?.dossierSiVente),
         },
       );
@@ -1154,11 +1156,20 @@ function PieceScreen() {
         )
       : [];
   // Le sens, la date et la devise aussi : ceux de l'écriture, quand elle fait foi.
-  // Le côté dit (ou proposé au cabinet) l'emporte sur le côté lu (22 novembre 2026).
-  const coteDit = dossier.data?.precisions["sens"] ?? null;
-  const coteAConfirmer = coteDit ? null : (dossier.data?.precisions["sens_propose"] ?? null);
-  const sensDeLaPiece =
-    duCabinet?.documentKind ?? coteDit ?? coteAConfirmer ?? payload?.document_kind;
+  // Le sens suit la règle du Socle que la liste, le jugement et la proposition suivent
+  // (`sensRetenuDeLaPiece`, 12 décembre 2026) : une vente déclarée que la lecture n'a pas
+  // tranchée se dit vente, partout. Un type lu qui n'est pas une facture passe tel quel.
+  const sensRetenu = sensRetenuDeLaPiece({
+    cabinet: duCabinet?.documentKind ?? null,
+    type: piece.documentKind,
+    statut: piece.documentKindStatut,
+    coteDit: dossier.data?.precisions["sens"] ?? null,
+    cotePropose: dossier.data?.precisions["sens_propose"] ?? null,
+    lu: payload?.document_kind ?? null,
+  });
+  // Un côté proposé au cabinet qui tient les livres, qu'il n'a pas encore tranché.
+  const coteAConfirmer = sensRetenu?.source === "propose";
+  const sensDeLaPiece = sensRetenu?.sens ?? duCabinet?.documentKind ?? payload?.document_kind;
   const dateDeLaPiece = duCabinet?.dateEcriture ?? payload?.document_date;
   /*
    * QUI LA PIÈCE NOMME (audit du 9 décembre 2026). Sur une vente, l'émetteur est la société
@@ -2508,7 +2519,13 @@ function PieceScreen() {
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
             onRepondre={(code, sens, grille) =>
-              !grille && code === piece.documentKind && (!sens || sens === sensDeLaPiece)
+              // Redire le type déjà CONFIRMÉ ne change rien. Redire un type seulement déclaré ou
+              // lu le confirme (12 décembre 2026 : rechoisir « Ventes » sur une vente déclarée et
+              // non lue ne faisait rien, et la fiche restait du côté des achats).
+              !grille &&
+              code === piece.documentKind &&
+              piece.documentKindStatut === "confirme" &&
+              (!sens || sens === sensDeLaPiece)
                 ? setCorrigerType(false)
                 : preciser.mutate({
                     valeur: code,

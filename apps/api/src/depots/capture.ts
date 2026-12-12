@@ -36,6 +36,7 @@ import {
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { identiteDuDossier } from "@malica/socle/matricule";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
+import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
@@ -498,7 +499,7 @@ async function piecesLuesDe(
         where p.tenant_id = any($1::uuid[]) and p.remplacee_par is null and p.archivee_le is null
      )
      select p.tenant_id, p.id, p.status, p.created_at, p.created_by, p.vis, p.gardee_le, p.transmise_le,
-              p.document_kind,
+              p.document_kind, p.document_kind_statut,
               h.payload,
               -- Une lecture PAR PIÈCE, par l'index du justificatif (8 novembre
               -- 2026) : écrit « or exists (…) », le planificateur en faisait une
@@ -895,11 +896,6 @@ async function vueDeLEcranSeul(
   return construireLaVue(grille, [], [], { montant: (m) => m }, ecran);
 }
 
-/** Le sens (achat ou vente) que porte un type déclaré, ou `null`. */
-function sensDeclare(type: unknown): "facture_achat" | "facture_vente" | null {
-  return type === "facture_achat" || type === "facture_vente" ? type : null;
-}
-
 function versPieceLue(
   r: Record<string, unknown>,
   exposants: ReadonlyMap<string, number>,
@@ -975,6 +971,14 @@ function versPieceLue(
             ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
             : null,
         });
+  const sensRetenu = sensRetenuDeLaPiece({
+    cabinet: cab?.documentKind ?? null,
+    type: (r["document_kind"] as string | null) ?? null,
+    statut: (r["document_kind_statut"] as string | null) ?? null,
+    coteDit: (r["precision_sens"] as string | null) ?? null,
+    cotePropose: (r["sens_propose"] as string | null) ?? null,
+    lu: lu?.document_kind ?? null,
+  });
   return {
     id: r["id"] as string,
     status: r["status"] as string,
@@ -990,18 +994,18 @@ function versPieceLue(
     emetteur,
     // La date donnée à la main complète une date non lue, comme sur la fiche.
     dateDocument,
+    /*
+     * Le sens, par la règle du Socle que la fiche, le jugement et la proposition suivent
+     * (`sensRetenuDeLaPiece`, 12 décembre 2026) : cabinet, type confirmé, côté dit, côté
+     * proposé au cabinet (il range déjà la pièce chez la PME), lu, puis le type DÉCLARÉ à
+     * l'import (G6c). Un type précisé qui n'est pas une facture (un ticket) se dit encore
+     * quand aucun sens ne se dit.
+     */
     kind:
+      sensRetenu?.sens ??
       cab?.documentKind ??
-      // Le côté dit l'emporte sur le côté lu : la personne sait si elle a
-      // vendu ou acheté. Proposé au cabinet, il range déjà la pièce chez la PME.
-      sensDeclare(r["precision_sens"]) ??
-      sensDeclare(r["sens_propose"]) ??
       (lu?.document_kind as string | undefined) ??
-      (r["precision_kind"] as string | null) ??
-      // Le type DÉCLARÉ à l'import vient en dernier : une déclaration est une
-      // intention, la lecture la contredit quand elle sait — mais quand elle
-      // ne dit rien, « Vérifier » rend ce que la personne a choisi (G6c).
-      sensDeclare(r["document_kind"]),
+      (r["precision_kind"] as string | null),
     // Le TTC corrigé l'emporte sur le TTC lu, comme sur la fiche ; l'écriture du cabinet sur les deux.
     // Une retenue tranchée : le net à payer (TTC − retenue), la même règle que la fiche.
     total,
@@ -1021,7 +1025,7 @@ function versPieceLue(
     alerte,
     casesAVerifier: Number(juge?.["cases_a_verifier"] ?? 0),
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
-    sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
+    sensAConfirmer: sensRetenu?.source === "propose",
     suivi: versSuivi(r),
     circuit: versCircuit(r),
     lectureRefusee: (r["lecture_refusee"] ?? null) as { motif: string; le: string } | null,

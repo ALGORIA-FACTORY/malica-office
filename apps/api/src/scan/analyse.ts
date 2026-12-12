@@ -32,6 +32,7 @@ import {
 } from "@malica/socle/montant-imprime";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import { identiteDuDossier } from "@malica/socle/matricule";
+import { sensDecide, sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 
 import type { Requete } from "../db.ts";
 import { dateDeLaPiece } from "../depots/dates.ts";
@@ -277,6 +278,11 @@ export interface LectureAJuger {
   textePage?: string | null;
   /** Le sens CONFIRMÉ par une personne, s'il l'a été. */
   sensDit: string | null;
+  /**
+   * Le type porté par la pièce et son statut : déclaré à l'import, il dit le sens quand ni une
+   * personne ni la lecture ne l'ont dit (`sensRetenuDeLaPiece`). Absent : rien de déclaré.
+   */
+  typeDeLaPiece?: { type: string | null; statut: string | null };
   /** La date de la pièce : lue, à défaut donnée par une personne. */
   date: string | null;
   recueLe: string;
@@ -364,9 +370,20 @@ interface PayloadLu {
   };
 }
 
-/** Le sens retenu : celui que la personne a dit, à défaut celui de la lecture. */
-const sensRetenu = (l: Pick<LectureAJuger, "sensDit" | "payload">): string | null =>
-  l.sensDit ?? l.payload.document_kind ?? null;
+/**
+ * Le sens retenu : celui que la personne a dit, à défaut celui de la lecture, à défaut le type
+ * déclaré à l'import (pilote du 12 décembre 2026 : une vente déclarée et non lue n'avait aucun
+ * sens au jugement, quand la proposition et la liste la tenaient pour une vente). La règle est
+ * celle du Socle (`sensRetenuDeLaPiece`) ; un type lu qui n'est pas une facture passe tel quel,
+ * comme avant, pour le contrôle de la nature de la pièce.
+ */
+const sensRetenu = (
+  l: Pick<LectureAJuger, "sensDit" | "payload" | "typeDeLaPiece">,
+): string | null =>
+  l.sensDit ??
+  l.payload.document_kind ??
+  sensRetenuDeLaPiece({ ...l.typeDeLaPiece })?.sens ??
+  null;
 
 /**
  * Normaliser les montants d'une lecture, depuis le texte IMPRIMÉ de ses
@@ -1003,11 +1020,13 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
       order by decided_at desc limit 1`,
     [pieceId],
   );
-  const sensDit =
-    piece.document_kind_statut === "confirme" &&
-    (piece.document_kind === "facture_achat" || piece.document_kind === "facture_vente")
-      ? piece.document_kind
-      : (cotes[0]?.valeur ?? null);
+  const sensDit = sensDecide(
+    sensRetenuDeLaPiece({
+      type: piece.document_kind,
+      statut: piece.document_kind_statut,
+      coteDit: cotes[0]?.valeur ?? null,
+    }),
+  );
 
   const { rows: orgs } = await db.query<{
     name: string;
@@ -1200,6 +1219,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
     textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
+    typeDeLaPiece: { type: piece.document_kind, statut: piece.document_kind_statut },
     date: datePiece,
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
