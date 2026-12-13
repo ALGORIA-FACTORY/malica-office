@@ -3051,6 +3051,8 @@ export interface DocumentComptable {
   status: PieceStatus;
   /** Le mot du cabinet, dans la bibliothèque ; un dossier exporté garde le seul `status`. */
   statut?: StatutCabinet;
+  /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
+  comptabilisee?: boolean;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;

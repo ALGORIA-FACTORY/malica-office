@@ -64,6 +64,7 @@ export const arBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.ttc": "{devise} شامل الضريبة",
   "cab.biblio.ttcASaisir": "المبلغ الشامل للإدخال",
   "cab.biblio.aSaisir": "للإدخال",
+  "cab.biblio.comptabilisee": "مُرحَّلة محاسبيًا",
   "cab.biblio.ttcNonLu": "لم تتم قراءة المبلغ الشامل",
   "cab.biblio.etat.aValider": "للمصادقة",
   "cab.biblio.etat.chezLeClient": "لدى الحريف",

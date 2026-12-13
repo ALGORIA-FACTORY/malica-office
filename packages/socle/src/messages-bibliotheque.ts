@@ -69,6 +69,7 @@ export const frBibliotheque = {
   "cab.biblio.ttc": "{devise} TTC",
   "cab.biblio.ttcASaisir": "TTC à saisir",
   "cab.biblio.aSaisir": "À saisir",
+  "cab.biblio.comptabilisee": "Comptabilisée",
   "cab.biblio.ttcNonLu": "le montant TTC n’a pas été lu",
   "cab.biblio.etat.aValider": "À valider",
   "cab.biblio.etat.chezLeClient": "Chez le client",

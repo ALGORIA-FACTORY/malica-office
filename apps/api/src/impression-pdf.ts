@@ -94,6 +94,8 @@ export interface Tampon {
   par: string;
   le: string;
   duplicatas: ReadonlySet<string>;
+  /** Les pièces dont l'écriture a été acceptée à l'import (`pieces_comptabilisees_v`). */
+  comptabilisees: ReadonlySet<string>;
 }
 
 /** L'impression dépasse la borne de la tour : rien n'est rendu. */
@@ -112,9 +114,11 @@ const GRIS = "#5C5C5C";
 const FILET = "#D9D9D9";
 /** Le duplicata se signale : Vermilion, la couleur de l'écart dans la marque. */
 const VERMILLON = "#BF4424";
+/** La pièce comptabilisée se signale : Evergreen, la couleur du succès dans la marque. */
+const SAPIN = "#3A8F54";
 const PAPIER = "#FAFAFA";
 /** Le cadre du tampon, en points, à la marge du coin de lecture. */
-const TAMPON = { largeur: 176, hauteur: 58, marge: 18 } as const;
+const TAMPON = { largeur: 176, hauteur: 72, marge: 18 } as const;
 
 const NORMALE = "MalicaImpression";
 const GRASSE = "MalicaImpressionGras";
@@ -226,13 +230,21 @@ export function pagesDeTete(pieces: number): number {
 
 /**
  * Le tampon d'une copie, posé dans le coin haut de lecture (à droite en français, à gauche
- * en arabe) : IMPRIMÉE ou DUPLICATA, la pièce, puis la sortie, qui et quand.
+ * en arabe) : IMPRIMÉE ou DUPLICATA, la pièce, la sortie (qui et quand), puis si la pièce
+ * est comptabilisée.
  */
 function tamponner(
   ctx: SKRSContext2D,
   page: { largeur: number; hauteur: number },
   sens: "ltr" | "rtl",
-  lignes: { titre: string; piece: string; sortie: string; duplicata: boolean },
+  lignes: {
+    titre: string;
+    piece: string;
+    sortie: string;
+    duplicata: boolean;
+    comptabilite: string;
+    comptabilisee: boolean;
+  },
 ): void {
   const x = sens === "ltr" ? page.largeur - TAMPON.marge - TAMPON.largeur : TAMPON.marge;
   const y = TAMPON.marge;
@@ -253,6 +265,7 @@ function tamponner(
     [lignes.titre, 18, 12, true, couleur],
     [lignes.piece, 34, 9, false, ENCRE],
     [lignes.sortie, 48, 8, false, GRIS],
+    [lignes.comptabilite, 63, 8, lignes.comptabilisee, lignes.comptabilisee ? SAPIN : GRIS],
   ] as const) {
     ctx.font = police(taille, gras);
     ctx.fillStyle = teinte;
@@ -292,6 +305,12 @@ export async function composerLImpression(
             piece: `${m("tampon_piece")} ${piece.reference ?? "—"}`,
             sortie: [tampon.reference, tampon.le, tampon.par].filter(Boolean).join(" · "),
             duplicata,
+            comptabilite: m(
+              tampon.comptabilisees.has(piece.id)
+                ? "tampon_comptabilisee"
+                : "tampon_non_comptabilisee",
+            ),
+            comptabilisee: tampon.comptabilisees.has(piece.id),
           });
         }
       : null;

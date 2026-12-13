@@ -67,6 +67,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.ttc": "{devise} incl. tax",
   "cab.biblio.ttcASaisir": "Total to enter",
   "cab.biblio.aSaisir": "To enter",
+  "cab.biblio.comptabilisee": "Booked",
   "cab.biblio.ttcNonLu": "the total was not read",
   "cab.biblio.etat.aValider": "To validate",
   "cab.biblio.etat.chezLeClient": "With the client",

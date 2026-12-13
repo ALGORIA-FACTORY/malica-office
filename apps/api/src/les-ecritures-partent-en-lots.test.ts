@@ -18,6 +18,7 @@ import { after, before, describe, it } from "node:test";
 
 import type {
   ChampDImport,
+  DocumentComptable,
   EcritureALExporter,
   FormatDImport,
   LotDEcritures,
@@ -38,6 +39,7 @@ describe("les écritures partent en lots", { skip: !BASE_CONFIGUREE }, () => {
   let s: SocieteDEssai;
   let premiere: string;
   let seconde: string;
+  const pieceDe = new Map<string, string>();
 
   before(async () => {
     s = await monterUneSociete(`lots-${Date.now()}`);
@@ -45,7 +47,9 @@ describe("les écritures partent en lots", { skip: !BASE_CONFIGUREE }, () => {
       const piece = await s.deposer("amel", "entite");
       await s.lire("amel", piece);
       await s.fait("amel", "collab.envoyer", piece);
-      return s.priseEnCharge(piece);
+      const ecriture = await s.priseEnCharge(piece);
+      pieceDe.set(ecriture, piece);
+      return ecriture;
     };
     premiere = await inscrire();
     seconde = await inscrire();
@@ -165,6 +169,18 @@ describe("les écritures partent en lots", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(rejetee.acceptee, false);
     assert.equal(rejetee.motif, "compte 401 absent");
     assert.equal(fin.find((e) => e.id === premiere)!.acceptee, true);
+
+    // La bibliothèque dit « Comptabilisée » de la seule pièce dont l'écriture est acceptée.
+    const documents = (await s.fait(
+      "expert",
+      "supervision.documents",
+      s.cabinet,
+      s.pme,
+      null,
+    )) as DocumentComptable[];
+    const dit = (ecriture: string) =>
+      documents.find((d) => d.id === pieceDe.get(ecriture))?.comptabilisee;
+    assert.deepEqual([dit(premiere), dit(seconde)], [true, false]);
   });
 
   it("refuse un lot hors mandat, vide, d'un format inconnu ou d'une écriture d'ailleurs", async () => {

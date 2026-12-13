@@ -30,7 +30,7 @@ import { readFile } from "node:fs/promises";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { documentsAImprimer, fuseauDeLaPersonne } from "./bibliotheque.ts";
+import { documentsAImprimer, fuseauDeLaPersonne, piecesComptabilisees } from "./bibliotheque.ts";
 import { sousLAppelant } from "./cles-api.ts";
 import type { Requete } from "./db.ts";
 import {
@@ -155,6 +155,7 @@ async function inscrireLaSortie(
   pages: number,
   octets: number,
 ): Promise<Omit<Tampon, "le">> {
+  const comptabilisees = await piecesComptabilisees(db, cabinetId, pieces);
   const { rows } = await db.query<{
     s: { reference: string; parNom: string | null; duplicatas: string[] };
   }>(`select public.sortie_inscrire($1, 'impression', $2::uuid[], $3, $4) as s`, [
@@ -168,6 +169,7 @@ async function inscrireLaSortie(
     reference: sortie.reference,
     par: sortie.parNom ?? "",
     duplicatas: new Set(sortie.duplicatas),
+    comptabilisees,
   };
 }
 

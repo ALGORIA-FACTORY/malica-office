@@ -780,9 +780,12 @@ function ListeDesPieces({
                 <span className="cab-doclib-a-saisir">{t("cab.biblio.aSaisir")}</span>
               )}
             </span>
-            <span className="cab-doclib-doc-status">
+            <span className="cab-doclib-doc-status flex flex-col gap-1">
               {d.statut ? (
                 <SignalLight tone={feuDuStatut(d.statut)} label={t(MOT_CABINET[d.statut])} />
+              ) : null}
+              {d.comptabilisee ? (
+                <SignalLight tone="ok" label={t("cab.biblio.comptabilisee")} />
               ) : null}
             </span>
             <span className="cab-doclib-arrow inline-flex flex-col gap-2">
