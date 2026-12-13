@@ -46,7 +46,7 @@ fn sans_proclitique(mot: &str) -> String {
 pub const MOTS_D_UN_LIBELLE: usize = 4;
 
 /// En deçà de tant de lettres, un repère n'est reconnu que comme un mot entier.
-const REPERE_COURT: usize = 4;
+pub(crate) const REPERE_COURT: usize = 4;
 
 thread_local! {
     /// Les textes déjà normalisés, le temps d'une résolution (`oublier_les_normes`). Un
@@ -147,7 +147,7 @@ pub struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     pub fn new(jetons: &'a [Jeton]) -> Self {
-        let normes = jetons.iter().map(|j| normaliser(&j.texte)).collect();
+        let normes: Vec<String> = jetons.iter().map(|j| normaliser(&j.texte)).collect();
         let n = jetons.len();
         let mut gauche = vec![None; n];
         let mut droite = vec![None; n];
@@ -195,7 +195,9 @@ impl<'a> Plan<'a> {
             droite[i] = meilleur_dr.map(|(k, _)| k);
             dessus[i] = meilleur_d.map(|(k, _)| k);
         }
-        let rtl = jetons.iter().map(|j| droite_a_gauche(&j.texte)).collect();
+        let rtl: Vec<bool> = jetons.iter().map(|j| droite_a_gauche(&j.texte)).collect();
+        let mut normes = normes;
+        recoller_les_lettres_espacees(jetons, &gauche, &droite, &rtl, &mut normes);
         let paires = colonnes_de_libelles(jetons);
         let taux_chiffres = taux_sur_rangees_chiffrees(jetons);
         Plan {
@@ -487,6 +489,11 @@ impl<'a> Plan<'a> {
             })
     }
 
+    /// Le voisin de gauche du jeton `i`, sur sa ligne.
+    pub fn voisin_gauche(&self, i: usize) -> Option<usize> {
+        self.gauche[i]
+    }
+
     /// Le jeton `i` est-il ancré par l'un des repères ? `avant` : le texte brut du
     /// jeton qui précède la valeur, quand on connaît sa position ; sinon tout le jeton.
     /// `dessus` : le jeton juste au-dessus compte aussi (en-tête de colonne).
@@ -620,6 +627,84 @@ impl<'a> Plan<'a> {
                 (self.rtl[k] || d_dp) && libelle_vers(Some(k), &|x| self.droite[x])
             })
             || (dessus && self.dessus[i].is_some_and(libelle))
+    }
+}
+
+/// Au moins tant de lettres isolées, à la suite sur une rangée, font un mot imprimé espacé.
+const LETTRES_ESPACEES: usize = 4;
+/// Écart (en hauteurs de jeton) au plus entre deux lettres d'un mot imprimé espacé.
+const ECART_DES_LETTRES: f64 = 1.5;
+/// Le bout de mot que l'OCR a déjà recollé au bord d'un mot espacé (« DAT », « PA ») : il est
+/// de ses lettres s'il en a au plus tant, et s'il en est séparé comme elles le sont entre elles.
+const BOUT_DE_MOT: usize = 3;
+
+/// Les mots imprimés lettre à lettre (« D A T E D ' É M I S S I O N ») se lisent recollés.
+///
+/// L'en-tête d'un modèle de facture espace ses titres de colonne : l'OCR rend une lettre par
+/// jeton, et aucun repère ne se lit sur une lettre (jeu des 50 factures du dirigeant, 50/03,
+/// 50/28, 50/47 : la date imprimée sous « DATE D'ÉMISSION » se taisait). Une suite d'au moins
+/// `LETTRES_ESPACEES` lettres latines isolées, serrées sur leur rangée (une apostrophe isolée
+/// en est), et le bout de mot déjà recollé à chacun de ses bords, portent ensemble le texte
+/// normalisé du mot recollé : chacun de leurs jetons s'y lit comme libellé. Les jetons ne
+/// changent pas : la citation reste celle de la page (R2).
+fn recoller_les_lettres_espacees(
+    jetons: &[Jeton],
+    gauche: &[Option<usize>],
+    droite: &[Option<usize>],
+    rtl: &[bool],
+    normes: &mut [String],
+) {
+    let seule = |k: usize| {
+        let mut cs = jetons[k].texte.trim().chars();
+        match (cs.next(), cs.next()) {
+            (Some(c), None) => (c.is_alphabetic() && !rtl[k]) || matches!(c, '\'' | '\u{2019}'),
+            _ => false,
+        }
+    };
+    let lettre = |k: usize| seule(k) && jetons[k].texte.trim().chars().all(char::is_alphabetic);
+    let h = |k: usize| (jetons[k].y1 - jetons[k].y0).max(f64::EPSILON);
+    let ecart = |a: usize, b: usize| jetons[b].x0 - jetons[a].x1;
+    let serre = |a: usize, b: usize| ecart(a, b) < ECART_DES_LETTRES * h(a);
+    let bout = |k: usize| {
+        let t = jetons[k].texte.trim();
+        !rtl[k] && !t.is_empty() && t.chars().count() <= BOUT_DE_MOT && t.chars().all(char::is_alphabetic)
+    };
+    for debut in 0..jetons.len() {
+        // une suite commence à une lettre isolée que nulle lettre isolée serrée ne précède
+        if !seule(debut) || gauche[debut].is_some_and(|g| seule(g) && serre(g, debut)) {
+            continue;
+        }
+        let mut suite = vec![debut];
+        let mut k = debut;
+        while let Some(d) = droite[k].filter(|&d| seule(d) && serre(k, d)) {
+            suite.push(d);
+            k = d;
+        }
+        if suite.iter().filter(|&&x| lettre(x)).count() < LETTRES_ESPACEES {
+            continue;
+        }
+        // l'écart des lettres entre elles : un bout de mot à ce pas en est
+        let pas = suite
+            .windows(2)
+            .map(|w| ecart(w[0], w[1]))
+            .fold(0.0_f64, f64::max);
+        let au_pas = |a: usize, b: usize| serre(a, b) && ecart(a, b) <= 1.5 * pas + 0.1 * h(a);
+        if let Some(g) = gauche[debut].filter(|&g| bout(g) && au_pas(g, debut)) {
+            suite.insert(0, g);
+        }
+        let dernier = *suite.last().unwrap();
+        if let Some(d) = droite[dernier].filter(|&d| bout(d) && au_pas(dernier, d)) {
+            suite.push(d);
+        }
+        let mot = normaliser(
+            &suite
+                .iter()
+                .map(|&x| jetons[x].texte.trim())
+                .collect::<String>(),
+        );
+        for x in suite {
+            normes[x] = mot.clone();
+        }
     }
 }
 

@@ -31,7 +31,12 @@ import { comparable } from "@malica/socle/mot-comparable";
 import type { Grille } from "@malica/sudoku";
 
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
-import { lexiqueDesDates, normalizeDate, type PageToken } from "./token-plan.ts";
+import {
+  lexiqueDesDates,
+  normalizeDate,
+  ouvreUneDateParLeMois,
+  type PageToken,
+} from "./token-plan.ts";
 
 /** Une date s'écrit sur trois jetons au plus (« 13 », « mai », « 2026 »). */
 const JETONS_D_UNE_DATE = 3;
@@ -119,7 +124,8 @@ export function datesDuPlan(
     if (seules[i] !== null) return { date: seules[i]! };
     // Une date en morceaux commence par le jour et finit par l'année, et aucun de ses
     // morceaux n'est une date à lui seul.
-    if (/^\d/u.test(t.text.trim()))
+    // Ou par le nom du mois, quand le pack le lit en tête (« Jul | 1, | 2026 »).
+    if (/^\d/u.test(t.text.trim()) || ouvreUneDateParLeMois(t.text, regles.dates))
       for (const f of fenetres(plan, i, JETONS_D_UNE_DATE)) {
         const dernier = f[f.length - 1]!;
         if (!/\d$/u.test(dernier.text.trim()) || f.some((x) => seules[plan.indexOf(x)] !== null))

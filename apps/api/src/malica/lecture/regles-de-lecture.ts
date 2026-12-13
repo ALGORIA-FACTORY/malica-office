@@ -46,6 +46,11 @@ export interface ReglesDeLecture {
    * (`ref.grilles.cote_de_lecture`, la carte fiscale).
    */
   readonly cotes: { readonly lecture: number; readonly relecture: number };
+  /**
+   * Les boîtes au plus que la relecture HD lit par pièce pour les cellules déduites et les
+   * duels (`lecture.relecture_cases_max`).
+   */
+  readonly relectureCasesMax: number;
 }
 
 /** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
@@ -56,6 +61,8 @@ const PAGES_MAX = "lecture.pages_max";
 /** Les bornes de lecture et de relecture d'une image (`ref.socle_params`). */
 const COTE_DE_LECTURE = "lecture.cote_de_lecture";
 const COTE_DE_RELECTURE = "lecture.cote_de_relecture";
+/** Les boîtes au plus relues par pièce pour les cellules déduites et les duels. */
+const RELECTURE_CASES_MAX = "lecture.relecture_cases_max";
 
 /** Le format d'identifiant dont la forme de lecture est celle du matricule fiscal. */
 const MATRICULE = "matricule_fiscal";
@@ -75,9 +82,10 @@ export async function lireLesReglesDeLecture(
         siecle: number | null;
         lettres: boolean;
         suffixes: string[];
+        ordres_en_lettres: ("jma" | "mja")[];
       }>(
         `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
-              suffixes_ordinaux as suffixes
+              suffixes_ordinaux as suffixes, ordres_en_lettres
          from ref.conventions_de_date
         where pack_version_id = $1 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
@@ -128,7 +136,14 @@ export async function lireLesReglesDeLecture(
         [
           packId,
           jour,
-          [PART_PERDUE, HAUTEUR_PERDUE, PAGES_MAX, COTE_DE_LECTURE, COTE_DE_RELECTURE],
+          [
+            PART_PERDUE,
+            HAUTEUR_PERDUE,
+            PAGES_MAX,
+            COTE_DE_LECTURE,
+            COTE_DE_RELECTURE,
+            RELECTURE_CASES_MAX,
+          ],
         ],
       ),
       // Les glyphes qu'une OCR rend à la place d'un chiffre : une table pour le Socle, l'écran
@@ -166,6 +181,7 @@ export async function lireLesReglesDeLecture(
       siecleDesAnneesCourtes: convention.siecle === null ? null : Number(convention.siecle),
       anneesCourtesEnLettres: convention.lettres,
       suffixesOrdinaux: convention.suffixes,
+      ordresEnLettres: convention.ordres_en_lettres,
       mois: Object.fromEntries(mois.rows.map((m) => [m.nom, Number(m.mois)])),
       lettres: {
         nombres: lettres,
@@ -196,5 +212,6 @@ export async function lireLesReglesDeLecture(
     couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
     pagesMax: reglage(PAGES_MAX),
     cotes: { lecture: reglage(COTE_DE_LECTURE), relecture: reglage(COTE_DE_RELECTURE) },
+    relectureCasesMax: reglage(RELECTURE_CASES_MAX),
   };
 }

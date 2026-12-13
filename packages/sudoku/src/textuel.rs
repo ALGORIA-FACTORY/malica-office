@@ -6,7 +6,7 @@
 //! quand aucun jeton ne porte de valeur valide.
 
 use crate::entree::{Champ, Jeton, Pack};
-use crate::reperes::{reperes_de, Plan, MOTS_D_UN_LIBELLE};
+use crate::reperes::{reperes_de, Plan, MOTS_D_UN_LIBELLE, REPERE_COURT};
 use regex::Regex;
 
 pub struct Lecture {
@@ -93,6 +93,11 @@ pub fn lire(
         })
         .cloned()
         .collect();
+    // Les repères courts (« Le ») d'une date : ils ne l'ancrent que derrière la virgule d'un lieu.
+    let (courts, longs): (Vec<String>, Vec<String>) = reperes
+        .iter()
+        .cloned()
+        .partition(|r| r.chars().count() < REPERE_COURT);
     let mut lectures: Vec<Lecture> = Vec::new();
     // Les valeurs au format trouvées au milieu d'un texte plus long : elles ne sont jamais
     // rendues, et leur seule présence fait taire une valeur qui serait sinon affirmée.
@@ -103,8 +108,21 @@ pub fn lire(
                 if let Some(d) = &j.date {
                     if iso_valide(d) {
                         let fin = jusqua(plan.jetons, i, j.date_fin);
+                        // Un repère court (« Le ») n'ancre une date que derrière la virgule d'un
+                        // lieu (« Sfax, le 12/03/2026 ») ou une valeur : derrière un mot, c'est une date du corps de la
+                        // pièce (« Acompte réglé le 02/05/2026 », dirigeant 100/B-12 ; « … à la
+                        // demande du client le 30/06/2026. », 100/C-05), affirmée conforme, fausse,
+                        // quand la vraie date n'a pas de libellé.
                         let ancree =
-                            plan.ancre_valeur(i, fin, &reperes, None, true, MOTS_D_UN_LIBELLE);
+                            plan.ancre_valeur(i, fin, &longs, None, true, MOTS_D_UN_LIBELLE)
+                                || (plan.ancre_valeur(
+                                    i,
+                                    fin,
+                                    &courts,
+                                    None,
+                                    true,
+                                    MOTS_D_UN_LIBELLE,
+                                ) && apres_la_virgule_d_un_lieu(plan, i));
                         let specifique = ancree
                             && plan.ancre_valeur(i, fin, &propres, None, true, MOTS_D_UN_LIBELLE);
                         lectures.push(Lecture {
@@ -244,6 +262,22 @@ pub fn lire(
         }));
     }
     Ok(Issue::Signale)
+}
+
+/// Le libellé à gauche de la valeur `i` (au-delà des séparateurs, « : ») suit-il, sur sa ligne,
+/// un mot qui finit par une virgule (« Tunis, le ») ou une valeur (« N° 0381 Le 03-02-2026 »,
+/// dirigeant 50/04) ? Derrière un mot d'une phrase (« réglé le », « client le »), non. Une
+/// règle de mise en page, aucune tournure : les repères restent ceux de la grille (R4).
+fn apres_la_virgule_d_un_lieu(plan: &Plan, i: usize) -> bool {
+    let mut k = plan.voisin_gauche(i);
+    while let Some(x) = k.filter(|&x| !plan.jetons[x].texte.chars().any(char::is_alphanumeric)) {
+        k = plan.voisin_gauche(x);
+    }
+    let Some(libelle) = k else { return false };
+    plan.voisin_gauche(libelle).is_some_and(|l| {
+        let t = plan.jetons[l].texte.trim_end();
+        t.ends_with(',') || t.chars().any(|c| c.is_ascii_digit())
+    })
 }
 
 /// La valeur respecte-t-elle entièrement le motif nommé ?
