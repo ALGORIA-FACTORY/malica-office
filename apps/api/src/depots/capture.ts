@@ -288,10 +288,6 @@ function retenueJugee(
 }
 
 /**
- * La retenue tranchée, le TTC avant elle et le net à payer qui en découle, en décimales de
- * la devise. Le net se calcule en unités mineures : jamais une soustraction en flottant.
- */
-/**
  * La TVA de chaque taux et leur total, que le jugement a PROUVÉS (pilote du 12 décembre 2026 :
  * à plusieurs taux sans total imprimé, la fiche disait « je n'ai pas lu » une TVA prouvée). Le
  * calcul est celui de la proposition (`tvaParTaux`), en décimales de la devise de la pièce ; la
@@ -354,6 +350,10 @@ function matriculesLus(payload: unknown) {
   return { emetteur: lu(emetteur), client: lu(client) };
 }
 
+/**
+ * La retenue tranchée, le TTC avant elle et le net à payer qui en découle, en décimales de
+ * la devise. Le net se calcule en unités mineures : jamais une soustraction en flottant.
+ */
 function netDeLaRetenue(
   juge: Record<string, unknown> | undefined,
   exposant: unknown,
@@ -711,15 +711,13 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.montants, j.avoir,
-                j.cases_a_verifier
+        `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
+                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
-                    a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
-                    -- Les bases et la TVA retenues : la TVA d'une pièce à plusieurs taux s'en
-                    -- compose (tvaJugee), comme sur la fiche.
+                    -- Les montants retenus, lus une fois : la retenue, le dû, et les bases et la
+                    -- TVA dont se compose celle d'une pièce à plusieurs taux (tvaJugee).
                     a.normalisation -> 'montants' as montants,
                     -- Le contrôle de nature a reconnu un avoir (titre, ou marque hors du
                     -- titre) : l'alerte de lecture le dit (audit du 1er décembre 2026).
