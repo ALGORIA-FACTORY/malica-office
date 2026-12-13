@@ -45,7 +45,8 @@ describe("la carte du cabinet", () => {
     expect(pageDeLAdresse("/cabinet/dossier/x")?.page.to).toBe("/cabinet/clients");
     expect(pageDeLAdresse("/cabinet/rapprochement")?.page.to).toBe("/cabinet/journal");
     expect(pageDeLAdresse("/cabinet/rapprochement")?.section.key).toBe("dossiers");
-    expect(pageDeLAdresse("/cabinet/plan/")?.section.key).toBe("cabinet");
+    expect(pageDeLAdresse("/cabinet/plan/")?.section.key).toBe("reglages");
+    expect(pageDeLAdresse("/cabinet/regles")?.page.to).toBe("/cabinet/regles");
     expect(pageDeLAdresse("/cabinet/inconnue")).toBeNull();
   });
 
@@ -61,10 +62,21 @@ describe("la carte du cabinet", () => {
     expect(adresseHorsDuRole("/cabinet/payer/1", RESPONSABLE)).toBe(false);
   });
 
-  it("l'assistant : Au quotidien et Dossiers, ni Cabinet ni Réglages", () => {
-    expect(sectionsOuvertes(ASSISTANT).map((s) => s.key)).toEqual(["quotidien", "dossiers"]);
+  it("l'assistant : Au quotidien, Dossiers, et dans Réglages son seul profil", () => {
+    expect(sectionsOuvertes(ASSISTANT).map((s) => s.key)).toEqual([
+      "quotidien",
+      "dossiers",
+      "reglages",
+    ]);
+    expect(
+      sectionsOuvertes(ASSISTANT)
+        .find((s) => s.key === "reglages")
+        ?.pages.map((p) => p.to),
+    ).toEqual(["/cabinet/profil"]);
+    expect(adresseHorsDuRole("/cabinet/profil", ASSISTANT)).toBe(false);
     expect(adresseHorsDuRole("/cabinet/pilotage", ASSISTANT)).toBe(true);
     expect(adresseHorsDuRole("/cabinet/reglages", ASSISTANT)).toBe(true);
+    expect(adresseHorsDuRole("/cabinet/calendrier", ASSISTANT)).toBe(true);
     expect(adresseHorsDuRole("/cabinet/bibliotheque", ASSISTANT)).toBe(false);
     // Le verrou ne ferme que ce qu'il sait nommer.
     expect(adresseHorsDuRole("/cabinet/inconnue", ASSISTANT)).toBe(false);

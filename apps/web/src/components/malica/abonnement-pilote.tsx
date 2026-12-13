@@ -88,13 +88,28 @@ function refus(e: unknown, t: (k: MessageKey) => string): string {
 
 /* ------------------------------------------------------------------ le nom */
 
+/** Les classes du formulaire du nom ; `undefined` laisse la feuille de la surface décider. */
+export interface DessinDuNom {
+  formulaire: string;
+  champ?: string;
+  etiquette?: string;
+  saisie?: string;
+  bouton?: string;
+}
+const DESSIN_PME: DessinDuNom = { formulaire: "rg-form" };
+
 /**
  * « Nom », son propre écran dans les Réglages (maquette du 6 décembre 2026) : les deux
  * champs ouverts, un bouton. Le profil remplit les champs UNE fois ; une actualisation
  * ne remplace pas la saisie en cours, un échec la garde, un succès la reprend telle que
  * la base l'a enregistrée.
  */
-export function MonNom() {
+export function MonNom({
+  dessin = DESSIN_PME,
+}: {
+  /** La peau du formulaire sur sa surface : les classes de la PME par défaut, celles du cabinet ailleurs. */
+  dessin?: DessinDuNom;
+} = {}) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const profil = useQuery({
@@ -131,32 +146,35 @@ export function MonNom() {
   if (profil.isError) return <p role="alert">{refus(profil.error, t)}</p>;
   return (
     <form
-      className="rg-form"
+      className={dessin.formulaire}
       onSubmit={(e) => {
         e.preventDefault();
         setErreur(null);
         ecrire.mutate();
       }}
     >
-      <label>
-        <span>{t("pme.reglages.profil.prenom")}</span>
+      <label className={dessin.champ}>
+        <span className={dessin.etiquette}>{t("pme.reglages.profil.prenom")}</span>
         <input
           disabled={ecrire.isPending}
           value={prenom}
           onChange={(e) => setPrenom(e.target.value)}
           autoComplete="given-name"
+          className={dessin.saisie}
         />
       </label>
-      <label>
-        <span>{t("pme.reglages.profil.nom")}</span>
+      <label className={dessin.champ}>
+        <span className={dessin.etiquette}>{t("pme.reglages.profil.nom")}</span>
         <input
           disabled={ecrire.isPending}
           value={nom}
           onChange={(e) => setNom(e.target.value)}
           autoComplete="family-name"
+          className={dessin.saisie}
         />
       </label>
       <BoutonDEnregistrement
+        {...(dessin.bouton ? { classe: dessin.bouton } : {})}
         libelle={t("pme.reglages.profil.enregistrer")}
         fait={t("pme.reglages.profil.enregistre")}
         enCours={ecrire.isPending}

@@ -25,7 +25,6 @@ vi.mock("@/components/malica/panneau-malica", () => ({
   panneauOuvertParDefaut: () => false,
   definirPanneauParDefaut: api.preference,
 }));
-vi.mock("@/components/malica/integrations-panel", () => ({ IntegrationsEtApi: () => null }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     parametrage: {

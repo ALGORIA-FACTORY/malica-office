@@ -2038,7 +2038,6 @@ export const en: Dict = {
   "cab.echeances.source": "Dates derived from the jurisdiction pack, never hardcoded.",
   "cab.echeances.panel.kicker": "Reading",
   "cab.echeances.panel": "Overdue: {late} · within seven days: {week}.",
-  "cab.settings.title": "Accounting settings",
   "cab.export.kicker": "Data out · no lock-in",
   "cab.export.title": "Entry exports",
   "cab.export.lede":
@@ -2258,7 +2257,7 @@ export const en: Dict = {
   "cab.settings.tab.cabinet": "Accounting and team",
   "cab.settings.tab.calendrier": "Deadline calendar",
   "cab.settings.tab.integrations": "Integrations and API",
-  "cab.settings.tab.comptabilite": "Accounting",
+  "cab.settings.tab.comptabilite": "Accounting rules",
   "reglages.compta.portee": "View and set for",
   "reglages.compta.portee.cabinet": "The whole accounting team",
   "reglages.compta.aConfirmer": "Default to be confirmed by a chartered accountant",
@@ -6069,6 +6068,16 @@ export const en: Dict = {
   /* ---------------------------------------- la fabrique de lecteurs · cabinet */
 
   "cab.nav.lecteurs": "Readers",
+  "cab.nav.profil": "My profile",
+  "cab.identite.titre": "Identity",
+  "cab.identite.raisonSociale": "Company name",
+  "cab.identite.matricule": "Tax ID",
+  "cab.identite.matricule.fige": "Recorded once, it no longer changes.",
+  "cab.identite.matricule.conforme": "Format and check letter match.",
+  "cab.identite.matricule.incomplet": "Incomplete tax ID.",
+  "cab.identite.adresse": "Address",
+  "cab.identite.enregistrer": "Save identity",
+  "cab.identite.vide": "Not set",
   "cab.lecteurs.kicker": "Reader factory",
   "cab.lecteurs.title": "Specialised readers",
   "cab.lecteurs.lede":

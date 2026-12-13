@@ -14,6 +14,7 @@ import type { Echeance } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 
+import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
@@ -23,8 +24,6 @@ import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/deposer-un-document";
 const PDF = "application/pdf";
-const ETIQUETTE = "text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
-const CHAMP = "mt-1 w-full border border-border bg-card px-2 py-2 text-[13px]";
 
 export function DeposerUnDocument({
   clients,

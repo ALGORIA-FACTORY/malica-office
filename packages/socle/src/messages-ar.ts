@@ -1985,7 +1985,6 @@ export const ar: Dict = {
   "cab.echeances.source": "تواريخ مستخرجة من حزمة الاختصاص، غير مكتوبة يدويًا.",
   "cab.echeances.panel.kicker": "قراءة",
   "cab.echeances.panel": "متأخرة: {late} · خلال سبعة أيام: {week}.",
-  "cab.settings.title": "إعدادات المحاسبة",
   "cab.export.kicker": "إخراج البيانات · دون قفل",
   "cab.export.title": "تصدير القيود",
   "cab.export.lede":
@@ -2199,7 +2198,7 @@ export const ar: Dict = {
   "cab.settings.tab.cabinet": "المحاسبة والفريق",
   "cab.settings.tab.calendrier": "رزنامة الآجال",
   "cab.settings.tab.integrations": "التكاملات والواجهة البرمجية",
-  "cab.settings.tab.comptabilite": "المحاسبة",
+  "cab.settings.tab.comptabilite": "القواعد المحاسبية",
   "reglages.compta.portee": "العرض والضبط لـ",
   "reglages.compta.portee.cabinet": "المحاسبة كلها",
   "reglages.compta.aConfirmer": "قيمة افتراضية يؤكدها خبير محاسب",
@@ -5813,6 +5812,16 @@ export const ar: Dict = {
   /* ---------------------------------------- la fabrique de lecteurs · cabinet */
 
   "cab.nav.lecteurs": "القارئات",
+  "cab.nav.profil": "ملفي الشخصي",
+  "cab.identite.titre": "الهوية",
+  "cab.identite.raisonSociale": "الاسم التجاري",
+  "cab.identite.matricule": "المعرّف الجبائي",
+  "cab.identite.matricule.fige": "يُسجَّل مرة واحدة ولا يتغيّر بعدها.",
+  "cab.identite.matricule.conforme": "الصيغة وحرف المراقبة مطابقان.",
+  "cab.identite.matricule.incomplet": "المعرّف الجبائي غير مكتمل.",
+  "cab.identite.adresse": "العنوان",
+  "cab.identite.enregistrer": "حفظ الهوية",
+  "cab.identite.vide": "غير مُدخل",
   "cab.lecteurs.kicker": "مصنع القارئات",
   "cab.lecteurs.title": "قارئات متخصّصة",
   "cab.lecteurs.lede":

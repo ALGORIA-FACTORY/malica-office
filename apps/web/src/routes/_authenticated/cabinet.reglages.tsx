@@ -1,29 +1,36 @@
 /**
- * Les réglages du cabinet — ce qu'il délègue, ce qu'il garde à la main.
+ * Comptabilité et équipe — l'onglet des Réglages où la comptabilité se décrit et dit ce
+ * qu'elle délègue.
  *
  * ============================================================== POURQUOI
  *
- * Deux onglets. « Cabinet et équipe » lit les seuils en base et les défauts
- * du Socle quand rien n'est réglé ; chaque valeur affichée vient d'une
- * requête, jamais d'une constante. « Calendrier des échéances » dit quelles
- * obligations du pack le cabinet suit, par secteur et par exercice, avec
- * quel rappel — et lui laisse ajouter une obligation qui n'existe que pour
- * ses mandats. Le nombre de mandats concernés se compte depuis les fiches.
+ * L'identité (raison sociale, matricule, adresse) s'ouvre dans une fenêtre de côté, le
+ * matricule examiné en base dès la frappe. Les seuils, le ton de Malica et l'équipe se
+ * lisent en base, avec les défauts du Socle quand rien n'est réglé ; chaque valeur affichée
+ * vient d'une requête, jamais d'une constante. Le calendrier, les règles comptables et les
+ * intégrations ont chacun leur onglet (lot 8, 13 décembre 2026).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
-import { Fleche } from "@/components/malica/fleche";
+import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { IntegrationsEtApi } from "@/components/malica/integrations-panel";
+import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import {
+  BOUTON_PRINCIPAL,
+  BOUTON_SECOND,
+  CHAMP,
+  ETIQUETTE,
+} from "@/components/malica/dessin-de-fenetre";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { Interrupteur } from "@/components/malica/interrupteur";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
-import { ReglagesComptables } from "@/components/malica/reglages-comptables";
-import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
+import { MalicaNote, EnTeteCabinet } from "@/components/malica/office-ui";
 import {
   definirPanneauParDefaut,
   panneauOuvertParDefaut,
@@ -31,10 +38,9 @@ import {
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
-import { cn } from "@/lib/utils";
+import { montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
-import type { ObligationDuCalendrier, ReglagesCabinet } from "@malica/socle/ports/repositories";
+import type { ReglagesCabinet } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
   head: () => ({
@@ -43,12 +49,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
       {
         name: "description",
         content:
-          "Seuils de supervision, pack de juridiction, ton de Malica, équipe et calendrier des obligations de la comptabilité.",
+          "Identité, seuils de supervision, pack de juridiction, ton de Malica et équipe de la comptabilité.",
       },
       { property: "og:title", content: "Réglages de la comptabilité — Malica Office" },
       {
         property: "og:description",
-        content: "Seuils, pack, équipe et calendrier des obligations de la comptabilité.",
+        content: "Identité, seuils, pack et équipe de la comptabilité.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -57,148 +63,198 @@ export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
   component: CabinetReglages,
 });
 
-type Onglet = "cabinet" | "comptabilite" | "calendrier" | "integrations";
-const TOUTES = "*";
-const PERIODICITES: Record<string, MessageKey> = {
-  mensuelle: "cab.settings.cal.periodicite.mensuelle",
-  trimestrielle: "cab.settings.cal.periodicite.trimestrielle",
-  annuelle: "cab.settings.cal.periodicite.annuelle",
-};
 const TONS: Record<string, MessageKey> = {
   sobre: "cab.settings.ton.sobre",
   chaleureux: "cab.settings.ton.chaleureux",
 };
-/**
- * Les rappels que le cabinet peut choisir, en jours avant la date limite.
- * Un choix d'écran, pas un défaut : le défaut vient de la base, et il figure
- * toujours dans la liste parce qu'on y ajoute la valeur réglée.
- */
-/** Les formes et modes que le référentiel des obligations distingue. */
-const VISEES: Record<string, MessageKey> = {
-  physique: "cab.settings.cal.vise.physique",
-  morale: "cab.settings.cal.vise.morale",
-  papier: "cab.settings.cal.vise.papier",
-  electronique: "cab.settings.cal.vise.electronique",
-};
-
-/** À qui l'obligation s'applique, dans la langue de la personne — ou « tous ». */
-function viseeDe(
-  o: ObligationDuCalendrier,
-  t: (k: MessageKey, v?: Record<string, string | number>) => string,
-): string {
-  const parts = [o.formeJuridique, o.modeDepot]
-    .filter((v): v is string => Boolean(v))
-    .map((v) => (VISEES[v] ? t(VISEES[v]!) : v));
-  if (o.regime) parts.push(t("cab.settings.cal.vise.regime", { regime: o.regime }));
-  return parts.length > 0 ? parts.join(" · ") : t("cab.settings.cal.vise.tous");
-}
-const RAPPELS = [15, 10, 7, 3];
 const OU = "routes/_authenticated/cabinet.reglages";
 
 function CabinetReglages() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const [onglet, setOnglet] = useState<Onglet>("cabinet");
 
   useMalicaPanel(<MalicaNote>{t("cab.settings.panel")}</MalicaNote>, [locale]);
-
-  const classeOnglet = (actif: boolean) =>
-    cn(
-      "whitespace-nowrap border-b-2 py-2.5 text-[12.5px]",
-      actif
-        ? "border-foreground text-foreground"
-        : "border-transparent text-muted-foreground hover:text-foreground",
-    );
 
   return (
     <div className="cab-lisible space-y-8">
       <EnTeteCabinet
         surtitre={<>{t("cab.settings.kicker", { cabinet: org.name })}</>}
-        titre={<>{t("cab.settings.title")}</>}
-      >
-        <nav
-          className="cab-defile mt-6 flex gap-5 overflow-x-auto"
-          aria-label={t("cab.settings.title")}
-        >
-          <button
-            type="button"
-            className={classeOnglet(onglet === "cabinet")}
-            aria-current={onglet === "cabinet" ? "page" : undefined}
-            onClick={() => setOnglet("cabinet")}
-          >
-            {t("cab.settings.tab.cabinet")}
-          </button>
-          <button
-            type="button"
-            className={classeOnglet(onglet === "comptabilite")}
-            aria-current={onglet === "comptabilite" ? "page" : undefined}
-            onClick={() => setOnglet("comptabilite")}
-          >
-            {t("cab.settings.tab.comptabilite")}
-          </button>
-          <button
-            type="button"
-            className={classeOnglet(onglet === "calendrier")}
-            aria-current={onglet === "calendrier" ? "page" : undefined}
-            onClick={() => setOnglet("calendrier")}
-          >
-            {t("cab.settings.tab.calendrier")}
-          </button>
-          <button
-            type="button"
-            className={classeOnglet(onglet === "integrations")}
-            aria-current={onglet === "integrations" ? "page" : undefined}
-            onClick={() => setOnglet("integrations")}
-          >
-            {t("cab.settings.tab.integrations")}
-          </button>
-        </nav>
-      </EnTeteCabinet>
-
-      {onglet === "cabinet" ? (
-        <CabinetEtEquipe />
-      ) : onglet === "comptabilite" ? (
-        <Comptabilite />
-      ) : onglet === "calendrier" ? (
-        <CalendrierDesEcheances />
-      ) : (
-        <IntegrationsEtApi />
-      )}
+        titre={<>{t("cab.settings.tab.cabinet")}</>}
+      />
+      <IdentiteDuCabinet />
+      <CabinetEtEquipe />
     </div>
   );
 }
 
-/* ====================================================== comptabilité */
+/* ====================================================== identité */
 
 /**
- * Les réglages comptables du cabinet (R10) : au pack de sa juridiction, au
- * jour de son fuseau — les décisions valent à partir de lui.
+ * L'identité de la comptabilité : raison sociale, matricule fiscal, adresse. Lue telle que
+ * la base la rend ; modifiée dans une fenêtre de côté par l'expert, que la porte
+ * `organisation_definir` est seule à admettre. Le matricule s'inscrit une fois, puis ne
+ * change plus (`refus.organisation.matricule_fige`) : l'écran le montre figé.
  */
-function Comptabilite() {
+function IdentiteDuCabinet() {
   const { t } = useI18n();
   const { org } = useCabinet();
-  const pack = useQuery({
-    queryKey: ["ref-pack", org.jurisdiction],
-    queryFn: () => office().referential.activePack(org.jurisdiction),
+  const acces = useMonAcces(org.id);
+  const [ouverte, setOuverte] = useState(false);
+  const expert = acces.data?.role === "expert";
+  const vide = <span className="text-muted-foreground">{t("cab.identite.vide")}</span>;
+
+  return (
+    <section className="min-w-0 border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          {t("cab.identite.titre")}
+        </p>
+        {expert ? (
+          <button
+            type="button"
+            className={BOUTON_SECOND}
+            aria-label={`${t("relation.modifier")} · ${t("cab.identite.titre")}`}
+            onClick={() => setOuverte(true)}
+          >
+            {t("relation.modifier")}
+          </button>
+        ) : null}
+      </div>
+      <dl className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
+        <div className="min-w-0 px-4 py-3">
+          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.raisonSociale")}</dt>
+          <dd className="mt-0.5 truncate text-[13px]">{org.name}</dd>
+        </div>
+        <div className="min-w-0 px-4 py-3">
+          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.matricule")}</dt>
+          <dd className="num mt-0.5 truncate text-[13px]">{org.legalId ?? vide}</dd>
+        </div>
+        <div className="min-w-0 px-4 py-3">
+          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.adresse")}</dt>
+          <dd className="mt-0.5 truncate text-[13px]">{org.adresse ?? vide}</dd>
+        </div>
+      </dl>
+      {ouverte ? <FenetreDIdentite onFermer={() => setOuverte(false)} /> : null}
+    </section>
+  );
+}
+
+function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  const qc = useQueryClient();
+  const fige = org.legalId !== null;
+  const [nom, setNom] = useState(org.name);
+  const [matricule, setMatricule] = useState(org.legalId ?? "");
+  const [adresse, setAdresse] = useState(org.adresse ?? "");
+  const { vu, incomplet } = useMatriculeExamine(org.id, matricule, !fige);
+
+  const nomChange = nom.trim() !== org.name;
+  const matriculeChange = !fige && matricule.trim() !== "";
+  const adresseChange = adresse.trim() !== (org.adresse ?? "");
+
+  const enregistrer = useMutation({
+    mutationFn: async () => {
+      if (nomChange || matriculeChange) {
+        await office().identity.definirOrganisation({
+          tenantId: org.id,
+          name: nom.trim(),
+          legalId: fige ? org.legalId : matricule.trim() || null,
+          jurisdiction: org.jurisdiction,
+        });
+      }
+      if (adresseChange) await office().identity.poserAdresse(org.id, adresse.trim());
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["my-cabinets"] });
+      onFermer();
+    },
   });
-  const fuseau = useQuery({
-    queryKey: ["cab-fuseau", org.id],
-    queryFn: () => office().parametrage.fuseauDuCabinet(org.id),
-  });
-  const erreur = pack.error ?? fuseau.error;
-  if (erreur)
-    return (
-      <p role="alert" className="text-[12.5px] text-signal-stop">
-        {texteDeLErreur(erreur, OU, t("common.error"))}
-      </p>
-    );
-  if (pack.data === null) return <EmptyState>{t("reglages.compta.vide")}</EmptyState>;
-  // Sans fuseau, le cabinet n'a pas de jour : il le choisit d'abord (onglet du cabinet).
-  if (fuseau.data && !fuseau.data.aujourdhui)
-    return <EmptyState>{t("cab.settings.fuseau.aucun")}</EmptyState>;
-  const jour = fuseau.data?.aujourdhui;
-  if (!pack.data || !jour) return null;
-  return <ReglagesComptables cabinetId={org.id} packId={pack.data.id} jour={jour} />;
+
+  return (
+    <FenetreLaterale titre={t("cab.identite.titre")} onFermer={onFermer}>
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!enregistrer.isPending) enregistrer.mutate();
+        }}
+      >
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.identite.raisonSociale")}</span>
+          <input
+            required
+            value={nom}
+            onChange={(e) => setNom(e.target.value)}
+            className={CHAMP}
+            autoComplete="organization"
+          />
+        </label>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.identite.matricule")}</span>
+          {fige ? (
+            <>
+              <input readOnly value={matricule} className={`${CHAMP} num bg-muted`} />
+              <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                {t("cab.identite.matricule.fige")}
+              </span>
+            </>
+          ) : (
+            <>
+              <ChampDuMatricule
+                jurisdiction={org.jurisdiction}
+                value={matricule}
+                onChange={setMatricule}
+                className={`${CHAMP} num`}
+              />
+              <span role="status" className="mt-1 block text-[11.5px]">
+                {vu?.lettre === "discordante" ? (
+                  <span className="text-marigold">{t("cab.cli.matricule.lettre")}</span>
+                ) : vu ? (
+                  <span className="text-signal-ok">{t("cab.identite.matricule.conforme")}</span>
+                ) : incomplet ? (
+                  <span className="text-muted-foreground">
+                    {t("cab.identite.matricule.incomplet")}
+                  </span>
+                ) : null}
+              </span>
+            </>
+          )}
+        </label>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.identite.adresse")}</span>
+          <textarea
+            rows={3}
+            value={adresse}
+            onChange={(e) => setAdresse(e.target.value)}
+            className={CHAMP}
+            autoComplete="street-address"
+          />
+        </label>
+        {enregistrer.isError ? (
+          <p role="alert" className="text-[12.5px] text-signal-stop">
+            {texteDeLErreur(enregistrer.error, OU, t("common.error"))}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            className={BOUTON_PRINCIPAL}
+            disabled={
+              enregistrer.isPending ||
+              nom.trim() === "" ||
+              !(nomChange || matriculeChange || adresseChange)
+            }
+          >
+            {t("cab.identite.enregistrer")}
+          </button>
+          <button type="button" className={BOUTON_SECOND} onClick={onFermer}>
+            {t("common.cancel")}
+          </button>
+        </div>
+      </form>
+    </FenetreLaterale>
+  );
 }
 
 /* ====================================================== cabinet et équipe */
@@ -814,664 +870,5 @@ function Pourcentage({
       />
       <span className="text-[11px] text-muted-foreground">%</span>
     </span>
-  );
-}
-
-function Interrupteur({
-  actif,
-  label,
-  onChange,
-}: {
-  actif: boolean;
-  label: string;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={actif}
-      aria-label={label}
-      onClick={() => onChange(!actif)}
-      className={cn(
-        "relative h-[20px] w-[36px] border transition-colors",
-        actif ? "border-foreground bg-foreground" : "border-border bg-card",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute top-[3px] h-[12px] w-[12px] transition-[inset-inline-start]",
-          actif ? "bg-marigold" : "bg-border",
-        )}
-        style={{ insetInlineStart: actif ? "20px" : "3px" }}
-      />
-    </button>
-  );
-}
-
-/* ================================================== calendrier des échéances */
-
-function CalendrierDesEcheances() {
-  const { t } = useI18n();
-  const { org } = useCabinet();
-  const qc = useQueryClient();
-  const anneeCourante = new Date().getUTCFullYear();
-  const exercices = useMemo(
-    () => [anneeCourante - 1, anneeCourante, anneeCourante + 1],
-    [anneeCourante],
-  );
-  const [exercice, setExercice] = useState(anneeCourante);
-  const [secteur, setSecteur] = useState(TOUTES);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  const secteurs = useQuery({
-    queryKey: ["cab-secteurs", org.id],
-    queryFn: () => office().parametrage.secteursDuCabinet(org.id),
-  });
-  const calendrier = useQuery({
-    queryKey: ["cab-calendrier", org.id, exercice, secteur],
-    queryFn: () => office().parametrage.calendrierCabinet(org.id, exercice, secteur),
-  });
-
-  const rafraichir = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["cab-calendrier", org.id] }),
-      // Les calendriers des dossiers en dépendent : ils se redérivent.
-      qc.invalidateQueries({ queryKey: ["cab-echeances-derivation"] }),
-      qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
-    ]);
-
-  const regler = useMutation({
-    mutationFn: (input: { code: string; active: boolean; rappelJours: number }) =>
-      office().parametrage.definirObligation({
-        tenantId: org.id,
-        code: input.code,
-        exercice,
-        secteur,
-        active: input.active,
-        rappelJours: input.rappelJours,
-      }),
-    onSuccess: async () => {
-      setErreur(null);
-      await rafraichir();
-    },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
-
-  // Qui règle le calendrier : l'expert seul. Les autres le consultent.
-  const acces = useMonAcces(org.id);
-  const lectureSeule = acces.data?.role !== "expert";
-
-  const rows = calendrier.data ?? [];
-  const actives = rows.filter((o) => o.active).length;
-  // Une lecture qui échoue se dit ; sinon l'écran ressemblerait à un calendrier vide.
-  const echec = calendrier.error ?? secteurs.error ?? null;
-
-  const baseLegale = (o: ObligationDuCalendrier) =>
-    o.propre
-      ? t("cab.settings.cal.scope.propre")
-      : [o.article, o.texteSource].filter(Boolean).join(" · ");
-  const jourLimite = (o: ObligationDuCalendrier) =>
-    o.echeanceMois
-      ? `${String(o.echeanceJour).padStart(2, "0")}/${String(o.echeanceMois).padStart(2, "0")}`
-      : String(o.echeanceJour);
-
-  // Les colonnes : l'en-tête au bureau, le nom de chaque valeur sur la carte
-  // du téléphone.
-  const col = {
-    active: t("cab.settings.cal.col.active"),
-    obligation: t("cab.settings.cal.col.obligation"),
-    legal: t("cab.settings.cal.col.legal"),
-    periodicite: t("cab.settings.cal.col.periodicite"),
-    jour: t("cab.settings.cal.col.jour"),
-    rappel: t("cab.settings.cal.col.rappel"),
-    mandats: t("cab.settings.cal.col.mandats"),
-  };
-
-  return (
-    <div className="space-y-8">
-      <p className="max-w-[70ch] text-[13.5px] leading-[1.55] text-text-2">
-        {t("cab.settings.cal.lede")}
-      </p>
-      {lectureSeule && acces.data ? (
-        <p className="max-w-[70ch] border-s-2 border-marigold ps-3 text-[12.5px] text-muted-foreground">
-          {t("cab.settings.cal.lectureSeule")}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.exercice")}
-          </span>
-          <select
-            value={exercice}
-            onChange={(e) => setExercice(Number(e.target.value))}
-            className="num border border-border bg-card px-2.5 py-1.5 text-[12.5px]"
-          >
-            {exercices.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.secteur")}
-          </span>
-          <select
-            value={secteur}
-            onChange={(e) => setSecteur(e.target.value)}
-            className="border border-border bg-card px-2.5 py-1.5 text-[12.5px]"
-          >
-            <option value={TOUTES}>{t("cab.settings.cal.general")}</option>
-            {(secteurs.data ?? []).map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-[12px] text-muted-foreground">
-          {secteur === TOUTES
-            ? t("cab.settings.cal.lede.general", { exercice })
-            : t("cab.settings.cal.lede.secteur", { secteur, exercice })}
-        </p>
-      </div>
-
-      <section className="space-y-3">
-        <SectionTitle
-          action={
-            <span className="num text-[10.5px] text-muted-foreground">
-              {t("cab.settings.cal.resume", {
-                count: actives,
-                actives,
-                total: rows.length,
-                exercice,
-              })}
-            </span>
-          }
-        >
-          {t("cab.settings.cal.titre")}
-        </SectionTitle>
-
-        {echec ? (
-          <p role="alert" className="text-[12.5px] text-signal-stop">
-            {texteDeLErreur(echec, OU, t("common.error"))}
-          </p>
-        ) : null}
-        {erreur ? (
-          <p role="alert" className="text-[12.5px] text-signal-stop">
-            {erreur}
-          </p>
-        ) : null}
-
-        {calendrier.isPending ? (
-          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-        ) : rows.length === 0 ? (
-          <EmptyState>{t("cab.settings.cal.vide")}</EmptyState>
-        ) : (
-          <fieldset disabled={lectureSeule} className="contents">
-            {/* Au téléphone, une obligation par carte (`cab-table-empile`). */}
-            <div className="cab-table-empile overflow-x-auto border border-border bg-card">
-              <table className="min-w-full border-collapse text-[12.5px]">
-                <caption className="sr-only">{t("cab.settings.cal.titre")}</caption>
-                <thead>
-                  <tr className="border-b border-foreground">
-                    {[
-                      col.active,
-                      col.obligation,
-                      col.legal,
-                      col.periodicite,
-                      col.jour,
-                      col.rappel,
-                      col.mandats,
-                    ].map((h, i) => (
-                      <th
-                        key={h}
-                        scope="col"
-                        className={cn(
-                          "px-3 py-2 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground",
-                          i >= 4 ? "text-end" : "text-start",
-                        )}
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((o) => (
-                    <tr
-                      key={o.code}
-                      className={cn(
-                        "border-b border-border",
-                        o.active ? "" : "text-muted-foreground",
-                      )}
-                    >
-                      <td className="px-3 py-2">
-                        <Interrupteur
-                          actif={o.active}
-                          label={o.libelle}
-                          onChange={(v) =>
-                            regler.mutate({ code: o.code, active: v, rappelJours: o.rappelJours })
-                          }
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="block font-medium">{o.libelle}</span>
-                        <span
-                          className={cn(
-                            "block text-[10.5px]",
-                            o.propre ? "text-marigold-on-paper" : "text-muted-foreground",
-                          )}
-                        >
-                          {o.propre
-                            ? t("cab.settings.cal.scope.propre")
-                            : o.secteur === TOUTES
-                              ? t("cab.settings.cal.scope.toutes")
-                              : t("cab.settings.cal.scope.secteur")}
-                        </span>
-                        {/* Trois « Déclaration mensuelle TVA » ne se distinguent que
-                          par qui elles visent : la forme, le mode de dépôt, le régime. */}
-                        {o.propre ? null : (
-                          <span className="block text-[10.5px] text-muted-foreground">
-                            {viseeDe(o, t)}
-                          </span>
-                        )}
-                      </td>
-                      <td data-label={col.legal} className="px-3 py-2" title={o.regle}>
-                        <span className="num block text-[11px] text-signal-info">
-                          {baseLegale(o)}
-                        </span>
-                        <span className="block max-w-[34ch] text-[10.5px] leading-[1.35] text-muted-foreground">
-                          {o.regle}
-                        </span>
-                      </td>
-                      <td data-label={col.periodicite} className="whitespace-nowrap px-3 py-2">
-                        {PERIODICITES[o.periodicite]
-                          ? t(PERIODICITES[o.periodicite]!)
-                          : o.periodicite}
-                      </td>
-                      <td
-                        data-label={col.jour}
-                        className="num whitespace-nowrap px-3 py-2 text-end"
-                      >
-                        {jourLimite(o)}
-                      </td>
-                      <td data-label={col.rappel} className="whitespace-nowrap px-3 py-2 text-end">
-                        <select
-                          value={o.rappelJours}
-                          disabled={!o.active}
-                          aria-label={col.rappel}
-                          onChange={(e) =>
-                            regler.mutate({
-                              code: o.code,
-                              active: o.active,
-                              rappelJours: Number(e.target.value),
-                            })
-                          }
-                          className="num border border-border bg-card px-1.5 py-1 text-[11px] disabled:opacity-50"
-                        >
-                          {[...new Set([...RAPPELS, o.rappelJours])]
-                            .sort((a, b) => b - a)
-                            .map((j) => (
-                              <option key={j} value={j}>
-                                {t("cab.settings.cal.rappel.j", { days: j })}
-                              </option>
-                            ))}
-                        </select>
-                      </td>
-                      <td
-                        data-label={col.mandats}
-                        className="num whitespace-nowrap px-3 py-2 text-end"
-                      >
-                        {o.mandats}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </fieldset>
-        )}
-      </section>
-
-      {/* Le calendrier du cabinet est une décision de l'expert : la base le
-          refuse à tout autre rôle (ANO-012), l'écran ne le propose pas. */}
-      {lectureSeule ? null : (
-        <>
-          <ObligationPropre secteur={secteur} onAjoutee={rafraichir} />
-          <ReportsExceptionnels obligations={rows} onChange={rafraichir} />
-        </>
-      )}
-    </div>
-  );
-}
-
-/**
- * Les reports exceptionnels : une prorogation de l'administration, un report
- * accordé pour une période. La date légale ne change pas ; le calendrier des
- * dossiers suit la date reportée, et la date légale reste affichée à côté.
- */
-function ReportsExceptionnels({
-  obligations,
-  onChange,
-}: {
-  obligations: ObligationDuCalendrier[];
-  onChange: () => Promise<unknown>;
-}) {
-  const { t, locale } = useI18n();
-  const { org } = useCabinet();
-  const qc = useQueryClient();
-  const [code, setCode] = useState("");
-  const [periode, setPeriode] = useState("");
-  const [date, setDate] = useState("");
-  const [motif, setMotif] = useState("");
-  const [source, setSource] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  const reports = useQuery({
-    queryKey: ["cab-reports", org.id],
-    queryFn: () => office().parametrage.reportsDuCabinet(org.id),
-  });
-  // Une obligation ne paraît qu'une fois, même déclinée par forme ou par mode.
-  const choix = useMemo(() => {
-    const vus = new Map<string, string>();
-    for (const o of obligations) if (!vus.has(o.code)) vus.set(o.code, o.libelle);
-    return [...vus.entries()].sort((a, b) => a[1].localeCompare(b[1], locale));
-  }, [obligations, locale]);
-
-  const apres = async () => {
-    await qc.invalidateQueries({ queryKey: ["cab-reports", org.id] });
-    await onChange();
-  };
-  const poser = useMutation({
-    mutationFn: () =>
-      office().parametrage.poserReport({
-        tenantId: org.id,
-        code,
-        periode: periode.trim(),
-        nouvelleDate: date,
-        motif: motif.trim(),
-        source: source.trim() || null,
-      }),
-    onSuccess: async () => {
-      setErreur(null);
-      setMessage(t("cab.settings.cal.reports.pose"));
-      setPeriode("");
-      setDate("");
-      setMotif("");
-      setSource("");
-      await apres();
-    },
-    onError: (e: unknown) => {
-      setMessage(null);
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
-  });
-  const retirer = useMutation({
-    mutationFn: (id: string) => office().parametrage.retirerReport(org.id, id),
-    onSuccess: apres,
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
-
-  const pret = code !== "" && periode.trim() !== "" && date !== "" && motif.trim() !== "";
-  const champ =
-    "border border-border bg-card px-2.5 py-1.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring";
-  const etiquette = "text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
-  const lignes = reports.data ?? [];
-
-  return (
-    <section className="space-y-3">
-      <SectionTitle aide={t("cab.settings.cal.reports.lede")}>
-        {t("cab.settings.cal.reports.titre")}
-      </SectionTitle>
-
-      {reports.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(reports.error, OU, t("common.error"))}
-        </p>
-      ) : null}
-      {lignes.length === 0 ? (
-        <EmptyState>{t("cab.settings.cal.reports.vide")}</EmptyState>
-      ) : (
-        <ul className="divide-y divide-border border border-border bg-card">
-          {lignes.map((r) => (
-            <li
-              key={r.id}
-              className="flex flex-wrap items-baseline justify-between gap-3 px-3 py-2.5"
-            >
-              <div className="min-w-0">
-                <p className="text-[13px] font-medium">
-                  {r.libelle ?? r.code}{" "}
-                  <span className="num text-[11px] font-normal text-muted-foreground">
-                    {r.periode} <Fleche /> {dateEnChiffres(r.nouvelleDate, locale)}
-                  </span>
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {t(`cab.settings.cal.reports.origine.${r.origine}`)} · {r.motif}
-                  {r.source ? ` · ${r.source}` : ""}
-                </p>
-              </div>
-              {r.origine === "report_cabinet" ? (
-                <button
-                  type="button"
-                  disabled={retirer.isPending}
-                  onClick={() => retirer.mutate(r.id)}
-                  className="border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground disabled:opacity-40"
-                >
-                  {t("common.retirer")}
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="border border-s-2 border-border border-s-marigold bg-card p-4">
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr]">
-          <label className="flex flex-col gap-1">
-            <span className={etiquette}>{t("cab.settings.cal.reports.obligation")}</span>
-            <select value={code} onChange={(e) => setCode(e.target.value)} className={champ}>
-              <option value="" />
-              {choix.map(([c, l]) => (
-                <option key={c} value={c}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={etiquette}>{t("common.periode")}</span>
-            <input
-              value={periode}
-              onChange={(e) => setPeriode(e.target.value)}
-              placeholder={t("cab.settings.cal.reports.periode.aide")}
-              className={cn(champ, "num")}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={etiquette}>{t("cab.settings.cal.reports.date")}</span>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className={cn(champ, "num")}
-            />
-          </label>
-          <label className="flex flex-col gap-1 sm:col-span-2 xl:col-span-2">
-            <span className={etiquette}>{t("common.motif")}</span>
-            <input value={motif} onChange={(e) => setMotif(e.target.value)} className={champ} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={etiquette}>{t("common.source")}</span>
-            <input
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              placeholder={t("cab.settings.cal.reports.source.aide")}
-              className={champ}
-            />
-          </label>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={!pret || poser.isPending}
-            onClick={() => poser.mutate()}
-            className="border border-foreground px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background disabled:opacity-40"
-          >
-            {t("cab.settings.cal.reports.poser")}
-          </button>
-          {message ? <span className="text-[12.5px] text-signal-ok">{message}</span> : null}
-          {erreur ? (
-            <span role="alert" className="text-[12.5px] text-signal-stop">
-              {erreur}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ObligationPropre({
-  secteur,
-  onAjoutee,
-}: {
-  secteur: string;
-  onAjoutee: () => Promise<unknown>;
-}) {
-  const { t } = useI18n();
-  const { org } = useCabinet();
-  const [libelle, setLibelle] = useState("");
-  const [periodicite, setPeriodicite] = useState("mensuelle");
-  const [jour, setJour] = useState("");
-  const [mois, setMois] = useState("");
-  const [regle, setRegle] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  const creer = useMutation({
-    mutationFn: () =>
-      office().parametrage.creerObligationPropre({
-        tenantId: org.id,
-        libelle: libelle.trim(),
-        periodicite,
-        echeanceJour: Number(jour),
-        echeanceMois: periodicite === "annuelle" ? Number(mois) : null,
-        regle: regle.trim(),
-        secteur,
-      }),
-    onSuccess: async () => {
-      setErreur(null);
-      setMessage(t("cab.settings.cal.propre.ajoutee"));
-      setLibelle("");
-      setJour("");
-      setMois("");
-      setRegle("");
-      await onAjoutee();
-    },
-    onError: (e: unknown) => {
-      setMessage(null);
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
-  });
-
-  const pret =
-    libelle.trim() !== "" &&
-    regle.trim() !== "" &&
-    jour !== "" &&
-    (periodicite !== "annuelle" || mois !== "");
-  const champ =
-    "border border-border bg-card px-2.5 py-1.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring";
-
-  return (
-    <section className="border border-s-2 border-border border-s-marigold bg-card p-4">
-      <p className="flex items-center text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-        {t("cab.settings.cal.propre.titre")}
-        <Aide
-          titre={t("cab.settings.cal.propre.titre")}
-          paragraphes={[{ texte: t("cab.settings.cal.propre.lede") }]}
-        />
-      </p>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
-        <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.propre.libelle")}
-          </span>
-          <input value={libelle} onChange={(e) => setLibelle(e.target.value)} className={champ} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.col.periodicite")}
-          </span>
-          <select
-            value={periodicite}
-            onChange={(e) => setPeriodicite(e.target.value)}
-            className={champ}
-          >
-            {Object.keys(PERIODICITES).map((p) => (
-              <option key={p} value={p}>
-                {t(PERIODICITES[p]!)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.propre.jour")}
-          </span>
-          <input
-            type="number"
-            min={1}
-            max={28}
-            value={jour}
-            onChange={(e) => setJour(e.target.value)}
-            className={cn(champ, "num")}
-          />
-        </label>
-        {periodicite === "annuelle" ? (
-          <label className="flex flex-col gap-1">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {t("cab.settings.cal.propre.mois")}
-            </span>
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={mois}
-              onChange={(e) => setMois(e.target.value)}
-              className={cn(champ, "num")}
-            />
-          </label>
-        ) : null}
-        <label className="flex flex-col gap-1 sm:col-span-2 xl:col-span-4">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.settings.cal.propre.regle")}
-          </span>
-          <input value={regle} onChange={(e) => setRegle(e.target.value)} className={champ} />
-        </label>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={!pret || creer.isPending}
-          onClick={() => creer.mutate()}
-          className="border border-foreground px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background disabled:opacity-40"
-        >
-          {t("cab.settings.cal.propre.ajouter")}
-        </button>
-        {message ? <span className="text-[12.5px] text-signal-ok">{message}</span> : null}
-        {erreur ? (
-          <span role="alert" className="text-[12.5px] text-signal-stop">
-            {erreur}
-          </span>
-        ) : null}
-      </div>
-    </section>
   );
 }

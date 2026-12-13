@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -72,10 +73,6 @@ function complet(b: Brouillon): (Omit<FormatDImport, "id"> & { id: string | null
   if (b.entete && b.colonnes.some((c) => !c.entete.trim())) return null;
   return { ...b, logiciel, separateur, decimale, formatDate };
 }
-
-const CHAMP_DE_SAISIE = "mt-1.5 w-full border border-border bg-background px-3 py-2 text-[13px]";
-const ETIQUETTE =
-  "block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground";
 
 export function FormatsDImport({
   cabinetId,
@@ -225,7 +222,7 @@ export function FormatsDImport({
               value={brouillon.libelle}
               maxLength={80}
               onChange={(e) => poser({ libelle: e.target.value })}
-              className={CHAMP_DE_SAISIE}
+              className={CHAMP}
             />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -386,7 +383,7 @@ function Choix({
   return (
     <label className="block">
       <span className={ETIQUETTE}>{etiquette}</span>
-      <select value={valeur} onChange={(e) => onChoix(e.target.value)} className={CHAMP_DE_SAISIE}>
+      <select value={valeur} onChange={(e) => onChoix(e.target.value)} className={CHAMP}>
         <option value="" disabled>
           {t("cab.formats.choisir")}
         </option>

@@ -2108,7 +2108,6 @@ export const fr = {
   "cab.echeances.source": "Dates dérivées du pack de juridiction, jamais écrites en dur.",
   "cab.echeances.panel.kicker": "Lecture",
   "cab.echeances.panel": "En retard : {late} · sous sept jours : {week}.",
-  "cab.settings.title": "Réglages de la comptabilité",
   "cab.export.kicker": "Sortie de données · aucun verrou",
   "cab.export.title": "Exports des écritures",
   "cab.export.lede":
@@ -2328,7 +2327,7 @@ export const fr = {
   "cab.settings.tab.cabinet": "Comptabilité et équipe",
   "cab.settings.tab.calendrier": "Calendrier des échéances",
   "cab.settings.tab.integrations": "Intégrations et API",
-  "cab.settings.tab.comptabilite": "Comptabilité",
+  "cab.settings.tab.comptabilite": "Règles comptables",
   "reglages.compta.portee": "Voir et arrêter pour",
   "reglages.compta.portee.cabinet": "Toute la comptabilité",
   "reglages.compta.aConfirmer": "Défaut à confirmer par un expert-comptable",
@@ -6220,6 +6219,16 @@ export const fr = {
   /* ---------------------------------------- la fabrique de lecteurs · cabinet */
 
   "cab.nav.lecteurs": "Lecteurs",
+  "cab.nav.profil": "Mon profil",
+  "cab.identite.titre": "Identité",
+  "cab.identite.raisonSociale": "Raison sociale",
+  "cab.identite.matricule": "Matricule fiscal",
+  "cab.identite.matricule.fige": "Inscrit une fois, il ne change plus.",
+  "cab.identite.matricule.conforme": "Format et lettre de contrôle conformes.",
+  "cab.identite.matricule.incomplet": "Matricule incomplet.",
+  "cab.identite.adresse": "Adresse",
+  "cab.identite.enregistrer": "Enregistrer l’identité",
+  "cab.identite.vide": "Non renseigné",
   "cab.lecteurs.kicker": "Fabrique de lecteurs",
   "cab.lecteurs.title": "Lecteurs spécialisés",
   "cab.lecteurs.lede":
