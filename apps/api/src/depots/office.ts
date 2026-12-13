@@ -561,6 +561,42 @@ export const office = {
     return id;
   },
 
+  /**
+   * QUALIFIER LE TIMBRE d'un avoir (décision du dirigeant, 13 décembre 2026) : le cabinet qui
+   * supervise le dossier dit ce qu'est le timbre imprimé (`ref.qualifications_du_timbre_d_avoir`).
+   * Un fait daté, à son nom, gardé dans la piste d'audit ; le plus récent fait foi. Puis la
+   * proposition se relit. Une pièce qui porte déjà une écriture vivante ne se qualifie plus ici.
+   */
+  async qualifierLeTimbre(
+    db: Requete,
+    pieceId: string,
+    qualification: string,
+  ): Promise<PropositionDePiece> {
+    if (!ID.safeParse(pieceId).success || typeof qualification !== "string")
+      throw refusMetier("refus.timbre.saisie");
+    if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.timbre.ecriture_vivante");
+    await db.query(`select public.timbre_d_avoir_qualifier($1, $2)`, [pieceId, qualification]);
+    return office.propositionDePiece(db, pieceId);
+  },
+
+  /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots (`ref`). */
+  async qualificationsDuTimbre(
+    db: Requete,
+    locale: string,
+  ): Promise<Array<{ code: string; libelle: string }>> {
+    const { rows } = await db.query<{ code: string; libelle: string }>(
+      `select q.code, coalesce(ld.value, lf.value, q.code) as libelle
+         from ref.qualifications_du_timbre_d_avoir q
+         left join ref_labels_v ld on ld.ns = 'qualification_timbre_avoir' and ld.key = q.code
+                                  and ld.locale = $1
+         left join ref_labels_v lf on lf.ns = 'qualification_timbre_avoir' and lf.key = q.code
+                                  and lf.locale = 'fr'
+        order by q.ordre`,
+      [locale],
+    );
+    return rows;
+  },
+
   /** La facture identique déjà comptabilisée : l'écran le dit avant le geste. */
   async dejaComptabilisee(db: Requete, pieceId: string): Promise<MemeFactureInscrite | null> {
     if (!ID.safeParse(pieceId).success) throw refusMetier("refus.avoir.saisie");

@@ -2459,7 +2459,14 @@ export type ReserveDeProposition =
     }
   | { code: "droit_au_cout"; droit: string }
   /** Un avoir écrit sans sa facture d'origine : solde provisoire (13 décembre 2026). */
-  | { code: "facture_d_origine_non_rattachee" };
+  | { code: "facture_d_origine_non_rattachee" }
+  /**
+   * L'avoir imprime un timbre (un droit par pièce) que l'écriture n'extourne pas : le cabinet
+   * le qualifie avant de valider (décision du dirigeant, 13 décembre 2026).
+   */
+  | { code: "timbre_a_qualifier" }
+  /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
+  | { code: "timbre_discordant" };
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =
@@ -2608,6 +2615,14 @@ export interface OfficeRepository {
    * `refus.avoir.*` (droits, facture d'un autre dossier ou d'un autre sens).
    */
   rattacherLaFacture(pieceId: string, factureId: string): Promise<PropositionDePiece>;
+  /**
+   * QUALIFIER LE TIMBRE imprimé sur un avoir (13 décembre 2026) : un code de
+   * `ref.qualifications_du_timbre_d_avoir`, un fait daté, puis la proposition relue.
+   * `refus.timbre.*` (droits, saisie, écriture déjà vivante).
+   */
+  qualifierLeTimbre(pieceId: string, qualification: string): Promise<PropositionDePiece>;
+  /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots dans la langue. */
+  qualificationsDuTimbre(locale: string): Promise<Array<{ code: string; libelle: string }>>;
   /** Les factures comptabilisées du même dossier et du même sens, pour un avoir. */
   facturesARattacher(pieceId: string): Promise<FactureARattacher[]>;
   /** La facture identique déjà comptabilisée dans le dossier, ou rien. */

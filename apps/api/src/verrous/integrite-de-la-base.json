@@ -56,6 +56,7 @@
     "origine_du_cours": "select code from ref.rangs_des_cours",
     "paiement_motif_annulation": "select code from ref.paiement_motifs_annulation",
     "prestataire_paiement": "select code from facturation.prestataires_paiement",
+    "qualification_timbre_avoir": "select code from ref.qualifications_du_timbre_d_avoir",
     "reglage_comptable": "select code from ref.reglages_comptables",
     "reglage_comptable_option": "select reglage || ':' || code from ref.reglages_comptables_options",
     "reglage_sujet": "select code from ref.reglages_comptables_sujets",

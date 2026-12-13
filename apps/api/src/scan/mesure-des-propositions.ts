@@ -88,8 +88,9 @@ export interface CasDeMesure {
   /**
    * Le contrôle qui DOIT poser une réserve : une écriture exacte sans elle est
    * fausse — la pièce passerait sans que le cabinet sache pourquoi douter.
+   * Plusieurs codes : chacune doit se poser.
    */
-  reserve?: string;
+  reserve?: string | readonly string[];
   /**
    * Le motif du refus quand ne rien proposer est juste : un refus pour une
    * autre raison n'est pas juste (le cabinet ne saurait pas quoi faire).
@@ -293,14 +294,33 @@ const ACHAT_SIMPLE: CasDeMesure["attendu"] = {
 };
 /**
  * L'avoir aux montants d'ACHAT_SIMPLE, sans facture d'origine : chaque ligne
- * contre-passée, le fournisseur au débit de 1 470,126.
+ * contre-passée, SAUF le droit fixé par pièce. Règle du dirigeant (13 décembre
+ * 2026, CDET art. 117 et 119) : le timbre ne s'extourne jamais d'office ; le
+ * fournisseur au débit du net crédité (1 469,126), et le cabinet qualifie le
+ * timbre (réserve « timbre à qualifier »). Aucun montant d'ajustement.
  */
-const AVOIR_SIMPLE: CasDeMesure["attendu"] = {
-  journal: ACHAT_SIMPLE!.journal,
-  lignes: ACHAT_SIMPLE!.lignes.map(
-    ([compte, debit, credit, ...taxe]) => [compte, credit, debit, ...taxe] as LigneAttendue,
-  ),
-};
+const AVOIR_SIMPLE: CasDeMesure["attendu"] = (() => {
+  const parPiece = new Set(
+    DROITS_D_ESSAI.filter((d) => d.documentKind === "facture_achat" && d.fixedAmount !== null).map(
+      (d) => d.accountCode,
+    ),
+  );
+  const millimes = (x: string) => BigInt(x.replace(".", ""));
+  const timbres = ACHAT_SIMPLE!.lignes.filter(([c]) => parPiece.has(c));
+  if (timbres.length !== 1) throw new Error("ACHAT_SIMPLE porte un seul droit fixé par pièce");
+  const [tiers] = ACHAT_SIMPLE!.lignes.slice(-1) as [LigneAttendue];
+  const net = (millimes(tiers[2]) - millimes(timbres[0]![1])).toString();
+  return {
+    journal: ACHAT_SIMPLE!.journal,
+    lignes: ACHAT_SIMPLE!.lignes.flatMap(([compte, debit, credit, ...taxe]): LigneAttendue[] =>
+      parPiece.has(compte)
+        ? []
+        : compte === tiers[0]
+          ? [[compte, `${net.slice(0, -3)}.${net.slice(-3)}`, "0"]]
+          : [[compte, credit, debit, ...taxe] as LigneAttendue],
+    ),
+  };
+})();
 const SIMPLE = {
   lignes: [{ code: "TVA19", ht: "1 234,560" }],
   droits: [{ code: "DROIT_TIMBRE", montant: "1,000" }],
@@ -937,7 +957,7 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     // propose en contre-passation de ce qu'il imprime, au côté lu, ET avec la
     // réserve qui dit le solde provisoire. Jamais un achat : le 401 au débit.
     attendu: AVOIR_SIMPLE,
-    reserve: "facture_d_origine_non_rattachee",
+    reserve: ["facture_d_origine_non_rattachee", "timbre_a_qualifier"],
   },
   {
     /*
@@ -950,7 +970,7 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     lecture: facture({ ...SIMPLE, titre: "إشعار دائن رقم 2026/0045" }),
     // Comme l'avoir français (règle du 13 décembre 2026).
     attendu: AVOIR_SIMPLE,
-    reserve: "facture_d_origine_non_rattachee",
+    reserve: ["facture_d_origine_non_rattachee", "timbre_a_qualifier"],
   },
   {
     /*
@@ -1528,11 +1548,13 @@ export function jouer(cas: CasDeMesure): Issue {
   const reserveDite = (code: string) =>
     jugement.motifs.some((m) => m.code === code && m.statut === "reserve") ||
     (p.ok && (p.reserves ?? []).some((x) => x.code === code));
-  const reserveAbsente = cas.reserve !== undefined && !reserveDite(cas.reserve);
+  const attendues_ = typeof cas.reserve === "string" ? [cas.reserve] : (cas.reserve ?? []);
+  const taisue = attendues_.find((c) => !reserveDite(c));
+  const reserveAbsente = taisue !== undefined;
   if (!p.ok) {
     const motif = motifDuRefus(jugement, p.raisonCode);
     if (cas.attendu === null && reserveAbsente)
-      return { type: "aucune", motif: `${motif} — réserve « ${cas.reserve} » attendue, absente` };
+      return { type: "aucune", motif: `${motif} — réserve « ${taisue} » attendue, absente` };
     if (cas.attendu === null && cas.refus !== undefined && motif !== cas.refus)
       return { type: "aucune", motif: `${motif} — refus « ${cas.refus} » attendu` };
     return cas.attendu === null ? { type: "refus_juste", motif } : { type: "aucune", motif };
@@ -1549,7 +1571,7 @@ export function jouer(cas: CasDeMesure): Issue {
     causes.push(`journal ${e.journal} ≠ ${cas.attendu.journal}`);
   if (lues.join() !== attendues.join())
     causes.push(`lignes ${lues.join(" ; ")} ≠ ${attendues.join(" ; ")}`);
-  if (reserveAbsente) causes.push(`réserve « ${cas.reserve} » attendue, absente`);
+  if (reserveAbsente) causes.push(`réserve « ${taisue} » attendue, absente`);
   // Une pièce en devise : chaque ligne dit son montant d'origine, et le cours.
   const origines = (cas.attendu.origines ?? []).map(([c, m]) => `${c}|${decimal(m)}`).sort();
   const originesLues = e.lignes

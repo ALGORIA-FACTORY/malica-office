@@ -97,6 +97,7 @@
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater",
+        "public.timbre_d_avoir_qualifier",
         "public.piece_note_ecrire"
       ]
     },
@@ -270,6 +271,11 @@
       "objet": "capture.recu_paiements",
       "privilege": "INSERT",
       "chemins": ["public.recu_attester_paiements"]
+    },
+    {
+      "objet": "capture.timbres_d_avoir_qualifies",
+      "privilege": "INSERT",
+      "chemins": ["public.timbre_d_avoir_qualifier"]
     },
     {
       "objet": "capture.token_plan",

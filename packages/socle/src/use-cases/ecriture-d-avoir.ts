@@ -265,6 +265,12 @@ export function ecritureDAvoir(p: {
    * déjà comptabilisés sur cette facture : ce qu'ils ont repris (MAL-05).
    */
   dejaRepris?: readonly LigneDeLaFacture[];
+  /**
+   * Les droits PAR PIÈCE de la facture que l'avoir ne reprend pas (le timbre, décision du
+   * dirigeant du 13 décembre 2026 : exigible à l'émission, jamais extourné par défaut). Ils
+   * restent à la facture : un avoir qui reprend tout le reste est total (« selon l'avoir »).
+   */
+  horsReprise?: ReadonlySet<string>;
 }): ResultatDAvoir {
   const n = p.decimales;
   const u = (s: string) => enUnitesExactes(s, n);
@@ -322,9 +328,13 @@ export function ecritureDAvoir(p: {
   // même taux reprennent ensemble, jamais chacune toute la facture.
   const bases = cumuler(lues, (a, b) => ({ code: a.code, ht: a.ht + b.ht, tva: a.tva + b.tva }));
   const droits = cumuler(droitsLus, (a, b) => ({ code: a.code, montant: a.montant + b.montant }));
+  // Ce que la facture laisse hors reprise (le timbre) n'empêche pas un avoir d'être total.
+  const horsReprise = lignes
+    .filter((l) => l.nature === "droit" && l.droit_code && p.horsReprise?.has(l.droit_code))
+    .reduce((s, l) => s + cote(l), 0n);
   const traitement =
     p.ecriture === "selon_avoir"
-      ? totalAvoir === totalFacture
+      ? totalAvoir === totalFacture - horsReprise
         ? "extourne"
         : "rabais"
       : p.ecriture;
@@ -565,5 +575,118 @@ export function contrePasser<
     ...p,
     pivot: { ...p.pivot, lines: p.pivot.lines.map(inverser) },
     lignes: p.lignes.map(inverser),
+  };
+}
+
+/**
+ * LE TIMBRE D'UN AVOIR (décision du dirigeant, 13 décembre 2026 ; CDET art. 117 et 119) : le
+ * droit PAR PIÈCE est exigible à l'émission de la facture, et un avoir ne l'extourne jamais par
+ * défaut. Ce que l'avoir imprime, sans ses droits par pièce : les droits gardés, le total crédité
+ * sans eux (le total imprimé moins ce qui est retiré, jamais un montant d'ajustement), et ce qui
+ * est retiré. Pure.
+ */
+export function horsDeLaReprise(
+  avoir: { droits: ReadonlyArray<{ code: string; montant: string }>; ttc: string },
+  parPiece: ReadonlySet<string>,
+  decimales: number,
+): {
+  droits: Array<{ code: string; montant: string }>;
+  ttc: string;
+  retires: Array<{ code: string; montant: string }>;
+} {
+  const u = (s: string) => enUnitesExactes(s, decimales);
+  const retires = avoir.droits.filter((d) => parPiece.has(d.code) && u(d.montant) !== 0n);
+  const retire = retires.reduce((s, d) => s + u(d.montant), 0n);
+  return {
+    droits: avoir.droits.filter((d) => !retires.includes(d)),
+    ttc: depuisUniteMineure(Number(u(avoir.ttc) - retire), decimales),
+    retires: [...retires],
+  };
+}
+
+/**
+ * LA CONCORDANCE DU TIMBRE (décision du dirigeant, 13 décembre 2026, 14 h 37) : le signe que la
+ * qualification suppose (+1 compris dans le net crédité, 0 hors du net, -1 retranché du net) est
+ * celui de CHAQUE droit par pièce que l'avoir imprime. Des signes mêlés : le sens est ambigu, rien
+ * ne concorde. Pure.
+ */
+export function leTimbreConcorde(
+  retires: ReadonlyArray<{ montant: string }>,
+  signe: -1 | 0 | 1,
+  decimales: number,
+): boolean {
+  const signes = new Set(
+    retires.map((d) => {
+      const m = enUnitesExactes(d.montant, decimales);
+      return m > 0n ? 1 : m < 0n ? -1 : 0;
+    }),
+  );
+  return signes.size === 1 && signes.has(signe);
+}
+
+/**
+ * LE NOUVEAU TIMBRE, à la charge de l'acheteur (décision du dirigeant, 13 décembre 2026, 14 h 37) :
+ * à l'écriture de l'avoir hors timbre, chaque droit s'ajoute du côté du tiers (au débit du 6654 à
+ * l'achat, au crédit du 4371 à la vente), et le tiers se réduit d'autant. Les totaux ne changent
+ * pas ; aucun montant n'est créé. `null` quand le tiers n'est pas une ligne unique, ou que le droit
+ * l'épuiserait : l'écriture ne se compose pas. Pure.
+ */
+export function avecLeNouveauTimbre<
+  P extends {
+    pivot: PivotV1;
+    lignes: ReadonlyArray<{
+      account_code: string;
+      libelle: string;
+      debit: string;
+      credit: string;
+      tax_code: string | null;
+    }>;
+  },
+>(
+  p: P,
+  x: {
+    tiers: string;
+    droits: ReadonlyArray<{ compte: string; libelle: string; montant: string }>;
+    decimales: number;
+  },
+): P | null {
+  const u = (s: string) => enUnitesExactes(s, x.decimales);
+  const enTexte = (m: bigint) => depuisUniteMineure(Number(m), x.decimales);
+  const charge = x.droits.reduce(
+    (s, d) => s + (u(d.montant) < 0n ? -u(d.montant) : u(d.montant)),
+    0n,
+  );
+  const tiers = p.lignes.filter((l) => l.account_code === x.tiers);
+  if (tiers.length !== 1 || charge === 0n) return null;
+  const auDebit = u(tiers[0]!.debit) > 0n;
+  const reste = u(auDebit ? tiers[0]!.debit : tiers[0]!.credit) - charge;
+  if (reste <= 0n) return null;
+  const cote = (m: bigint) =>
+    auDebit ? { debit: enTexte(m), credit: "0" } : { debit: "0", credit: enTexte(m) };
+  const droits = x.droits.map((d) => ({
+    account_code: d.compte,
+    libelle: d.libelle,
+    ...cote(u(d.montant) < 0n ? -u(d.montant) : u(d.montant)),
+    tax_code: null,
+  }));
+  const lignes = [
+    ...p.lignes.map((l) => (l.account_code === x.tiers ? { ...l, ...cote(reste) } : l)),
+    ...droits,
+  ];
+  return {
+    ...p,
+    pivot: {
+      ...p.pivot,
+      lines: [
+        ...p.pivot.lines.map((l) => (l.account_code === x.tiers ? { ...l, ...cote(reste) } : l)),
+        ...droits.map((d) => ({
+          account_code: d.account_code,
+          label: d.libelle,
+          debit: d.debit,
+          credit: d.credit,
+        })),
+      ],
+    },
+    lignes,
   };
 }
