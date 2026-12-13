@@ -64,7 +64,17 @@ vi.mock("@tanstack/react-query", () => ({
         ecritureId: `ecriture-${i}`,
         montant: null,
       }));
-    if (k === "cab-acces") data = { role: "expert", plateforme: false };
+    if (k === "mon-acces")
+      data = {
+        role: "expert",
+        plateforme: false,
+        droits: [
+          "cabinet.indicateurs",
+          "cabinet.parametrer",
+          "cabinet.equipe",
+          "cabinet.abonnements",
+        ],
+      };
     if (k === "cab-conseil-stats") data = { totaux: { enAttente: 0 } };
     if (k === "cab-honoraires-synthese") data = { nbRetard: 0 };
     if (k === "ref-pack") data = null;
@@ -114,11 +124,17 @@ describe("une journée de comptabilité compréhensible et actionnable", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Commencer la revue" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Fermer le fil de Malica" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Outils et réglages" }).getAttribute("aria-expanded"),
-    ).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Outils et réglages" }));
-    expect(screen.getByRole("link", { name: "Réglages" })).toBeTruthy();
+    // Trois entrées et Réglages en bas ; les pages de l'entrée ouverte en onglets.
+    for (const entree of ["Au quotidien", "Dossiers", "Pilotage", "Réglages"]) {
+      expect(screen.getByRole("link", { name: entree })).toBeTruthy();
+    }
+    expect(screen.getByRole("link", { name: "Au quotidien" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Aujourd'hui" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Échéances" })).toBeTruthy();
   });
   it("une panne n'affiche pas une file à jour", () => {
     donnees.panne = true;

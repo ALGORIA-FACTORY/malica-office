@@ -104,6 +104,7 @@ for (const largeur of [390, 1440]) {
       if (chemin === "pilotage") {
         await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveCount(1);
         await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveText("Pilotage");
+        await expect(page.locator('.cab-topbar a[aria-current="page"]')).toHaveText("Indicateurs");
       }
       const debordement = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

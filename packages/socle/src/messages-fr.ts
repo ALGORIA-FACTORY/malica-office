@@ -1254,7 +1254,6 @@ export const fr = {
   "cab.banque.orphansbook": "\u00c9critures sans ligne de relev\u00e9",
   "cab.noorg": "Aucune organisation de comptabilité. Créez-en une pour superviser vos clients.",
   "cab.today.title": "Aujourd'hui",
-  "cab.nav.group.cabinet": "Outils et réglages",
   "cab.search": "Tout chercher",
   "cab.today.summary": "{pieces} dans la file · {mandats}.",
   "cab.today.summary.pieces": "{count} pièces",
@@ -1344,11 +1343,8 @@ export const fr = {
   "cab.queue.libelle": "Libellé",
   "cab.queue.status": "Statut",
   "cab.queue.open": "Ouvrir",
-  "cab.nav.group.file": "Au quotidien",
-  "cab.nav.group.portefeuille": "Relation clients",
   "cab.nav.notifications": "Notifications",
-  "cab.nav.dossier": "Dossier courant",
-  "cab.nav.pilotage": "Pilotage",
+  "cab.nav.pilotage": "Indicateurs",
   "cab.conseil.title": "Conseil",
   "cab.conseil.tab.questions": "Questions des clients",
   "cab.conseil.tab.corpus": "Corpus réglementaire",
@@ -7298,6 +7294,14 @@ export const fr = {
     "Elle quitte votre espace privé : la société et votre comptable la verront.",
   "pme.famille.prive.transmettre.oui": "Oui, transmettre",
   "pme.famille.sansComptable": "Aucun comptable lié",
+  "cab.nav.section.quotidien": "Au quotidien",
+  "cab.nav.section.dossiers": "Dossiers",
+  "cab.nav.section.cabinet": "Pilotage",
+  "cab.nav.livres": "Livres",
+  "cab.horsDuRole.titre": "Page hors de votre rôle",
+  "cab.horsDuRole.texte":
+    "Votre rôle dans cette comptabilité n'ouvre pas cette page. Le responsable de la comptabilité peut vous l'ouvrir.",
+  "cab.horsDuRole.retour": "Revenir à Aujourd'hui",
 } as const;
 
 export type MessageKey = keyof typeof fr;

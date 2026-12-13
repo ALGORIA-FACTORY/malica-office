@@ -128,6 +128,10 @@ export const DROITS = [
   "circuit.recevoir",
   "piece.supprimer_toutes",
   "livres.tenir",
+  "cabinet.indicateurs",
+  "cabinet.parametrer",
+  "cabinet.equipe",
+  "cabinet.abonnements",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
