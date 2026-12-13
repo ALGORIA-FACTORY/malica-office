@@ -186,6 +186,18 @@ export const fr = {
   "plan.restore": "Rendre au pack",
   "plan.choose": "Choisir un compte",
   "plan.open": "Ouvrir",
+  "plan.ferme": "Fermé",
+  "plan.fermes": "Fermés",
+  "plan.rouvrir": "Rouvrir",
+  "plan.sous.titre": "Ajouter un sous-compte · {parent}",
+  "plan.sous.lede":
+    "Le numéro proposé est le prochain libre sous {parent} ; vous pouvez le changer. Chaque règle est revérifiée à l’enregistrement.",
+  "plan.sous.chiffres": "Le numéro ne contient que des chiffres.",
+  "plan.sous.prolonge": "Le numéro prolonge {parent}, par exemple {parent}1.",
+  "plan.sous.existe": "Le compte {compte} existe déjà dans le plan.",
+  "plan.sous.ferme":
+    "Le compte {compte} existe, fermé : rouvrez-le plutôt que d’en ouvrir un second.",
+  "plan.sous.libre": "Numéro libre sous {parent}.",
   "plan.close": "Fermer",
   "plan.close.confirmer": "Confirmer la fermeture",
   "plan.suite": "Afficher {n} de plus ({total} au total)",
@@ -2719,6 +2731,8 @@ export const fr = {
   "refus.motif.inconnu": "Ce motif n’existe pas : choisissez-en un dans la liste.",
   "refus.motif.note_requise": "Ce motif demande une note : dites pourquoi.",
   "refus.ecriture.proposee_hors_plan": "Ce compte n’existe pas dans le plan comptable : {compte}.",
+  "refus.plan.compte_ferme":
+    "Le compte {compte} a été fermé : rouvrez-le depuis le plan comptable plutôt que d’en ouvrir un second.",
   "refus.plan.compte_livre":
     "Le compte {compte} existe déjà dans le plan livré : ouvrez une subdivision ({compte}1, {compte}2…) plutôt qu’un doublon.",
   "refus.plan.rattachement_absent":

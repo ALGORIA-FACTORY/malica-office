@@ -178,6 +178,17 @@ export const ar: Dict = {
   "plan.restore": "العودة إلى الحزمة",
   "plan.choose": "اختيار حساب",
   "plan.open": "فتح",
+  "plan.ferme": "مُغلق",
+  "plan.fermes": "المُغلقة",
+  "plan.rouvrir": "إعادة الفتح",
+  "plan.sous.titre": "إضافة حساب فرعي · {parent}",
+  "plan.sous.lede":
+    "الرقم المقترح هو التالي المتاح تحت {parent}، ويمكنك تغييره. تُعاد مراجعة كل قاعدة عند الحفظ.",
+  "plan.sous.chiffres": "لا يحتوي الرقم إلا على أرقام.",
+  "plan.sous.prolonge": "الرقم امتداد لـ {parent}، مثلًا {parent}1.",
+  "plan.sous.existe": "الحساب {compte} موجود مسبقًا في المخطط.",
+  "plan.sous.ferme": "الحساب {compte} موجود ومُغلق: أعِد فتحه بدل فتح حساب ثانٍ.",
+  "plan.sous.libre": "رقم متاح تحت {parent}.",
   "plan.close": "إغلاق",
   "plan.close.confirmer": "تأكيد الإغلاق",
   "plan.suite": "عرض {n} إضافية ({total} في المجموع)",
@@ -2551,6 +2562,7 @@ export const ar: Dict = {
   "refus.motif.inconnu": "هذا السبب غير موجود: اختر واحدًا من القائمة.",
   "refus.motif.note_requise": "هذا السبب يتطلّب ملاحظة: اذكر السبب.",
   "refus.ecriture.proposee_hors_plan": "هذا الحساب غير موجود في مخطط الحسابات: {compte}.",
+  "refus.plan.compte_ferme": "أُغلق الحساب {compte}: أعِد فتحه من مخطط الحسابات بدل فتح حساب ثانٍ.",
   "refus.plan.compte_livre":
     "الحساب {compte} موجود مسبقًا في المخطط المسلَّم: افتح حسابًا فرعيًا ({compte}1، {compte}2…) بدل التكرار.",
   "refus.plan.rattachement_absent":

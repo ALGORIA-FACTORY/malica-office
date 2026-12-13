@@ -110,6 +110,7 @@
       "parametrage.verifier_compte_cabinet",
       "public.compte_cabinet_fermer",
       "public.compte_cabinet_ouvrir",
+      "public.compte_cabinet_rouvrir",
       "public.export_lignes_lire",
       "public.journal_du_jour_lire",
       "ref.verifier_classe_role",

@@ -843,6 +843,7 @@ export function EcritureDuCabinet({
                       inconnuLabel={t("cab.ecriture.compte.inconnu")}
                       listeId={LISTE_DES_COMPTES}
                       collectifLabel={t("plan.collectif.court")}
+                      fermeLabel={t("plan.ferme")}
                       originesLabels={{
                         officiel: t("plan.origin.officiel"),
                         extension: t("plan.origin.extension"),

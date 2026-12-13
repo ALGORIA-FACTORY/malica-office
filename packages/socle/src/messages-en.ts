@@ -184,6 +184,18 @@ export const en: Dict = {
   "plan.restore": "Restore default",
   "plan.choose": "Choose an account",
   "plan.open": "Open",
+  "plan.ferme": "Closed",
+  "plan.fermes": "Closed",
+  "plan.rouvrir": "Reopen",
+  "plan.sous.titre": "Add a sub-account · {parent}",
+  "plan.sous.lede":
+    "The suggested number is the next free one under {parent}; you can change it. Every rule is checked again when you save.",
+  "plan.sous.chiffres": "The number contains digits only.",
+  "plan.sous.prolonge": "The number extends {parent}, for example {parent}1.",
+  "plan.sous.existe": "Account {compte} already exists in the chart.",
+  "plan.sous.ferme":
+    "Account {compte} exists and is closed: reopen it rather than opening a second one.",
+  "plan.sous.libre": "Free number under {parent}.",
   "plan.close": "Close",
   "plan.close.confirmer": "Confirm closing",
   "plan.suite": "Show {n} more ({total} in all)",
@@ -2638,6 +2650,8 @@ export const en: Dict = {
   "refus.motif.note_requise": "This reason needs a note: say why.",
   "refus.ecriture.proposee_hors_plan":
     "This account does not exist in the chart of accounts: {compte}.",
+  "refus.plan.compte_ferme":
+    "Account {compte} was closed: reopen it from the chart of accounts rather than opening a second one.",
   "refus.plan.compte_livre":
     "Account {compte} already exists in the delivered chart: open a sub-account ({compte}1, {compte}2…) rather than a duplicate.",
   "refus.plan.rattachement_absent":

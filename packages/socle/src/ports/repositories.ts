@@ -752,6 +752,8 @@ export interface CompteDuPlan {
   /** Un compte collectif reçoit des tiers, jamais des sous-comptes. */
   collectif: boolean;
   source: string | null;
+  /** Fermé : gardé pour les écritures qui le portent, plus proposé, rouvrable. */
+  ferme: boolean;
 }
 
 /** Les seuils et préférences d'un cabinet. `regle` dit si une ligne existe ou si ce sont les défauts. */
@@ -936,6 +938,7 @@ export interface ParametrageRepository {
     motif?: string | null;
   }): Promise<string>;
   fermerCompte(tenantId: string, code: string): Promise<void>;
+  rouvrirCompte(tenantId: string, code: string): Promise<void>;
   definirLiaison(input: {
     tenantId: string;
     portee: "cabinet" | "dossier";
