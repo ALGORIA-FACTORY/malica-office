@@ -3021,6 +3021,11 @@ export interface SupervisionRepository {
    * son écriture est contre-passée au journal du jour.
    */
   retourner(input: { pieceId: string; motifId: string; note?: string | null }): Promise<void>;
+  /**
+   * « Pas d'écriture » : classer la pièce sous un type qui ne porte pas d'écriture. Elle sort
+   * de la file, « Classée » ; une écriture prise en charge plus tard passe avant.
+   */
+  classerSansEcriture(pieceId: string, type: string): Promise<{ id: string }>;
   /** Le cabinet ouvre la pièce : elle est « Vue », une fois par envoi. */
   voir(pieceId: string): Promise<{ vueLe: string | null; deja: boolean }>;
   auditForPiece(pieceId: string): Promise<AuditEntry[]>;

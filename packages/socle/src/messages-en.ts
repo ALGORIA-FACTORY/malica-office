@@ -2650,6 +2650,12 @@ export const en: Dict = {
   "refus.motif.note_requise": "This reason needs a note: say why.",
   "refus.ecriture.proposee_hors_plan":
     "This account does not exist in the chart of accounts: {compte}.",
+  "refus.classement.reserve":
+    "Only the accounting team that keeps this file can file this document.",
+  "refus.classement.type":
+    "Type {type} carries an entry or is not offered: choose a type without an entry.",
+  "refus.classement.ecriture":
+    "This document already has an entry taken in charge: it cannot be filed without an entry.",
   "refus.plan.compte_ferme":
     "Account {compte} was closed: reopen it from the chart of accounts rather than opening a second one.",
   "refus.plan.compte_livre":
@@ -3254,6 +3260,7 @@ export const en: Dict = {
   "statut.cab.retournee": "Returned",
   "statut.cab.validee": "Validated",
   "statut.cab.forcee": "Forced",
+  "statut.cab.classee": "Filed",
   "cab.ecriture.titre": "The entry · editable",
   "cab.confrere.inscrite": "Recorded by {comptabilite} · read-only",
   "cab.confrere.aide":
@@ -3386,6 +3393,12 @@ export const en: Dict = {
   "cab.avoir.extourne": "Credit note: reversal of the original invoice",
   "cab.avoir.rabais": "Credit note: to the rebates, discounts and refunds account",
   "cab.ecriture.ligne.retirer": "Remove the line",
+  "cab.ecriture.sans": "No entry",
+  "cab.ecriture.sans.type": "File the document as",
+  "cab.ecriture.sans.choisir": "Choose a type",
+  "cab.ecriture.sans.aide":
+    "The document leaves the queue, filed. An entry is still possible later: it will take precedence over the filing.",
+  "cab.ecriture.sans.classer": "File without an entry",
   "cab.ecriture.equilibrer": "Balance",
   "cab.ecriture.equilibrer.aide":
     "Put the {montant} difference on the line with no amount, or on a new line.",

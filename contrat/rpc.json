@@ -373,6 +373,7 @@
   "supervision": [
     "auditForPiece",
     "chercher",
+    "classerSansEcriture",
     "controlesPiece",
     "documents",
     "documentsLies",

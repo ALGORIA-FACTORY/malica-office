@@ -45,6 +45,7 @@ const STATUTS_VIDES: Readonly<Record<StatutCabinet, number>> = {
   retournee: 0,
   validee: 0,
   forcee: 0,
+  classee: 0,
 };
 
 /**
@@ -118,6 +119,7 @@ const PRIORITE: Readonly<Record<StatutCabinet, number>> = {
   retournee: 3,
   validee: 4,
   forcee: 4,
+  classee: 4,
 };
 
 export const supervision = {
@@ -591,6 +593,15 @@ export const supervision = {
       input.motifId,
       input.note ?? null,
     ]);
+  },
+
+  /** « Pas d'écriture » : la base vérifie le dossier, le type et l'absence d'écriture. */
+  async classerSansEcriture(db: Requete, pieceId: string, type: string): Promise<{ id: string }> {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.piece_classer_sans_ecriture($1, $2) as id`,
+      [pieceId, type],
+    );
+    return { id: rows[0]!.id };
   },
 
   /**

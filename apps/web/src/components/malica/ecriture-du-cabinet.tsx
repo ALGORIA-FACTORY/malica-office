@@ -163,6 +163,9 @@ export function EcritureDuCabinet({
   }
   const [type, setType] = useState("");
   const [feuille, setFeuille] = useState(false);
+  // « Pas d'écriture » : le choix du type qui n'en porte pas, ouvert d'un geste.
+  const [sansEcriture, setSansEcriture] = useState(false);
+  const [typeSansEcriture, setTypeSansEcriture] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   /*
    * Maquette « Malica Comptabilité », approuvée le 8 novembre 2026 : ce que
@@ -195,7 +198,7 @@ export function EcritureDuCabinet({
   const types = useQuery({
     queryKey: ["types-document", locale],
     queryFn: () => office().referential.typesDeDocument(locale),
-    enabled: typeAEtablir || sens !== null || proposition?.sensOrigine != null,
+    // Toujours lu : « Pas d'écriture » propose les types qui n'en portent pas.
     staleTime: 60 * 60 * 1000,
   });
   /*
@@ -317,6 +320,26 @@ export function EcritureDuCabinet({
       // Seul l'état de CET écran se garde : relire et passer à la suite valent
       // même s'il a été remplacé pendant le tampon.
       if (monte.current) setTampon(false);
+      await relire();
+      onInscrite?.();
+    },
+    onError: (e: unknown) => {
+      if (monte.current) setErreur(texteDeLErreur(e, OU, t("common.error")));
+    },
+  });
+
+  /*
+   * « Pas d'écriture » : la pièce est classée sous un type qui ne porte pas d'écriture, et sort
+   * de la file. Une écriture reste possible ensuite : prise en charge, elle passe avant.
+   */
+  const typesSansEcriture = (types.data ?? []).filter(
+    (d) => !d.porteEcriture && (d.proposeALaCapture || d.proposeEnCorrection),
+  );
+  const classer = useMutation({
+    mutationFn: () => office().supervision.classerSansEcriture(pieceId, typeSansEcriture),
+    onMutate: () => setErreur(null),
+    onSuccess: async () => {
+      setSansEcriture(false);
       await relire();
       onInscrite?.();
     },
@@ -1056,6 +1079,17 @@ export function EcritureDuCabinet({
         >
           {t("cab.ecriture.retourner")}
         </button>
+        {!prise && statut !== "classee" && typesSansEcriture.length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={sansEcriture}
+            disabled={classer.isPending || statut === "retournee"}
+            onClick={() => setSansEcriture((o) => !o)}
+            className="min-h-[48px] rounded-full border border-border bg-card px-4 text-[14px] font-medium hover:bg-accent disabled:opacity-50"
+          >
+            {t("cab.ecriture.sans")}
+          </button>
+        ) : null}
         {resume ? (
           <button
             type="button"
@@ -1085,6 +1119,40 @@ export function EcritureDuCabinet({
           </button>
         )}
       </div>
+      {sansEcriture ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            classer.mutate();
+          }}
+          className="grid gap-2 border border-border bg-card p-3"
+        >
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold">
+            {t("cab.ecriture.sans.type")}
+            <select
+              value={typeSansEcriture}
+              onChange={(e) => setTypeSansEcriture(e.target.value)}
+              required
+              className="border border-border bg-background px-2 py-1.5 text-[13px] font-normal"
+            >
+              <option value="">{t("cab.ecriture.sans.choisir")}</option>
+              {typesSansEcriture.map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.libelle}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-[12px] text-muted-foreground">{t("cab.ecriture.sans.aide")}</p>
+          <button
+            type="submit"
+            disabled={classer.isPending || !typeSansEcriture}
+            className="min-h-[40px] justify-self-start rounded-full bg-foreground px-4 text-[14px] font-semibold text-background disabled:opacity-40"
+          >
+            {t("cab.ecriture.sans.classer")}
+          </button>
+        </form>
+      ) : null}
       {/* Résumé : la ligne des totaux n'est pas à l'écran, la raison se dit ici. */}
       {resume && manque !== null && !(prise && telleQuelle) ? (
         <p id={RAISON_DU_BOUTON} className="text-[12.5px] text-signal-stop">

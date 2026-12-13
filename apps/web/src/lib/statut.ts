@@ -66,6 +66,7 @@ export const MOT_CABINET: Readonly<Record<StatutCabinet, MessageKey>> = {
   retournee: "statut.cab.retournee",
   validee: "statut.cab.validee",
   forcee: "statut.cab.forcee",
+  classee: "statut.cab.classee",
 };
 
 /** La teinte du Socle dans le feu du cabinet : ambre à vous, bleu chez l'autre. */

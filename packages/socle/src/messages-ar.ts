@@ -2562,6 +2562,9 @@ export const ar: Dict = {
   "refus.motif.inconnu": "هذا السبب غير موجود: اختر واحدًا من القائمة.",
   "refus.motif.note_requise": "هذا السبب يتطلّب ملاحظة: اذكر السبب.",
   "refus.ecriture.proposee_hors_plan": "هذا الحساب غير موجود في مخطط الحسابات: {compte}.",
+  "refus.classement.reserve": "لا يصنّف هذه الوثيقة إلا فريق المحاسبة الذي يمسك هذا الملف.",
+  "refus.classement.type": "النوع {type} يحمل قيدًا أو غير مقترح: اختر نوعًا دون قيد.",
+  "refus.classement.ecriture": "لهذه الوثيقة قيد متكفَّل به مسبقًا: لا تُصنَّف دون قيد.",
   "refus.plan.compte_ferme": "أُغلق الحساب {compte}: أعِد فتحه من مخطط الحسابات بدل فتح حساب ثانٍ.",
   "refus.plan.compte_livre":
     "الحساب {compte} موجود مسبقًا في المخطط المسلَّم: افتح حسابًا فرعيًا ({compte}1، {compte}2…) بدل التكرار.",
@@ -3086,6 +3089,7 @@ export const ar: Dict = {
   "statut.cab.retournee": "مُرجَعة",
   "statut.cab.validee": "مُصادَق عليها",
   "statut.cab.forcee": "مفروضة",
+  "statut.cab.classee": "مُصنَّفة",
   "cab.ecriture.titre": "القيد · قابل للتعديل",
   "cab.confrere.inscrite": "سجّلته {comptabilite} · للقراءة فقط",
   "cab.confrere.aide":
@@ -3215,6 +3219,12 @@ export const ar: Dict = {
   "cab.avoir.extourne": "إشعار دائن: عكس قيد الفاتورة الأصلية",
   "cab.avoir.rabais": "إشعار دائن: في حساب التخفيضات والحطائط والمرتجعات",
   "cab.ecriture.ligne.retirer": "حذف السطر",
+  "cab.ecriture.sans": "دون قيد",
+  "cab.ecriture.sans.type": "تصنيف المستند على أنه",
+  "cab.ecriture.sans.choisir": "اختر نوعًا",
+  "cab.ecriture.sans.aide":
+    "تخرج الوثيقة من القائمة مُصنَّفة. يبقى القيد ممكنًا لاحقًا، وسيتقدّم على التصنيف.",
+  "cab.ecriture.sans.classer": "تصنيف دون قيد",
   "cab.ecriture.equilibrer": "موازنة",
   "cab.ecriture.equilibrer.aide":
     "وضع الفارق {montant} على السطر الذي لا مبلغ فيه، أو على سطر جديد.",

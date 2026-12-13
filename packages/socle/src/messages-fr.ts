@@ -2731,6 +2731,12 @@ export const fr = {
   "refus.motif.inconnu": "Ce motif n’existe pas : choisissez-en un dans la liste.",
   "refus.motif.note_requise": "Ce motif demande une note : dites pourquoi.",
   "refus.ecriture.proposee_hors_plan": "Ce compte n’existe pas dans le plan comptable : {compte}.",
+  "refus.classement.reserve":
+    "Seule la comptabilité qui tient ce dossier peut classer cette pièce.",
+  "refus.classement.type":
+    "Le type {type} porte une écriture ou n’est pas proposé : choisissez un type sans écriture.",
+  "refus.classement.ecriture":
+    "Cette pièce a déjà une écriture prise en charge : elle ne se classe pas sans écriture.",
   "refus.plan.compte_ferme":
     "Le compte {compte} a été fermé : rouvrez-le depuis le plan comptable plutôt que d’en ouvrir un second.",
   "refus.plan.compte_livre":
@@ -3351,6 +3357,7 @@ export const fr = {
   "statut.cab.retournee": "Retournée",
   "statut.cab.validee": "Validée",
   "statut.cab.forcee": "Forcée",
+  "statut.cab.classee": "Classée",
   "cab.ecriture.titre": "L’écriture · modifiable",
   "cab.confrere.inscrite": "Inscrite par {comptabilite} · lecture seule",
   "cab.confrere.aide":
@@ -3483,6 +3490,12 @@ export const fr = {
   "cab.avoir.extourne": "Avoir : extourne de la facture d’origine",
   "cab.avoir.rabais": "Avoir : au compte des rabais, remises et ristournes",
   "cab.ecriture.ligne.retirer": "Retirer la ligne",
+  "cab.ecriture.sans": "Pas d’écriture",
+  "cab.ecriture.sans.type": "Classer le document comme",
+  "cab.ecriture.sans.choisir": "Choisir un type",
+  "cab.ecriture.sans.aide":
+    "La pièce sort de la file, classée. Une écriture reste possible ensuite : elle passera avant le classement.",
+  "cab.ecriture.sans.classer": "Classer sans écriture",
   "cab.ecriture.equilibrer": "Équilibrer",
   "cab.ecriture.equilibrer.aide":
     "Porter l’écart de {montant} sur la ligne sans montant, ou sur une ligne nouvelle.",

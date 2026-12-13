@@ -180,6 +180,26 @@
       "chemins": ["capture.lecture_inscrire"]
     },
     {
+      "objet": "capture.notes_de_piece",
+      "privilege": "DELETE",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "INSERT",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "UPDATE",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.pages_lues",
+      "privilege": "INSERT",
+      "chemins": ["capture.lecture_inscrire"]
+    },
+    {
       "objet": "capture.paiement_justificatifs",
       "privilege": "INSERT",
       "chemins": [
@@ -188,11 +208,6 @@
         "public.paiement_rattacher_justificatif",
         "public.piece_qui_accompagne_supprimer"
       ]
-    },
-    {
-      "objet": "capture.pages_lues",
-      "privilege": "INSERT",
-      "chemins": ["capture.lecture_inscrire"]
     },
     {
       "objet": "capture.paiements",
@@ -661,21 +676,6 @@
       "objet": "tiers.auxiliaires",
       "privilege": "UPDATE",
       "chemins": ["public.tiers_activer", "public.tiers_classer", "public.tiers_modifier"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "DELETE",
-      "chemins": ["public.piece_note_ecrire"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "INSERT",
-      "chemins": ["public.piece_note_ecrire"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "UPDATE",
-      "chemins": ["public.piece_note_ecrire"]
     }
   ]
 }
