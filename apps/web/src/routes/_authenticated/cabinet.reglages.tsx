@@ -25,6 +25,9 @@ import {
   BOUTON_SECOND,
   CHAMP,
   ETIQUETTE,
+  SEGMENT,
+  SEGMENT_ACTIF,
+  SEGMENT_REPOS,
 } from "@/components/malica/dessin-de-fenetre";
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { Interrupteur } from "@/components/malica/interrupteur";
@@ -39,8 +42,9 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
+import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
-import type { ReglagesCabinet } from "@malica/socle/ports/repositories";
+import type { ParametrageRepository, ReglagesCabinet } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
   head: () => ({
@@ -257,28 +261,41 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
   );
 }
 
-/* ====================================================== cabinet et équipe */
+/* ====================================================== réglages et équipe */
+
+/** Ce que la porte des réglages reçoit. */
+type EntreeDesReglages = Parameters<ParametrageRepository["definirReglagesCabinet"]>[0];
+type FenetreOuverte = "supervision" | "secondRegard" | "malica" | "capacite";
 
 /**
- * Le formulaire tel que la base le rend : il sème les champs, et dit si la saisie
- * diffère encore de ce qui est enregistré (rien de changé, rien à enregistrer).
+ * L'entrée de la porte telle que la base l'a rendue : une fenêtre n'en change qu'une part, le
+ * reste (dont le seuil du conseil, réglé depuis l'écran Conseil) se reconduit tel quel.
  */
-function formulaireDesReglages(r: ReglagesCabinet) {
+function entreeDepuis(tenantId: string, r: ReglagesCabinet): EntreeDesReglages {
   return {
-    seuilLot: String(Math.round(r.seuilConfianceLot * 100)),
-    seuilRevue: String(Math.round(r.seuilConfianceRevue * 100)),
-    doubleValidation: r.doubleValidationAuDela ?? "",
-    proactives: r.propositionsProactives,
-    capacite: String(r.capaciteDossiers),
+    tenantId,
+    seuilConfianceLot: r.seuilConfianceLot,
+    seuilConfianceRevue: r.seuilConfianceRevue,
+    doubleValidationAuDela: r.doubleValidationAuDela,
+    propositionsProactives: r.propositionsProactives,
+    capaciteDossiers: r.capaciteDossiers,
     ton: r.ton,
-    panneau: panneauOuvertParDefaut("cabinet"),
+    seuilCertitudeConseil: r.seuilCertitudeConseil,
   };
 }
 
+const enPourcent = (taux: number) => String(Math.round(taux * 100));
+const pourcentValide = (v: string) => v.trim() !== "" && Number(v) >= 0 && Number(v) <= 100;
+
+/**
+ * Les réglages en lignes : chacune dit sa valeur lue en base, et l'expert l'ouvre dans une
+ * fenêtre de côté (maquette du 13 décembre 2026). La base réserve ces écritures à l'expert
+ * (`refus.reserve.expert`) ; l'écran suit la même garde, et ne promet rien tant que le rôle
+ * n'est pas lu (recette H-01).
+ */
 function CabinetEtEquipe() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const qc = useQueryClient();
 
   const reglages = useQuery({
     queryKey: ["cab-reglages", org.id],
@@ -292,81 +309,10 @@ function CabinetEtEquipe() {
     queryKey: ["plan", org.id, null],
     queryFn: () => office().parametrage.plan(org.id, null),
   });
-  const membres = useQuery({
-    queryKey: ["cab-members", org.id],
-    queryFn: () => office().collab.members(org.id),
-  });
-  const invitations = useQuery({
-    queryKey: ["cab-invitations", org.id],
-    queryFn: () => office().collab.invitations(org.id),
-  });
-  const enAttente = (invitations.data ?? []).filter(
-    (i) => !i.acceptedAt && i.expiresAt > new Date().toISOString(),
-  );
-  // Régler, inviter, retirer : la base les réserve à l'expert
-  // (`refus.reserve.expert`). L'écran suit la même garde (recette H-01) :
-  // rien n'est promis tant que le rôle n'est pas lu.
   const acces = useMonAcces(org.id);
   const expert = acces.data?.role === "expert";
-
-  /* ---- le formulaire, semé une fois depuis la base */
-  const [invitation, setInvitation] = useState(false);
-  const [seuilLot, setSeuilLot] = useState("");
-  const [seuilRevue, setSeuilRevue] = useState("");
-  const [doubleValidation, setDoubleValidation] = useState("");
-  const [proactives, setProactives] = useState(true);
-  const [capacite, setCapacite] = useState("");
-  const [ton, setTon] = useState("");
-  const [panneau, setPanneau] = useState(true);
-  const [seme, setSeme] = useState(false);
-  const [edition, setEdition] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  useEffect(() => {
-    const r = reglages.data;
-    if (!r || seme) return;
-    const f = formulaireDesReglages(r);
-    setSeuilLot(f.seuilLot);
-    setSeuilRevue(f.seuilRevue);
-    setDoubleValidation(f.doubleValidation);
-    setProactives(f.proactives);
-    setCapacite(f.capacite);
-    setTon(f.ton);
-    setPanneau(f.panneau);
-    setSeme(true);
-  }, [reglages.data, seme]);
-
-  const enregistrer = useMutation({
-    // Les réglages lus sont passés en argument : on ne réenregistre jamais
-    // sans les avoir lus, et le seuil du conseil — réglé depuis l'écran
-    // Conseil — se reconduit tel que la base le rend.
-    mutationFn: (courant: ReglagesCabinet) =>
-      office().parametrage.definirReglagesCabinet({
-        tenantId: org.id,
-        seuilConfianceLot: Number(seuilLot) / 100,
-        seuilConfianceRevue: Number(seuilRevue) / 100,
-        doubleValidationAuDela: doubleValidation.trim() === "" ? null : doubleValidation.trim(),
-        propositionsProactives: proactives,
-        capaciteDossiers: Number(capacite),
-        ton,
-        seuilCertitudeConseil: courant.seuilCertitudeConseil,
-      }),
-    // L'édition se referme quand la coche du bouton a fini (`auRepos`) : refermée
-    // aussitôt, le bouton disparaissait avant d'avoir dit que c'était fait.
-    onSuccess: async () => {
-      setErreur(null);
-      definirPanneauParDefaut("cabinet", panneau);
-      await qc.invalidateQueries({ queryKey: ["cab-reglages", org.id] });
-      setSeme(false);
-    },
-    onError: (e: unknown) => {
-      setErreur(texteDeLErreur(e, OU, t("common.error")));
-    },
-  });
-
-  const extensions = (plan.data ?? []).filter((c) => c.origine === "cabinet").length;
-  // L'équipe se nomme : le nom donné, l'adresse seulement à défaut (4.4).
-  const emails = (membres.data ?? []).map((m) => m.nom ?? m.email);
+  const [ouverte, setOuverte] = useState<FenetreOuverte | null>(null);
+  const fermer = () => setOuverte(null);
 
   if (reglages.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
@@ -378,298 +324,510 @@ function CabinetEtEquipe() {
       </p>
     );
   }
-  const courant = reglages.data;
-  // Chaque borne se dit, champ par champ : un bouton gris sans raison laissait
-  // la personne deviner (500 % pour un seuil, recette du 11 novembre 2026).
-  const pourcent = (v: string) => v.trim() !== "" && Number(v) >= 0 && Number(v) <= 100;
-  const bornes: string[] = [
-    ...(pourcent(seuilLot)
-      ? []
-      : [t("cab.settings.borne.pourcentage", { champ: t("cab.settings.seuilLot") })]),
-    ...(pourcent(seuilRevue)
-      ? []
-      : [t("cab.settings.borne.pourcentage", { champ: t("cab.settings.seuilRevue") })]),
-    ...(Number.isInteger(Number(capacite)) && Number(capacite) >= 1 && capacite.trim() !== ""
-      ? []
-      : [t("cab.settings.borne.capacite", { champ: t("cab.settings.capacite") })]),
-    ...(doubleValidation.trim() === "" || Number(doubleValidation) >= 0
-      ? []
-      : [t("cab.settings.borne.montant", { champ: t("cab.settings.doubleValidation") })]),
-  ];
-  const seuilsValides =
-    pourcent(seuilLot) && pourcent(seuilRevue) && Number(seuilRevue) <= Number(seuilLot);
+  const r = reglages.data;
+  const etat = (v: boolean) => t(v ? "cab.settings.actif" : "cab.settings.inactif");
+  const extensions = (plan.data ?? []).filter((c) => c.origine === "cabinet").length;
+  const modifier = (fenetre: FenetreOuverte, titre: string) =>
+    expert ? (
+      <button
+        type="button"
+        className={BOUTON_SECOND}
+        aria-label={`${t("relation.modifier")} · ${titre}`}
+        onClick={() => setOuverte(fenetre)}
+      >
+        {t("relation.modifier")}
+      </button>
+    ) : null;
 
-  const verrou = !edition || enregistrer.isPending;
-  const enBase = formulaireDesReglages(courant);
-  const inchange =
-    seuilLot === enBase.seuilLot &&
-    seuilRevue === enBase.seuilRevue &&
-    doubleValidation.trim() === enBase.doubleValidation &&
-    proactives === enBase.proactives &&
-    capacite === enBase.capacite &&
-    ton === enBase.ton &&
-    panneau === enBase.panneau;
+  const titres = {
+    supervision: t("cab.settings.g.supervision"),
+    secondRegard: t("cab.settings.doubleValidation.titre"),
+    malica: t("cab.settings.g.malica"),
+    capacite: t("cab.settings.capacite"),
+  };
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between gap-3">
-        <p role="status" className="text-sm text-muted-foreground">
-          {expert
-            ? t(edition ? "relation.edition" : "relation.consultation")
-            : acces.data
-              ? t("cab.settings.lectureSeule")
-              : null}
-        </p>
-        {expert && !edition ? (
-          <button
-            type="button"
-            className="border border-foreground px-4 py-2 text-sm font-semibold"
-            onClick={() => {
-              setErreur(null);
-              setEdition(true);
-            }}
-          >
-            {t("relation.modifier")}
-          </button>
-        ) : null}
-      </div>
-      {!courant.regle ? (
+      <p role="status" className="text-sm text-muted-foreground">
+        {!expert && acces.data ? t("cab.settings.lectureSeule") : null}
+      </p>
+      {!r.regle ? (
         <p className="border border-s-2 border-border border-s-marigold bg-card px-3 py-2 text-[12.5px]">
           {t("cab.settings.defauts")}
         </p>
       ) : null}
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
-        {/* ---- supervision */}
-        <Groupe
-          titre={t("cab.settings.g.supervision")}
+      <section className="min-w-0 divide-y divide-border border border-border bg-card">
+        <LigneDeReglage
+          titre={titres.supervision}
+          valeur={`${enPourcent(r.seuilConfianceLot)} % · ${enPourcent(r.seuilConfianceRevue)} %`}
+          detail={`${t("cab.settings.seuilLot")} · ${t("cab.settings.seuilRevue")}`}
           aides={[
             { texte: t("cab.settings.g.supervision.lede") },
             { titre: t("cab.settings.seuilLot"), texte: t("cab.settings.seuilLot.hint") },
             { titre: t("cab.settings.seuilRevue"), texte: t("cab.settings.seuilRevue.hint") },
           ]}
-          verrouille={verrou}
-        >
-          <Ligne label={t("cab.settings.seuilLot")}>
-            <Pourcentage
-              valeur={seuilLot}
-              onChange={setSeuilLot}
-              label={t("cab.settings.seuilLot")}
-            />
-          </Ligne>
-          <Ligne label={t("cab.settings.seuilRevue")}>
-            <Pourcentage
-              valeur={seuilRevue}
-              onChange={setSeuilRevue}
-              label={t("cab.settings.seuilRevue")}
-            />
-          </Ligne>
-        </Groupe>
-
-        {/* ---- pack */}
-        <Groupe
-          titre={t("cab.settings.g.pack")}
-          aides={[
-            { texte: t("cab.settings.g.pack.lede") },
-            { titre: t("cab.settings.packActif"), texte: t("cab.settings.packActif.hint") },
-            { titre: t("cab.settings.extensions"), texte: t("cab.settings.extensions.hint") },
-          ]}
-          verrouille={verrou}
-        >
-          <Ligne label={t("cab.settings.packActif")}>
-            <span className="num text-[13px]">
-              {pack.data
-                ? `${org.jurisdiction} ${pack.data.version}`
-                : t("cab.settings.packActif.absent")}
-            </span>
-          </Ligne>
-          <Ligne label={t("cab.settings.extensions")}>
-            <span className="num text-[13px]">{plan.isPending ? "…" : extensions}</span>
-          </Ligne>
-        </Groupe>
-
-        {/* ---- Malica */}
-        <Groupe
-          titre={t("cab.settings.g.malica")}
+          action={modifier("supervision", titres.supervision)}
+        />
+        <LigneDeReglage
+          titre={titres.secondRegard}
+          valeur={
+            r.doubleValidationAuDela
+              ? `${montant(r.doubleValidationAuDela, locale)} ${org.currency}`
+              : t("cab.settings.doubleValidation.jamais")
+          }
+          aides={[{ texte: t("cab.settings.doubleValidation.hint") }]}
+          action={modifier("secondRegard", titres.secondRegard)}
+        />
+        <LigneDeReglage
+          titre={titres.malica}
+          valeur={TONS[r.ton] ? t(TONS[r.ton]!) : r.ton}
+          detail={`${t("cab.settings.proactives")} : ${etat(r.propositionsProactives)} · ${t(
+            "cab.settings.panneau",
+          )} : ${etat(panneauOuvertParDefaut("cabinet"))}`}
           aides={[
             { texte: t("cab.settings.g.malica.lede") },
             { titre: t("cab.settings.panneau"), texte: t("cab.settings.panneau.hint") },
             { titre: t("cab.settings.proactives"), texte: t("cab.settings.proactives.hint") },
             { titre: t("cab.settings.ton"), texte: t("cab.settings.ton.hint") },
           ]}
-          verrouille={verrou}
-        >
-          <Ligne label={t("cab.settings.panneau")}>
-            <Interrupteur
-              actif={panneau}
-              label={t("cab.settings.panneau")}
-              onChange={(v) => {
-                setPanneau(v);
-              }}
-            />
-          </Ligne>
-          <Ligne label={t("cab.settings.proactives")}>
-            <Interrupteur
-              actif={proactives}
-              label={t("cab.settings.proactives")}
-              onChange={setProactives}
-            />
-          </Ligne>
-          <Ligne label={t("cab.settings.ton")}>
-            <select
-              value={ton}
-              onChange={(e) => setTon(e.target.value)}
-              aria-label={t("cab.settings.ton")}
-              className="border border-border bg-card px-2.5 py-1.5 text-[12.5px]"
-            >
-              {Object.keys(TONS).map((code) => (
-                <option key={code} value={code}>
-                  {t(TONS[code]!)}
-                </option>
-              ))}
-            </select>
-          </Ligne>
-        </Groupe>
-
-        {/* ---- équipe */}
-        <Groupe
-          titre={t("cab.settings.g.equipe")}
-          apres={
-            <div className="space-y-3">
-              {expert && invitation ? (
-                <div id="inviter-l-equipe">
-                  <InviterLEquipe fermer={() => setInvitation(false)} />
-                </div>
-              ) : null}
-              {expert ? <RetirerDeLEquipe membres={membres.data ?? []} /> : null}
-            </div>
+          action={modifier("malica", titres.malica)}
+        />
+        <LigneDeReglage
+          titre={titres.capacite}
+          valeur={t("cab.settings.capacite.valeur", { count: r.capaciteDossiers })}
+          aides={[{ texte: t("cab.settings.capacite.hint") }]}
+          action={modifier("capacite", titres.capacite)}
+        />
+        <LigneDeReglage
+          titre={t("cab.settings.g.pack")}
+          valeur={
+            pack.data
+              ? `${org.jurisdiction} ${pack.data.version}`
+              : t("cab.settings.packActif.absent")
           }
+          detail={`${t("cab.settings.extensions")} : ${plan.isPending ? "…" : extensions}`}
           aides={[
-            { texte: t("cab.settings.g.equipe.lede") },
-            { titre: t("cab.settings.invitations"), texte: t("cab.settings.invitations.hint") },
-            {
-              titre: t("cab.settings.doubleValidation"),
-              texte: t("cab.settings.doubleValidation.hint"),
-            },
-            { titre: t("cab.settings.capacite"), texte: t("cab.settings.capacite.hint") },
+            { texte: t("cab.settings.g.pack.lede") },
+            { titre: t("cab.settings.packActif"), texte: t("cab.settings.packActif.hint") },
+            { titre: t("cab.settings.extensions"), texte: t("cab.settings.extensions.hint") },
           ]}
-          verrouille={verrou}
-        >
-          <Ligne label={t("cab.settings.collaborateurs")} hint={emails.join(" · ")}>
-            <span className="num text-[13px]">{membres.isPending ? "…" : emails.length}</span>
-          </Ligne>
-          <Ligne
-            label={t("cab.settings.invitations")}
-            hint={enAttente.length > 0 ? enAttente.map((i) => i.email).join(" · ") : undefined}
-          >
-            <span className="flex items-center gap-3">
-              <span className="num text-[13px]">
-                {invitations.isPending ? "…" : enAttente.length}
-              </span>
-              {/*
-               * Un lien, pas un bouton : inviter ne règle rien, et le verrou
-               * des réglages (un `fieldset` désactivé) ne doit pas l'empêcher.
-               */}
-              {expert ? (
-                <a
-                  href="#inviter-l-equipe"
-                  role="button"
-                  aria-expanded={invitation}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setInvitation(!invitation);
-                  }}
-                  className="cab-cible border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground"
-                >
-                  {t("cab.settings.inviter")}
-                </a>
-              ) : null}
-            </span>
-          </Ligne>
-          <Ligne label={t("cab.settings.doubleValidation")}>
-            <span className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min={0}
-                step="0.001"
-                value={doubleValidation}
-                onChange={(e) => setDoubleValidation(e.target.value)}
-                aria-label={t("cab.settings.doubleValidation")}
-                className="num w-[120px] border border-border bg-card px-2 py-1.5 text-end text-[12.5px]"
-              />
-              <span className="text-[11px] text-muted-foreground">{org.currency}</span>
-            </span>
-          </Ligne>
-          <Ligne label={t("cab.settings.capacite")}>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={capacite}
-              onChange={(e) => setCapacite(e.target.value)}
-              aria-label={t("cab.settings.capacite")}
-              className="num w-[72px] border border-border bg-card px-2 py-1.5 text-end text-[12.5px]"
-            />
-          </Ligne>
-        </Groupe>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        {expert && edition ? (
-          <>
-            <BoutonDEnregistrement
-              libelle={t("cab.settings.enregistrer")}
-              fait={t("cab.settings.enregistre")}
-              enCours={enregistrer.isPending}
-              faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
-              inchange={inchange}
-              incomplet={
-                !seuilLot || !seuilRevue || !capacite || !ton || !seuilsValides || bornes.length > 0
-              }
-              onClick={() => enregistrer.mutate(courant)}
-              auRepos={() => {
-                enregistrer.reset();
-                setEdition(false);
-              }}
-              classe="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
-            />
-            <button
-              type="button"
-              className="border border-border px-4 py-2.5 text-sm"
-              disabled={enregistrer.isPending}
-              onClick={() => {
-                setEdition(false);
-                setSeme(false);
-                setErreur(null);
-              }}
-            >
-              {t("common.cancel")}
-            </button>
-          </>
-        ) : null}
-        {edition && bornes.length > 0 ? (
-          <span role="alert" className="text-sm text-signal-stop">
-            {bornes.join(" ")}
-          </span>
-        ) : edition && !seuilsValides ? (
-          <span role="alert" className="text-sm text-signal-stop">
-            {t("relation.seuilsInvalides")}
-          </span>
-        ) : null}
-        {erreur ? (
-          <span role="alert" className="text-[12.5px] text-signal-stop">
-            {erreur}
-          </span>
-        ) : null}
-        {courant.doubleValidationAuDela ? (
-          <span className="num text-[11px] text-muted-foreground">
-            {montant(courant.doubleValidationAuDela, locale)} {org.currency}
-          </span>
-        ) : null}
-      </div>
+        />
+      </section>
 
       <FuseauDuCabinet />
+      <EquipeEtAcces expert={expert} />
+
+      {ouverte === "supervision" ? (
+        <FenetreSupervision courant={r} titre={titres.supervision} onFermer={fermer} />
+      ) : ouverte === "secondRegard" ? (
+        <FenetreSecondRegard courant={r} titre={titres.secondRegard} onFermer={fermer} />
+      ) : ouverte === "malica" ? (
+        <FenetreMalica courant={r} titre={titres.malica} onFermer={fermer} />
+      ) : ouverte === "capacite" ? (
+        <FenetreCapacite courant={r} titre={titres.capacite} onFermer={fermer} />
+      ) : null}
     </div>
+  );
+}
+
+/** Une ligne de réglage : son titre et son ⓘ, la valeur lue en base, et le geste qui l'ouvre. */
+function LigneDeReglage({
+  titre,
+  valeur,
+  detail,
+  aides,
+  action,
+}: {
+  titre: string;
+  valeur: string;
+  detail?: string;
+  aides: ParagrapheDAide[];
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <p className="flex items-center text-[13px] font-semibold">
+          {titre}
+          <Aide titre={titre} paragraphes={aides} />
+        </p>
+        {detail ? (
+          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{detail}</p>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <span className="num text-[13px]">{valeur}</span>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * L'écriture partagée des fenêtres : l'entrée lue en base, la part changée par-dessus. La
+ * fenêtre se referme quand la coche du bouton a fini (`auRepos`), pas avant : refermée
+ * aussitôt, le bouton disparaissait avant d'avoir dit que c'était fait.
+ */
+function useEnregistrerLesReglages(courant: ReglagesCabinet, apres?: () => void) {
+  const { org } = useCabinet();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (part: Partial<EntreeDesReglages>) =>
+      office().parametrage.definirReglagesCabinet({ ...entreeDepuis(org.id, courant), ...part }),
+    onSuccess: async () => {
+      apres?.();
+      await qc.invalidateQueries({ queryKey: ["cab-reglages", org.id] });
+    },
+  });
+}
+
+/** La coque d'une fenêtre de réglage : la saisie, ses bornes dites, Enregistrer, Annuler. */
+function FenetreDeReglage({
+  titre,
+  onFermer,
+  enregistrer,
+  bornes,
+  inchange,
+  onEnregistrer,
+  children,
+}: {
+  titre: string;
+  onFermer: () => void;
+  enregistrer: ReturnType<typeof useEnregistrerLesReglages>;
+  /** Chaque borne franchie se dit : un bouton gris sans raison laissait deviner (5.2). */
+  bornes: string[];
+  inchange: boolean;
+  onEnregistrer: () => void;
+  children: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <FenetreLaterale titre={titre} onFermer={onFermer}>
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (bornes.length === 0 && !inchange && !enregistrer.isPending) onEnregistrer();
+        }}
+      >
+        {children}
+        {bornes.length > 0 ? (
+          <p role="alert" className="text-[12.5px] text-signal-stop">
+            {bornes.join(" ")}
+          </p>
+        ) : null}
+        {enregistrer.isError ? (
+          <p role="alert" className="text-[12.5px] text-signal-stop">
+            {texteDeLErreur(enregistrer.error, OU, t("common.error"))}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <BoutonDEnregistrement
+            libelle={t("cab.settings.enregistrer")}
+            fait={t("cab.settings.enregistre")}
+            enCours={enregistrer.isPending}
+            faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
+            inchange={inchange}
+            incomplet={bornes.length > 0}
+            auRepos={onFermer}
+            classe={BOUTON_PRINCIPAL}
+          />
+          <button
+            type="button"
+            className={BOUTON_SECOND}
+            disabled={enregistrer.isPending}
+            onClick={onFermer}
+          >
+            {t("common.cancel")}
+          </button>
+        </div>
+      </form>
+    </FenetreLaterale>
+  );
+}
+
+interface FenetreProps {
+  courant: ReglagesCabinet;
+  titre: string;
+  onFermer: () => void;
+}
+
+function FenetreSupervision({ courant, titre, onFermer }: FenetreProps) {
+  const { t } = useI18n();
+  const [lot, setLot] = useState(enPourcent(courant.seuilConfianceLot));
+  const [revue, setRevue] = useState(enPourcent(courant.seuilConfianceRevue));
+  const enregistrer = useEnregistrerLesReglages(courant);
+  const bornes = [
+    ...(pourcentValide(lot)
+      ? []
+      : [t("cab.settings.borne.pourcentage", { champ: t("cab.settings.seuilLot") })]),
+    ...(pourcentValide(revue)
+      ? []
+      : [t("cab.settings.borne.pourcentage", { champ: t("cab.settings.seuilRevue") })]),
+    ...(pourcentValide(lot) && pourcentValide(revue) && Number(revue) > Number(lot)
+      ? [t("relation.seuilsInvalides")]
+      : []),
+  ];
+  return (
+    <FenetreDeReglage
+      titre={titre}
+      onFermer={onFermer}
+      enregistrer={enregistrer}
+      bornes={bornes}
+      inchange={
+        lot === enPourcent(courant.seuilConfianceLot) &&
+        revue === enPourcent(courant.seuilConfianceRevue)
+      }
+      onEnregistrer={() =>
+        enregistrer.mutate({
+          seuilConfianceLot: Number(lot) / 100,
+          seuilConfianceRevue: Number(revue) / 100,
+        })
+      }
+    >
+      <ChampPourcent label={t("cab.settings.seuilLot")} valeur={lot} onChange={setLot} />
+      <ChampPourcent label={t("cab.settings.seuilRevue")} valeur={revue} onChange={setRevue} />
+    </FenetreDeReglage>
+  );
+}
+
+function FenetreSecondRegard({ courant, titre, onFermer }: FenetreProps) {
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  const [auDela, setAuDela] = useState(courant.doubleValidationAuDela !== null);
+  const [seuil, setSeuil] = useState(courant.doubleValidationAuDela ?? "");
+  const enregistrer = useEnregistrerLesReglages(courant);
+  const voulu = auDela ? seuil.trim() : null;
+  const bornes =
+    auDela && (seuil.trim() === "" || !(Number(seuil) >= 0))
+      ? [t("cab.settings.borne.montant", { champ: t("cab.settings.doubleValidation") })]
+      : [];
+  return (
+    <FenetreDeReglage
+      titre={titre}
+      onFermer={onFermer}
+      enregistrer={enregistrer}
+      bornes={bornes}
+      inchange={voulu === courant.doubleValidationAuDela}
+      onEnregistrer={() => enregistrer.mutate({ doubleValidationAuDela: voulu })}
+    >
+      <div role="radiogroup" aria-label={titre} className="inline-flex border border-border">
+        {[false, true].map((v) => (
+          <button
+            key={String(v)}
+            type="button"
+            role="radio"
+            aria-checked={auDela === v}
+            onClick={() => setAuDela(v)}
+            className={cn(SEGMENT, auDela === v ? SEGMENT_ACTIF : SEGMENT_REPOS)}
+          >
+            {t(v ? "cab.settings.doubleValidation.auDela" : "cab.settings.doubleValidation.jamais")}
+          </button>
+        ))}
+      </div>
+      {auDela ? (
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.settings.doubleValidation")}</span>
+          <span className="flex items-center gap-2">
+            <input
+              type="number"
+              min={0}
+              step="0.001"
+              value={seuil}
+              onChange={(e) => setSeuil(e.target.value)}
+              aria-label={t("cab.settings.doubleValidation")}
+              className={cn(CHAMP, "num")}
+            />
+            <span className="mt-1.5 text-[12px] text-muted-foreground">{org.currency}</span>
+          </span>
+        </label>
+      ) : null}
+    </FenetreDeReglage>
+  );
+}
+
+function FenetreMalica({ courant, titre, onFermer }: FenetreProps) {
+  const { t } = useI18n();
+  const panneauLu = panneauOuvertParDefaut("cabinet");
+  const [panneau, setPanneau] = useState(panneauLu);
+  const [proactives, setProactives] = useState(courant.propositionsProactives);
+  const [ton, setTon] = useState(courant.ton);
+  // Le panneau est un choix de cet appareil : il se range une fois la base d'accord.
+  const enregistrer = useEnregistrerLesReglages(courant, () =>
+    definirPanneauParDefaut("cabinet", panneau),
+  );
+  return (
+    <FenetreDeReglage
+      titre={titre}
+      onFermer={onFermer}
+      enregistrer={enregistrer}
+      bornes={[]}
+      inchange={
+        panneau === panneauLu &&
+        proactives === courant.propositionsProactives &&
+        ton === courant.ton
+      }
+      onEnregistrer={() => enregistrer.mutate({ propositionsProactives: proactives, ton })}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[13px]">{t("cab.settings.panneau")}</span>
+        <Interrupteur actif={panneau} label={t("cab.settings.panneau")} onChange={setPanneau} />
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[13px]">{t("cab.settings.proactives")}</span>
+        <Interrupteur
+          actif={proactives}
+          label={t("cab.settings.proactives")}
+          onChange={setProactives}
+        />
+      </div>
+      <label className="block">
+        <span className={ETIQUETTE}>{t("cab.settings.ton")}</span>
+        <select value={ton} onChange={(e) => setTon(e.target.value)} className={CHAMP}>
+          {Object.keys(TONS).map((code) => (
+            <option key={code} value={code}>
+              {t(TONS[code]!)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </FenetreDeReglage>
+  );
+}
+
+function FenetreCapacite({ courant, titre, onFermer }: FenetreProps) {
+  const { t } = useI18n();
+  const [capacite, setCapacite] = useState(String(courant.capaciteDossiers));
+  const enregistrer = useEnregistrerLesReglages(courant);
+  const valide =
+    capacite.trim() !== "" && Number.isInteger(Number(capacite)) && Number(capacite) >= 1;
+  return (
+    <FenetreDeReglage
+      titre={titre}
+      onFermer={onFermer}
+      enregistrer={enregistrer}
+      bornes={valide ? [] : [t("cab.settings.borne.capacite", { champ: titre })]}
+      inchange={capacite === String(courant.capaciteDossiers)}
+      onEnregistrer={() => enregistrer.mutate({ capaciteDossiers: Number(capacite) })}
+    >
+      <label className="block">
+        <span className={ETIQUETTE}>{titre}</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          value={capacite}
+          onChange={(e) => setCapacite(e.target.value)}
+          className={cn(CHAMP, "num")}
+        />
+      </label>
+    </FenetreDeReglage>
+  );
+}
+
+function ChampPourcent({
+  label,
+  valeur,
+  onChange,
+}: {
+  label: string;
+  valeur: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className={ETIQUETTE}>{label}</span>
+      <span className="flex items-center gap-2">
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          value={valeur}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label={label}
+          className={cn(CHAMP, "num")}
+        />
+        <span className="mt-1.5 text-[12px] text-muted-foreground">%</span>
+      </span>
+    </label>
+  );
+}
+
+/**
+ * L'équipe et ses accès : qui en est, les invitations en attente, inviter et retirer (à
+ * l'expert). Elle rejoindra la page Équipe au lot 9 de la refonte.
+ */
+function EquipeEtAcces({ expert }: { expert: boolean }) {
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  const [invitation, setInvitation] = useState(false);
+  const membres = useQuery({
+    queryKey: ["cab-members", org.id],
+    queryFn: () => office().collab.members(org.id),
+  });
+  const invitations = useQuery({
+    queryKey: ["cab-invitations", org.id],
+    queryFn: () => office().collab.invitations(org.id),
+  });
+  const enAttente = (invitations.data ?? []).filter(
+    (i) => !i.acceptedAt && i.expiresAt > new Date().toISOString(),
+  );
+  // L'équipe se nomme : le nom donné, l'adresse seulement à défaut (4.4).
+  const noms = (membres.data ?? []).map((m) => m.nom ?? m.email);
+  const titre = t("cab.settings.g.equipe");
+
+  return (
+    <section className="min-w-0 border border-border bg-card">
+      <div className="flex items-center border-b border-border px-4 py-3">
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          {titre}
+        </p>
+        <Aide
+          titre={titre}
+          paragraphes={[
+            { texte: t("cab.settings.g.equipe.lede") },
+            { titre: t("cab.settings.invitations"), texte: t("cab.settings.invitations.hint") },
+          ]}
+        />
+      </div>
+      <dl className="divide-y divide-border">
+        <Ligne label={t("cab.settings.collaborateurs")} hint={noms.join(" · ")}>
+          <span className="num text-[13px]">{membres.isPending ? "…" : noms.length}</span>
+        </Ligne>
+        <Ligne
+          label={t("cab.settings.invitations")}
+          hint={enAttente.length > 0 ? enAttente.map((i) => i.email).join(" · ") : undefined}
+        >
+          <span className="flex items-center gap-3">
+            <span className="num text-[13px]">
+              {invitations.isPending ? "…" : enAttente.length}
+            </span>
+            {expert ? (
+              <button
+                type="button"
+                aria-expanded={invitation}
+                onClick={() => setInvitation(!invitation)}
+                className="cab-cible border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground"
+              >
+                {t("cab.settings.inviter")}
+              </button>
+            ) : null}
+          </span>
+        </Ligne>
+      </dl>
+      {expert ? (
+        <div className="space-y-3 border-t border-border p-3">
+          {invitation ? (
+            <div id="inviter-l-equipe">
+              <InviterLEquipe fermer={() => setInvitation(false)} />
+            </div>
+          ) : null}
+          <RetirerDeLEquipe membres={membres.data ?? []} />
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -784,46 +942,6 @@ function FuseauDuCabinet() {
   );
 }
 
-/**
- * Un groupe de réglages. Son explication et celle de chaque réglage
- * s'ouvrent par un seul ⓘ (Wissem, 5 novembre 2026 : « sans trop
- * d'écriture, les explications doivent être dans le i »). Le verrou de la
- * consultation porte sur les champs seulement : un ⓘ dans un `fieldset`
- * désactivé ne s'ouvrirait plus.
- */
-function Groupe({
-  titre,
-  aides,
-  verrouille,
-  children,
-  apres,
-}: {
-  titre: string;
-  aides: ParagrapheDAide[];
-  verrouille: boolean;
-  children: React.ReactNode;
-  /** Un geste qui ne règle rien (inviter) : hors du verrou des réglages. */
-  apres?: React.ReactNode;
-}) {
-  return (
-    // `min-w-0` : un élément de grille ne rétrécit pas sous son contenu. Les
-    // lignes tronquées (les adresses) l'élargissaient à 686 px sur un écran
-    // de 360, et les champs sortaient de l'écran (mesure du 5 novembre 2026).
-    <section className="min-w-0 border border-border bg-card">
-      <div className="flex items-center border-b border-border px-4 py-3">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          {titre}
-        </p>
-        <Aide titre={titre} paragraphes={aides} />
-      </div>
-      <fieldset disabled={verrouille} className="min-w-0 disabled:cursor-default">
-        <dl className="divide-y divide-border">{children}</dl>
-      </fieldset>
-      {apres ? <div className="border-t border-border p-3">{apres}</div> : null}
-    </section>
-  );
-}
-
 /** Une ligne : le réglage, et dessous une donnée (les adresses), jamais une explication. */
 function Ligne({
   label,
@@ -844,31 +962,5 @@ function Ligne({
       </div>
       <dd className="shrink-0">{children}</dd>
     </div>
-  );
-}
-
-function Pourcentage({
-  valeur,
-  onChange,
-  label,
-}: {
-  valeur: string;
-  onChange: (v: string) => void;
-  label: string;
-}) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <input
-        type="number"
-        min={0}
-        max={100}
-        step={1}
-        value={valeur}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className="num w-[64px] border border-border bg-card px-2 py-1.5 text-end text-[12.5px]"
-      />
-      <span className="text-[11px] text-muted-foreground">%</span>
-    </span>
   );
 }

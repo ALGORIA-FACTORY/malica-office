@@ -43,8 +43,6 @@ export const en: Dict = {
   "relation.avisSansSuivi": "Historical request — no active follow-up",
   "relation.avisArchive": "Response kept in your history",
   "relation.modifier": "Edit",
-  "relation.edition": "Editing — save or cancel.",
-  "relation.consultation": "View mode — your settings are protected against accidental edits.",
   "relation.seuilsInvalides":
     "The review threshold must not exceed the batch threshold; both must be between 0 and 100%.",
   "relation.lotsVides":
@@ -6091,6 +6089,14 @@ export const en: Dict = {
   "cab.alertes.fuseau": "Time zone",
   "cab.alertes.enregistrer": "Save my alerts",
   "cab.alertes.enregistre": "Alerts saved.",
+  "cab.settings.doubleValidation.titre": "Second review",
+  "cab.settings.doubleValidation.jamais": "Never",
+  "cab.settings.doubleValidation.auDela": "Above an amount",
+  "cab.settings.actif": "On",
+  "cab.settings.inactif": "Off",
+  "cab.settings.capacite.valeur": "{count} files",
+  "cab.settings.capacite.valeur#one": "{count} file",
+  "cab.settings.capacite.valeur#other": "{count} files",
   "cab.lecteurs.kicker": "Reader factory",
   "cab.lecteurs.title": "Specialised readers",
   "cab.lecteurs.lede":

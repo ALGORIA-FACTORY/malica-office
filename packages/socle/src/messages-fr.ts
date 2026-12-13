@@ -43,9 +43,6 @@ export const fr = {
   "relation.avisSansSuivi": "Demande historique — aucun suivi actif",
   "relation.avisArchive": "Réponse conservée dans votre historique",
   "relation.modifier": "Modifier",
-  "relation.edition": "Modification en cours — enregistrez ou annulez.",
-  "relation.consultation":
-    "Consultation — vos réglages sont protégés des modifications involontaires.",
   "relation.seuilsInvalides":
     "Le seuil de revue doit être inférieur ou égal au seuil de lot ; les deux doivent être compris entre 0 et 100 %.",
   "relation.lotsVides":
@@ -6242,6 +6239,14 @@ export const fr = {
   "cab.alertes.fuseau": "Fuseau horaire",
   "cab.alertes.enregistrer": "Enregistrer mes alertes",
   "cab.alertes.enregistre": "Alertes enregistrées.",
+  "cab.settings.doubleValidation.titre": "Second regard",
+  "cab.settings.doubleValidation.jamais": "Jamais",
+  "cab.settings.doubleValidation.auDela": "Au-delà d’un montant",
+  "cab.settings.actif": "Activé",
+  "cab.settings.inactif": "Désactivé",
+  "cab.settings.capacite.valeur": "{count} dossiers",
+  "cab.settings.capacite.valeur#one": "{count} dossier",
+  "cab.settings.capacite.valeur#other": "{count} dossiers",
   "cab.lecteurs.kicker": "Fabrique de lecteurs",
   "cab.lecteurs.title": "Lecteurs spécialisés",
   "cab.lecteurs.lede":

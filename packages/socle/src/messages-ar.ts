@@ -42,8 +42,6 @@ export const ar: Dict = {
   "relation.avisSansSuivi": "طلب سابق — لا توجد متابعة نشطة",
   "relation.avisArchive": "إجابة محفوظة في السجل",
   "relation.modifier": "تعديل",
-  "relation.edition": "التعديل جارٍ — احفظ أو ألغِ.",
-  "relation.consultation": "وضع العرض — الإعدادات محمية من التعديل غير المقصود.",
   "relation.seuilsInvalides": "يجب ألا تتجاوز عتبة المراجعة عتبة الدفعة، وأن تكونا بين 0 و100٪.",
   "relation.lotsVides":
     "لا توجد قيود جاهزة للمراجعة ضمن التكليفات النشطة. افتح قائمة العمل للاطلاع على الوثائق الناقصة.",
@@ -5835,6 +5833,14 @@ export const ar: Dict = {
   "cab.alertes.fuseau": "المنطقة الزمنية",
   "cab.alertes.enregistrer": "حفظ تنبيهاتي",
   "cab.alertes.enregistre": "تم حفظ التنبيهات.",
+  "cab.settings.doubleValidation.titre": "مراجعة ثانية",
+  "cab.settings.doubleValidation.jamais": "أبدًا",
+  "cab.settings.doubleValidation.auDela": "فوق مبلغ معيّن",
+  "cab.settings.actif": "مفعّل",
+  "cab.settings.inactif": "معطّل",
+  "cab.settings.capacite.valeur": "{count} ملفات",
+  "cab.settings.capacite.valeur#one": "ملف واحد",
+  "cab.settings.capacite.valeur#other": "{count} ملفات",
   "cab.lecteurs.kicker": "مصنع القارئات",
   "cab.lecteurs.title": "قارئات متخصّصة",
   "cab.lecteurs.lede":
