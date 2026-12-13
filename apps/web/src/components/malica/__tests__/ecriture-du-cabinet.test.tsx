@@ -573,6 +573,43 @@ describe("une vente et un avoir, côté comptable (1er novembre 2026)", () => {
   });
 
   /*
+   * Règle du 13 décembre 2026 : un avoir sans facture d'origine se propose en
+   * contre-passation, avec sa réserve ; la facture reste à rattacher.
+   */
+  it("un avoir proposé sans facture : la réserve se dit et la facture reste à rattacher", async () => {
+    api.facturesARattacher.mockResolvedValue([
+      { id: "f1", numero: "F-1", date: "2026-10-01", emetteur: "FOURNISSEUR", ttc: "119.000" },
+    ]);
+    monter({
+      ...PROPOSITION,
+      reserves: [{ code: "facture_d_origine_non_rattachee" }],
+      avoir: {
+        facture: null,
+        origine: null,
+        lie: false,
+        manque: "introuvable",
+        traitement: "extourne",
+      },
+    } as unknown as PropositionDePiece);
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((s) =>
+          s.textContent?.includes("cab.ecriture.reserve.facture_d_origine_non_rattachee"),
+        ),
+    ).toBe(true);
+    expect(screen.getByText("cab.avoir.titre")).toBeTruthy();
+    await screen.findByRole("option", { name: /F-1/ });
+    // Un avoir déjà lié ne propose plus le rattachement.
+    cleanup();
+    monter({
+      ...PROPOSITION,
+      avoir: { facture: { id: "f1" }, origine: null, lie: true, traitement: "extourne" },
+    } as unknown as PropositionDePiece);
+    expect(screen.queryByText("cab.avoir.titre")).toBeNull();
+  });
+
+  /*
    * R12 : le i disait la phrase française du serveur (`raison`). Ce qui manque
    * se lit désormais par son code (`avoir.manque`), traduit.
    */
