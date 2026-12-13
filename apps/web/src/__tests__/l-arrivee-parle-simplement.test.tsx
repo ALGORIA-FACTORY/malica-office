@@ -338,15 +338,15 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
     expect(appels.inviter).not.toHaveBeenCalled();
   });
 
-  it("l'identifiant RNE, facultatif, s'écrit en majuscule même tapé en minuscule", async () => {
+  it("l'identifiant RNE, facultatif, s'écrit collé et en majuscule", async () => {
     await remplir();
     const champ = screen.getByLabelText(/onboarding\.identifiantUnique/) as HTMLInputElement;
     fireEvent.change(champ, { target: { value: "1958330 v" } });
-    expect(champ.value).toBe("1958330 V");
+    expect(champ.value).toBe("1958330V");
     fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     await waitFor(() => expect(appels.creer).toHaveBeenCalled());
     const saisie = appels.creer.mock.calls[0]![0] as Record<string, unknown>;
-    expect(saisie["identifiantUnique"]).toBe("1958330 V");
+    expect(saisie["identifiantUnique"]).toBe("1958330V");
   });
 
   it("un refus à la création s'annonce au lecteur d'écran (re-test F-20)", async () => {
