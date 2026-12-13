@@ -141,6 +141,17 @@ create policy timbres_d_avoir_qualifies_sel on capture.timbres_d_avoir_qualifies
   for select to authenticated
   using ((tenant_id in (select app.member_orgs()) or tenant_id in (select app.engaged_orgs()))
          and app.piece_lisible(piece_id));
+-- Aucun compte de service (le relecteur de nuit, un modèle) ne la lit ni ne l'écrit : la
+-- qualification est un geste humain. Sans elle, l'avoir reste « timbre à qualifier ».
+create trigger service_hors_perimetre before insert or update or delete
+  on capture.timbres_d_avoir_qualifies
+  for each statement execute function app.service_hors_perimetre();
+create policy service_hors_perimetre on capture.timbres_d_avoir_qualifies as restrictive
+  for select to authenticated using ((select app.service()) is null);
+-- Une société archivée se lit, elle ne s'écrit plus (F-03) : le garde commun.
+create trigger une_societe_archivee_ne_s_ecrit_plus
+  before insert or update or delete on capture.timbres_d_avoir_qualifies
+  for each row execute function app.une_societe_archivee_ne_s_ecrit_plus();
 -- La porte s'exécute sous le portier : la politique d'insertion est la règle de droits
 -- elle-même, signée de l'appelant.
 create policy timbres_d_avoir_qualifies_ins on capture.timbres_d_avoir_qualifies
