@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ecritureDAvoir, type LigneDeLaFacture } from "../ecriture-d-avoir.ts";
+import { ecritureDAvoir, horsDeLaReprise, type LigneDeLaFacture } from "../ecriture-d-avoir.ts";
 
 const ligne = (
   account_code: string,
@@ -535,5 +535,60 @@ describe("l'écriture d'un avoir lié à sa facture", () => {
         ),
       ).toBe("avoir_hors_facture");
     });
+  });
+});
+
+/*
+ * Règle du dirigeant (13 décembre 2026, CDET art. 117 et 119) : le droit de timbre est exigible
+ * à l'émission de la facture ; l'avoir ne le reprend jamais d'office.
+ */
+describe("le timbre d'un avoir ne s'extourne pas seul", () => {
+  const PAR_PIECE = new Set(["DROIT_TIMBRE"]);
+
+  it("hors de la reprise : le droit par pièce retiré, le TTC au net crédité, rien d'autre", () => {
+    const droits = [
+      { code: "DROIT_TIMBRE", montant: "1.000" },
+      { code: "FODEC", montant: "12.346" },
+    ];
+    expect(horsDeLaReprise({ droits, ttc: "1484.818" }, PAR_PIECE, 3)).toEqual({
+      droits: [{ code: "FODEC", montant: "12.346" }],
+      ttc: "1483.818",
+      retires: [{ code: "DROIT_TIMBRE", montant: "1.000" }],
+    });
+    // Sans timbre imprimé, rien ne change.
+    expect(horsDeLaReprise({ droits: [], ttc: "1725.000" }, PAR_PIECE, 3)).toEqual({
+      droits: [],
+      ttc: "1725.000",
+      retires: [],
+    });
+  });
+
+  it("l'avoir total hors timbre reste une extourne, équilibrée, sans ligne de timbre", () => {
+    const r = ecritureDAvoir({
+      pieceId: "00000000-0000-4000-8000-000000000001",
+      sens: "facture_achat",
+      date: "2026-10-20",
+      devise: "TND",
+      decimales: 3,
+      facture: { journal: "ACH", lignes: ACHAT },
+      avoir: {
+        bases: [
+          { code: "TVA19", ht: "1000.000", tva: "190.000" },
+          { code: "TVA07", ht: "500.000", tva: "35.000" },
+        ],
+        droits: [],
+        ttc: "1725.000",
+      },
+      ecriture: "selon_avoir",
+      compteDeRabais: (c) => (c.startsWith("60") ? "609" : null),
+      contrepartie: "FOURNISSEUR D'ESSAI",
+      reference: "AV-1",
+      droitsDeLaFacture: [],
+      dejaRepris: [],
+      horsReprise: PAR_PIECE,
+    });
+    expect(r.ok && r.traitement).toBe("extourne");
+    expect(r.ok && r.lignes.some((l) => l.account_code === "6654")).toBe(false);
+    expect(r.ok && r.pivot.totals).toEqual({ debit: "1725.000", credit: "1725.000" });
   });
 });

@@ -3145,6 +3145,16 @@ export const en: Dict = {
   "refus.paiement.remplace":
     "This plan change was replaced by a later one: it is no longer payable. The monthly invoice counts the days actually spent on each plan.",
   "refus.journal.droits": "Only a member of this company can clear its log.",
+  "refus.timbre.a_qualifier":
+    "This credit note prints a stamp duty: first say whether it is refunded, then validate.",
+  "refus.timbre.saisie":
+    "The stamp duty qualification is not recognised: reload the page and choose again.",
+  "refus.timbre.droits":
+    "Only the accountant who supervises this file qualifies the stamp duty of a credit note.",
+  "refus.timbre.ecriture_vivante":
+    "The entry for this credit note is already recorded: return it first (reversal), then qualify the stamp duty.",
+  "refus.timbre.qualification_immuable":
+    "A stamp duty qualification cannot be changed: qualify again, the latest one applies.",
   "refus.avoir.droits":
     "Only the accountant who supervises this file links a credit note to its invoice.",
   "refus.avoir.facture":
@@ -3345,6 +3355,10 @@ export const en: Dict = {
   "cab.ecriture.reserve.categorie_d_emetteur": "Issuer category to be specified",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "The printed stamp duty ({montant}) is the rate of an issuer category of the scale (large retailers), and nothing confirms the issuer is one: it is not classified among the parties of the file. Check it, then classify the supplier in Chart of accounts, Parties of the file.",
+  "cab.ecriture.reserve.timbre_a_qualifier": "Stamp duty to qualify before validation",
+  "cab.ecriture.reserve.timbre_a_qualifier.aide":
+    "Stamp duty is due when the invoice is issued (CDET art. 117 and 119): the credit note does not reverse it by default. Say whether it is refunded.",
+  "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.avoir.titre": "Original invoice to link",
   "cab.avoir.non_comptabilisee": "Original invoice not yet recorded",
   "cab.avoir.aide":

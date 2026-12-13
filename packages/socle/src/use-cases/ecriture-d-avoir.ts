@@ -265,6 +265,12 @@ export function ecritureDAvoir(p: {
    * déjà comptabilisés sur cette facture : ce qu'ils ont repris (MAL-05).
    */
   dejaRepris?: readonly LigneDeLaFacture[];
+  /**
+   * Les droits PAR PIÈCE de la facture que l'avoir ne reprend pas (le timbre, décision du
+   * dirigeant du 13 décembre 2026 : exigible à l'émission, jamais extourné par défaut). Ils
+   * restent à la facture : un avoir qui reprend tout le reste est total (« selon l'avoir »).
+   */
+  horsReprise?: ReadonlySet<string>;
 }): ResultatDAvoir {
   const n = p.decimales;
   const u = (s: string) => enUnitesExactes(s, n);
@@ -322,9 +328,13 @@ export function ecritureDAvoir(p: {
   // même taux reprennent ensemble, jamais chacune toute la facture.
   const bases = cumuler(lues, (a, b) => ({ code: a.code, ht: a.ht + b.ht, tva: a.tva + b.tva }));
   const droits = cumuler(droitsLus, (a, b) => ({ code: a.code, montant: a.montant + b.montant }));
+  // Ce que la facture laisse hors reprise (le timbre) n'empêche pas un avoir d'être total.
+  const horsReprise = lignes
+    .filter((l) => l.nature === "droit" && l.droit_code && p.horsReprise?.has(l.droit_code))
+    .reduce((s, l) => s + cote(l), 0n);
   const traitement =
     p.ecriture === "selon_avoir"
-      ? totalAvoir === totalFacture
+      ? totalAvoir === totalFacture - horsReprise
         ? "extourne"
         : "rabais"
       : p.ecriture;
@@ -565,5 +575,31 @@ export function contrePasser<
     ...p,
     pivot: { ...p.pivot, lines: p.pivot.lines.map(inverser) },
     lignes: p.lignes.map(inverser),
+  };
+}
+
+/**
+ * LE TIMBRE D'UN AVOIR (décision du dirigeant, 13 décembre 2026 ; CDET art. 117 et 119) : le
+ * droit PAR PIÈCE est exigible à l'émission de la facture, et un avoir ne l'extourne jamais par
+ * défaut. Ce que l'avoir imprime, sans ses droits par pièce : les droits gardés, le total crédité
+ * sans eux (le total imprimé moins ce qui est retiré, jamais un montant d'ajustement), et ce qui
+ * est retiré. Pure.
+ */
+export function horsDeLaReprise(
+  avoir: { droits: ReadonlyArray<{ code: string; montant: string }>; ttc: string },
+  parPiece: ReadonlySet<string>,
+  decimales: number,
+): {
+  droits: Array<{ code: string; montant: string }>;
+  ttc: string;
+  retires: Array<{ code: string; montant: string }>;
+} {
+  const u = (s: string) => enUnitesExactes(s, decimales);
+  const retires = avoir.droits.filter((d) => parPiece.has(d.code) && u(d.montant) !== 0n);
+  const retire = retires.reduce((s, d) => s + u(d.montant), 0n);
+  return {
+    droits: avoir.droits.filter((d) => !retires.includes(d)),
+    ttc: depuisUniteMineure(Number(u(avoir.ttc) - retire), decimales),
+    retires: [...retires],
   };
 }

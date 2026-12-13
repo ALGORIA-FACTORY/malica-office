@@ -189,14 +189,17 @@ describe("l'avoir déclaré se respecte", { skip: !BASE_CONFIGUREE }, () => {
     const fournisseur = lignes.find((l) => l.account_code.startsWith("401"))!;
     const charge = lignes.find((l) => l.account_code.startsWith("6") && l.credit !== "0")!;
     assert.equal(fournisseur.credit, "0");
-    assert.equal(fournisseur.debit, "1470.126");
+    // Le timbre imprimé (1,000) n'est pas extourné d'office (CDET art. 117 et 119) :
+    // le fournisseur au net crédité, et le cabinet qualifie le timbre avant VALIDER.
+    assert.equal(fournisseur.debit, "1469.126");
     assert.ok(charge, "la charge passe au crédit");
     assert.ok(lignes.every((l) => !(l.account_code.startsWith("6") && l.debit !== "0")));
-    // Les totaux sont ceux que la pièce imprime ; l'écriture s'équilibre.
-    assert.equal(p.proposition!.pivot.totals.debit, "1470.126");
+    assert.equal(lignes.filter((l) => l.credit !== "0").length, 2, "ni timbre, ni ajustement");
+    // L'écriture s'équilibre, sans montant créé pour cela.
+    assert.equal(p.proposition!.pivot.totals.debit, "1469.126");
     assert.deepEqual(
       p.reserves?.map((r) => r.code),
-      ["facture_d_origine_non_rattachee"],
+      ["facture_d_origine_non_rattachee", "timbre_a_qualifier"],
     );
     assert.equal(p.avoir?.facture, null, "aucune facture n'est affirmée");
     assert.equal(p.avoir?.traitement, "extourne");

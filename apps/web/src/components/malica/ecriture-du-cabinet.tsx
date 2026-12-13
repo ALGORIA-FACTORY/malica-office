@@ -48,6 +48,7 @@ import {
   type EcritureEnSaisie,
 } from "@/lib/ecriture-du-cabinet";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
+import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -414,6 +415,8 @@ export function EcritureDuCabinet({
           <CoursDeLaPiece pieceId={pieceId} proposition={proposition} onRejugee={relire} />
           {/* Un avoir : sa facture d'origine, à rattacher en un geste. */}
           <AvoirARattacher pieceId={pieceId} proposition={proposition} onRattachee={relire} />
+          {/* Un avoir qui imprime un timbre : il se qualifie avant toute validation. */}
+          <TimbreAQualifier pieceId={pieceId} proposition={proposition} onQualifie={relire} />
         </>
       ) : null}
 

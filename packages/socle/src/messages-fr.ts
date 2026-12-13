@@ -3242,6 +3242,16 @@ export const fr = {
   "refus.paiement.remplace":
     "Ce changement d'offre a été remplacé par un autre : il ne se paie plus. La facture du mois compte les jours réellement passés à chaque offre.",
   "refus.journal.droits": "Seul un membre de cette société peut régler son journal.",
+  "refus.timbre.a_qualifier":
+    "Cet avoir imprime un timbre : dites d’abord s’il est remboursé, puis validez.",
+  "refus.timbre.saisie":
+    "La qualification du timbre n’est pas reconnue : rechargez la page et choisissez à nouveau.",
+  "refus.timbre.droits":
+    "Seule la comptabilité qui supervise ce dossier qualifie le timbre d’un avoir.",
+  "refus.timbre.ecriture_vivante":
+    "L’écriture de cet avoir est déjà inscrite : retournez-la d’abord (contre-passation), puis qualifiez le timbre.",
+  "refus.timbre.qualification_immuable":
+    "Une qualification du timbre ne se modifie pas : qualifiez à nouveau, la plus récente fait foi.",
   "refus.avoir.droits":
     "Seule la comptabilité qui supervise ce dossier rattache un avoir à sa facture.",
   "refus.avoir.facture":
@@ -3442,6 +3452,10 @@ export const fr = {
   "cab.ecriture.reserve.categorie_d_emetteur": "Catégorie de l’émetteur à préciser",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "Le droit de timbre imprimé ({montant}) est le tarif d’une catégorie d’émetteur du barème (les grandes surfaces), et rien ne confirme que l’émetteur en est une : il n’est pas classé dans les tiers du dossier. Vérifiez-le, puis classez le fournisseur dans Plan comptable, Tiers du dossier.",
+  "cab.ecriture.reserve.timbre_a_qualifier": "Timbre à qualifier avant validation",
+  "cab.ecriture.reserve.timbre_a_qualifier.aide":
+    "Le droit de timbre est exigible à l’émission de la facture (CDET art. 117 et 119) : l’avoir ne l’extourne pas par défaut. Dites s’il est remboursé.",
+  "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.avoir.titre": "Facture d’origine à rattacher",
   "cab.avoir.non_comptabilisee": "Facture d’origine pas encore comptabilisée",
   "cab.avoir.aide":

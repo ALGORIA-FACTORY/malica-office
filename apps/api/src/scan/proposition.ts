@@ -30,6 +30,7 @@ import type {
   OrigineDuSens,
   PropositionDePiece,
   RaisonSansEcriture,
+  ReserveDeProposition,
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import { ConversionRefusee } from "@malica/socle/engines/fx/convertir-l-extrait";
@@ -41,6 +42,7 @@ import {
   type DroitDeLaFacture,
   ecritureDAvoir,
   type EcritureDAvoir,
+  horsDeLaReprise,
   type LigneDeLaFacture,
 } from "@malica/socle/use-cases/ecriture-d-avoir";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
@@ -422,6 +424,11 @@ export interface JugementAProposer {
    * jugement qui ne les porte pas.
    */
   controles: ReadonlyArray<Pick<ResultatControle, "code" | "statut" | "motif" | "preuves">> | null;
+  /**
+   * Ce que le cabinet a dit du timbre imprimé sur un avoir (`ref.qualifications_du_timbre_d_avoir`,
+   * 13 décembre 2026) ; nul ou absent : rien n'est dit, le timbre n'est pas extourné.
+   */
+  timbreDeLAvoir?: { reprend: boolean; imposeExtourne: boolean } | null;
 }
 
 /** Le référentiel daté de la proposition : le pack, à la date de la pièce. */
@@ -736,22 +743,52 @@ export function composerLaProposition(
    * provisoire négatif est normal. Rattachée, la facture fait passer à la contre-passation liée.
    */
   let avoirSansFacture: FactureDOrigine | null = null;
+  /*
+   * LE TIMBRE D'UN AVOIR (décision du dirigeant, 13 décembre 2026 ; CDET art. 117 et 119) :
+   * exigible à l'émission de la facture, il ne s'extourne jamais par défaut, lié ou non. Le droit
+   * PAR PIÈCE du pack (`fixedAmount`, `basis = 'per_document'`) imprimé sur l'avoir reste hors de
+   * l'écriture tant que le cabinet ne l'a pas qualifié ; la réserve le dit, et « Valider » attend.
+   */
+  const parPiece = new Set(
+    r.fiscalCharges.filter((c) => c.fixedAmount !== null).map((c) => c.code),
+  );
+  const imprimes = droits.map((c, i) => ({
+    code: String(c["code"]),
+    montant: depuisUniteMineure(autres[i]!, dec),
+  }));
+  const timbreDeLAvoir = estUnAvoir
+    ? horsDeLaReprise({ droits: imprimes, ttc: normalise.totals.ttc }, parPiece, dec)
+    : null;
+  const qualifie = j.timbreDeLAvoir ?? null;
+  const reprendLeTimbre = qualifie?.reprend === true;
+  const reservesDuTimbre: ReserveDeProposition[] =
+    timbreDeLAvoir && timbreDeLAvoir.retires.length > 0 && !qualifie
+      ? [{ code: "timbre_a_qualifier" }]
+      : [];
+  const avecLesReservesDuTimbre = (p: PropositionDePiece): PropositionDePiece =>
+    p.ok && reservesDuTimbre.length > 0
+      ? { ...p, reserves: [...(p.reserves ?? []), ...reservesDuTimbre] }
+      : p;
   if (estUnAvoir) {
-    const lie = proposerLAvoir(j, r, {
-      verdict,
-      devise,
-      normalise,
-      bases: m.bases.map((b, i) => ({
-        code: String(lignesLues[i]!["tax_code"]),
-        ht: depuisUniteMineure(b.ht!, dec),
-        tva: depuisUniteMineure(tvas[i]!, dec),
-      })),
-      droits: droits.map((c, i) => ({
-        code: String(c["code"]),
-        montant: depuisUniteMineure(autres[i]!, dec),
-      })),
-      ttc: normalise.totals.ttc,
-    });
+    const credite = reprendLeTimbre
+      ? { droits: imprimes, ttc: normalise.totals.ttc }
+      : timbreDeLAvoir!;
+    const lie = avecLesReservesDuTimbre(
+      proposerLAvoir(j, r, {
+        verdict,
+        devise,
+        normalise,
+        bases: m.bases.map((b, i) => ({
+          code: String(lignesLues[i]!["tax_code"]),
+          ht: depuisUniteMineure(b.ht!, dec),
+          tva: depuisUniteMineure(tvas[i]!, dec),
+        })),
+        droits: credite.droits,
+        ttc: credite.ttc,
+        horsReprise: reprendLeTimbre ? new Set<string>() : parPiece,
+        imposeExtourne: qualifie?.imposeExtourne === true,
+      }),
+    );
     if (lie.ok || lie.raisonCode !== "facture_d_origine") return lie;
     avoirSansFacture = lie.avoir ?? {
       facture: null,
@@ -760,6 +797,23 @@ export function composerLaProposition(
       manque: "introuvable",
     };
   }
+  // Ce qui s'écrit : l'avoir sans facture, sans son timbre tant qu'il n'est pas repris ; le
+  // total crédité est celui que l'avoir imprime, moins ce timbre (jamais un ajustement).
+  const horsDeLEcriture =
+    avoirSansFacture && !reprendLeTimbre && timbreDeLAvoir && timbreDeLAvoir.retires.length > 0
+      ? timbreDeLAvoir
+      : null;
+  // Les droits imprimés qui s'écrivent, par leur rang dans la lecture.
+  const gardes = droits
+    .map((c, i) => ({ code: String(c["code"]), i }))
+    .filter((d) => !horsDeLEcriture?.retires.some((x) => x.code === d.code));
+  const aEcrire = horsDeLEcriture
+    ? {
+        ...normalise,
+        other_charges: gardes.map((d) => normalise.other_charges[d.i]!),
+        totals: { ...normalise.totals, ttc: horsDeLEcriture.ttc },
+      }
+    : normalise;
 
   /*
    * Une vente : le compte de chaque ligne, par la nature de ce qu'elle vend
@@ -829,12 +883,12 @@ export function composerLaProposition(
     r.timbre && change === null
       ? droitsAuBareme({
           droits: r.fiscalCharges,
-          imprimes: droits.map((c, i) => ({
-            code: String(c["code"]),
-            amount: normalise.other_charges[i]!.amount,
+          imprimes: gardes.map((d) => ({
+            code: d.code,
+            amount: normalise.other_charges[d.i]!.amount,
           })),
           sens: String(sens),
-          ttc: normalise.totals.ttc,
+          ttc: aEcrire.totals.ttc,
           timbre: r.timbre,
         })
       : null;
@@ -847,7 +901,7 @@ export function composerLaProposition(
   try {
     const proposition = buildProposal({
       pieceId: j.pieceId,
-      payload: normalise,
+      payload: aEcrire,
       taxRates: r.taxRates,
       mappings: r.mappings,
       fiscalCharges: timbre?.droits ?? r.fiscalCharges,
@@ -887,7 +941,7 @@ export function composerLaProposition(
         verdictCode: codeDuVerdict(verdict),
         packVersionId: r.packVersionId,
         proposition: contrePasser(proposition),
-        reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }],
+        reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }, ...reservesDuTimbre],
         avoir: { ...avoirSansFacture, traitement: "extourne" },
       };
     return {
@@ -960,6 +1014,10 @@ function proposerLAvoir(
     bases: Array<{ code: string; ht: string; tva: string }>;
     droits: Array<{ code: string; montant: string }>;
     ttc: string;
+    /** Les droits par pièce que l'avoir ne reprend pas (le timbre, 13 décembre 2026). */
+    horsReprise: ReadonlySet<string>;
+    /** La qualification du timbre impose l'extourne (contre-passation technique). */
+    imposeExtourne: boolean;
   },
 ): PropositionDePiece {
   const a = r.avoir;
@@ -991,12 +1049,13 @@ function proposerLAvoir(
     decimales: r.decimales,
     facture: { journal: a.ecriture.journal, lignes: a.ecriture.lignes },
     avoir: { bases: x.bases, droits: x.droits, ttc: x.ttc },
-    ecriture: a.traitement,
+    ecriture: x.imposeExtourne ? "extourne" : a.traitement,
     compteDeRabais: (compte) => rabais.find((c) => compte.startsWith(c.prefixe))?.compte ?? null,
     contrepartie: contrepartieDuDocument(e),
     reference: referenceDuDocument(e.references),
     droitsDeLaFacture: a.ecriture.droits,
     dejaRepris: a.ecriture.dejaRepris,
+    horsReprise: x.horsReprise,
   });
   if (!ecriture.ok) return refus(ecriture.refus, RAISON_DE_L_AVOIR[ecriture.refus]);
   return {
@@ -1207,6 +1266,8 @@ async function proposerDepuisLeJugement(
     cours_a_jour: boolean;
     reglages_a_jour: boolean;
     sens_dit: string | null;
+    timbre_reprend: boolean | null;
+    timbre_impose_l_extourne: boolean | null;
     date_dite: string | null;
     emetteur_dit: string | null;
     recue_le: string;
@@ -1226,12 +1287,17 @@ async function proposerDepuisLeJugement(
             case when t.dossier_si_vente is not null then app.cote_dit(p.id)
                  when p.document_kind_statut in ('a_confirmer', 'confirme') then p.document_kind
             end as sens_dit,
+            -- Ce que le cabinet a dit du timbre d'un avoir (13 décembre 2026) ; nul : rien.
+            qt.reprend_le_timbre as timbre_reprend,
+            qt.impose_l_extourne as timbre_impose_l_extourne,
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'document_date'
               order by q.decided_at desc limit 1) as date_dite,
             app.emetteur_dit(p.id) as emetteur_dit
        from capture.pieces p
        left join ref.document_types t on t.code = p.document_kind
+       left join ref.qualifications_du_timbre_d_avoir qt
+         on qt.code = app.timbre_d_avoir_qualifie(p.id)
        join identity.organizations o on o.id = p.tenant_id
        join lateral (select id, payload from capture.extractions x
                       where x.piece_id = p.id order by created_at desc limit 1) e on true
@@ -1307,6 +1373,13 @@ async function proposerDepuisLeJugement(
     sensDit: ligne.sens_dit,
     controles: ligne.controles,
     date,
+    timbreDeLAvoir:
+      ligne.timbre_reprend === null
+        ? null
+        : {
+            reprend: ligne.timbre_reprend,
+            imposeExtourne: ligne.timbre_impose_l_extourne === true,
+          },
   };
   const refus = refusDuJugement(jugement);
   if (refus) return refus;
