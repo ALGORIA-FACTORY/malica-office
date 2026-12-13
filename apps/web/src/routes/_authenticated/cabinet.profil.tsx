@@ -5,7 +5,7 @@
  */
 import { createFileRoute } from "@tanstack/react-router";
 
-import { MonNom } from "@/components/malica/abonnement-pilote";
+import { MonNom } from "@/components/malica/mon-nom";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { BOUTON_PRINCIPAL, CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";

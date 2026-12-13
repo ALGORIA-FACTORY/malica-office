@@ -22,7 +22,7 @@ vi.mock("@/components/malica/cabinet-context", () => ({
 vi.mock("@/components/malica/apparence", () => ({
   useApparence: () => ({ apparence: "systeme", choisir: api.choisir }),
 }));
-vi.mock("@/components/malica/abonnement-pilote", () => ({
+vi.mock("@/components/malica/mon-nom", () => ({
   MonNom: () => <div data-testid="mon-nom" />,
 }));
 vi.mock("@/components/malica/se-deconnecter", () => ({
