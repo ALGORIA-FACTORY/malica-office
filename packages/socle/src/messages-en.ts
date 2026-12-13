@@ -3147,6 +3147,8 @@ export const en: Dict = {
   "refus.journal.droits": "Only a member of this company can clear its log.",
   "refus.timbre.a_qualifier":
     "This credit note prints a stamp duty: first say whether it is refunded, then validate.",
+  "refus.timbre.discordant":
+    "The qualified stamp duty does not match the net printed on the credit note: choose the matching qualification, or enter the entry manually.",
   "refus.timbre.saisie":
     "The stamp duty qualification is not recognised: reload the page and choose again.",
   "refus.timbre.droits":
@@ -3358,6 +3360,9 @@ export const en: Dict = {
   "cab.ecriture.reserve.timbre_a_qualifier": "Stamp duty to qualify before validation",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "Stamp duty is due when the invoice is issued (CDET art. 117 and 119): the credit note does not reverse it by default. Say whether it is refunded.",
+  "cab.ecriture.reserve.timbre_discordant": "Stamp duty does not match the printed net",
+  "cab.ecriture.reserve.timbre_discordant.aide":
+    "The net printed on the credit note does not match the chosen qualification: refunded or reversed, the stamp is included in the net; a new stamp is deducted from it. Choose the matching qualification.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.avoir.titre": "Original invoice to link",
   "cab.avoir.non_comptabilisee": "Original invoice not yet recorded",

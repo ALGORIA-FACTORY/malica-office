@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ecritureDAvoir, horsDeLaReprise, type LigneDeLaFacture } from "../ecriture-d-avoir.ts";
+import {
+  avecLeNouveauTimbre,
+  ecritureDAvoir,
+  horsDeLaReprise,
+  leTimbreConcorde,
+  type LigneDeLaFacture,
+} from "../ecriture-d-avoir.ts";
 
 const ligne = (
   account_code: string,
@@ -590,5 +596,60 @@ describe("le timbre d'un avoir ne s'extourne pas seul", () => {
     expect(r.ok && r.traitement).toBe("extourne");
     expect(r.ok && r.lignes.some((l) => l.account_code === "6654")).toBe(false);
     expect(r.ok && r.pivot.totals).toEqual({ debit: "1725.000", credit: "1725.000" });
+  });
+
+  it("la concordance : le signe de chaque timbre imprimé est celui que la qualification suppose", () => {
+    const compris = [{ montant: "1.000" }];
+    const retranche = [{ montant: "-1.000" }];
+    expect(leTimbreConcorde(compris, 1, 3)).toBe(true);
+    expect(leTimbreConcorde(compris, 0, 3)).toBe(false);
+    expect(leTimbreConcorde(compris, -1, 3)).toBe(false);
+    expect(leTimbreConcorde(retranche, -1, 3)).toBe(true);
+    expect(leTimbreConcorde(retranche, 1, 3)).toBe(false);
+    // Des signes mêlés : le sens est ambigu, rien ne concorde.
+    for (const signe of [-1, 0, 1] as const)
+      expect(leTimbreConcorde([...compris, ...retranche], signe, 3)).toBe(false);
+  });
+
+  it("le nouveau timbre : au côté du tiers, le tiers réduit d'autant, les totaux inchangés", () => {
+    const r = avoir(
+      [
+        { code: "TVA19", ht: "1000.000", tva: "190.000" },
+        { code: "TVA07", ht: "500.000", tva: "35.000" },
+      ],
+      "1725.000",
+    );
+    if (!r.ok) throw new Error(r.refus);
+    const q = avecLeNouveauTimbre(r, {
+      tiers: "401",
+      droits: [{ compte: "6654", libelle: "Timbre", montant: "-1.000" }],
+      decimales: 3,
+    });
+    expect(q && q.lignes.filter((l) => ["401", "6654"].includes(l.account_code))).toEqual([
+      expect.objectContaining({ account_code: "401", debit: "1724.000", credit: "0" }),
+      expect.objectContaining({ account_code: "6654", debit: "1.000", credit: "0" }),
+    ]);
+    expect(q && q.pivot.totals).toEqual(r.pivot.totals);
+    const debit = (ls: ReadonlyArray<{ debit: string }>) =>
+      ls.reduce((s, l) => s + Math.round(Number(l.debit) * 1000), 0);
+    const credit = (ls: ReadonlyArray<{ credit: string }>) =>
+      ls.reduce((s, l) => s + Math.round(Number(l.credit) * 1000), 0);
+    expect(debit(q!.pivot.lines)).toBe(credit(q!.pivot.lines));
+    expect(debit(q!.lignes)).toBe(1725000);
+    // Sans tiers unique, ou un droit qui l'épuiserait : rien ne se compose.
+    expect(
+      avecLeNouveauTimbre(r, {
+        tiers: "411",
+        droits: [{ compte: "6654", libelle: "T", montant: "1.000" }],
+        decimales: 3,
+      }),
+    ).toBeNull();
+    expect(
+      avecLeNouveauTimbre(r, {
+        tiers: "401",
+        droits: [{ compte: "6654", libelle: "T", montant: "1725.000" }],
+        decimales: 3,
+      }),
+    ).toBeNull();
   });
 });

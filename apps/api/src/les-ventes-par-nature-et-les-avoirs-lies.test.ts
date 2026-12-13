@@ -586,7 +586,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     const s = await monter();
     await factureValidee(s, `F-${s.m}-8`);
     const premier = await avoir(s, `AV-${s.m}-8A`, { factureDOrigine: `F-${s.m}-8` });
-    await s.qualifier(premier, "commercial");
+    await s.qualifier(premier, "remboursement");
     await s.valider(premier);
     const second = await avoir(s, `AV-${s.m}-8B`, { factureDOrigine: `F-${s.m}-8` });
     const p = await s.proposition(second);
@@ -604,7 +604,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       tva: "190,000",
       ttc: ["1", "191,000"],
     });
-    await s.qualifier(premier, "commercial");
+    await s.qualifier(premier, "remboursement");
     await s.valider(premier);
     // Le même avoir partiel une seconde fois excède ce qui reste.
     const second = await avoir(s, `AV-${s.m}-9B`, {
@@ -621,7 +621,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     const s = await monter();
     await factureValidee(s, `F-${s.m}-10`);
     const premier = await avoir(s, `AV-${s.m}-10A`, { factureDOrigine: `F-${s.m}-10` });
-    await s.qualifier(premier, "commercial");
+    await s.qualifier(premier, "remboursement");
     const ecriture = await s.valider(premier);
     const { rows: motif } = await admin.query<{ id: string }>(
       `select id from ref.rejet_motifs where code = 'montant_incoherent'`,
@@ -710,7 +710,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
   it("un avoir d'achat sans facture, validé : la TVA déductible du mois baisse de ce qu'il imprime", async () => {
     const s = await monter();
     const id = await avoir(s, `AV-${s.m}-L1`);
-    await s.qualifier(id, "commercial");
+    await s.qualifier(id, "remboursement");
     await s.valider(id);
     for (const cote of ["cabinet", "pme"] as const)
       assert.deepEqual(
@@ -734,9 +734,10 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
 
   /*
    * Règle du dirigeant (13 décembre 2026, CDET art. 117 et 119) : le droit de timbre est
-   * exigible à l'émission ; l'avoir ne le reprend jamais d'office. Trois qualifications, au
+   * exigible à l'émission ; l'avoir ne le reprend jamais d'office. Quatre qualifications, au
    * bouton du cabinet : avoir commercial (le timbre reste), remboursement (le fournisseur le
-   * rend), extourne technique (la facture entière, timbre compris, même sous le rabais).
+   * rend), extourne technique (la facture entière, timbre compris, même sous le rabais), nouveau
+   * timbre (à la charge de l'acheteur, 14 h 37).
    */
   it("l'extourne technique reprend la facture entière, même sous le réglage du rabais", async () => {
     const s = await monter();
@@ -758,12 +759,17 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     );
   });
 
-  it("l'avoir commercial : le timbre reste, l'écriture équilibrée au net crédité", async () => {
+  /*
+   * La concordance (décision du dirigeant, 13 décembre 2026, 14 h 37) : l'avoir d'essai imprime
+   * le timbre DANS son net (1 470,126). « Commercial » le laisserait hors de l'écriture, le 401 à
+   * 1 469,126 contre 1 470,126 imprimés : discordant, « Valider » refusé. Rien ne s'ajuste.
+   */
+  it("une qualification qui ne concorde pas avec le net imprimé : Valider refusé, rien ne s'ajuste", async () => {
     const s = await monter();
     await factureValidee(s, `F-${s.m}-Q2`);
     const id = await avoir(s, `AV-${s.m}-Q2`, { factureDOrigine: `F-${s.m}-Q2` });
     const q = await s.qualifier(id, "commercial");
-    assert.equal(q.ok && q.reserves, undefined);
+    assert.deepEqual(q.ok && q.reserves?.map((r) => r.code), ["timbre_discordant"]);
     assert.deepEqual(
       s.lignes(q),
       trier([
@@ -772,27 +778,99 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
         [compte["facture_achat.base"]!, "0", "1234.560", "TVA19"],
       ]),
     );
+    await assert.rejects(
+      rpc(s.expert, "office.valider", id, q.ok ? q.empreinte : ""),
+      /refus\.timbre\.discordant/,
+    );
+    // La qualification qui concorde : le timbre remboursé, et la validation passe.
+    const r = await s.qualifier(id, "remboursement");
+    assert.equal(r.ok && r.reserves, undefined);
     await s.valider(id);
-    // La décision et sa justification sont à la piste d'audit.
+    // Chaque décision et sa justification sont à la piste d'audit.
     const { rows } = await admin.query<{ qualification: string; justification: string }>(
       `select payload->>'qualification' as qualification,
               payload->>'justification' as justification
-         from audit.event_log where action = 'avoir.timbre_qualifie' and tenant_id = $1`,
+         from audit.event_log where action = 'avoir.timbre_qualifie' and tenant_id = $1
+        order by at`,
       [s.pme],
     );
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0]!.qualification, "commercial");
-    assert.ok(rows[0]!.justification, "la justification est conservée");
+    assert.deepEqual(
+      rows.map((x) => x.qualification),
+      ["commercial", "remboursement"],
+    );
+    assert.ok(
+      rows.every((x) => x.justification),
+      "la justification est conservée",
+    );
     // Un fait ne se réécrit pas (R7), et l'écriture vivante ferme la porte.
     await assert.rejects(
       admin.query(
-        `update capture.timbres_d_avoir_qualifies set qualification = 'remboursement'
+        `update capture.timbres_d_avoir_qualifies set qualification = 'commercial'
           where piece_id = $1`,
         [id],
       ),
       /refus\.timbre\.qualification_immuable/,
     );
-    await assert.rejects(s.qualifier(id, "remboursement"), /refus\.timbre\.ecriture_vivante/);
+    await assert.rejects(s.qualifier(id, "commercial"), /refus\.timbre\.ecriture_vivante/);
+  });
+
+  /*
+   * Le nouveau timbre, à la charge de l'acheteur (décision du dirigeant, 13 décembre 2026,
+   * 14 h 37) : l'avoir imprime « -1,000 », son net est 1 468,126. Le 6654 au débit, le 401 réduit
+   * d'autant ; le timbre de la facture d'origine reste. Le remboursement ne concorde pas.
+   */
+  const avoirAuNouveauTimbre = (
+    s: Awaited<ReturnType<typeof monter>>,
+    numero: string,
+    factureDOrigine?: string,
+  ) =>
+    avoir(s, numero, {
+      ...(factureDOrigine ? { factureDOrigine } : {}),
+      ht: ["1", "234,560"],
+      tva: "234,566",
+      timbre: "-1,000",
+      ttc: ["1", "468,126"],
+    });
+
+  it("le nouveau timbre : le 6654 au débit, le 401 réduit d'autant, au net imprimé", async () => {
+    const s = await monter();
+    await factureValidee(s, `F-${s.m}-Q5`);
+    const id = await avoirAuNouveauTimbre(s, `AV-${s.m}-Q5`, `F-${s.m}-Q5`);
+    const p = await s.proposition(id);
+    assert.deepEqual(p.ok && p.reserves?.map((r) => r.code), ["timbre_a_qualifier"]);
+    // Le remboursement suppose le timbre DANS le net : discordant.
+    const r = await s.qualifier(id, "remboursement");
+    assert.deepEqual(r.ok && r.reserves?.map((x) => x.code), ["timbre_discordant"]);
+    const q = await s.qualifier(id, "nouveau_timbre");
+    assert.equal(q.ok && q.reserves, undefined);
+    assert.deepEqual(
+      s.lignes(q),
+      trier([
+        [compte["facture_achat.tiers"]!, "1468.126", "0", null],
+        [compte["facture_achat.timbre"]!, "1.000", "0", null],
+        [compte["facture_achat.tva"]!, "0", "234.566", "TVA19"],
+        [compte["facture_achat.base"]!, "0", "1234.560", "TVA19"],
+      ]),
+    );
+    assert.deepEqual(q.ok && q.proposition.pivot.totals, { debit: "1469.126", credit: "1469.126" });
+    await s.valider(id);
+  });
+
+  it("le nouveau timbre sur un avoir sans facture : la même écriture, en solde provisoire", async () => {
+    const s = await monter();
+    const id = await avoirAuNouveauTimbre(s, `AV-${s.m}-Q6`);
+    const q = await s.qualifier(id, "nouveau_timbre");
+    assert.deepEqual(q.ok && q.reserves?.map((r) => r.code), ["facture_d_origine_non_rattachee"]);
+    assert.deepEqual(
+      s.lignes(q),
+      trier([
+        [compte["facture_achat.tiers"]!, "1468.126", "0", null],
+        [compte["facture_achat.timbre"]!, "1.000", "0", null],
+        [compte["facture_achat.tva"]!, "0", "234.566", "TVA19"],
+        [compte["facture_achat.base"]!, "0", "1234.560", null],
+      ]),
+    );
+    await s.valider(id);
   });
 
   it("qualifier le timbre : le cabinet du dossier seul, une qualification connue seule", async () => {
@@ -807,7 +885,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       rpc(s.etranger, "office.qualifierLeTimbre", id, "commercial"),
       /refus\.timbre\.droits/,
     );
-    await assert.rejects(s.qualifier(id, "nouveau_timbre"), /refus\.timbre\.saisie/);
+    await assert.rejects(s.qualifier(id, "timbre_inconnu"), /refus\.timbre\.saisie/);
     // Ni directement dans la table : seule la porte écrit.
     await assert.rejects(
       sousIdentite(s.expert.id, (db) =>
@@ -828,7 +906,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     }>;
     assert.deepEqual(
       choix.map((c) => c.code),
-      ["commercial", "remboursement", "extourne_technique"],
+      ["commercial", "remboursement", "extourne_technique", "nouveau_timbre"],
     );
     assert.ok(choix.every((c) => c.libelle && c.libelle !== c.code));
   });
@@ -885,7 +963,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     await factureValidee(s, `F-${s.m}-T1`);
     assert.equal((await s.tva("cabinet")).deductible, "234.566");
     const id = await avoir(s, `AV-${s.m}-T1`, { factureDOrigine: `F-${s.m}-T1` });
-    await s.qualifier(id, "commercial");
+    await s.qualifier(id, "remboursement");
     await s.valider(id);
     for (const cote of ["cabinet", "pme"] as const)
       assert.deepEqual(
@@ -904,7 +982,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       tva: "190,000",
       ttc: ["1", "191,000"],
     });
-    await s.qualifier(id, "commercial");
+    await s.qualifier(id, "remboursement");
     await s.valider(id);
     // 234,566 − 190,000
     for (const cote of ["cabinet", "pme"] as const)
@@ -925,7 +1003,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       tva: "190,000",
       ttc: ["1", "191,000"],
     });
-    await s.qualifier(id, "commercial");
+    await s.qualifier(id, "remboursement");
     await s.valider(id);
     for (const cote of ["cabinet", "pme"] as const)
       assert.deepEqual(
@@ -949,7 +1027,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       factureDOrigine: `V-${s.m}-T4`,
       articles: [{ designation: "Prestation de maintenance" }],
     });
-    await s.qualifier(id, "commercial");
+    await s.qualifier(id, "remboursement");
     await s.valider(id);
     for (const cote of ["cabinet", "pme"] as const)
       assert.deepEqual(

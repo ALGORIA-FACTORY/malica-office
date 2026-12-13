@@ -3244,6 +3244,8 @@ export const fr = {
   "refus.journal.droits": "Seul un membre de cette société peut régler son journal.",
   "refus.timbre.a_qualifier":
     "Cet avoir imprime un timbre : dites d’abord s’il est remboursé, puis validez.",
+  "refus.timbre.discordant":
+    "Le timbre qualifié ne concorde pas avec le net imprimé sur l’avoir : choisissez la qualification qui correspond, ou saisissez l’écriture.",
   "refus.timbre.saisie":
     "La qualification du timbre n’est pas reconnue : rechargez la page et choisissez à nouveau.",
   "refus.timbre.droits":
@@ -3455,6 +3457,9 @@ export const fr = {
   "cab.ecriture.reserve.timbre_a_qualifier": "Timbre à qualifier avant validation",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "Le droit de timbre est exigible à l’émission de la facture (CDET art. 117 et 119) : l’avoir ne l’extourne pas par défaut. Dites s’il est remboursé.",
+  "cab.ecriture.reserve.timbre_discordant": "Timbre discordant avec le net imprimé",
+  "cab.ecriture.reserve.timbre_discordant.aide":
+    "Le net imprimé sur l’avoir ne correspond pas à la qualification choisie : remboursé ou extourné, le timbre est compris dans le net ; nouveau timbre, il en est retranché. Choisissez la qualification qui concorde.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.avoir.titre": "Facture d’origine à rattacher",
   "cab.avoir.non_comptabilisee": "Facture d’origine pas encore comptabilisée",

@@ -61,4 +61,10 @@ describe("le timbre d'un avoir, à qualifier", () => {
     await waitFor(() => expect(onQualifie).toHaveBeenCalled());
     expect(api.qualifierLeTimbre).toHaveBeenCalledWith("avoir-1", "remboursement");
   });
+
+  it("une qualification discordante : le doute se dit, et les boutons restent", async () => {
+    monter(proposition([{ code: "timbre_discordant" }]));
+    expect(screen.getByRole("status").textContent).toBe("cab.ecriture.reserve.timbre_discordant");
+    expect(await screen.findAllByRole("button")).toHaveLength(3);
+  });
 });

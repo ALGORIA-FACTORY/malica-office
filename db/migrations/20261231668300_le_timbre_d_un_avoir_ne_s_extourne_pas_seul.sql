@@ -13,8 +13,15 @@
 --   - `remboursement` : le fournisseur rembourse le timbre initial, justifié par l'avoir et
 --     compris dans le net crédité (le droit au crédit) ;
 --   - `extourne_technique` : véritable contre-passation technique, timbre compris (l'extourne,
---     quel que soit le réglage `avoirs.ecriture`).
--- Le « nouveau timbre » n'a pas encore d'écriture décidée : il n'est pas proposé.
+--     quel que soit le réglage `avoirs.ecriture`) ;
+--   - `nouveau_timbre` : un timbre nouveau, à la charge de l'acheteur (décision du dirigeant,
+--     13 décembre 2026, 14 h 37) : le droit au débit de son compte (6654 à l'achat), le tiers
+--     réduit d'autant ; le timbre de la facture d'origine reste.
+--
+-- LA CONCORDANCE (même décision) : le signe du timbre que la qualification suppose
+-- (`signe_du_timbre` : +1 compris dans le net crédité, 0 hors du net, -1 retranché du net) doit
+-- être celui du net que l'avoir imprime. Sinon, ou si le sens est ambigu, la proposition porte la
+-- réserve « timbre discordant » et « Valider » est refusé. Aucun montant n'est ajusté.
 --
 -- Les qualifications sont une donnée (`ref.qualifications_du_timbre_d_avoir`) : ce qu'elles
 -- font à l'écriture s'y lit, jamais dans le code.
@@ -28,12 +35,13 @@ begin;
 create table ref.qualifications_du_timbre_d_avoir (
   code             text primary key check (code ~ '^[a-z_]+$'),
   ordre            smallint not null unique,
-  -- Le droit par pièce imprimé sur l'avoir est repris (extourné) dans l'écriture.
-  reprend_le_timbre boolean not null,
+  -- Le timbre dans le net que l'avoir imprime, et donc dans l'écriture : +1 crédité (repris),
+  -- 0 hors de l'écriture, -1 retranché du net (un nouveau timbre, au débit de son compte).
+  signe_du_timbre  smallint not null check (signe_du_timbre in (-1, 0, 1)),
   -- L'écriture est l'extourne de la facture, quel que soit `avoirs.ecriture`.
   impose_l_extourne boolean not null,
   legal_reference  text not null check (length(btrim(legal_reference)) > 0),
-  check (not impose_l_extourne or reprend_le_timbre)
+  check (not impose_l_extourne or signe_du_timbre = 1)
 );
 
 comment on table ref.qualifications_du_timbre_d_avoir is
@@ -48,16 +56,20 @@ create policy ref_qualifications_du_timbre_d_avoir_sel on ref.qualifications_du_
   for select to authenticated using (true);
 
 insert into ref.qualifications_du_timbre_d_avoir
-  (code, ordre, reprend_le_timbre, impose_l_extourne, legal_reference)
+  (code, ordre, signe_du_timbre, impose_l_extourne, legal_reference)
 values
-  ('commercial', 1, false, false,
+  ('commercial', 1, 0, false,
    'CDET art. 117 et 119 : le timbre est exigible à l''émission de la facture ; un avoir '
    'commercial ne le rembourse pas. Décision du dirigeant du 13/12/2026.'),
-  ('remboursement', 2, true, false,
+  ('remboursement', 2, 1, false,
    'Remboursement du timbre initial, justifié par l''avoir et compris dans le net crédité. '
    'Décision du dirigeant du 13/12/2026.'),
-  ('extourne_technique', 3, true, true,
+  ('extourne_technique', 3, 1, true,
    'Véritable contre-passation technique de l''écriture de la facture. Décision du dirigeant '
+   'du 13/12/2026.'),
+  ('nouveau_timbre', 4, -1, false,
+   'CDET art. 117 et 119 : nouveau timbre exigible sur l''avoir, à la charge de l''acheteur, '
+   'retranché du net crédité ; le timbre de la facture d''origine reste. Décision du dirigeant '
    'du 13/12/2026.');
 
 -- Les mots des choix, dans les trois langues de l'écran.
@@ -70,7 +82,10 @@ insert into ref.labels (ns, key, locale, value) values
   ('qualification_timbre_avoir', 'remboursement', 'ar', 'المزوّد يسترجع معلوم الطابع'),
   ('qualification_timbre_avoir', 'extourne_technique', 'fr', 'Extourne technique, timbre compris'),
   ('qualification_timbre_avoir', 'extourne_technique', 'en', 'Technical reversal, stamp duty included'),
-  ('qualification_timbre_avoir', 'extourne_technique', 'ar', 'قيد عكسي تقني، بما فيه الطابع');
+  ('qualification_timbre_avoir', 'extourne_technique', 'ar', 'قيد عكسي تقني، بما فيه الطابع'),
+  ('qualification_timbre_avoir', 'nouveau_timbre', 'fr', 'Nouveau timbre à la charge de l''acheteur'),
+  ('qualification_timbre_avoir', 'nouveau_timbre', 'en', 'New stamp duty charged to the buyer'),
+  ('qualification_timbre_avoir', 'nouveau_timbre', 'ar', 'طابع جديد على حساب المشتري');
 
 -- --- 2. La qualification d'un avoir : un fait ------------------------------------------------------
 

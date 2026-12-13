@@ -2464,7 +2464,9 @@ export type ReserveDeProposition =
    * L'avoir imprime un timbre (un droit par pièce) que l'écriture n'extourne pas : le cabinet
    * le qualifie avant de valider (décision du dirigeant, 13 décembre 2026).
    */
-  | { code: "timbre_a_qualifier" };
+  | { code: "timbre_a_qualifier" }
+  /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
+  | { code: "timbre_discordant" };
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =

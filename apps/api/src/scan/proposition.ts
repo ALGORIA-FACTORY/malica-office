@@ -38,11 +38,13 @@ import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
+  avecLeNouveauTimbre,
   contrePasser,
   type DroitDeLaFacture,
   ecritureDAvoir,
   type EcritureDAvoir,
   horsDeLaReprise,
+  leTimbreConcorde,
   type LigneDeLaFacture,
 } from "@malica/socle/use-cases/ecriture-d-avoir";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
@@ -428,7 +430,7 @@ export interface JugementAProposer {
    * Ce que le cabinet a dit du timbre imprimé sur un avoir (`ref.qualifications_du_timbre_d_avoir`,
    * 13 décembre 2026) ; nul ou absent : rien n'est dit, le timbre n'est pas extourné.
    */
-  timbreDeLAvoir?: { reprend: boolean; imposeExtourne: boolean } | null;
+  timbreDeLAvoir?: { signe: -1 | 0 | 1; imposeExtourne: boolean } | null;
 }
 
 /** Le référentiel daté de la proposition : le pack, à la date de la pièce. */
@@ -759,16 +761,57 @@ export function composerLaProposition(
   const timbreDeLAvoir = estUnAvoir
     ? horsDeLaReprise({ droits: imprimes, ttc: normalise.totals.ttc }, parPiece, dec)
     : null;
-  const qualifie = j.timbreDeLAvoir ?? null;
-  const reprendLeTimbre = qualifie?.reprend === true;
-  const reservesDuTimbre: ReserveDeProposition[] =
-    timbreDeLAvoir && timbreDeLAvoir.retires.length > 0 && !qualifie
+  const imprimeUnTimbre = timbreDeLAvoir !== null && timbreDeLAvoir.retires.length > 0;
+  const qualifie = imprimeUnTimbre ? (j.timbreDeLAvoir ?? null) : null;
+  /*
+   * La qualification ne s'applique que si elle CONCORDE avec le net que l'avoir imprime (décision
+   * du dirigeant, 13 décembre 2026, 14 h 37) ; sinon, ou si le sens est ambigu, l'écriture reste
+   * hors timbre et la réserve « timbre discordant » bloque « Valider ». Rien ne s'ajuste.
+   */
+  const concorde =
+    qualifie !== null && leTimbreConcorde(timbreDeLAvoir!.retires, qualifie.signe, dec);
+  const signe = concorde ? qualifie!.signe : 0;
+  const reprendLeTimbre = signe === 1;
+  const reservesDuTimbre: ReserveDeProposition[] = !imprimeUnTimbre
+    ? []
+    : qualifie === null
       ? [{ code: "timbre_a_qualifier" }]
-      : [];
-  const avecLesReservesDuTimbre = (p: PropositionDePiece): PropositionDePiece =>
-    p.ok && reservesDuTimbre.length > 0
-      ? { ...p, reserves: [...(p.reserves ?? []), ...reservesDuTimbre] }
-      : p;
+      : concorde
+        ? []
+        : [{ code: "timbre_discordant" }];
+  /*
+   * Le nouveau timbre, à la charge de l'acheteur : le droit du côté du tiers (6654 au débit à
+   * l'achat), le tiers réduit d'autant ; le timbre de la facture d'origine reste.
+   */
+  const nouveauTimbre = (p: PropositionDePiece): PropositionDePiece => {
+    if (!p.ok || signe !== -1 || !p.proposition) return p;
+    const sensDeLAvoir = String(normalise.document_kind);
+    const tiers = r.mappings.find((x) => x.documentKind === sensDeLAvoir)?.counterpartyAccount;
+    const droitsDuPack = timbreDeLAvoir!.retires.map((d) =>
+      r.fiscalCharges.find((c) => c.code === d.code && c.documentKind === sensDeLAvoir),
+    );
+    const ecriture =
+      tiers && droitsDuPack.every(Boolean)
+        ? avecLeNouveauTimbre(p.proposition, {
+            tiers,
+            droits: timbreDeLAvoir!.retires.map((d, i) => ({
+              compte: droitsDuPack[i]!.accountCode,
+              libelle: droitsDuPack[i]!.label,
+              montant: d.montant,
+            })),
+            decimales: dec,
+          })
+        : null;
+    return ecriture
+      ? { ...p, proposition: ecriture }
+      : { ...p, reserves: [...(p.reserves ?? []), { code: "timbre_discordant" as const }] };
+  };
+  const avecLesReservesDuTimbre = (p: PropositionDePiece): PropositionDePiece => {
+    const q = nouveauTimbre(p);
+    return q.ok && reservesDuTimbre.length > 0
+      ? { ...q, reserves: [...(q.reserves ?? []), ...reservesDuTimbre] }
+      : q;
+  };
   if (estUnAvoir) {
     const credite = reprendLeTimbre
       ? { droits: imprimes, ttc: normalise.totals.ttc }
@@ -786,7 +829,7 @@ export function composerLaProposition(
         droits: credite.droits,
         ttc: credite.ttc,
         horsReprise: reprendLeTimbre ? new Set<string>() : parPiece,
-        imposeExtourne: qualifie?.imposeExtourne === true,
+        imposeExtourne: concorde && qualifie!.imposeExtourne,
       }),
     );
     if (lie.ok || lie.raisonCode !== "facture_d_origine") return lie;
@@ -935,15 +978,15 @@ export function composerLaProposition(
             : "desequilibre",
       };
     if (avoirSansFacture)
-      return {
+      return avecLesReservesDuTimbre({
         ok: true,
         verdict,
         verdictCode: codeDuVerdict(verdict),
         packVersionId: r.packVersionId,
         proposition: contrePasser(proposition),
-        reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }, ...reservesDuTimbre],
+        reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }],
         avoir: { ...avoirSansFacture, traitement: "extourne" },
-      };
+      });
     return {
       ok: true,
       verdict,
@@ -1266,7 +1309,7 @@ async function proposerDepuisLeJugement(
     cours_a_jour: boolean;
     reglages_a_jour: boolean;
     sens_dit: string | null;
-    timbre_reprend: boolean | null;
+    timbre_signe: number | null;
     timbre_impose_l_extourne: boolean | null;
     date_dite: string | null;
     emetteur_dit: string | null;
@@ -1288,7 +1331,7 @@ async function proposerDepuisLeJugement(
                  when p.document_kind_statut in ('a_confirmer', 'confirme') then p.document_kind
             end as sens_dit,
             -- Ce que le cabinet a dit du timbre d'un avoir (13 décembre 2026) ; nul : rien.
-            qt.reprend_le_timbre as timbre_reprend,
+            qt.signe_du_timbre as timbre_signe,
             qt.impose_l_extourne as timbre_impose_l_extourne,
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'document_date'
@@ -1374,10 +1417,10 @@ async function proposerDepuisLeJugement(
     controles: ligne.controles,
     date,
     timbreDeLAvoir:
-      ligne.timbre_reprend === null
+      ligne.timbre_signe === null
         ? null
         : {
-            reprend: ligne.timbre_reprend,
+            signe: Math.sign(ligne.timbre_signe) as -1 | 0 | 1,
             imposeExtourne: ligne.timbre_impose_l_extourne === true,
           },
   };

@@ -5,7 +5,9 @@
  * ne l'extourne jamais par défaut. Quand il en imprime un, la proposition porte la réserve
  * « timbre à qualifier » et « Valider » attend : le cabinet dit, d'un bouton, ce qu'est ce timbre.
  * Les choix sont ceux de la base (`ref.qualifications_du_timbre_d_avoir`) ; le geste est un fait
- * daté, à son nom. Puis la proposition se relit. Les explications sont dans le i.
+ * daté, à son nom. Puis la proposition se relit. Une qualification qui ne concorde pas avec le net
+ * imprimé (réserve « timbre discordant ») laisse les boutons : le cabinet choisit celle qui
+ * concorde. Les explications sont dans le i.
  */
 import type { PropositionDePiece } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -30,9 +32,13 @@ export function TimbreAQualifier({
 }) {
   const { t, locale } = useI18n();
   const [erreur, setErreur] = useState<string | null>(null);
-  const aQualifier =
-    proposition?.ok === true &&
-    (proposition.reserves ?? []).some((r) => r.code === "timbre_a_qualifier");
+  const reserve =
+    proposition?.ok === true
+      ? (proposition.reserves ?? []).find(
+          (r) => r.code === "timbre_a_qualifier" || r.code === "timbre_discordant",
+        )?.code
+      : undefined;
+  const aQualifier = reserve !== undefined;
   const choix = useQuery({
     queryKey: ["qualifications-du-timbre", locale],
     queryFn: () => office().office.qualificationsDuTimbre(locale),
@@ -52,11 +58,13 @@ export function TimbreAQualifier({
     <div className="space-y-2.5 border border-signal-warn bg-card px-3.5 py-3">
       <p id="timbre-a-qualifier" className="flex items-center text-[14px] font-semibold">
         {titre}
-        <Aide
-          titre={titre}
-          paragraphes={[{ texte: t("cab.ecriture.reserve.timbre_a_qualifier.aide") }]}
-        />
+        <Aide titre={titre} paragraphes={[{ texte: t(`cab.ecriture.reserve.${reserve!}.aide`) }]} />
       </p>
+      {reserve === "timbre_discordant" ? (
+        <p role="status" className="text-[13px] text-signal-warn">
+          {t("cab.ecriture.reserve.timbre_discordant")}
+        </p>
+      ) : null}
       <div
         className="grid gap-2.5 sm:grid-cols-3"
         role="group"

@@ -539,9 +539,13 @@ export const office = {
     if (!r.ok) throw refusMetier(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
-    // Le timbre imprimé sur un avoir se qualifie avant toute comptabilisation (13 décembre 2026).
-    if (r.reserves?.some((x) => x.code === "timbre_a_qualifier"))
-      throw refusMetier("refus.timbre.a_qualifier");
+    // Le timbre imprimé sur un avoir se qualifie avant toute comptabilisation, et la qualification
+    // doit concorder avec le net imprimé (décisions du dirigeant, 13 décembre 2026).
+    for (const x of r.reserves ?? [])
+      if (x.code === "timbre_a_qualifier" || x.code === "timbre_discordant")
+        throw refusMetier(
+          `refus.timbre.${x.code === "timbre_a_qualifier" ? "a_qualifier" : "discordant"}`,
+        );
     /*
      * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
      * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
