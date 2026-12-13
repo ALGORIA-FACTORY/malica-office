@@ -8,7 +8,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MonNom } from "@/components/malica/mon-nom";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { useCabinet } from "@/components/malica/cabinet-context";
-import { BOUTON_PRINCIPAL, CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
+import {
+  BOUTON_PRINCIPAL,
+  CHAMP,
+  ETIQUETTE,
+  SEGMENT,
+  SEGMENT_ACTIF,
+  SEGMENT_REPOS,
+} from "@/components/malica/dessin-de-fenetre";
+import { MesAlertes } from "@/components/malica/mes-alertes";
 import { EnTeteCabinet, SectionTitle } from "@/components/malica/office-ui";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LOCALE_NAMES, LOCALES, useI18n, type MessageKey } from "@/i18n";
@@ -66,6 +74,13 @@ function MonProfil() {
           </Choix>
           <SeDeconnecter className="min-h-[40px] border border-border px-4 text-[12px] font-semibold hover:border-signal-stop hover:text-signal-stop disabled:opacity-60" />
         </section>
+
+        <section className="min-w-0 border border-border bg-card p-5 lg:col-span-2">
+          <SectionTitle>{t("cab.alertes.titre")}</SectionTitle>
+          <div className="mt-4 max-w-xl">
+            <MesAlertes />
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -94,10 +109,7 @@ function Segment({
       type="button"
       aria-pressed={actif}
       onClick={onClick}
-      className={cn(
-        "min-h-[36px] px-4 text-[12.5px]",
-        actif ? "bg-foreground text-background" : "hover:bg-accent",
-      )}
+      className={cn(SEGMENT, actif ? SEGMENT_ACTIF : SEGMENT_REPOS)}
     >
       {children}
     </button>

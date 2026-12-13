@@ -577,7 +577,13 @@
     {
       "objet": "notif.preferences",
       "privilege": "INSERT",
-      "chemins": ["public.mes_preferences_ouvrir"]
+      "chemins": ["public.mes_alertes_regler", "public.mes_preferences_ouvrir"]
+    },
+    {
+      "objet": "notif.preferences",
+      "privilege": "UPDATE",
+      "colonnes": ["cadence", "email_actif", "fuseau", "push_actif", "silence_a", "silence_de"],
+      "chemins": ["public.mes_alertes_regler"]
     },
     {
       "objet": "notif.suites",

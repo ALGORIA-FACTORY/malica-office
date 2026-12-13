@@ -25,6 +25,9 @@ vi.mock("@/components/malica/apparence", () => ({
 vi.mock("@/components/malica/mon-nom", () => ({
   MonNom: () => <div data-testid="mon-nom" />,
 }));
+vi.mock("@/components/malica/mes-alertes", () => ({
+  MesAlertes: () => <div data-testid="mes-alertes" />,
+}));
 vi.mock("@/components/malica/se-deconnecter", () => ({
   SeDeconnecter: () => <button type="button">app.signout</button>,
 }));
@@ -42,6 +45,7 @@ describe("Mon profil", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByTestId("mon-nom")).toBeTruthy();
+    expect(screen.getByTestId("mes-alertes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Français" }).getAttribute("aria-pressed")).toBe(
       "true",
     );

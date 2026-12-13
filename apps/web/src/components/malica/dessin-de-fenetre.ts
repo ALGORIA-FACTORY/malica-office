@@ -10,3 +10,7 @@ export const BOUTON_PRINCIPAL =
   "min-h-[40px] border border-foreground bg-foreground px-4 text-[12px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-40";
 export const BOUTON_SECOND =
   "min-h-[40px] border border-border px-4 text-[12px] font-semibold hover:border-foreground disabled:opacity-40";
+/** Un choix parmi quelques-uns (langue, apparence, cadence) : un segment, l'actif à l'encre. */
+export const SEGMENT = "min-h-[36px] px-4 text-[12.5px]";
+export const SEGMENT_ACTIF = "bg-foreground text-background";
+export const SEGMENT_REPOS = "hover:bg-accent";

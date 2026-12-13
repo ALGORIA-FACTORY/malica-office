@@ -159,6 +159,19 @@ export interface LettreAuConfrere {
   depuis: string;
 }
 
+/**
+ * Ce que la personne demande de ses alertes (`notif.preferences`) : la cadence, les canaux, la
+ * plage de silence (heures « HH:MM » dans son fuseau) et ce fuseau.
+ */
+export interface MesAlertes {
+  cadence: "echeance" | "matin" | "jamais";
+  push: boolean;
+  email: boolean;
+  silenceDe: string;
+  silenceA: string;
+  fuseau: string;
+}
+
 export interface IdentityRepository {
   /**
    * Les organisations de la personne. Une société archivée par la Tour y reste, en lecture
@@ -372,6 +385,10 @@ export interface IdentityRepository {
   photosDesProfils(ids: readonly string[]): Promise<Record<string, string>>;
   /** Un champ vide s'efface ; la base compose « Prénom Nom ». */
   ecrireMonProfil(prenom: string | null, nom: string | null): Promise<MonProfil | null>;
+  /** Ses alertes : posées à leur défaut livré si elles manquent, puis lues. */
+  mesAlertes(): Promise<MesAlertes>;
+  /** Elle règle ses alertes ; la base refuse un fuseau qu'elle ne connaît pas. */
+  reglerMesAlertes(alertes: MesAlertes): Promise<MesAlertes>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
   /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */

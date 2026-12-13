@@ -18,6 +18,7 @@ import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
 import type {
   LettreAuConfrere,
   MatriculeExamine,
+  MesAlertes,
   OrigineDuClient,
 } from "@malica/socle/ports/repositories";
 import type { Requete } from "../db.ts";
@@ -987,6 +988,27 @@ export const identite = {
   },
 
   /** Écrire son prénom et son nom. Un champ vide s'efface. */
+  /** Ses alertes : la ligne est posée à ses défauts livrés si elle manque, puis lue. */
+  async mesAlertes(db: Requete): Promise<MesAlertes> {
+    await db.query(`select public.mes_preferences_ouvrir()`);
+    const { rows } = await db.query<MesAlertes>(
+      `select cadence, push_actif as push, email_actif as email,
+              to_char(silence_de, 'HH24:MI') as "silenceDe",
+              to_char(silence_a, 'HH24:MI') as "silenceA", fuseau
+         from notif.preferences where user_id = auth.uid()`,
+    );
+    return rows[0]!;
+  },
+
+  /** Elle règle ses alertes (`mes_alertes_regler`) ; la porte rend ce qu'elle a écrit. */
+  async reglerMesAlertes(db: Requete, a: MesAlertes): Promise<MesAlertes> {
+    const { rows } = await db.query<{ r: MesAlertes }>(
+      `select public.mes_alertes_regler($1, $2, $3, $4::time, $5::time, $6) as r`,
+      [a.cadence, a.push, a.email, a.silenceDe, a.silenceA, a.fuseau],
+    );
+    return rows[0]!.r;
+  },
+
   async ecrireMonProfil(db: Requete, prenom: string | null, nom: string | null) {
     const { rows } = await db.query<{
       r: {
