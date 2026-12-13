@@ -92,23 +92,6 @@ describe("l'avoir déclaré se respecte", { skip: !BASE_CONFIGUREE }, () => {
     if (mode === "mandat") await rpc(dirigeant, "collab.setPieceVis", p.id, "partage");
     return p.id;
   };
-  const cotes = async (id: string) =>
-    (
-      await admin.query<{ champ: string; valeur: string }>(
-        `select champ, valeur from capture.precisions
-          where piece_id = $1 and champ in ('sens', 'sens_propose') order by decided_at`,
-        [id],
-      )
-    ).rows;
-  const dansLaListe = async (mode: keyof typeof dossiers, id: string) => {
-    const [societe] = (await rpc(dirigeant, "capture.listAvecLectureDesSocietes", [
-      dossiers[mode].id,
-    ])) as Array<{
-      pieces: Array<{ id: string; kind: string | null; sensAConfirmer?: boolean }>;
-    }>;
-    return societe!.pieces.find((p) => p.id === id)!;
-  };
-
   before(async () => {
     dirigeant = (await creerCompte(`dirigeant-${marque}@essai.local`, mdp))!;
     expert = (await creerCompte(`expert-${marque}@essai.local`, mdp))!;
