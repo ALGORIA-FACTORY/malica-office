@@ -296,13 +296,10 @@ const ACHAT_SIMPLE: CasDeMesure["attendu"] = {
  * contre-passée, le fournisseur au débit de 1 470,126.
  */
 const AVOIR_SIMPLE: CasDeMesure["attendu"] = {
-  journal: "ACH",
-  lignes: [
-    ["601", "0", "1234.560"],
-    ["4366", "0", "234.566", "TVA19"],
-    ["6654", "0", "1.000"],
-    ["401", "1470.126", "0"],
-  ],
+  journal: ACHAT_SIMPLE!.journal,
+  lignes: ACHAT_SIMPLE!.lignes.map(
+    ([compte, debit, credit, ...taxe]) => [compte, credit, debit, ...taxe] as LigneAttendue,
+  ),
 };
 const SIMPLE = {
   lignes: [{ code: "TVA19", ht: "1 234,560" }],
