@@ -385,6 +385,11 @@ export interface IdentityRepository {
   photosDesProfils(ids: readonly string[]): Promise<Record<string, string>>;
   /** Un champ vide s'efface ; la base compose « Prénom Nom ». */
   ecrireMonProfil(prenom: string | null, nom: string | null): Promise<MonProfil | null>;
+  /**
+   * La version (l'empreinte) du logo d'une organisation dont je suis membre ; `null` sans
+   * logo. Les octets se lisent sur `/organisations/:id/logo`, hors de `/rpc`.
+   */
+  logoDeLOrganisation(tenantId: string): Promise<string | null>;
   /** Ses alertes : posées à leur défaut livré si elles manquent, puis lues. */
   mesAlertes(): Promise<MesAlertes>;
   /** Elle règle ses alertes ; la base refuse un fuseau qu'elle ne connaît pas. */

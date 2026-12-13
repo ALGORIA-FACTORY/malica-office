@@ -15,6 +15,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
+import { cleDuLogo, useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
@@ -41,6 +42,7 @@ import {
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { oterLeLogo, poserLeLogo } from "@/lib/logo-de-l-organisation";
 import { montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -138,8 +140,80 @@ function IdentiteDuCabinet() {
           <dd className="mt-0.5 truncate text-[13px]">{org.adresse ?? vide}</dd>
         </div>
       </dl>
+      <LogoDuCabinet expert={expert} />
       {ouverte ? <FenetreDIdentite onFermer={() => setOuverte(false)} /> : null}
     </section>
+  );
+}
+
+/**
+ * Le logo, en tête des procès-verbaux imprimés. Le serveur le réduit et le ré-encode ; la
+ * porte réserve l'écriture à l'expert (ou aux dirigeants, pour une société).
+ */
+function LogoDuCabinet({ expert }: { expert: boolean }) {
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  const qc = useQueryClient();
+  const champId = useId();
+  const { version, adresse } = useLogoDeLOrganisation(org.id);
+  const changer = useMutation({
+    mutationFn: async (fichier: File | null) => {
+      if (fichier) await poserLeLogo(org.id, fichier);
+      else await oterLeLogo(org.id);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: cleDuLogo(org.id) }),
+  });
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-[11px] text-muted-foreground">{t("cab.identite.logo")}</p>
+        {adresse ? (
+          <img src={adresse} alt={t("cab.identite.logo")} className="mt-1 max-h-12 max-w-[220px]" />
+        ) : (
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            {version ? t("common.loading") : t("cab.identite.vide")}
+          </p>
+        )}
+        {changer.isError ? (
+          <p role="alert" className="mt-1 text-[12px] text-signal-stop">
+            {texteDeLErreur(changer.error, OU, t("common.error"))}
+          </p>
+        ) : null}
+      </div>
+      {expert ? (
+        <div className="flex flex-wrap gap-2">
+          <label
+            htmlFor={champId}
+            className={cn(BOUTON_SECOND, "inline-flex cursor-pointer items-center")}
+          >
+            {t("cab.identite.logo.choisir")}
+          </label>
+          <input
+            id={champId}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            disabled={changer.isPending}
+            onChange={(e) => {
+              const fichier = e.target.files?.[0];
+              e.target.value = "";
+              if (fichier) changer.mutate(fichier);
+            }}
+          />
+          {version ? (
+            <button
+              type="button"
+              className={BOUTON_SECOND}
+              disabled={changer.isPending}
+              onClick={() => changer.mutate(null)}
+            >
+              {t("cab.identite.logo.retirer")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

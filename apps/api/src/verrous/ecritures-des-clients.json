@@ -94,6 +94,7 @@
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
         "public.organisation_identifiant_unique_poser",
+        "public.organisation_logo_ecrire",
         "public.paiement_annuler",
         "public.paiement_rattacher_justificatif",
         "public.piece_note_ecrire",
@@ -526,7 +527,8 @@
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
-        "public.organisation_identifiant_unique_poser"
+        "public.organisation_identifiant_unique_poser",
+        "public.organisation_logo_ecrire"
       ]
     },
     {

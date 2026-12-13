@@ -988,6 +988,15 @@ export const identite = {
   },
 
   /** Écrire son prénom et son nom. Un champ vide s'efface. */
+  /** L'empreinte du logo, sous la RLS des organisations : `null` sans logo ou hors d'elle. */
+  async logoDeLOrganisation(db: Requete, tenantId: string): Promise<string | null> {
+    const { rows } = await db.query<{ logo_version: string | null }>(
+      `select logo_version from identity.organizations where id = $1`,
+      [tenantId],
+    );
+    return rows[0]?.logo_version ?? null;
+  },
+
   /** Ses alertes : la ligne est posée à ses défauts livrés si elle manque, puis lue. */
   async mesAlertes(db: Requete): Promise<MesAlertes> {
     await db.query(`select public.mes_preferences_ouvrir()`);

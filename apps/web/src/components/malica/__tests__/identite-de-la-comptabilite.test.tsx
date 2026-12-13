@@ -21,6 +21,12 @@ const api = vi.hoisted(() => ({
   definir: vi.fn(),
   adresse: vi.fn(),
   examiner: vi.fn(),
+  poserLogo: vi.fn(),
+}));
+vi.mock("@/lib/logo-de-l-organisation", () => ({
+  poserLeLogo: api.poserLogo,
+  oterLeLogo: vi.fn(),
+  lireLeLogo: async () => null,
 }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
@@ -59,6 +65,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       definirOrganisation: api.definir,
       poserAdresse: api.adresse,
       examinerMatricule: api.examiner,
+      logoDeLOrganisation: async () => null,
     },
   }),
 }));
@@ -92,7 +99,8 @@ describe("l'identité de la comptabilité", () => {
   it("se lit, avec « Non renseigné » pour ce qui manque", async () => {
     monter();
     expect(await screen.findByText("Compta Test")).toBeTruthy();
-    expect(screen.getAllByText("cab.identite.vide")).toHaveLength(2);
+    // Matricule, adresse et logo.
+    expect(await screen.findAllByText("cab.identite.vide")).toHaveLength(3);
   });
 
   it("le matricule s'examine dès la frappe et se dit conforme ou discordant", async () => {
@@ -150,5 +158,14 @@ describe("l'identité de la comptabilité", () => {
     expect(await screen.findByText("Compta Test")).toBeTruthy();
     await screen.findByText("cab.settings.lectureSeule");
     expect(screen.queryByRole("button", { name: MODIFIER })).toBeNull();
+  });
+
+  it("l'expert pose le logo d'un fichier choisi", async () => {
+    api.poserLogo.mockResolvedValue("a".repeat(64));
+    monter();
+    const champ = (await screen.findByLabelText("cab.identite.logo.choisir")) as HTMLInputElement;
+    const fichier = new File([new Uint8Array([1])], "logo.png", { type: "image/png" });
+    fireEvent.change(champ, { target: { files: [fichier] } });
+    await waitFor(() => expect(api.poserLogo).toHaveBeenCalledWith("compta", fichier));
   });
 });
