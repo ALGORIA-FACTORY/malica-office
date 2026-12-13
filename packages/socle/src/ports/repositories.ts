@@ -2990,6 +2990,17 @@ export interface SupervisionRepository {
   ): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }>;
   /** Ferme les liens documentaires sous la même autorisation, sans inclure de pièce privée. */
   documentsLies(cabinetId: string, clientId: string, pieces: string[]): Promise<DossierComptable>;
+  /**
+   * Inscrit au journal des sorties l'archive que le cabinet vient de construire (ses pièces et
+   * ses octets) ; rend sa référence « S-0042 ». L'impression s'inscrit côté serveur.
+   */
+  inscrireTelechargement(
+    cabinetId: string,
+    pieces: string[],
+    octets: number,
+  ): Promise<{ reference: string }>;
+  /** Les dernières sorties du cabinet pour un client, de la plus récente à la plus ancienne. */
+  sorties(cabinetId: string, clientId: string, limite?: number): Promise<SortieDeBibliotheque[]>;
   controlesPiece(cabinetId: string, pieceId: string): Promise<ControlesComptables | null>;
   statistiques(cabinetTenantId: string, locale: string): Promise<StatistiquesCabinet>;
   /** Les derniers événements d'un dossier mandaté, du plus récent au plus ancien. */
@@ -3064,6 +3075,19 @@ export interface ControlesComptables {
   analyseId: string;
   aJour: boolean;
   controles: Array<{ code: string; statut: string; motif: string }>;
+}
+
+/** Une sortie de la bibliothèque : une impression ou un téléchargement, numéroté. */
+export interface SortieDeBibliotheque {
+  id: string;
+  reference: string;
+  nature: "impression" | "telechargement";
+  pieces: number;
+  duplicatas: number;
+  pages: number | null;
+  octets: number;
+  parNom: string | null;
+  le: string;
 }
 
 export interface DossierComptable {

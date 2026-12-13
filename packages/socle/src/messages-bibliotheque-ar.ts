@@ -151,4 +151,17 @@ export const arBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.imprimer.selectionner": "تحديد",
   "cab.biblio.imprimer.terminer": "إنهاء",
   "cab.biblio.imprimer.cocher": "تحديد {nom}",
+  "cab.biblio.sortie.inscrite": "سُجّل الإخراج {reference} في السجل.",
+  "cab.biblio.sortie.journal": "سجل الإخراجات",
+  "cab.biblio.sortie.lede":
+    "كل طباعة وكل تنزيل يأخذ رقمًا بالترتيب. تحمل النسخة المطبوعة هذا الرقم على ختمها، مع عبارة «نسخة مكررة» إذا سبقت طباعة الوثيقة. يحتفظ الأرشيف المنزَّل بأصوله كما هي: يُسجَّل ولا يُختم.",
+  "cab.biblio.sortie.vide": "لا يوجد أي إخراج لهذا الملف.",
+  "cab.biblio.sortie.impression": "طباعة",
+  "cab.biblio.sortie.telechargement": "تنزيل",
+  "cab.biblio.sortie.pieces": "{count} وثيقة",
+  "cab.biblio.sortie.pieces#one": "وثيقة واحدة",
+  "cab.biblio.sortie.pieces#other": "{count} وثيقة",
+  "cab.biblio.sortie.duplicatas": "منها {count} نسخة مكررة",
+  "cab.biblio.sortie.duplicatas#one": "منها نسخة مكررة واحدة",
+  "cab.biblio.sortie.duplicatas#other": "منها {count} نسخة مكررة",
 };

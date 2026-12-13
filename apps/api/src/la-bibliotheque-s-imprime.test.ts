@@ -11,7 +11,9 @@
  *     n'entre jamais dans une impression, le cabinet imprime sous son mandat
  *     la même composition que le dossier téléchargé ;
  *   — le JOURNAL : chaque impression s'y inscrit (qui, quoi, quand), et un
- *     refus n'y laisse rien ;
+ *     refus n'y laisse rien ; sous un cabinet, chaque sortie prend son numéro
+ *     (« S-0042 ») et chaque copie en porte le tampon, DUPLICATA à la
+ *     réimpression ; l'archive téléchargée s'inscrit aussi, sans tampon ;
  *   — l'ÉPHÉMÈRE : aucun fichier écrit, aucune lecture consommée ;
  *   — le VOLUME : le seuil de la tour avertit, son plafond refuse.
  */
@@ -30,6 +32,7 @@ import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
 import { documentsLies } from "./bibliotheque.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 import { identite } from "./depots/identite.ts";
+import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { uneOrganisation } from "./facturation/decor-de-facture.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
@@ -434,6 +437,112 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
       "les mêmes pièces, dans le même ordre, que l'archive",
     );
     assert.deepEqual(lignes[0]!.payload["pieces"], [facture, justificatif]);
+  });
+
+  it("numérote chaque sortie du cabinet et tamponne ses copies, DUPLICATA à la réimpression", async () => {
+    const sorties = async () =>
+      (
+        await admin.query<{
+          numero: number;
+          nature: string;
+          pieces: string[];
+          duplicatas: string[];
+          pages: number | null;
+        }>(
+          `select numero, nature, pieces, duplicatas, pages from collab.sorties
+            where tenant_id = $1 order by numero`,
+          [cabinet],
+        )
+      ).rows;
+    const reference = (n: number) => `S-${String(n).padStart(4, "0")}`;
+    const avant = await sorties();
+    const dejaImprimees = new Set(
+      avant.filter((s) => s.nature === "impression").flatMap((s) => s.pieces),
+    );
+
+    const premiere = await imprimer(expert, { pieces: [facture], cabinetId: cabinet });
+    assert.equal(premiere.status, 200);
+    const pages = await lire(await premiere.arrayBuffer());
+    const apres = await sorties();
+    assert.equal(apres.length, avant.length + 1, "une impression, une sortie");
+    const sortie = apres.at(-1)!;
+    assert.equal(sortie.numero, (avant.at(-1)?.numero ?? 0) + 1, "les numéros se suivent");
+    assert.equal(premiere.headers.get("x-malica-sortie"), reference(sortie.numero));
+    assert.equal(sortie.nature, "impression");
+    assert.deepEqual(sortie.pieces, [facture, justificatif], "la sortie dit les pièces composées");
+    assert.equal(sortie.pages, pages.length);
+    assert.deepEqual(
+      sortie.duplicatas,
+      [facture, justificatif].filter((id) => dejaImprimees.has(id)).sort(),
+    );
+    // Garde et index ne portent pas de tampon ; chaque page de pièce le porte.
+    assert.doesNotMatch(`${pages[0]!.texte} ${pages[1]!.texte}`, /IMPRIMÉE|DUPLICATA/);
+    for (const page of pages.slice(2)) assert.ok(page.texte.includes(reference(sortie.numero)));
+    assert.match(pages[2]!.texte, /Pièce FA-2026-1111/, "le tampon nomme la pièce");
+
+    const reimpression = await imprimer(expert, { pieces: [facture], cabinetId: cabinet });
+    const reimprimee = await lire(await reimpression.arrayBuffer());
+    const derniere = (await sorties()).at(-1)!;
+    assert.equal(derniere.numero, sortie.numero + 1);
+    assert.deepEqual(derniere.duplicatas, [facture, justificatif].sort());
+    for (const page of reimprimee.slice(2)) assert.match(page.texte, /DUPLICATA/);
+    assert.doesNotMatch(
+      reimprimee
+        .slice(2)
+        .map((p) => p.texte)
+        .join(" "),
+      /IMPRIMÉE/,
+    );
+
+    // La société imprime ses pièces sans numéro de cabinet ni tampon.
+    const delaSociete = await imprimer(dirigeant, { pieces: [facture], portee: "piece" });
+    assert.equal(delaSociete.headers.get("x-malica-sortie"), null);
+    assert.doesNotMatch(
+      (await lire(await delaSociete.arrayBuffer())).map((p) => p.texte).join(" "),
+      /IMPRIMÉE|DUPLICATA/,
+    );
+    assert.equal((await sorties()).length, apres.length + 1, "rien au journal du cabinet");
+
+    // L'archive téléchargée s'inscrit, sans duplicata ni pages ; le journal la dit en tête.
+    const archive = await sousIdentite(expert.id, (db) =>
+      supervision.inscrireTelechargement(db, cabinet, [facture, justificatif], 4096),
+    );
+    assert.equal(archive.reference, reference(derniere.numero + 1));
+    const journalDuDossier = await sousIdentite(expert.id, (db) =>
+      supervision.sorties(db, cabinet, societe),
+    );
+    assert.deepEqual(
+      journalDuDossier.slice(0, 3).map((s) => [s.reference, s.nature, s.pieces, s.duplicatas]),
+      [
+        [archive.reference, "telechargement", 2, 0],
+        [reference(derniere.numero), "impression", 2, 2],
+        [reference(sortie.numero), "impression", 2, sortie.duplicatas.length],
+      ],
+    );
+    assert.equal(journalDuDossier[0]!.pages, null);
+    assert.equal(journalDuDossier[0]!.octets, 4096);
+    assert.ok(journalDuDossier[0]!.parNom, "signée de qui l'a sortie");
+    assert.deepEqual(
+      await sousIdentite(expert.id, (db) => supervision.sorties(db, cabinet, seconde)),
+      [],
+      "un autre dossier n'a pas ces sorties",
+    );
+
+    // Un intrus n'inscrit rien au nom du cabinet, ni des pièces qu'il ne voit pas.
+    await assert.rejects(
+      sousIdentite(intrus.id, (db) =>
+        supervision.inscrireTelechargement(db, cabinet, [facture], 1),
+      ),
+      /refus\.introuvable\.dossier/,
+    );
+    await assert.rejects(
+      sousIdentite(expert.id, (db) => supervision.inscrireTelechargement(db, cabinet, [autre], 1)),
+      /refus\.introuvable\.piece/,
+    );
+    await assert.rejects(
+      sousIdentite(expert.id, (db) => supervision.inscrireTelechargement(db, cabinet, [privee], 1)),
+      /refus\.introuvable\.piece/,
+    );
   });
 
   it("passe toujours par la garde d'export quand la comptabilité imprime, même sans se nommer", async () => {

@@ -155,4 +155,17 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.imprimer.selectionner": "Select",
   "cab.biblio.imprimer.terminer": "Done",
   "cab.biblio.imprimer.cocher": "Select {nom}",
+  "cab.biblio.sortie.inscrite": "Output {reference} recorded in the log.",
+  "cab.biblio.sortie.journal": "Output log",
+  "cab.biblio.sortie.lede":
+    "Every print and every download gets a number, in order. A printed copy carries that number on its stamp, DUPLICATE if the document was printed before. A downloaded archive keeps its originals intact: it is recorded, not stamped.",
+  "cab.biblio.sortie.vide": "No output for this file yet.",
+  "cab.biblio.sortie.impression": "Print",
+  "cab.biblio.sortie.telechargement": "Download",
+  "cab.biblio.sortie.pieces": "{count} documents",
+  "cab.biblio.sortie.pieces#one": "{count} document",
+  "cab.biblio.sortie.pieces#other": "{count} documents",
+  "cab.biblio.sortie.duplicatas": "including {count} duplicates",
+  "cab.biblio.sortie.duplicatas#one": "including {count} duplicate",
+  "cab.biblio.sortie.duplicatas#other": "including {count} duplicates",
 };

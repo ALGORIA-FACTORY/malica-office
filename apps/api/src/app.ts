@@ -123,7 +123,7 @@ app.use(
     // trace rendue en est un, pour qu'un écran puisse la citer au support.
     // `Retry-After` aussi : un refus pour trop d'essais dit à l'écran combien
     // de temps attendre (A-02).
-    exposedHeaders: ["x-malica-trace", "retry-after"],
+    exposedHeaders: ["x-malica-trace", "retry-after", "x-malica-sortie"],
     /*
      * Liste explicite : un `*` avec cookies serait refusé par le navigateur, et
      * le refléter aveuglément reviendrait à n'avoir aucune restriction.

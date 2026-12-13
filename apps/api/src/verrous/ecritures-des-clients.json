@@ -370,6 +370,11 @@
       "chemins": ["public.cabinet_mise_en_route_terminer", "public.cabinet_reglages_definir"]
     },
     {
+      "objet": "collab.sorties",
+      "privilege": "INSERT",
+      "chemins": ["public.sortie_inscrire"]
+    },
+    {
       "objet": "fabrique.derives",
       "privilege": "INSERT",
       "chemins": ["fabrique.derive_inscrire"]

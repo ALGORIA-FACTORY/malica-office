@@ -11,7 +11,7 @@
  */
 
 import type { Requete } from "../db.ts";
-import type { GesteDeRetour } from "@malica/socle/ports/repositories";
+import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
@@ -127,6 +127,39 @@ export const supervision = {
   moisDuDossier,
   documentsLies,
   controlesPiece,
+
+  async inscrireTelechargement(
+    db: Requete,
+    cabinetId: string,
+    pieces: string[],
+    octets: number,
+  ): Promise<{ reference: string }> {
+    const { rows } = await db.query<{ s: { reference: string } }>(
+      `select public.sortie_inscrire($1, 'telechargement', $2::uuid[], null, $3) as s`,
+      [cabinetId, pieces, octets],
+    );
+    return { reference: rows[0]!.s.reference };
+  },
+
+  async sorties(
+    db: Requete,
+    cabinetId: string,
+    clientId: string,
+    limite = 50,
+  ): Promise<SortieDeBibliotheque[]> {
+    const { rows } = await db.query<Omit<SortieDeBibliotheque, "le"> & { le: Date }>(
+      `select id, reference, nature, cardinality(pieces) as pieces,
+              cardinality(duplicatas) as duplicatas, pages, octets::float8 as octets,
+              par_nom as "parNom", le
+         from sorties_v
+        where tenant_id = $1 and societes @> array[$2::uuid]
+        order by numero desc
+        limit $3`,
+      [cabinetId, clientId, limite],
+    );
+    return rows.map((r) => ({ ...r, le: new Date(r.le).toISOString() }));
+  },
+
   async listMyCabinets(db: Requete) {
     // `auth.uid()` est déjà posé : l'appartenance se joint en base, là où
     // l'adaptateur faisait deux requêtes et croisait les identifiants.

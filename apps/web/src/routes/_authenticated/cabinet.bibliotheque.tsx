@@ -18,6 +18,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EmptyState, SignalLight, type Tone } from "@/components/malica/office-ui";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { JournalDesSorties } from "@/components/malica/journal-des-sorties";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
@@ -454,6 +455,7 @@ function BibliothequeDuClient({
       ) : (
         <LeSommaire mois={sommaire.data!.mois} client={client} />
       )}
+      <JournalDesSorties cabinetId={cabinetId} clientId={client.tenantId} />
     </section>
   );
 }

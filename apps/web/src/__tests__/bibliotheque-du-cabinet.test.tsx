@@ -91,6 +91,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         // Mandat terminé sans rien pris en charge : rien à garder.
         { tenantId: "parti", name: "Parti", engagementStatus: "termine", legalId: null },
       ],
+      sorties: async () => [],
       documents: async (_c: string, _t: string, periode: string | null) => {
         appels.push(periode);
         return dossier.filter((d) => !periode || d.dateDeClassement.startsWith(periode));

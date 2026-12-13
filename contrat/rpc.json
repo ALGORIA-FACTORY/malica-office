@@ -379,6 +379,7 @@
     "controlesPiece",
     "documents",
     "documentsLies",
+    "inscrireTelechargement",
     "journalDuMandat",
     "listClients",
     "listMyCabinets",
@@ -388,6 +389,7 @@
     "queue",
     "retourner",
     "review",
+    "sorties",
     "statistiques",
     "voir"
   ],

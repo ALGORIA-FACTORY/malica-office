@@ -27,6 +27,13 @@
  * constate et l'appelant écrit les mentions en français plutôt qu'en carrés
  * vides.
  *
+ * ========================================================= LE TAMPON
+ *
+ * Sous un cabinet, chaque page de pièce porte le tampon de sa sortie
+ * (13 décembre 2026) : IMPRIMÉE, ou DUPLICATA en Vermilion pour une pièce
+ * déjà imprimée, la pièce, puis « S-0042 · date · qui ». La page de garde et
+ * l'index n'en portent pas : ils ne sont pas des copies de pièces.
+ *
  * Ce fichier ne lit ni la base ni le disque des pièces : il reçoit des
  * valeurs, et un chargeur d'octets.
  */
@@ -77,6 +84,16 @@ export interface Composition {
   pagesMax: number;
   /** Les octets d'une pièce ; `null` quand son dépôt n'a jamais abouti. */
   charger: (id: string) => Promise<Uint8Array | null>;
+  /** La sortie inscrite au journal du cabinet : chaque page de pièce en porte le tampon. */
+  tampon?: Tampon | undefined;
+}
+
+/** Le tampon d'une sortie : sa référence, qui, quand, et les pièces déjà imprimées. */
+export interface Tampon {
+  reference: string;
+  par: string;
+  le: string;
+  duplicatas: ReadonlySet<string>;
 }
 
 /** L'impression dépasse la borne de la tour : rien n'est rendu. */
@@ -93,6 +110,11 @@ const QUALITE = 88;
 const ENCRE = "#0A0A0A";
 const GRIS = "#5C5C5C";
 const FILET = "#D9D9D9";
+/** Le duplicata se signale : Vermilion, la couleur de l'écart dans la marque. */
+const VERMILLON = "#BF4424";
+const PAPIER = "#FAFAFA";
+/** Le cadre du tampon, en points, à la marge du coin de lecture. */
+const TAMPON = { largeur: 176, hauteur: 58, marge: 18 } as const;
 
 const NORMALE = "MalicaImpression";
 const GRASSE = "MalicaImpressionGras";
@@ -203,13 +225,50 @@ export function pagesDeTete(pieces: number): number {
 }
 
 /**
+ * Le tampon d'une copie, posé dans le coin haut de lecture (à droite en français, à gauche
+ * en arabe) : IMPRIMÉE ou DUPLICATA, la pièce, puis la sortie, qui et quand.
+ */
+function tamponner(
+  ctx: SKRSContext2D,
+  page: { largeur: number; hauteur: number },
+  sens: "ltr" | "rtl",
+  lignes: { titre: string; piece: string; sortie: string; duplicata: boolean },
+): void {
+  const x = sens === "ltr" ? page.largeur - TAMPON.marge - TAMPON.largeur : TAMPON.marge;
+  const y = TAMPON.marge;
+  const couleur = lignes.duplicata ? VERMILLON : ENCRE;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = PAPIER;
+  ctx.fillRect(x, y, TAMPON.largeur, TAMPON.hauteur);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = couleur;
+  ctx.lineWidth = 1.25;
+  ctx.strokeRect(x, y, TAMPON.largeur, TAMPON.hauteur);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = sens === "ltr" ? "left" : "right";
+  const debut = sens === "ltr" ? x + 10 : x + TAMPON.largeur - 10;
+  const largeur = TAMPON.largeur - 20;
+  for (const [texte, dy, taille, gras, teinte] of [
+    [lignes.titre, 18, 12, true, couleur],
+    [lignes.piece, 34, 9, false, ENCRE],
+    [lignes.sortie, 48, 8, false, GRIS],
+  ] as const) {
+    ctx.font = police(taille, gras);
+    ctx.fillStyle = teinte;
+    ctx.fillText(ajuster(ctx, texte, largeur), debut, y + dy);
+  }
+  ctx.restore();
+}
+
+/**
  * Compose le PDF. Rend ses octets et le nombre de pages écrites ; lève
  * `ImpressionTropVolumineuse` dès que la borne est franchie.
  */
 export async function composerLImpression(
   composition: Composition,
 ): Promise<{ pdf: Buffer; pages: number }> {
-  const { societes, mentions, sens, composeLe, pagesMax, charger } = composition;
+  const { societes, mentions, sens, composeLe, pagesMax, charger, tampon } = composition;
   const m = (code: string) => mentions[code] ?? "";
   const doc = new PDFDocument({
     title: m("titre"),
@@ -223,8 +282,24 @@ export async function composerLImpression(
     // Le type déclaré est celui du DOM ; l'objet rendu est la plume de Skia.
     return doc.beginPage(largeur, hauteur) as unknown as SKRSContext2D;
   };
+  /** Le tampon d'une pièce, s'il y a une sortie : rien sinon. */
+  const tamponDe = (piece: PieceAComposer) =>
+    tampon
+      ? (ctx: SKRSContext2D, page: { largeur: number; hauteur: number }) => {
+          const duplicata = tampon.duplicatas.has(piece.id);
+          tamponner(ctx, page, sens, {
+            titre: m(duplicata ? "tampon_duplicata" : "tampon_imprimee"),
+            piece: `${m("tampon_piece")} ${piece.reference ?? "—"}`,
+            sortie: [tampon.reference, tampon.le, tampon.par].filter(Boolean).join(" · "),
+            duplicata,
+          });
+        }
+      : null;
   /** Une image posée entière sur un A4, dans le sens qui la montre le mieux. */
-  const poser = (image: Image): void => {
+  const poser = (
+    image: Image,
+    marquer: ((ctx: SKRSContext2D, page: { largeur: number; hauteur: number }) => void) | null,
+  ): void => {
     const couchee = image.width > image.height;
     const page = couchee
       ? { largeur: A4.hauteur, hauteur: A4.largeur }
@@ -234,6 +309,7 @@ export async function composerLImpression(
     const l = image.width * echelle;
     const h = image.height * echelle;
     ctx.drawImage(image, (page.largeur - l) / 2, (page.hauteur - h) / 2, l, h);
+    marquer?.(ctx, page);
     doc.endPage();
   };
 
@@ -298,6 +374,7 @@ export async function composerLImpression(
 
     // --------------------------------------- les pièces, dans l'ordre de l'index
     for (const [i, piece] of societe.pieces.entries()) {
+      const marquer = tamponDe(piece);
       const octets = await charger(piece.id);
       const images: Image[] = [];
       if (octets && estUnPdf(octets)) {
@@ -317,12 +394,13 @@ export async function composerLImpression(
         if (image) images.push(image);
       }
       if (images.length > 0) {
-        for (const image of images) poser(image);
+        for (const image of images) poser(image, marquer);
         continue;
       }
       // Un original qu'on ne sait pas composer (HEIC, PDF chiffré, octets
       // absents) garde sa place dans l'ordre, et le dit.
-      const feuille = new Plume(ouvrir(A4.largeur, A4.hauteur), sens);
+      const toile = ouvrir(A4.largeur, A4.hauteur);
+      const feuille = new Plume(toile, sens);
       const largeur = A4.largeur - 2 * MARGE;
       feuille.ecrire(
         [String(i + 1), piece.reference, piece.tiers].filter(Boolean).join(" · "),
@@ -335,6 +413,7 @@ export async function composerLImpression(
         taille: 11,
         couleur: GRIS,
       });
+      marquer?.(toile, A4);
       doc.endPage();
     }
   }
