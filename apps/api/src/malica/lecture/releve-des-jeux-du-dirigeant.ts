@@ -34,6 +34,9 @@ export interface PieceDuJeu {
   readonly [autre: string]: unknown;
 }
 
+/** L'ordre des points de code : le même sur toute machine, quelle que soit la collation. */
+const parPointDeCode = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
+
 /** La grille et le pack tels que l'adaptateur les donne au moteur (`lireLeContexteDuSudoku`). */
 export function grilleDuReleve(
   jour: string,
@@ -46,7 +49,21 @@ export function grilleDuReleve(
       code: grille.code,
       // Les champs tels que l'adaptateur les donne au moteur : rôle, parcelle, valeurs du
       // domaine… en font partie, et une preuve qui les lit ne ferme pas sans eux.
-      champs: [...grille.champs].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)),
+      // Les formes d'une valeur sont un ensemble : la base les ordonne selon sa collation, et
+      // une base en en_US ne les range pas comme une base en C. Le relevé les range par code.
+      champs: [...grille.champs]
+        .sort((a, b) => parPointDeCode(a.code, b.code))
+        .map((c) =>
+          c.valeurs
+            ? {
+                ...c,
+                valeurs: c.valeurs.map((v) => ({
+                  ...v,
+                  formes: [...v.formes].sort(parPointDeCode),
+                })),
+              }
+            : c,
+        ),
       preuves: grille.preuves.map((p) => ({
         code: p.code,
         expression: p.expression,
