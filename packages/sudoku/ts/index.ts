@@ -339,6 +339,18 @@ export interface SortieDuSudoku {
    * chiffres, et la pièce s'est prouvée par lui (le total relevé de travers).
    */
   readonly par_lettres?: string;
+  /**
+   * Une pièce `ambigue` : pour chaque champ dont les solutions restantes ne s'accordent pas, les
+   * jetons qui portent leurs valeurs différentes (deux). Une relecture qui CONFIRME l'un d'eux
+   * peut trancher ; elle ne remplace jamais rien.
+   */
+  readonly duels?: readonly DuelDeJetons[];
+}
+
+/** Deux jetons d'un même champ en duel entre les solutions restantes. */
+export interface DuelDeJetons {
+  readonly champ: string;
+  readonly refs: readonly RefDeJeton[];
 }
 
 /* ============================================================ LE MOTEUR ==== */

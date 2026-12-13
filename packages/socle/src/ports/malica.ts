@@ -54,6 +54,12 @@ export interface PageToken {
    */
   relu?: boolean;
   /**
+   * Le jeton a été relu seul et la seconde lecture a rendu un AUTRE texte : deux lectures qui
+   * se contredisent (`relecture.ts`, `avecLesDuelsRelus`). Son texte reste celui de la page ;
+   * le moteur le tient pour incertain.
+   */
+  douteux?: boolean;
+  /**
    * Le modèle qui a lu ce jeton, quand ce n'est pas l'OCR : une zone que le moteur n'a pas
    * su lire, découpée seule et lue par un modèle de vision (`zones-par-ia.ts`, décision du
    * dirigeant du 9 décembre 2026). Son texte n'est jamais cru tel quel : le jeton est douteux

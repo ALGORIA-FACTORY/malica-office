@@ -441,6 +441,33 @@ describe("le second lecteur", () => {
       assert.deepEqual(lues?.[1], { texte: "12", confiance: 0.9 });
     });
 
+    it("une boîte arabe se relit avec le modèle arabe, et la réponse dit s'il a servi", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      serviceQuiNote(() =>
+        JSON.stringify({ lectures: [{ texte: "٢٠٢٦", confiance: 0.95 }], arabe: true }),
+      );
+      const lues = await relireDesCellules(new Uint8Array([1]), [[0, 0, 1, 1]], {
+        coteLue: 1600,
+        cote: 3200,
+        arabe: true,
+      });
+      assert.equal((appels[0]!.corps as Record<string, unknown>)["arabe"], true);
+      assert.equal(lues?.arabe, true);
+      // sans modèle arabe, le service le dit : rien n'est relu en arabe
+      serviceQuiNote(() =>
+        JSON.stringify({ lectures: [{ texte: "x", confiance: 0.2 }], arabe: false }),
+      );
+      const sans = await relireDesCellules(new Uint8Array([1]), [[0, 0, 1, 1]], {
+        coteLue: 1600,
+        cote: 3200,
+        arabe: true,
+      });
+      assert.equal(sans?.arabe, false);
+      // une boîte latine ne demande pas l'arabe
+      await relireDesCellules(new Uint8Array([1]), [[0, 0, 1, 1]], { coteLue: 1600, cote: 3200 });
+      assert.equal("arabe" in (appels.at(-1)!.corps as Record<string, unknown>), false);
+    });
+
     it("un service d'avant rend texte et confiance : ils se lisent comme avant", async () => {
       process.env["OCR_URL"] = "http://ocr:8000";
       serviceQuiNote(() => JSON.stringify({ lectures: [{ texte: "1", confiance: 0.94 }] }));

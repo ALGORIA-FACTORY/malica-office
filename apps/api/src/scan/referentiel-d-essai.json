@@ -2174,7 +2174,8 @@
     "cotes": {
       "lecture": 1600,
       "relecture": 3200
-    }
+    },
+    "relectureCasesMax": 12
   },
   "devises": {
     "EUR": {
