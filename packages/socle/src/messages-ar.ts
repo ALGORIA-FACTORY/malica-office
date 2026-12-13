@@ -3215,7 +3215,12 @@ export const ar: Dict = {
   "cab.avoir.extourne": "إشعار دائن: عكس قيد الفاتورة الأصلية",
   "cab.avoir.rabais": "إشعار دائن: في حساب التخفيضات والحطائط والمرتجعات",
   "cab.ecriture.ligne.retirer": "حذف السطر",
-  "cab.ecriture.ligne.ajouter": "إضافة سطر",
+  "cab.ecriture.equilibrer": "موازنة",
+  "cab.ecriture.equilibrer.aide":
+    "وضع الفارق {montant} على السطر الذي لا مبلغ فيه، أو على سطر جديد.",
+  "cab.ecriture.lignes": "{count} أسطر",
+  "cab.ecriture.lignes#one": "سطر واحد",
+  "cab.ecriture.lignes#other": "{count} أسطر",
   "cab.ecriture.compte.inconnu": "غير موجود في الدليل — ستَرفضه القاعدة",
   "cab.ecriture.equilibree": "متوازن",
   "cab.ecriture.saisir": "إدخال القيد",

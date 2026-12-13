@@ -3483,7 +3483,12 @@ export const fr = {
   "cab.avoir.extourne": "Avoir : extourne de la facture d’origine",
   "cab.avoir.rabais": "Avoir : au compte des rabais, remises et ristournes",
   "cab.ecriture.ligne.retirer": "Retirer la ligne",
-  "cab.ecriture.ligne.ajouter": "Ajouter une ligne",
+  "cab.ecriture.equilibrer": "Équilibrer",
+  "cab.ecriture.equilibrer.aide":
+    "Porter l’écart de {montant} sur la ligne sans montant, ou sur une ligne nouvelle.",
+  "cab.ecriture.lignes": "{count} lignes",
+  "cab.ecriture.lignes#one": "{count} ligne",
+  "cab.ecriture.lignes#other": "{count} lignes",
   "cab.ecriture.compte.inconnu": "Inconnu du plan — la base refusera",
   "cab.ecriture.equilibree": "Équilibrée",
   "cab.ecriture.saisir": "Saisir l’écriture",

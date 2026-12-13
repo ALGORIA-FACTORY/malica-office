@@ -15,7 +15,11 @@
  * saisie : « forcée », avec le nom et l'heure. Les explications sont dans le
  * i, jamais dans l'écran.
  */
-import { controlerLaSaisie, type LigneSaisie } from "@malica/socle/ecriture-saisie";
+import {
+  controlerLaSaisie,
+  ecartDeLaSaisie,
+  type LigneSaisie,
+} from "@malica/socle/ecriture-saisie";
 import { critiquerLibelle } from "@malica/socle/engines/libelle";
 import type {
   CompteDuPlan,
@@ -205,6 +209,31 @@ export function EcritureDuCabinet({
 
   const lignes = saisie.lignes.map(relue);
   const controle = decimales === null ? null : controlerLaSaisie(lignes, decimales);
+  /** Ce qui manque pour équilibrer : prérempli dans « + Débit », « + Crédit » et « Équilibrer ». */
+  const ecart = decimales === null ? null : ecartDeLaSaisie(lignes, decimales);
+  /** Une ligne de plus, du côté choisi, préremplie de l'écart quand c'est le côté court. */
+  const ajouterLigne = (cote: "debit" | "credit") =>
+    setSaisie((s) => ({
+      ...s,
+      lignes: [...s.lignes, { ...LIGNE_VIDE, [cote]: ecart?.cote === cote ? ecart.montant : "" }],
+    }));
+  /**
+   * Équilibrer : l'écart va sur la dernière ligne qui n'a encore aucun montant (un compte posé,
+   * le montant à venir), sinon sur une ligne nouvelle. Le geste est visible, jamais automatique.
+   */
+  const equilibrer = () => {
+    if (!ecart) return;
+    setSaisie((s) => {
+      const vides = s.lignes.flatMap((l, j) => (!l.debit.trim() && !l.credit.trim() ? [j] : []));
+      const vide = vides.at(-1) ?? -1;
+      if (vide === -1)
+        return { ...s, lignes: [...s.lignes, { ...LIGNE_VIDE, [ecart.cote]: ecart.montant }] };
+      return {
+        ...s,
+        lignes: s.lignes.map((l, j) => (j === vide ? { ...l, [ecart.cote]: ecart.montant } : l)),
+      };
+    });
+  };
   const telleQuelle = decimales !== null && inchangee({ ...saisie, lignes }, depart, decimales);
   const prise = statut === "validee" || statut === "forcee";
   const deja = useQuery({
@@ -953,14 +982,34 @@ export function EcritureDuCabinet({
               ))}
             </ul>
             <div className="grid grid-cols-2 gap-2 border-t border-border bg-muted px-2.5 py-2 font-semibold sm:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,2fr)_minmax(0,2fr)_2.25rem]">
-              <button
-                type="button"
-                onClick={() => setSaisie((s) => ({ ...s, lignes: [...s.lignes, LIGNE_VIDE] }))}
-                className="col-span-2 inline-flex min-h-[32px] items-center gap-1.5 justify-self-start text-[12.5px] font-semibold underline-offset-4 hover:underline sm:col-span-1"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                {t("cab.ecriture.ligne.ajouter")}
-              </button>
+              <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:col-span-1">
+                {(["debit", "credit"] as const).map((cote) => (
+                  <button
+                    key={cote}
+                    type="button"
+                    onClick={() => ajouterLigne(cote)}
+                    className="inline-flex min-h-[32px] items-center gap-1 text-[12.5px] font-semibold underline-offset-4 hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    {t(cote === "debit" ? "pme.journal.debit" : "pme.journal.credit")}
+                  </button>
+                ))}
+                {ecart ? (
+                  <button
+                    type="button"
+                    onClick={equilibrer}
+                    title={t("cab.ecriture.equilibrer.aide", {
+                      montant: montant(ecart.montant, locale),
+                    })}
+                    className="min-h-[32px] border border-border bg-card px-2 text-[12px] font-semibold hover:bg-accent"
+                  >
+                    {t("cab.ecriture.equilibrer")}
+                  </button>
+                ) : null}
+                <span className="num text-[11.5px] font-normal text-muted-foreground">
+                  {t("cab.ecriture.lignes", { count: saisie.lignes.length })}
+                </span>
+              </div>
               <p
                 id={RAISON_DU_BOUTON}
                 className={

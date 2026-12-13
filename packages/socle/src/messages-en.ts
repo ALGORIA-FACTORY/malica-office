@@ -3386,7 +3386,12 @@ export const en: Dict = {
   "cab.avoir.extourne": "Credit note: reversal of the original invoice",
   "cab.avoir.rabais": "Credit note: to the rebates, discounts and refunds account",
   "cab.ecriture.ligne.retirer": "Remove the line",
-  "cab.ecriture.ligne.ajouter": "Add a line",
+  "cab.ecriture.equilibrer": "Balance",
+  "cab.ecriture.equilibrer.aide":
+    "Put the {montant} difference on the line with no amount, or on a new line.",
+  "cab.ecriture.lignes": "{count} lines",
+  "cab.ecriture.lignes#one": "{count} line",
+  "cab.ecriture.lignes#other": "{count} lines",
   "cab.ecriture.compte.inconnu": "Not in the chart — the database will refuse",
   "cab.ecriture.equilibree": "Balanced",
   "cab.ecriture.saisir": "Enter the entry",

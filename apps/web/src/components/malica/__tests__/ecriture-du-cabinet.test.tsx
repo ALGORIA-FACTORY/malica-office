@@ -400,6 +400,27 @@ describe("la pièce côté comptable", () => {
     expect(api.valider).not.toHaveBeenCalled();
   });
 
+  it("+ Débit, + Crédit préremplis de l'écart, le compteur, et Équilibrer", () => {
+    monter(RIEN);
+    const valeur = (champ: string, rang: number) =>
+      (screen.getByRole("textbox", { name: nomDuChamp(champ, rang) }) as HTMLInputElement).value;
+    expect(screen.getByText('cab.ecriture.lignes {"count":2}')).toBeTruthy();
+    saisir("pme.journal.debit", "100,250", 0);
+
+    // Le côté court est le crédit : « + Crédit » porte l'écart, « + Débit » part vide.
+    fireEvent.click(screen.getByRole("button", { name: "pme.journal.credit" }));
+    expect(valeur("pme.journal.credit", 2)).toBe("100.250");
+    fireEvent.click(screen.getByRole("button", { name: "pme.journal.debit" }));
+    expect(valeur("pme.journal.debit", 3)).toBe("");
+    expect(screen.getByText('cab.ecriture.lignes {"count":4}')).toBeTruthy();
+
+    // Équilibrer porte l'écart sur la dernière ligne sans montant.
+    saisir("pme.journal.debit", "10", 3);
+    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.equilibrer" }));
+    expect(valeur("pme.journal.credit", 1)).toBe("10.000");
+    expect(screen.queryByRole("button", { name: "cab.ecriture.equilibrer" })).toBeNull();
+  });
+
   it("proposée et inchangée : VALIDER envoie l'empreinte de ce qui est affiché", async () => {
     api.valider.mockResolvedValue("e1");
     monter(PROPOSITION);
