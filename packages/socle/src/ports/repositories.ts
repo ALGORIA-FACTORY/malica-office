@@ -3918,12 +3918,88 @@ export interface ExportGenere {
   empreinte: string;
 }
 
+/**
+ * Le format d'un lot d'écritures : le fichier dix-huit colonnes, le CSV des écritures, ou le
+ * format d'import que l'équipe a décrit pour son logiciel.
+ */
+export type FormatDeLot = "fec" | "csv_ecritures" | "format_d_import";
+
+/** Une colonne d'un format d'import : son en-tête dans le fichier, et le champ qu'elle porte. */
+export interface ColonneDImport {
+  entete: string;
+  champ: string;
+}
+
+/** Le format d'import du logiciel du cabinet, décrit d'après son propre modèle. */
+export interface FormatDImport {
+  id: string;
+  libelle: string;
+  logiciel: "sage" | "odoo" | "autre";
+  separateur: ";" | "," | "|" | "tab";
+  decimale: "." | ",";
+  formatDate: "AAAAMMJJ" | "JJMMAAAA" | "JJ/MM/AAAA" | "AAAA-MM-JJ" | "JJ/MM/AA";
+  entete: boolean;
+  /** Les champs de l'écriture ne s'écrivent qu'à sa première ligne. */
+  ecritureUneFois: boolean;
+  colonnes: ColonneDImport[];
+}
+
+/** Un champ qu'une colonne peut porter, et son libellé dans la langue demandée. */
+export interface ChampDImport {
+  code: string;
+  niveau: "ecriture" | "ligne" | "aucun";
+  libelle: string;
+}
+
+/** Une écriture comptabilisée qu'un lot peut emporter, avec son dernier lot s'il y en a un. */
+export interface EcritureALExporter {
+  id: string;
+  journal: string;
+  numero: number;
+  date: string;
+  libelle: string;
+  pieceRef: string | null;
+  /** Le total du débit, à la précision du pack. */
+  montant: string;
+  devise: string;
+  /** Le numéro du dernier lot qui l'a emportée ; `null` : jamais exportée. */
+  lot: number | null;
+  /** L'issue de son dernier import : `null` tant qu'elle n'est pas constatée. */
+  acceptee: boolean | null;
+  motif: string | null;
+}
+
+/** Un lot d'écritures et l'issue de son import. */
+export interface LotDEcritures {
+  id: string;
+  numero: number;
+  format: FormatDeLot;
+  /** Le libellé du format d'import, figé au moment du lot. */
+  formatDImport: string | null;
+  du: string;
+  au: string;
+  ecritures: number;
+  /** Les écritures du lot, pour constater leur import. */
+  ids: string[];
+  lignes: number;
+  empreinte: string;
+  nomDeFichier: string | null;
+  parNom: string | null;
+  creeLe: string;
+  statut: "exportee" | "confirmee" | "rejetee" | "partielle";
+  acceptees: number | null;
+  rejetees: number | null;
+}
+
 export interface ExportRecent {
   id: string;
   clientTenantId: string | null;
   clientNom: string | null;
-  /** Un export d'exercice, ou un export du journal du jour (`journal_csv`, `journal_xlsx`). */
-  format: FormatExport | `journal_${FormatDuJournal}`;
+  /**
+   * Un export d'exercice, un export du journal du jour (`journal_csv`, `journal_xlsx`), ou un
+   * lot sorti dans le format d'import du logiciel du cabinet.
+   */
+  format: FormatExport | `journal_${FormatDuJournal}` | "format_d_import";
   du: string;
   au: string;
   lignes: number;
@@ -4115,6 +4191,48 @@ export interface ExportsRepository {
     format: FormatExport,
   ): Promise<ExportGenere>;
   historique(cabinetTenantId: string): Promise<ExportRecent[]>;
+  /** Les écritures comptabilisées d'un client sur une période, avec leur dernier lot. */
+  ecrituresALexporter(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<EcritureALExporter[]>;
+  /** Le fichier des écritures cochées, inscrit sous le numéro de lot suivant. */
+  genererLot(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: FormatDeLot,
+    ecritures: string[],
+    formatDImportId?: string | null,
+  ): Promise<ExportGenere & { numero: number }>;
+  /** Les formats d'import du cabinet, et les champs qu'une colonne peut porter. */
+  formatsDImport(cabinetTenantId: string): Promise<FormatDImport[]>;
+  champsDImport(locale: string): Promise<ChampDImport[]>;
+  /** Crée (`id` nul) ou modifie un format d'import ; rend son identifiant. */
+  enregistrerFormatDImport(
+    cabinetTenantId: string,
+    format: Omit<FormatDImport, "id"> & { id: string | null },
+  ): Promise<string>;
+  archiverFormatDImport(id: string): Promise<void>;
+  /** Les lots d'un client, du plus récent au plus ancien. */
+  lots(cabinetTenantId: string, clientTenantId: string): Promise<LotDEcritures[]>;
+  /**
+   * Le fichier d'un lot, reconstruit : aucun lot nouveau. `identique` dit s'il a la même
+   * empreinte que le fichier d'origine.
+   */
+  retelechargerLot(
+    cabinetTenantId: string,
+    lotId: string,
+  ): Promise<ExportGenere & { identique: boolean }>;
+  /** L'issue de l'import : tout accepté, sauf les écritures rejetées, avec leur motif. */
+  confirmerImport(
+    lotId: string,
+    rejetees: string[],
+    motif: string | null,
+  ): Promise<{ deja: boolean }>;
 }
 
 // ------------------------------------------------------------------ conseil

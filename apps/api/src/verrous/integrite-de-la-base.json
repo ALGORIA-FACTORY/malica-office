@@ -29,6 +29,7 @@
   "libelles": {
     "avertissement_lecture": "select code from ref.avertissements_de_lecture",
     "bareme_categorie": "select code from ref.categories_de_bareme",
+    "champ_d_import": "select code from ref.champs_d_import",
     "change_date_retenue": "select code from ref.change_dates_retenues",
     "change_regle_d_ecart": "select code from ref.change_regles_d_ecart",
     "charge_famille": "select code from ref.charge_familles",
@@ -37,18 +38,16 @@
     "concept_role": "select code from ref.roles",
     "document_type": "select code from ref.document_types",
     "dossier": "select code from ref.dossiers",
+    "export_bibliotheque": "select code from ref.mentions_d_export",
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
     "immo_categorie": "select code from ref.immo_categories",
-    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_au_reglement(j.jurisdiction, dd.d) r",
-    "stock_categorie": "select code from ref.stock_categories",
     "journal": "select code from ref.journals",
     "justificatif_du_moyen": "select code from ref.payment_means where role_achat is not null",
     "licence_motif_suspension": "select (regexp_matches(pg_get_constraintdef(oid), '''([^'']+)''::text', 'g'))[1] from pg_constraint where conrelid = 'facturation.licences'::regclass and contype = 'c' and pg_get_constraintdef(oid) ~ '^CHECK \\(\\(motif_suspension = ANY'",
     "licence_statut": "select (regexp_matches(pg_get_constraintdef(oid), '''([^'']+)''::text', 'g'))[1] from pg_constraint where conrelid = 'facturation.licences'::regclass and contype = 'c' and pg_get_constraintdef(oid) ~ '^CHECK \\(\\(statut = ANY'",
     "mention": "select code from ref.mentions",
     "mention_d_impression": "select code from ref.mentions_d_impression",
-    "export_bibliotheque": "select code from ref.mentions_d_export",
     "moyen_en_ligne": "select code from facturation.moyens_paiement",
     "moyen_paiement": "select code from ref.payment_means",
     "moyen_paiement_par": "select code from ref.payment_means where role_achat is not null",
@@ -65,6 +64,8 @@
     "reglage_sujet_risque": "select code from ref.reglages_comptables_sujets",
     "reglage_sujet_texte": "select code from ref.reglages_comptables_sujets",
     "rejet_motif": "select code from ref.rejet_motifs",
+    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_au_reglement(j.jurisdiction, dd.d) r",
+    "stock_categorie": "select code from ref.stock_categories",
     "tva_declaration_ligne": "select code from ref.tva_declaration_lignes",
     "tva_nature": "select code from ref.tva_natures",
     "tva_rate": "select code from ref.tva_rates"
@@ -131,6 +132,11 @@
       "fabrique.bornes_de_travail",
       "fabrique.reglages_de_signature",
       "fabrique.seuils_exiges"
+    ],
+    "parametrage.formats_d_import": [
+      "public.format_d_import_archiver",
+      "public.format_d_import_enregistrer",
+      "public.lot_ecritures_generer"
     ],
     "parametrage.reglages_comptables": [
       "app.decisions_en_vigueur",

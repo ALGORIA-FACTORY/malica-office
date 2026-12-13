@@ -133,7 +133,21 @@
     "rechercher",
     "rechercherHybride"
   ],
-  "exports": ["estimer", "exercices", "generer", "historique"],
+  "exports": [
+    "archiverFormatDImport",
+    "champsDImport",
+    "confirmerImport",
+    "ecrituresALexporter",
+    "enregistrerFormatDImport",
+    "estimer",
+    "exercices",
+    "formatsDImport",
+    "generer",
+    "genererLot",
+    "historique",
+    "lots",
+    "retelechargerLot"
+  ],
   "fabrique": [
     "codesDuReferentiel",
     "contexteDeDesignation",

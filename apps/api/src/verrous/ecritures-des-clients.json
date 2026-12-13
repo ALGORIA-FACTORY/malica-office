@@ -79,6 +79,8 @@
         "public.export_bibliotheque_inscrire",
         "public.export_journaliser",
         "public.fait_consigner",
+        "public.format_d_import_archiver",
+        "public.format_d_import_enregistrer",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -86,6 +88,8 @@
         "public.journal_export_journaliser",
         "public.justificatif_deplacer",
         "public.justificatif_remplacer",
+        "public.lot_ecritures_generer",
+        "public.lot_import_confirmer",
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
@@ -321,13 +325,24 @@
       "chemins": [
         "public.export_bibliotheque_inscrire",
         "public.export_journaliser",
-        "public.journal_export_journaliser"
+        "public.journal_export_journaliser",
+        "public.lot_ecritures_generer"
       ]
     },
     {
       "objet": "collab.exports_pieces",
       "privilege": "INSERT",
       "chemins": ["public.export_bibliotheque_inscrire"]
+    },
+    {
+      "objet": "collab.imports_de_lots",
+      "privilege": "INSERT",
+      "chemins": ["public.lot_import_confirmer"]
+    },
+    {
+      "objet": "collab.lots_d_ecritures",
+      "privilege": "INSERT",
+      "chemins": ["public.lot_ecritures_generer"]
     },
     {
       "objet": "collab.obligations_cabinet",
@@ -579,6 +594,29 @@
       "privilege": "UPDATE",
       "colonnes": ["ferme_le", "ferme_par"],
       "chemins": ["public.compte_cabinet_fermer", "public.compte_cabinet_rouvrir"]
+    },
+    {
+      "objet": "parametrage.formats_d_import",
+      "privilege": "INSERT",
+      "chemins": ["public.format_d_import_enregistrer"]
+    },
+    {
+      "objet": "parametrage.formats_d_import",
+      "privilege": "UPDATE",
+      "colonnes": [
+        "archive_le",
+        "colonnes",
+        "decimale",
+        "ecriture_une_fois",
+        "entete",
+        "format_date",
+        "libelle",
+        "logiciel",
+        "modifie_le",
+        "modifie_par",
+        "separateur"
+      ],
+      "chemins": ["public.format_d_import_archiver", "public.format_d_import_enregistrer"]
     },
     {
       "objet": "parametrage.reglages_comptables",
