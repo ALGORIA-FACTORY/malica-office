@@ -857,8 +857,39 @@ impl<'a> Page<'a> {
             return None;
         }
         // Un libellé qui désigne vers sa gauche est celui d'une AUTRE valeur, plus à gauche.
-        let (et, s) = self.libelle_entier_ou(rang, e, 0, h)?;
+        let (et, s) = self
+            .libelle_entier_ou(rang, e, 0, h)
+            .or_else(|| self.libelle_bilingue(rang, e, h))?;
         (!self.vers_la_gauche(&rang[s..e])).then_some(et)
+    }
+
+    /// Le libellé bilingue « N° / عدد : » : sa part latine, devant la barre, est un repère
+    /// ENTIER, et tout ce qui suit la barre jusqu'à la valeur est sa traduction arabe (des mots
+    /// de droite à gauche, sans chiffre) ou de la ponctuation. Jeu des 50 factures du
+    /// dirigeant, 50/10, 50/25, 50/43 : « عدد » (« numéro ») n'est pas un repère à lui seul,
+    /// et le libellé entier n'en était pas un ; le numéro imprimé se taisait.
+    fn libelle_bilingue(&self, rang: &[usize], e: usize, h: f64) -> Option<(Etiquette, usize)> {
+        let mut s = e - 1;
+        while s > 0 {
+            let p = rang[s - 1];
+            if self.ecart(p, rang[s]) > ECART_MOT * h
+                || self.j[p].texte.chars().any(|c| c.is_ascii_digit())
+            {
+                break;
+            }
+            s -= 1;
+        }
+        let barre = (s + 1..e).find(|&b| self.j[rang[b]].texte.trim() == "/")?;
+        let traduction = &rang[barre + 1..e];
+        let arabe = traduction.iter().any(|&t| self.rtl[t])
+            && traduction.iter().all(|&t| {
+                (self.rtl[t] || self.ponct(t))
+                    && !self.j[t].texte.chars().any(|c| c.is_ascii_digit())
+            });
+        if !arabe || rang[s..barre].iter().any(|&t| self.rtl[t]) {
+            return None;
+        }
+        self.libelle_de(&rang[s..barre]).map(|et| (et, s))
     }
 
     fn dessus(&self, i: usize) -> Option<Etiquette> {
@@ -2353,6 +2384,7 @@ pub fn prouver(
     dates(&page, grille, champs, &mut lus);
     if let Some(n) = op.numero {
         numero(&page, n, grille, &entree.pack.formats, champs, &mut lus);
+        date_sous_le_numero(&page, n, grille, champs, &mut lus);
     }
 
     let Some(connus) = entree.connus.as_ref() else {
@@ -3143,26 +3175,7 @@ fn dates(
     champs: &mut BTreeMap<String, ChampSortie>,
     lus: &mut Vec<(usize, String)>,
 ) {
-    let index = |nom: &str| {
-        grille
-            .champs
-            .iter()
-            .position(|c| c.code == nom.trim_end_matches('?'))
-    };
-    let paires: Vec<(usize, usize)> = grille
-        .preuves
-        .iter()
-        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
-        .filter_map(|p| p.expression.as_ref())
-        .filter(|e| e.get("op").and_then(|o| o.as_str()) == Some("ordre"))
-        .filter_map(|e| {
-            Some((
-                index(e.get("avant")?.as_str()?)?,
-                index(e.get("apres")?.as_str()?)?,
-            ))
-        })
-        .filter(|(a, b)| grille.champs[*a].genre == "date" && grille.champs[*b].genre == "date")
-        .collect();
+    let paires = paires_de_dates(grille);
     if paires.is_empty() {
         return;
     }
@@ -3314,6 +3327,211 @@ fn numero(
     champs.insert(grille.champs[n].code.clone(), sortie);
 }
 
+/// Les paires de dates (avant, après) que les preuves `ordre` de la grille nomment : la date
+/// d'émission et l'échéance d'une facture.
+fn paires_de_dates(grille: &Grille) -> Vec<(usize, usize)> {
+    let index = |nom: &str| {
+        grille
+            .champs
+            .iter()
+            .position(|c| c.code == nom.trim_end_matches('?'))
+    };
+    grille
+        .preuves
+        .iter()
+        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+        .filter_map(|p| p.expression.as_ref())
+        .filter(|e| e.get("op").and_then(|o| o.as_str()) == Some("ordre"))
+        .filter_map(|e| {
+            Some((
+                index(e.get("avant")?.as_str()?)?,
+                index(e.get("apres")?.as_str()?)?,
+            ))
+        })
+        .filter(|(a, b)| grille.champs[*a].genre == "date" && grille.champs[*b].genre == "date")
+        .collect()
+}
+
+/// Les titres de la pièce lus sur la page : chaque suite ENTIÈRE de mots adjacents qui égale
+/// un titre de la grille, par sa rangée et ses bornes (`rang[s..e]`).
+fn titres_lus(page: &Page, titres: &[String]) -> Vec<(usize, usize, usize)> {
+    let titres: BTreeSet<String> = titres
+        .iter()
+        .map(|t| cle(&normaliser(t)))
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mot = |i: usize| !page.ponct(i) && !page.j[i].texte.chars().any(|c| c.is_ascii_digit());
+    let mut lus = Vec::new();
+    if titres.is_empty() {
+        return lus;
+    }
+    for (r, rang) in page.rangs.iter().enumerate() {
+        let mut s = 0;
+        while s < rang.len() {
+            if !mot(rang[s]) {
+                s += 1;
+                continue;
+            }
+            let mut e = s + 1;
+            while e < rang.len()
+                && mot(rang[e])
+                && page.ecart(rang[e - 1], rang[e]) <= ECART_MOT * page.h(rang[e - 1])
+            {
+                e += 1;
+            }
+            let texte = rang[s..e]
+                .iter()
+                .map(|&t| page.j[t].texte.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            if titres.contains(&cle(&normaliser(&texte))) {
+                lus.push((r, s, e));
+            }
+            s = e;
+        }
+    }
+    lus
+}
+
+/// La date d'émission imprimée avec le numéro, sous le titre, sans libellé à elle : « N°
+/// PX-0326 — 18 mars 2026 » (sur la rangée du numéro, après lui), ou « FACTURE |
+/// FT2602-0048917 | 05/02/2026 » (juste dessous, dans sa colonne). Jeu des 50 factures du
+/// dirigeant (50/06, 50/11, 50/14, 50/21, 50/38) : l'en-tête d'un modèle imprime ce bloc, et
+/// la date se taisait faute de libellé.
+///
+/// Elle ne se lit que si tout la désigne : un titre de la grille sur la page (une « FACTURE PRO
+/// FORMA » n'en est pas un), au-dessus du numéro ou sur sa rangée ; le numéro lu `conforme` ;
+/// aucune date d'émission lue par ailleurs, ni ancrée ni signalée ; aucun libellé d'une AUTRE
+/// date sur elle. Une seule date distincte ainsi placée → `conforme` ; plusieurs, ou une
+/// échéance lue qui la précède → `signale`.
+fn date_sous_le_numero(
+    page: &Page,
+    n: usize,
+    grille: &Grille,
+    champs: &mut BTreeMap<String, ChampSortie>,
+    lus: &mut Vec<(usize, String)>,
+) {
+    let Some((a, b)) = paires_de_dates(grille).into_iter().next() else {
+        return;
+    };
+    let code = &grille.champs[a].code;
+    if champs.get(code).is_some_and(|x| x.statut != "absent") {
+        return;
+    }
+    // Le numéro lu, là où l'en-tête l'imprime : sa première occurrence sur la page (la sortie
+    // peut citer celle du pied, « Référence à rappeler : FT2602-0048917 », 50/06).
+    let Some(valeur) = champs
+        .get(&grille.champs[n].code)
+        .filter(|x| x.statut == "conforme")
+        .and_then(|x| x.valeur.clone())
+    else {
+        return;
+    };
+    let Some(num) = (0..page.j.len())
+        .filter(|&i| page.j[i].texte.trim() == valeur)
+        .min_by(|&a, &b| {
+            (page.j[a].page, page.j[a].y0)
+                .partial_cmp(&(page.j[b].page, page.j[b].y0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    else {
+        return;
+    };
+    let jn = &page.j[num];
+    let titre_au_dessus = titres_lus(page, &grille.titres).into_iter().any(|(r, s, _)| {
+        let t = &page.j[page.rangs[r][s]];
+        t.page == jn.page && t.y0 <= jn.y0
+    });
+    if !titre_au_dessus {
+        return;
+    }
+    let h = page.h(num);
+    let (r, k) = page.ou[num];
+    let date_de = |i: usize| page.j[i].date.as_deref().filter(|d| iso_valide(d));
+    // le libellé d'une AUTRE date sur la date la lui donne (« Échéance ») ; un titre au-dessus
+    // (« FACTURE », le type du document) ne nomme pas une date
+    let a_un_autre = |i: usize| {
+        let prefixe: String = page.j[i]
+            .texte
+            .chars()
+            .take_while(|c| !c.is_ascii_digit())
+            .collect();
+        page.etiquette(i, &normaliser(&prefixe)).is_some_and(|e| {
+            !e.champs.contains(&a)
+                && e.champs
+                    .iter()
+                    .any(|&c| grille.champs[c].genre == "date")
+        })
+    };
+    let mut places: BTreeMap<String, usize> = BTreeMap::new();
+    // sur la rangée du numéro, juste après lui (de la ponctuation entre eux)
+    let rang = &page.rangs[r];
+    if let Some(&i) = rang[k + 1..].iter().find(|&&i| !page.ponct(i)) {
+        if let Some(d) = date_de(i).filter(|_| !a_un_autre(i)) {
+            places.entry(d.to_string()).or_insert(i);
+        }
+    }
+    // juste dessous, dans la colonne du numéro : le premier jeton de la colonne sous lui (une
+    // rangée d'une autre colonne, le logo ou l'adresse de l'émetteur, peut s'intercaler entre
+    // eux dans l'ordre des rangées de la page)
+    let dessous = (0..page.j.len())
+        .filter(|&i| {
+            let t = &page.j[i];
+            i != num
+                && t.page == jn.page
+                && t.y0 >= jn.y1 - 0.25 * h
+                && t.y0 - jn.y1 <= 2.0 * h
+                && t.x1 >= jn.x0 - MARGE
+                && t.x0 <= jn.x1 + MARGE
+        })
+        .min_by(|&a, &b| page.j[a].y0.total_cmp(&page.j[b].y0));
+    if let Some(premier) = dessous {
+        let rangee = page.ou[premier].0;
+        for &i in &page.rangs[rangee] {
+            let t = &page.j[i];
+            if t.x1 >= jn.x0 - MARGE && t.x0 <= jn.x1 + MARGE {
+                if let Some(d) = date_de(i).filter(|_| !a_un_autre(i)) {
+                    places.entry(d.to_string()).or_insert(i);
+                }
+            }
+        }
+    }
+    let echeance = champs
+        .get(&grille.champs[b].code)
+        .filter(|x| x.statut == "conforme")
+        .and_then(|x| x.valeur.clone());
+    let sortie = match places.len() {
+        0 => return,
+        1 => {
+            let (v, i) = places.into_iter().next().unwrap_or_default();
+            if echeance.as_ref().is_some_and(|e| e.as_str() < v.as_str()) {
+                ChampSortie {
+                    valeur: None,
+                    refs: Vec::new(),
+                    statut: "signale".into(),
+                    instances: None,
+                }
+            } else {
+                let plage: Vec<usize> = (i..=jusqua(page.j, i, page.j[i].date_fin)).collect();
+                lus.push((a, v.clone()));
+                ChampSortie {
+                    valeur: Some(v),
+                    refs: page.cite(&plage),
+                    statut: "conforme".into(),
+                    instances: None,
+                }
+            }
+        }
+        _ => ChampSortie {
+            valeur: None,
+            refs: Vec::new(),
+            statut: "signale".into(),
+            instances: None,
+        },
+    };
+    champs.insert(code.clone(), sortie);
+}
+
 /// Le numéro imprimé juste après le TITRE de la pièce, sans libellé : « FACTURE DE VENTE
 /// APT/FV/2026/0612 », « FACTURE REC-260905-3312 » (banc sans IA du 5 décembre 2026, jeu du
 /// dirigeant : une dizaine de numéros imprimés muets). Le titre est une suite ENTIÈRE de mots
@@ -3326,14 +3544,6 @@ fn apres_le_titre(
     titres: &[String],
     formats: &std::collections::HashMap<String, String>,
 ) -> Option<ChampSortie> {
-    let titres: BTreeSet<String> = titres
-        .iter()
-        .map(|t| cle(&normaliser(t)))
-        .filter(|t| !t.is_empty())
-        .collect();
-    if titres.is_empty() {
-        return None;
-    }
     let reference = Regex::new(r"^[A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*$").ok()?;
     // une date, dans un sens ou dans l'autre (« 2026/01/09 », algoria 109 au banc du
     // 5 décembre 2026)
@@ -3357,53 +3567,31 @@ fn apres_le_titre(
             && !abrege.is_match(t)
             && !identifiants.iter().any(|re| re.is_match(t))
     };
-    let mot = |i: usize| !page.ponct(i) && !page.j[i].texte.chars().any(|c| c.is_ascii_digit());
     let mut lus: BTreeMap<String, usize> = BTreeMap::new();
-    for (r, rang) in page.rangs.iter().enumerate() {
-        let mut s = 0;
-        while s < rang.len() {
-            if !mot(rang[s]) {
-                s += 1;
-                continue;
+    for (r, s, e) in titres_lus(page, titres) {
+        let rang = &page.rangs[r];
+        // sur sa rangée : le jeton qui suit le titre
+        if let Some(&k) = rang.get(e) {
+            if forme(k) {
+                lus.insert(page.j[k].texte.trim().to_string(), k);
             }
-            let mut e = s + 1;
-            while e < rang.len()
-                && mot(rang[e])
-                && page.ecart(rang[e - 1], rang[e]) <= ECART_MOT * page.h(rang[e - 1])
-            {
-                e += 1;
-            }
-            let texte = rang[s..e]
-                .iter()
-                .map(|&t| page.j[t].texte.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
-            if titres.contains(&cle(&normaliser(&texte))) {
-                // sur sa rangée : le jeton qui suit le titre
-                if let Some(&k) = rang.get(e) {
-                    if forme(k) {
-                        lus.insert(page.j[k].texte.trim().to_string(), k);
-                    }
-                }
-                // juste dessous, dans la colonne du titre
-                let (x0, x1) = (page.j[rang[s]].x0, page.j[rang[e - 1]].x1);
-                let h = page.h(rang[s]);
-                let y = page.j[rang[s]].y1;
-                if let Some(dessous) = page.rangs.get(r + 1) {
-                    for &k in dessous {
-                        let t = &page.j[k];
-                        if t.page == page.j[rang[s]].page
-                            && t.y0 - y <= 2.0 * h
-                            && t.x1 >= x0 - MARGE
-                            && t.x0 <= x1 + MARGE
-                            && forme(k)
-                        {
-                            lus.insert(t.texte.trim().to_string(), k);
-                        }
-                    }
+        }
+        // juste dessous, dans la colonne du titre
+        let (x0, x1) = (page.j[rang[s]].x0, page.j[rang[e - 1]].x1);
+        let h = page.h(rang[s]);
+        let y = page.j[rang[s]].y1;
+        if let Some(dessous) = page.rangs.get(r + 1) {
+            for &k in dessous {
+                let t = &page.j[k];
+                if t.page == page.j[rang[s]].page
+                    && t.y0 - y <= 2.0 * h
+                    && t.x1 >= x0 - MARGE
+                    && t.x0 <= x1 + MARGE
+                    && forme(k)
+                {
+                    lus.insert(t.texte.trim().to_string(), k);
                 }
             }
-            s = e;
         }
     }
     match lus.len() {

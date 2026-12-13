@@ -151,7 +151,11 @@
      "Date facture",
      "Tunis, le",
      "Le",
-     "Date"
+     "Date",
+     "Date de facture",
+     "Émission",
+     "Émise le",
+     "Invoice date"
     ],
     "reperes_ar": [
      "التاريخ",
@@ -649,7 +653,9 @@
      "Invoice No",
      "Facture d'avoir N°",
      "Avoir N°",
-     "Note d'honoraires N°"
+     "Note d'honoraires N°",
+     "Invoice No.",
+     "Facture N."
     ],
     "reperes_ar": [
      "رقم الفاتورة",

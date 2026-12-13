@@ -75,9 +75,10 @@ export async function lireLesReglesDeLecture(
         siecle: number | null;
         lettres: boolean;
         suffixes: string[];
+        ordres_en_lettres: ("jma" | "mja")[];
       }>(
         `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
-              suffixes_ordinaux as suffixes
+              suffixes_ordinaux as suffixes, ordres_en_lettres
          from ref.conventions_de_date
         where pack_version_id = $1 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
@@ -166,6 +167,7 @@ export async function lireLesReglesDeLecture(
       siecleDesAnneesCourtes: convention.siecle === null ? null : Number(convention.siecle),
       anneesCourtesEnLettres: convention.lettres,
       suffixesOrdinaux: convention.suffixes,
+      ordresEnLettres: convention.ordres_en_lettres,
       mois: Object.fromEntries(mois.rows.map((m) => [m.nom, Number(m.mois)])),
       lettres: {
         nombres: lettres,
