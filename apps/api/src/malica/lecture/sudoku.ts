@@ -71,12 +71,18 @@ import {
 import { treillisMontant } from "./montants.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
+  arabeSurLaRangee,
+  avecLesCasesRelues,
   avecLesConfirmations,
+  avecLesDuelsRelus,
   avecLesLecturesDeLIa,
+  casesDeduitesARelire,
+  confirmablesEnArabe,
   jetonsALireParLIa,
   avecLesRelectures,
   cellulesContredites,
   jetonsDEnTeteARelire,
+  jetonsEnDuel,
 } from "./relecture.ts";
 import { lireLesReglesDeLecture, type ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
@@ -248,7 +254,8 @@ export function jetonsDuSudoku(
     ...(typeof t.confidence === "number" ? { confiance: t.confidence } : {}),
     // Un jeton qu'un modèle de vision a lu dans une zone découpée (`zones-par-ia.ts`) est douteux
     // comme tout mot d'un lecteur génératif : seul le calcul le prouve.
-    ...(lecteurGeneratif || t.luPar || jetonDouteux(t.text) ? { douteux: true } : {}),
+    // Un jeton qu'une relecture a contredit (`avecLesDuelsRelus`) l'est aussi.
+    ...(lecteurGeneratif || t.luPar || t.douteux || jetonDouteux(t.text) ? { douteux: true } : {}),
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
@@ -1684,6 +1691,44 @@ export function relectureRetenue(avant: SortieDuSudoku, apres: SortieDuSudoku): 
   return rienDePerdu(avant, apres);
 }
 
+/** Le rang des lignes : prouvées au-dessus de signalées, au-dessus d'absentes. */
+const rangDesLignes = (s: SortieDuSudoku) =>
+  s.lignes?.statut === "prouve" ? 2 : s.lignes?.statut === "signale" ? 1 : 0;
+
+/**
+ * Les cases déduites relues (`avecLesCasesRelues`) se gardent si la pièce reste prouvée, que
+ * rien de prouvé ne se perd ni ne change, et qu'elle s'en trouve mieux prouvée : des lignes
+ * prouvées qui ne l'étaient pas, ou moins de cellules seulement déduites. `relectureRetenue`
+ * exige des lignes qui ne l'étaient pas ; une case déduite est celle d'un tableau souvent déjà
+ * prouvé, que la relecture lit enfin.
+ */
+export function casesReluesRetenues(avant: SortieDuSudoku, apres: SortieDuSudoku): boolean {
+  if (avant.issue !== "prouvee" || apres.issue !== "prouvee") return false;
+  if (rangDesLignes(apres) < rangDesLignes(avant)) return false;
+  if (designationsIncertaines(apres) > designationsIncertaines(avant)) return false;
+  const mieux =
+    rangDesLignes(apres) > rangDesLignes(avant) ||
+    (apres.lignes?.deduites ?? 0) < (avant.lignes?.deduites ?? 0);
+  return mieux && rienDePerdu(avant, apres);
+}
+
+/**
+ * Un duel relu se garde si la pièce, ambiguë, est désormais prouvée sans rien perdre, et que sa
+ * solution cite un jeton que la relecture a confirmé (`relu`) : deux lectures qui s'accordent
+ * ont tranché, pas un texte nouveau.
+ */
+export function duelTranche(
+  avant: SortieDuSudoku,
+  apres: SortieDuSudoku,
+  confirmes: readonly PageToken[],
+): boolean {
+  if (avant.issue !== "ambigue" || apres.issue !== "prouvee") return false;
+  const cite = Object.values(apres.champs).some((c) =>
+    c.refs.some((r) => confirmes.some((t) => t.page === r.page && t.ordinal === r.ordinal)),
+  );
+  return cite && rienDePerdu(avant, apres);
+}
+
 /**
  * Le jour des règles d'une lecture : la date que la chaîne a lue
  * (`selection.document_date`, relue dans le plan par `normalizeDate`), à
@@ -1964,24 +2009,37 @@ export function creerLeSudoku(
     const seuil = resolu.ctx.pack.confiance_du_texte;
     if (typeof seuil !== "number") return tokens;
     const genres = new Map(resolu.ctx.grille.champs.map((c) => [c.code, c.type] as const));
-    const aRelire = jetonsDEnTeteARelire(tokens, resolu.sortie, genres);
+    // L'arabe se demande : le service ne le relit qu'avec son modèle arabe, et le dit.
+    const aRelire = jetonsDEnTeteARelire(tokens, resolu.sortie, genres, true);
     if (aRelire.length === 0) return tokens;
     const page = tokens[aRelire[0]!]!.page;
     const surLaPage = aRelire.filter((i) => tokens[i]!.page === page);
     const image = releve.pages?.find((p) => p.page === page);
     if (!image) return tokens;
+    const arabe = surLaPage.some((i) => arabeSurLaRangee(tokens, tokens[i]!));
     // Le second lecteur en panne ne coupe pas la suite : l'en-tête reste tel que lu, et le modèle
     // de vision garde sa chance sur ce qui reste signalé (`champsParLIa`).
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-      { coteLue: image.cote, cote: resolu.ctx.regles.cotes.relecture },
+      { coteLue: image.cote, cote: resolu.ctx.regles.cotes.relecture, ...(arabe ? { arabe } : {}) },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
       return null;
     });
     if (!lues) return tokens;
-    const confirmes = avecLesConfirmations(tokens, surLaPage, lues, seuil);
+    // Un jeton arabe ne se confirme que si le service l'a relu en arabe.
+    const confirmables = new Set(confirmablesEnArabe(tokens, surLaPage, lues.arabe === true));
+    const gardes = surLaPage.flatMap((i, k) => {
+      const l = lues[k];
+      return confirmables.has(i) && l ? [[i, l] as const] : [];
+    });
+    const confirmes = avecLesConfirmations(
+      tokens,
+      gardes.map(([i]) => i),
+      gardes.map(([, l]) => l),
+      seuil,
+    );
     return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
   };
   /**
@@ -2021,6 +2079,91 @@ export function creerLeSudoku(
       ? { tokens: parIa, resolu: apres, changees }
       : null;
   };
+  /**
+   * LA RELECTURE HD DES CASES DÉDUITES ET DES DUELS (lot 2.3, 12 décembre 2026). Les cellules
+   * que le calcul a déduites sont relues dans la case où elles devraient être imprimées, puis les
+   * jetons en duel d'une pièce ambiguë : au plus `lecture.relecture_cases_max` boîtes par pièce.
+   * Une case n'ajoute un jeton que si sa relecture vaut exactement la valeur déduite
+   * (`avecLesCasesRelues`) ; un duel ne se tranche que par confirmation (`avecLesDuelsRelus`).
+   * Chaque pas n'est gardé que s'il prouve mieux la pièce sans rien perdre. `null` : rien gardé.
+   */
+  const relireLesCasesEtLesDuels = async (
+    tokens: readonly PageToken[],
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>,
+    releve: Pick<Releve, "pages" | "marques" | "lecteur">,
+  ): Promise<{
+    tokens: readonly PageToken[];
+    resolu: Awaited<ReturnType<typeof resoudreAuJour>>;
+  } | null> => {
+    const seuil = resolu.ctx.pack.confiance_du_texte;
+    const devise = piece.devise;
+    if (typeof seuil !== "number" || !devise) return null;
+    let budget = resolu.ctx.regles.relectureCasesMax;
+    let plan = tokens;
+    let courant = resolu;
+    let garde = false;
+    const relireSurLaPage = async (
+      page: number,
+      boites: readonly Pick<PageToken, "page" | "x0" | "y0" | "x1" | "y1">[],
+    ) => {
+      const image = releve.pages?.find((p) => p.page === page);
+      if (!image || boites.length === 0) return null;
+      budget -= boites.length;
+      const arabe = boites.some((b) => arabeSurLaRangee(plan, b));
+      return relire(
+        octetsDuDataUrl(image.dataUrl),
+        boites.map((b) => [b.x0, b.y0, b.x1, b.y1] as const),
+        {
+          coteLue: image.cote,
+          cote: courant.ctx.regles.cotes.relecture,
+          ...(arabe ? { arabe } : {}),
+        },
+      ).catch((e: unknown) => {
+        console.error(`relecture des cases : second lecteur en panne — ${message(e)}`);
+        return null;
+      });
+    };
+    // Les cases déduites.
+    const cases = casesDeduitesARelire(courant.sortie, budget);
+    const luesCases = cases.length > 0 ? await relireSurLaPage(cases[0]!.page, cases) : null;
+    if (luesCases) {
+      const relus = avecLesCasesRelues(plan, cases, luesCases, seuil, (texte) =>
+        montantsDuJeton(texte, devise)
+          .filter((l) => !l.substituee)
+          .map((l) => l.v),
+      );
+      if (relus.length > plan.length) {
+        const apres = await resoudreAuJour(relus, piece.recueLe, devise, releve);
+        if (casesReluesRetenues(courant.sortie, apres.sortie)) {
+          plan = relus;
+          courant = apres;
+          garde = true;
+        }
+      }
+    }
+    // Les duels.
+    const enDuel = jetonsEnDuel(plan, courant.sortie, budget);
+    const luesDuels =
+      enDuel.length > 0
+        ? await relireSurLaPage(
+            plan[enDuel[0]!]!.page,
+            enDuel.map((i) => plan[i]!),
+          )
+        : null;
+    if (luesDuels) {
+      const relus = avecLesDuelsRelus(plan, enDuel, luesDuels, seuil);
+      const confirmes = relus.filter((t, i) => t.relu && !plan[i]!.relu);
+      if (confirmes.length > 0) {
+        const apres = await resoudreAuJour(relus, piece.recueLe, devise, releve);
+        if (duelTranche(courant.sortie, apres.sortie, confirmes)) {
+          plan = relus;
+          courant = apres;
+          garde = true;
+        }
+      }
+    }
+    return garde ? { tokens: plan, resolu: courant } : null;
+  };
   return {
     async relireLesCellules(tokens, releve) {
       const debut = Date.now();
@@ -2058,10 +2201,16 @@ export function creerLeSudoku(
           avant = champs.resolu;
         }
         const parIaALEnTete = champs?.changees ?? 0;
+        // Les cases déduites et les duels, relus en grand (lot 2.3).
+        const hd = await relireLesCasesEtLesDuels(tokens, avant, releve);
+        if (hd) {
+          tokens = hd.tokens;
+          avant = hd.resolu;
+        }
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
         const relusOuLus = () =>
-          relusALEnTete || parIaALEnTete > 0
+          relusALEnTete || parIaALEnTete > 0 || hd !== null
             ? rendre("retenue", tokens, {
                 changees: tokens.filter((t) => t.relu || t.luPar).length,
                 ...(parIaALEnTete > 0 ? { parIa: parIaALEnTete } : {}),
@@ -2112,7 +2261,11 @@ export function creerLeSudoku(
               const t = tokens[i]!;
               return [t.x0, t.y0, t.x1, t.y1] as const;
             }),
-            { coteLue: image.cote, cote: avant.ctx.regles.cotes.relecture },
+            {
+              coteLue: image.cote,
+              cote: avant.ctx.regles.cotes.relecture,
+              ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
+            },
           );
         } catch (e: unknown) {
           console.error(

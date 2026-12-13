@@ -6,8 +6,8 @@
 //!
 //! Deux lectures des mêmes 150 factures FICTIVES du dirigeant : l'OCR rapide (images,
 //! `jeux_dirigeant_ocr.json`) et la couche de texte du PDF (`jeux_dirigeant_jetons.json`).
-//! La grille et le pack sont ceux que la base livre ; L01 (lignes), E01 (parties) et E02
-//! (ordre) y sont ajoutées ICI, en attendant la migration.
+//! La grille et le pack sont ceux du témoin, figés (`middle_out_grille_figee.json`, la base de
+//! la v0.2.135) ; L01 (lignes), E01 (parties) et E02 (ordre) y sont ajoutées ICI.
 //!
 //! Exigences :
 //! - 0 ligne fausse : des lignes `prouve` valent la vérité, cellules déduites comprises ;
@@ -18,8 +18,9 @@
 //! - mutations : un chiffre changé dans un montant de ligne, un prix effacé, deux montants
 //!   effacés ne produisent jamais de ligne fausse.
 //!
-//! Le témoin se refige (code d'avant le changement uniquement) par
-//! `MIDDLE_OUT_TEMOIN=ecrire cargo test --release --test middle_out`.
+//! Le témoin se refige (code d'avant le changement uniquement, ou jeux d'essai relevés à
+//! nouveau) par `MIDDLE_OUT_TEMOIN=ecrire cargo test --release --test middle_out` : il garde
+//! les lignes prouvées sans cellule déduite, celles de la stratégie de toujours.
 
 mod commun;
 
@@ -79,9 +80,17 @@ fn pieces(fichier: &str) -> Vec<Piece> {
     serde_json::from_str(&donnees(fichier)).unwrap()
 }
 
-/// La grille en base avec L01, E01 et E02 ; le pack en base.
+/// La grille et le pack FIGÉS du témoin (`middle_out_grille_figee.json`, l'instantané de la
+/// base v0.2.135, avec L01, E01 et E02) : le témoin compare le moteur à la stratégie de
+/// toujours sur CETTE grille. La grille que la base livre aujourd'hui est éprouvée ailleurs
+/// (`anneau2.rs`, `jeux_dirigeant.rs`, `grille_facture_en_base.json`).
 fn contexte() -> (Value, Value) {
-    let (mut g, mut p) = jeux::en_base();
+    let c: Value = serde_json::from_str(&donnees("middle_out_grille_figee.json")).unwrap();
+    let (mut g, mut p) = (c["grille"].clone(), c["pack"].clone());
+    g["preuves"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|x| x["partielle"] != true);
     // Le témoin est figé sur le droit standard seul (avant le barème daté du timbre,
     // 20261115110000) : ses empreintes comptent les combinaisons explorées. Le barème
     // est éprouvé ailleurs (grille_facture.rs, jeux_dirigeant.rs, anneau2.rs).
@@ -282,8 +291,9 @@ fn ecrire_temoin() {
                 nom == "texte",
             );
             for (v, o) in &j.variantes {
-                let lignes =
-                    (o["lignes"]["statut"] == "prouve").then(|| empreinte(&lignes_sans_statut(o)));
+                // La stratégie de toujours ne prouvait que des lignes sans cellule déduite.
+                let lignes = (o["lignes"]["statut"] == "prouve" && deduites(o).is_empty())
+                    .then(|| empreinte(&lignes_sans_statut(o)));
                 t.insert(
                     format!("{nom}|{}|{v}", p.id),
                     json!({"centre": empreinte(&centre(o)), "lignes": lignes}),

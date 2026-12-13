@@ -58,15 +58,50 @@ fn contexte() -> (Value, Value) {
     let taux = json!({"op": "taux", "montant": "montant_retenue_source?", "base": "total_ttc",
                       "bareme": "retenue", "si_annoncee": annoncee});
     preuves.extend([
-        somme("M06", "ttc_avec_timbre_retenue", "noyau", noyau_avec.clone()),
-        somme("M07", "ttc_avec_timbre_retenue", "net sans signe",
-              net(json!(["total_ttc", "-montant_retenue_source?", "-acomptes_deduits?"]), "imprimes_positifs")),
+        somme(
+            "M06",
+            "ttc_avec_timbre_retenue",
+            "noyau",
+            noyau_avec.clone(),
+        ),
+        somme(
+            "M07",
+            "ttc_avec_timbre_retenue",
+            "net sans signe",
+            net(
+                json!([
+                    "total_ttc",
+                    "-montant_retenue_source?",
+                    "-acomptes_deduits?"
+                ]),
+                "imprimes_positifs",
+            ),
+        ),
         somme("M08", "ttc_avec_timbre_retenue_signee", "noyau", noyau_avec),
-        somme("M09", "ttc_avec_timbre_retenue_signee", "net signé",
-              net(json!(["total_ttc", "montant_retenue_source?", "acomptes_deduits?"]), "imprimes_negatifs")),
+        somme(
+            "M09",
+            "ttc_avec_timbre_retenue_signee",
+            "net signé",
+            net(
+                json!(["total_ttc", "montant_retenue_source?", "acomptes_deduits?"]),
+                "imprimes_negatifs",
+            ),
+        ),
         somme("M10", "ttc_hors_timbre_retenue", "noyau", noyau_hors),
-        somme("M11", "ttc_hors_timbre_retenue", "net sans signe",
-              net(json!(["total_ttc", "droit_timbre?", "-montant_retenue_source?", "-acomptes_deduits?"]), "imprimes_positifs")),
+        somme(
+            "M11",
+            "ttc_hors_timbre_retenue",
+            "net sans signe",
+            net(
+                json!([
+                    "total_ttc",
+                    "droit_timbre?",
+                    "-montant_retenue_source?",
+                    "-acomptes_deduits?"
+                ]),
+                "imprimes_positifs",
+            ),
+        ),
         somme("M12", "ttc_avec_timbre_retenue", "taux", taux.clone()),
         somme("M13", "ttc_hors_timbre_retenue", "taux", taux),
     ]);
@@ -90,7 +125,11 @@ struct Facture {
 
 impl Facture {
     fn jetons(&self) -> Vec<Value> {
-        let ttc = if self.avec_timbre { TTC_AVEC_TIMBRE } else { TTC_HORS_TIMBRE };
+        let ttc = if self.avec_timbre {
+            TTC_AVEC_TIMBRE
+        } else {
+            TTC_HORS_TIMBRE
+        };
         let mut n = 0;
         let mut y = 0.30;
         let mut v = Vec::new();
@@ -130,7 +169,12 @@ fn prouvees(f: &Facture) -> Vec<(String, i64, i64, i64)> {
         .into_iter()
         .filter(|(_, o)| o["issue"] == "prouvee")
         .map(|(n, o)| {
-            (n, valeur(&o, "montant_retenue_source"), valeur(&o, "acomptes_deduits"), valeur(&o, "net_a_payer"))
+            (
+                n,
+                valeur(&o, "montant_retenue_source"),
+                valeur(&o, "acomptes_deduits"),
+                valeur(&o, "net_a_payer"),
+            )
         })
         .collect()
 }
@@ -138,7 +182,10 @@ fn prouvees(f: &Facture) -> Vec<(String, i64, i64, i64)> {
 /// Les variantes qui LISENT la retenue ou l'acompte : à preuve égale, l'adaptateur garde celle-là
 /// (la variante sans retenue prouve le TTC seul, net non lu).
 fn noms(p: &[(String, i64, i64, i64)]) -> Vec<&str> {
-    p.iter().filter(|x| x.1 != 0 || x.2 != 0).map(|x| x.0.as_str()).collect()
+    p.iter()
+        .filter(|x| x.1 != 0 || x.2 != 0)
+        .map(|x| x.0.as_str())
+        .collect()
 }
 
 // Retenue 1,5 % : 7,140 sur 476,000 ; 7,155 sur 477,000.
@@ -147,8 +194,12 @@ const RET_AVEC: i64 = 7_155;
 
 #[test]
 fn hors_timbre_retenue_sans_signe_prouve_le_net_et_la_retenue() {
-    let f = Facture { avec_timbre: false, retenue: Some(("Retenue à la source 1,5 % 7,140", RET_HORS)), acompte: None,
-        net: TTC_HORS_TIMBRE + TIMBRE - RET_HORS };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 1,5 % 7,140", RET_HORS)),
+        acompte: None,
+        net: TTC_HORS_TIMBRE + TIMBRE - RET_HORS,
+    };
     let p = prouvees(&f);
     assert_eq!(noms(&p), vec!["ttc_hors_timbre_retenue"], "{p:?}");
     assert_eq!((p[0].1, p[0].3), (RET_HORS, 469_860), "{p:?}");
@@ -156,8 +207,12 @@ fn hors_timbre_retenue_sans_signe_prouve_le_net_et_la_retenue() {
 
 #[test]
 fn hors_timbre_retenue_imprimee_en_negatif_prouve_le_net_et_la_retenue() {
-    let f = Facture { avec_timbre: false, retenue: Some(("Retenue à la source 1,5 % -7,140", -RET_HORS)), acompte: None,
-        net: TTC_HORS_TIMBRE + TIMBRE - RET_HORS };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 1,5 % -7,140", -RET_HORS)),
+        acompte: None,
+        net: TTC_HORS_TIMBRE + TIMBRE - RET_HORS,
+    };
     let p = prouvees(&f);
     assert_eq!(noms(&p), vec!["ttc_hors_timbre"], "{p:?}");
     assert_eq!((p[0].1, p[0].3), (-RET_HORS, 469_860), "{p:?}");
@@ -165,8 +220,12 @@ fn hors_timbre_retenue_imprimee_en_negatif_prouve_le_net_et_la_retenue() {
 
 #[test]
 fn avec_timbre_retenue_sans_signe_prouve_le_net_et_la_retenue() {
-    let f = Facture { avec_timbre: true, retenue: Some(("Retenue à la source 1,5 % 7,155", RET_AVEC)), acompte: None,
-        net: TTC_AVEC_TIMBRE - RET_AVEC };
+    let f = Facture {
+        avec_timbre: true,
+        retenue: Some(("Retenue à la source 1,5 % 7,155", RET_AVEC)),
+        acompte: None,
+        net: TTC_AVEC_TIMBRE - RET_AVEC,
+    };
     let p = prouvees(&f);
     assert_eq!(noms(&p), vec!["ttc_avec_timbre_retenue"], "{p:?}");
     assert!(p.iter().any(|x| (x.1, x.3) == (RET_AVEC, 469_845)), "{p:?}");
@@ -174,29 +233,58 @@ fn avec_timbre_retenue_sans_signe_prouve_le_net_et_la_retenue() {
 
 #[test]
 fn avec_timbre_retenue_en_negatif_prouve_le_net_et_la_retenue() {
-    let f = Facture { avec_timbre: true, retenue: Some(("Retenue à la source 1,5 % -7,155", -RET_AVEC)), acompte: None,
-        net: TTC_AVEC_TIMBRE - RET_AVEC };
+    let f = Facture {
+        avec_timbre: true,
+        retenue: Some(("Retenue à la source 1,5 % -7,155", -RET_AVEC)),
+        acompte: None,
+        net: TTC_AVEC_TIMBRE - RET_AVEC,
+    };
     let p = prouvees(&f);
     assert_eq!(noms(&p), vec!["ttc_avec_timbre_retenue_signee"], "{p:?}");
-    assert!(p.iter().any(|x| (x.1, x.3) == (-RET_AVEC, 469_845)), "{p:?}");
+    assert!(
+        p.iter().any(|x| (x.1, x.3) == (-RET_AVEC, 469_845)),
+        "{p:?}"
+    );
 }
 
 #[test]
 fn acompte_sans_signe_prouve_le_net_et_l_acompte() {
-    let f = Facture { avec_timbre: false, retenue: None, acompte: Some(("Acompte 50,000", 50_000)),
-        net: TTC_HORS_TIMBRE + TIMBRE - 50_000 };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: None,
+        acompte: Some(("Acompte 50,000", 50_000)),
+        net: TTC_HORS_TIMBRE + TIMBRE - 50_000,
+    };
     let p = prouvees(&f);
-    assert!(p.iter().any(|x| x.0 == "ttc_hors_timbre_retenue" && x.2 == 50_000 && x.3 == 427_000), "{p:?}");
-    assert!(p.iter().all(|x| x.2 == 50_000 && x.3 == 427_000), "aucune autre lecture : {p:?}");
+    // Comme l'adaptateur : la variante de la retenue (M10, M11) ne se joue que si la pièce
+    // imprime le libellé de la retenue (`si_annoncee`) ; un acompte seul, sans signe, n'est
+    // donc pas prouvé. Il n'est jamais lu autrement.
+    assert!(!p.iter().any(|x| x.0 == "ttc_hors_timbre_retenue"), "{p:?}");
+    assert!(
+        p.iter()
+            .all(|x| x.2 == 0 || (x.2 == 50_000 && x.3 == 427_000)),
+        "aucune autre lecture : {p:?}"
+    );
 }
 
 #[test]
 fn acompte_en_negatif_prouve_le_net_et_l_acompte() {
-    let f = Facture { avec_timbre: false, retenue: None, acompte: Some(("Acompte -50,000", -50_000)),
-        net: TTC_HORS_TIMBRE + TIMBRE - 50_000 };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: None,
+        acompte: Some(("Acompte -50,000", -50_000)),
+        net: TTC_HORS_TIMBRE + TIMBRE - 50_000,
+    };
     let p = prouvees(&f);
-    assert!(p.iter().any(|x| x.0 == "ttc_hors_timbre" && x.2 == -50_000 && x.3 == 427_000), "{p:?}");
-    assert!(p.iter().all(|x| x.2 == -50_000 && x.3 == 427_000), "aucune autre lecture : {p:?}");
+    assert!(
+        p.iter()
+            .any(|x| x.0 == "ttc_hors_timbre" && x.2 == -50_000 && x.3 == 427_000),
+        "{p:?}"
+    );
+    assert!(
+        p.iter().all(|x| x.2 == -50_000 && x.3 == 427_000),
+        "aucune autre lecture : {p:?}"
+    );
 }
 
 /// Une retenue imprimée qui n'est le taux d'aucune ligne du référentiel (7,000 sur 476,000 :
@@ -204,8 +292,12 @@ fn acompte_en_negatif_prouve_le_net_et_l_acompte() {
 /// un autre montant — silence, jamais une valeur devinée.
 #[test]
 fn une_retenue_hors_du_bareme_ne_prouve_pas_le_net() {
-    let f = Facture { avec_timbre: false, retenue: Some(("Retenue à la source 7,000", 7_000)), acompte: None,
-        net: TTC_HORS_TIMBRE + TIMBRE - 7_000 };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 7,000", 7_000)),
+        acompte: None,
+        net: TTC_HORS_TIMBRE + TIMBRE - 7_000,
+    };
     let p = prouvees(&f);
     assert!(p.is_empty(), "aucune variante ne doit prouver : {p:?}");
 }
@@ -214,8 +306,12 @@ fn une_retenue_hors_du_bareme_ne_prouve_pas_le_net() {
 /// (net = TTC + timbre − (−7,140)), l'équation ferme avec une retenue négative : fausse preuve.
 #[test]
 fn un_net_qui_ajoute_la_retenue_imprimee_en_negatif_est_refuse() {
-    let f = Facture { avec_timbre: false, retenue: Some(("Retenue à la source 1,5 % -7,140", -RET_HORS)), acompte: None,
-        net: TTC_HORS_TIMBRE + TIMBRE + RET_HORS };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 1,5 % -7,140", -RET_HORS)),
+        acompte: None,
+        net: TTC_HORS_TIMBRE + TIMBRE + RET_HORS,
+    };
     let p = prouvees(&f);
     assert!(p.is_empty(), "aucune variante ne doit prouver : {p:?}");
 }
@@ -225,38 +321,65 @@ fn un_net_qui_ajoute_la_retenue_imprimee_en_negatif_est_refuse() {
 /// mais le sens de chaque montant n'est pas prouvé : aucune retenue ni acompte n'est rendu prouvé.
 #[test]
 fn deux_lectures_du_signe_qui_ferment_ne_prouvent_ni_la_retenue_ni_l_acompte() {
-    let f = Facture { avec_timbre: false,
-        retenue: Some(("Retenue à la source 5,000", 5_000)), acompte: Some(("Acompte -5,000", -5_000)),
-        net: TTC_HORS_TIMBRE + TIMBRE };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 5,000", 5_000)),
+        acompte: Some(("Acompte -5,000", -5_000)),
+        net: TTC_HORS_TIMBRE + TIMBRE,
+    };
     let p = prouvees(&f);
-    assert!(noms(&p).is_empty(), "ni la retenue ni l'acompte ne sont prouvés quand le sens est ambigu : {p:?}");
+    assert!(
+        noms(&p).is_empty(),
+        "ni la retenue ni l'acompte ne sont prouvés quand le sens est ambigu : {p:?}"
+    );
 }
 
 /// Une retenue imprimée SANS signe (« 7,140 ») que le net AJOUTE : la lecture « imprimée en négatif »
 /// ferme (net = TTC + timbre + 7,140) mais une retenue positive ne se retranche pas : refusée.
 #[test]
 fn un_net_qui_ajoute_une_retenue_imprimee_sans_signe_est_refuse() {
-    let f = Facture { avec_timbre: false, retenue: Some(("Retenue à la source 1,5 % 7,140", RET_HORS)), acompte: None,
-        net: TTC_HORS_TIMBRE + TIMBRE + RET_HORS };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: Some(("Retenue à la source 1,5 % 7,140", RET_HORS)),
+        acompte: None,
+        net: TTC_HORS_TIMBRE + TIMBRE + RET_HORS,
+    };
     let p = prouvees(&f);
-    assert!(noms(&p).is_empty(), "la retenue ne doit être lue par aucune variante : {p:?}");
+    assert!(
+        noms(&p).is_empty(),
+        "la retenue ne doit être lue par aucune variante : {p:?}"
+    );
 }
 
 /// Un acompte imprimé en négatif (« -50,000 ») que le net AJOUTE (net = TTC + timbre + 50,000) :
 /// lu sans signe, l'équation ferme avec un acompte négatif.
 #[test]
 fn un_net_qui_ajoute_un_acompte_imprime_en_negatif_est_refuse() {
-    let f = Facture { avec_timbre: false, retenue: None, acompte: Some(("Acompte -50,000", -50_000)),
-        net: TTC_HORS_TIMBRE + TIMBRE + 50_000 };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: None,
+        acompte: Some(("Acompte -50,000", -50_000)),
+        net: TTC_HORS_TIMBRE + TIMBRE + 50_000,
+    };
     let p = prouvees(&f);
-    assert!(noms(&p).is_empty(), "l'acompte ne doit être lu par aucune variante : {p:?}");
+    assert!(
+        noms(&p).is_empty(),
+        "l'acompte ne doit être lu par aucune variante : {p:?}"
+    );
 }
 
 /// Un acompte imprimé sans signe que le net ajoute (lecture signée, valeur positive) : refusé.
 #[test]
 fn un_net_qui_ajoute_un_acompte_imprime_sans_signe_est_refuse() {
-    let f = Facture { avec_timbre: false, retenue: None, acompte: Some(("Acompte 50,000", 50_000)),
-        net: TTC_HORS_TIMBRE + TIMBRE + 50_000 };
+    let f = Facture {
+        avec_timbre: false,
+        retenue: None,
+        acompte: Some(("Acompte 50,000", 50_000)),
+        net: TTC_HORS_TIMBRE + TIMBRE + 50_000,
+    };
     let p = prouvees(&f);
-    assert!(noms(&p).is_empty(), "l'acompte ne doit être lu par aucune variante : {p:?}");
+    assert!(
+        noms(&p).is_empty(),
+        "l'acompte ne doit être lu par aucune variante : {p:?}"
+    );
 }

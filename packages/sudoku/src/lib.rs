@@ -74,7 +74,22 @@ pub struct Sortie {
     /// pièce (`par_les_lettres`) : un total que les chiffres ne donnaient pas.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub par_lettres: Option<String>,
+    /// Une pièce `ambigue` : pour chaque champ dont les solutions restantes ne s'accordent pas,
+    /// les jetons qui portent leurs valeurs différentes, au plus deux. Une relecture qui
+    /// CONFIRME l'un d'eux peut trancher le duel ; elle ne remplace jamais rien (R1).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub duels: Vec<Duel>,
 }
+
+/// Deux jetons d'un même champ en duel entre les solutions restantes d'une pièce `ambigue`.
+#[derive(Serialize, Clone)]
+pub struct Duel {
+    pub champ: String,
+    pub refs: Vec<RefJeton>,
+}
+
+/// Les jetons en duel au plus, par champ.
+const JETONS_D_UN_DUEL: usize = 2;
 
 fn erreur(m: String) -> String {
     let s = Sortie {
@@ -87,6 +102,7 @@ fn erreur(m: String) -> String {
         lignes: None,
         parties: None,
         par_lettres: None,
+        duels: Vec::new(),
     };
     serde_json::to_string(&s).unwrap_or_default()
 }
@@ -715,6 +731,32 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         statut: "absent".into(),
         instances: None,
     };
+
+    // Les duels d'une pièce ambiguë : les valeurs différentes d'un champ entre les solutions
+    // restantes, et le jeton qui porte chacune (celui que la sortie citerait).
+    let mut duels: BTreeMap<String, Vec<RefJeton>> = BTreeMap::new();
+    if issue == "ambigue" {
+        for (i, v) in modele.vars.iter().enumerate() {
+            let valeurs: BTreeSet<i64> = lues
+                .iter()
+                .filter_map(|e| e.s[i].filter(|x| !x.absent).map(|x| x.v))
+                .collect();
+            if valeurs.len() < 2 {
+                continue;
+            }
+            let refs = duels.entry(grille.champs[v.champ].code.clone()).or_default();
+            for r in valeurs.into_iter().flat_map(|x| cite(x, v.champ)) {
+                if refs.len() < JETONS_D_UN_DUEL && !refs.contains(&r) {
+                    refs.push(r);
+                }
+            }
+        }
+    }
+    let duels: Vec<Duel> = duels
+        .into_iter()
+        .filter(|(_, refs)| refs.len() == JETONS_D_UN_DUEL)
+        .map(|(champ, refs)| Duel { champ, refs })
+        .collect();
 
     for (i, v) in modele.vars.iter().enumerate() {
         if !s.utile(i) {
@@ -1445,6 +1487,8 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         }
     }
 
+    // un duel ne se dit que d'une pièce restée ambiguë
+    let duels = if issue == "ambigue" { duels } else { Vec::new() };
     Ok(Sortie {
         issue,
         solutions: retenues.len(),
@@ -1455,6 +1499,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         lignes: sortie_lignes,
         parties: sortie_parties,
         par_lettres: None,
+        duels,
     })
 }
 

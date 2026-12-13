@@ -42,7 +42,9 @@ const MONTANTS_D_UNE_RANGEE = 2;
 /** Un montant à décimales, tel qu'une cellule l'imprime : « 3 020,000 », « 451.25 ». */
 const MONTANT_A_DECIMALES = /\d[.,]\d{2,3}\D?$/u;
 
-const recouvrent = (a: PageToken, b: PageToken) =>
+type Bande = Pick<PageToken, "page" | "y0" | "y1">;
+
+const recouvrent = (a: Bande, b: Bande) =>
   a.page === b.page &&
   Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
 
@@ -143,13 +145,15 @@ const GENRES_RELUS: ReadonlySet<string> = new Set(["identifiant", "date"]);
 
 /**
  * Les indices des jetons d'en-tête à relire : ceux que cite un champ d'identifiant ou de
- * date de la grille resté SIGNALÉ, écrits en caractères latins (le second lecteur ne relit
- * qu'en latin).
+ * date de la grille resté SIGNALÉ. Un jeton écrit en arabe ne se relit que si `arabe` : le
+ * second lecteur ne relit l'arabe qu'avec son modèle arabe, et ne confirme un tel jeton que
+ * s'il répond l'avoir relu en arabe (`confirmablesEnArabe`).
  */
 export function jetonsDEnTeteARelire(
   tokens: readonly PageToken[],
   sortie: SortieDuSudoku,
   genres: ReadonlyMap<string, string>,
+  arabe = false,
 ): number[] {
   const indices = new Set<number>();
   for (const [code, champ] of Object.entries(sortie.champs)) {
@@ -158,7 +162,7 @@ export function jetonsDEnTeteARelire(
       const i = tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal);
       if (i < 0 || tokens[i]!.relu) continue;
       const texte = tokens[i]!.text;
-      if (!/[\p{N}]/u.test(texte) || /\p{Script=Arabic}/u.test(texte)) continue;
+      if (!/[\p{N}]/u.test(texte) || (!arabe && /\p{Script=Arabic}/u.test(texte))) continue;
       indices.add(i);
     }
   }
@@ -185,6 +189,19 @@ export function avecLesConfirmations(
     out[i] = { ...t, relu: true };
   });
   return out;
+}
+
+/**
+ * Les indices relus que la seconde lecture peut confirmer : tous si le service a relu en arabe
+ * (`arabe` : sa réponse), sinon ceux dont le texte n'a pas d'arabe — le modèle latin, devant un
+ * mot arabe, rend du bruit.
+ */
+export function confirmablesEnArabe(
+  tokens: readonly PageToken[],
+  indices: readonly number[],
+  arabe: boolean,
+): number[] {
+  return arabe ? [...indices] : indices.filter((i) => !/\p{Script=Arabic}/u.test(tokens[i]!.text));
 }
 
 /*
@@ -256,6 +273,134 @@ export function avecLesLecturesDeLIa(
     const t = out[i]!;
     if (!texte || texte === t.text.trim()) return;
     out[i] = { ...t, text: texte, confidence: 0, luPar: modele };
+  });
+  return out;
+}
+
+/*
+ * ============================================================ LES CASES DÉDUITES
+ *
+ * 12 décembre 2026 (lot 2.3 du réveil du sudoku). Une cellule que le calcul du tableau a
+ * DÉDUITE (lecture du milieu) n'a pas de jeton : l'OCR de la page ne l'a pas lue, mais le moteur
+ * dit où elle devrait être imprimée (`case`). Relue seule dans cette boîte, elle est retenue
+ * seulement si son texte, lu comme un montant, vaut EXACTEMENT la valeur déduite, et que sa
+ * sûreté (son caractère le moins sûr) atteint le seuil du pack : deux voies indépendantes — le
+ * calcul et l'œil — s'accordent. Une lecture qui diffère n'ajoute rien, la cellule reste
+ * déduite : la relecture ne crée jamais de valeur. Le moteur rejoue, et le plan n'est gardé
+ * que si la pièce s'en trouve mieux prouvée (`relectureRetenue`).
+ */
+
+/** Une case déduite à relire : la boîte où la cellule devrait être, et sa valeur déduite. */
+export interface CaseDeduite {
+  readonly page: number;
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly valeur: string;
+}
+
+/** Les cases des cellules déduites des lignes, sur la page de la première, au plus `max`. */
+export function casesDeduitesARelire(sortie: SortieDuSudoku, max: number): CaseDeduite[] {
+  const cases: CaseDeduite[] = [];
+  for (const l of sortie.lignes?.instances ?? [])
+    for (const c of [l.quantite, l.prix, l.remise, l.montant])
+      if (c?.statut === "deduit" && c.case) cases.push({ ...c.case, valeur: c.valeur });
+  const page = cases[0]?.page;
+  return cases.filter((c) => c.page === page).slice(0, Math.max(0, max));
+}
+
+/**
+ * Le plan, avec un jeton `relu` dans chaque case dont la relecture vaut exactement la valeur
+ * déduite (`valeurs` : les valeurs que le texte lit, sans substitution) et atteint `seuil`.
+ * Le jeton prend l'ordinal qui suit le dernier de sa page : il ne remplace rien.
+ */
+export function avecLesCasesRelues(
+  tokens: readonly PageToken[],
+  cases: readonly CaseDeduite[],
+  lectures: readonly LectureDeCellule[],
+  seuil: number,
+  valeurs: (texte: string) => readonly number[],
+): PageToken[] {
+  const out = [...tokens];
+  cases.forEach((c, k) => {
+    const l = lectures[k];
+    const texte = l?.texte.trim() ?? "";
+    if (!l || !texte || sureteDeLaRelecture(l) < seuil) return;
+    const lues = new Set(valeurs(texte));
+    if (lues.size !== 1 || !lues.has(Number(c.valeur))) return;
+    const surLaPage = out.filter((t) => t.page === c.page);
+    const homographie = surLaPage.find((t) => t.versLaPhoto)?.versLaPhoto;
+    out.push({
+      page: c.page,
+      ordinal: Math.max(-1, ...surLaPage.map((t) => t.ordinal)) + 1,
+      text: texte,
+      x0: c.x0,
+      y0: c.y0,
+      x1: c.x1,
+      y1: c.y1,
+      confidence: l.confiance,
+      ...(l.caracteres?.length ? { faible: Math.min(...l.caracteres) } : {}),
+      relu: true,
+      ...(homographie ? { versLaPhoto: homographie } : {}),
+    });
+  });
+  return out;
+}
+
+/** La boîte (un jeton, une case), ou un jeton de sa rangée, porte-t-elle de l'écriture arabe ? */
+export function arabeSurLaRangee(
+  tokens: readonly PageToken[],
+  boite: Bande & { readonly text?: string },
+): boolean {
+  const arabe = (texte: string | undefined) => /\p{Script=Arabic}/u.test(texte ?? "");
+  return arabe(boite.text) || tokens.some((u) => recouvrent(boite, u) && arabe(u.text));
+}
+
+/*
+ * ============================================================ LES DUELS
+ *
+ * Une pièce `ambigue` : deux solutions ferment, et un champ y prend deux valeurs, chacune portée
+ * par un jeton (`sortie.duels`). Relus seuls, à la borne de relecture, ces jetons se tranchent
+ * par CONFIRMATION, jamais par remplacement : relu à l'identique avec assurance, le jeton est
+ * `relu` (deux lectures indépendantes s'accordent) ; relu autrement, il devient douteux. Aucun
+ * texte nouveau n'entre dans le plan. Le moteur rejoue, et le plan n'est gardé que si la pièce
+ * est prouvée et que sa solution cite un jeton confirmé.
+ */
+
+/** Les indices des jetons en duel, sur la page du premier, au plus `max`. */
+export function jetonsEnDuel(
+  tokens: readonly PageToken[],
+  sortie: SortieDuSudoku,
+  max: number,
+): number[] {
+  const indices: number[] = [];
+  for (const d of sortie.duels ?? [])
+    for (const r of d.refs) {
+      const i = tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal);
+      if (i >= 0 && !indices.includes(i)) indices.push(i);
+    }
+  const page = indices.length > 0 ? tokens[indices[0]!]!.page : undefined;
+  return indices.filter((i) => tokens[i]!.page === page).slice(0, Math.max(0, max));
+}
+
+/**
+ * Les jetons en duel relus : `relu` quand la relecture rend le même texte avec assurance
+ * (`avecLesConfirmations`), `douteux` quand elle en rend un autre. Rien n'est remplacé.
+ */
+export function avecLesDuelsRelus(
+  tokens: readonly PageToken[],
+  indices: readonly number[],
+  lectures: readonly LectureDeCellule[],
+  seuil: number,
+): PageToken[] {
+  const out = avecLesConfirmations(tokens, indices, lectures, seuil);
+  const net = (s: string) => s.replace(/[\s:]+/gu, "");
+  indices.forEach((i, k) => {
+    const l = lectures[k];
+    const t = out[i]!;
+    if (t.relu || !l || !net(l.texte) || net(l.texte) === net(t.text)) return;
+    out[i] = { ...t, douteux: true };
   });
   return out;
 }

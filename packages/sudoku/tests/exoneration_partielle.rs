@@ -55,14 +55,22 @@ fn contexte(lignes: bool, partielle: bool) -> (Value, Value) {
         }
     }
     let preuves = g["preuves"].as_array_mut().unwrap();
+    // La base porte la clé (`exoneration_partielle`, `taux_exonere`) : l'épreuve « clé
+    // absente » la retire.
     for x in preuves.iter_mut() {
-        if x["code"] == "P03" && partielle {
-            x["expression"]["exoneration_partielle"] = json!(true);
-            x["expression"]["taux_exonere"] = json!("EXO");
+        if x["code"] == "P03" {
+            let e = x["expression"].as_object_mut().unwrap();
+            if partielle {
+                e.insert("exoneration_partielle".into(), json!(true));
+                e.insert("taux_exonere".into(), json!("EXO"));
+            } else {
+                e.remove("exoneration_partielle");
+                e.remove("taux_exonere");
+            }
         }
     }
-    if lignes {
-        preuves.push(jeux::preuve_lignes("L01"));
+    if !lignes {
+        preuves.retain(|x| x["code"] != "L01");
     }
     (g, p)
 }

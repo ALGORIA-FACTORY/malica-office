@@ -297,7 +297,18 @@ export interface BornesDeRelecture {
   readonly coteLue: number;
   /** La borne de la relecture (`lecture.cote_de_relecture`). */
   readonly cote: number;
+  /**
+   * Une boîte relue, ou sa rangée, porte de l'arabe : le service la relit aussi avec son
+   * modèle arabe, s'il en a un, et le dit (`LecturesDeCellules.arabe`).
+   */
+  readonly arabe?: boolean;
 }
+
+/**
+ * Les cellules relues, et si le service les a relues en arabe : faux quand il n'a pas de modèle
+ * arabe (`OCR_MODELE_RECONNAISSANCE_ARABE` vide) ou que l'arabe ne lui a pas été demandé.
+ */
+export type LecturesDeCellules = LectureDeCellule[] & { readonly arabe?: boolean };
 
 /**
  * Relire des cellules, chacune SEULE dans sa boîte (`POST /relire`) : la relecture guidée
@@ -311,7 +322,7 @@ export async function relireDesCellules(
   image: Uint8Array,
   boites: readonly (readonly [number, number, number, number])[],
   bornes: BornesDeRelecture,
-): Promise<LectureDeCellule[] | null> {
+): Promise<LecturesDeCellules | null> {
   const base = process.env["OCR_URL"];
   if (!base || boites.length === 0) return null;
   const reponse = await fetch(`${base.replace(/\/+$/, "")}/relire`, {
@@ -322,13 +333,23 @@ export async function relireDesCellules(
       boites,
       cote_lue: bornes.coteLue,
       cote: bornes.cote,
+      ...(bornes.arabe ? { arabe: true } : {}),
     }),
     signal: AbortSignal.timeout(DELAI_MS),
   });
   if (!reponse.ok) throw panneDuService(`second lecteur : ${String(reponse.status)}`);
-  const corps = (await reponse.json()) as { occupe?: boolean; lectures?: unknown[] };
+  const corps = (await reponse.json()) as {
+    occupe?: boolean;
+    lectures?: unknown[];
+    arabe?: unknown;
+  };
   if (corps.occupe) throw new SecondLecteurOccupe();
-  return corps.lectures?.map(lectureDeCellule) ?? null;
+  if (!corps.lectures) return null;
+  // `arabe` ne s'énumère pas : les lectures restent la liste qu'un service d'avant rendait.
+  return Object.defineProperty(corps.lectures.map(lectureDeCellule), "arabe", {
+    value: corps.arabe === true,
+    enumerable: false,
+  }) as LecturesDeCellules;
 }
 
 /**

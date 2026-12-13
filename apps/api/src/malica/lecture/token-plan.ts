@@ -103,6 +103,11 @@ export interface ConventionDeDate {
   /** Le numéro de chaque nom de mois, tel qu'il s'imprime. */
   readonly mois: Readonly<Record<string, number>>;
   /**
+   * Les ordres qu'une date dont le mois est en lettres peut suivre : jour-mois-année (« 1er
+   * juillet 2026 ») et, si le pack l'admet, mois-jour-année (« Jul 1, 2026 »). Absent : jma.
+   */
+  readonly ordresEnLettres?: readonly ("jma" | "mja")[];
+  /**
    * Une date écrite en toutes lettres (« le trente juin deux mille vingt-six ») : les nombres
    * du pack (`ref.nombres_en_lettres`) et ses mots des dates (`ref.mots_des_dates`). Absents :
    * une telle date ne se lit pas (elle reste muette, jamais devinée).
@@ -132,7 +137,9 @@ export function lexiqueDesDates(convention: ConventionDeDate): LexiqueDesDates |
 
 interface MotifsDeDate {
   readonly mois: ReadonlyMap<string, number>;
-  readonly enLettres: RegExp;
+  readonly enLettres: RegExp | null;
+  /** Mois, jour, année (« jul 1, 2026 ») ; nul si le pack ne l'admet pas. */
+  readonly moisDAbord: RegExp | null;
 }
 const MOTIFS_DE_DATE = new WeakMap<ConventionDeDate, MotifsDeDate>();
 
@@ -156,14 +163,37 @@ function motifsDe(convention: ConventionDeDate): MotifsDeDate {
     convention.anneesCourtesEnLettres && convention.siecleDesAnneesCourtes !== null
       ? "(\\d{4}|\\d{2})"
       : "(\\d{4})";
+  const ordres = convention.ordresEnLettres ?? ["jma"];
+  const suffixe = suffixes.length > 0 ? `(?:${suffixes.join("|")})?` : "";
+  // Un mois abrégé peut porter son point (« sept. 30, 2026 »).
+  const nom = `(${noms.join("|")})\\.?`;
   const motifs: MotifsDeDate = {
     mois,
-    enLettres: new RegExp(
-      `(\\d{1,2})\\s*${suffixes.length > 0 ? `(?:${suffixes.join("|")})?` : ""}\\s+(${noms.join("|")})\\s+${annee}(?!\\d)`,
-    ),
+    enLettres: ordres.includes("jma")
+      ? new RegExp(`(\\d{1,2})\\s*${suffixe}\\s+${nom}\\s+${annee}(?!\\d)`)
+      : null,
+    // Le mois en tête : aucune lettre ni chiffre collé devant lui, aucun nombre avant (« 15
+    // mars 12 2026 » n'est pas le 12 mars).
+    moisDAbord: ordres.includes("mja")
+      ? new RegExp(
+          `(?<![\\p{L}\\d])(?<!\\d\\s*)${nom}\\s+(\\d{1,2})${suffixe}\\s*,?\\s+${annee}(?!\\d)`,
+          "u",
+        )
+      : null,
   };
   MOTIFS_DE_DATE.set(convention, motifs);
   return motifs;
+}
+
+/**
+ * Le jeton est-il le nom d'un mois qui peut ouvrir une date (« Jul », « Sept. ») ? Seulement
+ * si le pack lit le mois en tête (`ordresEnLettres` : mja).
+ */
+export function ouvreUneDateParLeMois(texte: string, convention: ConventionDeDate): boolean {
+  const motifs = motifsDe(convention);
+  return (
+    motifs.moisDAbord !== null && motifs.mois.has(comparable(texte.trim()).replace(/\.$/u, ""))
+  );
 }
 
 /** L'année écrite sur deux chiffres, rattachée au siècle de la convention ; sinon telle quelle. */
@@ -226,11 +256,17 @@ export function normalizeDate(text: string, convention: ConventionDeDate): strin
   }
 
   const motifs = motifsDe(convention);
-  const lettres = comparable(s).match(motifs.enLettres);
+  const lettres = motifs.enLettres ? comparable(s).match(motifs.enLettres) : null;
   if (lettres) {
     const y = anneeComplete(lettres[3]!, convention);
     const m = motifs.mois.get(lettres[2]!);
     return y && m ? rendre(y, String(m), lettres[1]!) : null;
+  }
+  const moisDAbord = motifs.moisDAbord ? comparable(s).match(motifs.moisDAbord) : null;
+  if (moisDAbord) {
+    const y = anneeComplete(moisDAbord[3]!, convention);
+    const m = motifs.mois.get(moisDAbord[1]!);
+    return y && m ? rendre(y, String(m), moisDAbord[2]!) : null;
   }
 
   // Toute en lettres (« trente juin deux mille vingt-six ») : le texte ENTIER doit être lu.
