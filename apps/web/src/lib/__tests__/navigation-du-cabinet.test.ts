@@ -55,6 +55,8 @@ describe("la carte du cabinet", () => {
       SECTIONS_DU_CABINET.flatMap((s) => s.pages.map((p) => p.to)),
     );
     expect(pages(COLLABORATEUR)).toContain("/cabinet/plan");
+    expect(pages(COLLABORATEUR)).not.toContain("/cabinet/roles");
+    expect(adresseHorsDuRole("/cabinet/roles", COLLABORATEUR)).toBe(true);
     expect(adresseHorsDuRole("/cabinet/payer/1", COLLABORATEUR)).toBe(true);
     expect(adresseHorsDuRole("/cabinet/payer/1", RESPONSABLE)).toBe(false);
   });

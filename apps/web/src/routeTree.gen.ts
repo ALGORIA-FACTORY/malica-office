@@ -42,6 +42,7 @@ import { Route as AuthenticatedCabinetPropositionsRouteImport } from './routes/_
 import { Route as AuthenticatedCabinetPvRouteImport } from './routes/_authenticated/cabinet.pv'
 import { Route as AuthenticatedCabinetRapprochementRouteImport } from './routes/_authenticated/cabinet.rapprochement'
 import { Route as AuthenticatedCabinetReglagesRouteImport } from './routes/_authenticated/cabinet.reglages'
+import { Route as AuthenticatedCabinetRolesRouteImport } from './routes/_authenticated/cabinet.roles'
 import { Route as AuthenticatedCabinetStocksRouteImport } from './routes/_authenticated/cabinet.stocks'
 import { Route as AuthenticatedPmeIndexRouteImport } from './routes/_authenticated/pme.index'
 import { Route as AuthenticatedPmeALireRouteImport } from './routes/_authenticated/pme.a-lire'
@@ -257,6 +258,12 @@ const AuthenticatedCabinetReglagesRoute =
   AuthenticatedCabinetReglagesRouteImport.update({
     id: '/reglages',
     path: '/reglages',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetRolesRoute =
+  AuthenticatedCabinetRolesRouteImport.update({
+    id: '/roles',
+    path: '/roles',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
 const AuthenticatedCabinetStocksRoute =
@@ -478,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -542,6 +550,7 @@ export interface FileRoutesByTo {
   '/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -611,6 +620,7 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/_authenticated/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/_authenticated/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/_authenticated/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/_authenticated/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/_authenticated/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/_authenticated/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -680,6 +690,7 @@ export interface FileRouteTypes {
     | '/cabinet/pv'
     | '/cabinet/rapprochement'
     | '/cabinet/reglages'
+    | '/cabinet/roles'
     | '/cabinet/stocks'
     | '/pme/a-lire'
     | '/pme/bienvenue'
@@ -744,6 +755,7 @@ export interface FileRouteTypes {
     | '/cabinet/pv'
     | '/cabinet/rapprochement'
     | '/cabinet/reglages'
+    | '/cabinet/roles'
     | '/cabinet/stocks'
     | '/pme/a-lire'
     | '/pme/bienvenue'
@@ -812,6 +824,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/pv'
     | '/_authenticated/cabinet/rapprochement'
     | '/_authenticated/cabinet/reglages'
+    | '/_authenticated/cabinet/roles'
     | '/_authenticated/cabinet/stocks'
     | '/_authenticated/pme/a-lire'
     | '/_authenticated/pme/bienvenue'
@@ -1091,6 +1104,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCabinetReglagesRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
+    '/_authenticated/cabinet/roles': {
+      id: '/_authenticated/cabinet/roles'
+      path: '/roles'
+      fullPath: '/cabinet/roles'
+      preLoaderRoute: typeof AuthenticatedCabinetRolesRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
     '/_authenticated/cabinet/stocks': {
       id: '/_authenticated/cabinet/stocks'
       path: '/stocks'
@@ -1345,6 +1365,7 @@ interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetPvRoute: typeof AuthenticatedCabinetPvRoute
   AuthenticatedCabinetRapprochementRoute: typeof AuthenticatedCabinetRapprochementRoute
   AuthenticatedCabinetReglagesRoute: typeof AuthenticatedCabinetReglagesRoute
+  AuthenticatedCabinetRolesRoute: typeof AuthenticatedCabinetRolesRoute
   AuthenticatedCabinetStocksRoute: typeof AuthenticatedCabinetStocksRoute
   AuthenticatedCabinetIndexRoute: typeof AuthenticatedCabinetIndexRoute
   AuthenticatedCabinetDossierClientIdRoute: typeof AuthenticatedCabinetDossierClientIdRoute
@@ -1377,6 +1398,7 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetRapprochementRoute:
     AuthenticatedCabinetRapprochementRoute,
   AuthenticatedCabinetReglagesRoute: AuthenticatedCabinetReglagesRoute,
+  AuthenticatedCabinetRolesRoute: AuthenticatedCabinetRolesRoute,
   AuthenticatedCabinetStocksRoute: AuthenticatedCabinetStocksRoute,
   AuthenticatedCabinetIndexRoute: AuthenticatedCabinetIndexRoute,
   AuthenticatedCabinetDossierClientIdRoute:

@@ -19,6 +19,7 @@ import {
   NotebookText,
   ScanSearch,
   Settings2,
+  ShieldCheck,
   Users,
   Briefcase,
   Building2,
@@ -131,6 +132,12 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         droit: "cabinet.indicateurs",
       },
       { to: "/cabinet/plan", label: "cab.nav.plan", icon: BookOpen, droit: "cabinet.parametrer" },
+      {
+        to: "/cabinet/roles",
+        label: "cab.nav.roles",
+        icon: ShieldCheck,
+        droit: "cabinet.equipe",
+      },
       {
         to: "/cabinet/lecteurs",
         label: "cab.nav.lecteurs",

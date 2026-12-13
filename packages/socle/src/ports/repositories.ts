@@ -132,6 +132,7 @@ export const DROITS = [
   "cabinet.parametrer",
   "cabinet.equipe",
   "cabinet.abonnements",
+  "dossier.tenir",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
@@ -812,8 +813,38 @@ export interface MonAcces {
   droits: Droit[];
 }
 
+/**
+ * Les droits qu'un cabinet règle (`ref.droits.reglable`), et ce qu'il en a décidé
+ * (`identity.droits_regles`, la décision la plus récente). `regle` nul : le défaut du
+ * référentiel vaut. Le rôle qui a l'accès total (le responsable) n'y figure pas : il ne se règle pas.
+ */
+export interface DroitsDuCabinet {
+  droits: Droit[];
+  roles: Array<{
+    role: string;
+    droits: Partial<Record<Droit, { defaut: boolean; regle: boolean | null }>>;
+  }>;
+  membres: Array<{ userId: string; droits: Partial<Record<Droit, boolean | null>> }>;
+}
+
+/** Ce qu'une décision règle : tout un rôle, ou un membre. */
+export type CibleDuDroit = { role: string } | { membre: string };
+
 export interface AccesRepository {
   monAcces(tenantId: string): Promise<MonAcces>;
+  /** Les droits réglables du cabinet et ses décisions : la page Rôles du responsable. */
+  droitsDuCabinet(cabinetId: string): Promise<DroitsDuCabinet>;
+  /**
+   * Accorde (vrai), retire (faux) ou rend au défaut (nul) un droit réglable, pour un rôle ou un
+   * membre (`public.droit_regler`, au responsable seul). La décision du membre passe avant celle
+   * du rôle.
+   */
+  reglerUnDroit(
+    cabinetId: string,
+    cible: CibleDuDroit,
+    droit: Droit,
+    accorde: boolean | null,
+  ): Promise<void>;
   /**
    * Puis-je arrêter un paramétrage (R10) à cette portée ? La règle de la base
    * (`app.peut_arreter_le_parametrage`), lue telle quelle : pour un dossier,

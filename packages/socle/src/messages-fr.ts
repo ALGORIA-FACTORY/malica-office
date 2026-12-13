@@ -7302,6 +7302,35 @@ export const fr = {
   "cab.horsDuRole.texte":
     "Votre rôle dans cette comptabilité n'ouvre pas cette page. Le responsable de la comptabilité peut vous l'ouvrir.",
   "cab.horsDuRole.retour": "Revenir à Aujourd'hui",
+  "refus.droits.reserve":
+    "Seul le responsable de la comptabilité règle ce que chaque rôle peut faire.",
+  "refus.droits.verrouille":
+    "Ce droit ne se règle pas : il reste au responsable de la comptabilité.",
+  "refus.droits.saisie":
+    "Ce rôle ou ce membre ne se règle pas ici : rechargez la page et choisissez de nouveau.",
+  "cab.nav.roles": "Rôles",
+  "cab.roles.surtitre": "Pilotage",
+  "cab.roles.titre": "Rôles et droits",
+  "cab.roles.malica":
+    "Cochez ce que chaque rôle peut faire, puis ajustez un membre si besoin. La décision d'un membre passe avant celle de son rôle.",
+  "cab.roles.parRole": "Par rôle",
+  "cab.roles.geste": "Ce que la personne peut faire",
+  "cab.roles.toujours": "Toujours",
+  "cab.roles.retablir": "Rétablir les défauts · {role}",
+  "cab.roles.verrouilles":
+    "Restent au responsable : l'équipe, les abonnements et la facture Malica.",
+  "cab.roles.parMembre": "Par membre",
+  "cab.roles.parMembre.lede": "Une case cochée ou décochée ici vaut pour ce membre seul.",
+  "cab.roles.aucunMembre": "Aucun collaborateur ni assistant dans l'équipe.",
+  "cab.roles.revenirAuRole": "Revenir au rôle",
+  "cab.roles.modifie": "Modifié",
+  "cab.droit.dossier.tenir": "Tenir ses dossiers",
+  "cab.droit.dossier.tenir.aide":
+    "Préparer, valider et retourner les pièces des dossiers qui lui sont confiés.",
+  "cab.droit.cabinet.indicateurs": "Voir les indicateurs",
+  "cab.droit.cabinet.indicateurs.aide": "La charge et le rendement de la comptabilité.",
+  "cab.droit.cabinet.parametrer": "Paramétrer",
+  "cab.droit.cabinet.parametrer.aide": "Le plan comptable, les lecteurs et les réglages.",
 } as const;
 
 export type MessageKey = keyof typeof fr;

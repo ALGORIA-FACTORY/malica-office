@@ -1,5 +1,5 @@
 {
-  "acces": ["monAcces", "peutArreterLeParametrage"],
+  "acces": ["droitsDuCabinet", "monAcces", "peutArreterLeParametrage", "reglerUnDroit"],
   "banque": [
     "audit",
     "bookLines",

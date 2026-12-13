@@ -7063,4 +7063,31 @@ export const en: Dict = {
   "cab.horsDuRole.texte":
     "Your role in this accounting space does not open this page. The head of accounting can open it for you.",
   "cab.horsDuRole.retour": "Back to Today",
+  "refus.droits.reserve": "Only the head of accounting sets what each role can do.",
+  "refus.droits.verrouille": "This right cannot be changed: it stays with the head of accounting.",
+  "refus.droits.saisie":
+    "This role or member cannot be set here: reload the page and choose again.",
+  "cab.nav.roles": "Roles",
+  "cab.roles.surtitre": "Management",
+  "cab.roles.titre": "Roles and rights",
+  "cab.roles.malica":
+    "Tick what each role can do, then adjust a member if needed. A member's setting comes before their role's.",
+  "cab.roles.parRole": "By role",
+  "cab.roles.geste": "What the person can do",
+  "cab.roles.toujours": "Always",
+  "cab.roles.retablir": "Restore defaults · {role}",
+  "cab.roles.verrouilles":
+    "Kept by the head of accounting: the team, subscriptions and the Malica invoice.",
+  "cab.roles.parMembre": "By member",
+  "cab.roles.parMembre.lede": "A box ticked or cleared here applies to this member only.",
+  "cab.roles.aucunMembre": "No collaborator or assistant in the team.",
+  "cab.roles.revenirAuRole": "Back to role",
+  "cab.roles.modifie": "Changed",
+  "cab.droit.dossier.tenir": "Handle their files",
+  "cab.droit.dossier.tenir.aide":
+    "Prepare, validate and return the documents of the files assigned to them.",
+  "cab.droit.cabinet.indicateurs": "See indicators",
+  "cab.droit.cabinet.indicateurs.aide": "Workload and output of the accounting team.",
+  "cab.droit.cabinet.parametrer": "Configure",
+  "cab.droit.cabinet.parametrer.aide": "Chart of accounts, readers and settings.",
 };
