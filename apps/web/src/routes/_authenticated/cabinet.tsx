@@ -531,6 +531,8 @@ function Rail({
     return (
       <Link
         to={section.pages[0]!.to}
+        // Exact : sinon le routeur marque aussi « Au quotidien » (`/cabinet`) sur toute page.
+        activeOptions={{ exact: true }}
         title={t(section.label)}
         aria-current={actif ? "page" : undefined}
         className={cn(
@@ -1063,6 +1065,7 @@ function OngletsDeLaSection({
           <Link
             key={p.to}
             to={p.to}
+            activeOptions={{ exact: true }}
             aria-current={actif ? "page" : undefined}
             className={cn(
               "cab-cible inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-[12.5px]",
