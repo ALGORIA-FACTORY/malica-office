@@ -14,7 +14,9 @@
  *   - un total LU que la somme des montants lus ne donne pas : le message
  *     d'avant, inchangé.
  *
- * Rien n'est calculé ici (R2, R3) : un montant non lu reste non lu.
+ * Rien n'est calculé ici (R2, R3) : un montant non lu reste non lu. La TVA de chaque taux et
+ * leur somme viennent du jugement (`tvaDuJugement`, 12 décembre 2026), qui ne compose rien
+ * d'une base non prouvée.
  */
 import { Fragment, type ReactNode } from "react";
 
@@ -35,6 +37,15 @@ export interface MontantDuPied {
   etat?: EtatDuChamp;
   /** Ce que la lecture avait lu, montré sous un montant corrigé. */
   lue?: string | null;
+  /** D'où vient un montant que la pièce n'imprime pas tel quel (« Somme des taux »). */
+  note?: string | null;
+}
+
+/** Un taux de TVA : sa base et sa TVA, chacune avec son crayon (12 décembre 2026). */
+export interface TauxDuPied {
+  cle: string;
+  base: MontantDuPied;
+  tva: MontantDuPied;
 }
 
 /** Un droit du pied : son chemin de citation, pour que le crayon le désigne. */
@@ -69,10 +80,12 @@ function Crayon({ libelle, onClick }: { libelle: string; onClick: () => void }) 
 export function PiedDeLecture({
   base,
   tva,
+  taux = [],
   droits,
   total,
   retenue,
   remise,
+  ttcImprime,
   totalAvantRetenue,
   devise,
   parLeCabinet,
@@ -82,6 +95,8 @@ export function PiedDeLecture({
 }: {
   base: MontantDuPied;
   tva: MontantDuPied;
+  /** Les taux d'une pièce à plusieurs taux, sous la TVA ; vide : un seul taux, rien à détailler. */
+  taux?: ReadonlyArray<TauxDuPied>;
   droits: ReadonlyArray<DroitDuPied>;
   total: MontantDuPied;
   /**
@@ -95,6 +110,11 @@ export function PiedDeLecture({
    * déjà nette, la corriger ne changerait aucun total. Absente : aucune ligne.
    */
   remise?: { libelle: string; valeur: string; prouvee: boolean } | null | undefined;
+  /**
+   * Le TTC que la pièce imprime avant son timbre (12 décembre 2026), montré SANS crayon entre la
+   * TVA et les droits ; le total est alors le net à payer. Absent : aucune ligne.
+   */
+  ttcImprime?: { libelle: string; valeur: string; prouvee: boolean } | null | undefined;
   totalAvantRetenue?: string | null | undefined;
   devise: string;
   /** Les montants viennent de l'écriture du cabinet : ils n'ont pas à être « lus ». */
@@ -132,7 +152,11 @@ export function PiedDeLecture({
     champ: string,
     libelle: string,
     contenu: ReactNode,
-    m: { etat?: EtatDuChamp | undefined; lue?: string | null | undefined },
+    m: {
+      etat?: EtatDuChamp | undefined;
+      lue?: string | null | undefined;
+      note?: string | null | undefined;
+    },
     classes: { ligne: string; libelle: string; valeur: string },
     crayon = true,
   ) => (
@@ -147,6 +171,9 @@ export function PiedDeLecture({
         <span className={classes.libelle}>{libelle}</span>
         {!parLeCabinet && m.etat ? (
           <MotDuChamp etat={m.etat} lue={m.lue ? `${m.lue} ${devise}`.trim() : null} />
+        ) : null}
+        {!parLeCabinet && m.note ? (
+          <span className="text-[11.5px] text-text-2">{m.note}</span>
         ) : null}
       </span>
       <span className="flex items-baseline gap-1">
@@ -184,6 +211,35 @@ export function PiedDeLecture({
         libelle: "text-[13.5px]",
         valeur: "text-[13.5px]",
       })}
+      {parLeCabinet
+        ? null
+        : taux.map((x) => (
+            <Fragment key={x.cle}>
+              {[x.base, x.tva].map((m) => (
+                <Fragment key={m.champ}>
+                  {ligne(m.champ, m.libelle, valeur(m), m, {
+                    ligne: "ps-5 pt-1",
+                    libelle: "text-[12.5px] text-text-2",
+                    valeur: "text-[12.5px] text-text-2",
+                  })}
+                </Fragment>
+              ))}
+            </Fragment>
+          ))}
+      {ttcImprime && !parLeCabinet
+        ? ligne(
+            "ttc_imprime",
+            ttcImprime.libelle,
+            `${ttcImprime.valeur} ${devise}`,
+            { etat: ttcImprime.prouvee ? { genre: "prouve" } : { genre: "lu" } },
+            {
+              ligne: "pt-1.5",
+              libelle: "text-[13.5px] font-semibold",
+              valeur: "text-[13.5px] font-semibold",
+            },
+            false,
+          )
+        : null}
       {droits.map((d) => (
         <Fragment key={d.cle}>
           {ligne(d.champ, d.libelle, d.valeur ?? "—", d, {

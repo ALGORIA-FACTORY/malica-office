@@ -50,7 +50,7 @@ export interface ArticleLu {
 
 /** La part du payload que les précisions touchent. */
 interface PayloadPrecisable {
-  lines?: Array<{ base_ht?: string | null }>;
+  lines?: Array<{ base_ht?: string | null; vat_amount?: string | null }>;
   articles?: ArticleLu[];
   other_charges?: Array<{ amount?: string | null }>;
   totals?: Totaux;
@@ -59,6 +59,8 @@ interface PayloadPrecisable {
 const TOTAL = /^totals\.(base_ht|vat|ttc|withholding)$/;
 const DROIT = /^other_charges\[(\d{1,3})\]\.amount$/;
 const ARTICLE = /^articles\[(\d{1,3})\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
+/** La base et la TVA d'un taux (une ligne de TVA), au crayon du taux (12 décembre 2026). */
+const LIGNE = /^lines\[(\d{1,3})\]\.(base_ht|vat_amount)$/;
 
 /**
  * La valeur saisie, telle qu'un montant imprimé s'écrit pour la devise : le
@@ -87,7 +89,11 @@ export function appliquerLesPrecisions<P extends PayloadPrecisable>(
   for (const p of precisions) {
     const droit = DROIT.exec(p.champ);
     const article = ARTICLE.exec(p.champ);
+    const ligne = LIGNE.exec(p.champ);
     if (TOTAL.test(p.champ)) dites.set(p.champ, p.valeur);
+    // Un taux que la lecture n'a pas relevé ne se précise pas : l'index d'une autre lecture ne
+    // désigne pas le même taux.
+    else if (ligne && Number(ligne[1]) < (payload.lines?.length ?? 0)) dites.set(p.champ, p.valeur);
     // Une ligne que la lecture n'a pas relevée ne se précise pas : l'index
     // d'une autre lecture ne désigne pas la même ligne.
     else if (article && Number(article[1]) < (payload.articles?.length ?? 0))
@@ -126,13 +132,21 @@ export function appliquerLesPrecisions<P extends PayloadPrecisable>(
       }
       return corrige;
     }),
-    // Une facture à un seul taux : la base de la ligne est celle du pied.
-    lines:
-      seulHt && dites.has("totals.base_ht")
-        ? payload.lines?.map((l, i) =>
-            i === 0 ? { ...l, base_ht: dites.get("totals.base_ht") } : l,
-          )
-        : payload.lines,
+    // Une facture à un seul taux : la base de la ligne est celle du pied. La base ou la TVA dite
+    // au crayon d'un taux l'emporte.
+    lines: payload.lines?.map((l, i) => {
+      const base =
+        dites.get(`lines[${i}].base_ht`) ??
+        (seulHt && i === 0 ? dites.get("totals.base_ht") : undefined);
+      const tva = dites.get(`lines[${i}].vat_amount`);
+      return base === undefined && tva === undefined
+        ? l
+        : {
+            ...l,
+            ...(base !== undefined ? { base_ht: base } : {}),
+            ...(tva !== undefined ? { vat_amount: tva } : {}),
+          };
+    }),
   };
   return {
     payload: rendu,

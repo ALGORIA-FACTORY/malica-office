@@ -1496,6 +1496,34 @@ export interface Extraction {
   createdAt: string;
 }
 
+/** Un matricule fiscal lu, et le champ de lecture qui le cite (`references.…`). */
+export interface MatriculeLu {
+  valeur: string;
+  champ: string;
+}
+
+/** Les matricules fiscaux lus sur la pièce (`PieceDossier.matricules`) ; `null` : non lu. */
+export interface MatriculesLus {
+  emetteur: MatriculeLu | null;
+  client: MatriculeLu | null;
+}
+
+/** La TVA de chaque taux et leur total, prouvés par le jugement (`PieceDossier.tvaDuJugement`). */
+export interface TvaDuJugement {
+  total: string;
+  origineDuTotal: "lue" | "somme";
+  parTaux: Array<{
+    /** Le taux décimal du paramétrage (« 0.07 »). */
+    taux: string;
+    /** Le code de TVA lu sur la ligne, s'il l'est. */
+    code: string | null;
+    base: string;
+    tva: string;
+    imprimee: string | null;
+    origine: "lue" | "calculee" | "ecart";
+  }>;
+}
+
 export interface PieceDossier {
   piece: Piece;
   /**
@@ -1547,6 +1575,13 @@ export interface PieceDossier {
    * (« Total TTC ») ; le TTC lu est alors le net à payer. `null` sans retenue.
    */
   retenue?: { montant: string; totalTtc: string } | null;
+  /**
+   * La TVA de chaque taux et leur total, que le jugement a prouvés (12 décembre 2026) : le
+   * calcul de la proposition, jamais un calcul d'écran. `origine` d'un taux : `lue` (la pièce
+   * imprime la même), `calculee` (elle ne l'imprime pas), `ecart` (elle imprime autre chose,
+   * `imprimee`). Le total : `lue` (imprimé) ou `somme` (des taux). `null` dès qu'une base manque.
+   */
+  tvaDuJugement?: TvaDuJugement | null;
   baseProposee: string | null;
   /**
    * La pièce se lit dans l'ARCHIVE d'une comptabilité dont le mandat a pris fin
@@ -1560,6 +1595,13 @@ export interface PieceDossier {
    * `null` sans remise lue.
    */
   remiseLue?: { valeur: string; prouvee: boolean } | null;
+  /**
+   * Le TTC que la pièce imprime AVANT son timbre quand elle imprime aussi un net à payer qui en
+   * diffère (12 décembre 2026), en décimales de sa devise ; montré sans crayon. `null` sinon.
+   */
+  ttcImprime?: { valeur: string; prouvee: boolean } | null;
+  /** Les matricules fiscaux lus, émetteur et client, avec le champ qui les cite. */
+  matricules?: MatriculesLus;
   /**
    * Où elle en est chez le cabinet — envoyée, vue, corrigée, prise en charge —
    * ou `null` si elle n'y est jamais partie. Le mot se dérive au Socle
@@ -2131,7 +2173,7 @@ export interface CaptureRepository {
    */
   preciser(
     pieceId: string,
-    champ: "document_kind" | "grille" | "issuer" | "sens",
+    champ: "document_kind" | "grille" | "issuer" | "client" | "sens",
     valeur: string,
   ): Promise<{ id: string | null; champ: string; valeur: string }>;
   /**

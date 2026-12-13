@@ -39,7 +39,7 @@ import type { MarqueDeLaPage, PageToken } from "@malica/socle/ports/malica";
 
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 
-import { decouperEnMots } from "./mots.ts";
+import { decouperEnMots, motsDuTexte } from "./mots.ts";
 import type { LectureDeCellule } from "./relecture.ts";
 
 /** Ce que le service rend. Le contrat tient en trois champs. */
@@ -414,8 +414,8 @@ async function* tempsDeLecture(corps: ReadableStream<Uint8Array>): AsyncGenerato
 }
 
 /**
- * Pour chaque mot de la ligne (dans l'ordre de `decouperEnMots` : les suites sans blanc du
- * texte rogné), la probabilité de son caractère le moins sûr ; rien quand le service ne
+ * Pour chaque mot de la ligne (dans l'ordre de `decouperEnMots` : `motsDuTexte` du texte
+ * rogné), la probabilité de son caractère le moins sûr ; rien quand le service ne
  * donne pas une probabilité par caractère.
  */
 function plusFaibles(l: Pick<LignePaddle, "texte" | "caracteres">): number[] | undefined {
@@ -438,9 +438,9 @@ function parMot(
 ): number[] | undefined {
   if (!valeurs || valeurs.length !== texte.length) return undefined;
   const avant = texte.length - texte.trimStart().length;
-  return [...texte.trim().matchAll(/\S+/gu)].map((m) => {
-    const debut = avant + (m.index ?? 0);
-    return tirer(valeurs.slice(debut, debut + m[0].length));
+  return motsDuTexte(texte.trim()).map((m) => {
+    const debut = avant + m.debut;
+    return tirer(valeurs.slice(debut, debut + m.mot.length));
   });
 }
 

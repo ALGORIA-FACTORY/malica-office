@@ -283,6 +283,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         {
           type: piece?.documentKind,
           sens: precisions["sens"] ?? precisions["sens_propose"] ?? piece?.documentKind,
+          confirme: piece?.documentKindStatut === "confirme",
           rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === code)?.dossierSiVente),
         },
       );

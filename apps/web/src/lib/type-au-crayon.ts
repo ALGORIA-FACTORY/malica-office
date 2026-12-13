@@ -5,7 +5,8 @@ import { office } from "@/verticals/malica-office/composition";
  * une précision nouvelle — jamais une modification de la lecture :
  *
  * - un type PRÉCIS (un chèque, une vignette) inscrit sa grille, et la base fait suivre le type ;
- * - sinon le type, s'il change.
+ * - sinon le type, s'il change, ou s'il n'était que déclaré ou lu : le redire le CONFIRME
+ *   (12 décembre 2026 : rechoisir « Ventes » sur une vente déclarée et non lue ne faisait rien) ;
  *
  * - le côté (achat ou vente), quand le type choisi se range selon le côté (« Ventes → Avoir ») et
  *   qu'il change : quand le cabinet tient les livres, la base l'inscrit « à confirmer ».
@@ -27,12 +28,14 @@ export async function poserLeType(
   actuel: {
     readonly type: string | null | undefined;
     readonly sens: string | null | undefined;
+    /** Le type actuel est CONFIRMÉ (`documentKindStatut`), et non seulement déclaré ou lu. */
+    readonly confirme: boolean;
     /** Le type choisi se range selon le côté (`dossierSiVente` du référentiel). */
     readonly rangeSelonLeCote: boolean;
   },
 ): Promise<void> {
   if (choix.grille) await office().capture.preciser(pieceId, "grille", choix.grille);
-  else if (choix.code !== actuel.type)
+  else if (choix.code !== actuel.type || !actuel.confirme)
     await office().capture.preciser(pieceId, "document_kind", choix.code);
   if (choix.sens && actuel.rangeSelonLeCote && choix.sens !== actuel.sens)
     await office().capture.preciser(pieceId, "sens", choix.sens);

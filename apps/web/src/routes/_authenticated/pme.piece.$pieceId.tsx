@@ -95,6 +95,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
 import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
+import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
 import { codeDuVerdict } from "@malica/socle/verdicts";
@@ -271,8 +272,11 @@ const ARTICLE = /^articles\[(\d+)\]\.(designation|quantity|unit_price_ht|total_h
 /** La date de la pièce : elle se confirme ou se corrige au crayon (10 décembre 2026). */
 const CHAMP_DE_LA_DATE = "document_date";
 
-/** Les montants du pied et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
-const MONTANT_DU_PIED = /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount)$/;
+/** La base et la TVA d'un taux, au crayon du taux (12 décembre 2026). */
+const TAUX_DU_PIED = /^lines\[(\d+)\]\.(base_ht|vat_amount)$/;
+/** Les montants du pied, les taux et les droits, qu'ouvre le crayon ; les lignes, c'est `ARTICLE`. */
+const MONTANT_DU_PIED =
+  /^(totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|lines\[\d+\]\.(base_ht|vat_amount))$/;
 
 /**
  * Ce que la personne saisit : un libellé, une quantité, un code de TVA du référentiel, un montant —
@@ -681,6 +685,7 @@ function PieceScreen() {
         {
           type: piece?.documentKind,
           sens: sensDeLaPiece,
+          confirme: piece?.documentKindStatut === "confirme",
           rangeSelonLeCote: Boolean(sept.types.find((x) => x.code === valeur)?.dossierSiVente),
         },
       );
@@ -717,10 +722,17 @@ function PieceScreen() {
    * La feuille du nom, et où revenir ensuite : le titre, ou la ligne de Lecture d'où on l'a
    * ouverte. Elle se ferme quand la coche du bouton a fini (8 décembre 2026).
    */
-  const [corrigerNom, setCorrigerNom] = useState<{ retour: string } | null>(null);
+  /*
+   * La partie nommée : l'émetteur d'un achat, ou le CLIENT d'une vente (12 décembre 2026), que la
+   * base inscrit à part (`client`) : le nom du client ne s'écrit jamais dans `issuer`.
+   */
+  const [corrigerNom, setCorrigerNom] = useState<{
+    retour: string;
+    partie: "issuer" | "client";
+  } | null>(null);
   const corrigerLeNom = useMutation({
-    mutationFn: async (nom: string) => {
-      await office().capture.preciser(pieceId, "issuer", nom);
+    mutationFn: async ({ partie, nom }: { partie: "issuer" | "client"; nom: string }) => {
+      await office().capture.preciser(pieceId, partie, nom);
       await office().capture.analyser(pieceId);
     },
     onSuccess: async () => {
@@ -1039,6 +1051,25 @@ function PieceScreen() {
     packDroits.data ?? [],
   );
   /*
+   * LA TVA DE CHAQUE TAUX ET LEUR TOTAL (12 décembre 2026, ticket de pharmacie à deux taux) : à
+   * plusieurs taux sans total de TVA imprimé, la fiche disait « je n'ai pas lu » une TVA que le
+   * jugement prouvait. Le total et les taux viennent du jugement (`tvaDuJugement`) ; l'écran ne
+   * calcule rien, et rien ne se dit quand une base manque.
+   */
+  const tvaDuJugement = duCabinet ? null : (dossier.data.tvaDuJugement ?? null);
+  const tvaAffichee = totaux?.vat ?? tvaDuJugement?.total ?? null;
+  const tvaParLaSomme = !totaux?.vat && tvaDuJugement?.origineDuTotal === "somme";
+  /** « 7 % » : le taux du paramétrage, dans la langue de la personne. */
+  const pourcent = (taux: string) =>
+    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
+      Number(taux),
+    );
+  /** Le taux d'une ligne de TVA, nommé ; le code lu quand le jugement ne le dit pas. */
+  const tauxDeLaLigne = (i: number) => {
+    const x = tvaDuJugement?.parTaux[i];
+    return x ? pourcent(x.taux) : (payload?.lines?.[i]?.tax_code ?? String(i + 1));
+  };
+  /*
    * Ce que la lecture avait lu sous un montant corrigé : la précision le garde, à côté (R7). L'état
    * du champ (lu, prouvé, corrigé — par qui) est celui de toute la fiche (`etatDe`).
    */
@@ -1053,6 +1084,24 @@ function PieceScreen() {
   const decimalesDeLaPiece = dossier.data.decimalesDeLaPiece;
   /** La remise globale lue au pied, lisible ; montrée sans crayon. */
   const remiseLisible = lisible(dossier.data.remiseLue?.valeur);
+  /*
+   * Le TTC imprimé avant le timbre, quand la pièce imprime aussi un net à payer (12 décembre
+   * 2026). Avec une retenue, la ligne « Total TTC » du moteur le dit déjà : pas deux fois.
+   */
+  const ttcImprimeLisible = dossier.data.retenue ? null : lisible(dossier.data.ttcImprime?.valeur);
+  const ttcImprime =
+    ttcImprimeLisible && dossier.data.ttcImprime
+      ? { valeur: ttcImprimeLisible, prouvee: dossier.data.ttcImprime.prouvee }
+      : null;
+  /** Les matricules fiscaux lus, émetteur puis client ; montrés au détail, sans crayon. */
+  const matriculesLus = [
+    dossier.data.matricules?.emetteur
+      ? { ...dossier.data.matricules.emetteur, libelle: t("pme.extract.matricule.emetteur") }
+      : null,
+    dossier.data.matricules?.client
+      ? { ...dossier.data.matricules.client, libelle: t("pme.extract.matricule.client") }
+      : null,
+  ].filter((m) => m !== null);
   /** La date LUE sur la pièce, avant toute précision ; `null` si la lecture n'en a pas trouvé. */
   const dateLueDeLaPiece = corrections.has(CHAMP_DE_LA_DATE)
     ? (corrections.get(CHAMP_DE_LA_DATE)?.lue ?? null)
@@ -1070,6 +1119,9 @@ function PieceScreen() {
     if (c) return c.lue;
     const ligne = ARTICLE.exec(champ);
     if (ligne) return articles[Number(ligne[1])]?.[ligne[2] as ChampDeLigne] ?? null;
+    const taux = TAUX_DU_PIED.exec(champ);
+    if (taux)
+      return payload?.lines?.[Number(taux[1])]?.[taux[2] as "base_ht" | "vat_amount"] ?? null;
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.montant ?? null;
     if (champ === CHAMP_DE_LA_RETENUE) return payload?.totals?.withholding ?? null;
@@ -1122,6 +1174,11 @@ function PieceScreen() {
         champ: t(`pme.crayon.ligne.${ligne[2] as ChampDeLigne}`),
         n: Number(ligne[1]) + 1,
       });
+    const taux = TAUX_DU_PIED.exec(champ);
+    if (taux)
+      return t(taux[2] === "base_ht" ? "pme.extract.tauxBase" : "pme.extract.tauxTva", {
+        taux: tauxDeLaLigne(Number(taux[1])),
+      });
     const droit = /^other_charges\[(\d+)\]\.amount$/.exec(champ);
     if (droit) return droits[Number(droit[1])]?.libelle ?? champ;
     if (champ === CHAMP_DE_LA_RETENUE) return t("pme.extract.retenue");
@@ -1154,11 +1211,20 @@ function PieceScreen() {
         )
       : [];
   // Le sens, la date et la devise aussi : ceux de l'écriture, quand elle fait foi.
-  // Le côté dit (ou proposé au cabinet) l'emporte sur le côté lu (22 novembre 2026).
-  const coteDit = dossier.data?.precisions["sens"] ?? null;
-  const coteAConfirmer = coteDit ? null : (dossier.data?.precisions["sens_propose"] ?? null);
-  const sensDeLaPiece =
-    duCabinet?.documentKind ?? coteDit ?? coteAConfirmer ?? payload?.document_kind;
+  // Le sens suit la règle du Socle que la liste, le jugement et la proposition suivent
+  // (`sensRetenuDeLaPiece`, 12 décembre 2026) : une vente déclarée que la lecture n'a pas
+  // tranchée se dit vente, partout. Un type lu qui n'est pas une facture passe tel quel.
+  const sensRetenu = sensRetenuDeLaPiece({
+    cabinet: duCabinet?.documentKind ?? null,
+    type: piece.documentKind,
+    statut: piece.documentKindStatut,
+    coteDit: dossier.data?.precisions["sens"] ?? null,
+    cotePropose: dossier.data?.precisions["sens_propose"] ?? null,
+    lu: payload?.document_kind ?? null,
+  });
+  // Un côté proposé au cabinet qui tient les livres, qu'il n'a pas encore tranché.
+  const coteAConfirmer = sensRetenu?.source === "propose";
+  const sensDeLaPiece = sensRetenu?.sens ?? duCabinet?.documentKind ?? payload?.document_kind;
   const dateDeLaPiece = duCabinet?.dateEcriture ?? payload?.document_date;
   /*
    * QUI LA PIÈCE NOMME (audit du 9 décembre 2026). Sur une vente, l'émetteur est la société
@@ -1240,7 +1306,7 @@ function PieceScreen() {
         sensDeLaPiece === "facture_vente"
           ? t("pme.verifie.tvaCollectee")
           : t("pme.verifie.tvaRecuperee"),
-      valeur: lisible(totaux?.vat),
+      valeur: lisible(tvaAffichee),
       champ: "totals.vat",
       parLeCabinet: duCabinet !== null,
       luSousLeCabinet:
@@ -1518,15 +1584,20 @@ function PieceScreen() {
   /** La feuille du nom de l'émetteur : la même mécanique que le crayon (8 décembre 2026). */
   const feuilleDuNom = corrigerNom ? (
     <NomDeLEmetteur
-      actuel={payload?.issuer ?? ""}
-      aConfirmer={etatDe("issuer").genre !== "corrige"}
+      partie={corrigerNom.partie}
+      actuel={(corrigerNom.partie === "client" ? dossier.data?.client : payload?.issuer) ?? ""}
+      aConfirmer={
+        corrigerNom.partie === "client"
+          ? !dossier.data?.precisions["client"]
+          : etatDe("issuer").genre !== "corrige"
+      }
       zone={
         <ZoneDeLaPhoto
           contenu={contenu}
-          citation={byField.get("issuer")}
+          citation={byField.get(corrigerNom.partie)}
           onVoirLaPhoto={() => {
             setCorrigerNom(null);
-            voirLaSource("issuer");
+            voirLaSource(corrigerNom.partie);
             setPiece(true);
           }}
         />
@@ -1542,16 +1613,16 @@ function PieceScreen() {
             )
           : null
       }
-      onEnregistrer={(nom) => corrigerLeNom.mutate(nom)}
+      onEnregistrer={(nom) => corrigerLeNom.mutate({ partie: corrigerNom.partie, nom })}
       onFermer={() => {
         corrigerLeNom.reset();
         setCorrigerNom(null);
       }}
       onTermine={() => {
-        const retour = corrigerNom.retour;
+        const { retour, partie } = corrigerNom;
         corrigerLeNom.reset();
         setCorrigerNom(null);
-        signaler(retour, t("pme.retour.nom"));
+        signaler(retour, t(partie === "client" ? "pme.retour.client" : "pme.retour.nom"));
       }}
     />
   ) : null;
@@ -1591,6 +1662,29 @@ function PieceScreen() {
             {t("pme.detail.titre")}
           </p>
           <LignesAVerifier pieceId={pieceId} />
+          {matriculesLus.length > 0 ? (
+            <section aria-label={t("pme.extract.matricules")} className="mt-4">
+              {matriculesLus.map((m) => (
+                <div
+                  key={m.champ}
+                  className="flex items-baseline justify-between gap-3 border-b border-border py-2"
+                >
+                  <span className="text-[13px] text-text-2">{m.libelle}</span>
+                  {byField.has(m.champ) ? (
+                    <button
+                      type="button"
+                      onClick={() => voirLaSource(m.champ)}
+                      className="num min-h-[44px] text-[13.5px] underline-offset-2 hover:underline"
+                    >
+                      {m.valeur}
+                    </button>
+                  ) : (
+                    <span className="num text-[13.5px]">{m.valeur}</span>
+                  )}
+                </div>
+              ))}
+            </section>
+          ) : null}
           {articles.length === 0 ? (
             <p className="mt-4 rounded-[var(--r-md)] bg-card p-4 text-[13.5px] leading-[1.55] text-text-2">
               {t("pme.detail.aucun")}
@@ -1629,11 +1723,48 @@ function PieceScreen() {
                 tva={{
                   champ: "totals.vat",
                   libelle: t("pme.extract.vat"),
-                  valeur: lisible(totaux?.vat),
+                  valeur: lisible(tvaAffichee),
                   aUneSource: byField.has("totals.vat"),
-                  etat: etatDe("totals.vat"),
-                  lue: lueSous("totals.vat"),
+                  // La somme des taux n'est pas lue : elle se dit telle (le jugement l'a prouvée).
+                  ...(tvaParLaSomme
+                    ? { etat: { genre: "prouve" } as const, note: t("pme.extract.tva.somme") }
+                    : { etat: etatDe("totals.vat"), lue: lueSous("totals.vat") }),
                 }}
+                taux={
+                  (tvaDuJugement?.parTaux.length ?? 0) > 1
+                    ? tvaDuJugement!.parTaux.map((x, i) => {
+                        const champBase = `lines[${i}].base_ht`;
+                        const champTva = `lines[${i}].vat_amount`;
+                        return {
+                          cle: `taux-${i}`,
+                          base: {
+                            champ: champBase,
+                            libelle: libelleDuChampDuPied(champBase),
+                            valeur: lisible(x.base),
+                            aUneSource: byField.has(champBase),
+                            etat: etatDe(champBase),
+                            lue: lueSous(champBase),
+                          },
+                          tva: {
+                            champ: champTva,
+                            libelle: libelleDuChampDuPied(champTva),
+                            valeur: lisible(x.tva),
+                            aUneSource: byField.has(champTva),
+                            ...(x.origine === "lue"
+                              ? { etat: { genre: "prouve" } as const }
+                              : {
+                                  note:
+                                    x.origine === "ecart"
+                                      ? t("pme.extract.tva.imprimee", {
+                                          montant: lisible(x.imprimee) ?? "",
+                                        })
+                                      : t("pme.extract.tva.calculee"),
+                                }),
+                          },
+                        };
+                      })
+                    : []
+                }
                 droits={droits.map((d, i) => ({
                   cle: `${d.code}-${i}`,
                   champ: `other_charges[${i}].amount`,
@@ -1645,11 +1776,12 @@ function PieceScreen() {
                 total={{
                   champ: "totals.ttc",
                   // Avec une retenue, le total imprimé est le net à payer (22 novembre 2026).
-                  libelle: dossier.data.retenue
-                    ? t("pme.extract.netAPayer")
-                    : duCabinet
-                      ? t("pme.verifie.totalTtc")
-                      : t("pme.verifie.total"),
+                  libelle:
+                    dossier.data.retenue || ttcImprime
+                      ? t("pme.extract.netAPayer")
+                      : duCabinet
+                        ? t("pme.verifie.totalTtc")
+                        : t("pme.verifie.total"),
                   valeur: lisible(totaux?.ttc),
                   aUneSource: byField.has("totals.ttc"),
                   etat: etatDe("totals.ttc"),
@@ -1675,6 +1807,15 @@ function PieceScreen() {
                         libelle: t("pme.extract.remise"),
                         valeur: remiseLisible,
                         prouvee: dossier.data.remiseLue.prouvee,
+                      }
+                    : null
+                }
+                ttcImprime={
+                  ttcImprime
+                    ? {
+                        libelle: t("pme.extract.totalAvantRetenue"),
+                        valeur: ttcImprime.valeur,
+                        prouvee: ttcImprime.prouvee,
                       }
                     : null
                 }
@@ -2185,7 +2326,7 @@ function PieceScreen() {
     ? [...aVerifier].filter((c) => etatDe(c).genre === "aVerifier")
     : [];
   const ouvrirLaCaseAVerifier = (champ: string) => {
-    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer" });
+    if (champ === "issuer") setCorrigerNom({ retour: "lecture:issuer", partie: "issuer" });
     else if (champ === CHAMP_DE_LA_DATE && ouvrirLeCrayonDeDate)
       ouvrirLeCrayonDeDate(`lecture:${CHAMP_DE_LA_DATE}`);
     else if (ouvrirLeCrayon && (MONTANT_DU_PIED.test(champ) || ARTICLE.test(champ)))
@@ -2451,15 +2592,23 @@ function PieceScreen() {
                 {/*
                  * Le nom se corrige tant que la pièce n'est pas engagée — la
                  * base le redit (`capture_precision_persist`). Sur une vente, le
-                 * nom est celui du client : aucune porte ne le corrige.
+                 * nom est celui du client, qui se corrige à part (`client`).
                  */}
-                {STATUTS_PRECISABLES.has(piece.status) && !pieceDeVente ? (
+                {STATUTS_PRECISABLES.has(piece.status) ? (
                   <button
                     type="button"
                     className="f-crayon"
-                    onClick={() => setCorrigerNom({ retour: "issuer" })}
-                    aria-label={t("pme.piece.nom.modifier")}
-                    title={t("pme.piece.nom.modifier")}
+                    onClick={() =>
+                      setCorrigerNom(
+                        pieceDeVente
+                          ? { retour: "issuer", partie: "client" }
+                          : { retour: "issuer", partie: "issuer" },
+                      )
+                    }
+                    aria-label={t(
+                      pieceDeVente ? "pme.piece.client.modifier" : "pme.piece.nom.modifier",
+                    )}
+                    title={t(pieceDeVente ? "pme.piece.client.modifier" : "pme.piece.nom.modifier")}
                   >
                     <svg viewBox="0 0 24 24" className="g" aria-hidden>
                       <path d="M4 20h4L19 9l-4-4L4 16z" />
@@ -2508,7 +2657,13 @@ function PieceScreen() {
             sensAuCabinet={cabinet.data?.tientLesLivres ?? false}
             mode="correction"
             onRepondre={(code, sens, grille) =>
-              !grille && code === piece.documentKind && (!sens || sens === sensDeLaPiece)
+              // Redire le type déjà CONFIRMÉ ne change rien. Redire un type seulement déclaré ou
+              // lu le confirme (12 décembre 2026 : rechoisir « Ventes » sur une vente déclarée et
+              // non lue ne faisait rien, et la fiche restait du côté des achats).
+              !grille &&
+              code === piece.documentKind &&
+              piece.documentKindStatut === "confirme" &&
+              (!sens || sens === sensDeLaPiece)
                 ? setCorrigerType(false)
                 : preciser.mutate({
                     valeur: code,
@@ -2539,7 +2694,10 @@ function PieceScreen() {
               ),
             ) ?? "—"}{" "}
             <u>
-              {devise} {dossier.data.retenue ? t("pme.extract.netAPayer") : t("pme.extract.ttc")}
+              {devise}{" "}
+              {dossier.data.retenue || ttcImprime
+                ? t("pme.extract.netAPayer")
+                : t("pme.extract.ttc")}
             </u>
           </div>
           <div className="f-puces">
@@ -2547,8 +2705,14 @@ function PieceScreen() {
               {t("pme.extract.base")} <b>{lisible(totaux?.base_ht) ?? "—"}</b>
             </span>
             <span>
-              {t("pme.extract.vat")} <b>{lisible(totaux?.vat) ?? "—"}</b>
+              {t("pme.extract.vat")} <b>{lisible(tvaAffichee) ?? "—"}</b>
             </span>
+            {/* Le TTC imprimé avant le timbre : la pièce le porte avant son net à payer. */}
+            {ttcImprime ? (
+              <span data-entete="ttc">
+                {t("pme.extract.ttc")} <b>{ttcImprime.valeur}</b>
+              </span>
+            ) : null}
             {droits.map((d, i) => (
               <span key={`${d.code}-${i}`}>
                 {d.libelle} <b>{lisible(d.montant) ?? "—"}</b>
@@ -2690,14 +2854,23 @@ function PieceScreen() {
                  * TVA celle du montant. La date lue aussi (10 décembre 2026) : la confirmer ou la
                  * changer, et la date dite l'emporte (`dateDeLaPiece`).
                  */
+                const partie = l.cle === "issuer" || l.cle === "client" ? l.cle : null;
                 const crayonDeLaLigne =
-                  l.cle === "issuer" && STATUTS_PRECISABLES.has(piece.status) ? (
+                  partie && STATUTS_PRECISABLES.has(piece.status) ? (
                     <button
                       type="button"
                       className="f-crayon"
-                      onClick={() => setCorrigerNom({ retour: cle })}
-                      aria-label={t("pme.piece.nom.modifier")}
-                      title={t("pme.piece.nom.modifier")}
+                      onClick={() => setCorrigerNom({ retour: cle, partie })}
+                      aria-label={t(
+                        partie === "client"
+                          ? "pme.piece.client.modifier"
+                          : "pme.piece.nom.modifier",
+                      )}
+                      title={t(
+                        partie === "client"
+                          ? "pme.piece.client.modifier"
+                          : "pme.piece.nom.modifier",
+                      )}
                     >
                       <svg viewBox="0 0 24 24" className="g" aria-hidden>
                         <path d="M4 20h4L19 9l-4-4L4 16z" />

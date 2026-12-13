@@ -36,6 +36,7 @@ import {
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import { identiteDuDossier } from "@malica/socle/matricule";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
+import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
   CorrectionDeLecture,
@@ -59,8 +60,10 @@ import {
   lireLesDevises,
   lireParametres,
 } from "../scan/analyse.ts";
+import { REFERENCES_QUI_TRANCHENT_LE_SENS } from "../fabrique/recette.ts";
 import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
+import type { ResultatNormalisation } from "../scan/normaliser-montants.ts";
 import {
   appliquerLesPrecisions,
   mettreLaValeur,
@@ -68,6 +71,7 @@ import {
 } from "../scan/precisions-de-lecture.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
+import { tvaParTaux } from "../scan/tva-par-taux.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 import {
@@ -281,6 +285,69 @@ function retenueJugee(
     montant: depuisUniteMineure(Number(mineure), e),
     totalTtc: depuisUniteMineure(Number(du), e),
   };
+}
+
+/**
+ * La TVA de chaque taux et leur total, que le jugement a PROUVÉS (pilote du 12 décembre 2026 :
+ * à plusieurs taux sans total imprimé, la fiche disait « je n'ai pas lu » une TVA prouvée). Le
+ * calcul est celui de la proposition (`tvaParTaux`), en décimales de la devise de la pièce ; la
+ * TVA lue de chaque taux (`lines[i].vat_amount`) est confrontée. `null` sans jugement qui ferme,
+ * ou dès qu'une base manque : rien ne se compose d'une base non prouvée.
+ */
+function tvaJugee(
+  juge: Record<string, unknown> | undefined,
+  exposant: unknown,
+  lignes: ReadonlyArray<{ vat_amount?: unknown; tax_code?: unknown }>,
+) {
+  const montants = juge?.["montants"] as
+    Pick<ResultatNormalisation["montants"], "bases" | "tva"> | null | undefined;
+  if (juge?.["etat"] !== "tranche" || !montants || exposant == null) return null;
+  const e = Number(exposant);
+  const lue = (v: unknown): number | null => {
+    if (typeof v !== "string" || v.trim() === "") return null;
+    try {
+      return Number(enUnitesExactes(v, e));
+    } catch {
+      return null;
+    }
+  };
+  const t = tvaParTaux(
+    montants,
+    lignes.length === montants.bases.length ? lignes.map((l) => lue(l.vat_amount)) : [],
+  );
+  if (!t || t.parTaux.length === 0) return null;
+  return {
+    total: depuisUniteMineure(t.total, e),
+    origineDuTotal: t.origineDuTotal,
+    parTaux: t.parTaux.map((x, i) => ({
+      taux: x.taux,
+      code:
+        lignes.length === montants.bases.length && typeof lignes[i]?.tax_code === "string"
+          ? (lignes[i]!.tax_code as string)
+          : null,
+      base: depuisUniteMineure(x.base, e),
+      tva: depuisUniteMineure(x.tva, e),
+      imprimee: x.imprimee === null ? null : depuisUniteMineure(x.imprimee, e),
+      origine: x.origine,
+    })),
+  };
+}
+
+/**
+ * Les matricules fiscaux de l'émetteur et du client tels que la lecture les porte, chacun avec
+ * le chemin de sa citation ; `null` pour celui qui n'est pas lu.
+ */
+function matriculesLus(payload: unknown) {
+  const references = ((payload as Record<string, unknown> | null | undefined)?.["references"] ??
+    {}) as Record<string, unknown>;
+  const lu = (cle: string) => {
+    const v = references[cle];
+    return typeof v === "string" && v.trim() !== ""
+      ? { valeur: v.trim(), champ: `references.${cle}` }
+      : null;
+  };
+  const [emetteur, client] = REFERENCES_QUI_TRANCHENT_LE_SENS;
+  return { emetteur: lu(emetteur), client: lu(client) };
 }
 
 /**
@@ -498,7 +565,7 @@ async function piecesLuesDe(
         where p.tenant_id = any($1::uuid[]) and p.remplacee_par is null and p.archivee_le is null
      )
      select p.tenant_id, p.id, p.status, p.created_at, p.created_by, p.vis, p.gardee_le, p.transmise_le,
-              p.document_kind,
+              p.document_kind, p.document_kind_statut,
               h.payload,
               -- Une lecture PAR PIÈCE, par l'index du justificatif (8 novembre
               -- 2026) : écrit « or exists (…) », le planificateur en faisait une
@@ -644,12 +711,14 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.retenue_mineure, j.du_mineur, j.avoir, j.cases_a_verifier
+        `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
+                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
-                    a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                    a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                    -- Les montants retenus, lus une fois : la retenue, le dû, et les bases et la
+                    -- TVA dont se compose celle d'une pièce à plusieurs taux (tvaJugee).
+                    a.normalisation -> 'montants' as montants,
                     -- Le contrôle de nature a reconnu un avoir (titre, ou marque hors du
                     -- titre) : l'alerte de lecture le dit (audit du 1er décembre 2026).
                     exists (select 1 from jsonb_array_elements(a.controles) c
@@ -895,11 +964,6 @@ async function vueDeLEcranSeul(
   return construireLaVue(grille, [], [], { montant: (m) => m }, ecran);
 }
 
-/** Le sens (achat ou vente) que porte un type déclaré, ou `null`. */
-function sensDeclare(type: unknown): "facture_achat" | "facture_vente" | null {
-  return type === "facture_achat" || type === "facture_vente" ? type : null;
-}
-
 function versPieceLue(
   r: Record<string, unknown>,
   exposants: ReadonlyMap<string, number>,
@@ -923,6 +987,7 @@ function versPieceLue(
     document_kind?: string;
     currency?: string;
     totals?: { ttc?: string; base_ht?: string; vat?: string };
+    lines?: Array<{ vat_amount?: unknown; tax_code?: unknown }>;
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
   /*
@@ -975,6 +1040,14 @@ function versPieceLue(
             ? { etat: (juge["etat"] as string | null) ?? null, avoir: juge["avoir"] === true }
             : null,
         });
+  const sensRetenu = sensRetenuDeLaPiece({
+    cabinet: cab?.documentKind ?? null,
+    type: (r["document_kind"] as string | null) ?? null,
+    statut: (r["document_kind_statut"] as string | null) ?? null,
+    coteDit: (r["precision_sens"] as string | null) ?? null,
+    cotePropose: (r["sens_propose"] as string | null) ?? null,
+    lu: lu?.document_kind ?? null,
+  });
   return {
     id: r["id"] as string,
     status: r["status"] as string,
@@ -990,26 +1063,30 @@ function versPieceLue(
     emetteur,
     // La date donnée à la main complète une date non lue, comme sur la fiche.
     dateDocument,
+    /*
+     * Le sens, par la règle du Socle que la fiche, le jugement et la proposition suivent
+     * (`sensRetenuDeLaPiece`, 12 décembre 2026) : cabinet, type confirmé, côté dit, côté
+     * proposé au cabinet (il range déjà la pièce chez la PME), lu, puis le type DÉCLARÉ à
+     * l'import (G6c). Un type précisé qui n'est pas une facture (un ticket) se dit encore
+     * quand aucun sens ne se dit.
+     */
     kind:
+      sensRetenu?.sens ??
       cab?.documentKind ??
-      // Le côté dit l'emporte sur le côté lu : la personne sait si elle a
-      // vendu ou acheté. Proposé au cabinet, il range déjà la pièce chez la PME.
-      sensDeclare(r["precision_sens"]) ??
-      sensDeclare(r["sens_propose"]) ??
       (lu?.document_kind as string | undefined) ??
-      (r["precision_kind"] as string | null) ??
-      // Le type DÉCLARÉ à l'import vient en dernier : une déclaration est une
-      // intention, la lecture la contredit quand elle sait — mais quand elle
-      // ne dit rien, « Vérifier » rend ce que la personne a choisi (G6c).
-      sensDeclare(r["document_kind"]),
+      (r["precision_kind"] as string | null),
     // Le TTC corrigé l'emporte sur le TTC lu, comme sur la fiche ; l'écriture du cabinet sur les deux.
     // Une retenue tranchée : le net à payer (TTC − retenue), la même règle que la fiche.
     total,
     // Le TTC avant retenue et la retenue, que la ligne dit sous le net (`null` : aucune).
     retenue: cab || !retenue ? null : { montant: retenue.montant, totalTtc: retenue.totalTtc },
-    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40).
+    // La base HT et la TVA lues : l'étape « Vérifier la lecture » les montre (OCR-40). À plusieurs
+    // taux sans total imprimé, la TVA que le jugement a prouvée (la somme des taux, 12 décembre 2026).
     ht: lu?.totals?.base_ht ?? null,
-    tva: lu?.totals?.vat ?? null,
+    tva:
+      lu?.totals?.vat ??
+      tvaJugee(juge, exposants.get(lu?.currency ?? ""), lu?.lines ?? [])?.total ??
+      null,
     devise: cab?.devise ?? lu?.currency ?? null,
     decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
@@ -1021,7 +1098,7 @@ function versPieceLue(
     alerte,
     casesAVerifier: Number(juge?.["cases_a_verifier"] ?? 0),
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
-    sensAConfirmer: !cab?.documentKind && !r["precision_sens"] && Boolean(r["sens_propose"]),
+    sensAConfirmer: sensRetenu?.source === "propose",
     suivi: versSuivi(r),
     circuit: versCircuit(r),
     lectureRefusee: (r["lecture_refusee"] ?? null) as { motif: string; le: string } | null,
@@ -1365,6 +1442,7 @@ export const capture = {
       { rows: archive },
       { rows: client },
       { rows: remise },
+      { rows: ttcImprime },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1409,7 +1487,9 @@ export const capture = {
                 -- La retenue à la source que le jugement a retenue, et le dû avant elle
                 -- (« Total TTC » quand le TTC imprimé est le net à payer), en unités mineures.
                 a.normalisation -> 'montants' ->> 'retenue' as retenue_mineure,
-                a.normalisation -> 'montants' ->> 'ttc' as du_mineur
+                a.normalisation -> 'montants' ->> 'ttc' as du_mineur,
+                -- Les bases et la TVA retenues : la TVA de chaque taux s'en compose (tvaJugee).
+                a.normalisation -> 'montants' as montants
            from capture.analyses a
            join lateral (select id from capture.extractions x
                           where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -1437,12 +1517,17 @@ export const capture = {
       ),
       /*
        * Le client que la dernière lecture a nommé : le champ qui nomme une partie
-       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`. Sur une
-       * vente, l'émetteur est la société elle-même : c'est le client que l'écran nomme
-       * (audit du 9 décembre 2026).
+       * (`ref.grille_parties`, nature `nom`) et dont le rôle sur la pièce est `client`
+       * (`app.champ_client_lu`, la règle que la porte suit aussi). Sur une vente, l'émetteur est
+       * la société elle-même : c'est le client que l'écran nomme (audit du 9 décembre 2026).
+       * Le nom dit au crayon l'emporte (`app.client_dit`, 12 décembre 2026) ; la zone reste celle
+       * du nom lu.
        */
-      db.query<{ valeur: string; citation: { page: number; bbox: Record<string, number> } | null }>(
-        `select l.valeur,
+      db.query<{
+        valeur: string | null;
+        citation: { page: number; bbox: Record<string, number> } | null;
+      }>(
+        `select coalesce(app.client_dit($1), l.valeur) as valeur,
                 -- Sa zone : l'union des jetons qu'il cite, dans le plan de la lecture qui fait foi
                 -- (token_plan_v), sur une seule page, comme vueDeLaLecture.
                 (select jsonb_build_object(
@@ -1453,20 +1538,8 @@ export const capture = {
                    join token_plan_v t
                      on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
                  having count(*) > 0 and count(distinct t.page) = 1) as citation
-           from capture.champs_lus l
-           join pieces_v pv on pv.id = l.piece_id
-           join organizations_v o on o.id = pv.tenant_id
-           join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
-           join ref.grille_parties gp
-             on gp.pack_version_id = jp.id and gp.grille_code = l.grille_code
-            and gp.champ_code = l.champ_code and gp.nature = 'nom'
-            and gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)
-           join ref.grille_champs gc on gc.id = l.grille_champ_id and gc.role = 'client'
-          where l.piece_id = $1 and l.rang is null and nullif(btrim(l.valeur), '') is not null
-            and l.lecture_id = (select x.lecture_id from capture.champs_lus x
-                                 where x.piece_id = $1
-                                 order by x.created_at desc, x.lecture_id limit 1)
-          limit 1`,
+           from (select 1) as un
+           left join capture.champs_lus l on l.id = app.champ_client_lu($1)`,
         [pieceId],
       ),
       /*
@@ -1482,6 +1555,29 @@ export const capture = {
            join ref.concepts c on c.id = gc.concept_id
           where l.piece_id = $1 and c.code = 'remise' and l.rang is null and l.valeur is not null
             and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                 where x.piece_id = $1 order by x.created_at desc limit 1)
+          limit 1`,
+        [pieceId],
+      ),
+      /*
+       * LE TTC IMPRIMÉ AVANT LE TIMBRE (12 décembre 2026, ticket de pharmacie : « Total TTC
+       * 118,047 », timbre 1,000, « Net à payer 119,047 »). La chaîne reçoit le net comme total ;
+       * le TTC que la pièce imprime avant lui reste lu, au concept `total_ttc` (R12), et la fiche
+       * le MONTRE, sans crayon. Seulement quand la même lecture lit aussi un net à payer qui en
+       * diffère : sinon, le total suffit.
+       */
+      db.query<{ valeur: string; prouvee: boolean }>(
+        `select t.valeur, t.statut = 'prouve' as prouvee
+           from capture.champs_lus t
+           join ref.grille_champs gt on gt.id = t.grille_champ_id
+           join ref.concepts ct on ct.id = gt.concept_id and ct.code = 'total_ttc'
+           join capture.champs_lus n
+             on n.lecture_id = t.lecture_id and n.piece_id = t.piece_id
+            and n.rang is null and n.valeur is not null and n.valeur <> t.valeur
+           join ref.grille_champs gn on gn.id = n.grille_champ_id
+           join ref.concepts cn on cn.id = gn.concept_id and cn.code = 'net_a_payer'
+          where t.piece_id = $1 and t.rang is null and t.valeur is not null
+            and t.lecture_id = (select x.lecture_id from capture.champs_lus x
                                  where x.piece_id = $1 order by x.created_at desc limit 1)
           limit 1`,
         [pieceId],
@@ -1566,6 +1662,8 @@ export const capture = {
       return p;
     })();
     const duCabinet = versMontantsDuCabinet((montants as Record<string, unknown>[])[0]?.["m"]);
+    const exposantBrut = (exposant as Record<string, unknown>[])[0]?.["exposant"];
+    const exposantDeLaPiece = exposantBrut == null ? null : Number(exposantBrut);
     return {
       piece: versPiece(brut),
       extraction: extraction
@@ -1601,17 +1699,42 @@ export const capture = {
             (juge as Record<string, unknown>[])[0],
             (exposant as Record<string, unknown>[])[0]?.["exposant"],
           ),
+      // La TVA de chaque taux et leur total, prouvés par le jugement ; jamais pour le cabinet,
+      // dont l'écriture dit sa propre TVA.
+      tvaDuJugement: duCabinet
+        ? null
+        : tvaJugee(
+            (juge as Record<string, unknown>[])[0],
+            (exposant as Record<string, unknown>[])[0]?.["exposant"],
+            ((payloadRendu as Record<string, unknown> | null)?.["lines"] ?? []) as Array<{
+              vat_amount?: unknown;
+              tax_code?: unknown;
+            }>,
+          ),
       // La base qu'un taux nul prouverait sans la saisie qui ne tient pas : un geste la prend.
       baseProposee:
         ((juge as Record<string, unknown>[])[0]?.["base_proposee"] as string | null | undefined) ??
         null,
-      decimalesDeLaPiece:
-        (exposant as Record<string, unknown>[])[0]?.["exposant"] === undefined
-          ? null
-          : Number((exposant as Record<string, unknown>[])[0]!["exposant"]),
+      decimalesDeLaPiece: exposantDeLaPiece,
       archive: archive[0]?.a ?? null,
       client: client[0]?.valeur ?? null,
       remiseLue: remise[0] ?? null,
+      /*
+       * Le TTC imprimé avant le timbre, en décimales de la devise de la pièce (la lecture
+       * inscrit des unités mineures) ; `null` sans lui, ou quand le cabinet a écrit les montants.
+       */
+      ttcImprime:
+        duCabinet || !ttcImprime[0] || exposantDeLaPiece === null
+          ? null
+          : {
+              valeur: depuisUniteMineure(Number(ttcImprime[0].valeur), exposantDeLaPiece),
+              prouvee: ttcImprime[0].prouvee,
+            },
+      /*
+       * Les matricules fiscaux lus, émetteur et client (12 décembre 2026), avec le champ qui
+       * les cite : les clés sont celles du contrat de lecture, une seule fois définies.
+       */
+      matricules: matriculesLus(payloadRendu),
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,

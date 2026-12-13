@@ -5,6 +5,8 @@
  * (« a_confirmer ») n'est pas une déclaration.
  */
 
+import { sensDecide, sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
+
 /** Les deux sens de facture que la personne peut déclarer (`capture_precision_persist`). */
 const SENS_DECLARABLES = { facture_achat: "achat", facture_vente: "vente" } as const;
 
@@ -13,16 +15,13 @@ const SENS_DECLARABLES = { facture_achat: "achat", facture_vente: "vente" } as c
  *
  * Un type qui ne fixe pas le côté (un avoir) le dit à part : `coteDit`, la dernière
  * précision `sens` (22 novembre 2026). Une proposition de la PME au cabinet
- * (`sens_propose`) n'en est pas une.
+ * (`sens_propose`) n'en est pas une. La règle est celle du Socle (`sensRetenuDeLaPiece`).
  */
 export function sensConfirme(
   kind: string | null,
   statut: string | null,
   coteDit: string | null = null,
 ): "achat" | "vente" | undefined {
-  if (statut === "confirme" && kind && kind in SENS_DECLARABLES)
-    return SENS_DECLARABLES[kind as keyof typeof SENS_DECLARABLES];
-  if (coteDit && coteDit in SENS_DECLARABLES)
-    return SENS_DECLARABLES[coteDit as keyof typeof SENS_DECLARABLES];
-  return undefined;
+  const decide = sensDecide(sensRetenuDeLaPiece({ type: kind, statut, coteDit }));
+  return decide ? SENS_DECLARABLES[decide] : undefined;
 }

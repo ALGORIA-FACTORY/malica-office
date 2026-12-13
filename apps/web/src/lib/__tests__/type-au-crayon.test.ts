@@ -13,10 +13,16 @@ vi.mock("@/verticals/malica-office/composition", () => ({ office: () => o }));
 
 import { poserLeType } from "../type-au-crayon";
 
-const actuel = (type: string | null, sens: string | null = null, rangeSelonLeCote = false) => ({
+const actuel = (
+  type: string | null,
+  sens: string | null = null,
+  rangeSelonLeCote = false,
+  confirme = true,
+) => ({
   type,
   sens,
   rangeSelonLeCote,
+  confirme,
 });
 
 describe("poserLeType", () => {
@@ -49,6 +55,16 @@ describe("poserLeType", () => {
   it("le même type ne s'inscrit pas une seconde fois, mais la pièce se relit", async () => {
     await poserLeType("p", { code: "pv_ago" }, actuel("pv_ago"));
     expect(appels).toEqual(["relire"]);
+  });
+
+  it("le même type, seulement déclaré ou lu, s'inscrit : le redire le confirme", async () => {
+    // Pilote du 12 décembre 2026 : « Ventes » rechoisi sur une vente déclarée, non lue.
+    await poserLeType(
+      "p",
+      { code: "facture_vente" },
+      actuel("facture_vente", "facture_vente", false, false),
+    );
+    expect(appels).toEqual(["document_kind=facture_vente", "relire"]);
   });
 
   it("« Ventes → Avoir » : le côté s'inscrit après le type, puis la pièce se relit", async () => {

@@ -17,6 +17,7 @@ export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
   non_lue: "pme.verif.alerte.non_lue",
   total_absent: "pme.verif.alerte.total_absent",
   total_en_ecart: "pme.verif.alerte.total_en_ecart",
+  calcul_incomplet: "pme.verif.alerte.calcul_incomplet",
   total_non_verifie: "pme.verif.alerte.total_non_verifie",
   avoir: "pme.verif.alerte.avoir",
   autre_societe: "pme.verif.alerte.autre_societe",
@@ -28,6 +29,7 @@ export const CLE_DE_LA_PASTILLE: Record<CodeAlerteDeLecture, MessageKey> = {
   non_lue: "cab.file.alerte.non_lue",
   total_absent: "cab.file.alerte.total_absent",
   total_en_ecart: "cab.file.alerte.total_en_ecart",
+  calcul_incomplet: "cab.file.alerte.calcul_incomplet",
   total_non_verifie: "cab.file.alerte.total_non_verifie",
   avoir: "cab.file.alerte.avoir",
   autre_societe: "cab.file.alerte.autre_societe",
@@ -52,7 +54,7 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
  * n'offre pas : « C'est bon » ne l'attend pas (revue du 10 décembre 2026).
  */
 const REGLABLE_AU_CRAYON =
-  /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
+  /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|lines\[\d+\]\.(base_ht|vat_amount)|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
 
 export function seRegleAuCrayon(champ: string): boolean {
   return REGLABLE_AU_CRAYON.test(champ);

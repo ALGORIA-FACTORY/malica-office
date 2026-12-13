@@ -217,4 +217,24 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
     // Les montants, eux, gardent leur crayon.
     expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
   });
+
+  // 12 décembre 2026, ticket de pharmacie : « Total TTC 118,047 », timbre 1,000, net 119,047.
+  it("montre le TTC imprimé avant le timbre, sans crayon, avant les droits", () => {
+    monter({
+      ttcImprime: { libelle: "Total TTC", valeur: "17 850,000", prouvee: true },
+      onCorriger: vi.fn(),
+    });
+    const ttc = screen.getByText("17 850,000 TND");
+    const timbre = screen.getByText("1,000");
+    expect(ttc.compareDocumentPosition(timbre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Total TTC/ })).toBeNull();
+  });
+
+  it("ne montre aucun TTC imprimé d'une écriture du cabinet", () => {
+    monter({
+      ttcImprime: { libelle: "Total TTC", valeur: "17 850,000", prouvee: true },
+      parLeCabinet: true,
+    });
+    expect(screen.queryByText("17 850,000 TND")).toBeNull();
+  });
 });

@@ -41,6 +41,8 @@ import type {
   ConfirmationDeLecture,
   CorrectionDeLecture,
   SuiviDeTrace,
+  MatriculesLus,
+  TvaDuJugement,
 } from "@malica/socle/ports/repositories";
 import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
@@ -275,11 +277,14 @@ export function creerCaptureHttp(): CaptureRepository {
         client?: string | null;
         baseProposee?: string | null;
         retenue?: { montant: string; totalTtc: string } | null;
+        tvaDuJugement?: TvaDuJugement | null;
         archive?: { mandatClosLe: string } | null;
         lectureRefusee?: { motif: string; le: string } | null;
         suivi?: SuiviDEnvoi | null;
         circuit?: CircuitInterne | null;
         remiseLue?: { valeur: string; prouvee: boolean } | null;
+        ttcImprime?: { valeur: string; prouvee: boolean } | null;
+        matricules?: MatriculesLus;
         montantsDuCabinet?: MontantsDuCabinet | null;
         ecritureIllisible?: boolean;
         citations: Citation[];
@@ -307,8 +312,12 @@ export function creerCaptureHttp(): CaptureRepository {
         // La retenue à la source tranchée et le TTC avant elle : sans elle, le pied de la
         // fiche disait le net à payer « TTC » (pilote, 23 novembre 2026).
         retenue: brut.retenue ?? null,
+        // La TVA de chaque taux et leur total, prouvés par le jugement (12 décembre 2026).
+        tvaDuJugement: brut.tvaDuJugement ?? null,
         archive: brut.archive ?? null,
         remiseLue: brut.remiseLue ?? null,
+        ttcImprime: brut.ttcImprime ?? null,
+        matricules: brut.matricules ?? { emetteur: null, client: null },
         lectureRefusee: brut.lectureRefusee ?? null,
         suivi: brut.suivi ?? null,
         circuit: brut.circuit ?? null,
@@ -348,7 +357,7 @@ export function creerCaptureHttp(): CaptureRepository {
 
     async preciser(
       pieceId: string,
-      champ: "document_kind" | "grille" | "issuer" | "sens",
+      champ: "document_kind" | "grille" | "issuer" | "client" | "sens",
       valeur: string,
     ) {
       return (await appeler("capture", "preciser", [pieceId, champ, valeur])) as {
