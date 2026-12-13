@@ -15,7 +15,7 @@ import { datesDuPlan, datesHorsPiece } from "./experts.ts";
 import type { ContexteDuSudoku } from "./sudoku.ts";
 
 /** Jeton compact : [page, ordinal, texte, x0, y0, x1, y1, [[v, forte]…], date, date_fin?]. */
-export type JetonCompact = [
+type JetonCompact = [
   number,
   number,
   string,
@@ -66,7 +66,7 @@ export function grilleDuReleve(
  * Les jetons d'une pièce, leurs dates relues comme la production les donne au moteur : le
  * 9e élément est la date, le 10e l'ordinal du dernier jeton d'une date en morceaux.
  */
-export function jetonsDuReleve(
+function jetonsDuReleve(
   jetons: readonly JetonCompact[],
   contexte: Pick<ContexteDuSudoku, "regles" | "datesHorsPiece">,
 ): JetonCompact[] {
