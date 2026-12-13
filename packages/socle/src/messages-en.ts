@@ -3328,6 +3328,10 @@ export const en: Dict = {
   "cab.ecriture.reserve.droit_au_cout": "Cost-included duty to check",
   "cab.ecriture.reserve.droit_au_cout.aide":
     "The original invoice carries a duty included in the purchase cost (“FODEC 1%” setting) that none of its lines identifies any more. The credit note reverses it in full: its entry reverses every line of the invoice. Check the duty’s account before approving.",
+  "cab.ecriture.reserve.facture_d_origine_non_rattachee":
+    "Original invoice not linked, provisional balance",
+  "cab.ecriture.reserve.facture_d_origine_non_rattachee.aide":
+    "The credit note is posted at its own amounts, as the reversal of what an invoice on its side would carry. Its original invoice is not linked or posted yet: the third party’s balance may be negative for a while. Once linked, the credit note reverses its invoice.",
   "cab.ecriture.reserve.mois_de_tva": "VAT month to check",
   "cab.ecriture.reserve.mois_de_tva.aide":
     "The month in which this document counts for VAT follows when VAT becomes due (setting “VAT month of a document”): goods on delivery, a service on performance or on earlier collection. The engine kept the invoice date.",

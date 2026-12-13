@@ -738,6 +738,10 @@ export function jugerLaLecture(
     documentKind: sensRetenu(l),
     titre: l.titre,
     textePage: l.textePage ?? null,
+    typeDit:
+      l.typeDeLaPiece?.statut === "a_confirmer" || l.typeDeLaPiece?.statut === "confirme"
+        ? l.typeDeLaPiece.type
+        : null,
     emetteur: {
       nom: l.payload.issuer || null,
       identifiantFiscal: refs[NOM_MATRICULE_EMETTEUR] ?? null,

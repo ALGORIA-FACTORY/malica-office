@@ -99,15 +99,7 @@
       "articles[1].unit_price_ht": "74.340",
       "articles[1].total_ht": "74.340"
     },
-    "ecriture": null,
-    "issue": {
-      "type": "refus",
-      "motifs": [
-        "proposition/facture_d_origine",
-        "nature_piece"
-      ]
-    },
-    "ecritureDuComptable": {
+    "ecriture": {
       "journal": "ACH",
       "lignes": [
         [
@@ -127,6 +119,10 @@
           "0"
         ]
       ]
+    },
+    "issue": {
+      "type": "ecriture",
+      "reserve": "facture_d_origine_non_rattachee"
     },
     "referentiel": "pack TN, relevé au 2026-10-01 (apps/api/src/scan/referentiel-d-essai.json) et referentiel-complementaire.json",
     "notes": []

@@ -3425,6 +3425,10 @@ export const fr = {
   "cab.ecriture.reserve.droit_au_cout": "Droit au coût à vérifier",
   "cab.ecriture.reserve.droit_au_cout.aide":
     "La facture d’origine porte un droit au coût d’achat (réglage « FODEC 1 % ») qu’aucune de ses lignes ne désigne plus. L’avoir la reprend en entier : son écriture contre-passe chaque ligne de la facture. Vérifiez le compte du droit avant de valider.",
+  "cab.ecriture.reserve.facture_d_origine_non_rattachee":
+    "Facture d’origine non rattachée, solde provisoire",
+  "cab.ecriture.reserve.facture_d_origine_non_rattachee.aide":
+    "L’avoir s’écrit à ses propres montants, en contre-passation de ce qu’une facture de son côté porterait. Sa facture d’origine n’est pas encore rattachée ou comptabilisée : le solde du tiers peut être négatif pour un temps. Rattachée, l’avoir passe en contre-passation de sa facture.",
   "cab.ecriture.reserve.mois_de_tva": "Mois de TVA à vérifier",
   "cab.ecriture.reserve.mois_de_tva.aide":
     "Le mois où cette pièce pèse dans la TVA suit l’exigibilité (réglage « Mois de TVA d’une pièce ») : un bien à la livraison, un service à la réalisation ou à l’encaissement s’il est antérieur. Le Socle a gardé la date de la facture.",

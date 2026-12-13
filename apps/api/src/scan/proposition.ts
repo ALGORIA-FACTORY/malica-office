@@ -37,6 +37,7 @@ import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
+  contrePasser,
   type DroitDeLaFacture,
   ecritureDAvoir,
   type EcritureDAvoir,
@@ -728,8 +729,15 @@ export function composerLaProposition(
   const estUnAvoir = (j.controles ?? []).some(
     (c) => c.code === "nature_piece" && c.preuves["avoir"] === true,
   );
-  if (estUnAvoir)
-    return proposerLAvoir(j, r, {
+  /*
+   * L'AVOIR SANS FACTURE D'ORIGINE (règle du dirigeant, 13 décembre 2026) : il ne bloque pas.
+   * Sans facture rattachée ou comptabilisée, il s'écrit comme l'inverse d'une facture de son
+   * côté, à ses propres montants, en réserve « facture d'origine non rattachée » : un solde
+   * provisoire négatif est normal. Rattachée, la facture fait passer à la contre-passation liée.
+   */
+  let avoirSansFacture: FactureDOrigine | null = null;
+  if (estUnAvoir) {
+    const lie = proposerLAvoir(j, r, {
       verdict,
       devise,
       normalise,
@@ -744,6 +752,14 @@ export function composerLaProposition(
       })),
       ttc: normalise.totals.ttc,
     });
+    if (lie.ok || lie.raisonCode !== "facture_d_origine") return lie;
+    avoirSansFacture = lie.avoir ?? {
+      facture: null,
+      origine: null,
+      lie: false,
+      manque: "introuvable",
+    };
+  }
 
   /*
    * Une vente : le compte de chaque ligne, par la nature de ce qu'elle vend
@@ -863,6 +879,16 @@ export function composerLaProposition(
           change?.ok && proposition.pivot.motifs.some((x) => x.code === "FISCAL_CHARGE_MISMATCH")
             ? "droit_fixe_en_devise"
             : "desequilibre",
+      };
+    if (avoirSansFacture)
+      return {
+        ok: true,
+        verdict,
+        verdictCode: codeDuVerdict(verdict),
+        packVersionId: r.packVersionId,
+        proposition: contrePasser(proposition),
+        reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }],
+        avoir: { ...avoirSansFacture, traitement: "extourne" },
       };
     return {
       ok: true,
@@ -1195,12 +1221,17 @@ async function proposerDepuisLeJugement(
             -- Le type que la personne a DÉCLARÉ à l'import (« a_confirmer ») ou CONFIRMÉ
             -- (« confirme ») : c'est le sens de la pièce. Un type seulement lu n'a pas de
             -- statut sur la table, et la lecture le porte déjà dans le payload.
-            case when p.document_kind_statut in ('a_confirmer', 'confirme') then p.document_kind end as sens_dit,
+            -- Un type qui ne dit pas son côté (un avoir, 13 décembre 2026) n'est pas un sens :
+            -- le côté dit, sinon proposé par la personne, l'est ; sans lui, le côté lu.
+            case when t.dossier_si_vente is not null then app.cote_dit(p.id)
+                 when p.document_kind_statut in ('a_confirmer', 'confirme') then p.document_kind
+            end as sens_dit,
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'document_date'
               order by q.decided_at desc limit 1) as date_dite,
             app.emetteur_dit(p.id) as emetteur_dit
        from capture.pieces p
+       left join ref.document_types t on t.code = p.document_kind
        join identity.organizations o on o.id = p.tenant_id
        join lateral (select id, payload from capture.extractions x
                       where x.piece_id = p.id order by created_at desc limit 1) e on true
