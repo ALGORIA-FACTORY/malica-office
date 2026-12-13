@@ -544,3 +544,26 @@ export function ecritureDAvoir(p: {
     reserves,
   };
 }
+
+/**
+ * L'AVOIR SANS FACTURE D'ORIGINE (règle du dirigeant, 13 décembre 2026) : l'écriture de la
+ * facture que ses montants feraient, chaque ligne de l'autre côté — l'extourne de ce qu'il
+ * imprime. Les totaux restent égaux ; aucun montant n'est recalculé. Pure.
+ */
+export function contrePasser<
+  P extends {
+    pivot: PivotV1;
+    lignes: ReadonlyArray<{ debit: string; credit: string }>;
+  },
+>(p: P): P {
+  const inverser = <L extends { debit: string; credit: string }>(l: L): L => ({
+    ...l,
+    debit: l.credit,
+    credit: l.debit,
+  });
+  return {
+    ...p,
+    pivot: { ...p.pivot, lines: p.pivot.lines.map(inverser) },
+    lignes: p.lignes.map(inverser),
+  };
+}

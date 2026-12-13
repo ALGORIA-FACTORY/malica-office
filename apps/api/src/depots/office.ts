@@ -600,7 +600,13 @@ export const office = {
               x.payload ->> 'document_date' as date, coalesce(app.emetteur_dit(f.id), x.payload ->> 'issuer') as emetteur,
               x.payload -> 'totals' ->> 'ttc' as ttc
          from pieces_v a
-         join pieces_v f on f.tenant_id = a.tenant_id and f.document_kind = a.document_kind
+         -- Le côté de l'avoir (13 décembre 2026) : dit, proposé, sinon lu ; jamais « avoir ».
+         join pieces_v f on f.tenant_id = a.tenant_id
+          and f.document_kind = coalesce(
+                app.cote_dit(a.id),
+                (select e.payload ->> 'document_kind' from capture.extractions e
+                  where e.piece_id = a.id order by e.created_at desc limit 1),
+                a.document_kind)
          join lateral (select e.payload from capture.extractions e
                         where e.piece_id = f.id order by e.created_at desc limit 1) x on true
         where a.id = app.version_courante($1)

@@ -34,8 +34,13 @@ export function AvoirARattacher({
   const { t, locale } = useI18n();
   const [choisie, setChoisie] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  // Refusé faute de facture, ou écrit sans elle en solde provisoire (13 décembre 2026) : le
+  // lien reste à poser dans les deux cas.
   const aRattacher =
-    proposition !== undefined && !proposition.ok && proposition.raisonCode === "facture_d_origine";
+    proposition !== undefined &&
+    (proposition.ok
+      ? proposition.avoir !== undefined && proposition.avoir.facture === null
+      : proposition.raisonCode === "facture_d_origine");
   const factures = useQuery({
     queryKey: ["factures-a-rattacher", pieceId],
     queryFn: () => office().office.facturesARattacher(pieceId),

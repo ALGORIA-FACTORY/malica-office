@@ -600,15 +600,37 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     assert.ok(p.ok, `l'avoir ne se propose pas : ${"raison" in p ? p.raison : ""}`);
   });
 
-  it("sans facture : « facture d'origine à rattacher » ; le geste du cabinet, et l'avoir se propose", async () => {
+  /*
+   * Règle du dirigeant (13 décembre 2026) : sans facture d'origine, l'avoir ne bloque plus. Il
+   * s'écrit à ses propres montants, à l'inverse d'une facture de son côté, en réserve « facture
+   * d'origine non rattachée » ; le geste du cabinet reste offert et fait passer au lien.
+   */
+  it("sans facture : en solde provisoire, à rattacher ; le geste du cabinet, et l'avoir se lie", async () => {
     const s = await monter();
     const facture = await factureValidee(s, `F-${s.m}-4`);
     const id = await avoir(s, `AV-${s.m}-4`);
     const p = await s.proposition(id);
-    assert.deepEqual(!p.ok && [p.raisonCode, p.avoir?.manque], [
-      "facture_d_origine",
-      "introuvable",
-    ]);
+    assert.ok(p.ok, `l'avoir sans facture ne se propose pas : ${"raison" in p ? p.raison : ""}`);
+    assert.deepEqual(p.avoir, {
+      facture: null,
+      origine: null,
+      lie: false,
+      manque: "introuvable",
+      traitement: "extourne",
+    });
+    assert.deepEqual(
+      p.reserves?.map((r) => r.code),
+      ["facture_d_origine_non_rattachee"],
+    );
+    assert.deepEqual(
+      s.lignes(p),
+      [
+        [compte["facture_achat.tiers"]!, "1470.126", "0", null],
+        [compte["facture_achat.tva"]!, "0", "234.566", "TVA19"],
+        [compte["facture_achat.base"]!, "0", "1234.560", null],
+        [compte["facture_achat.timbre"]!, "0", "1.000", null],
+      ].sort((a, b) => a.join("|").localeCompare(b.join("|"))) as Ligne[],
+    );
     // La liste du geste : la facture comptabilisée du dossier, et elle seule.
     const liste = (await rpc(s.expert, "office.facturesARattacher", id)) as Array<{ id: string }>;
     assert.deepEqual(
@@ -640,15 +662,27 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     assert.deepEqual(q.avoir, { facture, origine: "cabinet", lie: true, traitement: "extourne" });
   });
 
-  it("une facture d'origine pas encore comptabilisée : rien ne se propose, et la raison le dit", async () => {
+  it("une facture d'origine pas encore comptabilisée : solde provisoire, et la raison le dit", async () => {
     const s = await monter();
     await s.piece("facture_achat", { numero: `F-${s.m}-5` });
     const id = await avoir(s, `AV-${s.m}-5`, { factureDOrigine: `F-${s.m}-5` });
     const p = await s.proposition(id);
-    assert.deepEqual(!p.ok && [p.raisonCode, p.avoir?.manque], [
-      "facture_d_origine",
+    assert.deepEqual(p.ok && [p.avoir?.manque, p.reserves?.map((r) => r.code)], [
       "non_comptabilisee",
+      ["facture_d_origine_non_rattachee"],
     ]);
+  });
+
+  it("un avoir d'achat sans facture, validé : la TVA déductible du mois baisse de ce qu'il imprime", async () => {
+    const s = await monter();
+    const id = await avoir(s, `AV-${s.m}-L1`);
+    await s.valider(id);
+    for (const cote of ["cabinet", "pme"] as const)
+      assert.deepEqual(
+        await s.tva(cote),
+        { collectee: "0.000", deductible: "-234.566", solde: "234.566" },
+        cote,
+      );
   });
 
   it("le cabinet qui refuse les avoirs : l'avoir reste à saisir, comme avant", async () => {

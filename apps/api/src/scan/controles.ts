@@ -76,6 +76,12 @@ export interface PieceAControler {
    * Absent : seul le titre se lit.
    */
   textePage?: string | null;
+  /**
+   * Le type que la personne a déclaré ou confirmé (« avoir »…), quand elle l'a dit : un avoir
+   * déclaré reste un avoir même si son titre ne se reconnaît pas (13 décembre 2026). Absent :
+   * rien de dit.
+   */
+  typeDit?: string | null;
   emetteur: { nom: string | null; identifiantFiscal: string | null };
   destinataire: { nom: string | null; identifiantFiscal: string | null };
   numero: string | null;
@@ -533,8 +539,18 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
       return m ? { t, cite: t.portee === "page" ? m[0] : (titre ?? m[0]) } : null;
     })
     .find((x) => x !== null);
-  const reconnu = trouve?.t;
+  /*
+   * L'AVOIR DÉCLARÉ (règle du dirigeant, 13 décembre 2026) : la personne dit « avoir » et aucun
+   * titre ne se reconnaît. On garde ce qu'elle a dit, avec un avertissement, plutôt que d'écrire
+   * une facture au signe faux. La marque d'avoir du référentiel porte alors le traitement.
+   */
+  const declare =
+    !trouve && p.typeDit === TYPE_AVOIR
+      ? ctx.titres.find((t) => t.documentType === TYPE_AVOIR)
+      : undefined;
+  const reconnu = trouve?.t ?? declare;
   const cite = trouve?.cite ?? titre;
+  const avoirDeclare = declare ? { avoirDeclare: true } : {};
   /*
    * ============================================ L'AVOIR LIÉ À SA FACTURE (1er novembre 2026)
    *
@@ -546,28 +562,47 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    */
   const avoir = reconnu?.documentType === TYPE_AVOIR ? ctx.avoirs : null;
   const lu = avoir ? { reglages: avoir.lu } : {};
-  if (cite && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
+  if ((cite || declare) && reconnu && avoir?.traitement === "lie_facture" && p.documentKind)
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: `Avoir (« ${cite} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
+      motif: declare
+        ? "Avoir déclaré : le titre imprimé ne le confirme pas. Il se propose comme un avoir, au côté dit, en contre-passation de sa facture d'origine."
+        : `Avoir (« ${cite} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
         documentType: reconnu.documentType,
         avoir: true,
+        ...avoirDeclare,
         ...lu,
       },
     };
-  if (cite && reconnu)
+  // Un avoir déclaré dont ni la personne ni la lecture ne disent le côté : la question se pose.
+  if (declare && avoir?.traitement === "lie_facture")
+    return {
+      code: "nature_piece",
+      statut: "reserve",
+      motif: "Avoir déclaré : achat ou vente ? Le côté est à préciser.",
+      preuves: {
+        titre: cite,
+        documentKind: null,
+        documentType: TYPE_AVOIR,
+        avoir: true,
+        ...avoirDeclare,
+        ...lu,
+      },
+    };
+  if ((cite || declare) && reconnu)
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: reconnu.refus.replaceAll("{titre}", cite),
+      motif: reconnu.refus.replaceAll("{titre}", cite ?? TYPE_AVOIR),
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
         documentType: reconnu.documentType,
+        ...avoirDeclare,
         ...lu,
         // Un avoir reconnu hors du titre se dit : l'alerte de lecture le montre (OCR-23).
         ...(reconnu.documentType === TYPE_AVOIR && reconnu.portee === "page"

@@ -2457,7 +2457,9 @@ export type ReserveDeProposition =
       raison: RaisonDuMoisDeTva;
       articles: string[];
     }
-  | { code: "droit_au_cout"; droit: string };
+  | { code: "droit_au_cout"; droit: string }
+  /** Un avoir écrit sans sa facture d'origine : solde provisoire (13 décembre 2026). */
+  | { code: "facture_d_origine_non_rattachee" };
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =
