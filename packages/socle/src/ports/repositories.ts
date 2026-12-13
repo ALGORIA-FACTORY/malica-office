@@ -699,6 +699,8 @@ export interface ReferentialRepository {
       typeParDefaut: string;
       /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
       recoitLInconnu: boolean;
+      /** Le cabinet peut y déposer un document (« Fiscal et social », « Gouvernance »). */
+      recoitLesDepots: boolean;
     }>
   >;
   /**
@@ -3643,6 +3645,23 @@ export interface Echeance {
   dateOrigine: OrigineDeLEcheance;
   reportMotif: string | null;
   reportSource: string | null;
+  /** La pièce déposée sur l'échéance par le cabinet : l'écran la dit « Déposée ». */
+  depotPieceId: string | null;
+}
+
+/** Un document déposé par le cabinet dans le dossier d'un client (`collab.documents_deposes`). */
+export interface DocumentDepose {
+  id: string;
+  pieceId: string;
+  /** Le type du document (`ref.document_types`). */
+  type: string;
+  /** Visible par le dirigeant (rangé dans son dossier), ou interne au cabinet. */
+  visible: boolean;
+  parNom: string | null;
+  deposeLe: string;
+  /** L'échéance sur laquelle il a été déposé, et sa période. */
+  echeance: string | null;
+  periode: string | null;
 }
 
 /** D'où vient la date retenue d'une échéance (`ref.echeance_origines`). */
@@ -3757,6 +3776,19 @@ export interface CollabRepository {
   /** Dériver le calendrier de chaque dossier depuis le pack ; idempotent. */
   deriverEcheances(tenantIds: string[]): Promise<DerivationEcheances[]>;
   marquerEcheance(id: string, fait: boolean): Promise<{ status: string }>;
+  /**
+   * Le cabinet dépose un document dans le dossier d'un client : la pièce naît, ses octets
+   * suivent (`capture.deposerOctets`). Déposé sur une échéance, celle-ci est faite.
+   */
+  deposerDocument(input: {
+    clientId: string;
+    type: string;
+    visible: boolean;
+    idempotencyKey: string;
+    echeanceId?: string | null;
+  }): Promise<{ pieceId: string; deja: boolean }>;
+  /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
+  documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;
   /** Mur de visibilité (R6) : bascule journalisée, refusée après comptabilisation. */
   setPieceVis(pieceId: string, vis: Visibility): Promise<boolean>;
   /**

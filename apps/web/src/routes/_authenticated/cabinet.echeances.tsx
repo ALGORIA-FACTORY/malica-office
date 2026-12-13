@@ -13,11 +13,12 @@
  * constate en base et ne se saisit pas.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Check, FileUp } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
@@ -77,6 +78,9 @@ function CabinetEcheances() {
   const [dossier, setDossier] = useState<string>(() => dossierCourant?.id ?? "");
   const [toutVoir, setToutVoir] = useState(false);
   const [touchees, setTouchees] = useState<ReadonlySet<string>>(() => new Set());
+  /** La fenêtre « Déposer » : le client et l'échéance qu'elle ouvre. */
+  const [depot, setDepot] = useState<{ clientId: string; echeanceId: string | null } | null>(null);
+  const [depose, setDepose] = useState(false);
 
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
@@ -207,7 +211,9 @@ function CabinetEcheances() {
           : "bg-foreground";
   const etatDe = (e: Echeance) =>
     e.status === "fait"
-      ? t("cab.echeances.state.fait")
+      ? e.depotPieceId
+        ? t("cab.echeances.state.deposee")
+        : t("cab.echeances.state.fait")
       : e.status === "en_retard"
         ? t("cab.echeances.state.retard")
         : t("cab.echeances.state.avenir");
@@ -216,6 +222,11 @@ function CabinetEcheances() {
     if (e.status === "fait") return e.faitLe ? dateCourte(e.faitLe) : "";
     if (d === 0) return t("cab.echeances.jour");
     return d < 0 ? t("cab.echeances.jplus", { days: -d }) : t("cab.echeances.jmoins", { days: d });
+  };
+
+  const ouvrirLeDepot = (clientId: string, echeanceId: string | null) => {
+    setDepose(false);
+    setDepot({ clientId, echeanceId });
   };
 
   const chargement =
@@ -327,28 +338,40 @@ function CabinetEcheances() {
       <section className="space-y-3">
         <SectionTitle
           action={
-            <label className="flex min-w-0 max-w-full items-center gap-2">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                {t("cab.echeances.dossier")}
-              </span>
-              <select
-                value={dossier}
-                onChange={(e) => {
-                  setDossier(e.target.value);
-                  const choisi = (clients.data ?? []).find((c) => c.tenantId === e.target.value);
-                  if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
-                }}
-                aria-label={t("cab.echeances.dossier")}
-                className="min-w-0 max-w-[240px] border border-border bg-card px-2.5 py-1.5 text-[12px]"
-              >
-                <option value="">{t("cab.echeances.tous")}</option>
-                {(clients.data ?? []).map((c) => (
-                  <option key={c.tenantId} value={c.tenantId}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+              <label className="flex min-w-0 max-w-full items-center gap-2">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                  {t("cab.echeances.dossier")}
+                </span>
+                <select
+                  value={dossier}
+                  onChange={(e) => {
+                    setDossier(e.target.value);
+                    const choisi = (clients.data ?? []).find((c) => c.tenantId === e.target.value);
+                    if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
+                  }}
+                  aria-label={t("cab.echeances.dossier")}
+                  className="min-w-0 max-w-[240px] border border-border bg-card px-2.5 py-1.5 text-[12px]"
+                >
+                  <option value="">{t("cab.echeances.tous")}</option>
+                  {(clients.data ?? []).map((c) => (
+                    <option key={c.tenantId} value={c.tenantId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {ids.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => ouvrirLeDepot(dossier || ids[0]!, null)}
+                  className="inline-flex min-h-9 items-center gap-1.5 border border-foreground bg-foreground px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground"
+                >
+                  <FileUp className="h-3.5 w-3.5" aria-hidden />
+                  {t("cab.depot.ouvrir")}
+                </button>
+              ) : null}
+            </div>
           }
         >
           {t("cab.echeances.calendar")}
@@ -357,6 +380,11 @@ function CabinetEcheances() {
         {echec ? (
           <p role="alert" className="text-[12.5px] text-signal-stop">
             {texteDeLErreur(echec, OU, t("common.error"))}
+          </p>
+        ) : null}
+        {depose ? (
+          <p role="status" className="text-[12.5px] text-signal-ok">
+            {t("cab.depot.fait")}
           </p>
         ) : null}
         {marquer.isError ? (
@@ -421,6 +449,17 @@ function CabinetEcheances() {
                             {e.period ? ` · ${e.period}` : ""}
                           </span>
                         </span>
+                        {e.status !== "fait" ? (
+                          <button
+                            type="button"
+                            aria-label={t("cab.depot.ouvrir")}
+                            title={t("cab.depot.ouvrir")}
+                            onClick={() => ouvrirLeDepot(e.tenantId, e.id)}
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card"
+                          >
+                            <FileUp className="h-5 w-5" aria-hidden />
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           aria-pressed={e.status === "fait"}
@@ -549,16 +588,27 @@ function CabinetEcheances() {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2">
-                        <button
-                          type="button"
-                          disabled={marquer.isPending}
-                          onClick={() => basculer(e.id, e.status !== "fait")}
-                          className="border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground disabled:opacity-40"
-                        >
-                          {e.status === "fait"
-                            ? t("cab.echeances.rouvrir")
-                            : t("cab.echeances.marquer")}
-                        </button>
+                        <span className="inline-flex gap-1.5">
+                          {e.status !== "fait" ? (
+                            <button
+                              type="button"
+                              onClick={() => ouvrirLeDepot(e.tenantId, e.id)}
+                              className="border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground"
+                            >
+                              {t("cab.depot.deposer")}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={marquer.isPending}
+                            onClick={() => basculer(e.id, e.status !== "fait")}
+                            className="border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground disabled:opacity-40"
+                          >
+                            {e.status === "fait"
+                              ? t("cab.echeances.rouvrir")
+                              : t("cab.echeances.marquer")}
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -583,6 +633,21 @@ function CabinetEcheances() {
           </>
         )}
       </section>
+
+      {depot ? (
+        <DeposerUnDocument
+          clients={(clients.data ?? []).map((c) => ({ id: c.tenantId, nom: c.name }))}
+          echeances={echeances.data ?? []}
+          clientId={depot.clientId}
+          echeanceId={depot.echeanceId}
+          onFermer={() => setDepot(null)}
+          onDepose={() => {
+            if (depot.echeanceId) setTouchees((avant) => new Set(avant).add(depot.echeanceId!));
+            setDepot(null);
+            setDepose(true);
+          }}
+        />
+      ) : null}
 
       {/* ---- les dossiers sans calendrier */}
       {manques.length > 0 ? (

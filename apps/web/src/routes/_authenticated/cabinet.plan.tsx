@@ -23,11 +23,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import {
   EmptyState,
   InkCell,
@@ -38,7 +37,6 @@ import {
   SignalLight,
   EnTeteCabinet,
 } from "@/components/malica/office-ui";
-import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
@@ -557,9 +555,6 @@ function AjouterUnSousCompte({
   const { t } = useI18n();
   const { org } = useCabinet();
   const queryClient = useQueryClient();
-  const ref = useRef<HTMLDivElement | null>(null);
-  const fermer = useCallback(() => onFermer(), [onFermer]);
-  useSuperposition(true, fermer, ref);
 
   /*
    * Le prochain code libre sous le parent : on prend les enfants directs — ceux qui prolongent
@@ -602,100 +597,74 @@ function AjouterUnSousCompte({
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  if (typeof document === "undefined") return null;
-  const titre = t("plan.sous.titre", { parent });
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex justify-end bg-foreground/35"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) fermer();
-      }}
+  return (
+    <FenetreLaterale
+      titre={t("plan.sous.titre", { parent })}
+      lede={t("plan.sous.lede", { parent })}
+      onFermer={onFermer}
     >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-label={titre}
-        className="flex h-full w-full max-w-[480px] flex-col gap-4 overflow-y-auto bg-background px-6 py-7 text-start sm:px-8"
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          ouvrir.mutate();
+        }}
+        className="grid gap-3"
       >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[20px] font-semibold tracking-[-0.02em]">{titre}</p>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("plan.field.code")}</span>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode="numeric"
+            required
+            aria-describedby="controle-du-sous-compte"
+            className={cn("num", CHAMP)}
+          />
+        </label>
+        <p
+          id="controle-du-sous-compte"
+          role="status"
+          className={cn("text-[12px]", TON_DU_CONTROLE[controle.ton])}
+        >
+          {controle.texte}
+          {controle.ferme ? (
+            <button
+              type="button"
+              onClick={() => {
+                onRouvrir(controle.ferme!);
+                onFermer();
+              }}
+              className={cn(BOUTON, "ms-2")}
+            >
+              {t("plan.rouvrir")}
+            </button>
+          ) : null}
+        </p>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("plan.field.libelle")}</span>
+          <input
+            value={libelle}
+            onChange={(e) => setLibelle(e.target.value)}
+            required
+            autoFocus
+            className={CHAMP}
+          />
+        </label>
+        {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
+        <div className="flex gap-2">
           <button
-            type="button"
-            onClick={fermer}
-            aria-label={t("common.fermer")}
-            className="flex h-9 w-9 items-center justify-center border border-border bg-card hover:bg-accent"
+            type="submit"
+            disabled={ouvrir.isPending || controle.ton !== "ok" || !libelle.trim()}
+            className={BOUTON_ENCRE}
           >
-            <X className="h-4 w-4" aria-hidden />
+            {t("plan.open")}
+          </button>
+          <button type="button" onClick={onFermer} className={BOUTON}>
+            {t("plan.cancel")}
           </button>
         </div>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          {t("plan.sous.lede", { parent })}
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            ouvrir.mutate();
-          }}
-          className="grid gap-3"
-        >
-          <label className="block">
-            <span className={ETIQUETTE}>{t("plan.field.code")}</span>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              inputMode="numeric"
-              required
-              aria-describedby="controle-du-sous-compte"
-              className={cn("num", CHAMP)}
-            />
-          </label>
-          <p
-            id="controle-du-sous-compte"
-            role="status"
-            className={cn("text-[12px]", TON_DU_CONTROLE[controle.ton])}
-          >
-            {controle.texte}
-            {controle.ferme ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onRouvrir(controle.ferme!);
-                  onFermer();
-                }}
-                className={cn(BOUTON, "ms-2")}
-              >
-                {t("plan.rouvrir")}
-              </button>
-            ) : null}
-          </p>
-          <label className="block">
-            <span className={ETIQUETTE}>{t("plan.field.libelle")}</span>
-            <input
-              value={libelle}
-              onChange={(e) => setLibelle(e.target.value)}
-              required
-              autoFocus
-              className={CHAMP}
-            />
-          </label>
-          {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={ouvrir.isPending || controle.ton !== "ok" || !libelle.trim()}
-              className={BOUTON_ENCRE}
-            >
-              {t("plan.open")}
-            </button>
-            <button type="button" onClick={fermer} className={BOUTON}>
-              {t("plan.cancel")}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+      </form>
+    </FenetreLaterale>
   );
 }
 
