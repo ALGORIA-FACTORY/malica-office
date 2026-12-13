@@ -8,7 +8,8 @@
 -- PAR PIÈCE (`ref.fiscal_charges.basis = 'per_document'`), jamais par son code.
 --
 -- Un avoir qui imprime un timbre se propose SANS l'extourner, avec la réserve « timbre à
--- qualifier » ; il ne se valide qu'après la qualification du cabinet, un fait daté à son nom :
+-- qualifier », un avertissement qui ne bloque pas « Valider » ; le cabinet le qualifie d'un bouton,
+-- un fait daté à son nom :
 --   - `commercial` : avoir commercial, le timbre n'est pas remboursé (pas d'extourne) ;
 --   - `remboursement` : le fournisseur rembourse le timbre initial, justifié par l'avoir et
 --     compris dans le net crédité (le droit au crédit) ;
@@ -21,7 +22,8 @@
 -- LA CONCORDANCE (même décision) : le signe du timbre que la qualification suppose
 -- (`signe_du_timbre` : +1 compris dans le net crédité, 0 hors du net, -1 retranché du net) doit
 -- être celui du net que l'avoir imprime. Sinon, ou si le sens est ambigu, la proposition porte la
--- réserve « timbre discordant » et « Valider » est refusé. Aucun montant n'est ajusté.
+-- réserve « timbre discordant » : un avertissement, jamais un blocage (décision du dirigeant,
+-- 15 h 15). Aucun montant n'est ajusté.
 --
 -- Les qualifications sont une donnée (`ref.qualifications_du_timbre_d_avoir`) : ce qu'elles
 -- font à l'écriture s'y lit, jamais dans le code.

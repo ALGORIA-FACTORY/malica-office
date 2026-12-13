@@ -749,7 +749,7 @@ export function composerLaProposition(
    * LE TIMBRE D'UN AVOIR (décision du dirigeant, 13 décembre 2026 ; CDET art. 117 et 119) :
    * exigible à l'émission de la facture, il ne s'extourne jamais par défaut, lié ou non. Le droit
    * PAR PIÈCE du pack (`fixedAmount`, `basis = 'per_document'`) imprimé sur l'avoir reste hors de
-   * l'écriture tant que le cabinet ne l'a pas qualifié ; la réserve le dit, et « Valider » attend.
+   * l'écriture tant que le cabinet ne l'a pas qualifié ; la réserve le dit, sans bloquer « Valider ».
    */
   const parPiece = new Set(
     r.fiscalCharges.filter((c) => c.fixedAmount !== null).map((c) => c.code),
@@ -766,7 +766,7 @@ export function composerLaProposition(
   /*
    * La qualification ne s'applique que si elle CONCORDE avec le net que l'avoir imprime (décision
    * du dirigeant, 13 décembre 2026, 14 h 37) ; sinon, ou si le sens est ambigu, l'écriture reste
-   * hors timbre et la réserve « timbre discordant » bloque « Valider ». Rien ne s'ajuste.
+   * hors timbre et la réserve « timbre discordant » le dit. Rien ne bloque, rien ne s'ajuste.
    */
   const concorde =
     qualifie !== null && leTimbreConcorde(timbreDeLAvoir!.retires, qualifie.signe, dec);

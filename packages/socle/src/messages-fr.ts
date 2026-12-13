@@ -3242,10 +3242,6 @@ export const fr = {
   "refus.paiement.remplace":
     "Ce changement d'offre a été remplacé par un autre : il ne se paie plus. La facture du mois compte les jours réellement passés à chaque offre.",
   "refus.journal.droits": "Seul un membre de cette société peut régler son journal.",
-  "refus.timbre.a_qualifier":
-    "Cet avoir imprime un timbre : dites d’abord s’il est remboursé, puis validez.",
-  "refus.timbre.discordant":
-    "Le timbre qualifié ne concorde pas avec le net imprimé sur l’avoir : choisissez la qualification qui correspond, ou saisissez l’écriture.",
   "refus.timbre.saisie":
     "La qualification du timbre n’est pas reconnue : rechargez la page et choisissez à nouveau.",
   "refus.timbre.droits":
@@ -3454,7 +3450,7 @@ export const fr = {
   "cab.ecriture.reserve.categorie_d_emetteur": "Catégorie de l’émetteur à préciser",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "Le droit de timbre imprimé ({montant}) est le tarif d’une catégorie d’émetteur du barème (les grandes surfaces), et rien ne confirme que l’émetteur en est une : il n’est pas classé dans les tiers du dossier. Vérifiez-le, puis classez le fournisseur dans Plan comptable, Tiers du dossier.",
-  "cab.ecriture.reserve.timbre_a_qualifier": "Timbre à qualifier avant validation",
+  "cab.ecriture.reserve.timbre_a_qualifier": "Timbre à qualifier",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "Le droit de timbre est exigible à l’émission de la facture (CDET art. 117 et 119) : l’avoir ne l’extourne pas par défaut. Dites s’il est remboursé.",
   "cab.ecriture.reserve.timbre_discordant": "Timbre discordant avec le net imprimé",

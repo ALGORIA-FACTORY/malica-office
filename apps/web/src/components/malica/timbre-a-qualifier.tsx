@@ -3,7 +3,8 @@
  *
  * Le droit de timbre est exigible à l'émission de la facture (CDET art. 117 et 119) : un avoir
  * ne l'extourne jamais par défaut. Quand il en imprime un, la proposition porte la réserve
- * « timbre à qualifier » et « Valider » attend : le cabinet dit, d'un bouton, ce qu'est ce timbre.
+ * « timbre à qualifier », un avertissement qui ne bloque pas « Valider » : le cabinet dit, d'un
+ * bouton, ce qu'est ce timbre.
  * Les choix sont ceux de la base (`ref.qualifications_du_timbre_d_avoir`) ; le geste est un fait
  * daté, à son nom. Puis la proposition se relit. Une qualification qui ne concorde pas avec le net
  * imprimé (réserve « timbre discordant ») laisse les boutons : le cabinet choisit celle qui

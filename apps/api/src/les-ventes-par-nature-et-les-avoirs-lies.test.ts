@@ -450,11 +450,8 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       lie: false,
       traitement: "extourne",
     });
+    // Un avertissement, jamais un blocage (décision du dirigeant, 13 décembre 2026, 15 h 15).
     assert.deepEqual(p.ok && p.reserves?.map((r) => r.code), ["timbre_a_qualifier"]);
-    await assert.rejects(
-      rpc(s.expert, "office.valider", id, p.ok ? p.empreinte : ""),
-      /refus\.timbre\.a_qualifier/,
-    );
     // Le fournisseur rembourse le timbre : le 6654 au crédit, le 401 à 1 470,126.
     const q = await s.qualifier(id, "remboursement");
     assert.deepEqual(
@@ -762,9 +759,11 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
   /*
    * La concordance (décision du dirigeant, 13 décembre 2026, 14 h 37) : l'avoir d'essai imprime
    * le timbre DANS son net (1 470,126). « Commercial » le laisserait hors de l'écriture, le 401 à
-   * 1 469,126 contre 1 470,126 imprimés : discordant, « Valider » refusé. Rien ne s'ajuste.
+   * 1 469,126 contre 1 470,126 imprimés : l'avertissement « timbre discordant » se dit. Il ne
+   * bloque rien (décision du dirigeant, 15 h 15) : le cabinet valide, l'écriture équilibrée, sans
+   * montant ajusté.
    */
-  it("une qualification qui ne concorde pas avec le net imprimé : Valider refusé, rien ne s'ajuste", async () => {
+  it("une qualification qui ne concorde pas avec le net imprimé : averti, jamais bloqué, rien ne s'ajuste", async () => {
     const s = await monter();
     await factureValidee(s, `F-${s.m}-Q2`);
     const id = await avoir(s, `AV-${s.m}-Q2`, { factureDOrigine: `F-${s.m}-Q2` });
@@ -778,14 +777,14 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
         [compte["facture_achat.base"]!, "0", "1234.560", "TVA19"],
       ]),
     );
-    await assert.rejects(
-      rpc(s.expert, "office.valider", id, q.ok ? q.empreinte : ""),
-      /refus\.timbre\.discordant/,
-    );
-    // La qualification qui concorde : le timbre remboursé, et la validation passe.
+    // Le cabinet change d'avis, puis valide : la dernière qualification fait foi.
     const r = await s.qualifier(id, "remboursement");
     assert.equal(r.ok && r.reserves, undefined);
+    const c = await s.qualifier(id, "commercial");
+    assert.deepEqual(c.ok && c.reserves?.map((x) => x.code), ["timbre_discordant"]);
     await s.valider(id);
+    // VALIDER inscrit la proposition dont l'empreinte est celle-ci : le 401 au net hors timbre.
+    assert.deepEqual(s.lignes(c), s.lignes(q));
     // Chaque décision et sa justification sont à la piste d'audit.
     const { rows } = await admin.query<{ qualification: string; justification: string }>(
       `select payload->>'qualification' as qualification,
@@ -796,7 +795,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     );
     assert.deepEqual(
       rows.map((x) => x.qualification),
-      ["commercial", "remboursement"],
+      ["commercial", "remboursement", "commercial"],
     );
     assert.ok(
       rows.every((x) => x.justification),
