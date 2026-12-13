@@ -223,6 +223,31 @@ fn deux_solutions_fortes_ambigue() {
     assert_eq!(o["solutions"], 2);
     assert_eq!(o["champs"]["total_ht"]["statut"], "signale");
     assert!(o["champs"]["total_ht"]["valeur"].is_null());
+    // Le duel se dit : les deux jetons qui portent les deux totaux HT en lice, et pas plus.
+    let duel = o["duels"]
+        .as_array()
+        .and_then(|d| d.iter().find(|x| x["champ"] == "total_ht"))
+        .unwrap_or_else(|| panic!("aucun duel du total HT : {o}"));
+    let mut ordinaux: Vec<u64> = duel["refs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["ordinal"].as_u64().unwrap())
+        .collect();
+    ordinaux.sort();
+    assert_eq!(ordinaux, vec![0, 3], "{o}");
+}
+
+#[test]
+fn une_piece_prouvee_n_a_pas_de_duel() {
+    let j = vec![
+        jeton(0, "Total HT 1 000,000", 0.6, 0.60, &[(1000000, true)]),
+        jeton(1, "190,000", 0.6, 0.64, &[(190000, true)]),
+        jeton(2, "1 190,000", 0.6, 0.68, &[(1190000, true)]),
+    ];
+    let o = resoudre(j, grille_facture(), pack_essai());
+    assert_eq!(o["issue"], "prouvee", "{o}");
+    assert!(o.get("duels").is_none(), "{o}");
 }
 
 #[test]

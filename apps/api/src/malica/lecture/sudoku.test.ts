@@ -9,6 +9,7 @@ import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { JEU_D_OR } from "./jeu-d-or.ts";
 import { cellulesContredites } from "./relecture.ts";
+import { grilleDuReleve, jeuDuReleve, type PieceDuJeu } from "./releve-des-jeux-du-dirigeant.ts";
 import { decouperEnMots } from "./mots.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
@@ -834,6 +835,28 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
   });
   after(async () => {
     await pool.end();
+  });
+
+  it("la fixture suit la base : la grille, le pack et les dates des jeux du dirigeant", async () => {
+    // Les épreuves du moteur se jouent sans base, sur un relevé : il dit la base, ou il ment.
+    // `outils/relever-les-jeux-du-dirigeant.mjs` le récrit après une migration du référentiel.
+    const enBase = lire("grille_facture_en_base.json") as { jour: string };
+    const c = await contexteAu(enBase.jour);
+    assert.deepEqual(
+      grilleDuReleve(enBase.jour, c),
+      enBase,
+      "grille_facture_en_base.json est en retard sur la base : relancer le relevé",
+    );
+    for (const nom of ["jeux_dirigeant_jetons.json", "jeux_dirigeant_ocr.json"]) {
+      const jeu = lire(nom) as PieceDuJeu[];
+      const ecarts = jeuDuReleve(jeu, c).flatMap((p, i) =>
+        p.jetons.flatMap((j, k) => {
+          const f = jeu[i]!.jetons[k]!;
+          return j[8] === f[8] && j[9] === (f[9] ?? null) ? [] : [`${p.id} #${j[1]} ${j[2]}`];
+        }),
+      );
+      assert.deepEqual(ecarts, [], `${nom} : dates en retard sur la production`);
+    }
   });
 
   const jouer = (plan: readonly PageToken[]) =>
