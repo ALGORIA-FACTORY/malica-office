@@ -12,12 +12,12 @@ idéal, voir MEMOIRE-DU-PROJET.md) → relecture au plan → jugement → propos
 
 | | cas | mesurés | champs exacts | écritures exactes | à trancher | **fausses** | refus justes | refus mal nommés | refus injustes |
 |---|---|---|---|---|---|---|---|---|---|
-| **tous** | 100 | 18 | 451/451 (100 %) | 14/15 (93 %) | 1 | 0 | 3/3 (100 %) | 0 | 0 |
+| **tous** | 100 | 18 | 451/451 (100 %) | 15/16 (94 %) | 1 | 0 | 2/2 (100 %) | 0 | 0 |
 | langue = ar | 30 | 0 | — | — | 0 | 0 | — | 0 | 0 |
-| langue = fr | 40 | 18 | 451/451 (100 %) | 14/15 (93 %) | 1 | 0 | 3/3 (100 %) | 0 | 0 |
+| langue = fr | 40 | 18 | 451/451 (100 %) | 15/16 (94 %) | 1 | 0 | 2/2 (100 %) | 0 | 0 |
 | langue = hybride | 30 | 0 | — | — | 0 | 0 | — | 0 | 0 |
 | rendu = manuscrit | 25 | 0 | — | — | 0 | 0 | — | 0 | 0 |
-| rendu = pdf | 45 | 18 | 451/451 (100 %) | 14/15 (93 %) | 1 | 0 | 3/3 (100 %) | 0 | 0 |
+| rendu = pdf | 45 | 18 | 451/451 (100 %) | 15/16 (94 %) | 1 | 0 | 2/2 (100 %) | 0 | 0 |
 | rendu = photo | 30 | 0 | — | — | 0 | 0 | — | 0 | 0 |
 | scenario = achat_13 | 7 | 1 | 21/21 (100 %) | 1/1 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_eur | 7 | 1 | 25/25 (100 %) | 1/1 (100 %) | 0 | 0 | — | 0 | 0 |
@@ -27,13 +27,13 @@ idéal, voir MEMOIRE-DU-PROJET.md) → relecture au plan → jugement → propos
 | scenario = achat_plusieurs_taux | 9 | 2 | 63/63 (100 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_remise | 10 | 2 | 45/45 (100 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_un_taux | 15 | 4 | 99/99 (100 %) | 2/2 (100 %) | 0 | 0 | 2/2 (100 %) | 0 | 0 |
-| scenario = avoir_achat | 6 | 1 | 19/19 (100 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
+| scenario = avoir_achat | 6 | 1 | 19/19 (100 %) | 1/1 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = vente_plusieurs_taux | 8 | 2 | 66/66 (100 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = vente_un_taux | 8 | 0 | — | — | 0 | 0 | — | 0 | 0 |
 | scenario = vente_usd_export | 6 | 1 | 19/19 (100 %) | 1/1 (100 %) | 0 | 0 | — | 0 | 0 |
 | defaut = date_absente | 2 | 1 | 24/24 (100 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
 | defaut = montant_illisible | 2 | 0 | — | — | 0 | 0 | — | 0 | 0 |
-| defaut = null | 92 | 16 | 400/400 (100 %) | 14/15 (93 %) | 1 | 0 | 1/1 (100 %) | 0 | 0 |
+| defaut = null | 92 | 16 | 400/400 (100 %) | 15/16 (94 %) | 1 | 0 | — | 0 | 0 |
 | defaut = total_faux | 2 | 1 | 27/27 (100 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
 | defaut = tva_fausse | 2 | 0 | — | — | 0 | 0 | — | 0 | 0 |
 
@@ -59,10 +59,10 @@ tout, à bon droit. Ce n'est pas une mesure de la chaîne.
 
 | | cas | mesurés | champs exacts | écritures exactes | à trancher | **fausses** | refus justes | refus mal nommés | refus injustes |
 |---|---|---|---|---|---|---|---|---|---|
-| **tous** | 27 | 27 | 599/618 (97 %) | 17/22 (77 %) | 5 | 0 | 5/5 (100 %) | 0 | 0 |
-| langue = ar | 13 | 13 | 271/290 (93 %) | 8/11 (73 %) | 3 | 0 | 2/2 (100 %) | 0 | 0 |
-| langue = hybride | 14 | 14 | 328/328 (100 %) | 9/11 (82 %) | 2 | 0 | 3/3 (100 %) | 0 | 0 |
-| rendu = pdf | 27 | 27 | 599/618 (97 %) | 17/22 (77 %) | 5 | 0 | 5/5 (100 %) | 0 | 0 |
+| **tous** | 27 | 27 | 599/618 (97 %) | 19/24 (79 %) | 5 | 0 | 3/3 (100 %) | 0 | 0 |
+| langue = ar | 13 | 13 | 271/290 (93 %) | 9/12 (75 %) | 3 | 0 | 1/1 (100 %) | 0 | 0 |
+| langue = hybride | 14 | 14 | 328/328 (100 %) | 10/12 (83 %) | 2 | 0 | 2/2 (100 %) | 0 | 0 |
+| rendu = pdf | 27 | 27 | 599/618 (97 %) | 19/24 (79 %) | 5 | 0 | 3/3 (100 %) | 0 | 0 |
 | scenario = achat_13 | 2 | 2 | 41/42 (98 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_eur | 2 | 2 | 37/38 (97 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_exonere | 2 | 2 | 40/42 (95 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
@@ -71,46 +71,46 @@ tout, à bon droit. Ce n'est pas une mesure de la chaîne.
 | scenario = achat_plusieurs_taux | 2 | 2 | 62/63 (98 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_remise | 3 | 3 | 64/66 (97 %) | 3/3 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = achat_un_taux | 4 | 4 | 90/93 (97 %) | 2/2 (100 %) | 0 | 0 | 2/2 (100 %) | 0 | 0 |
-| scenario = avoir_achat | 2 | 2 | 43/44 (98 %) | — | 0 | 0 | 2/2 (100 %) | 0 | 0 |
+| scenario = avoir_achat | 2 | 2 | 43/44 (98 %) | 2/2 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = vente_plusieurs_taux | 1 | 1 | 33/33 (100 %) | 1/1 (100 %) | 0 | 0 | — | 0 | 0 |
 | scenario = vente_un_taux | 3 | 3 | 73/75 (97 %) | 1/2 (50 %) | 1 | 0 | 1/1 (100 %) | 0 | 0 |
 | scenario = vente_usd_export | 1 | 1 | 17/19 (89 %) | 0/1 (0 %) | 1 | 0 | — | 0 | 0 |
 | defaut = montant_illisible | 1 | 1 | 27/27 (100 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
-| defaut = null | 24 | 24 | 525/543 (97 %) | 17/22 (77 %) | 5 | 0 | 2/2 (100 %) | 0 | 0 |
+| defaut = null | 24 | 24 | 525/543 (97 %) | 19/24 (79 %) | 5 | 0 | — | 0 | 0 |
 | defaut = total_faux | 1 | 1 | 26/27 (96 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
 | defaut = tva_fausse | 1 | 1 | 21/21 (100 %) | — | 0 | 0 | 1/1 (100 %) | 0 | 0 |
 
 - **041** (ar, pdf, achat_remise) — exacte
-  - champ issuer : lu "ﺢ\u0000 \u0000 \u0000 ﺴ \u0000 \u0000 ﻠ ﻟ \u0000 ں ﺎ \u0000 ﺣ ﺮ \u0000 \u0000", attendu "برجان للنسيج"
+  - champ issuer : lu "ﺢ� � � ﺴ � � ﻠ ﻟ � ں ﺎ � ﺣ ﺮ � �", attendu "برجان للنسيج"
 - **042** (ar, pdf, achat_fodec) — exacte
-  - champ issuer : lu "ں\u0000 وادرا \u0000 ٮ ﺎ \u0000 ﺳ ور", attendu "ورشات وادران"
+  - champ issuer : lu "ں� وادرا � ٮ ﺎ � ﺳ ور", attendu "ورشات وادران"
   - champ references.numero : lu "٢٠٢٦ / ٥٠٣٦", attendu "٢٠٢٦/٥٠٣٦"
 - **043** (ar, pdf, achat_un_taux, défaut total_faux) — refus_juste : coherence_arithmetique/incoherent
-  - champ issuer : lu "ﻪ\u0000 ﺣ لا \u0000 \u0000 ﻠ ﻟ \u0000 ں ا ﺮ \u0000 \u0000 \u0000 ر د", attendu "دزيران للفلاحة"
+  - champ issuer : lu "ﻪ� ﺣ لا � � ﻠ ﻟ � ں ا ﺮ � � � ر د", attendu "دزيران للفلاحة"
 - **044** (ar, pdf, achat_immobilisation) — a_trancher : proposée avec la réserve « immobilisation_a_trancher » : à trancher par le cabinet
-  - champ issuer : lu "ں\u0000 وادرا \u0000 ٮ ﺎ \u0000 ﺳ ور", attendu "ورشات وادران"
+  - champ issuer : lu "ں� وادرا � ٮ ﺎ � ﺳ ور", attendu "ورشات وادران"
   - champ references.numero : lu "٢٠٢٦ / ٨٠٥١", attendu "٢٠٢٦/٨٠٥١"
 - **045** (ar, pdf, achat_eur) — exacte
-  - champ issuer : lu "ٮ\u0000 ﺎ ﻣ ﺪ \u0000 ﺤ ﻠ ﻟ \u0000 ٮ ﺮ \u0000 \u0000 \u0000 ﺮ ﻤ \u0000 \u0000", attendu "تمزيرت للخدمات"
+  - champ issuer : lu "ٮ� ﺎ ﻣ ﺪ � ﺤ ﻠ ﻟ � ٮ ﺮ � � � ﺮ ﻤ � �", attendu "تمزيرت للخدمات"
 - **046** (ar, pdf, vente_usd_export) — a_trancher : proposée avec la réserve « nature_de_vente » : à trancher par le cabinet
-  - champ issuer : lu "ﻪ\u0000 \u0000 \u0000 \u0000 \u0000 \u0000 \u0000 ﺮ \u0000 ﺤ \u0000 \u0000 ﻟ ا \u0000 ں ﺎ \u0000 \u0000 ﺮ \u0000 \u0000 \u0000 ﻪ ﻛ ﺮ \u0000 ﺳ", attendu "شركة نرفان التجريبية"
+  - champ issuer : lu "ﻪ� � � � � � � ﺮ � ﺤ � � ﻟ ا � ں ﺎ � � ﺮ � � � ﻪ ﻛ ﺮ � ﺳ", attendu "شركة نرفان التجريبية"
   - champ references.numero : lu "٢٠٢٦ / ٦٠٤٢", attendu "٢٠٢٦/٦٠٤٢"
-- **047** (ar, pdf, avoir_achat) — refus_juste : proposition/facture_d_origine
-  - champ issuer : lu "ٮ\u0000 ﺎ ﻣ ﺪ \u0000 ﺤ ﻠ ﻟ \u0000 ٮ ﺮ \u0000 \u0000 \u0000 ﺮ ﻤ \u0000 \u0000", attendu "تمزيرت للخدمات"
+- **047** (ar, pdf, avoir_achat) — exacte
+  - champ issuer : lu "ٮ� ﺎ ﻣ ﺪ � ﺤ ﻠ ﻟ � ٮ ﺮ � � � ﺮ ﻤ � �", attendu "تمزيرت للخدمات"
 - **048** (ar, pdf, achat_exonere) — exacte
-  - champ issuer : lu "ﻊ \u0000 \u0000 \u0000 ر ﻮ \u0000 \u0000 ﻠ ﻟ \u0000 ە ﺮ \u0000 \u0000 ﻤ ﻟ و", attendu "ولميرة للتوزيع"
+  - champ issuer : lu "ﻊ � � � ر ﻮ � � ﻠ ﻟ � ە ﺮ � � ﻤ ﻟ و", attendu "ولميرة للتوزيع"
   - champ references.numero : lu "٢٠٢٦ / ٤٢٢٨", attendu "٢٠٢٦/٤٢٢٨"
 - **049** (ar, pdf, achat_13) — exacte
-  - champ issuer : lu "ٮ\u0000 ﺎ \u0000 \u0000 \u0000 \u0000 \u0000 \u0000 ﻜ ﻤ ﻠ ﻟ \u0000 ە ﺮ \u0000 \u0000 ﺼ \u0000 \u0000", attendu "قصيرة للمكتبيات"
+  - champ issuer : lu "ٮ� ﺎ � � � � � � ﻜ ﻤ ﻠ ﻟ � ە ﺮ � � ﺼ � �", attendu "قصيرة للمكتبيات"
 - **050** (ar, pdf, achat_un_taux) — exacte
-  - champ issuer : lu "ٮ\u0000 ﺎ ﻣ ﺪ \u0000 ﺤ ﻠ ﻟ \u0000 ٮ ﺮ \u0000 \u0000 \u0000 ﺮ ﻤ \u0000 \u0000", attendu "تمزيرت للخدمات"
+  - champ issuer : lu "ٮ� ﺎ ﻣ ﺪ � ﺤ ﻠ ﻟ � ٮ ﺮ � � � ﺮ ﻤ � �", attendu "تمزيرت للخدمات"
   - champ references.numero : lu "٢٠٢٦ / ٩١٨٣", attendu "٢٠٢٦/٩١٨٣"
 - **051** (ar, pdf, achat_plusieurs_taux) — exacte
-  - champ issuer : lu "ں\u0000 ﺎ \u0000 \u0000 ﻠ ﺳ \u0000 ﻪ ﻌ \u0000 \u0000 ﻄ ﻣ", attendu "مطبعة سلفان"
+  - champ issuer : lu "ں� ﺎ � � ﻠ ﺳ � ﻪ ﻌ � � ﻄ ﻣ", attendu "مطبعة سلفان"
 - **052** (ar, pdf, vente_un_taux) — a_trancher : proposée avec la réserve « nature_de_vente » : à trancher par le cabinet
-  - champ issuer : lu "ﻪ\u0000 \u0000 \u0000 \u0000 \u0000 \u0000 \u0000 ﺮ \u0000 ﺤ \u0000 \u0000 ﻟ ا \u0000 ں ﺎ \u0000 \u0000 ﺮ \u0000 \u0000 \u0000 ﻪ ﻛ ﺮ \u0000 ﺳ", attendu "شركة نرفان التجريبية"
+  - champ issuer : lu "ﻪ� � � � � � � ﺮ � ﺤ � � ﻟ ا � ں ﺎ � � ﺮ � � � ﻪ ﻛ ﺮ � ﺳ", attendu "شركة نرفان التجريبية"
   - champ references.numero : lu "٢٠٢٦ / ٣٥٤٢", attendu "٢٠٢٦/٣٥٤٢"
 - **053** (ar, pdf, achat_remise) — exacte
-  - champ issuer : lu "ﻪ\u0000 ﺣ لا \u0000 \u0000 ﻠ ﻟ \u0000 ں ا ﺮ \u0000 \u0000 \u0000 ر د", attendu "دزيران للفلاحة"
+  - champ issuer : lu "ﻪ� ﺣ لا � � ﻠ ﻟ � ں ا ﺮ � � � ر د", attendu "دزيران للفلاحة"
 - **071** (hybride, pdf, achat_immobilisation) — a_trancher : proposée avec la réserve « immobilisation_a_trancher » : à trancher par le cabinet
 - **083** (hybride, pdf, achat_immobilisation) — a_trancher : proposée avec la réserve « immobilisation_a_trancher » : à trancher par le cabinet

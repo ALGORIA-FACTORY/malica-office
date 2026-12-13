@@ -536,26 +536,21 @@ function composer(rang, langue, rendu, j, scenario, defaut) {
 
   let ecriture = null;
   let issue;
-  let ecritureDuComptable = null;
   let aTrancher = null;
   if (defaut) {
     issue = { type: "refus", motifs: REFUS_DU_DEFAUT[defaut] };
     notes.push(`défaut délibéré « ${defaut} » : la pièce ne doit recevoir aucune écriture`);
   } else if (scenario === "avoir_achat") {
-    // Le pack range l'avoir parmi les pièces que le cabinet saisit
-    // (`ref.titres_de_piece`, statut « anomalie ») : l'issue juste est ce
-    // refus nommé. L'écriture du comptable — l'achat contre-passé — est notée
-    // pour le jour où le Socle proposera les avoirs.
-    // Lié à sa facture (`avoirs.traitement`, défaut du CEO) : le jeu n'a pas
-    // de base, aucune facture ne se rattache — la proposition le dit
-    // (« facture d'origine à rattacher »). Un titre PERDU reste un refus de
-    // la nature : facture ou avoir, le cabinet tranche.
-    issue = { type: "refus", motifs: ["proposition/facture_d_origine", "nature_piece"] };
+    // Règle du CEO, 13 décembre 2026 : un avoir ne réclame plus sa facture
+    // d'origine. Le jeu n'a pas de base, aucune facture ne se rattache : l'avoir
+    // se propose en contre-passation de ce qu'il imprime (l'achat contre-passé),
+    // AVEC la réserve qui dit le solde provisoire.
     const e = ecritureDe();
-    ecritureDuComptable = {
+    ecriture = {
       journal: e.journal,
       lignes: e.lignes.map(([c, d, cr, code]) => (code ? [c, cr, d, code] : [c, cr, d])),
     };
+    issue = { type: "ecriture", reserve: "facture_d_origine_non_rattachee" };
   } else {
     ecriture = ecritureDe();
     issue = {
@@ -647,7 +642,6 @@ function composer(rang, langue, rendu, j, scenario, defaut) {
       ecriture,
       issue,
       ...(aTrancher ? { aTrancher } : {}),
-      ...(ecritureDuComptable ? { ecritureDuComptable } : {}),
       ...(cours ? { cours: { devise, taux: cours.taux, unite: cours.unite, date: dateIso } } : {}),
       referentiel: RELEVE_DU_REFERENTIEL,
       notes,

@@ -40,7 +40,7 @@
   "champsFaux": 0
  },
  "010": {
-  "verdict": "refus_juste",
+  "verdict": "exacte",
   "champsFaux": 0
  },
  "011": {
@@ -215,7 +215,7 @@
   "verdict": "non_mesuree",
   "champsFaux": 0,
   "diagnostic": {
-   "verdict": "refus_juste",
+   "verdict": "exacte",
    "champsFaux": 1
   }
  },
@@ -363,7 +363,7 @@
   "verdict": "non_mesuree",
   "champsFaux": 0,
   "diagnostic": {
-   "verdict": "refus_juste",
+   "verdict": "exacte",
    "champsFaux": 0
   }
  },
