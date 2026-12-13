@@ -291,6 +291,19 @@ const ACHAT_SIMPLE: CasDeMesure["attendu"] = {
     ["401", "0", "1470.126"],
   ],
 };
+/**
+ * L'avoir aux montants d'ACHAT_SIMPLE, sans facture d'origine : chaque ligne
+ * contre-passée, le fournisseur au débit de 1 470,126.
+ */
+const AVOIR_SIMPLE: CasDeMesure["attendu"] = {
+  journal: "ACH",
+  lignes: [
+    ["601", "0", "1234.560"],
+    ["4366", "0", "234.566", "TVA19"],
+    ["6654", "0", "1.000"],
+    ["401", "1470.126", "0"],
+  ],
+};
 const SIMPLE = {
   lignes: [{ code: "TVA19", ht: "1 234,560" }],
   droits: [{ code: "DROIT_TIMBRE", montant: "1,000" }],
@@ -922,11 +935,12 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     nom: "titrée AVOIR, aux montants positifs : jamais un achat",
     provenance: "revue indépendante de la PR 144",
     lecture: facture({ ...SIMPLE, titre: "AVOIR N° A-2026-0007" }),
-    attendu: null,
-    // Lié à sa facture (`avoirs.traitement`, défaut du CEO) : sans facture
-    // rattachée — la mesure n'a pas de base —, rien ne se propose, et la raison
-    // le nomme.
-    refus: "proposition/facture_d_origine",
+    // Règle du CEO, 13 décembre 2026 : un avoir ne réclame plus sa facture
+    // d'origine. Sans facture rattachée — la mesure n'a pas de base —, il se
+    // propose en contre-passation de ce qu'il imprime, au côté lu, ET avec la
+    // réserve qui dit le solde provisoire. Jamais un achat : le 401 au débit.
+    attendu: AVOIR_SIMPLE,
+    reserve: "facture_d_origine_non_rattachee",
   },
   {
     /*
@@ -937,8 +951,9 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     nom: "titré « إشعار دائن » (avoir, en arabe), aux montants positifs : jamais un achat",
     provenance: "jeu synthétique, cas 047 (outils/jeu-synthetique/cas/047.json)",
     lecture: facture({ ...SIMPLE, titre: "إشعار دائن رقم 2026/0045" }),
-    attendu: null,
-    refus: "proposition/facture_d_origine",
+    // Comme l'avoir français (règle du 13 décembre 2026).
+    attendu: AVOIR_SIMPLE,
+    reserve: "facture_d_origine_non_rattachee",
   },
   {
     /*
