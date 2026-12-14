@@ -54,8 +54,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CabinetProvider } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
+import { EcritureLibre } from "@/components/malica/ecriture-libre";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { useDossierCourant } from "@/components/malica/dossier-courant";
+import { ONGLETS_DES_LIVRES } from "@/hooks/use-dossier-des-livres";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
 import {
   EmptyState,
@@ -154,16 +156,8 @@ function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
  * jour, les immobilisations, les stocks, la banque, les PV et les cours. Les échéances et le
  * logiciel ont leur propre entrée ; les propositions s'ouvrent depuis Aujourd'hui et la banque.
  */
-const ONGLETS_DES_LIVRES: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
-  { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
-  { to: "/cabinet/immobilisations", label: "cab.nav.immo", icon: Building2 },
-  { to: "/cabinet/stocks", label: "cab.nav.stocks", icon: Boxes },
-  { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
-  { to: "/cabinet/pv", label: "cab.nav.pv", icon: FileText },
-  { to: "/cabinet/cours", label: "cab.nav.cours", icon: Coins },
-];
-/** Les écrans des livres : les onglets, et les propositions, qui gardent la bande d'onglets. */
-const ECRANS_DES_LIVRES: Array<{ to: string; label: MessageKey }> = [
+/** Les écrans des livres : les onglets, et les propositions, qui en suivent le dossier. */
+const ECRANS_DES_LIVRES: ReadonlyArray<{ to: string; label: MessageKey }> = [
   ...ONGLETS_DES_LIVRES,
   { to: "/cabinet/propositions", label: "cab.nav.propositions" },
 ];
@@ -475,22 +469,10 @@ function Coquille({
           cabinetId={org.id}
           dossierAffiche={dossierAffiche}
         />
-        {/* La page du dossier porte son propre en-tête et ses onglets (maquette du 13/12). */}
-        {path.startsWith("/cabinet/dossier/") ? null : dossierAffiche ? (
-          <BandeauDossier
-            clientId={dossierAffiche}
-            clients={clients.data ?? []}
-            onChanger={(id) =>
-              void navigate({ to: "/cabinet/dossier/$clientId", params: { clientId: id } })
-            }
-          />
-        ) : sectionEnPastilles ? (
+        {/* Les livres et le dossier portent leur propre en-tête et leurs onglets (maquette). */}
+        {sectionEnPastilles ? (
           <div className="cab-lisible border-b border-border bg-sidebar">
             <PastillesDeLaSection section={sectionEnPastilles} />
-          </div>
-        ) : ECRANS_DES_LIVRES.some((o) => path.startsWith(o.to)) ? (
-          <div className="cab-lisible border-b border-border bg-sidebar">
-            <OngletsDesLivres clientId={null} />
           </div>
         ) : null}
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
@@ -978,11 +960,6 @@ function BarreDuHaut({
   const [ouverte, setOuverte] = useState(false);
   const champ = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
-  /*
-   * « Écriture libre » (décision du 14 décembre 2026) : le justificatif d'abord, dans le dossier
-   * d'un client en cours ; sa revue s'ouvre ensuite pour saisir l'écriture. Pas d'écriture sans pièce.
-   */
-  const [libre, setLibre] = useState(false);
   const enCours = clients.filter((c) => c.engagementStatus === "actif" && !c.archive);
   const clientDeDepart =
     enCours.find((c) => c.tenantId === dossierAffiche)?.tenantId ?? enCours[0]?.tenantId ?? null;
@@ -1052,30 +1029,14 @@ function BarreDuHaut({
         ) : null}
       </div>
       {clientDeDepart ? (
-        <button
-          type="button"
+        <EcritureLibre
           className="cb-pilule"
-          onClick={() => setLibre(true)}
-          aria-label={t("cab.depot.titre.libre")}
-          title={t("cab.depot.lede.libre")}
-          aria-haspopup="dialog"
+          clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
+          clientId={clientDeDepart}
         >
           <Plus size={16} aria-hidden />
           <span className="cb-pilule-mot">{t("cab.depot.titre.libre")}</span>
-        </button>
-      ) : null}
-      {libre && clientDeDepart ? (
-        <DeposerUnDocument
-          aSaisir
-          clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
-          echeances={[]}
-          clientId={clientDeDepart}
-          onFermer={() => setLibre(false)}
-          onDepose={(pieceId) => {
-            setLibre(false);
-            void navigate({ to: "/cabinet/piece/$pieceId", params: { pieceId } });
-          }}
-        />
+        </EcritureLibre>
       ) : null}
       <Link
         to="/cabinet/conseil"
@@ -1208,102 +1169,5 @@ function PageHorsDuRole() {
         {t("cab.horsDuRole.retour")}
       </Link>
     </section>
-  );
-}
-
-/* --------------------------------------------------- le bandeau de dossier */
-
-function BandeauDossier({
-  clientId,
-  clients,
-  onChanger,
-}: {
-  clientId: string;
-  clients: ClientSummary[];
-  onChanger: (id: string) => void;
-}) {
-  const { t } = useI18n();
-  const client = clients.find((c) => c.tenantId === clientId) ?? null;
-  return (
-    // `cab-lisible` : le bandeau vit hors du contenu, ses cibles aussi doivent
-    // tenir sous le doigt (mesure du 5 novembre 2026).
-    <div className="cab-lisible border-b border-foreground bg-sidebar">
-      <div className="flex flex-wrap items-center gap-3.5 px-4 pt-3 sm:px-6 lg:px-9">
-        <Link
-          to="/cabinet/clients"
-          aria-label={t("cab.dossier.back")}
-          title={t("cab.dossier.back")}
-          className="flex h-11 w-11 shrink-0 items-center justify-center border border-border bg-card lg:h-[30px] lg:w-[30px]"
-        >
-          <ChevronLeft size={13} />
-        </Link>
-        <div className="min-w-0">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            {t("cab.dossier.kicker")}
-          </p>
-          <p className="mt-1 flex flex-wrap items-baseline gap-2.5">
-            <span className="text-[16px] font-semibold tracking-[-0.015em]">
-              {client?.name ?? "…"}
-            </span>
-            {client?.legalId ? (
-              <span className="num text-[10.5px] text-muted-foreground">{client.legalId}</span>
-            ) : null}
-          </p>
-        </div>
-        <span className="flex-1" />
-        <label className="flex items-center gap-2">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t("cab.dossier.change")}
-          </span>
-          <select
-            value={clientId}
-            onChange={(e) => onChanger(e.target.value)}
-            aria-label={t("cab.dossier.change")}
-            className="max-w-[240px] border border-border bg-card px-2.5 py-1.5 text-[12.5px]"
-          >
-            {dossiersAOuvrir(clients).map((c) => (
-              <option key={c.tenantId} value={c.tenantId}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <OngletsDesLivres clientId={clientId} />
-    </div>
-  );
-}
-
-/**
- * Les livres d'un client en pastilles, comme la maquette du 13 décembre :
- * Échéances d'abord, puis le journal, les registres, la banque, les PV,
- * les cours et l'export. Sans dossier courant, la synthèse n'a pas de place.
- */
-function OngletsDesLivres({ clientId }: { clientId: string | null }) {
-  const { t } = useI18n();
-  return (
-    <nav aria-label={t("cab.nav.livres")} className="cb-livres-onglets overflow-x-auto">
-      {clientId ? (
-        <Link
-          to="/cabinet/dossier/$clientId"
-          params={{ clientId }}
-          className="cb-puce cb-onglet-livre"
-          activeOptions={{ exact: true }}
-          activeProps={{ "aria-current": "page" }}
-        >
-          {t("cab.dossier.tab.synthese")}
-        </Link>
-      ) : null}
-      {ONGLETS_DES_LIVRES.map((o) => (
-        <Link
-          key={o.to}
-          to={o.to}
-          className="cb-puce cb-onglet-livre"
-          activeProps={{ "aria-current": "page" }}
-        >
-          {t(o.label)}
-        </Link>
-      ))}
-    </nav>
   );
 }

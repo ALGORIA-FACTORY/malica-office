@@ -2984,23 +2984,13 @@
 /* --------------------------- Livres : les onglets en pastilles (maquette 13/12) */
 [data-surface="comptabilite"] .cb-livres-onglets {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 12px 16px 14px;
-  scrollbar-width: thin;
-}
-@media (min-width: 640px) {
-  [data-surface="comptabilite"] .cb-livres-onglets {
-    padding-inline: 24px;
-  }
-}
-@media (min-width: 1024px) {
-  [data-surface="comptabilite"] .cb-livres-onglets {
-    padding-inline: 36px;
-  }
+  flex-wrap: wrap;
+  gap: 6px;
 }
 [data-surface="comptabilite"] .cb-onglet-livre {
   flex: none;
+  height: 40px;
+  padding-inline: 16px;
   text-decoration: none;
 }
 [data-surface="comptabilite"] .cb-onglet-livre:hover {
@@ -3010,6 +3000,13 @@
   background: var(--cb-tx);
   border-color: var(--cb-tx);
   color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-onglet-livre .cb-compte {
+  min-width: 20px;
+  height: 20px;
+  background: var(--cb-ams);
+  color: var(--cb-am);
+  font-size: 11px;
 }
 
 /* --------------------------- Conseil fiscal : deux volets (maquette 13/12) */
@@ -4248,5 +4245,34 @@
   [data-surface="comptabilite"] .cb-livre-ligne > [data-fin] {
     grid-column: 2;
     grid-row: 1;
+  }
+}
+[data-surface="comptabilite"] .cb-livre-lien {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-livre-lien:hover {
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-vide {
+  padding: 28px 20px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 20px;
+  background: var(--cb-sf);
+  color: var(--cb-t2);
+  font-size: 14px;
+  text-align: center;
+}
+/* Imprimer un livre : la page seule, sans le rail, la barre ni les gestes. */
+@media print {
+  [data-surface="comptabilite"]:has(.cb-imprimable)
+    :is(.cb-rail, .cab-topbar, .cb-livre-gestes, .cb-livres-onglets, .cb-choix-dossier svg) {
+    display: none !important;
   }
 }
