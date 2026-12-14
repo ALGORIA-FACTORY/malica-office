@@ -21,6 +21,10 @@ pub struct Entree {
     /// rendue à côté de la sortie active, qu'elle ne change pas (`lib.rs`, `solve`).
     #[serde(default)]
     pub ombre: Option<Ombre>,
+    /// La passe d'ombre des rangées candidates (Lot 4) se joue avec ce drapeau : les lignes
+    /// y rattachent les rangées voisines. Posé par le moteur, jamais par l'appelant.
+    #[serde(default)]
+    pub rangees_candidates: bool,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -496,4 +500,8 @@ pub struct Ombre {
     /// l'actif et les formes en mode ombre. Présent, le moteur rejoue la pièce avec lui.
     #[serde(default)]
     pub lexique_des_lignes: Option<LexiqueDesLignes>,
+    /// Les rangées candidates (`lecture.ombre_rangees_candidates`, Lot 4) : allumées, le
+    /// moteur rejoue la pièce où une rangée sans ligne se rattache à sa voisine.
+    #[serde(default)]
+    pub rangees_candidates: bool,
 }

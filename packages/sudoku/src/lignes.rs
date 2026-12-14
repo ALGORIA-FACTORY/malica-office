@@ -150,6 +150,10 @@ pub struct LignesSortie {
     /// autres montants) ne partagent aucun jeton. Une mesure : elle ne change aucune décision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub appuis_disjoints: Option<bool>,
+    /// Des rangées voisines se rattacheraient (`rattacher_les_rangees`) : la passe d'ombre des
+    /// rangées candidates (Lot 4) a quelque chose à rejouer. Jamais écrit dans la sortie.
+    #[serde(skip)]
+    pub rattachables: bool,
 }
 
 /// Un montant lu fort que rien ne cite, et pourquoi.
@@ -864,6 +868,7 @@ fn sans_lexique(pourquoi: &'static str) -> LignesSortie {
         pourquoi: Some(pourquoi),
         montants_non_cites: Vec::new(),
         appuis_disjoints: None,
+        rattachables: false,
     }
 }
 
@@ -1619,6 +1624,7 @@ pub fn prouver(
         pourquoi: None,
         montants_non_cites: Vec::new(),
         appuis_disjoints: None,
+        rattachables: false,
     };
 
     let droits = redresses(&entree.jetons);
@@ -1636,6 +1642,19 @@ pub fn prouver(
             let retournee: Vec<usize> = r.iter().rev().copied().collect();
             if !ctx.triplets(&retournee, true).is_empty() {
                 *r = retournee;
+            }
+        }
+    }
+    // Les rangées candidates (Lot 4, en ombre) : une rangée sans ligne se rattache à sa
+    // voisine du dessus ou du dessous. Dans l'actif, seulement le signe que la passe d'ombre
+    // aurait à rejouer ; dans cette passe, les rangées rattachées.
+    let mut rattachables = false;
+    if entree.rangees_candidates || entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates) {
+        if let Some(r) = rattacher_les_rangees(&ctx, &rangs, &droits) {
+            if entree.rangees_candidates {
+                rangs = r;
+            } else {
+                rattachables = true;
             }
         }
     }
@@ -1679,6 +1698,7 @@ pub fn prouver(
             None => {
                 let mut l = vide("absent");
                 l.pourquoi = Some("aucune_rangee");
+                l.rattachables = rattachables;
                 l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
                 return (l, "non_evaluable");
             }
@@ -1780,6 +1800,7 @@ pub fn prouver(
         if instances.is_empty() {
             let mut l = vide("signale");
             l.pourquoi = pourquoi;
+            l.rattachables = rattachables;
             l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
             return (l, verdict);
         }
@@ -1838,6 +1859,7 @@ pub fn prouver(
             pourquoi,
             montants_non_cites,
             appuis_disjoints: None,
+            rattachables,
         };
         return (sortie, verdict);
     }
@@ -1860,8 +1882,132 @@ pub fn prouver(
         pourquoi: None,
         montants_non_cites,
         appuis_disjoints,
+        rattachables,
     };
     (sortie, "verifiee")
+}
+
+/// L'écart vertical (en hauteurs de jeton) au-delà duquel deux rangées ne sont plus voisines :
+/// une ligne blanche les sépare.
+const ECART_DES_RANGEES_VOISINES: f64 = 1.0;
+
+/// Les rangées candidates (Lot 4, 14 décembre 2026, en ombre) : un reçu imprime un article
+/// sur deux lignes (« Stylo bleu        215,705 » puis « 7 x 30,815 »), et aucune des deux
+/// rangées ne ferme seule q × p = m. Une rangée sans ligne se rattache à sa voisine
+/// immédiate (au-dessus ou au-dessous, même page, sans ligne blanche entre elles) quand
+/// l'autre n'a pas de ligne non plus et que leur réunion en a une. Unicité : une rangée qui
+/// se rattacherait des deux côtés ne se rattache à aucun (deux lectures possibles, aucune
+/// n'est choisie). Les trois cellules restent trois jetons distincts, et le montant n'est
+/// jamais un morceau du jeton de la quantité ou du prix (`triplets`). Une rangée lue de
+/// droite à gauche ne se rattache pas. Rien à rattacher : `None`.
+///
+/// La désignation vient d'une seule des deux rangées : exactement l'une porte des mots
+/// (lettres hors signes du lexique et hors taux préfixés), l'autre n'a que des chiffres.
+/// Deux rangées de mots ne se réunissent jamais (deux désignations voisines mêlées). La
+/// réunion se lit dans l'ordre : les mots de tête de la rangée de mots, jusqu'au premier
+/// écart de colonne, puis tout le reste par abscisse, pour que la désignation (« Vis 6 x
+/// 40 ») précède la quantité même quand la rangée des chiffres est en retrait sous elle.
+fn rattacher_les_rangees(
+    ctx: &Contexte,
+    rangs: &[Vec<usize>],
+    droits: &[Jeton],
+) -> Option<Vec<Vec<usize>>> {
+    let seule: Vec<bool> = rangs.iter().map(|r| !ctx.triplets(r, true).is_empty()).collect();
+    let rtl = |r: &[usize]| {
+        r.iter()
+            .any(|&k| crate::reperes::droite_a_gauche(&droits[k].texte))
+    };
+    let bornes = |r: &[usize]| {
+        let haut = r.iter().map(|&k| droits[k].y0).fold(f64::MAX, f64::min);
+        let bas = r.iter().map(|&k| droits[k].y1).fold(f64::MIN, f64::max);
+        let h = r
+            .iter()
+            .map(|&k| droits[k].y1 - droits[k].y0)
+            .fold(0.0, f64::max);
+        (haut, bas, h)
+    };
+    // un mot : des lettres, ni un signe du lexique (« x ») ni un taux préfixé (« T19% »)
+    let mot = |k: usize| {
+        let j = &droits[k];
+        j.texte.chars().any(char::is_alphabetic)
+            && !ctx.lex.operateur(&j.texte)
+            && ctx.taux_lus(j).is_empty()
+    };
+    let de_mots: Vec<bool> = rangs.iter().map(|r| r.iter().any(|&k| mot(k))).collect();
+    let par_x = |v: &mut Vec<usize>| {
+        v.sort_by(|&x, &y| {
+            droits[x]
+                .x0
+                .partial_cmp(&droits[y].x0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    };
+    // la désignation : les mots de tête de la rangée de mots, jusqu'au premier écart de
+    // colonne (`ECART_DE_COLONNE`) ; puis le reste des deux rangées par abscisse
+    let reunion = |mots: &[usize], chiffres: &[usize]| -> Option<Vec<usize>> {
+        let mut tete: Vec<usize> = mots.to_vec();
+        par_x(&mut tete);
+        let fin = (1..tete.len())
+            .find(|&i| {
+                let (g, d) = (&droits[tete[i - 1]], &droits[tete[i]]);
+                let h = (g.y1 - g.y0).max(d.y1 - d.y0);
+                d.x0 - g.x1 > ECART_DE_COLONNE * h
+            })
+            .unwrap_or(tete.len());
+        if !tete[..fin].iter().any(|&k| mot(k)) {
+            return None;
+        }
+        let mut reste: Vec<usize> = tete.split_off(fin);
+        reste.extend_from_slice(chiffres);
+        par_x(&mut reste);
+        tete.extend(reste);
+        Some(tete)
+    };
+    let reunir = |i: usize| -> Option<Vec<usize>> {
+        if de_mots[i] {
+            reunion(&rangs[i], &rangs[i + 1])
+        } else {
+            reunion(&rangs[i + 1], &rangs[i])
+        }
+    };
+    let mut paires: Vec<usize> = Vec::new();
+    for i in 0..rangs.len().saturating_sub(1) {
+        let (a, b) = (&rangs[i], &rangs[i + 1]);
+        if seule[i] || seule[i + 1] || rtl(a) || rtl(b) || de_mots[i] == de_mots[i + 1] {
+            continue;
+        }
+        if droits[a[0]].page != droits[b[0]].page {
+            continue;
+        }
+        let ((_, bas_a, ha), (haut_b, _, hb)) = (bornes(a), bornes(b));
+        if haut_b - bas_a > ECART_DES_RANGEES_VOISINES * ha.max(hb) {
+            continue;
+        }
+        if reunir(i).is_some_and(|r| !ctx.triplets(&r, true).is_empty()) {
+            paires.push(i);
+        }
+    }
+    // une rangée prise dans deux réunions possibles n'est prise dans aucune
+    let retenues: Vec<usize> = paires
+        .iter()
+        .copied()
+        .filter(|&i| !paires.contains(&(i + 1)) && (i == 0 || !paires.contains(&(i - 1))))
+        .collect();
+    if retenues.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(rangs.len());
+    let mut i = 0;
+    while i < rangs.len() {
+        if retenues.contains(&i) {
+            out.push(reunir(i)?);
+            i += 2;
+        } else {
+            out.push(rangs[i].clone());
+            i += 1;
+        }
+    }
+    Some(out)
 }
 
 /// La garde des lignes d'une passe d'ombre (Lot 3, 14 décembre 2026) : des lignes prouvées
