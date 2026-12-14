@@ -13,14 +13,17 @@
  * derrière les boutons de l'en-tête ou dans des sections repliables : ils
  * n'écrasent plus la lecture.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { ClientPicker } from "@/components/malica/ClientPicker";
-import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
+import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
+import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import {
   ActionButton,
   EmptyState,
@@ -41,12 +44,14 @@ import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { cn } from "@/lib/utils";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import { office } from "@/verticals/malica-office/composition";
-import type { StockItem } from "@malica/socle/ports/repositories";
+import type { StockItem, StockMouvementRow } from "@malica/socle/ports/repositories";
 import {
   computeStock,
   computeStockDepreciation,
   computeStockVariation,
 } from "@malica/socle/engines/stock/valorisation";
+
+const SENS = { entree: "cab.stocks.sens.entree", sortie: "cab.stocks.sens.sortie" } as const;
 
 export const Route = createFileRoute("/_authenticated/cabinet/stocks")({
   head: () => ({
@@ -131,9 +136,7 @@ function emptyMouvementForm(): MouvementForm {
 function CabinetStocks() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const dossierCourant = useDossierCourant();
   const qc = useQueryClient();
-  const [tenantId, setTenantId] = useState<string | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
   const [form, setForm] = useState<ItemForm | null>(null);
   const [mouvement, setMouvement] = useState<MouvementForm>(emptyMouvementForm);
@@ -143,17 +146,11 @@ function CabinetStocks() {
   const [depOuvert, setDepOuvert] = useState(false);
   const [ecrituresOuvert, setEcrituresOuvert] = useState(false);
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
-  const rows = clients.data ?? [];
-  const client =
-    rows.find((c) => c.tenantId === tenantId) ??
-    // Sans choix ici, l'onglet s'ouvre sur le dossier courant du cabinet.
-    rows.find((c) => c.tenantId === dossierCourant?.id) ??
-    rows[0] ??
-    null;
+  // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
+  const { clients: rows, dossier } = useDossierDesLivres();
+  const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  /** La feuille d'inventaire : les quantités théoriques, à compter et à imprimer. */
+  const [feuille, setFeuille] = useState(false);
 
   const pack = useQuery({
     queryKey: ["pack", client?.jurisdiction],
@@ -176,7 +173,7 @@ function CabinetStocks() {
     enabled: !!client,
   });
   const itemRows = items.data ?? [];
-  const item = itemRows.find((i) => i.id === itemId) ?? itemRows[0] ?? null;
+  const item = itemRows.find((i) => i.id === itemId) ?? null;
 
   const mouvements = useQuery({
     queryKey: ["stock-mouvements", client?.tenantId, item?.id],
@@ -231,11 +228,68 @@ function CabinetStocks() {
   }, [item, params.data, client, mouvements.data, t]);
   const valo = lecture?.valo ?? null;
 
+  // ---------------------------------------------------- le registre des articles
+  // Chaque article valorisé par le Socle, depuis ses mouvements (le même cache que sa fiche).
+  const mouvementsDesArticles = useQueries({
+    queries: itemRows.map((i) => ({
+      queryKey: ["stock-mouvements", client?.tenantId, i.id],
+      queryFn: () => office().stocks.mouvements(client!.tenantId, i.id),
+      enabled: !!client,
+    })),
+  });
+
   // ------------------------------------------------------- variation d'inventaire
   // Le mois du cabinet, à son fuseau, tant que le comptable n'en choisit pas un autre.
   const moisDuCabinet = useMoisDuCabinet();
   const [periodeChoisie, setPeriod] = useState<string | null>(null);
   const period = periodeChoisie ?? moisDuCabinet;
+  const registre = itemRows.map((i, n) => {
+    const mv = mouvementsDesArticles[n]?.data;
+    if (!mv || !params.data || !client) return { i, mv: mv ?? null, valo: null };
+    try {
+      const v = computeStock(
+        {
+          currency: i.devise || client.currency,
+          decimals: params.data.moneyDecimals,
+          quantiteDecimals: params.data.stockQuantiteDecimals,
+          methode: i.methode ?? params.data.stockMethode,
+        },
+        mv.map((m) => ({
+          at: m.at,
+          sens: m.sens,
+          quantite: m.quantite,
+          cout_unitaire: m.coutUnitaire,
+          reference: m.reference,
+        })),
+      );
+      return { i, mv, valo: v };
+    } catch {
+      // Un article que le moteur refuse se dit dans sa fiche ; le registre ne devine pas.
+      return { i, mv, valo: null };
+    }
+  });
+  const registreLu = !!params.data && registre.length > 0 && registre.every((r) => r.valo !== null);
+  // Le stock du registre au début et à la fin du mois lu : la valeur après le dernier
+  // mouvement qui précède le mois, puis après le dernier qui lui appartient.
+  const valeurAu = (v: NonNullable<(typeof registre)[number]["valo"]>, avant: boolean) =>
+    v.lignes.filter((l) => (avant ? l.at.slice(0, 7) < period : l.at.slice(0, 7) <= period)).at(-1)
+      ?.valeur_apres ?? "0";
+  const tuilesDuStock =
+    registreLu && params.data && client
+      ? computeStockVariation({
+          currency: client.currency,
+          decimals: params.data.moneyDecimals,
+          period,
+          initial: sommeDecimale(
+            registre.map((r) => valeurAu(r.valo!, true)),
+            params.data.moneyDecimals,
+          ),
+          final: sommeDecimale(
+            registre.map((r) => valeurAu(r.valo!, false)),
+            params.data.moneyDecimals,
+          ),
+        })
+      : null;
   const [invDate, setInvDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Le stock initial de la période est le final de la dernière période constatée
@@ -458,6 +512,10 @@ function CabinetStocks() {
   const devise = valo?.currency ?? item?.devise ?? client?.currency ?? "";
 
   // ---------------------------------------------------------------- lecture
+  const jourCourt = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
+      new Date(`${iso.slice(0, 10)}T00:00:00Z`),
+    );
   const dateLisible = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
       day: "2-digit",
@@ -474,9 +532,6 @@ function CabinetStocks() {
 
   // La méthode se lit dans le résultat du moteur, à défaut sur l'article, à défaut au pack.
   const methode = valo?.methode ?? item?.methode ?? params.data?.stockMethode ?? null;
-  const kicker = methode
-    ? t("cab.stocks.kicker", { methode: t(`cab.stocks.method.${methode}`), mois: moisLong(period) })
-    : moisLong(period);
 
   const categorie = form ? categoryRows.find((c) => c.id === form.categoryId) : undefined;
 
@@ -493,737 +548,856 @@ function CabinetStocks() {
     cout: t("cab.stocks.cu.apres"),
   };
 
+  const formulaire = form ? (
+    <form
+      className="space-y-4 border border-border bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        saveItem.mutate(form);
+      }}
+    >
+      <SectionTitle>{form.id ? t("cab.stocks.edit") : t("cab.stocks.new")}</SectionTitle>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="space-y-1">
+          <span className={LABEL}>{t("cab.stocks.category")}</span>
+          <select
+            className={`${FIELD} w-full`}
+            value={form.categoryId}
+            disabled={!!form.id}
+            required={!form.id}
+            onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+          >
+            <option value="">—</option>
+            {categoryRows.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className={LABEL}>{t("cab.stocks.reference")}</span>
+          <input
+            className={`${FIELD} num w-full`}
+            value={form.reference}
+            disabled={!!form.id}
+            required
+            onChange={(e) => setForm({ ...form, reference: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1">
+          <span className={LABEL}>{t("cab.stocks.designation")}</span>
+          <input
+            className={`${FIELD} w-full`}
+            value={form.designation}
+            required
+            onChange={(e) => setForm({ ...form, designation: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1">
+          <span className={LABEL}>{t("cab.stocks.unite")}</span>
+          <input
+            className={`${FIELD} w-full`}
+            value={form.unite}
+            required
+            onChange={(e) => setForm({ ...form, unite: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1">
+          <span className={LABEL}>{t("cab.stocks.method")}</span>
+          <select
+            className={`${FIELD} w-full`}
+            value={form.methode}
+            onChange={(e) => setForm({ ...form, methode: e.target.value as ItemForm["methode"] })}
+          >
+            <option value="cump">{t("cab.stocks.method.cump")}</option>
+            <option value="fifo">{t("cab.stocks.method.fifo")}</option>
+          </select>
+        </label>
+        {form.id ? (
+          <label className="space-y-1">
+            <span className={LABEL}>{t("cab.stocks.active")}</span>
+            <select
+              className={`${FIELD} w-full`}
+              value={form.active ? "1" : "0"}
+              onChange={(e) => setForm({ ...form, active: e.target.value === "1" })}
+            >
+              <option value="1">{t("cab.stocks.yes")}</option>
+              <option value="0">{t("cab.stocks.no")}</option>
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {categorie ? (
+        <p className="text-[11px] text-muted-foreground">
+          <span className="num">
+            {t("cab.stocks.comptes", {
+              stock: categorie.accountStock,
+              variation: categorie.accountVariation,
+              provision: categorie.accountProvision,
+            })}
+          </span>
+          {categorie.legalReference ? (
+            <span className="mt-0.5 block text-signal-info">{categorie.legalReference}</span>
+          ) : null}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <ActionButton variant="ink" type="submit" disabled={saveItem.isPending}>
+          {t("cab.stocks.save")}
+        </ActionButton>
+        <ActionButton onClick={() => setForm(null)}>{t("cab.stocks.cancel")}</ActionButton>
+      </div>
+    </form>
+  ) : null;
+
+  const dernierMouvement = (mv: readonly StockMouvementRow[] | null) => {
+    const m = mv ? [...mv].sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1) : undefined;
+    return m ? `${t(SENS[m.sens])} ${jourCourt(m.at)}` : "—";
+  };
+
   return (
-    <div className="cab-lisible space-y-8">
-      {/* ---- masthead */}
-      <EnTeteCabinet
-        surtitre={kicker}
-        titre={t("cab.stocks.title")}
-        chapeau={
-          item ? (
-            <>
-              <span className="num">{item.reference}</span> · {item.designation} · {item.unite}
-            </>
-          ) : null
-        }
-        actions={
-          rows.length > 0 ? (
-            <div className="flex flex-wrap items-end gap-2">
-              <ClientPicker
-                label={t("cab.queue.client")}
-                clients={rows}
-                value={client?.tenantId ?? null}
-                onChange={(id) => {
-                  setTenantId(id);
-                  const choisi = rows.find((c) => c.tenantId === id);
-                  if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
-                  setItemId(null);
-                }}
-              />
-              {itemRows.length > 0 ? (
-                <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide">
-                  <span className="text-muted-foreground">{t("cab.stocks.article")}</span>
-                  <select
-                    value={item?.id ?? ""}
-                    onChange={(e) => setItemId(e.target.value)}
-                    className="max-w-[260px] border border-border bg-card px-3 py-2 text-[13px] font-normal normal-case tracking-normal"
-                  >
-                    {itemRows.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.reference} · {i.designation}
-                        {i.active ? "" : ` · ${t("cab.stocks.inactif")}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              {/* La méthode proposée au nouvel article est celle du pack : sans pack lu, pas de proposition. */}
-              {params.data ? (
-                <ActionButton onClick={() => setForm(emptyItemForm(params.data.stockMethode))}>
-                  {t("cab.stocks.new")}
-                </ActionButton>
-              ) : null}
-              {item ? (
-                <ActionButton
-                  variant={mouvOuvert ? "ink" : "stone"}
-                  onClick={() => setMouvOuvert((o) => !o)}
-                >
-                  {t("cab.stocks.mouvement.nouveau")}
-                </ActionButton>
-              ) : null}
-            </div>
-          ) : null
+    <div className="cb-page">
+      <EnteteDesLivres
+        gestes={
+          <>
+            <button
+              type="button"
+              className="cb-bouton"
+              disabled={!registreLu || itemRows.length === 0}
+              onClick={() => setFeuille(true)}
+            >
+              {t("cab.stocks.feuille")}
+            </button>
+            {/* La méthode proposée au nouvel article est celle du pack : sans pack lu, pas de proposition. */}
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein=""
+              disabled={!params.data}
+              onClick={() => params.data && setForm(emptyItemForm(params.data.stockMethode))}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("cab.stocks.new")}
+            </button>
+          </>
         }
       />
 
       {[lecture?.erreur, error]
         .filter((m): m is string => !!m)
         .map((m) => (
-          <p
-            key={m}
-            role="alert"
-            className="border border-s-2 border-border border-s-signal-stop bg-card px-3 py-2 text-[12.5px]"
-          >
+          <p key={m} role="alert" className="text-[13px] text-signal-stop">
             {m}
           </p>
         ))}
 
-      {/* ---- l'article, à créer ou à corriger */}
-      {form ? (
-        <form
-          className="space-y-4 border border-border bg-card p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveItem.mutate(form);
-          }}
-        >
-          <SectionTitle>{form.id ? t("cab.stocks.edit") : t("cab.stocks.new")}</SectionTitle>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="space-y-1">
-              <span className={LABEL}>{t("cab.stocks.category")}</span>
-              <select
-                className={`${FIELD} w-full`}
-                value={form.categoryId}
-                disabled={!!form.id}
-                required={!form.id}
-                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-              >
-                <option value="">—</option>
-                {categoryRows.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className={LABEL}>{t("cab.stocks.reference")}</span>
-              <input
-                className={`${FIELD} num w-full`}
-                value={form.reference}
-                disabled={!!form.id}
-                required
-                onChange={(e) => setForm({ ...form, reference: e.target.value })}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className={LABEL}>{t("cab.stocks.designation")}</span>
-              <input
-                className={`${FIELD} w-full`}
-                value={form.designation}
-                required
-                onChange={(e) => setForm({ ...form, designation: e.target.value })}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className={LABEL}>{t("cab.stocks.unite")}</span>
-              <input
-                className={`${FIELD} w-full`}
-                value={form.unite}
-                required
-                onChange={(e) => setForm({ ...form, unite: e.target.value })}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className={LABEL}>{t("cab.stocks.method")}</span>
-              <select
-                className={`${FIELD} w-full`}
-                value={form.methode}
-                onChange={(e) =>
-                  setForm({ ...form, methode: e.target.value as ItemForm["methode"] })
-                }
-              >
-                <option value="cump">{t("cab.stocks.method.cump")}</option>
-                <option value="fifo">{t("cab.stocks.method.fifo")}</option>
-              </select>
-            </label>
-            {form.id ? (
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.active")}</span>
-                <select
-                  className={`${FIELD} w-full`}
-                  value={form.active ? "1" : "0"}
-                  onChange={(e) => setForm({ ...form, active: e.target.value === "1" })}
-                >
-                  <option value="1">{t("cab.stocks.yes")}</option>
-                  <option value="0">{t("cab.stocks.no")}</option>
-                </select>
-              </label>
-            ) : null}
-          </div>
-          {categorie ? (
-            <p className="text-[11px] text-muted-foreground">
-              <span className="num">
-                {t("cab.stocks.comptes", {
-                  stock: categorie.accountStock,
-                  variation: categorie.accountVariation,
-                  provision: categorie.accountProvision,
-                })}
-              </span>
-              {categorie.legalReference ? (
-                <span className="mt-0.5 block text-signal-info">{categorie.legalReference}</span>
-              ) : null}
-            </p>
-          ) : null}
-          <div className="flex gap-2">
-            <ActionButton variant="ink" type="submit" disabled={saveItem.isPending}>
-              {t("cab.stocks.save")}
-            </ActionButton>
-            <ActionButton onClick={() => setForm(null)}>{t("cab.stocks.cancel")}</ActionButton>
-          </div>
-        </form>
-      ) : null}
-
       {rows.length === 0 ? (
-        <EmptyState>{t("cab.clients.empty")}</EmptyState>
+        <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : pack.data === null ? (
         // Sans pack en vigueur, ni décimales ni méthode : on le dit, on ne devine pas (R4).
-        <EmptyState>{t("pack.none")}</EmptyState>
-      ) : items.isPending ? (
-        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-      ) : !item ? (
-        <EmptyState>{t("cab.stocks.empty")}</EmptyState>
+        <p className="cb-vide">{t("pack.none")}</p>
       ) : (
         <>
-          {/* ---- le mouvement, derrière le bouton de l'en-tête */}
-          {mouvOuvert ? (
-            <form
-              className="grid gap-3 border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addMouvement.mutate(mouvement);
-              }}
-            >
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.sens")}</span>
-                <select
-                  className={`${FIELD} w-full`}
-                  value={mouvement.sens}
-                  onChange={(e) =>
-                    setMouvement({ ...mouvement, sens: e.target.value as MouvementForm["sens"] })
-                  }
-                >
-                  <option value="entree">{t("cab.stocks.sens.entree")}</option>
-                  <option value="sortie">{t("cab.stocks.sens.sortie")}</option>
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.date")}</span>
-                <input
-                  type="date"
-                  className={`${FIELD} num w-full`}
-                  value={mouvement.at}
-                  required
-                  onChange={(e) => setMouvement({ ...mouvement, at: e.target.value })}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.qty")}</span>
-                <input
-                  inputMode="decimal"
-                  className={`${FIELD} num w-full`}
-                  value={mouvement.quantite}
-                  required
-                  onChange={(e) => setMouvement({ ...mouvement, quantite: e.target.value })}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.cu")}</span>
-                <input
-                  inputMode="decimal"
-                  className={`${FIELD} num w-full`}
-                  value={mouvement.coutUnitaire}
-                  disabled={mouvement.sens === "sortie"}
-                  required={mouvement.sens === "entree"}
-                  onChange={(e) => setMouvement({ ...mouvement, coutUnitaire: e.target.value })}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className={LABEL}>{t("cab.stocks.ref")}</span>
-                <input
-                  className={`${FIELD} num w-full`}
-                  value={mouvement.reference}
-                  onChange={(e) => setMouvement({ ...mouvement, reference: e.target.value })}
-                />
-              </label>
-              <div className="flex items-end">
-                <ActionButton variant="ink" type="submit" disabled={addMouvement.isPending}>
-                  {t("cab.stocks.addmouv")}
-                </ActionButton>
-              </div>
-            </form>
+          <TuilesDuLivre
+            tuiles={[
+              { cle: "articles", intitule: t("cab.stocks.kpi.articles"), valeur: itemRows.length },
+              {
+                cle: "initial",
+                intitule: t("cab.stocks.kpi.initial"),
+                valeur: tuilesDuStock ? montant(tuilesDuStock.initial, locale) : "—",
+              },
+              {
+                cle: "final",
+                intitule: t("cab.stocks.kpi.final"),
+                valeur: tuilesDuStock ? montant(tuilesDuStock.final, locale) : "—",
+              },
+              {
+                cle: "variation",
+                intitule: t("cab.stocks.kpi.variation"),
+                valeur: tuilesDuStock ? montantSigne(tuilesDuStock.variation, locale) : "—",
+                ...(tuilesDuStock &&
+                params.data &&
+                !estNul(tuilesDuStock.variation, params.data.moneyDecimals)
+                  ? { ton: Number(tuilesDuStock.variation) > 0 ? ("ok" as const) : ("ko" as const) }
+                  : {}),
+              },
+            ]}
+          />
+
+          {items.isPending ? (
+            <p role="status" className="text-[13px] text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          ) : itemRows.length === 0 ? (
+            <p className="cb-vide">{t("cab.stocks.empty")}</p>
+          ) : (
+            <TableauDuLivre
+              legende={t("cab.stocks.articles")}
+              colonnes={[
+                { titre: t("cab.stocks.article"), largeur: "minmax(0,1.6fr)" },
+                { titre: t("cab.stocks.qty"), largeur: "110px", fin: true, chiffres: true },
+                { titre: t("cab.stocks.cu"), largeur: "130px", fin: true, chiffres: true },
+                { titre: t("cab.stocks.valeur"), largeur: "130px", fin: true, chiffres: true },
+                { titre: t("cab.stocks.mouvement"), largeur: "130px", fin: true },
+              ]}
+              lignes={registre.map(({ i, mv, valo: v }) => {
+                const derniere = v?.lignes.at(-1);
+                return {
+                  cle: i.id,
+                  onOuvrir: () => {
+                    setForm(null);
+                    setItemId(i.id);
+                  },
+                  cellules: [
+                    <span key="a">
+                      {i.designation}
+                      {i.active ? null : (
+                        <span className="cb-surtitre block font-normal">
+                          {t("cab.stocks.inactif")}
+                        </span>
+                      )}
+                    </span>,
+                    v ? `${quantite(v.totals.quantite, locale)} ${i.unite}` : "—",
+                    derniere ? montant(derniere.cump, locale) : "—",
+                    v ? montant(v.totals.valeur, locale) : "—",
+                    dernierMouvement(mv),
+                  ],
+                };
+              })}
+            />
+          )}
+
+          {/* ---- l'article, à créer ou à corriger */}
+          {form && !form.id ? (
+            <FenetreLaterale titre={t("cab.stocks.new")} onFermer={() => setForm(null)}>
+              {formulaire}
+            </FenetreLaterale>
           ) : null}
 
-          <div className="grid gap-8 xl:grid-cols-[1.7fr_1fr]">
-            {/* ---- les mouvements valorisés */}
-            <section className="min-w-0 space-y-3">
-              <SectionTitle
-                action={
-                  valo && valo.lignes.length > 0 ? (
-                    <span className="num text-[10.5px] text-muted-foreground">
-                      {t("cab.stocks.totals", {
-                        quantite: quantite(valo.totals.quantite, locale),
-                        valeur: montant(valo.totals.valeur, locale),
-                        currency: valo.currency,
-                      })}
-                    </span>
-                  ) : null
-                }
-              >
-                {t("cab.stocks.mouvements.titre")}
-              </SectionTitle>
-
-              {mouvements.isPending || params.isPending ? (
-                <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-              ) : !valo || valo.lignes.length === 0 ? (
-                <EmptyState>{t("cab.stocks.nomouv")}</EmptyState>
-              ) : (
-                // Au téléphone, un mouvement par carte (`cab-table-empile`) : chaque
-                // valeur porte le nom de sa colonne.
-                <div className="cab-table-empile overflow-x-auto border border-border bg-card">
-                  <table className="min-w-full border-collapse text-[12.5px]">
-                    <caption className="sr-only">{t("cab.stocks.mouvements.titre")}</caption>
-                    <thead>
-                      <tr className="border-b border-foreground">
-                        {[
-                          [colMouvement.date, false],
-                          [colMouvement.sens, false],
-                          [colMouvement.quantite, true],
-                          [colMouvement.valeur, true],
-                          [colMouvement.apres, true],
-                          [colMouvement.cout, true],
-                        ].map(([h, fin]) => (
-                          <th
-                            key={String(h)}
-                            scope="col"
-                            className={cn(
-                              "whitespace-nowrap px-3 py-2 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground",
-                              fin ? "text-end" : "text-start",
-                            )}
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {valo.lignes.map((l, index) => (
-                        <tr
-                          key={`${l.at}-${index}`}
-                          className="border-b border-border last:border-b-0 hover:bg-secondary/60"
-                        >
-                          <td className="num whitespace-nowrap px-3 py-2 text-[11.5px]">
-                            {dateLisible(l.at)}
-                          </td>
-                          <td
-                            data-label={colMouvement.sens}
-                            className="whitespace-nowrap px-3 py-2"
-                          >
-                            <span className="inline-flex items-center gap-2">
-                              <span
-                                aria-hidden
-                                className={cn(
-                                  "inline-block h-[7px] w-[7px]",
-                                  l.sens === "entree" ? "bg-foreground" : "bg-muted-foreground",
-                                )}
-                              />
-                              {t(`cab.stocks.sens.${l.sens}`)}
-                            </span>
-                          </td>
-                          <td
-                            data-label={colMouvement.quantite}
-                            className="num whitespace-nowrap px-3 py-2 text-end font-medium"
-                          >
-                            {l.sens === "sortie"
-                              ? `−${quantite(l.quantite, locale)}`
-                              : quantite(l.quantite, locale)}
-                          </td>
-                          <td
-                            data-label={colMouvement.valeur}
-                            className="num whitespace-nowrap px-3 py-2 text-end font-medium"
-                          >
-                            {montant(l.valeur_mouvement, locale)}
-                          </td>
-                          <td
-                            data-label={colMouvement.apres}
-                            className="num whitespace-nowrap px-3 py-2 text-end font-medium"
-                          >
-                            {quantite(l.quantite_apres, locale)}
-                          </td>
-                          <td
-                            data-label={colMouvement.cout}
-                            className="num whitespace-nowrap px-3 py-2 text-end font-medium"
-                          >
-                            {montant(l.cump, locale)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {/* ---- la feuille d'inventaire : la quantité théorique, la case du comptage */}
+          {feuille ? (
+            <FenetreLaterale
+              titre={t("cab.stocks.feuille")}
+              lede={t("cab.stocks.feuille.lede", { date: jourCourt(new Date().toISOString()) })}
+              large
+              onFermer={() => setFeuille(false)}
+            >
+              <div className="cb-imprimable flex flex-col gap-4">
+                <TableauDuLivre
+                  legende={t("cab.stocks.feuille")}
+                  colonnes={[
+                    { titre: t("cab.stocks.article"), largeur: "minmax(0,1.6fr)" },
+                    {
+                      titre: t("cab.stocks.theorique"),
+                      largeur: "110px",
+                      fin: true,
+                      chiffres: true,
+                    },
+                    { titre: t("cab.stocks.compte"), largeur: "110px", fin: true },
+                  ]}
+                  lignes={registre.map(({ i, valo: v }) => ({
+                    cle: i.id,
+                    cellules: [
+                      `${i.reference} · ${i.designation}`,
+                      v ? `${quantite(v.totals.quantite, locale)} ${i.unite}` : "—",
+                      <span key="c" className="cb-case-a-remplir" aria-hidden />,
+                    ],
+                  }))}
+                />
+                <div>
+                  <button type="button" className="cb-bouton" onClick={() => window.print()}>
+                    {t("cab.jdj.imprimer")}
+                  </button>
                 </div>
-              )}
-            </section>
+              </div>
+            </FenetreLaterale>
+          ) : null}
 
-            {/* ---- la variation d'inventaire */}
-            <aside className="min-w-0 space-y-4">
-              <div className="border border-border bg-card p-4">
-                <p className={KICKER}>{t("cab.stocks.inventaire")}</p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <label className="space-y-1">
-                    <span className={LABEL}>{t("cab.stocks.period")}</span>
-                    <input
-                      type="month"
-                      className={`${FIELD} num w-full`}
-                      value={period}
-                      onChange={(e) => e.target.value && setPeriod(e.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className={LABEL}>{t("cab.stocks.invdate")}</span>
-                    <input
-                      type="date"
-                      className={`${FIELD} num w-full`}
-                      value={invDate}
-                      onChange={(e) => e.target.value && setInvDate(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <ul className="mt-4 space-y-3">
-                  {[
-                    {
-                      key: "initial",
-                      label: t("cab.stocks.initial"),
-                      detail: inventairePrecedent ? moisLong(inventairePrecedent.period) : null,
-                      value: variation ? montant(variation.initial, locale) : "—",
-                      fort: false,
-                      tone: "",
-                    },
-                    {
-                      key: "entrees",
-                      label: t("cab.stocks.var.entrees"),
-                      detail: null,
-                      value: duMois ? montantSigne(duMois.entrees, locale) : "—",
-                      fort: false,
-                      tone: "",
-                    },
-                    {
-                      key: "sorties",
-                      label: t("cab.stocks.var.sorties"),
-                      detail: null,
-                      value: duMois ? montant(duMois.sorties, locale) : "—",
-                      fort: false,
-                      tone: "",
-                    },
-                    {
-                      key: "final",
-                      label: t("cab.stocks.final"),
-                      detail: null,
-                      value: variation ? montant(variation.final, locale) : "—",
-                      fort: true,
-                      tone: "",
-                    },
-                    {
-                      key: "variation",
-                      label: t("cab.stocks.variation"),
-                      detail: null,
-                      value: variation ? montantSigne(variation.variation, locale) : "—",
-                      fort: true,
-                      tone: variation ? signe(variation.variation) : "",
-                    },
-                  ].map((v) => (
-                    <li
-                      key={v.key}
-                      className={cn(
-                        "flex items-baseline justify-between gap-3 border-t border-border pt-3",
-                        v.fort ? "font-semibold" : "text-text-2",
-                        v.tone,
-                      )}
-                    >
-                      <span className="text-[12.5px]">
-                        {v.label}
-                        {v.detail ? (
-                          <span className="num ms-1.5 text-[10.5px] font-normal text-muted-foreground">
-                            {v.detail}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="num whitespace-nowrap text-[13px]">{v.value}</span>
-                    </li>
-                  ))}
-                </ul>
+          {/* ---- la fiche de l'article : ses mouvements, son inventaire, sa dépréciation */}
+          {item ? (
+            <FenetreLaterale
+              titre={item.designation}
+              lede={
+                <>
+                  <span className="num">{item.reference}</span> · {item.unite}
+                  {methode ? ` · ${t(`cab.stocks.method.${methode}`)}` : ""}
+                </>
+              }
+              large
+              onFermer={() => {
+                setForm(null);
+                setItemId(null);
+              }}
+            >
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={
-                    !inventaireConstatable || periodeDejaConstatee || constaterInventaire.isPending
-                  }
-                  onClick={() => constaterInventaire.mutate()}
-                  className="mt-5 w-full border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background transition-colors hover:border-marigold hover:bg-marigold hover:text-foreground disabled:opacity-40 disabled:hover:border-foreground disabled:hover:bg-foreground disabled:hover:text-background"
+                  className="cb-bouton"
+                  data-plein={mouvOuvert ? "" : undefined}
+                  onClick={() => setMouvOuvert((o) => !o)}
                 >
-                  {periodeDejaConstatee
-                    ? t("cab.stocks.invdone")
-                    : t("cab.stocks.constater.periode")}
+                  {t("cab.stocks.mouvement.nouveau")}
+                </button>
+                <button type="button" className="cb-bouton" onClick={() => setForm(fromItem(item))}>
+                  {t("cab.stocks.edit")}
                 </button>
               </div>
-
-              {inventaireRows.length > 0 ? (
-                <div className="border border-border bg-card p-4">
-                  <p className={KICKER}>{t("cab.stocks.historique")}</p>
-                  <ul className="mt-3 divide-y divide-border">
-                    {inventaireRows.map((i) => (
-                      <li
-                        key={i.id}
-                        className="flex items-baseline justify-between gap-3 py-2 text-[12.5px]"
+              {form && form.id === item.id ? formulaire : null}
+              <div className="flex flex-col gap-8">
+                {/* ---- le mouvement, derrière le bouton de l'en-tête */}
+                {mouvOuvert ? (
+                  <form
+                    className="grid gap-3 border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      addMouvement.mutate(mouvement);
+                    }}
+                  >
+                    <label className="space-y-1">
+                      <span className={LABEL}>{t("cab.stocks.sens")}</span>
+                      <select
+                        className={`${FIELD} w-full`}
+                        value={mouvement.sens}
+                        onChange={(e) =>
+                          setMouvement({
+                            ...mouvement,
+                            sens: e.target.value as MouvementForm["sens"],
+                          })
+                        }
                       >
-                        <span className="num">{moisLong(i.period)}</span>
-                        <span className="num text-end">
-                          <span className={cn("block", signe(i.variation))}>
-                            {montantSigne(i.variation, locale)}
+                        <option value="entree">{t("cab.stocks.sens.entree")}</option>
+                        <option value="sortie">{t("cab.stocks.sens.sortie")}</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>{t("cab.stocks.date")}</span>
+                      <input
+                        type="date"
+                        className={`${FIELD} num w-full`}
+                        value={mouvement.at}
+                        required
+                        onChange={(e) => setMouvement({ ...mouvement, at: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>{t("cab.stocks.qty")}</span>
+                      <input
+                        inputMode="decimal"
+                        className={`${FIELD} num w-full`}
+                        value={mouvement.quantite}
+                        required
+                        onChange={(e) => setMouvement({ ...mouvement, quantite: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>{t("cab.stocks.cu")}</span>
+                      <input
+                        inputMode="decimal"
+                        className={`${FIELD} num w-full`}
+                        value={mouvement.coutUnitaire}
+                        disabled={mouvement.sens === "sortie"}
+                        required={mouvement.sens === "entree"}
+                        onChange={(e) =>
+                          setMouvement({ ...mouvement, coutUnitaire: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>{t("cab.stocks.ref")}</span>
+                      <input
+                        className={`${FIELD} num w-full`}
+                        value={mouvement.reference}
+                        onChange={(e) => setMouvement({ ...mouvement, reference: e.target.value })}
+                      />
+                    </label>
+                    <div className="flex items-end">
+                      <ActionButton variant="ink" type="submit" disabled={addMouvement.isPending}>
+                        {t("cab.stocks.addmouv")}
+                      </ActionButton>
+                    </div>
+                  </form>
+                ) : null}
+
+                <div className="grid gap-8">
+                  {/* ---- les mouvements valorisés */}
+                  <section className="min-w-0 space-y-3">
+                    <SectionTitle
+                      action={
+                        valo && valo.lignes.length > 0 ? (
+                          <span className="num text-[10.5px] text-muted-foreground">
+                            {t("cab.stocks.totals", {
+                              quantite: quantite(valo.totals.quantite, locale),
+                              valeur: montant(valo.totals.valeur, locale),
+                              currency: valo.currency,
+                            })}
                           </span>
-                          <span className="block text-[10.5px] text-muted-foreground">
-                            {montant(i.initial, locale)} <Fleche /> {montant(i.final, locale)}
+                        ) : null
+                      }
+                    >
+                      {t("cab.stocks.mouvements.titre")}
+                    </SectionTitle>
+
+                    {mouvements.isPending || params.isPending ? (
+                      <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+                    ) : !valo || valo.lignes.length === 0 ? (
+                      <EmptyState>{t("cab.stocks.nomouv")}</EmptyState>
+                    ) : (
+                      // Au téléphone, un mouvement par carte (`cab-table-empile`) : chaque
+                      // valeur porte le nom de sa colonne.
+                      <div className="cab-table-empile overflow-x-auto border border-border bg-card">
+                        <table className="min-w-full border-collapse text-[12.5px]">
+                          <caption className="sr-only">{t("cab.stocks.mouvements.titre")}</caption>
+                          <thead>
+                            <tr className="border-b border-foreground">
+                              {[
+                                [colMouvement.date, false],
+                                [colMouvement.sens, false],
+                                [colMouvement.quantite, true],
+                                [colMouvement.valeur, true],
+                                [colMouvement.apres, true],
+                                [colMouvement.cout, true],
+                              ].map(([h, fin]) => (
+                                <th
+                                  key={String(h)}
+                                  scope="col"
+                                  className={cn(
+                                    "whitespace-nowrap px-3 py-2 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground",
+                                    fin ? "text-end" : "text-start",
+                                  )}
+                                >
+                                  {h}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {valo.lignes.map((l, index) => (
+                              <tr
+                                key={`${l.at}-${index}`}
+                                className="border-b border-border last:border-b-0 hover:bg-secondary/60"
+                              >
+                                <td className="num whitespace-nowrap px-3 py-2 text-[11.5px]">
+                                  {dateLisible(l.at)}
+                                </td>
+                                <td
+                                  data-label={colMouvement.sens}
+                                  className="whitespace-nowrap px-3 py-2"
+                                >
+                                  <span className="inline-flex items-center gap-2">
+                                    <span
+                                      aria-hidden
+                                      className={cn(
+                                        "inline-block h-[7px] w-[7px]",
+                                        l.sens === "entree"
+                                          ? "bg-foreground"
+                                          : "bg-muted-foreground",
+                                      )}
+                                    />
+                                    {t(`cab.stocks.sens.${l.sens}`)}
+                                  </span>
+                                </td>
+                                <td
+                                  data-label={colMouvement.quantite}
+                                  className="num whitespace-nowrap px-3 py-2 text-end font-medium"
+                                >
+                                  {l.sens === "sortie"
+                                    ? `−${quantite(l.quantite, locale)}`
+                                    : quantite(l.quantite, locale)}
+                                </td>
+                                <td
+                                  data-label={colMouvement.valeur}
+                                  className="num whitespace-nowrap px-3 py-2 text-end font-medium"
+                                >
+                                  {montant(l.valeur_mouvement, locale)}
+                                </td>
+                                <td
+                                  data-label={colMouvement.apres}
+                                  className="num whitespace-nowrap px-3 py-2 text-end font-medium"
+                                >
+                                  {quantite(l.quantite_apres, locale)}
+                                </td>
+                                <td
+                                  data-label={colMouvement.cout}
+                                  className="num whitespace-nowrap px-3 py-2 text-end font-medium"
+                                >
+                                  {montant(l.cump, locale)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+
+                  {/* ---- la variation d'inventaire */}
+                  <aside className="min-w-0 space-y-4">
+                    <div className="border border-border bg-card p-4">
+                      <p className={KICKER}>{t("cab.stocks.inventaire")}</p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <label className="space-y-1">
+                          <span className={LABEL}>{t("cab.stocks.period")}</span>
+                          <input
+                            type="month"
+                            className={`${FIELD} num w-full`}
+                            value={period}
+                            onChange={(e) => e.target.value && setPeriod(e.target.value)}
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className={LABEL}>{t("cab.stocks.invdate")}</span>
+                          <input
+                            type="date"
+                            className={`${FIELD} num w-full`}
+                            value={invDate}
+                            onChange={(e) => e.target.value && setInvDate(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <ul className="mt-4 space-y-3">
+                        {[
+                          {
+                            key: "initial",
+                            label: t("cab.stocks.initial"),
+                            detail: inventairePrecedent
+                              ? moisLong(inventairePrecedent.period)
+                              : null,
+                            value: variation ? montant(variation.initial, locale) : "—",
+                            fort: false,
+                            tone: "",
+                          },
+                          {
+                            key: "entrees",
+                            label: t("cab.stocks.var.entrees"),
+                            detail: null,
+                            value: duMois ? montantSigne(duMois.entrees, locale) : "—",
+                            fort: false,
+                            tone: "",
+                          },
+                          {
+                            key: "sorties",
+                            label: t("cab.stocks.var.sorties"),
+                            detail: null,
+                            value: duMois ? montant(duMois.sorties, locale) : "—",
+                            fort: false,
+                            tone: "",
+                          },
+                          {
+                            key: "final",
+                            label: t("cab.stocks.final"),
+                            detail: null,
+                            value: variation ? montant(variation.final, locale) : "—",
+                            fort: true,
+                            tone: "",
+                          },
+                          {
+                            key: "variation",
+                            label: t("cab.stocks.variation"),
+                            detail: null,
+                            value: variation ? montantSigne(variation.variation, locale) : "—",
+                            fort: true,
+                            tone: variation ? signe(variation.variation) : "",
+                          },
+                        ].map((v) => (
+                          <li
+                            key={v.key}
+                            className={cn(
+                              "flex items-baseline justify-between gap-3 border-t border-border pt-3",
+                              v.fort ? "font-semibold" : "text-text-2",
+                              v.tone,
+                            )}
+                          >
+                            <span className="text-[12.5px]">
+                              {v.label}
+                              {v.detail ? (
+                                <span className="num ms-1.5 text-[10.5px] font-normal text-muted-foreground">
+                                  {v.detail}
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="num whitespace-nowrap text-[13px]">{v.value}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        disabled={
+                          !inventaireConstatable ||
+                          periodeDejaConstatee ||
+                          constaterInventaire.isPending
+                        }
+                        onClick={() => constaterInventaire.mutate()}
+                        className="mt-5 w-full border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background transition-colors hover:border-marigold hover:bg-marigold hover:text-foreground disabled:opacity-40 disabled:hover:border-foreground disabled:hover:bg-foreground disabled:hover:text-background"
+                      >
+                        {periodeDejaConstatee
+                          ? t("cab.stocks.invdone")
+                          : t("cab.stocks.constater.periode")}
+                      </button>
+                    </div>
+
+                    {inventaireRows.length > 0 ? (
+                      <div className="border border-border bg-card p-4">
+                        <p className={KICKER}>{t("cab.stocks.historique")}</p>
+                        <ul className="mt-3 divide-y divide-border">
+                          {inventaireRows.map((i) => (
+                            <li
+                              key={i.id}
+                              className="flex items-baseline justify-between gap-3 py-2 text-[12.5px]"
+                            >
+                              <span className="num">{moisLong(i.period)}</span>
+                              <span className="num text-end">
+                                <span className={cn("block", signe(i.variation))}>
+                                  {montantSigne(i.variation, locale)}
+                                </span>
+                                <span className="block text-[10.5px] text-muted-foreground">
+                                  {montant(i.initial, locale)} <Fleche /> {montant(i.final, locale)}
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </aside>
+                </div>
+
+                {/* ---- les articles du client */}
+                <SectionRepliable
+                  titre={t("cab.stocks.items")}
+                  ouvert={articlesOuvert}
+                  onBascule={() => setArticlesOuvert((o) => !o)}
+                  resume={t("cab.stocks.articles.count", { count: itemRows.length })}
+                >
+                  <InkTable
+                    caption={t("cab.stocks.items")}
+                    head={[
+                      t("cab.stocks.reference"),
+                      t("cab.stocks.designation"),
+                      t("cab.stocks.unite"),
+                      t("cab.stocks.method"),
+                      "",
+                    ]}
+                    empile
+                  >
+                    {itemRows.map((i) => (
+                      <InkTableRow key={i.id}>
+                        <InkCell numeric className={i.id === item.id ? "font-semibold" : ""}>
+                          {i.reference}
+                        </InkCell>
+                        <InkCell
+                          label={t("cab.stocks.designation")}
+                          className={i.id === item.id ? "font-semibold" : ""}
+                        >
+                          {i.designation}
+                          {/* Désactivé : il reste lisible, mais on le dit (recette du 5 novembre 2026). */}
+                          {i.active ? null : (
+                            <span className="ms-2 border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                              {t("cab.stocks.inactif")}
+                            </span>
+                          )}
+                        </InkCell>
+                        <InkCell label={t("cab.stocks.unite")}>{i.unite}</InkCell>
+                        <InkCell label={t("cab.stocks.method")}>
+                          {t(`cab.stocks.method.${i.methode}`)}
+                        </InkCell>
+                        <InkCell>
+                          <span className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setItemId(i.id)}
+                              className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
+                            >
+                              {t("cab.stocks.open")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setForm(fromItem(i))}
+                              className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
+                            >
+                              {t("cab.stocks.edit")}
+                            </button>
                           </span>
+                        </InkCell>
+                      </InkTableRow>
+                    ))}
+                  </InkTable>
+                </SectionRepliable>
+
+                {/* ---- la dépréciation */}
+                <SectionRepliable
+                  titre={t("cab.stocks.depreciation")}
+                  ouvert={depOuvert}
+                  onBascule={() => setDepOuvert((o) => !o)}
+                  resume={
+                    <span className="num">
+                      {t("cab.stocks.cumul")} : {montant(cumulDepreciation, locale)}
+                    </span>
+                  }
+                >
+                  <div className="space-y-4 border border-border bg-card p-4">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="space-y-1">
+                        <span className={LABEL}>{t("cab.stocks.date")}</span>
+                        <input
+                          type="date"
+                          className={`${FIELD} num w-full`}
+                          value={depAt}
+                          onChange={(e) => e.target.value && setDepAt(e.target.value)}
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className={LABEL}>{t("cab.stocks.vnr")}</span>
+                        <input
+                          inputMode="decimal"
+                          className={`${FIELD} num w-full`}
+                          value={valeurNette}
+                          onChange={(e) => setValeurNette(e.target.value)}
+                        />
+                        {refusDeLaValeurNette ? (
+                          <span role="alert" className="block text-[12.5px] text-signal-warn">
+                            {t(refusDeLaValeurNette)}
+                          </span>
+                        ) : null}
+                      </label>
+                      <label className="space-y-1 lg:col-span-2">
+                        <span className={LABEL}>{t("cab.stocks.note")}</span>
+                        <input
+                          className={`${FIELD} w-full`}
+                          value={depNote}
+                          onChange={(e) => setDepNote(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <ul className="grid gap-x-6 gap-y-2 text-[12.5px] sm:grid-cols-2">
+                      <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-2">
+                        <span>{t("cab.stocks.cost")}</span>
+                        <span className="num">
+                          {coutAuJour !== null ? montant(coutAuJour, locale) : "—"}
                         </span>
                       </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </aside>
-          </div>
-
-          {/* ---- les articles du client */}
-          <SectionRepliable
-            titre={t("cab.stocks.items")}
-            ouvert={articlesOuvert}
-            onBascule={() => setArticlesOuvert((o) => !o)}
-            resume={t("cab.stocks.articles.count", { count: itemRows.length })}
-          >
-            <InkTable
-              caption={t("cab.stocks.items")}
-              head={[
-                t("cab.stocks.reference"),
-                t("cab.stocks.designation"),
-                t("cab.stocks.unite"),
-                t("cab.stocks.method"),
-                "",
-              ]}
-              empile
-            >
-              {itemRows.map((i) => (
-                <InkTableRow key={i.id}>
-                  <InkCell numeric className={i.id === item.id ? "font-semibold" : ""}>
-                    {i.reference}
-                  </InkCell>
-                  <InkCell
-                    label={t("cab.stocks.designation")}
-                    className={i.id === item.id ? "font-semibold" : ""}
-                  >
-                    {i.designation}
-                    {/* Désactivé : il reste lisible, mais on le dit (recette du 5 novembre 2026). */}
-                    {i.active ? null : (
-                      <span className="ms-2 border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                        {t("cab.stocks.inactif")}
-                      </span>
-                    )}
-                  </InkCell>
-                  <InkCell label={t("cab.stocks.unite")}>{i.unite}</InkCell>
-                  <InkCell label={t("cab.stocks.method")}>
-                    {t(`cab.stocks.method.${i.methode}`)}
-                  </InkCell>
-                  <InkCell>
-                    <span className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setItemId(i.id)}
-                        className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
+                      <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-2">
+                        <span>{t("cab.stocks.cumul")}</span>
+                        <span className="num">{montant(cumulDepreciation, locale)}</span>
+                      </li>
+                      <li
+                        className={cn(
+                          "flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold",
+                          depreciation ? signe(depreciation.mouvement) : "",
+                        )}
                       >
-                        {t("cab.stocks.open")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setForm(fromItem(i))}
-                        className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
-                      >
-                        {t("cab.stocks.edit")}
-                      </button>
-                    </span>
-                  </InkCell>
-                </InkTableRow>
-              ))}
-            </InkTable>
-          </SectionRepliable>
-
-          {/* ---- la dépréciation */}
-          <SectionRepliable
-            titre={t("cab.stocks.depreciation")}
-            ouvert={depOuvert}
-            onBascule={() => setDepOuvert((o) => !o)}
-            resume={
-              <span className="num">
-                {t("cab.stocks.cumul")} : {montant(cumulDepreciation, locale)}
-              </span>
-            }
-          >
-            <div className="space-y-4 border border-border bg-card p-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="space-y-1">
-                  <span className={LABEL}>{t("cab.stocks.date")}</span>
-                  <input
-                    type="date"
-                    className={`${FIELD} num w-full`}
-                    value={depAt}
-                    onChange={(e) => e.target.value && setDepAt(e.target.value)}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className={LABEL}>{t("cab.stocks.vnr")}</span>
-                  <input
-                    inputMode="decimal"
-                    className={`${FIELD} num w-full`}
-                    value={valeurNette}
-                    onChange={(e) => setValeurNette(e.target.value)}
-                  />
-                  {refusDeLaValeurNette ? (
-                    <span role="alert" className="block text-[12.5px] text-signal-warn">
-                      {t(refusDeLaValeurNette)}
-                    </span>
-                  ) : null}
-                </label>
-                <label className="space-y-1 lg:col-span-2">
-                  <span className={LABEL}>{t("cab.stocks.note")}</span>
-                  <input
-                    className={`${FIELD} w-full`}
-                    value={depNote}
-                    onChange={(e) => setDepNote(e.target.value)}
-                  />
-                </label>
-              </div>
-              <ul className="grid gap-x-6 gap-y-2 text-[12.5px] sm:grid-cols-2">
-                <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-2">
-                  <span>{t("cab.stocks.cost")}</span>
-                  <span className="num">
-                    {coutAuJour !== null ? montant(coutAuJour, locale) : "—"}
-                  </span>
-                </li>
-                <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-2">
-                  <span>{t("cab.stocks.cumul")}</span>
-                  <span className="num">{montant(cumulDepreciation, locale)}</span>
-                </li>
-                <li
-                  className={cn(
-                    "flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold",
-                    depreciation ? signe(depreciation.mouvement) : "",
-                  )}
-                >
-                  <span>{t("cab.stocks.movement")}</span>
-                  <span className="num">
-                    {depreciation ? montantSigne(depreciation.mouvement, locale) : "—"}
-                  </span>
-                </li>
-                <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold">
-                  <span>{t("cab.stocks.cumulafter")}</span>
-                  <span className="num">
-                    {depreciation ? montant(depreciation.cumul_apres, locale) : "—"}
-                  </span>
-                </li>
-              </ul>
-              <ActionButton
-                variant="ink"
-                disabled={!depreciationConstatable || constaterDepreciation.isPending}
-                onClick={() => constaterDepreciation.mutate()}
-              >
-                {depreciation && Number(depreciation.mouvement) < 0
-                  ? t("cab.stocks.reprise")
-                  : t("cab.stocks.constater")}
-              </ActionButton>
-            </div>
-
-            {depreciationRows.length > 0 ? (
-              <InkTable
-                caption={t("cab.stocks.depreciation")}
-                head={[
-                  t("cab.stocks.date"),
-                  t("cab.stocks.cost"),
-                  t("cab.stocks.vnr"),
-                  t("cab.stocks.movement"),
-                  t("cab.stocks.cumul"),
-                  t("cab.stocks.note"),
-                ]}
-                empile
-              >
-                {depreciationRows.map((d) => (
-                  <InkTableRow key={d.id}>
-                    <InkCell numeric>{dateLisible(d.at)}</InkCell>
-                    <InkCell numeric label={t("cab.stocks.cost")}>
-                      {montant(d.valeurStock, locale)}
-                    </InkCell>
-                    <InkCell numeric label={t("cab.stocks.vnr")}>
-                      {montant(d.valeurNette, locale)}
-                    </InkCell>
-                    <InkCell
-                      numeric
-                      label={t("cab.stocks.movement")}
-                      className={signe(d.mouvement)}
+                        <span>{t("cab.stocks.movement")}</span>
+                        <span className="num">
+                          {depreciation ? montantSigne(depreciation.mouvement, locale) : "—"}
+                        </span>
+                      </li>
+                      <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold">
+                        <span>{t("cab.stocks.cumulafter")}</span>
+                        <span className="num">
+                          {depreciation ? montant(depreciation.cumul_apres, locale) : "—"}
+                        </span>
+                      </li>
+                    </ul>
+                    <ActionButton
+                      variant="ink"
+                      disabled={!depreciationConstatable || constaterDepreciation.isPending}
+                      onClick={() => constaterDepreciation.mutate()}
                     >
-                      {montantSigne(d.mouvement, locale)}
-                    </InkCell>
-                    <InkCell numeric label={t("cab.stocks.cumul")}>
-                      {montant(d.cumul, locale)}
-                    </InkCell>
-                    <InkCell label={t("cab.stocks.note")}>{d.note ?? "—"}</InkCell>
-                  </InkTableRow>
-                ))}
-              </InkTable>
-            ) : null}
-          </SectionRepliable>
+                      {depreciation && Number(depreciation.mouvement) < 0
+                        ? t("cab.stocks.reprise")
+                        : t("cab.stocks.constater")}
+                    </ActionButton>
+                  </div>
 
-          {/* ---- les écritures produites */}
-          {ecritureIds.length > 0 ? (
-            <SectionRepliable
-              titre={t("cab.stocks.ecritures")}
-              ouvert={ecrituresOuvert}
-              onBascule={() => setEcrituresOuvert((o) => !o)}
-              resume={t("cab.stocks.ecritures.count", { count: ecritureIds.length })}
-            >
-              {ecritures.isPending ? (
-                <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-              ) : (
-                (ecritures.data ?? []).map((e) => (
-                  <div key={e.id} className="space-y-2 border border-border bg-card p-3">
-                    <p className="text-[12px]">
-                      <span className="num">{dateLisible(e.dateEcriture)}</span>
-                      <span className="num ms-2 bg-foreground px-1 text-[9px] text-background">
-                        {e.journal}
-                      </span>
-                      <span className="ms-2">{e.libelle}</span>
-                    </p>
+                  {depreciationRows.length > 0 ? (
                     <InkTable
-                      caption={e.libelle}
+                      caption={t("cab.stocks.depreciation")}
                       head={[
-                        t("cab.stocks.account"),
-                        t("cab.stocks.designation"),
-                        t("cab.stocks.debit"),
-                        t("cab.stocks.credit"),
+                        t("cab.stocks.date"),
+                        t("cab.stocks.cost"),
+                        t("cab.stocks.vnr"),
+                        t("cab.stocks.movement"),
+                        t("cab.stocks.cumul"),
+                        t("cab.stocks.note"),
                       ]}
                       empile
                     >
-                      {e.lines.map((l) => (
-                        <InkTableRow key={`${e.id}-${l.ordinal}`}>
-                          <InkCell numeric>{l.accountCode}</InkCell>
-                          <InkCell label={t("cab.stocks.designation")}>{l.libelle}</InkCell>
-                          <InkCell numeric label={t("cab.stocks.debit")}>
-                            {montant(l.debit, locale)}
+                      {depreciationRows.map((d) => (
+                        <InkTableRow key={d.id}>
+                          <InkCell numeric>{dateLisible(d.at)}</InkCell>
+                          <InkCell numeric label={t("cab.stocks.cost")}>
+                            {montant(d.valeurStock, locale)}
                           </InkCell>
-                          <InkCell numeric label={t("cab.stocks.credit")}>
-                            {montant(l.credit, locale)}
+                          <InkCell numeric label={t("cab.stocks.vnr")}>
+                            {montant(d.valeurNette, locale)}
                           </InkCell>
+                          <InkCell
+                            numeric
+                            label={t("cab.stocks.movement")}
+                            className={signe(d.mouvement)}
+                          >
+                            {montantSigne(d.mouvement, locale)}
+                          </InkCell>
+                          <InkCell numeric label={t("cab.stocks.cumul")}>
+                            {montant(d.cumul, locale)}
+                          </InkCell>
+                          <InkCell label={t("cab.stocks.note")}>{d.note ?? "—"}</InkCell>
                         </InkTableRow>
                       ))}
                     </InkTable>
-                  </div>
-                ))
-              )}
-            </SectionRepliable>
+                  ) : null}
+                </SectionRepliable>
+
+                {/* ---- les écritures produites */}
+                {ecritureIds.length > 0 ? (
+                  <SectionRepliable
+                    titre={t("cab.stocks.ecritures")}
+                    ouvert={ecrituresOuvert}
+                    onBascule={() => setEcrituresOuvert((o) => !o)}
+                    resume={t("cab.stocks.ecritures.count", { count: ecritureIds.length })}
+                  >
+                    {ecritures.isPending ? (
+                      <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+                    ) : (
+                      (ecritures.data ?? []).map((e) => (
+                        <div key={e.id} className="space-y-2 border border-border bg-card p-3">
+                          <p className="text-[12px]">
+                            <span className="num">{dateLisible(e.dateEcriture)}</span>
+                            <span className="num ms-2 bg-foreground px-1 text-[9px] text-background">
+                              {e.journal}
+                            </span>
+                            <span className="ms-2">{e.libelle}</span>
+                          </p>
+                          <InkTable
+                            caption={e.libelle}
+                            head={[
+                              t("cab.stocks.account"),
+                              t("cab.stocks.designation"),
+                              t("cab.stocks.debit"),
+                              t("cab.stocks.credit"),
+                            ]}
+                            empile
+                          >
+                            {e.lines.map((l) => (
+                              <InkTableRow key={`${e.id}-${l.ordinal}`}>
+                                <InkCell numeric>{l.accountCode}</InkCell>
+                                <InkCell label={t("cab.stocks.designation")}>{l.libelle}</InkCell>
+                                <InkCell numeric label={t("cab.stocks.debit")}>
+                                  {montant(l.debit, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.stocks.credit")}>
+                                  {montant(l.credit, locale)}
+                                </InkCell>
+                              </InkTableRow>
+                            ))}
+                          </InkTable>
+                        </div>
+                      ))
+                    )}
+                  </SectionRepliable>
+                ) : null}
+              </div>
+            </FenetreLaterale>
           ) : null}
         </>
       )}
