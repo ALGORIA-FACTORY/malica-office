@@ -106,6 +106,10 @@ pub struct OmbreSortie {
     /// Lot 3) : `{ sortie, segments }`. Absente quand aucun jeton n'a de morceaux.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decoupe_multiple: Option<serde_json::Value>,
+    /// La pièce rejouée avec les rangées candidates (`entree.ombre.rangees_candidates`,
+    /// Lot 4). Absente quand aucune rangée ne se rattache.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rangees_candidates: Option<Box<Sortie>>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -178,8 +182,12 @@ pub fn solve(input_json: &str) -> String {
         .as_ref()
         .is_some_and(|o| o.lexique_des_lignes.is_some());
     let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
+    let ombre_des_rangees = entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates);
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
-        if ombre_du_lexique || ombre_de_la_decoupe {
+        // les rangées ne se rejouent que si l'actif en a vu se rattacher
+        let ombre_des_rangees =
+            ombre_des_rangees && s.lignes.as_ref().is_some_and(|l| l.rattachables);
+        if ombre_du_lexique || ombre_de_la_decoupe || ombre_des_rangees {
             let ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
                     .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
@@ -187,9 +195,15 @@ pub fn solve(input_json: &str) -> String {
                 decoupe_multiple: ombre_de_la_decoupe
                     .then(|| passe_d_ombre_de_la_decoupe(input_json))
                     .flatten(),
+                rangees_candidates: ombre_des_rangees
+                    .then(|| passe_d_ombre_des_rangees(input_json).map(Box::new))
+                    .flatten(),
             };
             // aucune passe n'a rien rendu : pas de champ `ombre`
-            if ombre.lexique_des_lignes.is_some() || ombre.decoupe_multiple.is_some() {
+            if ombre.lexique_des_lignes.is_some()
+                || ombre.decoupe_multiple.is_some()
+                || ombre.rangees_candidates.is_some()
+            {
                 s.ombre = Some(ombre);
             }
         }
@@ -212,6 +226,23 @@ fn resoudre_l_entree(input_json: &str, mut entree: Entree) -> Result<Sortie, Str
             s
         }
     })
+}
+
+/// La passe d'ombre des rangées candidates (Lot 4) : la même entrée, sans ombre, où les
+/// lignes rattachent une rangée sans ligne à sa voisine (`lignes::rattacher_les_rangees`).
+/// Ses lignes passent la garde de l'ombre (`lignes::garder_les_lignes_de_l_ombre`).
+fn passe_d_ombre_des_rangees(input_json: &str) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    objet.insert("rangees_candidates".into(), serde_json::Value::Bool(true));
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
+    Some(sortie)
 }
 
 /// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y

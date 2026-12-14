@@ -16,7 +16,9 @@ import { isDeepStrictEqual } from "node:util";
 
 // `--passe=decoupe_multiple` (Lot 3) lit la passe de la découpe : sa sortie est
 // `ombre.decoupe_multiple.sortie`, et chaque morceau qu'elle cite doit être tracé dans
-// `ombre.decoupe_multiple.segments`. Par défaut : `lexique_des_lignes` (Lot 2b).
+// `ombre.decoupe_multiple.segments`. `--passe=rangees_candidates` (Lot 4) lit
+// `ombre.rangees_candidates`. Par défaut : `lexique_des_lignes` (Lot 2b). Une passe de la
+// découpe ou des rangées absente vaut l'actif (rien à rejouer).
 const options = process.argv.slice(2).filter((a) => a.startsWith("--"));
 const passe =
   options.find((a) => a.startsWith("--passe="))?.slice("--passe=".length) ?? "lexique_des_lignes";
@@ -195,7 +197,7 @@ for (const [id, a] of A) {
   const { variante: _variante, ...promueDuMoteur } = sansOmbre(p.sortie) ?? {};
   // Sans jeton à découper, la passe de découpe ne rend rien : la promue est alors l'active.
   const ombreDuMoteur =
-    deLOmbre(o.sortie) ?? (passe === "decoupe_multiple" ? sansOmbre(a.sortie) : undefined);
+    deLOmbre(o.sortie) ?? (passe !== "lexique_des_lignes" ? sansOmbre(a.sortie) : undefined);
   const { variante: _v, ...ombreSansVariante } = ombreDuMoteur ?? {};
   if (!isDeepStrictEqual(ombreSansVariante, promueDuMoteur)) incoherences++;
   const ia = a.mesure?.issue ?? a.sortie?.issue;
