@@ -6655,6 +6655,9 @@ export const en: Dict = {
   "cab.cli.onglet.mandat": "Mandate and fees",
   "cab.cli.onglet.abo": "Subscription",
   "cab.cli.onglet.factures": "Invoices",
+  "cab.cli.onglet.dossier": "Overview",
+  "cab.dos.retour.clients": "Clients",
+  "cab.dos.mandat.archive": "Archived",
   "cab.cli.societe.note":
     "The tax regime feeds the client's deadlines as soon as it's saved. A new profile takes effect today; the old one stays in the log.",
   "cab.cli.enregistrer": "Save",

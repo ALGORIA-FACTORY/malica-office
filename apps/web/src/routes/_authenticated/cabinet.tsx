@@ -464,7 +464,8 @@ function Coquille({
           ecrans={ecrans}
           cabinetId={org.id}
         />
-        {dossierAffiche ? (
+        {/* La page du dossier porte son propre en-tête et ses onglets (maquette du 13/12). */}
+        {path.startsWith("/cabinet/dossier/") ? null : dossierAffiche ? (
           <BandeauDossier
             clientId={dossierAffiche}
             clients={clients.data ?? []}

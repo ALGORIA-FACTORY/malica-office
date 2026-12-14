@@ -6377,6 +6377,9 @@ export const ar: Dict = {
   "cab.cli.onglet.mandat": "التكليف والأتعاب",
   "cab.cli.onglet.abo": "الاشتراك",
   "cab.cli.onglet.factures": "الفواتير",
+  "cab.cli.onglet.dossier": "الملف",
+  "cab.dos.retour.clients": "الحرفاء",
+  "cab.dos.mandat.archive": "مؤرشف",
   "cab.cli.societe.note":
     "يغذّي النظام آجال الحريف فور حفظه. تسري البطاقة الجديدة اليوم وتبقى القديمة في السجل.",
   "cab.cli.enregistrer": "حفظ",

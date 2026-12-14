@@ -6880,6 +6880,9 @@ export const fr = {
   "cab.cli.onglet.mandat": "Mandat et honoraires",
   "cab.cli.onglet.abo": "Abonnement",
   "cab.cli.onglet.factures": "Factures",
+  "cab.cli.onglet.dossier": "Dossier",
+  "cab.dos.retour.clients": "Clients",
+  "cab.dos.mandat.archive": "Archivé",
   "cab.cli.societe.note":
     "Le régime alimente les échéances du client dès qu'il est enregistré. Une fiche nouvelle prend effet aujourd'hui ; l'ancienne reste au journal.",
   "cab.cli.enregistrer": "Enregistrer",

@@ -2596,3 +2596,72 @@
   flex: 1 1 260px;
   min-width: 0;
 }
+
+/* --------------------------- Dossier d'un client : fiche complète (maquette 13/12) */
+[data-surface="comptabilite"] .cb-dos-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+[data-surface="comptabilite"] .cb-dos-avatar {
+  display: inline-flex;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+  font-size: 20px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-dos-nom {
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-dos-sous {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-chiffres {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-dos-chiffres {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+[data-surface="comptabilite"] .cb-dos-chiffre {
+  padding: 16px 18px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-titre {
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-valeur {
+  margin-top: 8px;
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-ctx {
+  margin-top: 6px;
+  color: var(--cb-t2);
+  font-size: 12.5px;
+}

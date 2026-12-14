@@ -131,18 +131,26 @@ function Onglets({
   onglets,
   courant,
   aller,
+  enPage = false,
 }: {
+  enPage?: boolean;
   onglets: ReadonlyArray<{
-    id: OngletFiche;
+    id: OngletFiche | "dossier";
     titre: string;
     alerte?: boolean;
     grise?: string | undefined;
   }>;
-  courant: OngletFiche;
-  aller: (o: OngletFiche) => void;
+  courant: OngletFiche | "dossier";
+  aller: (o: OngletFiche | "dossier") => void;
 }) {
   return (
-    <div role="tablist" className="flex gap-5 overflow-x-auto border-b border-border px-6 pt-3">
+    <div
+      role="tablist"
+      className={cn(
+        "flex gap-5 overflow-x-auto border-b border-border pt-3",
+        enPage ? "px-0" : "px-6",
+      )}
+    >
       {onglets.map((o) => (
         <button
           key={o.id}
@@ -400,18 +408,8 @@ export function NouveauClient({
 
 /* -------------------------------------------------------------- client connu */
 
-export function FicheClient({
-  client,
-  etat,
-  mandat,
-  offres,
-  expert,
-  ongletInitial,
-  fermer,
-  annoncer,
-  societesDeLaLicence,
-  parLaLicence = null,
-}: {
+/** Ce que la fiche d'un client reçoit, dans le tiroir de la liste comme sur la page du dossier. */
+type DonneesDeLaFiche = {
   /** L'offre payée sur la licence partagée, quand la société n'a pas d'abonnement à elle. */
   parLaLicence?: string | null;
   client: ClientSummary;
@@ -419,28 +417,21 @@ export function FicheClient({
   mandat: MandatHonoraires | undefined;
   offres: readonly OffreAuCatalogue[];
   expert: boolean;
-  ongletInitial: OngletFiche;
-  fermer: () => void;
   annoncer: (texte: string) => void;
   societesDeLaLicence: readonly string[];
+};
+
+export function FicheClient({
+  ongletInitial,
+  fermer,
+  ...donnees
+}: DonneesDeLaFiche & {
+  ongletInitial: OngletFiche;
+  fermer: () => void;
 }) {
   const { t } = useI18n();
-  const { org } = useCabinet();
-  const [ongletChoisi, setOnglet] = useState<OngletFiche>(ongletInitial);
-  // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
-  // tour, il disparaît, et une adresse qui le demandait ouvre la société.
-  const notes = useNotesDHonoraires();
-  const onglet: OngletFiche =
-    ongletChoisi === "factures" && !notes.ouvertes ? "societe" : ongletChoisi;
-  // La comptabilité interne ne tient ni honoraires ni abonnements : ces onglets
-  // restent visibles, grisés, avec la raison (point 2 de la décision du 12 novembre).
-  const greyeExterne = estComptabiliteInterne(org) ? t("cab.cli.grise.externe") : undefined;
-
-  const fiche = useQuery({
-    queryKey: ["fiche", client.tenantId],
-    queryFn: () => office().identity.ficheCourante(client.tenantId),
-  });
-
+  const { client, etat } = donnees;
+  const [onglet, setOnglet] = useState<OngletFiche>(ongletInitial);
   // Le mandat demandé d'abord : la base ne dit rien du dirigeant tant que la
   // société n'a pas accepté (3.3).
   // Le comptable interne n'a pas de mandat : l'en-tête dit la comptabilité interne (re-test D, D-03).
@@ -478,10 +469,59 @@ export function FicheClient({
       fermer={fermer}
       pied={<span className="text-[12px] text-muted-foreground">{t("cab.cli.pied")}</span>}
     >
+      <ContenuDeLaFiche
+        {...donnees}
+        courant={onglet}
+        aller={(o) => o !== "dossier" && setOnglet(o)}
+      />
+    </Tiroir>
+  );
+}
+
+/**
+ * Les onglets de la fiche et leur contenu. La page du dossier y ajoute son
+ * onglet « Dossier » en tête (maquette du 13/12, fiche complète) ; le tiroir
+ * de la liste ne montre que les cinq de la fiche.
+ */
+export function ContenuDeLaFiche({
+  courant,
+  aller,
+  dossier,
+  enPage = false,
+  ...donnees
+}: DonneesDeLaFiche & {
+  courant: OngletFiche | "dossier";
+  aller: (o: OngletFiche | "dossier") => void;
+  /** Le contenu de l'onglet « Dossier », quand la fiche est la page du dossier. */
+  dossier?: ReactNode;
+  enPage?: boolean;
+}) {
+  const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
+  const parLaLicence = donnees.parLaLicence ?? null;
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
+  // tour, il disparaît, et une adresse qui le demandait ouvre la société.
+  const notes = useNotesDHonoraires();
+  const onglet: OngletFiche | "dossier" =
+    courant === "factures" && !notes.ouvertes ? (dossier ? "dossier" : "societe") : courant;
+  // La comptabilité interne ne tient ni honoraires ni abonnements : ces onglets
+  // restent visibles, grisés, avec la raison (point 2 de la décision du 12 novembre).
+  const greyeExterne = estComptabiliteInterne(org) ? t("cab.cli.grise.externe") : undefined;
+
+  const fiche = useQuery({
+    queryKey: ["fiche", client.tenantId],
+    queryFn: () => office().identity.ficheCourante(client.tenantId),
+  });
+
+  return (
+    <>
       <Onglets
         courant={onglet}
-        aller={setOnglet}
+        aller={aller}
+        enPage={enPage}
         onglets={[
+          ...(dossier ? [{ id: "dossier" as const, titre: t("cab.cli.onglet.dossier") }] : []),
           {
             id: "societe",
             titre: t("cab.cli.onglet.societe"),
@@ -506,8 +546,10 @@ export function FicheClient({
             : []),
         ]}
       />
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        {greyeExterne && onglet !== "societe" && onglet !== "acces" ? (
+      <div className={enPage ? "pt-6" : "flex-1 overflow-y-auto px-6 py-5"}>
+        {onglet === "dossier" ? (
+          dossier
+        ) : greyeExterne && onglet !== "societe" && onglet !== "acces" ? (
           <p className="text-[13px] text-muted-foreground">{t("cab.cli.grise.externe")}</p>
         ) : onglet === "societe" ? (
           <OngletSociete
@@ -558,7 +600,7 @@ export function FicheClient({
           <OngletFactures client={client} />
         )}
       </div>
-    </Tiroir>
+    </>
   );
 }
 
