@@ -21,7 +21,7 @@ import { useState } from "react";
 
 import { AffecterUnDossier } from "@/components/malica/affecter-un-dossier";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
@@ -217,13 +217,13 @@ function CabinetEquipe() {
       </section>
 
       {fenetre?.quoi === "inviter" ? (
-        <FenetreLaterale titre={t("cab.equipe.inviter")} onFermer={fermer}>
+        <FenetreDuGeste titre={t("cab.equipe.inviter")} onFermer={fermer}>
           <div id="inviter-l-equipe">
             <InviterLEquipe fermer={fermer} />
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : fenetre?.quoi === "affecter" ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={t("cab.pil.affecter.titre")}
           lede={t("cab.pil.affecter.doctrine")}
           onFermer={fermer}
@@ -234,11 +234,11 @@ function CabinetEquipe() {
             affectations={affectations}
             collaborateur={fenetre.collaborateur}
           />
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : fenetre?.quoi === "retirer" ? (
-        <FenetreLaterale titre={t("cab.equipe.retirer.titre")} onFermer={fermer}>
+        <FenetreDuGeste titre={t("cab.equipe.retirer.titre")} onFermer={fermer}>
           <RetirerDeLEquipe membres={[fenetre.membre]} />
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
     </div>
   );

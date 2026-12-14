@@ -21,7 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import {
@@ -770,14 +770,14 @@ function CabinetStocks() {
 
           {/* ---- l'article, à créer ou à corriger */}
           {form && !form.id ? (
-            <FenetreLaterale titre={t("cab.stocks.new")} onFermer={() => setForm(null)}>
+            <FenetreDuGeste titre={t("cab.stocks.new")} onFermer={() => setForm(null)}>
               {formulaire}
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
 
           {/* ---- la feuille d'inventaire : la quantité théorique, la case du comptage */}
           {feuille ? (
-            <FenetreLaterale
+            <FenetreDuGeste
               titre={t("cab.stocks.feuille")}
               lede={t("cab.stocks.feuille.lede", { date: jourCourt(new Date().toISOString()) })}
               large
@@ -811,12 +811,12 @@ function CabinetStocks() {
                   </button>
                 </div>
               </div>
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
 
           {/* ---- la fiche de l'article : ses mouvements, son inventaire, sa dépréciation */}
           {item ? (
-            <FenetreLaterale
+            <FenetreDuGeste
               titre={item.designation}
               lede={
                 <>
@@ -1397,7 +1397,7 @@ function CabinetStocks() {
                   </SectionRepliable>
                 ) : null}
               </div>
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
         </>
       )}

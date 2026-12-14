@@ -21,6 +21,7 @@ import { useMonAcces } from "@/hooks/use-mon-acces";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import {
   BOUTON_PRINCIPAL,
   BOUTON_SECOND,
@@ -30,9 +31,9 @@ import {
   SEGMENT_ACTIF,
   SEGMENT_REPOS,
 } from "@/components/malica/dessin-de-fenetre";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { Interrupteur } from "@/components/malica/interrupteur";
-import { MalicaNote, EnTeteCabinet } from "@/components/malica/office-ui";
+import { MalicaNote } from "@/components/malica/office-ui";
 import {
   definirPanneauParDefaut,
   panneauOuvertParDefaut,
@@ -80,11 +81,8 @@ function CabinetReglages() {
   useMalicaPanel(<MalicaNote>{t("cab.settings.panel")}</MalicaNote>, [locale]);
 
   return (
-    <div className="cab-lisible space-y-8">
-      <EnTeteCabinet
-        surtitre={<>{t("cab.settings.kicker", { cabinet: org.name })}</>}
-        titre={<>{t("cab.settings.tab.cabinet")}</>}
-      />
+    <div className="cb-page">
+      <EnteteDesReglages />
       <IdentiteDuCabinet />
       <CabinetEtEquipe />
     </div>
@@ -248,7 +246,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
   });
 
   return (
-    <FenetreLaterale titre={t("cab.identite.titre")} onFermer={onFermer}>
+    <FenetreDuGeste titre={t("cab.identite.titre")} onFermer={onFermer}>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -329,7 +327,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
           </button>
         </div>
       </form>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
 
@@ -574,7 +572,7 @@ function FenetreDeReglage({
 }) {
   const { t } = useI18n();
   return (
-    <FenetreLaterale titre={titre} onFermer={onFermer}>
+    <FenetreDuGeste titre={titre} onFermer={onFermer}>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -614,7 +612,7 @@ function FenetreDeReglage({
           </button>
         </div>
       </form>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
 

@@ -413,11 +413,6 @@ function Coquille({
     ...ECRANS_DES_LIVRES.map((o) => ({ to: o.to, label: t(o.label) })),
   ];
 
-  // Une section en pastilles ne montre que les pages ouvertes à la personne.
-  const sectionEnPastilles = ici?.section.enPastilles
-    ? (sections.find((x) => x.key === ici.section.key) ?? null)
-    : null;
-
   const dossierVisite = path.startsWith("/cabinet/dossier/") ? (path.split("/")[3] ?? null) : null;
   // Sur un onglet du dossier, le bandeau suit le dossier courant.
   const dossierAffiche =
@@ -470,11 +465,6 @@ function Coquille({
           dossierAffiche={dossierAffiche}
         />
         {/* Les livres et le dossier portent leur propre en-tête et leurs onglets (maquette). */}
-        {sectionEnPastilles ? (
-          <div className="cab-lisible border-b border-border bg-sidebar">
-            <PastillesDeLaSection section={sectionEnPastilles} />
-          </div>
-        ) : null}
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
@@ -1125,28 +1115,6 @@ function OngletsDeLaSection({
           );
         })}
       </span>
-    </nav>
-  );
-}
-
-/** Les pages d'une section en pastilles, sous la barre du haut. */
-function PastillesDeLaSection({ section }: { section: SectionDuCabinet }) {
-  const { t } = useI18n();
-  return (
-    <nav aria-label={t(section.label)} className="cb-livres-onglets overflow-x-auto">
-      {section.pages
-        .filter((p) => !p.enTete)
-        .map((p: PageDuCabinet) => (
-          <Link
-            key={p.to}
-            to={p.to}
-            activeOptions={{ exact: true }}
-            activeProps={{ "aria-current": "page" }}
-            className="cb-puce cb-onglet-livre"
-          >
-            {t(p.label)}
-          </Link>
-        ))}
     </nav>
   );
 }

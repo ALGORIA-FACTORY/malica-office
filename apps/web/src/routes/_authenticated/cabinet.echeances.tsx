@@ -21,7 +21,7 @@ import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import {
@@ -360,7 +360,7 @@ function CabinetEcheances() {
       )}
 
       {ouverte ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={ouverte.label}
           lede={
             <>
@@ -432,7 +432,7 @@ function CabinetEcheances() {
               {nomDe(ouverte.tenantId)}
             </Link>
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
 
       {depot ? (

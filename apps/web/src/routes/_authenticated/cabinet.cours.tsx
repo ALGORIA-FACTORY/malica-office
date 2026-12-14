@@ -21,7 +21,7 @@ import { useState } from "react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { FormulaireDuCours, type CoursAEnregistrer } from "@/components/malica/cours-de-change";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { Fleche } from "@/components/malica/fleche";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
@@ -171,7 +171,7 @@ function CabinetCours() {
       )}
 
       {saisie ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={t("cab.cours.nouveau")}
           lede={t("cab.cours.surtitre")}
           onFermer={() => setSaisie(false)}
@@ -249,7 +249,7 @@ function CabinetCours() {
               </p>
             ) : null}
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
     </div>
   );

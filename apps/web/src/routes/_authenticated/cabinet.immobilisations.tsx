@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import {
   ActionButton,
@@ -781,14 +781,14 @@ function CabinetImmobilisations() {
 
           {/* ---- le nouveau bien */}
           {form && !form.id ? (
-            <FenetreLaterale titre={t("cab.immo.new")} onFermer={() => setForm(null)}>
+            <FenetreDuGeste titre={t("cab.immo.new")} onFermer={() => setForm(null)}>
               {formulaire}
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
 
           {/* ---- Céder : quel bien sort du bilan */}
           {choixDeSortie ? (
-            <FenetreLaterale
+            <FenetreDuGeste
               titre={t("cab.immo.ceder")}
               lede={t("cab.immo.ceder.lede")}
               onFermer={() => setChoixDeSortie(false)}
@@ -811,12 +811,12 @@ function CabinetImmobilisations() {
                   </button>
                 ))}
               </div>
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
 
           {/* ---- la fiche du bien */}
           {asset ? (
-            <FenetreLaterale
+            <FenetreDuGeste
               titre={asset.label}
               lede={[categorieDe(asset), methodeDuree(asset), t(`cab.immo.status.${asset.status}`)]
                 .filter((x): x is string => !!x)
@@ -1208,7 +1208,7 @@ function CabinetImmobilisations() {
                   )}
                 </div>
               </section>
-            </FenetreLaterale>
+            </FenetreDuGeste>
           ) : null}
         </>
       )}

@@ -19,7 +19,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
 import {
   EtatDuLivre,
@@ -835,7 +835,7 @@ function CabinetRapprochement() {
 
       {/* ---- importer un relevé : le compte, puis le fichier */}
       {volet === "import" && client ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={t("cab.banque.import")}
           lede={t("cab.banque.csvhint")}
           onFermer={fermer}
@@ -935,12 +935,12 @@ function CabinetRapprochement() {
             )}
             {erreurVisible}
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
 
       {/* ---- rapprocher : ce que le moteur propose, et ce qui reste sans vis-à-vis */}
       {volet === "rapprocher" && compte ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           large
           titre={t("cab.banque.rapprocher")}
           lede={
@@ -1002,12 +1002,12 @@ function CabinetRapprochement() {
             )}
             {erreurVisible}
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
 
       {/* ---- la fiche d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
       {ligneOuverte && compte ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           large
           titre={ligneOuverte.label}
           lede={
@@ -1248,7 +1248,7 @@ function CabinetRapprochement() {
             ) : null}
             {erreurVisible}
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
     </div>
   );

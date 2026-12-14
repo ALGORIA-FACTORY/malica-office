@@ -48,6 +48,7 @@ import { useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ClientPicker } from "@/components/malica/ClientPicker";
+import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
 import {
   ActionButton,
@@ -59,7 +60,6 @@ import {
   SectionTitle,
   SignalLight,
   type Tone,
-  EnTeteCabinet,
 } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -263,28 +263,24 @@ function CabinetLecteurs() {
   );
 
   return (
-    <div className="space-y-8">
-      <EnTeteCabinet
-        surtitre={<>{t("cab.lecteurs.kicker")}</>}
-        titre={<>{t("cab.lecteurs.title")}</>}
-        chapeau={<>{t("cab.lecteurs.lede")}</>}
-        actions={
-          <>
-            {rows.length > 0 ? (
-              <ClientPicker
-                label={t("cab.queue.client")}
-                clients={rows}
-                value={client?.tenantId ?? null}
-                onChange={(id) => {
-                  setTenantId(id);
-                  const choisi = rows.find((c) => c.tenantId === id);
-                  if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
-                }}
-              />
-            ) : null}
-          </>
+    <div className="cb-page">
+      <EnteteDesReglages
+        gestes={
+          rows.length > 0 ? (
+            <ClientPicker
+              label={t("cab.queue.client")}
+              clients={rows}
+              value={client?.tenantId ?? null}
+              onChange={(id) => {
+                setTenantId(id);
+                const choisi = rows.find((c) => c.tenantId === id);
+                if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
+              }}
+            />
+          ) : undefined
         }
       />
+      <p className="cb-note">{t("cab.lecteurs.lede")}</p>
 
       <section className="space-y-3">
         <SectionTitle>{t("cab.lecteurs.section.quiLit")}</SectionTitle>

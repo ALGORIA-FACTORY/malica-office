@@ -19,7 +19,7 @@ import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
 import {
   EtatDuLivre,
@@ -310,7 +310,7 @@ function CabinetPv() {
 
       {/* ---- le document et sa marge */}
       {pv ? (
-        <FenetreLaterale titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
+        <FenetreDuGeste titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
           <DocumentPv
             pv={pv}
             client={nomDe(pv.clientTenantId)}
@@ -323,12 +323,12 @@ function CabinetPv() {
             onRerediger={() => rerediger.mutate(pv.id)}
             onEnregistrer={(input) => enregistrer.mutate({ id: pv.id, ...input })}
           />
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
 
       {/* ---- rédiger un PV */}
       {nouveau ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={t("cab.pv.nouveau")}
           lede={t("cab.pv.rediger.lede")}
           onFermer={() => setNouveau(false)}
@@ -385,7 +385,7 @@ function CabinetPv() {
               </span>
             ) : null}
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
     </div>
   );

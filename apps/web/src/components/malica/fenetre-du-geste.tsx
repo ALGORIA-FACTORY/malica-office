@@ -1,10 +1,11 @@
 /**
- * La fenêtre de côté — une seule pour les gestes de l'espace comptabilité qui demandent une
- * saisie (retourner une pièce, ajouter un sous-compte, déposer un document).
+ * La fenêtre d'un geste — une seule pour les gestes de l'espace comptabilité qui demandent une
+ * saisie ou une lecture (retourner une pièce, ajouter un sous-compte, ouvrir la fiche d'une
+ * ligne, relire un procès-verbal).
  *
- * Elle s'ouvre au bord de fin (à droite en français, à gauche en arabe), garde le focus
- * (`useSuperposition` : Échap, piège du focus, retour au bouton), et se ferme d'un toucher
- * sur le voile. Le contenu est celui du geste ; le titre, la croix et le chapeau sont ici.
+ * Comme la maquette : une fenêtre au centre, à 90 px du haut, de 600 px, l'en-tête (titre et
+ * croix) séparé du corps par un filet. Elle garde le focus (`useSuperposition` : Échap, piège du
+ * focus, retour au bouton) et se ferme d'un toucher sur le voile.
  */
 import { X } from "lucide-react";
 import { useCallback, useRef, type ReactNode } from "react";
@@ -13,7 +14,7 @@ import { createPortal } from "react-dom";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 
-export function FenetreLaterale({
+export function FenetreDuGeste({
   titre,
   lede,
   large = false,
@@ -23,7 +24,7 @@ export function FenetreLaterale({
 }: {
   titre: string;
   lede?: ReactNode;
-  /** 560 px au lieu de 480 : un aperçu à montrer à côté de la saisie. */
+  /** 720 px au lieu de 600 : deux colonnes à comparer (une paire, une fiche). */
   large?: boolean;
   /** 880 px : un document à relire en entier (un procès-verbal). */
   pleineLecture?: boolean;
@@ -38,7 +39,7 @@ export function FenetreLaterale({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex justify-end bg-foreground/35"
+      className="cb-voile"
       onClick={(e) => {
         if (e.target === e.currentTarget) fermer();
       }}
@@ -48,23 +49,24 @@ export function FenetreLaterale({
         role="dialog"
         aria-modal="true"
         aria-label={titre}
-        className={`flex h-full w-full ${pleineLecture ? "max-w-[880px]" : large ? "max-w-[560px]" : "max-w-[480px]"} flex-col gap-4 overflow-y-auto bg-background px-6 py-7 text-start sm:px-8`}
+        className="cb-fen cb-fen-geste"
+        data-taille={pleineLecture ? "lecture" : large ? "large" : undefined}
       >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[22px] font-semibold tracking-[-0.02em]">{titre}</p>
+        <div className="cb-fen-tete">
+          <h2>{titre}</h2>
           <button
             type="button"
             onClick={fermer}
             aria-label={t("common.fermer")}
-            className="flex h-9 w-9 items-center justify-center border border-border bg-card hover:bg-accent"
+            className="cb-fen-x"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        {lede ? (
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">{lede}</p>
-        ) : null}
-        {children}
+        <div className="cb-fen-corps">
+          {lede ? <p className="cb-fen-note">{lede}</p> : null}
+          {children}
+        </div>
       </div>
     </div>,
     // Dans la surface, pour en porter les styles (comme les feuilles de la PME).

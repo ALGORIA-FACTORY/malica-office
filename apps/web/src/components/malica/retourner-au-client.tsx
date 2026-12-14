@@ -18,7 +18,7 @@ import type { RejetMotif } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { LIBELLE_DU_GESTE } from "@/lib/retour-du-cabinet";
@@ -80,7 +80,7 @@ export function RetournerAuClient({
   });
 
   return (
-    <FenetreLaterale titre={mots.titre} lede={mots.lede} large onFermer={onFermer}>
+    <FenetreDuGeste titre={mots.titre} lede={mots.lede} large onFermer={onFermer}>
       <fieldset className="space-y-2">
         <legend className="text-[12.5px] font-semibold">{t("cab.retour.motif")}</legend>
         <div className="flex flex-wrap gap-2">
@@ -161,6 +161,6 @@ export function RetournerAuClient({
       >
         {retourner.isPending ? t("common.loading") : t("cab.retour.envoyer")}
       </button>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
