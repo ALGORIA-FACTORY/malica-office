@@ -506,18 +506,6 @@
   font-size: 13px;
   font-weight: 600;
 }
-[data-surface="comptabilite"] .cb-jauge {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--cb-bg);
-}
-[data-surface="comptabilite"] .cb-jauge > span {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--cb-acc);
-}
 
 /* ───────────────────────────────────────────── Aujourd'hui */
 [data-surface="comptabilite"] .cb-pretes {
