@@ -22,7 +22,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronUp, Download, Eye } from "lucide-react";
+import { ChevronLeft, Download, Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-lecture";
@@ -33,13 +33,12 @@ import { CeQueLeLecteurALu } from "@/components/malica/ce-que-le-lecteur-a-lu";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
-import { EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
+import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
-import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
 import { nomDeFichierDePiece } from "@/lib/nom-de-fichier";
 import {
@@ -49,7 +48,6 @@ import {
   InkTableRow,
   MalicaNote,
   SectionTitle,
-  SignalLight,
 } from "@/components/malica/office-ui";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
@@ -62,7 +60,7 @@ import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { CompteDuPlan } from "@malica/socle/ports/repositories";
 import { ExtractV1 } from "@malica/socle/contracts/extract.v1";
 import { composerLibelle } from "@malica/socle/engines/libelle";
-import { statutCabinet } from "@malica/socle/statut-d-envoi";
+import { A_TRAITER, statutCabinet } from "@malica/socle/statut-d-envoi";
 import { faitsDuLibelle } from "@malica/socle/use-cases/libelle-de-piece";
 import { leSensResteADemander } from "@malica/socle/sens-de-la-piece";
 
@@ -73,10 +71,9 @@ import {
   signalementDuCabinet,
   libelleDuService,
 } from "@/lib/champ-lisible";
-import { feuDuStatut, montantDuTitre } from "@/lib/file-cabinet";
+import { montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { MOT_CABINET } from "@/lib/statut";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
@@ -136,6 +133,8 @@ function CabinetReviewDeLaPiece() {
   const { org } = useCabinet();
   const qc = useQueryClient();
   const [vue, setVue] = useState<OngletDeLaRevue>("ecriture");
+  // La barre de zoom de la pièce : fermée, comme la maquette ; « Ajuster » l'ouvre.
+  const [ajuster, setAjuster] = useState(false);
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
     queryFn: () => office().supervision.listClients(org.id),
@@ -195,6 +194,9 @@ function CabinetReviewDeLaPiece() {
     enabled: Boolean(dossier.data?.extraction) && !dossier.data?.archive,
     queryFn: () => office().office.propositionDePiece(pieceId),
   });
+  // « Lu et prouvé » : le moteur a recalculé la pièce et la juge comptabilisable.
+  const propositionProuvee =
+    proposition.data?.ok === true && proposition.data.verdictCode === "comptabilisable";
 
   const motifs = useQuery({
     queryKey: ["rejet-motifs", locale],
@@ -283,8 +285,29 @@ function CabinetReviewDeLaPiece() {
   const demandeEnAttente = dansLaFile?.demandeEnAttente ?? null;
   const precedente = rangDansLaFile > 0 ? (fileDeRevue[rangDansLaFile - 1] ?? null) : null;
   const suivante = rangDansLaFile >= 0 ? (fileDeRevue[rangDansLaFile + 1] ?? null) : null;
+  const aRevoir = fileDeRevue.filter((r) => A_TRAITER.has(r.statut));
+  const traitees = fileDeRevue.filter((r) => !A_TRAITER.has(r.statut));
+  const pieceATraiter = dansLaFile ? A_TRAITER.has(dansLaFile.statut) : true;
   const allerA = (id: string) =>
     void navigate({ to: "/cabinet/piece/$pieceId", params: { pieceId: id }, replace: true });
+  // J et K : la pièce suivante et la précédente, hors d'un champ de saisie (raccourcis de la maquette).
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const cible = e.target as HTMLElement | null;
+      if (cible?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const vers = e.key === "j" ? suivante : e.key === "k" ? precedente : null;
+      if (!vers) return;
+      e.preventDefault();
+      void navigate({
+        to: "/cabinet/piece/$pieceId",
+        params: { pieceId: vers.pieceId },
+        replace: true,
+      });
+    };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [navigate, suivante, precedente]);
 
   const plan = useQuery({
     queryKey: ["plan-cabinet", org.id],
@@ -779,32 +802,36 @@ function CabinetReviewDeLaPiece() {
             </p>
           ) : null}
         </div>
-        <div className="cb-revue-file">
-          <SignalLight tone={feuDuStatut(statut)} label={t(MOT_CABINET[statut])} />
-          <nav className="cb-seg" aria-label={t("cab.review.ref")}>
-            <button
-              type="button"
-              onClick={() => precedente && allerA(precedente.pieceId)}
-              disabled={!precedente}
-              aria-label={t("cab.review.prev")}
-              title={t("cab.review.prev")}
-            >
-              <ChevronUp className="h-4 w-4" aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={() => suivante && allerA(suivante.pieceId)}
-              disabled={!suivante}
-              aria-label={t("cab.review.next")}
-              title={t("cab.review.next")}
-            >
-              <ChevronDown className="h-4 w-4" aria-hidden />
-            </button>
-            <Link to="/cabinet/journal" search={{ client: piece.tenantId }}>
-              {t("cab.nav.journal")}
-            </Link>
-          </nav>
-        </div>
+        <nav className="cb-seg cb-revue-file" aria-label={t("cab.review.ref")}>
+          {/*
+           * La file en deux groupes, comme la maquette : ce qui reste à revoir et ce qui est
+           * traité. Le groupe de la pièce ouverte est allumé ; l'autre mène à sa première pièce.
+           * Le journal du jour ferme la rangée. J et K passent d'une pièce à l'autre.
+           */}
+          {(
+            [
+              ["aRevoir", aRevoir],
+              ["traitees", traitees],
+            ] as const
+          ).map(([groupe, liste]) => {
+            const ici = groupe === "aRevoir" ? pieceATraiter : !pieceATraiter;
+            const cible = liste[0];
+            return (
+              <button
+                key={groupe}
+                type="button"
+                aria-pressed={ici}
+                disabled={!ici && !cible}
+                onClick={() => !ici && cible && allerA(cible.pieceId)}
+              >
+                {t(`cab.review.${groupe}`, { n: liste.length })}
+              </button>
+            );
+          })}
+          <Link to="/cabinet/journal" search={{ client: piece.tenantId }}>
+            {t("cab.nav.journal")}
+          </Link>
+        </nav>
       </header>
 
       {/*
@@ -889,48 +916,45 @@ function CabinetReviewDeLaPiece() {
       <div className="cb-revue-corps">
         <section className="cb-revue-piece" aria-label={t("cab.review.document")}>
           <div className="cb-revue-outils">
-            {signalements.length > 0 ? (
-              <button
-                type="button"
-                className="cb-etiq"
-                data-ton="am"
-                onClick={() => setVue("detail")}
-              >
-                {t("cab.dos.questions.a_verifier")} ·{" "}
-                <span className="num">{signalements.length}</span>
-              </button>
-            ) : null}
-            <span className="ms-auto flex flex-wrap items-center gap-1.5">
+            <span className="flex flex-wrap items-center gap-2">
+              {propositionProuvee ? (
+                <span className="cb-etiq" data-ton="az" data-contour="">
+                  {t("cab.review.luEtProuve")}
+                </span>
+              ) : null}
+              {signalements.length > 0 ? (
+                <button
+                  type="button"
+                  className="cb-etiq"
+                  data-ton="am"
+                  onClick={() => setVue("detail")}
+                >
+                  {t("cab.dos.questions.a_verifier")} ·{" "}
+                  <span className="num">{signalements.length}</span>
+                </button>
+              ) : null}
+            </span>
+            <span className="ms-auto flex items-center gap-2">
+              {contenu ? (
+                <button
+                  type="button"
+                  aria-pressed={ajuster}
+                  onClick={() => setAjuster((a) => !a)}
+                  className="cb-lien-doux"
+                >
+                  {t("cab.review.ajuster")}
+                </button>
+              ) : null}
               {contenu ? (
                 <button
                   type="button"
                   onClick={() => telecharger.mutate()}
                   disabled={telecharger.isPending}
-                  className="cb-btn-fin"
+                  className="cb-lien-doux"
                 >
-                  <Download className="h-[14px] w-[14px]" aria-hidden />
                   {telecharger.isPending ? t("common.loading") : t("cab.review.telecharger")}
                 </button>
               ) : null}
-              <TelechargerDossierComptable
-                cabinetId={org.id}
-                clientId={piece.tenantId}
-                nomClient={
-                  clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId
-                }
-                pieces={[pieceId]}
-                libelle={t("cab.biblio.operation")}
-              />
-              <ImprimerLesPieces
-                cabinetId={org.id}
-                pieces={[pieceId]}
-                portee="piece"
-                nom={
-                  clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId
-                }
-                titre={clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? ""}
-                libelle={t("cab.biblio.imprimer")}
-              />
             </span>
           </div>
           {cheminEnregistre ? (
@@ -945,6 +969,7 @@ function CabinetReviewDeLaPiece() {
               highlight={null}
               label={t("cab.review.document")}
               attente={<ApercuDePiece pieceId={piece.id} />}
+              barre={ajuster}
             />
           ) : (
             <p className="border border-border bg-card p-3 text-xs text-muted-foreground">
@@ -1014,6 +1039,8 @@ function CabinetReviewDeLaPiece() {
                 proposition={proposition.data}
                 typeAEtablir={typeAEtablir && libre === null}
                 libre={libre}
+                typeActuel={piece.documentKind}
+                recueLe={dansLaFile?.envoyeeLe ?? null}
                 sens={sensATrancher ? { lu: sensLu } : null}
                 dateLue={dateLue ?? null}
                 libellePropose={libellePropose}
@@ -1355,6 +1382,8 @@ function CabinetReviewDeLaPiece() {
           ) : null}
         </section>
       </div>
+      {/* Les gestes de la pièce, sur toute la largeur au bas de l'écran (maquette du 14/12). */}
+      {retourEnvoye ? null : <div id={CIBLE_DES_GESTES} className="cb-revue-barre" />}
 
       {error ? <p className="num text-[12px] text-signal-warn">{error}</p> : null}
     </div>

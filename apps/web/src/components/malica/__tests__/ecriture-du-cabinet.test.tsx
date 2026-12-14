@@ -255,7 +255,6 @@ describe("une pièce en devise, côté comptable", () => {
 
   it("convertie : le cours appliqué se lit, et chaque ligne dit son montant d'origine", () => {
     monter(CONVERTIE);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     expect(screen.getByText(/^cab\.cours\.applique/).textContent).toContain('"source":"BCT"');
     expect(screen.getAllByText(/EUR ×/)).toHaveLength(2);
     // Corriger le taux ouvre le même formulaire.
@@ -307,7 +306,6 @@ describe("une pièce en devise, côté comptable", () => {
       },
     } as unknown as PropositionDePiece;
     relire(RECONVERTIE);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     expect(screen.getAllByDisplayValue(/^3\s?400[,.]000$/).length).toBeGreaterThan(0);
     expect(screen.queryAllByDisplayValue(/^3\s?345[,.]600$/)).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.valider" }));
@@ -319,7 +317,6 @@ describe("une pièce en devise, côté comptable", () => {
 
   it("une ligne changée n'est plus celle de la pièce en devise : son origine ne s'affiche plus", () => {
     monter(CONVERTIE);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     saisir("pme.journal.account", "622", 0);
     expect(screen.queryAllByText(/EUR ×/)).toHaveLength(0);
   });
@@ -411,20 +408,20 @@ describe("la pièce côté comptable", () => {
     monter(RIEN);
     const valeur = (champ: string, rang: number) =>
       (screen.getByRole("textbox", { name: nomDuChamp(champ, rang) }) as HTMLInputElement).value;
-    expect(screen.getByText('cab.ecriture.lignes {"count":2}')).toBeTruthy();
+    expect(screen.getByText(/cab.ecriture.lignes {"count":2}/)).toBeTruthy();
     saisir("pme.journal.debit", "100,250", 0);
 
     // Le côté court est le crédit : « + Crédit » porte l'écart, « + Débit » part vide.
     fireEvent.click(screen.getByRole("button", { name: "pme.journal.credit" }));
-    expect(valeur("pme.journal.credit", 2)).toBe("100.250");
+    expect(valeur("pme.journal.credit", 2)).toBe("100,250");
     fireEvent.click(screen.getByRole("button", { name: "pme.journal.debit" }));
     expect(valeur("pme.journal.debit", 3)).toBe("");
-    expect(screen.getByText('cab.ecriture.lignes {"count":4}')).toBeTruthy();
+    expect(screen.getByText(/cab.ecriture.lignes {"count":4}/)).toBeTruthy();
 
     // Équilibrer porte l'écart sur la dernière ligne sans montant.
     saisir("pme.journal.debit", "10", 3);
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.equilibrer" }));
-    expect(valeur("pme.journal.credit", 1)).toBe("10.000");
+    expect(valeur("pme.journal.credit", 1)).toBe("10,000");
     expect(screen.queryByRole("button", { name: "cab.ecriture.equilibrer" })).toBeNull();
   });
 
@@ -457,7 +454,6 @@ describe("la pièce côté comptable", () => {
   it("proposée puis modifiée : le bouton dit « Forcer l'écriture », et force", async () => {
     api.forcer.mockResolvedValue("e1");
     monter(PROPOSITION);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     saisir("pme.journal.account", "622", 0);
     expect(screen.queryByRole("button", { name: "cab.ecriture.valider" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.forcer" }));
@@ -471,7 +467,6 @@ describe("la pièce côté comptable", () => {
 
   it("un compte inconnu du plan éteint « Forcer l'écriture », et le bouton dit pourquoi", () => {
     monter(PROPOSITION);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     saisir("pme.journal.account", "99999", 0);
     const forcer = screen.getByRole("button", { name: "cab.ecriture.forcer" });
     expect((forcer as HTMLButtonElement).disabled).toBe(true);
@@ -489,14 +484,13 @@ describe("la pièce côté comptable", () => {
    */
   it("libellé, débit, crédit : un nom accessible par champ et par ligne", () => {
     monter(PROPOSITION);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     for (const champ of ["cab.ecriture.ligne.libelle", "pme.journal.debit", "pme.journal.credit"])
       for (const rang of [0, 1])
         expect(screen.getByRole("textbox", { name: nomDuChamp(champ, rang) })).toBeTruthy();
-    // Le compte, le taux et « Retirer la ligne » aussi (revue de #140).
+    // Le compte et « Retirer la ligne » aussi (revue de #140) ; le taux, sur la ligne qui en
+    // porte un (épreuve suivante).
     for (const rang of [0, 1]) {
       expect(screen.getByRole("combobox", { name: nomDuChamp("pme.journal.account", rang) }));
-      expect(screen.getByRole("combobox", { name: nomDuChamp("cab.ecriture.ligne.taxe", rang) }));
       expect(screen.getByRole("button", { name: nomDuChamp("cab.ecriture.ligne.retirer", rang) }));
     }
   });
@@ -525,10 +519,9 @@ describe("la pièce côté comptable", () => {
       },
     } as unknown as PropositionDePiece;
     monter(proposition);
-    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.modifier" }));
     const taux = screen.getByRole("combobox", { name: nomDuChamp("cab.ecriture.ligne.taxe", 0) });
     expect((taux as HTMLSelectElement).value).toBe("TVA19");
-    expect(screen.getAllByRole("option", { name: "TVA 7 %" })).toHaveLength(2);
+    expect(screen.getAllByRole("option", { name: "TVA 7 %" })).toHaveLength(1);
     saisir("cab.ecriture.ligne.taxe", "TVA07", 0);
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.forcer" }));
     await waitFor(() => expect(api.forcer).toHaveBeenCalledTimes(1));

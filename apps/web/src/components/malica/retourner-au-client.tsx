@@ -30,6 +30,7 @@ export function RetournerAuClient({
   pieceId,
   motifs,
   destinataire,
+  titre,
   onFermer,
   onRetournee,
 }: {
@@ -37,6 +38,8 @@ export function RetournerAuClient({
   motifs: readonly RejetMotif[];
   /** Le prénom du siège, quand c'est le propriétaire qui retourne ; sinon le client. */
   destinataire?: string;
+  /** Le titre de la feuille, quand le geste n'est pas un retour : « Demander un complément ». */
+  titre?: string;
   onFermer: () => void;
   /** Le retour est parti : le motif et la note, pour le panneau « Retournée ». */
   onRetournee: (r: { motif: string; note: string | null }) => Promise<void>;
@@ -56,7 +59,7 @@ export function RetournerAuClient({
         apercu: t("circuit.retour.apercu", { qui: destinataire }),
       }
     : {
-        titre: t("cab.retour.titre"),
+        titre: titre ?? t("cab.retour.titre"),
         lede: t("cab.retour.lede"),
         note: t("cab.retour.note"),
         apercu: t("cab.retour.apercu"),

@@ -3288,14 +3288,14 @@
 [data-surface="comptabilite"] .cb-revue-tete {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px 16px;
 }
 [data-surface="comptabilite"] .cb-revue-retour {
   display: inline-flex;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--cb-ln);
@@ -3309,34 +3309,36 @@
 }
 [data-surface="comptabilite"] .cb-revue-titre {
   margin-top: 2px;
-  font-size: clamp(20px, 2.2vw, 28px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-surface="comptabilite"] .cb-revue-titre-suite {
   color: var(--cb-t2);
-  font-weight: 400;
+  font-weight: 300;
 }
 [data-surface="comptabilite"] .cb-revue-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
   margin-inline-start: auto;
 }
-[data-surface="comptabilite"] .cb-revue-file .cb-seg > button:disabled {
+[data-surface="comptabilite"] .cb-revue-file > :is(button, a) {
+  height: 36px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-revue-file > button:disabled {
   opacity: 0.4;
 }
 [data-surface="comptabilite"] .cb-revue-corps {
   display: grid;
-  gap: 24px;
+  gap: 20px;
   align-items: start;
 }
 @media (min-width: 1280px) {
   [data-surface="comptabilite"] .cb-revue-corps {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   }
   [data-surface="comptabilite"] .cb-revue-piece {
     position: sticky;
@@ -3350,16 +3352,45 @@
   min-width: 0;
 }
 [data-surface="comptabilite"] .cb-revue-piece {
-  padding: 12px;
+  gap: 0;
+  overflow: hidden;
   border: 1px solid var(--cb-ln);
-  border-radius: 16px;
-  background: var(--cb-sf);
+  border-radius: 20px;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-revue-piece > :not(.cb-revue-outils) {
+  margin: 24px;
 }
 [data-surface="comptabilite"] .cb-revue-outils {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--cb-ln);
+  background: var(--cb-sf);
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-revue-outils .cb-etiq {
+  height: 24px;
+  padding-inline: 12px;
+}
+[data-surface="comptabilite"] .cb-etiq[data-contour] {
+  border: 2px solid var(--cb-ton);
+  background: transparent;
+}
+[data-surface="comptabilite"] .cb-lien-doux {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-lien-doux:hover,
+[data-surface="comptabilite"] .cb-lien-doux[aria-pressed="true"] {
+  color: var(--cb-tx);
 }
 [data-surface="comptabilite"] .cb-btn-fin {
   display: inline-flex;
@@ -3593,4 +3624,319 @@
 }
 [data-surface="comptabilite"] .cb-mois-actions-gestes :disabled {
   opacity: 0.45;
+}
+
+/* --------------------------- Revue : la colonne de l'écriture (maquette du 14/12) */
+[data-surface="comptabilite"] .cb-surtitre-maj {
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-revue-onglets {
+  align-self: flex-start;
+  justify-self: start;
+  max-width: 100%;
+}
+[data-surface="comptabilite"] .cb-revue-onglets > [role="tab"] {
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] :is(.cb-ecr-sens, .cb-ecr-classement, .cb-ecr-carte) {
+  position: relative;
+  border: 1px solid var(--cb-ln);
+  border-radius: 20px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-ecr-sens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+[data-surface="comptabilite"] .cb-ecr-sens .cb-seg {
+  border: 0;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-ecr-sens .cb-seg > button {
+  padding-inline: 16px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-ecr-sens-note {
+  flex: 1 1 160px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-ecr-classement,
+[data-surface="comptabilite"] .cb-ecr-carte {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+}
+[data-surface="comptabilite"] .cb-ecr-classement {
+  padding-inline: 18px;
+}
+[data-surface="comptabilite"] .cb-ecr-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-ecr-classement-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-ecr-destination {
+  font-size: 20px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-ecr-destination::first-letter {
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-ecr-malica {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 999px;
+  object-fit: cover;
+  outline: 2px solid var(--cb-marigold, #d97757);
+}
+[data-surface="comptabilite"] .cb-ecr-classement .cb-etiq[data-ton] {
+  height: 28px;
+  padding-inline-start: 4px;
+}
+[data-surface="comptabilite"] .cb-ecr-mois {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+[data-surface="comptabilite"] .cb-ecr-mois > button {
+  height: 34px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-ecr-mois > button::first-letter {
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-ecr-mois > [aria-pressed="true"] {
+  background: var(--cb-acc);
+  color: var(--cb-on);
+}
+[data-surface="comptabilite"] .cb-ecr-tete .num {
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-ecr-preuves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+[data-surface="comptabilite"] .cb-ecr-preuves .cb-etiq {
+  height: 28px;
+  padding-inline: 12px;
+}
+[data-surface="comptabilite"] .cb-ecr-preuves .cb-point {
+  width: 6px;
+  height: 6px;
+}
+[data-surface="comptabilite"] .cb-ecr-champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-ecr-champs > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] :is(.cb-ecr-champs, .cb-ecr-ligne, .cb-ecr-taxe) :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-ecr-ligne {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 112px 112px 28px;
+  gap: 6px;
+  align-items: center;
+  min-height: 42px;
+  border-bottom: 1px solid var(--cb-ln);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-ecr-ligne :is(input).num,
+[data-surface="comptabilite"] .cb-ecr-ligne > :first-child input {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-ecr-entetes {
+  min-height: 0;
+  padding-block: 6px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-ecr-entetes > span {
+  padding-inline: 8px;
+}
+[data-surface="comptabilite"] .cb-ecr-retirer {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-ecr-retirer:hover {
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-ecr-taxe {
+  display: flex;
+  grid-column: 1 / 3;
+  align-items: center;
+  gap: 8px;
+  padding-block-end: 6px;
+  color: var(--cb-t2);
+  font-size: 11px;
+}
+[data-surface="comptabilite"] .cb-ecr-devise {
+  grid-column: 3 / 5;
+  color: var(--cb-t2);
+  font-size: 11.5px;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-ecr-total {
+  min-height: 38px;
+  border-bottom: 0;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-ecr-total > :first-child {
+  padding-inline-start: 8px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-ecr-total > .num {
+  padding-inline-end: 8px;
+}
+[data-surface="comptabilite"] .cb-ecr-total .cb-etiq {
+  height: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  padding-inline: 12px;
+  text-overflow: ellipsis;
+}
+[data-surface="comptabilite"] .cb-ecr-pied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-ecr-pied > button.cb-etiq {
+  height: 32px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] .cb-ecr-ligne {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+  }
+  [data-surface="comptabilite"] .cb-ecr-ligne > :nth-child(2) {
+    grid-column: 1 / 3;
+  }
+  [data-surface="comptabilite"] .cb-ecr-entetes {
+    display: none;
+  }
+}
+
+/* La barre des gestes de la revue : retourner à gauche, en rouge ; le geste principal en vert. */
+[data-surface="comptabilite"] .cb-revue-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-geste-retour {
+  height: 38px;
+  margin-inline-end: auto;
+  padding-inline: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--cb-ko);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-geste {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 20px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  font-size: 15px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-geste[data-plein] {
+  border-color: transparent;
+  background: var(--cb-acc);
+  color: var(--cb-on);
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-geste:disabled {
+  opacity: 0.45;
+}
+
+/* Dans la grille de l'écriture, le libellé du compte reste lu par les lecteurs d'écran mais ne s'affiche pas :
+   la colonne libellé le porte déjà. Un compte inconnu se signale par le contour de la case. */
+[data-surface="comptabilite"] .cb-ecr-ligne > :first-child > p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-ecr-ligne > :first-child:has(> p.text-signal-warn) input {
+  border-color: var(--cb-ko);
+}
+
+/* La barre des gestes court sous les deux colonnes, collée au bas de l'écran. */
+[data-surface="comptabilite"] .cb-revue-barre {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 20px;
+  padding-block: 12px;
+  border-top: 1px solid var(--cb-ln);
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-revue-barre:empty {
+  display: none;
 }
