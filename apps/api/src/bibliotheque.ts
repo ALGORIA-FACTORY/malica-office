@@ -138,7 +138,7 @@ export async function piecesComptabilisees(
  * Le statut papier de ces pièces pour ce cabinet : le dernier fait inscrit
  * (`papier_des_pieces_v`) ; une pièce comptabilisée sans fait est « à classer ».
  */
-export async function papierDesPieces(
+async function papierDesPieces(
   db: Requete,
   cabinetId: string,
   pieces: readonly string[],

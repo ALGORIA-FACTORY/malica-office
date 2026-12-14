@@ -24,6 +24,11 @@ export interface DemandeDImpression {
   portee: PorteeDImpression;
   /** Ce qui s'imprime, pour nommer le PDF remis dans la coque. */
   nom: string;
+  /**
+   * « Imprimer pour classer » : les pièces passent « imprimées » au classement papier, dans
+   * la transaction de leur sortie. Seulement sous un cabinet.
+   */
+  pourClasser?: boolean;
 }
 
 /** Ce que le serveur a répondu, hors panne. */
@@ -35,6 +40,8 @@ export type IssueDImpression =
 
 /** Le journal des sorties d'un dossier, que chaque sortie rafraîchit. */
 export const CLE_DES_SORTIES = "bibliotheque-sorties";
+/** Les pièces d'un dossier dans la bibliothèque du cabinet (`supervision.documents`). */
+export const CLE_DE_LA_BIBLIOTHEQUE = "cab-bibliotheque";
 
 export function useImpression(demande: DemandeDImpression) {
   const { locale } = useI18n();
@@ -53,6 +60,7 @@ export function useImpression(demande: DemandeDImpression) {
           portee: demande.portee,
           langue: locale,
           confirme,
+          ...(demande.pourClasser ? { pourClasser: true } : {}),
         }),
       });
       if (!reponse.ok) {
@@ -79,6 +87,9 @@ export function useImpression(demande: DemandeDImpression) {
     onSuccess: (issue) => {
       if (issue.genre === "pret" && issue.sortie)
         void client.invalidateQueries({ queryKey: [CLE_DES_SORTIES] });
+      // Le statut papier des pièces a changé : la bibliothèque se relit.
+      if (issue.genre === "pret" && demande.pourClasser)
+        void client.invalidateQueries({ queryKey: [CLE_DE_LA_BIBLIOTHEQUE] });
     },
   });
   return {

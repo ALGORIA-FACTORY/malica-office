@@ -94,6 +94,7 @@ export function ImprimerLesPieces({
       <button
         type="button"
         className={compact ? "cab-doclib-button cab-doclib-icone" : "cab-doclib-button"}
+        disabled={vide}
         onClick={(e) => {
           // Sur une carte qui s'ouvre, imprimer n'ouvre pas la carte.
           e.preventDefault();

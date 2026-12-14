@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-/** La bibliothèque du cabinet : mois › types tirés du référentiel › pièces, date de classement. */
+/** La bibliothèque du cabinet : client › mois › pièces par dossier du référentiel, papier compris. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
@@ -15,6 +15,7 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => niveau,
     useNavigate: () => vi.fn(),
   }),
+  useNavigate: () => vi.fn(),
   Link: ({
     children,
     to,
@@ -43,6 +44,7 @@ vi.mock("@/components/malica/cabinet-context", () => ({
 vi.mock("@/components/malica/telecharger-dossier-comptable", () => ({
   TelechargerDossierComptable: () => null,
 }));
+vi.mock("@/components/malica/apercu-de-piece", () => ({ ApercuDePiece: () => null }));
 
 const unDocument = (
   id: string,
@@ -67,7 +69,7 @@ const unDocument = (
 
 const dossier = [
   unDocument("f", "facture_achat", "F-1"),
-  { ...unDocument("a", "avoir", "AV-1"), comptabilisee: true },
+  { ...unDocument("a", "avoir", "AV-1"), comptabilisee: true, papier: "a_classer" as const },
   { ...unDocument("a2", "avoir", "AV-2"), comptabilisee: false },
   unDocument("x", null, "X-1"),
   unDocument("m", "facture_vente", "M-1", "2025-10-02"),
@@ -103,12 +105,48 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       }),
     },
     referential: {
-      typesDeDocument: async () => [
-        { code: "facture_achat", libelle: "Facture d'achat", transmissible: true },
-        { code: "avoir", libelle: "Avoir", transmissible: true },
-        { code: "facture_vente", libelle: "Facture de vente", transmissible: true },
-        { code: "releve", libelle: "Relevé bancaire", transmissible: true },
+      dossiers: async () => [
+        {
+          code: "achats",
+          libelle: "Achats",
+          teinte: "",
+          periode: "mois",
+          typeParDefaut: "facture_achat",
+        },
+        {
+          code: "ventes",
+          libelle: "Ventes",
+          teinte: "",
+          periode: "mois",
+          typeParDefaut: "facture_vente",
+        },
+        { code: "banque", libelle: "Banque", teinte: "", periode: "mois", typeParDefaut: "releve" },
+        {
+          code: "autres",
+          libelle: "Autres",
+          teinte: "",
+          periode: "mois",
+          typeParDefaut: "autre",
+          recoitLInconnu: true,
+        },
       ],
+      typesDeDocument: async () => [
+        {
+          code: "facture_achat",
+          libelle: "Facture d'achat",
+          dossier: "achats",
+          dossierSiVente: null,
+        },
+        { code: "avoir", libelle: "Avoir", dossier: "achats", dossierSiVente: null },
+        {
+          code: "facture_vente",
+          libelle: "Facture de vente",
+          dossier: "ventes",
+          dossierSiVente: null,
+        },
+        { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
+      ],
+      grillesAuCrayon: async () => [],
     },
   }),
 }));
@@ -125,16 +163,20 @@ const ouvrir = () =>
       <Ecran />
     </QueryClientProvider>,
   );
-const titres = () =>
-  [...document.querySelectorAll(".cab-doclib-carte-lien")].map((a) => a.textContent);
+const mois = () => [...document.querySelectorAll(".cb-mois-carte-titre")].map((a) => a.textContent);
+const rubriques = () =>
+  [...document.querySelectorAll(".cb-mois-rubrique > span:first-child")].map((e) => e.textContent);
 
 describe("bibliothèque du cabinet", () => {
-  it("range le dossier par mois, du plus récent, les mois vides regroupés", async () => {
+  it("range le dossier par mois, du plus récent, chaque mois vide dit le sien", async () => {
     niveau = { client: "client" };
     ouvrir();
     await screen.findByText("Janvier 2026");
-    expect(titres()).toEqual(["Janvier 2026", "Octobre 2025"]);
-    expect(screen.getByText("cab.biblio.trou")).toBeTruthy();
+    expect(mois()).toEqual(["Janvier 2026", "Décembre 2025", "Novembre 2025", "Octobre 2025"]);
+    // Les deux mois sans pièce, et eux seuls, le disent.
+    expect(screen.getAllByText("cab.biblio.mois.aucune")).toHaveLength(2);
+    // Une pièce comptabilisée que le papier n'a pas encore : le mois l'annonce.
+    expect(screen.getByText("cab.biblio.papier.n.aClasser")).toBeTruthy();
   });
 
   it("garde la société d'un mandat terminé, marquée « lecture seule » (1.6)", async () => {
@@ -154,45 +196,38 @@ describe("bibliothèque du cabinet", () => {
     expect(await screen.findByText("cab.archive.biblio")).toBeTruthy();
   });
 
-  it("dans un mois, tire ses cartes du référentiel, pour les seuls types présents", async () => {
+  it("dans un mois, range les pièces sous les seuls dossiers du référentiel qu'elles occupent", async () => {
     niveau = { client: "client", mois: "2026-01" };
     ouvrir();
-    await screen.findByText("Avoir");
-    // Un avoir n'est plus rangé dans « autres » faute d'un code écrit à la main.
-    expect(titres()).toEqual(["Facture d'achat", "Avoir", "cab.biblio.autres"]);
-    // Absent : un type que ce client transmet d'habitude, pas tout le référentiel.
-    expect(
-      [...document.querySelectorAll(".cab-doclib-etiquette")].map((e) => e.textContent),
-    ).toEqual(["Facture de vente"]);
+    await screen.findAllByText("F-1", { exact: false });
+    // Un avoir se range dans le dossier de son type ; une pièce sans type, dans « Autres ».
+    expect(rubriques()).toEqual(["Achats", "Autres"]);
+    // Une pièce d'un autre mois n'y est pas.
+    expect(screen.queryAllByText("M-1", { exact: false })).toHaveLength(0);
   });
 
-  it("dans un type, liste ses pièces et rien d'autre", async () => {
-    niveau = { client: "client", mois: "2026-01", type: "avoir" };
+  it("un dossier choisi ne montre que ses pièces", async () => {
+    niveau = { client: "client", mois: "2026-01", dossier: "autres" };
     ouvrir();
-    expect(await screen.findByText("AV-1")).toBeTruthy();
-    expect(screen.queryByText("F-1")).toBeNull();
-    cleanup();
-    niveau = { client: "client", mois: "2026-01", type: "_autres" };
-    ouvrir();
-    expect(await screen.findByText("X-1")).toBeTruthy();
-    expect(screen.queryByText("AV-1")).toBeNull();
+    expect(await screen.findAllByText("X-1", { exact: false })).toBeTruthy();
+    // La liste n'a qu'elle ; « Imprimer pour classer » garde le périmètre du mois.
+    expect(document.querySelector(".cb-mois-liste")?.textContent).not.toContain("AV-1");
+    expect(rubriques()).toEqual(["Autres"]);
   });
 
   it("dit « Comptabilisée » de la seule pièce dont l'écriture est acceptée à l'import", async () => {
-    niveau = { client: "client", mois: "2026-01", type: "avoir" };
+    niveau = { client: "client", mois: "2026-01", dossier: "achats" };
     ouvrir();
-    await screen.findByText("AV-2");
+    await screen.findAllByText("AV-2", { exact: false });
     expect(screen.getAllByText("cab.biblio.comptabilisee")).toHaveLength(1);
+    // Et son papier : « à classer » ; les autres n'ont pas de copie à ranger.
+    expect(document.querySelectorAll('.cb-papier[data-habit="a-classer"]')).toHaveLength(1);
   });
 
   it("date chaque document de sa date de classement, telle que l'API l'a établie", async () => {
-    niveau = { client: "client" };
+    niveau = { client: "client", mois: "2026-01" };
     ouvrir();
-    // Une recherche ouvre la liste à plat, sur tout le dossier.
-    fireEvent.change(await screen.findByRole("textbox", { name: "cab.biblio.search" }), {
-      target: { value: "-1" },
-    });
-    expect((await screen.findAllByText(/31\/01\/2026/)).length).toBe(3);
+    expect((await screen.findAllByText(/31\/01\/2026/)).length).toBe(4);
   });
 
   it("un dossier trop grand s'ouvre sur ses mois, et ne charge que le mois ouvert", async () => {
@@ -201,12 +236,11 @@ describe("bibliothèque du cabinet", () => {
     niveau = { client: "client" };
     ouvrir();
     await screen.findByText("Janvier 2026");
-    expect(screen.getByText("cab.biblio.volumineux")).toBeTruthy();
     expect(appels).toEqual([]);
     cleanup();
     niveau = { client: "client", mois: "2026-01" };
     ouvrir();
-    await screen.findByText("Avoir");
+    await screen.findAllByText("F-1", { exact: false });
     expect(appels).toEqual(["2026-01"]);
     plafond = 2000;
   });

@@ -1,0 +1,199 @@
+/**
+ * La pièce ouverte à droite d'un mois de la bibliothèque — maquette validée du 13 décembre
+ * 2026 : son original, son écriture, son historique ; l'imprimer pour classer, ou la
+ * réimprimer en duplicata une fois sortie. L'original n'est jamais tamponné : seules les
+ * copies le sont (`impression-pdf.ts`).
+ */
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { useState } from "react";
+
+import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
+import { useI18n, type MessageKey } from "@/i18n";
+import { libelleDeLAction } from "@/lib/champ-lisible";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { jourOuInstant, montant } from "@/lib/lisible";
+import { office } from "@/verticals/malica-office/composition";
+import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
+
+const OU = "components/malica/bibliotheque/piece-ouverte";
+const ONGLETS = ["original", "ecriture", "historique"] as const;
+type Onglet = (typeof ONGLETS)[number];
+const MOT_DE_L_ONGLET: Record<Onglet, MessageKey> = {
+  original: "cab.biblio.piece.original",
+  ecriture: "cab.biblio.piece.ecriture",
+  historique: "cab.biblio.piece.historique",
+};
+const INSTANT: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+};
+
+export function PieceOuverte({
+  piece,
+  client,
+  cabinetId,
+  nomType,
+  onFermer,
+}: {
+  piece: DocumentComptable;
+  client: ClientSummary;
+  cabinetId: string;
+  nomType: string;
+  onFermer: () => void;
+}) {
+  const { t } = useI18n();
+  const [onglet, setOnglet] = useState<Onglet>("original");
+  const titre = piece.tiers ?? piece.reference ?? nomType;
+  const sortie = piece.papier === "imprimee" || piece.papier === "classee";
+  return (
+    <aside className="cb-piece-ouverte" aria-label={titre}>
+      <div className="cb-piece-ouverte-tete">
+        <span>
+          <b>{titre}</b>
+          <span className="num">{piece.reference ?? "—"}</span>
+        </span>
+        <button
+          type="button"
+          className="cb-panneau-rond"
+          data-fond
+          onClick={onFermer}
+          aria-label={t("cab.biblio.piece.fermer")}
+        >
+          <X aria-hidden />
+        </button>
+      </div>
+      <div className="cb-seg cb-piece-onglets" role="tablist">
+        {ONGLETS.map((o) => (
+          <button
+            key={o}
+            type="button"
+            role="tab"
+            aria-selected={onglet === o}
+            aria-pressed={onglet === o}
+            onClick={() => setOnglet(o)}
+          >
+            {t(MOT_DE_L_ONGLET[o])}
+          </button>
+        ))}
+      </div>
+      {onglet === "original" ? (
+        <div className="cb-piece-original">
+          <ApercuDePiece pieceId={piece.id} taille="page" className="cb-piece-page" />
+          <span className="cb-etiq" data-ton="ok">
+            {t("cab.biblio.piece.intact")}
+          </span>
+        </div>
+      ) : onglet === "ecriture" ? (
+        <EcritureDeLaPiece pieceId={piece.id} />
+      ) : (
+        <HistoriqueDeLaPiece piece={piece} />
+      )}
+      <div className="cb-piece-ouverte-pied">
+        {piece.papier === "a_classer" ? (
+          <ImprimerPourClasser
+            cabinetId={cabinetId}
+            pieces={[piece]}
+            perimetre={titre}
+            nom={`${client.name} ${titre}`}
+            complet
+            onMarquees={() => undefined}
+          />
+        ) : (
+          <ImprimerLesPieces
+            cabinetId={cabinetId}
+            pieces={[piece.id]}
+            portee="piece"
+            nom={`${client.name} ${titre}`}
+            titre={`${client.name} · ${titre}`}
+            libelle={t(sortie ? "cab.biblio.piece.reimprimer" : "cab.biblio.imprimer.piece")}
+          />
+        )}
+        <Link
+          to="/cabinet/piece/$pieceId"
+          params={{ pieceId: piece.id }}
+          className="cb-panneau-bouton"
+        >
+          {t("cab.biblio.piece.revue")}
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
+function EcritureDeLaPiece({ pieceId }: { pieceId: string }) {
+  const { t, locale } = useI18n();
+  const ecritures = useQuery({
+    queryKey: ["ecritures-de-la-piece", pieceId],
+    queryFn: () => office().office.ecrituresForPiece(pieceId),
+  });
+  if (ecritures.isPending) return <p className="cb-piece-onglet-note">{t("common.loading")}</p>;
+  if (ecritures.isError)
+    return (
+      <p role="alert" className="cb-piece-onglet-note">
+        {texteDeLErreur(ecritures.error, OU, t("common.error"))}
+      </p>
+    );
+  const vivante = ecritures.data.find((e) => e.vivante) ?? ecritures.data[0];
+  if (!vivante) return <p className="cb-piece-onglet-note">{t("cab.biblio.piece.sansEcriture")}</p>;
+  return (
+    <div className="cb-piece-ecriture">
+      <p className="cb-piece-onglet-note">
+        {vivante.journal} · {vivante.libelle}
+      </p>
+      <ul>
+        {vivante.lines.map((l) => (
+          <li key={l.ordinal}>
+            <span className="num">{l.accountCode}</span>
+            <span>{l.libelle}</span>
+            <span className="num">{Number(l.debit) ? montant(l.debit, locale) : ""}</span>
+            <span className="num">{Number(l.credit) ? montant(l.credit, locale) : ""}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function HistoriqueDeLaPiece({ piece }: { piece: DocumentComptable }) {
+  const { t, locale } = useI18n();
+  const audit = useQuery({
+    queryKey: ["audit-de-la-piece", piece.id],
+    queryFn: () => office().supervision.auditForPiece(piece.id),
+  });
+  if (audit.isPending) return <p className="cb-piece-onglet-note">{t("common.loading")}</p>;
+  if (audit.isError)
+    return (
+      <p role="alert" className="cb-piece-onglet-note">
+        {texteDeLErreur(audit.error, OU, t("common.error"))}
+      </p>
+    );
+  return (
+    <ol className="cb-piece-historique">
+      {piece.papierLe && (piece.papier === "imprimee" || piece.papier === "classee") ? (
+        <li data-ton={piece.papier === "classee" ? "ok" : "az"}>
+          <b>
+            {t(
+              piece.papier === "classee"
+                ? "cab.biblio.piece.histoire.classee"
+                : "cab.biblio.piece.histoire.imprimee",
+            )}
+          </b>
+          <span>{jourOuInstant(piece.papierLe, locale, INSTANT)}</span>
+        </li>
+      ) : null}
+      {audit.data.map((e) => (
+        <li key={e.id}>
+          <b>{libelleDeLAction(e.action, t, e.payload)}</b>
+          <span>{jourOuInstant(e.at, locale, INSTANT)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
