@@ -136,7 +136,9 @@ type Comptes = Readonly<Record<CompteDuCabinet, number>>;
 
 /** Le badge d'une section : ses attentes et sa file, jamais un volume (les clients). */
 function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
-  const pages = section.pages.filter((p) => p.compte && p.compte !== "clients");
+  const pages = section.pages.filter(
+    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes",
+  );
   return {
     total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
     attente: pages.some((p) => p.attente && comptes[p.compte!] > 0),
@@ -348,6 +350,14 @@ function Coquille({
     (r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut),
   ).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
+  const invitations = useQuery({
+    queryKey: ["invitations-pour-moi"],
+    queryFn: () => office().collab.invitationsPourMoi(),
+  });
+  const demandes =
+    (queue.data ?? []).filter((r) => mandatsActifs.has(r.tenantId) && r.demandeEnAttente).length +
+    (invitations.data ?? []).filter((i) => i.kind === "pme" && i.role === "expert").length;
   const premiere =
     (queue.data ?? []).find((r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut))
       ?.pieceId ?? null;
@@ -386,6 +396,7 @@ function Coquille({
   const sections = sectionsOuvertes(droits);
   const comptes: Comptes = {
     aSuperviser,
+    demandes,
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
     clients: nbClients,

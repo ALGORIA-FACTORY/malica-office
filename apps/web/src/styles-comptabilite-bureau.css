@@ -2426,3 +2426,26 @@
   font-size: 13.5px;
   color: var(--cb-t2);
 }
+
+/* --------------------------- Demandes des sociétés (maquette 13/12) */
+[data-surface="comptabilite"] .cb-demandes-liste {
+  display: grid;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-demande-ligne {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+}
+[data-surface="comptabilite"] .cb-demande-icone {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+}

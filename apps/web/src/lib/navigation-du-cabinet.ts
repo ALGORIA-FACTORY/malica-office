@@ -17,6 +17,7 @@ import {
   Inbox,
   Library,
   MessageSquare,
+  MessagesSquare,
   NotebookText,
   Plug,
   Scale,
@@ -36,7 +37,7 @@ import type { MessageKey } from "@/i18n";
 import type { Droit } from "@malica/socle/ports/repositories";
 
 /** Les comptes réels qu'une page peut porter en badge. */
-export type CompteDuCabinet = "aSuperviser" | "conseil" | "nonLues" | "clients";
+export type CompteDuCabinet = "aSuperviser" | "demandes" | "conseil" | "nonLues" | "clients";
 
 export interface PageDuCabinet {
   to: string;
@@ -95,6 +96,16 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         exact: true,
         aussi: ["/cabinet/piece/"],
         compte: "aSuperviser",
+      },
+      // Ce que les sociétés demandent : mandats, suppressions, rappels, compléments (maquette
+      // du 13 décembre). Le badge ne s'ajoute pas à celui de la section : ces pièces sont
+      // déjà dans la file d'Aujourd'hui.
+      {
+        to: "/cabinet/demandes",
+        label: "cab.nav.demandes",
+        icon: MessagesSquare,
+        compte: "demandes",
+        attente: true,
       },
       { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
       {

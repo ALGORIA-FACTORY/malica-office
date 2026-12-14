@@ -145,7 +145,7 @@ export function CarteDuClient({
 }
 
 /** Une demande d'une société sur sa pièce : l'accorder, ou la refuser avec un motif. */
-function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabinetId: string }) {
+export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabinetId: string }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const [refus, setRefus] = useState(false);
