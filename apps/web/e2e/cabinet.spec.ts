@@ -162,6 +162,14 @@ for (const [locale, pourLeCabinet, incertain] of [
  * 2026) : on ouvre le mois le plus récent, puis son premier type, et l'on
  * revient par la flèche pour éprouver le retour.
  */
+/** La bibliothèque montre les clients en cartes : toucher la carte ouvre son panneau dessous. */
+async function ouvrirLeClient(page: Page, nom: RegExp) {
+  const carte = page.locator("button.cb-carte-client").filter({ hasText: nom }).first();
+  await expect(carte).toBeVisible();
+  await carte.click();
+  await expect(page.locator("#cb-panneau-client")).toBeVisible();
+}
+
 async function ouvrirLesPremieresPieces(page: Page) {
   await page.locator(".cab-doclib-carte-lien").first().click();
   await expect(page).toHaveURL(/mois=\d{4}-\d{2}/);
@@ -180,13 +188,7 @@ for (const largeur of [360, 390, 1440]) {
     page.on("pageerror", (e) => plantages.push(e.message));
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: "Client", exact: true });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
+    await ouvrirLeClient(page, /SOTUMAG/);
     for (const niveau of ["mois", "types", "pieces"]) {
       if (niveau !== "mois") await page.locator(".cab-doclib-carte-lien").first().click();
       await expect(
@@ -215,15 +217,7 @@ for (const largeur of [360, 390, 1440]) {
 test("la bibliothèque ouvre les documents réels et prépare une sélection", async ({ page }) => {
   await page.goto("/cabinet/bibliotheque");
   await expect(page.getByRole("heading", { name: "Bibliothèque", exact: true })).toBeVisible();
-  const clients = page.getByRole("combobox", { name: "Client", exact: true });
-  const option = clients
-    .locator("option")
-    .filter({ hasText: /SOTUMAG/ })
-    .first();
-  await expect(option).toBeAttached();
-  const id = await option.getAttribute("value");
-  expect(id).toBeTruthy();
-  await clients.selectOption(id!);
+  await ouvrirLeClient(page, /SOTUMAG/);
   await ouvrirLesPremieresPieces(page);
   const ligne = page.locator(".cab-doclib-documents li").first();
   await expect(ligne).toBeVisible();
@@ -451,13 +445,7 @@ for (const largeur of [390, 1440]) {
       } else await route.continue();
     });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: "Client", exact: true });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
+    await ouvrirLeClient(page, /SOTUMAG/);
     await ouvrirLesPremieresPieces(page);
     await page.locator(".cab-doclib-documents li").first().locator("a").first().click();
     const inscription = page
@@ -548,13 +536,7 @@ for (const [locale, titre, observation, avertissement] of [
       } else await route.continue();
     });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: /^(Client|الحريف)$/ });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
+    await ouvrirLeClient(page, /SOTUMAG/);
     await ouvrirLesPremieresPieces(page);
     await page.locator(".cab-doclib-documents li").first().locator("a").first().click();
     await expect(page).toHaveURL(/\/cabinet\/piece\//);

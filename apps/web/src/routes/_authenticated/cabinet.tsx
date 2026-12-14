@@ -1127,7 +1127,7 @@ function OngletsDeLaSection({
 function PastillesDeLaSection({ section }: { section: SectionDuCabinet }) {
   const { t } = useI18n();
   return (
-    <nav aria-label={t(section.label)} className="cb-livres-onglets">
+    <nav aria-label={t(section.label)} className="cb-livres-onglets overflow-x-auto">
       {section.pages
         .filter((p) => !p.enTete)
         .map((p: PageDuCabinet) => (
@@ -1237,7 +1237,7 @@ function BandeauDossier({
 function OngletsDesLivres({ clientId }: { clientId: string | null }) {
   const { t } = useI18n();
   return (
-    <nav aria-label={t("cab.nav.livres")} className="cb-livres-onglets">
+    <nav aria-label={t("cab.nav.livres")} className="cb-livres-onglets overflow-x-auto">
       {clientId ? (
         <Link
           to="/cabinet/dossier/$clientId"
