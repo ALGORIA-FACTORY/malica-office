@@ -3,18 +3,13 @@
  *
  * ============================================================== POURQUOI
  *
- * Le dirigeant d'ALGORIA l'a demandé : « client, mandat, honoraires,
- * abonnement et facturation, et leur édition, dans une seule page — il ne faut
- * pas s'éparpiller ». Les pages « Honoraires » et « Abonnements des clients »
- * n'existent plus : leurs gestes vivent ici.
+ * Une ligne par société, regroupées par propriétaire principal ; des filtres
+ * comptés disent ce qui reste à faire ; cocher plusieurs lignes ouvre les
+ * actions en lot ; « Ouvrir » ouvre la fiche à cinq onglets (société et fiche
+ * fiscale, propriétaire et places, mandat et honoraires, abonnement, factures).
+ * Les honoraires et la facture Malica ont leur page, Dossiers › Honoraires
+ * (maquette du 13 décembre 2026).
  *
- *  - Vue Clients : une ligne par société, regroupées par propriétaire
- *    principal ; des filtres comptés disent ce qui reste à faire ; cocher
- *    plusieurs lignes ouvre les actions en lot ; « Ouvrir » ouvre la fiche à
- *    cinq onglets (société et fiche fiscale, propriétaire et places, mandat et
- *    honoraires, abonnement, factures).
- *  - Vue Facturation : les honoraires à émettre et à encaisser, et la facture
- *    Malica que la comptabilité règle.
  *  - Importer une liste, ou ajouter un client : trois champs suffisent ; rien
  *    n'est facturé tant que le dirigeant n'a pas rejoint (A2).
  *
@@ -23,7 +18,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Upload } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -35,10 +30,9 @@ import {
   type OngletFiche,
 } from "@/components/malica/clients/fiche-client";
 import { ImportClients } from "@/components/malica/clients/import-clients";
-import { HonorairesDeLaComptabilite } from "@/components/malica/honoraires-de-la-comptabilite";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
-import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
@@ -55,27 +49,14 @@ import {
 } from "@/lib/etat-des-clients";
 import { initialesDe } from "@/lib/initiales";
 import { montant } from "@/lib/lisible";
-import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
-type Vue = "clients" | "facturation";
-
 interface Recherche {
-  vue?: "facturation";
   client?: string;
   onglet?: OngletFiche;
 }
-
-/** La facture Malica : un module du web seulement (`COMMERCE`). */
-const FacturesMalica = __COMMERCE__
-  ? lazy(() =>
-      import("@/components/malica/clients/abonnement-du-client").then((m) => ({
-        default: m.FacturesMalica,
-      })),
-    )
-  : null;
 
 const ONGLETS: readonly OngletFiche[] = ["societe", "acces", "mandat", "abo", "factures"];
 
@@ -99,7 +80,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/clients")({
     ],
   }),
   validateSearch: (s: Record<string, unknown>): Recherche => ({
-    ...(s["vue"] === "facturation" ? { vue: "facturation" as const } : {}),
     ...(typeof s["client"] === "string" ? { client: s["client"] } : {}),
     ...(ONGLETS.includes(s["onglet"] as OngletFiche) ? { onglet: s["onglet"] as OngletFiche } : {}),
   }),
@@ -119,18 +99,8 @@ function CabinetClients() {
   const { org } = useCabinet();
   const recherche = Route.useSearch();
   const navigate = useNavigate({ from: "/cabinet/clients" });
-  // Les notes d'honoraires s'allument à la tour (éteintes le 12 novembre 2026) :
-  // sans elles, la vue Facturation ne porte que la facture de Malica — et rien
-  // du tout dans l'application installée, où elle disparaît donc.
-  const notes = useNotesDHonoraires();
   const acces = useMonAcces(org.id);
-  // Les abonnements et la facture Malica : à qui le référentiel ouvre `cabinet.abonnements`.
-  const aUneFacturation =
-    (notes.ouvertes || FacturesMalica !== null) && aLeDroit(acces.data, "cabinet.abonnements");
-  // La comptabilité interne ne tient pas les honoraires : la vue reste grisée.
   const interne = estComptabiliteInterne(org);
-  const vue: Vue =
-    recherche.vue === "facturation" && aUneFacturation && !interne ? "facturation" : "clients";
 
   const expert = acces.data?.role === "expert";
 
@@ -233,10 +203,7 @@ function CabinetClients() {
     void navigate({
       search: (s: Recherche) => ({ ...s, client: tenantId, ...(onglet ? { onglet } : {}) }),
     });
-  const fermerFiche = () =>
-    void navigate({ search: (s: Recherche) => ({ ...(s.vue ? { vue: s.vue } : {}) }) });
-  const allerVue = (v: Vue) =>
-    void navigate({ search: v === "facturation" ? { vue: "facturation" as const } : {} });
+  const fermerFiche = () => void navigate({ search: {} });
 
   const libelleOffre = (code: string | null) =>
     (offres.data ?? []).find((o) => o.code === code)?.libelle ?? code ?? "";
@@ -312,123 +279,77 @@ function CabinetClients() {
         </div>
       ) : (
         <>
-          {/* ---- les deux vues */}
-          <div
-            role="tablist"
-            className={cn(
-              "flex gap-1 border-b border-border",
-              !(aUneFacturation || interne) && "hidden",
-            )}
-          >
-            {(["clients", "facturation"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={vue === v}
-                onClick={() => (v === "facturation" && interne ? undefined : allerVue(v))}
-                disabled={v === "facturation" && interne}
-                title={v === "facturation" && interne ? t("cab.cli.grise.externe") : undefined}
-                className={cn(
-                  "-mb-px h-10 border-b-2 px-3 text-[14px]",
-                  vue === v
-                    ? "border-foreground font-semibold text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {t(v === "clients" ? "cab.cli.vue.clients" : "cab.cli.vue.facturation")}
-              </button>
-            ))}
-          </div>
-
-          {vue === "clients" ? (
-            <div className="cab-entre space-y-3">
-              <div className="cb-biblio-outils" role="group" aria-label={t("cab.cli.filtres")}>
-                {filtresDe(interne).map((f) => {
-                  const n = lignes.filter((l) => correspond(l, f)).length;
-                  return (
-                    <button
-                      key={f}
-                      type="button"
-                      className="cb-puce"
-                      aria-pressed={filtre === f}
-                      onClick={() => setFiltre(f)}
-                    >
-                      {t(FILTRE_CLE[f])}
-                      <span className="num cb-puce-n">{n}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="cb-table-clients" role="table" aria-label={t("cab.cli.titre")}>
-                <div className="cb-table-clients-tete" role="row">
-                  <span role="columnheader" />
-                  <span role="columnheader">{t("cab.cli.col.client")}</span>
-                  <span role="columnheader">{t("cab.cli.col.dirigeant")}</span>
-                  <span role="columnheader">{t("cab.cli.col.collab")}</span>
-                  <span role="columnheader">{t("cab.cli.col.abo")}</span>
-                  <span role="columnheader">{t("cab.cli.col.aFaire")}</span>
-                  <span role="columnheader" />
-                </div>
-                {groupes.map((g) => (
-                  <div key={g.licenceId ?? g.lignes[0]!.client.tenantId} role="rowgroup">
-                    {g.licenceId ? (
-                      <div className="cb-table-clients-groupe">
-                        <span>
-                          <strong>{g.titulaire ?? "—"}</strong> · {t("cab.cli.groupe.proprietaire")}
-                        </span>
-                        <span>
-                          {t("cab.cli.groupe.detail", {
-                            offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
-                            societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
-                            places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
-                          })}
-                        </span>
-                      </div>
-                    ) : null}
-                    {g.lignes.map((l) => (
-                      <Ligne
-                        key={l.client.tenantId}
-                        l={l}
-                        offre={libelleOffre(l.etat?.accesOffre ?? null)}
-                        libelleOffre={libelleOffre}
-                        coche={choisis.has(l.client.tenantId)}
-                        cocher={() => {
-                          const s = new Set(choisis);
-                          if (s.has(l.client.tenantId)) s.delete(l.client.tenantId);
-                          else s.add(l.client.tenantId);
-                          setChoisis(s);
-                        }}
-                        ouvrir={(o) => ouvrir(l.client.tenantId, o)}
-                        expert={expert}
-                      />
-                    ))}
-                  </div>
-                ))}
-                {visibles.length === 0 ? (
-                  <p className="cb-note cb-table-clients-vide">{t("cab.cli.filtre.vide")}</p>
-                ) : null}
-              </div>
-
-              {termines.length > 0 ? <Termines termines={termines} ouvert={voirTermines} /> : null}
+          <div className="cab-entre space-y-3">
+            <div className="cb-biblio-outils" role="group" aria-label={t("cab.cli.filtres")}>
+              {filtresDe(interne).map((f) => {
+                const n = lignes.filter((l) => correspond(l, f)).length;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    className="cb-puce"
+                    aria-pressed={filtre === f}
+                    onClick={() => setFiltre(f)}
+                  >
+                    {t(FILTRE_CLE[f])}
+                    <span className="num cb-puce-n">{n}</span>
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            <div className="cab-entre space-y-8">
-              {notes.ouvertes ? <HonorairesDeLaComptabilite /> : null}
-              {FacturesMalica ? (
-                <section className="space-y-2">
-                  <h2 className="text-[17px] font-semibold">{t("cab.cli.malica.titre")}</h2>
-                  <p className="max-w-[70ch] text-[12.5px] text-muted-foreground">
-                    {t("cab.cli.malica.lede")}
-                  </p>
-                  <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-                    <FacturesMalica />
-                  </Suspense>
-                </section>
+
+            <div className="cb-table-clients" role="table" aria-label={t("cab.cli.titre")}>
+              <div className="cb-table-clients-tete" role="row">
+                <span role="columnheader" />
+                <span role="columnheader">{t("cab.cli.col.client")}</span>
+                <span role="columnheader">{t("cab.cli.col.dirigeant")}</span>
+                <span role="columnheader">{t("cab.cli.col.collab")}</span>
+                <span role="columnheader">{t("cab.cli.col.abo")}</span>
+                <span role="columnheader">{t("cab.cli.col.aFaire")}</span>
+                <span role="columnheader" />
+              </div>
+              {groupes.map((g) => (
+                <div key={g.licenceId ?? g.lignes[0]!.client.tenantId} role="rowgroup">
+                  {g.licenceId ? (
+                    <div className="cb-table-clients-groupe">
+                      <span>
+                        <strong>{g.titulaire ?? "—"}</strong> · {t("cab.cli.groupe.proprietaire")}
+                      </span>
+                      <span>
+                        {t("cab.cli.groupe.detail", {
+                          offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
+                          societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
+                        })}
+                      </span>
+                    </div>
+                  ) : null}
+                  {g.lignes.map((l) => (
+                    <Ligne
+                      key={l.client.tenantId}
+                      l={l}
+                      offre={libelleOffre(l.etat?.accesOffre ?? null)}
+                      libelleOffre={libelleOffre}
+                      coche={choisis.has(l.client.tenantId)}
+                      cocher={() => {
+                        const s = new Set(choisis);
+                        if (s.has(l.client.tenantId)) s.delete(l.client.tenantId);
+                        else s.add(l.client.tenantId);
+                        setChoisis(s);
+                      }}
+                      ouvrir={(o) => ouvrir(l.client.tenantId, o)}
+                      expert={expert}
+                    />
+                  ))}
+                </div>
+              ))}
+              {visibles.length === 0 ? (
+                <p className="cb-note cb-table-clients-vide">{t("cab.cli.filtre.vide")}</p>
               ) : null}
             </div>
-          )}
+
+            {termines.length > 0 ? <Termines termines={termines} ouvert={voirTermines} /> : null}
+          </div>
         </>
       )}
 

@@ -26,9 +26,12 @@ import {
   ShieldCheck,
   UserRound,
   Users,
-  Briefcase,
   CreditCard,
-  Building2,
+  Folder,
+  House,
+  Landmark,
+  ReceiptText,
+  Sun,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,7 +40,8 @@ import type { MessageKey } from "@/i18n";
 import type { Droit } from "@malica/socle/ports/repositories";
 
 /** Les comptes réels qu'une page peut porter en badge. */
-export type CompteDuCabinet = "aSuperviser" | "demandes" | "conseil" | "nonLues" | "clients";
+export type CompteDuCabinet =
+  "aSuperviser" | "arrivees" | "demandes" | "conseil" | "nonLues" | "clients";
 
 export interface PageDuCabinet {
   to: string;
@@ -87,13 +91,21 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
   {
     key: "quotidien",
     label: "cab.nav.section.quotidien",
-    icon: Inbox,
+    icon: Sun,
     pages: [
+      // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent la
+      // revue, et c'est elle qui ouvre la revue d'une pièce (maquette du 13 décembre).
       {
         to: "/cabinet",
         label: "cab.nav.today",
-        icon: Inbox,
+        icon: House,
         exact: true,
+        compte: "arrivees",
+      },
+      {
+        to: "/cabinet/pieces",
+        label: "cab.nav.pieces",
+        icon: Inbox,
         aussi: ["/cabinet/piece/"],
         compte: "aSuperviser",
       },
@@ -129,14 +141,23 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
   {
     key: "dossiers",
     label: "cab.nav.section.dossiers",
-    icon: Briefcase,
+    icon: Folder,
+    // L'ordre de la maquette du 13 décembre : Clients, Abonnements, Bibliothèque, Livres,
+    // Exports des écritures, Honoraires.
     pages: [
       {
         to: "/cabinet/clients",
         label: "cab.nav.clients",
         icon: Users,
-        aussi: ["/cabinet/dossier/", "/cabinet/facture/"],
+        aussi: ["/cabinet/dossier/"],
         compte: "clients",
+      },
+      {
+        to: "/cabinet/abonnements",
+        label: "cab.nav.abonnements",
+        icon: CreditCard,
+        droit: "cabinet.abonnements",
+        commerce: true,
       },
       { to: "/cabinet/bibliotheque", label: "cab.biblio.title", icon: Library },
       {
@@ -147,18 +168,19 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
       },
       { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
       {
-        to: "/cabinet/abonnements",
-        label: "cab.nav.abonnements",
-        icon: CreditCard,
+        to: "/cabinet/honoraires",
+        label: "cab.nav.honoraires",
+        icon: ReceiptText,
+        aussi: ["/cabinet/facture/"],
+        // La facture Malica et les honoraires : à qui le référentiel ouvre les abonnements.
         droit: "cabinet.abonnements",
-        commerce: true,
       },
     ],
   },
   {
     key: "cabinet",
     label: "cab.nav.section.cabinet",
-    icon: Building2,
+    icon: Landmark,
     pages: [
       {
         to: "/cabinet/pilotage",

@@ -608,8 +608,8 @@ export function PayerEnLigneCabinet() {
         titre={<>{t("pme.payer.titre")}</>}
         retour={
           <Link
-            to="/cabinet/clients"
-            search={{ vue: "facturation" }}
+            to="/cabinet/honoraires"
+            search={{ vue: "malica" }}
             aria-label={t("pme.regler.retour")}
             className="mt-1 grid h-8 w-8 place-items-center rounded-full border border-border hover:bg-muted"
           >
@@ -786,8 +786,8 @@ export function ReglerLaFactureDuCabinet() {
               : texteDeLErreur(preparer.error, OU_REGLER, t("common.error"))}
           </p>
           <Link
-            to="/cabinet/clients"
-            search={{ vue: "facturation" }}
+            to="/cabinet/honoraires"
+            search={{ vue: "malica" }}
             className="inline-block rounded-md border border-foreground px-3 py-1.5 text-sm font-medium"
           >
             {t("cab.regler.voir")}

@@ -74,6 +74,7 @@ import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
+import { arriveeLeJour } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import {
   adresseHorsDuRole,
@@ -138,8 +139,9 @@ type Comptes = Readonly<Record<CompteDuCabinet, number>>;
 
 /** Le badge d'une section : ses attentes et sa file, jamais un volume (les clients). */
 function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
+  // Les arrivées du jour sont déjà dans la file : elles ne s'ajoutent pas au badge.
   const pages = section.pages.filter(
-    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes",
+    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes" && p.compte !== "arrivees",
   );
   return {
     total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
@@ -348,9 +350,12 @@ function Coquille({
     queryFn: () => office().conseil.statistiques(org.id),
   });
   const mandatsActifs = idsDesMandatsActifs(clients.data ?? []);
-  const aSuperviser = (queue.data ?? []).filter(
+  const aTraiter = (queue.data ?? []).filter(
     (r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut),
-  ).length;
+  );
+  const aSuperviser = aTraiter.length;
+  // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent.
+  const arrivees = aTraiter.filter((r) => arriveeLeJour(r.envoyeeLe)).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
   // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
   const invitations = useQuery({
@@ -398,6 +403,7 @@ function Coquille({
   const sections = sectionsOuvertes(droits);
   const comptes: Comptes = {
     aSuperviser,
+    arrivees,
     demandes,
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
