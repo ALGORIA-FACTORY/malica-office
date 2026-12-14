@@ -138,7 +138,11 @@
   "exports": [
     "archiverFormatDImport",
     "champsDImport",
+    "choisirLeLogiciel",
+    "choisirUnCode",
+    "codesDuLogiciel",
     "confirmerImport",
+    "contactsDuLot",
     "ecrituresALexporter",
     "enregistrerFormatDImport",
     "estimer",
@@ -147,7 +151,10 @@
     "generer",
     "genererLot",
     "historique",
+    "importerLePlan",
+    "logicielsComptables",
     "lots",
+    "planDuLogiciel",
     "retelechargerLot"
   ],
   "fabrique": [

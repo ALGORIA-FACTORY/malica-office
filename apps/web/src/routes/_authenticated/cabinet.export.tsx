@@ -1,5 +1,9 @@
 /**
- * Les exports des écritures du cabinet — la sortie de données, sans verrou.
+ * Logiciel — les écritures sortent vers le logiciel comptable, sans verrou.
+ *
+ * Trois onglets (maquette validée du 14 décembre 2026) : Exporter (les lots d'un client, ou
+ * l'export d'un exercice), Historique (ce qui est sorti), Plan et codes (le logiciel du client,
+ * son plan importé, la traduction des codes). Les clients se choisissent au-dessus des trois.
  *
  * ============================================================== POURQUOI
  *
@@ -20,6 +24,7 @@ import { useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { LotsDEcritures } from "@/components/malica/lots-d-ecritures";
+import { PlanEtCodes } from "@/components/malica/plan-du-logiciel";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
@@ -31,13 +36,13 @@ import type { ExportGenere, ExportRecent, FormatExport } from "@malica/socle/por
 export const Route = createFileRoute("/_authenticated/cabinet/export")({
   head: () => ({
     meta: [
-      { title: "Exports des écritures — Malica Office" },
+      { title: "Logiciel — Malica Office" },
       {
         name: "description",
         content:
           "Les écritures comptabilisées de vos mandats, au format légal ou tabulé, horodatées avec leur pack de rattachement.",
       },
-      { property: "og:title", content: "Exports des écritures — Malica Office" },
+      { property: "og:title", content: "Logiciel — Malica Office" },
       {
         property: "og:description",
         content:
@@ -76,6 +81,13 @@ const LIBELLE_DU_FORMAT: Record<ExportRecent["format"], MessageKey> = {
   journal_xlsx: "cab.export.format.journal_xlsx",
   format_d_import: "cab.export.format.format_d_import",
 };
+const ONGLETS = [
+  { id: "exporter", titre: "cab.logiciel.onglet.exporter" },
+  { id: "historique", titre: "cab.logiciel.onglet.historique" },
+  { id: "plan", titre: "cab.logiciel.onglet.plan" },
+] as const satisfies ReadonlyArray<{ id: string; titre: MessageKey }>;
+type Onglet = (typeof ONGLETS)[number]["id"];
+
 const OCTETS_PAR_PALIER = 1024;
 const UNITES = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
 
@@ -112,6 +124,7 @@ function CabinetExport() {
   const [format, setFormat] = useState<FormatExport>("csv_ecritures");
   const [erreur, setErreur] = useState<string | null>(null);
   const [dernier, setDernier] = useState<ExportGenere | null>(null);
+  const [onglet, setOnglet] = useState<Onglet>("exporter");
 
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
@@ -231,167 +244,204 @@ function CabinetExport() {
         </div>
       </header>
 
-      {/* ---- client, exercice, destination */}
-      <div className="cb-export-choix">
-        <section className="cb-export-carte" aria-label={t("cab.export.client")}>
-          <h2 className="cb-export-etiquette">{t("cab.export.client")}</h2>
-          <div className="cb-biblio-outils" role="group" aria-label={t("cab.export.client")}>
-            <button
-              type="button"
-              className="cb-puce"
-              aria-pressed={client === ""}
-              onClick={() => setClient("")}
-            >
-              {t("cab.export.tous", { n: nombre(mandats.length) })}
-            </button>
-            {mandats.map((c) => (
-              <button
-                key={c.tenantId}
-                type="button"
-                className="cb-puce"
-                aria-pressed={client === c.tenantId}
-                onClick={() => setClient(c.tenantId)}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="cb-export-carte">
-          <label>
-            <span className="cb-export-etiquette">{t("cab.export.exercice")}</span>
-            <select
-              value={choisi?.exercice ?? ""}
-              onChange={(e) => setExercice(Number(e.target.value))}
-              aria-label={t("cab.export.exercice")}
-              disabled={!choisi}
-              className="cb-export-select num"
-            >
-              {(exercices.data ?? []).map((e) => (
-                <option key={e.exercice} value={e.exercice}>
-                  {libelleExercice(e)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {exercices.isFetched && (exercices.data ?? []).length === 0 ? (
-            <p className="cb-note">{t("cab.export.exercice.aucun")}</p>
-          ) : null}
-          {client && choisi && !choisi.clotureConnue ? (
-            <p className="cb-note">{t("cab.export.exercice.civil")}</p>
-          ) : null}
-        </section>
-        <section className="cb-export-carte" aria-label={t("cab.export.format")}>
-          <h2 className="cb-export-etiquette">{t("cab.export.format")}</h2>
-          <div className="cb-biblio-outils">
-            {FORMATS.map((f) => {
-              const indisponible = f.code === "fec" && !client;
-              return (
-                <button
-                  key={f.code}
-                  type="button"
-                  className="cb-puce"
-                  disabled={indisponible}
-                  aria-pressed={formatActif === f.code}
-                  title={t(f.hint)}
-                  onClick={() => setFormat(f.code)}
-                >
-                  {t(f.label)}
-                </button>
-              );
-            })}
-          </div>
-          {!client ? <p className="cb-note">{t("cab.export.format.fec.unDossier")}</p> : null}
-        </section>
-      </div>
-
-      {/* ---- les lots d'écritures d'un client : cochées, numérotées, import confirmé */}
-      {client && du && au && formatActif !== "csv_plan" ? (
-        <LotsDEcritures cabinetId={org.id} clientId={client} du={du} au={au} format={formatActif} />
-      ) : (
-        <section className="cb-export-carte cb-export-generer">
-          <span className="num cb-note">
-            {estimation.data
-              ? estimation.data.lignes === 0
-                ? t("cab.export.taille.vide")
-                : t("cab.export.taille", {
-                    count: estimation.data.lignes,
-                    lignes: nombre(estimation.data.lignes),
-                    taille: tailleLisible(estimation.data.taille, locale),
-                  })
-              : estimation.isFetching
-                ? t("cab.export.taille.calcul")
-                : ""}
-          </span>
-          <span className="flex-1" />
+      {/* ---- le client, puis les trois onglets */}
+      <section className="cb-export-carte" aria-label={t("cab.export.client")}>
+        <h2 className="cb-export-etiquette">{t("cab.export.client")}</h2>
+        <div className="cb-biblio-outils" role="group" aria-label={t("cab.export.client")}>
           <button
             type="button"
-            className="cb-bouton"
-            data-plein
-            disabled={!pret}
-            onClick={() => generer.mutate()}
+            className="cb-puce"
+            aria-pressed={client === ""}
+            onClick={() => setClient("")}
           >
-            <Download className="h-4 w-4" aria-hidden />
-            {generer.isPending ? t("cab.export.generer.enCours") : t("cab.export.generer")}
+            {t("cab.export.tous", { n: nombre(mandats.length) })}
           </button>
-          {erreur ? (
-            <p role="alert" className="cb-note cb-export-plein" data-ton="ko">
-              {erreur}
-            </p>
-          ) : null}
-          {dernier ? (
-            <p role="status" className="cb-note num cb-export-plein" data-ton="ok">
-              {t("cab.export.fait", {
-                fichier: dernier.nomDeFichier,
-                taille: tailleLisible(dernier.taille, locale),
-              })}
-            </p>
-          ) : null}
-        </section>
-      )}
+          {mandats.map((c) => (
+            <button
+              key={c.tenantId}
+              type="button"
+              className="cb-puce"
+              aria-pressed={client === c.tenantId}
+              onClick={() => setClient(c.tenantId)}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      </section>
 
-      {/* ---- les exports récents */}
-      <details className="cb-export-carte cb-export-recents">
-        <summary className="cb-export-etiquette">
-          {t("cab.export.recents")} <span className="num">{(historique.data ?? []).length}</span>
-        </summary>
-        {historique.isPending ? (
-          <p className="cb-note">{t("common.loading")}</p>
-        ) : (historique.data ?? []).length === 0 ? (
-          <EmptyState>{t("cab.export.recents.vide")}</EmptyState>
+      <div role="tablist" className="cb-sous-onglets">
+        {ONGLETS.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="tab"
+            aria-selected={onglet === o.id}
+            onClick={() => setOnglet(o.id)}
+          >
+            {t(o.titre)}
+          </button>
+        ))}
+      </div>
+
+      {onglet === "plan" ? (
+        client ? (
+          <PlanEtCodes cabinetId={org.id} clientId={client} />
         ) : (
-          <ul>
-            {(historique.data ?? []).map((h) => (
-              <li key={h.id}>
-                <span>
-                  <b>
-                    {t("cab.export.recents.libelle", {
-                      format: t(LIBELLE_DU_FORMAT[h.format]),
-                      perimetre: h.clientNom ?? t("cab.export.recents.tous"),
-                    })}
-                  </b>
-                  <small className="num">
-                    {t("cab.export.recents.periode", {
-                      du: dateLongue(h.du),
-                      au: dateLongue(h.au),
-                    })}
-                    {" · "}
-                    {dateEtHeure(h.createdAt)} ·{" "}
-                    {h.auteur ?? t("cab.export.recents.auteur.inconnu")}
-                  </small>
-                </span>
-                <span className="num cb-note">
-                  {t("cab.export.taille", {
-                    count: h.lignes,
-                    lignes: nombre(h.lignes),
-                    taille: tailleLisible(h.taille, locale),
+          <EmptyState>{t("cab.logiciel.choisirUnClient")}</EmptyState>
+        )
+      ) : null}
+
+      {onglet === "exporter" ? (
+        <>
+          {/* ---- exercice, destination */}
+          <div className="cb-export-choix">
+            <section className="cb-export-carte">
+              <label>
+                <span className="cb-export-etiquette">{t("cab.export.exercice")}</span>
+                <select
+                  value={choisi?.exercice ?? ""}
+                  onChange={(e) => setExercice(Number(e.target.value))}
+                  aria-label={t("cab.export.exercice")}
+                  disabled={!choisi}
+                  className="cb-export-select num"
+                >
+                  {(exercices.data ?? []).map((e) => (
+                    <option key={e.exercice} value={e.exercice}>
+                      {libelleExercice(e)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {exercices.isFetched && (exercices.data ?? []).length === 0 ? (
+                <p className="cb-note">{t("cab.export.exercice.aucun")}</p>
+              ) : null}
+              {client && choisi && !choisi.clotureConnue ? (
+                <p className="cb-note">{t("cab.export.exercice.civil")}</p>
+              ) : null}
+            </section>
+            <section className="cb-export-carte" aria-label={t("cab.export.format")}>
+              <h2 className="cb-export-etiquette">{t("cab.export.format")}</h2>
+              <div className="cb-biblio-outils">
+                {FORMATS.map((f) => {
+                  const indisponible = f.code === "fec" && !client;
+                  return (
+                    <button
+                      key={f.code}
+                      type="button"
+                      className="cb-puce"
+                      disabled={indisponible}
+                      aria-pressed={formatActif === f.code}
+                      title={t(f.hint)}
+                      onClick={() => setFormat(f.code)}
+                    >
+                      {t(f.label)}
+                    </button>
+                  );
+                })}
+              </div>
+              {!client ? <p className="cb-note">{t("cab.export.format.fec.unDossier")}</p> : null}
+            </section>
+          </div>
+
+          {/* ---- les lots d'écritures d'un client : cochées, numérotées, import confirmé */}
+          {client && du && au && formatActif !== "csv_plan" ? (
+            <LotsDEcritures
+              cabinetId={org.id}
+              clientId={client}
+              du={du}
+              au={au}
+              format={formatActif}
+              onPlanEtCodes={() => setOnglet("plan")}
+            />
+          ) : (
+            <section className="cb-export-carte cb-export-generer">
+              <span className="num cb-note">
+                {estimation.data
+                  ? estimation.data.lignes === 0
+                    ? t("cab.export.taille.vide")
+                    : t("cab.export.taille", {
+                        count: estimation.data.lignes,
+                        lignes: nombre(estimation.data.lignes),
+                        taille: tailleLisible(estimation.data.taille, locale),
+                      })
+                  : estimation.isFetching
+                    ? t("cab.export.taille.calcul")
+                    : ""}
+              </span>
+              <span className="flex-1" />
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein
+                disabled={!pret}
+                onClick={() => generer.mutate()}
+              >
+                <Download className="h-4 w-4" aria-hidden />
+                {generer.isPending ? t("cab.export.generer.enCours") : t("cab.export.generer")}
+              </button>
+              {erreur ? (
+                <p role="alert" className="cb-note cb-export-plein" data-ton="ko">
+                  {erreur}
+                </p>
+              ) : null}
+              {dernier ? (
+                <p role="status" className="cb-note num cb-export-plein" data-ton="ok">
+                  {t("cab.export.fait", {
+                    fichier: dernier.nomDeFichier,
+                    taille: tailleLisible(dernier.taille, locale),
                   })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </details>
+                </p>
+              ) : null}
+            </section>
+          )}
+        </>
+      ) : null}
+
+      {/* ---- l'historique : ce qui est sorti */}
+      {onglet === "historique" ? (
+        <section className="cb-export-carte cb-export-recents">
+          <h2 className="cb-export-etiquette">
+            {t("cab.export.recents")} <span className="num">{(historique.data ?? []).length}</span>
+          </h2>
+          {historique.isPending ? (
+            <p className="cb-note">{t("common.loading")}</p>
+          ) : (historique.data ?? []).length === 0 ? (
+            <EmptyState>{t("cab.export.recents.vide")}</EmptyState>
+          ) : (
+            <ul>
+              {(historique.data ?? []).map((h) => (
+                <li key={h.id}>
+                  <span>
+                    <b>
+                      {t("cab.export.recents.libelle", {
+                        format: t(LIBELLE_DU_FORMAT[h.format]),
+                        perimetre: h.clientNom ?? t("cab.export.recents.tous"),
+                      })}
+                    </b>
+                    <small className="num">
+                      {t("cab.export.recents.periode", {
+                        du: dateLongue(h.du),
+                        au: dateLongue(h.au),
+                      })}
+                      {" · "}
+                      {dateEtHeure(h.createdAt)} ·{" "}
+                      {h.auteur ?? t("cab.export.recents.auteur.inconnu")}
+                    </small>
+                  </span>
+                  <span className="num cb-note">
+                    {t("cab.export.taille", {
+                      count: h.lignes,
+                      lignes: nombre(h.lignes),
+                      taille: tailleLisible(h.taille, locale),
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {versionDuPack ? (
         <p className="cb-note">{t("cab.export.source", { pack: versionDuPack })}</p>

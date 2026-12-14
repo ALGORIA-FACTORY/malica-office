@@ -4,6 +4,8 @@
  * rejetée revient à renvoyer, le lot suivant ne part qu'avec les écritures cochées, et l'import
  * partiel exige les rejetées et leur motif. Le lot peut suivre un format d'import du cabinet,
  * et l'éditeur des formats n'enregistre qu'un format complet, colonnes dans l'ordre voulu.
+ * Quand le client a un logiciel (14 décembre 2026), son format est proposé d'abord, les codes
+ * à choisir sont annoncés, et un lot traduit sort ses contacts.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,6 +21,9 @@ const exports = vi.hoisted(() => ({
   champsDImport: vi.fn(),
   enregistrerFormatDImport: vi.fn(),
   archiverFormatDImport: vi.fn(),
+  planDuLogiciel: vi.fn(),
+  logicielsComptables: vi.fn(),
+  contactsDuLot: vi.fn(),
 }));
 const acces = vi.hoisted(() => ({ monAcces: vi.fn() }));
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ exports, acces }) }));
@@ -65,6 +70,8 @@ const lot = {
   acceptees: null,
   rejetees: null,
   formatDImport: null,
+  logiciel: null,
+  versionDuPlan: null,
 };
 const sage = {
   id: "f1",
@@ -79,6 +86,16 @@ const sage = {
     { entete: "Compte", champ: "compte" },
     { entete: "Débit", champ: "debit" },
   ],
+};
+
+const sansLogiciel = {
+  mode: null,
+  logicielDuPlan: null,
+  logiciel: null,
+  portee: null,
+  choix: [],
+  referentiel: null,
+  codes: [],
 };
 
 beforeEach(() => {
@@ -97,14 +114,28 @@ beforeEach(() => {
     { code: "debit", niveau: "ligne", libelle: "Débit" },
   ]);
   acces.monAcces.mockResolvedValue({ droits: ["cabinet.parametrer"] });
+  exports.planDuLogiciel.mockResolvedValue(sansLogiciel);
+  exports.logicielsComptables.mockResolvedValue([
+    { code: "odoo", libelle: "Odoo", contacts: true },
+    { code: "sage", libelle: "Sage", contacts: false },
+  ]);
 });
 afterEach(cleanup);
+
+const versLesCodes = vi.fn();
 
 function monter() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <LotsDEcritures cabinetId="c" clientId="k" du="2026-01-01" au="2026-12-31" format="fec" />
+      <LotsDEcritures
+        cabinetId="c"
+        clientId="k"
+        du="2026-01-01"
+        au="2026-12-31"
+        format="fec"
+        onPlanEtCodes={versLesCodes}
+      />
     </QueryClientProvider>,
   );
 }
@@ -197,6 +228,59 @@ describe("les lots d'écritures", () => {
         "f1",
       ),
     );
+  });
+
+  it("propose le format du logiciel du client, annonce les codes à choisir, et sort les contacts", async () => {
+    exports.formatsDImport.mockResolvedValue([
+      sage,
+      { ...sage, id: "f2", libelle: "Odoo", logiciel: "odoo" },
+    ]);
+    exports.planDuLogiciel.mockResolvedValue({
+      ...sansLogiciel,
+      mode: "par_client",
+      logiciel: "odoo",
+      portee: "k",
+      codes: [
+        {
+          nature: "compte",
+          code: "401",
+          libelle: "",
+          traduit: null,
+          libelleTraduit: null,
+          origine: null,
+          candidats: [],
+        },
+        {
+          nature: "compte",
+          code: "601",
+          libelle: "",
+          traduit: "601000",
+          libelleTraduit: "",
+          origine: "unique",
+          candidats: [],
+        },
+      ],
+    });
+    exports.lots.mockResolvedValue([{ ...lot, logiciel: "odoo", versionDuPlan: 2 }]);
+    exports.contactsDuLot.mockResolvedValue({
+      id: "lot-1",
+      contenu: "name,vat,is_company\r\n",
+      nomDeFichier: "contacts-odoo-lot-001.csv",
+      typeMime: "text/csv",
+      taille: 20,
+      lignes: 0,
+      empreinte: "c".repeat(64),
+    });
+    monter();
+    await screen.findByText("Facture e1");
+    const fichier = screen.getByLabelText("cab.lots.fichier") as HTMLSelectElement;
+    await waitFor(() => expect(fichier.value).toBe("f2"));
+    fireEvent.click(await screen.findByRole("button", { name: "cab.lots.codesAChoisir.aller" }));
+    expect(versLesCodes).toHaveBeenCalled();
+    expect(screen.getByText(/cab\.lots\.plan {"logiciel":"Odoo","version":2}/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "cab.lots.contacts" }));
+    await waitFor(() => expect(exports.contactsDuLot).toHaveBeenCalledWith("c", "lot-1"));
+    await waitFor(() => expect(enregistrerUnFichier).toHaveBeenCalled());
   });
 
   it("n'offre la gestion des formats qu'à qui paramètre l'espace", async () => {

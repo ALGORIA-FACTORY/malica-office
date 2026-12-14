@@ -3585,3 +3585,200 @@
 [data-surface="comptabilite"] .cb-mois-actions-gestes :disabled {
   opacity: 0.45;
 }
+
+/* ---- Logiciel : onglets, étapes du plan, codes (14 décembre 2026) ---- */
+[data-surface="comptabilite"] .cb-sous-onglets {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-sous-onglets > button {
+  margin-block-end: -1px;
+  padding-block: 10px;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: none;
+  color: var(--cb-t2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-sous-onglets > button[aria-selected="true"] {
+  border-block-end-color: var(--cb-tx);
+  color: var(--cb-tx);
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-logiciel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-surface="comptabilite"] .cb-etapes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-etape {
+  display: flex;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-etape-rond {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  outline: 1px solid var(--cb-ln);
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-etape[data-faite] .cb-etape-rond {
+  background: var(--cb-ok);
+  outline-color: var(--cb-ok);
+  color: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-etape-corps {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-etape-corps h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-etape-resultat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-logiciel-effet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-logiciel-effet input {
+  min-height: 38px;
+  padding-inline: 10px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 12px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-logiciel-historique {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--cb-t2);
+  font-size: 12.5px;
+}
+[data-surface="comptabilite"] .cb-logiciel-imports {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-logiciel-depot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--cb-ln);
+  border-radius: 16px;
+}
+[data-surface="comptabilite"] .cb-logiciel-depot[data-fait] {
+  border-style: solid;
+  border-color: var(--cb-ok);
+}
+[data-surface="comptabilite"] .cb-pret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-pret p {
+  flex: 1;
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-guide li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-codes {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-codes .cb-lots-tete {
+  padding: 14px 20px;
+}
+[data-surface="comptabilite"] .cb-codes h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-codes-ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 0.6fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 20px;
+  border-block-start: 1px solid var(--cb-ln);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-codes-ligne[data-tete] {
+  min-height: 40px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-codes-ligne small {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-codes-choix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-codes-ligne {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-surface="comptabilite"] .cb-codes-ligne[data-tete] {
+    display: none;
+  }
+}

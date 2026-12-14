@@ -11,7 +11,9 @@
  *
  * Le fichier du lot suit le format choisi sur la page, ou l'un des formats d'import que
  * l'équipe a décrits d'après le modèle de son logiciel ; ceux qui paramètrent l'espace les
- * gèrent depuis ici.
+ * gèrent depuis ici. Quand le client a un logiciel (14 décembre 2026), le format de ce
+ * logiciel est proposé d'abord, les codes à choisir sont annoncés avant le lot, et un lot
+ * traduit sort aussi ses contacts.
  */
 import type {
   EcritureALExporter,
@@ -28,6 +30,7 @@ import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { FormatsDImport } from "@/components/malica/formats-d-import";
 import { EmptyState, SectionTitle } from "@/components/malica/office-ui";
 import { useMonAcces } from "@/hooks/use-mon-acces";
+import { codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
@@ -64,6 +67,7 @@ export function LotsDEcritures({
   du,
   au,
   format,
+  onPlanEtCodes,
 }: {
   cabinetId: string;
   clientId: string;
@@ -71,6 +75,8 @@ export function LotsDEcritures({
   au: string;
   /** Le format choisi sur la page, que le lot suit à défaut d'un format d'import. */
   format: Exclude<FormatDeLot, "format_d_import">;
+  /** Ouvre l'onglet où se choisissent les codes du logiciel. */
+  onPlanEtCodes: () => void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -92,8 +98,17 @@ export function LotsDEcritures({
     queryKey: ["cab-formats-d-import", cabinetId],
     queryFn: () => office().exports.formatsDImport(cabinetId),
   });
-  // Un format archivé entre-temps : le lot revient au format de la page.
-  const formatDImport = (formats.data ?? []).some((f) => f.id === fichier) ? fichier : null;
+  const plan = usePlanDuLogiciel(cabinetId, clientId);
+  const logiciel = plan.data?.logiciel ?? null;
+  const manquants = codesAChoisir(plan.data).length;
+  // Un format archivé entre-temps : le lot revient au format de la page. Sans choix, le
+  // premier format du logiciel du client.
+  const formatDImport =
+    fichier === "" && logiciel
+      ? ((formats.data ?? []).find((f) => f.logiciel === logiciel)?.id ?? null)
+      : fichier !== "-" && (formats.data ?? []).some((f) => f.id === fichier)
+        ? fichier
+        : null;
   const lots = useQuery({
     queryKey: ["cab-lots", cabinetId, clientId],
     queryFn: () => office().exports.lots(cabinetId, clientId),
@@ -152,6 +167,19 @@ export function LotsDEcritures({
     },
     onError: (e) => setDit({ ton: "stop", texte: texteDeLErreur(e, OU, t("common.error")) }),
   });
+
+  const contacts = useMutation({
+    mutationFn: (lot: LotDEcritures) => office().exports.contactsDuLot(cabinetId, lot.id),
+    onMutate: () => setDit(null),
+    onSuccess: (r) => telecharger(r),
+    onError: (e) => setDit({ ton: "stop", texte: texteDeLErreur(e, OU, t("common.error")) }),
+  });
+  const logiciels = useQuery({
+    queryKey: ["cab-logiciels-comptables", locale],
+    queryFn: () => office().exports.logicielsComptables(locale),
+  });
+  const leLogiciel = (code: string | null) =>
+    (logiciels.data ?? []).find((l) => l.code === code) ?? null;
 
   const cocher = (id: string, oui: boolean) =>
     setCoches((s) => {
@@ -265,6 +293,19 @@ export function LotsDEcritures({
           </div>
         )}
 
+        {manquants > 0 && logiciel ? (
+          <div className="cb-pret cb-lots-pad" data-ton="am" role="status">
+            <p>
+              {t("cab.lots.codesAChoisir", {
+                count: manquants,
+                logiciel: leLogiciel(logiciel)?.libelle ?? logiciel,
+              })}
+            </p>
+            <button type="button" className="cb-bouton" data-petit onClick={onPlanEtCodes}>
+              {t("cab.lots.codesAChoisir.aller")}
+            </button>
+          </div>
+        ) : null}
         <div className="cb-lots-pied">
           <span className="num">
             {t("cab.lots.selection", {
@@ -277,10 +318,10 @@ export function LotsDEcritures({
             <span className="sr-only">{t("cab.lots.fichier")}</span>
             <select
               aria-label={t("cab.lots.fichier")}
-              value={formatDImport ?? ""}
+              value={formatDImport ?? "-"}
               onChange={(e) => setFichier(e.target.value)}
             >
-              <option value="">{t(`cab.export.format.${format}`)}</option>
+              <option value="-">{t(`cab.export.format.${format}`)}</option>
               {(formats.data ?? []).map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.libelle}
@@ -339,6 +380,12 @@ export function LotsDEcritures({
                 <span>
                   {[
                     l.formatDImport ? t("cab.lots.format", { libelle: l.formatDImport }) : null,
+                    l.logiciel && l.versionDuPlan !== null
+                      ? t("cab.lots.plan", {
+                          logiciel: leLogiciel(l.logiciel)?.libelle ?? l.logiciel,
+                          version: l.versionDuPlan,
+                        })
+                      : null,
                     jourOuInstant(l.creeLe, locale, INSTANT),
                     l.parNom,
                   ]
@@ -384,6 +431,18 @@ export function LotsDEcritures({
                   <Download className="h-4 w-4" aria-hidden />
                   {t("cab.lots.retelecharger")}
                 </button>
+                {l.logiciel && leLogiciel(l.logiciel)?.contacts ? (
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-petit
+                    disabled={contacts.isPending}
+                    onClick={() => contacts.mutate(l)}
+                  >
+                    <Download className="h-4 w-4" aria-hidden />
+                    {t("cab.lots.contacts")}
+                  </button>
+                ) : null}
                 {l.statut === "exportee" ? (
                   <button
                     type="button"

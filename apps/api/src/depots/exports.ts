@@ -25,16 +25,21 @@ import { createHash } from "node:crypto";
 
 import type {
   ChampDImport,
+  CodeDuLogiciel,
   EcritureALExporter,
   ExportRecent,
   FormatDeLot,
   FormatDImport,
+  LogicielComptable,
   LotDEcritures,
+  PlanDuLogiciel,
+  PlanImporte,
 } from "@malica/socle/ports/repositories";
 import { dateSelon } from "@malica/socle/date-d-import";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import type { Requete } from "../db.ts";
+import { lirePlan } from "../lire-un-plan.ts";
 import { dec } from "./decimal.ts";
 import { referentiel } from "./referentiel.ts";
 
@@ -125,6 +130,12 @@ export interface LigneExport {
    */
   tiersNum?: string | null;
   tiersLib?: string | null;
+  /**
+   * Le numéro de l'écriture dans un lot traduit pour un logiciel : « 042-0001 », le lot puis
+   * le rang de l'écriture. Il ne change pas d'un lot à l'autre, à la différence du rang de la
+   * période (`numero`).
+   */
+  cle?: string;
 }
 
 /** Un compte du plan, tel qu'il sort : le pack livré, puis ce que le cabinet a ouvert. */
@@ -307,7 +318,7 @@ export function formaterSelonLeFormat(
       case "journal_libelle":
         return l.journalLibelle;
       case "numero":
-        return String(l.numero);
+        return l.cle ?? String(l.numero);
       case "date":
         return dateSelon(l.dateEcriture, def.formatDate);
       case "piece":
@@ -587,14 +598,19 @@ async function fichierDuLot(
   db: Requete,
   format: FormatDeLot,
   definition: DefinitionDImport | null,
-  lignes: LigneExport[],
+  lignesDeMalica: LigneExport[],
   ctx: ContexteDExport,
   du: string,
   au: string,
   lot: number,
+  traductions: Traductions | null,
 ): Promise<Construit> {
-  if (format !== "format_d_import") return fichierDesEcritures(format, lignes, ctx, du, au, lot);
+  if (format !== "format_d_import")
+    return fichierDesEcritures(format, lignesDeMalica, ctx, du, au, lot);
   if (!definition) throw new RefusExport("refus.introuvable.format_d_import");
+  const lignes = traductions
+    ? await traduire(db, lignesDeMalica, traductions, lot)
+    : lignesDeMalica;
   const { rows } = await db.query<{ code: string; niveau: ChampDImport["niveau"] }>(
     `select code, niveau from champs_d_import_v`,
   );
@@ -611,6 +627,88 @@ async function fichierDuLot(
     typeMime: texte ? TYPE_MIME_CSV : "text/plain;charset=utf-8",
     packId: ctx.packId,
   };
+}
+
+/**
+ * Les traductions qu'un lot fige : le logiciel du dossier, la version de son plan importé, et
+ * pour chaque journal et compte de Malica son code dans le logiciel.
+ */
+export interface Traductions {
+  logiciel: string;
+  referentiel: string;
+  journal: Record<string, string>;
+  compte: Record<string, string>;
+}
+
+/** Ce que la base répond avant un lot : rien, un logiciel sans plan, ou les traductions. */
+type TraductionsLues =
+  | null
+  | { logiciel: string; referentiel: null }
+  | (Traductions & { manquants: Array<{ nature: string; code: string }> });
+
+/** Un objet JSON écrit dans un ordre fixe : deux lectures de la même chose se comparent. */
+function canonique(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonique).join(",")}]`;
+  if (v && typeof v === "object")
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonique((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(v);
+}
+
+/**
+ * Les lignes d'un lot dans les codes du logiciel : journal et compte traduits, avec les
+ * libellés du plan importé, et chaque écriture numérotée dans le lot.
+ */
+async function traduire(
+  db: Requete,
+  lignes: LigneExport[],
+  t: Traductions,
+  lot: number,
+): Promise<LigneExport[]> {
+  const { rows } = await db.query<{ nature: string; code: string; libelle: string }>(
+    `select nature, code, libelle from elements_des_referentiels_v where referentiel_id = $1`,
+    [t.referentiel],
+  );
+  const libelle = new Map(rows.map((r) => [`${r.nature}:${r.code}`, r.libelle]));
+  const rang = new Map<string, number>();
+  return lignes.map((l) => {
+    const journal = t.journal[l.journal];
+    const compte = t.compte[l.compte];
+    if (!journal || !compte) throw new RefusExport("refus.lot.code_non_traduit");
+    if (!rang.has(l.ecritureId)) rang.set(l.ecritureId, rang.size + 1);
+    return {
+      ...l,
+      journal,
+      journalLibelle: libelle.get(`journal:${journal}`) ?? "",
+      compte,
+      compteLibelle: libelle.get(`compte:${compte}`) ?? "",
+      cle: `${String(lot).padStart(3, "0")}-${String(rang.get(l.ecritureId)).padStart(4, "0")}`,
+    };
+  });
+}
+
+/** Les traductions d'un lot au format du logiciel, ou rien quand le dossier n'a pas de logiciel. */
+async function traductionsDuLot(
+  db: Requete,
+  cabinetTenantId: string,
+  clientTenantId: string,
+  au: string,
+  ecritures: readonly string[],
+  definition: DefinitionDImport,
+): Promise<Traductions | null> {
+  const { rows } = await db.query<{ t: TraductionsLues }>(
+    `select public.traductions_du_lot_lire($1, $2, $3, $4::uuid[]) as t`,
+    [cabinetTenantId, clientTenantId, au, ecritures],
+  );
+  const t = rows[0]?.t ?? null;
+  if (!t) return null;
+  if (t.logiciel !== definition.logiciel) throw new RefusExport("refus.lot.format_du_logiciel");
+  if (!t.referentiel) throw new RefusExport("refus.lot.plan_absent");
+  if (t.manquants.length > 0) throw new RefusExport("refus.lot.code_non_traduit");
+  const { manquants: _, ...traductions } = t;
+  return traductions;
 }
 
 /** La définition qu'une ligne de la base porte (`to_jsonb` d'un format), en camelCase. */
@@ -845,6 +943,16 @@ export const exports = {
       [cabinetTenantId],
     );
     const attendu = Number(suivant[0]!.n);
+    const traductions = format_
+      ? await traductionsDuLot(
+          db,
+          cabinetTenantId,
+          clientTenantId,
+          au,
+          ecritures,
+          format_.definition,
+        )
+      : null;
     const c = await fichierDuLot(
       db,
       format,
@@ -854,6 +962,7 @@ export const exports = {
       du,
       au,
       attendu,
+      traductions,
     );
     const taille = tailleEnOctets(c.contenu);
     const sha = empreinte(c.contenu);
@@ -863,6 +972,7 @@ export const exports = {
         export: string;
         numero: number;
         definition: Record<string, unknown> | null;
+        traductions: Traductions | null;
       };
     }>(
       `select public.lot_ecritures_generer($1, $2, $3, $4, $5::uuid[], $6, $7, $8, $9, $10, $11,
@@ -890,6 +1000,9 @@ export const exports = {
     // identique : on refuse, la transaction s'annule.
     if (format_ && r.definition?.["modifie_le"] !== format_.modifieLe)
       throw new RefusExport("refus.lot.format_modifie");
+    // Même garde pour les codes : un choix fait entre la lecture et la porte se refuse.
+    if (canonique(r.traductions ?? null) !== canonique(traductions))
+      throw new RefusExport("refus.lot.traductions_modifiees");
     return {
       id: r.export,
       contenu: c.contenu,
@@ -911,7 +1024,7 @@ export const exports = {
       `select id, numero, format, du::text as du, au::text as au, nombre, ecritures, lignes,
               empreinte,
               nom_de_fichier, par_nom, cree_le, statut, acceptees, rejetees,
-              definition ->> 'libelle' as format_d_import
+              definition ->> 'libelle' as format_d_import, logiciel, version_du_plan
          from lots_d_ecritures_v
         where tenant_id = $1 and client_tenant_id = $2
         order by numero desc`,
@@ -934,6 +1047,8 @@ export const exports = {
       statut: r["statut"] as LotDEcritures["statut"],
       acceptees: r["acceptees"] == null ? null : Number(r["acceptees"]),
       rejetees: r["rejetees"] == null ? null : Number(r["rejetees"]),
+      logiciel: (r["logiciel"] as string | null) ?? null,
+      versionDuPlan: r["version_du_plan"] == null ? null : Number(r["version_du_plan"]),
     }));
   },
 
@@ -948,9 +1063,10 @@ export const exports = {
       empreinte: string;
       export_id: string;
       definition: Record<string, unknown> | null;
+      traductions: Traductions | null;
     }>(
       `select client_tenant_id, numero, format, du::text as du, au::text as au, ecritures,
-              empreinte, export_id, definition
+              empreinte, export_id, definition, traductions
          from lots_d_ecritures_v where id = $1 and tenant_id = $2`,
       [lotId, cabinetTenantId],
     );
@@ -974,6 +1090,7 @@ export const exports = {
       lot.du,
       lot.au,
       Number(lot.numero),
+      lot.traductions,
     );
     const sha = empreinte(c.contenu);
     return {
@@ -1044,5 +1161,175 @@ export const exports = {
       [lotId, rejetees, motif],
     );
     return { deja: rows[0]!.r.deja };
+  },
+
+  /**
+   * Les contacts d'un lot traduit pour un logiciel : un par tiers de ses lignes, dans les
+   * colonnes que ce logiciel importe (`ref.colonnes_des_contacts`) et le séparateur du lot.
+   */
+  async contactsDuLot(db: Requete, cabinetTenantId: string, lotId: string) {
+    const { rows } = await db.query<{
+      client_tenant_id: string;
+      numero: number;
+      du: string;
+      au: string;
+      ecritures: string[];
+      logiciel: string | null;
+      definition: Record<string, unknown> | null;
+    }>(
+      `select client_tenant_id, numero, du::text as du, au::text as au, ecritures, logiciel,
+              definition
+         from lots_d_ecritures_v where id = $1 and tenant_id = $2`,
+      [lotId, cabinetTenantId],
+    );
+    const lot = rows[0];
+    const definition = definitionDe(lot?.definition ?? null);
+    if (!lot || !definition) throw new RefusExport("refus.introuvable.lot");
+    const { rows: colonnes } = await db.query<{
+      entete: string;
+      champ: "nom" | "matricule" | "fixe";
+      valeur: string | null;
+    }>(
+      `select entete, champ, valeur from colonnes_des_contacts_v where logiciel = $1 order by rang`,
+      [lot.logiciel],
+    );
+    if (colonnes.length === 0) throw new RefusExport("refus.lot.contacts_absents");
+    const ctx = await contexteDExport(db, cabinetTenantId, lot.client_tenant_id);
+    const lignes = await lignesDuLot(
+      db,
+      cabinetTenantId,
+      lot.client_tenant_id,
+      lot.du,
+      lot.au,
+      lot.ecritures,
+    );
+    const tiers = new Map<string, { nom: string; matricule: string }>();
+    for (const l of lignes) {
+      if (!l.tiersNum) continue;
+      if (!tiers.has(l.tiersNum))
+        tiers.set(l.tiersNum, { nom: l.tiersLib || l.tiersNum, matricule: l.tiersNum });
+    }
+    const sep = SEPARATEURS[definition.separateur];
+    const contenu =
+      [
+        colonnes.map((c) => champDImport(c.entete, sep)).join(sep),
+        ...[...tiers.values()]
+          .sort((a, b) => a.nom.localeCompare(b.nom))
+          .map((t) =>
+            colonnes
+              .map((c) => champDImport(c.champ === "fixe" ? (c.valeur ?? "") : t[c.champ], sep))
+              .join(sep),
+          ),
+      ].join(FIN_DE_LIGNE) + FIN_DE_LIGNE;
+    const texte = definition.separateur === "," || definition.separateur === ";";
+    return {
+      id: lotId,
+      contenu,
+      nomDeFichier: `contacts-${lot.logiciel}-${ctx.nomDuPerimetre}${suffixeDeLot(Number(lot.numero))}.${texte ? "csv" : "txt"}`,
+      typeMime: texte ? TYPE_MIME_CSV : "text/plain;charset=utf-8",
+      taille: tailleEnOctets(contenu),
+      lignes: tiers.size,
+      empreinte: empreinte(contenu),
+    };
+  },
+
+  async logicielsComptables(db: Requete, locale: string): Promise<LogicielComptable[]> {
+    const { rows } = await db.query<LogicielComptable>(
+      `select c.code, c.contacts, coalesce(l.value, f.value, c.code) as libelle
+         from logiciels_comptables_v c
+         left join ref_labels_v l on l.ns = 'logiciel_comptable' and l.key = c.code and l.locale = $1
+         left join ref_labels_v f on f.ns = 'logiciel_comptable' and f.key = c.code and f.locale = 'fr'
+        order by c.rang`,
+      [locale],
+    );
+    return rows;
+  },
+
+  async planDuLogiciel(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    jour: string,
+  ): Promise<PlanDuLogiciel> {
+    const { rows } = await db.query<{ p: PlanDuLogiciel }>(
+      `select public.plan_du_logiciel_lire($1, $2, $3) as p`,
+      [cabinetTenantId, clientTenantId, jour],
+    );
+    const p = rows[0]!.p;
+    return {
+      ...p,
+      choix: p.choix.map((c) => ({ ...c, creeLe: new Date(c.creeLe).toISOString() })),
+      referentiel: p.referentiel
+        ? { ...p.referentiel, creeLe: new Date(p.referentiel.creeLe).toISOString() }
+        : null,
+    };
+  },
+
+  async choisirLeLogiciel(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    logiciel: string | null,
+    effetLe: string,
+  ): Promise<void> {
+    await db.query(`select public.logiciel_choisir($1, $2, $3, $4)`, [
+      cabinetTenantId,
+      clientTenantId,
+      logiciel,
+      effetLe,
+    ]);
+  },
+
+  async importerLePlan(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    nature: "compte" | "journal",
+    nomDeFichier: string,
+    contenuBase64: string,
+  ): Promise<PlanImporte> {
+    const octets = new Uint8Array(Buffer.from(contenuBase64, "base64"));
+    const elements = lirePlan(nomDeFichier, octets);
+    const { rows } = await db.query<{ r: PlanImporte }>(
+      `select public.referentiel_importer($1, $2, $3, $4::jsonb, $5, $6) as r`,
+      [
+        cabinetTenantId,
+        clientTenantId,
+        nature,
+        JSON.stringify(elements),
+        nomDeFichier.slice(0, 200),
+        empreinte(octets),
+      ],
+    );
+    const r = rows[0]!.r;
+    return { ...r, creeLe: new Date(r.creeLe).toISOString() };
+  },
+
+  async codesDuLogiciel(
+    db: Requete,
+    referentielId: string,
+    nature: "compte" | "journal",
+  ): Promise<CodeDuLogiciel[]> {
+    const { rows } = await db.query<CodeDuLogiciel>(
+      `select code, libelle from elements_des_referentiels_v
+        where referentiel_id = $1 and nature = $2 order by code`,
+      [referentielId, nature],
+    );
+    return rows;
+  },
+
+  async choisirUnCode(
+    db: Requete,
+    referentielId: string,
+    nature: "compte" | "journal",
+    codeMalica: string,
+    codeLogiciel: string,
+  ): Promise<void> {
+    await db.query(`select public.correspondance_choisir($1, $2, $3, $4)`, [
+      referentielId,
+      nature,
+      codeMalica,
+      codeLogiciel,
+    ]);
   },
 };

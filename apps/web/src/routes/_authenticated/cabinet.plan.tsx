@@ -37,6 +37,7 @@ import {
   SignalLight,
   EnTeteCabinet,
 } from "@/components/malica/office-ui";
+import { PlanEtCodes } from "@/components/malica/plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
@@ -190,6 +191,9 @@ function PlanComptable() {
           </button>
         </div>
       </EnTeteCabinet>
+
+      {/* ---- le logiciel : un plan pour tous, ou un par client (14 décembre 2026) */}
+      <PlanEtCodes cabinetId={org.id} clientId={null} />
 
       <PlanDuCabinet comptes={comptes} classes={classes} chargement={plan.isPending} />
 
