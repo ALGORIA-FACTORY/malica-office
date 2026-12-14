@@ -64,6 +64,7 @@ export function FenetreLaterale({
         {children}
       </div>
     </div>,
-    document.body,
+    // Dans la surface, pour en porter les styles (comme les feuilles de la PME).
+    document.querySelector('[data-surface="comptabilite"]') ?? document.body,
   );
 }

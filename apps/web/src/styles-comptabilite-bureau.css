@@ -4009,3 +4009,244 @@
 [data-surface="comptabilite"] .cb-ecr-ligne:not(:focus-within) > .cb-ecr-taxe {
   display: none;
 }
+
+/* ───────────────────────────────── les pages « livre » : Échéances et les livres du dossier */
+[data-surface="comptabilite"] .cb-livre-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-livre-titre {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+[data-surface="comptabilite"] .cb-livre-titre .cb-titre {
+  font-size: 32px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-livre-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-livre-gestes .cb-bouton:not([data-plein]) {
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-choix-dossier {
+  position: relative;
+  min-width: 0;
+}
+[data-surface="comptabilite"] .cb-choix-dossier-puce {
+  display: flex;
+  max-width: 280px;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 6px 14px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-initiales {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-choix-dossier-menu {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 46px;
+  z-index: 20;
+  display: flex;
+  width: 260px;
+  max-height: 360px;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-choix-dossier-menu button {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cb-tx);
+  font-size: 14px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-choix-dossier-menu button[aria-checked="true"] {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+}
+[data-surface="comptabilite"] .cb-livre-tuiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  [data-surface="comptabilite"] .cb-livre-tuiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+[data-surface="comptabilite"] .cb-livre-tuile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 18px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-livre-tuile > span {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-livre-tuile > strong {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+[data-surface="comptabilite"] .cb-livre-tuile > strong[data-ton] {
+  color: var(--cb-ton);
+}
+[data-surface="comptabilite"] .cb-livre-tableau {
+  overflow: hidden;
+  border: 1px solid var(--cb-ln);
+  border-radius: 20px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-livre-tete,
+[data-surface="comptabilite"] .cb-livre-ligne {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 20px;
+  border-bottom: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-livre-tete {
+  padding-block: 12px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-livre-ligne {
+  position: relative;
+  min-height: 54px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-livre-ligne:last-child {
+  border-bottom: 0;
+}
+[data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-ouvrir):hover {
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-livre-ligne > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] :is(.cb-livre-tete, .cb-livre-ligne) > [data-fin] {
+  display: flex;
+  justify-content: flex-end;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-livre-ligne > [data-premiere] {
+  color: var(--cb-tx);
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-livre-ligne > [data-chiffres] {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-livre-ouvrir {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-livre-ouvrir::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+[data-surface="comptabilite"] .cb-livre-ouvrir:focus-visible {
+  outline-color: transparent;
+}
+[data-surface="comptabilite"] .cb-livre-ouvrir:focus-visible::after {
+  border-radius: 4px;
+  outline: 2px solid var(--cb-tx);
+  outline-offset: -2px;
+}
+[data-surface="comptabilite"] .cb-livre-etat {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-fiche-echeance {
+  display: grid;
+  gap: 14px;
+}
+[data-surface="comptabilite"] .cb-fiche-echeance dt {
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-fiche-echeance dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+/* Au téléphone, une ligne s'empile : la première cellule en titre, les autres dessous. */
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-livre-tete {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 2px 12px;
+    padding-block: 12px;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne > :not([data-premiere]):not([data-fin]) {
+    grid-column: 1;
+    font-size: 13px;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne > [data-fin] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

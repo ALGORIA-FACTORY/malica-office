@@ -18,9 +18,8 @@ const source = readFileSync(
 describe("la base légale d'une échéance s'isole du sens d'écriture (H-02)", () => {
   it("la règle et l'article ne s'écrivent jamais hors d'un <bdi>", () => {
     const expressions = [
-      "{e.regle}",
-      "{e.regle ?? e.article}",
-      '{e.article ?? e.texteSource ?? "—"}',
+      "{ouverte.regle}",
+      "{ouverte.article ?? ouverte.texteSource}",
     ];
     for (const expr of expressions) {
       const occurrences = source.split(expr).length - 1;

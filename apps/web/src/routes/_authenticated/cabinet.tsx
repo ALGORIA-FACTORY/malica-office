@@ -150,20 +150,22 @@ function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
 }
 
 /**
- * Les écrans d'un dossier. La synthèse est propre au client ; les autres
- * sont des écrans du cabinet qui portent leur propre sélecteur de client.
- * Ils vivent en onglets du dossier courant, jamais dans le rail.
+ * Les livres du dossier courant, en onglets sous l'en-tête (maquette « Livres ») : le journal du
+ * jour, les immobilisations, les stocks, la banque, les PV et les cours. Les échéances et le
+ * logiciel ont leur propre entrée ; les propositions s'ouvrent depuis Aujourd'hui et la banque.
  */
-const ONGLETS_DU_DOSSIER: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
-  { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
+const ONGLETS_DES_LIVRES: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
   { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
-  { to: "/cabinet/propositions", label: "cab.nav.propositions", icon: ListChecks },
   { to: "/cabinet/immobilisations", label: "cab.nav.immo", icon: Building2 },
   { to: "/cabinet/stocks", label: "cab.nav.stocks", icon: Boxes },
   { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
   { to: "/cabinet/pv", label: "cab.nav.pv", icon: FileText },
   { to: "/cabinet/cours", label: "cab.nav.cours", icon: Coins },
-  { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
+];
+/** Les écrans des livres : les onglets, et les propositions, qui gardent la bande d'onglets. */
+const ECRANS_DES_LIVRES: Array<{ to: string; label: MessageKey }> = [
+  ...ONGLETS_DES_LIVRES,
+  { to: "/cabinet/propositions", label: "cab.nav.propositions" },
 ];
 
 const CLE_RAIL = "cabinet.rail.replie";
@@ -414,7 +416,7 @@ function Coquille({
   // La recherche connaît les pages ouvertes et les onglets du dossier.
   const ecrans: Ecran[] = [
     ...sections.flatMap((s) => s.pages.map((p) => ({ to: p.to, label: t(p.label) }))),
-    ...ONGLETS_DU_DOSSIER.map((o) => ({ to: o.to, label: t(o.label) })),
+    ...ECRANS_DES_LIVRES.map((o) => ({ to: o.to, label: t(o.label) })),
   ];
 
   // Une section en pastilles ne montre que les pages ouvertes à la personne.
@@ -426,7 +428,7 @@ function Coquille({
   // Sur un onglet du dossier, le bandeau suit le dossier courant.
   const dossierAffiche =
     dossierVisite ??
-    (ONGLETS_DU_DOSSIER.some((o) => path.startsWith(o.to)) ? (dossierCourant?.id ?? null) : null);
+    (ECRANS_DES_LIVRES.some((o) => path.startsWith(o.to)) ? (dossierCourant?.id ?? null) : null);
 
   // Tailwind ne génère pas une classe composée à l'exécution : la grille
   // lit une variable CSS, posée ici selon le rail et le panneau.
@@ -486,7 +488,7 @@ function Coquille({
           <div className="cab-lisible border-b border-border bg-sidebar">
             <PastillesDeLaSection section={sectionEnPastilles} />
           </div>
-        ) : ONGLETS_DU_DOSSIER.some((o) => path.startsWith(o.to)) ? (
+        ) : ECRANS_DES_LIVRES.some((o) => path.startsWith(o.to)) ? (
           <div className="cab-lisible border-b border-border bg-sidebar">
             <OngletsDesLivres clientId={null} />
           </div>
@@ -1292,7 +1294,7 @@ function OngletsDesLivres({ clientId }: { clientId: string | null }) {
           {t("cab.dossier.tab.synthese")}
         </Link>
       ) : null}
-      {ONGLETS_DU_DOSSIER.map((o) => (
+      {ONGLETS_DES_LIVRES.map((o) => (
         <Link
           key={o.to}
           to={o.to}
