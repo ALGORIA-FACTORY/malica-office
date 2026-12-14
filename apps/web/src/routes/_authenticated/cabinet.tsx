@@ -494,7 +494,7 @@ function Coquille({
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
-        <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-9 lg:py-7">
+        <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-10 lg:py-7">
           {horsDuRole ? <PageHorsDuRole /> : <Outlet />}
           {panneauOuvert ? (
             <section className="mt-8 border border-border bg-card lg:hidden">

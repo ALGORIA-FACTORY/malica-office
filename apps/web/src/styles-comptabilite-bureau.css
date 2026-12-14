@@ -1584,7 +1584,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding: 8px;
+  padding: 8px 10px;
   border-radius: 12px;
   background: var(--cb-bg);
 }
@@ -1601,7 +1601,7 @@
 [data-surface="comptabilite"] .cb-tuile-mini > span {
   color: var(--cb-t2);
   font-size: 11px;
-  line-height: 1.25;
+  line-height: normal;
   /* Les mots restent entiers (« Validée|s » cassait la tuile) : la grille passe à trois cartes
      avant que la tuile ne soit plus étroite qu'un mot. */
   overflow-wrap: break-word;
@@ -1611,9 +1611,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-block-start: auto;
   padding-block-start: 12px;
-  border-block-start: 1px solid var(--cb-ln);
+  /* Le trait de la maquette : intérieur, il n'ajoute pas de hauteur. */
+  box-shadow: inset 0 1px 0 0 var(--cb-ln);
 }
 [data-surface="comptabilite"] .cb-pastille {
   display: inline-flex;
@@ -2666,4 +2666,68 @@
   margin-top: 6px;
   color: var(--cb-t2);
   font-size: 12.5px;
+}
+
+/*
+ * Bibliothèque : les cotes de la maquette validée (planche « 5 · Bibliothèque », relevées le
+ * 14 décembre 2026 à 1440 px). La page entière tient l'interlignage « normal » de la maquette ;
+ * les classes partagées ne changent qu'ici.
+ */
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cab-content:has(> .cab-doclib) {
+    padding-block: 24px;
+  }
+}
+[data-surface="comptabilite"] .cab-doclib {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib > .cb-entete {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+[data-surface="comptabilite"] .cab-doclib > .cb-entete > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-titre {
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-surtitre {
+  font-size: 14px;
+  line-height: 18px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils {
+  flex: 1;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-seg {
+  border: 0;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-seg > button {
+  padding-inline: 16px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils > .cb-bouton {
+  border: 0;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils > .cb-bouton[data-plein] {
+  padding-inline: 20px;
+  background: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-carte-client {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-nom {
+  gap: 3px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-volume b {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-volume > span:first-child {
+  gap: 2px;
 }
