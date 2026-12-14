@@ -1000,7 +1000,7 @@ function BarreDuHaut({
   }, []);
 
   return (
-    <div className="cab-topbar cb-haut sticky top-0 z-30 flex items-center gap-2 border-b border-border px-4 py-3 backdrop-blur sm:px-6 lg:px-9">
+    <div className="cab-topbar cb-haut sticky top-0 z-30 flex items-center border-b border-border px-4 py-3 backdrop-blur sm:px-6 lg:px-10 lg:py-0">
       <button
         type="button"
         onClick={ouvrirTiroir}
@@ -1082,11 +1082,6 @@ function BarreDuHaut({
       >
         <Sparkles size={16} aria-hidden />
         <span className="cb-pilule-mot">{t("cab.top.conseil")}</span>
-        {comptes.conseil > 0 ? (
-          <span className="cb-compte num" data-attente="">
-            {compteDuBadge(comptes.conseil)}
-          </span>
-        ) : null}
       </Link>
       <Link
         to="/cabinet/notifications"

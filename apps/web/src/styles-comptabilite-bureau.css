@@ -198,7 +198,8 @@
 
 /* ───────────────────────────────────────────── l'en-tête */
 [data-surface="comptabilite"] .cb-haut {
-  min-height: 60px;
+  min-height: 68px;
+  gap: 10px;
   background: color-mix(in srgb, var(--cb-bg) 94%, transparent);
 }
 [data-surface="comptabilite"] .cb-rond {
@@ -251,6 +252,9 @@
   font-size: 14px;
   white-space: nowrap;
 }
+[data-surface="comptabilite"] .cb-pilule > svg {
+  flex: none;
+}
 [data-surface="comptabilite"] .cb-pilule:hover {
   background: var(--cb-bg);
 }
@@ -264,6 +268,7 @@
 }
 [data-surface="comptabilite"] .cb-onglets-piste {
   display: inline-flex;
+  max-width: none;
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
@@ -281,6 +286,10 @@
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  flex: none;
+}
+[data-surface="comptabilite"] .cb-onglet > svg {
+  flex: none;
 }
 [data-surface="comptabilite"] .cb-onglet:hover {
   color: var(--cb-tx);
@@ -1590,9 +1599,8 @@
   color: var(--cb-t2);
   font-size: 11px;
   line-height: normal;
-  /* Les mots restent entiers (« Validée|s » cassait la tuile) : la grille passe à trois cartes
-     avant que la tuile ne soit plus étroite qu'un mot. */
-  overflow-wrap: break-word;
+  /* Les mots restent entiers, comme la maquette : « compléter » ne se coupe jamais. */
+  overflow-wrap: normal;
 }
 [data-surface="comptabilite"] .cb-carte-client-pied {
   display: flex;
@@ -3527,6 +3535,7 @@
 }
 [data-surface="comptabilite"] .cab-doclib .cb-biblio-outils {
   flex: 1;
+  justify-content: flex-end;
   gap: 10px;
 }
 [data-surface="comptabilite"] .cab-doclib .cb-seg {
