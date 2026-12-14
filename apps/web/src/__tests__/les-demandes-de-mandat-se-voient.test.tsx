@@ -74,7 +74,9 @@ describe("la carte « Demandes de mandat »", () => {
     monde.invitations = [demande];
     rendre();
     expect(await screen.findByText("cab.demandes.titre")).toBeTruthy();
-    expect(screen.getByText(/invitation\.comptabilite/)).toBeTruthy();
+    // La maquette : le nom de la société, et d’où vient la demande.
+    expect(screen.getByText("SARL Atelier")).toBeTruthy();
+    expect(screen.getByText("cab.demandes.invitation")).toBeTruthy();
     const accepter = await screen.findByText("cab.demandes.accepter");
     await waitFor(() => expect((accepter as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(accepter);

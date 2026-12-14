@@ -12,7 +12,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { ChevronLeft } from "lucide-react";
+
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { ContenuDeLaFiche, type OngletFiche } from "@/components/malica/clients/fiche-client";
+import { useMonAcces } from "@/hooks/use-mon-acces";
+import { couverturesParLicence } from "@/lib/etat-des-clients";
+import { initialesDe } from "@/lib/initiales";
 import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { Aide } from "@/components/malica/aide";
 import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration";
@@ -163,6 +169,26 @@ function CabinetClient() {
     queryKey: ["cab-members", org.id],
     queryFn: () => office().collab.members(org.id),
   });
+  // La fiche du client, dans les onglets du dossier : les mêmes lectures que la liste des clients.
+  const etats = useQuery({
+    queryKey: ["cab-etat-clients", org.id],
+    queryFn: () => office().identity.etatDesClients(org.id),
+    enabled: dansLePerimetre,
+  });
+  const mandats = useQuery({
+    queryKey: ["cab-hono-mandats", org.id],
+    queryFn: () => office().honoraires.mandats(org.id),
+    enabled: dansLePerimetre,
+  });
+  // Les noms des offres, sans prix : les prix restent dans le module du web.
+  const offres = useQuery({
+    queryKey: ["catalogue-offres"],
+    queryFn: () => office().facturation.catalogueDesOffres(),
+  });
+  const acces = useMonAcces(org.id);
+  const expert = acces.data?.role === "expert";
+  const [onglet, setOnglet] = useState<OngletFiche | "dossier">("dossier");
+  const [annonce, setAnnonce] = useState<string | null>(null);
   // Le briefing qui a accompagné le dernier transfert du dossier.
   const affectation =
     (affectations.data ?? []).find((a) => a.active && a.clientTenantId === clientId) ?? null;
@@ -243,81 +269,60 @@ function CabinetClient() {
   // affiché reste la chaîne décimale du moteur, sans arrondi de l'écran.
   const maxSolde = Math.max(1, ...parCompte.map((a) => Math.abs(Number(a.solde))));
 
-  return (
-    <div className="space-y-8">
-      {/* ---- masthead */}
-      <header className="-mx-4 -mt-6 bg-foreground px-4 py-8 text-background sm:-mx-6 sm:px-6 lg:-mx-9 lg:-mt-7 lg:px-10 lg:py-9">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-marigold-on-ink">
-              {t("cab.dos.kicker", { date: dateLisible(fin) })}
-            </p>
-            <h1 className="mt-2 text-[32px] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[42px] lg:text-[54px]">
-              {client.name}
-            </h1>
-            <p className="num mt-3 text-[13px] text-background/80">
-              {(() => {
-                const depuis = client.mandatDepuis
-                  ? dateLisible(client.mandatDepuis)
-                  : t("cab.dos.depuis.inconnu");
-                const pack = synthese.pack
-                  ? `${client.jurisdiction} ${synthese.pack.version}`
-                  : t("cab.dos.pack.inconnu");
-                // Sans clôture connue, la phrase change : « Exercice au clôture
-                // non renseignée » ne se disait pas (recette du 11 novembre).
-                return synthese.clotureConnue
-                  ? t("cab.dos.sous", {
-                      cloture: dateLisible(synthese.debutExercice),
-                      depuis,
-                      pack,
-                    })
-                  : t("cab.dos.sous.sansCloture", { depuis, pack });
-              })()}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-background/80">
-                {t("cab.dos.mois")}
-              </span>
-              <input
-                type="month"
-                value={periode}
-                onChange={(e) => e.target.value && setPeriode(e.target.value)}
-                className="num border border-background/40 bg-transparent px-2 py-1.5 text-[12.5px] text-background"
-              />
-            </label>
-            {aSuperviser[0] ? (
-              <Link
-                to="/cabinet/piece/$pieceId"
-                params={{ pieceId: aSuperviser[0].pieceId }}
-                className="border border-background bg-background px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground hover:bg-marigold-on-ink"
-              >
-                {t("cab.dos.superviser", { n: aSuperviser.length })}
-              </Link>
-            ) : null}
-          </div>
-        </div>
-        <div className="mt-7 grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-          {kpis.map((k) => (
-            <div key={k.key}>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-background/80">
-                {k.label}
-              </p>
-              <p
-                className={cn(
-                  "num mt-1.5 text-[26px] leading-none lg:text-[32px]",
-                  k.value === "—" ? "text-background/80" : "",
-                )}
-              >
-                {k.value}
-              </p>
-              <p className="mt-1 text-[10.5px] text-background/80">{k.ctx}</p>
-            </div>
-          ))}
-        </div>
-      </header>
+  const etatDuClient = (etats.data ?? []).find((e) => e.tenantId === clientId);
+  const mandatDuClient = (mandats.data ?? []).find((m) => m.clientTenantId === clientId);
+  // L'offre payée sur la licence partagée : la même lecture que la liste des clients.
+  const parLaLicence =
+    couverturesParLicence(
+      (clients.data ?? []).map((c) => ({
+        client: c,
+        etat: (etats.data ?? []).find((e) => e.tenantId === c.tenantId),
+        fiche: undefined,
+        mandat: undefined,
+      })),
+    ).find((l) => l.client.tenantId === clientId)?.parLaLicence ?? null;
+  const societesDeLaLicence = etatDuClient?.licenceId
+    ? (clients.data ?? [])
+        .filter(
+          (c) =>
+            (etats.data ?? []).find((e) => e.tenantId === c.tenantId)?.licenceId ===
+            etatDuClient.licenceId,
+        )
+        .map((c) => c.name)
+    : [];
+  const collaborateur = affectation
+    ? ((membres.data ?? []).find((m) => m.userId === affectation.collaboratorId)?.nom ??
+      (membres.data ?? []).find((m) => m.userId === affectation.collaboratorId)?.email ??
+      null)
+    : null;
+  const offreDuClient = etatDuClient?.accesOffre ?? parLaLicence;
+  const nomDeLOffre = offreDuClient
+    ? ((offres.data ?? []).find((o) => o.code === offreDuClient)?.libelle ?? offreDuClient)
+    : null;
 
+  /*
+   * Le dossier selon la maquette du 13/12 (fiche complète) : l'en-tête du
+   * client et ses raccourcis, puis les onglets — le dossier d'abord, la fiche
+   * ensuite (société, propriétaire et places, mandat, abonnement, factures).
+   */
+  const contenuDuDossier = (
+    <div className="space-y-8">
+      <div className="cb-dos-chiffres">
+        {kpis.map((k) => (
+          <div key={k.key} className="cb-dos-chiffre">
+            <p className="cb-dos-chiffre-titre">{k.label}</p>
+            <p
+              className={cn(
+                "num cb-dos-chiffre-valeur",
+                k.value === "—" && "text-muted-foreground",
+              )}
+            >
+              {k.value}
+            </p>
+            <p className="cb-dos-chiffre-ctx">{k.ctx}</p>
+          </div>
+        ))}
+      </div>
       <div className="grid gap-8 xl:grid-cols-[1.7fr_1fr]">
         <div className="min-w-0 space-y-8">
           {/* ---- le compte de résultat */}
@@ -686,6 +691,100 @@ function CabinetClient() {
           </section>
         </aside>
       </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <Link to="/cabinet/clients" className="cb-btn-fin w-fit">
+        <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
+        {t("cab.dos.retour.clients")}
+      </Link>
+      <header className="cb-dos-tete">
+        <span className="cb-dos-avatar" aria-hidden>
+          {initialesDe(client.name)}
+        </span>
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="cb-dos-nom">{client.name}</h1>
+            <span className="cb-etiq" data-ton={enArchive ? "nu" : "ok"}>
+              {t(enArchive ? "cab.dos.mandat.archive" : "cab.cli.bandeau.actif")}
+            </span>
+          </div>
+          <p className="cb-dos-sous">
+            {client.legalId ? <span className="num">{client.legalId}</span> : null}
+            {collaborateur ? <span>{collaborateur}</span> : null}
+            {nomDeLOffre ? <span>{nomDeLOffre}</span> : null}
+          </p>
+          <p className="num mt-1 text-[12.5px] text-muted-foreground">
+            {t("cab.dos.kicker", { date: dateLisible(fin) })}
+            {" · "}
+            {(() => {
+              const depuis = client.mandatDepuis
+                ? dateLisible(client.mandatDepuis)
+                : t("cab.dos.depuis.inconnu");
+              const pack = synthese.pack
+                ? `${client.jurisdiction} ${synthese.pack.version}`
+                : t("cab.dos.pack.inconnu");
+              // Sans clôture connue, la phrase change : « Exercice au clôture
+              // non renseignée » ne se disait pas (recette du 11 novembre).
+              return synthese.clotureConnue
+                ? t("cab.dos.sous", {
+                    cloture: dateLisible(synthese.debutExercice),
+                    depuis,
+                    pack,
+                  })
+                : t("cab.dos.sous.sansCloture", { depuis, pack });
+            })()}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="cb-btn-fin">
+            <span className="sr-only">{t("cab.dos.mois")}</span>
+            <input
+              type="month"
+              value={periode}
+              aria-label={t("cab.dos.mois")}
+              onChange={(e) => e.target.value && setPeriode(e.target.value)}
+              className="num bg-transparent text-[13px]"
+            />
+          </label>
+          {aSuperviser[0] ? (
+            <Link
+              to="/cabinet/piece/$pieceId"
+              params={{ pieceId: aSuperviser[0].pieceId }}
+              className="cb-btn-fin"
+            >
+              {t("cab.dos.superviser", { n: aSuperviser.length })}
+            </Link>
+          ) : null}
+          <Link to="/cabinet/bibliotheque" search={{ client: clientId }} className="cb-btn-fin">
+            {t("cab.biblio.title")}
+          </Link>
+          <Link to="/cabinet/journal" search={{ client: clientId }} className="cb-btn-fin">
+            {t("cab.nav.livres")}
+          </Link>
+        </div>
+      </header>
+      <ContenuDeLaFiche
+        enPage
+        courant={onglet}
+        aller={setOnglet}
+        dossier={contenuDuDossier}
+        client={client}
+        etat={etatDuClient}
+        mandat={mandatDuClient}
+        offres={offres.data ?? []}
+        expert={expert}
+        annoncer={setAnnonce}
+        parLaLicence={parLaLicence}
+        societesDeLaLicence={societesDeLaLicence}
+      />
+      {annonce ? (
+        <p role="status" className="text-[12.5px] text-signal-ok">
+          {annonce}
+        </p>
+      ) : null}
     </div>
   );
 }

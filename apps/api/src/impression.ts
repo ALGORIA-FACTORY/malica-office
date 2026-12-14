@@ -53,6 +53,11 @@ const Demande = z.object({
   langue: z.enum(["fr", "en", "ar"]),
   /** La personne a lu l'avertissement de volume et imprime quand même. */
   confirme: z.boolean().optional(),
+  /**
+   * « Imprimer pour classer » : les pièces, comptabilisées et à classer, passent
+   * « imprimées » dans la même transaction que leur sortie. Seulement sous un cabinet.
+   */
+  pourClasser: z.boolean().optional(),
 });
 type Demande = z.infer<typeof Demande>;
 
@@ -154,10 +159,11 @@ async function inscrireLaSortie(
   pieces: string[],
   pages: number,
   octets: number,
+  pourClasser: boolean,
 ): Promise<Omit<Tampon, "le">> {
   const comptabilisees = await piecesComptabilisees(db, cabinetId, pieces);
   const { rows } = await db.query<{
-    s: { reference: string; parNom: string | null; duplicatas: string[] };
+    s: { id: string; reference: string; parNom: string | null; duplicatas: string[] };
   }>(`select public.sortie_inscrire($1, 'impression', $2::uuid[], $3, $4) as s`, [
     cabinetId,
     pieces,
@@ -165,6 +171,13 @@ async function inscrireLaSortie(
     octets,
   ]);
   const sortie = rows[0]!.s;
+  // La base refuse le tout si une pièce n'est pas comptabilisée et à classer.
+  if (pourClasser)
+    await db.query(`select public.papier_inscrire($1, $2::uuid[], 'imprimee', $3)`, [
+      cabinetId,
+      pieces,
+      sortie.id,
+    ]);
   return {
     reference: sortie.reference,
     par: sortie.parNom ?? "",
@@ -185,6 +198,10 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
     return;
   }
   const demande = saisie.data;
+  if (demande.pourClasser && !demande.cabinetId) {
+    res.status(400).json({ erreur: "refus.saisie.mal_formee" });
+    return;
+  }
   try {
     const plan = await sousLAppelant(req, (db) => preparer(db, demande));
     const volume = { pages: plan.pages, octets: plan.octets, ...plan.reglages };
@@ -202,7 +219,14 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
 
     const tampon = demande.cabinetId
       ? await sousLAppelant(req, (db) =>
-          inscrireLaSortie(db, demande.cabinetId!, plan.pieces, plan.pages, plan.octets),
+          inscrireLaSortie(
+            db,
+            demande.cabinetId!,
+            plan.pieces,
+            plan.pages,
+            plan.octets,
+            demande.pourClasser === true,
+          ),
         ).then((s) => ({ ...s, le: plan.composeLe }))
       : undefined;
 

@@ -37,7 +37,8 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 const JOUR_MS = 86_400_000;
-type Onglet = "facturation" | "tresorerie";
+export type OngletDesHonoraires = "facturation" | "tresorerie";
+type Onglet = OngletDesHonoraires;
 const ONGLETS: Array<{ id: Onglet; cle: MessageKey }> = [
   { id: "facturation", cle: "cab.hono.tab.facturation" },
   { id: "tresorerie", cle: "cab.hono.tab.tresorerie" },
@@ -83,16 +84,18 @@ function tonDuStatut(f: FactureHonoraires, today: string): string {
 }
 
 /**
- * Les honoraires de la comptabilité, dans la vue Facturation de la page
- * Clients : les chiffres du mois, les factures à émettre et la trésorerie.
- * Le mandat de chaque client se règle dans sa fiche (`MandatDuClient`).
+ * Les honoraires de la comptabilité, page Honoraires : les chiffres du mois, les factures à
+ * émettre et la trésorerie. Le mandat de chaque client se règle dans sa fiche (`MandatDuClient`).
+ * La page choisit l'onglet (Facturation ou Trésorerie, maquette du 13 décembre) : sans lui, la
+ * section porte ses propres onglets.
  */
-export function HonorairesDeLaComptabilite() {
+export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const today = new Date().toISOString().slice(0, 10);
   const [mois, setMois] = useState(today.slice(0, 7));
-  const [onglet, setOnglet] = useState<Onglet>("facturation");
+  const [ongletChoisi, setOnglet] = useState<Onglet>("facturation");
+  const onglet = vue ?? ongletChoisi;
 
   const synthese = useQuery({
     queryKey: ["cab-hono-synthese", org.id, mois],
@@ -208,8 +211,12 @@ export function HonorairesDeLaComptabilite() {
         </p>
       ) : null}
 
-      {/* ---- les onglets */}
-      <nav aria-label={t("cab.hono.title")} className="flex flex-wrap gap-1 border-b border-border">
+      {/* ---- les onglets, quand la page ne les porte pas */}
+      <nav
+        aria-label={t("cab.hono.title")}
+        hidden={vue !== undefined}
+        className="flex flex-wrap gap-1 border-b border-border"
+      >
         {ONGLETS.map((o) => (
           <button
             key={o.id}

@@ -41,7 +41,8 @@ describe("la carte du cabinet", () => {
 
   it("une adresse appartient à une seule page, sous-adresses comprises", () => {
     expect(pageDeLAdresse("/cabinet")?.page.to).toBe("/cabinet");
-    expect(pageDeLAdresse("/cabinet/piece/abc")?.page.to).toBe("/cabinet");
+    expect(pageDeLAdresse("/cabinet/piece/abc")?.page.to).toBe("/cabinet/pieces");
+    expect(pageDeLAdresse("/cabinet/facture/f")?.page.to).toBe("/cabinet/honoraires");
     expect(pageDeLAdresse("/cabinet/dossier/x")?.page.to).toBe("/cabinet/clients");
     expect(pageDeLAdresse("/cabinet/rapprochement")?.page.to).toBe("/cabinet/journal");
     expect(pageDeLAdresse("/cabinet/rapprochement")?.section.key).toBe("dossiers");

@@ -81,6 +81,23 @@ const REGLE: Record<StatutArbitrage, MessageKey | null> = {
   ecartee: "cab.conseil.regle.ecartee",
 };
 
+/** Le statut d'une question, dit sur sa carte de la liste. */
+const STATUT_LU: Record<StatutArbitrage, MessageKey> = {
+  en_attente: "cab.conseil.statut.en_attente",
+  repondue: "cab.conseil.statut.repondue",
+  approuvee: "cab.conseil.statut.approuvee",
+  corrigee: "cab.conseil.statut.corrigee",
+  ecartee: "cab.conseil.statut.ecartee",
+};
+
+const TON_DU_STATUT: Record<StatutArbitrage, "am" | "nu" | "ok" | "az" | "ko"> = {
+  en_attente: "am",
+  repondue: "nu",
+  approuvee: "ok",
+  corrigee: "az",
+  ecartee: "ko",
+};
+
 const CANAUX: Record<string, MessageKey> = {
   conversation: "cab.conseil.canal.conversation",
 };
@@ -260,6 +277,9 @@ function QuestionsDesClients() {
   const seuil = reglages.data?.seuilCertitudeConseil ?? null;
   const tous = useMemo(() => file.data ?? [], [file.data]);
   const visibles = filtre === "toutes" ? tous : tous.filter((a) => a.statut === filtre);
+  // Deux volets, comme la maquette : la liste à gauche, la question choisie à droite.
+  const [choisie, setChoisie] = useState<string | null>(null);
+  const courante = visibles.find((a) => a.id === choisie) ?? visibles[0] ?? null;
   const compte = (f: Filtre) =>
     f === "toutes" ? tous.length : tous.filter((a) => a.statut === f).length;
 
@@ -349,7 +369,7 @@ function QuestionsDesClients() {
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="space-y-8">
         {/* ---- la file */}
         <section className="min-w-0 space-y-3">
           <SectionTitle
@@ -385,254 +405,285 @@ function QuestionsDesClients() {
           {visibles.length === 0 ? (
             <EmptyState>{t("cab.conseil.file.vide")}</EmptyState>
           ) : (
-            <ul className="space-y-3">
-              {visibles.map((a) => {
-                const pct = certitudeEnPourcent(a.certitude);
-                const auDessus = seuil !== null && a.certitude >= seuil;
-                const tonBarre = auDessus ? "bg-signal-ok" : "bg-marigold";
-                const tonTexte = auDessus ? "text-signal-ok" : "text-marigold-on-paper";
-                const attend = a.statut === "en_attente";
-                const regle = REGLE[a.statut];
-                const edite = enEdition === a.id;
-                return (
-                  <li
-                    key={a.id}
-                    className={cn(
-                      "border border-s-2 bg-card",
-                      attend ? "border-foreground" : "border-border",
-                      auDessus ? "border-s-signal-ok" : "border-s-marigold",
-                    )}
-                  >
-                    <div className="border-b border-border px-4 py-3.5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-3">
-                        <span className="flex min-w-0 items-baseline gap-2.5">
-                          <span
-                            aria-hidden
-                            className={cn("inline-block h-[7px] w-[7px]", tonBarre)}
-                          />
-                          <Link
-                            to="/cabinet/dossier/$clientId"
-                            params={{ clientId: a.tenantId }}
-                            className="text-[14px] font-semibold tracking-[-0.012em] hover:underline"
-                          >
-                            {a.client ?? "—"}
-                          </Link>
-                          <span className="num text-[10.5px] text-muted-foreground">
-                            {a.demandeur ?? t("cab.conseil.demandeur.inconnu")}
-                          </span>
+            <div className="cb-conseil-volets">
+              <ul className="cb-conseil-liste" aria-label={t("cab.conseil.file.titre")}>
+                {visibles.map((q) => (
+                  <li key={q.id}>
+                    <button
+                      type="button"
+                      className="cb-conseil-carte"
+                      aria-pressed={q.id === courante?.id}
+                      onClick={() => setChoisie(q.id)}
+                    >
+                      <span className="cb-conseil-carte-tete">
+                        <span className="min-w-0 truncate">
+                          {q.client ?? "—"} · {depuis(q.createdAt, locale, maintenant)}
                         </span>
-                        <span
-                          className="num text-[10.5px] text-muted-foreground"
-                          title={dateCourte(a.createdAt)}
-                        >
-                          {depuis(a.createdAt, locale, maintenant)}
+                        <span className="cb-etiq" data-ton={TON_DU_STATUT[q.statut]}>
+                          {t(STATUT_LU[q.statut])}
                         </span>
-                      </div>
-                      <p className="mt-3 max-w-[70ch] text-[15.5px] font-medium leading-[1.5] tracking-[-0.01em]">
-                        « {a.question} »
-                      </p>
-                      <p className="mt-2 text-[11.5px] text-muted-foreground">
-                        {CANAUX[a.canal] ? t(CANAUX[a.canal]!) : a.canal}
-                      </p>
-                    </div>
-
-                    <div className="px-4 py-3.5">
-                      <div className="flex items-start gap-3">
-                        <MalicaAvatar size={34} alt={t("brand.name")} rond />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-paper">
-                              {t("cab.conseil.reponse.proposee")}
+                      </span>
+                      <span className="cb-conseil-carte-question">{q.question}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {courante
+                ? (() => {
+                    const a = courante;
+                    const pct = certitudeEnPourcent(a.certitude);
+                    const auDessus = seuil !== null && a.certitude >= seuil;
+                    const tonBarre = auDessus ? "bg-signal-ok" : "bg-marigold";
+                    const tonTexte = auDessus ? "text-signal-ok" : "text-marigold-on-paper";
+                    const attend = a.statut === "en_attente";
+                    const regle = REGLE[a.statut];
+                    const edite = enEdition === a.id;
+                    return (
+                      <article
+                        key={a.id}
+                        className={cn(
+                          "cb-conseil-detail border border-s-2 bg-card",
+                          attend ? "border-foreground" : "border-border",
+                          auDessus ? "border-s-signal-ok" : "border-s-marigold",
+                        )}
+                      >
+                        <div className="border-b border-border px-4 py-3.5">
+                          <div className="flex flex-wrap items-baseline justify-between gap-3">
+                            <span className="flex min-w-0 items-baseline gap-2.5">
+                              <span
+                                aria-hidden
+                                className={cn("inline-block h-[7px] w-[7px]", tonBarre)}
+                              />
+                              <Link
+                                to="/cabinet/dossier/$clientId"
+                                params={{ clientId: a.tenantId }}
+                                className="text-[14px] font-semibold tracking-[-0.012em] hover:underline"
+                              >
+                                {a.client ?? "—"}
+                              </Link>
+                              <span className="num text-[10.5px] text-muted-foreground">
+                                {a.demandeur ?? t("cab.conseil.demandeur.inconnu")}
+                              </span>
                             </span>
-                            <span className="inline-flex items-center gap-2">
-                              <span aria-hidden className="block h-1 w-[52px] bg-secondary">
-                                <span
-                                  className={cn("block h-1", tonBarre)}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </span>
-                              <span className={cn("num text-[11px]", tonTexte)}>
-                                {t("cab.conseil.certitude", { pct })}
-                              </span>
+                            <span
+                              className="num text-[10.5px] text-muted-foreground"
+                              title={dateCourte(a.createdAt)}
+                            >
+                              {depuis(a.createdAt, locale, maintenant)}
                             </span>
                           </div>
-                          <TexteReplie
-                            texte={a.reponseProposee}
-                            className="mt-2.5 max-w-[74ch] text-[14px] leading-[1.7]"
-                          />
-                          <ul className="mt-3 flex flex-wrap gap-1.5">
-                            {a.sources.length === 0 ? (
-                              <li className="border border-border bg-secondary/40 px-2 py-1.5 text-[10.5px] text-muted-foreground">
-                                {t("cab.conseil.sources.aucune")}
-                              </li>
-                            ) : (
-                              a.sources.map((s) => (
-                                <li
-                                  key={`${s.corpus}-${s.numero}`}
-                                  className="num border border-border bg-secondary/40 px-2 py-1.5 text-[10.5px] text-signal-info"
-                                  title={s.validFrom ?? undefined}
-                                >
-                                  {nomDeLaSource(s, nomsConnus, locale, (_l, cle, vars) =>
-                                    t(cle, vars),
-                                  )}
-                                </li>
-                              ))
-                            )}
-                          </ul>
-                          <p
-                            className={cn(
-                              "mt-3.5 max-w-[70ch] border-s-2 ps-3 text-[12.5px] leading-[1.6] text-text-2",
-                              auDessus ? "border-signal-ok" : "border-marigold",
-                            )}
-                          >
-                            <span className={cn("font-semibold", tonTexte)}>
-                              {a.statut === "repondue"
-                                ? t("cab.conseil.doute.seule")
-                                : t("cab.conseil.doute.titre")}
-                            </span>
-                            {a.doute ??
-                              (a.statut === "repondue"
-                                ? t("cab.conseil.doute.auDessus")
-                                : t("cab.conseil.doute.absent"))}
+                          <p className="mt-3 max-w-[70ch] text-[15.5px] font-medium leading-[1.5] tracking-[-0.01em]">
+                            « {a.question} »
+                          </p>
+                          <p className="mt-2 text-[11.5px] text-muted-foreground">
+                            {CANAUX[a.canal] ? t(CANAUX[a.canal]!) : a.canal}
                           </p>
                         </div>
-                      </div>
 
-                      {(attend || a.statut === "repondue") && !edite ? (
-                        <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
-                          <button
-                            type="button"
-                            disabled={decider.isPending}
-                            onClick={() => decider.mutate({ arbitrage: a, decision: "approuvee" })}
-                            className="border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-signal-ok hover:border-signal-ok disabled:opacity-40"
-                          >
-                            {attend ? t("cab.conseil.approuver") : t("cab.conseil.approuver.apres")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={decider.isPending}
-                            onClick={() => commencerCorrection(a)}
-                            className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40"
-                          >
-                            {t("cab.conseil.corriger")}
-                          </button>
-                          {attend ? (
-                            <button
-                              type="button"
-                              disabled={decider.isPending}
-                              onClick={() => decider.mutate({ arbitrage: a, decision: "ecartee" })}
-                              className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:border-signal-stop hover:text-signal-stop disabled:opacity-40"
-                            >
-                              {t("cab.conseil.ecarter")}
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {edite ? (
-                        <div className="mt-4 border-t border-foreground pt-4">
-                          <label className="block">
-                            <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                              {t("cab.conseil.correction.titre")}
-                            </span>
-                            <textarea
-                              rows={5}
-                              value={texte}
-                              onChange={(e) => setTexte(e.target.value)}
-                              placeholder={t("cab.conseil.correction.placeholder")}
-                              className="mt-2 w-full resize-y border border-border bg-secondary/40 px-3 py-2.5 text-[13.5px] leading-[1.65] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            />
-                          </label>
-                          <label className="mt-3 block">
-                            <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                              {t("cab.conseil.correction.article")}
-                            </span>
-                            <input
-                              value={article}
-                              onChange={(e) => setArticle(e.target.value)}
-                              placeholder={t("cab.conseil.correction.article.placeholder")}
-                              className="num mt-2 w-full border border-border bg-secondary/40 px-3 py-2.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            />
-                          </label>
-                          <div className="mt-3.5 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={decider.isPending || texte.trim() === ""}
-                              onClick={() =>
-                                decider.mutate({
-                                  arbitrage: a,
-                                  decision: "corrigee",
-                                  reponse: texte.trim(),
-                                  article: article.trim() || null,
-                                })
-                              }
-                              className="border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
-                            >
-                              {t("cab.conseil.correction.envoyer")}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEnEdition(null)}
-                              className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent"
-                            >
-                              {t("common.cancel")}
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {regle && !edite ? (
-                        <div
-                          className={cn(
-                            "mt-4 flex flex-wrap items-center gap-3 border bg-secondary/40 px-3.5 py-3",
-                            a.statut === "approuvee"
-                              ? "border-signal-ok"
-                              : a.statut === "corrigee"
-                                ? "border-marigold"
-                                : "border-border",
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className={cn(
-                              "inline-block h-[7px] w-[7px]",
-                              a.statut === "approuvee"
-                                ? "bg-signal-ok"
-                                : a.statut === "corrigee"
-                                  ? "bg-marigold"
-                                  : "bg-border",
-                            )}
-                          />
-                          <span className="min-w-0 flex-1 text-[12.5px] leading-[1.5]">
-                            {t(regle)}
-                            {a.decideLe ? (
-                              <span className="num ms-2 text-[10.5px] text-muted-foreground">
-                                {t("cab.conseil.regle.le", { date: dateCourte(a.decideLe) })}
-                              </span>
-                            ) : null}
-                          </span>
-                          {a.statut === "corrigee" && a.reponseCabinet ? (
-                            <p className="basis-full whitespace-pre-wrap text-[12.5px] leading-[1.6] text-text-2">
-                              {a.reponseCabinet}
-                              {a.articleCabinet ? (
-                                <span className="num mt-1 block text-[11px] text-signal-info">
-                                  {a.articleCabinet}
+                        <div className="px-4 py-3.5">
+                          <div className="flex items-start gap-3">
+                            <MalicaAvatar size={34} alt={t("brand.name")} rond />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-paper">
+                                  {t("cab.conseil.reponse.proposee")}
                                 </span>
+                                <span className="inline-flex items-center gap-2">
+                                  <span aria-hidden className="block h-1 w-[52px] bg-secondary">
+                                    <span
+                                      className={cn("block h-1", tonBarre)}
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </span>
+                                  <span className={cn("num text-[11px]", tonTexte)}>
+                                    {t("cab.conseil.certitude", { pct })}
+                                  </span>
+                                </span>
+                              </div>
+                              <TexteReplie
+                                texte={a.reponseProposee}
+                                className="mt-2.5 max-w-[74ch] text-[14px] leading-[1.7]"
+                              />
+                              <ul className="mt-3 flex flex-wrap gap-1.5">
+                                {a.sources.length === 0 ? (
+                                  <li className="border border-border bg-secondary/40 px-2 py-1.5 text-[10.5px] text-muted-foreground">
+                                    {t("cab.conseil.sources.aucune")}
+                                  </li>
+                                ) : (
+                                  a.sources.map((s) => (
+                                    <li
+                                      key={`${s.corpus}-${s.numero}`}
+                                      className="num border border-border bg-secondary/40 px-2 py-1.5 text-[10.5px] text-signal-info"
+                                      title={s.validFrom ?? undefined}
+                                    >
+                                      {nomDeLaSource(s, nomsConnus, locale, (_l, cle, vars) =>
+                                        t(cle, vars),
+                                      )}
+                                    </li>
+                                  ))
+                                )}
+                              </ul>
+                              <p
+                                className={cn(
+                                  "mt-3.5 max-w-[70ch] border-s-2 ps-3 text-[12.5px] leading-[1.6] text-text-2",
+                                  auDessus ? "border-signal-ok" : "border-marigold",
+                                )}
+                              >
+                                <span className={cn("font-semibold", tonTexte)}>
+                                  {a.statut === "repondue"
+                                    ? t("cab.conseil.doute.seule")
+                                    : t("cab.conseil.doute.titre")}
+                                </span>
+                                {a.doute ??
+                                  (a.statut === "repondue"
+                                    ? t("cab.conseil.doute.auDessus")
+                                    : t("cab.conseil.doute.absent"))}
+                              </p>
+                            </div>
+                          </div>
+
+                          {(attend || a.statut === "repondue") && !edite ? (
+                            <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
+                              <button
+                                type="button"
+                                disabled={decider.isPending}
+                                onClick={() =>
+                                  decider.mutate({ arbitrage: a, decision: "approuvee" })
+                                }
+                                className="border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-signal-ok hover:border-signal-ok disabled:opacity-40"
+                              >
+                                {attend
+                                  ? t("cab.conseil.approuver")
+                                  : t("cab.conseil.approuver.apres")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={decider.isPending}
+                                onClick={() => commencerCorrection(a)}
+                                className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40"
+                              >
+                                {t("cab.conseil.corriger")}
+                              </button>
+                              {attend ? (
+                                <button
+                                  type="button"
+                                  disabled={decider.isPending}
+                                  onClick={() =>
+                                    decider.mutate({ arbitrage: a, decision: "ecartee" })
+                                  }
+                                  className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:border-signal-stop hover:text-signal-stop disabled:opacity-40"
+                                >
+                                  {t("cab.conseil.ecarter")}
+                                </button>
                               ) : null}
-                            </p>
+                            </div>
+                          ) : null}
+
+                          {edite ? (
+                            <div className="mt-4 border-t border-foreground pt-4">
+                              <label className="block">
+                                <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                                  {t("cab.conseil.correction.titre")}
+                                </span>
+                                <textarea
+                                  rows={5}
+                                  value={texte}
+                                  onChange={(e) => setTexte(e.target.value)}
+                                  placeholder={t("cab.conseil.correction.placeholder")}
+                                  className="mt-2 w-full resize-y border border-border bg-secondary/40 px-3 py-2.5 text-[13.5px] leading-[1.65] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                />
+                              </label>
+                              <label className="mt-3 block">
+                                <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                                  {t("cab.conseil.correction.article")}
+                                </span>
+                                <input
+                                  value={article}
+                                  onChange={(e) => setArticle(e.target.value)}
+                                  placeholder={t("cab.conseil.correction.article.placeholder")}
+                                  className="num mt-2 w-full border border-border bg-secondary/40 px-3 py-2.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                />
+                              </label>
+                              <div className="mt-3.5 flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  disabled={decider.isPending || texte.trim() === ""}
+                                  onClick={() =>
+                                    decider.mutate({
+                                      arbitrage: a,
+                                      decision: "corrigee",
+                                      reponse: texte.trim(),
+                                      article: article.trim() || null,
+                                    })
+                                  }
+                                  className="border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40"
+                                >
+                                  {t("cab.conseil.correction.envoyer")}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEnEdition(null)}
+                                  className="border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent"
+                                >
+                                  {t("common.cancel")}
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {regle && !edite ? (
+                            <div
+                              className={cn(
+                                "mt-4 flex flex-wrap items-center gap-3 border bg-secondary/40 px-3.5 py-3",
+                                a.statut === "approuvee"
+                                  ? "border-signal-ok"
+                                  : a.statut === "corrigee"
+                                    ? "border-marigold"
+                                    : "border-border",
+                              )}
+                            >
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  "inline-block h-[7px] w-[7px]",
+                                  a.statut === "approuvee"
+                                    ? "bg-signal-ok"
+                                    : a.statut === "corrigee"
+                                      ? "bg-marigold"
+                                      : "bg-border",
+                                )}
+                              />
+                              <span className="min-w-0 flex-1 text-[12.5px] leading-[1.5]">
+                                {t(regle)}
+                                {a.decideLe ? (
+                                  <span className="num ms-2 text-[10.5px] text-muted-foreground">
+                                    {t("cab.conseil.regle.le", { date: dateCourte(a.decideLe) })}
+                                  </span>
+                                ) : null}
+                              </span>
+                              {a.statut === "corrigee" && a.reponseCabinet ? (
+                                <p className="basis-full whitespace-pre-wrap text-[12.5px] leading-[1.6] text-text-2">
+                                  {a.reponseCabinet}
+                                  {a.articleCabinet ? (
+                                    <span className="num mt-1 block text-[11px] text-signal-info">
+                                      {a.articleCabinet}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                      </article>
+                    );
+                  })()
+                : null}
+            </div>
           )}
         </section>
 
         {/* ---- la colonne de droite */}
-        <aside className="min-w-0 space-y-5">
+        <aside className="grid min-w-0 gap-5 lg:grid-cols-3">
           <StatistiquesParClient justesseDuCabinet={justesse} />
           <SujetsQuiReviennent />
           <SeuilDeCertitude file={tous} />

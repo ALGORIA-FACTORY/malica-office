@@ -58,6 +58,7 @@
         "public.api_key_revoquer",
         "public.avoir_rattacher",
         "public.banque_delettrer",
+        "public.banque_frais_inscrire",
         "public.banque_lettrer",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
@@ -319,6 +320,11 @@
       "objet": "collab.charge_questions",
       "privilege": "INSERT",
       "chemins": ["public.charge_question_answer"]
+    },
+    {
+      "objet": "collab.classements_papier",
+      "privilege": "INSERT",
+      "chemins": ["public.papier_inscrire"]
     },
     {
       "objet": "collab.exports",
@@ -651,6 +657,7 @@
       "privilege": "INSERT",
       "chemins": [
         "app.annulation_contre_passe_le_reglement",
+        "public.banque_frais_inscrire",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -670,6 +677,7 @@
       "privilege": "INSERT",
       "chemins": [
         "app.annulation_contre_passe_le_reglement",
+        "public.banque_frais_inscrire",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -683,6 +691,7 @@
       "objet": "socle.ecritures",
       "privilege": "UPDATE",
       "chemins": [
+        "public.banque_frais_inscrire",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",

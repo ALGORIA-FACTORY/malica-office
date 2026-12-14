@@ -765,6 +765,19 @@ export const supervision = {
     return { id: rows[0]!.id };
   },
 
+  /** Les copies imprimées pour classer sont rangées : la base vérifie chaque pièce. */
+  async marquerClasseesSurPapier(
+    db: Requete,
+    cabinetId: string,
+    pieces: string[],
+  ): Promise<{ n: number }> {
+    const { rows } = await db.query<{ n: number }>(
+      `select public.papier_inscrire($1, $2::uuid[], 'classee', null) as n`,
+      [cabinetId, pieces],
+    );
+    return { n: rows[0]!.n };
+  },
+
   /**
    * Le cabinet ouvre la pièce : elle est « Vue » (spec §4), et le client lit
    * « Vue par {cabinet} ». Un fait, posé une fois par envoi : rouvrir rend la

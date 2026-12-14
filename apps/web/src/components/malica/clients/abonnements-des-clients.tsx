@@ -123,7 +123,7 @@ export function AbonnementsDesClients() {
     <div className="cb-page">
       <header className="cb-entete">
         <h1 className="cb-titre">{t("cab.nav.abonnements")}</h1>
-        <Link to="/cabinet/clients" search={{ vue: "facturation" }} className="cb-bouton">
+        <Link to="/cabinet/honoraires" search={{ vue: "malica" }} className="cb-bouton">
           {t("cab.abos.factureMalica")}
         </Link>
       </header>

@@ -11,12 +11,16 @@ import type {
 } from "@malica/socle/ports/repositories";
 import type { MessageKey } from "@malica/socle/messages";
 
-export type FiltreClients = "tous" | "relancer" | "fiche" | "sansmandat" | "sansabo";
+export type FiltreClients = "tous" | "fiche" | "relancer" | "sanscollab" | "sansabo";
 
-const FILTRES: readonly FiltreClients[] = ["tous", "relancer", "fiche", "sansmandat", "sansabo"];
+/**
+ * L'ordre de la maquette du 13 décembre 2026 : Tous, Fiche à compléter, Dirigeant, Sans
+ * collaborateur, Abonnement. Les honoraires ont leur page (`/cabinet/honoraires`).
+ */
+const FILTRES: readonly FiltreClients[] = ["tous", "fiche", "relancer", "sanscollab", "sansabo"];
 
 /** Ce qui relève de la comptabilité externe (honoraires, abonnement) : hors de la comptabilité interne. */
-const FILTRES_DE_L_EXTERNE: readonly FiltreClients[] = ["sansmandat", "sansabo"];
+const FILTRES_DE_L_EXTERNE: readonly FiltreClients[] = ["sansabo"];
 
 /** Les filtres de la page : la comptabilité interne ne tient ni honoraires ni abonnement (D-03). */
 export function filtresDe(interne: boolean): FiltreClients[] {
@@ -74,6 +78,8 @@ export interface LigneClient {
    * pour une autre société du même dirigeant ; `null` sinon.
    */
   parLaLicence?: string | null;
+  /** Le collaborateur affecté, nommé ; `null` : personne ; absent : pas encore lu. */
+  collaborateur?: string | null;
 }
 
 export function correspond(l: LigneClient, filtre: FiltreClients): boolean {
@@ -82,9 +88,8 @@ export function correspond(l: LigneClient, filtre: FiltreClients): boolean {
       return aRelancer(l.etat);
     case "fiche":
       return l.fiche !== undefined && !ficheComplete(l.fiche);
-    case "sansmandat":
-      // Ni en interne, ni avant l'acceptation du mandat : les honoraires ne s'y fixent pas.
-      return !l.mandat && l.etat?.origine !== "interne" && l.client.engagementStatus !== "propose";
+    case "sanscollab":
+      return l.collaborateur === null && l.client.engagementStatus !== "propose";
     case "sansabo":
       return sansAbonnementCouvert(l.etat, l.parLaLicence);
     default:
@@ -195,4 +200,30 @@ export function couverturesParLicence(lignes: readonly LigneClient[]): LigneClie
       ? { ...l, parLaLicence: payee.get(l.etat.licenceId)! }
       : l,
   );
+}
+
+/** Ce qui reste à faire pour un client, le plus pressant d'abord (colonne « À faire »). */
+export type AFaire =
+  | "attenteSociete"
+  | "fiche"
+  | "inviter"
+  | "expiree"
+  | "relancer"
+  | "aboEnAttente"
+  | "aboNonCouvert"
+  | "superviser"
+  | "aJour";
+
+export function aFaire(l: LigneClient): AFaire {
+  if (l.client.engagementStatus === "propose") return "attenteSociete";
+  if (l.fiche !== undefined && !ficheComplete(l.fiche)) return "fiche";
+  const e = l.etat;
+  if (e && !e.dirigeantPresent) {
+    if (!e.invitationEmail) return "inviter";
+    return e.invitationExpiree ? "expiree" : "relancer";
+  }
+  if (e?.accesStatut === "propose") return "aboEnAttente";
+  if (sansAbonnementCouvert(e, l.parLaLicence)) return "aboNonCouvert";
+  if (l.client.aTraiter > 0) return "superviser";
+  return "aJour";
 }

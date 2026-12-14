@@ -114,6 +114,11 @@ import { Route } from "../routes/_authenticated/cabinet.piece.$pieceId";
 
 const Ecran = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
+/** Les règlements et justificatifs se lisent dans leur onglet, comme sur la maquette du 13/12. */
+async function ouvrirLesReglements() {
+  fireEvent.click(await screen.findByRole("tab", { name: /cab\.review\.contenu\.paiements/ }));
+}
+
 function monter() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -223,6 +228,7 @@ describe("revue d'une pièce", () => {
         reglement(q ? { cas: "sans_objet" } : { cas: "a_confirmer" }),
       );
       monter();
+      await ouvrirLesReglements();
       const verifier = await screen.findByRole("button", { name: "cab.retenue.preview" });
       expect((verifier as HTMLButtonElement).disabled).toBe(true);
       fireEvent.change(screen.getByLabelText("cab.retenue.taxEvidence"), {
@@ -247,6 +253,7 @@ describe("revue d'une pièce", () => {
         reglement({ cas: "sans_objet" }, { code: "RAS", assiette: "1234.500", montant: "18.512" }),
       );
       monter();
+      await ouvrirLesReglements();
       const retenue = (await screen.findByRole("combobox", {
         name: "cab.retenue.withholding",
       })) as HTMLSelectElement;
@@ -262,6 +269,7 @@ describe("revue d'une pièce", () => {
     it("sous le seuil, le comptable peut quand même déclarer une retenue", async () => {
       api.reglement.mockResolvedValue(reglement({ cas: "sans_objet" }));
       monter();
+      await ouvrirLesReglements();
       expect(screen.queryByRole("combobox", { name: "cab.retenue.withholding" })).toBeNull();
       fireEvent.click(await screen.findByRole("button", { name: "cab.retenue.declarer" }));
       expect(await screen.findByRole("combobox", { name: "cab.retenue.withholding" })).toBeTruthy();
@@ -270,6 +278,7 @@ describe("revue d'une pièce", () => {
     it("relit « 1 234,500 » comme l'écran l'affiche, et exige le certificat d'une retenue", async () => {
       api.reglement.mockResolvedValue(reglement({ cas: "a_confirmer" }));
       monter();
+      await ouvrirLesReglements();
       const retenue = await screen.findByRole("combobox", { name: "cab.retenue.withholding" });
       fireEvent.change(retenue, { target: { value: "RAS" } });
       const verifier = screen.getByRole("button", { name: "cab.retenue.preview" });
@@ -293,6 +302,7 @@ describe("revue d'une pièce", () => {
     it("refuse d'envoyer un montant illisible", async () => {
       api.reglement.mockResolvedValue(reglement({ cas: "a_confirmer" }));
       monter();
+      await ouvrirLesReglements();
       fireEvent.change(await screen.findByRole("combobox", { name: "cab.retenue.withholding" }), {
         target: { value: "RAS" },
       });
@@ -311,6 +321,7 @@ describe("revue d'une pièce", () => {
     it("sous le seuil, le moteur rend « sans objet » : l'écran le dit, sans rien demander", async () => {
       api.reglement.mockResolvedValue(reglement({ cas: "sans_objet" }));
       monter();
+      await ouvrirLesReglements();
       expect(await screen.findByText("cab.retenue.sansObjet")).toBeTruthy();
       expect(screen.queryByRole("group")).toBeNull();
       expect(
@@ -338,6 +349,7 @@ describe("revue d'une pièce", () => {
     ]);
     api.book.mockResolvedValue(undefined);
     monter();
+    await ouvrirLesReglements();
     expect(await screen.findByText("cab.review.paiement.annulationAInscrire")).toBeTruthy();
     expect(screen.queryByText("cab.review.paiement.eteint")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "cab.review.paiement.inscrireAnnulation" }));
@@ -362,6 +374,7 @@ describe("revue d'une pièce", () => {
       reglementDe("vivant", false),
     ]);
     monter();
+    await ouvrirLesReglements();
     const repli = await screen.findByRole("button", { name: "cab.review.paiement.annules" });
     expect(repli.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("cab.review.paiement.eteint")).toBeNull();

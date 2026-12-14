@@ -45,12 +45,35 @@ export interface TypeRange {
  * d'écriture, rangés dans un dossier qui reçoit les dépôts. La porte tient la même règle
  * (`public.document_deposer`).
  */
-export function typesDeDepot<T extends { dossier: string; porteEcriture: boolean }>(
-  dossiers: readonly Dossier[],
-  types: readonly T[],
-): T[] {
+export function typesDeDepot<
+  T extends { dossier: string; porteEcriture: boolean; etabliParMalica?: boolean },
+>(dossiers: readonly Dossier[], types: readonly T[]): T[] {
   const recoivent = new Set(dossiers.filter((d) => d.recoitLesDepots).map((d) => d.code));
-  return types.filter((t) => !t.porteEcriture && recoivent.has(t.dossier));
+  return types.filter((t) => !t.porteEcriture && !t.etabliParMalica && recoivent.has(t.dossier));
+}
+
+/**
+ * Les types d'un justificatif d'« Écriture libre » : la famille comptable dont l'issue admet une
+ * écriture, proposée ou libre (facture, avoir,
+ * ticket, relevé, note de frais…), où une écriture se saisit. La porte tient la même règle.
+ */
+export function typesASaisir<
+  T extends { famille: string; issue: string; etabliParMalica?: boolean },
+>(types: readonly T[]): T[] {
+  return types.filter(
+    (t) =>
+      t.famille === "comptable" &&
+      !t.etabliParMalica &&
+      (t.issue === "proposee" || t.issue === "libre"),
+  );
+}
+
+/**
+ * Le type de la note justificative, que Malica établit quand une écriture n'a pas de justificatif
+ * externe (décision du 14 décembre 2026, choix « A ») ; `null` si le référentiel n'en a pas.
+ */
+export function typeDeNote<T extends { etabliParMalica?: boolean }>(types: readonly T[]): T | null {
+  return types.find((t) => t.etabliParMalica) ?? null;
 }
 
 type PieceTypee = Pick<PieceLue, "typeDeDocument" | "kind">;

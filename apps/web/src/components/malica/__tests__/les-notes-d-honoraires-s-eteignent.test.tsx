@@ -3,8 +3,8 @@
  * Les notes d'honoraires s'éteignent à la tour (décision du dirigeant,
  * 12 novembre 2026 — recette du 11, point 7.4).
  *
- * Éteintes, l'écran de la comptabilité ne montre rien d'elles : ni le bloc
- * « Honoraires et mandats » de la vue Facturation, ni l'onglet « Factures » de
+ * Éteintes, l'écran de la comptabilité ne montre rien d'elles : ni la
+ * facturation ni la trésorerie de la page Honoraires (« Bientôt »), ni l'onglet « Factures » de
  * la fiche client, ni l'adresse d'une facture. Ce qui ne s'éteint pas reste :
  * l'onglet « Mandat et honoraires » et « Ce que vous réglez à Malica ».
  * Allumées, tout revient. La tour, elle, montre l'interrupteur et ne le
@@ -86,7 +86,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 
 import { FicheClient } from "@/components/malica/clients/fiche-client";
 import { LesFonctionsDuProduit } from "@/components/malica/tour/fonctions";
-import { Route as RouteClients } from "@/routes/_authenticated/cabinet.clients";
+import { Route as RouteHonoraires } from "@/routes/_authenticated/cabinet.honoraires";
 import { Route as RouteFacture } from "@/routes/_authenticated/cabinet.facture.$factureId";
 
 const composant = (route: unknown) =>
@@ -103,26 +103,29 @@ afterEach(() => {
   Object.assign(monde, { ouvertes: false, recherche: {}, fonctions: {} });
 });
 
-describe("la vue Facturation de la page Clients", () => {
-  const Page = composant(RouteClients);
+describe("la page Honoraires", () => {
+  const Page = composant(RouteHonoraires);
+  const bouton = (cle: string) =>
+    screen.getByRole<HTMLButtonElement>("button", { name: new RegExp(`^${cle}`) });
 
-  it("éteintes : ni « Honoraires et mandats », ni facture, ni trésorerie ; la facture de Malica reste", async () => {
+  it("éteintes : Facturation et Trésorerie se disent « Bientôt », rien n'est lu", async () => {
     monde.recherche = { vue: "facturation" };
     rendre(<Page />);
-    await screen.findByText("cab.cli.malica.titre");
-    expect(screen.queryByText("cab.hono.title")).toBeNull();
-    expect(screen.queryByText("cab.hono.tab.tresorerie")).toBeNull();
+    await screen.findByText("cab.nav.honoraires");
+    expect(bouton("cab.hono.tab.facturation").disabled).toBe(true);
+    expect(bouton("cab.hono.tab.tresorerie").disabled).toBe(true);
+    expect(screen.getAllByText("cab.hono.bientot")).toHaveLength(2);
     expect(screen.queryByText("cab.hono.nouvelle")).toBeNull();
     expect(appels.synthese).not.toHaveBeenCalled();
   });
 
-  it("allumées : le bloc « Honoraires et mandats » revient, avec sa trésorerie", async () => {
+  it("allumées : Facturation et Trésorerie s'ouvrent", async () => {
     monde.ouvertes = true;
-    monde.recherche = { vue: "facturation" };
+    monde.recherche = { vue: "tresorerie" };
     rendre(<Page />);
-    await screen.findByText("cab.hono.title");
-    expect(screen.getByText("cab.hono.tab.tresorerie")).toBeTruthy();
-    expect(screen.getByText("cab.cli.malica.titre")).toBeTruthy();
+    await waitFor(() => expect(bouton("cab.hono.tab.tresorerie").disabled).toBe(false));
+    expect(bouton("cab.hono.tab.facturation").disabled).toBe(false);
+    expect(screen.queryByText("cab.hono.bientot")).toBeNull();
   });
 });
 
@@ -162,11 +165,11 @@ describe("la fiche d'un client", () => {
 describe("l'adresse d'une facture d'honoraires", () => {
   const Page = composant(RouteFacture);
 
-  it("éteintes : ramène à la page Clients, sans lire la facture", async () => {
+  it("éteintes : ramène à la page Honoraires, sans lire la facture", async () => {
     rendre(<Page />);
     await waitFor(() =>
       expect(document.querySelector("[data-redirige]")?.getAttribute("data-redirige")).toBe(
-        "/cabinet/clients",
+        "/cabinet/honoraires",
       ),
     );
     expect(appels.facture).not.toHaveBeenCalled();

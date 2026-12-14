@@ -105,6 +105,17 @@ export function totalDu(pieces: readonly Pick<DocumentComptable, "montant" | "de
 }
 
 /**
+ * Un type dont les pièces n'attendent aucun montant : une pièce non comptable, ou une pièce que
+ * Malica établit (la note justificative). Le référentiel le dit (`famille`, `etabli_par_malica`) ;
+ * un type inconnu (le groupe « Autres ») garde la règle commune.
+ */
+export function sansMontantAttendu(
+  type: { famille: string; etabliParMalica?: boolean } | undefined,
+): boolean {
+  return type ? type.famille === "non_comptable" || type.etabliParMalica === true : false;
+}
+
+/**
  * L'état d'un groupe, du plus pressant au plus calme : une pièce attend le
  * cabinet (`a_valider`), une est chez le client (`chez_le_client`), tout est
  * pris en charge (`pret`). Une pièce sans statut ne rend pas un groupe prêt.

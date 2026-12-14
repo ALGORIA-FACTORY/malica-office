@@ -33,20 +33,22 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Mandat et honoraires", exact: true })).toBeVisible();
 });
 
-test("l'ancienne page Honoraires mène à la vue Facturation, Abonnements a sa page", async ({
+test("Honoraires a sa page à trois vues, Abonnements mène à la facture Malica", async ({
   page,
 }) => {
-  await page.goto("/cabinet/honoraires");
-  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
-  await expect(page.getByRole("tab", { name: "Facturation", exact: true })).toHaveAttribute(
-    "aria-selected",
+  // Honoraires est un onglet de Dossiers (maquette du 13 décembre 2026).
+  await page.goto("/cabinet/honoraires?vue=facturation");
+  await expect(page.getByRole("heading", { name: "Honoraires", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Facturation/ })).toHaveAttribute(
+    "aria-pressed",
     "true",
   );
+  await expect(page.getByRole("heading", { name: "Honoraires et mandats" })).toBeVisible();
   // Les abonnements des sociétés ont leur page (refonte, lot 9) ; la facture Malica y mène.
   await page.goto("/cabinet/abonnements");
   await expect(page.getByRole("heading", { name: "Abonnements", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Facture Malica", exact: true }).click();
-  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
+  await expect(page).toHaveURL(/\/cabinet\/honoraires\?vue=malica$/);
 });
 
 test("une panne du portefeuille ne devient pas un mandat vide et la relance retrouve les dossiers", async ({
@@ -158,42 +160,53 @@ for (const [locale, pourLeCabinet, incertain] of [
 }
 
 /**
- * La bibliothèque se range par mois, puis par type (maquette du 4 novembre
- * 2026) : on ouvre le mois le plus récent, puis son premier type, et l'on
- * revient par la flèche pour éprouver le retour.
+ * La bibliothèque se range par client, puis par mois, puis par dossier (maquette validée du
+ * 14 décembre 2026) : on ouvre le mois le plus récent, on revient par « Mois » pour éprouver
+ * le retour, puis on le rouvre.
  */
+/** La bibliothèque montre les clients en cartes : toucher la carte ouvre son panneau dessous. */
+async function ouvrirLeClient(page: Page, nom: RegExp) {
+  const carte = page.locator("button.cb-carte-client").filter({ hasText: nom }).first();
+  await expect(carte).toBeVisible();
+  await carte.click();
+  await expect(page.locator("#cb-panneau-client")).toBeVisible();
+}
+
 async function ouvrirLesPremieresPieces(page: Page) {
-  await page.locator(".cab-doclib-carte-lien").first().click();
+  await page.locator(".cb-mois-carte-titre").first().click();
   await expect(page).toHaveURL(/mois=\d{4}-\d{2}/);
-  await page.locator(".cab-doclib-retour").click();
+  await page.locator(".cb-mois-barre a").first().click();
   await expect(page).not.toHaveURL(/mois=/);
-  await page.locator(".cab-doclib-carte-lien").first().click();
-  await page.locator(".cab-doclib-carte-lien").first().click();
-  await expect(page).toHaveURL(/type=/);
+  await page.locator(".cb-mois-carte-titre").first().click();
+  await expect(page.locator(".cb-mois-liste .cb-piece").first()).toBeVisible();
+}
+
+/** La première pièce du mois s'ouvre à droite ; « Ouvrir la revue » mène à sa page. */
+async function ouvrirLaRevueDeLaPremiere(page: Page) {
+  await page.locator(".cb-mois-liste .cb-piece-lien").first().click();
+  // Par son adresse : l'épreuve passe aussi en arabe.
+  await page.locator('.cb-piece-ouverte a[href*="/cabinet/piece/"]').click();
+  await expect(page).toHaveURL(/\/cabinet\/piece\//);
 }
 
 for (const largeur of [360, 390, 1440]) {
-  test(`bibliothèque : mois, types et pièces lisibles à ${largeur} px`, async ({
+  test(`bibliothèque : mois, pièces et pièce ouverte lisibles à ${largeur} px`, async ({
     page,
   }, testInfo) => {
     const plantages: string[] = [];
     page.on("pageerror", (e) => plantages.push(e.message));
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: "Client", exact: true });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
-    for (const niveau of ["mois", "types", "pieces"]) {
-      if (niveau !== "mois") await page.locator(".cab-doclib-carte-lien").first().click();
-      await expect(
-        page
-          .locator(niveau === "pieces" ? ".cab-doclib-documents li" : ".cab-doclib-carte")
-          .first(),
-      ).toBeVisible();
+    await ouvrirLeClient(page, /SOTUMAG/);
+    for (const niveau of ["mois", "pieces", "piece"]) {
+      if (niveau === "pieces") await page.locator(".cb-mois-carte-titre").first().click();
+      if (niveau === "piece") await page.locator(".cb-mois-liste .cb-piece-lien").first().click();
+      const attendu = {
+        mois: ".cb-mois-carte",
+        pieces: ".cb-mois-liste .cb-piece",
+        piece: ".cb-piece-ouverte",
+      };
+      await expect(page.locator(attendu[niveau as keyof typeof attendu]).first()).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -204,9 +217,9 @@ for (const largeur of [360, 390, 1440]) {
         contentType: "image/png",
       });
     }
-    // Échap remonte d'un niveau, comme la flèche.
+    // Échap remonte d'un niveau : la pièce se referme, le mois reste ouvert.
     await page.keyboard.press("Escape");
-    await expect(page).not.toHaveURL(/type=/);
+    await expect(page).not.toHaveURL(/piece=/);
     await expect(page).toHaveURL(/mois=/);
     expect(plantages).toEqual([]);
   });
@@ -215,27 +228,18 @@ for (const largeur of [360, 390, 1440]) {
 test("la bibliothèque ouvre les documents réels et prépare une sélection", async ({ page }) => {
   await page.goto("/cabinet/bibliotheque");
   await expect(page.getByRole("heading", { name: "Bibliothèque", exact: true })).toBeVisible();
-  const clients = page.getByRole("combobox", { name: "Client", exact: true });
-  const option = clients
-    .locator("option")
-    .filter({ hasText: /SOTUMAG/ })
-    .first();
-  await expect(option).toBeAttached();
-  const id = await option.getAttribute("value");
-  expect(id).toBeTruthy();
-  await clients.selectOption(id!);
+  await ouvrirLeClient(page, /SOTUMAG/);
   await ouvrirLesPremieresPieces(page);
-  const ligne = page.locator(".cab-doclib-documents li").first();
+  const ligne = page.locator(".cb-mois-liste .cb-piece").first();
   await expect(ligne).toBeVisible();
   await ligne.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Télécharger la sélection (1)", exact: true }).click();
+  await page.getByRole("button", { name: "Tout télécharger (1)", exact: true }).click();
   const dialogue = page.getByRole("dialog");
   await expect(dialogue).toBeVisible();
   await expect(dialogue.getByText(/Les justificatifs et documents liés/)).toBeVisible();
   await dialogue.getByRole("button", { name: "Annuler", exact: true }).last().click();
   await expect(dialogue).not.toBeVisible();
-  await ligne.locator("a").first().click();
-  await expect(page).toHaveURL(/\/cabinet\/piece\//);
+  await ouvrirLaRevueDeLaPremiere(page);
   await page.getByRole("tab", { name: "Contrôles", exact: true }).click();
   await expect(
     page.getByText(/ne constituent pas une validation fiscale exhaustive/),
@@ -243,7 +247,7 @@ test("la bibliothèque ouvre les documents réels et prépare une sélection", a
 });
 
 for (const largeur of [390, 1440]) {
-  test(`clients : fiche à cinq onglets et vue Facturation à ${largeur} px`, async ({
+  test(`clients : fiche à cinq onglets, puis la facturation à ${largeur} px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: largeur, height: 900 });
@@ -264,7 +268,8 @@ for (const largeur of [390, 1440]) {
       );
     }
     await fiche.getByRole("button", { name: "Fermer", exact: true }).first().click();
-    await page.getByRole("tab", { name: "Facturation", exact: true }).click();
+    // La facturation vit dans la page Honoraires (maquette du 13 décembre 2026).
+    await page.goto("/cabinet/honoraires?vue=facturation");
     await expect(page.getByRole("heading", { name: "Honoraires et mandats" })).toBeVisible();
     const debordement = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -451,15 +456,10 @@ for (const largeur of [390, 1440]) {
       } else await route.continue();
     });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: "Client", exact: true });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
+    await ouvrirLeClient(page, /SOTUMAG/);
     await ouvrirLesPremieresPieces(page);
-    await page.locator(".cab-doclib-documents li").first().locator("a").first().click();
+    await ouvrirLaRevueDeLaPremiere(page);
+    await page.getByRole("tab", { name: /^Règlements et justificatifs/ }).click();
     const inscription = page
       .getByText("Règlement fournisseur · ESSAI-PARTIEL", { exact: true })
       .locator("..")
@@ -548,16 +548,9 @@ for (const [locale, titre, observation, avertissement] of [
       } else await route.continue();
     });
     await page.goto("/cabinet/bibliotheque");
-    const clients = page.getByRole("combobox", { name: /^(Client|الحريف)$/ });
-    const option = clients
-      .locator("option")
-      .filter({ hasText: /SOTUMAG/ })
-      .first();
-    await expect(option).toBeAttached();
-    await clients.selectOption((await option.getAttribute("value"))!);
+    await ouvrirLeClient(page, /SOTUMAG/);
     await ouvrirLesPremieresPieces(page);
-    await page.locator(".cab-doclib-documents li").first().locator("a").first().click();
-    await expect(page).toHaveURL(/\/cabinet\/piece\//);
+    await ouvrirLaRevueDeLaPremiere(page);
     const bouton = page.getByRole("button", { name: titre });
     await expect(bouton).toHaveAttribute("aria-expanded", "false");
     await bouton.click();
@@ -640,14 +633,15 @@ test("au clic : chaque client de la journée mène à une pièce", async ({ page
   const carte = await carteDuClient(page);
   await carte.locator('a[href*="/cabinet/piece/"]').first().click();
   await expect(page).toHaveURL(/\/cabinet\/piece\//);
-  await expect(page.getByRole("tab", { name: "Écritures" })).toBeVisible({ timeout: 20_000 });
-  // Le journal de la pièce se replie et se déplie.
-  const journal = page.getByRole("button", { name: "Journal de la pièce" });
-  await expect(journal).toHaveAttribute("aria-expanded", "false");
+  const ecriture = page.getByRole("tab", { name: "Écriture", exact: true });
+  await expect(ecriture).toBeVisible({ timeout: 20_000 });
+  // Le journal de la pièce est un onglet de la revue, comme sur la maquette.
+  const journal = page.getByRole("tab", { name: /^Journal de la pièce/ });
+  await expect(journal).toHaveAttribute("aria-selected", "false");
   await journal.click();
-  await expect(journal).toHaveAttribute("aria-expanded", "true");
-  await journal.click();
-  await expect(journal).toHaveAttribute("aria-expanded", "false");
+  await expect(journal).toHaveAttribute("aria-selected", "true");
+  await ecriture.click();
+  await expect(ecriture).toHaveAttribute("aria-selected", "true");
 });
 
 test("au clic : l'écriture proposée se lit, se modifie, se valide et passe à la suite", async ({

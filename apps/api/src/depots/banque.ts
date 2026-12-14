@@ -12,13 +12,110 @@
 
 import { createHash } from "node:crypto";
 
+import { fraisDesLignes, type LibelleDeFrais } from "@malica/socle/engines/banque/frais-de-ligne";
 import type { FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import { D, toFixedStr } from "@malica/socle/domain/decimal";
+import type { FraisProposes } from "@malica/socle/ports/repositories";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
 
 import type { Requete } from "../db.ts";
+import { AMBIGU, compteDuRole } from "../scan/reglement.ts";
+import { exposantDeLaDevise } from "../scan/analyse.ts";
 import { dec } from "./decimal.ts";
 
 const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Un refus métier, rendu comme tel au client (22023), jamais comme une panne. */
+function refusMetier(message: string): Error {
+  return Object.assign(new Error(message), { code: "22023" });
+}
+
+/**
+ * Les frais bancaires des lignes ouvertes d'un compte (décision du dirigeant, 14 décembre 2026).
+ * Le moteur du Socle (`fraisDesLignes`) dit quelles lignes sont des frais et à quel code de
+ * taxe ; les comptes viennent ici, de la base : le rôle que la ligne du modèle d'écriture
+ * débite, résolu au paramétrage du dossier (`app.comptes_du_role`), et le compte de la banque.
+ * Une ligne dont un compte ne se résout pas, ou pas seul, ne se propose pas.
+ */
+async function fraisDuCompte(
+  db: Requete,
+  tenantId: string,
+  compteId: string,
+): Promise<FraisProposes[]> {
+  const { rows: comptes } = await db.query<{ account_code: string; devise: string }>(
+    `select account_code, devise from banque_comptes_v where id = $1 and tenant_id = $2`,
+    [compteId, tenantId],
+  );
+  const compte = comptes[0];
+  if (!compte) return [];
+  const { rows: lignes } = await db.query<{
+    id: string;
+    at: string;
+    label: string;
+    montant: string;
+    reference: string | null;
+  }>(
+    `select l.id, l.at::text as at, l.label, l.montant::text as montant, l.reference
+       from banque_lignes_v l
+      where l.tenant_id = $1 and l.compte_id = $2 and l.status = 'ouverte' and l.montant < 0
+        -- Ce que la porte admet : la comptabilité qui tient le dossier, ou la société sans elle.
+        and (l.tenant_id in (select app.engaged_orgs_as_expert())
+             or l.tenant_id in (select app.mes_dossiers_sans_cabinet()))
+        and not exists (select 1 from banque_lettrage_etat_v t where t.ligne_id = l.id and t.active)
+      order by l.at, l.id`,
+    [tenantId, compteId],
+  );
+  if (lignes.length === 0) return [];
+  const { rows: libs } = await db.query<
+    LibelleDeFrais & { template_code: string; role: string | null }
+  >(
+    `select f.code, f.motif, f.grandeur, f.regime, f.template_code,
+            (select l.role_code from ref.entry_template_lines l
+              where l.template_code = f.template_code and l.grandeur = f.grandeur
+                and l.sens = 'debit' order by l.ordre limit 1) as role
+       from ref.libelles_de_frais_bancaires f order by f.rang`,
+  );
+  const decimales = await exposantDeLaDevise(db, compte.devise);
+  const parJour = new Map<string, typeof lignes>();
+  for (const l of lignes) parJour.set(l.at, [...(parJour.get(l.at) ?? []), l]);
+  const propositions: FraisProposes[] = [];
+  for (const [jour, duJour] of parJour) {
+    const { rows: pack } = await db.query<{ pack: string | null }>(
+      `select app.pack_du_dossier($1, $2::date) as pack`,
+      [tenantId, jour],
+    );
+    const packId = pack[0]?.pack;
+    if (!packId) continue;
+    const { rows: taux } = await db.query<{ code: string; taux: string }>(
+      `select code, rate::text as taux from ref_tva_rates_v
+        where pack_version_id = $1 and valid_from <= $2::date
+          and (valid_to is null or valid_to >= $2::date)`,
+      [packId, jour],
+    );
+    for (const f of fraisDesLignes(duJour, libs, taux, decimales)) {
+      const lib = libs.find((x) => x.code === f.libelle)!;
+      if (!lib.role) continue;
+      const debite = await compteDuRole(db, tenantId, lib.role, packId, null);
+      if (debite === AMBIGU || !debite) continue;
+      // Le montant à l'unité de la devise, comme la ligne l'imprime.
+      const montant = toFixedStr(D(f.montant), decimales);
+      propositions.push({
+        ligneId: f.ligneId,
+        libelle: f.libelle,
+        mariee: f.mariee,
+        porteLeGeste: !f.estUneTva,
+        packVersionId: packId,
+        lignes: [
+          { account_code: debite, debit: montant, credit: "0", tax_code: f.taxCode },
+          { account_code: compte.account_code, debit: "0", credit: montant, tax_code: null },
+        ],
+      });
+    }
+  }
+  // Une TVA ne s'inscrit qu'avec ses frais : si l'un ne se propose pas, l'autre non plus.
+  const proposees = new Set(propositions.map((p) => p.ligneId));
+  return propositions.filter((p) => p.mariee === null || proposees.has(p.mariee));
+}
 
 /**
  * Le lot d'import est un identifiant unique en base. Un appelant qui nomme
@@ -308,6 +405,38 @@ export const banque = {
         },
       ];
     });
+  },
+
+  /** Les frais bancaires que les lignes ouvertes du compte portent, avec leur écriture. */
+  async fraisProposes(db: Requete, tenantId: string, compteId: string): Promise<FraisProposes[]> {
+    return fraisDuCompte(db, tenantId, compteId);
+  },
+
+  /**
+   * Inscrire les frais d'une ligne, et la TVA qui lui est mariée, en un geste : une écriture par
+   * ligne, chacune lettrée à la sienne. Les écritures sont RECALCULÉES ici, depuis la base, jamais
+   * reçues de l'écran ; la porte contrôle l'argent, inscrit et lettre.
+   */
+  async inscrireLesFrais(db: Requete, ligneId: string): Promise<string[]> {
+    const { rows } = await db.query<{ tenant_id: string; compte_id: string }>(
+      `select tenant_id, compte_id from banque_lignes_v where id = $1`,
+      [ligneId],
+    );
+    const l = rows[0];
+    if (!l) throw refusMetier("refus.introuvable.ligne_de_releve");
+    const proposes = await fraisDuCompte(db, l.tenant_id, l.compte_id);
+    const p = proposes.find((x) => x.ligneId === ligneId && x.porteLeGeste);
+    if (!p) throw refusMetier("refus.banque.frais_non_proposes");
+    const ensemble = [p, ...proposes.filter((x) => x.ligneId === p.mariee)];
+    const ids: string[] = [];
+    for (const x of ensemble) {
+      const { rows: r } = await db.query<{ id: string }>(
+        `select public.banque_frais_inscrire($1, $2, $3::jsonb, $4) ->> 'ecriture_id' as id`,
+        [x.ligneId, x.libelle, JSON.stringify(x.lignes), x.packVersionId],
+      );
+      ids.push(r[0]!.id);
+    }
+    return ids;
   },
 
   async setLineStatus(db: Requete, ligneId: string, status: string): Promise<void> {

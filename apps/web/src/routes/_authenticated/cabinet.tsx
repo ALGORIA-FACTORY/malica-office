@@ -36,6 +36,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Coins,
+  Download,
   FileText,
   Landmark,
   LayoutGrid,
@@ -43,6 +45,7 @@ import {
   Lock,
   Menu,
   NotebookText,
+  Plus,
   Search,
   Sparkles,
   type LucideIcon,
@@ -50,6 +53,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CabinetProvider } from "@/components/malica/cabinet-context";
+import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { useDossierCourant } from "@/components/malica/dossier-courant";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -66,9 +70,11 @@ import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
+import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
+import { arriveeLeJour } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import {
   adresseHorsDuRole,
@@ -133,7 +139,10 @@ type Comptes = Readonly<Record<CompteDuCabinet, number>>;
 
 /** Le badge d'une section : ses attentes et sa file, jamais un volume (les clients). */
 function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
-  const pages = section.pages.filter((p) => p.compte && p.compte !== "clients");
+  // Les arrivées du jour sont déjà dans la file : elles ne s'ajoutent pas au badge.
+  const pages = section.pages.filter(
+    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes" && p.compte !== "arrivees",
+  );
   return {
     total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
     attente: pages.some((p) => p.attente && comptes[p.compte!] > 0),
@@ -146,13 +155,15 @@ function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
  * Ils vivent en onglets du dossier courant, jamais dans le rail.
  */
 const ONGLETS_DU_DOSSIER: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
-  { to: "/cabinet/propositions", label: "cab.nav.propositions", icon: ListChecks },
-  { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
-  { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
   { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
+  { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
+  { to: "/cabinet/propositions", label: "cab.nav.propositions", icon: ListChecks },
   { to: "/cabinet/immobilisations", label: "cab.nav.immo", icon: Building2 },
   { to: "/cabinet/stocks", label: "cab.nav.stocks", icon: Boxes },
+  { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
   { to: "/cabinet/pv", label: "cab.nav.pv", icon: FileText },
+  { to: "/cabinet/cours", label: "cab.nav.cours", icon: Coins },
+  { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
 ];
 
 const CLE_RAIL = "cabinet.rail.replie";
@@ -339,10 +350,21 @@ function Coquille({
     queryFn: () => office().conseil.statistiques(org.id),
   });
   const mandatsActifs = idsDesMandatsActifs(clients.data ?? []);
-  const aSuperviser = (queue.data ?? []).filter(
+  const aTraiter = (queue.data ?? []).filter(
     (r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut),
-  ).length;
+  );
+  const aSuperviser = aTraiter.length;
+  // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent.
+  const arrivees = aTraiter.filter((r) => arriveeLeJour(r.envoyeeLe)).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
+  const invitations = useQuery({
+    queryKey: ["invitations-pour-moi"],
+    queryFn: () => office().collab.invitationsPourMoi(),
+  });
+  const demandes =
+    (queue.data ?? []).filter((r) => mandatsActifs.has(r.tenantId) && r.demandeEnAttente).length +
+    (invitations.data ?? []).filter((i) => i.kind === "pme" && i.role === "expert").length;
   const premiere =
     (queue.data ?? []).find((r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut))
       ?.pieceId ?? null;
@@ -361,11 +383,28 @@ function Coquille({
   // Qui je suis ici : le pied du rail le dit, et les lectures filtrent sur la même règle.
   const acces = useMonAcces(org.id);
 
+  // L'arrivée (maquette du 13 décembre) : le responsable d'un espace encore sans client,
+  // qui ne l'a jamais vue, y est mené une fois depuis Aujourd'hui. Un espace qui tient déjà
+  // des dossiers n'est pas interrompu.
+  const arrivee = useArriveeVue();
+  const menerALArrivee =
+    path === "/cabinet" &&
+    arrivee.chargee &&
+    !arrivee.vue &&
+    acces.data?.role === "expert" &&
+    clients.isSuccess &&
+    (clients.data ?? []).length === 0;
+  useEffect(() => {
+    if (menerALArrivee) void navigate({ to: "/cabinet/arrivee", replace: true });
+  }, [menerALArrivee, navigate]);
+
   // Les droits ne sont lus qu'une fois l'accès connu : avant, rien n'est montré ni fermé.
   const droits = acces.data?.droits ?? [];
   const sections = sectionsOuvertes(droits);
   const comptes: Comptes = {
     aSuperviser,
+    arrivees,
+    demandes,
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
     clients: nbClients,
@@ -377,6 +416,11 @@ function Coquille({
     ...sections.flatMap((s) => s.pages.map((p) => ({ to: p.to, label: t(p.label) }))),
     ...ONGLETS_DU_DOSSIER.map((o) => ({ to: o.to, label: t(o.label) })),
   ];
+
+  // Une section en pastilles ne montre que les pages ouvertes à la personne.
+  const sectionEnPastilles = ici?.section.enPastilles
+    ? (sections.find((x) => x.key === ici.section.key) ?? null)
+    : null;
 
   const dossierVisite = path.startsWith("/cabinet/dossier/") ? (path.split("/")[3] ?? null) : null;
   // Sur un onglet du dossier, le bandeau suit le dossier courant.
@@ -427,8 +471,10 @@ function Coquille({
           clients={clients.data ?? []}
           ecrans={ecrans}
           cabinetId={org.id}
+          dossierAffiche={dossierAffiche}
         />
-        {dossierAffiche ? (
+        {/* La page du dossier porte son propre en-tête et ses onglets (maquette du 13/12). */}
+        {path.startsWith("/cabinet/dossier/") ? null : dossierAffiche ? (
           <BandeauDossier
             clientId={dossierAffiche}
             clients={clients.data ?? []}
@@ -436,11 +482,19 @@ function Coquille({
               void navigate({ to: "/cabinet/dossier/$clientId", params: { clientId: id } })
             }
           />
+        ) : sectionEnPastilles ? (
+          <div className="cab-lisible border-b border-border bg-sidebar">
+            <PastillesDeLaSection section={sectionEnPastilles} />
+          </div>
+        ) : ONGLETS_DU_DOSSIER.some((o) => path.startsWith(o.to)) ? (
+          <div className="cab-lisible border-b border-border bg-sidebar">
+            <OngletsDesLivres clientId={null} />
+          </div>
         ) : null}
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
-        <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-9 lg:py-7">
+        <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-10 lg:py-7">
           {horsDuRole ? <PageHorsDuRole /> : <Outlet />}
           {panneauOuvert ? (
             <section className="mt-8 border border-border bg-card lg:hidden">
@@ -896,8 +950,11 @@ function BarreDuHaut({
   clients,
   ecrans,
   cabinetId,
+  dossierAffiche,
 }: {
   cabinetId: string;
+  /** Le dossier ouvert : l'écriture libre s'y dépose d'abord. */
+  dossierAffiche: string | null;
   /** La section ouverte, ses seules pages ouvertes ; rien sur une adresse hors carte. */
   section: SectionDuCabinet | null;
   pageActive: string | null;
@@ -918,6 +975,15 @@ function BarreDuHaut({
   const [recherche, setRecherche] = useState("");
   const [ouverte, setOuverte] = useState(false);
   const champ = useRef<HTMLInputElement | null>(null);
+  const navigate = useNavigate();
+  /*
+   * « Écriture libre » (décision du 14 décembre 2026) : le justificatif d'abord, dans le dossier
+   * d'un client en cours ; sa revue s'ouvre ensuite pour saisir l'écriture. Pas d'écriture sans pièce.
+   */
+  const [libre, setLibre] = useState(false);
+  const enCours = clients.filter((c) => c.engagementStatus === "actif" && !c.archive);
+  const clientDeDepart =
+    enCours.find((c) => c.tenantId === dossierAffiche)?.tenantId ?? enCours[0]?.tenantId ?? null;
 
   // ⌘K / Ctrl+K : la recherche, depuis n'importe quel écran.
   useEffect(() => {
@@ -983,6 +1049,32 @@ function BarreDuHaut({
           </div>
         ) : null}
       </div>
+      {clientDeDepart ? (
+        <button
+          type="button"
+          className="cb-pilule"
+          onClick={() => setLibre(true)}
+          aria-label={t("cab.depot.titre.libre")}
+          title={t("cab.depot.lede.libre")}
+          aria-haspopup="dialog"
+        >
+          <Plus size={16} aria-hidden />
+          <span className="cb-pilule-mot">{t("cab.depot.titre.libre")}</span>
+        </button>
+      ) : null}
+      {libre && clientDeDepart ? (
+        <DeposerUnDocument
+          aSaisir
+          clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
+          echeances={[]}
+          clientId={clientDeDepart}
+          onFermer={() => setLibre(false)}
+          onDepose={(pieceId) => {
+            setLibre(false);
+            void navigate({ to: "/cabinet/piece/$pieceId", params: { pieceId } });
+          }}
+        />
+      ) : null}
       <Link
         to="/cabinet/conseil"
         className="cb-pilule"
@@ -1042,7 +1134,7 @@ function OngletsDeLaSection({
   const { t } = useI18n();
   // Le conseil et les notifications s'ouvrent par l'en-tête : ils ne refont pas un onglet.
   const onglets = section ? section.pages.filter((p) => !p.enTete) : [];
-  if (!section || onglets.length < 2) {
+  if (!section || onglets.length < 2 || section.enPastilles) {
     return (
       <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-foreground">
         {section ? t(section.label) : t("cab.brand")}
@@ -1075,6 +1167,28 @@ function OngletsDeLaSection({
           );
         })}
       </span>
+    </nav>
+  );
+}
+
+/** Les pages d'une section en pastilles, sous la barre du haut. */
+function PastillesDeLaSection({ section }: { section: SectionDuCabinet }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t(section.label)} className="cb-livres-onglets overflow-x-auto">
+      {section.pages
+        .filter((p) => !p.enTete)
+        .map((p: PageDuCabinet) => (
+          <Link
+            key={p.to}
+            to={p.to}
+            activeOptions={{ exact: true }}
+            activeProps={{ "aria-current": "page" }}
+            className="cb-puce cb-onglet-livre"
+          >
+            {t(p.label)}
+          </Link>
+        ))}
     </nav>
   );
 }
@@ -1113,8 +1227,6 @@ function BandeauDossier({
 }) {
   const { t } = useI18n();
   const client = clients.find((c) => c.tenantId === clientId) ?? null;
-  const classeOnglet =
-    "cab-cible inline-flex items-center whitespace-nowrap border-b-2 border-transparent py-2.5 text-[12.5px] text-muted-foreground hover:text-foreground [&.active]:border-foreground [&.active]:text-foreground";
   return (
     // `cab-lisible` : le bandeau vit hors du contenu, ses cibles aussi doivent
     // tenir sous le doigt (mesure du 5 novembre 2026).
@@ -1160,21 +1272,41 @@ function BandeauDossier({
           </select>
         </label>
       </div>
-      <div className="flex gap-4 overflow-x-auto px-4 sm:px-6 lg:px-9">
+      <OngletsDesLivres clientId={clientId} />
+    </div>
+  );
+}
+
+/**
+ * Les livres d'un client en pastilles, comme la maquette du 13 décembre :
+ * Échéances d'abord, puis le journal, les registres, la banque, les PV,
+ * les cours et l'export. Sans dossier courant, la synthèse n'a pas de place.
+ */
+function OngletsDesLivres({ clientId }: { clientId: string | null }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t("cab.nav.livres")} className="cb-livres-onglets overflow-x-auto">
+      {clientId ? (
         <Link
           to="/cabinet/dossier/$clientId"
           params={{ clientId }}
-          className={classeOnglet}
+          className="cb-puce cb-onglet-livre"
           activeOptions={{ exact: true }}
+          activeProps={{ "aria-current": "page" }}
         >
           {t("cab.dossier.tab.synthese")}
         </Link>
-        {ONGLETS_DU_DOSSIER.map((o) => (
-          <Link key={o.to} to={o.to} className={classeOnglet}>
-            {t(o.label)}
-          </Link>
-        ))}
-      </div>
-    </div>
+      ) : null}
+      {ONGLETS_DU_DOSSIER.map((o) => (
+        <Link
+          key={o.to}
+          to={o.to}
+          className="cb-puce cb-onglet-livre"
+          activeProps={{ "aria-current": "page" }}
+        >
+          {t(o.label)}
+        </Link>
+      ))}
+    </nav>
   );
 }
