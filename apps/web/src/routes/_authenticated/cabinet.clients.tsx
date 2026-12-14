@@ -274,12 +274,7 @@ function CabinetClients() {
               <Upload className="h-4 w-4" aria-hidden />
               {t("cab.cli.importer")}
             </button>
-            <button
-              type="button"
-              onClick={() => setNouveau(true)}
-              className="cb-bouton"
-              data-plein
-            >
+            <button type="button" onClick={() => setNouveau(true)} className="cb-bouton" data-plein>
               <Plus className="h-4 w-4" aria-hidden />
               {t("cab.cli.ajouter")}
             </button>
@@ -674,7 +669,11 @@ function Ligne({
             ton: "nu",
           }
         : !etat?.accesStatut
-          ? { titre: t("cab.cli.abo.ligne.aucun"), pastille: t("cab.cli.abo.pastille.nonCouvert"), ton: "ko" }
+          ? {
+              titre: t("cab.cli.abo.ligne.aucun"),
+              pastille: t("cab.cli.abo.pastille.nonCouvert"),
+              ton: "ko",
+            }
           : etat.accesStatut === "propose"
             ? { titre: offre, pastille: t("cab.cli.abo.pastille.propose"), ton: "az" }
             : {
@@ -802,7 +801,11 @@ function Termines({
         )
       : "—";
   return (
-    <details id="cb-mandats-termines" className="rounded-xl border border-border bg-card" open={ouvert || undefined}>
+    <details
+      id="cb-mandats-termines"
+      className="rounded-xl border border-border bg-card"
+      open={ouvert || undefined}
+    >
       <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold">
         {t("cab.clients.termines.titre")}{" "}
         <span className="num ms-1 text-muted-foreground">{termines.length}</span>

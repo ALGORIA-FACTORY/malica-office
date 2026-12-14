@@ -175,7 +175,9 @@ export function LotsDEcritures({
         <div className="cb-lots-tete">
           <SectionTitle aide={t("cab.lots.lede")}>{t("cab.lots.titre")}</SectionTitle>
           {ecritures.isSuccess ? (
-            <span className="cb-etiq num">{t("cab.lots.aExporter", { count: montrees.filter(aRenvoyer).length })}</span>
+            <span className="cb-etiq num">
+              {t("cab.lots.aExporter", { count: montrees.filter(aRenvoyer).length })}
+            </span>
           ) : null}
           <span className="flex-1" />
           {deja > 0 ? (
@@ -287,7 +289,12 @@ export function LotsDEcritures({
             </select>
           </label>
           {parametre ? (
-            <button type="button" className="cb-bouton" data-petit onClick={() => setGererLesFormats(true)}>
+            <button
+              type="button"
+              className="cb-bouton"
+              data-petit
+              onClick={() => setGererLesFormats(true)}
+            >
               {t("cab.lots.formats")}
             </button>
           ) : null}
@@ -351,7 +358,10 @@ export function LotsDEcritures({
               <p className="cb-lot-detail">
                 {t("cab.lots.ecritures", { count: l.ecritures })}
                 {l.nomDeFichier ? <span className="num"> · {l.nomDeFichier}</span> : null}
-                <span className="num"> · {t("cab.lots.empreinte", { empreinte: l.empreinte.slice(0, 9) })}</span>
+                <span className="num">
+                  {" "}
+                  · {t("cab.lots.empreinte", { empreinte: l.empreinte.slice(0, 9) })}
+                </span>
               </p>
               {l.statut === "partielle" || l.statut === "rejetee" ? (
                 <p className="cb-lot-detail">
@@ -375,7 +385,12 @@ export function LotsDEcritures({
                   {t("cab.lots.retelecharger")}
                 </button>
                 {l.statut === "exportee" ? (
-                  <button type="button" className="cb-bouton" data-petit onClick={() => setAConfirmer(l)}>
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-petit
+                    onClick={() => setAConfirmer(l)}
+                  >
                     {t("cab.lots.confirmer")}
                   </button>
                 ) : null}

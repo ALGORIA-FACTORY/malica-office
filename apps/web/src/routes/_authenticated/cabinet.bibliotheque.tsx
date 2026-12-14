@@ -115,7 +115,9 @@ function Bibliotheque() {
   // Le panneau du client s'ouvre sous les cartes : on l'amène sous les yeux.
   useEffect(() => {
     if (!recherche.client || recherche.mois) return;
-    document.getElementById("cb-panneau-client")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    document
+      .getElementById("cb-panneau-client")
+      ?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [recherche.client, recherche.mois]);
   if (clients.isPending) return <p role="status">{t("common.loading")}</p>;
   if (clients.isError)
@@ -172,7 +174,12 @@ function Bibliotheque() {
                 {t("cab.biblio.toutExporter")}
               </Link>
               {enCours.length > 0 ? (
-                <button type="button" className="cb-bouton" data-plein onClick={() => setDepot(true)}>
+                <button
+                  type="button"
+                  className="cb-bouton"
+                  data-plein
+                  onClick={() => setDepot(true)}
+                >
                   <Upload className="h-4 w-4" aria-hidden />
                   {t("cab.biblio.deposer")}
                 </button>
@@ -200,9 +207,16 @@ function Bibliotheque() {
         </>
       )}
       {client ? (
-        <section id="cb-panneau-client" className="cb-panneau-client space-y-6" aria-label={client.name}>
+        <section
+          id="cb-panneau-client"
+          className="cb-panneau-client space-y-6"
+          aria-label={client.name}
+        >
           {client.archive ? (
-            <p role="status" className="border border-s-[3px] border-border bg-card p-3 text-[13px]">
+            <p
+              role="status"
+              className="border border-s-[3px] border-border bg-card p-3 text-[13px]"
+            >
               {t("cab.archive.biblio")}
             </p>
           ) : null}

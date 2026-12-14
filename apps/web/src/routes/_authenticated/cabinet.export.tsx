@@ -353,8 +353,7 @@ function CabinetExport() {
       {/* ---- les exports récents */}
       <details className="cb-export-carte cb-export-recents">
         <summary className="cb-export-etiquette">
-          {t("cab.export.recents")}{" "}
-          <span className="num">{(historique.data ?? []).length}</span>
+          {t("cab.export.recents")} <span className="num">{(historique.data ?? []).length}</span>
         </summary>
         {historique.isPending ? (
           <p className="cb-note">{t("common.loading")}</p>
@@ -394,7 +393,9 @@ function CabinetExport() {
         )}
       </details>
 
-      {versionDuPack ? <p className="cb-note">{t("cab.export.source", { pack: versionDuPack })}</p> : null}
+      {versionDuPack ? (
+        <p className="cb-note">{t("cab.export.source", { pack: versionDuPack })}</p>
+      ) : null}
     </div>
   );
 }
