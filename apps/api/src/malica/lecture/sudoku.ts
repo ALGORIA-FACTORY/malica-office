@@ -576,7 +576,8 @@ export async function lireLeContexteDuSudoku(
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
-                       'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes')
+                       'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
+                       'lecture.ombre_rangees_candidates')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -840,6 +841,9 @@ export async function lireLeContexteDuSudoku(
     grillesDesTypes: grillesDesTypes.rows,
     ombre: {
       decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
+      // Les rangées candidates (Lot 4) : seulement allumées, le moteur ne les rejoue que
+      // quand une rangée se rattache à sa voisine.
+      ...(param("lecture.ombre_rangees_candidates") === 1 ? { rangees_candidates: true } : {}),
       // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
       // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
       ...(param("lecture.ombre_lexique_des_lignes") === 1 &&
