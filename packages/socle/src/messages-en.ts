@@ -2697,7 +2697,9 @@ export const en: Dict = {
   "cab.review.contenu": "What this document holds",
   "cab.review.contenu.articles": "Invoice detail",
   "cab.review.contenu.paiements": "Payments and receipts",
-  "cab.review.contenu.joints": "Attachments",
+  "cab.review.onglet.ecriture": "Entry",
+  "cab.review.detail.vide": "The reading found no line item and no flag on this document.",
+  "cab.review.reglements.vide": "No payment or receipt comes with this document.",
   "refus.ecriture.doublon":
     "This invoice is already recorded: same supplier, number and amount. A second entry would count it twice.",
   "refus.ecriture.reimputer":

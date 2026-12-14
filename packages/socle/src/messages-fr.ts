@@ -2777,7 +2777,9 @@ export const fr = {
   "cab.review.contenu": "Le dossier de cette pièce",
   "cab.review.contenu.articles": "Détail de la facture",
   "cab.review.contenu.paiements": "Règlements et justificatifs",
-  "cab.review.contenu.joints": "Documents joints",
+  "cab.review.onglet.ecriture": "Écriture",
+  "cab.review.detail.vide": "La lecture n'a relevé ni article ni signalement sur cette pièce.",
+  "cab.review.reglements.vide": "Aucun règlement ni justificatif n'accompagne cette pièce.",
   "refus.ecriture.doublon":
     "Cette facture est déjà comptabilisée : même fournisseur, même numéro, même montant. Une seconde écriture la compterait deux fois.",
   "refus.ecriture.reimputer":

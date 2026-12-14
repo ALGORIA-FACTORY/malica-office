@@ -1748,10 +1748,9 @@
 [data-surface="comptabilite"] .cb-table-clients-tete,
 [data-surface="comptabilite"] .cb-table-clients-ligne {
   display: grid;
-  grid-template-columns: 40px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(
-      0,
-      1.4fr
-    ) minmax(0, 1.3fr) 96px;
+  grid-template-columns:
+    40px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.4fr)
+    minmax(0, 1.3fr) 96px;
   align-items: center;
   gap: 12px;
   padding-inline: 16px;
@@ -2448,4 +2447,152 @@
   border-radius: 12px;
   background: var(--cb-ton-fond);
   color: var(--cb-ton);
+}
+
+/* --------------------------- Revue d'une pièce (maquette 13/12) */
+[data-surface="comptabilite"] .cb-revue-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+[data-surface="comptabilite"] .cb-revue-retour {
+  display: inline-flex;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-revue-fil {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-revue-titre {
+  margin-top: 2px;
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-revue-titre-suite {
+  color: var(--cb-t2);
+  font-weight: 400;
+}
+[data-surface="comptabilite"] .cb-revue-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+[data-surface="comptabilite"] .cb-revue-file .cb-seg > button:disabled {
+  opacity: 0.4;
+}
+[data-surface="comptabilite"] .cb-revue-corps {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 1280px) {
+  [data-surface="comptabilite"] .cb-revue-corps {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  [data-surface="comptabilite"] .cb-revue-piece {
+    position: sticky;
+    top: 16px;
+  }
+}
+[data-surface="comptabilite"] .cb-revue-piece,
+[data-surface="comptabilite"] .cb-revue-ecriture {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+[data-surface="comptabilite"] .cb-revue-piece {
+  padding: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-revue-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-btn-fin {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cb-tx);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-btn-fin:hover {
+  border-color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-btn-fin:disabled {
+  opacity: 0.4;
+}
+[data-surface="comptabilite"] .cb-revue-onglets {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-revue-onglets > [role="tab"] {
+  display: inline-flex;
+  flex: none;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  color: var(--cb-t2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-revue-onglets > [aria-selected="true"] {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-revue-onglets .num {
+  font-size: 12px;
+  opacity: 0.75;
+}
+/* Les gestes de la pièce en barre au bas, comme la maquette : retourner à gauche, en rouge. */
+@media (min-width: 640px) {
+  [data-surface="comptabilite"] .cb-revue-ecran .cab-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-block: 12px;
+    border-top: 1px solid var(--cb-ln);
+    background: var(--cb-bg);
+  }
+}
+[data-surface="comptabilite"] .cb-revue-ecran .cab-actions > button:first-child {
+  margin-inline-end: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-revue-ecriture[hidden] {
+  display: none;
+}
+[data-surface="comptabilite"] .cb-revue-entete {
+  flex: 1 1 260px;
+  min-width: 0;
 }

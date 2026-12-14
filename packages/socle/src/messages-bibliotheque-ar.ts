@@ -49,7 +49,6 @@ export const arBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.error": "تعذر التنزيل. لم يُسلّم ملف غير مكتمل.",
   "cab.biblio.tooLarge": "يتجاوز هذا الملف حجم أرشيف ZIP (4 جيغابايت). قلّص الفترة أو الاختيار.",
   "cab.biblio.missing": "مستند غير متاح أو لم يعد مسموحًا به. حدّث الملف.",
-  "cab.biblio.entries": "القيود",
   "cab.biblio.fiscal": "عمليات التحقق",
   "cab.biblio.checksHint":
     "هذه النتائج مستمدة من آخر تحليل ولا تمثل مصادقة جبائية شاملة. يجب على الخبير التحقق من الأداء على القيمة المضافة والخصم من المورد والطابع وFODEC وسائر الالتزامات المنطبقة.",

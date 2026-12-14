@@ -22,7 +22,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { Download, Eye } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, Download, Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-lecture";
@@ -48,11 +48,11 @@ import {
   InkTable,
   InkTableRow,
   MalicaNote,
-  SectionRepliable,
   SectionTitle,
   SignalLight,
 } from "@/components/malica/office-ui";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
+import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
@@ -115,6 +115,9 @@ function libelleDuCompte(plan: readonly CompteDuPlan[], code: string): string | 
   return comptes.find((c) => c.origine === "cabinet")?.libelle ?? comptes[0]?.libelle ?? null;
 }
 
+/** Les onglets de la colonne de droite, dans l'ordre de la maquette ; les contrôles en dernier. */
+type OngletDeLaRevue = "ecriture" | "detail" | "reglements" | "journal" | "controles";
+
 function CabinetReview() {
   const { pieceId } = Route.useParams();
   // Une adresse qui ne porte pas d'identifiant n'interroge pas la base.
@@ -132,7 +135,7 @@ function CabinetReviewDeLaPiece() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const [vue, setVue] = useState<"ecritures" | "controles">("ecritures");
+  const [vue, setVue] = useState<OngletDeLaRevue>("ecriture");
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
     queryFn: () => office().supervision.listClients(org.id),
@@ -348,8 +351,7 @@ function CabinetReviewDeLaPiece() {
   const vivants = (paiements.data ?? []).filter((p) => !p.eteint || p.annulationAInscrire);
   const annules = (paiements.data ?? []).filter((p) => p.eteint && !p.annulationAInscrire);
   const [annulesOuverts, setAnnulesOuverts] = useState(false);
-  const [signalementsOuverts, setSignalementsOuverts] = useState(false);
-  const [journalOuvert, setJournalOuvert] = useState(false);
+  const [signalementsOuverts, setSignalementsOuverts] = useState(true);
   /** Ce que le client a répondu au dernier retour : sur la pièce et dans son journal. */
   const reponses = reponsesAuDernierRetour(audit.data ?? []);
 
@@ -670,9 +672,29 @@ function CabinetReviewDeLaPiece() {
   const typeAEtablir =
     piece.documentKind === null || (typesDoc.isSuccess && !porteEcriture(piece.documentKind));
 
+  // Ce que la lecture signale, regroupé par cause : la pastille « À vérifier » en tête de la pièce.
+  const signalements = extraction ? grouperLesSignalements(extraction.flags) : [];
+  const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
+  const onglets: Array<{ id: OngletDeLaRevue; libelle: string; n: number | null }> = [
+    { id: "ecriture", libelle: t("cab.review.onglet.ecriture"), n: null },
+    {
+      id: "detail",
+      libelle: t("cab.review.contenu.articles"),
+      n: articles.length + signalements.length || null,
+    },
+    { id: "reglements", libelle: t("cab.review.contenu.paiements"), n: nombreDeReglements || null },
+    { id: "journal", libelle: t("cab.review.audit"), n: (audit.data ?? []).length || null },
+    { id: "controles", libelle: t("cab.biblio.fiscal"), n: null },
+  ];
+
+  /*
+   * La revue d'une pièce selon la maquette du 13 décembre 2026 : l'en-tête dit
+   * le client, le rang dans la file et l'arrivée, puis l'émetteur ; la pièce à
+   * gauche, l'écriture et ses onglets à droite, les gestes en barre au bas.
+   */
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center gap-4 border-b border-border pb-4">
+    <div className="cb-revue-ecran space-y-5">
+      <header className="cb-revue-tete">
         <Link
           to="/cabinet"
           onClick={(e) => {
@@ -682,22 +704,13 @@ function CabinetReviewDeLaPiece() {
           }}
           aria-label={t("cab.review.back")}
           title={t("cab.review.back")}
-          className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
+          className="cb-revue-retour"
         >
-          ←
+          <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
         </Link>
-        <div className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            {t("cab.review.ref")}
-            {/*
-             * « Pas une pièce, c'est un dossier si on rattache le paiement »
-             * (le dirigeant, 19 octobre 2026). La facture et son règlement
-             * arrivent ensemble ; l'en-tête le dit, et les deux écritures
-             * se lisent plus bas, l'une sous l'autre.
-             */}
-            {(paiements.data ?? []).some((p) => !p.eteint) ? (
-              <> · {t("cab.review.dossier")}</>
-            ) : null}
+        <div className="cb-revue-entete">
+          <p className="cb-revue-fil">
+            {dansLaFile?.clientName ?? t("cab.review.ref")}
             {rangDansLaFile >= 0 ? (
               <>
                 {" · "}
@@ -706,11 +719,25 @@ function CabinetReviewDeLaPiece() {
                 </span>
               </>
             ) : null}
+            {dansLaFile ? (
+              <>
+                {" · "}
+                {t("cab.jour.recueLe", { date: jourDeLEcriture(dansLaFile.envoyeeLe, locale) })}
+              </>
+            ) : null}
+            {/*
+             * « Pas une pièce, c'est un dossier si on rattache le paiement »
+             * (le dirigeant, 19 octobre 2026). La facture et son règlement
+             * arrivent ensemble ; l'en-tête le dit.
+             */}
+            {(paiements.data ?? []).some((p) => !p.eteint) ? (
+              <> · {t("cab.review.dossier")}</>
+            ) : null}
           </p>
-          <h1 className="mt-1 line-clamp-2 text-[22px] font-semibold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">
-            {dansLaFile?.clientName ?? t("cab.review.title")}
+          <h1 className="cb-revue-titre">
+            {luPourDecision?.issuer ?? dansLaFile?.clientName ?? t("cab.review.title")}
             {dansLaFile?.libelle ? (
-              <span className="text-text-2"> — {dansLaFile.libelle}</span>
+              <span className="cb-revue-titre-suite"> · {dansLaFile.libelle}</span>
             ) : null}
           </h1>
           {/*
@@ -720,7 +747,7 @@ function CabinetReviewDeLaPiece() {
            */}
           {dansLaFile?.doublonDe ? (
             <p className="mt-1.5 flex items-center gap-2 text-[12px]">
-              <span className="bg-signal-warn px-1.5 py-px text-[10px] font-semibold uppercase tracking-[0.08em] text-background">
+              <span className="cb-etiq" data-ton="am">
                 {t("cab.file.doublon")}
               </span>
               <Link
@@ -737,29 +764,32 @@ function CabinetReviewDeLaPiece() {
             </p>
           ) : null}
         </div>
-        <SignalLight tone={feuDuStatut(statut)} label={t(MOT_CABINET[statut])} />
-        <span className="ms-auto flex shrink-0 gap-1 sm:ms-0">
-          <button
-            type="button"
-            onClick={() => precedente && allerA(precedente.pieceId)}
-            disabled={!precedente}
-            aria-label={t("cab.review.prev")}
-            title={t("cab.review.prev")}
-            className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] items-center justify-center border border-border bg-card hover:bg-accent disabled:opacity-40"
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            onClick={() => suivante && allerA(suivante.pieceId)}
-            disabled={!suivante}
-            aria-label={t("cab.review.next")}
-            title={t("cab.review.next")}
-            className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] items-center justify-center border border-border bg-card hover:bg-accent disabled:opacity-40"
-          >
-            ↓
-          </button>
-        </span>
+        <div className="cb-revue-file">
+          <SignalLight tone={feuDuStatut(statut)} label={t(MOT_CABINET[statut])} />
+          <nav className="cb-seg" aria-label={t("cab.review.ref")}>
+            <button
+              type="button"
+              onClick={() => precedente && allerA(precedente.pieceId)}
+              disabled={!precedente}
+              aria-label={t("cab.review.prev")}
+              title={t("cab.review.prev")}
+            >
+              <ChevronUp className="h-4 w-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => suivante && allerA(suivante.pieceId)}
+              disabled={!suivante}
+              aria-label={t("cab.review.next")}
+              title={t("cab.review.next")}
+            >
+              <ChevronDown className="h-4 w-4" aria-hidden />
+            </button>
+            <Link to="/cabinet/journal" search={{ client: piece.tenantId }}>
+              {t("cab.nav.journal")}
+            </Link>
+          </nav>
+        </div>
       </header>
 
       {/*
@@ -841,120 +871,254 @@ function CabinetReviewDeLaPiece() {
         </div>
       ) : null}
 
-      {/*
-       * Rien ne se perd dans l'écran résumé : ce que la pièce porte se voit
-       * d'un coup d'œil, et chaque pastille mène à son détail (8 novembre 2026).
-       */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <nav
-          aria-label={t("cab.review.contenu")}
-          className="me-auto flex flex-wrap items-center gap-1.5"
-        >
-          {[
-            { id: "dossier-articles", cle: "cab.review.contenu.articles", n: articles.length },
-            {
-              id: "dossier-paiements",
-              cle: "cab.review.contenu.paiements",
-              n: (paiements.data ?? []).length,
-            },
-            {
-              id: "dossier-joints",
-              cle: "cab.review.contenu.joints",
-              // Ce que la PME a joint compte aussi : la pastille mène à la même liste.
-              n: tousLesJoints.length,
-            },
-          ]
-            .filter((c) => c.n > 0)
-            .map((c) => (
-              <a
-                key={c.id}
-                href={`#${c.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  document
-                    .getElementById(c.id)
-                    ?.scrollIntoView({ block: "start", behavior: "smooth" });
-                }}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-border bg-card px-3 text-[13px] hover:bg-accent"
-              >
-                {t(c.cle as MessageKey)}
-                <span className="num text-muted-foreground">{c.n}</span>
-              </a>
-            ))}
-        </nav>
-        <TelechargerDossierComptable
-          cabinetId={org.id}
-          clientId={piece.tenantId}
-          nomClient={
-            clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId
-          }
-          pieces={[pieceId]}
-          libelle={t("cab.biblio.operation")}
-        />
-        <ImprimerLesPieces
-          cabinetId={org.id}
-          pieces={[pieceId]}
-          portee="piece"
-          nom={clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId}
-          titre={clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? ""}
-          libelle={t("cab.biblio.imprimer")}
-        />
-      </div>
-      <div className="cab-operation-layout grid gap-8 xl:grid-cols-[1.15fr_1fr]">
-        <section className="min-w-0 space-y-3">
-          <SectionTitle>{t("cab.review.document")}</SectionTitle>
-          {contenu ? (
-            <>
-              {/* La pièce ne se surligne plus ici : la liste des citations est
-                  partie, et plus rien ne désigne de zone. */}
-              <DocumentView
-                contenu={contenu}
-                highlight={null}
-                label={t("cab.review.document")}
-                attente={<ApercuDePiece pieceId={piece.id} />}
-              />
-              {/*
-               * ============================================ SORTIR LA PIÈCE DE L'ÉCRAN
-               *
-               * 11 octobre 2026 : « le cabinet peut faire le download de la
-               * facture ou n'importe quel document partagé ».
-               *
-               * Les octets étaient déjà chargés pour l'affichage. Un expert
-               * qui doit joindre une facture à une déclaration n'avait
-               * pourtant aucun moyen de la sortir : il ne restait que la
-               * capture d'écran.
-               */}
+      <div className="cb-revue-corps">
+        <section className="cb-revue-piece" aria-label={t("cab.review.document")}>
+          <div className="cb-revue-outils">
+            {signalements.length > 0 ? (
               <button
                 type="button"
-                onClick={() => telecharger.mutate()}
-                disabled={telecharger.isPending}
-                className="inline-flex h-9 items-center gap-2 border border-border px-3 text-[13px] font-medium hover:bg-accent disabled:opacity-40"
+                className="cb-etiq"
+                data-ton="am"
+                onClick={() => setVue("detail")}
               >
-                <Download className="h-[14px] w-[14px]" aria-hidden />
-                {telecharger.isPending ? t("common.loading") : t("cab.review.telecharger")}
+                {t("cab.dos.questions.a_verifier")} ·{" "}
+                <span className="num">{signalements.length}</span>
               </button>
-              {cheminEnregistre ? (
-                <p className="text-[12px] text-text-2">
-                  {t("cab.review.enregistre", { chemin: cheminEnregistre })}
-                </p>
+            ) : null}
+            <span className="ms-auto flex flex-wrap items-center gap-1.5">
+              {contenu ? (
+                <button
+                  type="button"
+                  onClick={() => telecharger.mutate()}
+                  disabled={telecharger.isPending}
+                  className="cb-btn-fin"
+                >
+                  <Download className="h-[14px] w-[14px]" aria-hidden />
+                  {telecharger.isPending ? t("common.loading") : t("cab.review.telecharger")}
+                </button>
+              ) : null}
+              <TelechargerDossierComptable
+                cabinetId={org.id}
+                clientId={piece.tenantId}
+                nomClient={
+                  clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId
+                }
+                pieces={[pieceId]}
+                libelle={t("cab.biblio.operation")}
+              />
+              <ImprimerLesPieces
+                cabinetId={org.id}
+                pieces={[pieceId]}
+                portee="piece"
+                nom={
+                  clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? piece.tenantId
+                }
+                titre={clients.data?.find((c) => c.tenantId === piece.tenantId)?.name ?? ""}
+                libelle={t("cab.biblio.imprimer")}
+              />
+            </span>
+          </div>
+          {cheminEnregistre ? (
+            <p className="text-[12px] text-text-2">
+              {t("cab.review.enregistre", { chemin: cheminEnregistre })}
+            </p>
+          ) : null}
+          {contenu ? (
+            /* La pièce ne se surligne plus ici : plus rien ne désigne de zone. */
+            <DocumentView
+              contenu={contenu}
+              highlight={null}
+              label={t("cab.review.document")}
+              attente={<ApercuDePiece pieceId={piece.id} />}
+            />
+          ) : (
+            <p className="border border-border bg-card p-3 text-xs text-muted-foreground">
+              {t("cab.review.nodoc")}
+            </p>
+          )}
+        </section>
+
+        {retourEnvoye ? (
+          <PanneauRetourne
+            piece={titreDeLaPiece}
+            client={dansLaFile?.clientName ?? null}
+            retour={retourEnvoye}
+            suivante={suivante ? () => allerA(suivante.pieceId) : null}
+            file={() => void navigate({ to: "/cabinet" })}
+          />
+        ) : null}
+        <section className="cb-revue-ecriture" hidden={retourEnvoye !== null}>
+          <div
+            className="cb-revue-onglets overflow-x-auto"
+            role="tablist"
+            aria-label={t("cab.review.contenu")}
+          >
+            {onglets.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="tab"
+                id={`revue-onglet-${o.id}`}
+                aria-controls={`revue-panneau-${o.id}`}
+                aria-selected={vue === o.id}
+                onClick={() => setVue(o.id)}
+              >
+                {o.libelle}
+                {o.n ? <span className="num">{o.n}</span> : null}
+              </button>
+            ))}
+          </div>
+          {/*
+           * L'écriture reste montée quand on change d'onglet : une saisie en
+           * cours ne se perd pas pour avoir regardé le détail de la facture.
+           */}
+          <div
+            id="revue-panneau-ecriture"
+            role="tabpanel"
+            aria-labelledby="revue-onglet-ecriture"
+            hidden={vue !== "ecriture"}
+            className="space-y-3"
+          >
+            {ecritures.isPending || (extraction && proposition.isPending) ? (
+              <EmptyState>{t("common.loading")}</EmptyState>
+            ) : vivante?.inscritePar ? (
+              // Inscrite par la comptabilité précédente : elle se lit (7.3).
+              <EcritureDuConfrere
+                ecriture={vivante}
+                pieceId={pieceId}
+                inscritePar={vivante.inscritePar}
+              />
+            ) : (
+              <EcritureDuCabinet
+                key={`${vivante?.id ?? "-"}|${proposition.data?.ok ? "p" : "r"}`}
+                pieceId={pieceId}
+                clientId={piece.tenantId}
+                statut={statut}
+                suivi={dossier.data.suivi}
+                vivante={vivante}
+                proposition={proposition.data}
+                typeAEtablir={typeAEtablir}
+                sens={sensATrancher ? { lu: sensLu } : null}
+                dateLue={dateLue ?? null}
+                libellePropose={libellePropose}
+                plan={plan.data ?? []}
+                decimales={decimales}
+                motifs={motifs.data ?? []}
+                codesDeTaxe={codesDeTaxe.data ?? []}
+                illisible={dossier.data.ecritureIllisible ?? false}
+                onRetournee={setRetourEnvoye}
+                onInscrite={() =>
+                  suivante ? allerA(suivante.pieceId) : void navigate({ to: "/cabinet" })
+                }
+              />
+            )}
+
+            <CeQueLeLecteurALu pieceId={pieceId} />
+          </div>
+          {vue === "detail" ? (
+            <div
+              id="revue-panneau-detail"
+              role="tabpanel"
+              aria-labelledby="revue-onglet-detail"
+              className="space-y-3"
+            >
+              {articles.length === 0 && signalements.length === 0 ? (
+                <EmptyState>{t("cab.review.detail.vide")}</EmptyState>
+              ) : null}
+              {articles.length > 0 ? (
+                <>
+                  <SectionTitle>{t("pme.extract.articles")}</SectionTitle>
+                  <InkTable
+                    empile
+                    caption={t("pme.extract.articles")}
+                    head={[
+                      t("pme.extract.designation"),
+                      t("pme.extract.qty"),
+                      t("pme.extract.pu_ht"),
+                      t("pme.extract.pu_ttc"),
+                      t("pme.extract.base"),
+                    ]}
+                  >
+                    {articles.map((article, index) => (
+                      <InkTableRow key={index}>
+                        <InkCell>{article.designation}</InkCell>
+                        <InkCell numeric label={t("pme.extract.qty")}>
+                          {article.quantity ? quantite(article.quantity, locale) : "—"}
+                        </InkCell>
+                        <InkCell numeric label={t("pme.extract.pu_ht")}>
+                          {article.unit_price_ht ? montant(article.unit_price_ht, locale) : "—"}
+                        </InkCell>
+                        <InkCell numeric label={t("pme.extract.pu_ttc")}>
+                          {article.unit_price_ttc ? montant(article.unit_price_ttc, locale) : "—"}
+                        </InkCell>
+                        <InkCell numeric label={t("pme.extract.base")}>
+                          {article.total_ht ? montant(article.total_ht, locale) : "—"}
+                        </InkCell>
+                      </InkTableRow>
+                    ))}
+                  </InkTable>
+                </>
               ) : null}
 
-              {/*
-               * ============================== COMMENT ELLE A ÉTÉ PAYÉE
-               *
-               * 11 octobre 2026 : « chaque opération ou doc le cabinet doit
-               * voir le moyen de paiement et le reçu et peut les
-               * télécharger ».
-               *
-               * Ce n'est pas un détail d'affichage : le moyen décide du
-               * compte de trésorerie. Un expert qui impute une facture sans
-               * savoir si elle a été réglée en espèces ou par chèque choisit
-               * le compte au hasard — et c'est un rapprochement bancaire qui
-               * s'en apercevra, un mois plus tard.
-               */}
+              <CorrectionsDeLaLecture
+                corrections={dossier.data.corrections ?? []}
+                confirmations={dossier.data.confirmations ?? []}
+              />
+
+              {extraction && grouperLesSignalements(extraction.flags).length > 0 ? (
+                <div className="border border-s-2 border-border border-s-signal-warn bg-card p-3">
+                  <button
+                    type="button"
+                    aria-expanded={signalementsOuverts}
+                    onClick={() => setSignalementsOuverts((o) => !o)}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 text-start text-[11px] font-semibold uppercase tracking-wide text-signal-warn"
+                  >
+                    <span className="flex items-baseline gap-2">
+                      <span aria-hidden className="text-[11px] opacity-60">
+                        {signalementsOuverts ? "−" : "+"}
+                      </span>
+                      {t("pme.read.flags")}
+                    </span>
+                    <span className="num">{grouperLesSignalements(extraction.flags).length}</span>
+                  </button>
+                  {/*
+                   * Les signalements se disent UNE FOIS par cause.
+                   *
+                   * La capture du 11 octobre montrait cinq lignes « Article n ·
+                   * PU TTC — Signalement de lecture. », rigoureusement
+                   * identiques. Cinq fois la même cause, sur cinq champs : c'est
+                   * une information, pas cinq.
+                   */}
+                  {signalementsOuverts ? (
+                    <ul className="mt-2 space-y-1 text-[12px] text-muted-foreground">
+                      {grouperLesSignalements(extraction.flags).map((g, index) => (
+                        <li key={index}>
+                          <span className="font-medium text-foreground">
+                            {g.champs.map((c) => libelleDuChamp(c, t)).join(" · ")}
+                          </span>
+                          {" — "}
+                          {libelleDuCode(g.code, t)}
+                          {g.detail ? <span className="num"> {g.detail}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {vue === "reglements" ? (
+            <div
+              id="revue-panneau-reglements"
+              role="tabpanel"
+              aria-labelledby="revue-onglet-reglements"
+              className="space-y-3"
+            >
+              {nombreDeReglements === 0 ? (
+                <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
+              ) : null}
               {(paiements.data ?? []).length > 0 ? (
                 <>
-                  <span id="dossier-paiements" />
                   <SectionTitle>{t("cab.review.paiements")}</SectionTitle>
                   {/*
                    * Relevé sur staging le 29 octobre 2026 : six règlements
@@ -1090,7 +1254,6 @@ function CabinetReviewDeLaPiece() {
                */}
               {tousLesJoints.length > 0 ? (
                 <>
-                  <span id="dossier-joints" />
                   <SectionTitle>{t("cab.review.joints")}</SectionTitle>
                   <ul className="grid gap-px border border-border bg-border">
                     {tousLesJoints.map((j) => (
@@ -1124,176 +1287,10 @@ function CabinetReviewDeLaPiece() {
                   </ul>
                 </>
               ) : null}
-            </>
-          ) : (
-            <p className="border border-border bg-card p-3 text-xs text-muted-foreground">
-              {t("cab.review.nodoc")}
-            </p>
-          )}
-
-          {articles.length > 0 ? (
-            <>
-              <span id="dossier-articles" />
-              <SectionTitle>{t("pme.extract.articles")}</SectionTitle>
-              <InkTable
-                empile
-                caption={t("pme.extract.articles")}
-                head={[
-                  t("pme.extract.designation"),
-                  t("pme.extract.qty"),
-                  t("pme.extract.pu_ht"),
-                  t("pme.extract.pu_ttc"),
-                  t("pme.extract.base"),
-                ]}
-              >
-                {articles.map((article, index) => (
-                  <InkTableRow key={index}>
-                    <InkCell>{article.designation}</InkCell>
-                    <InkCell numeric label={t("pme.extract.qty")}>
-                      {article.quantity ? quantite(article.quantity, locale) : "—"}
-                    </InkCell>
-                    <InkCell numeric label={t("pme.extract.pu_ht")}>
-                      {article.unit_price_ht ? montant(article.unit_price_ht, locale) : "—"}
-                    </InkCell>
-                    <InkCell numeric label={t("pme.extract.pu_ttc")}>
-                      {article.unit_price_ttc ? montant(article.unit_price_ttc, locale) : "—"}
-                    </InkCell>
-                    <InkCell numeric label={t("pme.extract.base")}>
-                      {article.total_ht ? montant(article.total_ht, locale) : "—"}
-                    </InkCell>
-                  </InkTableRow>
-                ))}
-              </InkTable>
-            </>
-          ) : null}
-
-          <CorrectionsDeLaLecture
-            corrections={dossier.data.corrections ?? []}
-            confirmations={dossier.data.confirmations ?? []}
-          />
-
-          {extraction && grouperLesSignalements(extraction.flags).length > 0 ? (
-            <div className="border border-s-2 border-border border-s-signal-warn bg-card p-3">
-              <button
-                type="button"
-                aria-expanded={signalementsOuverts}
-                onClick={() => setSignalementsOuverts((o) => !o)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-3 text-start text-[11px] font-semibold uppercase tracking-wide text-signal-warn"
-              >
-                <span className="flex items-baseline gap-2">
-                  <span aria-hidden className="text-[11px] opacity-60">
-                    {signalementsOuverts ? "−" : "+"}
-                  </span>
-                  {t("pme.read.flags")}
-                </span>
-                <span className="num">{grouperLesSignalements(extraction.flags).length}</span>
-              </button>
-              {/*
-               * Les signalements se disent UNE FOIS par cause.
-               *
-               * La capture du 11 octobre montrait cinq lignes « Article n ·
-               * PU TTC — Signalement de lecture. », rigoureusement
-               * identiques. Cinq fois la même cause, sur cinq champs : c'est
-               * une information, pas cinq.
-               */}
-              {signalementsOuverts ? (
-                <ul className="mt-2 space-y-1 text-[12px] text-muted-foreground">
-                  {grouperLesSignalements(extraction.flags).map((g, index) => (
-                    <li key={index}>
-                      <span className="font-medium text-foreground">
-                        {g.champs.map((c) => libelleDuChamp(c, t)).join(" · ")}
-                      </span>
-                      {" — "}
-                      {libelleDuCode(g.code, t)}
-                      {g.detail ? <span className="num"> {g.detail}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
             </div>
           ) : null}
-        </section>
-
-        {retourEnvoye ? (
-          <PanneauRetourne
-            piece={titreDeLaPiece}
-            client={dansLaFile?.clientName ?? null}
-            retour={retourEnvoye}
-            suivante={suivante ? () => allerA(suivante.pieceId) : null}
-            file={() => void navigate({ to: "/cabinet" })}
-          />
-        ) : null}
-        <section className="space-y-3" hidden={retourEnvoye !== null}>
-          <div className="cab-doclib-tabs" role="tablist" aria-label={t("cab.biblio.entries")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={vue === "ecritures"}
-              onClick={() => setVue("ecritures")}
-            >
-              {t("cab.biblio.entries")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={vue === "controles"}
-              onClick={() => setVue("controles")}
-            >
-              {t("cab.biblio.fiscal")}
-            </button>
-          </div>
-          {vue === "controles" ? (
-            <ControlesComptables cabinetId={org.id} pieceId={pieceId} />
-          ) : null}
-          <div hidden={vue !== "ecritures"} className="space-y-3">
-            {/*
-             * L'écriture, et les gestes du comptable : valider ou forcer,
-             * retourner. Aucun n'attend le client (« Malica sans blocage »).
-             * La table repart de ce qui existe à chaque changement : écriture
-             * prise en charge, proposition du Socle, ou rien.
-             */}
-            {ecritures.isPending || (extraction && proposition.isPending) ? (
-              <EmptyState>{t("common.loading")}</EmptyState>
-            ) : vivante?.inscritePar ? (
-              // Inscrite par la comptabilité précédente : elle se lit (7.3).
-              <EcritureDuConfrere
-                ecriture={vivante}
-                pieceId={pieceId}
-                inscritePar={vivante.inscritePar}
-              />
-            ) : (
-              <EcritureDuCabinet
-                key={`${vivante?.id ?? "-"}|${proposition.data?.ok ? "p" : "r"}`}
-                pieceId={pieceId}
-                clientId={piece.tenantId}
-                statut={statut}
-                suivi={dossier.data.suivi}
-                vivante={vivante}
-                proposition={proposition.data}
-                typeAEtablir={typeAEtablir}
-                sens={sensATrancher ? { lu: sensLu } : null}
-                dateLue={dateLue ?? null}
-                libellePropose={libellePropose}
-                plan={plan.data ?? []}
-                decimales={decimales}
-                motifs={motifs.data ?? []}
-                codesDeTaxe={codesDeTaxe.data ?? []}
-                illisible={dossier.data.ecritureIllisible ?? false}
-                onRetournee={setRetourEnvoye}
-                onInscrite={() =>
-                  suivante ? allerA(suivante.pieceId) : void navigate({ to: "/cabinet" })
-                }
-              />
-            )}
-
-            <CeQueLeLecteurALu pieceId={pieceId} />
-
-            <SectionRepliable
-              titre={t("cab.review.audit")}
-              ouvert={journalOuvert}
-              onBascule={() => setJournalOuvert((o) => !o)}
-              resume={<span className="num">{(audit.data ?? []).length}</span>}
-            >
+          {vue === "journal" ? (
+            <div id="revue-panneau-journal" role="tabpanel" aria-labelledby="revue-onglet-journal">
               {(audit.data ?? []).length === 0 ? (
                 <EmptyState>{t("cab.review.audit.empty")}</EmptyState>
               ) : (
@@ -1329,8 +1326,17 @@ function CabinetReviewDeLaPiece() {
                   ))}
                 </ul>
               )}
-            </SectionRepliable>
-          </div>
+            </div>
+          ) : null}
+          {vue === "controles" ? (
+            <div
+              id="revue-panneau-controles"
+              role="tabpanel"
+              aria-labelledby="revue-onglet-controles"
+            >
+              <ControlesComptables cabinetId={org.id} pieceId={pieceId} />
+            </div>
+          ) : null}
         </section>
       </div>
 

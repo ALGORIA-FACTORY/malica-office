@@ -2608,7 +2608,9 @@ export const ar: Dict = {
   "cab.review.contenu": "محتوى ملف هذه الوثيقة",
   "cab.review.contenu.articles": "تفاصيل الفاتورة",
   "cab.review.contenu.paiements": "الخلاصات والمؤيدات",
-  "cab.review.contenu.joints": "الوثائق المرفقة",
+  "cab.review.onglet.ecriture": "القيد",
+  "cab.review.detail.vide": "لم تُسجّل القراءة أيّ سطر ولا أيّ تنبيه على هذه الوثيقة.",
+  "cab.review.reglements.vide": "لا يرافق هذه الوثيقة أيّ خلاص ولا أيّ مؤيّد.",
   "refus.ecriture.doublon":
     "هذه الفاتورة مسجَّلة محاسبيًا: نفس المورد ونفس الرقم ونفس المبلغ. قيد ثانٍ سيحتسبها مرتين.",
   "refus.ecriture.reimputer":

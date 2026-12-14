@@ -51,7 +51,6 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.tooLarge":
     "This file exceeds the size of a ZIP archive (4 GB). Narrow the period or selection.",
   "cab.biblio.missing": "A document is unavailable or no longer authorized. Refresh the file.",
-  "cab.biblio.entries": "Entries",
   "cab.biblio.fiscal": "Checks",
   "cab.biblio.checksHint":
     "These checks come from the latest analysis. They are not a comprehensive tax validation: VAT, withholding, stamp duty, FODEC and other applicable obligations still require expert review.",

@@ -448,6 +448,7 @@ for (const largeur of [390, 1440]) {
     await ouvrirLeClient(page, /SOTUMAG/);
     await ouvrirLesPremieresPieces(page);
     await page.locator(".cab-doclib-documents li").first().locator("a").first().click();
+    await page.getByRole("tab", { name: /^Règlements et justificatifs/ }).click();
     const inscription = page
       .getByText("Règlement fournisseur · ESSAI-PARTIEL", { exact: true })
       .locator("..")
@@ -622,14 +623,15 @@ test("au clic : chaque client de la journée mène à une pièce", async ({ page
   const carte = await carteDuClient(page);
   await carte.locator('a[href*="/cabinet/piece/"]').first().click();
   await expect(page).toHaveURL(/\/cabinet\/piece\//);
-  await expect(page.getByRole("tab", { name: "Écritures" })).toBeVisible({ timeout: 20_000 });
-  // Le journal de la pièce se replie et se déplie.
-  const journal = page.getByRole("button", { name: "Journal de la pièce" });
-  await expect(journal).toHaveAttribute("aria-expanded", "false");
+  const ecriture = page.getByRole("tab", { name: "Écriture", exact: true });
+  await expect(ecriture).toBeVisible({ timeout: 20_000 });
+  // Le journal de la pièce est un onglet de la revue, comme sur la maquette.
+  const journal = page.getByRole("tab", { name: /^Journal de la pièce/ });
+  await expect(journal).toHaveAttribute("aria-selected", "false");
   await journal.click();
-  await expect(journal).toHaveAttribute("aria-expanded", "true");
-  await journal.click();
-  await expect(journal).toHaveAttribute("aria-expanded", "false");
+  await expect(journal).toHaveAttribute("aria-selected", "true");
+  await ecriture.click();
+  await expect(ecriture).toHaveAttribute("aria-selected", "true");
 });
 
 test("au clic : l'écriture proposée se lit, se modifie, se valide et passe à la suite", async ({

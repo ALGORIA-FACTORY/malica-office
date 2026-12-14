@@ -53,7 +53,6 @@ export const frBibliotheque = {
     "Ce dossier dépasse la taille d’une archive ZIP (4 Go). Réduisez la période ou la sélection.",
   "cab.biblio.missing":
     "Un document est indisponible ou n’est plus autorisé. Actualisez le dossier.",
-  "cab.biblio.entries": "Écritures",
   "cab.biblio.fiscal": "Contrôles",
   "cab.biblio.checksHint":
     "Ces contrôles proviennent de la dernière analyse. Ils ne constituent pas une validation fiscale exhaustive : TVA, retenues, timbre, FODEC et autres obligations applicables restent à vérifier par l’expert.",
