@@ -33,20 +33,22 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Mandat et honoraires", exact: true })).toBeVisible();
 });
 
-test("l'ancienne page Honoraires mène à la vue Facturation, Abonnements a sa page", async ({
+test("Honoraires a sa page à trois vues, Abonnements mène à la facture Malica", async ({
   page,
 }) => {
-  await page.goto("/cabinet/honoraires");
-  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
-  await expect(page.getByRole("tab", { name: "Facturation", exact: true })).toHaveAttribute(
-    "aria-selected",
+  // Honoraires est un onglet de Dossiers (maquette du 13 décembre 2026).
+  await page.goto("/cabinet/honoraires?vue=facturation");
+  await expect(page.getByRole("heading", { name: "Honoraires", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Facturation/ })).toHaveAttribute(
+    "aria-pressed",
     "true",
   );
+  await expect(page.getByRole("heading", { name: "Honoraires et mandats" })).toBeVisible();
   // Les abonnements des sociétés ont leur page (refonte, lot 9) ; la facture Malica y mène.
   await page.goto("/cabinet/abonnements");
   await expect(page.getByRole("heading", { name: "Abonnements", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Facture Malica", exact: true }).click();
-  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
+  await expect(page).toHaveURL(/\/cabinet\/honoraires\?vue=malica$/);
 });
 
 test("une panne du portefeuille ne devient pas un mandat vide et la relance retrouve les dossiers", async ({
@@ -237,7 +239,7 @@ test("la bibliothèque ouvre les documents réels et prépare une sélection", a
 });
 
 for (const largeur of [390, 1440]) {
-  test(`clients : fiche à cinq onglets et vue Facturation à ${largeur} px`, async ({
+  test(`clients : fiche à cinq onglets, puis la facturation à ${largeur} px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: largeur, height: 900 });
@@ -258,7 +260,8 @@ for (const largeur of [390, 1440]) {
       );
     }
     await fiche.getByRole("button", { name: "Fermer", exact: true }).first().click();
-    await page.getByRole("tab", { name: "Facturation", exact: true }).click();
+    // La facturation vit dans la page Honoraires (maquette du 13 décembre 2026).
+    await page.goto("/cabinet/honoraires?vue=facturation");
     await expect(page.getByRole("heading", { name: "Honoraires et mandats" })).toBeVisible();
     const debordement = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
