@@ -54,6 +54,7 @@ pub fn affiner(
     rangs: &[Vec<usize>],
     grille: &Grille,
     designation: &str,
+    lex: &super::Lexique,
 ) {
     let Some(d) = grille.champs.iter().position(|c| c.code == designation) else {
         return;
@@ -436,13 +437,10 @@ pub fn affiner(
             .as_ref()
             .and_then(|c| c.refs.first())
             .and_then(jeton_de);
-        let pris = super::sans_la_remise(&pris, remise, jetons);
+        let pris = super::sans_la_remise(&pris, remise, jetons, lex);
         l.designation = (!pris.is_empty()).then(|| {
             Cite::lue(
-                pris.iter()
-                    .map(|&i| jetons[i].texte.trim())
-                    .collect::<Vec<_>>()
-                    .join(" "),
+                crate::entree::texte_joint(pris.iter().map(|&i| &jetons[i])),
                 pris.iter()
                     .map(|&i| RefJeton {
                         page: jetons[i].page,

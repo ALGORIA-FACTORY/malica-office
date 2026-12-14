@@ -109,4 +109,24 @@ describe("aucun motif de lecture ne s'emballe", { skip: !BASE }, () => {
     }
     assert.deepEqual(lents, []);
   });
+
+  // Le motif du pourcentage d'une ligne (`ref.lexique_des_lignes`, Lot 2) est lu par le moteur en
+  // Rust, dont la crate `regex` ne revient jamais en arrière ; il passe tout de même ici, pour qu'un
+  // motif saisi en base reste sûr partout où on le relit.
+  it(`the line percentage motif of ref.lexique_des_lignes answers a hostile text in under ${BUDGET_MS} ms`, async () => {
+    const { rows } = await pool.query<{ forme: string }>(
+      `select forme from ref.lexique_des_lignes where genre = 'motif_pourcentage' order by forme`,
+    );
+    assert.ok(rows.length > 0, "la base porte le motif du pourcentage d'une ligne");
+    const lents: string[] = [];
+    for (const { forme } of rows) {
+      const expression = new RegExp(forme, "u");
+      for (const longueur of LONGUEURS)
+        for (const texte of textesHostiles(forme, longueur)) {
+          const duree = laPlusRapide(expression, texte);
+          if (duree >= BUDGET_MS) lents.push(`${duree.toFixed(0)} ms sur ${texte.length} signes`);
+        }
+    }
+    assert.deepEqual(lents, []);
+  });
 });

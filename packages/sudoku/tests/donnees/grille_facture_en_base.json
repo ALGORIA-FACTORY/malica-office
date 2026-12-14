@@ -1230,6 +1230,11 @@
      "prix": "prix_unitaire_ht",
      "taux": "taux_tva_ligne?",
      "total": "total_ht",
+     "formes": [
+      "produit",
+      "produit_remise",
+      "produit_ttc"
+     ],
      "remise": "remise_ligne?",
      "montant": "montant_ligne_ht",
      "prix_ttc": "prix_unitaire_ttc?",
@@ -1619,6 +1624,36 @@
    "tva": [
     "EXO",
     "EXPORT"
+   ]
+  },
+  "lexique_des_lignes": {
+   "motif_pourcentage": "^\\(?(?:(?<e>\\d+)(?:[.,](?<d>\\d+))?%|%(?<e2>\\d+))\\)?[.,;]?$",
+   "marques_pourcentage": [
+    "%"
+   ],
+   "annotations_ouvrantes": [
+    "("
+   ],
+   "annotations_fermantes": [
+    ")"
+   ],
+   "mots_d_une_lettre": [
+    "a",
+    "d",
+    "l",
+    "x",
+    "y",
+    "à"
+   ],
+   "operateurs_produit": [
+    "*",
+    "@",
+    "x",
+    "×"
+   ],
+   "prefixes_taux": [
+    "T",
+    "TVA"
    ]
   },
   "charges": [

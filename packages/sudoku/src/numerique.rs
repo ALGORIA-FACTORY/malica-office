@@ -87,6 +87,10 @@ pub struct Solveur<'a> {
     pub combinaisons: u64,
     pub depasse: bool,
     pub solutions: Vec<Solution>,
+    /// La recherche s'arrête à la première solution : le diagnostic d'une abstention ne
+    /// demande que « une affectation ferme-t-elle ? » (`lib.rs`, `diagnostiquer`). Jamais
+    /// pour la recherche qui décide.
+    une_suffit: bool,
 }
 
 fn combinaisons_k(n: usize, k: usize) -> Vec<Vec<usize>> {
@@ -180,6 +184,7 @@ impl<'a> Solveur<'a> {
             combinaisons: 0,
             depasse: false,
             solutions: Vec::new(),
+            une_suffit: false,
         }
     }
 
@@ -392,7 +397,7 @@ impl<'a> Solveur<'a> {
     }
 
     fn noeud(&mut self, e: Etat) {
-        if self.depasse {
+        if self.depasse || (self.une_suffit && !self.solutions.is_empty()) {
             return;
         }
         for cp in &self.m.contraintes {
@@ -707,6 +712,11 @@ impl<'a> Solveur<'a> {
     /// L'exonération totale peut se chercher sans zéro imprimé (`lib.rs` en garde les
     /// conditions : la mention lue, aucune TVA chiffrée sous son libellé, chaque montant de
     /// la lecture sous le sien).
+    /// Voir `une_suffit`.
+    pub fn arreter_a_la_premiere(&mut self) {
+        self.une_suffit = true;
+    }
+
     pub fn permettre_l_exoneration_sans_zero(&mut self) {
         self.exo_sans_zero = true;
     }

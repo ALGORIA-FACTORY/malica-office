@@ -602,11 +602,7 @@ impl<'a> Page<'a> {
     }
 
     fn texte(&self, jetons: &[usize]) -> String {
-        jetons
-            .iter()
-            .map(|&i| self.j[i].texte.trim())
-            .collect::<Vec<_>>()
-            .join(" ")
+        crate::entree::texte_joint(jetons.iter().map(|&i| &self.j[i]))
     }
 
     /// Les champs dont un repère égale exactement ce libellé.

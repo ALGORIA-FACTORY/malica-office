@@ -26,7 +26,7 @@
 mod colonnes;
 mod milieu;
 
-use crate::entree::{Entree, Grille, Jeton};
+use crate::entree::{Entree, Grille, Jeton, LexiqueDesLignes};
 use crate::valeurs::{div_arrondi, CENT, PPM};
 use crate::{ChampSortie, RefJeton};
 use regex::Regex;
@@ -36,6 +36,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Le nom de l'op dans le langage des preuves.
 pub const OP: &str = "lignes";
+
+/// Les formes d'équation de ligne que le moteur sait jouer ; la grille déclare les siennes
+/// (`formes` de la preuve). q × p = m ; q × p × (1 − r) = m ; q × p ÷ (1 + t) = m.
+const FORME_PRODUIT: &str = "produit";
+const FORME_PRODUIT_REMISE: &str = "produit_remise";
+const FORME_PRODUIT_TTC: &str = "produit_ttc";
+const FORMES: [&str; 3] = [FORME_PRODUIT, FORME_PRODUIT_REMISE, FORME_PRODUIT_TTC];
 
 /// Plafond des combinaisons de triplets explorées ; au-delà, les lignes sont signalées.
 const PLAFOND_COMBINAISONS: u64 = 100_000;
@@ -123,6 +130,35 @@ pub struct LignesSortie {
     /// quantité, son prix et son montant, sans rangée ambiguë laissée de côté ?
     #[serde(skip_serializing_if = "Option::is_none")]
     pub complet: Option<bool>,
+    /// Pourquoi les lignes ne sont pas prouvées (trace, Lot 1 du 14 décembre 2026) :
+    /// `attend_un_total_prouve` (elles ferment seules, aucun total n'est prouvé),
+    /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
+    /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
+    /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
+    /// Une trace : elle ne change aucune décision. Dans la passe d'ombre de la découpe
+    /// seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
+    /// (`garder_les_lignes_de_l_ombre`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pourquoi: Option<&'static str>,
+    /// Les montants lus forts qu'aucune ligne ni aucun champ ne cite, chacun avec la raison
+    /// tirée de sa rangée (`seul_sur_sa_rangee`, `sans_triplet`, `plusieurs_triplets`,
+    /// `rangee_ecartee`). Une trace : rien n'en est affirmé.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub montants_non_cites: Vec<MontantNonCite>,
+    /// Lignes prouvées : les appuis de chaque montant sont-ils disjoints, le montant exclu ?
+    /// Le produit (jetons de la quantité et du prix) et la somme (jetons du total et des
+    /// autres montants) ne partagent aucun jeton. Une mesure : elle ne change aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appuis_disjoints: Option<bool>,
+}
+
+/// Un montant lu fort que rien ne cite, et pourquoi.
+#[derive(Serialize, Clone)]
+pub struct MontantNonCite {
+    pub page: u32,
+    pub ordinal: u32,
+    pub valeur: String,
+    pub raison: &'static str,
 }
 
 /// L'op lue dans la grille.
@@ -228,6 +264,24 @@ pub fn lire_op(grille: &Grille, e: &Value) -> Result<OpLignes, String> {
         }
         None => None,
     };
+    // Les formes d'équation que la grille déclare (`formes`, Lot 2 du 14 décembre 2026),
+    // parmi celles que le moteur sait jouer. `produit` est exigée ; sans `produit_remise`,
+    // la remise n'est pas lue ; sans `produit_ttc`, le prix TTC non plus.
+    let formes: Vec<&str> = e
+        .get("formes")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "clé « formes » manquante".to_string())?
+        .iter()
+        .map(|f| f.as_str().ok_or_else(|| "forme non textuelle".to_string()))
+        .collect::<Result<_, _>>()?;
+    if let Some(f) = formes.iter().find(|f| !FORMES.contains(f)) {
+        return Err(format!("forme « {f} » inconnue du moteur"));
+    }
+    if !formes.contains(&FORME_PRODUIT) {
+        return Err(format!("forme « {FORME_PRODUIT} » absente"));
+    }
+    let remise = remise.filter(|_| formes.contains(&FORME_PRODUIT_REMISE));
+    let prix_ttc = prix_ttc.filter(|_| formes.contains(&FORME_PRODUIT_TTC));
     let champs_lignes = [
         "designation",
         "quantite",
@@ -675,12 +729,150 @@ pub(crate) fn rangees_selon(jetons: &[Jeton], hauteur: fn(f64, f64) -> f64) -> V
     rangs
 }
 
+/// Une forme du lexique, prête à chercher : un signe seul se cherche comme un caractère (la
+/// recherche d'un caractère est bien plus rapide que celle d'une sous-chaîne, et ces formes
+/// sont testées sur chaque jeton de chaque rangée), une forme plus longue comme une chaîne.
+pub(crate) enum Forme {
+    Signe(char),
+    Mot(String),
+}
+
+impl Forme {
+    fn de(texte: &str) -> Self {
+        let mut c = texte.chars();
+        match (c.next(), c.next()) {
+            (Some(signe), None) => Forme::Signe(signe),
+            _ => Forme::Mot(texte.to_string()),
+        }
+    }
+    fn dans(&self, texte: &str) -> bool {
+        match self {
+            Forme::Signe(c) => texte.contains(*c),
+            Forme::Mot(m) => texte.contains(m.as_str()),
+        }
+    }
+    fn en_tete(&self, texte: &str) -> bool {
+        match self {
+            Forme::Signe(c) => texte.starts_with(*c),
+            Forme::Mot(m) => texte.starts_with(m.as_str()),
+        }
+    }
+    fn en_fin(&self, texte: &str) -> bool {
+        match self {
+            Forme::Signe(c) => texte.ends_with(*c),
+            Forme::Mot(m) => texte.ends_with(m.as_str()),
+        }
+    }
+    fn est(&self, texte: &str) -> bool {
+        match self {
+            Forme::Signe(c) => {
+                let mut t = texte.chars();
+                t.next() == Some(*c) && t.next().is_none()
+            }
+            Forme::Mot(m) => texte == m,
+        }
+    }
+    fn compte(&self, texte: &str) -> usize {
+        match self {
+            Forme::Signe(c) => texte.matches(*c).count(),
+            Forme::Mot(m) => texte.matches(m.as_str()).count(),
+        }
+    }
+}
+
+/// Le lexique des lignes, lu du pack et prêt à servir (Lot 2 du 14 décembre 2026).
+pub(crate) struct Lexique {
+    pourcent: Regex,
+    marques: Vec<Forme>,
+    ouvrantes: Vec<Forme>,
+    fermantes: Vec<Forme>,
+    une_lettre: Vec<String>,
+    /// Les signes entre la quantité et le prix (Lot 2b) : vides dans le lexique actif.
+    operateurs: Vec<Forme>,
+    /// Les préfixes d'un taux (Lot 2b), du plus long au plus court : vides dans le lexique actif.
+    prefixes: Vec<String>,
+}
+
+impl Lexique {
+    /// Un lexique sans motif de pourcentage, ou dont le motif ne se compile pas, ne sert pas :
+    /// `lexique_incomplet` ou `lexique_illisible`.
+    fn depuis(l: &LexiqueDesLignes) -> Result<Self, &'static str> {
+        let motif = l.motif_pourcentage.as_deref().ok_or("lexique_incomplet")?;
+        let pourcent = Regex::new(motif).map_err(|_| "lexique_illisible")?;
+        let formes = |v: &[String]| v.iter().map(|f| Forme::de(f)).collect();
+        Ok(Lexique {
+            pourcent,
+            marques: formes(&l.marques_pourcentage),
+            ouvrantes: formes(&l.annotations_ouvrantes),
+            fermantes: formes(&l.annotations_fermantes),
+            une_lettre: l
+                .mots_d_une_lettre
+                .iter()
+                .map(|m| m.to_lowercase())
+                .collect(),
+            operateurs: formes(&l.operateurs_produit),
+            prefixes: {
+                let mut p: Vec<String> =
+                    l.prefixes_taux.iter().filter(|p| !p.is_empty()).cloned().collect();
+                p.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+                p
+            },
+        })
+    }
+
+    /// Le jeton n'est-il (blancs exclus) qu'un signe entre la quantité et le prix ?
+    fn operateur(&self, texte: &str) -> bool {
+        let t = texte.trim();
+        self.operateurs.iter().any(|o| o.est(t))
+    }
+
+    /// Le texte d'un taux préfixé (« T19% » → « 19% »), le plus long préfixe d'abord ; rien
+    /// sans préfixe, ou quand le préfixe est tout le texte.
+    fn sans_prefixe<'t>(&self, texte: &'t str) -> Option<&'t str> {
+        self.prefixes
+            .iter()
+            .find_map(|p| texte.strip_prefix(p.as_str()).filter(|r| !r.is_empty()))
+    }
+
+    /// Le texte porte-t-il une marque de pourcentage ?
+    fn marque(&self, texte: &str) -> bool {
+        self.marques.iter().any(|m| m.dans(texte))
+    }
+
+    /// Le texte commence-t-il (blancs exclus) par une marque de pourcentage ?
+    fn marque_en_tete(&self, texte: &str) -> bool {
+        let t = texte.trim_start();
+        self.marques.iter().any(|m| m.en_tete(t))
+    }
+
+    /// Le texte n'est-il (blancs exclus) qu'une marque de pourcentage ?
+    fn marque_seule(&self, texte: &str) -> bool {
+        let t = texte.trim();
+        self.marques.iter().any(|m| m.est(t))
+    }
+}
+
+/// Les lignes non évaluées faute de lexique.
+fn sans_lexique(pourquoi: &'static str) -> LignesSortie {
+    LignesSortie {
+        statut: "absent".into(),
+        instances: Vec::new(),
+        taux_par_base: "non_evaluable".into(),
+        deduites: None,
+        remise_globale: None,
+        complet: None,
+        pourquoi: Some(pourquoi),
+        montants_non_cites: Vec::new(),
+        appuis_disjoints: None,
+    }
+}
+
 struct Contexte<'a> {
     jetons: &'a [Jeton],
     tol: i64,
     /// 10^décimales du pack.
     unite: i128,
-    pourcent: Regex,
+    lex: Lexique,
     bareme: Vec<(String, i64)>,
     /// La grille déclare des prix TTC (`prix_ttc`).
     prix_ttc: bool,
@@ -792,8 +984,8 @@ impl Contexte<'_> {
     fn marque_pourcent(&self, rang: &[usize], k: usize) -> bool {
         let j = &self.jetons[rang[k]];
         let centre = (j.x0 + j.x1) / 2.0;
-        j.texte.contains('%')
-            || rang.get(k + 1).is_some_and(|&n| self.jetons[n].texte.trim_start().starts_with('%'))
+        self.lex.marque(&j.texte)
+            || rang.get(k + 1).is_some_and(|&n| self.lex.marque_en_tete(&self.jetons[n].texte))
             // sous l'intitulé d'une colonne de remise (« Remise », « R. ») : le « % » est dans l'en-tête
             || self.colonnes_remise.iter().any(|&(x0, x1, bas)| j.y0 >= bas && centre >= x0 && centre <= x1)
     }
@@ -805,7 +997,27 @@ impl Contexte<'_> {
             return j.montants.iter().map(|l| l.v).collect();
         }
         let t: String = j.texte.chars().filter(|c| !c.is_whitespace()).collect();
-        let Some(c) = self.pourcent.captures(&t) else {
+        self.pourcentages_du_texte(&t)
+    }
+
+    /// Les taux lus sur un jeton : ses pourcentages, ou, sans eux, ceux du texte privé d'un
+    /// préfixe de taux du lexique (« T19% », Lot 2b). Un taux préfixé n'est jamais une remise :
+    /// seuls le taux d'une ligne et le taux imprimé d'une rangée le lisent.
+    fn taux_lus(&self, j: &Jeton) -> Vec<i64> {
+        let v = self.pourcentages(j);
+        if !v.is_empty() || self.lex.prefixes.is_empty() || !j.montants.is_empty() {
+            return v;
+        }
+        let t: String = j.texte.chars().filter(|c| !c.is_whitespace()).collect();
+        self.lex
+            .sans_prefixe(&t)
+            .map(|r| self.pourcentages_du_texte(r))
+            .unwrap_or_default()
+    }
+
+    /// Les pourcentages d'un texte sans blancs, lus au motif du lexique.
+    fn pourcentages_du_texte(&self, t: &str) -> Vec<i64> {
+        let Some(c) = self.lex.pourcent.captures(t) else {
             return Vec::new();
         };
         let ent = c
@@ -948,6 +1160,15 @@ impl Contexte<'_> {
                 for pi in qi + 1..n {
                     for p in lectures(pi, true) {
                         for mi in pi + 1..n {
+                            // Le montant est l'appui indépendant de la ligne : jamais un
+                            // morceau du jeton collé qui porte sa quantité ou son prix
+                            // (découpe multiple, Lot 3).
+                            let origine = |k: usize| self.jetons[rang[k]].origine;
+                            if origine(mi).is_some()
+                                && (origine(mi) == origine(qi) || origine(mi) == origine(pi))
+                            {
+                                continue;
+                            }
                             for m in fortes(mi) {
                                 let mut candidats: Vec<Option<(usize, i64)>> = vec![None];
                                 candidats.extend(
@@ -1062,11 +1283,7 @@ impl Contexte<'_> {
             None => lignes.into_iter().flatten().collect(),
         };
         Some(Cite::lue(
-            ordre
-                .iter()
-                .map(|&k| self.jetons[k].texte.trim())
-                .collect::<Vec<_>>()
-                .join(" "),
+            crate::entree::texte_joint(ordre.iter().map(|&k| &self.jetons[k])),
             ordre.iter().map(|&k| self.cite(k)).collect(),
         ))
     }
@@ -1076,7 +1293,7 @@ impl Contexte<'_> {
     fn taux_parmi(&self, jetons: impl Iterator<Item = usize>) -> Option<TauxCite> {
         let mut trouves: Vec<(String, usize)> = Vec::new();
         for jk in jetons {
-            for v in self.pourcentages(&self.jetons[jk]) {
+            for v in self.taux_lus(&self.jetons[jk]) {
                 if let Some(c) = self.taux_de(v) {
                     trouves.push((c.to_string(), jk));
                 }
@@ -1107,7 +1324,12 @@ impl Contexte<'_> {
     }
 
     fn sortie(&self, rang: &[usize], t: &Triplet, avec_taux: bool) -> LigneSortie {
-        let avant = sans_la_remise(&rang[..t.q.0], t.r.map(|(k, _)| rang[k]), self.jetons);
+        let avant = sans_la_remise(
+            &rang[..t.q.0],
+            t.r.map(|(k, _)| rang[k]),
+            self.jetons,
+            &self.lex,
+        );
         // Une rangée arabe retournée « 19 | 1 | ملف … | 1 481,900 » : avant la quantité ne reste
         // que le taux ; la désignation suit la quantité, avant le prix (un carnet arabe, jeu des
         // factures tunisiennes du 5 décembre 2026, FACT_007). Le côté de la désignation est
@@ -1118,6 +1340,16 @@ impl Contexte<'_> {
             .filter(|k| !pris.contains(&Some(*k)))
             .map(|k| rang[k])
             .collect();
+        // « 2 x 3,500 » : entre la quantité et le prix, rien que des signes du lexique
+        // (`operateurs_produit`, Lot 2b). Ce n'est pas une désignation. Un signe parmi d'autres
+        // mots (« Câble 2,5 × 3 mm » d'une rangée retournée) reste dans la désignation.
+        let entre = if !entre.is_empty()
+            && entre.iter().all(|&k| self.lex.operateur(&self.jetons[k].texte))
+        {
+            Vec::new()
+        } else {
+            entre
+        };
         let au_milieu = !avant.iter().any(lettres) && entre.iter().any(lettres);
         let gauche = if au_milieu {
             entre.clone()
@@ -1170,20 +1402,18 @@ impl Contexte<'_> {
 /// « (remise » et « %) » restaient dans la désignation (banc sans IA du 4 novembre 2026,
 /// 100/A-07, couche de texte). L'annotation est le groupe entre parenthèses qui contient la
 /// remise, sur sa rangée ; sans parenthèses, le « % » seul qui la suit.
-/// Les mots d'une seule lettre qu'une désignation porte légitimement.
-const UNE_LETTRE: &[&str] = &["a", "à", "y", "x", "l", "d"];
 /// L'écart (en hauteurs de mot) au-delà duquel deux mots d'une rangée ne sont plus voisins.
 const ECART_DE_COLONNE: f64 = 4.0;
 
 /// Une désignation lue avec la trace d'une faute de lecture (voir l'appelant).
-fn designation_douteuse(jetons: &[&Jeton]) -> bool {
+fn designation_douteuse(jetons: &[&Jeton], lex: &Lexique) -> bool {
     let lettres = |j: &Jeton| j.texte.chars().filter(|c| c.is_alphabetic()).count();
     // une lettre seule, suivie sur sa rangée d'un mot en minuscule
     let fragment = jetons.iter().enumerate().any(|(i, j)| {
         let t = j.texte.trim();
         t.chars().count() == 1
             && t.chars().all(char::is_alphabetic)
-            && !UNE_LETTRE.contains(&t.to_lowercase().as_str())
+            && !lex.une_lettre.contains(&t.to_lowercase())
             && jetons.get(i + 1).is_some_and(|s| {
                 s.page == j.page
                     && (s.y0 - j.y0).abs() < (j.y1 - j.y0)
@@ -1196,7 +1426,8 @@ fn designation_douteuse(jetons: &[&Jeton]) -> bool {
         .map(|j| j.texte.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    let ouverte = texte.matches('(').count() > texte.matches(')').count();
+    let compte = |formes: &[Forme]| -> usize { formes.iter().map(|f| f.compte(&texte)).sum() };
+    let ouverte = compte(&lex.ouvrantes) > compte(&lex.fermantes);
     // un mot isolé sur sa rangée, loin de tous les autres
     let isole = (0..jetons.len()).any(|i| {
         let j = jetons[i];
@@ -1218,6 +1449,7 @@ pub(crate) fn sans_la_remise(
     pris: &[usize],
     remise: Option<usize>,
     jetons: &[Jeton],
+    lex: &Lexique,
 ) -> Vec<usize> {
     let Some(r) = remise else {
         return pris.to_vec();
@@ -1237,7 +1469,10 @@ pub(crate) fn sans_la_remise(
                 .partial_cmp(&jetons[b].x0)
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
-        .filter(|&&i| jetons[i].texte.trim_start().starts_with('('));
+        .filter(|&&i| {
+            let t = jetons[i].texte.trim_start();
+            lex.ouvrantes.iter().any(|o| o.en_tete(t))
+        });
     let ferme = pris
         .iter()
         .filter(|&&i| rangee(i) && jetons[i].x0 >= jr.x1 - f64::EPSILON)
@@ -1249,10 +1484,15 @@ pub(crate) fn sans_la_remise(
         })
         .copied();
     let (x0, x1) = match (ouvre, ferme) {
-        (Some(&o), Some(f)) if jetons[f].texte.trim_end().ends_with(')') => {
+        (Some(&o), Some(f))
+            if lex
+                .fermantes
+                .iter()
+                .any(|c| c.en_fin(jetons[f].texte.trim_end())) =>
+        {
             (jetons[o].x0, jetons[f].x1)
         }
-        (_, Some(f)) if jetons[f].texte.trim() == "%" => (jr.x0, jetons[f].x1),
+        (_, Some(f)) if lex.marque_seule(&jetons[f].texte) => (jr.x0, jetons[f].x1),
         _ => (jr.x0, jr.x1),
     };
     pris.iter()
@@ -1342,12 +1582,18 @@ pub fn prouver(
     champs: &BTreeMap<String, ChampSortie>,
 ) -> (LignesSortie, &'static str) {
     let pack = &entree.pack;
+    // Le lexique vient du pack (`ref.lexique_des_lignes`) : absent ou illisible, les lignes
+    // ne sont pas évaluées. Aucune valeur de repli ici.
+    let lex = match pack.lexique_des_lignes.as_ref().map(Lexique::depuis) {
+        Some(Ok(l)) => l,
+        Some(Err(pourquoi)) => return (sans_lexique(pourquoi), "non_evaluable"),
+        None => return (sans_lexique("lexique_absent"), "non_evaluable"),
+    };
     let ctx = Contexte {
         jetons: &entree.jetons,
         tol: pack.tolerance,
         unite: 10i128.pow(pack.decimales),
-        pourcent: Regex::new(r"^\(?(?:(?P<e>\d+)(?:[.,](?P<d>\d+))?%|%(?P<e2>\d+))\)?[.,;]?$")
-            .expect("motif"),
+        lex,
         bareme: op
             .bareme
             .as_ref()
@@ -1370,6 +1616,9 @@ pub fn prouver(
         deduites: None,
         remise_globale: None,
         complet: None,
+        pourquoi: None,
+        montants_non_cites: Vec::new(),
+        appuis_disjoints: None,
     };
 
     let droits = redresses(&entree.jetons);
@@ -1417,6 +1666,7 @@ pub fn prouver(
         }
     };
     let mut verdict = "verifiee";
+    let mut pourquoi: Option<&'static str> = None;
     let lu = if candidates.is_empty() {
         // aucune rangée q × p = m : seule une graine ancrée par l'en-tête peut lire le tableau
         let r = if cibles.is_empty() {
@@ -1426,10 +1676,16 @@ pub fn prouver(
         };
         match r {
             Some(r) => r,
-            None => return (vide("absent"), "non_evaluable"),
+            None => {
+                let mut l = vide("absent");
+                l.pourquoi = Some("aucune_rangee");
+                l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
+                return (l, "non_evaluable");
+            }
         }
     } else if cibles.is_empty() {
         verdict = "non_evaluable";
+        pourquoi = Some("attend_un_total_prouve");
         lues_sans_preuve(&candidates)
     } else {
         let lues = lues_sans_preuve(&candidates);
@@ -1444,6 +1700,11 @@ pub fn prouver(
                 Some(r) => r,
                 None => {
                     verdict = st;
+                    pourquoi = Some(match st {
+                        "echec" => "somme_en_ecart",
+                        "indeterminee" => "plusieurs_sommes",
+                        _ => "hors_budget",
+                    });
                     lues
                 }
             },
@@ -1461,6 +1722,7 @@ pub fn prouver(
         &rangs,
         &entree.grille,
         &op.designation,
+        &ctx.lex,
     );
     // Les chiffres d'une ligne sont prouvés par le calcul ; sa désignation ne l'est par
     // rien. Un mot que l'OCR lit sans assurance (« كاء » pour « كراء ») ferait une
@@ -1509,14 +1771,17 @@ pub fn prouver(
             .iter()
             .filter_map(|r| par_ref.get(&(r.page, r.ordinal)).copied())
             .collect();
-        if designation_douteuse(&jetons) {
+        if designation_douteuse(&jetons, &ctx.lex) {
             d.statut = Some("incertain");
         }
     }
     colonnes::douter_des_bords(&mut instances, &droits, &entree.grille, &op.designation);
     if !prouvees {
         if instances.is_empty() {
-            return (vide("signale"), verdict);
+            let mut l = vide("signale");
+            l.pourquoi = pourquoi;
+            l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
+            return (l, verdict);
         }
         // Tout est-il lu ? Chaque ligne a sa désignation, sa quantité, son prix et son
         // montant ; et, de la première à la dernière ligne lue (à une rangée près), aucune
@@ -1562,6 +1827,7 @@ pub fn prouver(
             && instances
                 .iter()
                 .all(|l| l.designation.is_some() && l.quantite.is_some() && l.prix.is_some());
+        let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
         let sortie = LignesSortie {
             statut: "signale".into(),
             instances,
@@ -1569,6 +1835,9 @@ pub fn prouver(
             deduites: None,
             remise_globale: None,
             complet: Some(complet),
+            pourquoi,
+            montants_non_cites,
+            appuis_disjoints: None,
         };
         return (sortie, verdict);
     }
@@ -1579,6 +1848,8 @@ pub fn prouver(
         .map(Vec::as_slice)
         .unwrap_or_default();
     let taux_par_base = verifier_taux(op, champs, nuls, &mut instances);
+    let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
+    let appuis_disjoints = Some(appuis_disjoints(&instances, op, champs));
     let sortie = LignesSortie {
         statut: "prouve".into(),
         instances,
@@ -1586,8 +1857,159 @@ pub fn prouver(
         deduites: (deduites > 0).then_some(deduites),
         remise_globale,
         complet: None,
+        pourquoi: None,
+        montants_non_cites,
+        appuis_disjoints,
     };
     (sortie, "verifiee")
+}
+
+/// La garde des lignes d'une passe d'ombre (Lot 3, 14 décembre 2026) : des lignes prouvées
+/// sur des morceaux de jetons ne restent prouvées que si chaque cellule est lue (aucune
+/// déduite), si les appuis de chaque montant sont disjoints et si les taux ne sont pas
+/// contredits par les bases. Sinon elles sont rendues signalées, avec leur raison dans
+/// `pourquoi` : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`. Le banc des
+/// mutations collées (lecture OCR corrompue des jetons collés) a trouvé trois lignes
+/// prouvées fausses sans elle : une quantité coupée (« 1 0x5,860 ») lue 1, et le prix
+/// déduit du montant. Elle ne joue que sur la sortie de l'ombre : l'actif n'est pas touché.
+pub fn garder_les_lignes_de_l_ombre(l: &mut LignesSortie) {
+    if l.statut != "prouve" {
+        return;
+    }
+    let raison = if l.deduites.is_some() {
+        "cellule_deduite"
+    } else if l.appuis_disjoints == Some(false) {
+        "appuis_non_disjoints"
+    } else if l.taux_par_base == "echec" {
+        "taux_contredits"
+    } else {
+        return;
+    };
+    l.statut = "signale".into();
+    l.pourquoi = Some(raison);
+}
+
+/// Les montants lus forts que ni une ligne ni un champ du centre ne citent, chacun avec la
+/// raison que sa rangée en donne. Une trace (Lot 1, 14 décembre 2026) : elle ne lit rien de
+/// plus et n'affirme rien.
+fn non_cites(
+    ctx: &Contexte,
+    droits: &[Jeton],
+    rangs: &[Vec<usize>],
+    instances: &[LigneSortie],
+    champs: &BTreeMap<String, ChampSortie>,
+) -> Vec<MontantNonCite> {
+    let mut cites: BTreeSet<(u32, u32)> = BTreeSet::new();
+    for l in instances {
+        for c in [
+            Some(&l.montant),
+            l.quantite.as_ref(),
+            l.prix.as_ref(),
+            l.remise.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            cites.extend(c.refs.iter().map(|r| (r.page, r.ordinal)));
+        }
+    }
+    for c in champs.values() {
+        cites.extend(c.refs.iter().map(|r| (r.page, r.ordinal)));
+        for i in c.instances.iter().flatten() {
+            cites.extend(i.refs.iter().map(|r| (r.page, r.ordinal)));
+        }
+    }
+    let mut out = Vec::new();
+    for r in rangs {
+        let fortes: Vec<usize> = r
+            .iter()
+            .copied()
+            .filter(|&k| droits[k].montants.iter().any(|m| m.forte))
+            .collect();
+        if fortes.is_empty() {
+            continue;
+        }
+        let ts = ctx.triplets(r, true);
+        for k in fortes {
+            let j = &droits[k];
+            if cites.contains(&(j.page, j.ordinal)) {
+                continue;
+            }
+            let dans = ts
+                .iter()
+                .filter(|t| [r[t.q.0], r[t.p.0], r[t.m.0]].contains(&k))
+                .count();
+            let raison = if dans > 0 && ts.len() > 1 {
+                "plusieurs_triplets"
+            } else if dans > 0 {
+                "rangee_ecartee"
+            } else if r
+                .iter()
+                .filter(|&&x| droits[x].montants.iter().any(|m| m.forte))
+                .count()
+                >= 2
+            {
+                "sans_triplet"
+            } else {
+                "seul_sur_sa_rangee"
+            };
+            let valeur = j
+                .montants
+                .iter()
+                .find(|m| m.forte)
+                .map(|m| m.v.to_string())
+                .unwrap_or_default();
+            out.push(MontantNonCite {
+                page: j.page,
+                ordinal: j.ordinal,
+                valeur,
+                raison,
+            });
+        }
+    }
+    out
+}
+
+/// Les appuis de chaque ligne prouvée sont-ils disjoints, le montant exclu ? Le chemin du
+/// produit (jetons de la quantité et du prix) et celui de la somme (jetons du total prouvé
+/// et des montants des autres lignes) ne partagent aucun jeton ; un total sans jeton cité
+/// (déduit) n'est pas un appui. Une mesure (Lot 1) : elle ne change aucune décision.
+fn appuis_disjoints(
+    instances: &[LigneSortie],
+    op: &OpLignes,
+    champs: &BTreeMap<String, ChampSortie>,
+) -> bool {
+    let refs = |c: Option<&Cite>| -> BTreeSet<(u32, u32)> {
+        c.map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)).collect())
+            .unwrap_or_default()
+    };
+    let total: BTreeSet<(u32, u32)> = [Some(op.montant_total.as_str()), op.total_brut.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|c| champs.get(c))
+        .filter(|c| c.statut == "prouve")
+        .flat_map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)))
+        .collect();
+    if total.is_empty() {
+        return false;
+    }
+    instances.iter().enumerate().all(|(i, l)| {
+        let produit: BTreeSet<(u32, u32)> = refs(l.quantite.as_ref())
+            .union(&refs(l.prix.as_ref()))
+            .copied()
+            .collect();
+        if produit.is_empty() {
+            return false;
+        }
+        let mut somme = total.clone();
+        for (k, autre) in instances.iter().enumerate() {
+            if k != i {
+                somme.extend(refs(Some(&autre.montant)));
+            }
+        }
+        let m = refs(Some(&l.montant));
+        produit.is_disjoint(&somme) && produit.is_disjoint(&m) && somme.is_disjoint(&m)
+    })
 }
 
 /// La stratégie de toujours : toutes les rangées candidates sont des lignes. Rend les

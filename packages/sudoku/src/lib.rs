@@ -31,6 +31,11 @@ use valeurs::Domaine;
 /// Plafond de combinaisons par défaut, quand l'entrée n'en fixe pas.
 const PLAFOND_DEFAUT: u64 = 200_000;
 
+/// Plafond de chaque recherche du diagnostic d'une abstention, quand l'entrée n'en fixe pas :
+/// le diagnostic est une trace, il ne doit pas coûter plus que la décision (Lot 1, borne de
+/// temps +10 % au p95).
+const PLAFOND_D_UN_ESSAI: u64 = 3_000;
+
 #[derive(Serialize, Clone, PartialEq, Eq)]
 pub struct RefJeton {
     pub page: u32,
@@ -79,6 +84,59 @@ pub struct Sortie {
     /// CONFIRME l'un d'eux peut trancher le duel ; elle ne remplace jamais rien (R1).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub duels: Vec<Duel>,
+    /// Une pièce qui n'est pas `prouvee` : le genre de son abstention (trace, Lot 1 du
+    /// 14 décembre 2026). Absent d'une pièce prouvée et d'une entrée invalide (`raison` la dit).
+    /// Une trace : elle ne change aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abstention: Option<Abstention>,
+    /// Les passes d'ombre demandées par l'entrée (`entree.ombre`), chacune avec sa propre
+    /// sortie. Absent sans ombre demandée. La décision active est celle des champs ci-dessus :
+    /// une passe d'ombre ne la change jamais (Lot 2b du 14 décembre 2026).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ombre: Option<OmbreSortie>,
+}
+
+/// Les sorties des passes d'ombre.
+#[derive(Serialize)]
+pub struct OmbreSortie {
+    /// La pièce rejouée avec le lexique des lignes d'ombre (`entree.ombre.lexique_des_lignes`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lexique_des_lignes: Option<Box<Sortie>>,
+    /// La pièce rejouée avec les morceaux des jetons collés (`entree.ombre.decoupe_multiple`,
+    /// Lot 3) : `{ sortie, segments }`. Absente quand aucun jeton n'a de morceaux.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decoupe_multiple: Option<serde_json::Value>,
+}
+
+/// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
+/// - `ambigu` : plusieurs lectures ferment toutes les preuves ;
+/// - `refuse_par_une_garde` : une lecture fermait, une garde l'a écartée (`garde`) ;
+/// - `insuffisant` : rien d'exécutable, rien de vérifié, ou une preuve que les jetons lus ne
+///   ferment pas même seule (`seules_impossibles`) ;
+/// - `conflit` : chaque preuve ferme seule, pas ensemble ; `contradiction` en nomme un
+///   ensemble (minimal par retrait, au sens du solveur, quand `au_bout`) ;
+/// - `hors_budget` : un plafond de combinaisons est atteint, celui de la recherche ou
+///   (`budget: diagnostic`) celui du diagnostic avant que le genre soit établi.
+#[derive(Serialize, Clone, Default)]
+pub struct Abstention {
+    pub genre: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub garde: Option<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seules_impossibles: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contradiction: Vec<String>,
+    /// Le diagnostic est-il allé au bout sans toucher son plafond : la liste
+    /// `seules_impossibles` est complète, l'ensemble `contradiction` est minimal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub au_bout: Option<bool>,
+    /// `hors_budget` : `recherche` ou `diagnostic`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<&'static str>,
+    /// Pièce `ambigu` : les preuves indépendantes, lues sur la pièce, qui pourraient
+    /// départager (le montant en lettres, les lignes). Rien n'est départagé ici.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub departage: Vec<String>,
 }
 
 /// Deux jetons d'un même champ en duel entre les solutions restantes d'une pièce `ambigue`.
@@ -103,28 +161,203 @@ fn erreur(m: String) -> String {
         parties: None,
         par_lettres: None,
         duels: Vec::new(),
+        abstention: None,
+        ombre: None,
     };
     serde_json::to_string(&s).unwrap_or_default()
 }
 
 /// Point d'entrée : JSON du contrat §3 en entrée, JSON du contrat §4 en sortie.
 pub fn solve(input_json: &str) -> String {
-    let mut entree: Entree = match serde_json::from_str(input_json) {
+    let entree: Entree = match serde_json::from_str(input_json) {
         Ok(e) => e,
         Err(e) => return erreur(format!("entrée invalide : {e}")),
     };
-    entree.retenir_les_substitutions();
-    let sortie = resoudre_et_oublier(&entree).map(|s| {
-        if s.issue == "aucune" && s.solutions == 0 {
-            par_les_lettres(input_json, &entree).unwrap_or(s)
-        } else {
-            s
+    let ombre_du_lexique = entree
+        .ombre
+        .as_ref()
+        .is_some_and(|o| o.lexique_des_lignes.is_some());
+    let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
+    let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
+        if ombre_du_lexique || ombre_de_la_decoupe {
+            let ombre = OmbreSortie {
+                lexique_des_lignes: ombre_du_lexique
+                    .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
+                    .flatten(),
+                decoupe_multiple: ombre_de_la_decoupe
+                    .then(|| passe_d_ombre_de_la_decoupe(input_json))
+                    .flatten(),
+            };
+            // aucune passe n'a rien rendu : pas de champ `ombre`
+            if ombre.lexique_des_lignes.is_some() || ombre.decoupe_multiple.is_some() {
+                s.ombre = Some(ombre);
+            }
         }
+        s
     });
     match sortie {
         Ok(s) => serde_json::to_string(&s).unwrap_or_else(|e| erreur(format!("sortie : {e}"))),
         Err(m) => erreur(m),
     }
+}
+
+/// La résolution d'une entrée lue, dans l'ordre de toujours : la recherche, puis, quand
+/// rien ne ferme, les lettres.
+fn resoudre_l_entree(input_json: &str, mut entree: Entree) -> Result<Sortie, String> {
+    entree.retenir_les_substitutions();
+    resoudre_et_oublier(&entree).map(|s| {
+        if s.issue == "aucune" && s.solutions == 0 {
+            par_les_lettres(input_json, &entree).unwrap_or(s)
+        } else {
+            s
+        }
+    })
+}
+
+/// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y
+/// devient `o × PAS`, et son morceau `i` (à partir de 1) `o × PAS + i`. L'ordre de lecture et
+/// les plages (`date_fin`, `fin`) se gardent ; la sortie rend à chaque citation son ordinal.
+const PAS_DES_MORCEAUX: u64 = 16;
+
+/// La passe d'ombre de la découpe multiple (Lot 3) : la même entrée, sans ombre, où chaque
+/// jeton collé (deux morceaux ou plus, lus par l'adaptateur) est remplacé par ses morceaux.
+/// Un morceau garde la rangée de son jeton ; sa place sur la rangée suit ses caractères. Il
+/// porte l'origine de son jeton : deux morceaux d'un même jeton ne sont jamais deux appuis
+/// indépendants (`lignes`). Un jeton qui porte une date, un identifiant ou un montant en
+/// lettres ne se découpe pas. Aucun jeton à découper : rien (la sortie serait l'active).
+fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
+    use serde_json::{json, Value};
+    let mut v: Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    let jetons = objet.get_mut("jetons")?.as_array_mut()?;
+    let echelle = |x: &Value| x.as_u64().map(|o| Value::from(o * PAS_DES_MORCEAUX));
+    let mut morceaux_cites: Vec<Value> = Vec::new();
+    let mut nouveaux: Vec<Value> = Vec::with_capacity(jetons.len());
+    for j in jetons.drain(..) {
+        let Value::Object(mut j) = j else { return None };
+        let ordinal = j.get("ordinal")?.as_u64()?;
+        let segments = j
+            .remove("segments")
+            .and_then(|s| s.as_array().cloned())
+            .unwrap_or_default();
+        let porte_autre_chose = j.get("date").is_some_and(|d| !d.is_null())
+            || j
+                .get("identifiants")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
+            || j.get("lettres").is_some_and(|l| !l.is_null());
+        let a_decouper = segments.len() >= 2
+            && (segments.len() as u64) < PAS_DES_MORCEAUX
+            && !porte_autre_chose;
+        // L'ordinal du plan, gardé tel quel pour les écarts d'ordinaux (`Jeton::rang`).
+        j.insert("rang".into(), Value::from(ordinal));
+        if !a_decouper {
+            j.insert("ordinal".into(), echelle(&Value::from(ordinal))?);
+            if let Some(f) = j.get("date_fin").filter(|f| !f.is_null()) {
+                let f = echelle(f)?;
+                j.insert("date_fin".into(), f);
+            }
+            if let Some(ids) = j.get_mut("identifiants").and_then(Value::as_array_mut) {
+                for id in ids.iter_mut() {
+                    let f = echelle(id.get("fin")?)?;
+                    id.as_object_mut()?.insert("fin".into(), f);
+                }
+            }
+            if let Some(l) = j.get_mut("lettres").and_then(Value::as_object_mut) {
+                let f = echelle(l.get("fin")?)?;
+                l.insert("fin".into(), f);
+            }
+            nouveaux.push(Value::Object(j));
+            continue;
+        }
+        let texte = j.get("texte").and_then(Value::as_str).unwrap_or("");
+        let longueur = texte.chars().count().max(1) as f64;
+        let (x0, x1) = (
+            j.get("x0").and_then(Value::as_f64).unwrap_or(0.0),
+            j.get("x1").and_then(Value::as_f64).unwrap_or(0.0),
+        );
+        let page = j.get("page").cloned().unwrap_or(Value::Null);
+        for (i, s) in segments.iter().enumerate() {
+            let debut = s.get("debut")?.as_u64()?;
+            let fin = s.get("fin")?.as_u64()?;
+            let mut m = j.clone();
+            for cle in ["decoupes", "date_fin", "identifiants", "lettres"] {
+                m.remove(cle);
+            }
+            m.insert(
+                "ordinal".into(),
+                Value::from(ordinal * PAS_DES_MORCEAUX + i as u64 + 1),
+            );
+            m.insert("origine".into(), Value::from(ordinal * PAS_DES_MORCEAUX));
+            m.insert("texte".into(), s.get("texte")?.clone());
+            m.insert(
+                "montants".into(),
+                s.get("montants").cloned().unwrap_or_else(|| json!([])),
+            );
+            m.insert(
+                "x0".into(),
+                Value::from(x0 + (x1 - x0) * debut as f64 / longueur),
+            );
+            m.insert(
+                "x1".into(),
+                Value::from(x0 + (x1 - x0) * fin as f64 / longueur),
+            );
+            morceaux_cites.push(json!({
+                "page": page, "ordinal": ordinal, "segment": i + 1,
+                "debut": debut, "fin": fin, "texte": s.get("texte")?,
+            }));
+            nouveaux.push(Value::Object(m));
+        }
+    }
+    if morceaux_cites.is_empty() {
+        return None;
+    }
+    *jetons = nouveaux;
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
+    let mut sortie = serde_json::to_value(&sortie).ok()?;
+    rendre_les_ordinaux(&mut sortie);
+    Some(json!({ "sortie": sortie, "segments": morceaux_cites }))
+}
+
+/// Rend à chaque citation de la passe de découpe l'ordinal de son jeton ; un morceau y
+/// ajoute son rang (`segment`, à partir de 1).
+fn rendre_les_ordinaux(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(o) => {
+            if o.contains_key("page") {
+                if let Some(n) = o.get("ordinal").and_then(serde_json::Value::as_u64) {
+                    o.insert("ordinal".into(), (n / PAS_DES_MORCEAUX).into());
+                    if n % PAS_DES_MORCEAUX != 0 {
+                        o.insert("segment".into(), (n % PAS_DES_MORCEAUX).into());
+                    }
+                }
+            }
+            for x in o.values_mut() {
+                rendre_les_ordinaux(x);
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(rendre_les_ordinaux),
+        _ => {}
+    }
+}
+
+/// La passe d'ombre du lexique des lignes (Lot 2b) : la même entrée, son lexique des lignes
+/// remplacé par celui de l'ombre, sans ombre. Une pièce à part : rien de la sortie active
+/// n'en vient. Une entrée d'ombre illisible ne rend rien.
+fn passe_d_ombre_du_lexique(input_json: &str) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    let lexique = objet.remove("ombre")?.get("lexique_des_lignes")?.clone();
+    objet.get_mut("pack")?.as_object_mut()?.insert("lexique_des_lignes".into(), lexique);
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    resoudre_l_entree(&texte, entree).ok()
 }
 
 /// Le total que les chiffres ne donnent pas, les lettres le donnent (2 novembre 2026).
@@ -424,6 +657,8 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         })
     });
     let exo_sans_zero = exo.iter().any(|&e| e) && !dom.forte(0) && !tva_chiffree;
+    let exo_du_diagnostic = exo.clone();
+    let restreints_du_diagnostic = restreints.clone();
     let mut s = Solveur::new(&modele, &dom, &entree.pack, exo, restreints, plafond);
     if exo_sans_zero {
         s.permettre_l_exoneration_sans_zero();
@@ -654,9 +889,12 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     }
     .to_string();
     let mut raison = None;
+    // La garde qui a écarté une lecture qui fermait (trace, Lot 1).
+    let mut garde: Option<&'static str> = None;
     if partage_requis {
         issue = "aucune".into();
         raison = Some("une valeur imprimée une fois est lue pour deux champs".into());
+        garde = Some("valeur_partagee");
     }
     if s.depasse {
         issue = "aucune".into();
@@ -675,9 +913,11 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         _ => vec![Eval::Inconnu; modele.contraintes.len()],
     };
     // toutes les contraintes numériques sont arithmétiques : il en faut au moins une vérifiée
+    let mut rien_de_verifie = false;
     if issue == "prouvee" && !evals.contains(&Eval::Ok) {
         issue = "aucune".into();
         raison = Some("aucune preuve arithmétique vérifiée".into());
+        rien_de_verifie = true;
     }
     let mut prouvee = issue == "prouvee";
 
@@ -1132,7 +1372,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                         == Some(total)
             })
         };
-        let mut refus: Option<&str> = None;
+        let mut refus: Option<(&str, &'static str)> = None;
         for (g, gr) in modele.groupes.iter().enumerate() {
             let Some(sol) = e.g[g].as_ref() else { continue };
             let Some(t) = gr.total_base else { continue };
@@ -1160,17 +1400,24 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                 sol.instances.len() == 1 && sol.instances[0].b == Some(ht) && !sol.partielle;
             let ancre = ancre_par(&reperes[champ]);
             if sol.partielle && !lignes_ferment(ht, true) {
-                refus = Some("exonération partielle non confirmée par les lignes");
+                refus = Some((
+                    "exonération partielle non confirmée par les lignes",
+                    "exoneration_partielle_non_confirmee",
+                ));
             } else if !ancre && !lignes_ferment(ht, false) {
                 if base_seule && ancre_par(&reperes[gr.champ_base]) {
                     ht_par_la_base = true;
                 } else {
-                    refus = Some("le total HT ne porte pas son libellé");
+                    refus = Some((
+                        "le total HT ne porte pas son libellé",
+                        "total_ht_sans_libelle",
+                    ));
                 }
             }
         }
-        if let Some(r) = refus {
+        if let Some((r, code)) = refus {
             ht_par_la_base = false;
+            garde = Some(code);
             retirer_la_preuve(
                 &mut prouvee,
                 &mut issue,
@@ -1250,6 +1497,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                     .is_some_and(|v| Some(v.v) == plus_grand)
         };
         if !bases_nommees && !a_juger.into_iter().all(total_ou_maximum) {
+            garde = Some("total_sans_libelle");
             retirer_la_preuve(
                 &mut prouvee,
                 &mut issue,
@@ -1351,6 +1599,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             })
     });
     if ht_par_la_base && prouvee && !lettres_verifient {
+        garde = Some("ht_par_la_base_sans_lettres");
         retirer_la_preuve(
             &mut prouvee,
             &mut issue,
@@ -1370,6 +1619,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     if contredite && issue == "prouvee" {
         issue = "signalee".into();
         raison = Some("le montant en lettres contredit les chiffres".into());
+        garde = Some("lettres_contredisent");
         for c in champs.values_mut() {
             if c.statut == "prouve" {
                 c.statut = "signale".into();
@@ -1484,11 +1734,54 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         if retiree && issue == "prouvee" {
             issue = "signalee".into();
             raison = Some("lecteur génératif : le total n'est pas recoupé par ses lettres".into());
+            garde = Some("lecteur_generatif");
         }
     }
 
     // un duel ne se dit que d'une pièce restée ambiguë
     let duels = if issue == "ambigue" { duels } else { Vec::new() };
+
+    // ---------- L'abstention typée (trace, Lot 1) : aucune décision ne change ici ----------
+    let abstention = match issue.as_str() {
+        "prouvee" => None,
+        "ambigue" => Some(Abstention {
+            genre: "ambigu",
+            departage: departages(entree, sortie_lignes.as_ref()),
+            ..Default::default()
+        }),
+        _ if s.depasse => Some(Abstention {
+            genre: "hors_budget",
+            budget: Some("recherche"),
+            ..Default::default()
+        }),
+        _ => Some(match garde {
+            Some(g) => Abstention {
+                genre: "refuse_par_une_garde",
+                garde: Some(g),
+                ..Default::default()
+            },
+            None if rien_de_verifie || !a_chercher => Abstention {
+                genre: "insuffisant",
+                ..Default::default()
+            },
+            None if retenues.is_empty() => diagnostiquer(&Diagnostic {
+                modele: &modele,
+                dom: &dom,
+                pack: &entree.pack,
+                exo: &exo_du_diagnostic,
+                restreints: &restreints_du_diagnostic,
+                plafond: entree.plafond_du_diagnostic.unwrap_or(PLAFOND_D_UN_ESSAI),
+                exo_sans_zero,
+                grille,
+            }),
+            // une lecture fermait, écartée sans garde nommée
+            None => Abstention {
+                genre: "refuse_par_une_garde",
+                garde: Some("lecture_ecartee"),
+                ..Default::default()
+            },
+        }),
+    };
     Ok(Sortie {
         issue,
         solutions: retenues.len(),
@@ -1500,7 +1793,152 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         parties: sortie_parties,
         par_lettres: None,
         duels,
+        abstention,
+        ombre: None,
     })
+}
+
+/// Les preuves indépendantes, lues sur la pièce, qui pourraient départager une pièce
+/// ambiguë : le montant en lettres s'il est lu, les lignes si une rangée est lue. Une liste :
+/// rien n'est départagé ici (règle : jamais une valeur déduite, seulement des jetons lus).
+fn departages(entree: &Entree, lignes: Option<&lignes::LignesSortie>) -> Vec<String> {
+    let lettres_lues = !lettres::lus(entree).is_empty();
+    let lignes_lues = lignes.is_some_and(|l| !l.instances.is_empty());
+    entree
+        .grille
+        .preuves
+        .iter()
+        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+        .filter(|p| {
+            match p
+                .expression
+                .as_ref()
+                .and_then(|e| e.get("op"))
+                .and_then(|o| o.as_str())
+            {
+                Some(lettres::OP) => lettres_lues,
+                Some(lignes::OP) => lignes_lues,
+                _ => false,
+            }
+        })
+        .map(|p| p.code.clone())
+        .collect()
+}
+
+/// Ce qu'il faut pour rejouer la recherche sur une partie des contraintes.
+struct Diagnostic<'a> {
+    modele: &'a Modele,
+    dom: &'a Domaine,
+    pack: &'a entree::Pack,
+    exo: &'a [bool],
+    restreints: &'a [Option<BTreeSet<i64>>],
+    plafond: u64,
+    exo_sans_zero: bool,
+    grille: &'a entree::Grille,
+}
+
+impl Diagnostic<'_> {
+    /// La recherche sur les seules contraintes `garder` : `Some(true)` si une affectation les
+    /// ferme, `Some(false)` si aucune, `None` si le plafond tombe avant de le savoir.
+    fn ferme(&self, garder: &[usize]) -> Option<bool> {
+        let mut m = self.modele.clone();
+        m.contraintes = garder
+            .iter()
+            .map(|&i| self.modele.contraintes[i].clone())
+            .collect();
+        let mut s = Solveur::new(
+            &m,
+            self.dom,
+            self.pack,
+            self.exo.to_vec(),
+            self.restreints.to_vec(),
+            self.plafond,
+        );
+        if self.exo_sans_zero {
+            s.permettre_l_exoneration_sans_zero();
+        }
+        s.arreter_a_la_premiere();
+        s.chercher();
+        if !s.solutions.is_empty() {
+            Some(true)
+        } else if s.depasse {
+            None
+        } else {
+            Some(false)
+        }
+    }
+
+    /// Les codes des preuves des contraintes `idx`, sans doublon, dans l'ordre.
+    fn codes(&self, idx: &[usize]) -> Vec<String> {
+        let mut vus = BTreeSet::new();
+        idx.iter()
+            .map(|&i| {
+                self.grille.preuves[self.modele.contraintes[i].preuve]
+                    .code
+                    .clone()
+            })
+            .filter(|c| vus.insert(c.clone()))
+            .collect()
+    }
+}
+
+/// Aucune affectation ne ferme toutes les preuves : manque (une preuve que les jetons lus ne
+/// ferment pas même seule) ou conflit (chacune ferme seule, pas ensemble). Le conflit nomme
+/// un ensemble minimal par retrait : une contrainte n'en sort que si, sans elle, rien ne
+/// ferme encore. Chaque essai a son plafond : un essai sans réponse ne prouve rien ; il garde
+/// sa contrainte dans le conflit, et le diagnostic n'est plus `au_bout`. Sans aucune preuve
+/// impossible seule, un seul essai sans réponse sur une preuve seule laisse le genre non
+/// établi : `hors_budget` (`budget: diagnostic`), jamais un conflit supposé.
+fn diagnostiquer(d: &Diagnostic) -> Abstention {
+    let n = d.modele.contraintes.len();
+    let mut au_bout = true;
+    let mut seules = Vec::new();
+    for i in 0..n {
+        match d.ferme(&[i]) {
+            Some(false) => seules.push(i),
+            None => au_bout = false,
+            Some(true) => {}
+        }
+    }
+    if !seules.is_empty() {
+        return Abstention {
+            genre: "insuffisant",
+            seules_impossibles: d.codes(&seules),
+            au_bout: Some(au_bout),
+            ..Default::default()
+        };
+    }
+    if !au_bout {
+        return Abstention {
+            genre: "hors_budget",
+            budget: Some("diagnostic"),
+            ..Default::default()
+        };
+    }
+    let mut garde: Vec<usize> = (0..n).collect();
+    let mut k = 0;
+    while k < garde.len() {
+        let sans: Vec<usize> = garde
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != k)
+            .map(|(_, &c)| c)
+            .collect();
+        match d.ferme(&sans) {
+            Some(false) => garde = sans,
+            Some(true) => k += 1,
+            None => {
+                au_bout = false;
+                k += 1;
+            }
+        }
+    }
+    Abstention {
+        genre: "conflit",
+        contradiction: d.codes(&garde),
+        au_bout: Some(au_bout),
+        ..Default::default()
+    }
 }
 
 /// Une preuve retirée : la pièce rendue à la chaîne, ses valeurs gardées au statut signalé.

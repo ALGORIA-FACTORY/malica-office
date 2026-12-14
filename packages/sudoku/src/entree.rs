@@ -13,6 +13,14 @@ pub struct Entree {
     /// Plafond de combinaisons explorées ; au-delà, l'issue est `aucune`.
     #[serde(default)]
     pub plafond: Option<u64>,
+    /// Plafond de combinaisons de CHAQUE recherche du diagnostic d'une abstention (`lib.rs`,
+    /// `diagnostiquer`) ; au-delà, l'essai reste sans réponse. Une trace : aucune décision.
+    #[serde(default)]
+    pub plafond_du_diagnostic: Option<u64>,
+    /// Les essais en mode ombre (`lecture.ombre_*`) : chacun se joue dans une passe à part,
+    /// rendue à côté de la sortie active, qu'elle ne change pas (`lib.rs`, `solve`).
+    #[serde(default)]
+    pub ombre: Option<Ombre>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -155,6 +163,25 @@ pub struct Jeton {
     /// ne fait que choisir une coupe fournie ; il ne relit jamais le texte.
     #[serde(default)]
     pub decoupes: Vec<Decoupe>,
+    /// Le jeton d'origine d'un morceau, posé par la passe d'ombre de la découpe multiple
+    /// (Lot 3), qui lit les `segments` de l'adaptateur : deux morceaux d'un même jeton ne
+    /// sont pas deux appuis indépendants.
+    #[serde(default)]
+    pub origine: Option<u32>,
+    /// L'ordinal du jeton dans le plan, posé par la passe d'ombre de la découpe multiple, qui
+    /// renumérote les jetons (× `PAS_DES_MORCEAUX`) : un écart d'ordinaux (« une autre ligne
+    /// de la page ») se mesure sur le plan, jamais sur la renumérotation (`Jeton::rang_du_plan`).
+    #[serde(default)]
+    pub rang: Option<u32>,
+}
+
+
+impl Jeton {
+    /// L'ordinal du jeton dans le plan imprimé : `rang` dans la passe d'ombre de la découpe,
+    /// l'ordinal sinon.
+    pub fn rang_du_plan(&self) -> u32 {
+        self.rang.unwrap_or(self.ordinal)
+    }
 }
 
 impl Entree {
@@ -173,6 +200,24 @@ impl Entree {
             }
         }
     }
+}
+
+/// Le texte de jetons qui se suivent, séparés d'un blanc ; deux morceaux d'un même jeton
+/// collé (découpe multiple, Lot 3) se rejoignent sans blanc : « Vis 6x40 » reste écrit comme
+/// la pièce l'imprime.
+pub fn texte_joint<'a>(jetons: impl IntoIterator<Item = &'a Jeton>) -> String {
+    let mut texte = String::new();
+    let mut precedent: Option<Option<u32>> = None;
+    for j in jetons {
+        if let Some(origine) = precedent {
+            if origine.is_none() || origine != j.origine {
+                texte.push(' ');
+            }
+        }
+        texte.push_str(j.texte.trim());
+        precedent = Some(j.origine);
+    }
+    texte
 }
 
 impl Jeton {
@@ -381,6 +426,39 @@ pub struct Pack {
     /// qu'à NOMMER la part exonérée d'une exonération partielle prouvée par les lignes.
     #[serde(default)]
     pub taux_nuls: HashMap<String, Vec<String>>,
+    /// Le lexique des lignes d'articles (`ref.lexique_des_lignes`, Lot 2 du 14 décembre
+    /// 2026) : ce que le moteur reconnaît d'écrit sur une rangée. Absent : la preuve `lignes`
+    /// n'est pas évaluée (aucune valeur de repli dans le moteur).
+    #[serde(default)]
+    pub lexique_des_lignes: Option<LexiqueDesLignes>,
+}
+
+/// Le lexique des lignes, par genre (`ref.lexique_des_lignes.genre`).
+#[derive(Deserialize, Clone, Default)]
+pub struct LexiqueDesLignes {
+    /// Le motif d'un pourcentage écrit (« 19% », « (10%) ») : groupes `e` (entier), `d`
+    /// (décimales) ou `e2` (« %7 »).
+    #[serde(default)]
+    pub motif_pourcentage: Option<String>,
+    /// Les marques d'un pourcentage (« % »), sur le jeton ou en tête du suivant.
+    #[serde(default)]
+    pub marques_pourcentage: Vec<String>,
+    /// Ce qui ouvre et ferme l'annotation d'une remise dans une désignation (« ( », « ) »).
+    #[serde(default)]
+    pub annotations_ouvrantes: Vec<String>,
+    #[serde(default)]
+    pub annotations_fermantes: Vec<String>,
+    /// Les mots d'une seule lettre qu'une désignation porte légitimement.
+    #[serde(default)]
+    pub mots_d_une_lettre: Vec<String>,
+    /// Les signes posés entre la quantité et le prix (« 2 x 3,500 ») : un jeton qui n'est
+    /// que l'un d'eux n'est pas une désignation (Lot 2b).
+    #[serde(default)]
+    pub operateurs_produit: Vec<String>,
+    /// Ce qui précède le taux d'une ligne (« T19% ») : retiré, le reste se lit au motif du
+    /// pourcentage, comme taux seulement, jamais comme remise (Lot 2b).
+    #[serde(default)]
+    pub prefixes_taux: Vec<String>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -405,4 +483,17 @@ pub struct ChargePack {
     pub taux_ppm: Option<i64>,
     #[serde(default)]
     pub assiette_tva: bool,
+}
+
+/// Les essais en mode ombre : chacun, allumé, ne change jamais la décision active.
+#[derive(Deserialize, Clone, Default)]
+pub struct Ombre {
+    /// La découpe multiple (`lecture.ombre_decoupe_multiple`, Lot 3) : allumée, le moteur
+    /// rejoue la pièce avec les morceaux des jetons collés (`Jeton::segments`).
+    #[serde(default)]
+    pub decoupe_multiple: bool,
+    /// Le lexique des lignes de la passe d'ombre (`lecture.ombre_lexique_des_lignes`, Lot 2b) :
+    /// l'actif et les formes en mode ombre. Présent, le moteur rejoue la pièce avec lui.
+    #[serde(default)]
+    pub lexique_des_lignes: Option<LexiqueDesLignes>,
 }

@@ -13,10 +13,18 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 /// Le pack d'essai : il n'existe que dans les tests (R4).
+/// Le lexique des lignes du pack TN, tel que la migration le livre
+/// (`ref.lexique_des_lignes`, Lot 2 du 14 décembre 2026 ; signes et préfixes actifs au Lot 2b).
+pub fn lexique_des_lignes() -> Value {
+    serde_json::from_str(include_str!("../donnees/lexique_des_lignes_tn.json"))
+        .expect("lexique lisible")
+}
+
 pub fn pack_essai() -> Value {
     json!({
         "decimales": 3,
         "tolerance": 1,
+        "lexique_des_lignes": lexique_des_lignes(),
         "baremes": {"tva": [
             {"code": "TVA7", "ppm": 70000},
             {"code": "TVA13", "ppm": 130000},
