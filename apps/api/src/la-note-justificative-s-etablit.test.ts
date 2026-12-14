@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 
 import { fermerLePool, fermerLePoolDuJournal } from "./db.ts";
-import { composerLaNote, lireLaNote } from "./note-justificative.ts";
+import { composerLaNote, empreinteDeLaNoteScellee, lireLaNote } from "./note-justificative.ts";
 import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -85,6 +85,25 @@ describe("la note justificative s'établit", { skip: !pool }, () => {
         const octets = composerLaNote({ ...lue, objet: "Régularisation d'essai" });
         assert.equal(octets.subarray(0, 5).toString(), "%PDF-", "une page PDF");
       }
+
+      // Une longue justification ne se tronque pas : elle passe sur une page de plus.
+      const lue = (await lireLaNote(db, pieceId, "fr"))!;
+      const pages = (o: Buffer) => (o.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+      const longue = composerLaNote({
+        ...lue,
+        objet: Array(60).fill("Une ligne de justification.").join("\n"),
+      });
+      assert.ok(
+        pages(longue) > pages(composerLaNote({ ...lue, objet: "Courte" })),
+        "la note se pagine",
+      );
+
+      // Scellée, elle ne se recompose plus, mais une seconde demande retrouve son empreinte.
+      assert.equal(await empreinteDeLaNoteScellee(db, pieceId), null);
+      const sha = "a".repeat(64);
+      await db.query("select public.capture_sceller_empreinte($1, $2)", [pieceId, sha]);
+      assert.equal(await lireLaNote(db, pieceId, "fr"), null);
+      assert.equal(await empreinteDeLaNoteScellee(db, pieceId), sha);
 
       await rpc(db, "office", "forcer", [
         {

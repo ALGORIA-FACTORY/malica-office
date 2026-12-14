@@ -69,7 +69,7 @@ function lignes(ctx: SKRSContext2D, texte: string, largeur: number): string[] {
 export function composerLaNote(n: NoteAComposer): Buffer {
   const m = (code: string) => n.mentions[code] ?? "";
   const doc = new PDFDocument({ title: m("titre"), creator: "Malica Office" });
-  const ctx = doc.beginPage(A4.largeur, A4.hauteur) as unknown as SKRSContext2D;
+  let ctx = doc.beginPage(A4.largeur, A4.hauteur) as unknown as SKRSContext2D;
   const largeur = A4.largeur - 2 * MARGE;
   const x = n.sens === "rtl" ? A4.largeur - MARGE : MARGE;
   ctx.textAlign = n.sens === "rtl" ? "right" : "left";
@@ -106,8 +106,16 @@ export function composerLaNote(n: NoteAComposer): Buffer {
   ecrire(m("objet"), y, 9, false, GRIS);
   y += 18;
   ctx.font = police(12);
+  // Toute la justification, sur autant de pages qu'il faut : rien ne se perd au scellement.
   for (const l of lignes(ctx, n.objet, largeur)) {
-    if (y > A4.hauteur - MARGE - 60) break;
+    if (y > A4.hauteur - MARGE - 60) {
+      doc.endPage();
+      ctx = doc.beginPage(A4.largeur, A4.hauteur) as unknown as SKRSContext2D;
+      ctx.textAlign = n.sens === "rtl" ? "right" : "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = police(12);
+      y = MARGE + 24;
+    }
     ecrire(l, y, 12);
     y += 17;
   }
@@ -177,9 +185,27 @@ export async function lireLaNote(
 }
 
 /**
+ * L'empreinte d'une note déjà scellée, sous l'appelant : une seconde demande (la réponse de la
+ * première perdue) retrouve la note faite, sans la recomposer ni la réécrire.
+ */
+export async function empreinteDeLaNoteScellee(
+  db: Requete,
+  pieceId: string,
+): Promise<string | null> {
+  const { rows } = await db.query<{ sha256: string }>(
+    `select p.sha256
+       from pieces_v p
+       join ref.document_types t on t.code = p.document_kind and t.etabli_par_malica
+      where p.id = $1 and p.sha256 is not null`,
+    [pieceId],
+  );
+  return rows[0]?.sha256 ?? null;
+}
+
+/**
  * `POST /pieces/:id/note-justificative` : compose la note d'une pièce que Malica établit, pas
- * encore scellée, et la scelle. 404 pour une pièce que l'appelant ne voit pas, qui n'est pas une
- * note, ou dont les octets sont déjà scellés.
+ * encore scellée, et la scelle. Déjà scellée, elle rend son empreinte (200) ; 404 pour une pièce
+ * que l'appelant ne voit pas ou qui n'est pas une note.
  */
 export async function etablirLaNote(req: Request, res: Response): Promise<void> {
   const lu = DEMANDE.safeParse(req.body);
@@ -192,7 +218,11 @@ export async function etablirLaNote(req: Request, res: Response): Promise<void> 
     () => null,
   );
   if (!note) {
-    res.status(404).json({ erreur: "refus.note_justificative.introuvable" });
+    const deja = await sousLAppelant(req, (db) => empreinteDeLaNoteScellee(db, pieceId)).catch(
+      () => null,
+    );
+    if (deja) res.status(200).json({ pieceId, sha256: deja });
+    else res.status(404).json({ erreur: "refus.note_justificative.introuvable" });
     return;
   }
   const octets = composerLaNote({ ...note, objet: lu.data.objet });

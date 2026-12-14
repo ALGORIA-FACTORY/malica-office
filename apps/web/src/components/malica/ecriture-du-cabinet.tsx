@@ -156,6 +156,9 @@ export function EcritureDuCabinet({
         }
       : depart;
   const [saisie, setSaisie] = useState<EcritureEnSaisie>(saisieDeDepart);
+  // L'écriture libre sur une pièce sans proposition : fermée tant que le comptable ne l'ouvre pas,
+  // sauf sur une note justificative, établie pour elle.
+  const [libreOuverte, setLibreOuverte] = useState(libre?.ouverte === true);
   /*
    * La saisie repart de ce qui existe dès que cela change : une autre
    * écriture prise en charge, une autre proposition (son empreinte). Revue
@@ -163,16 +166,16 @@ export function EcritureDuCabinet({
    * gardait les montants convertis à l'ancien cours — ils ne correspondaient
    * plus à la proposition, et l'écriture partait « forcée », sans son cours.
    */
-  const cleDuDepart = `${vivante?.id ?? "-"}|${proposition?.ok ? (proposition.empreinte ?? "p") : "r"}`;
+  // Le journal d'une écriture libre en fait partie : les types du référentiel peuvent arriver
+  // après l'ouverture de l'écran, et la saisie prend alors leur journal (revue de #573).
+  const cleDuDepart = `${vivante?.id ?? "-"}|${proposition?.ok ? (proposition.empreinte ?? "p") : "r"}|${libre?.journal ?? ""}`;
   const [departLu, setDepartLu] = useState(cleDuDepart);
   if (departLu !== cleDuDepart) {
     setDepartLu(cleDuDepart);
     setSaisie(saisieDeDepart());
+    if (libre?.ouverte) setLibreOuverte(true);
   }
   const [type, setType] = useState("");
-  // L'écriture libre sur une pièce sans proposition : fermée tant que le comptable ne l'ouvre pas,
-  // sauf sur une note justificative, établie pour elle.
-  const [libreOuverte, setLibreOuverte] = useState(libre?.ouverte === true);
   const libreFermee = libre !== null && !libreOuverte && vivante === null;
   const [feuille, setFeuille] = useState(false);
   // « Pas d'écriture » : le choix du type qui n'en porte pas, ouvert d'un geste.
