@@ -12,12 +12,22 @@
  * « Exporter PDF » est l'impression du navigateur, avec une feuille de style
  * qui ne garde que le document. Ce n'est pas un rendu à part.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
+import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { MalicaNote } from "@/components/malica/office-ui";
+import {
+  EtatDuLivre,
+  TableauDuLivre,
+  TuilesDuLivre,
+  type TonDuLivre,
+} from "@/components/malica/page-de-livre";
+import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import { useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
@@ -74,7 +84,8 @@ function CabinetPv() {
   const qc = useQueryClient();
 
   const [selection, setSelection] = useState<string | null>(null);
-  const [filtre, setFiltre] = useState("");
+  const [nouveau, setNouveau] = useState(false);
+  const { dossier } = useDossierDesLivres();
   const [form, setForm] = useState({
     clientTenantId: "",
     at: new Date().toISOString().slice(0, 10),
@@ -92,17 +103,7 @@ function CabinetPv() {
     queryFn: () => office().collab.pvList(org.id),
   });
 
-  const rows = useMemo(() => {
-    const tous = pvs.data ?? [];
-    return filtre ? tous.filter((p) => p.clientTenantId === filtre) : tous;
-  }, [pvs.data, filtre]);
-  // Le document ouvert est toujours l'un de ceux que la liste montre : filtrer
-  // sur un client ne laisse pas à l'écran le PV d'un autre.
-  const pv = rows.find((p) => p.id === selection) ?? null;
-
-  useEffect(() => {
-    if (rows[0] && !rows.some((p) => p.id === selection)) setSelection(rows[0].id);
-  }, [rows, selection]);
+  const pv = (pvs.data ?? []).find((p) => p.id === selection) ?? null;
 
   const nomDe = (id: string | null) =>
     id ? ((clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "") : "";
@@ -145,6 +146,7 @@ function CabinetPv() {
       setErreur(null);
       setMessage(null);
       setForm((f) => ({ ...f, presents: "" }));
+      setNouveau(false);
       await rafraichir();
       setSelection(id);
       if (!resultat.ok) direLaRaison(resultat.raison);
@@ -186,136 +188,160 @@ function CabinetPv() {
 
   useMalicaPanel(
     <MalicaNote kicker={t("cab.pv.panel.kicker")}>
-      {pv?.redigeParMalica ? t("cab.pv.panel.doc") : t("cab.pv.panel", { count: rows.length })}
+      {pv?.redigeParMalica
+        ? t("cab.pv.panel.doc")
+        : t("cab.pv.panel", { count: pvs.data?.length ?? 0 })}
     </MalicaNote>,
-    [rows.length, pv?.redigeParMalica, locale],
+    [pvs.data?.length, pv?.redigeParMalica, locale],
   );
 
   const enCours =
     creer.isPending || rerediger.isPending || envoyer.isPending || enregistrer.isPending;
-  const jour = pv?.at ?? form.at;
   // Une liste illisible n'est pas une liste vide : la panne se dit.
   const panne = pvs.error ?? clients.error;
 
+  // L'accusé du client, pour chaque PV envoyé (le même cache que le document ouvert).
+  const envoyes = (pvs.data ?? []).filter((p) => p.statut === "envoye");
+  const accuses = useQueries({
+    queries: envoyes.map((p) => ({
+      queryKey: ["pv-receptions", p.id],
+      queryFn: () => office().collab.pvReceptions(p.id),
+    })),
+  });
+  const recu = new Map(envoyes.map((p, n) => [p.id, accuses[n]?.data] as const));
+  const etatDe = (p: PvReunion): { ton: TonDuLivre; mot: string } =>
+    p.statut !== "envoye"
+      ? { ton: "az", mot: t("cab.pv.statut.brouillon") }
+      : recu.get(p.id)?.length
+        ? { ton: "ok", mot: t("cab.pv.accuse.recu") }
+        : { ton: "am", mot: t("cab.pv.accuse.attente") };
+  const tous = pvs.data ?? [];
+  const nbRecus = envoyes.filter((p) => (recu.get(p.id)?.length ?? 0) > 0).length;
+  const accusesLus = accuses.every((q) => q.isSuccess);
+
   return (
-    <div className="cab-lisible space-y-8">
-      {/* ---- masthead */}
-      <EnTeteCabinet
-        surtitre={<>{t("cab.pv.kicker", { date: dateCourte(jour) })}</>}
-        titre={<>{t("cab.pv.title")}</>}
-        chapeau={<>{t("cab.pv.rediger.lede")}</>}
+    <div className="cb-page">
+      <EnteteDesLivres
+        gestes={
+          <button
+            type="button"
+            className="cb-bouton"
+            data-plein=""
+            onClick={() => {
+              setForm((f) => ({ ...f, clientTenantId: f.clientTenantId || dossier?.id || "" }));
+              setNouveau(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            {t("cab.pv.nouveau")}
+          </button>
+        }
       />
 
-      {message ? (
-        <p className="border border-s-2 border-border border-s-marigold bg-card px-3 py-2 text-[12.5px]">
-          {message}
-        </p>
-      ) : null}
+      {message ? <p className="text-[13px]">{message}</p> : null}
       {erreur ? (
-        <p
-          role="alert"
-          className="border border-s-2 border-border border-s-signal-stop bg-card px-3 py-2 text-[12.5px]"
-        >
+        <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}
       {panne ? (
-        <p
-          role="alert"
-          className="border border-s-2 border-border border-s-signal-stop bg-card px-3 py-2 text-[12.5px]"
-        >
+        <p role="alert" className="text-[13px] text-signal-stop">
           {texteDeLErreur(panne, "routes/_authenticated/cabinet.pv", t("common.error"))}
         </p>
       ) : null}
 
+      <TuilesDuLivre
+        tuiles={[
+          { cle: "pv", intitule: t("cab.pv.kpi.total"), valeur: pvs.isSuccess ? tous.length : "—" },
+          {
+            cle: "attente",
+            intitule: t("cab.pv.kpi.attente"),
+            valeur: accusesLus ? envoyes.length - nbRecus : "—",
+            ton: "am",
+          },
+          {
+            cle: "recus",
+            intitule: t("cab.pv.kpi.recus"),
+            valeur: accusesLus ? nbRecus : "—",
+            ton: "ok",
+          },
+          {
+            cle: "brouillons",
+            intitule: t("cab.pv.kpi.brouillons"),
+            valeur: pvs.isSuccess ? tous.length - envoyes.length : "—",
+          },
+        ]}
+      />
+
+      {pvs.isPending ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : pvs.isError ? null : tous.length === 0 ? (
+        <p className="cb-vide">{t("cab.pv.empty")}</p>
+      ) : (
+        <TableauDuLivre
+          legende={t("cab.pv.liste.titre")}
+          colonnes={[
+            { titre: t("cab.pv.col.pv"), largeur: "minmax(0,1.8fr)" },
+            { titre: t("cab.pv.date"), largeur: "120px" },
+            { titre: t("cab.pv.client"), largeur: "160px" },
+            { titre: t("cab.pv.col.accuse"), largeur: "160px", fin: true },
+          ]}
+          lignes={tous.map((row) => {
+            const etat = etatDe(row);
+            return {
+              cle: row.id,
+              onOuvrir: () => setSelection(row.id),
+              cellules: [
+                row.titre,
+                <span key="d" className="num">
+                  {dateCourte(row.at)}
+                </span>,
+                nomDe(row.clientTenantId),
+                <EtatDuLivre key="e" ton={etat.ton}>
+                  {etat.mot}
+                </EtatDuLivre>,
+              ],
+            };
+          })}
+        />
+      )}
+
       {/* ---- le document et sa marge */}
       {pv ? (
-        <DocumentPv
-          pv={pv}
-          client={nomDe(pv.clientTenantId)}
-          logo={logo.adresse}
-          enCours={enCours}
-          redaction={rerediger.isPending || creer.isPending}
-          dateCourte={dateCourte}
-          dateLongue={dateLongue}
-          onEnvoyer={() => envoyer.mutate(pv.id)}
-          onRerediger={() => rerediger.mutate(pv.id)}
-          onEnregistrer={(input) => enregistrer.mutate({ id: pv.id, ...input })}
-        />
+        <FenetreLaterale titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
+          <DocumentPv
+            pv={pv}
+            client={nomDe(pv.clientTenantId)}
+            logo={logo.adresse}
+            enCours={enCours}
+            redaction={rerediger.isPending || creer.isPending}
+            dateCourte={dateCourte}
+            dateLongue={dateLongue}
+            onEnvoyer={() => envoyer.mutate(pv.id)}
+            onRerediger={() => rerediger.mutate(pv.id)}
+            onEnregistrer={(input) => enregistrer.mutate({ id: pv.id, ...input })}
+          />
+        </FenetreLaterale>
       ) : null}
 
       {/* ---- rédiger un PV */}
-      <section className="border border-border bg-card p-4 sm:p-5">
-        <SectionTitle>{t("cab.pv.rediger")}</SectionTitle>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[1.4fr_1fr]">
-          <label className="block">
-            <span className={ETIQUETTE}>{t("cab.pv.client")}</span>
-            <select
-              value={form.clientTenantId}
-              onChange={(e) => setForm((f) => ({ ...f, clientTenantId: e.target.value }))}
-              className={cn(CHAMP, "mt-1.5")}
-            >
-              <option value="">—</option>
-              {(clients.data ?? []).map((c) => (
-                <option key={c.tenantId} value={c.tenantId}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className={ETIQUETTE}>{t("cab.pv.date")}</span>
-            <input
-              type="date"
-              value={form.at}
-              onChange={(e) => e.target.value && setForm((f) => ({ ...f, at: e.target.value }))}
-              className={cn(CHAMP, "num mt-1.5")}
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className={ETIQUETTE}>{t("cab.pv.presents")}</span>
-            <input
-              value={form.presents}
-              onChange={(e) => setForm((f) => ({ ...f, presents: e.target.value }))}
-              className={cn(CHAMP, "mt-1.5")}
-            />
-            <span className="mt-1.5 block text-[11px] leading-[1.5] text-muted-foreground">
-              {t("cab.pv.presents.hint")}
-            </span>
-          </label>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-          <button
-            type="button"
-            className={BOUTON_ENCRE}
-            disabled={!form.clientTenantId || enCours}
-            onClick={() => creer.mutate()}
-          >
-            {creer.isPending ? t("cab.pv.rediger.encours") : t("cab.pv.rediger.action")}
-          </button>
-          {!form.clientTenantId ? (
-            <span className="text-[12px] text-muted-foreground">
-              {t("cab.pv.rediger.sansClient")}
-            </span>
-          ) : null}
-        </div>
-      </section>
-
-      {/* ---- la liste */}
-      <section className="space-y-3">
-        <SectionTitle
-          action={
-            <label className="flex items-center gap-2">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                {t("cab.pv.liste.filtre")}
-              </span>
+      {nouveau ? (
+        <FenetreLaterale
+          titre={t("cab.pv.nouveau")}
+          lede={t("cab.pv.rediger.lede")}
+          onFermer={() => setNouveau(false)}
+        >
+          <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
+            <label className="block">
+              <span className={ETIQUETTE}>{t("cab.pv.client")}</span>
               <select
-                value={filtre}
-                onChange={(e) => setFiltre(e.target.value)}
-                aria-label={t("cab.pv.liste.filtre")}
-                className="max-w-[240px] border border-border bg-card px-2.5 py-1.5 text-[12px]"
+                value={form.clientTenantId}
+                onChange={(e) => setForm((f) => ({ ...f, clientTenantId: e.target.value }))}
+                className={cn(CHAMP, "mt-1.5")}
               >
-                <option value="">{t("cab.pv.liste.tous")}</option>
+                <option value="">—</option>
                 {(clients.data ?? []).map((c) => (
                   <option key={c.tenantId} value={c.tenantId}>
                     {c.name}
@@ -323,54 +349,44 @@ function CabinetPv() {
                 ))}
               </select>
             </label>
-          }
-        >
-          {t("cab.pv.liste.titre")}
-        </SectionTitle>
-        {pvs.isPending ? (
-          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-        ) : pvs.isError ? null : rows.length === 0 ? (
-          <EmptyState>{t("cab.pv.empty")}</EmptyState>
-        ) : (
-          <ul className="divide-y divide-border border border-border bg-card">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelection(row.id)}
-                  aria-current={row.id === selection ? "true" : undefined}
-                  className={cn(
-                    "flex w-full items-baseline justify-between gap-3 px-4 py-3 text-start hover:bg-secondary/60",
-                    row.id === selection ? "bg-secondary" : "",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="num block text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                      {dateCourte(row.at)}
-                      {row.clientTenantId ? ` · ${nomDe(row.clientTenantId)}` : ""}
-                    </span>
-                    <span className="mt-0.5 block truncate text-[13.5px] font-medium">
-                      {row.titre}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em]">
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "inline-block h-[7px] w-[7px]",
-                        row.statut === "envoye" ? "bg-signal-ok" : "bg-marigold",
-                      )}
-                    />
-                    {row.statut === "envoye"
-                      ? t("cab.pv.statut.envoye")
-                      : t("cab.pv.statut.brouillon")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+            <label className="block">
+              <span className={ETIQUETTE}>{t("cab.pv.date")}</span>
+              <input
+                type="date"
+                value={form.at}
+                onChange={(e) => e.target.value && setForm((f) => ({ ...f, at: e.target.value }))}
+                className={cn(CHAMP, "num mt-1.5")}
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className={ETIQUETTE}>{t("cab.pv.presents")}</span>
+              <input
+                value={form.presents}
+                onChange={(e) => setForm((f) => ({ ...f, presents: e.target.value }))}
+                className={cn(CHAMP, "mt-1.5")}
+              />
+              <span className="mt-1.5 block text-[11px] leading-[1.5] text-muted-foreground">
+                {t("cab.pv.presents.hint")}
+              </span>
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <button
+              type="button"
+              className={BOUTON_ENCRE}
+              disabled={!form.clientTenantId || enCours}
+              onClick={() => creer.mutate()}
+            >
+              {creer.isPending ? t("cab.pv.rediger.encours") : t("cab.pv.rediger.action")}
+            </button>
+            {!form.clientTenantId ? (
+              <span className="text-[12px] text-muted-foreground">
+                {t("cab.pv.rediger.sansClient")}
+              </span>
+            ) : null}
+          </div>
+        </FenetreLaterale>
+      ) : null}
     </div>
   );
 }

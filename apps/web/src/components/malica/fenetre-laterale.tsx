@@ -17,6 +17,7 @@ export function FenetreLaterale({
   titre,
   lede,
   large = false,
+  pleineLecture = false,
   onFermer,
   children,
 }: {
@@ -24,6 +25,8 @@ export function FenetreLaterale({
   lede?: ReactNode;
   /** 560 px au lieu de 480 : un aperçu à montrer à côté de la saisie. */
   large?: boolean;
+  /** 880 px : un document à relire en entier (un procès-verbal). */
+  pleineLecture?: boolean;
   onFermer: () => void;
   children: ReactNode;
 }) {
@@ -45,7 +48,7 @@ export function FenetreLaterale({
         role="dialog"
         aria-modal="true"
         aria-label={titre}
-        className={`flex h-full w-full ${large ? "max-w-[560px]" : "max-w-[480px]"} flex-col gap-4 overflow-y-auto bg-background px-6 py-7 text-start sm:px-8`}
+        className={`flex h-full w-full ${pleineLecture ? "max-w-[880px]" : large ? "max-w-[560px]" : "max-w-[480px]"} flex-col gap-4 overflow-y-auto bg-background px-6 py-7 text-start sm:px-8`}
       >
         <div className="flex items-center justify-between gap-3">
           <p className="text-[22px] font-semibold tracking-[-0.02em]">{titre}</p>
