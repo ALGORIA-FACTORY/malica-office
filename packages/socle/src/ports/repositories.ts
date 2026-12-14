@@ -4151,6 +4151,8 @@ export interface CodeTraduit {
   nature: "compte" | "journal";
   code: string;
   libelle: string;
+  /** La nature d'un journal de Malica (achat, vente…), qui guide le choix ; rien pour un compte. */
+  natureDeJournal: string | null;
   traduit: string | null;
   libelleTraduit: string | null;
   origine: "choisi" | "meme" | "unique" | null;
@@ -4466,6 +4468,8 @@ export interface ExportsRepository {
   /** Les contacts (tiers) d'un lot, dans le fichier que son logiciel importe. */
   contactsDuLot(cabinetTenantId: string, lotId: string): Promise<ExportGenere>;
   logicielsComptables(locale: string): Promise<LogicielComptable[]>;
+  /** Les natures de journal et leur libellé dans la langue demandée. */
+  naturesDeJournal(locale: string): Promise<Array<{ code: string; libelle: string }>>;
   /** Le logiciel de chaque dossier suivi, au jour dit. */
   logicielsDesDossiers(cabinetTenantId: string, jour: string): Promise<LogicielDuDossier[]>;
   /** Le plan du logiciel d'un dossier, ou de tous les clients (`null`), au jour dit. */

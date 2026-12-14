@@ -778,9 +778,15 @@ function TableDesCodes({
   onDit: (d: { ok: boolean; texte: string } | null) => void;
   onChoisi: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tous, setTous] = useState(false);
   const referentiel = plan.referentiel!;
+  const natures = useQuery({
+    queryKey: ["cab-natures-de-journal", locale],
+    queryFn: () => office().exports.naturesDeJournal(locale),
+  });
+  const natureDe = (code: string | null) =>
+    (natures.data ?? []).find((n) => n.code === code)?.libelle ?? null;
   const aChoisir = codesAChoisir(plan);
   const montres = useMemo(
     () =>
@@ -836,11 +842,9 @@ function TableDesCodes({
               <span role="cell">
                 <b className="num">{c.code}</b>{" "}
                 <small>
-                  {t(
-                    c.nature === "compte"
-                      ? "cab.logiciel.nature.compte"
-                      : "cab.logiciel.nature.journal",
-                  )}
+                  {c.nature === "journal"
+                    ? (natureDe(c.natureDeJournal) ?? t("cab.logiciel.nature.journal"))
+                    : t("cab.logiciel.nature.compte")}
                   {c.libelle ? ` · ${c.libelle}` : ""}
                 </small>
               </span>

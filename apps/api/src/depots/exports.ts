@@ -1370,6 +1370,21 @@ export const exports = {
     return rows;
   },
 
+  async naturesDeJournal(
+    db: Requete,
+    locale: string,
+  ): Promise<Array<{ code: string; libelle: string }>> {
+    const { rows } = await db.query<{ code: string; libelle: string }>(
+      `select f.key as code, coalesce(l.value, f.value) as libelle
+         from ref_labels_v f
+         left join ref_labels_v l on l.ns = f.ns and l.key = f.key and l.locale = $1
+        where f.ns = 'nature_de_journal' and f.locale = 'fr'
+        order by f.key`,
+      [locale],
+    );
+    return rows;
+  },
+
   async planDuLogiciel(
     db: Requete,
     cabinetTenantId: string,

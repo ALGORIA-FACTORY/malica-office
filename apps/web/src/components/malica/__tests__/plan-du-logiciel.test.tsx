@@ -17,6 +17,7 @@ const exports = vi.hoisted(() => ({
   choisirUnCode: vi.fn(),
   codesDuLogiciel: vi.fn(),
   exercices: vi.fn(),
+  naturesDeJournal: vi.fn(),
 }));
 const acces = vi.hoisted(() => ({ monAcces: vi.fn() }));
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ exports, acces }) }));
@@ -57,6 +58,7 @@ const code401 = {
   nature: "compte" as const,
   code: "401",
   libelle: "Fournisseurs",
+  natureDeJournal: null,
   traduit: null,
   libelleTraduit: null,
   origine: null,
@@ -79,6 +81,7 @@ beforeEach(() => {
   ]);
   exports.importerLePlan.mockResolvedValue(referentiel);
   exports.codesDuLogiciel.mockResolvedValue([]);
+  exports.naturesDeJournal.mockResolvedValue([]);
   acces.monAcces.mockResolvedValue({ droits: ["cabinet.parametrer"] });
 });
 afterEach(cleanup);

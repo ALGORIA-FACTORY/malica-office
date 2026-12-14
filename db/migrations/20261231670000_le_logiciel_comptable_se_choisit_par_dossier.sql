@@ -763,14 +763,14 @@ begin
       end,
     'codes', case when v_ref.id is null then '[]'::jsonb else coalesce((
       with codes as (
-        select 'journal'::text as nature, j.code, j.libelle
+        select 'journal'::text as nature, j.code, j.libelle, j.nature as nature_de_journal
           from ref.journals j
         union all
         select 'compte', u.code,
                coalesce((select a.label from public.plan_comptable_v a
                           where a.account_code = u.code
                             and (a.tenant_id is null or a.tenant_id = p_cabinet)
-                          order by a.tenant_id nulls last limit 1), '')
+                          order by a.tenant_id nulls last limit 1), ''), null
           from (select distinct l.account_code as code
                   from socle.ecritures e
                   join socle.ecriture_lignes l on l.ecriture_id = e.id and l.tenant_id = e.tenant_id
@@ -778,6 +778,7 @@ begin
                    and e.vis = 'partage'::app.vis_t) u)
       select jsonb_agg(jsonb_build_object(
                'nature', c.nature, 'code', c.code, 'libelle', c.libelle,
+               'natureDeJournal', c.nature_de_journal,
                'traduit', t.code, 'origine', t.origine,
                'libelleTraduit', (select e.libelle from collab.elements_des_referentiels e
                                    where e.referentiel_id = v_ref.id and e.nature = c.nature
