@@ -1905,7 +1905,7 @@ fn non_cites(
             }
             let dans = ts
                 .iter()
-                .filter(|t| [t.q.0, t.p.0, t.m.0].contains(&k))
+                .filter(|t| [r[t.q.0], r[t.p.0], r[t.m.0]].contains(&k))
                 .count();
             let raison = if dans > 0 && ts.len() > 1 {
                 "plusieurs_triplets"
