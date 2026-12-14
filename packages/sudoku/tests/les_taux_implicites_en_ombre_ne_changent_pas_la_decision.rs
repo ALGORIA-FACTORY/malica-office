@@ -5,7 +5,8 @@
 //! le taux que ses montants lus imposent seuls : son TTC lu sur sa rangée, ou la seule
 //! répartition des lignes qui redonne les bases du pied. Un taux déduit le dit, et ne
 //! contredit jamais les bases. La sortie active ne change pas d'un octet. Les cas sont des
-//! pièces FICTIVES du banc des présentations (le TTC des rangées est ajouté au reçu).
+//! pièces FICTIVES du banc des présentations (le TTC des rangées est ajouté au reçu ;
+//! `L5-ligne-ht-ttc` mêle 7 % et 19 % sans base par taux au pied).
 
 mod commun;
 
@@ -125,4 +126,27 @@ fn un_taux_qui_contredit_la_base_du_pied_ne_se_deduit_pas() {
     // le TTC des rangées vaut 7 %, le pied dit 19 % : rien n'est déduit, pas de passe
     let e = cas("L5-recu-ttc-contredit");
     assert_eq!(solve(&en_ombre(&e)), solve(&e));
+}
+
+#[test]
+fn en_ombre_le_ht_et_le_ttc_d_une_meme_ligne_donnent_son_taux() {
+    // chaque ligne imprime son HT et son TTC, aucun taux ; deux taux au pied (7 % et 19 %),
+    // sans base par taux : seul le TTC de la rangée dit le taux de chaque ligne
+    let e = cas("L5-ligne-ht-ttc");
+    let o = sortie(&en_ombre(&e));
+    assert!(taux(&o).iter().all(|(code, _)| code.is_none()), "l'actif ne déduit rien");
+    let s = &o["ombre"]["taux_implicites"];
+    assert_eq!(s["issue"], o["issue"]);
+    assert_eq!(s["lignes"]["statut"], "prouve");
+    let t = taux(s);
+    let attendu = ["TVA07", "TVA07", "TVA07", "TVA19", "TVA19", "TVA19"];
+    assert_eq!(t.len(), attendu.len());
+    for ((code, deduit), a) in t.iter().zip(attendu) {
+        assert_eq!(code.as_deref(), Some(a));
+        assert_eq!(deduit.as_deref(), Some("ttc_de_la_ligne"));
+    }
+    // chaque taux cite le jeton TTC de sa rangée, et lui seul
+    for l in s["lignes"]["instances"].as_array().unwrap() {
+        assert_eq!(l["taux"]["refs"].as_array().unwrap().len(), 1);
+    }
 }
