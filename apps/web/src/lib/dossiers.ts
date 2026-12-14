@@ -24,6 +24,8 @@ export interface Dossier {
   typeParDefaut: string;
   /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
   recoitLInconnu?: boolean;
+  /** Le cabinet peut y déposer un document (« Fiscal et social », « Gouvernance »). */
+  recoitLesDepots?: boolean;
 }
 
 export interface TypeRange {
@@ -36,6 +38,19 @@ export interface TypeRange {
   proposeALaCapture?: boolean;
   /** Proposé au second niveau du crayon, sous son dossier. */
   proposeEnCorrection?: boolean;
+}
+
+/**
+ * Les types qu'un cabinet peut déposer dans le dossier d'un client : ceux qui ne portent pas
+ * d'écriture, rangés dans un dossier qui reçoit les dépôts. La porte tient la même règle
+ * (`public.document_deposer`).
+ */
+export function typesDeDepot<T extends { dossier: string; porteEcriture: boolean }>(
+  dossiers: readonly Dossier[],
+  types: readonly T[],
+): T[] {
+  const recoivent = new Set(dossiers.filter((d) => d.recoitLesDepots).map((d) => d.code));
+  return types.filter((t) => !t.porteEcriture && recoivent.has(t.dossier));
 }
 
 type PieceTypee = Pick<PieceLue, "typeDeDocument" | "kind">;

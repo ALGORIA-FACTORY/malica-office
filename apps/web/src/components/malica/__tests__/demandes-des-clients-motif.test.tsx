@@ -29,7 +29,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   }),
 }));
 
-import { FileEnPiles } from "@/components/malica/file-en-piles";
+import { DemandesDesClients } from "@/components/malica/journee-du-cabinet";
 
 const ligne = (pieceId: string, extra: Partial<QueueItem> = {}): QueueItem =>
   ({
@@ -57,12 +57,12 @@ function rendre(rows: QueueItem[]) {
     createElement(
       QueryClientProvider,
       { client },
-      createElement(FileEnPiles, { rows, cabinetId: "cab" }),
+      createElement(DemandesDesClients, { pieces: rows, cabinetId: "cab", voirToutes: () => {} }),
     ),
   );
 }
 
-describe("la file en piles montre le motif de la demande", () => {
+describe("les demandes des clients montrent leur motif", () => {
   afterEach(cleanup);
 
   it("une suppression demandée se lit avec son motif, en texte et dans son sens", () => {

@@ -1,902 +1,601 @@
 /**
- * Pilotage — la charge et le rendement du cabinet sur le même axe.
+ * Indicateurs — ce que la comptabilité a produit, et où elle s'accumule.
  *
  * ============================================================== POURQUOI
  *
- * Le design fond deux anciens écrans — l'affectation et les statistiques —
- * en un seul : qui porte quoi, ce que cela produit, et où la file s'accumule.
- * Deux vues : la charge par collaborateur (avec la matrice clients × collab
- * et le geste d'affecter), les statistiques (supervisées par mois, motifs de
- * retour, production du Socle).
+ * Deux vues. L'activité : ce que le Socle a lu, proposé et comptabilisé sur la fenêtre
+ * choisie (7 jours, 30 jours, 12 mois), le délai de la lecture à la comptabilisation, d'où
+ * viennent les pièces, les motifs de retour et les écritures supervisées par mois. Les
+ * clients : la matrice mandat par mandat (attente, traitées, délai, santé). La charge par
+ * collaborateur et les affectations vivent dans Équipe.
  *
- * Aucun chiffre n'est calculé ici au-delà d'un compte ou d'un rapport entre
- * deux comptes ; les agrégats viennent de l'API (`supervision.statistiques`,
- * `collab.stats`), et la capacité de référence est un réglage du cabinet.
- * Les états (« Surcharge », « À suivre ») se déduisent de ces réglages et
- * de la moyenne du cabinet, jamais d'un seuil écrit ici.
+ * Aucun chiffre n'est calculé ici au-delà d'un compte ou d'un rapport entre deux comptes ; les
+ * agrégats viennent de l'API (`supervision.indicateurs`, `supervision.statistiques`,
+ * `collab.stats`, `conseil.statistiques`). « Prouvées » est le jugement du moteur déterministe
+ * (montants établis), jamais celui d'une IA.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  ClientSummary,
+  FenetreDesIndicateurs,
+  IndicateursCabinet,
+  StatistiquesCabinet,
+} from "@malica/socle/ports/repositories";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import {
-  EmptyState,
-  InkCell,
-  InkTable,
-  InkTableRow,
-  MalicaNote,
-  SectionTitle,
-  EnTeteCabinet,
-} from "@/components/malica/office-ui";
-import { TexteReplie } from "@/components/malica/texte-replie";
+  Barres,
+  Chaleur,
+  Etincelle,
+  Lignes,
+  Parts,
+} from "@/components/malica/graphiques-des-indicateurs";
+import { MalicaNote } from "@/components/malica/office-ui";
+import { useChargeDuCabinet } from "@/hooks/use-charge-du-cabinet";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { initialesDe } from "@/lib/initiales";
-import { etatDeCharge, santeDuMandat, tauxDeRetour } from "@/lib/pilotage";
-import { cn } from "@/lib/utils";
+import { prioriteDe } from "@/lib/file-cabinet";
+import { santeDuMandat, tauxDeRetour } from "@/lib/pilotage";
 import { office } from "@/verticals/malica-office/composition";
-import type { ClientStats, ClientSummary } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pilotage")({
-  head: () => ({
-    meta: [
-      { title: "Pilotage — comptabilité — Malica Office" },
-      {
-        name: "description",
-        content:
-          "La charge et le rendement de la comptabilité : qui porte quoi, ce que le Socle produit, où la file s'accumule.",
-      },
-      { property: "og:title", content: "Pilotage — comptabilité — Malica Office" },
-      {
-        property: "og:description",
-        content: "Charge par collaborateur, affectations, statistiques de la comptabilité.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
   component: CabinetPilotage,
 });
 
-type Vue = "charge" | "stats";
+const OU = "routes/_authenticated/cabinet.pilotage";
+
+type Vue = "activite" | "clients";
+
+const FENETRES: ReadonlyArray<[FenetreDesIndicateurs, MessageKey, MessageKey]> = [
+  [7, "cab.ind.fenetre.7", "cab.ind.fenetre.7.long"],
+  [30, "cab.ind.fenetre.30", "cab.ind.fenetre.30.long"],
+  [365, "cab.ind.fenetre.365", "cab.ind.fenetre.365.long"],
+];
 
 function CabinetPilotage() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const qc = useQueryClient();
-  const [vue, setVue] = useState<Vue>("charge");
+  const [vue, setVue] = useState<Vue>("activite");
+  const [fenetre, setFenetre] = useState<FenetreDesIndicateurs>(30);
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
-  const membres = useQuery({
-    queryKey: ["cab-members", org.id],
-    queryFn: () => office().collab.members(org.id),
-  });
-  const affectations = useQuery({
-    queryKey: ["cab-assignments", org.id],
-    queryFn: () => office().collab.assignments(org.id),
-  });
-  const reglages = useQuery({
-    queryKey: ["cab-reglages", org.id],
-    queryFn: () => office().parametrage.reglagesCabinet(org.id),
-  });
-  const clientsActifs = useMemo(
-    () => (clients.data ?? []).filter((c) => c.engagementStatus === "actif"),
-    [clients.data],
-  );
-  const clientIds = useMemo(() => clientsActifs.map((c) => c.tenantId), [clientsActifs]);
-  const stats = useQuery({
-    queryKey: ["cab-stats", org.id, clientIds],
-    queryFn: () => office().collab.stats(clientIds),
-    enabled: clientIds.length > 0,
+  useMalicaPanel(<MalicaNote>{t("cab.pil.panel")}</MalicaNote>, [locale]);
+
+  const indicateurs = useQuery({
+    queryKey: ["cab-indicateurs", org.id, fenetre],
+    queryFn: () => office().supervision.indicateurs(org.id, fenetre),
   });
   const statistiques = useQuery({
     queryKey: ["cab-statistiques", org.id, locale],
     queryFn: () => office().supervision.statistiques(org.id, locale),
   });
-
-  useMalicaPanel(<MalicaNote>{t("cab.pil.panel")}</MalicaNote>, [locale]);
-
-  const statsDe = useMemo(
-    () => new Map((stats.data ?? []).map((s) => [s.tenantId, s])),
-    [stats.data],
-  );
-  const emailDe = useMemo(
-    () => new Map((membres.data ?? []).map((m) => [m.userId, m.email])),
-    [membres.data],
-  );
-  /* ---- l'affectation active de chaque client */
-  const collabDe = useMemo(() => {
-    const carte = new Map<string, string>();
-    for (const a of (affectations.data ?? []).filter(
-      (x) => x.active && clientIds.includes(x.clientTenantId),
-    )) {
-      if (!carte.has(a.clientTenantId)) carte.set(a.clientTenantId, a.collaboratorId);
-    }
-    return carte;
-  }, [affectations.data, clientIds]);
-
-  /* ---- la charge par collaborateur */
-  const capacite = reglages.data?.capaciteDossiers ?? null;
-  const parCollab = useMemo(() => {
-    return (membres.data ?? []).map((m) => {
-      const mandats = clientsActifs.filter((c) => collabDe.get(c.tenantId) === m.userId);
-      const s = mandats
-        .map((c) => statsDe.get(c.tenantId))
-        .filter((x): x is ClientStats => Boolean(x));
-      const pieces = s.reduce((n, x) => n + x.pieces, 0);
-      const retournees = s.reduce((n, x) => n + x.retournees, 0);
-      const heures = s.filter((x) => x.heuresMoyennes > 0);
-      return {
-        userId: m.userId,
-        email: m.email,
-        mandats,
-        attente: mandats.reduce((n, c) => n + c.aTraiter, 0),
-        traitees: s.reduce((n, x) => n + x.supervisees, 0),
-        delai: heures.length
-          ? heures.reduce((n, x) => n + x.heuresMoyennes, 0) / heures.length
-          : null,
-        retour: pieces > 0 ? retournees / pieces : null,
-      };
-    });
-  }, [membres.data, clientsActifs, collabDe, statsDe]);
-  const sansCollab = clientsActifs.filter((c) => !collabDe.has(c.tenantId));
-  const charges = parCollab.map((c) => c.mandats.length);
-  const ecart = charges.length ? Math.max(...charges) - Math.min(...charges) : 0;
-  const totalPieces = (stats.data ?? []).reduce((n, s) => n + s.pieces, 0);
-  const totalRetours = (stats.data ?? []).reduce((n, s) => n + s.retournees, 0);
-  const tauxCabinet = totalPieces > 0 ? totalRetours / totalPieces : 0;
-
-  /* ---- affecter */
-  const [clientId, setClientId] = useState("");
-  const [userId, setUserId] = useState("");
-  const [briefing, setBriefing] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [fait, setFait] = useState(false);
-  const [retire, setRetire] = useState(false);
-  // Malica rédige le briefing depuis les faits du dossier ; l'expert relit et complète.
-  const redaction = useMutation({
-    mutationFn: () =>
-      office().malica.redigerLeBriefing({
-        cabinetId: org.id,
-        clientId,
-        collaborateur: emailDe.get(userId) ?? "",
-        langue: locale,
-      }),
-    onSuccess: (r) => {
-      setErreur(null);
-      setBriefing(r.texte);
-    },
-    onError: (e: unknown) =>
-      setErreur(
-        texteDeLErreur(
-          e,
-          "routes/_authenticated/cabinet.pilotage",
-          t("cab.pil.affecter.rediger.erreur"),
-        ),
-      ),
+  const queue = useQuery({
+    queryKey: ["cab-queue", org.id],
+    queryFn: () => office().supervision.queue(org.id),
   });
-  const affecter = useMutation({
-    mutationFn: () =>
-      office().collab.assign({
-        cabinetTenantId: org.id,
-        clientTenantId: clientId,
-        collaboratorId: userId,
-        briefing: briefing.trim() || null,
-      }),
-    onSuccess: async () => {
-      setErreur(null);
-      setFait(true);
-      setRetire(false);
-      setBriefing("");
-      // La file du jour porte le collaborateur de chaque dossier : elle change aussi.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["cab-assignments", org.id] }),
-        qc.invalidateQueries({ queryKey: ["cab-queue", org.id] }),
-      ]);
-    },
-    onError: (e: unknown) =>
-      setErreur(texteDeLErreur(e, "routes/_authenticated/cabinet.pilotage", t("common.error"))),
+  const conseil = useQuery({
+    queryKey: ["cab-conseil-stats", org.id],
+    queryFn: () => office().conseil.statistiques(org.id),
   });
-
-  // Le collaborateur qui tient le dossier choisi, s'il y en a un : on peut lui
-  // retirer le dossier, qui redevient sans collaborateur.
-  const affecteA = clientId
-    ? (affectations.data ?? []).find((a) => a.active && a.clientTenantId === clientId)
-    : undefined;
-  const desaffecter = useMutation({
-    mutationFn: () =>
-      office().collab.desaffecter({ cabinetTenantId: org.id, clientTenantId: clientId }),
-    onSuccess: async () => {
-      setErreur(null);
-      setFait(false);
-      setRetire(true);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["cab-assignments", org.id] }),
-        qc.invalidateQueries({ queryKey: ["cab-queue", org.id] }),
-      ]);
-    },
-    onError: (e: unknown) =>
-      setErreur(texteDeLErreur(e, "routes/_authenticated/cabinet.pilotage", t("common.error"))),
+  const etats = useQuery({
+    queryKey: ["cab-etat-clients", org.id],
+    queryFn: () => office().identity.etatDesClients(org.id),
   });
+  const charge = useChargeDuCabinet(org.id);
 
-  const pourcent = (v: number) => `${Math.round(v * 100)} %`;
   const heures = (h: number | null) =>
     h === null
-      ? t("cab.pil.stats.sans")
+      ? "—"
       : h < 1
-        ? t("cab.pil.stats.moinsUneHeure")
+        ? t("cab.equipe.moinsUneHeure")
         : t("cab.pil.stats.heures", { h: Math.round(h) });
-  const nomDuClient = (id: string) =>
-    (clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "—";
-  const jour = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(
-      new Date(iso),
-    );
 
-  const panne = clients.error ?? membres.error ?? affectations.error ?? reglages.error;
-  const panneStats = statistiques.error ?? stats.error;
-  const statsDisponibles = clientIds.length === 0 || stats.isSuccess;
-  if (panne) {
-    return (
-      <p role="alert" className="cab-surface text-signal-stop">
-        {texteDeLErreur(panne, "routes/_authenticated/cabinet.pilotage", t("common.error"))}
-      </p>
-    );
-  }
-  if (clients.isPending || membres.isPending || affectations.isPending || reglages.isPending) {
-    return (
-      <p role="status" className="cab-surface">
-        {t("common.loading")}
-      </p>
-    );
-  }
+  const panne = indicateurs.error ?? statistiques.error;
+  // La file des seuls mandats actifs, comme la barre de gauche la compte.
+  const actifs = new Set(charge.clientsActifs.map((c) => c.tenantId));
+  const file = queue.data?.filter((p) => actifs.has(p.tenantId)) ?? null;
 
   return (
-    <div className="cab-library cab-pilotage space-y-6">
-      <EnTeteCabinet
-        surtitre={<>{org.name}</>}
-        titre={<>{t("cab.nav.pilotage")}</>}
-        actions={
-          <>
-            <div className="cab-view-switch">
-              {(
-                [
-                  ["charge", "cab.pil.vue.charge"],
-                  ["stats", "cab.pil.vue.stats"],
-                ] as Array<[Vue, MessageKey]>
-              ).map(([v, cle]) => (
+    <div className="cb-page">
+      <header className="cb-entete">
+        <h1 className="cb-titre">{t("cab.nav.pilotage")}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="cb-seg" role="group" aria-label={t("cab.ind.vue")}>
+            {(
+              [
+                ["activite", "cab.ind.vue.activite"],
+                ["clients", "cab.ind.vue.clients"],
+              ] as Array<[Vue, MessageKey]>
+            ).map(([v, cle]) => (
+              <button key={v} type="button" aria-pressed={vue === v} onClick={() => setVue(v)}>
+                {t(cle)}
+              </button>
+            ))}
+          </div>
+          {vue === "activite" ? (
+            <div className="cb-seg" data-petit role="group" aria-label={t("cab.ind.fenetre")}>
+              {FENETRES.map(([f, cle]) => (
                 <button
-                  key={v}
+                  key={f}
                   type="button"
-                  onClick={() => setVue(v)}
-                  aria-pressed={vue === v}
-                  className={cn(
-                    "px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em]",
-                    vue === v ? "bg-foreground text-background" : "bg-card hover:bg-accent",
-                  )}
+                  aria-pressed={fenetre === f}
+                  onClick={() => setFenetre(f)}
                 >
                   {t(cle)}
                 </button>
               ))}
             </div>
-          </>
-        }
-      />
+          ) : null}
+        </div>
+      </header>
 
-      {panneStats ? (
-        <p role="alert" className="cab-surface text-signal-stop">
-          {texteDeLErreur(panneStats, "routes/_authenticated/cabinet.pilotage", t("common.error"))}
+      {panne ? (
+        <p role="alert" className="cb-note" data-ton="ko">
+          {texteDeLErreur(panne, OU, t("common.error"))}
         </p>
       ) : null}
 
-      {/* ---- les chiffres */}
-      <div className="cab-summary-grid cab-summary-grid-four">
-        {[
-          {
-            key: "ecart",
-            label: t("cab.pil.kpi.ecart"),
-            value: String(ecart),
-            ctx: t("cab.pil.kpi.ecart.ctx"),
-          },
-          {
-            key: "sans",
-            label: t("cab.pil.kpi.sans"),
-            value: String(sansCollab.length),
-            ctx: t("cab.pil.kpi.sans.ctx", { count: sansCollab.length }),
-          },
-          {
-            key: "delai",
-            label: t("cab.pil.kpi.delai"),
-            value: heures(statistiques.data?.socle.delaiMedianHeures ?? null),
-            ctx: t("cab.pil.kpi.delai.ctx"),
-          },
-          {
-            key: "sup",
-            label: t("cab.pil.stats.comptabilisees"),
-            value: statistiques.isSuccess ? String(statistiques.data.socle.comptabilisees) : "—",
-            ctx: t("cab.pil.stats.socle"),
-          },
-        ].map((k) => (
-          <div
-            key={k.key}
-            className="cab-summary-card"
-            data-metric={k.key}
-            data-color={k.key === "sup" ? "green" : k.key === "sans" ? "peach" : "violet"}
-          >
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {k.label}
-            </p>
-            <p className="cab-summary-value num">{k.value}</p>
-            <p className="sr-only">{k.ctx}</p>
-          </div>
-        ))}
-      </div>
-
-      {vue === "charge" ? (
-        <>
-          {/* ---- la charge par collaborateur */}
-          <section className="space-y-3">
-            <SectionTitle
-              action={
-                capacite !== null ? (
-                  <span className="num text-[11px] text-muted-foreground">
-                    {t("cab.pil.charge.capacite", { count: capacite })}
-                  </span>
-                ) : null
-              }
-            >
-              {t("cab.pil.charge.titre")}
-            </SectionTitle>
-            {parCollab.length === 0 ? (
-              <EmptyState>{t("cab.pil.charge.aucun")}</EmptyState>
-            ) : (
-              <ul className="grid gap-3 xl:grid-cols-2">
-                {parCollab.map((c) => {
-                  const etat = capacite !== null ? etatDeCharge(c.mandats.length, capacite) : null;
-                  const part = capacite ? Math.min(1, c.mandats.length / capacite) : 0;
-                  return (
-                    <li key={c.userId} className="cab-surface">
-                      <div className="flex flex-wrap items-start gap-3">
-                        <span className="num flex h-8 w-8 shrink-0 items-center justify-center bg-foreground text-[11px] font-semibold text-background">
-                          {initialesDe(c.email)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-baseline gap-2">
-                            <span className="truncate text-[14px] font-semibold">{c.email}</span>
-                            {etat ? (
-                              <span
-                                className={cn(
-                                  "text-[9.5px] font-semibold uppercase tracking-[0.14em]",
-                                  etat === "cab.pil.etat.surcharge"
-                                    ? "text-signal-stop"
-                                    : "text-muted-foreground",
-                                )}
-                              >
-                                {t(etat)}
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-                            {c.mandats.map((m) => m.name).join(" · ") || "—"}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUserId(c.userId);
-                            document
-                              .getElementById("affecter")
-                              ?.scrollIntoView({ behavior: "smooth" });
-                          }}
-                          className="border border-border bg-card px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent"
-                        >
-                          {t("cab.pil.charge.affecter")}
-                        </button>
-                      </div>
-                      <div className="mt-3 grid grid-cols-5 gap-2">
-                        {[
-                          [t("cab.pil.m.dossiers"), String(c.mandats.length)],
-                          [t("cab.pil.m.attente"), String(c.attente)],
-                          [t("cab.pil.m.traitees"), statsDisponibles ? String(c.traitees) : "—"],
-                          [t("cab.pil.m.delai"), heures(c.delai)],
-                          [t("cab.pil.m.retour"), c.retour === null ? "—" : pourcent(c.retour)],
-                        ].map(([label, valeur]) => (
-                          <span key={label}>
-                            <span className="num block text-[15px] font-semibold">{valeur}</span>
-                            <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                              {label}
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                      {capacite !== null ? (
-                        <div className="mt-3">
-                          <span aria-hidden className="block h-[3px] w-full bg-secondary">
-                            <span
-                              className={cn(
-                                "block h-full",
-                                c.mandats.length > capacite ? "bg-signal-stop" : "bg-foreground",
-                              )}
-                              style={{ width: `${Math.round(part * 100)}%` }}
-                            />
-                          </span>
-                          <span className="num mt-1 block text-[10.5px] text-muted-foreground">
-                            {t("cab.pil.charge.jauge", {
-                              pct: Math.round((c.mandats.length / capacite) * 100),
-                            })}
-                          </span>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          {/* ---- la matrice */}
-          <section className="space-y-3">
-            <SectionTitle
-              action={
-                <span className="text-[11px] text-muted-foreground">
-                  {t("cab.pil.matrice.hint")}
-                </span>
-              }
-            >
-              {t("cab.pil.matrice.titre")}
-            </SectionTitle>
-            <InkTable
-              caption={t("cab.pil.matrice.titre")}
-              head={[
-                t("cab.pil.matrice.collab"),
-                t("cab.pil.matrice.mandat"),
-                t("cab.pil.m.attente"),
-                t("cab.pil.m.traitees"),
-                t("cab.pil.m.delai"),
-                t("cab.pil.matrice.sante"),
-              ]}
-            >
-              {[
-                ...parCollab.flatMap((c) =>
-                  c.mandats.map((m, i) => ({ collab: c.email, premier: i === 0, m })),
-                ),
-                ...sansCollab.map((m, i) => ({ collab: null, premier: i === 0, m })),
-              ].map(({ collab, premier, m }) => {
-                const s = statsDe.get(m.tenantId);
-                const taux = tauxDeRetour(s);
-                return (
-                  <LigneMatrice
-                    key={`${collab ?? "sans"}-${m.tenantId}`}
-                    collab={collab}
-                    premier={premier}
-                    client={m}
-                    attente={m.aTraiter}
-                    traitees={statsDisponibles ? (s?.supervisees ?? 0) : null}
-                    delai={heures(s && s.heuresMoyennes > 0 ? s.heuresMoyennes : null)}
-                    sante={statsDisponibles ? t(santeDuMandat(taux, tauxCabinet)) : "—"}
-                    aSuivre={
-                      statsDisponibles &&
-                      santeDuMandat(taux, tauxCabinet) === "cab.pil.sante.suivre"
-                    }
-                  />
-                );
-              })}
-            </InkTable>
-          </section>
-
-          {/* ---- affecter */}
-          <section id="affecter" className="space-y-3">
-            <SectionTitle>{t("cab.pil.affecter.titre")}</SectionTitle>
-            <p className="max-w-[62ch] text-[12.5px] leading-[1.5] text-text-2">
-              {t("cab.pil.affecter.doctrine")}
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (clientId && userId) affecter.mutate();
-              }}
-              className="grid gap-3 border border-border bg-card p-4 md:grid-cols-[1fr_1fr_2fr_auto]"
-            >
-              <label className="block">
-                <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  {t("cab.pil.affecter.client")}
-                </span>
-                <select
-                  value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
-                  required
-                  className="mt-1 w-full border border-border bg-background px-2 py-1.5 text-[12.5px]"
-                >
-                  <option value="">—</option>
-                  {clientsActifs.map((c) => (
-                    <option key={c.tenantId} value={c.tenantId}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  {t("cab.pil.affecter.collab")}
-                </span>
-                <select
-                  value={userId}
-                  onChange={(e) => setUserId(e.target.value)}
-                  required
-                  className="mt-1 w-full border border-border bg-background px-2 py-1.5 text-[12.5px]"
-                >
-                  <option value="">—</option>
-                  {(membres.data ?? []).map((m) => (
-                    <option key={m.userId} value={m.userId}>
-                      {m.email}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  {t("cab.pil.affecter.briefing")}
-                </span>
-                <textarea
-                  value={briefing}
-                  onChange={(e) => setBriefing(e.target.value)}
-                  rows={5}
-                  className="mt-1 w-full border border-border bg-background px-2 py-1.5 text-[12.5px] leading-[1.5]"
-                />
-                <button
-                  type="button"
-                  disabled={!clientId || !userId || redaction.isPending}
-                  onClick={() => redaction.mutate()}
-                  className="mt-2 border border-border px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] hover:border-foreground disabled:opacity-40"
-                >
-                  {redaction.isPending
-                    ? t("cab.pil.affecter.rediger.attente")
-                    : t("cab.pil.affecter.rediger")}
-                </button>
-                {redaction.isSuccess && briefing ? (
-                  <p className="mt-1 text-[11px] text-signal-ok">{t("cab.pil.affecter.redige")}</p>
-                ) : null}
-              </label>
-              <button
-                type="submit"
-                disabled={!clientId || !userId || affecter.isPending}
-                className="self-end border border-foreground bg-foreground px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
-              >
-                {t("cab.pil.affecter.submit")}
-              </button>
-            </form>
-            {affecteA ? (
-              <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-text-2">
-                <span>
-                  {t("cab.pil.affecter.actuel", {
-                    email: emailDe.get(affecteA.collaboratorId) ?? "—",
-                  })}
-                </span>
-                <button
-                  type="button"
-                  disabled={desaffecter.isPending}
-                  onClick={() => desaffecter.mutate()}
-                  className="min-h-11 border border-border px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] hover:border-foreground disabled:opacity-40 sm:min-h-0"
-                >
-                  {t("cab.pil.affecter.retirer")}
-                </button>
-              </div>
-            ) : null}
-            {fait ? (
-              <p className="text-[12.5px] text-signal-ok">{t("cab.pil.affecter.fait")}</p>
-            ) : null}
-            {retire ? (
-              <p className="text-[12.5px] text-signal-ok">{t("cab.pil.affecter.retire")}</p>
-            ) : null}
-            {erreur ? <p className="text-[12.5px] text-signal-warn">{erreur}</p> : null}
-          </section>
-
-          <section className="space-y-3">
-            <SectionTitle>{t("cab.pil.journal.titre")}</SectionTitle>
-            {(affectations.data ?? []).length === 0 ? (
-              <EmptyState>{t("cab.pil.journal.vide")}</EmptyState>
-            ) : (
-              <InkTable
-                caption={t("cab.pil.journal.titre")}
-                head={[
-                  t("cab.pil.journal.date"),
-                  t("cab.pil.affecter.client"),
-                  t("cab.pil.affecter.collab"),
-                  t("cab.pil.affecter.briefing"),
-                  t("cab.pil.journal.etat"),
-                ]}
-              >
-                {(affectations.data ?? []).map((a) => (
-                  <InkTableRow key={a.id}>
-                    <InkCell numeric>{jour(a.createdAt)}</InkCell>
-                    <InkCell>{nomDuClient(a.clientTenantId)}</InkCell>
-                    <InkCell>{emailDe.get(a.collaboratorId) ?? "—"}</InkCell>
-                    <InkCell>
-                      {a.briefing ? (
-                        <TexteReplie texte={a.briefing} lignes={3} className="max-w-[48ch]" />
-                      ) : (
-                        "—"
-                      )}
-                    </InkCell>
-                    <InkCell>
-                      {a.active ? t("cab.pil.journal.active") : t("cab.pil.journal.passee")}
-                    </InkCell>
-                  </InkTableRow>
-                ))}
-              </InkTable>
-            )}
-          </section>
-        </>
-      ) : statistiques.isPending ? (
+      {vue === "clients" ? (
+        <MatriceDesClients charge={charge} heures={heures} />
+      ) : indicateurs.isPending ? (
         <p role="status">{t("common.loading")}</p>
-      ) : statistiques.isError ? null : (
-        <Statistiques
-          parMois={statistiques.data?.parMois ?? []}
-          motifs={statistiques.data?.motifsDeRetour ?? []}
-          socle={statistiques.data?.socle ?? null}
+      ) : indicateurs.data ? (
+        <Activite
+          ind={indicateurs.data}
+          stats={statistiques.data ?? null}
           heures={heures}
-          locale={locale}
+          fenetre={fenetre}
+          tuiles={{
+            demandes: file ? file.filter((p) => prioriteDe(p) === "demande").length : null,
+            doublons: file ? file.filter((p) => prioriteDe(p) === "doublon").length : null,
+            conseil: conseil.data
+              ? {
+                  approuvees: conseil.data.totaux.approuvees,
+                  arbitrees: conseil.data.totaux.approuvees + conseil.data.totaux.corrigees,
+                }
+              : null,
+            abonnements: etats.data
+              ? {
+                  payes: etats.data.filter((e) => e.accesStatut === "actif").length,
+                  societes: etats.data.length,
+                }
+              : null,
+          }}
         />
-      )}
+      ) : null}
     </div>
   );
 }
 
-function LigneMatrice({
-  collab,
-  premier,
-  client,
-  attente,
-  traitees,
-  delai,
-  sante,
-  aSuivre,
-}: {
-  collab: string | null;
-  premier: boolean;
-  client: ClientSummary;
-  attente: number;
-  traitees: number | null;
-  delai: string;
-  sante: string;
-  aSuivre: boolean;
-}) {
-  const { t } = useI18n();
-  return (
-    <InkTableRow>
-      <InkCell>
-        {premier ? (
-          collab ? (
-            <span className="flex items-center gap-1.5 text-[12px]">
-              <span className="num bg-foreground px-1 text-[9px] text-background">
-                {initialesDe(collab)}
-              </span>
-              <span className="truncate">{collab}</span>
-            </span>
-          ) : (
-            <span className="text-[12px] text-signal-warn">{t("cab.pil.kpi.sans")}</span>
-          )
-        ) : null}
-      </InkCell>
-      <InkCell>
-        <Link
-          to="/cabinet/dossier/$clientId"
-          params={{ clientId: client.tenantId }}
-          className="font-medium hover:underline"
-        >
-          {client.name}
-        </Link>
-      </InkCell>
-      <InkCell numeric>{attente}</InkCell>
-      <InkCell numeric>{traitees ?? "—"}</InkCell>
-      <InkCell numeric>{delai}</InkCell>
-      <InkCell>
-        <span className={cn("text-[12px]", aSuivre ? "text-signal-warn" : "text-muted-foreground")}>
-          {sante}
-        </span>
-      </InkCell>
-    </InkTableRow>
-  );
-}
-
-function Statistiques({
-  parMois,
-  motifs,
-  socle,
+function Activite({
+  ind,
+  stats,
   heures,
-  locale,
+  fenetre,
+  tuiles,
 }: {
-  parMois: Array<{ mois: string; collaborateur: string | null; supervisees: number }>;
-  motifs: Array<{ label: string; retours: number }>;
-  socle: {
-    lues: number;
-    proposees: number;
-    comptabilisees: number;
-    delaiMedianHeures: number | null;
-  } | null;
+  ind: IndicateursCabinet;
+  stats: StatistiquesCabinet | null;
   heures: (h: number | null) => string;
-  locale: string;
+  fenetre: FenetreDesIndicateurs;
+  tuiles: {
+    demandes: number | null;
+    doublons: number | null;
+    conseil: { approuvees: number; arbitrees: number } | null;
+    abonnements: { payes: number; societes: number } | null;
+  };
 }) {
-  const { t } = useI18n();
-  const mois = [...new Set(parMois.map((p) => p.mois))].sort();
-  const collabs = [...new Set(parMois.map((p) => p.collaborateur ?? ""))].sort();
-  const totalDuMois = (m: string) =>
-    parMois.filter((p) => p.mois === m).reduce((n, p) => n + p.supervisees, 0);
-  const max = Math.max(4, Math.ceil(Math.max(0, ...mois.map(totalDuMois)) / 4) * 4);
-  const nomDuMois = (m: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(
+  const { t, locale } = useI18n();
+  const tx = ind.totaux;
+  const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : null);
+  const longue = t(FENETRES.find(([f]) => f === fenetre)![2]);
+  const serie = (k: "lues" | "proposees" | "comptabilisees") => ind.serie.map((p) => p[k]);
+  const nomDuJour = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
+      new Date(`${iso}T00:00:00Z`),
+    );
+  const nomDuMois = (m: string, format: "narrow" | "short") =>
+    new Intl.DateTimeFormat(locale, { month: format, timeZone: "UTC" }).format(
       new Date(`${m}-01T00:00:00Z`),
     );
-  const maxMotif = Math.max(1, ...motifs.map((m) => m.retours));
-  const nuances = ["bg-[#168b50]", "bg-[#8470d5]", "bg-[#d98745]", "bg-[#4a8ea8]", "bg-[#bb5272]"];
+
+  /* ---- les écritures supervisées, par mois (tous collaborateurs) */
+  // Les douze derniers mois, un mois sans supervision compte zéro.
+  const parMois = useMemo(() => {
+    const carte = new Map<string, number>();
+    for (const p of stats?.parMois ?? []) {
+      carte.set(p.mois, (carte.get(p.mois) ?? 0) + p.supervisees);
+    }
+    const maintenant = new Date();
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(Date.UTC(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1));
+      const m = d.toISOString().slice(0, 7);
+      return [m, carte.get(m) ?? 0] as const;
+    });
+  }, [stats]);
+  const totalSupervisees = parMois.reduce((n, [, v]) => n + v, 0);
+  const motifs = stats?.motifsDeRetour ?? [];
+  const totalRetours = motifs.reduce((n, m) => n + m.retours, 0);
+  const pic = ind.serie.reduce<(typeof ind.serie)[number] | null>(
+    (m, p) => (m === null || p.recues > m.recues ? p : m),
+    null,
+  );
+  const prouvees = pct(tx.prouvees, tx.jugees);
+  const delais = [
+    ["moinsDe4h", "cab.ind.delai.moinsDe4h", ind.delais.moinsDe4h],
+    ["de4a24h", "cab.ind.delai.de4a24h", ind.delais.de4a24h],
+    ["de1a3j", "cab.ind.delai.de1a3j", ind.delais.de1a3j],
+    ["plusDe3j", "cab.ind.delai.plusDe3j", ind.delais.plusDe3j],
+  ] as const;
+  const maxDelai = Math.max(...delais.map(([, , v]) => v));
 
   return (
     <>
-      <section className="space-y-3">
-        <SectionTitle
-          action={
-            <span className="flex flex-wrap gap-3 text-[10.5px] text-muted-foreground">
-              {collabs.map((c, i) => (
-                <span key={c || "—"} className="flex items-center gap-1.5">
-                  <span aria-hidden className={cn("h-2 w-2", nuances[i % nuances.length])} />
-                  {c || "—"}
-                </span>
-              ))}
-            </span>
+      <div className="cb-kpis">
+        <Grand
+          label={t("cab.pil.stats.lues")}
+          valeur={String(tx.lues)}
+          ctx={longue}
+          serie={serie("lues")}
+        />
+        <Grand
+          label={t("cab.pil.stats.proposees")}
+          valeur={String(tx.proposees)}
+          ctx={
+            pct(tx.proposees, tx.lues) === null
+              ? longue
+              : t("cab.ind.desLues", { pct: pct(tx.proposees, tx.lues)! })
           }
-        >
-          {t("cab.pil.stats.mois")}
-        </SectionTitle>
-        {mois.length === 0 ? (
-          <EmptyState>{t("cab.pil.stats.mois.vide")}</EmptyState>
-        ) : (
-          <div className="cab-chart-card">
-            <div className="cab-chart-scroll">
-              <svg
-                viewBox={`0 0 ${Math.max(600, mois.length * 80 + 72)} 288`}
-                role="img"
-                aria-label={t("cab.pil.stats.mois")}
-                className="cab-production-chart"
-                style={{ minWidth: Math.max(600, mois.length * 80 + 72) }}
-              >
-                {[0, 1, 2, 3, 4].map((tick) => {
-                  const y = 236 - tick * 50;
-                  return (
-                    <g key={tick}>
-                      <line
-                        x1="52"
-                        x2={Math.max(580, mois.length * 80 + 52)}
-                        y1={y}
-                        y2={y}
-                        stroke="currentColor"
-                        className="cab-chart-grid"
-                      />
-                      <text x="42" y={y + 4} textAnchor="end" className="cab-chart-axis">
-                        {Math.round((tick * max) / 4)}
-                      </text>
-                    </g>
-                  );
-                })}
-                {mois.map((m, index) => {
-                  const slot = (Math.max(600, mois.length * 80 + 72) - 72) / mois.length;
-                  const x = 60 + index * slot;
-                  let base = 236;
-                  return (
-                    <g key={m}>
-                      {collabs.map((c, i) => {
-                        const part = parMois
-                          .filter((p) => p.mois === m && (p.collaborateur ?? "") === c)
-                          .reduce((n, p) => n + p.supervisees, 0);
-                        const hauteur = (part / max) * 200;
-                        base -= hauteur;
-                        return (
-                          <rect
-                            key={c || "—"}
-                            x={x}
-                            y={base}
-                            width={Math.min(44, slot - 16)}
-                            height={hauteur}
-                            className={`cab-chart-series cab-chart-series-${i % 5}`}
-                          >
-                            <title>{`${m} · ${c || "—"} : ${part}`}</title>
-                          </rect>
-                        );
-                      })}
-                      <text
-                        x={x + Math.min(44, slot - 16) / 2}
-                        y={236 - (totalDuMois(m) / max) * 200 - 10}
-                        textAnchor="middle"
-                        className="cab-chart-value"
-                      >
-                        {totalDuMois(m)}
-                      </text>
-                      <text
-                        x={x + Math.min(44, slot - 16) / 2}
-                        y="262"
-                        textAnchor="middle"
-                        className="cab-chart-axis"
-                      >
-                        {nomDuMois(m)}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-            <details className="cab-chart-data">
-              <summary>{t("cab.pil.stats.mois")}</summary>
-              <InkTable
-                caption={t("cab.pil.stats.mois")}
-                head={[t("cab.abo.fac.periode"), ...collabs.map((c) => c || "—")]}
-              >
-                {mois.map((m) => (
-                  <InkTableRow key={m}>
-                    <InkCell>{m}</InkCell>
-                    {collabs.map((c) => (
-                      <InkCell key={c || "—"} numeric>
-                        {parMois
-                          .filter((p) => p.mois === m && (p.collaborateur ?? "") === c)
-                          .reduce((n, p) => n + p.supervisees, 0)}
-                      </InkCell>
-                    ))}
-                  </InkTableRow>
-                ))}
-              </InkTable>
-            </details>
-          </div>
-        )}
-      </section>
+          serie={serie("proposees")}
+        />
+        <Grand
+          label={t("cab.ind.comptabilisees")}
+          valeur={String(tx.comptabilisees)}
+          ctx={
+            pct(tx.comptabilisees, tx.proposees) === null
+              ? longue
+              : t("cab.ind.desPropositions", { pct: pct(tx.comptabilisees, tx.proposees)! })
+          }
+          serie={serie("comptabilisees")}
+          ton="ok"
+        />
+        <Grand
+          label={t("cab.equipe.kpi.delai")}
+          valeur={heures(tx.delaiMedianHeures)}
+          ctx={t("cab.ind.delai.ctx")}
+        />
+      </div>
 
-      <div className="grid gap-8 xl:grid-cols-2">
-        <section className="space-y-3">
-          <SectionTitle>{t("cab.pil.stats.motifs")}</SectionTitle>
-          {motifs.length === 0 ? (
-            <EmptyState>{t("cab.pil.stats.motifs.vide")}</EmptyState>
+      <div className="cb-tuiles">
+        <Tuile
+          label={t("cab.ind.prouvees")}
+          valeur={prouvees === null ? "—" : `${prouvees} %`}
+          ctx={t("cab.ind.prouvees.ctx", { n: tx.prouvees, total: tx.jugees })}
+          ton="ok"
+        />
+        <Tuile
+          label={t("cab.ind.demandes")}
+          valeur={tuiles.demandes === null ? "—" : String(tuiles.demandes)}
+          ctx={t("cab.ind.demandes.ctx")}
+          ton={tuiles.demandes ? "am" : undefined}
+        />
+        <Tuile label={t("cab.ind.recues")} valeur={String(tx.recues)} ctx={longue} />
+        <Tuile
+          label={t("cab.ind.doublons")}
+          valeur={tuiles.doublons === null ? "—" : String(tuiles.doublons)}
+          ctx={t("cab.ind.doublons.ctx")}
+        />
+        <Tuile
+          label={t("cab.top.conseil")}
+          valeur={
+            tuiles.conseil === null
+              ? "—"
+              : `${tuiles.conseil.approuvees} / ${tuiles.conseil.arbitrees}`
+          }
+          ctx={t("cab.ind.conseil.ctx")}
+        />
+        <Tuile
+          label={t("cab.ind.abonnements")}
+          valeur={tuiles.abonnements === null ? "—" : String(tuiles.abonnements.payes)}
+          ctx={
+            tuiles.abonnements === null
+              ? ""
+              : t("cab.ind.abonnements.ctx", { count: tuiles.abonnements.societes })
+          }
+        />
+      </div>
+
+      <div className="cb-ind-grille">
+        <section className="cb-carte cb-graphe" aria-labelledby="ind-mois">
+          <header>
+            <h2 id="ind-mois">{t("cab.pil.stats.mois")}</h2>
+            {totalSupervisees > 0 ? (
+              <span className="num-cb">
+                {t("cab.ind.mois.total", { n: totalSupervisees, mois: parMois.length })}
+              </span>
+            ) : null}
+          </header>
+          {totalSupervisees === 0 ? (
+            <p className="cb-note">{t("cab.pil.stats.mois.vide")}</p>
           ) : (
-            <ul className="cab-return-chart space-y-5">
-              {motifs.map((m) => (
-                <li key={m.label}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[13px]">{m.label}</span>
-                    <span className="num text-[12px]">{m.retours}</span>
-                  </div>
-                  <span
-                    aria-hidden
-                    className="mt-2 block h-3 w-full overflow-hidden rounded-full bg-secondary"
-                  >
-                    <span
-                      className="block h-full rounded-full bg-[#8470d5]"
-                      style={{ width: `${Math.round((m.retours / maxMotif) * 100)}%` }}
-                    />
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Barres
+              label={t("cab.pil.stats.mois")}
+              barres={parMois.map(([m, v]) => ({
+                cle: m,
+                etiquette: nomDuMois(m, "narrow"),
+                valeur: v,
+              }))}
+              appui={(i) => i === parMois.length - 1}
+            />
           )}
         </section>
-        <section className="space-y-3">
-          <SectionTitle>{t("cab.pil.stats.socle")}</SectionTitle>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              [t("cab.pil.stats.lues"), String(socle?.lues ?? 0)],
-              [t("cab.pil.stats.proposees"), String(socle?.proposees ?? 0)],
-              [t("cab.pil.stats.comptabilisees"), String(socle?.comptabilisees ?? 0)],
-              [t("cab.pil.stats.delai"), heures(socle?.delaiMedianHeures ?? null)],
-            ].map(([label, valeur]) => (
-              <div key={label} className="cab-surface">
-                <p className="num text-[26px] leading-none">{valeur}</p>
-                <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {label}
-                </p>
-              </div>
+
+        <div className="flex flex-col gap-3">
+          <section className="cb-carte cb-graphe" aria-labelledby="ind-socle">
+            <header>
+              <h2 id="ind-socle">
+                {t("cab.ind.socle", { fenetre: t(FENETRES.find(([f]) => f === fenetre)![1]) })}
+              </h2>
+            </header>
+            <Lignes
+              epaisse
+              max={tx.lues}
+              lignes={[
+                { cle: "lues", libelle: t("cab.pil.stats.lues"), valeur: tx.lues },
+                { cle: "proposees", libelle: t("cab.pil.stats.proposees"), valeur: tx.proposees },
+                {
+                  cle: "comptabilisees",
+                  libelle: t("cab.pil.stats.comptabilisees"),
+                  valeur: tx.comptabilisees,
+                  ton: "ok",
+                },
+              ]}
+            />
+          </section>
+          <section className="cb-carte cb-graphe" aria-labelledby="ind-motifs">
+            <header>
+              <h2 id="ind-motifs">{t("cab.ind.motifs")}</h2>
+              {totalRetours > 0 ? (
+                <span className="num-cb">{t("cab.ind.retours", { count: totalRetours })}</span>
+              ) : null}
+            </header>
+            {motifs.length === 0 ? (
+              <p className="cb-note">{t("cab.pil.stats.motifs.vide")}</p>
+            ) : (
+              <Lignes
+                max={Math.max(...motifs.map((m) => m.retours))}
+                lignes={motifs.map((m) => ({ cle: m.label, libelle: m.label, valeur: m.retours }))}
+              />
+            )}
+          </section>
+        </div>
+      </div>
+
+      <div className="cb-ind-bas">
+        <section className="cb-carte cb-graphe" aria-labelledby="ind-chaleur">
+          <header>
+            <h2 id="ind-chaleur">
+              {t(ind.pas === "jour" ? "cab.ind.chaleur.jour" : "cab.ind.chaleur.mois")}
+            </h2>
+            {pic && pic.recues > 0 ? (
+              <span className="num-cb">
+                {t("cab.ind.pic", {
+                  n: pic.recues,
+                  quand:
+                    ind.pas === "jour" ? nomDuJour(pic.periode) : nomDuMois(pic.periode, "short"),
+                })}
+              </span>
+            ) : null}
+          </header>
+          <Chaleur
+            label={t(ind.pas === "jour" ? "cab.ind.chaleur.jour" : "cab.ind.chaleur.mois")}
+            cases={ind.serie.map((p) => ({
+              cle: p.periode,
+              titre: ind.pas === "jour" ? nomDuJour(p.periode) : nomDuMois(p.periode, "short"),
+              valeur: p.recues,
+            }))}
+          />
+          <p className="cb-chaleur-legende" aria-hidden>
+            <span>{t("cab.ind.moins")}</span>
+            {[1, 2, 3, 4].map((n) => (
+              <i key={n} data-niveau={n} />
             ))}
-          </div>
+            <span>{t("cab.ind.plus")}</span>
+          </p>
+        </section>
+
+        <section className="cb-carte cb-graphe" aria-labelledby="ind-sources">
+          <header>
+            <h2 id="ind-sources">{t("cab.ind.sources")}</h2>
+          </header>
+          <Parts
+            centre={tx.recues}
+            sousCentre={t("cab.ind.pieces", { count: tx.recues })}
+            parts={[
+              {
+                cle: "photo",
+                libelle: t("cab.ind.source.photo"),
+                valeur: ind.sources.photo,
+                ton: "ok",
+              },
+              { cle: "pdf", libelle: t("cab.ind.source.pdf"), valeur: ind.sources.pdf, ton: "az" },
+              {
+                cle: "depot",
+                libelle: t("cab.ind.source.depot"),
+                valeur: ind.sources.depot,
+                ton: "t2",
+              },
+            ]}
+          />
+        </section>
+
+        <section className="cb-carte cb-graphe" aria-labelledby="ind-delais">
+          <header>
+            <h2 id="ind-delais">{t("cab.ind.delais")}</h2>
+            {tx.delaiMedianHeures !== null ? (
+              <span className="num-cb">
+                {t("cab.ind.mediane", { delai: heures(tx.delaiMedianHeures) })}
+              </span>
+            ) : null}
+          </header>
+          <Barres
+            label={t("cab.ind.delais")}
+            barres={delais.map(([cle, libelle, v]) => ({
+              cle,
+              etiquette: t(libelle),
+              valeur: v,
+              ...(cle === "plusDe3j" && v > 0 ? { ton: "am" as const } : {}),
+            }))}
+            appui={(i) =>
+              maxDelai > 0 && delais[i]![2] === maxDelai && delais[i]![0] !== "plusDe3j"
+            }
+          />
         </section>
       </div>
     </>
+  );
+}
+
+function Grand({
+  label,
+  valeur,
+  ctx,
+  serie,
+  ton,
+}: {
+  label: string;
+  valeur: string;
+  ctx: string;
+  serie?: readonly number[];
+  ton?: "ok";
+}) {
+  return (
+    <div className="cb-carte cb-kpi" data-grand>
+      <p>{label}</p>
+      <div className="flex items-end justify-between gap-3">
+        <strong data-ton={ton}>{valeur}</strong>
+        {serie && serie.length > 1 ? <Etincelle valeurs={serie} ton={ton} /> : null}
+      </div>
+      <small title={ctx}>{ctx}</small>
+    </div>
+  );
+}
+
+function Tuile({
+  label,
+  valeur,
+  ctx,
+  ton,
+}: {
+  label: string;
+  valeur: string;
+  ctx: string;
+  ton?: "ok" | "am" | undefined;
+}) {
+  return (
+    <div className="cb-carte cb-tuile">
+      <p>{label}</p>
+      <strong data-ton={ton}>{valeur}</strong>
+      <small>{ctx}</small>
+    </div>
+  );
+}
+
+/** Mandat par mandat : qui le tient, l'attente, le traité, le délai et la santé. */
+function MatriceDesClients({
+  charge,
+  heures,
+}: {
+  charge: ReturnType<typeof useChargeDuCabinet>;
+  heures: (h: number | null) => string;
+}) {
+  const { t } = useI18n();
+  if (charge.panne) {
+    return (
+      <p role="alert" className="cb-note" data-ton="ko">
+        {texteDeLErreur(charge.panne, OU, t("common.error"))}
+      </p>
+    );
+  }
+  if (charge.enCours) return <p role="status">{t("common.loading")}</p>;
+  const nomDe = (id: string) => {
+    const m = (charge.membres.data ?? []).find((x) => x.userId === id);
+    return m ? (m.nom ?? m.email) : null;
+  };
+  const lignes: Array<{ collab: string | null; client: ClientSummary }> = [
+    ...charge.parMembre.flatMap((c) =>
+      c.mandats.map((client) => ({ collab: nomDe(c.membre.userId), client })),
+    ),
+    ...charge.sansCollab.map((client) => ({ collab: null, client })),
+  ];
+  return (
+    <section className="cb-carte cb-matrice" aria-labelledby="ind-matrice">
+      <header>
+        <h2 id="ind-matrice">{t("cab.pil.matrice.titre")}</h2>
+        <span>{t("cab.pil.matrice.hint")}</span>
+      </header>
+      {lignes.length === 0 ? (
+        <p className="cb-note">{t("cab.pil.charge.aucun")}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("cab.pil.matrice.mandat")}</th>
+                <th scope="col">{t("cab.pil.matrice.collab")}</th>
+                <th scope="col">{t("cab.pil.m.attente")}</th>
+                <th scope="col">{t("cab.pil.m.traitees")}</th>
+                <th scope="col">{t("cab.pil.m.delai")}</th>
+                <th scope="col">{t("cab.pil.matrice.sante")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lignes.map(({ collab, client }) => {
+                const s = charge.statsDe.get(client.tenantId);
+                const sante = charge.statsDisponibles
+                  ? santeDuMandat(tauxDeRetour(s), charge.tauxCabinet ?? 0)
+                  : null;
+                return (
+                  <tr key={client.tenantId}>
+                    <th scope="row">
+                      <Link to="/cabinet/dossier/$clientId" params={{ clientId: client.tenantId }}>
+                        {client.name}
+                      </Link>
+                    </th>
+                    <td>
+                      {collab ?? (
+                        <span className="cb-etiq" data-ton="ko">
+                          {t("cab.pil.kpi.sans")}
+                        </span>
+                      )}
+                    </td>
+                    <td className="num-cb">{client.aTraiter}</td>
+                    <td className="num-cb">
+                      {charge.statsDisponibles ? (s?.supervisees ?? 0) : "—"}
+                    </td>
+                    <td className="num-cb">
+                      {heures(s && s.heuresMoyennes > 0 ? s.heuresMoyennes : null)}
+                    </td>
+                    <td>
+                      {sante ? (
+                        <span
+                          className="cb-etiq"
+                          data-ton={sante === "cab.pil.sante.suivre" ? "am" : undefined}
+                        >
+                          {t(sante)}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

@@ -11,15 +11,10 @@
  * envoyer dix mégaoctets afin d'apprendre que c'est trop.
  */
 import { transport } from "@/lib/transport";
-import { ErreurApi } from "@/lib/transport/erreurs";
+import { ErreurApi, refusDeLaReponse } from "@/lib/transport/erreurs";
 
 /** La borne du serveur (`photo-de-profil.ts`, 8 Mo) : la même, côté appareil. */
 export const TAILLE_MAX_DE_LA_PHOTO = 8 * 1024 * 1024;
-
-async function lireLErreur(reponse: Response, repli: string): Promise<never> {
-  const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
-  throw new ErreurApi(corps?.erreur ?? repli, reponse.status);
-}
 
 /** Poser ma photo ; rend sa version. */
 export async function poserMaPhoto(fichier: Blob): Promise<string> {
@@ -29,20 +24,20 @@ export async function poserMaPhoto(fichier: Blob): Promise<string> {
     headers: fichier.type ? { "Content-Type": fichier.type } : {},
     body: fichier,
   });
-  if (!reponse.ok) return lireLErreur(reponse, "photo.depot_impossible");
+  if (!reponse.ok) return refusDeLaReponse(reponse, "photo.depot_impossible");
   return ((await reponse.json()) as { version: string }).version;
 }
 
 /** Ôter ma photo. */
 export async function oterMaPhoto(): Promise<void> {
   const reponse = await transport().appeler("/moi/photo", { method: "DELETE" });
-  if (!reponse.ok) return lireLErreur(reponse, "photo.retrait_impossible");
+  if (!reponse.ok) return refusDeLaReponse(reponse, "photo.retrait_impossible");
 }
 
 /** Les octets de la photo d'une personne ; `null` si la base ne m'en montre pas. */
 export async function lirePhoto(userId: string): Promise<Blob | null> {
   const reponse = await transport().appeler(`/moi/photos/${userId}`);
   if (reponse.status === 404) return null;
-  if (!reponse.ok) return lireLErreur(reponse, "photo.lecture_impossible");
+  if (!reponse.ok) return refusDeLaReponse(reponse, "photo.lecture_impossible");
   return await reponse.blob();
 }

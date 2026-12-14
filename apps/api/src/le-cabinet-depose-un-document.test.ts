@@ -1,0 +1,215 @@
+/**
+ * Le cabinet dépose un document dans le dossier du client (13 décembre 2026).
+ *
+ * Visible : la pièce est à la société, rangée (« Classée », hors de la file), son dirigeant
+ * est prévenu, et l'échéance passe à faite avec sa pièce. Interne : la pièce reste au cabinet,
+ * le client ne voit ni elle ni le dépôt. La clé rend le même dépôt. Un type qui porte une
+ * écriture, un dossier qui ne reçoit pas de dépôt, le client lui-même et un intrus sont refusés.
+ *
+ * Tout passe par `/rpc` (`executerRpc`) sous `authenticated`, dans une transaction ANNULÉE.
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, describe, it } from "node:test";
+
+import pg from "pg";
+
+import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
+import { personnesDEssai } from "./personne-d-essai.ts";
+
+const ADMIN = process.env["DATABASE_URL_ADMIN"];
+const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+
+describe("le cabinet dépose un document dans le dossier du client", { skip: !pool }, () => {
+  after(async () => {
+    await pool?.end();
+  });
+
+  it("visible ou interne, sur une échéance ; la clé ; les refus de la porte", async () => {
+    const db = await pool!.connect();
+    try {
+      await db.query("begin");
+      const m = await monterLeMondeDesNotes(db);
+      const dirigeant = randomUUID();
+      await personnesDEssai(db, dirigeant);
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [m.client, dirigeant],
+      );
+      // Les types lus au référentiel : un qui se dépose, un d'un dossier qui ne reçoit pas de
+      // dépôt, un qui porte une écriture.
+      const { rows: types } = await db.query<{ code: string; depot: boolean; porte: boolean }>(
+        `select d.code, x.recoit_les_depots as depot, d.porte_ecriture as porte
+           from ref.document_types d join ref.dossiers x on x.code = d.dossier
+          order by d.rang`,
+      );
+      const deposable = types.find((r) => r.depot && !r.porte)!.code;
+      const horsDepot = types.find((r) => !r.depot && !r.porte)!.code;
+      const avecEcriture = types.find((r) => r.porte)!.code;
+      // Une échéance du client, sous un pack du référentiel.
+      const { rows: ech } = await db.query<{ id: string }>(
+        `insert into schedule.echeances (tenant_id, kind, label, period, due_date, pack_version_id)
+         values ($1, 'ESSAI_DEPOT', 'Déclaration d''essai', '2026-11', current_date + 5,
+                 (select id from ref.jurisdiction_packs limit 1))
+         returning id`,
+        [m.client],
+      );
+      const echeance = ech[0]!.id;
+
+      const deposer = async (
+        qui: string,
+        type: string,
+        visible: boolean,
+        cle: string,
+        echeanceId: string | null = null,
+      ) => {
+        await enPersonne(db, qui);
+        const r = await rpc<{ pieceId: string; deja: boolean }>(db, "collab", "deposerDocument", [
+          { clientId: m.client, type, visible, idempotencyKey: cle, echeanceId },
+        ]);
+        await db.query("reset role");
+        return r;
+      };
+      const refuse = async (promesse: () => Promise<unknown>, motif: RegExp, message: string) => {
+        await db.query("savepoint refus");
+        await assert.rejects(promesse(), motif, message);
+        await db.query("rollback to savepoint refus");
+        await db.query("reset role");
+      };
+      const sous = async <T>(qui: string, sql: string, args: unknown[]): Promise<T[]> => {
+        await enPersonne(db, qui);
+        const { rows } = await db.query(sql, args);
+        await db.query("reset role");
+        return rows as T[];
+      };
+
+      await refuse(
+        () => deposer(m.expert, avecEcriture, true, randomUUID()),
+        /refus\.depot\.type/,
+        "un type qui porte une écriture ne se dépose pas",
+      );
+      await refuse(
+        () => deposer(m.expert, horsDepot, true, randomUUID()),
+        /refus\.depot\.type/,
+        "un dossier qui ne reçoit pas de dépôt",
+      );
+      await refuse(
+        () => deposer(dirigeant, deposable, true, randomUUID()),
+        /refus\.depot\.reserve/,
+        "le client ne dépose pas par cette porte",
+      );
+      await refuse(
+        () => deposer(m.intrus, deposable, true, randomUUID()),
+        /refus\.depot\.reserve/,
+        "un intrus ne dépose rien",
+      );
+
+      // Visible, sur l'échéance.
+      const cle = randomUUID();
+      const visible = await deposer(m.expert, deposable, true, cle, echeance);
+      assert.equal(visible.deja, false);
+      const encore = await deposer(m.expert, deposable, true, cle, echeance);
+      assert.deepEqual(encore, { pieceId: visible.pieceId, deja: true }, "la clé rend le même");
+
+      const { rows: piece } = await db.query<{ tenant_id: string; document_kind: string }>(
+        "select tenant_id, document_kind from capture.pieces where id = $1",
+        [visible.pieceId],
+      );
+      assert.equal(piece[0]!.tenant_id, m.client, "visible : la pièce est à la société");
+      assert.equal(piece[0]!.document_kind, deposable);
+      const [suivi] = await sous<{ prise: string | null }>(
+        m.expert,
+        "select prise from app.suivi_de_la_piece($1)",
+        [visible.pieceId],
+      );
+      assert.equal(suivi?.prise, "classee", "rangée, hors de la file du cabinet");
+      const [vueClient] = await sous<{ n: number }>(
+        dirigeant,
+        "select count(*)::int as n from pieces_v where id = $1",
+        [visible.pieceId],
+      );
+      assert.equal(vueClient!.n, 1, "le dirigeant voit le document");
+      const [echeanceVue] = await sous<{ status: string; depot_piece_id: string | null }>(
+        m.expert,
+        "select status, depot_piece_id from echeances_v where id = $1",
+        [echeance],
+      );
+      assert.deepEqual(
+        echeanceVue,
+        { status: "fait", depot_piece_id: visible.pieceId },
+        "l'échéance est faite, avec sa pièce déposée",
+      );
+      const { rows: prevenus } = await db.query<{ destinataire: string }>(
+        `select destinataire from notif.envois
+          where code = 'document.depose' and donnees ->> 'piece_id' = $1`,
+        [visible.pieceId],
+      );
+      assert.deepEqual(
+        prevenus.map((p) => p.destinataire),
+        [dirigeant],
+        "le dirigeant est prévenu, le cabinet non",
+      );
+
+      // Interne : au cabinet seul.
+      const interne = await deposer(m.expert, deposable, false, randomUUID());
+      const { rows: pieceInterne } = await db.query<{ tenant_id: string }>(
+        "select tenant_id from capture.pieces where id = $1",
+        [interne.pieceId],
+      );
+      assert.equal(pieceInterne[0]!.tenant_id, m.cabinet, "interne : la pièce est au cabinet");
+      const depotsDuClient = await sous<{ piece_id: string }>(
+        dirigeant,
+        "select piece_id from collab.documents_deposes where tenant_id = $1",
+        [m.client],
+      );
+      assert.deepEqual(
+        depotsDuClient.map((d) => d.piece_id),
+        [visible.pieceId],
+        "le client ne voit pas le dépôt interne",
+      );
+      await enPersonne(db, m.expert);
+      const liste = await rpc<
+        Array<{ pieceId: string; visible: boolean; echeance: string | null }>
+      >(db, "collab", "documentsDeposes", [m.client, "fr"]);
+      await db.query("reset role");
+      assert.deepEqual(
+        liste.map((d) => [d.pieceId, d.visible]).sort(),
+        [
+          [interne.pieceId, false],
+          [visible.pieceId, true],
+        ].sort(),
+        "le cabinet voit ses deux dépôts",
+      );
+      assert.equal(liste.find((d) => d.visible)?.echeance, "Déclaration d'essai");
+
+      // Les octets suivent par la route de dépôt : elle lit la pièce sous l'appelant
+      // (`pieces_v`), puis scelle son empreinte par sa porte. Les deux, au comptable.
+      for (const [pieceId, octet] of [
+        [visible.pieceId, "a"],
+        [interne.pieceId, "b"],
+      ] as const) {
+        const [lue] = await sous<{ n: number }>(
+          m.expert,
+          "select count(*)::int as n from pieces_v where id = $1",
+          [pieceId],
+        );
+        assert.equal(lue!.n, 1, "la route trouve la pièce déposée");
+        const [scelle] = await sous<{ r: { etat: string } }>(
+          m.expert,
+          "select public.capture_sceller_empreinte($1, $2) as r",
+          [pieceId, octet.repeat(64)],
+        );
+        assert.equal(scelle!.r.etat, "scellee", "le comptable scelle les octets de son dépôt");
+      }
+
+      const { rows: audit } = await db.query(
+        "select 1 from audit.event_log where action = 'document.depose' and tenant_id = $1",
+        [m.client],
+      );
+      assert.equal(audit.length, 2, "chaque dépôt est journalisé, la reprise non");
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  });
+});

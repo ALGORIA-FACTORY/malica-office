@@ -2810,7 +2810,7 @@ export const capture = {
     const [{ rows: sousComptes }, { rows: auxiliaires }] = await Promise.all([
       db.query(
         `select account_code, label, parent_code from plan_comptable_v
-          where tenant_id = $1 order by account_code`,
+          where tenant_id = $1 and not ferme order by account_code`,
         [tenantId],
       ),
       db.query(

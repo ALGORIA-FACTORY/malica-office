@@ -16,6 +16,7 @@ import {
   etendueDesPeriodes,
   periodeMontree,
   typePourLeDossier,
+  typesDeDepot,
   type Dossier,
 } from "../dossiers";
 
@@ -183,5 +184,34 @@ describe("le second niveau du crayon, au plus précis", () => {
       (c) => c.grille === "cheque",
     );
     expect(cheque?.type.code).toBe("justificatif_paiement");
+  });
+});
+
+describe("typesDeDepot", () => {
+  it("les types sans écriture des dossiers qui reçoivent les dépôts", () => {
+    const dossiers = [
+      {
+        code: "achats",
+        libelle: "Achats",
+        teinte: "a",
+        periode: "mois" as const,
+        typeParDefaut: "f",
+      },
+      {
+        code: "fiscal_social",
+        libelle: "Fiscal et social",
+        teinte: "b",
+        periode: "annee" as const,
+        typeParDefaut: "d",
+        recoitLesDepots: true,
+      },
+    ];
+    const types = [
+      { code: "facture_achat", dossier: "achats", porteEcriture: true },
+      { code: "contrat", dossier: "achats", porteEcriture: false },
+      { code: "declaration_tva", dossier: "fiscal_social", porteEcriture: false },
+      { code: "quittance", dossier: "fiscal_social", porteEcriture: true },
+    ];
+    expect(typesDeDepot(dossiers, types).map((t) => t.code)).toEqual(["declaration_tva"]);
   });
 });

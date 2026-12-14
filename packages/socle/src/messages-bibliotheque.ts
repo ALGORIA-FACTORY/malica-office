@@ -69,6 +69,7 @@ export const frBibliotheque = {
   "cab.biblio.ttc": "{devise} TTC",
   "cab.biblio.ttcASaisir": "TTC à saisir",
   "cab.biblio.aSaisir": "À saisir",
+  "cab.biblio.comptabilisee": "Comptabilisée",
   "cab.biblio.ttcNonLu": "le montant TTC n’a pas été lu",
   "cab.biblio.etat.aValider": "À valider",
   "cab.biblio.etat.chezLeClient": "Chez le client",
@@ -160,6 +161,19 @@ export const frBibliotheque = {
   "cab.biblio.imprimer.selectionner": "Sélectionner",
   "cab.biblio.imprimer.terminer": "Terminer",
   "cab.biblio.imprimer.cocher": "Sélectionner {nom}",
+  "cab.biblio.sortie.inscrite": "Sortie {reference} inscrite au journal.",
+  "cab.biblio.sortie.journal": "Journal des sorties",
+  "cab.biblio.sortie.lede":
+    "Chaque impression et chaque téléchargement prend un numéro, dans l’ordre. Une copie imprimée porte ce numéro sur son tampon, DUPLICATA si la pièce a déjà été imprimée. Une archive téléchargée garde ses originaux intacts : elle est inscrite, pas tamponnée.",
+  "cab.biblio.sortie.vide": "Aucune sortie pour ce dossier.",
+  "cab.biblio.sortie.impression": "Impression",
+  "cab.biblio.sortie.telechargement": "Téléchargement",
+  "cab.biblio.sortie.pieces": "{count} pièces",
+  "cab.biblio.sortie.pieces#one": "{count} pièce",
+  "cab.biblio.sortie.pieces#other": "{count} pièces",
+  "cab.biblio.sortie.duplicatas": "dont {count} duplicatas",
+  "cab.biblio.sortie.duplicatas#one": "dont {count} duplicata",
+  "cab.biblio.sortie.duplicatas#other": "dont {count} duplicatas",
 } as const;
 
 export type MessagesDeLaBibliotheque = Record<keyof typeof frBibliotheque, string>;

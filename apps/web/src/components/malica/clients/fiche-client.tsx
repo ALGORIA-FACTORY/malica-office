@@ -21,6 +21,7 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
+import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -184,9 +185,6 @@ export function Retour({ ok, texte }: { ok: boolean; texte: string | null }) {
 
 /* ------------------------------------------------------------ nouveau client */
 
-/** Le temps de la frappe : le matricule s'examine quand la main s'arrête. */
-const DELAI_D_EXAMEN_MS = 300;
-
 export function NouveauClient({
   fermer,
   ouvrir,
@@ -206,22 +204,9 @@ export function NouveauClient({
   const [adresse, setAdresse] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [existant, setExistant] = useState(false);
-  /*
-   * Le matricule s'examine en base dès la frappe (3.8), un instant après la
-   * dernière touche : complet au format du pack, une société déjà dans Malica
-   * se reconnaît sans attendre la raison sociale ni un clic.
-   */
-  const [mfVu, setMfVu] = useState("");
-  useEffect(() => {
-    const minuterie = setTimeout(() => setMfVu(mf.trim()), DELAI_D_EXAMEN_MS);
-    return () => clearTimeout(minuterie);
-  }, [mf]);
-  const examen = useQuery({
-    queryKey: ["matricule-examine", org.id, mfVu],
-    enabled: mfVu !== "",
-    queryFn: () => office().identity.examinerMatricule(org.id, mfVu),
-  });
-  const vu = mfVu === mf.trim() && examen.data?.complet ? examen.data : null;
+  // Le matricule s'examine en base dès la frappe (3.8) : une société déjà dans Malica se
+  // reconnaît sans attendre la raison sociale ni un clic.
+  const { vu } = useMatriculeExamine(org.id, mf);
   const dejaDansMalica = existant || vu?.societe === "existante";
 
   const rafraichir = async () => {

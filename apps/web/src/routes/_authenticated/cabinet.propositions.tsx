@@ -863,11 +863,13 @@ function GroupeClient({
                 className="mt-1 w-full border border-border bg-card px-2 py-1.5 text-[12.5px]"
               >
                 <option value="">{t("cab.prop.force.garder")}</option>
-                {(plan.data ?? []).map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} — {c.libelle}
-                  </option>
-                ))}
+                {(plan.data ?? [])
+                  .filter((c) => !c.ferme)
+                  .map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} — {c.libelle}
+                    </option>
+                  ))}
               </select>
             </label>
             {!pret ? (

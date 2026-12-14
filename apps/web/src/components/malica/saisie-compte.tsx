@@ -13,11 +13,14 @@ import { cn } from "@/lib/utils";
 export function ListeDesComptes({ id, plan }: { id: string; plan: readonly CompteDuPlan[] }) {
   return (
     <datalist id={id}>
-      {plan.map((c) => (
-        <option key={c.code} value={c.code}>
-          {c.libelle}
-        </option>
-      ))}
+      {/* Un compte fermé n'est plus proposé ; tapé, il reste lisible (voir `SaisieDeCompte`). */}
+      {plan
+        .filter((c) => !c.ferme)
+        .map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.libelle}
+          </option>
+        ))}
     </datalist>
   );
 }
@@ -51,6 +54,7 @@ export function SaisieDeCompte({
   inconnuLabel,
   originesLabels,
   collectifLabel,
+  fermeLabel,
   listeId,
   disabled,
   className,
@@ -64,6 +68,8 @@ export function SaisieDeCompte({
   originesLabels: Record<CompteDuPlan["origine"], string>;
   /** Un collectif reçoit des tiers : l'écran le signale avant l'erreur. */
   collectifLabel: string;
+  /** Un compte fermé se lit encore : l'écran le signale, la base ne le refuse pas. */
+  fermeLabel: string;
   /** L'id d'une `ListeDesComptes` rendue une fois pour l'écran. */
   listeId: string;
   disabled?: boolean;
@@ -103,6 +109,9 @@ export function SaisieDeCompte({
               <span className="ms-2 uppercase tracking-wide text-signal-warn">
                 {collectifLabel}
               </span>
+            ) : null}
+            {compte.ferme ? (
+              <span className="ms-2 uppercase tracking-wide text-signal-warn">{fermeLabel}</span>
             ) : null}
           </>
         ) : code ? (
