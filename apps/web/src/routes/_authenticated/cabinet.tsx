@@ -382,6 +382,11 @@ function Coquille({
     ...ONGLETS_DU_DOSSIER.map((o) => ({ to: o.to, label: t(o.label) })),
   ];
 
+  // Une section en pastilles ne montre que les pages ouvertes à la personne.
+  const sectionEnPastilles = ici?.section.enPastilles
+    ? (sections.find((x) => x.key === ici.section.key) ?? null)
+    : null;
+
   const dossierVisite = path.startsWith("/cabinet/dossier/") ? (path.split("/")[3] ?? null) : null;
   // Sur un onglet du dossier, le bandeau suit le dossier courant.
   const dossierAffiche =
@@ -440,6 +445,10 @@ function Coquille({
               void navigate({ to: "/cabinet/dossier/$clientId", params: { clientId: id } })
             }
           />
+        ) : sectionEnPastilles ? (
+          <div className="cab-lisible border-b border-border bg-sidebar">
+            <PastillesDeLaSection section={sectionEnPastilles} />
+          </div>
         ) : ONGLETS_DU_DOSSIER.some((o) => path.startsWith(o.to)) ? (
           <div className="cab-lisible border-b border-border bg-sidebar">
             <OngletsDesLivres clientId={null} />
@@ -1050,7 +1059,7 @@ function OngletsDeLaSection({
   const { t } = useI18n();
   // Le conseil et les notifications s'ouvrent par l'en-tête : ils ne refont pas un onglet.
   const onglets = section ? section.pages.filter((p) => !p.enTete) : [];
-  if (!section || onglets.length < 2) {
+  if (!section || onglets.length < 2 || section.enPastilles) {
     return (
       <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-foreground">
         {section ? t(section.label) : t("cab.brand")}
@@ -1083,6 +1092,28 @@ function OngletsDeLaSection({
           );
         })}
       </span>
+    </nav>
+  );
+}
+
+/** Les pages d'une section en pastilles, sous la barre du haut. */
+function PastillesDeLaSection({ section }: { section: SectionDuCabinet }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t(section.label)} className="cb-livres-onglets">
+      {section.pages
+        .filter((p) => !p.enTete)
+        .map((p: PageDuCabinet) => (
+          <Link
+            key={p.to}
+            to={p.to}
+            activeOptions={{ exact: true }}
+            activeProps={{ "aria-current": "page" }}
+            className="cb-puce cb-onglet-livre"
+          >
+            {t(p.label)}
+          </Link>
+        ))}
     </nav>
   );
 }

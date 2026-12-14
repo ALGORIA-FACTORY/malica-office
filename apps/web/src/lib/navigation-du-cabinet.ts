@@ -64,6 +64,11 @@ export interface SectionDuCabinet {
   label: MessageKey;
   icon: LucideIcon;
   pages: readonly PageDuCabinet[];
+  /**
+   * Ses pages en pastilles sous l'en-tête, pas en onglets dans la barre du haut :
+   * les réglages en comptent trop pour la barre (maquette du 13 décembre).
+   */
+  enPastilles?: boolean;
 }
 
 /** Les livres d'un dossier : un seul onglet « Livres », leurs écrans dans le bandeau du dossier. */
@@ -168,6 +173,7 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
     key: "reglages",
     label: "cab.nav.settings",
     icon: Settings2,
+    enPastilles: true,
     // Mon profil d'abord : chaque membre y règle son nom, sa langue, son apparence ; les
     // autres onglets règlent la comptabilité et suivent son droit (lot 8, 13 décembre 2026).
     pages: [
