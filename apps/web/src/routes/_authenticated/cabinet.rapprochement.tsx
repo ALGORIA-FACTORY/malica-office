@@ -553,6 +553,8 @@ function CabinetRapprochement() {
     void qc.invalidateQueries({ queryKey: ["banque-etat", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-journal", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-audit", client?.tenantId] });
+    // Les frais se recomposent sur les lignes ouvertes : un import, un lettrage les change.
+    void qc.invalidateQueries({ queryKey: ["banque-frais", client?.tenantId] });
   };
 
   const importer = useMutation({
@@ -644,7 +646,6 @@ function CabinetRapprochement() {
     mutationFn: (ligneId: string) => office().banque.inscrireLesFrais(ligneId),
     onSuccess: () => {
       setError(null);
-      void qc.invalidateQueries({ queryKey: ["banque-frais", client?.tenantId] });
       refresh();
     },
     onError: (e: unknown) =>

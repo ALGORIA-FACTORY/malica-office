@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 
 import { fraisDesLignes, type LibelleDeFrais } from "@malica/socle/engines/banque/frais-de-ligne";
 import type { FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import type { FraisProposes } from "@malica/socle/ports/repositories";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
 
@@ -96,6 +97,8 @@ async function fraisDuCompte(
       if (!lib.role) continue;
       const debite = await compteDuRole(db, tenantId, lib.role, packId, null);
       if (debite === AMBIGU || !debite) continue;
+      // Le montant à l'unité de la devise, comme la ligne l'imprime.
+      const montant = toFixedStr(D(f.montant), decimales);
       propositions.push({
         ligneId: f.ligneId,
         libelle: f.libelle,
@@ -103,8 +106,8 @@ async function fraisDuCompte(
         porteLeGeste: !f.estUneTva,
         packVersionId: packId,
         lignes: [
-          { account_code: debite, debit: f.montant, credit: "0", tax_code: f.taxCode },
-          { account_code: compte.account_code, debit: "0", credit: f.montant, tax_code: null },
+          { account_code: debite, debit: montant, credit: "0", tax_code: f.taxCode },
+          { account_code: compte.account_code, debit: "0", credit: montant, tax_code: null },
         ],
       });
     }

@@ -88,8 +88,8 @@ describe("les frais bancaires du relevé se proposent", { skip: !BASE_CONFIGUREE
     assert.deepEqual(
       f.lignes.map((l) => [l.debit, l.credit, l.tax_code]),
       [
-        ["22", "0", "TVA19"],
-        ["0", "22", null],
+        ["22.000", "0", "TVA19"],
+        ["0", "22.000", null],
       ],
     );
     assert.equal(f.lignes[1]!.account_code, compte.accountCode);
