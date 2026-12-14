@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   facturesARattacher: vi.fn(),
   dejaComptabilisee: vi.fn().mockResolvedValue(null),
   journal: vi.fn(),
+  classerSansEcriture: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -53,10 +54,16 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       typesDeDocument: async () => [
         { code: "facture_achat", libelle: "Facture d'achat", porteEcriture: true },
         { code: "facture_vente", libelle: "Facture de vente", porteEcriture: true },
-        { code: "ticket_caisse", libelle: "Ticket de caisse", porteEcriture: false },
+        {
+          code: "ticket_caisse",
+          libelle: "Ticket de caisse",
+          porteEcriture: false,
+          proposeALaCapture: true,
+        },
       ],
     },
     journal: { consigner: api.journal },
+    supervision: { classerSansEcriture: api.classerSansEcriture },
   }),
 }));
 
@@ -398,6 +405,45 @@ describe("la pièce côté comptable", () => {
       ],
     });
     expect(api.valider).not.toHaveBeenCalled();
+  });
+
+  it("+ Débit, + Crédit préremplis de l'écart, le compteur, et Équilibrer", () => {
+    monter(RIEN);
+    const valeur = (champ: string, rang: number) =>
+      (screen.getByRole("textbox", { name: nomDuChamp(champ, rang) }) as HTMLInputElement).value;
+    expect(screen.getByText('cab.ecriture.lignes {"count":2}')).toBeTruthy();
+    saisir("pme.journal.debit", "100,250", 0);
+
+    // Le côté court est le crédit : « + Crédit » porte l'écart, « + Débit » part vide.
+    fireEvent.click(screen.getByRole("button", { name: "pme.journal.credit" }));
+    expect(valeur("pme.journal.credit", 2)).toBe("100.250");
+    fireEvent.click(screen.getByRole("button", { name: "pme.journal.debit" }));
+    expect(valeur("pme.journal.debit", 3)).toBe("");
+    expect(screen.getByText('cab.ecriture.lignes {"count":4}')).toBeTruthy();
+
+    // Équilibrer porte l'écart sur la dernière ligne sans montant.
+    saisir("pme.journal.debit", "10", 3);
+    fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.equilibrer" }));
+    expect(valeur("pme.journal.credit", 1)).toBe("10.000");
+    expect(screen.queryByRole("button", { name: "cab.ecriture.equilibrer" })).toBeNull();
+  });
+
+  it("« Pas d'écriture » classe la pièce sous un type sans écriture", async () => {
+    api.classerSansEcriture.mockResolvedValue({ id: "c1" });
+    monter(RIEN);
+    fireEvent.click(await screen.findByRole("button", { name: "cab.ecriture.sans" }));
+    const classer = screen.getByRole("button", { name: "cab.ecriture.sans.classer" });
+    expect(classer).toHaveProperty("disabled", true);
+    // Seuls les types qui ne portent pas d'écriture se proposent.
+    expect(screen.queryByRole("option", { name: "Facture d'achat" })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "cab.ecriture.sans.type" }), {
+      target: { value: "ticket_caisse" },
+    });
+    fireEvent.click(classer);
+    await waitFor(() =>
+      expect(api.classerSansEcriture).toHaveBeenCalledWith("p1", "ticket_caisse"),
+    );
+    expect(api.forcer).not.toHaveBeenCalled();
   });
 
   it("proposée et inchangée : VALIDER envoie l'empreinte de ce qui est affiché", async () => {

@@ -906,8 +906,6 @@ const codeLibre = [`${parent.code}9`, `${parent.code}99`, `${parent.code}999`].f
   (c) => !codes.has(c),
 );
 const LIBELLE_COMPTE = "Épreuve — sous-compte";
-const existant = plan.find((c) => c.code === codeLibre && !c.officiel);
-if (existant) await e.rpc("parametrage", "fermerCompte", [cabinet.id, codeLibre]);
 const ouvert = await e.rpc("parametrage", "ouvrirCompte", [
   {
     tenantId: cabinet.id,
@@ -951,9 +949,16 @@ const refusDoublon = await e.rpcAttenduEnEchec("parametrage", "ouvrirCompte", [
 ]);
 e.verdict("un compte déjà livré ne se rouvre pas", refusDoublon !== null);
 await e.rpc("parametrage", "fermerCompte", [cabinet.id, codeLibre]);
+const ferme = (await e.rpc("parametrage", "plan", [cabinet.id, null])).find(
+  (c) => c.code === codeLibre,
+);
+// Décision du 13 décembre 2026 : un compte fermé reste au plan, marqué, et se rouvre.
+e.verdict("fermé, le sous-compte reste au plan, marqué fermé", ferme?.ferme === true);
+await e.rpc("parametrage", "rouvrirCompte", [cabinet.id, codeLibre]);
 e.verdict(
-  "fermé, le sous-compte disparaît du plan",
-  !(await e.rpc("parametrage", "plan", [cabinet.id, null])).some((c) => c.code === codeLibre),
+  "rouvert, il n'est plus marqué",
+  (await e.rpc("parametrage", "plan", [cabinet.id, null])).find((c) => c.code === codeLibre)
+    ?.ferme === false,
 );
 
 const roles = await e.rpc("parametrage", "roles", [cabinet.id, null]);

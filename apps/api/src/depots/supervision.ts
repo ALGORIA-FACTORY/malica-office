@@ -11,7 +11,7 @@
  */
 
 import type { Requete } from "../db.ts";
-import type { GesteDeRetour } from "@malica/socle/ports/repositories";
+import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
@@ -45,7 +45,12 @@ const STATUTS_VIDES: Readonly<Record<StatutCabinet, number>> = {
   retournee: 0,
   validee: 0,
   forcee: 0,
+  classee: 0,
 };
+
+/** Les fenêtres des indicateurs : une semaine, un mois, un an (par mois). */
+const FENETRES_DES_INDICATEURS = [7, 30, 365] as const;
+type FenetreDesIndicateurs = (typeof FENETRES_DES_INDICATEURS)[number];
 
 /**
  * Les pièces que le cabinet supervise : celles de ses mandats visibles (tous
@@ -118,6 +123,7 @@ const PRIORITE: Readonly<Record<StatutCabinet, number>> = {
   retournee: 3,
   validee: 4,
   forcee: 4,
+  classee: 4,
 };
 
 export const supervision = {
@@ -125,6 +131,39 @@ export const supervision = {
   moisDuDossier,
   documentsLies,
   controlesPiece,
+
+  async inscrireTelechargement(
+    db: Requete,
+    cabinetId: string,
+    pieces: string[],
+    octets: number,
+  ): Promise<{ reference: string }> {
+    const { rows } = await db.query<{ s: { reference: string } }>(
+      `select public.sortie_inscrire($1, 'telechargement', $2::uuid[], null, $3) as s`,
+      [cabinetId, pieces, octets],
+    );
+    return { reference: rows[0]!.s.reference };
+  },
+
+  async sorties(
+    db: Requete,
+    cabinetId: string,
+    clientId: string,
+    limite = 50,
+  ): Promise<SortieDeBibliotheque[]> {
+    const { rows } = await db.query<Omit<SortieDeBibliotheque, "le"> & { le: Date }>(
+      `select id, reference, nature, cardinality(pieces) as pieces,
+              cardinality(duplicatas) as duplicatas, pages, octets::float8 as octets,
+              par_nom as "parNom", le
+         from sorties_v
+        where tenant_id = $1 and societes @> array[$2::uuid]
+        order by numero desc
+        limit $3`,
+      [cabinetId, clientId, limite],
+    );
+    return rows.map((r) => ({ ...r, le: new Date(r.le).toISOString() }));
+  },
+
   async listMyCabinets(db: Requete) {
     // `auth.uid()` est déjà posé : l'appartenance se joint en base, là où
     // l'adaptateur faisait deux requêtes et croisait les identifiants.
@@ -548,6 +587,130 @@ export const supervision = {
   },
 
   /**
+   * Les indicateurs du cabinet sur une fenêtre (maquette « Indicateurs » du 13 décembre 2026) :
+   * 7 jours, 30 jours ou 12 mois. Tout est agrégé ICI, sur les mandats en vigueur et sous
+   * l'identité de qui lit : la série (par jour, par mois sur 12 mois) des pièces reçues, lues,
+   * proposées et comptabilisées ; les mêmes totaux et le délai médian ; d'où viennent les
+   * pièces (photo, fichier, dépôt de la comptabilité) ; la répartition des délais de
+   * comptabilisation. Une fenêtre inconnue est refusée, jamais devinée.
+   */
+  async indicateurs(db: Requete, cabinetTenantId: string, fenetre: number) {
+    if (!FENETRES_DES_INDICATEURS.includes(fenetre as FenetreDesIndicateurs)) {
+      throw new Error("refus.saisie.mal_formee");
+    }
+    const pas = fenetre === 365 ? "month" : "day";
+    const debut =
+      fenetre === 365
+        ? `date_trunc('month', now()) - interval '11 months'`
+        : `date_trunc('day', now()) - interval '${fenetre - 1} days'`;
+    const { rows } = await db.query(
+      `with recues as (
+         select p.id, p.source, coalesce(p.transmise_le, p.created_at) as le
+           from ${PIECES_DU_CABINET}
+          where ${TRANSMISE}
+            and coalesce(p.transmise_le, p.created_at) >= ${debut}
+       ),
+       mandats as (
+         -- Le même périmètre que la file : les mandats en vigueur que qui lit voit.
+         select g.pme_org_id as tenant_id from app.mandats_du_cabinet($1) g
+          where g.status = 'actif' and g.pme_org_id in (select app.mandats_visibles($1))
+       ),
+       lues as (
+         select x.piece_id, min(x.created_at) as le
+           from extractions_v x join mandats t on t.tenant_id = x.tenant_id
+          group by x.piece_id
+       ),
+       proposees as (
+         select e.created_at as le from ecritures_v e join mandats t on t.tenant_id = e.tenant_id
+          where e.created_at >= ${debut}
+       ),
+       comptabilisees as (
+         select e.booked_at as le, extract(epoch from (e.booked_at - l.le)) / 3600.0 as heures
+           from ecritures_v e
+           join mandats t on t.tenant_id = e.tenant_id
+           left join lues l on l.piece_id = e.piece_id
+          where e.booked_at is not null and e.booked_at >= ${debut}
+       ),
+       -- Le dernier jugement de chaque pièce reçue : « tranche » = montants établis par le moteur.
+       jugees as (
+         select distinct on (a.piece_id) a.piece_id, a.normalisation ->> 'etat' as etat
+           from capture.analyses a join recues r on r.id = a.piece_id
+          order by a.piece_id, a.created_at desc, a.id desc
+       ),
+       periodes as (
+         select generate_series(${debut}, date_trunc('${pas}', now()), interval '1 ${pas}') as d
+       )
+       select json_build_object(
+         'serie', (select coalesce(json_agg(json_build_object(
+                    'periode', to_char(pe.d, case when '${pas}' = 'month' then 'YYYY-MM' else 'YYYY-MM-DD' end),
+                    'recues', (select count(*) from recues r where date_trunc('${pas}', r.le) = pe.d),
+                    'lues', (select count(*) from lues l where date_trunc('${pas}', l.le) = pe.d),
+                    'proposees', (select count(*) from proposees x where date_trunc('${pas}', x.le) = pe.d),
+                    'comptabilisees', (select count(*) from comptabilisees c where date_trunc('${pas}', c.le) = pe.d)
+                  ) order by pe.d), '[]'::json) from periodes pe),
+         'recues', (select count(*) from recues),
+         'lues', (select count(*) from lues where le >= ${debut}),
+         'proposees', (select count(*) from proposees),
+         'comptabilisees', (select count(*) from comptabilisees),
+         'delaiMedianHeures', (select percentile_cont(0.5) within group (order by heures)
+                                 from comptabilisees where heures is not null),
+         'jugees', (select count(*) from jugees),
+         'prouvees', (select count(*) from jugees where etat = 'tranche'),
+         'sources', json_build_object(
+           'photo', (select count(*) from recues r where r.source = 'photo'
+                      and not exists (select 1 from collab.documents_deposes d where d.piece_id = r.id)),
+           'pdf', (select count(*) from recues r where r.source = 'pdf'
+                    and not exists (select 1 from collab.documents_deposes d where d.piece_id = r.id)),
+           'depot', (select count(*) from recues r
+                      where exists (select 1 from collab.documents_deposes d where d.piece_id = r.id))
+         ),
+         'delais', json_build_object(
+           'moinsDe4h', (select count(*) from comptabilisees where heures < 4),
+           'de4a24h', (select count(*) from comptabilisees where heures >= 4 and heures < 24),
+           'de1a3j', (select count(*) from comptabilisees where heures >= 24 and heures < 72),
+           'plusDe3j', (select count(*) from comptabilisees where heures >= 72)
+         )
+       ) as indicateurs`,
+      [cabinetTenantId],
+    );
+    const r = (rows[0] as { indicateurs: Record<string, unknown> }).indicateurs;
+    const nombre = (v: unknown) => Number(v ?? 0);
+    const sources = r["sources"] as Record<string, unknown>;
+    const delais = r["delais"] as Record<string, unknown>;
+    return {
+      fenetre: fenetre as FenetreDesIndicateurs,
+      pas: (pas === "month" ? "mois" : "jour") as "jour" | "mois",
+      serie: (r["serie"] as Record<string, unknown>[]).map((x) => ({
+        periode: x["periode"] as string,
+        recues: nombre(x["recues"]),
+        lues: nombre(x["lues"]),
+        proposees: nombre(x["proposees"]),
+        comptabilisees: nombre(x["comptabilisees"]),
+      })),
+      totaux: {
+        recues: nombre(r["recues"]),
+        lues: nombre(r["lues"]),
+        proposees: nombre(r["proposees"]),
+        comptabilisees: nombre(r["comptabilisees"]),
+        delaiMedianHeures: r["delaiMedianHeures"] == null ? null : Number(r["delaiMedianHeures"]),
+        jugees: nombre(r["jugees"]),
+        prouvees: nombre(r["prouvees"]),
+      },
+      sources: {
+        photo: nombre(sources["photo"]),
+        pdf: nombre(sources["pdf"]),
+        depot: nombre(sources["depot"]),
+      },
+      delais: {
+        moinsDe4h: nombre(delais["moinsDe4h"]),
+        de4a24h: nombre(delais["de4a24h"]),
+        de1a3j: nombre(delais["de1a3j"]),
+        plusDe3j: nombre(delais["plusDe3j"]),
+      },
+    };
+  },
+
+  /**
    * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut)
    * ou défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026).
    */
@@ -591,6 +754,15 @@ export const supervision = {
       input.motifId,
       input.note ?? null,
     ]);
+  },
+
+  /** « Pas d'écriture » : la base vérifie le dossier, le type et l'absence d'écriture. */
+  async classerSansEcriture(db: Requete, pieceId: string, type: string): Promise<{ id: string }> {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.piece_classer_sans_ecriture($1, $2) as id`,
+      [pieceId, type],
+    );
+    return { id: rows[0]!.id };
   },
 
   /**

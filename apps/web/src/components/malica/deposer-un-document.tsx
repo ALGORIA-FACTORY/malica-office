@@ -1,0 +1,226 @@
+/**
+ * Déposer un document dans le dossier d'un client — la fenêtre de la maquette validée
+ * (13 décembre 2026, Livres › Échéances › « Déposer la déclaration »).
+ *
+ * Le comptable choisit le client, l'échéance s'il y en a une, le type, le PDF et la
+ * visibilité. Visible, le document rejoint le dossier du client et son dirigeant est prévenu ;
+ * interne, il reste à l'équipe comptable. Déposé sur une échéance, celle-ci passe à « Déposée ».
+ *
+ * La pièce naît par la porte (`collab.deposerDocument`), puis ses octets suivent par la route
+ * de dépôt, qui scelle leur empreinte. Une clé par fenêtre : un second toucher, ou une reprise
+ * après une coupure, rend le même dépôt.
+ */
+import type { Echeance } from "@malica/socle/ports/repositories";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId, useMemo, useState } from "react";
+
+import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { useDossiers } from "@/hooks/use-dossiers";
+import { useI18n } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { cn } from "@/lib/utils";
+import { office } from "@/verticals/malica-office/composition";
+
+const OU = "components/malica/deposer-un-document";
+const PDF = "application/pdf";
+
+export function DeposerUnDocument({
+  clients,
+  echeances,
+  clientId: clientInitial,
+  echeanceId: echeanceInitiale = null,
+  onFermer,
+  onDepose,
+}: {
+  /** Les dossiers où le comptable peut déposer ; un seul quand la fiche du client l'ouvre. */
+  clients: ReadonlyArray<{ id: string; nom: string }>;
+  /** Les échéances des dossiers : celles du client choisi, encore à faire, se proposent. */
+  echeances: readonly Echeance[];
+  clientId: string;
+  echeanceId?: string | null;
+  onFermer: () => void;
+  onDepose: () => void;
+}) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { typesDeDepot, parCode } = useDossiers();
+  const ids = useId();
+  const [cle] = useState(() => crypto.randomUUID());
+  const [clientId, setClientId] = useState(clientInitial);
+  const [echeanceId, setEcheanceId] = useState<string | null>(echeanceInitiale);
+  const [type, setType] = useState("");
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [visible, setVisible] = useState(true);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const proposees = useMemo(
+    () =>
+      echeances.filter(
+        (e) => e.tenantId === clientId && (e.status !== "fait" || e.id === echeanceInitiale),
+      ),
+    [echeances, clientId, echeanceInitiale],
+  );
+  const typeChoisi = type || typesDeDepot[0]?.code || "";
+  const dossier = parCode(typesDeDepot.find((d) => d.code === typeChoisi)?.dossier)?.libelle ?? "";
+  const pdfRefuse = fichier !== null && fichier.type !== PDF;
+
+  const deposer = useMutation({
+    mutationFn: async () => {
+      const { pieceId } = await office().collab.deposerDocument({
+        clientId,
+        type: typeChoisi,
+        visible,
+        idempotencyKey: cle,
+        echeanceId,
+      });
+      await office().capture.deposerOctets(pieceId, fichier!, PDF);
+    },
+    onMutate: () => setErreur(null),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
+        qc.invalidateQueries({ queryKey: ["documents-deposes", clientId] }),
+      ]);
+      onDepose();
+    },
+    onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
+  const suite = !visible
+    ? t("cab.depot.suite.interne")
+    : echeanceId
+      ? t("cab.depot.suite.echeance", { dossier })
+      : t("cab.depot.suite.visible", { dossier });
+
+  return (
+    <FenetreLaterale
+      titre={echeanceInitiale ? t("cab.depot.titre.declaration") : t("cab.depot.titre")}
+      lede={t("cab.depot.lede")}
+      onFermer={onFermer}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          deposer.mutate();
+        }}
+        className="grid gap-4"
+      >
+        {clients.length > 1 ? (
+          <label className="block">
+            <span className={ETIQUETTE}>{t("cab.depot.client")}</span>
+            <select
+              value={clientId}
+              onChange={(e) => {
+                setClientId(e.target.value);
+                setEcheanceId(null);
+              }}
+              className={CHAMP}
+            >
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nom}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.depot.echeance")}</span>
+          <select
+            value={echeanceId ?? ""}
+            onChange={(e) => setEcheanceId(e.target.value || null)}
+            className={CHAMP}
+          >
+            <option value="">{t("cab.depot.echeance.aucune")}</option>
+            {proposees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.period ? `${e.label} · ${e.period}` : e.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
+          <select
+            value={typeChoisi}
+            onChange={(e) => setType(e.target.value)}
+            required
+            className={CHAMP}
+          >
+            {typesDeDepot.map((d) => (
+              <option key={d.code} value={d.code}>
+                {d.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div>
+          <span className={ETIQUETTE} id={`${ids}-fichier`}>
+            {t("cab.depot.fichier")}
+          </span>
+          <label className="mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
+            <span className="min-w-0 truncate">
+              {fichier ? <bdi>{fichier.name}</bdi> : t("cab.depot.fichier.choisir")}
+            </span>
+            <span className="shrink-0 text-[11px] font-semibold underline underline-offset-4">
+              {fichier ? t("cab.depot.fichier.autre") : t("cab.depot.fichier.parcourir")}
+            </span>
+            <input
+              type="file"
+              accept={PDF}
+              aria-labelledby={`${ids}-fichier`}
+              className="sr-only"
+              onChange={(e) => setFichier(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          {pdfRefuse ? (
+            <p role="alert" className="mt-1 text-[12px] text-signal-stop">
+              {t("cab.depot.fichier.pdf")}
+            </p>
+          ) : null}
+        </div>
+        <fieldset className="grid gap-2">
+          <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.visibilite")}</legend>
+          {(
+            [
+              [true, t("cab.depot.visible")],
+              [false, t("cab.depot.interne")],
+            ] as const
+          ).map(([valeur, libelle]) => (
+            <label
+              key={String(valeur)}
+              className={cn(
+                "flex min-h-11 cursor-pointer items-center gap-2.5 border px-3 text-[13px]",
+                visible === valeur ? "border-foreground bg-card" : "border-border",
+              )}
+            >
+              <input
+                type="radio"
+                name={`${ids}-visibilite`}
+                checked={visible === valeur}
+                onChange={() => setVisible(valeur)}
+              />
+              {libelle}
+            </label>
+          ))}
+        </fieldset>
+        <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
+          {suite}
+        </p>
+        {erreur ? (
+          <p role="alert" className="text-[12.5px] text-signal-stop">
+            {erreur}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          disabled={!fichier || pdfRefuse || !typeChoisi || deposer.isPending}
+          className="min-h-[48px] border border-foreground bg-foreground text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
+        >
+          {deposer.isPending ? t("common.loading") : t("cab.depot.deposer")}
+        </button>
+      </form>
+    </FenetreLaterale>
+  );
+}

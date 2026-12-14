@@ -13,6 +13,7 @@ import {
 } from "@malica/socle/statut-d-envoi";
 
 import type { Tone } from "@/components/malica/office-ui";
+import type { MessageKey } from "@/i18n";
 import { FEU_DU_TON } from "@/lib/statut";
 
 /** Le feu d'un statut du cabinet : ambre à vous, bleu chez le client, vert pris en charge. */
@@ -120,14 +121,7 @@ export function dansLeFiltre(
 }
 
 /** Les piles de la file, dans l'ordre où le travail se fait. */
-export const PILES = [
-  "demandes",
-  "pretes",
-  "a_completer",
-  "retournees",
-  "lecture",
-  "prises",
-] as const;
+const PILES = ["demandes", "pretes", "a_completer", "retournees", "lecture", "prises"] as const;
 export type PileDeLaFile = (typeof PILES)[number];
 
 /**
@@ -184,3 +178,52 @@ export function groupesDeLaPile<
   }
   return [...groupes.values()].sort((a, b) => b.pieces.length - a.pieces.length);
 }
+
+/**
+ * La priorité d'une pièce sur Aujourd'hui (maquette du 13 décembre 2026) : ce que la
+ * comptabilité doit en faire. Lue de la pile, jamais d'un autre calcul ; une pièce prise en
+ * charge n'attend plus rien (`null`) et ne s'affiche plus dans la journée.
+ *
+ * - « demande » : la société demande de rendre ou de supprimer la pièce ;
+ * - « complement » : la pièce est retournée, le complément est attendu de la société ;
+ * - « doublon » : elle répète une pièce arrivée avant ;
+ * - « doute » : la lecture ou le sens doit être tranché avant l'écriture ;
+ * - « nouvelle » : arrivée, lue ou en lecture, rien ne la retient.
+ */
+export const PRIORITES = ["nouvelle", "doute", "doublon", "complement", "demande"] as const;
+export type PrioriteDeLaPiece = (typeof PRIORITES)[number];
+
+export function prioriteDe(p: Parameters<typeof pileDe>[0]): PrioriteDeLaPiece | null {
+  const pile = pileDe(p);
+  if (pile === "prises") return null;
+  if (pile === "demandes") return "demande";
+  if (pile === "retournees") return "complement";
+  if (pile === "a_completer") return p.doublonDe !== null ? "doublon" : "doute";
+  return "nouvelle";
+}
+
+/** La pièce est-elle arrivée ce jour-là (heure locale du poste) ? */
+export function arriveeLeJour(envoyeeLe: string, jour: Date = new Date()): boolean {
+  const d = new Date(envoyeeLe);
+  return (
+    d.getFullYear() === jour.getFullYear() &&
+    d.getMonth() === jour.getMonth() &&
+    d.getDate() === jour.getDate()
+  );
+}
+
+/** Le mot et le ton de chaque priorité, comme la maquette les montre. */
+export const MOT_DE_LA_PRIORITE: Record<PrioriteDeLaPiece, MessageKey> = {
+  nouvelle: "cab.prio.nouvelle",
+  doute: "cab.prio.doute",
+  doublon: "cab.prio.doublon",
+  complement: "cab.prio.complement",
+  demande: "cab.prio.demande",
+};
+export const TON_DE_LA_PRIORITE: Record<PrioriteDeLaPiece, "az" | "am" | "ko" | undefined> = {
+  nouvelle: "az",
+  doute: "am",
+  doublon: "ko",
+  complement: undefined,
+  demande: "am",
+};

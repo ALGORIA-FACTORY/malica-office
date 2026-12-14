@@ -66,6 +66,8 @@ const CHEMINS: ReadonlyArray<{ base: string; exact: boolean }> = [
   { base: "/impressions", exact: true },
   // Les notifications signées des prestataires de paiement (Flouci).
   { base: "/notifications-de-paiement", exact: false },
+  // Le logo d'une organisation (`/organisations/:id/logo`) : seuls les sous-chemins.
+  { base: "/organisations", exact: false },
 ];
 
 export function estPourLApi(url: string): boolean {

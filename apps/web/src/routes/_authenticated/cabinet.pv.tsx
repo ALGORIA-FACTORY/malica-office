@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
+import { useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -69,6 +70,7 @@ const ETIQUETTE =
 function CabinetPv() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  const logo = useLogoDeLOrganisation(org.id);
   const qc = useQueryClient();
 
   const [selection, setSelection] = useState<string | null>(null);
@@ -231,6 +233,7 @@ function CabinetPv() {
         <DocumentPv
           pv={pv}
           client={nomDe(pv.clientTenantId)}
+          logo={logo.adresse}
           enCours={enCours}
           redaction={rerediger.isPending || creer.isPending}
           dateCourte={dateCourte}
@@ -398,6 +401,7 @@ function ReceptionPv({ id }: { id: string }) {
 function DocumentPv({
   pv,
   client,
+  logo,
   enCours,
   redaction,
   dateCourte,
@@ -408,6 +412,8 @@ function DocumentPv({
 }: {
   pv: PvReunion;
   client: string;
+  /** Le logo de l'organisation qui rédige, en tête du PV imprimé ; null tant qu'aucun n'est posé. */
+  logo: string | null;
   enCours: boolean;
   redaction: boolean;
   dateCourte: (iso: string) => string;
@@ -450,6 +456,13 @@ function DocumentPv({
     <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
       {/* ---- le document */}
       <section className="pv-document min-w-0 border border-border bg-card p-5 sm:p-7">
+        {logo ? (
+          <img
+            src={logo}
+            alt={t("cab.identite.logo")}
+            className="mb-4 h-12 w-auto max-w-[240px] object-contain"
+          />
+        ) : null}
         <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
           {pv.clientTenantId ? t("cab.pv.doc.kicker", { client }) : t("cab.pv.doc.sansClient")}
         </p>

@@ -417,6 +417,8 @@ export function libelleDeLAction(action: string, t: T, payload?: unknown): strin
     "piece.corrigee_apres_transmission": "cab.notif.kind.piece.precisee",
     "echeance.faite": "cab.journal.echeance.faite",
     "echeance.rouverte": "cab.journal.echeance.rouverte",
+    "document.depose": "cab.journal.document.depose",
+    "piece.classee": "cab.journal.piece.classee",
     "conseil.retenu": "cab.journal.conseil.retenu",
     "conseil.repondu": "cab.journal.conseil.repondu",
     "conseil.approuve": "cab.journal.conseil.approuve",

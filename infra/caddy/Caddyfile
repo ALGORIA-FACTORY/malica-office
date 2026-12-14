@@ -21,6 +21,7 @@
 		path /journal-atelier /journal-atelier/* /malica/* /auth/* /exports/*
 		path /impressions /impressions/*
 		path /notifications-de-paiement/*
+		path /organisations/*
 	}
 
 	# Une lecture par Malica peut durer des minutes.
