@@ -28,7 +28,7 @@ function monter() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <JournalDesSorties cabinetId="c" clientId="k" />
+      <JournalDesSorties cabinetId="c" clientId="k" onFermer={() => {}} />
     </QueryClientProvider>,
   );
 }

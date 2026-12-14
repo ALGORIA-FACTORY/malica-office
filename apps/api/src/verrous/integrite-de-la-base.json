@@ -52,6 +52,7 @@
     "moyen_paiement": "select code from ref.payment_means",
     "moyen_paiement_par": "select code from ref.payment_means where role_achat is not null",
     "nature_de_vente": "select code from ref.natures_de_vente",
+    "note_justificative": "select code from ref.mentions_de_la_note",
     "origine_du_cours": "select code from ref.rangs_des_cours",
     "paiement_motif_annulation": "select code from ref.paiement_motifs_annulation",
     "prestataire_paiement": "select code from facturation.prestataires_paiement",

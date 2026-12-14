@@ -17,6 +17,7 @@ import {
   Inbox,
   Library,
   MessageSquare,
+  MessagesSquare,
   NotebookText,
   Plug,
   Scale,
@@ -25,9 +26,12 @@ import {
   ShieldCheck,
   UserRound,
   Users,
-  Briefcase,
   CreditCard,
-  Building2,
+  Folder,
+  House,
+  Landmark,
+  ReceiptText,
+  Sun,
   type LucideIcon,
 } from "lucide-react";
 
@@ -36,7 +40,8 @@ import type { MessageKey } from "@/i18n";
 import type { Droit } from "@malica/socle/ports/repositories";
 
 /** Les comptes réels qu'une page peut porter en badge. */
-export type CompteDuCabinet = "aSuperviser" | "conseil" | "nonLues" | "clients";
+export type CompteDuCabinet =
+  "aSuperviser" | "arrivees" | "demandes" | "conseil" | "nonLues" | "clients";
 
 export interface PageDuCabinet {
   to: string;
@@ -64,6 +69,11 @@ export interface SectionDuCabinet {
   label: MessageKey;
   icon: LucideIcon;
   pages: readonly PageDuCabinet[];
+  /**
+   * Ses pages en pastilles sous l'en-tête, pas en onglets dans la barre du haut :
+   * les réglages en comptent trop pour la barre (maquette du 13 décembre).
+   */
+  enPastilles?: boolean;
 }
 
 /** Les livres d'un dossier : un seul onglet « Livres », leurs écrans dans le bandeau du dossier. */
@@ -81,15 +91,33 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
   {
     key: "quotidien",
     label: "cab.nav.section.quotidien",
-    icon: Inbox,
+    icon: Sun,
     pages: [
+      // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent la
+      // revue, et c'est elle qui ouvre la revue d'une pièce (maquette du 13 décembre).
       {
         to: "/cabinet",
         label: "cab.nav.today",
-        icon: Inbox,
+        icon: House,
         exact: true,
+        compte: "arrivees",
+      },
+      {
+        to: "/cabinet/pieces",
+        label: "cab.nav.pieces",
+        icon: Inbox,
         aussi: ["/cabinet/piece/"],
         compte: "aSuperviser",
+      },
+      // Ce que les sociétés demandent : mandats, suppressions, rappels, compléments (maquette
+      // du 13 décembre). Le badge ne s'ajoute pas à celui de la section : ces pièces sont
+      // déjà dans la file d'Aujourd'hui.
+      {
+        to: "/cabinet/demandes",
+        label: "cab.nav.demandes",
+        icon: MessagesSquare,
+        compte: "demandes",
+        attente: true,
       },
       { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
       {
@@ -113,14 +141,23 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
   {
     key: "dossiers",
     label: "cab.nav.section.dossiers",
-    icon: Briefcase,
+    icon: Folder,
+    // L'ordre de la maquette du 13 décembre : Clients, Abonnements, Bibliothèque, Livres,
+    // Exports des écritures, Honoraires.
     pages: [
       {
         to: "/cabinet/clients",
         label: "cab.nav.clients",
         icon: Users,
-        aussi: ["/cabinet/dossier/", "/cabinet/facture/"],
+        aussi: ["/cabinet/dossier/"],
         compte: "clients",
+      },
+      {
+        to: "/cabinet/abonnements",
+        label: "cab.nav.abonnements",
+        icon: CreditCard,
+        droit: "cabinet.abonnements",
+        commerce: true,
       },
       { to: "/cabinet/bibliotheque", label: "cab.biblio.title", icon: Library },
       {
@@ -131,18 +168,19 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
       },
       { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
       {
-        to: "/cabinet/abonnements",
-        label: "cab.nav.abonnements",
-        icon: CreditCard,
+        to: "/cabinet/honoraires",
+        label: "cab.nav.honoraires",
+        icon: ReceiptText,
+        aussi: ["/cabinet/facture/"],
+        // La facture Malica et les honoraires : à qui le référentiel ouvre les abonnements.
         droit: "cabinet.abonnements",
-        commerce: true,
       },
     ],
   },
   {
     key: "cabinet",
     label: "cab.nav.section.cabinet",
-    icon: Building2,
+    icon: Landmark,
     pages: [
       {
         to: "/cabinet/pilotage",
@@ -168,6 +206,7 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
     key: "reglages",
     label: "cab.nav.settings",
     icon: Settings2,
+    enPastilles: true,
     // Mon profil d'abord : chaque membre y règle son nom, sa langue, son apparence ; les
     // autres onglets règlent la comptabilité et suivent son droit (lot 8, 13 décembre 2026).
     pages: [

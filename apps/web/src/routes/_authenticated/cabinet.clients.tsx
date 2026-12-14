@@ -3,18 +3,13 @@
  *
  * ============================================================== POURQUOI
  *
- * Le dirigeant d'ALGORIA l'a demandé : « client, mandat, honoraires,
- * abonnement et facturation, et leur édition, dans une seule page — il ne faut
- * pas s'éparpiller ». Les pages « Honoraires » et « Abonnements des clients »
- * n'existent plus : leurs gestes vivent ici.
+ * Une ligne par société, regroupées par propriétaire principal ; des filtres
+ * comptés disent ce qui reste à faire ; cocher plusieurs lignes ouvre les
+ * actions en lot ; « Ouvrir » ouvre la fiche à cinq onglets (société et fiche
+ * fiscale, propriétaire et places, mandat et honoraires, abonnement, factures).
+ * Les honoraires et la facture Malica ont leur page, Dossiers › Honoraires
+ * (maquette du 13 décembre 2026).
  *
- *  - Vue Clients : une ligne par société, regroupées par propriétaire
- *    principal ; des filtres comptés disent ce qui reste à faire ; cocher
- *    plusieurs lignes ouvre les actions en lot ; « Ouvrir » ouvre la fiche à
- *    cinq onglets (société et fiche fiscale, propriétaire et places, mandat et
- *    honoraires, abonnement, factures).
- *  - Vue Facturation : les honoraires à émettre et à encaisser, et la facture
- *    Malica que la comptabilité règle.
  *  - Importer une liste, ou ajouter un client : trois champs suffisent ; rien
  *    n'est facturé tant que le dirigeant n'a pas rejoint (A2).
  *
@@ -22,7 +17,8 @@
  */
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -34,45 +30,33 @@ import {
   type OngletFiche,
 } from "@/components/malica/clients/fiche-client";
 import { ImportClients } from "@/components/malica/clients/import-clients";
-import { HonorairesDeLaComptabilite } from "@/components/malica/honoraires-de-la-comptabilite";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
-import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
+  aFaire,
   correspond,
   couverturesParLicence,
   ficheComplete,
   filtresDe,
   peutAttribuer,
   regrouperParProprietaire,
+  type AFaire,
   type FiltreClients,
   type LigneClient,
 } from "@/lib/etat-des-clients";
+import { initialesDe } from "@/lib/initiales";
 import { montant } from "@/lib/lisible";
-import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { cn } from "@/lib/utils";
-import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
-type Vue = "clients" | "facturation";
-
 interface Recherche {
-  vue?: "facturation";
   client?: string;
   onglet?: OngletFiche;
 }
-
-/** La facture Malica : un module du web seulement (`COMMERCE`). */
-const FacturesMalica = __COMMERCE__
-  ? lazy(() =>
-      import("@/components/malica/clients/abonnement-du-client").then((m) => ({
-        default: m.FacturesMalica,
-      })),
-    )
-  : null;
 
 const ONGLETS: readonly OngletFiche[] = ["societe", "acces", "mandat", "abo", "factures"];
 
@@ -96,7 +80,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/clients")({
     ],
   }),
   validateSearch: (s: Record<string, unknown>): Recherche => ({
-    ...(s["vue"] === "facturation" ? { vue: "facturation" as const } : {}),
     ...(typeof s["client"] === "string" ? { client: s["client"] } : {}),
     ...(ONGLETS.includes(s["onglet"] as OngletFiche) ? { onglet: s["onglet"] as OngletFiche } : {}),
   }),
@@ -105,9 +88,9 @@ export const Route = createFileRoute("/_authenticated/cabinet/clients")({
 
 const FILTRE_CLE: Record<FiltreClients, MessageKey> = {
   tous: "cab.cli.filtre.tous",
-  relancer: "cab.cli.filtre.relancer",
   fiche: "cab.cli.filtre.fiche",
-  sansmandat: "cab.cli.filtre.sansmandat",
+  relancer: "cab.cli.filtre.relancer",
+  sanscollab: "cab.cli.filtre.sanscollab",
   sansabo: "cab.cli.filtre.sansabo",
 };
 
@@ -116,18 +99,8 @@ function CabinetClients() {
   const { org } = useCabinet();
   const recherche = Route.useSearch();
   const navigate = useNavigate({ from: "/cabinet/clients" });
-  // Les notes d'honoraires s'allument à la tour (éteintes le 12 novembre 2026) :
-  // sans elles, la vue Facturation ne porte que la facture de Malica — et rien
-  // du tout dans l'application installée, où elle disparaît donc.
-  const notes = useNotesDHonoraires();
   const acces = useMonAcces(org.id);
-  // Les abonnements et la facture Malica : à qui le référentiel ouvre `cabinet.abonnements`.
-  const aUneFacturation =
-    (notes.ouvertes || FacturesMalica !== null) && aLeDroit(acces.data, "cabinet.abonnements");
-  // La comptabilité interne ne tient pas les honoraires : la vue reste grisée.
   const interne = estComptabiliteInterne(org);
-  const vue: Vue =
-    recherche.vue === "facturation" && aUneFacturation && !interne ? "facturation" : "clients";
 
   const expert = acces.data?.role === "expert";
 
@@ -156,10 +129,6 @@ function CabinetClients() {
     queryKey: ["catalogue-offres"],
     queryFn: () => office().facturation.catalogueDesOffres(),
   });
-  const regimes = useQuery({
-    queryKey: ["regimes", org.jurisdiction],
-    queryFn: () => office().identity.regimesDisponibles(org.jurisdiction),
-  });
 
   useMalicaPanel(<MalicaNote>{t("cab.cli.panel")}</MalicaNote>, [locale]);
 
@@ -179,19 +148,6 @@ function CabinetClients() {
     })),
   });
 
-  const lignes: LigneClient[] = useMemo(() => {
-    const etatDe = new Map((etats.data ?? []).map((e) => [e.tenantId, e]));
-    const mandatDe = new Map((mandats.data ?? []).map((m) => [m.clientTenantId, m]));
-    return couverturesParLicence(
-      actifs.map((c, i) => ({
-        client: c,
-        etat: etatDe.get(c.tenantId),
-        fiche: fiches[i]?.isSuccess ? (fiches[i]!.data ?? null) : undefined,
-        mandat: mandatDe.get(c.tenantId),
-      })),
-    );
-  }, [actifs, etats.data, mandats.data, fiches]);
-
   const collabDe = useMemo(() => {
     // Le collaborateur se nomme ; son adresse seulement à défaut (4.4).
     const parUser = new Map((membres.data ?? []).map((m) => [m.userId, m.nom ?? m.email]));
@@ -203,7 +159,23 @@ function CabinetClients() {
     return carte;
   }, [membres.data, affectations.data]);
 
+  const lignes: LigneClient[] = useMemo(() => {
+    const etatDe = new Map((etats.data ?? []).map((e) => [e.tenantId, e]));
+    const mandatDe = new Map((mandats.data ?? []).map((m) => [m.clientTenantId, m]));
+    return couverturesParLicence(
+      actifs.map((c, i) => ({
+        client: c,
+        etat: etatDe.get(c.tenantId),
+        fiche: fiches[i]?.isSuccess ? (fiches[i]!.data ?? null) : undefined,
+        mandat: mandatDe.get(c.tenantId),
+        // Absent tant que les affectations ne sont pas lues : le filtre ne ment pas.
+        ...(affectations.data ? { collaborateur: collabDe.get(c.tenantId) ?? null } : {}),
+      })),
+    );
+  }, [actifs, etats.data, mandats.data, fiches, affectations.data, collabDe]);
+
   const [filtre, setFiltre] = useState<FiltreClients>("tous");
+  const [voirTermines, setVoirTermines] = useState(false);
   const [choisis, setChoisis] = useState<Set<string>>(new Set());
   const [nouveau, setNouveau] = useState(false);
   const [importer, setImporter] = useState(false);
@@ -231,17 +203,10 @@ function CabinetClients() {
     void navigate({
       search: (s: Recherche) => ({ ...s, client: tenantId, ...(onglet ? { onglet } : {}) }),
     });
-  const fermerFiche = () =>
-    void navigate({ search: (s: Recherche) => ({ ...(s.vue ? { vue: s.vue } : {}) }) });
-  const allerVue = (v: Vue) =>
-    void navigate({ search: v === "facturation" ? { vue: "facturation" as const } : {} });
+  const fermerFiche = () => void navigate({ search: {} });
 
   const libelleOffre = (code: string | null) =>
     (offres.data ?? []).find((o) => o.code === code)?.libelle ?? code ?? "";
-  const libelleRegime = (code: string | null | undefined) => {
-    const r = (regimes.data ?? []).find((x) => x.axe === "imposition" && x.code === code);
-    return r ? libelleDuRegime(r, t) : (code ?? "");
-  };
 
   const sources = [clients, etats, mandats];
   const panne = sources.find((s) => s.error)?.error;
@@ -249,34 +214,42 @@ function CabinetClients() {
   const premierJour = !chargement && !panne && actifs.length === 0;
 
   return (
-    <div className="cab-library space-y-5">
-      {/* ---- les sociétés qui demandent un mandat : visibles dès l'arrivée */}
-      <DemandesDeMandat cabinetId={org.id} />
+    <div className="cab-library cb-page">
       {/* ---- l'en-tête */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold text-muted-foreground">{t("cab.cli.kicker")}</p>
-          <h1 className="text-[30px] font-bold tracking-[-0.02em]">{t("cab.cli.titre")}</h1>
-        </div>
+      <header className="cb-entete">
+        <h1 className="cb-titre">{t("cab.cli.titre")}</h1>
         {expert && !premierJour ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setImporter(true)}
-              className="cab-button cab-button-secondary"
-            >
+          <div className="cb-biblio-outils">
+            {termines.length > 0 ? (
+              <button
+                type="button"
+                className="cb-bouton"
+                aria-expanded={voirTermines}
+                onClick={() => {
+                  setVoirTermines(true);
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById("cb-mandats-termines")
+                      ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+                  );
+                }}
+              >
+                {t("cab.clients.termines.titre")} · <span className="num">{termines.length}</span>
+              </button>
+            ) : null}
+            <button type="button" onClick={() => setImporter(true)} className="cb-bouton">
+              <Upload className="h-4 w-4" aria-hidden />
               {t("cab.cli.importer")}
             </button>
-            <button
-              type="button"
-              onClick={() => setNouveau(true)}
-              className="cab-button cab-button-primary"
-            >
+            <button type="button" onClick={() => setNouveau(true)} className="cb-bouton" data-plein>
+              <Plus className="h-4 w-4" aria-hidden />
               {t("cab.cli.ajouter")}
             </button>
           </div>
         ) : null}
       </header>
+      {/* ---- les sociétés qui demandent un mandat : visibles dès l'arrivée */}
+      <DemandesDeMandat cabinetId={org.id} />
 
       {panne ? (
         <div role="alert" className="rounded-xl border border-border bg-card p-4">
@@ -306,135 +279,77 @@ function CabinetClients() {
         </div>
       ) : (
         <>
-          {/* ---- les deux vues */}
-          <div
-            role="tablist"
-            className={cn(
-              "flex gap-1 border-b border-border",
-              !(aUneFacturation || interne) && "hidden",
-            )}
-          >
-            {(["clients", "facturation"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={vue === v}
-                onClick={() => (v === "facturation" && interne ? undefined : allerVue(v))}
-                disabled={v === "facturation" && interne}
-                title={v === "facturation" && interne ? t("cab.cli.grise.externe") : undefined}
-                className={cn(
-                  "-mb-px h-10 border-b-2 px-3 text-[14px]",
-                  vue === v
-                    ? "border-foreground font-semibold text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {t(v === "clients" ? "cab.cli.vue.clients" : "cab.cli.vue.facturation")}
-              </button>
-            ))}
-          </div>
-
-          {vue === "clients" ? (
-            <div className="cab-entre space-y-3">
-              <div className="flex flex-wrap gap-2" role="group" aria-label={t("cab.cli.filtres")}>
-                {filtresDe(interne).map((f) => {
-                  const n = lignes.filter((l) => correspond(l, f)).length;
-                  const on = filtre === f;
-                  return (
-                    <button
-                      key={f}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setFiltre(f)}
-                      className={cn(
-                        "h-8 rounded-full border px-3 text-[12.5px] transition-colors",
-                        on
-                          ? "border-foreground bg-foreground text-background"
-                          : f !== "tous" && n > 0
-                            ? "border-border bg-card text-marigold"
-                            : "border-border bg-card text-text-2",
-                      )}
-                    >
-                      {t(FILTRE_CLE[f])}{" "}
-                      <span className="num ms-1 text-[11px] opacity-80">{n}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <div className="hidden grid-cols-[34px_2fr_1.6fr_1.1fr_1.3fr_1.6fr_84px] gap-2 border-b border-border bg-[#fafbfa] px-4 py-2.5 text-[11.5px] text-muted-foreground lg:grid">
-                  <span />
-                  <span>{t("cab.cli.col.societe")}</span>
-                  <span>{t("cab.cli.col.dirigeant")}</span>
-                  <span>{t("cab.cli.col.fiche")}</span>
-                  <span>{t("cab.cli.col.mandat")}</span>
-                  <span>{t("cab.cli.col.abo")}</span>
-                  <span />
-                </div>
-                {groupes.map((g) => (
-                  <div key={g.licenceId ?? g.lignes[0]!.client.tenantId}>
-                    {g.licenceId ? (
-                      <div className="flex flex-wrap justify-between gap-2 border-b border-[#eef0f3] bg-[#f4f8f5] px-4 py-2 text-[12px] lg:ps-[58px]">
-                        <span>
-                          <strong>{g.titulaire ?? "—"}</strong> · {t("cab.cli.groupe.proprietaire")}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {t("cab.cli.groupe.detail", {
-                            offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
-                            societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
-                            places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
-                          })}
-                        </span>
-                      </div>
-                    ) : null}
-                    {g.lignes.map((l) => (
-                      <Ligne
-                        key={l.client.tenantId}
-                        l={l}
-                        collab={collabDe.get(l.client.tenantId) ?? null}
-                        regime={libelleRegime(l.fiche?.regimeImposition)}
-                        offre={libelleOffre(l.etat?.accesOffre ?? null)}
-                        libelleOffre={libelleOffre}
-                        coche={choisis.has(l.client.tenantId)}
-                        cocher={() => {
-                          const s = new Set(choisis);
-                          if (s.has(l.client.tenantId)) s.delete(l.client.tenantId);
-                          else s.add(l.client.tenantId);
-                          setChoisis(s);
-                        }}
-                        ouvrir={(o) => ouvrir(l.client.tenantId, o)}
-                        expert={expert}
-                      />
-                    ))}
-                  </div>
-                ))}
-                {visibles.length === 0 ? (
-                  <p className="p-7 text-center text-[13px] text-muted-foreground">
-                    {t("cab.cli.filtre.vide")}
-                  </p>
-                ) : null}
-              </div>
-
-              {termines.length > 0 ? <Termines termines={termines} /> : null}
+          <div className="cab-entre space-y-3">
+            <div className="cb-biblio-outils" role="group" aria-label={t("cab.cli.filtres")}>
+              {filtresDe(interne).map((f) => {
+                const n = lignes.filter((l) => correspond(l, f)).length;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    className="cb-puce"
+                    aria-pressed={filtre === f}
+                    onClick={() => setFiltre(f)}
+                  >
+                    {t(FILTRE_CLE[f])}
+                    <span className="num cb-puce-n">{n}</span>
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            <div className="cab-entre space-y-8">
-              {notes.ouvertes ? <HonorairesDeLaComptabilite /> : null}
-              {FacturesMalica ? (
-                <section className="space-y-2">
-                  <h2 className="text-[17px] font-semibold">{t("cab.cli.malica.titre")}</h2>
-                  <p className="max-w-[70ch] text-[12.5px] text-muted-foreground">
-                    {t("cab.cli.malica.lede")}
-                  </p>
-                  <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-                    <FacturesMalica />
-                  </Suspense>
-                </section>
+
+            <div className="cb-table-clients" role="table" aria-label={t("cab.cli.titre")}>
+              <div className="cb-table-clients-tete" role="row">
+                <span role="columnheader" />
+                <span role="columnheader">{t("cab.cli.col.client")}</span>
+                <span role="columnheader">{t("cab.cli.col.dirigeant")}</span>
+                <span role="columnheader">{t("cab.cli.col.collab")}</span>
+                <span role="columnheader">{t("cab.cli.col.abo")}</span>
+                <span role="columnheader">{t("cab.cli.col.aFaire")}</span>
+                <span role="columnheader" />
+              </div>
+              {groupes.map((g) => (
+                <div key={g.licenceId ?? g.lignes[0]!.client.tenantId} role="rowgroup">
+                  {g.licenceId ? (
+                    <div className="cb-table-clients-groupe">
+                      <span>
+                        <strong>{g.titulaire ?? "—"}</strong> · {t("cab.cli.groupe.proprietaire")}
+                      </span>
+                      <span>
+                        {t("cab.cli.groupe.detail", {
+                          offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
+                          societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
+                        })}
+                      </span>
+                    </div>
+                  ) : null}
+                  {g.lignes.map((l) => (
+                    <Ligne
+                      key={l.client.tenantId}
+                      l={l}
+                      offre={libelleOffre(l.etat?.accesOffre ?? null)}
+                      libelleOffre={libelleOffre}
+                      coche={choisis.has(l.client.tenantId)}
+                      cocher={() => {
+                        const s = new Set(choisis);
+                        if (s.has(l.client.tenantId)) s.delete(l.client.tenantId);
+                        else s.add(l.client.tenantId);
+                        setChoisis(s);
+                      }}
+                      ouvrir={(o) => ouvrir(l.client.tenantId, o)}
+                      expert={expert}
+                    />
+                  ))}
+                </div>
+              ))}
+              {visibles.length === 0 ? (
+                <p className="cb-note cb-table-clients-vide">{t("cab.cli.filtre.vide")}</p>
               ) : null}
             </div>
-          )}
+
+            {termines.length > 0 ? <Termines termines={termines} ouvert={voirTermines} /> : null}
+          </div>
         </>
       )}
 
@@ -582,10 +497,20 @@ function PremierJour({
 
 /* ---------------------------------------------------------------- une ligne */
 
+const TON_A_FAIRE: Record<AFaire, string> = {
+  attenteSociete: "nu",
+  fiche: "am",
+  inviter: "am",
+  expiree: "ko",
+  relancer: "az",
+  aboEnAttente: "az",
+  aboNonCouvert: "ko",
+  superviser: "az",
+  aJour: "ok",
+};
+
 function Ligne({
   l,
-  collab,
-  regime,
   offre,
   libelleOffre,
   coche,
@@ -594,8 +519,6 @@ function Ligne({
   expert,
 }: {
   l: LigneClient;
-  collab: string | null;
-  regime: string;
   offre: string;
   libelleOffre: (code: string | null) => string;
   coche: boolean;
@@ -604,8 +527,7 @@ function Ligne({
   expert: boolean;
 }) {
   const { t, locale } = useI18n();
-  const { org } = useCabinet();
-  const { client, etat, fiche, mandat } = l;
+  const { client, etat } = l;
   const date = (iso: string | null) =>
     iso
       ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(iso))
@@ -613,84 +535,71 @@ function Ligne({
 
   // Un mandat seulement demandé ne dit rien de la société (3.3) : la base ne
   // rend ni le dirigeant ni son invitation, et l'écran le dit en un mot.
-  const dirigeant =
+  const dirigeant: { nom: string; pastille: string; ton: string; geste?: string; aide?: string } =
     client.engagementStatus === "propose"
-      ? { texte: t("cab.cli.mandat.demande"), sous: t("cab.cli.mandat.attenteSociete"), ton: "" }
+      ? {
+          nom: t("cab.cli.mandat.demande"),
+          pastille: t("cab.cli.mandat.attenteSociete"),
+          ton: "nu",
+        }
       : etat?.dirigeantPresent
         ? {
-            texte: etat.titulaireNom ?? t("cab.cli.dir.present"),
-            sous: t("cab.cli.dir.rejoint"),
-            ton: "",
+            nom: etat.titulaireNom ?? t("cab.cli.dir.present"),
+            pastille: t("cab.cli.dir.rejoint"),
+            ton: "ok",
           }
         : etat?.invitationEmail
           ? {
-              texte: t("cab.cli.dir.invite"),
-              sous: etat.invitationExpiree
+              nom: etat.invitationEmail,
+              pastille: etat.invitationExpiree
+                ? t("cab.cli.dir.pastille.expiree")
+                : t("cab.cli.dir.pastille.invite"),
+              ton: etat.invitationExpiree ? "ko" : "az",
+              geste: t("cab.cli.dir.relancer"),
+              aide: etat.invitationExpiree
                 ? t("cab.cli.dir.expiree")
                 : t("cab.cli.dir.envoyee", { date: date(etat.invitationEnvoyee) }),
-              ton: "text-marigold",
             }
           : {
-              texte: t("cab.cli.dir.personne"),
-              sous: t("cab.cli.dir.inviter"),
-              ton: "text-marigold",
+              nom: "—",
+              pastille: t("cab.cli.dir.pastille.personne"),
+              ton: "nu",
+              geste: t("cab.cli.dir.inviterLien"),
+              aide: t("cab.cli.dir.personne"),
             };
-  const ficheTexte =
-    fiche === undefined
-      ? "…"
-      : ficheComplete(fiche)
-        ? regime || t("cab.cli.fiche.complete")
-        : t("cab.cli.fiche.completer");
-  // La comptabilité interne ne tient ni honoraires ni abonnement : rien à fixer, rien à proposer (D-03).
+  // La comptabilité interne ne tient pas d'abonnement : rien à proposer (D-03).
   const interne = etat?.origine === "interne";
-  const mandatTexte = interne
-    ? t("cab.cli.interne.sansObjet")
-    : mandat
-      ? mandat.forfait
-        ? t("cab.cli.mandat.forfait", {
-            montant: `${montant(mandat.forfait, locale)} ${org.currency}`,
-          })
-        : t("cab.cli.mandat.temps", {
-            montant: `${montant(mandat.tauxHoraire ?? "0", locale)} ${org.currency}`,
-          })
-      : t("cab.cli.mandat.aucun");
   // Sans droit sur l'abonnement, la ligne ne dit pas « à proposer » (D-01) : elle dit pourquoi.
   const aboSansDroit =
     etat !== undefined && !etat.accesStatut && !l.parLaLicence && !peutAttribuer(etat);
-  const abo = interne
-    ? { texte: t("cab.cli.interne.sansObjet"), sous: "", ton: "text-muted-foreground" }
+  const abo: { titre: string; pastille: string; ton: string } = interne
+    ? { titre: "—", pastille: t("cab.cli.interne.sansObjet"), ton: "nu" }
     : aboSansDroit
       ? {
-          texte: t("cab.cli.abo.ligne.aucun"),
-          sous:
+          titre: t("cab.cli.abo.ligne.aucun"),
+          pastille:
             etat?.origine === "inscrite_seule"
               ? t("cab.cli.abo.ligne.sienne")
               : t("cab.cli.abo.ligne.apresMandat"),
-          ton: "text-muted-foreground",
+          ton: "nu",
         }
       : l.parLaLicence
         ? {
-            texte: t("cab.cli.abo.ligne.licence", { offre: libelleOffre(l.parLaLicence) }),
-            sous: t("cab.cli.abo.ligne.licence.sous"),
-            ton: "",
+            titre: libelleOffre(l.parLaLicence),
+            pastille: t("cab.cli.abo.pastille.licence"),
+            ton: "nu",
           }
         : !etat?.accesStatut
           ? {
-              texte: t("cab.cli.abo.ligne.aucun"),
-              sous: t("cab.cli.abo.ligne.proposer"),
-              ton: "text-muted-foreground",
+              titre: t("cab.cli.abo.ligne.aucun"),
+              pastille: t("cab.cli.abo.pastille.nonCouvert"),
+              ton: "ko",
             }
           : etat.accesStatut === "propose"
-            ? {
-                texte: t("cab.cli.abo.ligne.propose", { offre }),
-                sous: etat.dirigeantPresent
-                  ? t("cab.cli.abo.ligne.reponse")
-                  : t("cab.cli.abo.ligne.rien"),
-                ton: "text-marigold",
-              }
+            ? { titre: offre, pastille: t("cab.cli.abo.pastille.propose"), ton: "az" }
             : {
-                texte: t("cab.cli.abo.ligne.paye", { offre }),
-                sous:
+                titre: offre,
+                pastille:
                   etat.relaiOffre && etat.relaiLe
                     ? t("cab.cli.abo.ligne.relai", {
                         offre: libelleOffre(etat.relaiOffre),
@@ -698,100 +607,113 @@ function Ligne({
                       })
                     : etat.descenteOffre
                       ? t("cab.cli.abo.ligne.descente")
-                      : (etat.siegesInclus ?? 0) === 0
-                        ? t("cab.cli.places.seul")
-                        : t("cab.cli.abo.ligne.places", {
-                            places: `${etat.siegesOccupes ?? 0} / ${etat.siegesInclus ?? 0}`,
-                          }),
-                ton: "",
+                      : t("cab.cli.abo.pastille.paye"),
+                ton: "ok",
               };
+  const faire = aFaire(l);
+  const ongletDuFaire: OngletFiche | undefined =
+    faire === "fiche"
+      ? "societe"
+      : faire === "inviter" || faire === "expiree" || faire === "relancer"
+        ? "acces"
+        : faire === "aboEnAttente" || faire === "aboNonCouvert"
+          ? "abo"
+          : undefined;
 
   return (
-    <div className="cab-ligne grid grid-cols-[34px_1fr_auto] items-center gap-x-2 gap-y-1 border-b border-[#eef0f3] px-4 py-3 text-[13px] lg:grid-cols-[34px_2fr_1.6fr_1.1fr_1.3fr_1.6fr_84px]">
-      {expert ? (
-        <input
-          type="checkbox"
-          checked={coche}
-          onChange={cocher}
-          aria-label={t("cab.cli.choisir", { client: client.name })}
-          className="h-4 w-4 accent-[#17231c]"
-        />
-      ) : (
-        <span />
-      )}
-      <span className="min-w-0">
-        <button
-          type="button"
-          onClick={() => ouvrir()}
-          className="block truncate text-start font-semibold hover:underline"
-        >
-          {client.name}
-        </button>
-        <span className="num block text-[11px] text-muted-foreground">
-          {client.legalId ?? "—"}
-          {client.aTraiter ? (
-            <span className="text-marigold">
-              {/* Un séparateur écrit, pas une marge : lu ou copié, le compte
-                  se collait au matricule (« …/0001 à superviser »). */}
-              {" · "}
-              {t("cab.cli.a.superviser", { count: client.aTraiter })}
-            </span>
+    <div className="cb-table-clients-ligne" role="row">
+      <span role="cell">
+        {expert ? (
+          <input
+            type="checkbox"
+            checked={coche}
+            onChange={cocher}
+            aria-label={t("cab.cli.choisir", { client: client.name })}
+            className="cb-case"
+          />
+        ) : null}
+      </span>
+      <span role="cell" className="cb-table-clients-client">
+        <span className="cb-ini" data-clair aria-hidden>
+          {initialesDe(client.name)}
+        </span>
+        <span className="cb-carte-client-nom">
+          <button type="button" onClick={() => ouvrir()}>
+            <b>{client.name}</b>
+          </button>
+          <span className="num">{client.legalId ?? "—"}</span>
+        </span>
+      </span>
+      <span role="cell" className="cb-table-clients-pile" title={dirigeant.aide}>
+        <span className="cb-table-clients-texte">{dirigeant.nom}</span>
+        <span className="cb-table-clients-sous">
+          <span className="cb-etiq" data-ton={dirigeant.ton}>
+            {dirigeant.pastille}
+          </span>
+          {dirigeant.geste && expert ? (
+            <button type="button" className="cb-lien" onClick={() => ouvrir("acces")}>
+              {dirigeant.geste}
+            </button>
           ) : null}
         </span>
       </span>
+      <span role="cell">
+        {l.collaborateur ? (
+          <span className="cb-table-clients-collab">
+            <span className="cb-ini" data-mini aria-hidden>
+              {initialesDe(l.collaborateur)}
+            </span>
+            {l.collaborateur}
+          </span>
+        ) : l.collaborateur === null && client.engagementStatus !== "propose" && expert ? (
+          <button type="button" className="cb-bouton" data-petit onClick={() => ouvrir("acces")}>
+            {t("cab.cli.affecter")}
+          </button>
+        ) : (
+          <span className="cb-table-clients-sous">—</span>
+        )}
+      </span>
       <button
         type="button"
-        onClick={() => ouvrir()}
-        className="row-span-1 h-8 rounded-lg border border-border bg-card px-3 text-[12.5px] hover:bg-accent lg:order-last"
+        role="cell"
+        className="cb-table-clients-pile"
+        onClick={() => ouvrir("abo")}
       >
-        {t("cab.cli.ouvrir")}
-      </button>
-      <button
-        type="button"
-        onClick={() => ouvrir("acces")}
-        className="col-start-2 col-end-4 min-w-0 text-start lg:col-auto"
-      >
-        <span className={cn("block truncate", dirigeant.ton)}>{dirigeant.texte}</span>
-        <span className="block truncate text-[11.5px] text-muted-foreground">
-          {dirigeant.sous}
-          {collab ? ` · ${collab}` : ""}
+        <span className="cb-table-clients-texte">{abo.titre}</span>
+        <span className="cb-table-clients-sous">
+          <span className="cb-etiq" data-ton={abo.ton}>
+            {abo.pastille}
+          </span>
         </span>
       </button>
-      <button
-        type="button"
-        onClick={() => ouvrir("societe")}
-        className={cn(
-          "col-start-2 col-end-4 truncate text-start lg:col-auto",
-          fiche !== undefined && !ficheComplete(fiche) && "font-medium text-marigold",
-        )}
-      >
-        {ficheTexte}
-      </button>
-      <button
-        type="button"
-        onClick={() => ouvrir("mandat")}
-        className={cn(
-          "col-start-2 col-end-4 truncate text-start lg:col-auto",
-          !mandat && "text-muted-foreground",
-        )}
-      >
-        {mandatTexte}
-      </button>
-      <button
-        type="button"
-        onClick={() => ouvrir("abo")}
-        className="col-start-2 col-end-4 min-w-0 text-start lg:col-auto"
-      >
-        <span className={cn("block truncate", abo.ton)}>{abo.texte}</span>
-        <span className="block truncate text-[11.5px] text-muted-foreground">{abo.sous}</span>
-      </button>
+      <span role="cell">
+        <button
+          type="button"
+          className="cb-etiq"
+          data-ton={TON_A_FAIRE[faire]}
+          onClick={() => ouvrir(ongletDuFaire)}
+        >
+          {t(`cab.cli.afaire.${faire}`, { count: client.aTraiter })}
+        </button>
+      </span>
+      <span role="cell">
+        <button type="button" onClick={() => ouvrir()} className="cb-bouton" data-petit>
+          {t("cab.cli.ouvrir")}
+        </button>
+      </span>
     </div>
   );
 }
 
 /* ------------------------------------------------------- les mandats clos */
 
-function Termines({ termines }: { termines: readonly ClientSummary[] }) {
+function Termines({
+  termines,
+  ouvert = false,
+}: {
+  termines: readonly ClientSummary[];
+  ouvert?: boolean;
+}) {
   const { t, locale } = useI18n();
   const date = (iso: string | null) =>
     iso
@@ -800,7 +722,11 @@ function Termines({ termines }: { termines: readonly ClientSummary[] }) {
         )
       : "—";
   return (
-    <details className="rounded-xl border border-border bg-card">
+    <details
+      id="cb-mandats-termines"
+      className="rounded-xl border border-border bg-card"
+      open={ouvert || undefined}
+    >
       <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold">
         {t("cab.clients.termines.titre")}{" "}
         <span className="num ms-1 text-muted-foreground">{termines.length}</span>

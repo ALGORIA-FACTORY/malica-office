@@ -506,18 +506,6 @@
   font-size: 13px;
   font-weight: 600;
 }
-[data-surface="comptabilite"] .cb-jauge {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--cb-bg);
-}
-[data-surface="comptabilite"] .cb-jauge > span {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--cb-acc);
-}
 
 /* ───────────────────────────────────────────── Aujourd'hui */
 [data-surface="comptabilite"] .cb-pretes {
@@ -1448,4 +1436,2152 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+}
+
+/* ───────────────────────────────────────────── la bibliothèque : les cartes des clients */
+[data-surface="comptabilite"] .cb-cartes-clients {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1439px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-carte-client {
+  display: flex;
+  min-width: 0;
+  min-height: 318px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  /* Pas d'ombre (doctrine de styles.css) : le contour est un trait intérieur. */
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  color: var(--cb-tx);
+  text-align: start;
+  transition: outline-color 0.15s ease;
+}
+[data-surface="comptabilite"] .cb-carte-client:hover {
+  outline-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-carte-client[aria-pressed="true"] {
+  outline: 2.5px solid var(--cb-tx);
+  outline-offset: -2.5px;
+}
+[data-surface="comptabilite"] .cb-carte-client[data-archive] {
+  background: transparent;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-carte-client:focus-visible {
+  outline: 2.5px solid var(--cb-acc);
+  outline-offset: 2px;
+}
+[data-surface="comptabilite"] .cb-carte-client-tete {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-client .cb-ini {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom .num,
+[data-surface="comptabilite"] .cb-carte-client .num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom .num {
+  color: var(--cb-t2);
+  font-size: 11px;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume b {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume > span:first-child > span {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-barres {
+  display: flex;
+  height: 38px;
+  align-items: flex-end;
+  gap: 3px;
+}
+[data-surface="comptabilite"] .cb-carte-barres > i {
+  width: 6px;
+  border-radius: 2px;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-carte-barres > i[data-vide] {
+  background: var(--cb-kos);
+}
+[data-surface="comptabilite"] .cb-carte-barres > i[data-courant] {
+  background: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-carte-client-tuiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+[data-surface="comptabilite"] .cb-tuile-mini {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-tuile-mini b {
+  font-size: 15px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-tuile-mini b[data-ton] {
+  color: var(--cb-ton, var(--cb-tx));
+}
+[data-surface="comptabilite"] .cb-tuile-mini b[data-ton="nu"] {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-tuile-mini > span {
+  color: var(--cb-t2);
+  font-size: 11px;
+  line-height: normal;
+  /* Les mots restent entiers (« Validée|s » cassait la tuile) : la grille passe à trois cartes
+     avant que la tuile ne soit plus étroite qu'un mot. */
+  overflow-wrap: break-word;
+}
+[data-surface="comptabilite"] .cb-carte-client-pied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block-start: 12px;
+  /* Le trait de la maquette : intérieur, il n'ajoute pas de hauteur. */
+  box-shadow: inset 0 1px 0 0 var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-pastille {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-ton-fond, var(--cb-bg));
+  color: var(--cb-ton, var(--cb-t2));
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-pastille::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  content: "";
+}
+[data-surface="comptabilite"] .cb-carte-client-offre {
+  overflow: hidden;
+  color: var(--cb-t2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-biblio-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-panneau-client {
+  border-radius: 24px;
+  background: var(--cb-bg);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  scroll-margin-block-start: 16px;
+}
+/* La tête du client ouvert : mesures de la maquette validée (13/12). */
+[data-surface="comptabilite"] .cb-panneau-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px 24px;
+  border-start-start-radius: 24px;
+  border-start-end-radius: 24px;
+  background: var(--cb-sf);
+  border-block-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-panneau-tete {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+[data-surface="comptabilite"] .cb-panneau-tete .cb-ini {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-panneau-nom {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-panneau-nom h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-panneau-nom .num {
+  color: var(--cb-t2);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-panneau-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-panneau-bouton {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-panneau-bouton svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+[data-surface="comptabilite"] .cb-panneau-bouton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+[data-surface="comptabilite"] .cb-panneau-bouton[aria-pressed="true"] {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+  outline-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-panneau-bouton[data-plein] {
+  padding-inline: 20px;
+  background: var(--cb-acc);
+  color: var(--cb-on);
+  outline-color: transparent;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-panneau-bouton[data-contour] {
+  background: var(--cb-bg);
+  outline: 1.5px solid var(--cb-acc);
+  outline-offset: -1.5px;
+  color: var(--cb-acc);
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-panneau-n {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  opacity: 0.85;
+}
+[data-surface="comptabilite"] .cb-panneau-n[data-discret] {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-panneau-rond {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-panneau-rond[data-fond] {
+  width: 40px;
+  height: 40px;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-panneau-rond svg {
+  width: 18px;
+  height: 18px;
+}
+[data-surface="comptabilite"] .cb-panneau-annonce {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 24px 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--cb-ton-fond, var(--cb-sf));
+  color: var(--cb-ton, var(--cb-t2));
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-panneau-annonce > span {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-panneau-annonce svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+[data-surface="comptabilite"] .cb-panneau-annonce button {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-panneau-corps {
+  padding: 20px 24px 24px;
+}
+
+/* Niveau 1 : les mois du client, en cartes. */
+[data-surface="comptabilite"] .cb-mois-cartes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 20px 24px 24px;
+  list-style: none;
+}
+@media (max-width: 900px) {
+  [data-surface="comptabilite"] .cb-mois-cartes {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+}
+[data-surface="comptabilite"] .cb-mois-carte {
+  display: flex;
+  min-width: 0;
+  gap: 20px;
+  padding: 24px;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-mois-carte-corps {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-mois-carte-haut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+[data-surface="comptabilite"] .cb-mois-carte-titre {
+  color: var(--cb-tx);
+  font-size: 22px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-mois-etat {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  background: var(--cb-ton-fond, var(--cb-bg));
+  color: var(--cb-ton, var(--cb-t2));
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-mois-etat .cb-point {
+  width: 7px;
+  height: 7px;
+}
+[data-surface="comptabilite"] .cb-mois-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-mois-total b {
+  color: var(--cb-tx);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-mois-total[data-a-saisir],
+[data-surface="comptabilite"] .cb-mois-devises {
+  color: var(--cb-am);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-mois-carte-bas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: auto;
+}
+[data-surface="comptabilite"] .cb-mois-n {
+  margin-inline-end: 4px;
+  color: var(--cb-t2);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-mois-gestes {
+  display: inline-flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+[data-surface="comptabilite"] .cb-mois-gestes > *,
+[data-surface="comptabilite"] .cb-piece-gestes > * {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+/* L'état papier d'une pièce. */
+[data-surface="comptabilite"] .cb-papier {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-t2);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-papier[data-habit="a-classer"] {
+  color: var(--cb-acc);
+  outline: 1.5px solid var(--cb-acc);
+  outline-offset: -1.5px;
+}
+[data-surface="comptabilite"] .cb-papier[data-habit="az"] {
+  background: var(--cb-azs);
+  color: var(--cb-az);
+  outline-color: transparent;
+}
+[data-surface="comptabilite"] .cb-papier[data-habit="ok"] {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+  outline-color: transparent;
+}
+[data-surface="comptabilite"] .cb-etiq[data-plein] {
+  background: var(--cb-acc);
+  border-color: transparent;
+  color: var(--cb-on);
+}
+
+/* La feuille : l'aperçu d'une pièce, ou une page dessinée quand il manque. */
+[data-surface="comptabilite"] .cb-feuille {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 112px;
+  height: 146px;
+  flex: none;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 13px, var(--cb-ln) 13px 14px) 14px 30px /
+      calc(100% - 28px) calc(100% - 52px) no-repeat,
+    var(--cb-bg);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-feuille[data-petite] {
+  width: 70px;
+  height: 92px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 8px, var(--cb-ln) 8px 9px) 9px 18px /
+      calc(100% - 18px) calc(100% - 32px) no-repeat,
+    var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-feuille-apercu,
+[data-surface="comptabilite"] .cb-feuille-apercu img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Niveau 2 : un mois ouvert. */
+[data-surface="comptabilite"] .cb-mois-barre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px 24px 0;
+}
+[data-surface="comptabilite"] .cb-mois-titre {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-mois-compte {
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-pousse {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-mois-barre .cb-seg > button {
+  height: 36px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-seg-n {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-mois-vide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 48px 24px;
+  color: var(--cb-t2);
+  text-align: center;
+}
+[data-surface="comptabilite"] .cb-mois-vide p {
+  margin: 0;
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-mois-vide-icone {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--cb-kos);
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-mois-grille {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 24px 24px;
+}
+[data-surface="comptabilite"] .cb-mois-grille[data-a-cote] {
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  [data-surface="comptabilite"] .cb-mois-grille[data-a-cote] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-mois-liste {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-surface="comptabilite"] .cb-mois-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-mois-actions-gestes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-tout-cocher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-case {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin: 0;
+  border-radius: 6px;
+  accent-color: var(--cb-acc);
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-mois-alerte {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cb-ko);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-mois-section ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-mois-rubrique {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--cb-t2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-mois-rubrique .num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 400;
+}
+[data-surface="comptabilite"] .cb-trait {
+  height: 1px;
+  flex: 1;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-piece {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 12px;
+  border-radius: 16px;
+}
+[data-surface="comptabilite"] .cb-piece:hover,
+[data-surface="comptabilite"] .cb-piece[data-ouverte] {
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-piece[data-ouverte] {
+  outline: 1.5px solid var(--cb-tx);
+  outline-offset: -1.5px;
+}
+[data-surface="comptabilite"] .cb-piece-lien {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  color: inherit;
+  text-decoration: none;
+}
+[data-surface="comptabilite"] .cb-piece-texte {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-surface="comptabilite"] .cb-piece-texte b {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-piece-texte > span {
+  overflow: hidden;
+  color: var(--cb-t2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-piece-montant {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 16px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-piece-etats {
+  display: flex;
+  width: 176px;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+[data-surface="comptabilite"] .cb-piece-gestes {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  [data-surface="comptabilite"] .cb-piece {
+    flex-wrap: wrap;
+  }
+  [data-surface="comptabilite"] .cb-piece-etats {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* La pièce ouverte à droite. */
+[data-surface="comptabilite"] .cb-piece-ouverte,
+[data-surface="comptabilite"] .cb-journal {
+  position: sticky;
+  inset-block-start: 16px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte-tete {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 12px;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte-tete > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte-tete b,
+[data-surface="comptabilite"] .cb-piece-ouverte-tete h3 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte-tete .num {
+  color: var(--cb-t2);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte .cb-panneau-rond {
+  width: 40px;
+  height: 40px;
+}
+[data-surface="comptabilite"] .cb-piece-onglets {
+  display: flex;
+  margin-inline: 18px;
+}
+[data-surface="comptabilite"] .cb-piece-onglets > button {
+  flex: 1;
+  justify-content: center;
+}
+[data-surface="comptabilite"] .cb-piece-onglets > button {
+  height: 34px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-piece-original {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+[data-surface="comptabilite"] .cb-piece-page {
+  width: 300px;
+  max-width: 100%;
+  height: 410px;
+  border-radius: 6px;
+  background: var(--cb-bg);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  object-fit: contain;
+}
+[data-surface="comptabilite"] .cb-piece-onglet-note {
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-piece-ecriture ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 18px 16px;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-piece-ecriture li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 84px 84px;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--cb-bg);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-piece-ecriture li .num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-piece-ecriture li .num:first-child {
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-piece-historique {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 16px 18px;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-piece-historique li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-piece-ouverte-pied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px 18px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+
+/* Le journal des sorties à droite. */
+[data-surface="comptabilite"] .cb-journal {
+  gap: 10px;
+  padding: 18px;
+}
+[data-surface="comptabilite"] .cb-journal-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-journal-tete h4 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-journal-note {
+  margin: 0;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-journal ol,
+[data-surface="comptabilite"] .cb-journal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-journal li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cb-bg);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-journal-ligne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-journal-ligne b {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-journal-qui {
+  color: var(--cb-t2);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+/* « Imprimer pour classer » : le dialogue. */
+[data-surface="comptabilite"] .cb-fen {
+  width: min(620px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-fen::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+[data-surface="comptabilite"] .cb-fen-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px;
+  border-block-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-fen-tete h2,
+[data-surface="comptabilite"] .cb-fen-tete h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-fen-x {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-fen-corps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+}
+[data-surface="comptabilite"] .cb-fen-note {
+  margin: 0;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fen-liste {
+  display: flex;
+  max-height: 240px;
+  overflow: auto;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-fen-liste li {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fen-liste .num {
+  color: var(--cb-t2);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-fen-rubrique {
+  margin: 0;
+  color: var(--cb-t2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-tampon {
+  display: inline-flex;
+  align-self: flex-start;
+  flex-direction: column;
+  gap: 2px;
+  margin-inline-start: 12px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--cb-acc);
+  border-radius: 8px;
+  color: var(--cb-acc);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  transform: rotate(-4deg);
+}
+[data-surface="comptabilite"] .cb-fen-alerte {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cb-kos);
+  color: var(--cb-ko);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fen-pret {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cb-azs);
+  color: var(--cb-az);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fen-pied {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+
+/* ───────────────────────────────────────────── les clients : demandes de mandat et liste */
+[data-surface="comptabilite"] .cb-demandes {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.6fr) repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-demandes-compte {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+}
+[data-surface="comptabilite"] .cb-demandes-compte b {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-demandes-compte h2 {
+  margin: 0;
+  font-weight: 400;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-demande {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-demande-nom {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-demande-nom b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-demande-nom span {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-bouton[data-refus] {
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-demandes-pied {
+  grid-column: 1 / -1;
+}
+[data-surface="comptabilite"] .cb-puce-n {
+  color: inherit;
+  font-size: 12px;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-table-clients {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-table-clients-tete,
+[data-surface="comptabilite"] .cb-table-clients-ligne {
+  display: grid;
+  grid-template-columns:
+    40px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.4fr)
+    minmax(0, 1.3fr) 96px;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px;
+}
+[data-surface="comptabilite"] .cb-table-clients-tete {
+  padding-block: 12px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne {
+  min-height: 72px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--cb-ln);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-table-clients-groupe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 8px 68px;
+  border-block-start: 1px solid var(--cb-ln);
+  background: var(--cb-bg);
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-client {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-client button {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-table-clients-client button:hover b {
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-ini[data-clair] {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-ini[data-mini] {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--cb-azs);
+  color: var(--cb-az);
+  font-size: 10px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-table-clients-pile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-table-clients-texte {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-table-clients-sous {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-collab {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-etiq {
+  height: 24px;
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-etiq:is(button):hover {
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-lien {
+  border: 0;
+  background: none;
+  color: var(--cb-az);
+}
+[data-surface="comptabilite"] .cb-case {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-table-clients-vide {
+  padding: 28px;
+  text-align: center;
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-table-clients-tete {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne > :nth-child(n + 3):not(:last-child) {
+    grid-column: 2 / 4;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne > :last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-groupe {
+    padding-inline-start: 16px;
+  }
+}
+/* Le ton neutre : un état sans alerte (archive, en attente d'un autre, sans objet). */
+[data-surface="comptabilite"] [data-ton="nu"] {
+  --cb-ton: var(--cb-t2);
+  --cb-ton-fond: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-etiq[data-ton="nu"] {
+  border-color: var(--cb-ln);
+}
+
+/* ───────────────────────────────────────────── exports des écritures et lots */
+[data-surface="comptabilite"] .cb-export-choix {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: 16px;
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-export-choix {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-export-carte {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 18px 20px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-export-etiquette {
+  margin: 0;
+  color: var(--cb-t2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-export-carte label {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-export-select,
+[data-surface="comptabilite"] .cb-lots-fichier select {
+  min-height: 40px;
+  padding-inline: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 12px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-puce:disabled {
+  opacity: 0.4;
+}
+[data-surface="comptabilite"] .cb-export-generer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-surface="comptabilite"] .cb-export-plein {
+  flex-basis: 100%;
+}
+[data-surface="comptabilite"] .cb-export-recents summary {
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-export-recents ul {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-export-recents li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-export-recents li > span:first-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-export-recents b {
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-export-recents small {
+  color: var(--cb-t2);
+  font-size: 11px;
+}
+[data-surface="comptabilite"] .cb-lots {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+@media (max-width: 1100px) {
+  [data-surface="comptabilite"] .cb-lots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-lots-ecritures {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-lots-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+[data-surface="comptabilite"] .cb-lots-pad {
+  padding: 16px 20px;
+}
+[data-surface="comptabilite"] .cb-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-bascule input {
+  width: 34px;
+  height: 20px;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--cb-ln);
+  cursor: pointer;
+  position: relative;
+}
+[data-surface="comptabilite"] .cb-bascule input::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--cb-sf);
+  content: "";
+  transition: inset-inline-start 0.15s ease;
+}
+[data-surface="comptabilite"] .cb-bascule input:checked {
+  background: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-bascule input:checked::after {
+  inset-inline-start: 16px;
+}
+[data-surface="comptabilite"] .cb-lots-table {
+  max-height: 520px;
+  overflow-y: auto;
+}
+[data-surface="comptabilite"] .cb-lots-ligne {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.6fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-block-start: 1px solid var(--cb-ln);
+  font-size: 14px;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-lots-ligne[data-tete] {
+  min-height: 44px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: default;
+}
+[data-surface="comptabilite"] .cb-lots-piece {
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-lots-libelle {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-lots-libelle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-lots-libelle small {
+  color: var(--cb-ton, var(--cb-t2));
+  font-size: 11px;
+}
+[data-surface="comptabilite"] .cb-lots-montant {
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-lots-pied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-block-start: 1px solid var(--cb-ln);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-lots-liste {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-lots-liste-tete {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-lots-liste-tete h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-lots-liste-tete span {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-lot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-lot-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-lot-tete b {
+  color: var(--cb-tx);
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-lot-detail {
+  margin: 0;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-lot-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* --------------------------- Livres : les onglets en pastilles (maquette 13/12) */
+[data-surface="comptabilite"] .cb-livres-onglets {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 16px 14px;
+  scrollbar-width: thin;
+}
+@media (min-width: 640px) {
+  [data-surface="comptabilite"] .cb-livres-onglets {
+    padding-inline: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-livres-onglets {
+    padding-inline: 36px;
+  }
+}
+[data-surface="comptabilite"] .cb-onglet-livre {
+  flex: none;
+  text-decoration: none;
+}
+[data-surface="comptabilite"] .cb-onglet-livre:hover {
+  border-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-onglet-livre[aria-current="page"] {
+  background: var(--cb-tx);
+  border-color: var(--cb-tx);
+  color: var(--cb-bg);
+}
+
+/* --------------------------- Conseil fiscal : deux volets (maquette 13/12) */
+[data-surface="comptabilite"] .cb-conseil-volets {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-conseil-volets {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+    align-items: start;
+  }
+  [data-surface="comptabilite"] .cb-conseil-detail {
+    position: sticky;
+    top: 16px;
+  }
+}
+[data-surface="comptabilite"] .cb-conseil-liste {
+  display: grid;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-conseil-carte {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-conseil-carte:hover {
+  border-color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-carte[aria-pressed="true"] {
+  border-color: var(--cb-tx);
+  outline: 1px solid var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-conseil-carte-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-carte-question {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+[data-surface="comptabilite"] .cb-conseil-detail {
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* --------------------------- Arrivée de la comptabilité (maquette 13/12) */
+[data-surface="comptabilite"] .cb-arrivee {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  overflow-y: auto;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-arrivee {
+    grid-template-columns: 400px minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-arrivee-cote {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 32px 28px;
+  background: #0a0a0a;
+  color: #fafafa;
+  border-inline-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-arrivee-marque {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-arrivee-etapes {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-arrivee-etapes {
+    flex-direction: column;
+    gap: 22px;
+  }
+}
+[data-surface="comptabilite"] .cb-arrivee-etapes li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 18px;
+  white-space: nowrap;
+  color: rgb(250 250 250 / 0.6);
+}
+[data-surface="comptabilite"] .cb-arrivee-etapes li[data-etat="courante"] {
+  color: #fafafa;
+}
+[data-surface="comptabilite"] .cb-arrivee-rang {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgb(250 250 250 / 0.35);
+  border-radius: 999px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] [data-etat="courante"] .cb-arrivee-rang {
+  border-color: #fafafa;
+}
+[data-surface="comptabilite"] [data-etat="fait"] .cb-arrivee-rang {
+  border-color: #3a8f54;
+  background: #3a8f54;
+  color: #fafafa;
+}
+[data-surface="comptabilite"] .cb-arrivee-pied {
+  margin-top: auto;
+  font-size: 13px;
+  color: rgb(250 250 250 / 0.65);
+}
+[data-surface="comptabilite"] .cb-arrivee-corps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+[data-surface="comptabilite"] .cb-arrivee-colonne {
+  display: grid;
+  width: 100%;
+  max-width: 520px;
+  gap: 20px;
+}
+[data-surface="comptabilite"] .cb-arrivee-bandeau {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-arrivee-bandeau > span {
+  display: grid;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-arrivee-bandeau strong {
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-arrivee-bandeau span span {
+  font-size: 13.5px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-arrivee-nom {
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+[data-surface="comptabilite"] .cb-arrivee-question {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+[data-surface="comptabilite"] .cb-arrivee-texte {
+  font-size: 15px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-arrivee-fiche {
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-arrivee-fiche > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-arrivee-fiche > div + div {
+  border-top: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-arrivee-fiche dt {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-arrivee-fiche dd {
+  font-weight: 500;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-arrivee-action {
+  height: 56px;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 17px;
+}
+[data-surface="comptabilite"] .cb-arrivee-lien {
+  justify-self: center;
+  min-height: 44px;
+  font-size: 14.5px;
+  color: var(--cb-t2);
+  background: none;
+  border: 0;
+}
+[data-surface="comptabilite"] .cb-arrivee-lien:hover {
+  color: var(--cb-tx);
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-arrivee-choix {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  [data-surface="comptabilite"] .cb-arrivee-choix {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+[data-surface="comptabilite"] .cb-arrivee-choix button {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  justify-items: start;
+  padding: 18px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-arrivee-choix button[aria-pressed="true"] {
+  border-color: var(--cb-tx);
+  outline: 1px solid var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-arrivee-choix span {
+  font-size: 13.5px;
+  color: var(--cb-t2);
+}
+
+/* --------------------------- Demandes des sociétés (maquette 13/12) */
+[data-surface="comptabilite"] .cb-demandes-liste {
+  display: grid;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-demande-ligne {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+}
+[data-surface="comptabilite"] .cb-demande-icone {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+}
+
+/* --------------------------- Revue d'une pièce (maquette 13/12) */
+[data-surface="comptabilite"] .cb-revue-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+[data-surface="comptabilite"] .cb-revue-retour {
+  display: inline-flex;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-revue-fil {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-revue-titre {
+  margin-top: 2px;
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-revue-titre-suite {
+  color: var(--cb-t2);
+  font-weight: 400;
+}
+[data-surface="comptabilite"] .cb-revue-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+[data-surface="comptabilite"] .cb-revue-file .cb-seg > button:disabled {
+  opacity: 0.4;
+}
+[data-surface="comptabilite"] .cb-revue-corps {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 1280px) {
+  [data-surface="comptabilite"] .cb-revue-corps {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  [data-surface="comptabilite"] .cb-revue-piece {
+    position: sticky;
+    top: 16px;
+  }
+}
+[data-surface="comptabilite"] .cb-revue-piece,
+[data-surface="comptabilite"] .cb-revue-ecriture {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+[data-surface="comptabilite"] .cb-revue-piece {
+  padding: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-revue-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-btn-fin {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cb-tx);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-btn-fin:hover {
+  border-color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-btn-fin:disabled {
+  opacity: 0.4;
+}
+[data-surface="comptabilite"] .cb-revue-onglets {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-revue-onglets > [role="tab"] {
+  display: inline-flex;
+  flex: none;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  color: var(--cb-t2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-revue-onglets > [aria-selected="true"] {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-revue-onglets .num {
+  font-size: 12px;
+  opacity: 0.75;
+}
+/* Les gestes de la pièce en barre au bas, comme la maquette : retourner à gauche, en rouge. */
+@media (min-width: 640px) {
+  [data-surface="comptabilite"] .cb-revue-ecran .cab-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-block: 12px;
+    border-top: 1px solid var(--cb-ln);
+    background: var(--cb-bg);
+  }
+}
+[data-surface="comptabilite"] .cb-revue-ecran .cab-actions > button:first-child {
+  margin-inline-end: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-revue-ecriture[hidden] {
+  display: none;
+}
+[data-surface="comptabilite"] .cb-revue-entete {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* --------------------------- Dossier d'un client : fiche complète (maquette 13/12) */
+[data-surface="comptabilite"] .cb-dos-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+[data-surface="comptabilite"] .cb-dos-avatar {
+  display: inline-flex;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+  font-size: 20px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-dos-nom {
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-dos-sous {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-chiffres {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-dos-chiffres {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+[data-surface="comptabilite"] .cb-dos-chiffre {
+  padding: 16px 18px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-titre {
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-valeur {
+  margin-top: 8px;
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-dos-chiffre-ctx {
+  margin-top: 6px;
+  color: var(--cb-t2);
+  font-size: 12.5px;
+}
+
+/*
+ * Bibliothèque : les cotes de la maquette validée (planche « 5 · Bibliothèque », relevées le
+ * 14 décembre 2026 à 1440 px). La page entière tient l'interlignage « normal » de la maquette ;
+ * les classes partagées ne changent qu'ici.
+ */
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cab-content:has(> .cab-doclib) {
+    padding-block: 24px;
+  }
+}
+[data-surface="comptabilite"] .cab-doclib {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib > .cb-entete {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+[data-surface="comptabilite"] .cab-doclib > .cb-entete > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-titre {
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-surtitre {
+  font-size: 14px;
+  line-height: 18px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils {
+  flex: 1;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-seg {
+  border: 0;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-seg > button {
+  padding-inline: 16px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils > .cb-bouton {
+  border: 0;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cab-doclib .cb-biblio-outils > .cb-bouton[data-plein] {
+  padding-inline: 20px;
+  background: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-carte-client {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-nom {
+  gap: 3px;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-volume b {
+  line-height: normal;
+}
+[data-surface="comptabilite"] .cab-doclib .cb-carte-client-volume > span:first-child {
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-fen-liste li > span:first-of-type {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-fen-liste svg,
+[data-surface="comptabilite"] .cb-fen-x svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-fen-x svg {
+  color: inherit;
+}
+[data-surface="comptabilite"] .cb-mois-actions-gestes > button,
+[data-surface="comptabilite"] .cb-mois-actions-gestes .cab-doclib-button {
+  height: 38px;
+  min-height: 38px;
+  padding-inline: 18px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-mois-actions-gestes .cab-doclib-primary {
+  background: var(--cb-acc);
+  border-color: var(--cb-acc);
+  color: var(--cb-on);
+}
+[data-surface="comptabilite"] .cb-mois-actions-gestes :disabled {
+  opacity: 0.45;
 }

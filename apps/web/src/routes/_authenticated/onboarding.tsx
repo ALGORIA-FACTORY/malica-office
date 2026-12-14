@@ -34,6 +34,7 @@ import { useI18n } from "@/i18n";
 import { writeActiveOrgId } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
+import { nomDuPays } from "@/lib/nom-du-pays";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrgKind } from "@malica/socle/ports/repositories";
 
@@ -404,13 +405,4 @@ function VotreSociete({ retour }: { retour: () => void }) {
       </form>
     </CadreArrivee>
   );
-}
-
-/** Le nom du pays d'un code de juridiction, ou le code s'il n'en a pas. */
-function nomDuPays(code: string, locale: string): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
 }

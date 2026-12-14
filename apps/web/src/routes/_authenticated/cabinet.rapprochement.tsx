@@ -38,7 +38,11 @@ import { montant } from "@/lib/lisible";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
-import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";
+import type {
+  BankBookLine,
+  BankStatementLine,
+  FraisProposes,
+} from "@malica/socle/ports/repositories";
 import { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
 import {
   lignesDuReglement,
@@ -258,6 +262,52 @@ function CarteAppariement({
 }
 
 /**
+ * Les frais bancaires qu'une ligne porte (décision du 14 décembre 2026) : l'écriture que le
+ * serveur a composée, au compte du rôle et à la TVA prouvée. Le geste inscrit les frais et leur
+ * TVA mariée ; la TVA dit seulement qu'elle part avec eux.
+ */
+function FraisPropose({
+  frais,
+  t,
+  locale,
+  inscrire,
+  enCours,
+}: {
+  frais: FraisProposes;
+  t: T;
+  locale: string;
+  inscrire: (() => void) | null;
+  enCours: boolean;
+}) {
+  return (
+    <span className="mt-1.5 block space-y-1 border-s-2 border-border ps-2">
+      <span className="block text-[11.5px]">
+        {t(inscrire ? "cab.banque.frais.propose" : "cab.banque.frais.tva_mariee")}
+      </span>
+      {frais.lignes.map((x) => (
+        <span key={x.account_code} className="num block text-[10.5px] text-muted-foreground">
+          {x.account_code} ·{" "}
+          {x.debit !== "0"
+            ? `${t("pme.journal.debit")} ${montant(x.debit, locale)}`
+            : `${t("pme.journal.credit")} ${montant(x.credit, locale)}`}
+          {x.tax_code ? ` · ${x.tax_code}` : ""}
+        </span>
+      ))}
+      {inscrire ? (
+        <button
+          type="button"
+          disabled={enCours}
+          onClick={inscrire}
+          className="inline-block text-[10px] font-semibold uppercase tracking-[0.12em] underline underline-offset-4 disabled:opacity-40"
+        >
+          {t(frais.mariee ? "cab.banque.frais.inscrire_avec_tva" : "cab.banque.frais.inscrire")}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/**
  * La facture qu'une ligne sans vis-à-vis règle, et l'écriture que son
  * règlement inscrira — proposées par le Socle (`reglementsDesLignes`). Le
  * règlement s'inscrit sur la facture.
@@ -440,6 +490,13 @@ function CabinetRapprochement() {
     queryFn: () => office().banque.facturesOuvertes(client!.tenantId),
     enabled: !!client,
   });
+
+  /** Les frais bancaires des lignes ouvertes du compte, composés par le serveur. */
+  const fraisProposes = useQuery({
+    queryKey: ["banque-frais", client?.tenantId, compte?.id],
+    queryFn: () => office().banque.fraisProposes(client!.tenantId, compte!.id),
+    enabled: !!client && !!compte,
+  });
   const etat = useQuery({
     queryKey: ["banque-etat", client?.tenantId],
     queryFn: () => office().banque.etat(client!.tenantId),
@@ -496,6 +553,8 @@ function CabinetRapprochement() {
     void qc.invalidateQueries({ queryKey: ["banque-etat", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-journal", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-audit", client?.tenantId] });
+    // Les frais se recomposent sur les lignes ouvertes : un import, un lettrage les change.
+    void qc.invalidateQueries({ queryKey: ["banque-frais", client?.tenantId] });
   };
 
   const importer = useMutation({
@@ -583,6 +642,16 @@ function CabinetRapprochement() {
       setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
   });
 
+  const inscrireLesFrais = useMutation({
+    mutationFn: (ligneId: string) => office().banque.inscrireLesFrais(ligneId),
+    onSuccess: () => {
+      setError(null);
+      refresh();
+    },
+    onError: (e: unknown) =>
+      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
+  });
+
   useMalicaPanel(<MalicaNote>{t("cab.banque.voice")}</MalicaNote>, [locale]);
 
   /* ---- ce que l'écran lit */
@@ -650,6 +719,8 @@ function CabinetRapprochement() {
   const reglements = new Map(
     reglementsDesLignes(orphelinesBanque, facturesOuvertes.data ?? []).map((r) => [r.ligneId, r]),
   );
+  /** Les frais : une TVA mariée s'inscrit avec ses frais, par le bouton des frais. */
+  const frais = new Map((fraisProposes.data ?? []).map((f) => [f.ligneId, f]));
 
   /* ---- formats */
   const dateCourte = (iso: string) =>
@@ -1056,6 +1127,18 @@ function CabinetRapprochement() {
                                 )}
                                 t={t}
                                 locale={locale}
+                              />
+                            ) : frais.has(l.id) ? (
+                              <FraisPropose
+                                frais={frais.get(l.id)!}
+                                t={t}
+                                locale={locale}
+                                inscrire={
+                                  frais.get(l.id)!.porteLeGeste
+                                    ? () => inscrireLesFrais.mutate(l.id)
+                                    : null
+                                }
+                                enCours={inscrireLesFrais.isPending}
                               />
                             ) : null}
                           </span>

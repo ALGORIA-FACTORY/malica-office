@@ -38,8 +38,14 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
       );
       // Les types lus au référentiel : un qui se dépose, un d'un dossier qui ne reçoit pas de
       // dépôt, un qui porte une écriture.
-      const { rows: types } = await db.query<{ code: string; depot: boolean; porte: boolean }>(
-        `select d.code, x.recoit_les_depots as depot, d.porte_ecriture as porte
+      const { rows: types } = await db.query<{
+        code: string;
+        depot: boolean;
+        porte: boolean;
+        comptable: boolean;
+      }>(
+        `select d.code, x.recoit_les_depots as depot, d.porte_ecriture as porte,
+                d.famille = 'comptable' as comptable
            from ref.document_types d join ref.dossiers x on x.code = d.dossier
           order by d.rang`,
       );
@@ -207,6 +213,62 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         [m.client],
       );
       assert.equal(audit.length, 2, "chaque dépôt est journalisé, la reprise non");
+
+      // Un justificatif à saisir (« Écriture libre », 14 décembre 2026) : un type comptable se
+      // dépose, visible et hors échéance, et entre dans la file au lieu d'être rangé.
+      const aSaisir = async (
+        visible: boolean,
+        echeanceId: string | null = null,
+        type: string = avecEcriture,
+      ) => {
+        await enPersonne(db, m.expert);
+        const r = await rpc<{ pieceId: string; deja: boolean }>(db, "collab", "deposerDocument", [
+          {
+            clientId: m.client,
+            type,
+            visible,
+            idempotencyKey: randomUUID(),
+            echeanceId,
+            aSaisir: true,
+          },
+        ]);
+        await db.query("reset role");
+        return r;
+      };
+      await refuse(() => aSaisir(false), /refus\.depot\.a_saisir/, "un justificatif est visible");
+      await refuse(
+        () => aSaisir(true, echeance),
+        /refus\.depot\.a_saisir/,
+        "un justificatif ne coche pas d'échéance",
+      );
+      const pasComptable = types.find((r) => !r.comptable)!.code;
+      await refuse(
+        () => aSaisir(true, null, pasComptable),
+        /refus\.depot\.type/,
+        "un justificatif est un document comptable",
+      );
+      const justificatif = await aSaisir(true);
+      const [suiviJustificatif] = await sous<{ prise: string | null }>(
+        m.expert,
+        "select prise from app.suivi_de_la_piece($1)",
+        [justificatif.pieceId],
+      );
+      assert.notEqual(
+        suiviJustificatif?.prise,
+        "classee",
+        "à saisir : la pièce reste dans la file",
+      );
+      const { rows: pieceJustificatif } = await db.query<{
+        tenant_id: string;
+        document_kind: string;
+      }>("select tenant_id, document_kind from capture.pieces where id = $1", [
+        justificatif.pieceId,
+      ]);
+      assert.deepEqual(
+        pieceJustificatif[0],
+        { tenant_id: m.client, document_kind: avecEcriture },
+        "la pièce est à la société, sous le type qui porte l'écriture",
+      );
     } finally {
       await db.query("rollback");
       db.release();

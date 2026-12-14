@@ -96,6 +96,7 @@ export function EcritureDuCabinet({
   illisible,
   onRetournee,
   onInscrite,
+  libre = null,
 }: {
   pieceId: string;
   /** Le dossier du client : le journal du jour s'ouvre sur lui. */
@@ -132,6 +133,13 @@ export function EcritureDuCabinet({
   onRetournee: (r: RetourEnvoye) => void;
   /** L'écriture vient d'être inscrite : la revue passe à la suite. */
   onInscrite?: () => void;
+  /**
+   * La pièce est d'un type sans proposition qui admet une écriture libre
+   * (`ref.document_types.issue = 'libre'`, décision du 14 décembre 2026) : son type et le seul
+   * journal que le référentiel lui donne. La proposition est grisée ; un interrupteur ouvre la
+   * saisie, sinon la pièce se classe sans écriture.
+   */
+  libre?: { type: string; journal: string; ouverte?: boolean } | null;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -141,13 +149,16 @@ export function EcritureDuCabinet({
   const saisieDeDepart = (): EcritureEnSaisie =>
     depart.depart === "rien"
       ? {
-          journal: "",
+          journal: libre?.journal ?? "",
           date: dateLue ?? "",
           libelle: libellePropose ?? "",
           lignes: [LIGNE_VIDE, LIGNE_VIDE],
         }
       : depart;
   const [saisie, setSaisie] = useState<EcritureEnSaisie>(saisieDeDepart);
+  // L'écriture libre sur une pièce sans proposition : fermée tant que le comptable ne l'ouvre pas,
+  // sauf sur une note justificative, établie pour elle.
+  const [libreOuverte, setLibreOuverte] = useState(libre?.ouverte === true);
   /*
    * La saisie repart de ce qui existe dès que cela change : une autre
    * écriture prise en charge, une autre proposition (son empreinte). Revue
@@ -155,13 +166,17 @@ export function EcritureDuCabinet({
    * gardait les montants convertis à l'ancien cours — ils ne correspondaient
    * plus à la proposition, et l'écriture partait « forcée », sans son cours.
    */
-  const cleDuDepart = `${vivante?.id ?? "-"}|${proposition?.ok ? (proposition.empreinte ?? "p") : "r"}`;
+  // Le journal d'une écriture libre en fait partie : les types du référentiel peuvent arriver
+  // après l'ouverture de l'écran, et la saisie prend alors leur journal (revue de #573).
+  const cleDuDepart = `${vivante?.id ?? "-"}|${proposition?.ok ? (proposition.empreinte ?? "p") : "r"}|${libre?.journal ?? ""}`;
   const [departLu, setDepartLu] = useState(cleDuDepart);
   if (departLu !== cleDuDepart) {
     setDepartLu(cleDuDepart);
     setSaisie(saisieDeDepart());
+    if (libre?.ouverte) setLibreOuverte(true);
   }
   const [type, setType] = useState("");
+  const libreFermee = libre !== null && !libreOuverte && vivante === null;
   const [feuille, setFeuille] = useState(false);
   // « Pas d'écriture » : le choix du type qui n'en porte pas, ouvert d'un geste.
   const [sansEcriture, setSansEcriture] = useState(false);
@@ -278,6 +293,15 @@ export function EcritureDuCabinet({
                     ? t(`refus.ecriture.${controle.defaut}`)
                     : null;
 
+  /*
+   * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
+   * guide, pas comme une faute. Le rouge vient dès que la saisie a commencé.
+   */
+  const vierge =
+    // Le journal d'une écriture libre est posé par le référentiel : il ne dit pas qu'on a commencé.
+    (!saisie.journal || libre !== null) &&
+    saisie.lignes.every((l) => !l.account_code.trim() && !l.debit.trim() && !l.credit.trim());
+
   const relire = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
@@ -311,7 +335,7 @@ export function EcritureDuCabinet({
             date: saisie.date,
             libelle: saisie.libelle.trim(),
             lignes,
-            typeDeDocument: typeAEtablir ? type : null,
+            typeDeDocument: libre ? libre.type : typeAEtablir ? type : null,
           }),
     onMutate: () => setErreur(null),
     onSuccess: async () => {
@@ -336,7 +360,8 @@ export function EcritureDuCabinet({
     (d) => !d.porteEcriture && (d.proposeALaCapture || d.proposeEnCorrection),
   );
   const classer = useMutation({
-    mutationFn: () => office().supervision.classerSansEcriture(pieceId, typeSansEcriture),
+    mutationFn: () =>
+      office().supervision.classerSansEcriture(pieceId, libre ? libre.type : typeSansEcriture),
     onMutate: () => setErreur(null),
     onSuccess: async () => {
       setSansEcriture(false);
@@ -380,7 +405,8 @@ export function EcritureDuCabinet({
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(iso));
-  const remarques = critiquerLibelle(saisie.libelle);
+  // Un libellé encore vide n'appelle pas de remarque : « ce qui manque » le dit déjà.
+  const remarques = saisie.libelle.trim() ? critiquerLibelle(saisie.libelle) : [];
   // Le bouton dit ce qui partira : la proposition telle quelle se valide ;
   // une ligne changée, c'est forcer — avec son nom.
   const principal =
@@ -655,7 +681,40 @@ export function EcritureDuCabinet({
         </div>
       ) : null}
 
-      {resume ? (
+      {libre !== null && vivante === null ? (
+        <div className="cb-carte space-y-3 px-4 py-3.5">
+          <div
+            className={`space-y-1 rounded-xl border border-border bg-muted/40 px-3.5 py-3 ${libreOuverte ? "opacity-50" : "opacity-70"}`}
+          >
+            <p className="text-[14px] font-semibold">{t("cab.libre.titre")}</p>
+            <p className="text-[13px] text-muted-foreground">{t("cab.libre.pourquoi")}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={libreOuverte}
+            onClick={() => setLibreOuverte((o) => !o)}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-muted/40 px-3.5 text-start"
+          >
+            <span
+              aria-hidden
+              className={`relative h-[22px] w-9 flex-none rounded-full ${libreOuverte ? "bg-signal-ok" : "bg-border"}`}
+            >
+              <span
+                className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white ${libreOuverte ? "start-4" : "start-[2px]"}`}
+              />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[14px]">{t("cab.libre.ouvrir")}</span>
+              <span className="text-[12px] text-muted-foreground">
+                {t("cab.libre.journal", { journal: libre.journal })}
+              </span>
+            </span>
+          </button>
+        </div>
+      ) : null}
+
+      {libreFermee ? null : resume ? (
         <div className="cab-monte space-y-3">
           <div className="flex items-start gap-3">
             <img
@@ -800,6 +859,7 @@ export function EcritureDuCabinet({
               {t("cab.ecriture.journal")}
               <select
                 value={saisie.journal}
+                disabled={libre !== null}
                 onChange={(e) => setSaisie((s) => ({ ...s, journal: e.target.value }))}
                 className="h-9 border border-border bg-background px-2 text-[13px] font-normal text-foreground"
               >
@@ -1038,7 +1098,9 @@ export function EcritureDuCabinet({
                 className={
                   manque === null
                     ? "col-span-2 text-signal-ok sm:col-span-1"
-                    : "col-span-2 text-signal-stop sm:col-span-1"
+                    : vierge
+                      ? "col-span-2 text-muted-foreground sm:col-span-1"
+                      : "col-span-2 text-signal-stop sm:col-span-1"
                 }
                 aria-live="polite"
               >
@@ -1079,7 +1141,7 @@ export function EcritureDuCabinet({
         >
           {t("cab.ecriture.retourner")}
         </button>
-        {!prise && statut !== "classee" && typesSansEcriture.length > 0 ? (
+        {libre === null && !prise && statut !== "classee" && typesSansEcriture.length > 0 ? (
           <button
             type="button"
             aria-expanded={sansEcriture}
@@ -1099,7 +1161,16 @@ export function EcritureDuCabinet({
             {t("cab.ecriture.modifier")}
           </button>
         ) : null}
-        {prise && telleQuelle ? (
+        {libreFermee ? (
+          <button
+            type="button"
+            disabled={classer.isPending || statut === "retournee" || statut === "classee"}
+            onClick={() => classer.mutate()}
+            className="min-h-[48px] flex-1 basis-40 rounded-full bg-foreground px-4 text-[15px] font-semibold text-background disabled:opacity-40"
+          >
+            {classer.isPending ? t("common.loading") : t("cab.ecriture.sans.classer")}
+          </button>
+        ) : prise && telleQuelle ? (
           <Link
             to="/cabinet/journal"
             search={{ client: clientId }}
@@ -1154,7 +1225,7 @@ export function EcritureDuCabinet({
         </form>
       ) : null}
       {/* Résumé : la ligne des totaux n'est pas à l'écran, la raison se dit ici. */}
-      {resume && manque !== null && !(prise && telleQuelle) ? (
+      {!libreFermee && resume && manque !== null && !(prise && telleQuelle) ? (
         <p id={RAISON_DU_BOUTON} className="text-[12.5px] text-signal-stop">
           {manque}
         </p>

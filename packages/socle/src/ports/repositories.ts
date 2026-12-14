@@ -19,6 +19,8 @@ import type { FormatDuMatricule } from "../matricule.ts";
 
 export type OrgKind = "pme" | "cabinet";
 export type ValidationMode = "autonome" | "mandate";
+/** Ce que devient une pièce d'un type (`ref.document_types.issue`, décision du 14 décembre 2026). */
+export type IssueDuType = "proposee" | "reglement" | "libre" | "jamais";
 
 export interface Organization {
   id: string;
@@ -690,6 +692,13 @@ export interface ReferentialRepository {
       famille: string;
       libelle: string;
       porteEcriture: boolean;
+      /**
+       * Ce que devient une pièce de ce type (`ref.document_types.issue`) : écriture proposée,
+       * écriture du règlement, écriture libre au choix du comptable, ou jamais d'écriture.
+       */
+      issue: IssueDuType;
+      /** Le journal d'une écriture libre ; seulement si `issue` vaut « libre ». */
+      journalLibre: string | null;
       transmissible: boolean;
       /** Vrai pour les types qu'un dossier donne à la capture — sept, un par dossier. */
       proposeALaCapture: boolean;
@@ -701,6 +710,11 @@ export interface ReferentialRepository {
       dossierSiVente: string | null;
       /** Le signe de ses montants dans un total : -1 retranche (un avoir). */
       signe: 1 | -1;
+      /**
+       * Une pièce que Malica compose elle-même (la note justificative) : elle ne se dépose pas,
+       * elle s'établit (`ref.document_types.etabli_par_malica`).
+       */
+      etabliParMalica: boolean;
     }>
   >;
   /**
@@ -2079,6 +2093,11 @@ export interface CaptureRepository {
     contentType: string,
     suivi?: SuiviDeTrace | null,
   ): Promise<void>;
+  /**
+   * La note justificative d'une écriture sans justificatif externe : le serveur compose la page
+   * de la pièce (née par `collab.deposerDocument`, d'un type que Malica établit) et la scelle.
+   */
+  etablirLaNote(pieceId: string, objet: string, langue: string): Promise<void>;
   /** Les deux pas d'un trait, pour qui n'a pas de file — le cabinet, un import. */
   register(input: NewPiece): Promise<string>;
   list(tenantId: string): Promise<Piece[]>;
@@ -3097,10 +3116,18 @@ export interface SupervisionRepository {
    * de la file, « Classée » ; une écriture prise en charge plus tard passe avant.
    */
   classerSansEcriture(pieceId: string, type: string): Promise<{ id: string }>;
+  /**
+   * Le comptable a rangé ces copies imprimées pour classer : elles passent « classées sur
+   * papier ». La base refuse le tout si une seule n'est pas imprimée pour classer.
+   */
+  marquerClasseesSurPapier(cabinetId: string, pieces: string[]): Promise<{ n: number }>;
   /** Le cabinet ouvre la pièce : elle est « Vue », une fois par envoi. */
   voir(pieceId: string): Promise<{ vueLe: string | null; deja: boolean }>;
   auditForPiece(pieceId: string): Promise<AuditEntry[]>;
 }
+
+/** Le classement papier d'une pièce comptabilisée, au cabinet. */
+export type StatutPapier = "a_classer" | "imprimee" | "classee";
 
 export interface DocumentComptable {
   id: string;
@@ -3111,6 +3138,13 @@ export interface DocumentComptable {
   statut?: StatutCabinet;
   /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
   comptabilisee?: boolean;
+  /**
+   * Le classement papier au cabinet : « a_classer » (comptabilisée, sans copie rangée),
+   * « imprimee » (copie sortie pour classer), « classee » (rangée). Absent : rien à classer.
+   */
+  papier?: StatutPapier;
+  /** Quand le dernier fait papier s'est inscrit (ISO). */
+  papierLe?: string | null;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;
@@ -3583,6 +3617,23 @@ export interface BanqueRepository {
   setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
   /** Les factures inscrites dont le règlement reste à inscrire, ce qu'une ligne peut éteindre. */
   facturesOuvertes(tenantId: string): Promise<FactureOuverte[]>;
+  /** Les frais bancaires que les lignes ouvertes du compte portent, avec leur écriture. */
+  fraisProposes(tenantId: string, compteId: string): Promise<FraisProposes[]>;
+  /** Inscrire les frais d'une ligne et sa TVA mariée (recalculés par le serveur), et les lettrer. */
+  inscrireLesFrais(ligneId: string): Promise<string[]>;
+}
+
+/** Les frais qu'une ligne de relevé porte, et l'écriture qui les inscrira (14 décembre 2026). */
+export interface FraisProposes {
+  ligneId: string;
+  /** Le motif reconnu (`ref.libelles_de_frais_bancaires.code`). */
+  libelle: string;
+  /** La ligne mariée : la TVA d'un frais, ou le frais d'une TVA. */
+  mariee: string | null;
+  /** Les frais portent le geste ; leur TVA mariée s'inscrit avec eux. */
+  porteLeGeste: boolean;
+  packVersionId: string;
+  lignes: Array<{ account_code: string; debit: string; credit: string; tax_code: string | null }>;
 }
 
 // ------------------------------------------------------------- collaboration
@@ -3870,6 +3921,11 @@ export interface CollabRepository {
     visible: boolean;
     idempotencyKey: string;
     echeanceId?: string | null;
+    /**
+     * Un justificatif à saisir (« Écriture libre », 14 décembre 2026) : tout type, visible, hors
+     * échéance ; la pièce entre dans la file au lieu d'être rangée.
+     */
+    aSaisir?: boolean;
   }): Promise<{ pieceId: string; deja: boolean }>;
   /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
   documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;

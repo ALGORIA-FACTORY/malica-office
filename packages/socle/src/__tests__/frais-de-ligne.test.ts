@@ -1,0 +1,149 @@
+/**
+ * Les frais bancaires d'un relevé (décision du dirigeant, 14 décembre 2026) : la TVA se prouve
+ * par les montants imprimés, sinon rien n'est proposé.
+ */
+import { describe, expect, it } from "vitest";
+
+import { fraisDesLignes, type LibelleDeFrais } from "../engines/banque/frais-de-ligne.ts";
+
+const ligne = (id: string, montant: string, label: string, at = "2026-01-31") => ({
+  id,
+  at,
+  label,
+  montant,
+  reference: null,
+});
+const libelles: LibelleDeFrais[] = [
+  { code: "tva", motif: "^\\s*TVA\\b", grandeur: "tva", regime: null },
+  { code: "frais", motif: "^\\s*(FRAIS|COMMISSIONS?)\\b", grandeur: "commission", regime: null },
+  { code: "agios", motif: "^\\s*AGIOS\\b", grandeur: "agios", regime: null },
+];
+const taux = [
+  { code: "EXO", taux: "0" },
+  { code: "TVA07", taux: "0.07" },
+  { code: "TVA19", taux: "0.19" },
+];
+
+describe("les frais bancaires d'un relevé", () => {
+  it("frais de tenue de compte et TVA sur commissions : 22 × 19 % = 4,180, le mariage se prouve", () => {
+    const r = fraisDesLignes(
+      [
+        ligne("v", "-15100.000", "VIR EMIS SALAIRES JANVIER 2026"),
+        ligne("f", "-22.000", "FRAIS TENUE DE COMPTE"),
+        ligne("t", "-4.180", "TVA SUR COMMISSIONS"),
+      ],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r).toEqual([
+      {
+        ligneId: "f",
+        libelle: "frais",
+        grandeur: "commission",
+        montant: "22",
+        taxCode: "TVA19",
+        mariee: "t",
+        estUneTva: false,
+      },
+      {
+        ligneId: "t",
+        libelle: "tva",
+        grandeur: "tva",
+        montant: "4.18",
+        taxCode: "TVA19",
+        mariee: "f",
+        estUneTva: true,
+      },
+    ]);
+  });
+
+  it("le libellé se lit sans accents ni casse", () => {
+    const r = fraisDesLignes(
+      [
+        ligne("f", "-10.000", "Commissions sur virement"),
+        ligne("t", "-1.900", "tva s/ commissions"),
+      ],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r.map((x) => [x.ligneId, x.taxCode])).toEqual([
+      ["f", "TVA19"],
+      ["t", "TVA19"],
+    ]);
+  });
+
+  it("une TVA qu'aucun taux ne prouve : rien n'est proposé, ni les frais ni la TVA", () => {
+    const r = fraisDesLignes(
+      [ligne("f", "-22.000", "FRAIS TENUE DE COMPTE"), ligne("t", "-4.000", "TVA SUR COMMISSIONS")],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r).toEqual([]);
+  });
+
+  it("deux frais du jour que la même TVA prouverait : le doute ne propose rien", () => {
+    const r = fraisDesLignes(
+      [
+        ligne("f1", "-22.000", "FRAIS TENUE DE COMPTE"),
+        ligne("f2", "-22.000", "FRAIS SMS"),
+        ligne("t", "-4.180", "TVA SUR COMMISSIONS"),
+      ],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r).toEqual([]);
+  });
+
+  it("la TVA d'un autre jour ne se marie pas", () => {
+    const r = fraisDesLignes(
+      [
+        ligne("f", "-22.000", "FRAIS TENUE DE COMPTE", "2026-01-30"),
+        ligne("t", "-4.180", "TVA SUR COMMISSIONS", "2026-01-31"),
+      ],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r).toEqual([]);
+  });
+
+  it("un frais sans TVA se propose au régime que le cabinet a dit pour ce libellé, sinon non", () => {
+    const lignes = [ligne("a", "-35.250", "AGIOS DEBITEURS 4T")];
+    expect(fraisDesLignes(lignes, libelles, taux, 3)).toEqual([]);
+    const ditParLeCabinet = libelles.map((l) => (l.code === "agios" ? { ...l, regime: "EXO" } : l));
+    expect(fraisDesLignes(lignes, ditParLeCabinet, taux, 3)).toEqual([
+      {
+        ligneId: "a",
+        libelle: "agios",
+        grandeur: "agios",
+        montant: "35.25",
+        taxCode: "EXO",
+        mariee: null,
+        estUneTva: false,
+      },
+    ]);
+  });
+
+  it("une entrée n'est jamais un frais : un remboursement de frais reste à saisir", () => {
+    expect(fraisDesLignes([ligne("r", "22.000", "FRAIS REMBOURSES")], libelles, taux, 3)).toEqual(
+      [],
+    );
+  });
+
+  it("le premier motif par rang l'emporte : « TVA » avant « frais »", () => {
+    const r = fraisDesLignes(
+      [ligne("f", "-100.000", "COMMISSION ENCAISSEMENT"), ligne("t", "-19.000", "TVA COMMISSION")],
+      libelles,
+      taux,
+      3,
+    );
+    expect(r.map((x) => [x.ligneId, x.grandeur])).toEqual([
+      ["f", "commission"],
+      ["t", "tva"],
+    ]);
+  });
+});

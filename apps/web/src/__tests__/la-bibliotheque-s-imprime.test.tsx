@@ -40,13 +40,14 @@ vi.mock("@/capabilities/imprimer-un-pdf", () => ({
   },
 }));
 
-/* La bibliothèque de la comptabilité, au niveau d'un type : la liste et ses cases. */
+/* La bibliothèque de la comptabilité, dans un mois ouvert : la liste et ses cases. */
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
-    useSearch: () => ({ client: "client", mois: "2026-01", type: "facture_achat" }),
+    useSearch: () => ({ client: "client", mois: "2026-01" }),
     useNavigate: () => vi.fn(),
   }),
+  useNavigate: () => vi.fn(),
   Link: ({ children, className }: { children: ReactNode; className?: string }) => (
     <a className={className}>{children}</a>
   ),
@@ -87,9 +88,24 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       sorties: async () => [],
     },
     referential: {
-      typesDeDocument: async () => [
-        { code: "facture_achat", libelle: "Facture d'achat", transmissible: true },
+      dossiers: async () => [
+        {
+          code: "achats",
+          libelle: "Achats",
+          teinte: "",
+          periode: "mois",
+          typeParDefaut: "facture_achat",
+        },
       ],
+      typesDeDocument: async () => [
+        {
+          code: "facture_achat",
+          libelle: "Facture d'achat",
+          dossier: "achats",
+          dossierSiVente: null,
+        },
+      ],
+      grillesAuCrayon: async () => [],
     },
   }),
 }));
@@ -265,15 +281,15 @@ describe("imprimer un dossier", () => {
 describe("imprimer une sélection", () => {
   it("dans la bibliothèque de la comptabilité, n'imprime que les pièces cochées", async () => {
     rendre(<Bibliotheque />);
-    expect(await screen.findByText("F-2")).toBeTruthy();
+    expect(await screen.findAllByText("F-2")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: /cab\.biblio\.imprimer\.tout \{"n":2\}/ }),
+      screen.getByRole("button", { name: /cab\.biblio\.imprimer\.tout \{"n":0\}/ }),
     ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("checkbox", { name: 'cab.biblio.select {"reference":"F-1"}' }),
     );
     const bouton = await screen.findByRole("button", {
-      name: /cab\.biblio\.imprimer\.selection \{"n":1\}/,
+      name: /cab\.biblio\.imprimer\.tout \{"n":1\}/,
     });
     fireEvent.click(bouton);
     await waitFor(() => expect(demandes).toHaveLength(1));

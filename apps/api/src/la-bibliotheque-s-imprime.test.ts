@@ -545,6 +545,27 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     );
   });
 
+  it("n'imprime pour classer que des pièces comptabilisées, et n'en laisse alors aucune sortie", async () => {
+    const compter = async () =>
+      (
+        await admin.query<{ n: number }>(
+          `select count(*)::int as n from collab.sorties where tenant_id = $1`,
+          [cabinet],
+        )
+      ).rows[0]!.n;
+    const avant = await compter();
+    const refusee = await imprimer(expert, {
+      pieces: [facture],
+      cabinetId: cabinet,
+      pourClasser: true,
+    });
+    assert.equal(refusee.status, 400);
+    assert.deepEqual(await refusee.json(), { erreur: "refus.papier.non_comptabilisee" });
+    assert.equal(await compter(), avant, "la sortie et le fait papier tombent ensemble");
+    const sansCabinet = await imprimer(dirigeant, { pieces: [facture], pourClasser: true });
+    assert.equal(sansCabinet.status, 400, "imprimer pour classer se fait sous un cabinet");
+  });
+
   it("passe toujours par la garde d'export quand la comptabilité imprime, même sans se nommer", async () => {
     const licence = (statut: "active" | "suspendue") =>
       admin.query(
