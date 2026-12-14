@@ -51,6 +51,8 @@ export interface FraisDeLigne {
   taxCode: string;
   /** La ligne mariée : la TVA d'un frais, ou le frais d'une TVA. */
   mariee: string | null;
+  /** La ligne est la TVA de frais : elle s'inscrit avec eux. */
+  estUneTva: boolean;
 }
 
 const GRANDEUR_TVA = "tva";
@@ -122,11 +124,19 @@ export function fraisDesLignes(
   for (const [tva, c] of candidats)
     if (c.length === 1 && designations.get(c[0]!.frais) === 1)
       mariages.set(c[0]!.frais, { tva, code: c[0]!.code });
-  const mariageDeLaTva = new Map([...mariages].map(([f, m]) => [m.tva, { frais: f, code: m.code }]));
+  const mariageDeLaTva = new Map(
+    [...mariages].map(([f, m]) => [m.tva, { frais: f, code: m.code }]),
+  );
 
   return reconnues.flatMap((r): FraisDeLigne[] => {
-    const base = { ligneId: r.ligne.id, libelle: r.lib.code, grandeur: r.lib.grandeur, montant: r.montant };
-    if (r.lib.grandeur === GRANDEUR_TVA) {
+    const base = {
+      ligneId: r.ligne.id,
+      libelle: r.lib.code,
+      grandeur: r.lib.grandeur,
+      montant: r.montant,
+      estUneTva: r.lib.grandeur === GRANDEUR_TVA,
+    };
+    if (base.estUneTva) {
       const m = mariageDeLaTva.get(r.ligne.id);
       return m ? [{ ...base, taxCode: m.code, mariee: m.frais }] : [];
     }

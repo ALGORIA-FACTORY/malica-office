@@ -3592,6 +3592,23 @@ export interface BanqueRepository {
   setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
   /** Les factures inscrites dont le règlement reste à inscrire, ce qu'une ligne peut éteindre. */
   facturesOuvertes(tenantId: string): Promise<FactureOuverte[]>;
+  /** Les frais bancaires que les lignes ouvertes du compte portent, avec leur écriture. */
+  fraisProposes(tenantId: string, compteId: string): Promise<FraisProposes[]>;
+  /** Inscrire les frais d'une ligne et sa TVA mariée (recalculés par le serveur), et les lettrer. */
+  inscrireLesFrais(ligneId: string): Promise<string[]>;
+}
+
+/** Les frais qu'une ligne de relevé porte, et l'écriture qui les inscrira (14 décembre 2026). */
+export interface FraisProposes {
+  ligneId: string;
+  /** Le motif reconnu (`ref.libelles_de_frais_bancaires.code`). */
+  libelle: string;
+  /** La ligne mariée : la TVA d'un frais, ou le frais d'une TVA. */
+  mariee: string | null;
+  /** Les frais portent le geste ; leur TVA mariée s'inscrit avec eux. */
+  porteLeGeste: boolean;
+  packVersionId: string;
+  lignes: Array<{ account_code: string; debit: string; credit: string; tax_code: string | null }>;
 }
 
 // ------------------------------------------------------------- collaboration

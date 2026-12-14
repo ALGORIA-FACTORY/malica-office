@@ -37,14 +37,33 @@ describe("les frais bancaires d'un relevé", () => {
       3,
     );
     expect(r).toEqual([
-      { ligneId: "f", libelle: "frais", grandeur: "commission", montant: "22", taxCode: "TVA19", mariee: "t" },
-      { ligneId: "t", libelle: "tva", grandeur: "tva", montant: "4.18", taxCode: "TVA19", mariee: "f" },
+      {
+        ligneId: "f",
+        libelle: "frais",
+        grandeur: "commission",
+        montant: "22",
+        taxCode: "TVA19",
+        mariee: "t",
+        estUneTva: false,
+      },
+      {
+        ligneId: "t",
+        libelle: "tva",
+        grandeur: "tva",
+        montant: "4.18",
+        taxCode: "TVA19",
+        mariee: "f",
+        estUneTva: true,
+      },
     ]);
   });
 
   it("le libellé se lit sans accents ni casse", () => {
     const r = fraisDesLignes(
-      [ligne("f", "-10.000", "Commissions sur virement"), ligne("t", "-1.900", "tva s/ commissions")],
+      [
+        ligne("f", "-10.000", "Commissions sur virement"),
+        ligne("t", "-1.900", "tva s/ commissions"),
+      ],
       libelles,
       taux,
       3,
@@ -97,12 +116,22 @@ describe("les frais bancaires d'un relevé", () => {
     expect(fraisDesLignes(lignes, libelles, taux, 3)).toEqual([]);
     const ditParLeCabinet = libelles.map((l) => (l.code === "agios" ? { ...l, regime: "EXO" } : l));
     expect(fraisDesLignes(lignes, ditParLeCabinet, taux, 3)).toEqual([
-      { ligneId: "a", libelle: "agios", grandeur: "agios", montant: "35.25", taxCode: "EXO", mariee: null },
+      {
+        ligneId: "a",
+        libelle: "agios",
+        grandeur: "agios",
+        montant: "35.25",
+        taxCode: "EXO",
+        mariee: null,
+        estUneTva: false,
+      },
     ]);
   });
 
   it("une entrée n'est jamais un frais : un remboursement de frais reste à saisir", () => {
-    expect(fraisDesLignes([ligne("r", "22.000", "FRAIS REMBOURSES")], libelles, taux, 3)).toEqual([]);
+    expect(fraisDesLignes([ligne("r", "22.000", "FRAIS REMBOURSES")], libelles, taux, 3)).toEqual(
+      [],
+    );
   });
 
   it("le premier motif par rang l'emporte : « TVA » avant « frais »", () => {

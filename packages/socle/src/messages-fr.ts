@@ -1264,6 +1264,10 @@ export const fr = {
   "cab.banque.reglement.propose": "Règle la facture {facture}",
   "cab.banque.reglement.ecriture": "Écriture de règlement proposée",
   "cab.banque.reglement.ouvrir": "Ouvrir la facture",
+  "cab.banque.frais.propose": "Frais bancaires : écriture proposée",
+  "cab.banque.frais.tva_mariee": "TVA de ces frais : elle s'inscrit avec eux",
+  "cab.banque.frais.inscrire": "Inscrire les frais",
+  "cab.banque.frais.inscrire_avec_tva": "Inscrire les frais et leur TVA",
   "cab.banque.orphansbook": "\u00c9critures sans ligne de relev\u00e9",
   "cab.noorg": "Aucune organisation de comptabilité. Créez-en une pour superviser vos clients.",
   "cab.today.title": "Aujourd'hui",
@@ -3154,6 +3158,13 @@ export const fr = {
     "Cette écriture est introuvable, non comptabilisée, ou hors de ce dossier.",
   "refus.banque.ligne_deja_lettree": "Cette ligne est déjà lettrée.",
   "refus.banque.ecriture_deja_lettree": "Cette écriture est déjà lettrée à une autre ligne.",
+  "refus.banque.frais_non_proposes":
+    "Malica ne propose pas de frais pour cette ligne : saisissez l'écriture vous-même.",
+  "refus.banque.frais_sur_une_sortie": "Seule une sortie peut être un frais bancaire.",
+  "refus.banque.frais_libelle": "Ce libellé de frais n'est pas au référentiel.",
+  "refus.banque.frais_lignes":
+    "L'écriture de frais doit solder la sortie sur le compte de la banque.",
+  "refus.banque.frais_reserves": "Les frais d'un dossier confié s'inscrivent par sa comptabilité.",
   "refus.piece.transmise_au_cabinet":
     "Cette pièce a été transmise à votre comptabilité : elle ne revient que par son accord.",
   "refus.piece.comptabilisee_dans_la_societe": "Une pièce comptabilisée reste dans la société.",

@@ -1208,6 +1208,10 @@ export const en: Dict = {
   "cab.banque.reglement.propose": "Settles invoice {facture}",
   "cab.banque.reglement.ecriture": "Proposed settlement entry",
   "cab.banque.reglement.ouvrir": "Open the invoice",
+  "cab.banque.frais.propose": "Bank fees: proposed entry",
+  "cab.banque.frais.tva_mariee": "VAT on these fees: it is recorded with them",
+  "cab.banque.frais.inscrire": "Record the fees",
+  "cab.banque.frais.inscrire_avec_tva": "Record the fees and their VAT",
   "cab.banque.orphansbook": "Entries without statement line",
   "cab.noorg": "No accounting organization yet. Create one to supervise your clients.",
   "cab.today.title": "Today",
@@ -3059,6 +3063,12 @@ export const en: Dict = {
     "This entry is not found, not posted, or outside this file.",
   "refus.banque.ligne_deja_lettree": "This line is already matched.",
   "refus.banque.ecriture_deja_lettree": "This entry is already matched to another line.",
+  "refus.banque.frais_non_proposes":
+    "Malica proposes no fees for this line: enter the entry yourself.",
+  "refus.banque.frais_sur_une_sortie": "Only an outflow can be a bank fee.",
+  "refus.banque.frais_libelle": "This fee label is not in the reference data.",
+  "refus.banque.frais_lignes": "The fee entry must settle the outflow on the bank account.",
+  "refus.banque.frais_reserves": "Fees on an entrusted file are recorded by its accountant.",
   "refus.piece.transmise_au_cabinet":
     "This document was sent to your accountant: it only comes back with their agreement.",
   "refus.piece.comptabilisee_dans_la_societe": "A posted document stays in the company.",
