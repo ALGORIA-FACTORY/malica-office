@@ -19,6 +19,8 @@ import type { FormatDuMatricule } from "../matricule.ts";
 
 export type OrgKind = "pme" | "cabinet";
 export type ValidationMode = "autonome" | "mandate";
+/** Ce que devient une pièce d'un type (`ref.document_types.issue`, décision du 14 décembre 2026). */
+export type IssueDuType = "proposee" | "reglement" | "libre" | "jamais";
 
 export interface Organization {
   id: string;
@@ -690,6 +692,13 @@ export interface ReferentialRepository {
       famille: string;
       libelle: string;
       porteEcriture: boolean;
+      /**
+       * Ce que devient une pièce de ce type (`ref.document_types.issue`) : écriture proposée,
+       * écriture du règlement, écriture libre au choix du comptable, ou jamais d'écriture.
+       */
+      issue: IssueDuType;
+      /** Le journal d'une écriture libre ; seulement si `issue` vaut « libre ». */
+      journalLibre: string | null;
       transmissible: boolean;
       /** Vrai pour les types qu'un dossier donne à la capture — sept, un par dossier. */
       proposeALaCapture: boolean;

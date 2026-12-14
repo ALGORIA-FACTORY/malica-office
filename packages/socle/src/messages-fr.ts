@@ -3579,6 +3579,12 @@ export const fr = {
   "cab.ecriture.sans.aide":
     "La pièce sort de la file, classée. Une écriture reste possible ensuite : elle passera avant le classement.",
   "cab.ecriture.sans.classer": "Classer sans écriture",
+  "cab.libre.titre": "Malica ne propose pas d'écriture pour ce type de pièce",
+  "cab.libre.pourquoi":
+    "Seules les factures et quelques pièces simples reçoivent une écriture proposée. Celle-ci se lit et se classe ; l'écriture, s'il en faut une, revient au comptable.",
+  "cab.libre.ouvrir": "Saisir une écriture libre sur cette pièce",
+  "cab.libre.journal":
+    "Journal {journal} · autant de lignes que nécessaire · le numéro est attribué à la validation",
   "cab.ecriture.equilibrer": "Équilibrer",
   "cab.ecriture.equilibrer.aide":
     "Porter l’écart de {montant} sur la ligne sans montant, ou sur une ligne nouvelle.",

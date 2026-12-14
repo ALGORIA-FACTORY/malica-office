@@ -3483,6 +3483,12 @@ export const en: Dict = {
   "cab.ecriture.sans.aide":
     "The document leaves the queue, filed. An entry is still possible later: it will take precedence over the filing.",
   "cab.ecriture.sans.classer": "File without an entry",
+  "cab.libre.titre": "Malica does not propose an entry for this type of document",
+  "cab.libre.pourquoi":
+    "Only invoices and a few simple documents get a proposed entry. This one is read and filed; any entry it needs is up to the accountant.",
+  "cab.libre.ouvrir": "Enter a free entry on this document",
+  "cab.libre.journal":
+    "Journal {journal} · as many lines as needed · the number is assigned on validation",
   "cab.ecriture.equilibrer": "Balance",
   "cab.ecriture.equilibrer.aide":
     "Put the {montant} difference on the line with no amount, or on a new line.",

@@ -671,6 +671,16 @@ function CabinetReviewDeLaPiece() {
    */
   const typeAEtablir =
     piece.documentKind === null || (typesDoc.isSuccess && !porteEcriture(piece.documentKind));
+  /*
+   * Un type sans proposition qui admet une écriture libre (un PV, une déclaration...) : la
+   * proposition est grisée et le comptable ouvre la saisie d'un interrupteur, dans le journal que
+   * le référentiel donne à ce type (décision du 14 décembre 2026).
+   */
+  const typeDeLaPiece = (typesDoc.data ?? []).find((ty) => ty.code === piece.documentKind);
+  const libre =
+    piece.documentKind && typeDeLaPiece?.issue === "libre" && typeDeLaPiece.journalLibre
+      ? { type: piece.documentKind, journal: typeDeLaPiece.journalLibre }
+      : null;
 
   // Ce que la lecture signale, regroupé par cause : la pastille « À vérifier » en tête de la pièce.
   const signalements = extraction ? grouperLesSignalements(extraction.flags) : [];
@@ -997,7 +1007,8 @@ function CabinetReviewDeLaPiece() {
                 suivi={dossier.data.suivi}
                 vivante={vivante}
                 proposition={proposition.data}
-                typeAEtablir={typeAEtablir}
+                typeAEtablir={typeAEtablir && libre === null}
+                libre={libre}
                 sens={sensATrancher ? { lu: sensLu } : null}
                 dateLue={dateLue ?? null}
                 libellePropose={libellePropose}

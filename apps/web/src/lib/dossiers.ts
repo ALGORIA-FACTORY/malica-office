@@ -54,11 +54,16 @@ export function typesDeDepot<T extends { dossier: string; porteEcriture: boolean
 }
 
 /**
- * Les types d'un justificatif d'« Écriture libre » : la famille comptable (facture, avoir,
+ * Les types d'un justificatif d'« Écriture libre » : la famille comptable dont l'issue admet une
+ * écriture, proposée ou libre (facture, avoir,
  * ticket, relevé, note de frais…), où une écriture se saisit. La porte tient la même règle.
  */
-export function typesASaisir<T extends { famille: string }>(types: readonly T[]): T[] {
-  return types.filter((t) => t.famille === "comptable");
+export function typesASaisir<T extends { famille: string; issue: string }>(
+  types: readonly T[],
+): T[] {
+  return types.filter(
+    (t) => t.famille === "comptable" && (t.issue === "proposee" || t.issue === "libre"),
+  );
 }
 
 type PieceTypee = Pick<PieceLue, "typeDeDocument" | "kind">;

@@ -10,6 +10,7 @@
  */
 
 import type {
+  IssueDuType,
   OrigineDuParametrage,
   RegleDeChangeDuDossier,
 } from "@malica/socle/ports/repositories";
@@ -486,7 +487,7 @@ export const referentiel = {
    */
   async typesDeDocument(db: Requete, locale: string) {
     const { rows } = await db.query(
-      `select d.code, d.famille, d.porte_ecriture, d.transmissible, d.propose_a_la_capture,
+      `select d.code, d.famille, d.porte_ecriture, d.issue, d.journal_libre, d.transmissible, d.propose_a_la_capture,
               d.propose_en_correction, d.dossier, d.dossier_si_vente, d.signe,
               coalesce(demandee.value, francais.value, d.libelle) as libelle
          from ref.document_types d
@@ -504,6 +505,8 @@ export const referentiel = {
       famille: r["famille"] as string,
       libelle: r["libelle"] as string,
       porteEcriture: Boolean(r["porte_ecriture"]),
+      issue: r["issue"] as IssueDuType,
+      journalLibre: (r["journal_libre"] as string | null) ?? null,
       transmissible: Boolean(r["transmissible"]),
       proposeALaCapture: Boolean(r["propose_a_la_capture"]),
       proposeEnCorrection: Boolean(r["propose_en_correction"]),
