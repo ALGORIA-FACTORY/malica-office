@@ -156,7 +156,7 @@ pub(crate) fn seconde_ecriture(js: &[Jeton], pack: &Pack, i: usize) -> bool {
     mot.chars().count() >= MOT_D_UNE_SECONDE_ECRITURE
         && js.iter().any(|x| {
             x.page == js[i].page
-                && x.ordinal.abs_diff(js[i].ordinal) > LIGNE_D_UNE_SECONDE_ECRITURE
+                && x.rang_du_plan().abs_diff(js[i].rang_du_plan()) > LIGNE_D_UNE_SECONDE_ECRITURE
                 && x.confiance.is_some()
                 && !x.incertain(pack)
                 && net(x) == mot

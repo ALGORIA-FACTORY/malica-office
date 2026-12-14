@@ -168,8 +168,21 @@ pub struct Jeton {
     /// sont pas deux appuis indépendants.
     #[serde(default)]
     pub origine: Option<u32>,
+    /// L'ordinal du jeton dans le plan, posé par la passe d'ombre de la découpe multiple, qui
+    /// renumérote les jetons (× `PAS_DES_MORCEAUX`) : un écart d'ordinaux (« une autre ligne
+    /// de la page ») se mesure sur le plan, jamais sur la renumérotation (`Jeton::rang_du_plan`).
+    #[serde(default)]
+    pub rang: Option<u32>,
 }
 
+
+impl Jeton {
+    /// L'ordinal du jeton dans le plan imprimé : `rang` dans la passe d'ombre de la découpe,
+    /// l'ordinal sinon.
+    pub fn rang_du_plan(&self) -> u32 {
+        self.rang.unwrap_or(self.ordinal)
+    }
+}
 
 impl Entree {
     /// Ce que l'entrée garde des lectures substituées (`Lecture::substituee`) : celles des

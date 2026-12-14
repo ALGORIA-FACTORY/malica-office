@@ -213,3 +213,50 @@ fn en_ombre_une_cellule_deduite_ne_prouve_pas_la_ligne() {
     assert_eq!(s["lignes"]["pourquoi"], "cellule_deduite");
     assert_eq!(s["lignes"]["deduites"], 1);
 }
+
+/// La passe d'ombre renumérote les jetons (× 16) : un écart d'ordinaux se mesure sur le plan.
+/// FACT_029 : « Medjerda » de l'en-tête (un caractère à 0,53) n'est assuré que par une
+/// seconde écriture sur une AUTRE ligne (plus de 8 ordinaux). Ici sa seule seconde écriture
+/// sûre est à 3 ordinaux (le « SIM » de la ligne voisine, réécrit) : la raison sociale reste
+/// signalée, en actif comme en ombre (relevé de la revue de la PR : sans `rang`, l'ombre la
+/// disait conforme).
+#[test]
+fn en_ombre_la_seconde_ecriture_se_mesure_sur_le_plan() {
+    let tous: Vec<Value> =
+        serde_json::from_str(&commun::donnees("le_jeu_des_factures_tunisiennes.json"))
+            .expect("jeu lisible");
+    let mut e = tous
+        .into_iter()
+        .find(|c| c["id"] == "FACT_029")
+        .expect("FACT_029")["entree"]
+        .clone();
+    let jetons = e["jetons"].as_array_mut().unwrap();
+    for j in jetons.iter_mut() {
+        if j["texte"] == "SIM" {
+            j["texte"] = json!("Medjerda");
+        } else if j["texte"] == "Medjerda" && j["ordinal"] != 2 {
+            j.as_object_mut().unwrap().remove("confiance");
+        }
+    }
+    // un jeton collé, pour que la passe de découpe joue
+    let colle = jetons
+        .iter_mut()
+        .find(|j| j["montants"].as_array().is_some_and(|m| !m.is_empty()))
+        .expect("un montant");
+    let texte = colle["texte"].as_str().unwrap().to_string();
+    let n = texte.chars().count() as u64;
+    colle["segments"] = json!([
+        { "debut": 0, "fin": 1, "texte": texte.chars().take(1).collect::<String>(), "montants": [] },
+        { "debut": 1, "fin": n, "texte": texte.chars().skip(1).collect::<String>(), "montants": [] },
+    ]);
+    let actif: Value = serde_json::from_str(&solve(&e)).unwrap();
+    assert_eq!(actif["champs"]["raison_sociale_emetteur"]["statut"], "signale");
+    let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
+    let s = &o["ombre"]["decoupe_multiple"]["sortie"];
+    assert!(!s.is_null(), "la passe de découpe a joué");
+    assert_eq!(
+        s["champs"]["raison_sociale_emetteur"]["statut"], "signale",
+        "{}",
+        s["champs"]["raison_sociale_emetteur"]
+    );
+}

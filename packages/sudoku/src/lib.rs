@@ -250,6 +250,8 @@ fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
         let a_decouper = segments.len() >= 2
             && (segments.len() as u64) < PAS_DES_MORCEAUX
             && !porte_autre_chose;
+        // L'ordinal du plan, gardé tel quel pour les écarts d'ordinaux (`Jeton::rang`).
+        j.insert("rang".into(), Value::from(ordinal));
         if !a_decouper {
             j.insert("ordinal".into(), echelle(&Value::from(ordinal))?);
             if let Some(f) = j.get("date_fin").filter(|f| !f.is_null()) {
