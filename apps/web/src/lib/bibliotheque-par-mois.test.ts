@@ -21,6 +21,7 @@ import {
   rangerParMois,
   totalDu,
   typeRange,
+  sansMontantAttendu,
 } from "./bibliotheque-par-mois";
 
 const piece = (date: string, extra: Record<string, unknown> = {}) => ({
@@ -163,5 +164,14 @@ describe("les mentions « n sur total » du mois se disent dans les trois langue
   it("l'arabe dit la mention en arabe, sans reste de français ni d'anglais", () => {
     for (const cle of CLES)
       expect(MESSAGES.ar[cle].replace(/\{[a-z]+\}/g, "")).not.toMatch(/[A-Za-z]{2,}/);
+  });
+});
+
+describe("sansMontantAttendu", () => {
+  it("une note justificative et un document non comptable n'attendent aucun montant", () => {
+    expect(sansMontantAttendu({ famille: "comptable", etabliParMalica: true })).toBe(true);
+    expect(sansMontantAttendu({ famille: "non_comptable", etabliParMalica: false })).toBe(true);
+    expect(sansMontantAttendu({ famille: "comptable", etabliParMalica: false })).toBe(false);
+    expect(sansMontantAttendu(undefined)).toBe(false);
   });
 });

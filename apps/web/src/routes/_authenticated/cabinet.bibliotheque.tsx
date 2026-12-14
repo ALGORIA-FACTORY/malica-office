@@ -40,6 +40,7 @@ import {
   rangerLesMois,
   rangerParMois,
   totalDu,
+  sansMontantAttendu,
   typeRange,
   type EtatDuGroupe,
 } from "@/lib/bibliotheque-par-mois";
@@ -292,9 +293,18 @@ function PastilleDuGroupe({ pieces }: { pieces: DocumentComptable[] }) {
   return <SignalLight tone={etat.feu} label={label} />;
 }
 
-function TotalDuGroupe({ pieces }: { pieces: DocumentComptable[] }) {
+function TotalDuGroupe({
+  pieces,
+  sansMontant,
+}: {
+  pieces: DocumentComptable[];
+  sansMontant: boolean;
+}) {
   const { t, locale } = useI18n();
   const total = totalDu(pieces);
+  // Un groupe qui n'attend pas de montant (une note justificative, un document non comptable)
+  // ne réclame pas de TTC.
+  if (sansMontant && total.genre === "a_saisir") return null;
   if (total.genre === "a_saisir") {
     const part = partSansMontant(pieces);
     return (
@@ -326,12 +336,15 @@ function Carte({
   pieces,
   ligne,
   telecharger,
+  sansMontant = false,
 }: {
   vers: Niveau;
   titre: string;
   pieces: DocumentComptable[];
   ligne: string;
   telecharger: ReactNode;
+  /** Le type n'attend aucun montant : voir `sansMontantAttendu`. */
+  sansMontant?: boolean;
 }) {
   return (
     <li className="cab-doclib-carte">
@@ -343,7 +356,7 @@ function Carte({
           </Link>
           <PastilleDuGroupe pieces={pieces} />
         </div>
-        <TotalDuGroupe pieces={pieces} />
+        <TotalDuGroupe pieces={pieces} sansMontant={sansMontant} />
         <div className="mt-auto flex items-center justify-between gap-2">
           <span className="text-[12px] text-muted-foreground">{ligne}</span>
           <span className="cab-doclib-au-dessus">{telecharger}</span>
@@ -703,7 +716,13 @@ function LeMois({
   client: ClientSummary;
   mois: string;
   codes: ReadonlySet<string>;
-  types: Array<{ code: string; libelle: string; transmissible: boolean }>;
+  types: Array<{
+    code: string;
+    libelle: string;
+    transmissible: boolean;
+    famille: string;
+    etabliParMalica: boolean;
+  }>;
   /** Les types que ce client a déjà transmis, dans n'importe quel mois. */
   typesDuDossier: ReadonlySet<string>;
   nomType: (code: string) => string;
@@ -724,6 +743,7 @@ function LeMois({
   // pas tout le référentiel — vingt étiquettes ne disent rien (recette du 4 novembre).
   const absents = types.filter((ty) => typesDuDossier.has(ty.code) && !parType.has(ty.code));
   const enAttente = pieces.filter((d) => d.statut && A_TRAITER.has(d.statut));
+  const sansMontant = (code: string) => sansMontantAttendu(types.find((ty) => ty.code === code));
   if (pieces.length === 0) return <EmptyState>{t("cab.biblio.empty")}</EmptyState>;
   return (
     <>
@@ -739,7 +759,9 @@ function LeMois({
                   .join(", "),
               })}
             </strong>
-            {enAttente.some((d) => d.montant === null) ? ` · ${t("cab.biblio.ttcNonLu")}` : null}
+            {enAttente.some((d) => d.montant === null && !sansMontant(typeRange(d.type, codes)))
+              ? ` · ${t("cab.biblio.ttcNonLu")}`
+              : null}
           </p>
           <Link
             to="/cabinet/piece/$pieceId"
@@ -765,6 +787,7 @@ function LeMois({
               vers={{ client: client.tenantId, mois, type: code }}
               titre={nomType(code)}
               pieces={du}
+              sansMontant={sansMontant(code)}
               ligne={[t("cab.biblio.pieces", { count: du.length }), ...qui.slice(0, 2)].join(" · ")}
               telecharger={
                 <span className="inline-flex gap-2">

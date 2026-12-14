@@ -1456,7 +1456,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
-@media (max-width: 1279px) {
+@media (max-width: 1439px) {
   [data-surface="comptabilite"] .cb-cartes-clients {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1584,7 +1584,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 8px;
   border-radius: 12px;
   background: var(--cb-bg);
 }
@@ -1602,7 +1602,9 @@
   color: var(--cb-t2);
   font-size: 11px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  /* Les mots restent entiers (« Validée|s » cassait la tuile) : la grille passe à trois cartes
+     avant que la tuile ne soit plus étroite qu'un mot. */
+  overflow-wrap: break-word;
 }
 [data-surface="comptabilite"] .cb-carte-client-pied {
   display: flex;
