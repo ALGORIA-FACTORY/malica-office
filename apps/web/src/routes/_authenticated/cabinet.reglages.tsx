@@ -18,7 +18,6 @@ import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistreme
 import { cleDuLogo, useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useMonAcces } from "@/hooks/use-mon-acces";
-import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
@@ -32,6 +31,7 @@ import {
   SEGMENT_REPOS,
 } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import { Interrupteur } from "@/components/malica/interrupteur";
 import { MalicaNote } from "@/components/malica/office-ui";
 import {
@@ -83,64 +83,12 @@ function CabinetReglages() {
   return (
     <div className="cb-page">
       <EnteteDesReglages />
-      <IdentiteDuCabinet />
-      <CabinetEtEquipe />
+      <ListeDuCabinet />
     </div>
   );
 }
 
 /* ====================================================== identité */
-
-/**
- * L'identité de la comptabilité : raison sociale, matricule fiscal, adresse. Lue telle que
- * la base la rend ; modifiée dans une fenêtre de côté par l'expert, que la porte
- * `organisation_definir` est seule à admettre. Le matricule s'inscrit une fois, puis ne
- * change plus (`refus.organisation.matricule_fige`) : l'écran le montre figé.
- */
-function IdentiteDuCabinet() {
-  const { t } = useI18n();
-  const { org } = useCabinet();
-  const acces = useMonAcces(org.id);
-  const [ouverte, setOuverte] = useState(false);
-  const expert = acces.data?.role === "expert";
-  const vide = <span className="text-muted-foreground">{t("cab.identite.vide")}</span>;
-
-  return (
-    <section className="min-w-0 border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          {t("cab.identite.titre")}
-        </p>
-        {expert ? (
-          <button
-            type="button"
-            className={BOUTON_SECOND}
-            aria-label={`${t("relation.modifier")} · ${t("cab.identite.titre")}`}
-            onClick={() => setOuverte(true)}
-          >
-            {t("relation.modifier")}
-          </button>
-        ) : null}
-      </div>
-      <dl className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
-        <div className="min-w-0 px-4 py-3">
-          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.raisonSociale")}</dt>
-          <dd className="mt-0.5 truncate text-[13px]">{org.name}</dd>
-        </div>
-        <div className="min-w-0 px-4 py-3">
-          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.matricule")}</dt>
-          <dd className="num mt-0.5 truncate text-[13px]">{org.legalId ?? vide}</dd>
-        </div>
-        <div className="min-w-0 px-4 py-3">
-          <dt className="text-[11px] text-muted-foreground">{t("cab.identite.adresse")}</dt>
-          <dd className="mt-0.5 truncate text-[13px]">{org.adresse ?? vide}</dd>
-        </div>
-      </dl>
-      <LogoDuCabinet expert={expert} />
-      {ouverte ? <FenetreDIdentite onFermer={() => setOuverte(false)} /> : null}
-    </section>
-  );
-}
 
 /**
  * Le logo, en tête des procès-verbaux imprimés. Le serveur le réduit et le ré-encode ; la
@@ -161,9 +109,8 @@ function LogoDuCabinet({ expert }: { expert: boolean }) {
   });
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[11px] text-muted-foreground">{t("cab.identite.logo")}</p>
         {adresse ? (
           <img src={adresse} alt={t("cab.identite.logo")} className="mt-1 max-h-12 max-w-[220px]" />
         ) : (
@@ -335,7 +282,8 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
 
 /** Ce que la porte des réglages reçoit. */
 type EntreeDesReglages = Parameters<ParametrageRepository["definirReglagesCabinet"]>[0];
-type FenetreOuverte = "supervision" | "secondRegard" | "malica" | "capacite";
+type FenetreOuverte =
+  "identite" | "fuseau" | "logo" | "supervision" | "secondRegard" | "malica" | "capacite";
 
 /**
  * L'entrée de la porte telle que la base l'a rendue : une fenêtre n'en change qu'une part, le
@@ -363,7 +311,12 @@ const pourcentValide = (v: string) => v.trim() !== "" && Number(v) >= 0 && Numbe
  * (`refus.reserve.expert`) ; l'écran suit la même garde, et ne promet rien tant que le rôle
  * n'est pas lu (recette H-01).
  */
-function CabinetEtEquipe() {
+/**
+ * La comptabilité, comme l'onglet « Cabinet » de la maquette : une liste. L'identité, le fuseau,
+ * le logo et le second regard d'abord, puis la supervision, Malica, la capacité et le pack.
+ * Chaque geste ouvre son réglage dans une fenêtre ; l'expert seul modifie.
+ */
+function ListeDuCabinet() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
 
@@ -379,6 +332,11 @@ function CabinetEtEquipe() {
     queryKey: ["plan", org.id, null],
     queryFn: () => office().parametrage.plan(org.id, null),
   });
+  const fuseau = useQuery({
+    queryKey: ["cab-fuseau", org.id],
+    queryFn: () => office().parametrage.fuseauDuCabinet(org.id),
+  });
+  const { version: logo } = useLogoDeLOrganisation(org.id);
   const acces = useMonAcces(org.id);
   const expert = acces.data?.role === "expert";
   const [ouverte, setOuverte] = useState<FenetreOuverte | null>(null);
@@ -397,19 +355,15 @@ function CabinetEtEquipe() {
   const r = reglages.data;
   const etat = (v: boolean) => t(v ? "cab.settings.actif" : "cab.settings.inactif");
   const extensions = (plan.data ?? []).filter((c) => c.origine === "cabinet").length;
-  const modifier = (fenetre: FenetreOuverte, titre: string) =>
-    expert ? (
-      <button
-        type="button"
-        className={BOUTON_SECOND}
-        aria-label={`${t("relation.modifier")} · ${titre}`}
-        onClick={() => setOuverte(fenetre)}
-      >
-        {t("relation.modifier")}
-      </button>
-    ) : null;
+  const geste = (fenetre: FenetreOuverte, titre: string, texte = t("relation.modifier")) =>
+    expert ? { texte, nom: `${texte} · ${titre}`, onClick: () => setOuverte(fenetre) } : undefined;
+  const identiteComplete = !!org.legalId && !!org.adresse;
+  const fuseauLu = fuseau.data?.regle ? fuseau.data.fuseau : fuseau.data?.defaut;
 
   const titres = {
+    identite: t("cab.identite.titre"),
+    fuseau: t("cab.settings.fuseau.titre"),
+    logo: t("cab.identite.logo"),
     supervision: t("cab.settings.g.supervision"),
     secondRegard: t("cab.settings.doubleValidation.titre"),
     malica: t("cab.settings.g.malica"),
@@ -417,77 +371,120 @@ function CabinetEtEquipe() {
   };
 
   return (
-    <div className="space-y-8">
-      <p role="status" className="text-sm text-muted-foreground">
-        {!expert && acces.data ? t("cab.settings.lectureSeule") : null}
-      </p>
+    <>
+      {!expert && acces.data ? (
+        <p role="status" className="cb-note">
+          {t("cab.settings.lectureSeule")}
+        </p>
+      ) : null}
       {!r.regle ? (
-        <p className="border border-s-2 border-border border-s-marigold bg-card px-3 py-2 text-[12.5px]">
+        <p role="status" className="cb-note" data-ton="am">
           {t("cab.settings.defauts")}
         </p>
       ) : null}
 
-      <section className="min-w-0 divide-y divide-border border border-border bg-card">
-        <LigneDeReglage
-          titre={titres.supervision}
-          valeur={`${enPourcent(r.seuilConfianceLot)} % · ${enPourcent(r.seuilConfianceRevue)} %`}
-          detail={`${t("cab.settings.seuilLot")} · ${t("cab.settings.seuilRevue")}`}
-          aides={[
-            { texte: t("cab.settings.g.supervision.lede") },
-            { titre: t("cab.settings.seuilLot"), texte: t("cab.settings.seuilLot.hint") },
-            { titre: t("cab.settings.seuilRevue"), texte: t("cab.settings.seuilRevue.hint") },
-          ]}
-          action={modifier("supervision", titres.supervision)}
-        />
-        <LigneDeReglage
-          titre={titres.secondRegard}
-          valeur={
-            r.doubleValidationAuDela
-              ? `${montant(r.doubleValidationAuDela, locale)} ${org.currency}`
-              : t("cab.settings.doubleValidation.jamais")
-          }
-          aides={[{ texte: t("cab.settings.doubleValidation.hint") }]}
-          action={modifier("secondRegard", titres.secondRegard)}
-        />
-        <LigneDeReglage
-          titre={titres.malica}
-          valeur={TONS[r.ton] ? t(TONS[r.ton]!) : r.ton}
-          detail={`${t("cab.settings.proactives")} : ${etat(r.propositionsProactives)} · ${t(
-            "cab.settings.panneau",
-          )} : ${etat(panneauOuvertParDefaut("cabinet"))}`}
-          aides={[
-            { texte: t("cab.settings.g.malica.lede") },
-            { titre: t("cab.settings.panneau"), texte: t("cab.settings.panneau.hint") },
-            { titre: t("cab.settings.proactives"), texte: t("cab.settings.proactives.hint") },
-            { titre: t("cab.settings.ton"), texte: t("cab.settings.ton.hint") },
-          ]}
-          action={modifier("malica", titres.malica)}
-        />
-        <LigneDeReglage
-          titre={titres.capacite}
-          valeur={t("cab.settings.capacite.valeur", { count: r.capaciteDossiers })}
-          aides={[{ texte: t("cab.settings.capacite.hint") }]}
-          action={modifier("capacite", titres.capacite)}
-        />
-        <LigneDeReglage
-          titre={t("cab.settings.g.pack")}
-          valeur={
-            pack.data
-              ? `${org.jurisdiction} ${pack.data.version}`
-              : t("cab.settings.packActif.absent")
-          }
-          detail={`${t("cab.settings.extensions")} : ${plan.isPending ? "…" : extensions}`}
-          aides={[
-            { texte: t("cab.settings.g.pack.lede") },
-            { titre: t("cab.settings.packActif"), texte: t("cab.settings.packActif.hint") },
-            { titre: t("cab.settings.extensions"), texte: t("cab.settings.extensions.hint") },
-          ]}
-        />
-      </section>
+      <ListeDeReglages
+        legende={t("cab.settings.tab.cabinet")}
+        lignes={[
+          {
+            cle: "identite",
+            titre: org.name,
+            precision: [
+              org.legalId ?? `${t("cab.identite.matricule")} · ${t("cab.identite.vide")}`,
+              org.adresse ?? `${t("cab.identite.adresse")} · ${t("cab.identite.vide")}`,
+            ].join(" · "),
+            etat: identiteComplete
+              ? { texte: t("cab.settings.etat.complet"), ton: "ok" }
+              : { texte: t("cab.settings.etat.aFaire"), ton: "am" },
+            geste: geste("identite", titres.identite),
+          },
+          {
+            cle: "fuseau",
+            titre: titres.fuseau,
+            precision: fuseauLu ?? t("cab.settings.fuseau.aucun"),
+            etat: fuseau.data
+              ? fuseauLu
+                ? { texte: t("cab.settings.etat.regle"), ton: "ok" }
+                : { texte: t("cab.settings.etat.aFaire"), ton: "am" }
+              : undefined,
+            geste: geste("fuseau", titres.fuseau),
+          },
+          {
+            cle: "logo",
+            titre: titres.logo,
+            precision: logo ? undefined : t("cab.identite.vide"),
+            etat: logo
+              ? { texte: t("cab.settings.etat.ajoute"), ton: "ok" }
+              : { texte: t("cab.settings.etat.aFaire"), ton: "am" },
+            geste: geste(
+              "logo",
+              titres.logo,
+              t(logo ? "cab.settings.logo.remplacer" : "cab.settings.logo.ajouter"),
+            ),
+          },
+          {
+            cle: "secondRegard",
+            titre: titres.secondRegard,
+            precision: t("cab.settings.doubleValidation.hint"),
+            etat: {
+              texte: r.doubleValidationAuDela
+                ? `${montant(r.doubleValidationAuDela, locale)} ${org.currency}`
+                : t("cab.settings.doubleValidation.jamais"),
+              ton: "az",
+            },
+            geste: geste("secondRegard", titres.secondRegard, t("cab.settings.regler")),
+          },
+          {
+            cle: "supervision",
+            titre: titres.supervision,
+            precision: `${t("cab.settings.seuilLot")} · ${t("cab.settings.seuilRevue")}`,
+            etat: {
+              texte: `${enPourcent(r.seuilConfianceLot)} % · ${enPourcent(r.seuilConfianceRevue)} %`,
+            },
+            geste: geste("supervision", titres.supervision, t("cab.settings.regler")),
+          },
+          {
+            cle: "malica",
+            titre: titres.malica,
+            precision: `${t("cab.settings.proactives")} : ${etat(r.propositionsProactives)} · ${t(
+              "cab.settings.panneau",
+            )} : ${etat(panneauOuvertParDefaut("cabinet"))}`,
+            etat: { texte: TONS[r.ton] ? t(TONS[r.ton]!) : r.ton },
+            geste: geste("malica", titres.malica, t("cab.settings.regler")),
+          },
+          {
+            cle: "capacite",
+            titre: titres.capacite,
+            precision: t("cab.settings.capacite.hint"),
+            etat: { texte: t("cab.settings.capacite.valeur", { count: r.capaciteDossiers }) },
+            geste: geste("capacite", titres.capacite, t("cab.settings.regler")),
+          },
+          {
+            cle: "pack",
+            titre: t("cab.settings.g.pack"),
+            precision: `${t("cab.settings.g.pack.lede")} ${t("cab.settings.extensions")} : ${
+              plan.isPending ? "…" : extensions
+            }`,
+            etat: {
+              texte: pack.data
+                ? `${org.jurisdiction} ${pack.data.version}`
+                : t("cab.settings.packActif.absent"),
+            },
+          },
+        ]}
+      />
 
-      <FuseauDuCabinet />
-
-      {ouverte === "supervision" ? (
+      {ouverte === "identite" ? (
+        <FenetreDIdentite onFermer={fermer} />
+      ) : ouverte === "fuseau" ? (
+        <FenetreDuGeste titre={titres.fuseau} onFermer={fermer}>
+          <FuseauDuCabinet />
+        </FenetreDuGeste>
+      ) : ouverte === "logo" ? (
+        <FenetreDuGeste titre={titres.logo} onFermer={fermer}>
+          <LogoDuCabinet expert={expert} />
+        </FenetreDuGeste>
+      ) : ouverte === "supervision" ? (
         <FenetreSupervision courant={r} titre={titres.supervision} onFermer={fermer} />
       ) : ouverte === "secondRegard" ? (
         <FenetreSecondRegard courant={r} titre={titres.secondRegard} onFermer={fermer} />
@@ -496,40 +493,7 @@ function CabinetEtEquipe() {
       ) : ouverte === "capacite" ? (
         <FenetreCapacite courant={r} titre={titres.capacite} onFermer={fermer} />
       ) : null}
-    </div>
-  );
-}
-
-/** Une ligne de réglage : son titre et son ⓘ, la valeur lue en base, et le geste qui l'ouvre. */
-function LigneDeReglage({
-  titre,
-  valeur,
-  detail,
-  aides,
-  action,
-}: {
-  titre: string;
-  valeur: string;
-  detail?: string;
-  aides: ParagrapheDAide[];
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div className="min-w-0">
-        <p className="flex items-center text-[13px] font-semibold">
-          {titre}
-          <Aide titre={titre} paragraphes={aides} />
-        </p>
-        {detail ? (
-          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{detail}</p>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="num text-[13px]">{valeur}</span>
-        {action}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -554,6 +518,7 @@ function useEnregistrerLesReglages(courant: ReglagesCabinet, apres?: () => void)
 /** La coque d'une fenêtre de réglage : la saisie, ses bornes dites, Enregistrer, Annuler. */
 function FenetreDeReglage({
   titre,
+  lede,
   onFermer,
   enregistrer,
   bornes,
@@ -562,6 +527,7 @@ function FenetreDeReglage({
   children,
 }: {
   titre: string;
+  lede?: string;
   onFermer: () => void;
   enregistrer: ReturnType<typeof useEnregistrerLesReglages>;
   /** Chaque borne franchie se dit : un bouton gris sans raison laissait deviner (5.2). */
@@ -572,7 +538,7 @@ function FenetreDeReglage({
 }) {
   const { t } = useI18n();
   return (
-    <FenetreDuGeste titre={titre} onFermer={onFermer}>
+    <FenetreDuGeste titre={titre} lede={lede} onFermer={onFermer}>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -641,6 +607,7 @@ function FenetreSupervision({ courant, titre, onFermer }: FenetreProps) {
   return (
     <FenetreDeReglage
       titre={titre}
+      lede={t("cab.settings.g.supervision.lede")}
       onFermer={onFermer}
       enregistrer={enregistrer}
       bornes={bornes}
@@ -656,7 +623,9 @@ function FenetreSupervision({ courant, titre, onFermer }: FenetreProps) {
       }
     >
       <ChampPourcent label={t("cab.settings.seuilLot")} valeur={lot} onChange={setLot} />
+      <p className="cb-fen-note">{t("cab.settings.seuilLot.hint")}</p>
       <ChampPourcent label={t("cab.settings.seuilRevue")} valeur={revue} onChange={setRevue} />
+      <p className="cb-fen-note">{t("cab.settings.seuilRevue.hint")}</p>
     </FenetreDeReglage>
   );
 }
@@ -729,6 +698,7 @@ function FenetreMalica({ courant, titre, onFermer }: FenetreProps) {
   return (
     <FenetreDeReglage
       titre={titre}
+      lede={t("cab.settings.g.malica.lede")}
       onFermer={onFermer}
       enregistrer={enregistrer}
       bornes={[]}
@@ -743,6 +713,7 @@ function FenetreMalica({ courant, titre, onFermer }: FenetreProps) {
         <span className="text-[13px]">{t("cab.settings.panneau")}</span>
         <Interrupteur actif={panneau} label={t("cab.settings.panneau")} onChange={setPanneau} />
       </div>
+      <p className="cb-fen-note">{t("cab.settings.panneau.hint")}</p>
       <div className="flex items-center justify-between gap-4">
         <span className="text-[13px]">{t("cab.settings.proactives")}</span>
         <Interrupteur
@@ -751,6 +722,7 @@ function FenetreMalica({ courant, titre, onFermer }: FenetreProps) {
           onChange={setProactives}
         />
       </div>
+      <p className="cb-fen-note">{t("cab.settings.proactives.hint")}</p>
       <label className="block">
         <span className={ETIQUETTE}>{t("cab.settings.ton")}</span>
         <select value={ton} onChange={(e) => setTon(e.target.value)} className={CHAMP}>
@@ -761,6 +733,7 @@ function FenetreMalica({ courant, titre, onFermer }: FenetreProps) {
           ))}
         </select>
       </label>
+      <p className="cb-fen-note">{t("cab.settings.ton.hint")}</p>
     </FenetreDeReglage>
   );
 }
@@ -865,16 +838,10 @@ function FuseauDuCabinet() {
     : t("cab.settings.fuseau.aucun");
 
   return (
-    <section className="border border-border bg-card p-4">
-      <p className="flex items-center text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-        {t("cab.settings.fuseau.titre")}
-        <Aide
-          titre={t("cab.settings.fuseau.titre")}
-          paragraphes={[{ texte: t("cab.settings.fuseau.lede") }]}
-        />
-      </p>
+    <div className="grid gap-3">
+      <p className="cb-fen-note">{t("cab.settings.fuseau.lede")}</p>
       {expert ? (
-        <div className="mt-3 grid max-w-xl gap-2">
+        <div className="grid gap-2">
           <input
             list={listeId}
             value={valeur}
@@ -931,29 +898,6 @@ function FuseauDuCabinet() {
           {texteDeLErreur(enregistrer.error, OU, t("common.error"))}
         </p>
       ) : null}
-    </section>
-  );
-}
-
-/** Une ligne : le réglage, et dessous une donnée (les adresses), jamais une explication. */
-function Ligne({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <div className="min-w-0">
-        <dt className="text-[13px]">{label}</dt>
-        {hint ? (
-          <dd className="mt-0.5 truncate text-[11px] text-muted-foreground">{hint}</dd>
-        ) : null}
-      </div>
-      <dd className="shrink-0">{children}</dd>
     </div>
   );
 }

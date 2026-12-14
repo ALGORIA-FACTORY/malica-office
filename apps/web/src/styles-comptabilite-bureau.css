@@ -4405,7 +4405,10 @@
   align-items: center;
   gap: 16px;
   padding: 10px 20px;
-  box-shadow: inset 0 -1px 0 var(--cb-ln);
+  border-block-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-reglage:last-child {
+  border-block-end: 0;
 }
 [data-surface="comptabilite"] .cb-reglage-texte {
   display: flex;

@@ -13,7 +13,8 @@ export interface LigneDeReglage {
   precision?: ReactNode | undefined;
   /** L'état ; sans ton, la pastille est neutre. */
   etat?: { texte: ReactNode; ton?: TonDuLivre | undefined } | undefined;
-  geste?: { texte: string; onClick: () => void; disabled?: boolean };
+  /** `nom` : le nom du bouton pour un lecteur d'écran, quand plusieurs gestes disent le même mot. */
+  geste?: { texte: string; nom?: string; onClick: () => void; disabled?: boolean } | undefined;
 }
 
 export function ListeDeReglages({
@@ -44,6 +45,7 @@ export function ListeDeReglages({
               className="cb-bouton"
               data-petit=""
               disabled={l.geste.disabled}
+              aria-label={l.geste.nom}
               onClick={l.geste.onClick}
             >
               {l.geste.texte}
