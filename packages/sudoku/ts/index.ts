@@ -169,6 +169,13 @@ export interface OmbreDuSudoku {
    * avec lui et rend cette sortie dans `ombre.lexique_des_lignes`, sans changer la décision.
    */
   readonly lexique_des_lignes?: LexiqueDesLignes;
+  /**
+   * Les rangées candidates (Lot 4) : allumées, une rangée sans ligne se rattache à sa voisine
+   * du dessus ou du dessous (un article imprimé sur deux lignes) ; le moteur rejoue la pièce,
+   * seulement quand une rangée se rattache, et rend cette sortie dans
+   * `ombre.rangees_candidates`.
+   */
+  readonly rangees_candidates?: boolean;
 }
 
 export interface PackDuSudoku {
@@ -414,6 +421,7 @@ export interface SortieDuSudoku {
   readonly ombre?: {
     readonly lexique_des_lignes?: SortieDuSudoku;
     readonly decoupe_multiple?: SortieDecoupee;
+    readonly rangees_candidates?: SortieDuSudoku;
   };
 }
 
