@@ -3940,3 +3940,72 @@
 [data-surface="comptabilite"] .cb-revue-barre:empty {
   display: none;
 }
+
+/* Les doutes de lecture : une carte ambrée par champ, Corriger et Confirmer à droite. */
+[data-surface="comptabilite"] .cb-doutes {
+  display: grid;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-doute {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--cb-ams);
+}
+[data-surface="comptabilite"] .cb-doute-point {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  align-self: flex-start;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-doute-titre {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-doute-raison {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-doute-gestes {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-doute-saisie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+[data-surface="comptabilite"] .cb-doute-saisie input {
+  height: 34px;
+  min-width: 0;
+  padding-inline: 10px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 10px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-geste[data-petit] {
+  height: 34px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-doute .cb-geste[data-plein] {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+
+/* Le taux d'une ligne ne prend sa place que quand on travaille la ligne : la grille reste celle
+   de la maquette, et le clavier y arrive en parcourant la ligne. */
+[data-surface="comptabilite"] .cb-ecr-ligne:not(:focus-within) > .cb-ecr-taxe {
+  display: none;
+}

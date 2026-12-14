@@ -3471,6 +3471,10 @@ export const fr = {
   "cab.ecriture.date_hors_referentiel": "Date du document hors du référentiel : à vérifier.",
   "cab.ecriture.date_hors_referentiel.aide":
     "Aucun pack n’est en vigueur au {date} : la date a sans doute été mal lue. Vérifiez-la ; si elle est juste, saisissez l’écriture, elle sera « forcée ».",
+  "cab.doute.liste": "Doutes de lecture",
+  "cab.doute.corriger": "Corriger",
+  "cab.doute.confirmer": "Confirmer",
+  "cab.doute.enregistrer": "Enregistrer",
   "cab.ecriture.prise": "{statut} par {par} · {quand}",
   "cab.ecriture.journal": "Journal",
   "cab.ecriture.journal.choisir": "Choisir le journal",

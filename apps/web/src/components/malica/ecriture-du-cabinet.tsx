@@ -103,6 +103,7 @@ export function EcritureDuCabinet({
   libre = null,
   typeActuel = null,
   recueLe = null,
+  doutes = null,
 }: {
   pieceId: string;
   /** Le dossier du client : le journal du jour s'ouvre sur lui. */
@@ -150,6 +151,8 @@ export function EcritureDuCabinet({
   typeActuel?: string | null;
   /** Quand la pièce est arrivée : le second mois où l'écriture peut se classer. */
   recueLe?: string | null;
+  /** Les doutes de lecture à régler, entre le classement et l'écriture (maquette de la revue). */
+  doutes?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -769,6 +772,8 @@ export function EcritureDuCabinet({
           </div>
         </div>
       ) : null}
+
+      {vivante === null ? doutes : null}
 
       {libre !== null && vivante === null ? (
         <div className="cb-carte space-y-3 px-4 py-3.5">

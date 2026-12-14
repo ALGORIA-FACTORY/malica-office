@@ -3198,6 +3198,10 @@ export const ar: Dict = {
   "cab.ecriture.date_hors_referentiel": "تاريخ الوثيقة خارج المرجع: يجب التحقق منه.",
   "cab.ecriture.date_hors_referentiel.aide":
     "لا حزمة سارية في {date}: يبدو أن التاريخ قُرئ خطأً. تحقّق منه؛ وإن كان صحيحًا فأدخل القيد، وسيُسجَّل «مفروضًا».",
+  "cab.doute.liste": "شكوك القراءة",
+  "cab.doute.corriger": "تصحيح",
+  "cab.doute.confirmer": "تأكيد",
+  "cab.doute.enregistrer": "حفظ",
   "cab.ecriture.prise": "{statut} من قِبل {par} · {quand}",
   "cab.ecriture.journal": "اليومية",
   "cab.ecriture.journal.choisir": "اختر اليومية",

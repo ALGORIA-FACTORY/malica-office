@@ -33,6 +33,7 @@ import { CeQueLeLecteurALu } from "@/components/malica/ce-que-le-lecteur-a-lu";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
+import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
 import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
@@ -73,6 +74,7 @@ import {
 } from "@/lib/champ-lisible";
 import { montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
+import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
@@ -712,6 +714,9 @@ function CabinetReviewDeLaPiece() {
 
   // Ce que la lecture signale, regroupé par cause : la pastille « À vérifier » en tête de la pièce.
   const signalements = extraction ? grouperLesSignalements(extraction.flags) : [];
+  /** Les champs déjà réglés par une personne : ils ne se redemandent pas. */
+  const corriges = new Set((proposition.data?.champsCorriges ?? []).map((c) => c.champ));
+  const aVerifier = doutesOuverts(proposition.data?.champsAVerifier ?? [], corriges);
   const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
   const onglets: Array<{ id: OngletDeLaRevue; libelle: string; n: number | null }> = [
     { id: "ecriture", libelle: t("cab.review.onglet.ecriture"), n: null },
@@ -922,15 +927,22 @@ function CabinetReviewDeLaPiece() {
                   {t("cab.review.luEtProuve")}
                 </span>
               ) : null}
-              {signalements.length > 0 ? (
+              {aVerifier.length > 0 ? (
                 <button
                   type="button"
                   className="cb-etiq"
                   data-ton="am"
-                  onClick={() => setVue("detail")}
+                  onClick={() => {
+                    setVue("ecriture");
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(LISTE_DES_DOUTES)
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                    );
+                  }}
                 >
                   {t("cab.dos.questions.a_verifier")} ·{" "}
-                  <span className="num">{signalements.length}</span>
+                  <span className="num">{aVerifier.length}</span>
                 </button>
               ) : null}
             </span>
@@ -1041,6 +1053,15 @@ function CabinetReviewDeLaPiece() {
                 libre={libre}
                 typeActuel={piece.documentKind}
                 recueLe={dansLaFile?.envoyeeLe ?? null}
+                doutes={
+                  <DoutesDeLecture
+                    pieceId={pieceId}
+                    payload={extraction?.payload}
+                    champsAVerifier={proposition.data?.champsAVerifier ?? []}
+                    raisons={proposition.data?.raisonsDeLecture}
+                    corriges={corriges}
+                  />
+                }
                 sens={sensATrancher ? { lu: sensLu } : null}
                 dateLue={dateLue ?? null}
                 libellePropose={libellePropose}

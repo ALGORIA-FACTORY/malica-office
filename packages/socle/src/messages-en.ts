@@ -3374,6 +3374,10 @@ export const en: Dict = {
   "cab.ecriture.date_hors_referentiel": "Document date outside the reference data: to check.",
   "cab.ecriture.date_hors_referentiel.aide":
     "No pack is in force on {date}: the date was probably misread. Check it; if it is right, enter the entry, it will be “forced”.",
+  "cab.doute.liste": "Reading doubts",
+  "cab.doute.corriger": "Correct",
+  "cab.doute.confirmer": "Confirm",
+  "cab.doute.enregistrer": "Save",
   "cab.ecriture.prise": "{statut} by {par} · {quand}",
   "cab.ecriture.journal": "Journal",
   "cab.ecriture.journal.choisir": "Choose the journal",
