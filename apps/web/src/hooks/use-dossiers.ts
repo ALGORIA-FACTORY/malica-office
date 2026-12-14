@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { useI18n } from "@/i18n";
-import { typesDeDepot, type Dossier } from "@/lib/dossiers";
+import { typesASaisir, typesDeDepot, type Dossier } from "@/lib/dossiers";
 import { office } from "@/verticals/malica-office/composition";
 
 const UNE_HEURE = 60 * 60 * 1000;
@@ -42,5 +42,7 @@ export function useDossiers() {
     inconnu: liste.find((d) => d.recoitLInconnu) ?? null,
     /** Les types que le cabinet dépose dans le dossier d'un client. */
     typesDeDepot: typesDeDepot(liste, types.data ?? []),
+    /** Les types d'une « Écriture libre » : la famille comptable. */
+    typesASaisir: typesASaisir(types.data ?? []),
   };
 }

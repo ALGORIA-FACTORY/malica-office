@@ -150,7 +150,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "app.honoraires_totaux(uuid)",
           "app.licence_active(uuid)",
           "create_organization(text,text,app.validation_mode_t,text,text,text,boolean)",
-          "document_deposer(uuid,text,boolean,text,uuid)",
+          "document_deposer(uuid,text,boolean,text,uuid,boolean)",
           "echeance_marquer(uuid,boolean)",
           "echeances_deriver(uuid,date)",
           "facturation.descente_possible(uuid,text)",

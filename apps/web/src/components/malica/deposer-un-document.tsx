@@ -32,7 +32,13 @@ export function DeposerUnDocument({
   echeanceId: echeanceInitiale = null,
   onFermer,
   onDepose,
+  aSaisir = false,
 }: {
+  /**
+   * « Écriture libre » (décision du 14 décembre 2026) : le justificatif d'abord. Un type
+   * comptable, visible, hors échéance ; la pièce entre dans la file et sa revue s'ouvre.
+   */
+  aSaisir?: boolean;
   /** Les dossiers où le comptable peut déposer ; un seul quand la fiche du client l'ouvre. */
   clients: ReadonlyArray<{ id: string; nom: string }>;
   /** Les échéances des dossiers : celles du client choisi, encore à faire, se proposent. */
@@ -40,11 +46,12 @@ export function DeposerUnDocument({
   clientId: string;
   echeanceId?: string | null;
   onFermer: () => void;
-  onDepose: () => void;
+  onDepose: (pieceId: string) => void;
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { typesDeDepot, parCode } = useDossiers();
+  const { typesDeDepot, typesASaisir, parCode } = useDossiers();
+  const typesProposes = aSaisir ? typesASaisir : typesDeDepot;
   const ids = useId();
   const [cle] = useState(() => crypto.randomUUID());
   const [clientId, setClientId] = useState(clientInitial);
@@ -61,8 +68,8 @@ export function DeposerUnDocument({
       ),
     [echeances, clientId, echeanceInitiale],
   );
-  const typeChoisi = type || typesDeDepot[0]?.code || "";
-  const dossier = parCode(typesDeDepot.find((d) => d.code === typeChoisi)?.dossier)?.libelle ?? "";
+  const typeChoisi = type || typesProposes[0]?.code || "";
+  const dossier = parCode(typesProposes.find((d) => d.code === typeChoisi)?.dossier)?.libelle ?? "";
   const pdfRefuse = fichier !== null && fichier.type !== PDF;
 
   const deposer = useMutation({
@@ -70,33 +77,44 @@ export function DeposerUnDocument({
       const { pieceId } = await office().collab.deposerDocument({
         clientId,
         type: typeChoisi,
-        visible,
+        visible: aSaisir || visible,
         idempotencyKey: cle,
-        echeanceId,
+        echeanceId: aSaisir ? null : echeanceId,
+        ...(aSaisir ? { aSaisir: true } : {}),
       });
       await office().capture.deposerOctets(pieceId, fichier!, PDF);
+      return pieceId;
     },
     onMutate: () => setErreur(null),
-    onSuccess: async () => {
+    onSuccess: async (pieceId) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
         qc.invalidateQueries({ queryKey: ["documents-deposes", clientId] }),
+        ...(aSaisir ? [qc.invalidateQueries({ queryKey: ["cab-queue"] })] : []),
       ]);
-      onDepose();
+      onDepose(pieceId);
     },
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const suite = !visible
-    ? t("cab.depot.suite.interne")
-    : echeanceId
-      ? t("cab.depot.suite.echeance", { dossier })
-      : t("cab.depot.suite.visible", { dossier });
+  const suite = aSaisir
+    ? t("cab.depot.suite.libre")
+    : !visible
+      ? t("cab.depot.suite.interne")
+      : echeanceId
+        ? t("cab.depot.suite.echeance", { dossier })
+        : t("cab.depot.suite.visible", { dossier });
 
   return (
     <FenetreLaterale
-      titre={echeanceInitiale ? t("cab.depot.titre.declaration") : t("cab.depot.titre")}
-      lede={t("cab.depot.lede")}
+      titre={
+        aSaisir
+          ? t("cab.depot.titre.libre")
+          : echeanceInitiale
+            ? t("cab.depot.titre.declaration")
+            : t("cab.depot.titre")
+      }
+      lede={aSaisir ? t("cab.depot.lede.libre") : t("cab.depot.lede")}
       onFermer={onFermer}
     >
       <form
@@ -125,21 +143,23 @@ export function DeposerUnDocument({
             </select>
           </label>
         ) : null}
-        <label className="block">
-          <span className={ETIQUETTE}>{t("cab.depot.echeance")}</span>
-          <select
-            value={echeanceId ?? ""}
-            onChange={(e) => setEcheanceId(e.target.value || null)}
-            className={CHAMP}
-          >
-            <option value="">{t("cab.depot.echeance.aucune")}</option>
-            {proposees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.period ? `${e.label} · ${e.period}` : e.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {aSaisir ? null : (
+          <label className="block">
+            <span className={ETIQUETTE}>{t("cab.depot.echeance")}</span>
+            <select
+              value={echeanceId ?? ""}
+              onChange={(e) => setEcheanceId(e.target.value || null)}
+              className={CHAMP}
+            >
+              <option value="">{t("cab.depot.echeance.aucune")}</option>
+              {proposees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.period ? `${e.label} · ${e.period}` : e.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
           <select
@@ -148,7 +168,7 @@ export function DeposerUnDocument({
             required
             className={CHAMP}
           >
-            {typesDeDepot.map((d) => (
+            {typesProposes.map((d) => (
               <option key={d.code} value={d.code}>
                 {d.libelle}
               </option>
@@ -180,31 +200,33 @@ export function DeposerUnDocument({
             </p>
           ) : null}
         </div>
-        <fieldset className="grid gap-2">
-          <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.visibilite")}</legend>
-          {(
-            [
-              [true, t("cab.depot.visible")],
-              [false, t("cab.depot.interne")],
-            ] as const
-          ).map(([valeur, libelle]) => (
-            <label
-              key={String(valeur)}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-2.5 border px-3 text-[13px]",
-                visible === valeur ? "border-foreground bg-card" : "border-border",
-              )}
-            >
-              <input
-                type="radio"
-                name={`${ids}-visibilite`}
-                checked={visible === valeur}
-                onChange={() => setVisible(valeur)}
-              />
-              {libelle}
-            </label>
-          ))}
-        </fieldset>
+        {aSaisir ? null : (
+          <fieldset className="grid gap-2">
+            <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.visibilite")}</legend>
+            {(
+              [
+                [true, t("cab.depot.visible")],
+                [false, t("cab.depot.interne")],
+              ] as const
+            ).map(([valeur, libelle]) => (
+              <label
+                key={String(valeur)}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2.5 border px-3 text-[13px]",
+                  visible === valeur ? "border-foreground bg-card" : "border-border",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`${ids}-visibilite`}
+                  checked={visible === valeur}
+                  onChange={() => setVisible(valeur)}
+                />
+                {libelle}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
           {suite}
         </p>
@@ -218,7 +240,11 @@ export function DeposerUnDocument({
           disabled={!fichier || pdfRefuse || !typeChoisi || deposer.isPending}
           className="min-h-[48px] border border-foreground bg-foreground text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
         >
-          {deposer.isPending ? t("common.loading") : t("cab.depot.deposer")}
+          {deposer.isPending
+            ? t("common.loading")
+            : aSaisir
+              ? t("cab.depot.deposer.libre")
+              : t("cab.depot.deposer")}
         </button>
       </form>
     </FenetreLaterale>

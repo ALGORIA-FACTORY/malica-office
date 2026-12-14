@@ -2799,6 +2799,8 @@ export const fr = {
     "Cette pièce a déjà une écriture prise en charge : elle ne se classe pas sans écriture.",
   "refus.depot.reserve": "Seule la personne qui prépare ce dossier peut y déposer un document.",
   "refus.depot.type": "Ce type de document ne se dépose pas dans le dossier : {type}.",
+  "refus.depot.a_saisir":
+    "Un justificatif à saisir se dépose visible au dossier du client, hors de toute échéance.",
   "refus.depot.cle": "Le dépôt n’a pas de clé : rouvrez la fenêtre et recommencez.",
   "refus.introuvable.lot": "Lot introuvable, ou vous n’y avez pas accès.",
   "refus.lot.motif":
@@ -3687,6 +3689,12 @@ export const fr = {
   "cab.echeances.state.deposee": "Déposée",
   "cab.depot.ouvrir": "Déposer la déclaration",
   "cab.depot.titre": "Déposer un document",
+  "cab.depot.titre.libre": "Écriture libre",
+  "cab.depot.lede.libre":
+    "Le justificatif d'abord : déposez la pièce au dossier du client, puis saisissez l'écriture sur elle.",
+  "cab.depot.suite.libre":
+    "La pièce rejoint le dossier du client et la file de revue ; sa revue s'ouvre pour saisir l'écriture.",
+  "cab.depot.deposer.libre": "Déposer et saisir",
   "cab.depot.titre.declaration": "Déposer une déclaration",
   "cab.depot.lede":
     "Le PDF déposé (accusé de dépôt, déclaration, attestation) rejoint le dossier du client, rangé selon son type.",

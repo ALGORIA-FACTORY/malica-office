@@ -2720,6 +2720,8 @@ export const en: Dict = {
     "This document already has an entry taken in charge: it cannot be filed without an entry.",
   "refus.depot.reserve": "Only the person who prepares this file can file a document in it.",
   "refus.depot.type": "This document type cannot be filed in the client file: {type}.",
+  "refus.depot.a_saisir":
+    "A supporting document to be entered is filed visible in the client file, outside any deadline.",
   "refus.depot.cle": "The filing has no key: reopen the window and try again.",
   "refus.introuvable.lot": "Batch not found, or you do not have access to it.",
   "refus.lot.motif": "Say why these entries were rejected: the reason guides their correction.",
@@ -3590,6 +3592,12 @@ export const en: Dict = {
   "cab.echeances.state.deposee": "Filed",
   "cab.depot.ouvrir": "File the return",
   "cab.depot.titre": "File a document",
+  "cab.depot.titre.libre": "Free entry",
+  "cab.depot.lede.libre":
+    "Supporting document first: file it in the client's records, then enter the entry on it.",
+  "cab.depot.suite.libre":
+    "The document joins the client's records and the review queue; its review opens so you can enter the entry.",
+  "cab.depot.deposer.libre": "File and enter",
   "cab.depot.titre.declaration": "File a return",
   "cab.depot.lede":
     "The filed PDF (filing receipt, return, certificate) joins the client's file, sorted by its type.",

@@ -45,6 +45,7 @@ import {
   Lock,
   Menu,
   NotebookText,
+  Plus,
   Search,
   Sparkles,
   type LucideIcon,
@@ -52,6 +53,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CabinetProvider } from "@/components/malica/cabinet-context";
+import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { useDossierCourant } from "@/components/malica/dossier-courant";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -463,6 +465,7 @@ function Coquille({
           clients={clients.data ?? []}
           ecrans={ecrans}
           cabinetId={org.id}
+          dossierAffiche={dossierAffiche}
         />
         {/* La page du dossier porte son propre en-tête et ses onglets (maquette du 13/12). */}
         {path.startsWith("/cabinet/dossier/") ? null : dossierAffiche ? (
@@ -941,8 +944,11 @@ function BarreDuHaut({
   clients,
   ecrans,
   cabinetId,
+  dossierAffiche,
 }: {
   cabinetId: string;
+  /** Le dossier ouvert : l'écriture libre s'y dépose d'abord. */
+  dossierAffiche: string | null;
   /** La section ouverte, ses seules pages ouvertes ; rien sur une adresse hors carte. */
   section: SectionDuCabinet | null;
   pageActive: string | null;
@@ -963,6 +969,15 @@ function BarreDuHaut({
   const [recherche, setRecherche] = useState("");
   const [ouverte, setOuverte] = useState(false);
   const champ = useRef<HTMLInputElement | null>(null);
+  const navigate = useNavigate();
+  /*
+   * « Écriture libre » (décision du 14 décembre 2026) : le justificatif d'abord, dans le dossier
+   * d'un client en cours ; sa revue s'ouvre ensuite pour saisir l'écriture. Pas d'écriture sans pièce.
+   */
+  const [libre, setLibre] = useState(false);
+  const enCours = clients.filter((c) => c.engagementStatus === "actif" && !c.archive);
+  const clientDeDepart =
+    enCours.find((c) => c.tenantId === dossierAffiche)?.tenantId ?? enCours[0]?.tenantId ?? null;
 
   // ⌘K / Ctrl+K : la recherche, depuis n'importe quel écran.
   useEffect(() => {
@@ -1028,6 +1043,32 @@ function BarreDuHaut({
           </div>
         ) : null}
       </div>
+      {clientDeDepart ? (
+        <button
+          type="button"
+          className="cb-pilule"
+          onClick={() => setLibre(true)}
+          aria-label={t("cab.depot.titre.libre")}
+          title={t("cab.depot.lede.libre")}
+          aria-haspopup="dialog"
+        >
+          <Plus size={16} aria-hidden />
+          <span className="cb-pilule-mot">{t("cab.depot.titre.libre")}</span>
+        </button>
+      ) : null}
+      {libre && clientDeDepart ? (
+        <DeposerUnDocument
+          aSaisir
+          clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
+          echeances={[]}
+          clientId={clientDeDepart}
+          onFermer={() => setLibre(false)}
+          onDepose={(pieceId) => {
+            setLibre(false);
+            void navigate({ to: "/cabinet/piece/$pieceId", params: { pieceId } });
+          }}
+        />
+      ) : null}
       <Link
         to="/cabinet/conseil"
         className="cb-pilule"

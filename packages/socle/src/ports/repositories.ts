@@ -3870,6 +3870,11 @@ export interface CollabRepository {
     visible: boolean;
     idempotencyKey: string;
     echeanceId?: string | null;
+    /**
+     * Un justificatif à saisir (« Écriture libre », 14 décembre 2026) : tout type, visible, hors
+     * échéance ; la pièce entre dans la file au lieu d'être rangée.
+     */
+    aSaisir?: boolean;
   }): Promise<{ pieceId: string; deja: boolean }>;
   /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
   documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;

@@ -508,11 +508,19 @@ export const collab = {
       visible: boolean;
       idempotencyKey: string;
       echeanceId?: string | null;
+      aSaisir?: boolean;
     },
   ): Promise<{ pieceId: string; deja: boolean }> {
     const { rows } = await db.query<{ r: { piece: string; deja: boolean } }>(
-      `select public.document_deposer($1, $2, $3, $4, $5) as r`,
-      [input.clientId, input.type, input.visible, input.idempotencyKey, input.echeanceId ?? null],
+      `select public.document_deposer($1, $2, $3, $4, $5, $6) as r`,
+      [
+        input.clientId,
+        input.type,
+        input.visible,
+        input.idempotencyKey,
+        input.echeanceId ?? null,
+        input.aSaisir ?? false,
+      ],
     );
     const r = rows[0]!.r;
     return { pieceId: r.piece, deja: r.deja };

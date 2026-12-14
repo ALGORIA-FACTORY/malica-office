@@ -20,10 +20,10 @@ vi.mock("@tanstack/react-query", () => ({
     onSuccess,
   }: {
     mutationFn: () => Promise<unknown>;
-    onSuccess?: () => Promise<void> | void;
+    onSuccess?: (r: unknown) => Promise<void> | void;
   }) => ({
     isPending: false,
-    mutate: () => void mutationFn().then(() => onSuccess?.()),
+    mutate: () => void mutationFn().then((r) => onSuccess?.(r)),
   }),
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
@@ -31,6 +31,10 @@ vi.mock("@/hooks/use-dossiers", () => ({
     typesDeDepot: [
       { code: "declaration_tva", libelle: "Déclaration de TVA", dossier: "fiscal_social" },
       { code: "declaration_cnss", libelle: "Déclaration CNSS", dossier: "fiscal_social" },
+    ],
+    typesASaisir: [
+      { code: "facture_achat", libelle: "Facture d'achat", dossier: "achats" },
+      { code: "ticket_caisse", libelle: "Reçu / ticket", dossier: "tickets_recus" },
     ],
     parCode: (code: string) => (code === "fiscal_social" ? { libelle: "Fiscal et social" } : null),
   }),
@@ -136,5 +140,27 @@ describe("déposer un document", () => {
     fireEvent.change(client!, { target: { value: "m" } });
     expect(echeances!.value).toBe("");
     expect([...echeances!.options].map((o) => o.value)).toEqual(["", "e-2"]);
+  });
+
+  it("écriture libre : un type comptable, visible, hors échéance, puis la revue de la pièce", async () => {
+    const { dialogue, onDepose } = fenetre({ aSaisir: true, echeances: [], echeanceId: null });
+    expect(dialogue.getAttribute("aria-label")).toBe("Écriture libre");
+    // Ni échéance ni visibilité : la pièce rejoint le dossier du client, vue de lui.
+    expect(within(dialogue).queryAllByRole("radio")).toHaveLength(0);
+    const [, types] = within(dialogue).getAllByRole("combobox") as HTMLSelectElement[];
+    expect([...types!.options].map((o) => o.value)).toEqual(["facture_achat", "ticket_caisse"]);
+
+    const pdf = new File(["%PDF-1.7"], "facture.pdf", { type: "application/pdf" });
+    fireEvent.change(within(dialogue).getByLabelText("Fichier"), { target: { files: [pdf] } });
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Déposer et saisir" }));
+    await waitFor(() => expect(onDepose).toHaveBeenCalledWith("p-1"));
+    expect(collab.deposerDocument).toHaveBeenCalledWith({
+      clientId: "k",
+      type: "facture_achat",
+      visible: true,
+      idempotencyKey: expect.any(String),
+      echeanceId: null,
+      aSaisir: true,
+    });
   });
 });

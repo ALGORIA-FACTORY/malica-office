@@ -278,6 +278,14 @@ export function EcritureDuCabinet({
                     ? t(`refus.ecriture.${controle.defaut}`)
                     : null;
 
+  /*
+   * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
+   * guide, pas comme une faute. Le rouge vient dès que la saisie a commencé.
+   */
+  const vierge =
+    !saisie.journal &&
+    saisie.lignes.every((l) => !l.account_code.trim() && !l.debit.trim() && !l.credit.trim());
+
   const relire = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
@@ -380,7 +388,8 @@ export function EcritureDuCabinet({
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(iso));
-  const remarques = critiquerLibelle(saisie.libelle);
+  // Un libellé encore vide n'appelle pas de remarque : « ce qui manque » le dit déjà.
+  const remarques = saisie.libelle.trim() ? critiquerLibelle(saisie.libelle) : [];
   // Le bouton dit ce qui partira : la proposition telle quelle se valide ;
   // une ligne changée, c'est forcer — avec son nom.
   const principal =
@@ -1038,7 +1047,9 @@ export function EcritureDuCabinet({
                 className={
                   manque === null
                     ? "col-span-2 text-signal-ok sm:col-span-1"
-                    : "col-span-2 text-signal-stop sm:col-span-1"
+                    : vierge
+                      ? "col-span-2 text-muted-foreground sm:col-span-1"
+                      : "col-span-2 text-signal-stop sm:col-span-1"
                 }
                 aria-live="polite"
               >
