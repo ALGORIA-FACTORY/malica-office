@@ -68,6 +68,7 @@ import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
+import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -364,6 +365,21 @@ function Coquille({
   });
   // Qui je suis ici : le pied du rail le dit, et les lectures filtrent sur la même règle.
   const acces = useMonAcces(org.id);
+
+  // L'arrivée (maquette du 13 décembre) : le responsable d'un espace encore sans client,
+  // qui ne l'a jamais vue, y est mené une fois depuis Aujourd'hui. Un espace qui tient déjà
+  // des dossiers n'est pas interrompu.
+  const arrivee = useArriveeVue();
+  const menerALArrivee =
+    path === "/cabinet" &&
+    arrivee.chargee &&
+    !arrivee.vue &&
+    acces.data?.role === "expert" &&
+    clients.isSuccess &&
+    (clients.data ?? []).length === 0;
+  useEffect(() => {
+    if (menerALArrivee) void navigate({ to: "/cabinet/arrivee", replace: true });
+  }, [menerALArrivee, navigate]);
 
   // Les droits ne sont lus qu'une fois l'accès connu : avant, rien n'est montré ni fermé.
   const droits = acces.data?.droits ?? [];

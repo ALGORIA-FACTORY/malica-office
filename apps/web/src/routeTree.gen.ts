@@ -24,6 +24,7 @@ import { Route as AuthenticatedPmeRouteImport } from './routes/_authenticated/pm
 import { Route as AuthenticatedTourRouteImport } from './routes/_authenticated/tour'
 import { Route as AuthenticatedCabinetIndexRouteImport } from './routes/_authenticated/cabinet.index'
 import { Route as AuthenticatedCabinetAbonnementsRouteImport } from './routes/_authenticated/cabinet.abonnements'
+import { Route as AuthenticatedCabinetArriveeRouteImport } from './routes/_authenticated/cabinet.arrivee'
 import { Route as AuthenticatedCabinetBibliothequeRouteImport } from './routes/_authenticated/cabinet.bibliotheque'
 import { Route as AuthenticatedCabinetCalendrierRouteImport } from './routes/_authenticated/cabinet.calendrier'
 import { Route as AuthenticatedCabinetClientsRouteImport } from './routes/_authenticated/cabinet.clients'
@@ -156,6 +157,12 @@ const AuthenticatedCabinetAbonnementsRoute =
   AuthenticatedCabinetAbonnementsRouteImport.update({
     id: '/abonnements',
     path: '/abonnements',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetArriveeRoute =
+  AuthenticatedCabinetArriveeRouteImport.update({
+    id: '/arrivee',
+    path: '/arrivee',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
 const AuthenticatedCabinetBibliothequeRoute =
@@ -502,6 +509,7 @@ export interface FileRoutesByFullPath {
   '/pme': typeof AuthenticatedPmeRouteWithChildren
   '/tour': typeof AuthenticatedTourRouteWithChildren
   '/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
+  '/cabinet/arrivee': typeof AuthenticatedCabinetArriveeRoute
   '/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
   '/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
@@ -572,6 +580,7 @@ export interface FileRoutesByTo {
   '/office': typeof AuthenticatedOfficeRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
+  '/cabinet/arrivee': typeof AuthenticatedCabinetArriveeRoute
   '/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
   '/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
@@ -647,6 +656,7 @@ export interface FileRoutesById {
   '/_authenticated/pme': typeof AuthenticatedPmeRouteWithChildren
   '/_authenticated/tour': typeof AuthenticatedTourRouteWithChildren
   '/_authenticated/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
+  '/_authenticated/cabinet/arrivee': typeof AuthenticatedCabinetArriveeRoute
   '/_authenticated/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
   '/_authenticated/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/_authenticated/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
@@ -722,6 +732,7 @@ export interface FileRouteTypes {
     | '/pme'
     | '/tour'
     | '/cabinet/abonnements'
+    | '/cabinet/arrivee'
     | '/cabinet/bibliotheque'
     | '/cabinet/calendrier'
     | '/cabinet/clients'
@@ -792,6 +803,7 @@ export interface FileRouteTypes {
     | '/office'
     | '/onboarding'
     | '/cabinet/abonnements'
+    | '/cabinet/arrivee'
     | '/cabinet/bibliotheque'
     | '/cabinet/calendrier'
     | '/cabinet/clients'
@@ -866,6 +878,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pme'
     | '/_authenticated/tour'
     | '/_authenticated/cabinet/abonnements'
+    | '/_authenticated/cabinet/arrivee'
     | '/_authenticated/cabinet/bibliotheque'
     | '/_authenticated/cabinet/calendrier'
     | '/_authenticated/cabinet/clients'
@@ -1041,6 +1054,13 @@ declare module '@tanstack/react-router' {
       path: '/abonnements'
       fullPath: '/cabinet/abonnements'
       preLoaderRoute: typeof AuthenticatedCabinetAbonnementsRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
+    '/_authenticated/cabinet/arrivee': {
+      id: '/_authenticated/cabinet/arrivee'
+      path: '/arrivee'
+      fullPath: '/cabinet/arrivee'
+      preLoaderRoute: typeof AuthenticatedCabinetArriveeRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
     '/_authenticated/cabinet/bibliotheque': {
@@ -1447,6 +1467,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetAbonnementsRoute: typeof AuthenticatedCabinetAbonnementsRoute
+  AuthenticatedCabinetArriveeRoute: typeof AuthenticatedCabinetArriveeRoute
   AuthenticatedCabinetBibliothequeRoute: typeof AuthenticatedCabinetBibliothequeRoute
   AuthenticatedCabinetCalendrierRoute: typeof AuthenticatedCabinetCalendrierRoute
   AuthenticatedCabinetClientsRoute: typeof AuthenticatedCabinetClientsRoute
@@ -1482,6 +1503,7 @@ interface AuthenticatedCabinetRouteChildren {
 
 const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetAbonnementsRoute: AuthenticatedCabinetAbonnementsRoute,
+  AuthenticatedCabinetArriveeRoute: AuthenticatedCabinetArriveeRoute,
   AuthenticatedCabinetBibliothequeRoute: AuthenticatedCabinetBibliothequeRoute,
   AuthenticatedCabinetCalendrierRoute: AuthenticatedCabinetCalendrierRoute,
   AuthenticatedCabinetClientsRoute: AuthenticatedCabinetClientsRoute,
