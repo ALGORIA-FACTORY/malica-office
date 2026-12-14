@@ -72,10 +72,15 @@
         "public.collab_desaffecter",
         "public.comptabilite_invitation_accepter",
         "public.comptabilite_inviter",
+        "public.compte_cabinet_fermer",
+        "public.compte_cabinet_rouvrir",
+        "public.droit_regler",
         "public.etablissement_archiver",
         "public.export_bibliotheque_inscrire",
         "public.export_journaliser",
         "public.fait_consigner",
+        "public.format_d_import_archiver",
+        "public.format_d_import_enregistrer",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -83,12 +88,16 @@
         "public.journal_export_journaliser",
         "public.justificatif_deplacer",
         "public.justificatif_remplacer",
+        "public.lot_ecritures_generer",
+        "public.lot_import_confirmer",
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
         "public.organisation_identifiant_unique_poser",
+        "public.organisation_logo_ecrire",
         "public.paiement_annuler",
         "public.paiement_rattacher_justificatif",
+        "public.piece_note_ecrire",
         "public.piece_renvoyer",
         "public.pv_envoyer",
         "public.recu_attester_paiements",
@@ -97,8 +106,7 @@
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater",
-        "public.timbre_d_avoir_qualifier",
-        "public.piece_note_ecrire"
+        "public.timbre_d_avoir_qualifier"
       ]
     },
     {
@@ -177,6 +185,26 @@
       "chemins": ["capture.lecture_inscrire"]
     },
     {
+      "objet": "capture.notes_de_piece",
+      "privilege": "DELETE",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "INSERT",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.notes_de_piece",
+      "privilege": "UPDATE",
+      "chemins": ["public.piece_note_ecrire"]
+    },
+    {
+      "objet": "capture.pages_lues",
+      "privilege": "INSERT",
+      "chemins": ["capture.lecture_inscrire"]
+    },
+    {
       "objet": "capture.paiement_justificatifs",
       "privilege": "INSERT",
       "chemins": [
@@ -185,11 +213,6 @@
         "public.paiement_rattacher_justificatif",
         "public.piece_qui_accompagne_supprimer"
       ]
-    },
-    {
-      "objet": "capture.pages_lues",
-      "privilege": "INSERT",
-      "chemins": ["capture.lecture_inscrire"]
     },
     {
       "objet": "capture.paiements",
@@ -303,13 +326,24 @@
       "chemins": [
         "public.export_bibliotheque_inscrire",
         "public.export_journaliser",
-        "public.journal_export_journaliser"
+        "public.journal_export_journaliser",
+        "public.lot_ecritures_generer"
       ]
     },
     {
       "objet": "collab.exports_pieces",
       "privilege": "INSERT",
       "chemins": ["public.export_bibliotheque_inscrire"]
+    },
+    {
+      "objet": "collab.imports_de_lots",
+      "privilege": "INSERT",
+      "chemins": ["public.lot_import_confirmer"]
+    },
+    {
+      "objet": "collab.lots_d_ecritures",
+      "privilege": "INSERT",
+      "chemins": ["public.lot_ecritures_generer"]
     },
     {
       "objet": "collab.obligations_cabinet",
@@ -350,6 +384,11 @@
       "objet": "collab.reglages_cabinet",
       "privilege": "UPDATE",
       "chemins": ["public.cabinet_mise_en_route_terminer", "public.cabinet_reglages_definir"]
+    },
+    {
+      "objet": "collab.sorties",
+      "privilege": "INSERT",
+      "chemins": ["public.sortie_inscrire"]
     },
     {
       "objet": "fabrique.derives",
@@ -431,6 +470,11 @@
       "chemins": ["public.api_key_revoquer"]
     },
     {
+      "objet": "identity.droits_regles",
+      "privilege": "INSERT",
+      "chemins": ["public.droit_regler"]
+    },
+    {
       "objet": "identity.engagements",
       "privilege": "INSERT",
       "chemins": ["public.comptabilite_invitation_accepter", "public.mandat_creer"]
@@ -483,7 +527,8 @@
         "public.organisation_adresse_poser",
         "public.organisation_corriger_matricule",
         "public.organisation_definir",
-        "public.organisation_identifiant_unique_poser"
+        "public.organisation_identifiant_unique_poser",
+        "public.organisation_logo_ecrire"
       ]
     },
     {
@@ -534,7 +579,13 @@
     {
       "objet": "notif.preferences",
       "privilege": "INSERT",
-      "chemins": ["public.mes_preferences_ouvrir"]
+      "chemins": ["public.mes_alertes_regler", "public.mes_preferences_ouvrir"]
+    },
+    {
+      "objet": "notif.preferences",
+      "privilege": "UPDATE",
+      "colonnes": ["cadence", "email_actif", "fuseau", "push_actif", "silence_a", "silence_de"],
+      "chemins": ["public.mes_alertes_regler"]
     },
     {
       "objet": "notif.suites",
@@ -543,13 +594,37 @@
     },
     {
       "objet": "parametrage.accounts",
-      "privilege": "DELETE",
-      "chemins": ["public.compte_cabinet_fermer"]
+      "privilege": "INSERT",
+      "chemins": ["public.compte_cabinet_ouvrir"]
     },
     {
       "objet": "parametrage.accounts",
+      "privilege": "UPDATE",
+      "colonnes": ["ferme_le", "ferme_par"],
+      "chemins": ["public.compte_cabinet_fermer", "public.compte_cabinet_rouvrir"]
+    },
+    {
+      "objet": "parametrage.formats_d_import",
       "privilege": "INSERT",
-      "chemins": ["public.compte_cabinet_ouvrir"]
+      "chemins": ["public.format_d_import_enregistrer"]
+    },
+    {
+      "objet": "parametrage.formats_d_import",
+      "privilege": "UPDATE",
+      "colonnes": [
+        "archive_le",
+        "colonnes",
+        "decimale",
+        "ecriture_une_fois",
+        "entete",
+        "format_date",
+        "libelle",
+        "logiciel",
+        "modifie_le",
+        "modifie_par",
+        "separateur"
+      ],
+      "chemins": ["public.format_d_import_archiver", "public.format_d_import_enregistrer"]
     },
     {
       "objet": "parametrage.reglages_comptables",
@@ -652,21 +727,6 @@
       "objet": "tiers.auxiliaires",
       "privilege": "UPDATE",
       "chemins": ["public.tiers_activer", "public.tiers_classer", "public.tiers_modifier"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "DELETE",
-      "chemins": ["public.piece_note_ecrire"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "INSERT",
-      "chemins": ["public.piece_note_ecrire"]
-    },
-    {
-      "objet": "capture.notes_de_piece",
-      "privilege": "UPDATE",
-      "chemins": ["public.piece_note_ecrire"]
     }
   ]
 }

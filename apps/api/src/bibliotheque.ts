@@ -115,22 +115,48 @@ function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
 }
 
 /**
+ * Les pièces comptabilisées parmi celles-ci, pour ce cabinet : l'écriture qui les porte a été
+ * acceptée au dernier import confirmé de son lot (`pieces_comptabilisees_v`). Une seule
+ * lecture pour la bibliothèque et le tampon d'impression.
+ */
+export async function piecesComptabilisees(
+  db: Requete,
+  cabinetId: string,
+  pieces: readonly string[],
+): Promise<Set<string>> {
+  if (pieces.length === 0) return new Set();
+  const { rows } = await db.query<{ piece_id: string }>(
+    `select piece_id from pieces_comptabilisees_v
+      where cabinet_id = $1 and piece_id = any($2::uuid[])`,
+    [cabinetId, pieces],
+  );
+  return new Set(rows.map((r) => r.piece_id));
+}
+
+/**
  * Le mot du cabinet pour chaque document (Reçue · Vue · Corrigée · Retournée ·
- * Validée · Forcée), dérivé au Socle des mêmes faits que la file.
+ * Validée · Forcée), dérivé au Socle des mêmes faits que la file, et s'il est comptabilisé.
  */
 async function avecStatuts(
   db: Requete,
+  cabinetId: string,
   documents: DocumentComptable[],
 ): Promise<DocumentComptable[]> {
   if (documents.length === 0) return documents;
+  const ids = documents.map((d) => d.id);
   const { rows } = await db.query<Record<string, unknown>>(
     `select p.id, ${COLONNES_DU_SUIVI}
        from unnest($1::uuid[]) as p(id)
        cross join lateral app.suivi_de_la_piece(p.id) s`,
-    [documents.map((d) => d.id)],
+    [ids],
   );
+  const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);
   const faits = new Map(rows.map((r) => [r["id"] as string, r]));
-  return documents.map((d) => ({ ...d, statut: statutAuCabinet(d.status, faits.get(d.id)) }));
+  return documents.map((d) => ({
+    ...d,
+    statut: statutAuCabinet(d.status, faits.get(d.id)),
+    comptabilisee: comptabilisees.has(d.id),
+  }));
 }
 
 /**
@@ -181,7 +207,7 @@ export async function documents(
       new Error("Ce dossier est volumineux : choisissez un mois pour le consulter."),
       { code: "22023" },
     );
-  return avecStatuts(db, avecMontants(rows));
+  return avecStatuts(db, cabinetId, avecMontants(rows));
 }
 
 /**

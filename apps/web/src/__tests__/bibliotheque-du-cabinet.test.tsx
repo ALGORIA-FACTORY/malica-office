@@ -67,7 +67,8 @@ const unDocument = (
 
 const dossier = [
   unDocument("f", "facture_achat", "F-1"),
-  unDocument("a", "avoir", "AV-1"),
+  { ...unDocument("a", "avoir", "AV-1"), comptabilisee: true },
+  { ...unDocument("a2", "avoir", "AV-2"), comptabilisee: false },
   unDocument("x", null, "X-1"),
   unDocument("m", "facture_vente", "M-1", "2025-10-02"),
 ];
@@ -91,6 +92,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         // Mandat terminé sans rien pris en charge : rien à garder.
         { tenantId: "parti", name: "Parti", engagementStatus: "termine", legalId: null },
       ],
+      sorties: async () => [],
       documents: async (_c: string, _t: string, periode: string | null) => {
         appels.push(periode);
         return dossier.filter((d) => !periode || d.dateDeClassement.startsWith(periode));
@@ -172,6 +174,13 @@ describe("bibliothèque du cabinet", () => {
     ouvrir();
     expect(await screen.findByText("X-1")).toBeTruthy();
     expect(screen.queryByText("AV-1")).toBeNull();
+  });
+
+  it("dit « Comptabilisée » de la seule pièce dont l'écriture est acceptée à l'import", async () => {
+    niveau = { client: "client", mois: "2026-01", type: "avoir" };
+    ouvrir();
+    await screen.findByText("AV-2");
+    expect(screen.getAllByText("cab.biblio.comptabilisee")).toHaveLength(1);
   });
 
   it("date chaque document de sa date de classement, telle que l'API l'a établie", async () => {

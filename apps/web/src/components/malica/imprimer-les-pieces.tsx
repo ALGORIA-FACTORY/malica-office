@@ -53,11 +53,14 @@ function useCompteRendu(
       ton: "alert",
       texte: t("cab.biblio.imprimer.trop", { pages: issue.pages, max: issue.pagesMax }),
     };
+  const pret = issue.chemin
+    ? `${t("cab.biblio.imprimer.enregistre")} ${issue.chemin}`
+    : t("cab.biblio.imprimer.pret");
   return {
     ton: "status",
-    texte: issue.chemin
-      ? `${t("cab.biblio.imprimer.enregistre")} ${issue.chemin}`
-      : t("cab.biblio.imprimer.pret"),
+    texte: issue.sortie
+      ? `${pret} ${t("cab.biblio.sortie.inscrite", { reference: issue.sortie })}`
+      : pret,
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Réglages du cabinet : les gestes de l'expert ne se montrent qu'à l'expert
+ * Réglages de la comptabilité : les gestes de l'expert ne se montrent qu'à l'expert
  * (recette famille H, H-01). Le collaborateur et l'assistant voyaient
  * « Modifier », « Inviter un collaborateur » et « Retirer » : la base refusait
  * après la saisie (`refus.reserve.expert`). L'écran suit maintenant la même
@@ -77,21 +77,21 @@ describe("les gestes de l'équipe suivent le rôle (H-01)", () => {
       etat.role = role;
       monter();
       await screen.findByText("cab.settings.lectureSeule");
-      expect(screen.queryByRole("button", { name: "relation.modifier" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "cab.settings.inviter" })).toBeNull();
+      expect(screen.queryAllByRole("button", { name: /^relation\.modifier/ })).toHaveLength(0);
+      expect(screen.queryByRole("button", { name: "cab.equipe.inviter" })).toBeNull();
       expect(screen.queryByText("cab.equipe.retirer.titre")).toBeNull();
       expect(screen.queryAllByRole("button", { name: "cab.equipe.retirer" })).toHaveLength(0);
     },
   );
 
-  it("l'expert garde les trois gestes", async () => {
+  it("l'expert garde Modifier ; inviter et retirer vivent sur la page Équipe", async () => {
     etat.role = "expert";
     monter();
-    await screen.findByRole("button", { name: "relation.modifier" });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "cab.settings.inviter" })).toBeTruthy(),
-    );
-    expect(screen.getByText("cab.equipe.retirer.titre")).toBeTruthy();
+    await screen.findByRole("button", { name: "relation.modifier · cab.settings.g.supervision" });
     expect(screen.queryByText("cab.settings.lectureSeule")).toBeNull();
+    // Depuis le 14 décembre 2026, l'équipe se tient sur sa page (la-page-equipe-suit-le-role).
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "cab.equipe.inviter" })).toBeNull(),
+    );
   });
 });

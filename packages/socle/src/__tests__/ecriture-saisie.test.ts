@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { controlerLaSaisie, ligneNormalisee, type LigneSaisie } from "../ecriture-saisie.ts";
+import {
+  controlerLaSaisie,
+  ecartDeLaSaisie,
+  ligneNormalisee,
+  type LigneSaisie,
+} from "../ecriture-saisie.ts";
 
 const ligne = (account_code: string, debit: string, credit: string): LigneSaisie => ({
   account_code,
@@ -66,5 +71,21 @@ describe("controlerLaSaisie", () => {
       credit: "0",
       tax_code: null,
     });
+  });
+});
+
+describe("ecartDeLaSaisie", () => {
+  it("le côté court et l'écart exact, ou rien quand c'est équilibré", () => {
+    expect(ecartDeLaSaisie([ligne("601", "100.250", ""), ligne("401", "", "")], 3)).toEqual({
+      cote: "credit",
+      montant: "100.250",
+    });
+    expect(ecartDeLaSaisie([ligne("601", "0.1", ""), ligne("401", "", "0,3")], 3)).toEqual({
+      cote: "debit",
+      montant: "0.200",
+    });
+    expect(ecartDeLaSaisie([ligne("601", "5", ""), ligne("401", "", "5")], 3)).toBeNull();
+    expect(ecartDeLaSaisie([ligne("601", "x", ""), ligne("401", "", "5")], 3)).toBeNull();
+    expect(ecartDeLaSaisie([], 2)).toBeNull();
   });
 });

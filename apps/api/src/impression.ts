@@ -14,7 +14,12 @@
  *     pas confirmé ; au-delà du plafond, la composition est refusée — elle se
  *     fait dans la requête, pas encore en arrière-plan.
  *   — JOURNAL. L'impression s'inscrit (`impression_journaliser`) AVANT que le
- *     PDF ne parte : pas de PDF rendu sans sa ligne au journal.
+ *     PDF ne parte : pas de PDF rendu sans sa ligne au journal. Sous un cabinet,
+ *     la sortie prend d'abord son numéro (`sortie_inscrire`, « S-0042 ») et
+ *     chaque page de pièce en porte le tampon : IMPRIMÉE, ou DUPLICATA pour
+ *     une pièce que le cabinet avait déjà imprimée. Le numéro se prend avant la
+ *     composition, qui le dessine : une composition qui échoue ensuite laisse
+ *     une sortie sans PDF, jamais un PDF sans sortie.
  *   — RIEN D'AUTRE. Aucune lecture n'est demandée, aucun fichier n'est écrit.
  *
  * La composition se fait HORS transaction : elle dure plus qu'une connexion
@@ -25,7 +30,7 @@ import { readFile } from "node:fs/promises";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { documentsAImprimer, fuseauDeLaPersonne } from "./bibliotheque.ts";
+import { documentsAImprimer, fuseauDeLaPersonne, piecesComptabilisees } from "./bibliotheque.ts";
 import { sousLAppelant } from "./cles-api.ts";
 import type { Requete } from "./db.ts";
 import {
@@ -35,6 +40,7 @@ import {
   saitEcrire,
   type Mentions,
   type SocieteAComposer,
+  type Tampon,
 } from "./impression-pdf.ts";
 import { introuvableLisible, refusLisible } from "./refus.ts";
 import { enTetesDuContenu, originauxDesPieces } from "./stockage.ts";
@@ -141,6 +147,32 @@ async function preparer(db: Requete, demande: Demande): Promise<Plan> {
   };
 }
 
+/** La sortie d'une impression du cabinet : son numéro, qui, et ses duplicatas. */
+async function inscrireLaSortie(
+  db: Requete,
+  cabinetId: string,
+  pieces: string[],
+  pages: number,
+  octets: number,
+): Promise<Omit<Tampon, "le">> {
+  const comptabilisees = await piecesComptabilisees(db, cabinetId, pieces);
+  const { rows } = await db.query<{
+    s: { reference: string; parNom: string | null; duplicatas: string[] };
+  }>(`select public.sortie_inscrire($1, 'impression', $2::uuid[], $3, $4) as s`, [
+    cabinetId,
+    pieces,
+    pages,
+    octets,
+  ]);
+  const sortie = rows[0]!.s;
+  return {
+    reference: sortie.reference,
+    par: sortie.parNom ?? "",
+    duplicatas: new Set(sortie.duplicatas),
+    comptabilisees,
+  };
+}
+
 /**
  * `POST /impressions`. Répond le PDF (`application/pdf`), ou un constat en
  * JSON : `a_confirmer` (au-delà du seuil, avec les pages et la taille) ou
@@ -168,6 +200,12 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    const tampon = demande.cabinetId
+      ? await sousLAppelant(req, (db) =>
+          inscrireLaSortie(db, demande.cabinetId!, plan.pieces, plan.pages, plan.octets),
+        ).then((s) => ({ ...s, le: plan.composeLe }))
+      : undefined;
+
     let compose: { pdf: Buffer; pages: number };
     try {
       compose = await composerLImpression({
@@ -176,6 +214,7 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
         sens: plan.sens,
         composeLe: plan.composeLe,
         pagesMax: plan.reglages.pagesMax,
+        tampon,
         charger: (id) =>
           readFile(plan.chemins.get(id)!).then(
             (o) => new Uint8Array(o),
@@ -199,6 +238,8 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
     );
     enTetesDuContenu(res, "application/pdf", compose.pdf.length, null);
     res.setHeader("X-Malica-Pages", String(compose.pages));
+    // La référence de la sortie, que l'écran dit (« sortie S-0042 au journal »).
+    if (tampon) res.setHeader("X-Malica-Sortie", tampon.reference);
     res.end(compose.pdf);
   } catch (erreur) {
     const absent = introuvableLisible(erreur);

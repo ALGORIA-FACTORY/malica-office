@@ -10,6 +10,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { dateSelon, FORMATS_DE_DATE } from "@malica/socle/date-d-import";
+
 import {
   COLONNES_CSV_ECRITURES,
   COLONNES_FEC,
@@ -18,6 +20,7 @@ import {
   formaterCsv,
   formaterCsvEcritures,
   formaterFec,
+  formaterSelonLeFormat,
   tailleEnOctets,
   type LigneExport,
 } from "./exports.ts";
@@ -176,5 +179,73 @@ describe("la mesure", () => {
     assert.equal(tailleEnOctets("é"), 2);
     assert.match(empreinte("x"), /^[0-9a-f]{64}$/);
     assert.notEqual(empreinte("x"), empreinte("y"));
+  });
+});
+
+describe("le format d'import décrit par le cabinet", () => {
+  const niveaux = new Map([
+    ["journal", "ecriture" as const],
+    ["libelle_ligne", "ligne" as const],
+    ["debit", "ligne" as const],
+    ["vide", "aucun" as const],
+  ]);
+  const definition = {
+    libelle: "Essai",
+    logiciel: "autre" as const,
+    separateur: "," as const,
+    decimale: "," as const,
+    formatDate: "AAAAMMJJ" as const,
+    entete: false,
+    ecritureUneFois: true,
+    colonnes: [
+      { entete: "", champ: "journal" },
+      { entete: "", champ: "libelle_ligne" },
+      { entete: "", champ: "debit" },
+      { entete: "", champ: "vide" },
+    ],
+  };
+
+  it("écrit chaque date dans le format choisi", () => {
+    assert.deepEqual(
+      FORMATS_DE_DATE.map((f) => dateSelon("2026-03-05", f)),
+      ["20260305", "05032026", "05/03/2026", "2026-03-05", "05/03/26"],
+    );
+  });
+
+  it("met entre guillemets ce qui porte le séparateur, et n'écrit l'écriture qu'une fois", () => {
+    const texte = formaterSelonLeFormat(
+      [ligne({ ligneLibelle: 'Dit "net", payé' }), ligne({ ordinal: 2, debit: "2" })],
+      definition,
+      3,
+      niveaux,
+    );
+    assert.equal(texte, 'J,"Dit ""net"", payé","10,500",\r\n,Ligne d\'essai,"2,000",\r\n');
+  });
+
+  it("garde le journal à chaque ligne quand le logiciel le demande, avec l'en-tête", () => {
+    const texte = formaterSelonLeFormat(
+      [ligne(), ligne({ ordinal: 2 })],
+      {
+        ...definition,
+        separateur: "tab",
+        decimale: ".",
+        entete: true,
+        ecritureUneFois: false,
+        colonnes: definition.colonnes.map((c, i) => ({ ...c, entete: `C${i}` })),
+      },
+      3,
+      niveaux,
+    );
+    assert.deepEqual(texte.split("\r\n"), [
+      "C0\tC1\tC2\tC3",
+      "J\tLigne d'essai\t10.500\t",
+      "J\tLigne d'essai\t10.500\t",
+      "",
+    ]);
+  });
+
+  it("laisse le texte tel quel : le fichier va au logiciel, pas au tableur", () => {
+    const texte = formaterSelonLeFormat([ligne({ ligneLibelle: "=1+1" })], definition, 3, niveaux);
+    assert.match(texte, /^J,=1\+1,/);
   });
 });

@@ -23,6 +23,17 @@
 
 import { createHash } from "node:crypto";
 
+import type {
+  ChampDImport,
+  EcritureALExporter,
+  ExportRecent,
+  FormatDeLot,
+  FormatDImport,
+  LotDEcritures,
+} from "@malica/socle/ports/repositories";
+import { dateSelon } from "@malica/socle/date-d-import";
+import { sommeDecimale } from "@malica/socle/somme-decimale";
+
 import type { Requete } from "../db.ts";
 import { dec } from "./decimal.ts";
 import { referentiel } from "./referentiel.ts";
@@ -254,6 +265,96 @@ function formaterCsvPlan(comptes: CompteExport[]): string {
   );
 }
 
+/** La définition d'un format d'import, telle que la base la fige dans un lot. */
+export type DefinitionDImport = Omit<FormatDImport, "id">;
+
+const SEPARATEURS: Readonly<Record<DefinitionDImport["separateur"], string>> = {
+  ";": ";",
+  ",": ",",
+  "|": "|",
+  tab: "\t",
+};
+
+/**
+ * Un champ du fichier d'import : entre guillemets s'il porte le séparateur, un guillemet ou un
+ * saut de ligne. Pas d'apostrophe de désarmement : le fichier est lu par un logiciel, pas par
+ * un tableur, et une apostrophe y serait une donnée (voir `champCsv`).
+ */
+function champDImport(v: string, separateur: string): string {
+  return v.includes(separateur) || /["\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
+}
+
+/**
+ * Le fichier d'un lot dans le format d'import du cabinet : une ligne par ligne d'écriture,
+ * les colonnes dans l'ordre décrit. `niveaux` dit, pour chaque champ, s'il est celui de
+ * l'écriture : avec `ecritureUneFois`, il ne s'écrit qu'à la première ligne de l'écriture.
+ */
+export function formaterSelonLeFormat(
+  lignes: LigneExport[],
+  def: DefinitionDImport,
+  decimales: number,
+  niveaux: ReadonlyMap<string, ChampDImport["niveau"]>,
+): string {
+  const sep = SEPARATEURS[def.separateur];
+  const montant = (v: string) => {
+    const d = dec(v, decimales);
+    return def.decimale === "," ? d.replace(".", ",") : d;
+  };
+  const valeur = (l: LigneExport, champ: string): string => {
+    switch (champ) {
+      case "journal":
+        return l.journal;
+      case "journal_libelle":
+        return l.journalLibelle;
+      case "numero":
+        return String(l.numero);
+      case "date":
+        return dateSelon(l.dateEcriture, def.formatDate);
+      case "piece":
+        return l.pieceRef ?? "";
+      case "date_piece":
+        return dateSelon(l.pieceDate, def.formatDate);
+      case "libelle":
+        return libelleDEcriture(l);
+      case "compte":
+        return l.compte;
+      case "compte_libelle":
+        return l.compteLibelle;
+      case "tiers_num":
+        return l.tiersNum ?? "";
+      case "tiers_lib":
+        return l.tiersNum ? l.tiersLib || l.tiersNum : "";
+      case "libelle_ligne":
+        return l.ligneLibelle;
+      case "debit":
+        return montant(l.debit);
+      case "credit":
+        return montant(l.credit);
+      case "code_taxe":
+        return l.taxCode ?? "";
+      case "devise":
+        return l.devise;
+      default:
+        return "";
+    }
+  };
+  const sortie: string[] = [];
+  if (def.entete) sortie.push(def.colonnes.map((c) => champDImport(c.entete, sep)).join(sep));
+  let precedente: string | null = null;
+  for (const l of lignes) {
+    const suite = def.ecritureUneFois && l.ecritureId === precedente;
+    sortie.push(
+      def.colonnes
+        .map((c) =>
+          suite && niveaux.get(c.champ) === "ecriture" ? "" : champDImport(valeur(l, c.champ), sep),
+        )
+        .join(sep),
+    );
+    precedente = l.ecritureId;
+  }
+  return sortie.join(FIN_DE_LIGNE) + FIN_DE_LIGNE;
+}
+
 /** SHA-256 du contenu — texte en UTF-8, ou octets —, en hexadécimal : l'empreinte que le journal garde. */
 export function empreinte(contenu: string | Uint8Array): string {
   const h = createHash("sha256");
@@ -444,11 +545,27 @@ async function construire(
   }
 
   const lignes = await lignesDe(db, cabinetTenantId, clientTenantId, du, au);
+  return fichierDesEcritures(format, lignes, ctx, du, au, null);
+}
+
+/**
+ * Le fichier des écritures, dix-huit colonnes ou CSV, pour une période ou un lot : le même
+ * moteur, seul le nom du fichier porte le numéro du lot.
+ */
+function fichierDesEcritures(
+  format: "fec" | "csv_ecritures",
+  lignes: LigneExport[],
+  ctx: ContexteDExport,
+  du: string,
+  au: string,
+  lot: number | null,
+): Construit {
+  const suffixe = suffixeDeLot(lot);
   if (format === "fec") {
     return {
       contenu: formaterFec(lignes, ctx.decimales, ctx.deviseDuPack),
       lignes: lignes.length,
-      nomDeFichier: `ecritures-18-colonnes-${ctx.nomDuPerimetre}-${dateFec(au)}.txt`,
+      nomDeFichier: `ecritures-18-colonnes-${ctx.nomDuPerimetre}-${dateFec(au)}${suffixe}.txt`,
       typeMime: "text/plain;charset=utf-8",
       packId: ctx.packId,
     };
@@ -456,10 +573,99 @@ async function construire(
   return {
     contenu: formaterCsvEcritures(lignes, ctx.decimales),
     lignes: lignes.length,
-    nomDeFichier: `ecritures-${ctx.nomDuPerimetre}-${dateFec(du)}-${dateFec(au)}.csv`,
+    nomDeFichier: `ecritures-${ctx.nomDuPerimetre}-${dateFec(du)}-${dateFec(au)}${suffixe}.csv`,
     typeMime: TYPE_MIME_CSV,
     packId: ctx.packId,
   };
+}
+
+const suffixeDeLot = (lot: number | null) =>
+  lot === null ? "" : `-lot-${String(lot).padStart(3, "0")}`;
+
+/** Le fichier d'un lot, dans le format qu'il a : l'un des deux fichiers, ou celui du logiciel. */
+async function fichierDuLot(
+  db: Requete,
+  format: FormatDeLot,
+  definition: DefinitionDImport | null,
+  lignes: LigneExport[],
+  ctx: ContexteDExport,
+  du: string,
+  au: string,
+  lot: number,
+): Promise<Construit> {
+  if (format !== "format_d_import") return fichierDesEcritures(format, lignes, ctx, du, au, lot);
+  if (!definition) throw new RefusExport("refus.introuvable.format_d_import");
+  const { rows } = await db.query<{ code: string; niveau: ChampDImport["niveau"] }>(
+    `select code, niveau from champs_d_import_v`,
+  );
+  const texte = definition.separateur === "," || definition.separateur === ";";
+  return {
+    contenu: formaterSelonLeFormat(
+      lignes,
+      definition,
+      ctx.decimales,
+      new Map(rows.map((r) => [r.code, r.niveau])),
+    ),
+    lignes: lignes.length,
+    nomDeFichier: `ecritures-${definition.logiciel}-${ctx.nomDuPerimetre}-${dateFec(au)}${suffixeDeLot(lot)}.${texte ? "csv" : "txt"}`,
+    typeMime: texte ? TYPE_MIME_CSV : "text/plain;charset=utf-8",
+    packId: ctx.packId,
+  };
+}
+
+/** La définition qu'une ligne de la base porte (`to_jsonb` d'un format), en camelCase. */
+function definitionDe(r: Record<string, unknown> | null): DefinitionDImport | null {
+  if (!r) return null;
+  return {
+    libelle: r["libelle"] as string,
+    logiciel: r["logiciel"] as DefinitionDImport["logiciel"],
+    separateur: r["separateur"] as DefinitionDImport["separateur"],
+    decimale: r["decimale"] as DefinitionDImport["decimale"],
+    formatDate: r["format_date"] as DefinitionDImport["formatDate"],
+    entete: Boolean(r["entete"]),
+    ecritureUneFois: Boolean(r["ecriture_une_fois"]),
+    colonnes: r["colonnes"] as DefinitionDImport["colonnes"],
+  };
+}
+
+/** Un format du cabinet, et l'instant de sa dernière modification tel que la porte le fige. */
+async function formatDuCabinet(db: Requete, cabinetTenantId: string, id: string) {
+  const { rows } = await db.query<Record<string, unknown> & { modifie: string }>(
+    `select libelle, logiciel, separateur, decimale, format_date, entete, ecriture_une_fois,
+            colonnes, to_jsonb(modifie_le) #>> '{}' as modifie
+       from formats_d_import_v where id = $1 and tenant_id = $2`,
+    [id, cabinetTenantId],
+  );
+  const r = rows[0];
+  if (!r) throw new RefusExport("refus.introuvable.format_d_import");
+  return { definition: definitionDe(r)!, modifieLe: r.modifie };
+}
+
+/** Les lignes des seules écritures d'un lot, dans l'ordre du fichier de la période. */
+async function lignesDuLot(
+  db: Requete,
+  cabinetTenantId: string,
+  clientTenantId: string,
+  du: string,
+  au: string,
+  ecritures: readonly string[],
+): Promise<LigneExport[]> {
+  const voulues = new Set(ecritures);
+  const lignes = (await lignesDe(db, cabinetTenantId, clientTenantId, du, au)).filter((l) =>
+    voulues.has(l.ecritureId),
+  );
+  if (new Set(lignes.map((l) => l.ecritureId)).size !== voulues.size)
+    throw Object.assign(new Error("refus.introuvable.ecriture"), { code: "42501" });
+  return lignes;
+}
+
+const FORMATS_DE_LOT = [
+  "fec",
+  "csv_ecritures",
+  "format_d_import",
+] as const satisfies readonly FormatDeLot[];
+function estFormatDeLot(v: string): v is FormatDeLot {
+  return (FORMATS_DE_LOT as readonly string[]).includes(v);
 }
 
 export const exports = {
@@ -555,7 +761,7 @@ export const exports = {
       id: r["id"] as string,
       clientTenantId: (r["client_tenant_id"] as string | null) ?? null,
       clientNom: (r["client_nom"] as string | null) ?? null,
-      format: r["format"] as FormatExport | FormatDuJournalExporte,
+      format: r["format"] as ExportRecent["format"],
       du: r["du"] as string,
       au: r["au"] as string,
       lignes: Number(r["lignes"]),
@@ -565,5 +771,278 @@ export const exports = {
       auteur: (r["auteur"] as string | null) ?? null,
       createdAt: r["created_at"] as string,
     }));
+  },
+
+  async ecrituresALexporter(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<EcritureALExporter[]> {
+    if (du > au) throw new RefusExport("refus.export.periode_a_l_envers");
+    const ctx = await contexteDExport(db, cabinetTenantId, clientTenantId);
+    const lignes = await lignesDe(db, cabinetTenantId, clientTenantId, du, au);
+    const { rows: lots } = await db.query<{
+      ecriture_id: string;
+      numero: number;
+      accepte: boolean | null;
+      motif: string | null;
+    }>(
+      `select ecriture_id, numero, accepte, motif from ecritures_exportees_v
+        where tenant_id = $1 and ecriture_id = any($2::uuid[])`,
+      [cabinetTenantId, [...new Set(lignes.map((l) => l.ecritureId))]],
+    );
+    const lotDe = new Map(lots.map((l) => [l.ecriture_id, l]));
+    const parEcriture = new Map<string, LigneExport[]>();
+    for (const l of lignes)
+      parEcriture.set(l.ecritureId, [...(parEcriture.get(l.ecritureId) ?? []), l]);
+    return [...parEcriture.values()].map((ls) => {
+      const e = ls[0]!;
+      const lot = lotDe.get(e.ecritureId);
+      return {
+        id: e.ecritureId,
+        journal: e.journal,
+        numero: e.numero,
+        date: e.dateEcriture,
+        libelle: libelleDEcriture(e),
+        pieceRef: e.pieceRef,
+        montant: sommeDecimale(
+          ls.map((l) => dec(l.debit, ctx.decimales)),
+          ctx.decimales,
+        ),
+        devise: e.devise,
+        lot: lot ? Number(lot.numero) : null,
+        acceptee: lot?.accepte ?? null,
+        motif: lot?.motif ?? null,
+      };
+    });
+  },
+
+  async genererLot(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: string,
+    ecritures: string[],
+    formatDImportId: string | null = null,
+  ) {
+    if (!estFormatDeLot(format)) throw new RefusExport("refus.export.format_absent");
+    if ((format === "format_d_import") !== (formatDImportId !== null))
+      throw new RefusExport("refus.export.format_absent");
+    if (du > au) throw new RefusExport("refus.export.periode_a_l_envers");
+    const ctx = await contexteDExport(db, cabinetTenantId, clientTenantId);
+    const lignes = await lignesDuLot(db, cabinetTenantId, clientTenantId, du, au, ecritures);
+    const format_ = formatDImportId
+      ? await formatDuCabinet(db, cabinetTenantId, formatDImportId)
+      : null;
+    // Le numéro se lit d'abord pour nommer le fichier ; la porte le reprend sous verrou et
+    // refuse tout écart (deux lots simultanés : le second se relance).
+    const { rows: suivant } = await db.query<{ n: number }>(
+      `select coalesce(max(numero), 0) + 1 as n from lots_d_ecritures_v where tenant_id = $1`,
+      [cabinetTenantId],
+    );
+    const attendu = Number(suivant[0]!.n);
+    const c = await fichierDuLot(
+      db,
+      format,
+      format_?.definition ?? null,
+      lignes,
+      ctx,
+      du,
+      au,
+      attendu,
+    );
+    const taille = tailleEnOctets(c.contenu);
+    const sha = empreinte(c.contenu);
+    const { rows } = await db.query<{
+      r: {
+        lot: string;
+        export: string;
+        numero: number;
+        definition: Record<string, unknown> | null;
+      };
+    }>(
+      `select public.lot_ecritures_generer($1, $2, $3, $4, $5::uuid[], $6, $7, $8, $9, $10, $11,
+                                           $12, $13) as r`,
+      [
+        cabinetTenantId,
+        clientTenantId,
+        format,
+        formatDImportId,
+        ecritures,
+        du,
+        au,
+        c.lignes,
+        taille,
+        sha,
+        c.packId,
+        c.nomDeFichier,
+        c.typeMime,
+      ],
+    );
+    const r = rows[0]!.r;
+    if (r.numero !== attendu) throw new RefusExport("refus.lot.numero_pris");
+    // Le fichier est fait de la définition lue plus haut ; la porte fige celle qu'elle lit sous
+    // verrou. Un format modifié entre les deux laisserait un lot qui ne se retélécharge pas
+    // identique : on refuse, la transaction s'annule.
+    if (format_ && r.definition?.["modifie_le"] !== format_.modifieLe)
+      throw new RefusExport("refus.lot.format_modifie");
+    return {
+      id: r.export,
+      contenu: c.contenu,
+      nomDeFichier: c.nomDeFichier,
+      typeMime: c.typeMime,
+      taille,
+      lignes: c.lignes,
+      empreinte: sha,
+      numero: r.numero,
+    };
+  },
+
+  async lots(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string,
+  ): Promise<LotDEcritures[]> {
+    const { rows } = await db.query<Record<string, unknown>>(
+      `select id, numero, format, du::text as du, au::text as au, nombre, ecritures, lignes,
+              empreinte,
+              nom_de_fichier, par_nom, cree_le, statut, acceptees, rejetees,
+              definition ->> 'libelle' as format_d_import
+         from lots_d_ecritures_v
+        where tenant_id = $1 and client_tenant_id = $2
+        order by numero desc`,
+      [cabinetTenantId, clientTenantId],
+    );
+    return rows.map((r) => ({
+      id: r["id"] as string,
+      numero: Number(r["numero"]),
+      format: r["format"] as FormatDeLot,
+      formatDImport: (r["format_d_import"] as string | null) ?? null,
+      du: r["du"] as string,
+      au: r["au"] as string,
+      ecritures: Number(r["nombre"]),
+      ids: r["ecritures"] as string[],
+      lignes: Number(r["lignes"]),
+      empreinte: r["empreinte"] as string,
+      nomDeFichier: (r["nom_de_fichier"] as string | null) ?? null,
+      parNom: (r["par_nom"] as string | null) ?? null,
+      creeLe: new Date(r["cree_le"] as string).toISOString(),
+      statut: r["statut"] as LotDEcritures["statut"],
+      acceptees: r["acceptees"] == null ? null : Number(r["acceptees"]),
+      rejetees: r["rejetees"] == null ? null : Number(r["rejetees"]),
+    }));
+  },
+
+  async retelechargerLot(db: Requete, cabinetTenantId: string, lotId: string) {
+    const { rows } = await db.query<{
+      client_tenant_id: string;
+      numero: number;
+      format: string;
+      du: string;
+      au: string;
+      ecritures: string[];
+      empreinte: string;
+      export_id: string;
+      definition: Record<string, unknown> | null;
+    }>(
+      `select client_tenant_id, numero, format, du::text as du, au::text as au, ecritures,
+              empreinte, export_id, definition
+         from lots_d_ecritures_v where id = $1 and tenant_id = $2`,
+      [lotId, cabinetTenantId],
+    );
+    const lot = rows[0];
+    if (!lot || !estFormatDeLot(lot.format)) throw new RefusExport("refus.introuvable.lot");
+    const ctx = await contexteDExport(db, cabinetTenantId, lot.client_tenant_id);
+    const lignes = await lignesDuLot(
+      db,
+      cabinetTenantId,
+      lot.client_tenant_id,
+      lot.du,
+      lot.au,
+      lot.ecritures,
+    );
+    const c = await fichierDuLot(
+      db,
+      lot.format,
+      definitionDe(lot.definition),
+      lignes,
+      ctx,
+      lot.du,
+      lot.au,
+      Number(lot.numero),
+    );
+    const sha = empreinte(c.contenu);
+    return {
+      id: lot.export_id,
+      contenu: c.contenu,
+      nomDeFichier: c.nomDeFichier,
+      typeMime: c.typeMime,
+      taille: tailleEnOctets(c.contenu),
+      lignes: c.lignes,
+      empreinte: sha,
+      identique: sha === lot.empreinte,
+    };
+  },
+
+  async formatsDImport(db: Requete, cabinetTenantId: string): Promise<FormatDImport[]> {
+    const { rows } = await db.query<Record<string, unknown>>(
+      `select id, libelle, logiciel, separateur, decimale, format_date, entete,
+              ecriture_une_fois, colonnes
+         from formats_d_import_v where tenant_id = $1 order by libelle, id`,
+      [cabinetTenantId],
+    );
+    return rows.map((r) => ({ id: r["id"] as string, ...definitionDe(r)! }));
+  },
+
+  async champsDImport(db: Requete, locale: string): Promise<ChampDImport[]> {
+    const { rows } = await db.query<ChampDImport>(
+      `select c.code, c.niveau, coalesce(l.value, f.value, c.code) as libelle
+         from champs_d_import_v c
+         left join ref_labels_v l on l.ns = 'champ_d_import' and l.key = c.code and l.locale = $1
+         left join ref_labels_v f on f.ns = 'champ_d_import' and f.key = c.code and f.locale = 'fr'
+        order by c.rang`,
+      [locale],
+    );
+    return rows;
+  },
+
+  async enregistrerFormatDImport(
+    db: Requete,
+    cabinetTenantId: string,
+    format: Omit<FormatDImport, "id"> & { id: string | null },
+  ): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.format_d_import_enregistrer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+                as id`,
+      [
+        cabinetTenantId,
+        format.id,
+        format.libelle,
+        format.logiciel,
+        format.separateur,
+        format.decimale,
+        format.formatDate,
+        format.entete,
+        format.ecritureUneFois,
+        JSON.stringify(format.colonnes.map((c) => ({ entete: c.entete, champ: c.champ }))),
+      ],
+    );
+    return rows[0]!.id;
+  },
+
+  async archiverFormatDImport(db: Requete, id: string): Promise<void> {
+    await db.query(`select public.format_d_import_archiver($1)`, [id]);
+  },
+
+  async confirmerImport(db: Requete, lotId: string, rejetees: string[], motif: string | null) {
+    const { rows } = await db.query<{ r: { deja: boolean } }>(
+      `select public.lot_import_confirmer($1, $2::uuid[], $3) as r`,
+      [lotId, rejetees, motif],
+    );
+    return { deja: rows[0]!.r.deja };
   },
 };

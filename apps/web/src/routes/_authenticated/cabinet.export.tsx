@@ -18,6 +18,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { LotsDEcritures } from "@/components/malica/lots-d-ecritures";
 import { EmptyState, MalicaNote, EnTeteCabinet } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
@@ -73,6 +74,7 @@ const LIBELLE_DU_FORMAT: Record<ExportRecent["format"], MessageKey> = {
   >),
   journal_csv: "cab.export.format.journal_csv",
   journal_xlsx: "cab.export.format.journal_xlsx",
+  format_d_import: "cab.export.format.format_d_import",
 };
 const OCTETS_PAR_PALIER = 1024;
 const UNITES = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
@@ -357,6 +359,17 @@ function CabinetExport() {
             </p>
           ) : null}
         </div>
+
+        {/* ---- les lots d'écritures d'un client : cochées, numérotées, import confirmé */}
+        {client && du && au && formatActif !== "csv_plan" ? (
+          <LotsDEcritures
+            cabinetId={org.id}
+            clientId={client}
+            du={du}
+            au={au}
+            format={formatActif}
+          />
+        ) : null}
 
         {versionDuPack ? (
           <p className="text-[10px] italic text-muted-foreground">
