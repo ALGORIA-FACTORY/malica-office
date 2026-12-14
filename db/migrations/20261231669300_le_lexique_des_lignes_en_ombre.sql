@@ -40,7 +40,7 @@ select p.id, l.genre, l.forme, l.fondement, 'defaut_a_valider', date '2026-01-01
    ('operateur_produit', '*', 'Reçus : « 2 * 3,500 », le signe entre la quantité et le prix.'),
    ('operateur_produit', '@', 'Reçus : « 2 @ 3,500 », le signe entre la quantité et le prix.'),
    ('prefixe_taux', 'T', 'Reçus : « T19% », le taux de TVA de la ligne.'),
-   ('prefixe_taux', 'TVA', 'Reçus : « TVA19% », le taux de TVA de la ligne.')
+   ('prefixe_taux', 'TVA', 'Reçus : « TVA7% », le taux de TVA de la ligne.')
  ) as l(genre, forme, fondement)
  where p.jurisdiction = 'TN' and p.version = '2026.1'
 on conflict (pack_version_id, genre, forme, valid_from) do nothing;
