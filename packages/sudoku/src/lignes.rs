@@ -135,7 +135,9 @@ pub struct LignesSortie {
     /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
     /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
     /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
-    /// Une trace : elle ne change aucune décision.
+    /// Une trace : elle ne change aucune décision. Dans la passe d'ombre de la découpe
+    /// seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
+    /// (`garder_les_lignes_de_l_ombre`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pourquoi: Option<&'static str>,
     /// Les montants lus forts qu'aucune ligne ni aucun champ ne cite, chacun avec la raison
@@ -1860,6 +1862,31 @@ pub fn prouver(
         appuis_disjoints,
     };
     (sortie, "verifiee")
+}
+
+/// La garde des lignes d'une passe d'ombre (Lot 3, 14 décembre 2026) : des lignes prouvées
+/// sur des morceaux de jetons ne restent prouvées que si chaque cellule est lue (aucune
+/// déduite), si les appuis de chaque montant sont disjoints et si les taux ne sont pas
+/// contredits par les bases. Sinon elles sont rendues signalées, avec leur raison dans
+/// `pourquoi` : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`. Le banc des
+/// mutations collées (lecture OCR corrompue des jetons collés) a trouvé trois lignes
+/// prouvées fausses sans elle : une quantité coupée (« 1 0x5,860 ») lue 1, et le prix
+/// déduit du montant. Elle ne joue que sur la sortie de l'ombre : l'actif n'est pas touché.
+pub fn garder_les_lignes_de_l_ombre(l: &mut LignesSortie) {
+    if l.statut != "prouve" {
+        return;
+    }
+    let raison = if l.deduites.is_some() {
+        "cellule_deduite"
+    } else if l.appuis_disjoints == Some(false) {
+        "appuis_non_disjoints"
+    } else if l.taux_par_base == "echec" {
+        "taux_contredits"
+    } else {
+        return;
+    };
+    l.statut = "signale".into();
+    l.pourquoi = Some(raison);
 }
 
 /// Les montants lus forts que ni une ligne ni un champ du centre ne citent, chacun avec la

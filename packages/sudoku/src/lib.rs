@@ -314,7 +314,10 @@ fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
     *jetons = nouveaux;
     let texte = v.to_string();
     let entree: Entree = serde_json::from_str(&texte).ok()?;
-    let sortie = resoudre_l_entree(&texte, entree).ok()?;
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
     let mut sortie = serde_json::to_value(&sortie).ok()?;
     rendre_les_ordinaux(&mut sortie);
     Some(json!({ "sortie": sortie, "segments": morceaux_cites }))

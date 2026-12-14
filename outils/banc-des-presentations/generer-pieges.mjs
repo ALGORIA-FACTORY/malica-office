@@ -11,6 +11,7 @@
 //
 //   node outils/banc-des-presentations/generer-pieges.mjs <corpus.json>
 import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 import { cas, FAMILLES } from "./generer.mjs";
 
@@ -35,7 +36,7 @@ const PIEGES = [
 ];
 
 /** Des désignations où un signe ou un préfixe est collé entre deux chiffres (Lot 3). */
-const COLLEES = [
+export const COLLEES = [
   "Vis 6x40",
   "Cable 2x1,5mm",
   "Kit 3*2",
@@ -75,16 +76,18 @@ const familles = [
   })),
 ];
 
-const out = [];
-let k = 0;
-for (const { f, variante, nom } of familles)
-  for (const p of PERTURBATIONS) {
-    k++;
-    const taux = [[19], [7, 19], [7, 13, 19]][k % 3];
-    const c = cas(`P2B-${String(k).padStart(3, "0")}`, f, p, taux, 2 + (k % 4), variante);
-    out.push({ ...c, piege: nom });
-  }
-const [fichier] = process.argv.slice(2);
-if (!fichier) throw new Error("usage : generer-pieges.mjs <corpus.json>");
-writeFileSync(fichier, JSON.stringify(out));
-console.log(out.length, "cas");
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const out = [];
+  let k = 0;
+  for (const { f, variante, nom } of familles)
+    for (const p of PERTURBATIONS) {
+      k++;
+      const taux = [[19], [7, 19], [7, 13, 19]][k % 3];
+      const c = cas(`P2B-${String(k).padStart(3, "0")}`, f, p, taux, 2 + (k % 4), variante);
+      out.push({ ...c, piege: nom });
+    }
+  const [fichier] = process.argv.slice(2);
+  if (!fichier) throw new Error("usage : generer-pieges.mjs <corpus.json>");
+  writeFileSync(fichier, JSON.stringify(out));
+  console.log(out.length, "cas");
+}

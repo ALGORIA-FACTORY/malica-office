@@ -193,3 +193,23 @@ fn une_designation_collee_garde_son_ecriture() {
     assert!(designations.iter().any(|d| d.contains("6x40")), "{designations:?}");
     assert!(designations.iter().all(|d| !d.contains("6 x 40")));
 }
+
+/// Banc des mutations collées (MC-39-17) : « 10x5,860T19% » lu « 1 0x5,860I19% ». La
+/// quantité coupée se lit 1, et le prix ne se lisait plus : la lecture du milieu le
+/// déduisait du montant (58,600 ÷ 1) et l'ombre prouvait une ligne fausse. Une ligne
+/// d'ombre ne reste prouvée que si toutes ses cellules sont lues : ici elle est signalée,
+/// avec sa raison, et l'actif ne change pas.
+#[test]
+fn en_ombre_une_cellule_deduite_ne_prouve_pas_la_ligne() {
+    let e = cas("L3-mutation-quantite-coupee");
+    let actif = solve(&e);
+    let avec = solve(&en_ombre(&e));
+    assert!(avec.starts_with(&actif[..actif.len() - 1]));
+    let o: Value = serde_json::from_str(&avec).unwrap();
+    let s = &o["ombre"]["decoupe_multiple"]["sortie"];
+    assert_eq!(s["issue"], o["issue"]);
+    assert_eq!(s["champs"], o["champs"]);
+    assert_eq!(s["lignes"]["statut"], "signale");
+    assert_eq!(s["lignes"]["pourquoi"], "cellule_deduite");
+    assert_eq!(s["lignes"]["deduites"], 1);
+}

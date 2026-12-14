@@ -935,10 +935,10 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
 
   it("le lexique des lignes en base est celui des épreuves du moteur, et l'ombre est éteinte", () => {
     // Le lexique actif en base est celui des épreuves du moteur (Lot 2, plus les signes et
-    // préfixes du Lot 2b). La découpe multiple joue en ombre (Lot 3,
-    // `lecture.ombre_decoupe_multiple` à 1).
+    // préfixes du Lot 2b), et `lecture.ombre_decoupe_multiple` vaut 0 : la découpe du Lot 3
+    // ne s'allume que sur les bancs, pour garder les temps de réponse de la production.
     assert.deepEqual(contexte.pack.lexique_des_lignes, lire("lexique_des_lignes_tn.json"));
-    assert.deepEqual(contexte.ombre, { decoupe_multiple: true });
+    assert.deepEqual(contexte.ombre, { decoupe_multiple: false });
     const l01 = contexte.grille.preuves.find((p) => p.code === "L01");
     assert.deepEqual((l01?.expression as { formes?: unknown } | undefined)?.formes, [
       "produit",
