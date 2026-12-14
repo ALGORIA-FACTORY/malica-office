@@ -32,6 +32,24 @@ on conflict (code) do update
       dossier = excluded.dossier, issue = excluded.issue, journal_libre = excluded.journal_libre,
       etabli_par_malica = excluded.etabli_par_malica;
 
+-- Les mentions que la note imprime, dans leur ordre : la source des codes du ns
+-- `note_justificative` de `ref.labels` (l'audit refuse un libellé sans source).
+create table if not exists ref.mentions_de_la_note (
+  code text primary key,
+  rang int not null unique
+);
+insert into ref.mentions_de_la_note (code, rang) values
+  ('titre', 1), ('dossier', 2), ('matricule', 3), ('etablie_par', 4), ('le', 5),
+  ('reference', 6), ('objet', 7), ('mention', 8)
+on conflict (code) do nothing;
+alter table ref.mentions_de_la_note enable row level security;
+alter table ref.mentions_de_la_note force row level security;
+revoke all on table ref.mentions_de_la_note from public, anon;
+grant select on table ref.mentions_de_la_note to authenticated;
+drop policy if exists ref_mentions_de_la_note_sel on ref.mentions_de_la_note;
+create policy ref_mentions_de_la_note_sel on ref.mentions_de_la_note
+  for select to authenticated using (true);
+
 insert into ref.labels (ns, key, locale, value) values
   ('document_type', 'note_justificative', 'fr', 'Note justificative'),
   ('document_type', 'note_justificative', 'en', 'Supporting note'),
