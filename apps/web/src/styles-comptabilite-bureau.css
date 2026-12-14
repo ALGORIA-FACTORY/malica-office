@@ -1672,3 +1672,219 @@
   font-size: 18px;
   font-weight: 600;
 }
+
+/* ───────────────────────────────────────────── les clients : demandes de mandat et liste */
+[data-surface="comptabilite"] .cb-demandes {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.6fr) repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-demandes-compte {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+}
+[data-surface="comptabilite"] .cb-demandes-compte b {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-demandes-compte span {
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-demande {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-demande-nom {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-demande-nom b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-demande-nom span {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-bouton[data-refus] {
+  color: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-demandes-pied {
+  grid-column: 1 / -1;
+}
+[data-surface="comptabilite"] .cb-puce-n {
+  color: inherit;
+  font-size: 12px;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-table-clients {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-table-clients-tete,
+[data-surface="comptabilite"] .cb-table-clients-ligne {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.3fr) 96px;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px;
+}
+[data-surface="comptabilite"] .cb-table-clients-tete {
+  padding-block: 12px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne {
+  min-height: 72px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--cb-ln);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-table-clients-groupe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 8px 68px;
+  border-block-start: 1px solid var(--cb-ln);
+  background: var(--cb-bg);
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-client {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-client button {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-table-clients-client button:hover b {
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-ini[data-clair] {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-ini[data-mini] {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--cb-azs);
+  color: var(--cb-az);
+  font-size: 10px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-table-clients-pile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-table-clients-texte {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-table-clients-sous {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-collab {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-etiq {
+  height: 24px;
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-etiq:is(button):hover {
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-lien {
+  border: 0;
+  background: none;
+  color: var(--cb-az);
+}
+[data-surface="comptabilite"] .cb-case {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-table-clients-vide {
+  padding: 28px;
+  text-align: center;
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-table-clients-tete {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne > :nth-child(n + 3):not(:last-child) {
+    grid-column: 2 / 4;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-ligne > :last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  [data-surface="comptabilite"] .cb-table-clients-groupe {
+    padding-inline-start: 16px;
+  }
+}
+/* Le ton neutre : un état sans alerte (archive, en attente d'un autre, sans objet). */
+[data-surface="comptabilite"] [data-ton="nu"] {
+  --cb-ton: var(--cb-t2);
+  --cb-ton-fond: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-etiq[data-ton="nu"] {
+  border-color: var(--cb-ln);
+}

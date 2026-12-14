@@ -20,6 +20,7 @@ import { useState } from "react";
 
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n } from "@/i18n";
+import { initialesDe } from "@/lib/initiales";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -66,53 +67,55 @@ export function DemandesDeMandat({ cabinetId }: { cabinetId: string }) {
   if (demandes.length === 0 && !message && !erreur) return null;
 
   return (
-    <section
-      aria-labelledby="demandes-de-mandat"
-      className="border border-s-2 border-border border-s-marigold bg-card p-5"
-    >
-      <h2
-        id="demandes-de-mandat"
-        className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground"
-      >
+    <section aria-labelledby="demandes-de-mandat" className="cb-demandes">
+      <h2 id="demandes-de-mandat" className="sr-only">
         {t("cab.demandes.titre")}
       </h2>
-      <ul className="mt-3 divide-y divide-border">
-        {demandes.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <p className="min-w-0 text-[14px]">
-              {t("invitation.comptabilite", { pme: d.cabinet })}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={repondre.isPending || !expert}
-                onClick={() => repondre.mutate({ id: d.id, pme: d.cabinet, accepte: true })}
-                className="min-h-[44px] border border-foreground bg-foreground px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-background disabled:opacity-40"
-              >
-                {t("cab.demandes.accepter")}
-              </button>
-              <button
-                type="button"
-                disabled={repondre.isPending}
-                onClick={() => repondre.mutate({ id: d.id, pme: d.cabinet, accepte: false })}
-                className="min-h-[44px] border border-border px-3 text-[11px] font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
-              >
-                {t("cab.demandes.refuser")}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <div className="cb-demandes-compte" data-ton="az">
+        <b className="num">{demandes.length}</b>
+        <span>{t("cab.demandes.compte", { count: demandes.length })}</span>
+      </div>
+      {demandes.map((d) => (
+        <div key={d.id} className="cb-demande">
+          <span className="cb-ini" aria-hidden>
+            {initialesDe(d.cabinet)}
+          </span>
+          <span className="cb-demande-nom">
+            <b>{d.cabinet}</b>
+            <span>{t("cab.demandes.invitation")}</span>
+          </span>
+          <button
+            type="button"
+            className="cb-bouton"
+            data-petit
+            data-refus
+            disabled={repondre.isPending}
+            onClick={() => repondre.mutate({ id: d.id, pme: d.cabinet, accepte: false })}
+          >
+            {t("cab.demandes.refuser")}
+          </button>
+          <button
+            type="button"
+            className="cb-bouton"
+            data-petit
+            data-plein
+            disabled={repondre.isPending || !expert}
+            onClick={() => repondre.mutate({ id: d.id, pme: d.cabinet, accepte: true })}
+          >
+            {t("cab.demandes.accepter")}
+          </button>
+        </div>
+      ))}
       {demandes.length > 0 && acces.isSuccess && !expert ? (
-        <p className="mt-2 text-[12.5px] text-muted-foreground">{t("cab.demandes.reserve")}</p>
+        <p className="cb-note cb-demandes-pied">{t("cab.demandes.reserve")}</p>
       ) : null}
       {message ? (
-        <p role="status" className="mt-2 text-[12.5px] text-signal-ok">
+        <p role="status" className="cb-note cb-demandes-pied" data-ton="ok">
           {message}
         </p>
       ) : null}
       {erreur ? (
-        <p role="alert" className="mt-2 text-[12.5px] text-signal-stop">
+        <p role="alert" className="cb-note cb-demandes-pied" data-ton="ko">
           {erreur}
         </p>
       ) : null}
