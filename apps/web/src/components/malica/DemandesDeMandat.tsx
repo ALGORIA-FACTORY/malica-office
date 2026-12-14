@@ -68,12 +68,9 @@ export function DemandesDeMandat({ cabinetId }: { cabinetId: string }) {
 
   return (
     <section aria-labelledby="demandes-de-mandat" className="cb-demandes">
-      <h2 id="demandes-de-mandat" className="sr-only">
-        {t("cab.demandes.titre")}
-      </h2>
       <div className="cb-demandes-compte" data-ton="az">
         <b className="num">{demandes.length}</b>
-        <span>{t("cab.demandes.compte", { count: demandes.length })}</span>
+        <h2 id="demandes-de-mandat">{t("cab.demandes.titre")}</h2>
       </div>
       {demandes.map((d) => (
         <div key={d.id} className="cb-demande">

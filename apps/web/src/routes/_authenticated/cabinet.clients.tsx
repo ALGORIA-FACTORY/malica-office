@@ -267,7 +267,7 @@ function CabinetClients() {
                   );
                 }}
               >
-                {t("cab.cli.termines.bouton", { count: termines.length })}
+                {t("cab.clients.termines.titre")} · <span className="num">{termines.length}</span>
               </button>
             ) : null}
             <button type="button" onClick={() => setImporter(true)} className="cb-bouton">
