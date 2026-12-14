@@ -184,3 +184,12 @@ export function lirePlan(nomDeFichier: string, octets: Uint8Array): ElementLu[] 
   if (elements.length === 0) throw new FichierIlisible();
   return elements;
 }
+
+/**
+ * Comptes ou journaux ? Un plan comptable se numérote en chiffres (601000, 4366) ; un journal
+ * porte un code court en lettres (BILL, BNK1, MISC). Le fichier déposé seul le dit donc : tout
+ * en chiffres, ce sont des comptes. L'écran montre ce qu'il a reçu, et le dépôt se refait.
+ */
+export function natureDuPlan(elements: readonly ElementLu[]): "compte" | "journal" {
+  return elements.every((e) => /^\d+$/.test(e.code)) ? "compte" : "journal";
+}

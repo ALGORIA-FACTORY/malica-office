@@ -1,0 +1,723 @@
+/**
+ * Logiciel › Exporter, pour un client (maquette L3 du 14 décembre 2026).
+ *
+ * Trois choix, puis un aperçu, puis le lot :
+ *
+ *   1 Quoi      les écritures à sortir et, si le logiciel les importe, leurs contacts ; les
+ *               pièces (PDF) se téléchargent depuis la Bibliothèque.
+ *   2 Période   le mois, le mois précédent, le trimestre, l'exercice.
+ *   3 Format    les formats d'import du logiciel du client ; sans logiciel, ceux de Malica.
+ *
+ * « Voir l'aperçu » montre les premières lignes dans les codes du logiciel et les contrôles
+ * lus par le serveur (débit = crédit, codes traduits, numéros uniques). « Exporter le lot »
+ * inscrit le lot ; « C'est prêt » remet ses fichiers en un ZIP. L'issue de l'import se
+ * constate dans l'Historique.
+ */
+import type {
+  EcritureALExporter,
+  ExportGenere,
+  FormatDeLot,
+} from "@malica/socle/ports/repositories";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, Check, Download } from "lucide-react";
+import { strToU8, zipSync } from "fflate";
+import { useMemo, useState } from "react";
+
+import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
+import { FormatsDImport } from "@/components/malica/formats-d-import";
+import { EmptyState } from "@/components/malica/office-ui";
+import { useMonAcces } from "@/hooks/use-mon-acces";
+import { codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
+import { useI18n, type MessageKey } from "@/i18n";
+import { codeDuLot } from "@/lib/code-du-lot";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { dateEnChiffres, montant } from "@/lib/lisible";
+import { office } from "@/verticals/malica-office/composition";
+
+const OU = "components/malica/exporter-vers-le-logiciel";
+
+/** Les formats de Malica, quand le client n'a pas de logiciel. */
+const FORMATS_DE_MALICA = [
+  { code: "csv_ecritures", libelle: "cab.export.format.csv_ecritures" },
+  { code: "fec", libelle: "cab.export.format.fec" },
+] as const satisfies ReadonlyArray<{
+  code: Exclude<FormatDeLot, "format_d_import">;
+  libelle: MessageKey;
+}>;
+
+type Periode = { id: string; libelle: string; du: string; au: string };
+
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Les périodes proposées : le mois, le précédent, le trimestre, l'exercice en cours, entiers. */
+function periodes(
+  locale: string,
+  t: ReturnType<typeof useI18n>["t"],
+  exercice: { du: string; au: string; exercice: number } | null,
+): Periode[] {
+  const auj = new Date();
+  const mois = (decalage: number): Periode => {
+    const debut = new Date(auj.getFullYear(), auj.getMonth() + decalage, 1);
+    const libelle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
+      debut,
+    );
+    return {
+      id: `mois${decalage}`,
+      libelle: libelle.charAt(0).toLocaleUpperCase(locale) + libelle.slice(1),
+      du: iso(debut),
+      au: iso(new Date(auj.getFullYear(), auj.getMonth() + decalage + 1, 0)),
+    };
+  };
+  const trimestre = Math.floor(auj.getMonth() / 3);
+  const liste = [
+    mois(0),
+    mois(-1),
+    {
+      id: "trimestre",
+      libelle: t("cab.logiciel.periode.trimestre", { n: trimestre + 1 }),
+      du: iso(new Date(auj.getFullYear(), trimestre * 3, 1)),
+      au: iso(new Date(auj.getFullYear(), trimestre * 3 + 3, 0)),
+    },
+  ];
+  if (exercice)
+    liste.push({
+      id: "exercice",
+      libelle: t("cab.logiciel.periode.exercice", { annee: exercice.exercice }),
+      du: exercice.du,
+      au: exercice.au,
+    });
+  return liste;
+}
+
+function telecharger(e: Pick<ExportGenere, "contenu" | "typeMime" | "nomDeFichier">) {
+  return enregistrerUnFichier(new Blob([e.contenu], { type: e.typeMime }), e.nomDeFichier);
+}
+
+/** Les fichiers d'un lot en une archive : ce que « Télécharger le ZIP » remet. */
+function telechargerLeZip(nom: string, fichiers: ReadonlyArray<ExportGenere>) {
+  const zip = zipSync(
+    Object.fromEntries(fichiers.map((f) => [f.nomDeFichier, strToU8(f.contenu)])),
+  );
+  return enregistrerUnFichier(new Blob([zip], { type: "application/zip" }), nom);
+}
+
+/** À exporter : jamais parties, ou rejetées à leur dernier import. */
+const aRenvoyer = (e: EcritureALExporter) => e.lot === null || e.acceptee === false;
+
+type Fait = { numero: number; fichiers: ExportGenere[]; ecritures: number; contacts: number };
+
+export function ExporterVersLeLogiciel({
+  cabinetId,
+  clientId,
+  onPlanEtCodes,
+  onHistorique,
+}: {
+  cabinetId: string;
+  clientId: string;
+  /** Ouvre l'onglet où se choisissent les codes du logiciel. */
+  onPlanEtCodes: () => void;
+  /** Ouvre l'onglet où se constate l'import. */
+  onHistorique: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const qc = useQueryClient();
+  const acces = useMonAcces(cabinetId);
+  const parametre = (acces.data?.droits ?? []).includes("cabinet.parametrer");
+  const plan = usePlanDuLogiciel(cabinetId, clientId);
+  const logiciel = plan.data?.logiciel ?? null;
+  const logiciels = useQuery({
+    queryKey: ["cab-logiciels-comptables", locale],
+    queryFn: () => office().exports.logicielsComptables(locale),
+  });
+  const leLogiciel = (logiciels.data ?? []).find((l) => l.code === logiciel) ?? null;
+  const formats = useQuery({
+    queryKey: ["cab-formats-d-import", cabinetId],
+    queryFn: () => office().exports.formatsDImport(cabinetId),
+  });
+  const exercices = useQuery({
+    queryKey: ["cab-export-exercices", cabinetId, clientId],
+    queryFn: () => office().exports.exercices(cabinetId, clientId),
+  });
+  const exercice = (exercices.data ?? []).find((e) => !e.clos) ?? null;
+  const liste = useMemo(() => periodes(locale, t, exercice), [locale, t, exercice]);
+
+  const [periodeId, setPeriodeId] = useState("mois0");
+  const periode = liste.find((p) => p.id === periodeId) ?? liste[0]!;
+  const [ecrituresVoulues, setEcrituresVoulues] = useState(true);
+  const [contactsVoulus, setContactsVoulus] = useState(true);
+  const [formatChoisi, setFormatChoisi] = useState<string | null>(null);
+  const [uneAUne, setUneAUne] = useState(false);
+  const [exclues, setExclues] = useState<ReadonlySet<string>>(new Set());
+  const [vue, setVue] = useState<"choix" | "apercu" | "fini">("choix");
+  const [fichierVu, setFichierVu] = useState<"ecritures" | "contacts">("ecritures");
+  const [fait, setFait] = useState<Fait | null>(null);
+  const [gererLesFormats, setGererLesFormats] = useState(false);
+
+  // Les formats du logiciel du client ; sans logiciel, ceux de Malica.
+  const formatsDuLogiciel = (formats.data ?? []).filter((f) => f.logiciel === logiciel);
+  const options = logiciel
+    ? formatsDuLogiciel.map((f) => ({ id: f.id, libelle: f.libelle }))
+    : FORMATS_DE_MALICA.map((f) => ({ id: f.code, libelle: t(f.libelle) }));
+  const format = options.find((o) => o.id === formatChoisi) ?? options[0] ?? null;
+  const formatDuLot: FormatDeLot | null = !format
+    ? null
+    : logiciel
+      ? "format_d_import"
+      : (format.id as Exclude<FormatDeLot, "format_d_import">);
+  const formatDImportId = logiciel && format ? format.id : null;
+
+  const ecritures = useQuery({
+    queryKey: ["cab-lots-ecritures", cabinetId, clientId, periode.du, periode.au],
+    queryFn: () =>
+      office().exports.ecrituresALexporter(cabinetId, clientId, periode.du, periode.au),
+  });
+  const aSortir = useMemo(() => (ecritures.data ?? []).filter(aRenvoyer), [ecritures.data]);
+  const ids = aSortir.filter((e) => !exclues.has(e.id)).map((e) => e.id);
+
+  const apercu = useQuery({
+    queryKey: [
+      "cab-apercu-du-lot",
+      cabinetId,
+      clientId,
+      periode.du,
+      periode.au,
+      formatDuLot,
+      formatDImportId,
+      ids,
+    ],
+    queryFn: () =>
+      office().exports.apercuDuLot(
+        cabinetId,
+        clientId,
+        periode.du,
+        periode.au,
+        formatDuLot!,
+        ids,
+        formatDImportId,
+      ),
+    enabled: formatDuLot !== null && ids.length > 0,
+  });
+  const a = apercu.data ?? null;
+  const contactsPossibles = Boolean(leLogiciel?.contacts) && formatDuLot === "format_d_import";
+  const avecContacts = contactsPossibles && contactsVoulus;
+  const c = a?.controles;
+  const codesManquants = a ? c!.codesManquants : codesAChoisir(plan.data).length;
+  const bloque =
+    !a ||
+    !ecrituresVoulues ||
+    !c!.equilibre ||
+    !c!.uniques ||
+    c!.codesManquants > 0 ||
+    c!.planAbsent ||
+    c!.autreLogiciel;
+
+  const exporter = useMutation({
+    mutationFn: async (): Promise<Fait> => {
+      const lot = formatDImportId
+        ? await office().exports.genererLot(
+            cabinetId,
+            clientId,
+            periode.du,
+            periode.au,
+            "format_d_import",
+            ids,
+            formatDImportId,
+          )
+        : await office().exports.genererLot(
+            cabinetId,
+            clientId,
+            periode.du,
+            periode.au,
+            formatDuLot as Exclude<FormatDeLot, "format_d_import">,
+            ids,
+          );
+      const contacts = avecContacts
+        ? await office().exports.contactsDuLot(cabinetId, lot.lot)
+        : null;
+      return {
+        numero: lot.numero,
+        fichiers: contacts ? [lot, contacts] : [lot],
+        ecritures: ids.length,
+        contacts: contacts?.lignes ?? 0,
+      };
+    },
+    onSuccess: (r) => {
+      setFait(r);
+      setVue("fini");
+      setExclues(new Set());
+      void qc.invalidateQueries({ queryKey: ["cab-lots-ecritures", cabinetId, clientId] });
+      void qc.invalidateQueries({ queryKey: ["cab-lots", cabinetId, clientId] });
+      void qc.invalidateQueries({ queryKey: ["cab-exports", cabinetId] });
+    },
+  });
+
+  const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const extension = (libelle: string) =>
+    (formatsDuLogiciel.find((f) => f.libelle === libelle)?.separateur ?? ";") === "tab"
+      ? "TXT"
+      : "CSV";
+  const etiquetteDuFichier = format ? (logiciel ? extension(format.libelle) : "CSV") : "";
+
+  // ------------------------------------------------------------------ C'est prêt
+  if (vue === "fini" && fait) {
+    const nom = `lot-${codeDuLot(fait.numero)}.zip`;
+    return (
+      <section className="cb-sortie" aria-label={t("cab.logiciel.onglet.exporter")}>
+        <div className="cb-pret cb-sortie-pret" data-ton="ok" role="status">
+          <span className="cb-sortie-coche" aria-hidden>
+            <Check className="h-5 w-5" />
+          </span>
+          <div className="cb-sortie-pret-texte">
+            <b>{t("cab.logiciel.sortie.pret")}</b>
+            <span className="num">
+              {t("cab.logiciel.sortie.resume", {
+                lot: t("cab.logiciel.lot", { numero: codeDuLot(fait.numero) }),
+                ecritures: nombre(fait.ecritures),
+                contacts: nombre(fait.contacts),
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="cb-bouton"
+            data-plein
+            onClick={() =>
+              fait.fichiers.length === 1
+                ? telecharger(fait.fichiers[0]!)
+                : telechargerLeZip(nom, fait.fichiers)
+            }
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            {fait.fichiers.length === 1
+              ? t("cab.logiciel.sortie.telecharger")
+              : t("cab.logiciel.sortie.zip")}
+          </button>
+          <button type="button" className="cb-bouton" onClick={onHistorique}>
+            {t("cab.logiciel.onglet.historique")}
+            <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+          </button>
+        </div>
+        <button
+          type="button"
+          className="cb-bouton cb-sortie-encore"
+          data-petit
+          onClick={() => {
+            setFait(null);
+            setVue("choix");
+          }}
+        >
+          {t("cab.logiciel.sortie.encore")}
+        </button>
+      </section>
+    );
+  }
+
+  // ------------------------------------------------------------------ Aperçu
+  if (vue === "apercu") {
+    const lot = a ? t("cab.logiciel.lot", { numero: codeDuLot(a.numero) }) : "";
+    const reste = a ? a.lignes - a.apercu.length : 0;
+    const contactsVus = fichierVu === "contacts" && a?.contacts;
+    return (
+      <section className="cb-sortie" aria-label={t("cab.logiciel.apercu.titre")}>
+        <div className="cb-sortie-tete">
+          <button type="button" className="cb-bouton" data-petit onClick={() => setVue("choix")}>
+            <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+            {t("cab.logiciel.modifier")}
+          </button>
+          <h2 className="num">
+            {t("cab.logiciel.apercu.de", {
+              periode: periode.libelle,
+              format: format?.libelle ?? "",
+            })}
+          </h2>
+        </div>
+
+        {apercu.isPending ? (
+          <p className="cb-note">{t("common.loading")}</p>
+        ) : apercu.isError ? (
+          <p role="alert" className="cb-note" data-ton="ko">
+            {texteDeLErreur(apercu.error, OU, t("common.error"))}
+          </p>
+        ) : a ? (
+          <>
+            <div role="tablist" className="cb-sous-onglets">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={fichierVu === "ecritures"}
+                onClick={() => setFichierVu("ecritures")}
+              >
+                {t("cab.logiciel.quoi.ecritures")}{" "}
+                <span className="num cb-note">{nombre(a.lignes)}</span>
+              </button>
+              {avecContacts && a.contacts ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fichierVu === "contacts"}
+                  onClick={() => setFichierVu("contacts")}
+                >
+                  {t("cab.logiciel.quoi.contacts")}{" "}
+                  <span className="num cb-note">{nombre(a.contacts.total)}</span>
+                </button>
+              ) : null}
+            </div>
+
+            <div className="cb-sortie-table" role="table">
+              {contactsVus ? (
+                <>
+                  <div role="row" data-tete data-contacts>
+                    {a.contacts!.entete.map((h) => (
+                      <span role="columnheader" key={h} className="num">
+                        {h}
+                      </span>
+                    ))}
+                  </div>
+                  {a.contacts!.apercu.map((l, i) => (
+                    <div role="row" key={i} data-contacts>
+                      {l.map((v, j) => (
+                        <span role="cell" key={j}>
+                          {v}
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <div role="row" data-tete data-ecritures>
+                    {(
+                      [
+                        "journal",
+                        "date",
+                        "reference",
+                        "partenaire",
+                        "compte",
+                        "libelle",
+                        "debit",
+                        "credit",
+                      ] as const
+                    ).map((k) => (
+                      <span role="columnheader" key={k} data-montant={/it$/.test(k) || undefined}>
+                        {t(`cab.logiciel.apercu.col.${k}`)}
+                      </span>
+                    ))}
+                  </div>
+                  {a.apercu.map((l, i) => (
+                    <div role="row" key={i} data-ecritures>
+                      <span role="cell" className="num">
+                        {l.journal}
+                      </span>
+                      <span role="cell" className="num">
+                        {dateEnChiffres(l.date, locale)}
+                      </span>
+                      <span role="cell" className="num">
+                        {l.reference}
+                      </span>
+                      <span role="cell">{l.partenaire}</span>
+                      <span role="cell" className="num">
+                        {l.compte}
+                      </span>
+                      <span role="cell">{l.libelle}</span>
+                      <span role="cell" className="num" data-montant>
+                        {l.debit ? montant(l.debit, locale) : ""}
+                      </span>
+                      <span role="cell" className="num" data-montant>
+                        {l.credit ? montant(l.credit, locale) : ""}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+            {!contactsVus && reste > 0 ? (
+              <p className="cb-note num">{t("cab.logiciel.apercu.plus", { count: reste })}</p>
+            ) : null}
+
+            <ul className="cb-controles">
+              <Controle ok={c!.equilibre} texte={t("cab.logiciel.controle.equilibre")} />
+              {logiciel ? (
+                <Controle
+                  ok={c!.codesManquants === 0 && !c!.planAbsent && !c!.autreLogiciel}
+                  texte={t("cab.logiciel.controle.codes", {
+                    logiciel: leLogiciel?.libelle ?? logiciel,
+                  })}
+                />
+              ) : null}
+              <Controle ok={c!.uniques} texte={t("cab.logiciel.controle.uniques")} />
+            </ul>
+            {c!.codesManquants > 0 || c!.planAbsent ? (
+              <div className="cb-pret" data-ton="am" role="status">
+                <p>
+                  {c!.planAbsent
+                    ? t("cab.logiciel.controle.planAbsent")
+                    : t("cab.lots.codesAChoisir", {
+                        count: c!.codesManquants,
+                        logiciel: leLogiciel?.libelle ?? logiciel ?? "",
+                      })}
+                </p>
+                <button type="button" className="cb-bouton" data-petit onClick={onPlanEtCodes}>
+                  {t("cab.logiciel.regler")}
+                </button>
+              </div>
+            ) : null}
+            {!c!.equilibre ? (
+              <p role="alert" className="cb-note num" data-ton="ko">
+                {t("cab.logiciel.controle.desequilibre", {
+                  debit: montant(c!.debit, locale),
+                  credit: montant(c!.credit, locale),
+                })}
+              </p>
+            ) : null}
+
+            <div className="cb-sortie-pied">
+              <span className="flex-1" />
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein
+                disabled={bloque || exporter.isPending}
+                onClick={() => exporter.mutate()}
+              >
+                <Download className="h-4 w-4" aria-hidden />
+                {exporter.isPending
+                  ? t("cab.export.generer.enCours")
+                  : t("cab.logiciel.exporterLeLot", { lot })}
+              </button>
+            </div>
+            {exporter.isError ? (
+              <p role="alert" className="cb-note" data-ton="ko">
+                {texteDeLErreur(exporter.error, OU, t("common.error"))}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </section>
+    );
+  }
+
+  // ------------------------------------------------------------------ Choix
+  return (
+    <section className="cb-sortie" aria-label={t("cab.logiciel.onglet.exporter")}>
+      <h2 className="cb-sortie-etape">
+        <span className="cb-etape-rond num" aria-hidden>
+          1
+        </span>
+        {t("cab.logiciel.quoi")}
+      </h2>
+      <div className="cb-sortie-quoi">
+        <CarteQuoi
+          titre={t("cab.logiciel.quoi.ecritures")}
+          nombre={ecritures.isSuccess ? nombre(ids.length) : "…"}
+          etiquette={etiquetteDuFichier}
+          coche={ecrituresVoulues}
+          onCocher={() => setEcrituresVoulues((v) => !v)}
+        />
+        {contactsPossibles ? (
+          <CarteQuoi
+            titre={t("cab.logiciel.quoi.contacts")}
+            nombre={a?.contacts ? nombre(a.contacts.total) : ids.length === 0 ? "0" : "…"}
+            etiquette={etiquetteDuFichier}
+            coche={contactsVoulus}
+            onCocher={() => setContactsVoulus((v) => !v)}
+          />
+        ) : null}
+        <Link to="/cabinet/bibliotheque" className="cb-sortie-carte" data-lien>
+          <b>{t("cab.logiciel.quoi.pieces")}</b>
+          <span>
+            {t("cab.logiciel.quoi.pieces.ou")}
+            <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden />
+          </span>
+        </Link>
+      </div>
+      {aSortir.length > 0 ? (
+        <button
+          type="button"
+          className="cb-lien cb-sortie-uneAUne"
+          aria-expanded={uneAUne}
+          onClick={() => setUneAUne((v) => !v)}
+        >
+          {t("cab.logiciel.quoi.uneAUne", { count: aSortir.length - ids.length })}
+        </button>
+      ) : null}
+      {uneAUne ? (
+        <ul className="cb-sortie-liste">
+          {aSortir.map((e) => (
+            <li key={e.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  className="cb-case"
+                  checked={!exclues.has(e.id)}
+                  onChange={(x) =>
+                    setExclues((s) => {
+                      const n = new Set(s);
+                      if (x.target.checked) n.delete(e.id);
+                      else n.add(e.id);
+                      return n;
+                    })
+                  }
+                />
+                <span className="num">{e.pieceRef ?? `${e.journal}-${e.numero}`}</span>
+                <span className="cb-sortie-liste-libelle">{e.libelle}</span>
+                {e.acceptee === false ? (
+                  <small data-ton="ko">{t("cab.lots.rejetee", { motif: e.motif ?? "" })}</small>
+                ) : null}
+                <span className="num">{montant(e.montant, locale)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="cb-sortie-deux">
+        <div>
+          <h2 className="cb-sortie-etape">
+            <span className="cb-etape-rond num" aria-hidden>
+              2
+            </span>
+            {t("cab.logiciel.periode")}
+          </h2>
+          <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.periode")}>
+            {liste.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="cb-puce"
+                aria-pressed={p.id === periode.id}
+                onClick={() => setPeriodeId(p.id)}
+              >
+                {p.libelle}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h2 className="cb-sortie-etape">
+            <span className="cb-etape-rond num" aria-hidden>
+              3
+            </span>
+            {t("cab.logiciel.format")}
+          </h2>
+          {options.length > 0 ? (
+            <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.format")}>
+              {options.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  className="cb-puce"
+                  aria-pressed={o.id === format?.id}
+                  onClick={() => setFormatChoisi(o.id)}
+                >
+                  {o.libelle}
+                </button>
+              ))}
+              {parametre ? (
+                <button type="button" className="cb-lien" onClick={() => setGererLesFormats(true)}>
+                  {t("cab.lots.formats")}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="cb-pret" data-ton="am" role="status">
+              <p>
+                {t("cab.logiciel.format.aucun", {
+                  logiciel: leLogiciel?.libelle ?? logiciel ?? "",
+                })}
+              </p>
+              {parametre ? (
+                <button
+                  type="button"
+                  className="cb-bouton"
+                  data-petit
+                  onClick={() => setGererLesFormats(true)}
+                >
+                  {t("cab.lots.formats")}
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {ecritures.isSuccess && aSortir.length === 0 ? (
+        <EmptyState>
+          {(ecritures.data ?? []).length === 0 ? t("cab.lots.aucune") : t("cab.lots.toutExporte")}
+        </EmptyState>
+      ) : null}
+      {logiciel && codesManquants > 0 ? (
+        <div className="cb-pret" data-ton="am" role="status">
+          <p>
+            {t("cab.lots.codesAChoisir", {
+              count: codesManquants,
+              logiciel: leLogiciel?.libelle ?? logiciel,
+            })}
+          </p>
+          <button type="button" className="cb-bouton" data-petit onClick={onPlanEtCodes}>
+            {t("cab.logiciel.regler")}
+          </button>
+        </div>
+      ) : null}
+
+      <div>
+        <button
+          type="button"
+          className="cb-bouton"
+          data-plein
+          disabled={!ecrituresVoulues || ids.length === 0 || !format}
+          onClick={() => {
+            setFichierVu("ecritures");
+            setVue("apercu");
+          }}
+        >
+          {t("cab.logiciel.voirLApercu")}
+          <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+        </button>
+      </div>
+
+      {gererLesFormats ? (
+        <FormatsDImport cabinetId={cabinetId} onFermer={() => setGererLesFormats(false)} />
+      ) : null}
+    </section>
+  );
+}
+
+/** Une carte de l'étape « Quoi » : ce qui sort, combien, et sa case. */
+function CarteQuoi({
+  titre,
+  nombre,
+  etiquette,
+  coche,
+  onCocher,
+}: {
+  titre: string;
+  nombre: string;
+  etiquette: string;
+  coche: boolean;
+  onCocher: () => void;
+}) {
+  return (
+    <label className="cb-sortie-carte" data-coche={coche || undefined}>
+      <span className="cb-sortie-carte-tete">
+        <b>{titre}</b>
+        <input type="checkbox" className="cb-case" checked={coche} onChange={onCocher} />
+      </span>
+      <span className="cb-sortie-carte-nombre">
+        <span className="num">{nombre}</span>
+        {etiquette ? <span className="cb-etiq num">{etiquette}</span> : null}
+      </span>
+    </label>
+  );
+}
+
+/** Un contrôle lu avant le lot : coché quand il tient, marqué sinon. */
+function Controle({ ok, texte }: { ok: boolean; texte: string }) {
+  return (
+    <li className="cb-etiq" data-ton={ok ? "ok" : "ko"}>
+      {ok ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+      {texte}
+    </li>
+  );
+}

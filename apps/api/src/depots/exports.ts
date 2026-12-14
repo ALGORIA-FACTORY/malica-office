@@ -24,6 +24,7 @@
 import { createHash } from "node:crypto";
 
 import type {
+  ApercuDeLot,
   ChampDImport,
   CodeDuLogiciel,
   EcritureALExporter,
@@ -31,6 +32,7 @@ import type {
   FormatDeLot,
   FormatDImport,
   LogicielComptable,
+  LogicielDuDossier,
   LotDEcritures,
   PlanDuLogiciel,
   PlanImporte,
@@ -39,7 +41,7 @@ import { dateSelon } from "@malica/socle/date-d-import";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import type { Requete } from "../db.ts";
-import { lirePlan } from "../lire-un-plan.ts";
+import { lirePlan, natureDuPlan } from "../lire-un-plan.ts";
 import { dec } from "./decimal.ts";
 import { referentiel } from "./referentiel.ts";
 
@@ -757,6 +759,41 @@ async function lignesDuLot(
   return lignes;
 }
 
+/**
+ * Le fichier des contacts d'un lot, en tableau : les colonnes que le logiciel attend (lues en
+ * base), puis un tiers par ligne, par nom. `null` quand le logiciel n'a pas de fichier de contacts.
+ */
+async function contactsDesLignes(
+  db: Requete,
+  logiciel: string | null,
+  lignes: readonly LigneExport[],
+): Promise<{ entete: string[]; lignes: string[][] } | null> {
+  if (!logiciel) return null;
+  const { rows: colonnes } = await db.query<{
+    entete: string;
+    champ: "nom" | "matricule" | "fixe";
+    valeur: string | null;
+  }>(
+    `select entete, champ, valeur from colonnes_des_contacts_v where logiciel = $1 order by rang`,
+    [logiciel],
+  );
+  if (colonnes.length === 0) return null;
+  const tiers = new Map<string, { nom: string; matricule: string }>();
+  for (const l of lignes) {
+    if (!l.tiersNum || tiers.has(l.tiersNum)) continue;
+    tiers.set(l.tiersNum, { nom: l.tiersLib || l.tiersNum, matricule: l.tiersNum });
+  }
+  return {
+    entete: colonnes.map((c) => c.entete),
+    lignes: [...tiers.values()]
+      .sort((a, b) => a.nom.localeCompare(b.nom))
+      .map((t) => colonnes.map((c) => (c.champ === "fixe" ? (c.valeur ?? "") : t[c.champ]))),
+  };
+}
+
+/** Les lignes que l'aperçu montre avant le lot ; le reste se compte. */
+const LIGNES_D_APERCU = 8;
+
 const FORMATS_DE_LOT = [
   "fec",
   "csv_ecritures",
@@ -1012,6 +1049,101 @@ export const exports = {
       lignes: c.lignes,
       empreinte: sha,
       numero: r.numero,
+      lot: r.lot,
+    };
+  },
+
+  /**
+   * Ce que le lot sortirait, sans rien inscrire : ses premières lignes dans les codes du
+   * logiciel, ses contacts, et les contrôles qu'on lit avant d'exporter (débit = crédit, codes
+   * traduits, numéros uniques). Un code non traduit ne refuse pas l'aperçu : il s'y compte, et
+   * c'est le lot qui le refusera.
+   */
+  async apercuDuLot(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: string,
+    ecritures: string[],
+    formatDImportId: string | null = null,
+  ): Promise<ApercuDeLot> {
+    if (!estFormatDeLot(format)) throw new RefusExport("refus.export.format_absent");
+    if ((format === "format_d_import") !== (formatDImportId !== null))
+      throw new RefusExport("refus.export.format_absent");
+    if (du > au) throw new RefusExport("refus.export.periode_a_l_envers");
+    const ctx = await contexteDExport(db, cabinetTenantId, clientTenantId);
+    const lignes = await lignesDuLot(db, cabinetTenantId, clientTenantId, du, au, ecritures);
+    const format_ = formatDImportId
+      ? await formatDuCabinet(db, cabinetTenantId, formatDImportId)
+      : null;
+    const { rows: suivant } = await db.query<{ n: number }>(
+      `select coalesce(max(numero), 0) + 1 as n from lots_d_ecritures_v where tenant_id = $1`,
+      [cabinetTenantId],
+    );
+    const numero = Number(suivant[0]!.n);
+    const lues = format_
+      ? ((
+          await db.query<{ t: TraductionsLues }>(
+            `select public.traductions_du_lot_lire($1, $2, $3, $4::uuid[]) as t`,
+            [cabinetTenantId, clientTenantId, au, ecritures],
+          )
+        ).rows[0]?.t ?? null)
+      : null;
+    const logiciel = format_?.definition.logiciel ?? null;
+    const autreLogiciel = lues !== null && logiciel !== null && lues.logiciel !== logiciel;
+    const planAbsent = lues !== null && lues.referentiel === null;
+    const manquants = lues && lues.referentiel !== null ? lues.manquants.length : 0;
+    // Les lignes dans les codes du logiciel quand tout se traduit ; sinon celles de Malica.
+    const traduites =
+      lues && lues.referentiel !== null && manquants === 0 && !autreLogiciel
+        ? await traduire(db, lignes, lues, numero)
+        : lignes;
+    const debit = sommeDecimale(
+      lignes.map((l) => dec(l.debit, ctx.decimales)),
+      ctx.decimales,
+    );
+    const credit = sommeDecimale(
+      lignes.map((l) => dec(l.credit, ctx.decimales)),
+      ctx.decimales,
+    );
+    const cles = traduites.map((l) => l.cle ?? `${l.journal}-${l.numero}`);
+    const parEcriture = new Map<string, string>();
+    for (const [i, l] of traduites.entries()) parEcriture.set(l.ecritureId, cles[i]!);
+    const contacts = await contactsDesLignes(db, logiciel, lignes);
+    return {
+      numero,
+      logiciel,
+      ecritures: parEcriture.size,
+      lignes: traduites.length,
+      apercu: traduites.slice(0, LIGNES_D_APERCU).map((l, i) => ({
+        journal: l.journal,
+        date: l.dateEcriture,
+        reference: cles[i]!,
+        partenaire: l.tiersLib ?? "",
+        compte: l.compte,
+        libelle: l.ligneLibelle || l.ecritureLibelle,
+        debit: Number(l.debit) === 0 ? "" : dec(l.debit, ctx.decimales),
+        credit: Number(l.credit) === 0 ? "" : dec(l.credit, ctx.decimales),
+      })),
+      contacts: contacts
+        ? {
+            entete: contacts.entete,
+            apercu: contacts.lignes.slice(0, LIGNES_D_APERCU),
+            total: contacts.lignes.length,
+          }
+        : null,
+      controles: {
+        equilibre: debit === credit,
+        debit,
+        credit,
+        codesManquants: manquants,
+        planAbsent,
+        autreLogiciel,
+        // Un numéro par écriture, aucun deux fois : ce que le logiciel exige à l'import.
+        uniques: new Set(parEcriture.values()).size === parEcriture.size,
+      },
     };
   },
 
@@ -1185,15 +1317,6 @@ export const exports = {
     const lot = rows[0];
     const definition = definitionDe(lot?.definition ?? null);
     if (!lot || !definition) throw new RefusExport("refus.introuvable.lot");
-    const { rows: colonnes } = await db.query<{
-      entete: string;
-      champ: "nom" | "matricule" | "fixe";
-      valeur: string | null;
-    }>(
-      `select entete, champ, valeur from colonnes_des_contacts_v where logiciel = $1 order by rang`,
-      [lot.logiciel],
-    );
-    if (colonnes.length === 0) throw new RefusExport("refus.lot.contacts_absents");
     const ctx = await contexteDExport(db, cabinetTenantId, lot.client_tenant_id);
     const lignes = await lignesDuLot(
       db,
@@ -1203,24 +1326,13 @@ export const exports = {
       lot.au,
       lot.ecritures,
     );
-    const tiers = new Map<string, { nom: string; matricule: string }>();
-    for (const l of lignes) {
-      if (!l.tiersNum) continue;
-      if (!tiers.has(l.tiersNum))
-        tiers.set(l.tiersNum, { nom: l.tiersLib || l.tiersNum, matricule: l.tiersNum });
-    }
+    const tableau = await contactsDesLignes(db, lot.logiciel, lignes);
+    if (!tableau) throw new RefusExport("refus.lot.contacts_absents");
     const sep = SEPARATEURS[definition.separateur];
     const contenu =
-      [
-        colonnes.map((c) => champDImport(c.entete, sep)).join(sep),
-        ...[...tiers.values()]
-          .sort((a, b) => a.nom.localeCompare(b.nom))
-          .map((t) =>
-            colonnes
-              .map((c) => champDImport(c.champ === "fixe" ? (c.valeur ?? "") : t[c.champ], sep))
-              .join(sep),
-          ),
-      ].join(FIN_DE_LIGNE) + FIN_DE_LIGNE;
+      [tableau.entete, ...tableau.lignes]
+        .map((ligne) => ligne.map((v) => champDImport(v, sep)).join(sep))
+        .join(FIN_DE_LIGNE) + FIN_DE_LIGNE;
     const texte = definition.separateur === "," || definition.separateur === ";";
     return {
       id: lotId,
@@ -1228,9 +1340,22 @@ export const exports = {
       nomDeFichier: `contacts-${lot.logiciel}-${ctx.nomDuPerimetre}${suffixeDeLot(Number(lot.numero))}.${texte ? "csv" : "txt"}`,
       typeMime: texte ? TYPE_MIME_CSV : "text/plain;charset=utf-8",
       taille: tailleEnOctets(contenu),
-      lignes: tiers.size,
+      lignes: tableau.lignes.length,
       empreinte: empreinte(contenu),
     };
+  },
+
+  /** Le logiciel de chaque dossier suivi, au jour dit (`null` : pas encore choisi). */
+  async logicielsDesDossiers(
+    db: Requete,
+    cabinetTenantId: string,
+    jour: string,
+  ): Promise<LogicielDuDossier[]> {
+    const { rows } = await db.query<{ r: LogicielDuDossier[] }>(
+      `select public.logiciels_des_dossiers_lire($1, $2) as r`,
+      [cabinetTenantId, jour],
+    );
+    return rows[0]?.r ?? [];
   },
 
   async logicielsComptables(db: Requete, locale: string): Promise<LogicielComptable[]> {
@@ -1284,7 +1409,7 @@ export const exports = {
     db: Requete,
     cabinetTenantId: string,
     clientTenantId: string | null,
-    nature: "compte" | "journal",
+    nature: "compte" | "journal" | null,
     nomDeFichier: string,
     contenuBase64: string,
   ): Promise<PlanImporte> {
@@ -1295,7 +1420,7 @@ export const exports = {
       [
         cabinetTenantId,
         clientTenantId,
-        nature,
+        nature ?? natureDuPlan(elements),
         JSON.stringify(elements),
         nomDeFichier.slice(0, 200),
         empreinte(octets),

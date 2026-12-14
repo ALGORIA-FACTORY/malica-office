@@ -105,10 +105,9 @@ describe("le plan garde les comptes fermés", () => {
   });
 
   it("un compte fermé n'est jamais proposé pour un rôle", () => {
-    // jsdom ne fait pas défiler : le bouton du masthead mène à la section.
-    Element.prototype.scrollIntoView = vi.fn();
+    // La vue « Comptes par rôle », sous le parcours du logiciel (maquette L1).
     page();
-    fireEvent.click(screen.getAllByRole("button", { name: "Rôles et comptes reliés" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Comptes par rôle" }));
     fireEvent.click(screen.getByRole("button", { name: "Changer" }));
     const choix = screen.getByRole("combobox");
     const codes = within(choix)

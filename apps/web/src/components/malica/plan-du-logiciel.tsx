@@ -22,7 +22,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, FileUp, HelpCircle } from "lucide-react";
+import { ArrowRight, Check, Eye, FileUp } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
@@ -31,21 +31,13 @@ import { useMonAcces } from "@/hooks/use-mon-acces";
 import { aujourdHui, codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourOuInstant } from "@/lib/lisible";
+import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/plan-du-logiciel";
 
 /** Le fichier part en JSON (base 64) : sous la limite d'un appel, avec sa marge. */
 const TAILLE_MAX = 700 * 1024;
-
-const INSTANT: Intl.DateTimeFormatOptions = {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-};
 
 function lireEnBase64(fichier: File): Promise<string> {
   return new Promise((ok, ko) => {
@@ -56,54 +48,82 @@ function lireEnBase64(fichier: File): Promise<string> {
   });
 }
 
-/** Une étape : son numéro ou sa coche, sa question, puis ses boutons ou son résultat. */
+type EtatDEtape = "faite" | "active" | "attente";
+
+/**
+ * Une étape (maquette L1 et L2) : son rond, sa question ; active, ses boutons à droite et son
+ * contenu dessous ; faite, sa coche, son résultat et « Modifier » ; à venir, en retrait.
+ */
 function Etape({
   numero,
   titre,
-  faite,
+  etat,
   resultat,
+  options,
   onModifier,
   children,
 }: {
   numero: number;
   titre: string;
-  faite: boolean;
+  etat: EtatDEtape;
   resultat?: ReactNode;
+  options?: ReactNode;
   onModifier?: (() => void) | undefined;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
-    <li className="cb-etape" data-faite={faite || undefined}>
+    <li className="cb-etape" data-etat={etat} aria-current={etat === "active" ? "step" : undefined}>
       <span className="cb-etape-rond num" aria-hidden>
-        {faite ? <Check className="h-4 w-4" /> : numero}
+        {etat === "faite" ? <Check className="h-4 w-4" /> : numero}
       </span>
       <div className="cb-etape-corps">
-        <h3>{titre}</h3>
-        {faite ? (
-          <div className="cb-etape-resultat">
-            <span>{resultat}</span>
-            {onModifier ? (
-              <button type="button" className="cb-bouton" data-petit onClick={onModifier}>
-                {t("cab.logiciel.modifier")}
-              </button>
+        <div className="cb-etape-tete">
+          <div className="cb-etape-titre">
+            <h3>{titre}</h3>
+            {etat === "faite" && resultat ? (
+              <span className="cb-etape-resultat">{resultat}</span>
             ) : null}
           </div>
-        ) : (
-          children
-        )}
+          {etat === "faite" && onModifier ? (
+            <button type="button" className="cb-bouton" data-petit onClick={onModifier}>
+              {t("cab.logiciel.modifier")}
+            </button>
+          ) : null}
+          {etat === "active" && options ? <div className="cb-etape-options">{options}</div> : null}
+        </div>
+        {etat === "active" ? children : null}
       </div>
     </li>
   );
 }
 
+/** L'état de chaque étape, dans l'ordre : la première pas faite est l'active. */
+function etats(faites: readonly boolean[]): EtatDEtape[] {
+  const active = faites.indexOf(false);
+  return faites.map((f, i) => (f ? "faite" : i === active ? "active" : "attente"));
+}
+
+/** La veille d'un jour AAAA-MM-JJ : le dernier jour de l'ancien logiciel. */
+function veille(jour: string): string {
+  const d = new Date(`${jour}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function PlanEtCodes({
   cabinetId,
   clientId,
+  nomDuClient,
+  onExporter,
 }: {
   cabinetId: string;
   /** Le dossier ; rien pour le plan de tous les clients (Réglages). */
   clientId: string | null;
+  /** Le nom du dossier, pour « C'est prêt ». */
+  nomDuClient?: string;
+  /** « Exporter → » dans un dossier : l'onglet Exporter. Dans Réglages, un lien. */
+  onExporter?: (() => void) | undefined;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -114,14 +134,23 @@ export function PlanEtCodes({
     queryKey: ["cab-logiciels-comptables", locale],
     queryFn: () => office().exports.logicielsComptables(locale),
   });
+  const exercices = useQuery({
+    queryKey: ["cab-export-exercices", cabinetId, clientId],
+    queryFn: () => office().exports.exercices(cabinetId, clientId),
+    enabled: clientId !== null,
+  });
   const [dit, setDit] = useState<{ ok: boolean; texte: string } | null>(null);
+  const [modifier, setModifier] = useState<"mode" | "logiciel" | "depuis" | "plan" | null>(null);
   const [veutUnPlan, setVeutUnPlan] = useState(false);
-  const [modifier, setModifier] = useState<"mode" | "logiciel" | "import" | null>(null);
+  const [logicielPris, setLogicielPris] = useState<string | null>(null);
+  const [autreDate, setAutreDate] = useState(false);
   const [effet, setEffet] = useState(aujourdHui);
   const [guide, setGuide] = useState<"compte" | "journal" | null>(null);
+  const depot = useRef<HTMLInputElement>(null);
 
   const rafraichir = () => {
     void qc.invalidateQueries({ queryKey: ["cab-plan-du-logiciel", cabinetId] });
+    void qc.invalidateQueries({ queryKey: ["cab-logiciels-des-dossiers", cabinetId] });
     void qc.invalidateQueries({ queryKey: ["cab-lots", cabinetId] });
   };
   const echec = (e: unknown) =>
@@ -134,46 +163,48 @@ export function PlanEtCodes({
     onSuccess: () => {
       setModifier(null);
       setVeutUnPlan(false);
+      setLogicielPris(null);
+      setAutreDate(false);
       rafraichir();
     },
     onError: echec,
   });
+  // Les deux fichiers se déposent ensemble : chacun dit s'il porte des comptes ou des journaux.
   const importer = useMutation({
-    mutationFn: async (v: { nature: "compte" | "journal"; fichier: File }) => {
-      if (v.fichier.size > TAILLE_MAX) throw new Error("cab.logiciel.import.tropGros");
-      return office().exports.importerLePlan(
-        cabinetId,
-        clientId,
-        v.nature,
-        v.fichier.name,
-        await lireEnBase64(v.fichier),
-      );
+    mutationFn: async (fichiers: readonly File[]) => {
+      if (fichiers.some((f) => f.size > TAILLE_MAX))
+        throw new Error("cab.logiciel.import.tropGros");
+      let dernier = null;
+      for (const f of fichiers)
+        dernier = await office().exports.importerLePlan(
+          cabinetId,
+          clientId,
+          null,
+          f.name,
+          await lireEnBase64(f),
+        );
+      return dernier;
     },
     onMutate: () => setDit(null),
-    onSuccess: (r, v) => {
-      setDit({
-        ok: true,
-        texte: t(
-          v.nature === "compte" ? "cab.logiciel.import.comptes" : "cab.logiciel.import.journaux",
-          {
-            count: v.nature === "compte" ? r.comptes : r.journaux,
-            version: r.version,
-          },
-        ),
-      });
-      setModifier(null);
-      rafraichir();
-    },
+    onSuccess: () => rafraichir(),
     onError: (e) =>
       e instanceof Error && e.message === "cab.logiciel.import.tropGros"
         ? setDit({ ok: false, texte: t("cab.logiciel.import.tropGros") })
         : echec(e),
+  });
+  const choisirCode = useMutation({
+    mutationFn: (v: { referentielId: string; code: CodeTraduit; cible: string }) =>
+      office().exports.choisirUnCode(v.referentielId, v.code.nature, v.code.code, v.cible),
+    onMutate: () => setDit(null),
+    onSuccess: rafraichir,
+    onError: echec,
   });
 
   const p = plan.data;
   const nomDe = (code: string | null) =>
     (logiciels.data ?? []).find((l) => l.code === code)?.libelle ?? code ?? "";
   const aChoisir = codesAChoisir(p);
+  const exercice = (exercices.data ?? []).find((e) => !e.clos) ?? null;
 
   if (plan.isPending) return <p className="cb-note">{t("common.loading")}</p>;
   if (plan.isError || !p)
@@ -183,7 +214,7 @@ export function PlanEtCodes({
       </p>
     );
 
-  // Le plan d'un dossier, quand il est le même pour tous : il se règle ailleurs.
+  // Le plan d'un dossier, quand il est le même pour tous : il se règle dans Réglages.
   if (clientId !== null && p.mode === "un") {
     return (
       <section className="cb-logiciel" aria-label={t("cab.logiciel.titre")}>
@@ -195,194 +226,421 @@ export function PlanEtCodes({
             </Link>
           ) : null}
         </div>
-        {p.referentiel ? (
-          <TableDesCodes plan={p} modifiable={parametre} onDit={setDit} onChoisi={rafraichir} />
-        ) : null}
-        {dit ? <Dit {...dit} /> : null}
       </section>
     );
   }
 
   const peutRegler = clientId !== null || parametre;
-  const modeFait = clientId !== null || (p.mode !== null && modifier !== "mode");
-  const logicielFait =
-    (clientId === null ? p.mode === "un" : p.logiciel !== null) && modifier !== "logiciel";
-  const montrerLogiciel = clientId !== null || p.mode === "un" || veutUnPlan;
-  const importFait =
-    p.referentiel !== null &&
-    p.referentiel.comptes > 0 &&
-    p.referentiel.journaux > 0 &&
-    modifier !== "import";
-  const parClient =
-    clientId === null && p.mode === "par_client" && modifier === null && !veutUnPlan;
-  const pret = parClient || (logicielFait && importFait && aChoisir.length === 0);
   const dernierChoix = p.choix[0] ?? null;
+  const ancien = p.choix.find((c) => c.logiciel && c.logiciel !== p.logiciel) ?? null;
+  const modeVu: "un" | "par_client" | null = veutUnPlan
+    ? "un"
+    : modifier === "mode"
+      ? null
+      : p.mode;
+  const logicielVu =
+    logicielPris ??
+    (modifier === "logiciel" || (clientId === null && veutUnPlan) ? null : p.logiciel);
+  const ref = p.referentiel;
+  const deuxFichiers = ref !== null && ref.comptes > 0 && ref.journaux > 0;
+  const planFait = deuxFichiers && aChoisir.length === 0 && modifier !== "plan";
+  const resumeDuPlan = ref
+    ? [
+        t("cab.logiciel.nb.comptes", { count: ref.comptes }),
+        t("cab.logiciel.nb.journaux", { count: ref.journaux }),
+        t("cab.logiciel.plan.traduits"),
+      ].join(" · ")
+    : "";
+
+  // Les étapes de la portée. Réglages : le mode, puis (un seul plan) le logiciel et son plan.
+  // Un dossier : le logiciel, depuis quand, puis son plan.
+  type Def = {
+    cle: string;
+    titre: string;
+    faite: boolean;
+    resultat?: ReactNode;
+    onModifier?: () => void;
+  };
+  const defs: Def[] =
+    clientId === null
+      ? [
+          {
+            cle: "mode",
+            titre: t("cab.logiciel.mode.question"),
+            faite: modeVu !== null,
+            resultat: t(modeVu === "un" ? "cab.logiciel.mode.oui" : "cab.logiciel.mode.non"),
+            onModifier: () => {
+              setVeutUnPlan(false);
+              setModifier("mode");
+            },
+          },
+          ...(modeVu === "un"
+            ? [
+                {
+                  cle: "logiciel",
+                  titre: t("cab.logiciel.etape.logiciel"),
+                  faite: logicielVu !== null,
+                  resultat: nomDe(logicielVu),
+                  onModifier: () => setModifier("logiciel"),
+                },
+                {
+                  cle: "plan",
+                  titre: t("cab.logiciel.etape.planDe", { logiciel: nomDe(logicielVu) }),
+                  faite: planFait,
+                  resultat: resumeDuPlan,
+                  onModifier: () => setModifier("plan"),
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            cle: "logiciel",
+            titre: t("cab.logiciel.etape.logiciel"),
+            faite: logicielVu !== null,
+            resultat: nomDe(logicielVu),
+            onModifier: () => {
+              setLogicielPris(null);
+              setModifier("logiciel");
+            },
+          },
+          {
+            cle: "depuis",
+            titre: t("cab.logiciel.etape.depuis"),
+            faite:
+              logicielPris === null &&
+              p.logiciel !== null &&
+              modifier !== "logiciel" &&
+              modifier !== "depuis",
+            resultat: dernierChoix ? dateEnChiffres(dernierChoix.effetLe, locale) : "",
+            onModifier: () => {
+              setLogicielPris(p.logiciel);
+              setModifier("depuis");
+            },
+          },
+          {
+            cle: "plan",
+            titre: t("cab.logiciel.etape.planDuClient"),
+            faite: planFait,
+            resultat: resumeDuPlan,
+            onModifier: () => setModifier("plan"),
+          },
+        ];
+  const etatsDes = etats(defs.map((d) => d.faite));
+  const fini = etatsDes.every((e) => e === "faite");
+  const etatDe = (cle: string) => etatsDes[defs.findIndex((d) => d.cle === cle)] ?? "attente";
+
+  const optionsDuLogiciel = (logiciels.data ?? []).map((l: LogicielComptable) => (
+    <button
+      key={l.code}
+      type="button"
+      className="cb-puce"
+      aria-pressed={l.code === p.logiciel}
+      disabled={choisir.isPending || !peutRegler}
+      onClick={() => {
+        if (clientId === null) choisir.mutate({ logiciel: l.code, effet: aujourdHui() });
+        else {
+          setLogicielPris(l.code);
+          setModifier("depuis");
+        }
+      }}
+    >
+      {l.libelle}
+    </button>
+  ));
+  const depuis = (jour: string) =>
+    choisir.mutate({ logiciel: logicielPris ?? p.logiciel, effet: jour });
+
+  const contenuDuPlan = (
+    <div className="cb-etape-plan">
+      <GuideEnCartes logiciel={logicielVu ?? ""} nom={nomDe(logicielVu)} onGuide={setGuide} />
+      <input
+        ref={depot}
+        type="file"
+        hidden
+        multiple
+        accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={(e) => {
+          const f = [...(e.target.files ?? [])];
+          e.target.value = "";
+          if (f.length > 0) importer.mutate(f);
+        }}
+      />
+      <button
+        type="button"
+        className="cb-depot-deux"
+        disabled={importer.isPending || !peutRegler}
+        onClick={() => depot.current?.click()}
+      >
+        <FileUp className="h-4 w-4" aria-hidden />
+        {t("cab.logiciel.depot.deux")}
+      </button>
+      <div className="cb-biblio-outils">
+        {(["compte", "journal"] as const).map((n) => {
+          const nb = n === "compte" ? (ref?.comptes ?? 0) : (ref?.journaux ?? 0);
+          return (
+            <span key={n} className="cb-etiq" data-ton={nb > 0 ? "ok" : undefined}>
+              {nb > 0 ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+              {nb > 0
+                ? t(n === "compte" ? "cab.logiciel.nb.comptes" : "cab.logiciel.nb.journaux", {
+                    count: nb,
+                  })
+                : t(n === "compte" ? "cab.logiciel.depot.comptes" : "cab.logiciel.depot.journaux")}
+            </span>
+          );
+        })}
+      </div>
+      {deuxFichiers && ref ? (
+        modifier === "plan" ? (
+          <>
+            <TableDesCodes plan={p} modifiable={peutRegler} onDit={setDit} onChoisi={rafraichir} />
+            {aChoisir.length === 0 ? (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein
+                onClick={() => setModifier(null)}
+              >
+                <Check className="h-4 w-4" aria-hidden />
+                {t("cab.logiciel.plan.cEstBon")}
+              </button>
+            ) : null}
+          </>
+        ) : aChoisir.length > 0 ? (
+          <div className="cb-codes-a-choisir">
+            <span className="cb-etiq" data-ton="ok">
+              <Check className="h-3.5 w-3.5" aria-hidden />
+              {t("cab.logiciel.codes.autoTraduits")}
+            </span>
+            {aChoisir.map((c) => (
+              <div key={`${c.nature}:${c.code}`} className="cb-code-a-choisir">
+                <span>
+                  <b className="num">{c.code}</b> {c.libelle}
+                </span>
+                <span className="cb-codes-choix">
+                  {c.candidats.map((o) => (
+                    <button
+                      key={o.code}
+                      type="button"
+                      className="cb-puce"
+                      disabled={choisirCode.isPending || !peutRegler}
+                      onClick={() =>
+                        choisirCode.mutate({ referentielId: ref.id, code: c, cible: o.code })
+                      }
+                    >
+                      <b className="num">{o.code}</b> {o.libelle}
+                    </button>
+                  ))}
+                  <ChoixDuCode
+                    code={c}
+                    referentielId={ref.id}
+                    occupe={choisirCode.isPending}
+                    tous
+                    onChoisir={(cible) =>
+                      choisirCode.mutate({ referentielId: ref.id, code: c, cible })
+                    }
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null
+      ) : null}
+    </div>
+  );
 
   return (
     <section className="cb-logiciel" aria-label={t("cab.logiciel.titre")}>
       <ol className="cb-etapes">
-        {clientId === null ? (
-          <Etape
-            numero={1}
-            titre={t("cab.logiciel.mode.question")}
-            faite={modeFait && !veutUnPlan}
-            resultat={
-              p.mode === "un" ? t("cab.logiciel.mode.un") : t("cab.logiciel.mode.parClient")
-            }
-            onModifier={peutRegler ? () => setModifier("mode") : undefined}
-          >
-            {peutRegler ? (
-              <div className="cb-biblio-outils">
-                <button
-                  type="button"
-                  className="cb-puce"
-                  aria-pressed={veutUnPlan || p.mode === "un"}
-                  onClick={() => {
-                    setVeutUnPlan(true);
-                    setModifier("logiciel");
-                  }}
-                >
-                  {t("cab.logiciel.mode.oui")}
-                </button>
-                <button
-                  type="button"
-                  className="cb-puce"
-                  aria-pressed={p.mode === "par_client" && !veutUnPlan}
-                  disabled={choisir.isPending}
-                  onClick={() => choisir.mutate({ logiciel: null, effet: aujourdHui() })}
-                >
-                  {t("cab.logiciel.mode.non")}
-                </button>
-              </div>
-            ) : (
-              <p className="cb-note">{t("cab.logiciel.reserve")}</p>
-            )}
-          </Etape>
-        ) : null}
-
-        {montrerLogiciel ? (
-          <Etape
-            numero={clientId === null ? 2 : 1}
-            titre={t(clientId === null ? "cab.logiciel.quel" : "cab.logiciel.quelPourCeClient")}
-            faite={logicielFait}
-            resultat={
-              dernierChoix?.logiciel
-                ? t("cab.logiciel.choisi", {
-                    logiciel: nomDe(dernierChoix.logiciel),
-                    jour: dateEnChiffres(dernierChoix.effetLe, locale),
-                  })
-                : nomDe(p.logiciel)
-            }
-            onModifier={peutRegler ? () => setModifier("logiciel") : undefined}
-          >
-            <div className="cb-biblio-outils">
-              {(logiciels.data ?? []).map((l: LogicielComptable) => (
-                <button
-                  key={l.code}
-                  type="button"
-                  className="cb-puce"
-                  aria-pressed={p.logiciel === l.code}
-                  disabled={choisir.isPending || !peutRegler}
-                  onClick={() => choisir.mutate({ logiciel: l.code, effet })}
-                >
-                  {l.libelle}
-                </button>
-              ))}
-              {clientId !== null ? (
-                <label className="cb-logiciel-effet">
-                  <span>{t("cab.logiciel.effet")}</span>
-                  <input
-                    type="date"
-                    className="num"
-                    value={effet}
-                    onChange={(e) => setEffet(e.target.value || aujourdHui())}
-                  />
-                </label>
-              ) : null}
-            </div>
-            {p.choix.length > 1 ? (
-              <ul className="cb-logiciel-historique">
-                {p.choix.map((c) => (
-                  <li key={c.creeLe} className="num">
-                    {c.logiciel
-                      ? t("cab.logiciel.choisi", {
-                          logiciel: nomDe(c.logiciel),
-                          jour: dateEnChiffres(c.effetLe, locale),
-                        })
-                      : t("cab.logiciel.mode.parClient")}
-                    {" · "}
-                    {[c.parNom, jourOuInstant(c.creeLe, locale, INSTANT)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </Etape>
-        ) : null}
-
-        {logicielFait && p.logiciel ? (
-          <Etape
-            numero={clientId === null ? 3 : 2}
-            titre={t("cab.logiciel.import.question", { logiciel: nomDe(p.logiciel) })}
-            faite={importFait}
-            resultat={
-              p.referentiel
-                ? t("cab.logiciel.import.fait", {
-                    version: p.referentiel.version,
-                    comptes: p.referentiel.comptes,
-                    journaux: p.referentiel.journaux,
-                    quand: jourOuInstant(p.referentiel.creeLe, locale, INSTANT),
-                  })
-                : null
-            }
-            onModifier={peutRegler ? () => setModifier("import") : undefined}
-          >
-            <div className="cb-logiciel-imports">
-              {(["compte", "journal"] as const).map((nature) => (
-                <Depot
-                  key={nature}
-                  nature={nature}
-                  nombre={
-                    nature === "compte"
-                      ? (p.referentiel?.comptes ?? 0)
-                      : (p.referentiel?.journaux ?? 0)
-                  }
-                  occupe={importer.isPending}
-                  onFichier={(fichier) => importer.mutate({ nature, fichier })}
-                  onGuide={() => setGuide(nature)}
-                />
-              ))}
-            </div>
-          </Etape>
-        ) : null}
+        {defs.map((d, i) => {
+          const etat = etatsDes[i]!;
+          const commun = {
+            numero: i + 1,
+            titre: d.titre,
+            etat,
+            resultat: d.resultat,
+            onModifier: peutRegler ? d.onModifier : undefined,
+          };
+          if (d.cle === "mode")
+            return (
+              <Etape
+                key={d.cle}
+                {...commun}
+                options={
+                  peutRegler ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cb-puce"
+                        aria-pressed={p.mode === "un"}
+                        onClick={() => {
+                          setVeutUnPlan(true);
+                          setModifier("logiciel");
+                        }}
+                      >
+                        {t("cab.logiciel.mode.oui")}
+                      </button>
+                      <button
+                        type="button"
+                        className="cb-puce"
+                        aria-pressed={p.mode === "par_client"}
+                        disabled={choisir.isPending}
+                        onClick={() => choisir.mutate({ logiciel: null, effet: aujourdHui() })}
+                      >
+                        {t("cab.logiciel.mode.non")}
+                      </button>
+                    </>
+                  ) : null
+                }
+              >
+                {peutRegler ? null : <p className="cb-note">{t("cab.logiciel.reserve")}</p>}
+              </Etape>
+            );
+          if (d.cle === "logiciel")
+            return <Etape key={d.cle} {...commun} options={optionsDuLogiciel} />;
+          if (d.cle === "depuis")
+            return (
+              <Etape
+                key={d.cle}
+                {...commun}
+                options={
+                  <>
+                    {exercice ? (
+                      <button
+                        type="button"
+                        className="cb-puce num"
+                        disabled={choisir.isPending}
+                        onClick={() => depuis(exercice.du)}
+                      >
+                        {dateEnChiffres(exercice.du, locale)}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="cb-puce"
+                      disabled={choisir.isPending}
+                      onClick={() => depuis(aujourdHui())}
+                    >
+                      {t("cab.logiciel.depuis.aujourdhui")}
+                    </button>
+                    <button
+                      type="button"
+                      className="cb-puce"
+                      aria-pressed={autreDate}
+                      onClick={() => setAutreDate(true)}
+                    >
+                      {t("cab.logiciel.depuis.autre")}
+                    </button>
+                  </>
+                }
+              >
+                {autreDate ? (
+                  <div className="cb-biblio-outils">
+                    <label className="cb-logiciel-effet">
+                      <span>{t("cab.logiciel.effet")}</span>
+                      <input
+                        type="date"
+                        className="num"
+                        value={effet}
+                        onChange={(e) => setEffet(e.target.value || aujourdHui())}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="cb-bouton"
+                      data-plein
+                      disabled={choisir.isPending}
+                      onClick={() => depuis(effet)}
+                    >
+                      {t("cab.logiciel.depuis.valider")}
+                    </button>
+                  </div>
+                ) : null}
+              </Etape>
+            );
+          return (
+            <Etape key={d.cle} {...commun}>
+              {etatDe("plan") === "active" ? contenuDuPlan : null}
+            </Etape>
+          );
+        })}
       </ol>
 
       {dit ? <Dit {...dit} /> : null}
 
-      {pret ? (
-        <div className="cb-pret" data-ton="ok">
-          <Check className="h-5 w-5" aria-hidden />
-          <p>
-            {parClient
-              ? t("cab.logiciel.pret.parClient")
-              : t("cab.logiciel.pret", { logiciel: nomDe(p.logiciel) })}
-          </p>
-        </div>
-      ) : aChoisir.length > 0 && importFait ? (
-        <div className="cb-pret" data-ton="am">
-          <p>{t("cab.logiciel.aChoisir", { count: aChoisir.length })}</p>
+      {fini ? (
+        <div className="cb-pret cb-sortie-pret" data-ton="ok" role="status">
+          <span className="cb-sortie-coche" aria-hidden>
+            <Check className="h-5 w-5" />
+          </span>
+          <div className="cb-sortie-pret-texte">
+            <b>{t("cab.logiciel.pret.titre")}</b>
+            <span>
+              {clientId !== null
+                ? t("cab.logiciel.pret.client", {
+                    client: nomDuClient ?? "",
+                    logiciel: nomDe(p.logiciel),
+                    jour: dernierChoix ? dateEnChiffres(dernierChoix.effetLe, locale) : "",
+                  })
+                : p.mode === "par_client"
+                  ? t("cab.logiciel.pret.parClient")
+                  : t("cab.logiciel.pret.tous", { logiciel: nomDe(p.logiciel) })}
+            </span>
+          </div>
+          {onExporter ? (
+            <button type="button" className="cb-bouton" data-plein onClick={onExporter}>
+              {t("cab.logiciel.pret.exporter")}
+              <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+            </button>
+          ) : (
+            <Link to="/cabinet/export" className="cb-bouton" data-plein>
+              {t(
+                p.mode === "par_client"
+                  ? "cab.logiciel.pret.dossiers"
+                  : "cab.logiciel.pret.exporter",
+              )}
+              <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
+            </Link>
+          )}
         </div>
       ) : null}
 
-      {p.referentiel && logicielFait ? (
-        <TableDesCodes plan={p} modifiable={peutRegler} onDit={setDit} onChoisi={rafraichir} />
+      {fini && clientId !== null && ancien?.logiciel && dernierChoix ? (
+        <span className="cb-etiq num cb-logiciel-avant">
+          {t("cab.logiciel.avant", {
+            logiciel: nomDe(ancien.logiciel),
+            jour: dateEnChiffres(veille(dernierChoix.effetLe), locale),
+          })}
+        </span>
       ) : null}
 
-      {guide && p.logiciel ? (
-        <GuideDExport logiciel={p.logiciel} nature={guide} onFermer={() => setGuide(null)} />
+      {guide && logicielVu ? (
+        <GuideDExport logiciel={logicielVu} nature={guide} onFermer={() => setGuide(null)} />
       ) : null}
     </section>
+  );
+}
+
+/** Les codes du plan de tous les clients : la vue « Codes » de Réglages › Plan comptable. */
+export function CodesDuPlan({ cabinetId }: { cabinetId: string }) {
+  const qc = useQueryClient();
+  const acces = useMonAcces(cabinetId);
+  const parametre = (acces.data?.droits ?? []).includes("cabinet.parametrer");
+  const plan = usePlanDuLogiciel(cabinetId, null);
+  const [dit, setDit] = useState<{ ok: boolean; texte: string } | null>(null);
+  if (!plan.data?.referentiel) return null;
+  return (
+    <>
+      {dit ? <Dit {...dit} /> : null}
+      <TableDesCodes
+        plan={plan.data}
+        modifiable={parametre}
+        onDit={setDit}
+        onChoisi={() =>
+          void qc.invalidateQueries({ queryKey: ["cab-plan-du-logiciel", cabinetId] })
+        }
+      />
+    </>
   );
 }
 
@@ -394,62 +652,67 @@ function Dit({ ok, texte }: { ok: boolean; texte: string }) {
   );
 }
 
-/** Déposer le fichier des comptes ou des journaux, exporté du logiciel. */
-function Depot({
-  nature,
-  nombre,
-  occupe,
-  onFichier,
+/**
+ * Le guide d'export, en cartes : les étapes du logiciel, une par carte, et le guide complet
+ * à un clic. Un logiciel sans guide écrit garde une phrase.
+ */
+function GuideEnCartes({
+  logiciel,
+  nom,
   onGuide,
 }: {
-  nature: "compte" | "journal";
-  nombre: number;
-  occupe: boolean;
-  onFichier: (f: File) => void;
-  onGuide: () => void;
+  logiciel: string;
+  nom: string;
+  onGuide: (n: "compte" | "journal") => void;
 }) {
   const { t } = useI18n();
-  const ref = useRef<HTMLInputElement>(null);
+  const cartes = CARTES_DU_GUIDE[logiciel];
   return (
-    <div className="cb-logiciel-depot" data-fait={nombre > 0 || undefined}>
-      <b>{t(nature === "compte" ? "cab.logiciel.depot.comptes" : "cab.logiciel.depot.journaux")}</b>
-      <span className="cb-note num">
-        {nombre > 0
-          ? t(nature === "compte" ? "cab.logiciel.nb.comptes" : "cab.logiciel.nb.journaux", {
-              count: nombre,
-            })
-          : t("cab.logiciel.depot.vide")}
-      </span>
-      <input
-        ref={ref}
-        type="file"
-        hidden
-        accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) onFichier(f);
-        }}
-      />
+    <div className="cb-guide-cartes">
+      {cartes ? (
+        <div className="cb-guide-grille">
+          {cartes.map(([geste, titre], i) => (
+            <button
+              key={titre}
+              type="button"
+              className="cb-guide-carte"
+              onClick={() => onGuide("compte")}
+            >
+              <span className="cb-guide-geste">{t(geste)}</span>
+              <span>
+                <b className="num">{i + 1}</b> · {t(titre)}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="cb-note">
+          {t("cab.logiciel.guide.autre", { menu: t("cab.logiciel.guide.menu.comptes") })}
+        </p>
+      )}
       <div className="cb-biblio-outils">
-        <button
-          type="button"
-          className="cb-bouton"
-          data-plein
-          disabled={occupe}
-          onClick={() => ref.current?.click()}
-        >
-          <FileUp className="h-4 w-4" aria-hidden />
-          {t("cab.logiciel.depot.choisir")}
+        <button type="button" className="cb-bouton" data-plein onClick={() => onGuide("compte")}>
+          <Eye className="h-4 w-4" aria-hidden />
+          {t("cab.logiciel.guide.voir", { logiciel: nom })}
         </button>
-        <button type="button" className="cb-bouton" data-petit onClick={onGuide}>
-          <HelpCircle className="h-4 w-4" aria-hidden />
-          {t("cab.logiciel.guide")}
+        <button type="button" className="cb-bouton" onClick={() => onGuide("journal")}>
+          {t("cab.logiciel.guide.journaux")}
         </button>
       </div>
     </div>
   );
 }
+
+/** Les cartes du guide : le geste vu dans le logiciel, puis l'étape. */
+const CARTES_DU_GUIDE: Readonly<Record<string, ReadonlyArray<readonly [MessageKey, MessageKey]>>> =
+  {
+    odoo: [
+      ["cab.logiciel.guide.odoo.geste.1", "cab.logiciel.guide.carte.1"],
+      ["cab.logiciel.guide.odoo.geste.2", "cab.logiciel.guide.carte.2"],
+      ["cab.logiciel.guide.odoo.geste.3", "cab.logiciel.guide.carte.3"],
+      ["cab.logiciel.guide.odoo.geste.4", "cab.logiciel.guide.carte.4"],
+    ],
+  };
 
 /** Les étapes pour exporter la liste du logiciel, une par une. */
 const ETAPES_DU_GUIDE: Readonly<Record<string, readonly MessageKey[]>> = {
@@ -621,15 +884,18 @@ function ChoixDuCode({
   code,
   referentielId,
   occupe,
+  tous: toujoursTous = false,
   onChoisir,
 }: {
   code: CodeTraduit;
   referentielId: string;
   occupe: boolean;
+  /** Seulement la liste complète : les candidats sont déjà en boutons à côté. */
+  tous?: boolean;
   onChoisir: (cible: string) => void;
 }) {
   const { t } = useI18n();
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(toujoursTous);
   const tous = useQuery({
     queryKey: ["cab-codes-du-logiciel", referentielId, code.nature],
     queryFn: () => office().exports.codesDuLogiciel(referentielId, code.nature),
@@ -650,7 +916,9 @@ function ChoixDuCode({
         disabled={occupe}
         onChange={(e) => e.target.value && onChoisir(e.target.value)}
       >
-        <option value="">{t("cab.logiciel.codes.choisir.vide")}</option>
+        <option value="">
+          {t(toujoursTous ? "cab.logiciel.codes.autres" : "cab.logiciel.codes.choisir.vide")}
+        </option>
         {code.traduit && !options.some((o) => o.code === code.traduit) ? (
           <option value={code.traduit}>
             {code.traduit} · {code.libelleTraduit ?? ""}

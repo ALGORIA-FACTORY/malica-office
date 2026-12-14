@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import type {
+  ApercuDeLot,
   ExportGenere,
   LotDEcritures,
   PlanDuLogiciel,
@@ -96,7 +97,7 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
 
   const plan = (client: string | null) =>
     s.fait("expert", "exports.planDuLogiciel", s.cabinet, client, AU) as Promise<PlanDuLogiciel>;
-  const importer = (client: string | null, nature: string, nom: string, contenu: string) =>
+  const importer = (client: string | null, nature: string | null, nom: string, contenu: string) =>
     s.fait(
       "expert",
       "exports.importerLePlan",
@@ -118,6 +119,18 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
       [ecriture],
       format,
     ) as Promise<ExportGenere & { numero: number }>;
+  const apercu = (format: string) =>
+    s.fait(
+      "expert",
+      "exports.apercuDuLot",
+      s.cabinet,
+      s.pme,
+      DU,
+      AU,
+      "format_d_import",
+      [ecriture],
+      format,
+    ) as Promise<ApercuDeLot>;
   const formatOdoo = (logiciel: "odoo" | "sage") =>
     s.fait("expert", "exports.enregistrerFormatDImport", s.cabinet, {
       id: null,
@@ -155,8 +168,20 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
 
     const v1 = await importer(s.pme, "compte", "plan.csv", base64(COMPTES_ODOO));
     assert.deepEqual([v1.version, v1.comptes, v1.journaux], [1, 3, 0]);
-    const v2 = await importer(s.pme, "journal", "journaux.xlsx", base64(journauxOdoo()));
+    const v2 = await importer(s.pme, null, "journaux.xlsx", base64(journauxOdoo()));
     assert.deepEqual([v2.version, v2.comptes, v2.journaux], [2, 3, 5], "les comptes repris");
+
+    const dossiers = (await s.fait(
+      "expert",
+      "exports.logicielsDesDossiers",
+      s.cabinet,
+      AU,
+    )) as Array<{ client: string; logiciel: string | null }>;
+    assert.equal(
+      dossiers.find((d) => d.client === s.pme)?.logiciel,
+      "odoo",
+      "la pastille du client montre son logiciel",
+    );
 
     const p = await plan(s.pme);
     assert.equal(p.mode, "par_client");
@@ -187,6 +212,11 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
     const sage = await formatOdoo("sage");
     await assert.rejects(genererLot(sage), /refus\.lot\.format_du_logiciel/);
     await assert.rejects(genererLot(odoo), /refus\.lot\.code_non_traduit/);
+    // L'aperçu ne refuse pas : il compte le code à choisir, et le lot reste à faire.
+    const avant = await apercu(odoo);
+    assert.equal(avant.controles.codesManquants, 1);
+    assert.equal(avant.controles.equilibre, true);
+    assert.equal(avant.ecritures, 1);
 
     const ref = (await plan(s.pme)).referentiel!.id;
     versionDeux = ref;
@@ -197,7 +227,14 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
     await s.fait("expert", "exports.choisirUnCode", ref, "compte", "401", "401100");
     assert.equal((await plan(s.pme)).codes.find((c) => c.code === "401")?.origine, "choisi");
 
+    const pret = await apercu(odoo);
+    assert.equal(pret.controles.codesManquants, 0);
+    assert.equal(pret.controles.uniques, true);
+    assert.equal(pret.apercu[0]!.journal, "BILL", "l'aperçu est dans les codes du logiciel");
+    assert.deepEqual(pret.contacts?.entete, ["name", "vat", "is_company"]);
     const lot = await genererLot(odoo);
+    assert.equal(lot.numero, pret.numero, "le lot prend le numéro annoncé");
+    assert.equal(pret.apercu[0]!.reference, `${String(lot.numero).padStart(3, "0")}-0001`);
     const [entete, ...lignes] = lot.contenu.trimEnd().split("\r\n");
     assert.equal(
       entete,

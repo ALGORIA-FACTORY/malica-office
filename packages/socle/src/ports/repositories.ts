@@ -4161,6 +4161,44 @@ export interface CodeTraduit {
  * Le plan du logiciel d'une portée (un dossier, ou tous les clients) : le mode choisi par le
  * Responsable, le logiciel, ses choix datés, la version courante du plan, et les codes.
  */
+/** Le logiciel d'un dossier suivi : la pastille du client le montre. */
+export interface LogicielDuDossier {
+  client: string;
+  logiciel: string | null;
+}
+
+/** Une ligne d'écriture telle que l'aperçu la montre, dans les codes du logiciel. */
+export interface LigneDApercu {
+  journal: string;
+  date: string;
+  reference: string;
+  partenaire: string;
+  compte: string;
+  libelle: string;
+  debit: string;
+  credit: string;
+}
+
+/** L'aperçu d'un lot avant qu'il sorte : ses premières lignes, ses contacts, ses contrôles. */
+export interface ApercuDeLot {
+  /** Le numéro que le lot prendrait. */
+  numero: number;
+  logiciel: string | null;
+  ecritures: number;
+  lignes: number;
+  apercu: LigneDApercu[];
+  contacts: { entete: string[]; apercu: string[][]; total: number } | null;
+  controles: {
+    equilibre: boolean;
+    debit: string;
+    credit: string;
+    codesManquants: number;
+    planAbsent: boolean;
+    autreLogiciel: boolean;
+    uniques: boolean;
+  };
+}
+
 export interface PlanDuLogiciel {
   /** `un` : un seul plan pour tous les clients ; `par_client` ; rien tant que personne n'a choisi. */
   mode: "un" | "par_client" | null;
@@ -4389,7 +4427,17 @@ export interface ExportsRepository {
     format: FormatDeLot,
     ecritures: string[],
     formatDImportId?: string | null,
-  ): Promise<ExportGenere & { numero: number }>;
+  ): Promise<ExportGenere & { numero: number; lot: string }>;
+  /** Ce que le lot sortirait, avec ses contrôles, sans rien inscrire. */
+  apercuDuLot(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: FormatDeLot,
+    ecritures: string[],
+    formatDImportId?: string | null,
+  ): Promise<ApercuDeLot>;
   /** Les formats d'import du cabinet, et les champs qu'une colonne peut porter. */
   formatsDImport(cabinetTenantId: string): Promise<FormatDImport[]>;
   champsDImport(locale: string): Promise<ChampDImport[]>;
@@ -4418,6 +4466,8 @@ export interface ExportsRepository {
   /** Les contacts (tiers) d'un lot, dans le fichier que son logiciel importe. */
   contactsDuLot(cabinetTenantId: string, lotId: string): Promise<ExportGenere>;
   logicielsComptables(locale: string): Promise<LogicielComptable[]>;
+  /** Le logiciel de chaque dossier suivi, au jour dit. */
+  logicielsDesDossiers(cabinetTenantId: string, jour: string): Promise<LogicielDuDossier[]>;
   /** Le plan du logiciel d'un dossier, ou de tous les clients (`null`), au jour dit. */
   planDuLogiciel(
     cabinetTenantId: string,
@@ -4434,11 +4484,14 @@ export interface ExportsRepository {
     logiciel: string | null,
     effetLe: string,
   ): Promise<void>;
-  /** Importe les comptes ou les journaux exportés du logiciel (classeur ou CSV, en base 64). */
+  /**
+   * Importe les comptes ou les journaux exportés du logiciel (classeur ou CSV, en base 64).
+   * Sans nature, le fichier la dit : des codes tout en chiffres sont des comptes.
+   */
   importerLePlan(
     cabinetTenantId: string,
     clientTenantId: string | null,
-    nature: "compte" | "journal",
+    nature: "compte" | "journal" | null,
     nomDeFichier: string,
     contenuBase64: string,
   ): Promise<PlanImporte>;

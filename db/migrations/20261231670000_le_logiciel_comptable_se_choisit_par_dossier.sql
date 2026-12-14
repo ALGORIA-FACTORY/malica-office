@@ -832,6 +832,34 @@ alter function public.traductions_du_lot_lire(uuid, uuid, date, uuid[]) owner to
 revoke all on function public.traductions_du_lot_lire(uuid, uuid, date, uuid[]) from public, anon;
 grant execute on function public.traductions_du_lot_lire(uuid, uuid, date, uuid[]) to authenticated;
 
+/*
+ * Le logiciel de chaque dossier suivi, au jour dit : les pastilles des clients le montrent
+ * (Odoo, Sage), d'une seule lecture. Un dossier sans logiciel rend `null`.
+ */
+create or replace function public.logiciels_des_dossiers_lire(p_cabinet uuid, p_jour date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or p_cabinet not in (select app.member_orgs()) then
+    raise exception 'refus.introuvable.cabinet' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'client', m.client,
+             'logiciel', (select l.logiciel from app.logiciel_du_dossier(p_cabinet, m.client, p_jour) l))
+           order by m.client)
+      from (select distinct x as client from app.export_mandats(p_cabinet, null) x) m), '[]'::jsonb);
+end
+$$;
+
+alter function public.logiciels_des_dossiers_lire(uuid, date) owner to portier;
+revoke all on function public.logiciels_des_dossiers_lire(uuid, date) from public, anon;
+grant execute on function public.logiciels_des_dossiers_lire(uuid, date) to authenticated;
+
 -- --- 7. Le lot fige son référentiel et ses traductions ----------------------------------------
 
 alter table collab.lots_d_ecritures

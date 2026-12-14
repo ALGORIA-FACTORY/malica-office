@@ -37,7 +37,8 @@ import {
   SignalLight,
   EnTeteCabinet,
 } from "@/components/malica/office-ui";
-import { PlanEtCodes } from "@/components/malica/plan-du-logiciel";
+import { CodesDuPlan, PlanEtCodes } from "@/components/malica/plan-du-logiciel";
+import { usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
@@ -150,19 +151,27 @@ function PlanComptable() {
       : []),
   ].join(" · ");
 
-  // Les deux panneaux sont longs : repliés, la page se lit d'un coup d'œil.
-  // Les boutons du masthead les ouvrent et y mènent.
-  const [voirRoles, setVoirRoles] = useState(false);
+  // Trois vues sous le parcours (maquette L1) : les comptes, les comptes par rôle, et les
+  // codes du logiciel quand un seul plan sert tous les clients.
+  const [vue, setVue] = useState<"comptes" | "roles" | "codes">("comptes");
   const [voirTiers, setVoirTiers] = useState(false);
-  const rolesRef = useRef<HTMLDivElement>(null);
-  const tiersRef = useRef<HTMLDivElement>(null);
-
-  function montrer(section: "roles" | "tiers") {
-    if (section === "roles") setVoirRoles(true);
-    else setVoirTiers(true);
-    const cible = section === "roles" ? rolesRef.current : tiersRef.current;
-    cible?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  const planDuLogiciel = usePlanDuLogiciel(org.id, null);
+  const logiciels = useQuery({
+    queryKey: ["cab-logiciels-comptables", locale],
+    queryFn: () => office().exports.logicielsComptables(locale),
+  });
+  const pl = planDuLogiciel.data;
+  const avecCodes = pl?.mode === "un" && pl.referentiel !== null;
+  const nomDuLogiciel =
+    (logiciels.data ?? []).find((l) => l.code === pl?.logiciel)?.libelle ?? pl?.logiciel ?? "";
+  const vues = [
+    { id: "comptes" as const, libelle: t("cab.plan.vue.comptes") },
+    { id: "roles" as const, libelle: t("cab.plan.vue.roles") },
+    ...(avecCodes
+      ? [{ id: "codes" as const, libelle: t("cab.plan.vue.codes", { logiciel: nomDuLogiciel }) }]
+      : []),
+  ];
+  const vueVue = vue === "codes" && !avecCodes ? "comptes" : vue;
 
   return (
     <div className="cab-lisible space-y-8">
@@ -171,43 +180,34 @@ function PlanComptable() {
         surtitre={<>{kicker}</>}
         titre={<>{t("plan.title")}</>}
         chapeau={<>{t("cab.plan.principe")}</>}
-      >
-        <div className="mt-5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-expanded={voirRoles}
-            onClick={() => montrer("roles")}
-            className={cn(BOUTON, "bg-card py-1.5")}
-          >
-            {t("plan.roles.title")}
-          </button>
-          <button
-            type="button"
-            aria-expanded={voirTiers}
-            onClick={() => montrer("tiers")}
-            className={cn(BOUTON, "bg-card py-1.5")}
-          >
-            {t("plan.tiers.title")}
-          </button>
-        </div>
-      </EnTeteCabinet>
+      />
 
       {/* ---- le logiciel : un plan pour tous, ou un par client (14 décembre 2026) */}
       <PlanEtCodes cabinetId={org.id} clientId={null} />
 
-      <PlanDuCabinet comptes={comptes} classes={classes} chargement={plan.isPending} />
+      <div className="cb-biblio-outils" role="group" aria-label={t("plan.title")}>
+        {vues.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            aria-pressed={vueVue === v.id}
+            onClick={() => setVue(v.id)}
+            className="cb-puce"
+          >
+            {v.libelle}
+          </button>
+        ))}
+      </div>
 
-      <div ref={rolesRef}>
-        <Roles
-          comptes={comptes}
-          classes={classes}
-          ouvert={voirRoles}
-          onBascule={() => setVoirRoles((v) => !v)}
-        />
-      </div>
-      <div ref={tiersRef}>
-        <TiersDuDossier ouvert={voirTiers} onBascule={() => setVoirTiers((v) => !v)} />
-      </div>
+      {vueVue === "comptes" ? (
+        <PlanDuCabinet comptes={comptes} classes={classes} chargement={plan.isPending} />
+      ) : null}
+      {vueVue === "roles" ? (
+        <Roles comptes={comptes} classes={classes} ouvert onBascule={() => setVue("comptes")} />
+      ) : null}
+      {vueVue === "codes" ? <CodesDuPlan cabinetId={org.id} /> : null}
+
+      <TiersDuDossier ouvert={voirTiers} onBascule={() => setVoirTiers((v) => !v)} />
     </div>
   );
 }

@@ -136,6 +136,7 @@
     "rechercherHybride"
   ],
   "exports": [
+    "apercuDuLot",
     "archiverFormatDImport",
     "champsDImport",
     "choisirLeLogiciel",
@@ -153,6 +154,7 @@
     "historique",
     "importerLePlan",
     "logicielsComptables",
+    "logicielsDesDossiers",
     "lots",
     "planDuLogiciel",
     "retelechargerLot"
