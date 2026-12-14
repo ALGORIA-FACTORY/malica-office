@@ -39,13 +39,13 @@ describe("une pièce sans proposition admet une écriture libre", { skip: !pool 
       assert.equal(par["libre"]!.sans_journal, 0, "un type libre a son journal");
       const { rows: incoherents } = await db.query(
         `select code from ref.document_types
-          where porte_ecriture <> (issue = 'proposee')
+          where (porte_ecriture and issue <> 'proposee')
              or (famille = 'non_comptable' and issue <> 'jamais')`,
       );
       assert.deepEqual(
         incoherents,
         [],
-        "porte_ecriture reflète l'issue ; le non comptable, jamais",
+        "un type qui porte l'écriture est proposé ; le non comptable, jamais",
       );
     } finally {
       db.release();

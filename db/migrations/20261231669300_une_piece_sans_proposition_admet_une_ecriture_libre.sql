@@ -4,15 +4,20 @@
 --   * Malica ne propose une écriture que pour peu de types, pour ne pas faire d'erreurs ;
 --   * sur une pièce sans proposition (un PV d'AGE, une déclaration...), la proposition est
 --     grisée et un interrupteur ouvre une écriture libre, autant de lignes que voulu ;
---   * l'interrupteur s'ouvre pour tout, sauf les documents non comptables.
+--   * l'interrupteur s'ouvre pour tout, sauf les documents non comptables ;
+--   * l'écriture est proposée pour les factures, l'avoir et les frais bancaires du relevé.
 --
 -- Jusqu'ici, `porte_ecriture` disait tout : la base refusait toute écriture sur une pièce d'un
 -- type sans proposition, et le comptable devait retyper un PV en facture. Chaque type reçoit
 -- désormais son issue (`ref.document_types.issue`) :
---   proposee   le moteur propose l'écriture (factures) ; `porte_ecriture` en reste le reflet ;
+--   proposee   le moteur propose l'écriture : les factures, et l'avoir, en contre-passation de
+--              sa facture d'origine (`ecriture-d-avoir.ts`, existant depuis le 1er novembre 2026) ;
 --   reglement  la pièce prouve un paiement ; l'écriture naît du parcours des règlements ;
 --   libre      rien n'est proposé ; le comptable peut saisir une écriture, dans `journal_libre` ;
 --   jamais     la pièce se classe, sans écriture.
+-- `porte_ecriture` garde son sens propre : le TYPE dit à lui seul le côté d'une facture (achat
+-- ou vente), et le côté est réservé au cabinet. L'avoir ne le dit pas (son côté se tranche) :
+-- il est proposé sans porter l'écriture au sens de `porte_ecriture`.
 -- L'issue et le journal sont des données du référentiel : rien n'est écrit dans le code.
 -- Le dépôt d'un justificatif à saisir (`document_deposer`, p_a_saisir) suit l'issue.
 
@@ -23,7 +28,7 @@ alter table ref.document_types
   add column journal_libre text references ref.journals (code);
 
 update ref.document_types set issue = case
-    when porte_ecriture then 'proposee'
+    when porte_ecriture or code = 'avoir' then 'proposee'
     when code in ('justificatif_paiement', 'recu_de_paiement') then 'reglement'
     when famille = 'non_comptable'
       or code in ('bon_livraison', 'carte_identification_fiscale', 'extrait_rne') then 'jamais'
@@ -36,7 +41,7 @@ alter table ref.document_types
   add constraint document_types_issue_check
     check (issue in ('proposee', 'reglement', 'libre', 'jamais')),
   add constraint document_types_issue_et_porte_ecriture
-    check (porte_ecriture = (issue = 'proposee')),
+    check (not porte_ecriture or issue = 'proposee'),
   add constraint document_types_journal_libre_si_libre
     check ((issue = 'libre') = (journal_libre is not null));
 
@@ -100,7 +105,7 @@ begin
       end if;
 
       /*
-       * Une écriture proposée (facture, `issue = 'proposee'`), ou une écriture
+       * Une écriture proposée (facture, avoir : `issue = 'proposee'`), ou une écriture
        * libre sur une pièce sans proposition (`issue = 'libre'`), dans le seul
        * journal que le référentiel lui donne (`journal_libre`).
        */

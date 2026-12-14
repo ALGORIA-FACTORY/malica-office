@@ -1069,11 +1069,11 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       );
   });
   /*
-   * Revue de #523 : un avoir dont le type est confirmé (« avoir », qui ne porte
-   * pas d'écriture) ne se force pas, et une pièce forcée ne change plus de
-   * type : aucune écriture prise en charge ne porte le type « avoir ».
+   * Revue de #523 : une pièce forcée ne change plus de type. Décision du dirigeant (14 décembre
+   * 2026) : l'avoir est un type PROPOSÉ (`ref.document_types.issue`) ; un avoir dont le type est
+   * confirmé se saisit donc comme sa contre-passation, et la base l'inscrit.
    */
-  it("un avoir de type confirmé ne se force pas, une pièce forcée ne devient pas un avoir", async () => {
+  it("un avoir de type confirmé s'inscrit, une pièce forcée ne devient pas un avoir", async () => {
     const s = await monter();
     await factureValidee(s, `F-${s.m}-T7`);
     const lignes = (id: string) => ({
@@ -1108,10 +1108,7 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     const type = await avoir(s, `AV-${s.m}-T7A`, { factureDOrigine: `F-${s.m}-T7` });
     await rpc(s.dirigeant, "capture.preciser", type, "document_kind", "avoir");
     await rpc(s.expert, "office.trancherLeSens", type, "facture_achat");
-    await assert.rejects(
-      rpc(s.expert, "office.forcer", lignes(type)),
-      /refus\.inscription\.type_sans_ecriture/,
-    );
+    await rpc(s.expert, "office.forcer", lignes(type));
     const force = await avoir(s, `AV-${s.m}-T7B`, { factureDOrigine: `F-${s.m}-T7` });
     await rpc(s.expert, "office.forcer", lignes(force));
     await assert.rejects(rpc(s.dirigeant, "capture.preciser", force, "document_kind", "avoir"));
