@@ -106,7 +106,9 @@ pub struct Domaine {
 impl Domaine {
     pub fn new(jetons: &[Jeton]) -> Self {
         let mut valeurs: BTreeMap<i64, Valeur> = BTreeMap::new();
-        for (i, j) in jetons.iter().enumerate() {
+        // Un morceau d'un jeton collé (découpe multiple, Lot 3) n'est candidat qu'à une
+        // cellule de ligne d'articles : jamais à un champ du pied.
+        for (i, j) in jetons.iter().enumerate().filter(|(_, j)| j.origine.is_none()) {
             for l in &j.montants {
                 let e = valeurs.entry(l.v).or_insert(Valeur {
                     forte: false,

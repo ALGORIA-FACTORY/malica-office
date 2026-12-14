@@ -30,7 +30,8 @@ fn grille(prix_ttc: bool) -> Value {
     preuves.retain(|p| p["code"] != "lettres");
     preuves.push(json!({"code": "lettres", "expression": {"op": "lettres", "champ": "montant_en_lettres", "egal_a": ["total_ttc"]}}));
     let mut lignes = json!({"op": "lignes", "designation": "designation", "quantite": "quantite",
-                            "prix": "prix_unitaire_ht", "montant": "montant_ligne_ht", "total": "total_ht"});
+                            "prix": "prix_unitaire_ht", "montant": "montant_ligne_ht", "total": "total_ht",
+                            "formes": ["produit", "produit_remise", "produit_ttc"]});
     if prix_ttc {
         lignes["prix_ttc"] = json!("prix_unitaire_ttc?");
     }

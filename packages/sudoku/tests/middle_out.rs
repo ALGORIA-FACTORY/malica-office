@@ -164,6 +164,8 @@ fn empreinte(v: &Value) -> String {
 fn centre(o: &Value) -> Value {
     let mut o = o.clone();
     o.as_object_mut().unwrap().remove("lignes");
+    // la trace des abstentions (Lot 1, 14 décembre 2026) ne porte aucune décision
+    o.as_object_mut().unwrap().remove("abstention");
     o["preuves"].as_object_mut().unwrap().remove(PREUVE_LIGNES);
     o
 }
@@ -171,6 +173,12 @@ fn centre(o: &Value) -> Value {
 /// Les lignes sans le statut de cellule (absent de la stratégie de toujours).
 fn lignes_sans_statut(o: &Value) -> Value {
     let mut l = o["lignes"].clone();
+    // la trace des lignes (Lot 1, 14 décembre 2026) ne porte aucune décision
+    if let Some(m) = l.as_object_mut() {
+        for k in ["pourquoi", "montants_non_cites", "appuis_disjoints"] {
+            m.remove(k);
+        }
+    }
     if let Some(inst) = l["instances"].as_array_mut() {
         for i in inst {
             for (_, c) in i.as_object_mut().unwrap().iter_mut() {

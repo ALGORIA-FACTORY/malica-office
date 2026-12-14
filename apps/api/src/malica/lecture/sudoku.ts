@@ -49,7 +49,9 @@ import {
   type Grille,
   type JetonDuSudoku,
   type LectureDeMontant,
+  type LexiqueDesLignes,
   type MarqueDuSudoku,
+  type OmbreDuSudoku,
   type PackDuSudoku,
   type RefDeJeton,
   type SortieDuSudoku,
@@ -224,7 +226,8 @@ export function jetonsDuSudoku(
    * les formats d'identifiants du pack (`ref.identifiant_formats`), quand on les a.
    */
   contexte: Pick<ContexteDuSudoku, "regles" | "grille" | "datesHorsPiece"> & {
-    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats">;
+    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats" | "lexique_des_lignes">;
+    readonly ombre?: Pick<OmbreDuSudoku, "decoupe_multiple">;
   },
   /**
    * Le relevé vient d'un lecteur GÉNÉRATIF (`vision`, le modèle des cas difficiles) : il ne
@@ -243,6 +246,8 @@ export function jetonsDuSudoku(
   const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
+  // La découpe multiple ne se lit que pour sa passe d'ombre (Lot 3) : éteinte, rien ne change.
+  const lexique = contexte.ombre?.decoupe_multiple ? contexte.pack?.lexique_des_lignes : undefined;
   return plan.map((t, i) => ({
     page: t.page,
     ordinal: t.ordinal,
@@ -264,6 +269,7 @@ export function jetonsDuSudoku(
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
     ...(lettres.has(cleDeJeton(t)) ? { lettres: lettres.get(cleDeJeton(t))! } : {}),
     ...decoupesDe(t.text, devise),
+    ...(lexique ? segmentsDe(t.text, devise, lexique) : {}),
   }));
 }
 
@@ -366,11 +372,65 @@ function decoupesDe(
   return decoupes.length > 0 ? { decoupes } : {};
 }
 
+/**
+ * La DÉCOUPE MULTIPLE d'un jeton où l'OCR a collé plusieurs cellules d'une rangée autour
+ * d'un signe ou d'un préfixe du lexique des lignes (Lot 3, mode ombre) : « 9×37,679T7% »
+ * se coupe en « 9 » | « × » | « 37,679 » | « T7% ». Une coupe ne se fait qu'entre un
+ * chiffre et un signe (« 9×3 », jamais « Taxe »), ou entre un chiffre et un préfixe suivi
+ * d'un chiffre (« 679T7 »). Chaque morceau est lu par le lecteur de montants de
+ * production, ici, jamais par le moteur (règle ①) ; le moteur ne s'en sert que dans sa
+ * passe d'ombre. Rien n'est rendu quand moins de deux morceaux portent un chiffre.
+ */
+export function segmentsDe(
+  texte: string,
+  devise: DeviseLue,
+  lexique: Pick<LexiqueDesLignes, "operateurs_produit" | "prefixes_taux">,
+): Pick<JetonDuSudoku, "segments"> {
+  const c = [...texte];
+  const chiffre = (k: number) => k >= 0 && k < c.length && /\p{Nd}/u.test(c[k]!);
+  const a = (k: number, forme: string) => c.slice(k, k + [...forme].length).join("") === forme;
+  // les plus longues formes d'abord : « TVA » avant « T »
+  const parLongueur = (f: readonly string[]) =>
+    f.filter((x) => x.length > 0).sort((x, y) => [...y].length - [...x].length || (x < y ? -1 : 1));
+  const signes = parLongueur(lexique.operateurs_produit);
+  const prefixes = parLongueur(lexique.prefixes_taux);
+  const coupes: { debut: number; fin: number }[] = [];
+  let debut = 0;
+  for (let k = 1; k < c.length; k++) {
+    if (!chiffre(k - 1)) continue;
+    const signe = signes.find((s) => a(k, s) && chiffre(k + [...s].length));
+    if (signe) {
+      coupes.push({ debut, fin: k }, { debut: k, fin: k + [...signe].length });
+      debut = k + [...signe].length;
+      k = debut;
+      continue;
+    }
+    const prefixe = prefixes.find((p) => a(k, p) && chiffre(k + [...p].length));
+    if (prefixe) {
+      coupes.push({ debut, fin: k });
+      debut = k;
+    }
+  }
+  if (coupes.length === 0) return {};
+  coupes.push({ debut, fin: c.length });
+  const segments = coupes.map((s) => {
+    const morceau = c.slice(s.debut, s.fin).join("");
+    return { ...s, texte: morceau, montants: montantsDuJeton(morceau, devise) };
+  });
+  return segments.filter((s) => /\p{Nd}/u.test(s.texte)).length >= 2 ? { segments } : {};
+}
+
 /* ===================================================== LA GRILLE ET LE PACK = */
 
 export interface ContexteDuSudoku {
   /** Le jour où les règles se lisent : la date de la pièce, à défaut sa réception. */
   readonly jour: string;
+  /**
+   * Les essais en mode ombre (`lecture.ombre_*`) : transmis au moteur, sans effet sur la
+   * décision ; une passe d'ombre rend sa sortie à part (`ombre` de la sortie), que l'API ne
+   * lit pas. Absent : aucun essai.
+   */
+  readonly ombre?: OmbreDuSudoku;
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -475,6 +535,7 @@ export async function lireLeContexteDuSudoku(
     titres,
     motifs,
     grillesDesTypes,
+    lexique,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -514,7 +575,8 @@ export async function lireLeContexteDuSudoku(
         where pack_version_id = $1
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
-                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre')
+                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
+                       'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -625,6 +687,16 @@ export async function lireLeContexteDuSudoku(
         order by code`,
       [packId, jour],
     ),
+    // Le lexique des lignes d'articles (migration 20261231669200) : ce que le moteur reconnaît
+    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli. Une forme en mode `ombre`
+    // (migration 20261231669300) ne sert qu'à la passe d'ombre.
+    db.query<{ genre: string; forme: string; mode: string }>(
+      `select genre, forme, mode from ref_lexique_des_lignes_v
+        where pack_version_id = $1
+          and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+        order by genre, forme`,
+      [packId, jour],
+    ),
   ]);
   const titresDesGrilles = titres.rows.filter((t) => t.domaine !== "date_hors_piece");
 
@@ -732,6 +804,7 @@ export async function lireLeContexteDuSudoku(
           : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
+      ...lexiqueDesLignes(lexique.rows.filter((l) => l.mode === "actif")),
       charges: [...parCode.values()],
       formats: Object.fromEntries(formats.rows.map((f) => [f.kind, f.pattern])),
       apparences: Object.fromEntries(
@@ -765,6 +838,43 @@ export async function lireLeContexteDuSudoku(
       .map((t) => t.forme)
       .filter((forme) => !reperesDeDate.some((r) => comparable(r) === comparable(forme))),
     grillesDesTypes: grillesDesTypes.rows,
+    ombre: {
+      decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
+      // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
+      // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
+      ...(param("lecture.ombre_lexique_des_lignes") === 1 &&
+      lexique.rows.some((l) => l.mode === "ombre")
+        ? lexiqueDesLignes(lexique.rows)
+        : {}),
+    },
+  };
+}
+
+/**
+ * Le lexique des lignes du pack, par genre. Sans ligne en base, rien : le moteur n'évalue
+ * alors pas la preuve `lignes` (il n'a aucune valeur de repli).
+ */
+export function lexiqueDesLignes(
+  lignes: readonly { readonly genre: string; readonly forme: string }[],
+): { lexique_des_lignes?: LexiqueDesLignes } {
+  if (lignes.length === 0) return {};
+  // Un ensemble par genre, rangé par point de code : la collation de la base n'y entre pas.
+  const de = (genre: string) =>
+    lignes
+      .filter((l) => l.genre === genre)
+      .map((l) => l.forme)
+      .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+  const motif = de("motif_pourcentage")[0];
+  return {
+    lexique_des_lignes: {
+      ...(motif === undefined ? {} : { motif_pourcentage: motif }),
+      marques_pourcentage: de("marque_pourcentage"),
+      annotations_ouvrantes: de("annotation_ouvrante"),
+      annotations_fermantes: de("annotation_fermante"),
+      mots_d_une_lettre: de("mot_d_une_lettre"),
+      operateurs_produit: de("operateur_produit"),
+      prefixes_taux: de("prefixe_taux"),
+    },
   };
 }
 
@@ -988,6 +1098,7 @@ export function resoudreLaPiece(
     ...(marques?.length ? { marques } : {}),
     ...(texteExact ? { texte_exact: true } : {}),
     ...(lecteurGeneratif ? { lecteur_generatif: true } : {}),
+    ...(contexte.ombre ? { ombre: contexte.ombre } : {}),
   };
   // Une preuve peut nommer le champ (`si_annoncee`) dont le libellé doit se lire sur la pièce pour
   // que sa variante serve : sans lui, la variante prouverait ce que sa jumelle prouve déjà, et la

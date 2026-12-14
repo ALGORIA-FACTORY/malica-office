@@ -76,6 +76,19 @@ export interface JetonDuSudoku {
     readonly gauche: number;
     readonly droite: readonly LectureDeMontant[];
   }[];
+  /**
+   * La découpe multiple (Lot 3, mode ombre) : les morceaux d'un jeton où l'OCR a collé
+   * plusieurs cellules autour d'un signe ou d'un préfixe du lexique (« 9×37,679T7% » =
+   * « 9 » | « × » | « 37,679 » | « T7% »). `debut` et `fin` : les caractères du texte du
+   * jeton (fin exclue). Chaque morceau est lu par le lecteur de montants de production.
+   * Seule la passe d'ombre `ombre.decoupe_multiple` s'en sert.
+   */
+  readonly segments?: readonly {
+    readonly debut: number;
+    readonly fin: number;
+    readonly texte: string;
+    readonly montants: readonly LectureDeMontant[];
+  }[];
 }
 
 export interface ChampDeGrille {
@@ -131,12 +144,44 @@ export interface Grille {
   readonly titres?: readonly string[];
 }
 
+/** Ce que le moteur reconnaît d'écrit sur une rangée d'articles, par genre. */
+export interface LexiqueDesLignes {
+  /** Groupes nommés `e` (entier), `d` (décimales) ou `e2` (« %7 »). */
+  readonly motif_pourcentage?: string;
+  readonly marques_pourcentage: readonly string[];
+  readonly annotations_ouvrantes: readonly string[];
+  readonly annotations_fermantes: readonly string[];
+  readonly mots_d_une_lettre: readonly string[];
+  /** Les signes entre la quantité et le prix, et les préfixes d'un taux (Lot 2b). */
+  readonly operateurs_produit: readonly string[];
+  readonly prefixes_taux: readonly string[];
+}
+
+/** Les essais en mode ombre : allumés, ils ne changent jamais la décision active. */
+export interface OmbreDuSudoku {
+  /**
+   * La découpe multiple (Lot 3) : allumée, le moteur rejoue la pièce avec les `segments`
+   * des jetons collés et rend cette sortie dans `ombre.decoupe_multiple`.
+   */
+  readonly decoupe_multiple: boolean;
+  /**
+   * Le lexique des lignes de la passe d'ombre (Lot 2b) : présent, le moteur rejoue la pièce
+   * avec lui et rend cette sortie dans `ombre.lexique_des_lignes`, sans changer la décision.
+   */
+  readonly lexique_des_lignes?: LexiqueDesLignes;
+}
+
 export interface PackDuSudoku {
   readonly decimales: number;
   readonly tolerance: number;
   readonly baremes: Readonly<Record<string, readonly { code: string; ppm: number }[]>>;
   /** Les codes des taux nuls de chaque barème : ils nomment la part exonérée, jamais un calcul. */
   readonly taux_nuls?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Le lexique des lignes (`ref.lexique_des_lignes`). Absent : la preuve `lignes` n'est pas
+   * évaluée (le moteur n'a aucune valeur de repli).
+   */
+  readonly lexique_des_lignes?: LexiqueDesLignes;
   readonly charges: readonly {
     code: string;
     /** Le montant standard ; gardé pour compatibilité, il compte parmi les admis. */
@@ -219,6 +264,10 @@ export interface EntreeDuSudoku {
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   readonly plafond?: number;
+  /** Plafond de chaque recherche du diagnostic d'une abstention (trace) ; défaut du moteur sinon. */
+  readonly plafond_du_diagnostic?: number;
+  /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
+  readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
   readonly texte_exact?: boolean;
   /** Les jetons viennent d'un lecteur génératif (un modèle de vision) : ses sommes ne se prouvent pas seules. */
@@ -321,6 +370,20 @@ export interface SortieDuSudoku {
      * « lu, non vérifié », la lecture de nuit les reprend.
      */
     readonly complet?: boolean;
+    /** Pourquoi les lignes ne sont pas prouvées (trace, aucune décision). */
+    readonly pourquoi?:
+      | "attend_un_total_prouve"
+      | "somme_en_ecart"
+      | "plusieurs_sommes"
+      | "hors_budget"
+      | "aucune_rangee"
+      | "lexique_absent"
+      | "lexique_incomplet"
+      | "lexique_illisible";
+    /** Les montants lus forts qu'aucune ligne ni aucun champ ne cite, avec la raison de leur rangée. */
+    readonly montants_non_cites?: readonly MontantNonCite[];
+    /** Lignes prouvées : les appuis de chaque montant sont disjoints, le montant exclu. */
+    readonly appuis_disjoints?: boolean;
   } | null;
   /**
    * `signalee` : une seule affectation ferme l'arithmétique, mais une preuve de
@@ -345,6 +408,55 @@ export interface SortieDuSudoku {
    * peut trancher ; elle ne remplace jamais rien.
    */
   readonly duels?: readonly DuelDeJetons[];
+  /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */
+  readonly abstention?: Abstention;
+  /** Les passes d'ombre demandées (`entree.ombre`) : jamais la décision active. */
+  readonly ombre?: {
+    readonly lexique_des_lignes?: SortieDuSudoku;
+    readonly decoupe_multiple?: SortieDecoupee;
+  };
+}
+
+/**
+ * La passe d'ombre de la découpe multiple (Lot 3) : la pièce rejouée avec les morceaux des
+ * jetons collés. Une citation d'un morceau garde l'ordinal de son jeton et porte `segment`
+ * (son rang, à partir de 1) ; `segments` dit, pour chacun, les caractères du jeton qu'il lit.
+ */
+export interface SortieDecoupee {
+  readonly sortie: SortieDuSudoku;
+  readonly segments: readonly {
+    readonly page: number;
+    readonly ordinal: number;
+    readonly segment: number;
+    readonly debut: number;
+    readonly fin: number;
+    readonly texte: string;
+  }[];
+}
+
+/** Un montant lu fort qu'aucune ligne ni aucun champ ne cite. */
+export interface MontantNonCite {
+  readonly page: number;
+  readonly ordinal: number;
+  readonly valeur: string;
+  readonly raison: "seul_sur_sa_rangee" | "sans_triplet" | "plusieurs_triplets" | "rangee_ecartee";
+}
+
+/** Pourquoi une pièce n'est pas prouvée, en un genre fermé. */
+export interface Abstention {
+  readonly genre: "ambigu" | "refuse_par_une_garde" | "insuffisant" | "conflit" | "hors_budget";
+  /** `refuse_par_une_garde` : la garde qui a écarté une lecture qui fermait. */
+  readonly garde?: string;
+  /** `insuffisant` : les preuves que les jetons lus ne ferment pas même seules. */
+  readonly seules_impossibles?: readonly string[];
+  /** `conflit` : les preuves qui ne ferment pas ensemble (minimal quand `au_bout`). */
+  readonly contradiction?: readonly string[];
+  /** Le diagnostic est allé au bout sans toucher son plafond. */
+  readonly au_bout?: boolean;
+  /** `hors_budget` : le plafond atteint, celui de la recherche ou celui du diagnostic. */
+  readonly budget?: "recherche" | "diagnostic";
+  /** `ambigu` : les preuves indépendantes lues sur la pièce qui pourraient départager. */
+  readonly departage?: readonly string[];
 }
 
 /** Deux jetons d'un même champ en duel entre les solutions restantes. */
