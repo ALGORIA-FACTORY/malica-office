@@ -6936,6 +6936,9 @@ export const ar: Dict = {
   "refus.note_justificative.objet": "صِف موضوع القيد، في ثلاثة أحرف على الأقل.",
   "refus.note_justificative.introuvable":
     "لم يعد بالإمكان إعداد هذه المذكرة التبريرية: الوثيقة غير موجودة أو مختومة مسبقًا.",
+  "refus.papier.non_comptabilisee": "لا تُطبع للحفظ إلا الوثيقة المُرحَّلة محاسبيًا.",
+  "refus.papier.deja_imprimee": "هذه الوثيقة مطبوعة للحفظ مسبقًا: أعد طباعتها كنسخة مكررة.",
+  "refus.papier.pas_imprimee": "لا تُعلَّم كمحفوظة ورقيًا إلا الوثيقة المطبوعة للحفظ.",
   "pme.note.titre": "ملاحظة",
   "pme.note.ajouter": "إضافة ملاحظة إلى هذه الوثيقة",
   "pme.note.placeholder": "توضيح لك أو للمحاسب",

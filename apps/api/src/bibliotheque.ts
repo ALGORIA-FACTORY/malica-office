@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type {
   DocumentComptable,
+  StatutPapier,
   DossierComptable,
   ControlesComptables,
 } from "@malica/socle/ports/repositories";
@@ -134,6 +135,30 @@ export async function piecesComptabilisees(
 }
 
 /**
+ * Le statut papier de ces pièces pour ce cabinet : le dernier fait inscrit
+ * (`papier_des_pieces_v`) ; une pièce comptabilisée sans fait est « à classer ».
+ */
+export async function papierDesPieces(
+  db: Requete,
+  cabinetId: string,
+  pieces: readonly string[],
+  comptabilisees: ReadonlySet<string>,
+): Promise<Map<string, { papier: StatutPapier; papierLe: string | null }>> {
+  const papier = new Map<string, { papier: StatutPapier; papierLe: string | null }>();
+  if (pieces.length === 0) return papier;
+  const { rows } = await db.query<{ piece_id: string; etat: "imprimee" | "classee"; le: Date }>(
+    `select piece_id, etat, le from papier_des_pieces_v
+      where cabinet_id = $1 and piece_id = any($2::uuid[])`,
+    [cabinetId, pieces],
+  );
+  for (const r of rows)
+    papier.set(r.piece_id, { papier: r.etat, papierLe: new Date(r.le).toISOString() });
+  for (const id of comptabilisees)
+    if (!papier.has(id)) papier.set(id, { papier: "a_classer", papierLe: null });
+  return papier;
+}
+
+/**
  * Le mot du cabinet pour chaque document (Reçue · Vue · Corrigée · Retournée ·
  * Validée · Forcée), dérivé au Socle des mêmes faits que la file, et s'il est comptabilisé.
  */
@@ -151,11 +176,13 @@ async function avecStatuts(
     [ids],
   );
   const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);
+  const papier = await papierDesPieces(db, cabinetId, ids, comptabilisees);
   const faits = new Map(rows.map((r) => [r["id"] as string, r]));
   return documents.map((d) => ({
     ...d,
     statut: statutAuCabinet(d.status, faits.get(d.id)),
     comptabilisee: comptabilisees.has(d.id),
+    ...papier.get(d.id),
   }));
 }
 

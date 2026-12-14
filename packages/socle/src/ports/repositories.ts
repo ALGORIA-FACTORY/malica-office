@@ -3116,10 +3116,18 @@ export interface SupervisionRepository {
    * de la file, « Classée » ; une écriture prise en charge plus tard passe avant.
    */
   classerSansEcriture(pieceId: string, type: string): Promise<{ id: string }>;
+  /**
+   * Le comptable a rangé ces copies imprimées pour classer : elles passent « classées sur
+   * papier ». La base refuse le tout si une seule n'est pas imprimée pour classer.
+   */
+  marquerClasseesSurPapier(cabinetId: string, pieces: string[]): Promise<{ n: number }>;
   /** Le cabinet ouvre la pièce : elle est « Vue », une fois par envoi. */
   voir(pieceId: string): Promise<{ vueLe: string | null; deja: boolean }>;
   auditForPiece(pieceId: string): Promise<AuditEntry[]>;
 }
+
+/** Le classement papier d'une pièce comptabilisée, au cabinet. */
+export type StatutPapier = "a_classer" | "imprimee" | "classee";
 
 export interface DocumentComptable {
   id: string;
@@ -3130,6 +3138,13 @@ export interface DocumentComptable {
   statut?: StatutCabinet;
   /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
   comptabilisee?: boolean;
+  /**
+   * Le classement papier au cabinet : « a_classer » (comptabilisée, sans copie rangée),
+   * « imprimee » (copie sortie pour classer), « classee » (rangée). Absent : rien à classer.
+   */
+  papier?: StatutPapier;
+  /** Quand le dernier fait papier s'est inscrit (ISO). */
+  papierLe?: string | null;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;

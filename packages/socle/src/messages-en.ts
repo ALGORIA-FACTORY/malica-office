@@ -7241,6 +7241,9 @@ export const en: Dict = {
     "Describe the purpose of the entry, in at least three characters.",
   "refus.note_justificative.introuvable":
     "This supporting note can no longer be drafted: the piece is missing or already sealed.",
+  "refus.papier.non_comptabilisee": "Only a booked document can be printed for filing.",
+  "refus.papier.deja_imprimee": "This document is already printed for filing: reprint it as a duplicate.",
+  "refus.papier.pas_imprimee": "Only a document printed for filing can be marked as filed on paper.",
   "pme.note.titre": "Note",
   "pme.note.ajouter": "Add a note to this document",
   "pme.note.placeholder": "A detail for you or the accountant",

@@ -322,6 +322,11 @@
       "chemins": ["public.charge_question_answer"]
     },
     {
+      "objet": "collab.classements_papier",
+      "privilege": "INSERT",
+      "chemins": ["public.papier_inscrire"]
+    },
+    {
       "objet": "collab.exports",
       "privilege": "INSERT",
       "chemins": [

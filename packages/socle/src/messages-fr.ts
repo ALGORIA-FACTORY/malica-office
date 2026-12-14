@@ -7479,6 +7479,9 @@ export const fr = {
   "refus.note_justificative.objet": "Décrivez l'objet de l'écriture, en trois caractères au moins.",
   "refus.note_justificative.introuvable":
     "Cette note justificative ne s'établit plus : la pièce est introuvable ou déjà scellée.",
+  "refus.papier.non_comptabilisee": "Seule une pièce comptabilisée s'imprime pour classer.",
+  "refus.papier.deja_imprimee": "Cette pièce est déjà imprimée pour classer : réimprimez-la en duplicata.",
+  "refus.papier.pas_imprimee": "Seule une pièce imprimée pour classer se marque classée sur papier.",
   "pme.note.titre": "Note",
   "pme.note.ajouter": "Ajouter une note à cette pièce",
   "pme.note.placeholder": "Une précision pour vous ou le comptable",
