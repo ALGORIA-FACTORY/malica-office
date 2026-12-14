@@ -77,7 +77,7 @@ describe("les gestes de l'équipe suivent le rôle (H-01)", () => {
       etat.role = role;
       monter();
       await screen.findByText("cab.settings.lectureSeule");
-      expect(screen.queryByRole("button", { name: "relation.modifier" })).toBeNull();
+      expect(screen.queryAllByRole("button", { name: /^relation\.modifier/ })).toHaveLength(0);
       expect(screen.queryByRole("button", { name: "cab.settings.inviter" })).toBeNull();
       expect(screen.queryByText("cab.equipe.retirer.titre")).toBeNull();
       expect(screen.queryAllByRole("button", { name: "cab.equipe.retirer" })).toHaveLength(0);
@@ -87,7 +87,7 @@ describe("les gestes de l'équipe suivent le rôle (H-01)", () => {
   it("l'expert garde les trois gestes", async () => {
     etat.role = "expert";
     monter();
-    await screen.findByRole("button", { name: "relation.modifier" });
+    await screen.findByRole("button", { name: "relation.modifier · cab.settings.g.supervision" });
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "cab.settings.inviter" })).toBeTruthy(),
     );

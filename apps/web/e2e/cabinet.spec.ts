@@ -104,6 +104,7 @@ for (const largeur of [390, 1440]) {
       if (chemin === "pilotage") {
         await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveCount(1);
         await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveText("Pilotage");
+        await expect(page.locator('.cab-topbar a[aria-current="page"]')).toHaveText("Indicateurs");
       }
       const debordement = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -121,19 +122,19 @@ for (const largeur of [390, 1440]) {
 /*
  * Réglages comptabilité (décisions du CEO du 31 octobre 2026) : douze sujets,
  * chacun arrêtable pour le cabinet, à 390 px, en français et en arabe (RTL),
- * des boutons de 48 px, et le ⓘ qui dit l'INCERTAIN.
+ * des boutons de 48 px, et le ⓘ qui dit l'INCERTAIN. Depuis le lot 8 des
+ * Réglages, les règles comptables ont leur propre onglet : /cabinet/regles.
  */
-for (const [locale, onglet, pourLeCabinet, incertain] of [
-  ["fr", "Comptabilité", "Pour toute la comptabilité", "INCERTAIN"],
-  ["ar", "المحاسبة", "لكامل المحاسبة", "غير مؤكد"],
+for (const [locale, pourLeCabinet, incertain] of [
+  ["fr", "Pour toute la comptabilité", "INCERTAIN"],
+  ["ar", "لكامل المحاسبة", "غير مؤكد"],
 ] as const) {
   test(`réglages comptabilité : douze sujets à 390 px, en ${locale}`, async ({ page }) => {
     const plantages: string[] = [];
     page.on("pageerror", (e) => plantages.push(e.message));
     await preparerLAppareil(page, locale);
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto("/cabinet/reglages");
-    await page.getByRole("button", { name: onglet, exact: true }).click();
+    await page.goto("/cabinet/regles");
     const boutons = page.getByRole("button", { name: pourLeCabinet, exact: true });
     await expect(boutons).toHaveCount(12, { timeout: 20_000 });
     const hauteur = (await boutons.first().boundingBox())?.height ?? 0;

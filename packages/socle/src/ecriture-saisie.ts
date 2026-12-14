@@ -96,3 +96,21 @@ export function ligneNormalisee(l: LigneSaisie): LigneSaisie {
     tax_code: l.tax_code,
   };
 }
+
+/**
+ * Ce qui manque pour équilibrer : le côté le plus court et l'écart, en décimales exactes ;
+ * `null` quand l'écriture est équilibrée ou qu'un montant ne se lit pas. L'écran préremplit
+ * « + Débit » / « + Crédit » et « Équilibrer » avec, sans rien décider : c'est l'arithmétique
+ * du total affiché, et le serveur refait le contrôle (`controlerLaSaisie`).
+ */
+export function ecartDeLaSaisie(
+  lignes: readonly LigneSaisie[],
+  decimales: number,
+): { cote: "debit" | "credit"; montant: string } | null {
+  const { totalDebit, totalCredit } = controlerLaSaisie(lignes, decimales);
+  if (totalDebit === "" || totalDebit === totalCredit) return null;
+  const ecart = sommeDecimale([totalDebit, `-${totalCredit}`], decimales);
+  return ecart.startsWith("-")
+    ? { cote: "debit", montant: ecart.slice(1) }
+    : { cote: "credit", montant: ecart };
+}

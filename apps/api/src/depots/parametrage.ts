@@ -368,12 +368,14 @@ export const parametrage = {
    * Le plan tel que ce cabinet le voit : le livré et le sien.
    *
    * Filtré par classe quand l'écran propose un compte pour un rôle — inutile
-   * d'offrir six cents lignes quand le rôle n'en admet qu'une classe.
+   * d'offrir six cents lignes quand le rôle n'en admet qu'une classe. Un compte
+   * fermé y figure, marqué `ferme` : il nomme encore les écritures qui le
+   * portent, et c'est l'écran qui choisit de ne plus le proposer.
    */
   async plan(db: Requete, tenantId: string, classes: number[] | null) {
     const { rows } = await db.query(
       `select account_code, label, parent_code, account_class, normal_side,
-              origine, is_official, source_ref, is_collective
+              origine, is_official, source_ref, is_collective, ferme
          from plan_comptable_v
         where (tenant_id is null or tenant_id = $1)
           and ($2::int[] is null or account_class::int = any($2))
@@ -392,6 +394,7 @@ export const parametrage = {
       // pouvoir le dire AVANT que l'expert ne tente.
       collectif: Boolean(r["is_collective"]),
       source: (r["source_ref"] as string | null) ?? null,
+      ferme: Boolean(r["ferme"]),
     }));
   },
 
@@ -423,9 +426,17 @@ export const parametrage = {
     return rows[0]!.id;
   },
 
-  /** Referme un compte ouvert par le cabinet. Les comptes livrés ne s'effacent pas. */
+  /**
+   * Ferme un compte ouvert par le cabinet : il reste au plan, marqué, pour les
+   * écritures qui le portent. Les comptes livrés ne se ferment pas.
+   */
   async fermerCompte(db: Requete, tenantId: string, code: string): Promise<void> {
     await db.query(`select public.compte_cabinet_fermer($1, $2)`, [tenantId, code]);
+  },
+
+  /** Rouvre un compte que le cabinet avait fermé. */
+  async rouvrirCompte(db: Requete, tenantId: string, code: string): Promise<void> {
+    await db.query(`select public.compte_cabinet_rouvrir($1, $2)`, [tenantId, code]);
   },
 
   /**

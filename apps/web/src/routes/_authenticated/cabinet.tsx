@@ -3,17 +3,17 @@
  *
  * ============================================================== POURQUOI
  *
- * Trois colonnes, comme le design : un rail repliable à gauche (254 px
- * ouvert, 64 px replié), la colonne de travail, le panneau de Malica à
- * droite (320 px). Une barre du haut porte le fil d'Ariane, la recherche,
- * la cloche et le bouton de Malica. Un bandeau de dossier apparaît quand
- * on visite un client.
+ * Trois colonnes : un rail repliable à gauche, la colonne de travail, le
+ * panneau de Malica à droite (320 px). Le rail n'a que trois entrées — Au
+ * quotidien, Dossiers, Cabinet — et Réglages en bas ; les pages de l'entrée
+ * ouverte sont des onglets dans la barre du haut, avec la recherche (une
+ * icône), la cloche et le bouton de Malica (décision du dirigeant, 13 décembre
+ * 2026). Un bandeau de dossier apparaît quand on visite un client.
  *
- * Le rail suit la doctrine de navigation du design : « ce qui traverse les
- * clients est en haut, le dossier d'un client est un lieu qu'on visite,
- * l'administration est en bas ». Ses badges sont des comptes RÉELS — la
- * file à superviser, les notifications non lues, les mandats — pas des
- * chiffres de maquette.
+ * La carte vit dans `lib/navigation-du-cabinet.ts` : une page ne se montre que
+ * si le référentiel ouvre son droit, et une page ouverte hors de ces droits dit
+ * « hors de votre rôle ». Les badges sont des comptes RÉELS — la file à
+ * superviser, les notifications non lues, les mandats.
  *
  * Rien ici ne décide de comptabilité : la coquille situe, elle ne juge pas.
  */
@@ -28,26 +28,18 @@ import {
 } from "@tanstack/react-router";
 import {
   Bell,
-  BookOpen,
-  MessageSquare,
   Boxes,
   Building2,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
-  Download,
   FileText,
-  Gauge,
-  Inbox,
   Landmark,
-  Library,
   ListChecks,
+  Lock,
   Menu,
   NotebookText,
-  ScanSearch,
   Search,
-  Settings2,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -73,6 +65,14 @@ import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { initialesDe } from "@/lib/initiales";
+import {
+  adresseHorsDuRole,
+  pageDeLAdresse,
+  sectionsOuvertes,
+  type CompteDuCabinet,
+  type PageDuCabinet,
+  type SectionDuCabinet,
+} from "@/lib/navigation-du-cabinet";
 import { compteDuBadge, montant } from "@/lib/lisible";
 import { plier } from "@/lib/mes-societes";
 import { roleDuCabinet } from "@/lib/role-lisible";
@@ -115,23 +115,24 @@ export const Route = createFileRoute("/_authenticated/cabinet")({
   component: CabinetLayout,
 });
 
-/* ----------------------------------------------------------------- le rail */
+/* ----------------------------------------------------------------- la carte */
 
-interface Entree {
+/** Un écran que la recherche sait ouvrir : une page de la carte ou un onglet du dossier. */
+interface Ecran {
   to: string;
   label: string;
-  icon: LucideIcon;
-  exact: boolean;
-  /** Un compte réel, ou rien. */
-  badge?: number;
-  /** Le badge parle d'une attente (or) plutôt que d'un volume (encre). */
-  attente?: boolean;
 }
 
-interface Groupe {
-  key: string;
-  label: string;
-  items: Entree[];
+/** Les comptes réels, par nom : la carte dit quelle page en porte un. */
+type Comptes = Readonly<Record<CompteDuCabinet, number>>;
+
+/** Le badge d'une section : ses attentes et sa file, jamais un volume (les clients). */
+function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
+  const pages = section.pages.filter((p) => p.compte && p.compte !== "clients");
+  return {
+    total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
+    attente: pages.some((p) => p.attente && comptes[p.compte!] > 0),
+  };
 }
 
 /**
@@ -352,98 +353,22 @@ function Coquille({
   // Qui je suis ici : le pied du rail le dit, et les lectures filtrent sur la même règle.
   const acces = useMonAcces(org.id);
 
-  const groupes: Groupe[] = [
-    {
-      key: "file",
-      label: t("cab.nav.group.file"),
-      items: [
-        { to: "/cabinet", label: t("cab.nav.today"), icon: Inbox, exact: true, badge: aSuperviser },
-        {
-          to: "/cabinet/echeances",
-          label: t("cab.nav.echeances"),
-          icon: CalendarClock,
-          exact: false,
-        },
-        {
-          to: "/cabinet/conseil",
-          label: t("cab.nav.conseil"),
-          icon: MessageSquare,
-          exact: false,
-          badge: conseil.data?.totaux.enAttente ?? 0,
-          attente: true,
-        },
-        {
-          to: "/cabinet/notifications",
-          label: t("cab.nav.notifications"),
-          icon: Bell,
-          exact: false,
-          badge: nonLues,
-          attente: true,
-        },
-      ],
-    },
-    {
-      key: "portefeuille",
-      label: t("cab.nav.group.portefeuille"),
-      items: [
-        // Une seule page pour le client, son mandat, ses honoraires, son
-        // abonnement et sa facturation (8 novembre 2026).
-        {
-          to: "/cabinet/clients",
-          label: t("cab.nav.clients"),
-          icon: Users,
-          exact: true,
-          badge: nbClients,
-        },
-        { to: "/cabinet/bibliotheque", label: t("cab.biblio.title"), icon: Library, exact: false },
-      ],
-    },
-    {
-      key: "cabinet",
-      label: t("cab.nav.group.cabinet"),
-      items: [
-        { to: "/cabinet/pilotage", label: t("cab.nav.pilotage"), icon: Gauge, exact: false },
-        { to: "/cabinet/plan", label: t("cab.nav.plan"), icon: BookOpen, exact: false },
-        { to: "/cabinet/lecteurs", label: t("cab.nav.lecteurs"), icon: ScanSearch, exact: false },
-        { to: "/cabinet/export", label: t("cab.nav.export"), icon: Download, exact: false },
-        { to: "/cabinet/reglages", label: t("cab.nav.settings"), icon: Settings2, exact: false },
-      ],
-    },
-    // La tour n'a plus d'entrée ici (décision du dirigeant, 5 novembre 2026) :
-    // elle s'ouvre par son adresse, `/tour`, aux seuls opérateurs d'ALGORIA.
+  // Les droits ne sont lus qu'une fois l'accès connu : avant, rien n'est montré ni fermé.
+  const droits = acces.data?.droits ?? [];
+  const sections = sectionsOuvertes(droits);
+  const comptes: Comptes = {
+    aSuperviser,
+    conseil: conseil.data?.totaux.enAttente ?? 0,
+    nonLues,
+    clients: nbClients,
+  };
+  const ici = pageDeLAdresse(path);
+  const horsDuRole = acces.isSuccess && adresseHorsDuRole(path, droits);
+  // La recherche connaît les pages ouvertes et les onglets du dossier.
+  const ecrans: Ecran[] = [
+    ...sections.flatMap((s) => s.pages.map((p) => ({ to: p.to, label: t(p.label) }))),
+    ...ONGLETS_DU_DOSSIER.map((o) => ({ to: o.to, label: t(o.label) })),
   ];
-  // La recherche et le fil d'Ariane connaissent aussi les onglets du dossier.
-  const groupesDeRecherche: Groupe[] = [
-    ...groupes,
-    {
-      key: "dossier",
-      label: dossierCourant?.name ?? t("cab.nav.dossier"),
-      items: ONGLETS_DU_DOSSIER.map((o) => ({
-        to: o.to,
-        label: t(o.label),
-        icon: o.icon,
-        exact: false,
-      })),
-    },
-  ];
-
-  const estActive = (e: Entree) => (e.exact ? path === e.to : path.startsWith(e.to));
-
-  /* ---- le fil d'Ariane : le groupe, puis l'entrée */
-  const fil = (() => {
-    for (const g of groupesDeRecherche) {
-      for (const e of g.items) {
-        if (estActive(e)) return { section: g.label, detail: e.label };
-      }
-    }
-    if (path.startsWith("/cabinet/piece/")) {
-      return { section: t("cab.nav.group.file"), detail: t("cab.review.title") };
-    }
-    if (path.startsWith("/cabinet/dossier/")) {
-      return { section: t("cab.nav.group.portefeuille"), detail: t("cab.nav.dossier") };
-    }
-    return { section: t("cab.brand"), detail: "" };
-  })();
 
   const dossierVisite = path.startsWith("/cabinet/dossier/") ? (path.split("/")[3] ?? null) : null;
   // Sur un onglet du dossier, le bandeau suit le dossier courant.
@@ -466,8 +391,10 @@ function Coquille({
       <Rail
         org={org}
         hasPme={hasPme}
-        groupes={groupes}
-        estActive={estActive}
+        sections={sections}
+        sectionActive={ici?.section.key ?? null}
+        comptes={comptes}
+        ecrans={ecrans}
         replie={replie}
         basculer={basculerRail}
         nbClients={nbClients}
@@ -481,14 +408,15 @@ function Coquille({
 
       <main id="travail-comptabilite" className="cab-main min-w-0 lg:h-screen lg:overflow-y-auto">
         <BarreDuHaut
-          section={fil.section}
-          detail={fil.detail}
+          section={sections.find((x) => x.key === ici?.section.key) ?? null}
+          pageActive={ici?.page.to ?? null}
+          comptes={comptes}
           nonLues={nonLues}
           panneauOuvert={panneauOuvert}
           basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
           clients={clients.data ?? []}
-          groupes={groupesDeRecherche}
+          ecrans={ecrans}
           cabinetId={org.id}
         />
         {dossierAffiche ? (
@@ -504,7 +432,7 @@ function Coquille({
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
         <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-9 lg:py-7">
-          <Outlet />
+          {horsDuRole ? <PageHorsDuRole /> : <Outlet />}
           {panneauOuvert ? (
             <section className="mt-8 border border-border bg-card lg:hidden">
               <MalicaPanel
@@ -558,8 +486,10 @@ function Coquille({
 function Rail({
   org,
   hasPme,
-  groupes,
-  estActive,
+  sections,
+  sectionActive,
+  comptes,
+  ecrans,
   replie,
   basculer,
   nbClients,
@@ -572,8 +502,10 @@ function Rail({
 }: {
   org: Organization;
   hasPme: boolean;
-  groupes: Groupe[];
-  estActive: (e: Entree) => boolean;
+  sections: SectionDuCabinet[];
+  sectionActive: SectionDuCabinet["key"] | null;
+  comptes: Comptes;
+  ecrans: Ecran[];
   replie: boolean;
   basculer: () => void;
   nbClients: number;
@@ -590,11 +522,55 @@ function Rail({
     queryFn: () => office().referential.activePack(org.jurisdiction),
   });
   const [recherche, setRecherche] = useState("");
-  const outilsActifs = groupes.some((g) => g.key === "cabinet" && g.items.some(estActive));
-  const [outilsOuverts, setOutilsOuverts] = useState(outilsActifs);
-  useEffect(() => {
-    if (outilsActifs) setOutilsOuverts(true);
-  }, [outilsActifs]);
+  const principales = sections.filter((s) => s.key !== "reglages");
+  const reglages = sections.find((s) => s.key === "reglages") ?? null;
+  const entree = (section: SectionDuCabinet) => {
+    const actif = section.key === sectionActive;
+    const Icone = section.icon;
+    const badge = badgeDeLaSection(section, comptes);
+    return (
+      <Link
+        to={section.pages[0]!.to}
+        // Exact : sinon le routeur marque aussi « Au quotidien » (`/cabinet`) sur toute page.
+        activeOptions={{ exact: true }}
+        title={t(section.label)}
+        aria-current={actif ? "page" : undefined}
+        className={cn(
+          "relative flex items-center gap-2.5 py-2 text-[13px]",
+          replie ? "justify-center px-0" : "px-2.5",
+          actif
+            ? "bg-accent font-medium text-foreground"
+            : "text-text-2 hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-y-0 start-0 w-0.5",
+            actif ? "bg-foreground" : "bg-transparent",
+          )}
+        />
+        <Icone size={17} strokeWidth={1.9} className="shrink-0" />
+        {!replie ? (
+          <>
+            <span className="min-w-0 flex-1 truncate">{t(section.label)}</span>
+            {badge.total ? (
+              <span
+                className={cn(
+                  "num text-[10.5px]",
+                  badge.attente ? "text-marigold" : "text-muted-foreground",
+                )}
+              >
+                {compteDuBadge(badge.total)}
+              </span>
+            ) : null}
+          </>
+        ) : badge.attente ? (
+          <span aria-hidden className="absolute end-2 top-1.5 h-1.5 w-1.5 bg-marigold" />
+        ) : null}
+      </Link>
+    );
+  };
 
   const contenu = (
     <>
@@ -663,7 +639,7 @@ function Rail({
               cabinetId={org.id}
               recherche={recherche}
               clients={clients}
-              groupes={groupes}
+              ecrans={ecrans}
               onChoisi={() => {
                 setRecherche("");
                 fermerTiroir();
@@ -673,95 +649,30 @@ function Rail({
         </div>
       ) : null}
 
-      {/* Les groupes. */}
-      <div className={cn("flex-1 overflow-y-auto py-3", replie ? "px-2" : "px-3")}>
-        {groupes.map((g) => (
-          <div key={g.key} className="mb-4">
-            {!replie && g.key === "cabinet" ? (
-              <button
-                type="button"
-                className="cab-tools-toggle"
-                aria-expanded={outilsOuverts}
-                onClick={() => setOutilsOuverts((v) => !v)}
-              >
-                {g.label}
-                <ChevronRight size={14} className={outilsOuverts ? "rotate-90" : ""} />
-              </button>
-            ) : !replie ? (
-              <p className="mb-1.5 px-2.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-                {g.label}
-              </p>
-            ) : (
-              <span aria-hidden className="mx-2 mb-2 block h-px bg-border" />
-            )}
-            <ul
-              className={cn(
-                "flex flex-col gap-0.5",
-                g.key === "cabinet" && !replie && !outilsOuverts && "hidden",
-              )}
-            >
-              {g.items.map((e) => {
-                const actif = estActive(e);
-                const Icone = e.icon;
-                return (
-                  <li key={e.to}>
-                    <Link
-                      to={e.to}
-                      activeOptions={{ exact: e.exact ?? false }}
-                      title={e.label}
-                      aria-current={actif ? "page" : undefined}
-                      className={cn(
-                        "relative flex items-center gap-2.5 py-2 text-[13px]",
-                        replie ? "justify-center px-0" : "px-2.5",
-                        actif
-                          ? "bg-accent font-medium text-foreground"
-                          : "text-text-2 hover:bg-accent hover:text-foreground",
-                      )}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "absolute inset-y-0 start-0 w-0.5",
-                          actif ? "bg-foreground" : "bg-transparent",
-                        )}
-                      />
-                      <Icone size={17} strokeWidth={1.9} className="shrink-0" />
-                      {!replie ? (
-                        <>
-                          <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                          {e.badge ? (
-                            <span
-                              className={cn(
-                                "num text-[10.5px]",
-                                e.attente ? "text-marigold" : "text-muted-foreground",
-                              )}
-                            >
-                              {e.badge}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : e.badge && e.attente ? (
-                        <span
-                          aria-hidden
-                          className="absolute end-2 top-1.5 h-1.5 w-1.5 bg-marigold"
-                        />
-                      ) : null}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+      {/* Les trois entrées ; leurs pages sont des onglets de la barre du haut. */}
+      <ul
+        className={cn(
+          "flex flex-1 flex-col gap-0.5 overflow-y-auto py-3",
+          replie ? "px-2" : "px-3",
+        )}
+      >
+        {principales.map((section) => (
+          <li key={section.key}>{entree(section)}</li>
         ))}
-      </div>
+      </ul>
 
-      {/* Pied : le pack, la langue, le compte. */}
+      {/* Pied : Réglages, le pack, la langue, le compte. */}
       <div
         className={cn(
           "cab-rail-footer flex flex-col gap-2 border-t border-border py-3",
           replie ? "px-2" : "px-3",
         )}
       >
+        {reglages ? (
+          <ul className="flex flex-col">
+            <li>{entree(reglages)}</li>
+          </ul>
+        ) : null}
         {!replie ? (
           <>
             <div className="flex items-center justify-between gap-2 border border-border bg-card px-2.5 py-2">
@@ -862,18 +773,18 @@ function Resultats({
   cabinetId,
   recherche,
   clients,
-  groupes,
+  ecrans: tous,
   onChoisi,
 }: {
   cabinetId: string;
   recherche: string;
   clients: ClientSummary[];
-  groupes: Groupe[];
+  ecrans: Ecran[];
   onChoisi: () => void;
 }) {
   const { t, locale } = useI18n();
   const q = plier(recherche.trim());
-  const ecrans = groupes.flatMap((g) => g.items).filter((e) => plier(e.label).includes(q));
+  const ecrans = tous.filter((e) => plier(e.label).includes(q));
   const trouves = clients.filter((c) => plier(c.name).includes(q)).slice(0, 8);
   const texte = recherche.trim();
   const serveur = useQuery({
@@ -989,24 +900,27 @@ function Resultats({
 
 function BarreDuHaut({
   section,
-  detail,
+  pageActive,
+  comptes,
   nonLues,
   panneauOuvert,
   basculerPanneau,
   ouvrirTiroir,
   clients,
-  groupes,
+  ecrans,
   cabinetId,
 }: {
   cabinetId: string;
-  section: string;
-  detail: string;
+  /** La section ouverte, ses seules pages ouvertes ; rien sur une adresse hors carte. */
+  section: SectionDuCabinet | null;
+  pageActive: string | null;
+  comptes: Comptes;
   nonLues: number;
   panneauOuvert: boolean;
   basculerPanneau: () => void;
   ouvrirTiroir: () => void;
   clients: ClientSummary[];
-  groupes: Groupe[];
+  ecrans: Ecran[];
 }) {
   const { t } = useI18n();
   // Le compte exact se lit dans l'étiquette ; la pastille, elle, plafonne à « 99+ ».
@@ -1042,15 +956,7 @@ function BarreDuHaut({
       >
         <Menu size={16} />
       </button>
-      <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">
-        <span className="font-semibold text-foreground">{section}</span>
-        {detail ? (
-          <>
-            <span className="text-border"> / </span>
-            {detail}
-          </>
-        ) : null}
-      </p>
+      <OngletsDeLaSection section={section} pageActive={pageActive} comptes={comptes} />
       <div className="relative hidden lg:block">
         <button
           type="button"
@@ -1058,11 +964,12 @@ function BarreDuHaut({
             setOuverte((o) => !o);
             setTimeout(() => champ.current?.focus(), 0);
           }}
-          className="flex items-center gap-2 border border-border bg-card px-2.5 py-1.5 text-muted-foreground hover:bg-accent"
+          aria-label={t("cab.top.searchAria")}
+          title={`${t("cab.top.searchAria")} (⌘K)`}
+          aria-expanded={ouverte}
+          className="flex h-[34px] w-[34px] items-center justify-center border border-border bg-card text-muted-foreground hover:bg-accent"
         >
-          <Search size={14} />
-          <span className="text-[12px] whitespace-nowrap">{t("cab.top.search")}</span>
-          <span className="num border border-border px-1 py-0.5 text-[9.5px]">⌘K</span>
+          <Search size={15} aria-hidden />
         </button>
         {ouverte ? (
           <div className="absolute end-0 top-full z-40 mt-1 w-[360px] border border-border bg-card p-2 shadow-none">
@@ -1079,7 +986,7 @@ function BarreDuHaut({
                 cabinetId={cabinetId}
                 recherche={recherche}
                 clients={clients}
-                groupes={groupes}
+                ecrans={ecrans}
                 onChoisi={() => {
                   setRecherche("");
                   setOuverte(false);
@@ -1122,6 +1029,87 @@ function BarreDuHaut({
         <MalicaAvatar size={26} alt="Malica" rond />
       </button>
     </div>
+  );
+}
+
+/**
+ * Les pages de la section ouverte, en onglets. Sur une adresse que la carte ne nomme pas,
+ * la barre garde la place sans rien inventer.
+ */
+function OngletsDeLaSection({
+  section,
+  pageActive,
+  comptes,
+}: {
+  section: SectionDuCabinet | null;
+  pageActive: string | null;
+  comptes: Comptes;
+}) {
+  const { t } = useI18n();
+  if (!section || section.pages.length < 2) {
+    return (
+      <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-foreground">
+        {section ? t(section.label) : t("cab.brand")}
+      </p>
+    );
+  }
+  return (
+    <nav
+      aria-label={t(section.label)}
+      className="-mb-2.5 flex min-w-0 flex-1 gap-4 overflow-x-auto self-stretch"
+    >
+      {section.pages.map((p: PageDuCabinet) => {
+        const actif = p.to === pageActive;
+        const compte = p.compte && p.compte !== "clients" ? comptes[p.compte] : 0;
+        return (
+          <Link
+            key={p.to}
+            to={p.to}
+            activeOptions={{ exact: true }}
+            aria-current={actif ? "page" : undefined}
+            className={cn(
+              "cab-cible inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-[12.5px]",
+              actif
+                ? "border-foreground font-medium text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t(p.label)}
+            {compte ? (
+              <span
+                className={cn(
+                  "num text-[10.5px]",
+                  p.attente ? "text-marigold" : "text-muted-foreground",
+                )}
+              >
+                {compteDuBadge(compte)}
+              </span>
+            ) : null}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Une page ouverte par son adresse, hors des droits de la personne : dit, jamais vide. */
+function PageHorsDuRole() {
+  const { t } = useI18n();
+  return (
+    <section
+      role="status"
+      className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 border border-border bg-card px-6 py-8 text-center"
+    >
+      <Lock size={20} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+      <h1 className="text-[15px] font-semibold">{t("cab.horsDuRole.titre")}</h1>
+      <p className="text-[13px] text-muted-foreground">{t("cab.horsDuRole.texte")}</p>
+      <Link
+        to="/cabinet"
+        className="mt-2 border border-foreground bg-foreground px-4 py-2 text-[12px] font-semibold text-background"
+      >
+        {t("cab.horsDuRole.retour")}
+      </Link>
+    </section>
   );
 }
 

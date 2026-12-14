@@ -128,6 +128,11 @@ export const DROITS = [
   "circuit.recevoir",
   "piece.supprimer_toutes",
   "livres.tenir",
+  "cabinet.indicateurs",
+  "cabinet.parametrer",
+  "cabinet.equipe",
+  "cabinet.abonnements",
+  "dossier.tenir",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
@@ -152,6 +157,19 @@ export interface LettreAuConfrere {
   matricule: string | null;
   /** Premier jour du nouveau mandat, AAAA-MM-JJ. */
   depuis: string;
+}
+
+/**
+ * Ce que la personne demande de ses alertes (`notif.preferences`) : la cadence, les canaux, la
+ * plage de silence (heures « HH:MM » dans son fuseau) et ce fuseau.
+ */
+export interface MesAlertes {
+  cadence: "echeance" | "matin" | "jamais";
+  push: boolean;
+  email: boolean;
+  silenceDe: string;
+  silenceA: string;
+  fuseau: string;
 }
 
 export interface IdentityRepository {
@@ -367,6 +385,15 @@ export interface IdentityRepository {
   photosDesProfils(ids: readonly string[]): Promise<Record<string, string>>;
   /** Un champ vide s'efface ; la base compose « Prénom Nom ». */
   ecrireMonProfil(prenom: string | null, nom: string | null): Promise<MonProfil | null>;
+  /**
+   * La version (l'empreinte) du logo d'une organisation dont je suis membre ; `null` sans
+   * logo. Les octets se lisent sur `/organisations/:id/logo`, hors de `/rpc`.
+   */
+  logoDeLOrganisation(tenantId: string): Promise<string | null>;
+  /** Ses alertes : posées à leur défaut livré si elles manquent, puis lues. */
+  mesAlertes(): Promise<MesAlertes>;
+  /** Elle règle ses alertes ; la base refuse un fuseau qu'elle ne connaît pas. */
+  reglerMesAlertes(alertes: MesAlertes): Promise<MesAlertes>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
   /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */
@@ -694,6 +721,8 @@ export interface ReferentialRepository {
       typeParDefaut: string;
       /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
       recoitLInconnu: boolean;
+      /** Le cabinet peut y déposer un document (« Fiscal et social », « Gouvernance »). */
+      recoitLesDepots: boolean;
     }>
   >;
   /**
@@ -747,6 +776,8 @@ export interface CompteDuPlan {
   /** Un compte collectif reçoit des tiers, jamais des sous-comptes. */
   collectif: boolean;
   source: string | null;
+  /** Fermé : gardé pour les écritures qui le portent, plus proposé, rouvrable. */
+  ferme: boolean;
 }
 
 /** Les seuils et préférences d'un cabinet. `regle` dit si une ligne existe ou si ce sont les défauts. */
@@ -808,8 +839,38 @@ export interface MonAcces {
   droits: Droit[];
 }
 
+/**
+ * Les droits qu'un cabinet règle (`ref.droits.reglable`), et ce qu'il en a décidé
+ * (`identity.droits_regles`, la décision la plus récente). `regle` nul : le défaut du
+ * référentiel vaut. Le rôle qui a l'accès total (le responsable) n'y figure pas : il ne se règle pas.
+ */
+export interface DroitsDuCabinet {
+  droits: Droit[];
+  roles: Array<{
+    role: string;
+    droits: Partial<Record<Droit, { defaut: boolean; regle: boolean | null }>>;
+  }>;
+  membres: Array<{ userId: string; droits: Partial<Record<Droit, boolean | null>> }>;
+}
+
+/** Ce qu'une décision règle : tout un rôle, ou un membre. */
+export type CibleDuDroit = { role: string } | { membre: string };
+
 export interface AccesRepository {
   monAcces(tenantId: string): Promise<MonAcces>;
+  /** Les droits réglables du cabinet et ses décisions : la page Rôles du responsable. */
+  droitsDuCabinet(cabinetId: string): Promise<DroitsDuCabinet>;
+  /**
+   * Accorde (vrai), retire (faux) ou rend au défaut (nul) un droit réglable, pour un rôle ou un
+   * membre (`public.droit_regler`, au responsable seul). La décision du membre passe avant celle
+   * du rôle.
+   */
+  reglerUnDroit(
+    cabinetId: string,
+    cible: CibleDuDroit,
+    droit: Droit,
+    accorde: boolean | null,
+  ): Promise<void>;
   /**
    * Puis-je arrêter un paramétrage (R10) à cette portée ? La règle de la base
    * (`app.peut_arreter_le_parametrage`), lue telle quelle : pour un dossier,
@@ -901,6 +962,7 @@ export interface ParametrageRepository {
     motif?: string | null;
   }): Promise<string>;
   fermerCompte(tenantId: string, code: string): Promise<void>;
+  rouvrirCompte(tenantId: string, code: string): Promise<void>;
   definirLiaison(input: {
     tenantId: string;
     portee: "cabinet" | "dossier";
@@ -2950,6 +3012,17 @@ export interface SupervisionRepository {
   ): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }>;
   /** Ferme les liens documentaires sous la même autorisation, sans inclure de pièce privée. */
   documentsLies(cabinetId: string, clientId: string, pieces: string[]): Promise<DossierComptable>;
+  /**
+   * Inscrit au journal des sorties l'archive que le cabinet vient de construire (ses pièces et
+   * ses octets) ; rend sa référence « S-0042 ». L'impression s'inscrit côté serveur.
+   */
+  inscrireTelechargement(
+    cabinetId: string,
+    pieces: string[],
+    octets: number,
+  ): Promise<{ reference: string }>;
+  /** Les dernières sorties du cabinet pour un client, de la plus récente à la plus ancienne. */
+  sorties(cabinetId: string, clientId: string, limite?: number): Promise<SortieDeBibliotheque[]>;
   controlesPiece(cabinetId: string, pieceId: string): Promise<ControlesComptables | null>;
   statistiques(cabinetTenantId: string, locale: string): Promise<StatistiquesCabinet>;
   /** Les derniers événements d'un dossier mandaté, du plus récent au plus ancien. */
@@ -2983,6 +3056,11 @@ export interface SupervisionRepository {
    * son écriture est contre-passée au journal du jour.
    */
   retourner(input: { pieceId: string; motifId: string; note?: string | null }): Promise<void>;
+  /**
+   * « Pas d'écriture » : classer la pièce sous un type qui ne porte pas d'écriture. Elle sort
+   * de la file, « Classée » ; une écriture prise en charge plus tard passe avant.
+   */
+  classerSansEcriture(pieceId: string, type: string): Promise<{ id: string }>;
   /** Le cabinet ouvre la pièce : elle est « Vue », une fois par envoi. */
   voir(pieceId: string): Promise<{ vueLe: string | null; deja: boolean }>;
   auditForPiece(pieceId: string): Promise<AuditEntry[]>;
@@ -2995,6 +3073,8 @@ export interface DocumentComptable {
   status: PieceStatus;
   /** Le mot du cabinet, dans la bibliothèque ; un dossier exporté garde le seul `status`. */
   statut?: StatutCabinet;
+  /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
+  comptabilisee?: boolean;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;
@@ -3019,6 +3099,19 @@ export interface ControlesComptables {
   analyseId: string;
   aJour: boolean;
   controles: Array<{ code: string; statut: string; motif: string }>;
+}
+
+/** Une sortie de la bibliothèque : une impression ou un téléchargement, numéroté. */
+export interface SortieDeBibliotheque {
+  id: string;
+  reference: string;
+  nature: "impression" | "telechargement";
+  pieces: number;
+  duplicatas: number;
+  pages: number | null;
+  octets: number;
+  parNom: string | null;
+  le: string;
 }
 
 export interface DossierComptable {
@@ -3600,6 +3693,23 @@ export interface Echeance {
   dateOrigine: OrigineDeLEcheance;
   reportMotif: string | null;
   reportSource: string | null;
+  /** La pièce déposée sur l'échéance par le cabinet : l'écran la dit « Déposée ». */
+  depotPieceId: string | null;
+}
+
+/** Un document déposé par le cabinet dans le dossier d'un client (`collab.documents_deposes`). */
+export interface DocumentDepose {
+  id: string;
+  pieceId: string;
+  /** Le type du document (`ref.document_types`). */
+  type: string;
+  /** Visible par le dirigeant (rangé dans son dossier), ou interne au cabinet. */
+  visible: boolean;
+  parNom: string | null;
+  deposeLe: string;
+  /** L'échéance sur laquelle il a été déposé, et sa période. */
+  echeance: string | null;
+  periode: string | null;
 }
 
 /** D'où vient la date retenue d'une échéance (`ref.echeance_origines`). */
@@ -3714,6 +3824,19 @@ export interface CollabRepository {
   /** Dériver le calendrier de chaque dossier depuis le pack ; idempotent. */
   deriverEcheances(tenantIds: string[]): Promise<DerivationEcheances[]>;
   marquerEcheance(id: string, fait: boolean): Promise<{ status: string }>;
+  /**
+   * Le cabinet dépose un document dans le dossier d'un client : la pièce naît, ses octets
+   * suivent (`capture.deposerOctets`). Déposé sur une échéance, celle-ci est faite.
+   */
+  deposerDocument(input: {
+    clientId: string;
+    type: string;
+    visible: boolean;
+    idempotencyKey: string;
+    echeanceId?: string | null;
+  }): Promise<{ pieceId: string; deja: boolean }>;
+  /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
+  documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;
   /** Mur de visibilité (R6) : bascule journalisée, refusée après comptabilisation. */
   setPieceVis(pieceId: string, vis: Visibility): Promise<boolean>;
   /**
@@ -3819,12 +3942,88 @@ export interface ExportGenere {
   empreinte: string;
 }
 
+/**
+ * Le format d'un lot d'écritures : le fichier dix-huit colonnes, le CSV des écritures, ou le
+ * format d'import que l'équipe a décrit pour son logiciel.
+ */
+export type FormatDeLot = "fec" | "csv_ecritures" | "format_d_import";
+
+/** Une colonne d'un format d'import : son en-tête dans le fichier, et le champ qu'elle porte. */
+export interface ColonneDImport {
+  entete: string;
+  champ: string;
+}
+
+/** Le format d'import du logiciel du cabinet, décrit d'après son propre modèle. */
+export interface FormatDImport {
+  id: string;
+  libelle: string;
+  logiciel: "sage" | "odoo" | "autre";
+  separateur: ";" | "," | "|" | "tab";
+  decimale: "." | ",";
+  formatDate: "AAAAMMJJ" | "JJMMAAAA" | "JJ/MM/AAAA" | "AAAA-MM-JJ" | "JJ/MM/AA";
+  entete: boolean;
+  /** Les champs de l'écriture ne s'écrivent qu'à sa première ligne. */
+  ecritureUneFois: boolean;
+  colonnes: ColonneDImport[];
+}
+
+/** Un champ qu'une colonne peut porter, et son libellé dans la langue demandée. */
+export interface ChampDImport {
+  code: string;
+  niveau: "ecriture" | "ligne" | "aucun";
+  libelle: string;
+}
+
+/** Une écriture comptabilisée qu'un lot peut emporter, avec son dernier lot s'il y en a un. */
+export interface EcritureALExporter {
+  id: string;
+  journal: string;
+  numero: number;
+  date: string;
+  libelle: string;
+  pieceRef: string | null;
+  /** Le total du débit, à la précision du pack. */
+  montant: string;
+  devise: string;
+  /** Le numéro du dernier lot qui l'a emportée ; `null` : jamais exportée. */
+  lot: number | null;
+  /** L'issue de son dernier import : `null` tant qu'elle n'est pas constatée. */
+  acceptee: boolean | null;
+  motif: string | null;
+}
+
+/** Un lot d'écritures et l'issue de son import. */
+export interface LotDEcritures {
+  id: string;
+  numero: number;
+  format: FormatDeLot;
+  /** Le libellé du format d'import, figé au moment du lot. */
+  formatDImport: string | null;
+  du: string;
+  au: string;
+  ecritures: number;
+  /** Les écritures du lot, pour constater leur import. */
+  ids: string[];
+  lignes: number;
+  empreinte: string;
+  nomDeFichier: string | null;
+  parNom: string | null;
+  creeLe: string;
+  statut: "exportee" | "confirmee" | "rejetee" | "partielle";
+  acceptees: number | null;
+  rejetees: number | null;
+}
+
 export interface ExportRecent {
   id: string;
   clientTenantId: string | null;
   clientNom: string | null;
-  /** Un export d'exercice, ou un export du journal du jour (`journal_csv`, `journal_xlsx`). */
-  format: FormatExport | `journal_${FormatDuJournal}`;
+  /**
+   * Un export d'exercice, un export du journal du jour (`journal_csv`, `journal_xlsx`), ou un
+   * lot sorti dans le format d'import du logiciel du cabinet.
+   */
+  format: FormatExport | `journal_${FormatDuJournal}` | "format_d_import";
   du: string;
   au: string;
   lignes: number;
@@ -4016,6 +4215,48 @@ export interface ExportsRepository {
     format: FormatExport,
   ): Promise<ExportGenere>;
   historique(cabinetTenantId: string): Promise<ExportRecent[]>;
+  /** Les écritures comptabilisées d'un client sur une période, avec leur dernier lot. */
+  ecrituresALexporter(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<EcritureALExporter[]>;
+  /** Le fichier des écritures cochées, inscrit sous le numéro de lot suivant. */
+  genererLot(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: FormatDeLot,
+    ecritures: string[],
+    formatDImportId?: string | null,
+  ): Promise<ExportGenere & { numero: number }>;
+  /** Les formats d'import du cabinet, et les champs qu'une colonne peut porter. */
+  formatsDImport(cabinetTenantId: string): Promise<FormatDImport[]>;
+  champsDImport(locale: string): Promise<ChampDImport[]>;
+  /** Crée (`id` nul) ou modifie un format d'import ; rend son identifiant. */
+  enregistrerFormatDImport(
+    cabinetTenantId: string,
+    format: Omit<FormatDImport, "id"> & { id: string | null },
+  ): Promise<string>;
+  archiverFormatDImport(id: string): Promise<void>;
+  /** Les lots d'un client, du plus récent au plus ancien. */
+  lots(cabinetTenantId: string, clientTenantId: string): Promise<LotDEcritures[]>;
+  /**
+   * Le fichier d'un lot, reconstruit : aucun lot nouveau. `identique` dit s'il a la même
+   * empreinte que le fichier d'origine.
+   */
+  retelechargerLot(
+    cabinetTenantId: string,
+    lotId: string,
+  ): Promise<ExportGenere & { identique: boolean }>;
+  /** L'issue de l'import : tout accepté, sauf les écritures rejetées, avec leur motif. */
+  confirmerImport(
+    lotId: string,
+    rejetees: string[],
+    motif: string | null,
+  ): Promise<{ deja: boolean }>;
 }
 
 // ------------------------------------------------------------------ conseil

@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { useI18n } from "@/i18n";
-import type { Dossier } from "@/lib/dossiers";
+import { typesDeDepot, type Dossier } from "@/lib/dossiers";
 import { office } from "@/verticals/malica-office/composition";
 
 const UNE_HEURE = 60 * 60 * 1000;
@@ -40,5 +40,7 @@ export function useDossiers() {
     parCode: (code: string | null | undefined) => liste.find((d) => d.code === code) ?? null,
     /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
     inconnu: liste.find((d) => d.recoitLInconnu) ?? null,
+    /** Les types que le cabinet dépose dans le dossier d'un client. */
+    typesDeDepot: typesDeDepot(liste, types.data ?? []),
   };
 }

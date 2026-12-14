@@ -84,6 +84,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         plafond: 2000,
         mois: [{ mois: "2026-01", type: "facture_achat", n: 2 }],
       }),
+      sorties: async () => [],
     },
     referential: {
       typesDeDocument: async () => [
@@ -196,6 +197,27 @@ describe("imprimer un dossier", () => {
       ["cabinet", "dossier", true],
     ]);
     expect(imprimes).toEqual(["Client Janvier 2026.pdf"]);
+  });
+
+  it("sous le mandat, dit la sortie inscrite au journal (« S-0042 »)", async () => {
+    reponse = () =>
+      new Response("%PDF-1.4", {
+        headers: { "content-type": "application/pdf", "x-malica-sortie": "S-0042" },
+      });
+    rendre(
+      <ImprimerLesPieces
+        cabinetId="cabinet"
+        pieces={["a"]}
+        portee="piece"
+        nom="Client F-1"
+        titre="Client · F-1"
+        libelle="Imprimer F-1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Imprimer F-1/ }));
+    const dit = await screen.findByText(/cab\.biblio\.sortie\.inscrite/);
+    expect(dit.textContent).toContain("cab.biblio.imprimer.pret");
+    expect(dit.textContent).toContain('"reference":"S-0042"');
   });
 
   it("au-delà du plafond, dit les pages et la borne, sans rien imprimer", async () => {

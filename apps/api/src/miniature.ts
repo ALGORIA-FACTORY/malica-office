@@ -319,6 +319,35 @@ export async function fabriquerPortrait(octets: Uint8Array): Promise<Buffer | nu
   return await toile.encode("jpeg", QUALITE_DU_PORTRAIT);
 }
 
+/** Le cadre d'un logo, en pixels : l'en-tête d'un PV imprimé, à 3× sa taille, sans plus. */
+const LARGEUR_MAX_DU_LOGO = 900;
+const HAUTEUR_MAX_DU_LOGO = 300;
+
+/**
+ * Le logo d'une organisation : réduit pour tenir dans son cadre sans être recadré ni agrandi,
+ * ré-encodé en PNG (la transparence d'un logo se garde). Même porte que le portrait : JPEG,
+ * PNG ou WebP, jamais un PDF, et rien des octets reçus n'est gardé. `null` sinon.
+ */
+export async function fabriquerLogo(octets: Uint8Array): Promise<Buffer | null> {
+  const format = formatDe(octets);
+  if (!format || format === "pdf") return null;
+  const taille = dimensionsDe(octets, format);
+  if (!taille || taille.largeur * taille.hauteur > PLAFOND_PIXELS) return null;
+
+  const image = await loadImage(Buffer.from(octets));
+  if (!image.width || !image.height) return null;
+  const echelle = Math.min(
+    1,
+    LARGEUR_MAX_DU_LOGO / image.width,
+    HAUTEUR_MAX_DU_LOGO / image.height,
+  );
+  const largeur = Math.max(1, Math.round(image.width * echelle));
+  const hauteur = Math.max(1, Math.round(image.height * echelle));
+  const toile = createCanvas(largeur, hauteur);
+  toile.getContext("2d").drawImage(image, 0, 0, largeur, hauteur);
+  return await toile.encode("png");
+}
+
 /**
  * La fabrique, dans un objet : `stockage.ts` passe par lui, et une épreuve
  * peut la ralentir (`mock.method`) pour éprouver une suppression pendant la

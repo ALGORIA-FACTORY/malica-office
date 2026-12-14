@@ -17,6 +17,7 @@ import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { Aide } from "@/components/malica/aide";
 import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration";
 import { ArreterLaRegleDeChange } from "@/components/malica/arreter-la-regle-de-change";
+import { DocumentsDeposes } from "@/components/malica/documents-deposes";
 import { EmptyState, MalicaNote, SectionTitle } from "@/components/malica/office-ui";
 import { useSyntheseClient } from "@/hooks/use-synthese-client";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -618,6 +619,15 @@ function CabinetClient() {
               dossierId={clientId}
               packId={synthese.pack.id}
               periode={periode}
+            />
+          ) : null}
+
+          {/* ---- les documents déposés dans le dossier (lot 5, 13 décembre 2026) */}
+          {client ? (
+            <DocumentsDeposes
+              client={{ id: client.tenantId, nom: client.name }}
+              echeances={echeances.data ?? []}
+              peutDeposer={!enArchive}
             />
           ) : null}
 

@@ -139,7 +139,8 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       );
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
-      // pack d'honoraires, référentiels datés des notifications). Un fait de facturation (facture, relevé,
+      // pack d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
+      // son document). Un fait de facturation (facture, relevé,
       // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
       // est un choix qui se voit.
       assert.deepEqual(
@@ -149,6 +150,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "app.honoraires_totaux(uuid)",
           "app.licence_active(uuid)",
           "create_organization(text,text,app.validation_mode_t,text,text,text,boolean)",
+          "document_deposer(uuid,text,boolean,text,uuid)",
           "echeance_marquer(uuid,boolean)",
           "echeances_deriver(uuid,date)",
           "facturation.descente_possible(uuid,text)",

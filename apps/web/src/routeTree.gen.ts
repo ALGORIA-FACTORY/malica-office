@@ -25,6 +25,7 @@ import { Route as AuthenticatedTourRouteImport } from './routes/_authenticated/t
 import { Route as AuthenticatedCabinetIndexRouteImport } from './routes/_authenticated/cabinet.index'
 import { Route as AuthenticatedCabinetAbonnementsRouteImport } from './routes/_authenticated/cabinet.abonnements'
 import { Route as AuthenticatedCabinetBibliothequeRouteImport } from './routes/_authenticated/cabinet.bibliotheque'
+import { Route as AuthenticatedCabinetCalendrierRouteImport } from './routes/_authenticated/cabinet.calendrier'
 import { Route as AuthenticatedCabinetClientsRouteImport } from './routes/_authenticated/cabinet.clients'
 import { Route as AuthenticatedCabinetConseilRouteImport } from './routes/_authenticated/cabinet.conseil'
 import { Route as AuthenticatedCabinetCoursRouteImport } from './routes/_authenticated/cabinet.cours'
@@ -32,16 +33,20 @@ import { Route as AuthenticatedCabinetEcheancesRouteImport } from './routes/_aut
 import { Route as AuthenticatedCabinetExportRouteImport } from './routes/_authenticated/cabinet.export'
 import { Route as AuthenticatedCabinetHonorairesRouteImport } from './routes/_authenticated/cabinet.honoraires'
 import { Route as AuthenticatedCabinetImmobilisationsRouteImport } from './routes/_authenticated/cabinet.immobilisations'
+import { Route as AuthenticatedCabinetIntegrationsRouteImport } from './routes/_authenticated/cabinet.integrations'
 import { Route as AuthenticatedCabinetJournalRouteImport } from './routes/_authenticated/cabinet.journal'
 import { Route as AuthenticatedCabinetLecteursRouteImport } from './routes/_authenticated/cabinet.lecteurs'
 import { Route as AuthenticatedCabinetMiseEnRouteRouteImport } from './routes/_authenticated/cabinet.mise-en-route'
 import { Route as AuthenticatedCabinetNotificationsRouteImport } from './routes/_authenticated/cabinet.notifications'
 import { Route as AuthenticatedCabinetPilotageRouteImport } from './routes/_authenticated/cabinet.pilotage'
 import { Route as AuthenticatedCabinetPlanRouteImport } from './routes/_authenticated/cabinet.plan'
+import { Route as AuthenticatedCabinetProfilRouteImport } from './routes/_authenticated/cabinet.profil'
 import { Route as AuthenticatedCabinetPropositionsRouteImport } from './routes/_authenticated/cabinet.propositions'
 import { Route as AuthenticatedCabinetPvRouteImport } from './routes/_authenticated/cabinet.pv'
 import { Route as AuthenticatedCabinetRapprochementRouteImport } from './routes/_authenticated/cabinet.rapprochement'
 import { Route as AuthenticatedCabinetReglagesRouteImport } from './routes/_authenticated/cabinet.reglages'
+import { Route as AuthenticatedCabinetReglesRouteImport } from './routes/_authenticated/cabinet.regles'
+import { Route as AuthenticatedCabinetRolesRouteImport } from './routes/_authenticated/cabinet.roles'
 import { Route as AuthenticatedCabinetStocksRouteImport } from './routes/_authenticated/cabinet.stocks'
 import { Route as AuthenticatedPmeIndexRouteImport } from './routes/_authenticated/pme.index'
 import { Route as AuthenticatedPmeALireRouteImport } from './routes/_authenticated/pme.a-lire'
@@ -158,6 +163,12 @@ const AuthenticatedCabinetBibliothequeRoute =
     path: '/bibliotheque',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
+const AuthenticatedCabinetCalendrierRoute =
+  AuthenticatedCabinetCalendrierRouteImport.update({
+    id: '/calendrier',
+    path: '/calendrier',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
 const AuthenticatedCabinetClientsRoute =
   AuthenticatedCabinetClientsRouteImport.update({
     id: '/clients',
@@ -200,6 +211,12 @@ const AuthenticatedCabinetImmobilisationsRoute =
     path: '/immobilisations',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
+const AuthenticatedCabinetIntegrationsRoute =
+  AuthenticatedCabinetIntegrationsRouteImport.update({
+    id: '/integrations',
+    path: '/integrations',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
 const AuthenticatedCabinetJournalRoute =
   AuthenticatedCabinetJournalRouteImport.update({
     id: '/journal',
@@ -236,6 +253,12 @@ const AuthenticatedCabinetPlanRoute =
     path: '/plan',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
+const AuthenticatedCabinetProfilRoute =
+  AuthenticatedCabinetProfilRouteImport.update({
+    id: '/profil',
+    path: '/profil',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
 const AuthenticatedCabinetPropositionsRoute =
   AuthenticatedCabinetPropositionsRouteImport.update({
     id: '/propositions',
@@ -257,6 +280,18 @@ const AuthenticatedCabinetReglagesRoute =
   AuthenticatedCabinetReglagesRouteImport.update({
     id: '/reglages',
     path: '/reglages',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetReglesRoute =
+  AuthenticatedCabinetReglesRouteImport.update({
+    id: '/regles',
+    path: '/regles',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetRolesRoute =
+  AuthenticatedCabinetRolesRouteImport.update({
+    id: '/roles',
+    path: '/roles',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
 const AuthenticatedCabinetStocksRoute =
@@ -461,6 +496,7 @@ export interface FileRoutesByFullPath {
   '/tour': typeof AuthenticatedTourRouteWithChildren
   '/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
   '/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
+  '/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
   '/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
@@ -468,16 +504,20 @@ export interface FileRoutesByFullPath {
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
+  '/cabinet/integrations': typeof AuthenticatedCabinetIntegrationsRoute
   '/cabinet/journal': typeof AuthenticatedCabinetJournalRoute
   '/cabinet/lecteurs': typeof AuthenticatedCabinetLecteursRoute
   '/cabinet/mise-en-route': typeof AuthenticatedCabinetMiseEnRouteRoute
   '/cabinet/notifications': typeof AuthenticatedCabinetNotificationsRoute
   '/cabinet/pilotage': typeof AuthenticatedCabinetPilotageRoute
   '/cabinet/plan': typeof AuthenticatedCabinetPlanRoute
+  '/cabinet/profil': typeof AuthenticatedCabinetProfilRoute
   '/cabinet/propositions': typeof AuthenticatedCabinetPropositionsRoute
   '/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
+  '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -525,6 +565,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
   '/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
+  '/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
   '/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
@@ -532,16 +573,20 @@ export interface FileRoutesByTo {
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
+  '/cabinet/integrations': typeof AuthenticatedCabinetIntegrationsRoute
   '/cabinet/journal': typeof AuthenticatedCabinetJournalRoute
   '/cabinet/lecteurs': typeof AuthenticatedCabinetLecteursRoute
   '/cabinet/mise-en-route': typeof AuthenticatedCabinetMiseEnRouteRoute
   '/cabinet/notifications': typeof AuthenticatedCabinetNotificationsRoute
   '/cabinet/pilotage': typeof AuthenticatedCabinetPilotageRoute
   '/cabinet/plan': typeof AuthenticatedCabinetPlanRoute
+  '/cabinet/profil': typeof AuthenticatedCabinetProfilRoute
   '/cabinet/propositions': typeof AuthenticatedCabinetPropositionsRoute
   '/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
+  '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -594,6 +639,7 @@ export interface FileRoutesById {
   '/_authenticated/tour': typeof AuthenticatedTourRouteWithChildren
   '/_authenticated/cabinet/abonnements': typeof AuthenticatedCabinetAbonnementsRoute
   '/_authenticated/cabinet/bibliotheque': typeof AuthenticatedCabinetBibliothequeRoute
+  '/_authenticated/cabinet/calendrier': typeof AuthenticatedCabinetCalendrierRoute
   '/_authenticated/cabinet/clients': typeof AuthenticatedCabinetClientsRoute
   '/_authenticated/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/_authenticated/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
@@ -601,16 +647,20 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/_authenticated/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/_authenticated/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
+  '/_authenticated/cabinet/integrations': typeof AuthenticatedCabinetIntegrationsRoute
   '/_authenticated/cabinet/journal': typeof AuthenticatedCabinetJournalRoute
   '/_authenticated/cabinet/lecteurs': typeof AuthenticatedCabinetLecteursRoute
   '/_authenticated/cabinet/mise-en-route': typeof AuthenticatedCabinetMiseEnRouteRoute
   '/_authenticated/cabinet/notifications': typeof AuthenticatedCabinetNotificationsRoute
   '/_authenticated/cabinet/pilotage': typeof AuthenticatedCabinetPilotageRoute
   '/_authenticated/cabinet/plan': typeof AuthenticatedCabinetPlanRoute
+  '/_authenticated/cabinet/profil': typeof AuthenticatedCabinetProfilRoute
   '/_authenticated/cabinet/propositions': typeof AuthenticatedCabinetPropositionsRoute
   '/_authenticated/cabinet/pv': typeof AuthenticatedCabinetPvRoute
   '/_authenticated/cabinet/rapprochement': typeof AuthenticatedCabinetRapprochementRoute
   '/_authenticated/cabinet/reglages': typeof AuthenticatedCabinetReglagesRoute
+  '/_authenticated/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
+  '/_authenticated/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/_authenticated/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/_authenticated/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/_authenticated/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
@@ -663,6 +713,7 @@ export interface FileRouteTypes {
     | '/tour'
     | '/cabinet/abonnements'
     | '/cabinet/bibliotheque'
+    | '/cabinet/calendrier'
     | '/cabinet/clients'
     | '/cabinet/conseil'
     | '/cabinet/cours'
@@ -670,16 +721,20 @@ export interface FileRouteTypes {
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
+    | '/cabinet/integrations'
     | '/cabinet/journal'
     | '/cabinet/lecteurs'
     | '/cabinet/mise-en-route'
     | '/cabinet/notifications'
     | '/cabinet/pilotage'
     | '/cabinet/plan'
+    | '/cabinet/profil'
     | '/cabinet/propositions'
     | '/cabinet/pv'
     | '/cabinet/rapprochement'
     | '/cabinet/reglages'
+    | '/cabinet/regles'
+    | '/cabinet/roles'
     | '/cabinet/stocks'
     | '/pme/a-lire'
     | '/pme/bienvenue'
@@ -727,6 +782,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/cabinet/abonnements'
     | '/cabinet/bibliotheque'
+    | '/cabinet/calendrier'
     | '/cabinet/clients'
     | '/cabinet/conseil'
     | '/cabinet/cours'
@@ -734,16 +790,20 @@ export interface FileRouteTypes {
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
+    | '/cabinet/integrations'
     | '/cabinet/journal'
     | '/cabinet/lecteurs'
     | '/cabinet/mise-en-route'
     | '/cabinet/notifications'
     | '/cabinet/pilotage'
     | '/cabinet/plan'
+    | '/cabinet/profil'
     | '/cabinet/propositions'
     | '/cabinet/pv'
     | '/cabinet/rapprochement'
     | '/cabinet/reglages'
+    | '/cabinet/regles'
+    | '/cabinet/roles'
     | '/cabinet/stocks'
     | '/pme/a-lire'
     | '/pme/bienvenue'
@@ -795,6 +855,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tour'
     | '/_authenticated/cabinet/abonnements'
     | '/_authenticated/cabinet/bibliotheque'
+    | '/_authenticated/cabinet/calendrier'
     | '/_authenticated/cabinet/clients'
     | '/_authenticated/cabinet/conseil'
     | '/_authenticated/cabinet/cours'
@@ -802,16 +863,20 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/export'
     | '/_authenticated/cabinet/honoraires'
     | '/_authenticated/cabinet/immobilisations'
+    | '/_authenticated/cabinet/integrations'
     | '/_authenticated/cabinet/journal'
     | '/_authenticated/cabinet/lecteurs'
     | '/_authenticated/cabinet/mise-en-route'
     | '/_authenticated/cabinet/notifications'
     | '/_authenticated/cabinet/pilotage'
     | '/_authenticated/cabinet/plan'
+    | '/_authenticated/cabinet/profil'
     | '/_authenticated/cabinet/propositions'
     | '/_authenticated/cabinet/pv'
     | '/_authenticated/cabinet/rapprochement'
     | '/_authenticated/cabinet/reglages'
+    | '/_authenticated/cabinet/regles'
+    | '/_authenticated/cabinet/roles'
     | '/_authenticated/cabinet/stocks'
     | '/_authenticated/pme/a-lire'
     | '/_authenticated/pme/bienvenue'
@@ -972,6 +1037,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCabinetBibliothequeRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
+    '/_authenticated/cabinet/calendrier': {
+      id: '/_authenticated/cabinet/calendrier'
+      path: '/calendrier'
+      fullPath: '/cabinet/calendrier'
+      preLoaderRoute: typeof AuthenticatedCabinetCalendrierRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
     '/_authenticated/cabinet/clients': {
       id: '/_authenticated/cabinet/clients'
       path: '/clients'
@@ -1021,6 +1093,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCabinetImmobilisationsRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
+    '/_authenticated/cabinet/integrations': {
+      id: '/_authenticated/cabinet/integrations'
+      path: '/integrations'
+      fullPath: '/cabinet/integrations'
+      preLoaderRoute: typeof AuthenticatedCabinetIntegrationsRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
     '/_authenticated/cabinet/journal': {
       id: '/_authenticated/cabinet/journal'
       path: '/journal'
@@ -1063,6 +1142,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCabinetPlanRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
+    '/_authenticated/cabinet/profil': {
+      id: '/_authenticated/cabinet/profil'
+      path: '/profil'
+      fullPath: '/cabinet/profil'
+      preLoaderRoute: typeof AuthenticatedCabinetProfilRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
     '/_authenticated/cabinet/propositions': {
       id: '/_authenticated/cabinet/propositions'
       path: '/propositions'
@@ -1089,6 +1175,20 @@ declare module '@tanstack/react-router' {
       path: '/reglages'
       fullPath: '/cabinet/reglages'
       preLoaderRoute: typeof AuthenticatedCabinetReglagesRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
+    '/_authenticated/cabinet/regles': {
+      id: '/_authenticated/cabinet/regles'
+      path: '/regles'
+      fullPath: '/cabinet/regles'
+      preLoaderRoute: typeof AuthenticatedCabinetReglesRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
+    '/_authenticated/cabinet/roles': {
+      id: '/_authenticated/cabinet/roles'
+      path: '/roles'
+      fullPath: '/cabinet/roles'
+      preLoaderRoute: typeof AuthenticatedCabinetRolesRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
     '/_authenticated/cabinet/stocks': {
@@ -1328,6 +1428,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetAbonnementsRoute: typeof AuthenticatedCabinetAbonnementsRoute
   AuthenticatedCabinetBibliothequeRoute: typeof AuthenticatedCabinetBibliothequeRoute
+  AuthenticatedCabinetCalendrierRoute: typeof AuthenticatedCabinetCalendrierRoute
   AuthenticatedCabinetClientsRoute: typeof AuthenticatedCabinetClientsRoute
   AuthenticatedCabinetConseilRoute: typeof AuthenticatedCabinetConseilRoute
   AuthenticatedCabinetCoursRoute: typeof AuthenticatedCabinetCoursRoute
@@ -1335,16 +1436,20 @@ interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetExportRoute: typeof AuthenticatedCabinetExportRoute
   AuthenticatedCabinetHonorairesRoute: typeof AuthenticatedCabinetHonorairesRoute
   AuthenticatedCabinetImmobilisationsRoute: typeof AuthenticatedCabinetImmobilisationsRoute
+  AuthenticatedCabinetIntegrationsRoute: typeof AuthenticatedCabinetIntegrationsRoute
   AuthenticatedCabinetJournalRoute: typeof AuthenticatedCabinetJournalRoute
   AuthenticatedCabinetLecteursRoute: typeof AuthenticatedCabinetLecteursRoute
   AuthenticatedCabinetMiseEnRouteRoute: typeof AuthenticatedCabinetMiseEnRouteRoute
   AuthenticatedCabinetNotificationsRoute: typeof AuthenticatedCabinetNotificationsRoute
   AuthenticatedCabinetPilotageRoute: typeof AuthenticatedCabinetPilotageRoute
   AuthenticatedCabinetPlanRoute: typeof AuthenticatedCabinetPlanRoute
+  AuthenticatedCabinetProfilRoute: typeof AuthenticatedCabinetProfilRoute
   AuthenticatedCabinetPropositionsRoute: typeof AuthenticatedCabinetPropositionsRoute
   AuthenticatedCabinetPvRoute: typeof AuthenticatedCabinetPvRoute
   AuthenticatedCabinetRapprochementRoute: typeof AuthenticatedCabinetRapprochementRoute
   AuthenticatedCabinetReglagesRoute: typeof AuthenticatedCabinetReglagesRoute
+  AuthenticatedCabinetReglesRoute: typeof AuthenticatedCabinetReglesRoute
+  AuthenticatedCabinetRolesRoute: typeof AuthenticatedCabinetRolesRoute
   AuthenticatedCabinetStocksRoute: typeof AuthenticatedCabinetStocksRoute
   AuthenticatedCabinetIndexRoute: typeof AuthenticatedCabinetIndexRoute
   AuthenticatedCabinetDossierClientIdRoute: typeof AuthenticatedCabinetDossierClientIdRoute
@@ -1357,6 +1462,7 @@ interface AuthenticatedCabinetRouteChildren {
 const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetAbonnementsRoute: AuthenticatedCabinetAbonnementsRoute,
   AuthenticatedCabinetBibliothequeRoute: AuthenticatedCabinetBibliothequeRoute,
+  AuthenticatedCabinetCalendrierRoute: AuthenticatedCabinetCalendrierRoute,
   AuthenticatedCabinetClientsRoute: AuthenticatedCabinetClientsRoute,
   AuthenticatedCabinetConseilRoute: AuthenticatedCabinetConseilRoute,
   AuthenticatedCabinetCoursRoute: AuthenticatedCabinetCoursRoute,
@@ -1365,6 +1471,7 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetHonorairesRoute: AuthenticatedCabinetHonorairesRoute,
   AuthenticatedCabinetImmobilisationsRoute:
     AuthenticatedCabinetImmobilisationsRoute,
+  AuthenticatedCabinetIntegrationsRoute: AuthenticatedCabinetIntegrationsRoute,
   AuthenticatedCabinetJournalRoute: AuthenticatedCabinetJournalRoute,
   AuthenticatedCabinetLecteursRoute: AuthenticatedCabinetLecteursRoute,
   AuthenticatedCabinetMiseEnRouteRoute: AuthenticatedCabinetMiseEnRouteRoute,
@@ -1372,11 +1479,14 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
     AuthenticatedCabinetNotificationsRoute,
   AuthenticatedCabinetPilotageRoute: AuthenticatedCabinetPilotageRoute,
   AuthenticatedCabinetPlanRoute: AuthenticatedCabinetPlanRoute,
+  AuthenticatedCabinetProfilRoute: AuthenticatedCabinetProfilRoute,
   AuthenticatedCabinetPropositionsRoute: AuthenticatedCabinetPropositionsRoute,
   AuthenticatedCabinetPvRoute: AuthenticatedCabinetPvRoute,
   AuthenticatedCabinetRapprochementRoute:
     AuthenticatedCabinetRapprochementRoute,
   AuthenticatedCabinetReglagesRoute: AuthenticatedCabinetReglagesRoute,
+  AuthenticatedCabinetReglesRoute: AuthenticatedCabinetReglesRoute,
+  AuthenticatedCabinetRolesRoute: AuthenticatedCabinetRolesRoute,
   AuthenticatedCabinetStocksRoute: AuthenticatedCabinetStocksRoute,
   AuthenticatedCabinetIndexRoute: AuthenticatedCabinetIndexRoute,
   AuthenticatedCabinetDossierClientIdRoute:

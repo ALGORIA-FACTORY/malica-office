@@ -11,11 +11,11 @@ import {
   MesProprietaires,
   TransmettreLeRole,
   MesRecharges,
-  MonNom,
   PayerALAnnee,
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
+import { MonNom } from "@/components/malica/mon-nom";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
