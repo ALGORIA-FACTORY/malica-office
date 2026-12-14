@@ -149,26 +149,28 @@ describe("la file du cabinet", () => {
   });
 });
 
-describe("la puce « Doublons probables »", () => {
+describe("la puce « Doublon »", () => {
   afterEach(() => cleanup());
   const Accueil = (Route as unknown as { options: { component: () => null } }).options.component;
+  const puce = (mot: string) => screen.findByRole("button", { name: new RegExp(`^${mot}`) });
 
-  it("n'apparaît pas quand aucune pièce n'est un doublon", async () => {
+  it("dit zéro, éteinte, quand aucune pièce n'est un doublon", async () => {
     fileDuCabinet.lignes = [ligne("p1"), ligne("p2")];
     rendre(createElement(Accueil));
-    await screen.findByText(/cab\.today\.filter\.all/);
-    expect(screen.queryByText(/cab\.today\.filter\.doublons/)).toBeNull();
+    const doublons = await puce("cab\\.prio\\.doublon");
+    expect(doublons.textContent).toContain("0");
+    expect(doublons.hasAttribute("data-vide")).toBe(true);
   });
 
-  it("compte les doublons et ne garde qu'eux dans la file", async () => {
+  it("compte les doublons et ne garde qu'eux dans la journée", async () => {
     fileDuCabinet.lignes = [ligne("p1", { doublonDe: "p0" }), ligne("p2"), ligne("p3")];
     const { container } = rendre(createElement(Accueil));
-    const puce = (await screen.findByText(/cab\.today\.filter\.doublons/)).closest("button")!;
-    expect(puce.textContent).toContain("1");
-    expect(container.querySelector("[data-pile]")?.textContent).toBe("3");
-    fireEvent.click(puce);
-    expect(puce.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector("[data-pile]")?.textContent).toBe("1");
-    expect(container.textContent).toContain("CLIENT p1");
+    const doublons = await puce("cab\\.prio\\.doublon");
+    expect(doublons.textContent).toContain("1");
+    expect((await puce("cab\\.prio\\.toutes")).textContent).toContain("3");
+    expect(container.querySelectorAll("a.cb-ligne")).toHaveLength(3);
+    fireEvent.click(doublons);
+    expect(doublons.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelectorAll("a.cb-ligne")).toHaveLength(1);
   });
 });

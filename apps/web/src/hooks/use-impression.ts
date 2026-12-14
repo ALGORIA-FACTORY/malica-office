@@ -7,7 +7,7 @@
  * l'écran : un lot volumineux à confirmer (pages et taille), un lot au-delà du
  * plafond, et le PDF prêt.
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { imprimerUnPdf } from "@/capabilities/imprimer-un-pdf";
@@ -30,10 +30,15 @@ export interface DemandeDImpression {
 export type IssueDImpression =
   | { genre: "a_confirmer"; pages: number; octets: number }
   | { genre: "trop_volumineuse"; pages: number; pagesMax: number }
-  | { genre: "pret"; chemin: string | null };
+  /** `sortie` : la référence au journal des sorties, quand la comptabilité imprime. */
+  | { genre: "pret"; chemin: string | null; sortie: string | null };
+
+/** Le journal des sorties d'un dossier, que chaque sortie rafraîchit. */
+export const CLE_DES_SORTIES = "bibliotheque-sorties";
 
 export function useImpression(demande: DemandeDImpression) {
   const { locale } = useI18n();
+  const client = useQueryClient();
   const dernier = useRef<Blob | null>(null);
   // `enregistrerUnFichier` en fait un nom que le système de fichiers accepte.
   const fichier = () => `${demande.nom}.pdf`;
@@ -65,10 +70,15 @@ export function useImpression(demande: DemandeDImpression) {
           ? { genre: "a_confirmer", pages: constat.pages, octets: constat.octets }
           : { genre: "trop_volumineuse", pages: constat.pages, pagesMax: constat.pagesMax };
       }
+      const sortie = reponse.headers.get("x-malica-sortie");
       const pdf = await reponse.blob();
       dernier.current = pdf;
       const { chemin } = await imprimerUnPdf(pdf, fichier());
-      return { genre: "pret", chemin };
+      return { genre: "pret", chemin, sortie };
+    },
+    onSuccess: (issue) => {
+      if (issue.genre === "pret" && issue.sortie)
+        void client.invalidateQueries({ queryKey: [CLE_DES_SORTIES] });
     },
   });
   return {

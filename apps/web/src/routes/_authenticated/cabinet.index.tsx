@@ -1,38 +1,50 @@
 /**
- * Aujourd'hui — la file du cabinet, priorisée.
+ * Aujourd'hui — la journée de la comptabilité (maquette du 13 décembre 2026, « Après »).
  *
  * ============================================================== POURQUOI
  *
- * L'écran du design : un masthead qui salue et résume, quatre chiffres, la
- * file à gauche avec ses filtres, et à droite la charge du cabinet, les
- * échéances proches et ce que le Socle a produit sur vingt-quatre heures.
+ * Ce qui est arrivé aujourd'hui, en un titre ; les écritures prêtes, en un bandeau qui les
+ * valide ; puis les pièces par client, filtrées par jour (aujourd'hui, jours précédents), par
+ * collaborateur et par priorité. À droite : les demandes des sociétés, les compléments
+ * attendus, les échéances proches, la mise en route.
  *
- * Tout ce qui s'affiche vient de l'API : la file (`supervision.queue`, qui
- * porte déjà le montant posé par le Socle et le collaborateur affecté), les
- * affectations, les échéances. Aucun chiffre n'est calculé ici au-delà
- * d'un compte de lignes — et un compte de lignes n'est pas un montant.
+ * Tout ce qui s'affiche vient de l'API : la file (`supervision.queue`, montant et
+ * collaborateur compris), les membres, les échéances. La priorité se lit de la pile
+ * (`prioriteDe`). Aucun montant n'est calculé ici, sauf le total des prêtes, sommé au
+ * Socle (`totalDesPieces`).
  */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CircleCheck, NotebookText, Search, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, CircleCheck, NotebookText } from "lucide-react";
 
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { MiseEnRouteDuJour } from "@/components/malica/mise-en-route-du-jour";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { EmptyState, MalicaNote, SectionTitle } from "@/components/malica/office-ui";
-import { FileEnPiles } from "@/components/malica/file-en-piles";
-import { useI18n, type MessageKey } from "@/i18n";
-import { dansLeFiltre, prisesEnChargeDepuis, type FiltreDeLaFile } from "@/lib/file-cabinet";
-import { initialesDe } from "@/lib/initiales";
-import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { enDebutDePhrase } from "@/lib/lisible";
+import { MalicaNote } from "@/components/malica/office-ui";
+import {
+  CarteDuClient,
+  ComplementsEnAttente,
+  DemandesDesClients,
+  EcheancesProches,
+} from "@/components/malica/journee-du-cabinet";
+import { useI18n } from "@/i18n";
+import {
+  arriveeLeJour,
+  MOT_DE_LA_PRIORITE,
+  pileDe,
+  prioriteDe,
+  PRIORITES,
+  TON_DE_LA_PRIORITE,
+  totalDesPieces,
+  type PrioriteDeLaPiece,
+} from "@/lib/file-cabinet";
+import { enDebutDePhrase, montant, montantEtDevise } from "@/lib/lisible";
 import { compterLesMandatsActifs, idsDesMandatsActifs } from "@/lib/portefeuille-actif";
 import { oublierLOrdre } from "@/lib/ordre-de-revue";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
-import { A_TRAITER } from "@malica/socle/statut-d-envoi";
+import type { QueueItem } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/")({
   head: () => ({
@@ -58,10 +70,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/")({
 
 const JOUR_MS = 86_400_000;
 
+type Jour = "aujourdhui" | "precedents";
+
 function CabinetToday() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  // Revenir à la file, c'est recommencer une revue : l'ordre gardé d'une pièce
+  // Revenir à la journée, c'est recommencer une revue : l'ordre gardé d'une pièce
   // à l'autre (`ordre-de-revue.ts`) repart de la file telle qu'elle est ici.
   useEffect(() => oublierLOrdre(org.id), [org.id]);
 
@@ -77,10 +91,6 @@ function CabinetToday() {
     queryKey: ["cab-members", org.id],
     queryFn: () => office().collab.members(org.id),
   });
-  const affectations = useQuery({
-    queryKey: ["cab-assignments", org.id],
-    queryFn: () => office().collab.assignments(org.id),
-  });
   const actifs = useMemo(() => idsDesMandatsActifs(clients.data ?? []), [clients.data]);
   const clientIds = useMemo(() => [...actifs], [actifs]);
   const echeances = useQuery({
@@ -91,68 +101,60 @@ function CabinetToday() {
 
   useMalicaPanel(<MalicaNote>{t("cab.malica.queue")}</MalicaNote>, [locale]);
 
+  /* ---- ce qui attend : la file des mandats actifs, sans les pièces prises en charge */
   const rows = useMemo(
     () => (queue.data ?? []).filter((r) => actifs.has(r.tenantId)),
     [queue.data, actifs],
   );
-  const compteParFiltre = (f: FiltreDeLaFile) => rows.filter((r) => dansLeFiltre(r, f)).length;
-  const toReview = compteParFiltre("a_traiter");
-  const doublons = compteParFiltre("doublons");
-  // Les clients mandatés : ni le mandat révoqué, ni le refusé (ANO-013).
+  const aFaire = useMemo(() => rows.filter((r) => prioriteDe(r) !== null), [rows]);
+  const duJour = useMemo(() => aFaire.filter((r) => arriveeLeJour(r.envoyeeLe)), [aFaire]);
+  const anciennes = aFaire.length - duJour.length;
+  const pretes = useMemo(() => aFaire.filter((r) => pileDe(r) === "pretes"), [aFaire]);
+  const demandes = useMemo(() => aFaire.filter((r) => r.demandeEnAttente), [aFaire]);
+  const complements = useMemo(() => aFaire.filter((r) => prioriteDe(r) === "complement"), [aFaire]);
   const clientCount = compterLesMandatsActifs(clients.data ?? []);
 
-  /* ---- filtres : statut, collaborateur, texte */
-  const [filtreChoisi, setFiltre] = useState<FiltreDeLaFile>("tout");
-  // La puce « Doublons probables » disparaît quand il n'en reste plus : son
-  // filtre ne doit pas survivre à sa puce et laisser une file vide sans raison.
-  const filtre = filtreChoisi === "doublons" && doublons === 0 ? "tout" : filtreChoisi;
-  const [collab, setCollab] = useState<string | null>(null); // null = tout le cabinet ; "" = sans
-  const [texte, setTexte] = useState("");
-  const file = useRef<HTMLElement | null>(null);
+  /* ---- les filtres : le jour, le collaborateur, la priorité */
+  const [jourChoisi, setJour] = useState<Jour | null>(null);
+  // Aucune pièce du jour, mais des plus anciennes : la journée s'ouvre sur elles.
+  const jour: Jour =
+    jourChoisi ?? (duJour.length === 0 && anciennes > 0 ? "precedents" : "aujourdhui");
+  const [collab, setCollab] = useState<string | null>(null); // null = tous ; "" = sans
+  const [menuCollab, setMenuCollab] = useState(false);
+  const [priorite, setPriorite] = useState<PrioriteDeLaPiece | null>(null);
 
+  const nomDuMembre = useMemo(() => {
+    const parEmail = new Map((membres.data ?? []).map((m) => [m.email, m.nom]));
+    return (email: string) => {
+      const nom = parEmail.get(email);
+      return nom ? (nom.split(/\s+/)[0] ?? nom) : (email.split("@")[0] ?? email);
+    };
+  }, [membres.data]);
   const collaborateurs = useMemo(() => {
     const emails = new Set<string>();
-    for (const r of rows) if (r.collaborateur) emails.add(r.collaborateur);
-    for (const m of membres.data ?? []) emails.add(m.email);
+    for (const r of aFaire) if (r.collaborateur) emails.add(r.collaborateur);
     return [...emails].sort();
-  }, [rows, membres.data]);
+  }, [aFaire]);
 
-  const visibles = useMemo(() => {
-    const q = texte.trim().toLocaleLowerCase();
-    return rows.filter((r) => {
-      if (!dansLeFiltre(r, filtre)) return false;
-      if (collab === "" && r.collaborateur) return false;
-      if (collab && r.collaborateur !== collab) return false;
-      const cherche = `${r.clientName} ${r.libelle ?? ""} ${r.tiers ?? ""}`;
-      if (q && !cherche.toLocaleLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [rows, filtre, collab, texte]);
+  const duJourChoisi =
+    jour === "aujourdhui" ? duJour : aFaire.filter((r) => !arriveeLeJour(r.envoyeeLe));
+  const duCollab = duJourChoisi.filter((r) =>
+    collab === null ? true : collab === "" ? !r.collaborateur : r.collaborateur === collab,
+  );
+  const visibles = priorite ? duCollab.filter((r) => prioriteDe(r) === priorite) : duCollab;
+  const parClient = useMemo(() => {
+    const groupes = new Map<string, QueueItem[]>();
+    for (const r of visibles) groupes.set(r.tenantId, [...(groupes.get(r.tenantId) ?? []), r]);
+    return [...groupes.entries()];
+  }, [visibles]);
+  const clientDe = (tenantId: string) =>
+    (clients.data ?? []).find((c) => c.tenantId === tenantId) ?? null;
 
-  /* ---- la charge : par collaborateur, ses mandats et ce qui attend */
-  const charge = useMemo(() => {
-    const parCollab = new Map<string, { mandats: number; attente: number }>();
-    for (const email of collaborateurs) parCollab.set(email, { mandats: 0, attente: 0 });
-    const actives = (affectations.data ?? []).filter(
-      (a) => a.active && actifs.has(a.clientTenantId),
-    );
-    const parUser = new Map((membres.data ?? []).map((m) => [m.userId, m.email]));
-    for (const a of actives) {
-      const email = parUser.get(a.collaboratorId);
-      if (!email) continue;
-      const c = parCollab.get(email) ?? { mandats: 0, attente: 0 };
-      c.mandats += 1;
-      parCollab.set(email, c);
-    }
-    for (const r of rows) {
-      if (!r.collaborateur || !A_TRAITER.has(r.statut)) continue;
-      const c = parCollab.get(r.collaborateur) ?? { mandats: 0, attente: 0 };
-      c.attente += 1;
-      parCollab.set(r.collaborateur, c);
-    }
-    const max = Math.max(1, ...[...parCollab.values()].map((c) => c.attente));
-    return [...parCollab.entries()].map(([email, c]) => ({ email, ...c, part: c.attente / max }));
-  }, [collaborateurs, affectations.data, membres.data, rows, actifs]);
+  /* ---- le bandeau des prêtes : combien, chez combien de clients, pour quel total */
+  const totalPretes = totalDesPieces(pretes);
+  const devises = new Set(pretes.map((p) => clientDe(p.tenantId)?.currency ?? null));
+  const devise = devises.size === 1 ? [...devises][0] : null;
+  const clientsDesPretes = new Set(pretes.map((p) => p.tenantId)).size;
 
   /* ---- les échéances des trente prochains jours */
   const proches = useMemo(() => {
@@ -160,56 +162,32 @@ function CabinetToday() {
     return (echeances.data ?? [])
       .filter((e) => {
         const d = new Date(e.dueDate).getTime();
-        return d >= maintenant - JOUR_MS && d <= maintenant + 30 * JOUR_MS;
+        return e.status !== "fait" && d >= maintenant - JOUR_MS && d <= maintenant + 30 * JOUR_MS;
       })
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-      .slice(0, 6);
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [echeances.data]);
-  const nomDuClient = (tenantId: string) =>
-    (clients.data ?? []).find((c) => c.tenantId === tenantId)?.name ?? "—";
+  const nomDuClient = (tenantId: string) => clientDe(tenantId)?.name ?? "—";
 
-  /* ---- le Socle, vingt-quatre heures : des comptes de lignes, rien d'autre */
-  const depuisHier = Date.now() - JOUR_MS;
-  // Reçues = arrivées au cabinet : une photo reprise garde la date de la première.
-  // Prises en charge = validées ou forcées dans la fenêtre, quelle que soit l'arrivée.
-  const recentes = rows.filter((r) => new Date(r.envoyeeLe).getTime() >= depuisHier);
-  const socle = [
-    { key: "recues", label: t("cab.today.socle.recues"), value: String(recentes.length) },
-    {
-      key: "lues",
-      label: t("cab.today.socle.lues"),
-      value: String(recentes.filter((r) => r.status !== "capturee").length),
-    },
-    {
-      key: "prises",
-      label: t("cab.today.socle.prises"),
-      value: String(prisesEnChargeDepuis(rows, depuisHier)),
-    },
-  ];
-
-  // « Mercredi 4 novembre » : l'initiale de la phrase, pas celle de chaque mot.
+  // « Lundi 14 décembre » : l'initiale de la phrase, pas celle de chaque mot.
   const today = enDebutDePhrase(
-    new Intl.DateTimeFormat(locale, {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    }).format(new Date()),
+    new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
+      new Date(),
+    ),
     locale,
   );
-  const premiere = rows.find((r) => A_TRAITER.has(r.statut)) ?? rows[0] ?? null;
 
-  const sources = [clients, queue, membres, affectations];
+  const sources = [clients, queue, membres];
   const panne = sources.find((source) => source.error)?.error;
   if (panne || sources.some((source) => source.isPending)) {
     return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-semibold">{t("cab.today.title")}</h1>
+      <section className="cb-page">
+        <h1 className="cb-titre">{t("cab.today.title")}</h1>
         {panne ? (
           <div role="alert">
             <p>{texteDeLErreur(panne, "cabinet.index", t("common.error"))}</p>
             <button
               type="button"
-              className="min-h-[44px] underline"
+              className="cb-bouton mt-2"
               onClick={() => {
                 for (const source of sources) void source.refetch();
               }}
@@ -224,307 +202,246 @@ function CabinetToday() {
     );
   }
 
+  const filtre = collab !== null || priorite !== null;
   return (
-    <div className="cab-dashboard space-y-8">
-      <header className="cab-day-header">
-        <div>
-          <p className="cab-eyebrow">{today}</p>
-          <h1>{t("cab.design.journee")}</h1>
-          <p className="cab-day-summary">
-            {t("cab.today.summary", {
-              pieces: t("cab.today.summary.pieces", { count: rows.length }),
-              mandats: t("cab.today.summary.mandats", { count: clientCount }),
-            })}
-          </p>
-          {/* La journée se referme sur son journal : tous les dossiers, aujourd'hui. */}
-          <Link
-            to="/cabinet/journal"
-            search={{ client: "tous" }}
-            className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-semibold underline underline-offset-4"
-          >
-            <NotebookText size={16} aria-hidden />
-            {t("cab.nav.journal")}
-          </Link>
-        </div>
-        <div className="cab-day-actions">
-          <Link to="/cabinet/clients" className="cab-button cab-button-secondary">
-            <Users size={16} />
-            {t("cab.nav.clients")}
-          </Link>
-          {premiere ? (
-            <Link
-              to="/cabinet/piece/$pieceId"
-              params={{ pieceId: premiere.pieceId }}
-              className="cab-button cab-button-primary"
-            >
-              {t("cab.design.commencer")}
-              <ArrowRight size={16} />
-            </Link>
-          ) : null}
-        </div>
+    <div className="cb-page">
+      <header>
+        <p className="cb-surtitre">{t("cab.jour.surtitre", { date: today })}</p>
+        <h1 className="cb-titre">
+          <b className="num">{duJour.length}</b> {t("cab.jour.arrivees", { count: duJour.length })}
+        </h1>
       </header>
-      <DemandesDeMandat cabinetId={org.id} />
-      <MiseEnRouteDuJour />
-      <div className="cab-day-columns">
-        {/* ---- la file */}
-        <section ref={file} className="cab-worklist min-w-0 space-y-3">
-          <SectionTitle
-            action={
-              <span className="num text-[11px] text-muted-foreground">
-                {visibles.length} / {rows.length}
-              </span>
-            }
-          >
-            {t("cab.today.queue")}
-          </SectionTitle>
 
-          <div className="cab-list-toolbar flex flex-wrap items-center gap-2">
-            <div className="cab-tabs flex border border-border">
+      {pretes.length > 0 ? (
+        <section className="cb-pretes" aria-label={t("cab.jour.pretes", { count: pretes.length })}>
+          <div>
+            <h2>{t("cab.jour.pretes", { count: pretes.length })}</h2>
+            <p>
+              {t("cab.jour.clients", { count: clientsDesPretes })}
+              {totalPretes ? (
+                <>
+                  {" · "}
+                  <span dir="ltr">{montantEtDevise(montant(totalPretes, locale), devise)}</span>
+                </>
+              ) : null}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <Link to="/cabinet/piece/$pieceId" params={{ pieceId: pretes[0]!.pieceId }}>
+              {t("cab.jour.revoir")}
+            </Link>
+            <Link to="/cabinet/propositions" data-plein="">
+              {t("cab.jour.valider", { count: pretes.length })}
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
+      <DemandesDeMandat cabinetId={org.id} />
+
+      <div className="cb-jour">
+        {/* ---- les pièces, par client */}
+        <section className="flex min-w-0 flex-col gap-3" aria-label={t("cab.today.queue")}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="cb-seg" role="group" aria-label={t("cab.today.queue")}>
               {(
                 [
-                  // Les statuts se filtrent par les tuiles du haut (À traiter,
-                  // Retournées, Prises en charge) : les répéter ici en puces
-                  // doublait chaque geste (recette du 5 novembre 2026). Restent
-                  // « Tout », pour revenir, et les doublons, qu'aucune tuile ne porte.
-                  ["tout", "cab.today.filter.all"],
-                  // Seulement s'il y en a : une puce à zéro serait du bruit.
-                  ...(doublons > 0 ? [["doublons", "cab.today.filter.doublons"]] : []),
-                ] as Array<[FiltreDeLaFile, MessageKey]>
-              ).map(([f, cle]) => (
+                  ["aujourdhui", "cab.jour.aujourdhui", duJour.length],
+                  ["precedents", "cab.jour.precedents", anciennes],
+                ] as const
+              ).map(([cle, mot, n]) => (
                 <button
-                  key={f}
+                  key={cle}
                   type="button"
-                  onClick={() => setFiltre(f)}
-                  aria-pressed={filtre === f}
-                  className={cn(
-                    "flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]",
-                    filtre === f ? "bg-foreground text-background" : "bg-card hover:bg-accent",
-                  )}
+                  aria-pressed={jour === cle}
+                  onClick={() => {
+                    setJour(cle);
+                    setPriorite(null);
+                  }}
                 >
-                  {t(cle)}
-                  <span className="num font-normal opacity-70">{compteParFiltre(f)}</span>
+                  {t(mot)}
+                  <span
+                    className="cb-compte num"
+                    data-attente={cle === "precedents" && n > 0 ? "" : undefined}
+                  >
+                    {n}
+                  </span>
                 </button>
               ))}
             </div>
-            <label className="cab-list-search flex min-w-[200px] flex-1 items-center gap-2 border border-border bg-card px-2.5 py-1.5 text-muted-foreground focus-within:border-foreground">
-              <Search size={16} aria-hidden />
-              <input
-                value={texte}
-                onChange={(e) => setTexte(e.target.value)}
-                placeholder={t("cab.today.search")}
-                aria-label={t("cab.today.search")}
-                className="min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </label>
+            {collaborateurs.length > 0 ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  className="cb-pilule"
+                  aria-haspopup="menu"
+                  aria-expanded={menuCollab}
+                  onClick={() => setMenuCollab((o) => !o)}
+                >
+                  {collab === null
+                    ? t("cab.today.allcabinet")
+                    : collab === ""
+                      ? t("cab.today.unassigned")
+                      : nomDuMembre(collab)}
+                  <ChevronDown size={14} aria-hidden />
+                </button>
+                {menuCollab ? (
+                  <div
+                    role="menu"
+                    className="cb-menu absolute end-0 top-[46px] z-10 flex w-[240px] flex-col gap-0.5 p-1.5"
+                  >
+                    {[null, ...collaborateurs, ""].map((c) => (
+                      <button
+                        key={c ?? "tous"}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={collab === c}
+                        className="min-h-[40px] rounded-[10px] px-3 text-start text-[14px] hover:bg-[var(--cb-bg)] aria-checked:bg-[var(--cb-tx)] aria-checked:text-[var(--cb-bg)]"
+                        onClick={() => {
+                          setCollab(c);
+                          setMenuCollab(false);
+                        }}
+                      >
+                        {c === null
+                          ? t("cab.today.allcabinet")
+                          : c === ""
+                            ? t("cab.today.unassigned")
+                            : nomDuMembre(c)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
-          {collaborateurs.length > 0 ? (
-            <div className="cab-assignees flex flex-wrap items-center gap-1.5">
-              <span className="me-1 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                {t("cab.today.affectation")}
-              </span>
-              <Puce actif={collab === null} onClick={() => setCollab(null)}>
-                {t("cab.today.allcabinet")}
-              </Puce>
-              {collaborateurs.map((email) => (
-                <Puce key={email} actif={collab === email} onClick={() => setCollab(email)}>
-                  <span className="num me-1.5 bg-foreground px-1 text-[9px] text-background">
-                    {initialesDe(email)}
-                  </span>
-                  {email}
-                  <span className="num ms-1.5 opacity-60">
-                    {rows.filter((r) => r.collaborateur === email).length}
-                  </span>
-                </Puce>
-              ))}
-              <Puce actif={collab === ""} onClick={() => setCollab("")}>
-                {t("cab.today.unassigned")}
-                <span className="num ms-1.5 opacity-60">
-                  {rows.filter((r) => !r.collaborateur).length}
-                </span>
-              </Puce>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t("cab.prio.titre")}>
+            <button
+              type="button"
+              className="cb-puce"
+              aria-pressed={priorite === null}
+              onClick={() => setPriorite(null)}
+            >
+              <span className="cb-point" aria-hidden />
+              {t("cab.prio.toutes")}
+              <span className="num text-[12px] opacity-75">{duCollab.length}</span>
+            </button>
+            {PRIORITES.map((p) => {
+              const n = duCollab.filter((r) => prioriteDe(r) === p).length;
+              if (n === 0 && p === "demande") return null;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  className="cb-puce"
+                  data-ton={TON_DE_LA_PRIORITE[p] ?? "t2"}
+                  data-vide={n === 0 ? "" : undefined}
+                  aria-pressed={priorite === p}
+                  onClick={() => setPriorite(priorite === p ? null : p)}
+                >
+                  <span className="cb-point" aria-hidden />
+                  {t(MOT_DE_LA_PRIORITE[p])}
+                  <span className="num text-[12px] opacity-75">{n}</span>
+                </button>
+              );
+            })}
+          </div>
 
-          {toReview > 0 ? (
-            <div className="cab-batch-link">
-              <Link to="/cabinet/propositions" className="cab-cible">
-                {t("cab.today.bulk")}
-                <ArrowRight size={15} />
-              </Link>
-            </div>
-          ) : null}
-          {queue.isPending ? (
-            <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-          ) : visibles.length === 0 ? (
-            <div className="cab-worklist-empty" role="status">
-              <span className="cab-empty-icon">
-                <CircleCheck size={26} strokeWidth={1.5} />
+          {parClient.length === 0 ? (
+            <div
+              className="cb-carte flex flex-col items-center gap-3 px-6 py-12 text-center"
+              role="status"
+            >
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--cb-accs)] text-[var(--cb-ok)]">
+                <CircleCheck size={22} strokeWidth={1.8} aria-hidden />
               </span>
-              <h3>
+              <h3 className="text-[18px] font-medium">
                 {t(
-                  texte || collab !== null || filtre !== "tout"
+                  filtre
                     ? "cab.design.aucunResultat"
                     : clientCount === 0
                       ? "cab.design.pasDeMandat"
                       : "cab.design.fileAjour",
                 )}
               </h3>
-              <p>
+              <p className="max-w-[46ch] text-[14px] text-muted-foreground">
                 {t(
-                  texte || collab !== null || filtre !== "tout"
+                  filtre
                     ? "cab.design.ajusterFiltres"
                     : clientCount === 0
                       ? "cab.design.commencerMandat"
                       : "cab.queue.empty",
                 )}
               </p>
-              {texte || collab !== null || filtre !== "tout" ? (
+              {filtre ? (
                 <button
                   type="button"
-                  className="cab-button cab-button-secondary"
+                  className="cb-bouton"
                   onClick={() => {
-                    setFiltre("tout");
                     setCollab(null);
-                    setTexte("");
+                    setPriorite(null);
                   }}
                 >
                   {t("cab.design.effacerFiltres")}
                 </button>
-              ) : (
-                <Link to="/cabinet/clients" className="cab-button cab-button-secondary">
+              ) : jour === "aujourdhui" && anciennes > 0 ? (
+                <button
+                  type="button"
+                  className="cb-bouton"
+                  data-plein=""
+                  onClick={() => setJour("precedents")}
+                >
+                  {t("cab.jour.voirAnciennes", { count: anciennes })}
+                </button>
+              ) : clientCount === 0 ? (
+                <Link to="/cabinet/clients" className="cb-bouton" data-plein="">
                   {t("cab.nav.clients")}
-                  <ArrowRight size={15} />
                 </Link>
-              )}
+              ) : null}
             </div>
           ) : (
-            <FileEnPiles rows={visibles} cabinetId={org.id} />
+            parClient.map(([tenantId, pieces]) => (
+              <CarteDuClient
+                key={tenantId}
+                client={clientDe(tenantId)}
+                nom={pieces[0]!.clientName}
+                pieces={pieces}
+                collaborateur={
+                  pieces[0]!.collaborateur ? nomDuMembre(pieces[0]!.collaborateur) : null
+                }
+                duJour={jour === "aujourdhui"}
+              />
+            ))
           )}
+          {/* La journée se referme sur son journal : tous les dossiers, aujourd'hui. */}
+          <Link
+            to="/cabinet/journal"
+            search={{ client: "tous" }}
+            className="cb-lien inline-flex items-center gap-1.5 self-start"
+          >
+            <NotebookText size={15} aria-hidden />
+            {t("cab.nav.journal")}
+          </Link>
         </section>
 
         {/* ---- la colonne de droite */}
-        <aside className="cab-day-aside hidden space-y-8 xl:block">
-          <section className="space-y-3">
-            <SectionTitle
-              action={
-                <Link
-                  to="/cabinet/pilotage"
-                  className="cab-cible text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground underline"
-                >
-                  {t("cab.today.charge.affecter")}
-                </Link>
-              }
-            >
-              {t("cab.today.charge")}
-            </SectionTitle>
-            {charge.length === 0 ? (
-              <EmptyState>{t("cab.today.unassigned")}</EmptyState>
-            ) : (
-              <ul className="space-y-3">
-                {charge.map((c) => (
-                  <li key={c.email}>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="truncate text-[13px]">{c.email}</span>
-                      <span className="num text-[11px] text-muted-foreground">
-                        {t("cab.today.charge.dossiers", { count: c.mandats })}
-                      </span>
-                    </div>
-                    <span aria-hidden className="mt-1.5 block h-[3px] w-full bg-secondary">
-                      <span
-                        className="block h-full bg-foreground"
-                        style={{ width: `${Math.round(c.part * 100)}%` }}
-                      />
-                    </span>
-                    <span className="mt-1 block text-[11px] text-muted-foreground">
-                      {t("cab.today.charge.pieces", { count: c.attente })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <SectionTitle
-              action={
-                <Link
-                  to="/cabinet/echeances"
-                  className="cab-cible text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground underline"
-                >
-                  {t("cab.today.echeances.all")}
-                </Link>
-              }
-            >
-              {t("cab.today.echeances")}
-            </SectionTitle>
-            {proches.length === 0 ? (
-              <EmptyState>{t("cab.today.echeances.none")}</EmptyState>
-            ) : (
-              <ul className="divide-y divide-border border border-border bg-card">
-                {proches.map((e) => (
-                  <li key={e.id} className="flex items-baseline justify-between gap-3 px-3 py-2.5">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px]">{e.label}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {nomDuClient(e.tenantId)}
-                      </span>
-                    </span>
-                    <span className="num shrink-0 text-[12px]">
-                      {jourDeLEcriture(e.dueDate, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="border border-border bg-card p-4">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-              {t("cab.today.socle")}
-            </p>
-            <div className="mt-3 grid grid-cols-3 gap-3">
-              {socle.map((s) => (
-                <div key={s.key}>
-                  <p className="num text-[24px] leading-none">{s.value}</p>
-                  <p className="mt-1 text-[10.5px] leading-[1.35] text-muted-foreground">
-                    {s.label}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 text-[11px] leading-[1.5] text-muted-foreground">
-              {t("cab.today.socle.doctrine")}
-            </p>
-          </section>
+        <aside className="flex flex-col gap-4">
+          <DemandesDesClients
+            pieces={demandes}
+            cabinetId={org.id}
+            voirToutes={() => {
+              setJour(
+                demandes.some((d) => arriveeLeJour(d.envoyeeLe)) ? "aujourdhui" : "precedents",
+              );
+              setCollab(null);
+              setPriorite("demande");
+            }}
+          />
+          <ComplementsEnAttente pieces={complements} />
+          <EcheancesProches echeances={proches} nomDuClient={nomDuClient} />
+          <MiseEnRouteDuJour />
         </aside>
       </div>
     </div>
-  );
-}
-
-function Puce({
-  actif,
-  onClick,
-  children,
-}: {
-  actif: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={actif}
-      className={cn(
-        "flex items-center border px-2 py-1 text-[11px]",
-        actif
-          ? "border-foreground bg-foreground text-background"
-          : "border-border bg-card hover:bg-accent",
-      )}
-    >
-      {children}
-    </button>
   );
 }

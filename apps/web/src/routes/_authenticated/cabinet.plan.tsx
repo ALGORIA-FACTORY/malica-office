@@ -26,6 +26,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import {
   EmptyState,
   InkCell,
@@ -71,7 +72,8 @@ export const Route = createFileRoute("/_authenticated/cabinet/plan")({
 });
 
 type Origine = CompteDuPlan["origine"];
-type FiltreOrigine = "tout" | Origine;
+/** « ferme » : les comptes que la comptabilité a fermés, gardés pour les écritures qui les portent. */
+type FiltreOrigine = "tout" | Origine | "ferme";
 
 const ORIGINES: Origine[] = ["officiel", "extension", "cabinet"];
 const OU = "routes/_authenticated/cabinet.plan";
@@ -235,9 +237,8 @@ function PlanDuCabinet({
   const [origine, setOrigine] = useState<FiltreOrigine>("tout");
   const [classe, setClasse] = useState<string>("");
   const [cherche, setCherche] = useState("");
+  // Le compte sous lequel la fenêtre « Ajouter un sous-compte » est ouverte.
   const [ouvertSous, setOuvertSous] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [libelle, setLibelle] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   // Le compte dont on demande la fermeture : un premier geste demande, un
   // second ferme (recette du 5 novembre 2026 : un clic fermait sans un mot).
@@ -247,27 +248,6 @@ function PlanDuCabinet({
   // du début.
   const [montres, setMontres] = useState(TRANCHE);
 
-  const ouvrir = useMutation({
-    mutationFn: (parent: string) =>
-      office().parametrage.ouvrirCompte({
-        tenantId: org.id,
-        code: code.trim(),
-        libelle: libelle.trim(),
-        parent,
-      }),
-    onSuccess: async () => {
-      setOuvertSous(null);
-      setCode("");
-      setLibelle("");
-      setErreur(null);
-      await queryClient.invalidateQueries({ queryKey: ["param-plan", org.id] });
-    },
-    // Le message vient de la base quand c'est elle qui refuse : ce sont ses
-    // règles, et elles savent mieux que l'écran pourquoi. Toute autre origine
-    // se lit en une phrase humaine, le détail part au journal.
-    onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
-  });
-
   const fermer = useMutation({
     mutationFn: (compte: string) => office().parametrage.fermerCompte(org.id, compte),
     onSuccess: async () => {
@@ -276,23 +256,14 @@ function PlanDuCabinet({
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  /**
-   * Le prochain code libre sous un parent.
-   *
-   * On prend les enfants directs — ceux qui prolongent le parent d'un chiffre —
-   * et on propose le suivant. Si la norme est déjà dense, on remonte : 6011,
-   * 6012… puis 60111 si tout est pris. La proposition n'est jamais imposée.
-   */
-  function prochainCode(parent: string): string {
-    const enfants = comptes
-      .map((c) => c.code)
-      .filter((c) => c.startsWith(parent) && c.length === parent.length + 1);
-    for (let i = 1; i <= 9; i += 1) {
-      const essai = parent + String(i);
-      if (!enfants.includes(essai)) return essai;
-    }
-    return parent + "01";
-  }
+  const rouvrir = useMutation({
+    mutationFn: (compte: string) => office().parametrage.rouvrirCompte(org.id, compte),
+    onSuccess: async () => {
+      setErreur(null);
+      await queryClient.invalidateQueries({ queryKey: ["param-plan", org.id] });
+    },
+    onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
 
   const parOrigine = useMemo(() => {
     const n: Record<Origine, number> = { officiel: 0, extension: 0, cabinet: 0 };
@@ -300,8 +271,15 @@ function PlanDuCabinet({
     return n;
   }, [comptes]);
 
+  const fermes = useMemo(() => comptes.filter((c) => c.ferme).length, [comptes]);
+
   const deLOrigine = useMemo(
-    () => (origine === "tout" ? comptes : comptes.filter((c) => c.origine === origine)),
+    () =>
+      origine === "tout"
+        ? comptes
+        : origine === "ferme"
+          ? comptes.filter((c) => c.ferme)
+          : comptes.filter((c) => c.origine === origine),
     [comptes, origine],
   );
 
@@ -325,6 +303,8 @@ function PlanDuCabinet({
   const filtresOrigine: Array<{ cle: FiltreOrigine; label: string; count: number }> = [
     { cle: "tout", label: t("cab.plan.filter.tout"), count: comptes.length },
     ...ORIGINES.map((o) => ({ cle: o, label: t(`plan.origin.${o}`), count: parOrigine[o] })),
+    // Le filtre n'apparaît qu'une fois un compte fermé : rien à montrer avant.
+    ...(fermes > 0 ? [{ cle: "ferme" as const, label: t("plan.fermes"), count: fermes }] : []),
   ];
 
   return (
@@ -415,59 +395,32 @@ function PlanDuCabinet({
                   <tr
                     key={c.code}
                     data-cabinet={duCabinet || undefined}
-                    className="border-b border-border hover:bg-secondary/60"
+                    data-ferme={c.ferme || undefined}
+                    className={cn(
+                      "border-b border-border hover:bg-secondary/60",
+                      c.ferme && "text-muted-foreground",
+                    )}
                   >
                     <td
                       data-col="code"
                       className={cn(
                         "num whitespace-nowrap px-3 py-2 align-top text-[13px] font-medium",
-                        duCabinet && "border-s-2 border-s-marigold text-marigold",
+                        duCabinet && !c.ferme && "border-s-2 border-s-marigold text-marigold",
                       )}
                     >
                       {c.code}
                     </td>
                     <td data-col="libelle" className="px-3 py-2 align-top">
                       {c.libelle}
+                      {c.ferme ? (
+                        <span className="ms-2 border border-border px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.14em]">
+                          {t("plan.ferme")}
+                        </span>
+                      ) : null}
                       {c.source && c.origine === "extension" ? (
                         <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
                           {c.source}
                         </span>
-                      ) : null}
-                      {ouvertSous === c.code ? (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            ouvrir.mutate(c.code);
-                          }}
-                          className="mt-2 grid gap-2 border border-border bg-background p-2 sm:grid-cols-[7rem_1fr_auto]"
-                        >
-                          <label className="block">
-                            <span className={ETIQUETTE}>{t("plan.field.code")}</span>
-                            <input
-                              value={code}
-                              onChange={(e) => setCode(e.target.value)}
-                              required
-                              className={cn("num", CHAMP)}
-                            />
-                          </label>
-                          <label className="block">
-                            <span className={ETIQUETTE}>{t("plan.field.libelle")}</span>
-                            <input
-                              value={libelle}
-                              onChange={(e) => setLibelle(e.target.value)}
-                              required
-                              autoFocus
-                              className={CHAMP}
-                            />
-                          </label>
-                          <button
-                            type="submit"
-                            disabled={ouvrir.isPending}
-                            className={cn(BOUTON_ENCRE, "self-end")}
-                          >
-                            {t("plan.open")}
-                          </button>
-                        </form>
                       ) : null}
                     </td>
                     <td data-col="origine" className="whitespace-nowrap px-3 py-2 align-top">
@@ -489,7 +442,16 @@ function PlanDuCabinet({
                       {c.collectif ? t("plan.collectif.court") : "—"}
                     </td>
                     <td data-col="geste" className="whitespace-nowrap px-3 py-2 text-end align-top">
-                      {c.collectif ? null : duCabinet ? (
+                      {c.collectif ? null : c.ferme ? (
+                        <button
+                          type="button"
+                          disabled={rouvrir.isPending}
+                          onClick={() => rouvrir.mutate(c.code)}
+                          className={BOUTON}
+                        >
+                          {t("plan.rouvrir")}
+                        </button>
+                      ) : duCabinet ? (
                         aFermer === c.code ? (
                           <span className="inline-flex gap-1.5">
                             <button
@@ -525,22 +487,14 @@ function PlanDuCabinet({
                         <button
                           type="button"
                           onClick={() => {
-                            const suivant = ouvertSous === c.code ? null : c.code;
-                            setOuvertSous(suivant);
+                            setOuvertSous(c.code);
                             setErreur(null);
-                            setLibelle("");
-                            setCode(suivant ? prochainCode(c.code) : "");
                           }}
-                          aria-label={
-                            ouvertSous === c.code
-                              ? t("plan.cancel")
-                              : `${t("plan.subdivide")} ${c.code}`
-                          }
-                          title={ouvertSous === c.code ? undefined : t("plan.subdivide")}
+                          aria-label={`${t("plan.subdivide")} ${c.code}`}
+                          title={t("plan.subdivide")}
                           className={cn(BOUTON, "min-w-[44px] sm:min-w-0")}
                         >
-                          {/* Un « + » discret par ligne, plutôt que 600 fois le mot. */}
-                          {ouvertSous === c.code ? t("plan.cancel") : "+"}
+                          {/* Un « + » discret par ligne, plutôt que 600 fois le mot. */}+
                         </button>
                       )}
                     </td>
@@ -565,9 +519,160 @@ function PlanDuCabinet({
           ) : null}
         </div>
       )}
+      {ouvertSous ? (
+        <AjouterUnSousCompte
+          parent={ouvertSous}
+          comptes={comptes}
+          onRouvrir={(compte) => rouvrir.mutate(compte)}
+          onFermer={() => setOuvertSous(null)}
+        />
+      ) : null}
     </section>
   );
 }
+
+/* ------------------------------------------------------- la fenêtre de sous-compte */
+
+type Controle = { ton: "ok" | "warn" | "stop"; texte: string; ferme?: string };
+
+/**
+ * Ajouter un sous-compte, dans une fenêtre : le numéro est PROPOSÉ — le prochain libre sous ce
+ * parent — et reste modifiable. Le contrôle en direct ne fait qu'annoncer ce que la base
+ * vérifiera (chiffres, prolongement du parent, numéro libre) : c'est elle qui tranche, et son
+ * refus s'affiche tel quel. Un numéro fermé se rouvre d'ici plutôt que d'être doublé.
+ */
+function AjouterUnSousCompte({
+  parent,
+  comptes,
+  onRouvrir,
+  onFermer,
+}: {
+  parent: string;
+  comptes: CompteDuPlan[];
+  onRouvrir: (compte: string) => void;
+  onFermer: () => void;
+}) {
+  const { t } = useI18n();
+  const { org } = useCabinet();
+  const queryClient = useQueryClient();
+
+  /*
+   * Le prochain code libre sous le parent : on prend les enfants directs — ceux qui prolongent
+   * le parent d'un chiffre — et on propose le suivant ; 6011, 6012… puis 60101 si tout est pris.
+   */
+  const [code, setCode] = useState(() => {
+    const enfants = new Set(comptes.map((c) => c.code));
+    for (let i = 1; i <= 9; i += 1) if (!enfants.has(parent + String(i))) return parent + String(i);
+    return parent + "01";
+  });
+  const [libelle, setLibelle] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const saisi = code.trim();
+  const controle: Controle = useMemo(() => {
+    if (!/^\d+$/.test(saisi)) return { ton: "stop", texte: t("plan.sous.chiffres") };
+    if (!saisi.startsWith(parent) || saisi.length <= parent.length)
+      return { ton: "stop", texte: t("plan.sous.prolonge", { parent }) };
+    const existant = comptes.find((c) => c.code === saisi);
+    if (existant?.ferme)
+      return { ton: "warn", texte: t("plan.sous.ferme", { compte: saisi }), ferme: saisi };
+    if (existant) return { ton: "stop", texte: t("plan.sous.existe", { compte: saisi }) };
+    return { ton: "ok", texte: t("plan.sous.libre", { parent }) };
+  }, [saisi, parent, comptes, t]);
+
+  const ouvrir = useMutation({
+    mutationFn: () =>
+      office().parametrage.ouvrirCompte({
+        tenantId: org.id,
+        code: saisi,
+        libelle: libelle.trim(),
+        parent,
+      }),
+    onMutate: () => setErreur(null),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["param-plan", org.id] });
+      onFermer();
+    },
+    // Le message vient de la base quand c'est elle qui refuse : ce sont ses règles.
+    onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
+  return (
+    <FenetreLaterale
+      titre={t("plan.sous.titre", { parent })}
+      lede={t("plan.sous.lede", { parent })}
+      onFermer={onFermer}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          ouvrir.mutate();
+        }}
+        className="grid gap-3"
+      >
+        <label className="block">
+          <span className={ETIQUETTE}>{t("plan.field.code")}</span>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode="numeric"
+            required
+            aria-describedby="controle-du-sous-compte"
+            className={cn("num", CHAMP)}
+          />
+        </label>
+        <p
+          id="controle-du-sous-compte"
+          role="status"
+          className={cn("text-[12px]", TON_DU_CONTROLE[controle.ton])}
+        >
+          {controle.texte}
+          {controle.ferme ? (
+            <button
+              type="button"
+              onClick={() => {
+                onRouvrir(controle.ferme!);
+                onFermer();
+              }}
+              className={cn(BOUTON, "ms-2")}
+            >
+              {t("plan.rouvrir")}
+            </button>
+          ) : null}
+        </p>
+        <label className="block">
+          <span className={ETIQUETTE}>{t("plan.field.libelle")}</span>
+          <input
+            value={libelle}
+            onChange={(e) => setLibelle(e.target.value)}
+            required
+            autoFocus
+            className={CHAMP}
+          />
+        </label>
+        {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            disabled={ouvrir.isPending || controle.ton !== "ok" || !libelle.trim()}
+            className={BOUTON_ENCRE}
+          >
+            {t("plan.open")}
+          </button>
+          <button type="button" onClick={onFermer} className={BOUTON}>
+            {t("plan.cancel")}
+          </button>
+        </div>
+      </form>
+    </FenetreLaterale>
+  );
+}
+
+const TON_DU_CONTROLE: Record<Controle["ton"], string> = {
+  ok: "text-signal-ok",
+  warn: "text-signal-warn",
+  stop: "text-signal-stop",
+};
 
 /* ------------------------------------------------------------------ les rôles */
 
@@ -646,7 +751,7 @@ function Roles({
 
   function comptesPour(role: RoleComptable) {
     return comptes
-      .filter((c) => role.classesAdmises.includes(Number(c.classe)))
+      .filter((c) => !c.ferme && role.classesAdmises.includes(Number(c.classe)))
       .sort((a, b) => a.code.localeCompare(b.code));
   }
 

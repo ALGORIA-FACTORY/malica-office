@@ -41,7 +41,10 @@ vi.mock("@/components/malica/cabinet-context", () => ({
   useCabinet: () => ({ org: { id: "cabinet", jurisdiction: "pack", currency: "TND" } }),
   useMalicaPanel: vi.fn(),
 }));
-vi.mock("@/hooks/use-mon-acces", () => ({ useMonAcces: () => ({ data: { role: etat.role } }) }));
+vi.mock("@/hooks/use-mon-acces", () => ({
+  useMonAcces: () => ({ data: { role: etat.role, droits: ["cabinet.abonnements"] } }),
+  aLeDroit: (a: { droits?: string[] } | undefined, d: string) => a?.droits?.includes(d) ?? false,
+}));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 vi.mock("@/verticals/malica-office/composition", () => ({ office: vi.fn() }));
 

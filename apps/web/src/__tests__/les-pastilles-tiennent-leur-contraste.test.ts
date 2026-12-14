@@ -59,12 +59,13 @@ describe("les pastilles se lisent (H-06)", () => {
   });
 
   it("le compteur de la cloche du cabinet : 4,5:1 sur sa pastille", () => {
-    const cabinet = lire("routes/_authenticated/cabinet.tsx");
-    const pastille = /className="num absolute[^"]*text-\[9px\][^"]*"/.exec(cabinet)?.[0] ?? "";
-    const fond = /\bbg-([\w-]+)/.exec(pastille)?.[1];
-    const texte = /\btext-(?!\[|center\b|start\b|end\b)([a-z][\w-]*)/.exec(pastille)?.[1];
-    expect(fond && texte, pastille).toBeTruthy();
+    // La pastille de la maquette du 13 décembre 2026 : sa règle, ses jetons (`--cb-*`).
+    const regle =
+      /\.cb-cloche-compte \{([^}]*)\}/.exec(lire("styles-comptabilite-bureau.css"))?.[1] ?? "";
+    const texte = /(?:^|;)\s*color:\s*var\((--[\w-]+)\)/.exec(regle)?.[1];
+    const fond = /background:\s*var\((--[\w-]+)\)/.exec(regle)?.[1];
+    expect(texte && fond, regle).toBeTruthy();
     const p = jetons(lire("styles-comptabilite.css"), ".cabinet-workspace");
-    expect(rapport(valeur(p, `--${texte}`), valeur(p, `--${fond}`))).toBeGreaterThanOrEqual(4.5);
+    expect(rapport(valeur(p, texte!), valeur(p, fond!))).toBeGreaterThanOrEqual(4.5);
   });
 });

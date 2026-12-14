@@ -17,7 +17,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({ identity: { monProfil: api.lire, ecrireMonProfil: api.ecrire } }),
 }));
 
-import { MonNom } from "../abonnement-pilote";
+import { MonNom } from "../mon-nom";
 
 function monter() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -15,6 +15,8 @@ const GENRES: Record<string, MessageKey> = {
   "piece.corrigee_par_le_cabinet": "notif.kind.piece.corrigee_par_le_cabinet",
   "piece.partagee": "notif.kind.piece.partagee",
   "pv.envoye": "notif.kind.pv.envoye",
+  // Un document déposé par la comptabilité dans le dossier (13 décembre 2026).
+  "document.depose": "notif.kind.document.depose",
   "mandat.propose": "notif.kind.mandat.propose",
   "mandat.accepte": "notif.kind.mandat.accepte",
   "mandat.refuse": "notif.kind.mandat.refuse",
@@ -91,7 +93,7 @@ export function detailDe(kind: string, payload: Record<string, unknown>): string
       [chaine(payload, "titre"), chaine(payload, "cabinet")].filter(Boolean).join(" · ") || null
     );
   }
-  if (kind.startsWith("mandat.")) return chaine(payload, "cabinet");
+  if (kind.startsWith("mandat.") || kind === "document.depose") return chaine(payload, "cabinet");
   // L'offre proposée et la comptabilité qui la propose — jamais un prix.
   if (kind.startsWith("place.")) {
     return (

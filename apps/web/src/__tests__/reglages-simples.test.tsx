@@ -102,6 +102,7 @@ vi.mock("@/hooks/use-principal", () => ({
   useMonAnnuel: () => ({ data: null }),
 }));
 vi.mock("@/components/malica/mon-espace-parti", () => ({ LienMonEspaceParti: () => null }));
+vi.mock("@/components/malica/mon-nom", () => ({ MonNom: () => <div data-testid="mon-nom" /> }));
 vi.mock("@/components/malica/abonnement-pilote", () => ({
   ARegler: () => null,
   AbonnementDeLaComptabilite: () => null,
@@ -109,7 +110,6 @@ vi.mock("@/components/malica/abonnement-pilote", () => ({
   MesFactures: () => <div data-testid="factures" />,
   MesProprietaires: () => null,
   MesRecharges: () => null,
-  MonNom: () => <div data-testid="mon-nom" />,
   PayerALAnnee: () => null,
   Resilier: () => null,
 }));
