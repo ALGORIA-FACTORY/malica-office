@@ -13,6 +13,10 @@ pub struct Entree {
     /// Plafond de combinaisons explorées ; au-delà, l'issue est `aucune`.
     #[serde(default)]
     pub plafond: Option<u64>,
+    /// Plafond de combinaisons de CHAQUE recherche du diagnostic d'une abstention (`lib.rs`,
+    /// `diagnostiquer`) ; au-delà, l'essai reste sans réponse. Une trace : aucune décision.
+    #[serde(default)]
+    pub plafond_du_diagnostic: Option<u64>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]

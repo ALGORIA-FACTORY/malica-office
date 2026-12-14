@@ -123,6 +123,33 @@ pub struct LignesSortie {
     /// quantité, son prix et son montant, sans rangée ambiguë laissée de côté ?
     #[serde(skip_serializing_if = "Option::is_none")]
     pub complet: Option<bool>,
+    /// Pourquoi les lignes ne sont pas prouvées (trace, Lot 1 du 14 décembre 2026) :
+    /// `attend_un_total_prouve` (elles ferment seules, aucun total n'est prouvé),
+    /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
+    /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
+    /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
+    /// Une trace : elle ne change aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pourquoi: Option<&'static str>,
+    /// Les montants lus forts qu'aucune ligne ni aucun champ ne cite, chacun avec la raison
+    /// tirée de sa rangée (`seul_sur_sa_rangee`, `sans_triplet`, `plusieurs_triplets`,
+    /// `rangee_ecartee`). Une trace : rien n'en est affirmé.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub montants_non_cites: Vec<MontantNonCite>,
+    /// Lignes prouvées : les appuis de chaque montant sont-ils disjoints, le montant exclu ?
+    /// Le produit (jetons de la quantité et du prix) et la somme (jetons du total et des
+    /// autres montants) ne partagent aucun jeton. Une mesure : elle ne change aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appuis_disjoints: Option<bool>,
+}
+
+/// Un montant lu fort que rien ne cite, et pourquoi.
+#[derive(Serialize, Clone)]
+pub struct MontantNonCite {
+    pub page: u32,
+    pub ordinal: u32,
+    pub valeur: String,
+    pub raison: &'static str,
 }
 
 /// L'op lue dans la grille.
@@ -1370,6 +1397,9 @@ pub fn prouver(
         deduites: None,
         remise_globale: None,
         complet: None,
+        pourquoi: None,
+        montants_non_cites: Vec::new(),
+        appuis_disjoints: None,
     };
 
     let droits = redresses(&entree.jetons);
@@ -1417,6 +1447,7 @@ pub fn prouver(
         }
     };
     let mut verdict = "verifiee";
+    let mut pourquoi: Option<&'static str> = None;
     let lu = if candidates.is_empty() {
         // aucune rangée q × p = m : seule une graine ancrée par l'en-tête peut lire le tableau
         let r = if cibles.is_empty() {
@@ -1426,10 +1457,16 @@ pub fn prouver(
         };
         match r {
             Some(r) => r,
-            None => return (vide("absent"), "non_evaluable"),
+            None => {
+                let mut l = vide("absent");
+                l.pourquoi = Some("aucune_rangee");
+                l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
+                return (l, "non_evaluable");
+            }
         }
     } else if cibles.is_empty() {
         verdict = "non_evaluable";
+        pourquoi = Some("attend_un_total_prouve");
         lues_sans_preuve(&candidates)
     } else {
         let lues = lues_sans_preuve(&candidates);
@@ -1444,6 +1481,11 @@ pub fn prouver(
                 Some(r) => r,
                 None => {
                     verdict = st;
+                    pourquoi = Some(match st {
+                        "echec" => "somme_en_ecart",
+                        "indeterminee" => "plusieurs_sommes",
+                        _ => "hors_budget",
+                    });
                     lues
                 }
             },
@@ -1516,7 +1558,10 @@ pub fn prouver(
     colonnes::douter_des_bords(&mut instances, &droits, &entree.grille, &op.designation);
     if !prouvees {
         if instances.is_empty() {
-            return (vide("signale"), verdict);
+            let mut l = vide("signale");
+            l.pourquoi = pourquoi;
+            l.montants_non_cites = non_cites(&ctx, &droits, &rangs, &[], champs);
+            return (l, verdict);
         }
         // Tout est-il lu ? Chaque ligne a sa désignation, sa quantité, son prix et son
         // montant ; et, de la première à la dernière ligne lue (à une rangée près), aucune
@@ -1562,6 +1607,7 @@ pub fn prouver(
             && instances
                 .iter()
                 .all(|l| l.designation.is_some() && l.quantite.is_some() && l.prix.is_some());
+        let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
         let sortie = LignesSortie {
             statut: "signale".into(),
             instances,
@@ -1569,6 +1615,9 @@ pub fn prouver(
             deduites: None,
             remise_globale: None,
             complet: Some(complet),
+            pourquoi,
+            montants_non_cites,
+            appuis_disjoints: None,
         };
         return (sortie, verdict);
     }
@@ -1579,6 +1628,8 @@ pub fn prouver(
         .map(Vec::as_slice)
         .unwrap_or_default();
     let taux_par_base = verifier_taux(op, champs, nuls, &mut instances);
+    let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
+    let appuis_disjoints = Some(appuis_disjoints(&instances, op, champs));
     let sortie = LignesSortie {
         statut: "prouve".into(),
         instances,
@@ -1586,8 +1637,134 @@ pub fn prouver(
         deduites: (deduites > 0).then_some(deduites),
         remise_globale,
         complet: None,
+        pourquoi: None,
+        montants_non_cites,
+        appuis_disjoints,
     };
     (sortie, "verifiee")
+}
+
+/// Les montants lus forts que ni une ligne ni un champ du centre ne citent, chacun avec la
+/// raison que sa rangée en donne. Une trace (Lot 1, 14 décembre 2026) : elle ne lit rien de
+/// plus et n'affirme rien.
+fn non_cites(
+    ctx: &Contexte,
+    droits: &[Jeton],
+    rangs: &[Vec<usize>],
+    instances: &[LigneSortie],
+    champs: &BTreeMap<String, ChampSortie>,
+) -> Vec<MontantNonCite> {
+    let mut cites: BTreeSet<(u32, u32)> = BTreeSet::new();
+    for l in instances {
+        for c in [
+            Some(&l.montant),
+            l.quantite.as_ref(),
+            l.prix.as_ref(),
+            l.remise.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            cites.extend(c.refs.iter().map(|r| (r.page, r.ordinal)));
+        }
+    }
+    for c in champs.values() {
+        cites.extend(c.refs.iter().map(|r| (r.page, r.ordinal)));
+        for i in c.instances.iter().flatten() {
+            cites.extend(i.refs.iter().map(|r| (r.page, r.ordinal)));
+        }
+    }
+    let mut out = Vec::new();
+    for r in rangs {
+        let fortes: Vec<usize> = r
+            .iter()
+            .copied()
+            .filter(|&k| droits[k].montants.iter().any(|m| m.forte))
+            .collect();
+        if fortes.is_empty() {
+            continue;
+        }
+        let ts = ctx.triplets(r, true);
+        for k in fortes {
+            let j = &droits[k];
+            if cites.contains(&(j.page, j.ordinal)) {
+                continue;
+            }
+            let dans = ts
+                .iter()
+                .filter(|t| [t.q.0, t.p.0, t.m.0].contains(&k))
+                .count();
+            let raison = if dans > 0 && ts.len() > 1 {
+                "plusieurs_triplets"
+            } else if dans > 0 {
+                "rangee_ecartee"
+            } else if r
+                .iter()
+                .filter(|&&x| droits[x].montants.iter().any(|m| m.forte))
+                .count()
+                >= 2
+            {
+                "sans_triplet"
+            } else {
+                "seul_sur_sa_rangee"
+            };
+            let valeur = j
+                .montants
+                .iter()
+                .find(|m| m.forte)
+                .map(|m| m.v.to_string())
+                .unwrap_or_default();
+            out.push(MontantNonCite {
+                page: j.page,
+                ordinal: j.ordinal,
+                valeur,
+                raison,
+            });
+        }
+    }
+    out
+}
+
+/// Les appuis de chaque ligne prouvée sont-ils disjoints, le montant exclu ? Le chemin du
+/// produit (jetons de la quantité et du prix) et celui de la somme (jetons du total prouvé
+/// et des montants des autres lignes) ne partagent aucun jeton ; un total sans jeton cité
+/// (déduit) n'est pas un appui. Une mesure (Lot 1) : elle ne change aucune décision.
+fn appuis_disjoints(
+    instances: &[LigneSortie],
+    op: &OpLignes,
+    champs: &BTreeMap<String, ChampSortie>,
+) -> bool {
+    let refs = |c: Option<&Cite>| -> BTreeSet<(u32, u32)> {
+        c.map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)).collect())
+            .unwrap_or_default()
+    };
+    let total: BTreeSet<(u32, u32)> = [Some(op.montant_total.as_str()), op.total_brut.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|c| champs.get(c))
+        .filter(|c| c.statut == "prouve")
+        .flat_map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)))
+        .collect();
+    if total.is_empty() {
+        return false;
+    }
+    instances.iter().enumerate().all(|(i, l)| {
+        let produit: BTreeSet<(u32, u32)> = refs(l.quantite.as_ref())
+            .union(&refs(l.prix.as_ref()))
+            .copied()
+            .collect();
+        if produit.is_empty() {
+            return false;
+        }
+        let mut somme = total.clone();
+        for (k, autre) in instances.iter().enumerate() {
+            if k != i {
+                somme.extend(refs(Some(&autre.montant)));
+            }
+        }
+        let m = refs(Some(&l.montant));
+        produit.is_disjoint(&somme) && produit.is_disjoint(&m) && somme.is_disjoint(&m)
+    })
 }
 
 /// La stratégie de toujours : toutes les rangées candidates sont des lignes. Rend les

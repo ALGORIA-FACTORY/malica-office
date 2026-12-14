@@ -219,6 +219,8 @@ export interface EntreeDuSudoku {
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   readonly plafond?: number;
+  /** Plafond de chaque recherche du diagnostic d'une abstention (trace) ; défaut du moteur sinon. */
+  readonly plafond_du_diagnostic?: number;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
   readonly texte_exact?: boolean;
   /** Les jetons viennent d'un lecteur génératif (un modèle de vision) : ses sommes ne se prouvent pas seules. */
@@ -321,6 +323,17 @@ export interface SortieDuSudoku {
      * « lu, non vérifié », la lecture de nuit les reprend.
      */
     readonly complet?: boolean;
+    /** Pourquoi les lignes ne sont pas prouvées (trace, aucune décision). */
+    readonly pourquoi?:
+      | "attend_un_total_prouve"
+      | "somme_en_ecart"
+      | "plusieurs_sommes"
+      | "hors_budget"
+      | "aucune_rangee";
+    /** Les montants lus forts qu'aucune ligne ni aucun champ ne cite, avec la raison de leur rangée. */
+    readonly montants_non_cites?: readonly MontantNonCite[];
+    /** Lignes prouvées : les appuis de chaque montant sont disjoints, le montant exclu. */
+    readonly appuis_disjoints?: boolean;
   } | null;
   /**
    * `signalee` : une seule affectation ferme l'arithmétique, mais une preuve de
@@ -345,6 +358,33 @@ export interface SortieDuSudoku {
    * peut trancher ; elle ne remplace jamais rien.
    */
   readonly duels?: readonly DuelDeJetons[];
+  /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */
+  readonly abstention?: Abstention;
+}
+
+/** Un montant lu fort qu'aucune ligne ni aucun champ ne cite. */
+export interface MontantNonCite {
+  readonly page: number;
+  readonly ordinal: number;
+  readonly valeur: string;
+  readonly raison: "seul_sur_sa_rangee" | "sans_triplet" | "plusieurs_triplets" | "rangee_ecartee";
+}
+
+/** Pourquoi une pièce n'est pas prouvée, en un genre fermé. */
+export interface Abstention {
+  readonly genre: "ambigu" | "refuse_par_une_garde" | "insuffisant" | "conflit" | "hors_budget";
+  /** `refuse_par_une_garde` : la garde qui a écarté une lecture qui fermait. */
+  readonly garde?: string;
+  /** `insuffisant` : les preuves que les jetons lus ne ferment pas même seules. */
+  readonly seules_impossibles?: readonly string[];
+  /** `conflit` : les preuves qui ne ferment pas ensemble (minimal quand `au_bout`). */
+  readonly contradiction?: readonly string[];
+  /** Le diagnostic est allé au bout sans toucher son plafond. */
+  readonly au_bout?: boolean;
+  /** `hors_budget` : le plafond atteint, celui de la recherche ou celui du diagnostic. */
+  readonly budget?: "recherche" | "diagnostic";
+  /** `ambigu` : les preuves indépendantes lues sur la pièce qui pourraient départager. */
+  readonly departage?: readonly string[];
 }
 
 /** Deux jetons d'un même champ en duel entre les solutions restantes. */

@@ -31,6 +31,11 @@ use valeurs::Domaine;
 /// Plafond de combinaisons par défaut, quand l'entrée n'en fixe pas.
 const PLAFOND_DEFAUT: u64 = 200_000;
 
+/// Plafond de chaque recherche du diagnostic d'une abstention, quand l'entrée n'en fixe pas :
+/// le diagnostic est une trace, il ne doit pas coûter plus que la décision (Lot 1, borne de
+/// temps +10 % au p95).
+const PLAFOND_D_UN_ESSAI: u64 = 3_000;
+
 #[derive(Serialize, Clone, PartialEq, Eq)]
 pub struct RefJeton {
     pub page: u32,
@@ -79,6 +84,42 @@ pub struct Sortie {
     /// CONFIRME l'un d'eux peut trancher le duel ; elle ne remplace jamais rien (R1).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub duels: Vec<Duel>,
+    /// Une pièce qui n'est pas `prouvee` : le genre de son abstention (trace, Lot 1 du
+    /// 14 décembre 2026). Absent d'une pièce prouvée et d'une entrée invalide (`raison` la dit).
+    /// Une trace : elle ne change aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abstention: Option<Abstention>,
+}
+
+/// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
+/// - `ambigu` : plusieurs lectures ferment toutes les preuves ;
+/// - `refuse_par_une_garde` : une lecture fermait, une garde l'a écartée (`garde`) ;
+/// - `insuffisant` : rien d'exécutable, rien de vérifié, ou une preuve que les jetons lus ne
+///   ferment pas même seule (`seules_impossibles`) ;
+/// - `conflit` : chaque preuve ferme seule, pas ensemble ; `contradiction` en nomme un
+///   ensemble (minimal par retrait, au sens du solveur, quand `au_bout`) ;
+/// - `hors_budget` : un plafond de combinaisons est atteint, celui de la recherche ou
+///   (`budget: diagnostic`) celui du diagnostic avant que le genre soit établi.
+#[derive(Serialize, Clone, Default)]
+pub struct Abstention {
+    pub genre: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub garde: Option<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seules_impossibles: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contradiction: Vec<String>,
+    /// Le diagnostic est-il allé au bout sans toucher son plafond : la liste
+    /// `seules_impossibles` est complète, l'ensemble `contradiction` est minimal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub au_bout: Option<bool>,
+    /// `hors_budget` : `recherche` ou `diagnostic`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<&'static str>,
+    /// Pièce `ambigu` : les preuves indépendantes, lues sur la pièce, qui pourraient
+    /// départager (le montant en lettres, les lignes). Rien n'est départagé ici.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub departage: Vec<String>,
 }
 
 /// Deux jetons d'un même champ en duel entre les solutions restantes d'une pièce `ambigue`.
@@ -103,6 +144,7 @@ fn erreur(m: String) -> String {
         parties: None,
         par_lettres: None,
         duels: Vec::new(),
+        abstention: None,
     };
     serde_json::to_string(&s).unwrap_or_default()
 }
@@ -424,6 +466,8 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         })
     });
     let exo_sans_zero = exo.iter().any(|&e| e) && !dom.forte(0) && !tva_chiffree;
+    let exo_du_diagnostic = exo.clone();
+    let restreints_du_diagnostic = restreints.clone();
     let mut s = Solveur::new(&modele, &dom, &entree.pack, exo, restreints, plafond);
     if exo_sans_zero {
         s.permettre_l_exoneration_sans_zero();
@@ -654,9 +698,12 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     }
     .to_string();
     let mut raison = None;
+    // La garde qui a écarté une lecture qui fermait (trace, Lot 1).
+    let mut garde: Option<&'static str> = None;
     if partage_requis {
         issue = "aucune".into();
         raison = Some("une valeur imprimée une fois est lue pour deux champs".into());
+        garde = Some("valeur_partagee");
     }
     if s.depasse {
         issue = "aucune".into();
@@ -675,9 +722,11 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         _ => vec![Eval::Inconnu; modele.contraintes.len()],
     };
     // toutes les contraintes numériques sont arithmétiques : il en faut au moins une vérifiée
+    let mut rien_de_verifie = false;
     if issue == "prouvee" && !evals.contains(&Eval::Ok) {
         issue = "aucune".into();
         raison = Some("aucune preuve arithmétique vérifiée".into());
+        rien_de_verifie = true;
     }
     let mut prouvee = issue == "prouvee";
 
@@ -1132,7 +1181,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                         == Some(total)
             })
         };
-        let mut refus: Option<&str> = None;
+        let mut refus: Option<(&str, &'static str)> = None;
         for (g, gr) in modele.groupes.iter().enumerate() {
             let Some(sol) = e.g[g].as_ref() else { continue };
             let Some(t) = gr.total_base else { continue };
@@ -1160,17 +1209,24 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                 sol.instances.len() == 1 && sol.instances[0].b == Some(ht) && !sol.partielle;
             let ancre = ancre_par(&reperes[champ]);
             if sol.partielle && !lignes_ferment(ht, true) {
-                refus = Some("exonération partielle non confirmée par les lignes");
+                refus = Some((
+                    "exonération partielle non confirmée par les lignes",
+                    "exoneration_partielle_non_confirmee",
+                ));
             } else if !ancre && !lignes_ferment(ht, false) {
                 if base_seule && ancre_par(&reperes[gr.champ_base]) {
                     ht_par_la_base = true;
                 } else {
-                    refus = Some("le total HT ne porte pas son libellé");
+                    refus = Some((
+                        "le total HT ne porte pas son libellé",
+                        "total_ht_sans_libelle",
+                    ));
                 }
             }
         }
-        if let Some(r) = refus {
+        if let Some((r, code)) = refus {
             ht_par_la_base = false;
+            garde = Some(code);
             retirer_la_preuve(
                 &mut prouvee,
                 &mut issue,
@@ -1250,6 +1306,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                     .is_some_and(|v| Some(v.v) == plus_grand)
         };
         if !bases_nommees && !a_juger.into_iter().all(total_ou_maximum) {
+            garde = Some("total_sans_libelle");
             retirer_la_preuve(
                 &mut prouvee,
                 &mut issue,
@@ -1351,6 +1408,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             })
     });
     if ht_par_la_base && prouvee && !lettres_verifient {
+        garde = Some("ht_par_la_base_sans_lettres");
         retirer_la_preuve(
             &mut prouvee,
             &mut issue,
@@ -1370,6 +1428,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     if contredite && issue == "prouvee" {
         issue = "signalee".into();
         raison = Some("le montant en lettres contredit les chiffres".into());
+        garde = Some("lettres_contredisent");
         for c in champs.values_mut() {
             if c.statut == "prouve" {
                 c.statut = "signale".into();
@@ -1484,11 +1543,54 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         if retiree && issue == "prouvee" {
             issue = "signalee".into();
             raison = Some("lecteur génératif : le total n'est pas recoupé par ses lettres".into());
+            garde = Some("lecteur_generatif");
         }
     }
 
     // un duel ne se dit que d'une pièce restée ambiguë
     let duels = if issue == "ambigue" { duels } else { Vec::new() };
+
+    // ---------- L'abstention typée (trace, Lot 1) : aucune décision ne change ici ----------
+    let abstention = match issue.as_str() {
+        "prouvee" => None,
+        "ambigue" => Some(Abstention {
+            genre: "ambigu",
+            departage: departages(entree, sortie_lignes.as_ref()),
+            ..Default::default()
+        }),
+        _ if s.depasse => Some(Abstention {
+            genre: "hors_budget",
+            budget: Some("recherche"),
+            ..Default::default()
+        }),
+        _ => Some(match garde {
+            Some(g) => Abstention {
+                genre: "refuse_par_une_garde",
+                garde: Some(g),
+                ..Default::default()
+            },
+            None if rien_de_verifie || !a_chercher => Abstention {
+                genre: "insuffisant",
+                ..Default::default()
+            },
+            None if retenues.is_empty() => diagnostiquer(&Diagnostic {
+                modele: &modele,
+                dom: &dom,
+                pack: &entree.pack,
+                exo: &exo_du_diagnostic,
+                restreints: &restreints_du_diagnostic,
+                plafond: entree.plafond_du_diagnostic.unwrap_or(PLAFOND_D_UN_ESSAI),
+                exo_sans_zero,
+                grille,
+            }),
+            // une lecture fermait, écartée sans garde nommée
+            None => Abstention {
+                genre: "refuse_par_une_garde",
+                garde: Some("lecture_ecartee"),
+                ..Default::default()
+            },
+        }),
+    };
     Ok(Sortie {
         issue,
         solutions: retenues.len(),
@@ -1500,7 +1602,151 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         parties: sortie_parties,
         par_lettres: None,
         duels,
+        abstention,
     })
+}
+
+/// Les preuves indépendantes, lues sur la pièce, qui pourraient départager une pièce
+/// ambiguë : le montant en lettres s'il est lu, les lignes si une rangée est lue. Une liste :
+/// rien n'est départagé ici (règle : jamais une valeur déduite, seulement des jetons lus).
+fn departages(entree: &Entree, lignes: Option<&lignes::LignesSortie>) -> Vec<String> {
+    let lettres_lues = !lettres::lus(entree).is_empty();
+    let lignes_lues = lignes.is_some_and(|l| !l.instances.is_empty());
+    entree
+        .grille
+        .preuves
+        .iter()
+        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+        .filter(|p| {
+            match p
+                .expression
+                .as_ref()
+                .and_then(|e| e.get("op"))
+                .and_then(|o| o.as_str())
+            {
+                Some(lettres::OP) => lettres_lues,
+                Some(lignes::OP) => lignes_lues,
+                _ => false,
+            }
+        })
+        .map(|p| p.code.clone())
+        .collect()
+}
+
+/// Ce qu'il faut pour rejouer la recherche sur une partie des contraintes.
+struct Diagnostic<'a> {
+    modele: &'a Modele,
+    dom: &'a Domaine,
+    pack: &'a entree::Pack,
+    exo: &'a [bool],
+    restreints: &'a [Option<BTreeSet<i64>>],
+    plafond: u64,
+    exo_sans_zero: bool,
+    grille: &'a entree::Grille,
+}
+
+impl Diagnostic<'_> {
+    /// La recherche sur les seules contraintes `garder` : `Some(true)` si une affectation les
+    /// ferme, `Some(false)` si aucune, `None` si le plafond tombe avant de le savoir.
+    fn ferme(&self, garder: &[usize]) -> Option<bool> {
+        let mut m = self.modele.clone();
+        m.contraintes = garder
+            .iter()
+            .map(|&i| self.modele.contraintes[i].clone())
+            .collect();
+        let mut s = Solveur::new(
+            &m,
+            self.dom,
+            self.pack,
+            self.exo.to_vec(),
+            self.restreints.to_vec(),
+            self.plafond,
+        );
+        if self.exo_sans_zero {
+            s.permettre_l_exoneration_sans_zero();
+        }
+        s.arreter_a_la_premiere();
+        s.chercher();
+        if !s.solutions.is_empty() {
+            Some(true)
+        } else if s.depasse {
+            None
+        } else {
+            Some(false)
+        }
+    }
+
+    /// Les codes des preuves des contraintes `idx`, sans doublon, dans l'ordre.
+    fn codes(&self, idx: &[usize]) -> Vec<String> {
+        let mut vus = BTreeSet::new();
+        idx.iter()
+            .map(|&i| {
+                self.grille.preuves[self.modele.contraintes[i].preuve]
+                    .code
+                    .clone()
+            })
+            .filter(|c| vus.insert(c.clone()))
+            .collect()
+    }
+}
+
+/// Aucune affectation ne ferme toutes les preuves : manque (une preuve que les jetons lus ne
+/// ferment pas même seule) ou conflit (chacune ferme seule, pas ensemble). Le conflit nomme
+/// un ensemble minimal par retrait : une contrainte n'en sort que si, sans elle, rien ne
+/// ferme encore. Chaque essai a son plafond : un essai sans réponse ne prouve rien ; il garde
+/// sa contrainte dans le conflit, et le diagnostic n'est plus `au_bout`. Sans aucune preuve
+/// impossible seule, un seul essai sans réponse sur une preuve seule laisse le genre non
+/// établi : `hors_budget` (`budget: diagnostic`), jamais un conflit supposé.
+fn diagnostiquer(d: &Diagnostic) -> Abstention {
+    let n = d.modele.contraintes.len();
+    let mut au_bout = true;
+    let mut seules = Vec::new();
+    for i in 0..n {
+        match d.ferme(&[i]) {
+            Some(false) => seules.push(i),
+            None => au_bout = false,
+            Some(true) => {}
+        }
+    }
+    if !seules.is_empty() {
+        return Abstention {
+            genre: "insuffisant",
+            seules_impossibles: d.codes(&seules),
+            au_bout: Some(au_bout),
+            ..Default::default()
+        };
+    }
+    if !au_bout {
+        return Abstention {
+            genre: "hors_budget",
+            budget: Some("diagnostic"),
+            ..Default::default()
+        };
+    }
+    let mut garde: Vec<usize> = (0..n).collect();
+    let mut k = 0;
+    while k < garde.len() {
+        let sans: Vec<usize> = garde
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != k)
+            .map(|(_, &c)| c)
+            .collect();
+        match d.ferme(&sans) {
+            Some(false) => garde = sans,
+            Some(true) => k += 1,
+            None => {
+                au_bout = false;
+                k += 1;
+            }
+        }
+    }
+    Abstention {
+        genre: "conflit",
+        contradiction: d.codes(&garde),
+        au_bout: Some(au_bout),
+        ..Default::default()
+    }
 }
 
 /// Une preuve retirée : la pièce rendue à la chaîne, ses valeurs gardées au statut signalé.

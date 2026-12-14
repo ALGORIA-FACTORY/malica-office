@@ -20,6 +20,7 @@ pub enum Unite {
     B(usize),
 }
 
+#[derive(Clone)]
 pub enum Contrainte {
     /// Σ coef × unité = 0, exactement. `signes` : des champs que la preuve dit imprimés d'un
     /// signe — `true` : négatifs (« imprimés en négatif »), `false` : positifs (« imprimés sans
@@ -55,11 +56,13 @@ pub enum Contrainte {
     },
 }
 
+#[derive(Clone)]
 pub struct ContraintePreuve {
     pub c: Contrainte,
     pub preuve: usize,
 }
 
+#[derive(Clone)]
 pub struct Var {
     pub champ: usize,
     pub facultatif: bool,
@@ -68,6 +71,7 @@ pub struct Var {
     pub present: bool,
 }
 
+#[derive(Clone)]
 pub struct Groupe {
     pub champ_base: usize,
     pub champ_montant: usize,
@@ -93,11 +97,13 @@ pub struct Groupe {
     pub instances_max: usize,
 }
 
+#[derive(Clone)]
 pub enum NonNumerique {
     Format { champ: usize, format: String },
     Ordre { avant: usize, apres: usize },
 }
 
+#[derive(Clone)]
 pub struct Modele {
     pub vars: Vec<Var>,
     pub groupes: Vec<Groupe>,
