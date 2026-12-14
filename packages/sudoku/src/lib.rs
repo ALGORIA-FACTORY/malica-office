@@ -89,6 +89,19 @@ pub struct Sortie {
     /// Une trace : elle ne change aucune décision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abstention: Option<Abstention>,
+    /// Les passes d'ombre demandées par l'entrée (`entree.ombre`), chacune avec sa propre
+    /// sortie. Absent sans ombre demandée. La décision active est celle des champs ci-dessus :
+    /// une passe d'ombre ne la change jamais (Lot 2b du 14 décembre 2026).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ombre: Option<OmbreSortie>,
+}
+
+/// Les sorties des passes d'ombre.
+#[derive(Serialize)]
+pub struct OmbreSortie {
+    /// La pièce rejouée avec le lexique des lignes d'ombre (`entree.ombre.lexique_des_lignes`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lexique_des_lignes: Option<Box<Sortie>>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -145,28 +158,59 @@ fn erreur(m: String) -> String {
         par_lettres: None,
         duels: Vec::new(),
         abstention: None,
+        ombre: None,
     };
     serde_json::to_string(&s).unwrap_or_default()
 }
 
 /// Point d'entrée : JSON du contrat §3 en entrée, JSON du contrat §4 en sortie.
 pub fn solve(input_json: &str) -> String {
-    let mut entree: Entree = match serde_json::from_str(input_json) {
+    let entree: Entree = match serde_json::from_str(input_json) {
         Ok(e) => e,
         Err(e) => return erreur(format!("entrée invalide : {e}")),
     };
-    entree.retenir_les_substitutions();
-    let sortie = resoudre_et_oublier(&entree).map(|s| {
-        if s.issue == "aucune" && s.solutions == 0 {
-            par_les_lettres(input_json, &entree).unwrap_or(s)
-        } else {
-            s
+    let ombre_du_lexique = entree
+        .ombre
+        .as_ref()
+        .is_some_and(|o| o.lexique_des_lignes.is_some());
+    let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
+        if ombre_du_lexique {
+            s.ombre = Some(OmbreSortie {
+                lexique_des_lignes: passe_d_ombre_du_lexique(input_json).map(Box::new),
+            });
         }
+        s
     });
     match sortie {
         Ok(s) => serde_json::to_string(&s).unwrap_or_else(|e| erreur(format!("sortie : {e}"))),
         Err(m) => erreur(m),
     }
+}
+
+/// La résolution d'une entrée lue, dans l'ordre de toujours : la recherche, puis, quand
+/// rien ne ferme, les lettres.
+fn resoudre_l_entree(input_json: &str, mut entree: Entree) -> Result<Sortie, String> {
+    entree.retenir_les_substitutions();
+    resoudre_et_oublier(&entree).map(|s| {
+        if s.issue == "aucune" && s.solutions == 0 {
+            par_les_lettres(input_json, &entree).unwrap_or(s)
+        } else {
+            s
+        }
+    })
+}
+
+/// La passe d'ombre du lexique des lignes (Lot 2b) : la même entrée, son lexique des lignes
+/// remplacé par celui de l'ombre, sans ombre. Une pièce à part : rien de la sortie active
+/// n'en vient. Une entrée d'ombre illisible ne rend rien.
+fn passe_d_ombre_du_lexique(input_json: &str) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    let lexique = objet.remove("ombre")?.get("lexique_des_lignes")?.clone();
+    objet.get_mut("pack")?.as_object_mut()?.insert("lexique_des_lignes".into(), lexique);
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    resoudre_l_entree(&texte, entree).ok()
 }
 
 /// Le total que les chiffres ne donnent pas, les lettres le donnent (2 novembre 2026).
@@ -1603,6 +1647,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         par_lettres: None,
         duels,
         abstention,
+        ombre: None,
     })
 }
 

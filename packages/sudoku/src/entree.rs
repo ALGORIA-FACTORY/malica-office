@@ -17,10 +17,9 @@ pub struct Entree {
     /// `diagnostiquer`) ; au-delà, l'essai reste sans réponse. Une trace : aucune décision.
     #[serde(default)]
     pub plafond_du_diagnostic: Option<u64>,
-    /// Les essais en mode ombre (`lecture.ombre_decoupe_multiple`, Lot 2 du 14 décembre
-    /// 2026) : lus et transmis, sans aucun effet au Lot 2.
+    /// Les essais en mode ombre (`lecture.ombre_*`) : chacun se joue dans une passe à part,
+    /// rendue à côté de la sortie active, qu'elle ne change pas (`lib.rs`, `solve`).
     #[serde(default)]
-    #[allow(dead_code)] // réservé : le mode ombre du Lot 3 le lira
     pub ombre: Option<Ombre>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
@@ -415,12 +414,13 @@ pub struct LexiqueDesLignes {
     /// Les mots d'une seule lettre qu'une désignation porte légitimement.
     #[serde(default)]
     pub mots_d_une_lettre: Vec<String>,
-    /// Réservés (Lot 2b, mode ombre) : vides, sans effet au Lot 2.
+    /// Les signes posés entre la quantité et le prix (« 2 x 3,500 ») : un jeton qui n'est
+    /// que l'un d'eux n'est pas une désignation (Lot 2b).
     #[serde(default)]
-    #[allow(dead_code)] // réservé au Lot 2b
     pub operateurs_produit: Vec<String>,
+    /// Ce qui précède le taux d'une ligne (« T19% ») : retiré, le reste se lit au motif du
+    /// pourcentage, comme taux seulement, jamais comme remise (Lot 2b).
     #[serde(default)]
-    #[allow(dead_code)] // réservé au Lot 2b
     pub prefixes_taux: Vec<String>,
 }
 
@@ -454,4 +454,8 @@ pub struct Ombre {
     #[serde(default)]
     #[allow(dead_code)] // réservé : le mode ombre du Lot 3 le lira
     pub decoupe_multiple: bool,
+    /// Le lexique des lignes de la passe d'ombre (`lecture.ombre_lexique_des_lignes`, Lot 2b) :
+    /// l'actif et les formes en mode ombre. Présent, le moteur rejoue la pièce avec lui.
+    #[serde(default)]
+    pub lexique_des_lignes: Option<LexiqueDesLignes>,
 }

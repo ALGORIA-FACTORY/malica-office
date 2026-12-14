@@ -374,8 +374,9 @@ export interface ContexteDuSudoku {
   /** Le jour où les règles se lisent : la date de la pièce, à défaut sa réception. */
   readonly jour: string;
   /**
-   * Les essais en mode ombre (`lecture.ombre_decoupe_multiple`) : transmis au moteur, sans
-   * effet sur la décision. Absent : aucun essai.
+   * Les essais en mode ombre (`lecture.ombre_*`) : transmis au moteur, sans effet sur la
+   * décision ; une passe d'ombre rend sa sortie à part (`ombre` de la sortie), que l'API ne
+   * lit pas. Absent : aucun essai.
    */
   readonly ombre?: OmbreDuSudoku;
   readonly grille: Grille;
@@ -523,7 +524,7 @@ export async function lireLeContexteDuSudoku(
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
-                       'lecture.ombre_decoupe_multiple')
+                       'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -635,9 +636,10 @@ export async function lireLeContexteDuSudoku(
       [packId, jour],
     ),
     // Le lexique des lignes d'articles (migration 20261231669200) : ce que le moteur reconnaît
-    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli.
-    db.query<{ genre: string; forme: string }>(
-      `select genre, forme from ref_lexique_des_lignes_v
+    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli. Une forme en mode `ombre`
+    // (migration 20261231669300) ne sert qu'à la passe d'ombre.
+    db.query<{ genre: string; forme: string; mode: string }>(
+      `select genre, forme, mode from ref_lexique_des_lignes_v
         where pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by genre, forme`,
@@ -750,7 +752,7 @@ export async function lireLeContexteDuSudoku(
           : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
-      ...lexiqueDesLignes(lexique.rows),
+      ...lexiqueDesLignes(lexique.rows.filter((l) => l.mode === "actif")),
       charges: [...parCode.values()],
       formats: Object.fromEntries(formats.rows.map((f) => [f.kind, f.pattern])),
       apparences: Object.fromEntries(
@@ -784,7 +786,11 @@ export async function lireLeContexteDuSudoku(
       .map((t) => t.forme)
       .filter((forme) => !reperesDeDate.some((r) => comparable(r) === comparable(forme))),
     grillesDesTypes: grillesDesTypes.rows,
-    ombre: { decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1 },
+    ombre: {
+      decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
+      // La passe d'ombre du lexique (Lot 2b) : l'actif et l'ombre, seulement si elle est allumée.
+      ...(param("lecture.ombre_lexique_des_lignes") === 1 ? lexiqueDesLignes(lexique.rows) : {}),
+    },
   };
 }
 

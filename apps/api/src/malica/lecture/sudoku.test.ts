@@ -898,6 +898,32 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     ]);
   });
 
+  it("le lexique d'ombre (Lot 2b) est en base, à part de l'actif, et son interrupteur est éteint", async () => {
+    // Les signes « x × * @ » et les préfixes « T TVA » ne servent qu'à la passe d'ombre ; le
+    // moteur ne les reçoit que si `lecture.ombre_lexique_des_lignes` vaut 1.
+    const { rows } = await pool.query<{ genre: string; forme: string; mode: string }>(
+      `select genre, forme, mode from ref_lexique_des_lignes_v
+        where pack_version_id = $1 and valid_from <= $2::date
+          and (valid_to is null or valid_to >= $2::date)`,
+      [packId, JOUR],
+    );
+    const enOmbre = rows.filter((r) => r.mode === "ombre");
+    assert.deepEqual(
+      enOmbre.map((r) => `${r.genre}:${r.forme}`).sort(),
+      [
+        "operateur_produit:*",
+        "operateur_produit:@",
+        "operateur_produit:x",
+        "operateur_produit:×",
+        "prefixe_taux:T",
+        "prefixe_taux:TVA",
+      ].sort(),
+    );
+    const jeu = lire("le_lexique_en_ombre.json") as { lexique_d_ombre: unknown };
+    assert.deepEqual(lexiqueDesLignes(rows).lexique_des_lignes, jeu.lexique_d_ombre);
+    assert.equal(contexte.ombre?.lexique_des_lignes, undefined);
+  });
+
   const jouer = (plan: readonly PageToken[]) =>
     resoudreLaPiece(jetonsDuSudoku(plan, devise, contexte), contexte);
 

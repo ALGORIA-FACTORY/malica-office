@@ -6,6 +6,7 @@
 //
 //   node outils/banc-des-presentations/generer.mjs <corpus.json>
 import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 let s = 20261214;
 const r = () => (s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0) / 2 ** 32;
@@ -61,7 +62,14 @@ const PERTURBATIONS = [
 ];
 const TAUX = [[19], [7, 19], [7, 13, 19]];
 
-function cas(id, famille, perturbation, taux, n) {
+/**
+ * Un cas. `variante` (corpus piège, Lot 2b) change l'écriture, jamais la graine du corpus de
+ * base : `operateur` entre la quantité et le prix d'un reçu (« x » par défaut), `prefixe` du
+ * taux d'un reçu (« T »), `designations` (au lieu de la liste commune), `prefixeTableau` (le
+ * taux d'un tableau imprimé avec le préfixe), `tagUnTaux` (un reçu à un taux l'imprime aussi).
+ */
+export function cas(id, famille, perturbation, taux, n, variante = {}) {
+  const { operateur = "x", prefixe = "T", prefixeTableau = false, tagUnTaux = false } = variante;
   const ticket = famille.startsWith("R");
   const cw = ticket ? 0.0105 : 0.0075; // largeur d'un caractère
   const h = ticket ? 0.016 : 0.012; // hauteur d'une ligne
@@ -91,7 +99,7 @@ function cas(id, famille, perturbation, taux, n) {
 
   // les articles
   const lignes = [];
-  const desigs = [...DESIG].sort(() => r() - 0.5);
+  const desigs = [...(variante.designations ?? DESIG)].sort(() => r() - 0.5);
   for (let i = 0; i < n; i++) {
     const q = 1 + Math.floor(r() * 12);
     const pu = 500 + Math.floor(r() * 49500);
@@ -110,11 +118,11 @@ function cas(id, famille, perturbation, taux, n) {
       frag(l.designation, xg, y);
       if (colle) {
         frag(`${l.q} ${fmt(l.pu)}`, 0.71, y, true);
-        frag(`${l.t}% ${fmt(l.m)}`, xd, y + decal, true);
+        frag(`${prefixeTableau ? prefixe : ""}${l.t}% ${fmt(l.m)}`, xd, y + decal, true);
       } else {
         frag(String(l.q), 0.56, y, true);
         frag(fmt(l.pu), 0.71, y, true);
-        frag(`${l.t}%`, 0.76, y);
+        frag(`${prefixeTableau ? prefixe : ""}${l.t}%`, 0.76, y);
         frag(fmt(l.m), xd, y + decal, true);
       }
       if (famille === "T2_tableau_designation_2_lignes") {
@@ -124,12 +132,12 @@ function cas(id, famille, perturbation, taux, n) {
       y += pas;
     }
   } else {
-    const taux1 = taux.length === 1;
+    const taux1 = taux.length === 1 && !tagUnTaux;
     for (const l of lignes) {
-      const tag = taux1 ? "" : `T${l.t}%`;
+      const tag = taux1 ? "" : `${prefixe}${l.t}%`;
       const qp = colle
-        ? `${l.q}x${fmt(l.pu)}${tag}`
-        : `${l.q} x ${fmt(l.pu)}${tag ? " " + tag : ""}`;
+        ? `${l.q}${operateur}${fmt(l.pu)}${tag}`
+        : `${l.q} ${operateur} ${fmt(l.pu)}${tag ? " " + tag : ""}`;
       if (famille === "R1_ticket_1_ligne") {
         frag(l.designation, xg, y);
         frag(qp, 0.5, y);
@@ -245,15 +253,19 @@ function cas(id, famille, perturbation, taux, n) {
   return { id, famille, perturbation, taux: taux.length, articles: n, fragments, concepts };
 }
 
-const out = [];
-let k = 0;
-for (const f of FAMILLES)
-  for (const p of PERTURBATIONS)
-    for (const t of TAUX) {
-      k++;
-      out.push(cas(`L0-${String(k).padStart(3, "0")}`, f, p, t, 2 + (k % 5)));
-    }
-const [fichier] = process.argv.slice(2);
-if (!fichier) throw new Error("usage : generer.mjs <corpus.json>");
-writeFileSync(fichier, JSON.stringify(out));
-console.log(out.length, "cas");
+export { FAMILLES };
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const out = [];
+  let k = 0;
+  for (const f of FAMILLES)
+    for (const p of PERTURBATIONS)
+      for (const t of TAUX) {
+        k++;
+        out.push(cas(`L0-${String(k).padStart(3, "0")}`, f, p, t, 2 + (k % 5)));
+      }
+  const [fichier] = process.argv.slice(2);
+  if (!fichier) throw new Error("usage : generer.mjs <corpus.json>");
+  writeFileSync(fichier, JSON.stringify(out));
+  console.log(out.length, "cas");
+}

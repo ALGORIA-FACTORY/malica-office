@@ -785,6 +785,10 @@ pub(crate) struct Lexique {
     ouvrantes: Vec<Forme>,
     fermantes: Vec<Forme>,
     une_lettre: Vec<String>,
+    /// Les signes entre la quantité et le prix (Lot 2b) : vides dans le lexique actif.
+    operateurs: Vec<Forme>,
+    /// Les préfixes d'un taux (Lot 2b), du plus long au plus court : vides dans le lexique actif.
+    prefixes: Vec<String>,
 }
 
 impl Lexique {
@@ -804,7 +808,28 @@ impl Lexique {
                 .iter()
                 .map(|m| m.to_lowercase())
                 .collect(),
+            operateurs: formes(&l.operateurs_produit),
+            prefixes: {
+                let mut p: Vec<String> =
+                    l.prefixes_taux.iter().filter(|p| !p.is_empty()).cloned().collect();
+                p.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+                p
+            },
         })
+    }
+
+    /// Le jeton n'est-il (blancs exclus) qu'un signe entre la quantité et le prix ?
+    fn operateur(&self, texte: &str) -> bool {
+        let t = texte.trim();
+        self.operateurs.iter().any(|o| o.est(t))
+    }
+
+    /// Le texte d'un taux préfixé (« T19% » → « 19% »), le plus long préfixe d'abord ; rien
+    /// sans préfixe, ou quand le préfixe est tout le texte.
+    fn sans_prefixe<'t>(&self, texte: &'t str) -> Option<&'t str> {
+        self.prefixes
+            .iter()
+            .find_map(|p| texte.strip_prefix(p.as_str()).filter(|r| !r.is_empty()))
     }
 
     /// Le texte porte-t-il une marque de pourcentage ?
@@ -970,7 +995,27 @@ impl Contexte<'_> {
             return j.montants.iter().map(|l| l.v).collect();
         }
         let t: String = j.texte.chars().filter(|c| !c.is_whitespace()).collect();
-        let Some(c) = self.lex.pourcent.captures(&t) else {
+        self.pourcentages_du_texte(&t)
+    }
+
+    /// Les taux lus sur un jeton : ses pourcentages, ou, sans eux, ceux du texte privé d'un
+    /// préfixe de taux du lexique (« T19% », Lot 2b). Un taux préfixé n'est jamais une remise :
+    /// seuls le taux d'une ligne et le taux imprimé d'une rangée le lisent.
+    fn taux_lus(&self, j: &Jeton) -> Vec<i64> {
+        let v = self.pourcentages(j);
+        if !v.is_empty() || self.lex.prefixes.is_empty() || !j.montants.is_empty() {
+            return v;
+        }
+        let t: String = j.texte.chars().filter(|c| !c.is_whitespace()).collect();
+        self.lex
+            .sans_prefixe(&t)
+            .map(|r| self.pourcentages_du_texte(r))
+            .unwrap_or_default()
+    }
+
+    /// Les pourcentages d'un texte sans blancs, lus au motif du lexique.
+    fn pourcentages_du_texte(&self, t: &str) -> Vec<i64> {
+        let Some(c) = self.lex.pourcent.captures(t) else {
             return Vec::new();
         };
         let ent = c
@@ -1241,7 +1286,7 @@ impl Contexte<'_> {
     fn taux_parmi(&self, jetons: impl Iterator<Item = usize>) -> Option<TauxCite> {
         let mut trouves: Vec<(String, usize)> = Vec::new();
         for jk in jetons {
-            for v in self.pourcentages(&self.jetons[jk]) {
+            for v in self.taux_lus(&self.jetons[jk]) {
                 if let Some(c) = self.taux_de(v) {
                     trouves.push((c.to_string(), jk));
                 }
@@ -1288,6 +1333,16 @@ impl Contexte<'_> {
             .filter(|k| !pris.contains(&Some(*k)))
             .map(|k| rang[k])
             .collect();
+        // « 2 x 3,500 » : entre la quantité et le prix, rien que des signes du lexique
+        // (`operateurs_produit`, Lot 2b). Ce n'est pas une désignation. Un signe parmi d'autres
+        // mots (« Câble 2,5 × 3 mm » d'une rangée retournée) reste dans la désignation.
+        let entre = if !entre.is_empty()
+            && entre.iter().all(|&k| self.lex.operateur(&self.jetons[k].texte))
+        {
+            Vec::new()
+        } else {
+            entre
+        };
         let au_milieu = !avant.iter().any(lettres) && entre.iter().any(lettres);
         let gauche = if au_milieu {
             entre.clone()

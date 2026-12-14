@@ -148,6 +148,11 @@ export interface LexiqueDesLignes {
 export interface OmbreDuSudoku {
   /** La découpe multiple (Lot 3) ; sans effet tant que le Lot 3 n'existe pas. */
   readonly decoupe_multiple: boolean;
+  /**
+   * Le lexique des lignes de la passe d'ombre (Lot 2b) : présent, le moteur rejoue la pièce
+   * avec lui et rend cette sortie dans `ombre.lexique_des_lignes`, sans changer la décision.
+   */
+  readonly lexique_des_lignes?: LexiqueDesLignes;
 }
 
 export interface PackDuSudoku {
@@ -389,6 +394,8 @@ export interface SortieDuSudoku {
   readonly duels?: readonly DuelDeJetons[];
   /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */
   readonly abstention?: Abstention;
+  /** Les passes d'ombre demandées (`entree.ombre`) : jamais la décision active. */
+  readonly ombre?: { readonly lexique_des_lignes?: SortieDuSudoku };
 }
 
 /** Un montant lu fort qu'aucune ligne ni aucun champ ne cite. */
