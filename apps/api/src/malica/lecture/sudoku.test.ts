@@ -886,8 +886,8 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
   });
 
   it("le lexique des lignes en base est celui des épreuves du moteur, et l'ombre est éteinte", () => {
-    // Le Lot 2 ne change aucune décision : le lexique en base reprend à l'identique ce que le
-    // moteur écrivait en dur, et `lecture.ombre_decoupe_multiple` vaut 0.
+    // Le lexique actif en base est celui des épreuves du moteur (Lot 2, plus les signes et
+    // préfixes du Lot 2b), et `lecture.ombre_decoupe_multiple` vaut 0.
     assert.deepEqual(contexte.pack.lexique_des_lignes, lire("lexique_des_lignes_tn.json"));
     assert.deepEqual(contexte.ombre, { decoupe_multiple: false });
     const l01 = contexte.grille.preuves.find((p) => p.code === "L01");
@@ -898,29 +898,35 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     ]);
   });
 
-  it("le lexique d'ombre (Lot 2b) est en base, à part de l'actif, et son interrupteur est éteint", async () => {
-    // Les signes « x × * @ » et les préfixes « T TVA » ne servent qu'à la passe d'ombre ; le
-    // moteur ne les reçoit que si `lecture.ombre_lexique_des_lignes` vaut 1.
+  it("les signes et préfixes du Lot 2b sont actifs, aucune ligne n'attend en ombre, et l'interrupteur est éteint", async () => {
+    // Joués en ombre puis passés en actif (20261231669400) : le moteur reçoit « x × * @ » et
+    // « T TVA » dans son lexique actif. La passe d'ombre reste disponible, éteinte.
     const { rows } = await pool.query<{ genre: string; forme: string; mode: string }>(
       `select genre, forme, mode from ref_lexique_des_lignes_v
         where pack_version_id = $1 and valid_from <= $2::date
           and (valid_to is null or valid_to >= $2::date)`,
       [packId, JOUR],
     );
-    const enOmbre = rows.filter((r) => r.mode === "ombre");
     assert.deepEqual(
-      enOmbre.map((r) => `${r.genre}:${r.forme}`).sort(),
+      rows.filter((r) => r.mode === "ombre"),
+      [],
+    );
+    assert.deepEqual(
+      rows
+        .filter((r) => r.genre === "operateur_produit" || r.genre === "prefixe_taux")
+        .map((r) => `${r.genre}:${r.forme}:${r.mode}`)
+        .sort(),
       [
-        "operateur_produit:*",
-        "operateur_produit:@",
-        "operateur_produit:x",
-        "operateur_produit:×",
-        "prefixe_taux:T",
-        "prefixe_taux:TVA",
+        "operateur_produit:*:actif",
+        "operateur_produit:@:actif",
+        "operateur_produit:x:actif",
+        "operateur_produit:×:actif",
+        "prefixe_taux:T:actif",
+        "prefixe_taux:TVA:actif",
       ].sort(),
     );
     const jeu = lire("le_lexique_en_ombre.json") as { lexique_d_ombre: unknown };
-    assert.deepEqual(lexiqueDesLignes(rows).lexique_des_lignes, jeu.lexique_d_ombre);
+    assert.deepEqual(contexte.pack.lexique_des_lignes, jeu.lexique_d_ombre);
     assert.equal(contexte.ombre?.lexique_des_lignes, undefined);
   });
 

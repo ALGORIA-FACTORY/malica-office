@@ -788,8 +788,12 @@ export async function lireLeContexteDuSudoku(
     grillesDesTypes: grillesDesTypes.rows,
     ombre: {
       decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
-      // La passe d'ombre du lexique (Lot 2b) : l'actif et l'ombre, seulement si elle est allumée.
-      ...(param("lecture.ombre_lexique_des_lignes") === 1 ? lexiqueDesLignes(lexique.rows) : {}),
+      // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
+      // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
+      ...(param("lecture.ombre_lexique_des_lignes") === 1 &&
+      lexique.rows.some((l) => l.mode === "ombre")
+        ? lexiqueDesLignes(lexique.rows)
+        : {}),
     },
   };
 }

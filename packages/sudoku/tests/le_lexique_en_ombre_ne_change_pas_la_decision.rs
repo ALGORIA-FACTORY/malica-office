@@ -4,7 +4,10 @@
 //! (« T19% ») se jouent d'abord en OMBRE : l'entrée porte `ombre.lexique_des_lignes`, le moteur
 //! rejoue la pièce avec lui et rend cette sortie à part, dans `ombre.lexique_des_lignes`. La
 //! sortie active ne change pas d'un octet. Les cas sont des reçus FICTIFS du banc des
-//! présentations.
+//! présentations, lus avec le lexique du Lot 2 (sans signes ni préfixes).
+//!
+//! Le Lot 2b est ensuite passé en actif (migration 20261231669400) ; ces épreuves gardent le
+//! mécanisme de l'ombre, qui sert aux lots suivants.
 
 mod commun;
 
@@ -141,7 +144,7 @@ fn un_signe_parmi_d_autres_mots_reste_dans_la_designation() {
 
 #[test]
 fn un_lexique_actif_vide_d_operateurs_et_de_prefixes_ne_lit_rien_de_plus() {
-    // Les deux genres vides (le lexique actif livré) : la pièce se lit comme au Lot 2.
+    // Les deux genres vides (le lexique du Lot 2) : la pièce se lit comme au Lot 2.
     let j = jeu();
     let mut vide = j.lexique_d_ombre.clone();
     vide["operateurs_produit"] = json!([]);

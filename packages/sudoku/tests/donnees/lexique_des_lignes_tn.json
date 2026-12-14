@@ -4,6 +4,6 @@
   "annotations_ouvrantes": ["("],
   "annotations_fermantes": [")"],
   "mots_d_une_lettre": ["a", "d", "l", "x", "y", "à"],
-  "operateurs_produit": [],
-  "prefixes_taux": []
+  "operateurs_produit": ["*", "@", "x", "×"],
+  "prefixes_taux": ["T", "TVA"]
 }
