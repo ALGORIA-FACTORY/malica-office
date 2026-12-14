@@ -130,7 +130,7 @@ const titres = () =>
 
 describe("bibliothèque du cabinet", () => {
   it("range le dossier par mois, du plus récent, les mois vides regroupés", async () => {
-    niveau = {};
+    niveau = { client: "client" };
     ouvrir();
     await screen.findByText("Janvier 2026");
     expect(titres()).toEqual(["Janvier 2026", "Octobre 2025"]);
@@ -140,10 +140,12 @@ describe("bibliothèque du cabinet", () => {
   it("garde la société d'un mandat terminé, marquée « lecture seule » (1.6)", async () => {
     niveau = {};
     ouvrir();
-    await screen.findByText("Janvier 2026");
-    const choix = [...document.querySelectorAll("option")].map((o) => o.textContent);
-    expect(choix).toContain("Ancien client — cab.archive.badge");
-    expect(choix.some((c) => c?.includes("Parti"))).toBe(false);
+    await screen.findByText("Ancien client");
+    // Une carte par client, l'archive comprise et marquée ; un client parti n'en a pas.
+    const cartes = [...document.querySelectorAll(".cb-carte-client")];
+    const ancienne = cartes.find((c) => c.textContent?.includes("Ancien client"));
+    expect(ancienne?.hasAttribute("data-archive")).toBe(true);
+    expect(cartes.some((c) => c.textContent?.includes("Parti"))).toBe(false);
     // Ouverte, elle dit que l'on ne lit que son archive.
     expect(screen.queryByText("cab.archive.biblio")).toBeNull();
     cleanup();
@@ -184,7 +186,7 @@ describe("bibliothèque du cabinet", () => {
   });
 
   it("date chaque document de sa date de classement, telle que l'API l'a établie", async () => {
-    niveau = {};
+    niveau = { client: "client" };
     ouvrir();
     // Une recherche ouvre la liste à plat, sur tout le dossier.
     fireEvent.change(await screen.findByRole("textbox", { name: "cab.biblio.search" }), {
@@ -196,7 +198,7 @@ describe("bibliothèque du cabinet", () => {
   it("un dossier trop grand s'ouvre sur ses mois, et ne charge que le mois ouvert", async () => {
     plafond = 3;
     appels.length = 0;
-    niveau = {};
+    niveau = { client: "client" };
     ouvrir();
     await screen.findByText("Janvier 2026");
     expect(screen.getByText("cab.biblio.volumineux")).toBeTruthy();

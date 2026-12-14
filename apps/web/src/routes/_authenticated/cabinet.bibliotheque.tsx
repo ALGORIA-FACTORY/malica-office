@@ -12,9 +12,18 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronLeft, Library, Search } from "lucide-react";
+import { ChevronLeft, ChevronUp, Download, Search, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import {
+  CarteDuClient,
+  chiffresDeLaCarte,
+  douzeMois,
+  garde,
+  useSommaires,
+  type FiltreDesCartes,
+} from "@/components/malica/bibliotheque/cartes-des-clients";
+import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EmptyState, SignalLight, type Tone } from "@/components/malica/office-ui";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
@@ -35,6 +44,7 @@ import {
   type EtatDuGroupe,
 } from "@/lib/bibliotheque-par-mois";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { initialesDe } from "@/lib/initiales";
 import { feuDuStatut } from "@/lib/file-cabinet";
 import { MOT_CABINET } from "@/lib/statut";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -60,21 +70,53 @@ export const Route = createFileRoute("/_authenticated/cabinet/bibliotheque")({
 
 function Bibliotheque() {
   const { org } = useCabinet();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const recherche = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [filtre, setFiltre] = useState<FiltreDesCartes>("tous");
+  const [depot, setDepot] = useState(false);
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
     queryFn: () => office().supervision.listClients(org.id),
   });
+  // L'offre de chaque client, et les noms des offres (sans prix : ils restent dans le web).
+  const etats = useQuery({
+    queryKey: ["cab-etat-clients", org.id],
+    queryFn: () => office().identity.etatDesClients(org.id),
+  });
+  const offres = useQuery({
+    queryKey: ["catalogue-offres"],
+    queryFn: () => office().facturation.catalogueDesOffres(),
+  });
   // Les mandats en vigueur, et les archives : un mandat terminé garde ce que
   // la comptabilité a pris en charge, en lecture seule (1.6).
-  const actifs = (clients.data ?? []).filter((c) => c.engagementStatus === "actif" || c.archive);
-  const client = recherche.client ? actifs.find((c) => c.tenantId === recherche.client) : actifs[0];
+  const actifs = useMemo(
+    () => (clients.data ?? []).filter((c) => c.engagementStatus === "actif" || c.archive),
+    [clients.data],
+  );
+  const enCours = useMemo(() => actifs.filter((c) => !c.archive), [actifs]);
+  const echeances = useQuery({
+    queryKey: ["cab-echeances", org.id, enCours.map((c) => c.tenantId), locale],
+    queryFn: () =>
+      office().collab.echeances(
+        enCours.map((c) => c.tenantId),
+        locale,
+      ),
+    enabled: depot && enCours.length > 0,
+  });
+  const sommaires = useSommaires(org.id, actifs);
+  const mois = useMemo(() => douzeMois(new Date()), []);
+  // Comme la maquette : aucune carte choisie d'office ; toucher une carte ouvre son panneau dessous.
+  const client = recherche.client ? actifs.find((c) => c.tenantId === recherche.client) : undefined;
   const dansUnMois = Boolean(client && recherche.mois);
   const choisir = (id: string) => {
-    void navigate({ search: { client: id } });
+    void navigate({ search: id === client?.tenantId ? {} : { client: id } });
   };
+  // Le panneau du client s'ouvre sous les cartes : on l'amène sous les yeux.
+  useEffect(() => {
+    if (!recherche.client || recherche.mois) return;
+    document.getElementById("cb-panneau-client")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [recherche.client, recherche.mois]);
   if (clients.isPending) return <p role="status">{t("common.loading")}</p>;
   if (clients.isError)
     return (
@@ -82,79 +124,109 @@ function Bibliotheque() {
         {texteDeLErreur(clients.error, "bibliothèque", t("common.error"))}
       </p>
     );
+  const libelleOffre = (tenantId: string) => {
+    const e = (etats.data ?? []).find((x) => x.tenantId === tenantId);
+    const code = e?.accesOffre ?? e?.forfaitOffre ?? null;
+    return code ? ((offres.data ?? []).find((o) => o.code === code)?.libelle ?? code) : null;
+  };
+  const cartes = actifs.map((c, i) => {
+    const s = sommaires[i]?.data;
+    return { client: c, chiffres: s ? chiffresDeLaCarte(c, s.mois, mois) : null };
+  });
+  const totalPieces = cartes.reduce((n, c) => n + (c.chiffres?.total ?? 0), 0);
+  const visibles = cartes.filter((c) =>
+    c.chiffres
+      ? garde(filtre, c.chiffres.etat)
+      : filtre === "tous" || (filtre === "archives") === c.client.archive,
+  );
+  const FILTRES: FiltreDesCartes[] = ["tous", "aTraiter", "aJour", "archives"];
   return (
-    <div className="cab-doclib space-y-6">
+    <div className="cab-doclib cb-page">
       {dansUnMois ? null : (
         <>
-          <header>
-            <p className="cab-doclib-kicker">
-              <Library className="h-4 w-4" aria-hidden />
-              {org.name}
-            </p>
-            <h1>{t("cab.biblio.title")}</h1>
-            <p className="mt-2 text-[13px] text-muted-foreground">{t("cab.biblio.subtitle")}</p>
-          </header>
-          <div className="cab-doclib-clients">
-            {actifs.slice(0, RACCOURCIS_CLIENTS).map((c) => (
-              <button
-                type="button"
-                key={c.tenantId}
-                className="cab-doclib-client"
-                aria-pressed={c.tenantId === client?.tenantId}
-                onClick={() => choisir(c.tenantId)}
-              >
-                <strong>{c.name}</strong>
-                <span>{c.archive ? t("cab.archive.badge") : (c.legalId ?? c.jurisdiction)}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="min-w-0 flex-1 text-[12px] text-muted-foreground">
-              {t("cab.biblio.client")}
-              <select
-                className="mt-1 block w-full border border-border bg-card p-2 text-foreground"
-                value={client?.tenantId ?? ""}
-                onChange={(e) => choisir(e.target.value)}
-              >
-                <option value="" disabled>
-                  {t("cab.biblio.noClient")}
-                </option>
-                {actifs.map((c) => (
-                  <option key={c.tenantId} value={c.tenantId}>
-                    {c.archive ? `${c.name} — ${t("cab.archive.badge")}` : c.name}
-                  </option>
+          <header className="cb-entete">
+            <div>
+              <h1 className="cb-titre">{t("cab.biblio.title")}</h1>
+              <p className="cb-surtitre">
+                {t("cab.biblio.resume", {
+                  clients: t("cab.biblio.resume.clients", { count: actifs.length }),
+                  pieces: t("cab.biblio.resume.pieces", { count: totalPieces }),
+                })}
+              </p>
+            </div>
+            <div className="cb-biblio-outils">
+              <div className="cb-seg" role="group" aria-label={t("cab.biblio.filtre")}>
+                {FILTRES.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={filtre === f}
+                    onClick={() => setFiltre(f)}
+                  >
+                    {t(`cab.biblio.filtre.${f}`)}
+                  </button>
                 ))}
-              </select>
-            </label>
-          </div>
+              </div>
+              <Link to="/cabinet/export" className="cb-bouton">
+                <Download className="h-4 w-4" aria-hidden />
+                {t("cab.biblio.toutExporter")}
+              </Link>
+              {enCours.length > 0 ? (
+                <button type="button" className="cb-bouton" data-plein onClick={() => setDepot(true)}>
+                  <Upload className="h-4 w-4" aria-hidden />
+                  {t("cab.biblio.deposer")}
+                </button>
+              ) : null}
+            </div>
+          </header>
+          {actifs.length === 0 ? (
+            <EmptyState>{t("cab.biblio.noClient")}</EmptyState>
+          ) : visibles.length === 0 ? (
+            <p className="cb-note">{t("cab.biblio.filtre.vide")}</p>
+          ) : (
+            <div className="cb-cartes-clients">
+              {visibles.map(({ client: c, chiffres }) => (
+                <CarteDuClient
+                  key={c.tenantId}
+                  client={c}
+                  chiffres={chiffres}
+                  offre={libelleOffre(c.tenantId)}
+                  choisi={c.tenantId === client?.tenantId}
+                  onOuvrir={() => choisir(c.tenantId)}
+                />
+              ))}
+            </div>
+          )}
         </>
       )}
-      {client?.archive ? (
-        <p role="status" className="border border-s-[3px] border-border bg-card p-3 text-[13px]">
-          {t("cab.archive.biblio")}
-        </p>
-      ) : null}
       {client ? (
-        <BibliothequeDuClient
-          key={client.tenantId}
-          client={client}
-          cabinetId={org.id}
-          mois={recherche.mois ?? null}
-          type={recherche.type ?? null}
+        <section id="cb-panneau-client" className="cb-panneau-client space-y-6" aria-label={client.name}>
+          {client.archive ? (
+            <p role="status" className="border border-s-[3px] border-border bg-card p-3 text-[13px]">
+              {t("cab.archive.biblio")}
+            </p>
+          ) : null}
+          <BibliothequeDuClient
+            key={client.tenantId}
+            client={client}
+            cabinetId={org.id}
+            mois={recherche.mois ?? null}
+            type={recherche.type ?? null}
+          />
+        </section>
+      ) : null}
+      {depot ? (
+        <DeposerUnDocument
+          clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
+          echeances={echeances.data ?? []}
+          clientId={client && !client.archive ? client.tenantId : enCours[0]!.tenantId}
+          onFermer={() => setDepot(false)}
+          onDepose={() => setDepot(false)}
         />
-      ) : (
-        <EmptyState>{t("cab.biblio.noClient")}</EmptyState>
-      )}
+      ) : null}
     </div>
   );
 }
-
-/**
- * Les clients offerts en raccourci : une rangée de `.cab-doclib-clients`, qui
- * compte trois colonnes. Les autres restent dans la liste juste dessous — un
- * raccourci n'est pas un filtre, et aucun client n'en devient inaccessible.
- */
-const RACCOURCIS_CLIENTS = 3;
 
 /** L'adresse d'un niveau : le client, puis le mois « AAAA-MM », puis le type. */
 interface Niveau {
@@ -390,7 +462,15 @@ function BibliothequeDuClient({
             </h1>
           </div>
         ) : (
-          <h2 className="text-[18px] font-medium">{client.name}</h2>
+          <div className="cb-panneau-tete">
+            <span className="cb-ini" aria-hidden>
+              {initialesDe(client.name)}
+            </span>
+            <span className="cb-carte-client-nom">
+              <h2>{client.name}</h2>
+              <span className="num">{client.legalId ?? client.jurisdiction}</span>
+            </span>
+          </div>
         )}
         <div className="cab-doclib-actions">
           <label className="cab-doclib-search">
@@ -425,6 +505,33 @@ function BibliothequeDuClient({
                   : t("cab.biblio.imprimer.dossier")
               }
             />
+          )}
+          {mois ? null : (
+            <>
+              <button
+                type="button"
+                className="cb-bouton"
+                data-petit
+                onClick={() =>
+                  document
+                    .querySelector(".cb-cartes-clients")
+                    ?.scrollIntoView({ block: "start", behavior: "smooth" })
+                }
+              >
+                <ChevronUp className="h-4 w-4" aria-hidden />
+                {t("cab.biblio.panneau.clients")}
+              </button>
+              <Link
+                to="/cabinet/bibliotheque"
+                search={{}}
+                className="cb-bouton"
+                data-petit
+                aria-label={t("cab.biblio.panneau.fermer")}
+                title={t("cab.biblio.panneau.fermer")}
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </Link>
+            </>
           )}
         </div>
       </div>

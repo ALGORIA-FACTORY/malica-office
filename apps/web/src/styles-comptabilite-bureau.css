@@ -1449,3 +1449,226 @@
     white-space: nowrap;
   }
 }
+
+/* ───────────────────────────────────────────── la bibliothèque : les cartes des clients */
+[data-surface="comptabilite"] .cb-cartes-clients {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1279px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  [data-surface="comptabilite"] .cb-cartes-clients {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-carte-client {
+  display: flex;
+  min-width: 0;
+  min-height: 318px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  /* Pas d'ombre (doctrine de styles.css) : le contour est un trait intérieur. */
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  color: var(--cb-tx);
+  text-align: start;
+  transition: outline-color 0.15s ease;
+}
+[data-surface="comptabilite"] .cb-carte-client:hover {
+  outline-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-carte-client[aria-pressed="true"] {
+  outline: 2.5px solid var(--cb-tx);
+  outline-offset: -2.5px;
+}
+[data-surface="comptabilite"] .cb-carte-client[data-archive] {
+  background: transparent;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-carte-client:focus-visible {
+  outline: 2.5px solid var(--cb-acc);
+  outline-offset: 2px;
+}
+[data-surface="comptabilite"] .cb-carte-client-tete {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-client .cb-ini {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom .num,
+[data-surface="comptabilite"] .cb-carte-client .num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+[data-surface="comptabilite"] .cb-carte-client-nom .num {
+  color: var(--cb-t2);
+  font-size: 11px;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume b {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+[data-surface="comptabilite"] .cb-carte-client-volume > span:first-child > span {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-carte-barres {
+  display: flex;
+  height: 38px;
+  align-items: flex-end;
+  gap: 3px;
+}
+[data-surface="comptabilite"] .cb-carte-barres > i {
+  width: 6px;
+  border-radius: 2px;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-carte-barres > i[data-vide] {
+  background: var(--cb-kos);
+}
+[data-surface="comptabilite"] .cb-carte-barres > i[data-courant] {
+  background: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-carte-client-tuiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+[data-surface="comptabilite"] .cb-tuile-mini {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-tuile-mini b {
+  font-size: 15px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-tuile-mini b[data-ton] {
+  color: var(--cb-ton, var(--cb-tx));
+}
+[data-surface="comptabilite"] .cb-tuile-mini b[data-ton="nu"] {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-tuile-mini > span {
+  color: var(--cb-t2);
+  font-size: 11px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-carte-client-pied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: auto;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-pastille {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-ton-fond, var(--cb-bg));
+  color: var(--cb-ton, var(--cb-t2));
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-pastille::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  content: "";
+}
+[data-surface="comptabilite"] .cb-carte-client-offre {
+  overflow: hidden;
+  color: var(--cb-t2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-biblio-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-panneau-client {
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--cb-bg);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  scroll-margin-block-start: 16px;
+}
+[data-surface="comptabilite"] .cb-panneau-tete {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-panneau-tete .cb-ini {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-panneau-tete h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
