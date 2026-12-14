@@ -74,6 +74,7 @@ import {
   presenterLeClient,
 } from "./session.ts";
 import { oterLeLogo, poserLeLogo, servirLeLogo } from "./logo-de-l-organisation.ts";
+import { etablirLaNote } from "./note-justificative.ts";
 import { oterMaPhoto, poserMaPhoto, servirUnePhoto } from "./photo-de-profil.ts";
 import {
   deposerContenu,
@@ -240,6 +241,15 @@ app.post(
 );
 
 app.use(express.json({ limit: "1mb" }));
+
+/**
+ * La note justificative : Malica compose et scelle la pièce d'une écriture sans justificatif
+ * externe. Après `express.json` : la demande est un objet, pas un flux — voir
+ * `note-justificative.ts`.
+ */
+app.post("/pieces/:id/note-justificative", exigerIdentite, (req, res, next) => {
+  etablirLaNote(req, res).catch(next);
+});
 
 /*
  * Malica — tout ce qui fait parler un modèle. Hors de `/rpc`, parce que

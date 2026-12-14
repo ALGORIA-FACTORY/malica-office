@@ -679,7 +679,12 @@ function CabinetReviewDeLaPiece() {
   const typeDeLaPiece = (typesDoc.data ?? []).find((ty) => ty.code === piece.documentKind);
   const libre =
     piece.documentKind && typeDeLaPiece?.issue === "libre" && typeDeLaPiece.journalLibre
-      ? { type: piece.documentKind, journal: typeDeLaPiece.journalLibre }
+      ? {
+          type: piece.documentKind,
+          journal: typeDeLaPiece.journalLibre,
+          // Une note justificative n'existe que pour son écriture : la saisie s'ouvre d'emblée.
+          ouverte: typeDeLaPiece.etabliParMalica,
+        }
       : null;
 
   // Ce que la lecture signale, regroupé par cause : la pastille « À vérifier » en tête de la pièce.

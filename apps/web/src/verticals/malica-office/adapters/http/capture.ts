@@ -247,6 +247,21 @@ export function creerCaptureHttp(): CaptureRepository {
       }
     },
 
+    async etablirLaNote(pieceId: string, objet: string, langue: string): Promise<void> {
+      const reponse = await transport().appeler(`/pieces/${pieceId}/note-justificative`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ objet, langue }),
+      });
+      if (!reponse.ok) {
+        const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
+        throw new ErreurApi(
+          corps?.erreur ?? "refus.note_justificative.introuvable",
+          reponse.status,
+        );
+      }
+    },
+
     async register(input: NewPiece): Promise<string> {
       const id = await this.enregistrer({
         tenantId: input.tenantId,

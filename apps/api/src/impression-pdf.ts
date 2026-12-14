@@ -140,7 +140,7 @@ function polices(): string {
   return pile;
 }
 
-const police = (taille: number, gras = false) =>
+export const police = (taille: number, gras = false) =>
   `${taille}px ${gras ? GRASSE : NORMALE}${polices()}`;
 
 /**

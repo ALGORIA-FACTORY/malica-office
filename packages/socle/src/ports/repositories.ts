@@ -710,6 +710,11 @@ export interface ReferentialRepository {
       dossierSiVente: string | null;
       /** Le signe de ses montants dans un total : -1 retranche (un avoir). */
       signe: 1 | -1;
+      /**
+       * Une pièce que Malica compose elle-même (la note justificative) : elle ne se dépose pas,
+       * elle s'établit (`ref.document_types.etabli_par_malica`).
+       */
+      etabliParMalica: boolean;
     }>
   >;
   /**
@@ -2088,6 +2093,11 @@ export interface CaptureRepository {
     contentType: string,
     suivi?: SuiviDeTrace | null,
   ): Promise<void>;
+  /**
+   * La note justificative d'une écriture sans justificatif externe : le serveur compose la page
+   * de la pièce (née par `collab.deposerDocument`, d'un type que Malica établit) et la scelle.
+   */
+  etablirLaNote(pieceId: string, objet: string, langue: string): Promise<void>;
   /** Les deux pas d'un trait, pour qui n'a pas de file — le cabinet, un import. */
   register(input: NewPiece): Promise<string>;
   list(tenantId: string): Promise<Piece[]>;

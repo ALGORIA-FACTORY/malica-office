@@ -3717,6 +3717,15 @@ export const fr = {
   "cab.depot.suite.libre":
     "La pièce rejoint le dossier du client et la file de revue ; sa revue s'ouvre pour saisir l'écriture.",
   "cab.depot.deposer.libre": "Déposer et saisir",
+  "cab.depot.justificatif": "Justificatif",
+  "cab.depot.justificatif.pdf": "J'ai le justificatif (PDF)",
+  "cab.depot.justificatif.note": "Pas de justificatif : Malica établit une note justificative",
+  "cab.depot.note.objet": "Objet de l'écriture",
+  "cab.depot.note.objet.aide":
+    "Ce qui se régularise ou se corrige, et pourquoi. La note porte cet objet, le dossier, votre nom et l'instant.",
+  "cab.depot.suite.note":
+    "Malica établit la note, la range dans {dossier} et ouvre sa revue pour saisir l'écriture.",
+  "cab.depot.etablir.note": "Établir la note et saisir",
   "cab.depot.titre.declaration": "Déposer une déclaration",
   "cab.depot.lede":
     "Le PDF déposé (accusé de dépôt, déclaration, attestation) rejoint le dossier du client, rangé selon son type.",
@@ -7467,6 +7476,9 @@ export const fr = {
   "tour.licences.aucune": "Aucune licence.",
   "refus.note.figee": "Cette note ne se modifie plus : la pièce est partie chez le comptable.",
   "refus.note.trop_longue": "Cette note est trop longue.",
+  "refus.note_justificative.objet": "Décrivez l'objet de l'écriture, en trois caractères au moins.",
+  "refus.note_justificative.introuvable":
+    "Cette note justificative ne s'établit plus : la pièce est introuvable ou déjà scellée.",
   "pme.note.titre": "Note",
   "pme.note.ajouter": "Ajouter une note à cette pièce",
   "pme.note.placeholder": "Une précision pour vous ou le comptable",

@@ -3435,6 +3435,15 @@ export const ar: Dict = {
   "cab.depot.suite.libre":
     "تنضمّ الوثيقة إلى ملف الحريف وإلى قائمة المراجعة، وتُفتح مراجعتها لتسجيل القيد.",
   "cab.depot.deposer.libre": "إيداع وتسجيل",
+  "cab.depot.justificatif": "الوثيقة المؤيّدة",
+  "cab.depot.justificatif.pdf": "لديّ الوثيقة المؤيّدة (PDF)",
+  "cab.depot.justificatif.note": "لا وثيقة مؤيّدة: يُعِدّ Malica مذكرة تبريرية",
+  "cab.depot.note.objet": "موضوع القيد",
+  "cab.depot.note.objet.aide":
+    "ما الذي يُسوّى أو يُصحَّح، ولماذا. تحمل المذكرة هذا الموضوع والملف واسمك والتوقيت.",
+  "cab.depot.suite.note":
+    "يُعِدّ Malica المذكرة، ويرتّبها في {dossier}، ويفتح مراجعتها لتسجيل القيد.",
+  "cab.depot.etablir.note": "إعداد المذكرة والتسجيل",
   "cab.depot.titre.declaration": "إيداع تصريح",
   "cab.depot.lede":
     "ينضمّ ملف PDF المُودَع (وصل الإيداع، التصريح، الشهادة) إلى ملف الحريف، مرتّبًا حسب نوعه.",
@@ -6924,6 +6933,9 @@ export const ar: Dict = {
   "tour.licences.aucune": "لا يوجد ترخيص.",
   "refus.note.figee": "لم يعد بالإمكان تعديل هذه الملاحظة: أُرسلت الوثيقة إلى المحاسب.",
   "refus.note.trop_longue": "هذه الملاحظة طويلة جدًا.",
+  "refus.note_justificative.objet": "صِف موضوع القيد، في ثلاثة أحرف على الأقل.",
+  "refus.note_justificative.introuvable":
+    "لم يعد بالإمكان إعداد هذه المذكرة التبريرية: الوثيقة غير موجودة أو مختومة مسبقًا.",
   "pme.note.titre": "ملاحظة",
   "pme.note.ajouter": "إضافة ملاحظة إلى هذه الوثيقة",
   "pme.note.placeholder": "توضيح لك أو للمحاسب",

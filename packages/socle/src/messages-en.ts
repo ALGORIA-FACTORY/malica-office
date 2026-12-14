@@ -3619,6 +3619,15 @@ export const en: Dict = {
   "cab.depot.suite.libre":
     "The document joins the client's records and the review queue; its review opens so you can enter the entry.",
   "cab.depot.deposer.libre": "File and enter",
+  "cab.depot.justificatif": "Supporting document",
+  "cab.depot.justificatif.pdf": "I have the supporting document (PDF)",
+  "cab.depot.justificatif.note": "No supporting document: Malica drafts a supporting note",
+  "cab.depot.note.objet": "Purpose of the entry",
+  "cab.depot.note.objet.aide":
+    "What is being adjusted or corrected, and why. The note carries this purpose, the file, your name and the time.",
+  "cab.depot.suite.note":
+    "Malica drafts the note, files it in {dossier} and opens its review so you can enter the entry.",
+  "cab.depot.etablir.note": "Draft the note and enter",
   "cab.depot.titre.declaration": "File a return",
   "cab.depot.lede":
     "The filed PDF (filing receipt, return, certificate) joins the client's file, sorted by its type.",
@@ -7228,6 +7237,10 @@ export const en: Dict = {
   "refus.note.figee":
     "This note can no longer be changed: the document has gone to the accountant.",
   "refus.note.trop_longue": "This note is too long.",
+  "refus.note_justificative.objet":
+    "Describe the purpose of the entry, in at least three characters.",
+  "refus.note_justificative.introuvable":
+    "This supporting note can no longer be drafted: the piece is missing or already sealed.",
   "pme.note.titre": "Note",
   "pme.note.ajouter": "Add a note to this document",
   "pme.note.placeholder": "A detail for you or the accountant",

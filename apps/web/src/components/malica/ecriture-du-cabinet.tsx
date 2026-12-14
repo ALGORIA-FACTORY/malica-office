@@ -139,7 +139,7 @@ export function EcritureDuCabinet({
    * journal que le référentiel lui donne. La proposition est grisée ; un interrupteur ouvre la
    * saisie, sinon la pièce se classe sans écriture.
    */
-  libre?: { type: string; journal: string } | null;
+  libre?: { type: string; journal: string; ouverte?: boolean } | null;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -170,8 +170,9 @@ export function EcritureDuCabinet({
     setSaisie(saisieDeDepart());
   }
   const [type, setType] = useState("");
-  // L'écriture libre sur une pièce sans proposition : fermée tant que le comptable ne l'ouvre pas.
-  const [libreOuverte, setLibreOuverte] = useState(false);
+  // L'écriture libre sur une pièce sans proposition : fermée tant que le comptable ne l'ouvre pas,
+  // sauf sur une note justificative, établie pour elle.
+  const [libreOuverte, setLibreOuverte] = useState(libre?.ouverte === true);
   const libreFermee = libre !== null && !libreOuverte && vivante === null;
   const [feuille, setFeuille] = useState(false);
   // « Pas d'écriture » : le choix du type qui n'en porte pas, ouvert d'un geste.

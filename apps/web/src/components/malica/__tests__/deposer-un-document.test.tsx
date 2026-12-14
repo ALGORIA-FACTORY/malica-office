@@ -12,7 +12,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const collab = vi.hoisted(() => ({
   deposerDocument: vi.fn(async () => ({ pieceId: "p-1", deja: false })),
 }));
-const capture = vi.hoisted(() => ({ deposerOctets: vi.fn(async () => undefined) }));
+const capture = vi.hoisted(() => ({
+  deposerOctets: vi.fn(async () => undefined),
+  etablirLaNote: vi.fn(async () => undefined),
+}));
+/** Le type de la note justificative, que le référentiel marque `etabli_par_malica`. */
+const referentiel = vi.hoisted(() => ({
+  typeDeNote: null as null | { code: string; libelle: string; dossier: string },
+}));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined) }),
   useMutation: ({
@@ -36,7 +43,13 @@ vi.mock("@/hooks/use-dossiers", () => ({
       { code: "facture_achat", libelle: "Facture d'achat", dossier: "achats" },
       { code: "ticket_caisse", libelle: "Reçu / ticket", dossier: "tickets_recus" },
     ],
-    parCode: (code: string) => (code === "fiscal_social" ? { libelle: "Fiscal et social" } : null),
+    typeDeNote: referentiel.typeDeNote,
+    parCode: (code: string) =>
+      code === "fiscal_social"
+        ? { libelle: "Fiscal et social" }
+        : code === "autres"
+          ? { libelle: "Autres" }
+          : null,
   }),
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -93,6 +106,48 @@ describe("déposer un document", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    referentiel.typeDeNote = null;
+  });
+
+  it("écriture libre sans justificatif : Malica établit la note, sans PDF à choisir", async () => {
+    referentiel.typeDeNote = {
+      code: "note_justificative",
+      libelle: "Note justificative",
+      dossier: "autres",
+    };
+    const { dialogue, onDepose } = fenetre({ aSaisir: true, echeances: [], echeanceId: null });
+    fireEvent.click(
+      within(dialogue).getByRole("radio", {
+        name: "Pas de justificatif : Malica établit une note justificative",
+      }),
+    );
+    expect(within(dialogue).queryByLabelText("Fichier")).toBeNull();
+    const etablir = within(dialogue).getByRole("button", {
+      name: "Établir la note et saisir",
+    }) as HTMLButtonElement;
+    expect(etablir.disabled).toBe(true);
+    fireEvent.change(within(dialogue).getByLabelText("Objet de l'écriture"), {
+      target: { value: "  Régularisation de l'écart de caisse de novembre  " },
+    });
+    expect(within(dialogue).getByRole("status").textContent).toContain("Autres");
+    expect(etablir.disabled).toBe(false);
+
+    fireEvent.click(etablir);
+    await waitFor(() => expect(onDepose).toHaveBeenCalledWith("p-1"));
+    expect(collab.deposerDocument).toHaveBeenCalledWith({
+      clientId: "k",
+      type: "note_justificative",
+      visible: true,
+      idempotencyKey: expect.any(String),
+      echeanceId: null,
+      aSaisir: true,
+    });
+    expect(capture.etablirLaNote).toHaveBeenCalledWith(
+      "p-1",
+      "Régularisation de l'écart de caisse de novembre",
+      "fr",
+    );
+    expect(capture.deposerOctets).not.toHaveBeenCalled();
   });
 
   it("un PDF seul, la suite dite, la pièce puis ses octets", async () => {

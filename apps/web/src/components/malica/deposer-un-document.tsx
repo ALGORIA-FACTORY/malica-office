@@ -7,7 +7,10 @@
  * interne, il reste à l'équipe comptable. Déposé sur une échéance, celle-ci passe à « Déposée ».
  *
  * La pièce naît par la porte (`collab.deposerDocument`), puis ses octets suivent par la route
- * de dépôt, qui scelle leur empreinte. Une clé par fenêtre : un second toucher, ou une reprise
+ * de dépôt, qui scelle leur empreinte. En « Écriture libre » sans justificatif externe (choix
+ * « A » du 14 décembre 2026), le comptable écrit l'objet et Malica établit la note
+ * justificative : la pièce naît du type que la base marque `etabli_par_malica`, et le serveur
+ * compose et scelle sa page. Une clé par fenêtre : un second toucher, ou une reprise
  * après une coupure, rend le même dépôt.
  */
 import type { Echeance } from "@malica/socle/ports/repositories";
@@ -48,9 +51,9 @@ export function DeposerUnDocument({
   onFermer: () => void;
   onDepose: (pieceId: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { typesDeDepot, typesASaisir, parCode } = useDossiers();
+  const { typesDeDepot, typesASaisir, typeDeNote, parCode } = useDossiers();
   const typesProposes = aSaisir ? typesASaisir : typesDeDepot;
   const ids = useId();
   const [cle] = useState(() => crypto.randomUUID());
@@ -59,6 +62,9 @@ export function DeposerUnDocument({
   const [type, setType] = useState("");
   const [fichier, setFichier] = useState<File | null>(null);
   const [visible, setVisible] = useState(true);
+  /** « Écriture libre » sans justificatif externe : Malica établit la note. */
+  const [parNote, setParNote] = useState(false);
+  const [objet, setObjet] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
 
   const proposees = useMemo(
@@ -68,8 +74,11 @@ export function DeposerUnDocument({
       ),
     [echeances, clientId, echeanceInitiale],
   );
-  const typeChoisi = type || typesProposes[0]?.code || "";
-  const dossier = parCode(typesProposes.find((d) => d.code === typeChoisi)?.dossier)?.libelle ?? "";
+  const note = aSaisir && parNote ? typeDeNote : null;
+  const typeChoisi = note ? note.code : type || typesProposes[0]?.code || "";
+  const dossier =
+    parCode((note ?? typesProposes.find((d) => d.code === typeChoisi))?.dossier)?.libelle ?? "";
+  const objetSuffit = objet.trim().length >= 3;
   const pdfRefuse = fichier !== null && fichier.type !== PDF;
 
   const deposer = useMutation({
@@ -82,7 +91,8 @@ export function DeposerUnDocument({
         echeanceId: aSaisir ? null : echeanceId,
         ...(aSaisir ? { aSaisir: true } : {}),
       });
-      await office().capture.deposerOctets(pieceId, fichier!, PDF);
+      if (note) await office().capture.etablirLaNote(pieceId, objet.trim(), locale);
+      else await office().capture.deposerOctets(pieceId, fichier!, PDF);
       return pieceId;
     },
     onMutate: () => setErreur(null),
@@ -97,13 +107,15 @@ export function DeposerUnDocument({
     onError: (e) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const suite = aSaisir
-    ? t("cab.depot.suite.libre")
-    : !visible
-      ? t("cab.depot.suite.interne")
-      : echeanceId
-        ? t("cab.depot.suite.echeance", { dossier })
-        : t("cab.depot.suite.visible", { dossier });
+  const suite = note
+    ? t("cab.depot.suite.note", { dossier })
+    : aSaisir
+      ? t("cab.depot.suite.libre")
+      : !visible
+        ? t("cab.depot.suite.interne")
+        : echeanceId
+          ? t("cab.depot.suite.echeance", { dossier })
+          : t("cab.depot.suite.visible", { dossier });
 
   return (
     <FenetreLaterale
@@ -160,46 +172,97 @@ export function DeposerUnDocument({
             </select>
           </label>
         )}
-        <label className="block">
-          <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
-          <select
-            value={typeChoisi}
-            onChange={(e) => setType(e.target.value)}
-            required
-            className={CHAMP}
-          >
-            {typesProposes.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.libelle}
-              </option>
+        {aSaisir && typeDeNote ? (
+          <fieldset className="grid gap-2">
+            <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.justificatif")}</legend>
+            {(
+              [
+                [false, t("cab.depot.justificatif.pdf")],
+                [true, t("cab.depot.justificatif.note")],
+              ] as const
+            ).map(([valeur, libelle]) => (
+              <label
+                key={String(valeur)}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2.5 border px-3 text-[13px]",
+                  parNote === valeur ? "border-foreground bg-card" : "border-border",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`${ids}-justificatif`}
+                  checked={parNote === valeur}
+                  onChange={() => setParNote(valeur)}
+                />
+                {libelle}
+              </label>
             ))}
-          </select>
-        </label>
-        <div>
-          <span className={ETIQUETTE} id={`${ids}-fichier`}>
-            {t("cab.depot.fichier")}
-          </span>
-          <label className="mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
-            <span className="min-w-0 truncate">
-              {fichier ? <bdi>{fichier.name}</bdi> : t("cab.depot.fichier.choisir")}
-            </span>
-            <span className="shrink-0 text-[11px] font-semibold underline underline-offset-4">
-              {fichier ? t("cab.depot.fichier.autre") : t("cab.depot.fichier.parcourir")}
-            </span>
-            <input
-              type="file"
-              accept={PDF}
-              aria-labelledby={`${ids}-fichier`}
-              className="sr-only"
-              onChange={(e) => setFichier(e.target.files?.[0] ?? null)}
+          </fieldset>
+        ) : null}
+        {note ? (
+          <div>
+            <label htmlFor={`${ids}-objet`} className={ETIQUETTE}>
+              {t("cab.depot.note.objet")}
+            </label>
+            <textarea
+              id={`${ids}-objet`}
+              value={objet}
+              onChange={(e) => setObjet(e.target.value)}
+              required
+              minLength={3}
+              maxLength={2000}
+              rows={5}
+              aria-describedby={`${ids}-objet-aide`}
+              className={cn(CHAMP, "leading-relaxed")}
             />
-          </label>
-          {pdfRefuse ? (
-            <p role="alert" className="mt-1 text-[12px] text-signal-stop">
-              {t("cab.depot.fichier.pdf")}
+            <p id={`${ids}-objet-aide`} className="mt-1 text-[12px] text-muted-foreground">
+              {t("cab.depot.note.objet.aide")}
             </p>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <>
+            <label className="block">
+              <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
+              <select
+                value={typeChoisi}
+                onChange={(e) => setType(e.target.value)}
+                required
+                className={CHAMP}
+              >
+                {typesProposes.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.libelle}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <span className={ETIQUETTE} id={`${ids}-fichier`}>
+                {t("cab.depot.fichier")}
+              </span>
+              <label className="mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
+                <span className="min-w-0 truncate">
+                  {fichier ? <bdi>{fichier.name}</bdi> : t("cab.depot.fichier.choisir")}
+                </span>
+                <span className="shrink-0 text-[11px] font-semibold underline underline-offset-4">
+                  {fichier ? t("cab.depot.fichier.autre") : t("cab.depot.fichier.parcourir")}
+                </span>
+                <input
+                  type="file"
+                  accept={PDF}
+                  aria-labelledby={`${ids}-fichier`}
+                  className="sr-only"
+                  onChange={(e) => setFichier(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              {pdfRefuse ? (
+                <p role="alert" className="mt-1 text-[12px] text-signal-stop">
+                  {t("cab.depot.fichier.pdf")}
+                </p>
+              ) : null}
+            </div>
+          </>
+        )}
         {aSaisir ? null : (
           <fieldset className="grid gap-2">
             <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.visibilite")}</legend>
@@ -237,14 +300,18 @@ export function DeposerUnDocument({
         ) : null}
         <button
           type="submit"
-          disabled={!fichier || pdfRefuse || !typeChoisi || deposer.isPending}
+          disabled={
+            (note ? !objetSuffit : !fichier || pdfRefuse) || !typeChoisi || deposer.isPending
+          }
           className="min-h-[48px] border border-foreground bg-foreground text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
         >
           {deposer.isPending
             ? t("common.loading")
-            : aSaisir
-              ? t("cab.depot.deposer.libre")
-              : t("cab.depot.deposer")}
+            : note
+              ? t("cab.depot.etablir.note")
+              : aSaisir
+                ? t("cab.depot.deposer.libre")
+                : t("cab.depot.deposer")}
         </button>
       </form>
     </FenetreLaterale>

@@ -496,6 +496,36 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
 }
 
 /**
+ * Scelle des octets que le SERVEUR a composés pour une pièce (la note justificative, 14 décembre
+ * 2026) : même écriture à côté puis renommage, même empreinte scellée en base que le dépôt d'un
+ * client, sous l'identité de l'appelant. La pièce est lue par la même RLS : une pièce que
+ * l'appelant ne voit pas n'existe pas (`null`).
+ */
+export async function scellerDesOctetsComposes(
+  req: Request,
+  pieceId: string,
+  octets: Buffer,
+): Promise<{ sha256: string } | null> {
+  const piece = await pieceAutorisee(req, pieceId);
+  if (!piece) return null;
+  const destination = cheminAbsolu(piece.tenant_id, piece.id);
+  await mkdir(path.dirname(destination), { recursive: true });
+  const provisoire = `${destination}.${randomUUID()}.partiel`;
+  const sha256 = createHash("sha256").update(octets).digest("hex");
+  try {
+    await writeFile(provisoire, octets);
+    await sousLAppelant(req, (db) =>
+      db.query(`select public.capture_sceller_empreinte($1, $2)`, [piece.id, sha256]),
+    );
+    await rename(provisoire, destination);
+  } catch (erreur) {
+    await rm(provisoire, { force: true });
+    throw erreur;
+  }
+  return { sha256 };
+}
+
+/**
  * Rend les octets d'une pièce, avec le type que porte la base — s'il est de
  * la liste fermée. Une ligne ancienne d'un autre type (d'avant l'audit S1) se
  * rend en `application/octet-stream` : jamais comme une page ni une image
