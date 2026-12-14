@@ -102,6 +102,10 @@ pub struct OmbreSortie {
     /// La pièce rejouée avec le lexique des lignes d'ombre (`entree.ombre.lexique_des_lignes`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lexique_des_lignes: Option<Box<Sortie>>,
+    /// La pièce rejouée avec les morceaux des jetons collés (`entree.ombre.decoupe_multiple`,
+    /// Lot 3) : `{ sortie, segments }`. Absente quand aucun jeton n'a de morceaux.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decoupe_multiple: Option<serde_json::Value>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -173,11 +177,21 @@ pub fn solve(input_json: &str) -> String {
         .ombre
         .as_ref()
         .is_some_and(|o| o.lexique_des_lignes.is_some());
+    let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
-        if ombre_du_lexique {
-            s.ombre = Some(OmbreSortie {
-                lexique_des_lignes: passe_d_ombre_du_lexique(input_json).map(Box::new),
-            });
+        if ombre_du_lexique || ombre_de_la_decoupe {
+            let ombre = OmbreSortie {
+                lexique_des_lignes: ombre_du_lexique
+                    .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
+                    .flatten(),
+                decoupe_multiple: ombre_de_la_decoupe
+                    .then(|| passe_d_ombre_de_la_decoupe(input_json))
+                    .flatten(),
+            };
+            // aucune passe n'a rien rendu : pas de champ `ombre`
+            if ombre.lexique_des_lignes.is_some() || ombre.decoupe_multiple.is_some() {
+                s.ombre = Some(ombre);
+            }
         }
         s
     });
@@ -198,6 +212,134 @@ fn resoudre_l_entree(input_json: &str, mut entree: Entree) -> Result<Sortie, Str
             s
         }
     })
+}
+
+/// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y
+/// devient `o × PAS`, et son morceau `i` (à partir de 1) `o × PAS + i`. L'ordre de lecture et
+/// les plages (`date_fin`, `fin`) se gardent ; la sortie rend à chaque citation son ordinal.
+const PAS_DES_MORCEAUX: u64 = 16;
+
+/// La passe d'ombre de la découpe multiple (Lot 3) : la même entrée, sans ombre, où chaque
+/// jeton collé (deux morceaux ou plus, lus par l'adaptateur) est remplacé par ses morceaux.
+/// Un morceau garde la rangée de son jeton ; sa place sur la rangée suit ses caractères. Il
+/// porte l'origine de son jeton : deux morceaux d'un même jeton ne sont jamais deux appuis
+/// indépendants (`lignes`). Un jeton qui porte une date, un identifiant ou un montant en
+/// lettres ne se découpe pas. Aucun jeton à découper : rien (la sortie serait l'active).
+fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
+    use serde_json::{json, Value};
+    let mut v: Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    let jetons = objet.get_mut("jetons")?.as_array_mut()?;
+    let echelle = |x: &Value| x.as_u64().map(|o| Value::from(o * PAS_DES_MORCEAUX));
+    let mut morceaux_cites: Vec<Value> = Vec::new();
+    let mut nouveaux: Vec<Value> = Vec::with_capacity(jetons.len());
+    for j in jetons.drain(..) {
+        let Value::Object(mut j) = j else { return None };
+        let ordinal = j.get("ordinal")?.as_u64()?;
+        let segments = j
+            .remove("segments")
+            .and_then(|s| s.as_array().cloned())
+            .unwrap_or_default();
+        let porte_autre_chose = j.get("date").is_some_and(|d| !d.is_null())
+            || j
+                .get("identifiants")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
+            || j.get("lettres").is_some_and(|l| !l.is_null());
+        let a_decouper = segments.len() >= 2
+            && (segments.len() as u64) < PAS_DES_MORCEAUX
+            && !porte_autre_chose;
+        if !a_decouper {
+            j.insert("ordinal".into(), echelle(&Value::from(ordinal))?);
+            if let Some(f) = j.get("date_fin").filter(|f| !f.is_null()) {
+                let f = echelle(f)?;
+                j.insert("date_fin".into(), f);
+            }
+            if let Some(ids) = j.get_mut("identifiants").and_then(Value::as_array_mut) {
+                for id in ids.iter_mut() {
+                    let f = echelle(id.get("fin")?)?;
+                    id.as_object_mut()?.insert("fin".into(), f);
+                }
+            }
+            if let Some(l) = j.get_mut("lettres").and_then(Value::as_object_mut) {
+                let f = echelle(l.get("fin")?)?;
+                l.insert("fin".into(), f);
+            }
+            nouveaux.push(Value::Object(j));
+            continue;
+        }
+        let texte = j.get("texte").and_then(Value::as_str).unwrap_or("");
+        let longueur = texte.chars().count().max(1) as f64;
+        let (x0, x1) = (
+            j.get("x0").and_then(Value::as_f64).unwrap_or(0.0),
+            j.get("x1").and_then(Value::as_f64).unwrap_or(0.0),
+        );
+        let page = j.get("page").cloned().unwrap_or(Value::Null);
+        for (i, s) in segments.iter().enumerate() {
+            let debut = s.get("debut")?.as_u64()?;
+            let fin = s.get("fin")?.as_u64()?;
+            let mut m = j.clone();
+            for cle in ["decoupes", "date_fin", "identifiants", "lettres"] {
+                m.remove(cle);
+            }
+            m.insert(
+                "ordinal".into(),
+                Value::from(ordinal * PAS_DES_MORCEAUX + i as u64 + 1),
+            );
+            m.insert("origine".into(), Value::from(ordinal * PAS_DES_MORCEAUX));
+            m.insert("texte".into(), s.get("texte")?.clone());
+            m.insert(
+                "montants".into(),
+                s.get("montants").cloned().unwrap_or_else(|| json!([])),
+            );
+            m.insert(
+                "x0".into(),
+                Value::from(x0 + (x1 - x0) * debut as f64 / longueur),
+            );
+            m.insert(
+                "x1".into(),
+                Value::from(x0 + (x1 - x0) * fin as f64 / longueur),
+            );
+            morceaux_cites.push(json!({
+                "page": page, "ordinal": ordinal, "segment": i + 1,
+                "debut": debut, "fin": fin, "texte": s.get("texte")?,
+            }));
+            nouveaux.push(Value::Object(m));
+        }
+    }
+    if morceaux_cites.is_empty() {
+        return None;
+    }
+    *jetons = nouveaux;
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    let sortie = resoudre_l_entree(&texte, entree).ok()?;
+    let mut sortie = serde_json::to_value(&sortie).ok()?;
+    rendre_les_ordinaux(&mut sortie);
+    Some(json!({ "sortie": sortie, "segments": morceaux_cites }))
+}
+
+/// Rend à chaque citation de la passe de découpe l'ordinal de son jeton ; un morceau y
+/// ajoute son rang (`segment`, à partir de 1).
+fn rendre_les_ordinaux(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(o) => {
+            if o.contains_key("page") {
+                if let Some(n) = o.get("ordinal").and_then(serde_json::Value::as_u64) {
+                    o.insert("ordinal".into(), (n / PAS_DES_MORCEAUX).into());
+                    if n % PAS_DES_MORCEAUX != 0 {
+                        o.insert("segment".into(), (n % PAS_DES_MORCEAUX).into());
+                    }
+                }
+            }
+            for x in o.values_mut() {
+                rendre_les_ordinaux(x);
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(rendre_les_ordinaux),
+        _ => {}
+    }
 }
 
 /// La passe d'ombre du lexique des lignes (Lot 2b) : la même entrée, son lexique des lignes

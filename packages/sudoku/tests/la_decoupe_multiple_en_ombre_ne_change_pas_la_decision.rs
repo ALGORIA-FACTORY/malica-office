@@ -1,0 +1,195 @@
+//! La découpe multiple des jetons collés, en ombre (Lot 3, 14 décembre 2026).
+//!
+//! Un reçu imprime « 7x25,061T7% » d'un seul tenant : l'adaptateur en donne les morceaux
+//! (`segments` : « 7 » | « x » | « 25,061 » | « T7% »), chacun lu par le lecteur de
+//! production. Avec `ombre.decoupe_multiple`, le moteur rejoue la pièce où chaque jeton
+//! collé est remplacé par ses morceaux, et rend cette sortie à part, avec la trace de chaque
+//! morceau. La sortie active ne change pas d'un octet. Les cas sont des pièces FICTIVES du
+//! banc des présentations.
+
+mod commun;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Deserialize)]
+struct Cas {
+    id: String,
+    entree: Value,
+}
+
+#[derive(Deserialize)]
+struct Jeu {
+    cas: Vec<Cas>,
+}
+
+fn jeu() -> Jeu {
+    serde_json::from_str(&commun::donnees("la_decoupe_multiple_en_ombre.json")).expect("jeu lisible")
+}
+
+fn cas(id: &str) -> Value {
+    jeu()
+        .cas
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| panic!("{id} absent"))
+        .entree
+}
+
+fn solve(entree: &Value) -> String {
+    malica_sudoku::solve(&entree.to_string())
+}
+
+fn en_ombre(entree: &Value) -> Value {
+    let mut e = entree.clone();
+    e["ombre"] = json!({ "decoupe_multiple": true });
+    e
+}
+
+fn lignes(o: &Value) -> Vec<Value> {
+    o["lignes"]["instances"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Les citations d'une cellule : (ordinal, segment).
+fn refs(cellule: &Value) -> Vec<(u64, Option<u64>)> {
+    cellule["refs"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|r| (r["ordinal"].as_u64().unwrap(), r["segment"].as_u64()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn la_sortie_active_ne_change_pas_d_un_octet() {
+    for c in jeu().cas {
+        let actif = solve(&c.entree);
+        let avec = solve(&en_ombre(&c.entree));
+        let prefixe = &actif[..actif.len() - 1];
+        assert!(avec.starts_with(prefixe), "{}", c.id);
+        assert!(avec[prefixe.len()..].starts_with(",\"ombre\":"), "{}", c.id);
+        // sans morceaux, la découpe ne rejoue rien et la sortie est l'active
+        let mut sans = c.entree.clone();
+        for j in sans["jetons"].as_array_mut().unwrap() {
+            j.as_object_mut().unwrap().remove("segments");
+        }
+        assert_eq!(solve(&en_ombre(&sans)), solve(&sans), "{}", c.id);
+    }
+}
+
+#[test]
+fn en_ombre_le_recu_colle_se_lit_et_chaque_morceau_est_trace() {
+    let e = cas("L3-recu-colle");
+    let actif: Value = serde_json::from_str(&solve(&e)).unwrap();
+    let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
+    let d = &o["ombre"]["decoupe_multiple"];
+    let ombre = &d["sortie"];
+    // La décision du pied ne bouge pas : un morceau n'est jamais candidat à un champ du pied
+    // (sans cette règle, le « 2 » d'une quantité devenait un droit de timbre prouvé). Les
+    // lignes se lisent, signalées tant que le pied de cet appel n'est pas prouvé.
+    assert_eq!(ombre["issue"], actif["issue"]);
+    assert_eq!(ombre["champs"], actif["champs"]);
+    assert_eq!(actif["lignes"]["statut"], "absent");
+    assert_eq!(ombre["lignes"]["statut"], "signale");
+    let traces: Vec<(u64, u64)> = d["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["ordinal"].as_u64().unwrap(), s["segment"].as_u64().unwrap()))
+        .collect();
+    let lues = lignes(ombre);
+    let valeurs: Vec<[&str; 3]> = lues
+        .iter()
+        .map(|l| {
+            [
+                l["quantite"]["valeur"].as_str().unwrap(),
+                l["prix"]["valeur"].as_str().unwrap(),
+                l["montant"]["valeur"].as_str().unwrap(),
+            ]
+        })
+        .collect();
+    assert_eq!(
+        valeurs,
+        [
+            ["7000", "25061", "175427"],
+            ["2000", "12715", "25430"],
+            ["7000", "4434", "31038"],
+            ["4000", "8264", "33056"],
+            ["6000", "23780", "142680"],
+        ]
+    );
+    for l in &lues {
+        let (q, p, m) = (refs(&l["quantite"]), refs(&l["prix"]), refs(&l["montant"]));
+        // la quantité et le prix sont des morceaux tracés d'un même jeton collé
+        for (ordinal, segment) in q.iter().chain(&p) {
+            let s = segment.expect("un morceau");
+            assert!(traces.contains(&(*ordinal, s)), "morceau {ordinal}:{s} non tracé");
+        }
+        assert_eq!(q[0].0, p[0].0);
+        // le montant est un autre jeton, lu entier : l'appui indépendant de la ligne
+        assert!(m.iter().all(|(o, s)| s.is_none() && *o != q[0].0));
+        assert!(!l["taux"].is_null());
+    }
+}
+
+#[test]
+fn le_montant_n_est_jamais_un_morceau_du_jeton_de_sa_quantite() {
+    // Le montant de chaque ligne recollé au jeton de sa quantité et de son prix : la ligne
+    // ne tient plus que par un seul jeton lu, elle ne se prouve pas.
+    let mut e = cas("L3-recu-colle");
+    let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
+    let montants: Vec<u64> = lignes(&o["ombre"]["decoupe_multiple"]["sortie"])
+        .iter()
+        .map(|l| refs(&l["montant"])[0].0)
+        .collect();
+    let quantites: Vec<u64> = lignes(&o["ombre"]["decoupe_multiple"]["sortie"])
+        .iter()
+        .map(|l| refs(&l["quantite"])[0].0)
+        .collect();
+    let jetons = e["jetons"].as_array_mut().unwrap();
+    for (&q, &m) in quantites.iter().zip(&montants) {
+        let jm = jetons
+            .iter()
+            .find(|j| j["ordinal"].as_u64() == Some(m))
+            .unwrap()
+            .clone();
+        let jq = jetons
+            .iter_mut()
+            .find(|j| j["ordinal"].as_u64() == Some(q))
+            .unwrap();
+        let n = jq["texte"].as_str().unwrap().chars().count();
+        let tm = jm["texte"].as_str().unwrap().to_string();
+        let segments = jq["segments"].as_array_mut().unwrap();
+        segments.push(json!({ "debut": n, "fin": n + 1, "texte": "x", "montants": [] }));
+        segments.push(json!({
+            "debut": n + 1, "fin": n + 1 + tm.chars().count(),
+            "texte": tm, "montants": jm["montants"],
+        }));
+    }
+    jetons.retain(|j| !montants.contains(&j["ordinal"].as_u64().unwrap()));
+    let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
+    let ombre = &o["ombre"]["decoupe_multiple"]["sortie"];
+    for l in lignes(ombre) {
+        let q = refs(&l["quantite"]);
+        assert!(refs(&l["montant"]).iter().all(|(o, _)| *o != q[0].0));
+    }
+    assert_ne!(ombre["lignes"]["statut"], "prouve");
+}
+
+#[test]
+fn une_designation_collee_garde_son_ecriture() {
+    let e = cas("L3-designation-collee");
+    let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
+    let ombre = &o["ombre"]["decoupe_multiple"]["sortie"];
+    let designations: Vec<String> = lignes(ombre)
+        .iter()
+        .filter_map(|l| l["designation"]["valeur"].as_str().map(String::from))
+        .collect();
+    assert!(designations.iter().any(|d| d.contains("6x40")), "{designations:?}");
+    assert!(designations.iter().all(|d| !d.contains("6 x 40")));
+}

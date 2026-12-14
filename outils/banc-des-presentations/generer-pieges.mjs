@@ -5,6 +5,10 @@
 // signes et préfixes (« Vis 6 x 40 », « TVA incluse », « Lait UHT T7% »). Exigence : 0 prouvé
 // faux, en actif comme en ombre. Aucune donnée réelle.
 //
+// Lot 3 (découpe multiple en ombre) : des désignations où les mêmes signes et préfixes sont
+// COLLÉS entre deux chiffres (« Vis 6x40 », « Ref 12T7 »), que la découpe coupe comme une
+// quantité et un prix. Ces familles s'ajoutent à la fin : les cas du Lot 2b ne changent pas.
+//
 //   node outils/banc-des-presentations/generer-pieges.mjs <corpus.json>
 import { writeFileSync } from "node:fs";
 
@@ -30,6 +34,20 @@ const PIEGES = [
   "Pack TVA19%",
 ];
 
+/** Des désignations où un signe ou un préfixe est collé entre deux chiffres (Lot 3). */
+const COLLEES = [
+  "Vis 6x40",
+  "Cable 2x1,5mm",
+  "Kit 3*2",
+  "Bac 2×3",
+  "Lot 10@2",
+  "Ref 12T7",
+  "Pack 4x250g",
+  "Ecrou M8x1,25",
+  "Bloc 19TVA7",
+  "Tube 20x2,000",
+];
+
 const familles = [
   // les signes du lexique, un par famille de reçus
   ...["×", "*", "@"].flatMap((operateur) =>
@@ -48,6 +66,12 @@ const familles = [
     f,
     variante: { prefixeTableau: true, designations: PIEGES },
     nom: "tableau prefixe",
+  })),
+  // les désignations collées autour d'un signe ou d'un préfixe (Lot 3)
+  ...FAMILLES.map((f) => ({
+    f,
+    variante: { designations: COLLEES, tagUnTaux: true },
+    nom: "designations collees",
   })),
 ];
 

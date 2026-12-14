@@ -163,7 +163,13 @@ pub struct Jeton {
     /// ne fait que choisir une coupe fournie ; il ne relit jamais le texte.
     #[serde(default)]
     pub decoupes: Vec<Decoupe>,
+    /// Le jeton d'origine d'un morceau, posé par la passe d'ombre de la découpe multiple
+    /// (Lot 3), qui lit les `segments` de l'adaptateur : deux morceaux d'un même jeton ne
+    /// sont pas deux appuis indépendants.
+    #[serde(default)]
+    pub origine: Option<u32>,
 }
+
 
 impl Entree {
     /// Ce que l'entrée garde des lectures substituées (`Lecture::substituee`) : celles des
@@ -181,6 +187,24 @@ impl Entree {
             }
         }
     }
+}
+
+/// Le texte de jetons qui se suivent, séparés d'un blanc ; deux morceaux d'un même jeton
+/// collé (découpe multiple, Lot 3) se rejoignent sans blanc : « Vis 6x40 » reste écrit comme
+/// la pièce l'imprime.
+pub fn texte_joint<'a>(jetons: impl IntoIterator<Item = &'a Jeton>) -> String {
+    let mut texte = String::new();
+    let mut precedent: Option<Option<u32>> = None;
+    for j in jetons {
+        if let Some(origine) = precedent {
+            if origine.is_none() || origine != j.origine {
+                texte.push(' ');
+            }
+        }
+        texte.push_str(j.texte.trim());
+        precedent = Some(j.origine);
+    }
+    texte
 }
 
 impl Jeton {
@@ -451,8 +475,9 @@ pub struct ChargePack {
 /// Les essais en mode ombre : chacun, allumé, ne change jamais la décision active.
 #[derive(Deserialize, Clone, Default)]
 pub struct Ombre {
+    /// La découpe multiple (`lecture.ombre_decoupe_multiple`, Lot 3) : allumée, le moteur
+    /// rejoue la pièce avec les morceaux des jetons collés (`Jeton::segments`).
     #[serde(default)]
-    #[allow(dead_code)] // réservé : le mode ombre du Lot 3 le lira
     pub decoupe_multiple: bool,
     /// Le lexique des lignes de la passe d'ombre (`lecture.ombre_lexique_des_lignes`, Lot 2b) :
     /// l'actif et les formes en mode ombre. Présent, le moteur rejoue la pièce avec lui.

@@ -1158,6 +1158,15 @@ impl Contexte<'_> {
                 for pi in qi + 1..n {
                     for p in lectures(pi, true) {
                         for mi in pi + 1..n {
+                            // Le montant est l'appui indépendant de la ligne : jamais un
+                            // morceau du jeton collé qui porte sa quantité ou son prix
+                            // (découpe multiple, Lot 3).
+                            let origine = |k: usize| self.jetons[rang[k]].origine;
+                            if origine(mi).is_some()
+                                && (origine(mi) == origine(qi) || origine(mi) == origine(pi))
+                            {
+                                continue;
+                            }
                             for m in fortes(mi) {
                                 let mut candidats: Vec<Option<(usize, i64)>> = vec![None];
                                 candidats.extend(
@@ -1272,11 +1281,7 @@ impl Contexte<'_> {
             None => lignes.into_iter().flatten().collect(),
         };
         Some(Cite::lue(
-            ordre
-                .iter()
-                .map(|&k| self.jetons[k].texte.trim())
-                .collect::<Vec<_>>()
-                .join(" "),
+            crate::entree::texte_joint(ordre.iter().map(|&k| &self.jetons[k])),
             ordre.iter().map(|&k| self.cite(k)).collect(),
         ))
     }

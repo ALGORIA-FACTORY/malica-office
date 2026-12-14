@@ -226,7 +226,8 @@ export function jetonsDuSudoku(
    * les formats d'identifiants du pack (`ref.identifiant_formats`), quand on les a.
    */
   contexte: Pick<ContexteDuSudoku, "regles" | "grille" | "datesHorsPiece"> & {
-    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats">;
+    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats" | "lexique_des_lignes">;
+    readonly ombre?: Pick<OmbreDuSudoku, "decoupe_multiple">;
   },
   /**
    * Le relevé vient d'un lecteur GÉNÉRATIF (`vision`, le modèle des cas difficiles) : il ne
@@ -245,6 +246,8 @@ export function jetonsDuSudoku(
   const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
+  // La découpe multiple ne se lit que pour sa passe d'ombre (Lot 3) : éteinte, rien ne change.
+  const lexique = contexte.ombre?.decoupe_multiple ? contexte.pack?.lexique_des_lignes : undefined;
   return plan.map((t, i) => ({
     page: t.page,
     ordinal: t.ordinal,
@@ -266,6 +269,7 @@ export function jetonsDuSudoku(
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
     ...(lettres.has(cleDeJeton(t)) ? { lettres: lettres.get(cleDeJeton(t))! } : {}),
     ...decoupesDe(t.text, devise),
+    ...(lexique ? segmentsDe(t.text, devise, lexique) : {}),
   }));
 }
 
@@ -366,6 +370,54 @@ function decoupesDe(
     if (g && d.length > 0) decoupes.push({ coupe: k, gauche: g.millimes, droite: d });
   }
   return decoupes.length > 0 ? { decoupes } : {};
+}
+
+/**
+ * La DÉCOUPE MULTIPLE d'un jeton où l'OCR a collé plusieurs cellules d'une rangée autour
+ * d'un signe ou d'un préfixe du lexique des lignes (Lot 3, mode ombre) : « 9×37,679T7% »
+ * se coupe en « 9 » | « × » | « 37,679 » | « T7% ». Une coupe ne se fait qu'entre un
+ * chiffre et un signe (« 9×3 », jamais « Taxe »), ou entre un chiffre et un préfixe suivi
+ * d'un chiffre (« 679T7 »). Chaque morceau est lu par le lecteur de montants de
+ * production, ici, jamais par le moteur (règle ①) ; le moteur ne s'en sert que dans sa
+ * passe d'ombre. Rien n'est rendu quand moins de deux morceaux portent un chiffre.
+ */
+export function segmentsDe(
+  texte: string,
+  devise: DeviseLue,
+  lexique: Pick<LexiqueDesLignes, "operateurs_produit" | "prefixes_taux">,
+): Pick<JetonDuSudoku, "segments"> {
+  const c = [...texte];
+  const chiffre = (k: number) => k >= 0 && k < c.length && /\p{Nd}/u.test(c[k]!);
+  const a = (k: number, forme: string) => c.slice(k, k + [...forme].length).join("") === forme;
+  // les plus longues formes d'abord : « TVA » avant « T »
+  const parLongueur = (f: readonly string[]) =>
+    f.filter((x) => x.length > 0).sort((x, y) => [...y].length - [...x].length || (x < y ? -1 : 1));
+  const signes = parLongueur(lexique.operateurs_produit);
+  const prefixes = parLongueur(lexique.prefixes_taux);
+  const coupes: { debut: number; fin: number }[] = [];
+  let debut = 0;
+  for (let k = 1; k < c.length; k++) {
+    if (!chiffre(k - 1)) continue;
+    const signe = signes.find((s) => a(k, s) && chiffre(k + [...s].length));
+    if (signe) {
+      coupes.push({ debut, fin: k }, { debut: k, fin: k + [...signe].length });
+      debut = k + [...signe].length;
+      k = debut;
+      continue;
+    }
+    const prefixe = prefixes.find((p) => a(k, p) && chiffre(k + [...p].length));
+    if (prefixe) {
+      coupes.push({ debut, fin: k });
+      debut = k;
+    }
+  }
+  if (coupes.length === 0) return {};
+  coupes.push({ debut, fin: c.length });
+  const segments = coupes.map((s) => {
+    const morceau = c.slice(s.debut, s.fin).join("");
+    return { ...s, texte: morceau, montants: montantsDuJeton(morceau, devise) };
+  });
+  return segments.filter((s) => /\p{Nd}/u.test(s.texte)).length >= 2 ? { segments } : {};
 }
 
 /* ===================================================== LA GRILLE ET LE PACK = */

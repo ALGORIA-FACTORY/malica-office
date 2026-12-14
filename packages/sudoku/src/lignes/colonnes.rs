@@ -440,10 +440,7 @@ pub fn affiner(
         let pris = super::sans_la_remise(&pris, remise, jetons, lex);
         l.designation = (!pris.is_empty()).then(|| {
             Cite::lue(
-                pris.iter()
-                    .map(|&i| jetons[i].texte.trim())
-                    .collect::<Vec<_>>()
-                    .join(" "),
+                crate::entree::texte_joint(pris.iter().map(|&i| &jetons[i])),
                 pris.iter()
                     .map(|&i| RefJeton {
                         page: jetons[i].page,

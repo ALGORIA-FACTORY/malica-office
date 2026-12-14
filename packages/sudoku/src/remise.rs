@@ -117,7 +117,10 @@ pub fn prouver(
         rang.iter()
             .enumerate()
             .filter(|(n, &k)| {
-                pourcentage(&jetons[k], rang.get(n + 1).map(|&s| &jetons[s]), unite).is_none()
+                // un morceau d'un jeton collé (Lot 3) n'est jamais un montant du pied
+                jetons[k].origine.is_none()
+                    && pourcentage(&jetons[k], rang.get(n + 1).map(|&s| &jetons[s]), unite)
+                        .is_none()
             })
             .flat_map(|(_, &k)| {
                 jetons[k]
