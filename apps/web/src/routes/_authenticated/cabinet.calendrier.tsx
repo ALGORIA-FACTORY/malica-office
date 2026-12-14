@@ -4,7 +4,6 @@
  */
 import { createFileRoute } from "@tanstack/react-router";
 
-import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import { CalendrierDuCabinet } from "@/components/malica/calendrier-du-cabinet";
 
 export const Route = createFileRoute("/_authenticated/cabinet/calendrier")({
@@ -14,7 +13,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/calendrier")({
 function Calendrier() {
   return (
     <div className="cb-page">
-      <EnteteDesReglages />
       <CalendrierDuCabinet />
     </div>
   );
