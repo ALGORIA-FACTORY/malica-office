@@ -2,7 +2,7 @@
  * L'expert-comptable, sur un bureau : le cabinet s'ouvre, ses dossiers sont
  * là, un dossier client s'ouvre.
  */
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   DIRIGEANT,
@@ -33,17 +33,20 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Mandat et honoraires", exact: true })).toBeVisible();
 });
 
-test("les anciennes pages Honoraires et Abonnements mènent à la vue Facturation", async ({
+test("l'ancienne page Honoraires mène à la vue Facturation, Abonnements a sa page", async ({
   page,
 }) => {
-  for (const chemin of ["honoraires", "abonnements"]) {
-    await page.goto(`/cabinet/${chemin}`);
-    await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
-    await expect(page.getByRole("tab", { name: "Facturation", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  }
+  await page.goto("/cabinet/honoraires");
+  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
+  await expect(page.getByRole("tab", { name: "Facturation", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // Les abonnements des sociétés ont leur page (refonte, lot 9) ; la facture Malica y mène.
+  await page.goto("/cabinet/abonnements");
+  await expect(page.getByRole("heading", { name: "Abonnements", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Facture Malica", exact: true }).click();
+  await expect(page).toHaveURL(/\/cabinet\/clients\?vue=facturation$/);
 });
 
 test("une panne du portefeuille ne devient pas un mandat vide et la relance retrouve les dossiers", async ({
@@ -85,6 +88,9 @@ for (const largeur of [390, 1440]) {
     "notifications",
     "conseil",
     "pilotage",
+    "equipe",
+    "roles",
+    "abonnements",
     "export",
     "reglages",
     "plan",
@@ -102,8 +108,9 @@ for (const largeur of [390, 1440]) {
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/cabinet/${chemin}$`));
       if (chemin === "pilotage") {
-        await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveCount(1);
-        await expect(page.locator('.cab-rail a[aria-current="page"]')).toHaveText("Pilotage");
+        await expect(page.locator('.cb-rail a[aria-current="page"]')).toHaveCount(1);
+        await expect(page.locator('.cb-rail a[aria-current="page"]')).toHaveText("Pilotage");
+        await expect(page.locator('.cab-topbar a[aria-current="page"]')).toHaveText("Indicateurs");
       }
       const debordement = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -121,19 +128,19 @@ for (const largeur of [390, 1440]) {
 /*
  * Réglages comptabilité (décisions du CEO du 31 octobre 2026) : douze sujets,
  * chacun arrêtable pour le cabinet, à 390 px, en français et en arabe (RTL),
- * des boutons de 48 px, et le ⓘ qui dit l'INCERTAIN.
+ * des boutons de 48 px, et le ⓘ qui dit l'INCERTAIN. Depuis le lot 8 des
+ * Réglages, les règles comptables ont leur propre onglet : /cabinet/regles.
  */
-for (const [locale, onglet, pourLeCabinet, incertain] of [
-  ["fr", "Comptabilité", "Pour toute la comptabilité", "INCERTAIN"],
-  ["ar", "المحاسبة", "لكامل المحاسبة", "غير مؤكد"],
+for (const [locale, pourLeCabinet, incertain] of [
+  ["fr", "Pour toute la comptabilité", "INCERTAIN"],
+  ["ar", "لكامل المحاسبة", "غير مؤكد"],
 ] as const) {
   test(`réglages comptabilité : douze sujets à 390 px, en ${locale}`, async ({ page }) => {
     const plantages: string[] = [];
     page.on("pageerror", (e) => plantages.push(e.message));
     await preparerLAppareil(page, locale);
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto("/cabinet/reglages");
-    await page.getByRole("button", { name: onglet, exact: true }).click();
+    await page.goto("/cabinet/regles");
     const boutons = page.getByRole("button", { name: pourLeCabinet, exact: true });
     await expect(boutons).toHaveCount(12, { timeout: 20_000 });
     const hauteur = (await boutons.first().boundingBox())?.height ?? 0;
@@ -272,9 +279,9 @@ for (const largeur of [390, 1440]) {
   test(`statistiques : vue accessible à ${largeur} px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.goto("/cabinet/pilotage");
-    const statistiques = page.locator(".cab-view-switch button").last();
-    await statistiques.click();
-    await expect(statistiques).toHaveAttribute("aria-pressed", "true");
+    const clients = page.getByRole("button", { name: "Clients", exact: true });
+    await clients.click();
+    await expect(clients).toHaveAttribute("aria-pressed", "true");
     await testInfo.attach(`statistiques-${largeur}`, {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -293,9 +300,9 @@ test("invitation : accès direct et adresse invalide refusée sans envoi", async
     const appel = requete.postDataJSON() as { depot?: string; methode?: string };
     if (appel.depot === "collab" && appel.methode === "inviter") envois.push(requete.url());
   });
-  // L'invitation se fait sur place, dans Réglages · Équipe (8 novembre 2026).
-  await page.goto("/cabinet/reglages");
-  await page.getByRole("button", { name: "Inviter un collaborateur", exact: true }).click();
+  // L'invitation s'ouvre depuis la page Équipe (refonte, lot 9).
+  await page.goto("/cabinet/equipe");
+  await page.getByRole("button", { name: "Inviter", exact: true }).click();
   const adresse = page.locator("#inviter-l-equipe input[type=email]");
   await expect(adresse).toBeVisible();
   await adresse.fill("adresse-invalide");
@@ -318,15 +325,17 @@ test("une panne des statistiques laisse les affectations accessibles", async ({ 
       });
     } else await route.continue();
   });
-  await page.goto("/cabinet/pilotage");
-  await expect(page.locator("#affecter form")).toBeVisible();
+  // La charge et les affectations vivent dans Équipe (refonte, lot 9).
+  await page.goto("/cabinet/equipe");
   // Une panne (5xx) part au journal : l'alerte reste, sans le texte brut.
   await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("alert").first()).not.toContainText(
     "Statistiques temporairement indisponibles",
   );
-  await expect(page.locator("#affecter select").first()).toBeEnabled();
-  await expect(page.locator(".cab-summary-value").last()).toHaveText("—");
+  await expect(page.locator(".cb-kpi strong").last()).toHaveText("—");
+  await page.getByRole("button", { name: "Affecter", exact: true }).first().click();
+  await expect(page.locator("form#affecter")).toBeVisible();
+  await expect(page.locator("form#affecter select").first()).toBeEnabled();
 });
 
 // Données synthétiques pour exercer le geste de qualification sans inscrire
@@ -591,17 +600,19 @@ const rienHorsDeLEcran = async (page: Page) =>
     ),
   ).toEqual([]);
 
-const pile = (page: Page, nom: RegExp) =>
-  page
-    .locator("section:not(.cab-worklist)")
-    .filter({ has: page.getByRole("button", { name: nom }) });
-
-/** Plusieurs pièces d'un même tiers se rangent dans un groupe plié. */
-const ouvrirUnGroupe = async (dansLaPile: Locator, nom?: RegExp) => {
-  const groupe = dansLaPile
-    .locator('li button[aria-expanded="false"]')
-    .filter({ hasText: nom ?? /./ });
-  if (await groupe.count()) await groupe.first().click();
+/** La journée range les pièces par client ; sans pièce du jour, elle s'ouvre sur les jours précédents. */
+const carteDuClient = async (page: Page, nom?: string) => {
+  const cartes = page.locator("section.cb-client", nom ? { hasText: nom } : {});
+  await expect(page.locator("section.cb-client").first()).toBeVisible({ timeout: 20_000 });
+  if ((await cartes.count()) === 0) {
+    const autre = page.getByRole("button", {
+      name: /Aujourd’hui|Jours précédents/,
+      pressed: false,
+    });
+    await autre.click();
+  }
+  await expect(cartes.first()).toBeVisible();
+  return cartes.first();
 };
 
 for (const largeur of [320, 375, 768, 1024, 1280, 1440]) {
@@ -624,18 +635,10 @@ for (const largeur of [320, 375, 768, 1024, 1280, 1440]) {
   }
 }
 
-test("au clic : chaque pile s'ouvre et mène à une pièce", async ({ page }) => {
+test("au clic : chaque client de la journée mène à une pièce", async ({ page }) => {
   await page.goto("/cabinet");
-  const compteurs = page.locator("[data-pile]");
-  await expect(compteurs.first()).toBeVisible({ timeout: 20_000 });
-  const n = await compteurs.count();
-  expect(n).toBeGreaterThan(0);
-  for (let i = 0; i < n; i++) {
-    const bouton = compteurs.nth(i).locator("xpath=ancestor::button[1]");
-    if ((await bouton.getAttribute("aria-expanded")) === "false") await bouton.click();
-    await expect(bouton).toHaveAttribute("aria-expanded", "true");
-  }
-  await page.locator('a[href*="/cabinet/piece/"]').first().click();
+  const carte = await carteDuClient(page);
+  await carte.locator('a[href*="/cabinet/piece/"]').first().click();
   await expect(page).toHaveURL(/\/cabinet\/piece\//);
   await expect(page.getByRole("tab", { name: "Écritures" })).toBeVisible({ timeout: 20_000 });
   // Le journal de la pièce se replie et se déplie.
@@ -651,12 +654,10 @@ test("au clic : l'écriture proposée se lit, se modifie, se valide et passe à 
   page,
 }, testInfo) => {
   await page.goto("/cabinet");
-  await expect(page.locator("[data-pile]").first()).toBeVisible({ timeout: 20_000 });
-  const pretes = pile(page, /Prêtes à valider/);
-  await expect(pretes).toBeVisible();
-  await ouvrirUnGroupe(pretes);
-  const lien = pretes.locator('a[href*="/cabinet/piece/"]').first();
-  await lien.click();
+  // Le bandeau des écritures prêtes ouvre la première, à revoir une à une.
+  const pretes = page.locator("section.cb-pretes");
+  await expect(pretes).toBeVisible({ timeout: 20_000 });
+  await pretes.getByRole("link", { name: "Revoir une à une" }).click();
   await expect(page.getByText("Malica propose")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Débit = crédit")).toBeVisible();
   await testInfo.attach("ecriture-resume", {
@@ -680,21 +681,14 @@ test("au clic : l'écriture proposée se lit, se modifie, se valide et passe à 
   });
 });
 
-test("au clic : une demande de la société se refuse avec un motif", async ({
+test("au clic : une demande d'un client se refuse avec un motif", async ({
   page,
   browser,
 }, testInfo) => {
   await page.goto("/cabinet");
-  await expect(page.locator("[data-pile]").first()).toBeVisible({ timeout: 20_000 });
   // La société demande le retour d'une de SES pièces, envoyée au cabinet.
-  const lecture = pile(page, /Lecture en cours/);
-  const entete = lecture.getByRole("button", { name: /Lecture en cours/ });
-  if ((await entete.getAttribute("aria-expanded")) === "false") await entete.click();
-  await ouvrirUnGroupe(lecture, new RegExp(DIRIGEANT.dossier));
-  const lienDeLaSociete = lecture
-    .locator("li", { hasText: DIRIGEANT.dossier })
-    .locator('a[href*="/cabinet/piece/"]')
-    .first();
+  const carte = await carteDuClient(page, DIRIGEANT.dossier);
+  const lienDeLaSociete = carte.locator('a[href*="/cabinet/piece/"]').first();
   await expect(lienDeLaSociete).toBeVisible();
   const aRappeler = ((await lienDeLaSociete.getAttribute("href")) ?? "").split("/").pop();
   const societe = await browser.newContext({ storageState: ETAT_DIRIGEANT });
@@ -709,7 +703,9 @@ test("au clic : une demande de la société se refuse avec un motif", async ({
   // rechargement rendrait la file d'avant la demande.
   await oublierCeQueLAppareilAGarde(page);
   await page.reload();
-  const demandes = pile(page, /Demandes de la société/);
+  const demandes = page.locator("section.cb-bloc", {
+    has: page.getByRole("heading", { name: "Demandes des clients" }),
+  });
   await expect(demandes).toBeVisible({ timeout: 20_000 });
   await testInfo.attach("demande", {
     body: await page.screenshot({ fullPage: true }),
@@ -718,7 +714,9 @@ test("au clic : une demande de la société se refuse avec un motif", async ({
   await demandes.getByRole("button", { name: "Refuser", exact: true }).click();
   const envoyer = demandes.getByRole("button", { name: "Refuser", exact: true });
   await expect(envoyer).toBeDisabled();
-  await demandes.getByRole("textbox").fill("La pièce est déjà comptabilisée.");
+  await demandes
+    .getByRole("textbox", { name: /Pourquoi vous refusez/ })
+    .fill("La pièce est déjà comptabilisée.");
   await envoyer.click();
   await expect(demandes).toHaveCount(0, { timeout: 20_000 });
 });

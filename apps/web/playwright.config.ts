@@ -1,8 +1,8 @@
 /**
  * Les parcours dans un navigateur — ce que la personne fait, à l'écran.
  *
- * Trois projets : le dirigeant sur un téléphone en français, le même en
- * arabe (miroir, police, chiffres), et le cabinet sur un bureau. Chacun
+ * Quatre projets : le dirigeant sur un téléphone en français, le même en
+ * arabe (miroir, police, chiffres), et le cabinet sur un bureau, en français et en arabe. Chacun
  * s'appuie sur une session ouverte une fois par compte (`connexion.setup.ts`).
  * Ils parlent à l'application vivante — le site avec son relais, l'API, la
  * base et le jeu de données — sur `MALICA_BASE` (le poste : 8080 ; la CI :
@@ -62,6 +62,12 @@ export default defineConfig({
       testMatch: /cabinet\.spec\.ts/,
       dependencies: ["connexion"],
       use: { ...devices["Desktop Chrome"], locale: "fr-FR", storageState: ETAT_EXPERT },
+    },
+    {
+      name: "cabinet-bureau-ar",
+      testMatch: /cabinet-arabe\.spec\.ts/,
+      dependencies: ["connexion"],
+      use: { ...devices["Desktop Chrome"], locale: "ar-TN", storageState: ETAT_EXPERT },
     },
   ],
   webServer: {

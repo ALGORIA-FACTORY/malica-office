@@ -31,6 +31,12 @@ export class ErreurApi extends Error {
 const TRACE_BIEN_FORMEE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** La trace qu'une réponse de l'API porte, si elle est bien formée. */
+/** Le refus d'une route hors de `/rpc` (photo, logo) : sa clé, ou le repli donné. */
+export async function refusDeLaReponse(reponse: Response, repli: string): Promise<never> {
+  const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
+  throw new ErreurApi(corps?.erreur ?? repli, reponse.status);
+}
+
 export function traceDeLaReponse(reponse: Response): string | null {
   const trace = reponse.headers.get("x-malica-trace");
   return trace !== null && TRACE_BIEN_FORMEE.test(trace) ? trace.toLowerCase() : null;

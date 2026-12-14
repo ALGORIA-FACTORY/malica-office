@@ -73,6 +73,7 @@ import {
   NOM_COOKIE,
   presenterLeClient,
 } from "./session.ts";
+import { oterLeLogo, poserLeLogo, servirLeLogo } from "./logo-de-l-organisation.ts";
 import { oterMaPhoto, poserMaPhoto, servirUnePhoto } from "./photo-de-profil.ts";
 import {
   deposerContenu,
@@ -123,7 +124,7 @@ app.use(
     // trace rendue en est un, pour qu'un écran puisse la citer au support.
     // `Retry-After` aussi : un refus pour trop d'essais dit à l'écran combien
     // de temps attendre (A-02).
-    exposedHeaders: ["x-malica-trace", "retry-after"],
+    exposedHeaders: ["x-malica-trace", "retry-after", "x-malica-sortie"],
     /*
      * Liste explicite : un `*` avec cookies serait refusé par le navigateur, et
      * le refléter aveuglément reviendrait à n'avoir aucune restriction.
@@ -199,6 +200,17 @@ app.delete("/moi/photo", exigerIdentite, (req, res, next) => {
 });
 app.get("/moi/photos/:id", exigerIdentite, (req, res, next) => {
   servirUnePhoto(req, res).catch(next);
+});
+
+/** Le logo d'une organisation : même discipline que la photo — voir `logo-de-l-organisation.ts`. */
+app.put("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+  poserLeLogo(req, res).catch(next);
+});
+app.delete("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+  oterLeLogo(req, res).catch(next);
+});
+app.get("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+  servirLeLogo(req, res).catch(next);
 });
 
 /** Un export numéroté du journal du jour, gardé — voir `stockage.ts`. Même garde, même RLS. */

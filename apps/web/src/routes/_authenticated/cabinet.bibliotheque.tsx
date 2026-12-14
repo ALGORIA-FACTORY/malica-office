@@ -18,6 +18,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EmptyState, SignalLight, type Tone } from "@/components/malica/office-ui";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { JournalDesSorties } from "@/components/malica/journal-des-sorties";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
@@ -454,6 +455,7 @@ function BibliothequeDuClient({
       ) : (
         <LeSommaire mois={sommaire.data!.mois} client={client} />
       )}
+      <JournalDesSorties cabinetId={cabinetId} clientId={client.tenantId} />
     </section>
   );
 }
@@ -778,9 +780,12 @@ function ListeDesPieces({
                 <span className="cab-doclib-a-saisir">{t("cab.biblio.aSaisir")}</span>
               )}
             </span>
-            <span className="cab-doclib-doc-status">
+            <span className="cab-doclib-doc-status flex flex-col gap-1">
               {d.statut ? (
                 <SignalLight tone={feuDuStatut(d.statut)} label={t(MOT_CABINET[d.statut])} />
+              ) : null}
+              {d.comptabilisee ? (
+                <SignalLight tone="ok" label={t("cab.biblio.comptabilisee")} />
               ) : null}
             </span>
             <span className="cab-doclib-arrow inline-flex flex-col gap-2">

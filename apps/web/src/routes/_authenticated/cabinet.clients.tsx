@@ -37,7 +37,7 @@ import { ImportClients } from "@/components/malica/clients/import-clients";
 import { HonorairesDeLaComptabilite } from "@/components/malica/honoraires-de-la-comptabilite";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
-import { useMonAcces } from "@/hooks/use-mon-acces";
+import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
@@ -120,13 +120,15 @@ function CabinetClients() {
   // sans elles, la vue Facturation ne porte que la facture de Malica — et rien
   // du tout dans l'application installée, où elle disparaît donc.
   const notes = useNotesDHonoraires();
-  const aUneFacturation = notes.ouvertes || FacturesMalica !== null;
+  const acces = useMonAcces(org.id);
+  // Les abonnements et la facture Malica : à qui le référentiel ouvre `cabinet.abonnements`.
+  const aUneFacturation =
+    (notes.ouvertes || FacturesMalica !== null) && aLeDroit(acces.data, "cabinet.abonnements");
   // La comptabilité interne ne tient pas les honoraires : la vue reste grisée.
   const interne = estComptabiliteInterne(org);
   const vue: Vue =
     recherche.vue === "facturation" && aUneFacturation && !interne ? "facturation" : "clients";
 
-  const acces = useMonAcces(org.id);
   const expert = acces.data?.role === "expert";
 
   const clients = useQuery({

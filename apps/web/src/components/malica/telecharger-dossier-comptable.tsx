@@ -3,14 +3,16 @@
  *
  * Il ouvre une boîte de dialogue qui prépare, pièce par pièce, une archive ZIP des
  * documents sélectionnés avec leurs documents liés (lus sous le mandat du cabinet), montre
- * la progression, puis l'enregistre sur l'appareil. La préparation s'interrompt à la
+ * la progression, l'inscrit au journal des sorties (« S-0042 » ; les originaux restent
+ * intacts, sans tampon), puis l'enregistre sur l'appareil. La préparation s'interrompt à la
  * fermeture ; une panne se dit dans la boîte. Le bouton est grisé sans pièce, et, sur une
  * carte qui s'ouvre, télécharger n'ouvre pas la carte.
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
+import { CLE_DES_SORTIES } from "@/hooks/use-impression";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { transport } from "@/lib/transport";
@@ -36,6 +38,7 @@ export function TelechargerDossierComptable({
   principal?: boolean;
 }) {
   const { t } = useI18n();
+  const client = useQueryClient();
   const dialogue = useRef<HTMLDialogElement>(null);
   const arret = useRef<AbortController | null>(null);
   const [progression, setProgression] = useState<{ n: number; total: number } | null>(null);
@@ -55,16 +58,25 @@ export function TelechargerDossierComptable({
         controle.signal,
       );
       controle.signal.throwIfAborted();
+      // Pas d'archive remise sans sa ligne au journal des sorties.
+      const { reference } = await office().supervision.inscrireTelechargement(
+        cabinetId,
+        dossier.documents.map((d) => d.id),
+        archive.size,
+      );
       const nom = nomClient.replace(/[^\p{L}\p{N}_-]/gu, "-").slice(0, 80) || clientId;
       // L'archive est déjà un Blob construit en flux : on la remet telle quelle.
       const { chemin } = await enregistrerUnFichier(
         archive,
         `${nom}_${new Date().toISOString().slice(0, 10)}.zip`,
       );
-      return chemin;
+      return { chemin, reference };
     },
-    onSuccess: (chemin) => {
-      setSauve(chemin ?? t("cab.biblio.saved"));
+    onSuccess: ({ chemin, reference }) => {
+      setSauve(
+        `${chemin ?? t("cab.biblio.saved")} ${t("cab.biblio.sortie.inscrite", { reference })}`,
+      );
+      void client.invalidateQueries({ queryKey: [CLE_DES_SORTIES] });
     },
   });
   useEffect(() => () => arret.current?.abort(), []);

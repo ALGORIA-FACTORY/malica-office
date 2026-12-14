@@ -44,6 +44,7 @@ const DE_LA_COMPTABILITE: ReadonlySet<string> = new Set([
   "piece.a_valider",
   "piece.a_revalider",
   "pv.envoye",
+  "document.depose",
   "mandat.propose",
   "mandat.accepte",
   "mandat.refuse",

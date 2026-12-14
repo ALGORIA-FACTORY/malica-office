@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+/**
+ * Déposer un document dans le dossier d'un client (13 décembre 2026) : la fenêtre ne propose
+ * que les types qui se déposent, n'accepte qu'un PDF, dit ce qui va se passer selon la
+ * visibilité, puis crée la pièce et envoie ses octets, avec une clé par fenêtre.
+ */
+import type { Echeance } from "@malica/socle/ports/repositories";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const collab = vi.hoisted(() => ({
+  deposerDocument: vi.fn(async () => ({ pieceId: "p-1", deja: false })),
+}));
+const capture = vi.hoisted(() => ({ deposerOctets: vi.fn(async () => undefined) }));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined) }),
+  useMutation: ({
+    mutationFn,
+    onSuccess,
+  }: {
+    mutationFn: () => Promise<unknown>;
+    onSuccess?: () => Promise<void> | void;
+  }) => ({
+    isPending: false,
+    mutate: () => void mutationFn().then(() => onSuccess?.()),
+  }),
+}));
+vi.mock("@/hooks/use-dossiers", () => ({
+  useDossiers: () => ({
+    typesDeDepot: [
+      { code: "declaration_tva", libelle: "Déclaration de TVA", dossier: "fiscal_social" },
+      { code: "declaration_cnss", libelle: "Déclaration CNSS", dossier: "fiscal_social" },
+    ],
+    parCode: (code: string) => (code === "fiscal_social" ? { libelle: "Fiscal et social" } : null),
+  }),
+}));
+vi.mock("@/verticals/malica-office/composition", () => ({
+  office: () => ({ collab, capture }),
+}));
+
+import { I18nProvider } from "@/i18n";
+import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
+
+const echeance = (id: string, tenantId: string, status: string): Echeance => ({
+  id,
+  tenantId,
+  kind: "TVA",
+  label: "TVA mensuelle",
+  period: "2026-11",
+  dueDate: "2026-12-28",
+  status,
+  faitLe: null,
+  regle: null,
+  texteSource: null,
+  article: null,
+  periodicite: null,
+  dateLegale: "2026-12-28",
+  dateOrigine: "loi",
+  reportMotif: null,
+  reportSource: null,
+  depotPieceId: null,
+});
+
+const fenetre = (props: Partial<Parameters<typeof DeposerUnDocument>[0]> = {}) => {
+  const onDepose = vi.fn();
+  render(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(DeposerUnDocument, {
+        clients: [
+          { id: "k", nom: "Transports Ksar" },
+          { id: "m", nom: "Café Medina" },
+        ],
+        echeances: [echeance("e-1", "k", "a_venir"), echeance("e-2", "m", "a_venir")],
+        clientId: "k",
+        echeanceId: "e-1",
+        onFermer: vi.fn(),
+        onDepose,
+        ...props,
+      }),
+    ),
+  );
+  return { dialogue: screen.getByRole("dialog"), onDepose };
+};
+
+describe("déposer un document", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("un PDF seul, la suite dite, la pièce puis ses octets", async () => {
+    const { dialogue, onDepose } = fenetre();
+    expect(dialogue.getAttribute("aria-label")).toBe("Déposer une déclaration");
+    const deposer = within(dialogue).getByRole("button", { name: "Déposer" }) as HTMLButtonElement;
+    expect(deposer.disabled).toBe(true);
+
+    // Les échéances du client choisi seulement.
+    const [, echeances] = within(dialogue).getAllByRole("combobox") as HTMLSelectElement[];
+    expect([...echeances!.options].map((o) => o.value)).toEqual(["", "e-1"]);
+
+    const fichier = within(dialogue).getByLabelText("Fichier") as HTMLInputElement;
+    fireEvent.change(fichier, {
+      target: { files: [new File(["x"], "tej.png", { type: "image/png" })] },
+    });
+    expect(within(dialogue).getByRole("alert").textContent).toBe("Seul un PDF se dépose.");
+    expect(deposer.disabled).toBe(true);
+
+    const pdf = new File(["%PDF-1.7"], "tej.pdf", { type: "application/pdf" });
+    fireEvent.change(fichier, { target: { files: [pdf] } });
+    expect(within(dialogue).getByRole("status").textContent).toContain(
+      "L’échéance passe à « Déposée » et le document est rangé dans Fiscal et social.",
+    );
+    fireEvent.click(within(dialogue).getByRole("radio", { name: "Interne à l’équipe comptable" }));
+    expect(within(dialogue).getByRole("status").textContent).toContain(
+      "le dirigeant ne le voit pas",
+    );
+
+    fireEvent.click(deposer);
+    await waitFor(() => expect(onDepose).toHaveBeenCalled());
+    expect(collab.deposerDocument).toHaveBeenCalledWith({
+      clientId: "k",
+      type: "declaration_tva",
+      visible: false,
+      idempotencyKey: expect.any(String),
+      echeanceId: "e-1",
+    });
+    expect(capture.deposerOctets).toHaveBeenCalledWith("p-1", pdf, "application/pdf");
+  });
+
+  it("changer de client retire l'échéance de l'autre", () => {
+    const { dialogue } = fenetre();
+    const [client, echeances] = within(dialogue).getAllByRole("combobox") as HTMLSelectElement[];
+    fireEvent.change(client!, { target: { value: "m" } });
+    expect(echeances!.value).toBe("");
+    expect([...echeances!.options].map((o) => o.value)).toEqual(["", "e-2"]);
+  });
+});

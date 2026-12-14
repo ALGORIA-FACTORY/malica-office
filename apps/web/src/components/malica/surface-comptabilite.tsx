@@ -10,6 +10,7 @@
 import type { ComponentPropsWithoutRef } from "react";
 
 import "@/styles-comptabilite.css";
+import "@/styles-comptabilite-bureau.css";
 
 type Props = ComponentPropsWithoutRef<"div"> & { as?: "div" | "section" };
 

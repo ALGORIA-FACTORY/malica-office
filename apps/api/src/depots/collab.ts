@@ -9,6 +9,7 @@
 
 import type {
   DemandeSurPiece,
+  DocumentDepose,
   EtapeDeDemande,
   EtatDeDemande,
   FaitDeDemande,
@@ -408,10 +409,7 @@ export const collab = {
 
   /**
    * Les échéances des dossiers, avec l'obligation qui fonde chacune : sa
-   * règle littérale, son texte, son article. Rien ici n'est saisi.
-   */
-  /**
-   * Les échéances des dossiers, l'intitulé d'une obligation du référentiel
+   * règle littérale, son texte, son article. Rien ici n'est saisi. L'intitulé d'une obligation du référentiel
    * dans la langue demandée (`ref.labels`, `fiscal_obligation`), celui de
    * l'échéance à défaut — une obligation propre au cabinet garde le sien.
    */
@@ -420,7 +418,8 @@ export const collab = {
     const { rows } = await db.query(
       `select e.id, e.tenant_id, e.kind, coalesce(l.value, e.label) as label, e.period,
               e.due_date, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
-              e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source
+              e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source,
+              e.depot_piece_id
          from echeances_v e
          left join ref_labels_v l
                 on l.ns = 'fiscal_obligation' and l.key = e.kind and l.locale = $2
@@ -445,6 +444,7 @@ export const collab = {
         "loi" | "jour_ouvrable" | "report_algoria" | "report_cabinet",
       reportMotif: (e["report_motif"] as string | null) ?? null,
       reportSource: (e["report_source"] as string | null) ?? null,
+      depotPieceId: (e["depot_piece_id"] as string | null) ?? null,
     }));
   },
 
@@ -494,6 +494,53 @@ export const collab = {
     const status = rows[0]?.r.status;
     if (!status) throw new Error("echeance.introuvable");
     return { status };
+  },
+
+  /**
+   * Le cabinet dépose un document dans le dossier d'un client (13 décembre 2026). La porte
+   * crée la pièce ; ses octets suivent par la route de dépôt, qui scelle leur empreinte.
+   */
+  async deposerDocument(
+    db: Requete,
+    input: {
+      clientId: string;
+      type: string;
+      visible: boolean;
+      idempotencyKey: string;
+      echeanceId?: string | null;
+    },
+  ): Promise<{ pieceId: string; deja: boolean }> {
+    const { rows } = await db.query<{ r: { piece: string; deja: boolean } }>(
+      `select public.document_deposer($1, $2, $3, $4, $5) as r`,
+      [input.clientId, input.type, input.visible, input.idempotencyKey, input.echeanceId ?? null],
+    );
+    const r = rows[0]!.r;
+    return { pieceId: r.piece, deja: r.deja };
+  },
+
+  /** Les documents que le cabinet a déposés dans le dossier d'un client, du plus récent. */
+  async documentsDeposes(db: Requete, clientId: string, locale = "fr"): Promise<DocumentDepose[]> {
+    const { rows } = await db.query(
+      `select d.id, d.piece_id, d.document_kind, d.visible_au_client, d.par_nom, d.depose_le,
+              coalesce(l.value, e.label) as echeance, e.period
+         from collab.documents_deposes d
+         left join schedule.echeances e on e.id = d.echeance_id
+         left join ref_labels_v l
+                on l.ns = 'fiscal_obligation' and l.key = e.kind and l.locale = $2
+        where d.tenant_id = $1
+        order by d.depose_le desc`,
+      [clientId, locale],
+    );
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      id: r["id"] as string,
+      pieceId: r["piece_id"] as string,
+      type: r["document_kind"] as string,
+      visible: Boolean(r["visible_au_client"]),
+      parNom: (r["par_nom"] as string | null) ?? null,
+      deposeLe: new Date(r["depose_le"] as string).toISOString(),
+      echeance: (r["echeance"] as string | null) ?? null,
+      periode: (r["period"] as string | null) ?? null,
+    }));
   },
 
   async setPieceVis(

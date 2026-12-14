@@ -32,7 +32,8 @@ export interface SuiviDEnvoi {
   corrigeeLe: string | null;
   /** La prise en charge de l'écriture vivante par le cabinet. */
   priseLe: string | null;
-  prise: "validee" | "forcee" | null;
+  /** « classee » : sans écriture, sous un type qui n'en porte pas (13 décembre 2026). */
+  prise: "validee" | "forcee" | "classee" | null;
   /** Le comptable qui l'a prise en charge — jamais rendu au client. */
   prisePar: string | null;
 }
@@ -94,7 +95,8 @@ export interface StatutDuCircuit {
   qui: string | null;
 }
 
-export type StatutCabinet = "recue" | "vue" | "corrigee" | "retournee" | "validee" | "forcee";
+export type StatutCabinet =
+  "recue" | "vue" | "corrigee" | "retournee" | "validee" | "forcee" | "classee";
 
 /**
  * La couleur, et seulement elle : gris rien à faire, ambre à vous, bleu chez
@@ -124,6 +126,7 @@ export const TON_CABINET: Readonly<Record<StatutCabinet, TonDuStatut>> = {
   retournee: "az",
   validee: "ok",
   forcee: "ok",
+  classee: "ok",
 };
 
 /** Ce qui attend le comptable : à lui de valider, forcer ou retourner. */

@@ -6,7 +6,12 @@
  * l'écran l'affiche, et les lectures du cabinet filtrent sur la même règle
  * (`app.mandats_visibles`).
  */
-import type { Droit, MonAcces } from "@malica/socle/ports/repositories";
+import type {
+  CibleDuDroit,
+  Droit,
+  DroitsDuCabinet,
+  MonAcces,
+} from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
 
@@ -27,6 +32,68 @@ export const acces = {
       plateforme: Boolean(r?.plateforme),
       droits: rows[0]?.droits ?? [],
     };
+  },
+
+  /**
+   * Les droits réglables du cabinet, les défauts de chaque rôle et les décisions qui font foi.
+   * Lu sous l'identité de l'appelant : la RLS ouvre les décisions aux membres du cabinet, et
+   * les défauts viennent du référentiel (`app.droit_par_defaut`). Rien n'est recopié ici.
+   */
+  async droitsDuCabinet(db: Requete, cabinetId: string): Promise<DroitsDuCabinet> {
+    const { rows } = await db.query<{ r: DroitsDuCabinet }>(
+      `with o as (
+         select o.kind, t.role_d_acces_total as total
+           from identity.organizations o
+           join ref.types_d_organisation t on t.code = o.kind
+          where o.id = $1 and o.id in (select app.member_orgs())
+       ), d as (
+         select code, sort_order from ref.droits where reglable
+       ), derniere as (
+         select distinct on (r.role, r.membre, r.droit) r.role, r.membre, r.droit, r.accorde
+           from identity.droits_regles r
+          where r.tenant_id = $1
+          order by r.role, r.membre, r.droit, r.decide_le desc
+       )
+       select jsonb_build_object(
+         'droits', coalesce((select jsonb_agg(code order by sort_order) from d), '[]'),
+         'roles', coalesce((
+           select jsonb_agg(jsonb_build_object(
+                    'role', ro.role,
+                    'droits', (select coalesce(jsonb_object_agg(d.code, jsonb_build_object(
+                                 'defaut', app.droit_par_defaut(o.kind, ro.role, d.code),
+                                 'regle', (select x.accorde from derniere x
+                                            where x.role = ro.role and x.droit = d.code))), '{}')
+                                 from d))
+                  order by ro.sort_order)
+             from ref.roles_d_adhesion ro, o
+            where ro.org_kind = o.kind and ro.role is distinct from o.total), '[]'),
+         'membres', coalesce((
+           select jsonb_agg(jsonb_build_object(
+                    'userId', m.membre,
+                    'droits', (select jsonb_object_agg(x.droit, x.accorde) from derniere x
+                                where x.membre = m.membre)))
+             from (select distinct membre from derniere where membre is not null) m), '[]')
+       ) as r
+       from o`,
+      [cabinetId],
+    );
+    return rows[0]?.r ?? { droits: [], roles: [], membres: [] };
+  },
+
+  async reglerUnDroit(
+    db: Requete,
+    cabinetId: string,
+    cible: CibleDuDroit,
+    droit: Droit,
+    accorde: boolean | null,
+  ): Promise<void> {
+    await db.query(`select public.droit_regler($1, $2, $3, $4, $5)`, [
+      cabinetId,
+      "role" in cible ? cible.role : null,
+      "membre" in cible ? cible.membre : null,
+      droit,
+      accorde,
+    ]);
   },
 
   /**

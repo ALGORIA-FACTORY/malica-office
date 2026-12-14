@@ -679,6 +679,22 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
     }
   });
 
+  it("9 · Les pages du cabinet suivent les droits : le responsable les tient toutes, la société aucune", async () => {
+    const droits = async (qui: Personne, org: string) =>
+      ((await s.fait(qui, "acces.monAcces", org)) as { droits: string[] }).droits;
+    const pages = [
+      "cabinet.indicateurs",
+      "cabinet.parametrer",
+      "cabinet.equipe",
+      "cabinet.abonnements",
+    ];
+    const duResponsable = await droits("expert", s.cabinet);
+    for (const page of pages) assert.ok(duResponsable.includes(page), page);
+    // Un siège de la société n'a aucune page du cabinet.
+    const duSiege = await droits("sami", s.pme);
+    for (const page of pages) assert.ok(!duSiege.includes(page), page);
+  });
+
   /* ================================================== 10 · JOURNAL */
 
   it("10 · Journal du jour, export — le comptable seul", async () => {
@@ -976,10 +992,16 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
     const [inv] = (await sous("collab.invitationsPourMoi")) as Array<{ id: string }>;
     await sous("collab.repondreAInvitation", inv!.id, true);
 
-    // Ses droits, du référentiel : voir la société, tenir les livres. Rien d'autre.
+    // Ses droits, du référentiel : voir la société, tenir les livres, et les pages
+    // Indicateurs et Paramétrage de l'espace comptabilité. Rien d'autre.
     const acces = (await sous("acces.monAcces", s.pme)) as MonAcces;
     assert.equal(acces.role, "comptable");
-    assert.deepEqual(acces.droits, ["societe.tout_voir", "livres.tenir"]);
+    assert.deepEqual(acces.droits, [
+      "societe.tout_voir",
+      "livres.tenir",
+      "cabinet.indicateurs",
+      "cabinet.parametrer",
+    ]);
 
     const litIl = (table: string, id: string, colonne = "id") =>
       sousIdentiteDuServeur(u.id, async (db) => {
