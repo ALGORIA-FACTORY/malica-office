@@ -7215,6 +7215,7 @@ export const en: Dict = {
   "cab.nav.section.dossiers": "Files",
   "cab.nav.section.cabinet": "Management",
   "cab.nav.livres": "Books",
+  "cab.nav.cours": "Rates",
   "cab.horsDuRole.titre": "Outside your role",
   "cab.horsDuRole.texte":
     "Your role in this accounting space does not open this page. The head of accounting can open it for you.",

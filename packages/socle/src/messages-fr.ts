@@ -7453,6 +7453,7 @@ export const fr = {
   "cab.nav.section.dossiers": "Dossiers",
   "cab.nav.section.cabinet": "Pilotage",
   "cab.nav.livres": "Livres",
+  "cab.nav.cours": "Cours",
   "cab.horsDuRole.titre": "Page hors de votre rôle",
   "cab.horsDuRole.texte":
     "Votre rôle dans cette comptabilité n'ouvre pas cette page. Le responsable de la comptabilité peut vous l'ouvrir.",

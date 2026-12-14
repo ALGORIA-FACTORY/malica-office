@@ -6913,6 +6913,7 @@ export const ar: Dict = {
   "cab.nav.section.dossiers": "الملفات",
   "cab.nav.section.cabinet": "التسيير",
   "cab.nav.livres": "الدفاتر",
+  "cab.nav.cours": "أسعار الصرف",
   "cab.horsDuRole.titre": "صفحة خارج دورك",
   "cab.horsDuRole.texte":
     "دورك في هذه المحاسبة لا يفتح هذه الصفحة. يمكن لمسؤول المحاسبة أن يفتحها لك.",

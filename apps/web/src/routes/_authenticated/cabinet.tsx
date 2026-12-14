@@ -36,6 +36,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Coins,
+  Download,
   FileText,
   Landmark,
   LayoutGrid,
@@ -146,13 +148,15 @@ function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
  * Ils vivent en onglets du dossier courant, jamais dans le rail.
  */
 const ONGLETS_DU_DOSSIER: Array<{ to: string; label: MessageKey; icon: LucideIcon }> = [
-  { to: "/cabinet/propositions", label: "cab.nav.propositions", icon: ListChecks },
-  { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
-  { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
   { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
+  { to: "/cabinet/journal", label: "cab.nav.journal", icon: NotebookText },
+  { to: "/cabinet/propositions", label: "cab.nav.propositions", icon: ListChecks },
   { to: "/cabinet/immobilisations", label: "cab.nav.immo", icon: Building2 },
   { to: "/cabinet/stocks", label: "cab.nav.stocks", icon: Boxes },
+  { to: "/cabinet/rapprochement", label: "cab.nav.banque", icon: Landmark },
   { to: "/cabinet/pv", label: "cab.nav.pv", icon: FileText },
+  { to: "/cabinet/cours", label: "cab.nav.cours", icon: Coins },
+  { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
 ];
 
 const CLE_RAIL = "cabinet.rail.replie";
@@ -436,6 +440,10 @@ function Coquille({
               void navigate({ to: "/cabinet/dossier/$clientId", params: { clientId: id } })
             }
           />
+        ) : ONGLETS_DU_DOSSIER.some((o) => path.startsWith(o.to)) ? (
+          <div className="cab-lisible border-b border-border bg-sidebar">
+            <OngletsDesLivres clientId={null} />
+          </div>
         ) : null}
         {/* `cab-lisible` sur tout l'espace : le plancher de 12 px et les cibles
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
@@ -1113,8 +1121,6 @@ function BandeauDossier({
 }) {
   const { t } = useI18n();
   const client = clients.find((c) => c.tenantId === clientId) ?? null;
-  const classeOnglet =
-    "cab-cible inline-flex items-center whitespace-nowrap border-b-2 border-transparent py-2.5 text-[12.5px] text-muted-foreground hover:text-foreground [&.active]:border-foreground [&.active]:text-foreground";
   return (
     // `cab-lisible` : le bandeau vit hors du contenu, ses cibles aussi doivent
     // tenir sous le doigt (mesure du 5 novembre 2026).
@@ -1160,21 +1166,41 @@ function BandeauDossier({
           </select>
         </label>
       </div>
-      <div className="flex gap-4 overflow-x-auto px-4 sm:px-6 lg:px-9">
+      <OngletsDesLivres clientId={clientId} />
+    </div>
+  );
+}
+
+/**
+ * Les livres d'un client en pastilles, comme la maquette du 13 décembre :
+ * Échéances d'abord, puis le journal, les registres, la banque, les PV,
+ * les cours et l'export. Sans dossier courant, la synthèse n'a pas de place.
+ */
+function OngletsDesLivres({ clientId }: { clientId: string | null }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t("cab.nav.livres")} className="cb-livres-onglets">
+      {clientId ? (
         <Link
           to="/cabinet/dossier/$clientId"
           params={{ clientId }}
-          className={classeOnglet}
+          className="cb-puce cb-onglet-livre"
           activeOptions={{ exact: true }}
+          activeProps={{ "aria-current": "page" }}
         >
           {t("cab.dossier.tab.synthese")}
         </Link>
-        {ONGLETS_DU_DOSSIER.map((o) => (
-          <Link key={o.to} to={o.to} className={classeOnglet}>
-            {t(o.label)}
-          </Link>
-        ))}
-      </div>
-    </div>
+      ) : null}
+      {ONGLETS_DU_DOSSIER.map((o) => (
+        <Link
+          key={o.to}
+          to={o.to}
+          className="cb-puce cb-onglet-livre"
+          activeProps={{ "aria-current": "page" }}
+        >
+          {t(o.label)}
+        </Link>
+      ))}
+    </nav>
   );
 }
