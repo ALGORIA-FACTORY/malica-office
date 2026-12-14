@@ -93,6 +93,11 @@ impl Cite {
 pub struct TauxCite {
     pub code: String,
     pub refs: Vec<RefJeton>,
+    /// Un taux que la ligne n'imprime pas, déduit (Lot 5, en ombre) : `ttc_de_la_ligne` (le
+    /// montant TTC lu sur sa rangée) ou `bases_du_pied` (la seule répartition des lignes qui
+    /// redonne chaque base lue au pied). Absent : le taux est lu sur la rangée.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deduit: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone)]
@@ -154,6 +159,10 @@ pub struct LignesSortie {
     /// rangées candidates (Lot 4) a quelque chose à rejouer. Jamais écrit dans la sortie.
     #[serde(skip)]
     pub rattachables: bool,
+    /// Des taux non imprimés se déduiraient (`deduire_les_taux`) : la passe d'ombre des taux
+    /// implicites (Lot 5) a quelque chose à rejouer. Jamais écrit dans la sortie.
+    #[serde(skip)]
+    pub taux_deductibles: bool,
 }
 
 /// Un montant lu fort que rien ne cite, et pourquoi.
@@ -869,6 +878,7 @@ fn sans_lexique(pourquoi: &'static str) -> LignesSortie {
         montants_non_cites: Vec::new(),
         appuis_disjoints: None,
         rattachables: false,
+        taux_deductibles: false,
     }
 }
 
@@ -1314,7 +1324,11 @@ impl Contexte<'_> {
                 .filter(|(c, _)| *c == code)
                 .map(|(_, k)| self.cite(*k))
                 .collect();
-            Some(TauxCite { code, refs })
+            Some(TauxCite {
+                code,
+                refs,
+                deduit: None,
+            })
         } else {
             None
         }
@@ -1625,6 +1639,7 @@ pub fn prouver(
         montants_non_cites: Vec::new(),
         appuis_disjoints: None,
         rattachables: false,
+        taux_deductibles: false,
     };
 
     let droits = redresses(&entree.jetons);
@@ -1860,6 +1875,7 @@ pub fn prouver(
             montants_non_cites,
             appuis_disjoints: None,
             rattachables,
+            taux_deductibles: false,
         };
         return (sortie, verdict);
     }
@@ -1869,6 +1885,18 @@ pub fn prouver(
         .and_then(|b| pack.taux_nuls.get(b))
         .map(Vec::as_slice)
         .unwrap_or_default();
+    // Les taux implicites (Lot 5, en ombre) : dans l'actif, seulement le signe que la passe
+    // d'ombre aurait à rejouer ; dans cette passe, les taux déduits.
+    let mut taux_deductibles = false;
+    if entree.taux_implicites || entree.ombre.as_ref().is_some_and(|o| o.taux_implicites) {
+        if let Some(d) = deduire_les_taux(&ctx, op, champs, nuls, &droits, &rangs, &instances) {
+            if entree.taux_implicites {
+                instances = d;
+            } else {
+                taux_deductibles = true;
+            }
+        }
+    }
     let taux_par_base = verifier_taux(op, champs, nuls, &mut instances);
     let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
     let appuis_disjoints = Some(appuis_disjoints(&instances, op, champs));
@@ -1883,6 +1911,7 @@ pub fn prouver(
         montants_non_cites,
         appuis_disjoints,
         rattachables,
+        taux_deductibles,
     };
     (sortie, "verifiee")
 }
@@ -2227,20 +2256,213 @@ fn toujours(
         .collect())
 }
 
-/// Σ montants des lignes par taux = base de ce taux au centre, quand c'est évaluable :
-/// `verifiee`, `echec` (les taux lus sont alors retirés des lignes) ou `non_evaluable`.
-/// La part exonérée d'une exonération partielle (une base au centre sous un taux nul,
-/// `nuls`) vaut la somme des lignes sans taux.
-fn verifier_taux(
+/// Le plafond des répartitions essayées par `deduire_les_taux` : au-delà, rien n'est déduit.
+const PLAFOND_DES_REPARTITIONS: u64 = 100_000;
+
+/// Les taux implicites (Lot 5, 14 décembre 2026, en ombre) : une ligne qui n'imprime pas son
+/// taux le reçoit quand ses montants lus l'imposent seuls, jamais par défaut.
+///
+/// 1. Le TTC de la ligne : un jeton fort de sa rangée, hors de ses cellules, vaut
+///    m × (1 + t) pour UN SEUL taux t du barème (à la tolérance du pack près).
+/// 2. Les bases du pied : les bases par taux sont prouvées au centre, et une SEULE
+///    répartition des lignes restées sans taux entre les taux de ces bases redonne chaque
+///    base, avec les taux déjà lus. Deux répartitions ou plus : rien (ambigu). Le plafond
+///    tombe avant de le savoir : rien.
+///
+/// Garde : les taux déduits ne contredisent jamais les bases lues au pied. Si, avec eux, la
+/// somme des lignes par taux ne redonne plus les bases (`verifier_taux` dirait `echec`),
+/// rien n'est déduit. Rien à déduire : `None`. Chaque taux déduit le dit (`deduit`).
+fn deduire_les_taux(
+    ctx: &Contexte,
     op: &OpLignes,
     champs: &BTreeMap<String, ChampSortie>,
     nuls: &[String],
-    instances: &mut [LigneSortie],
-) -> &'static str {
-    let mut taux_par_base = "non_evaluable";
-    // Une base seulement déduite (non imprimée) n'est connue que pour un taux unique : c'est
-    // alors le total des bases du groupe, prouvé au centre.
-    let bases: Option<BTreeMap<String, i64>> = op
+    droits: &[Jeton],
+    rangs: &[Vec<usize>],
+    instances: &[LigneSortie],
+) -> Option<Vec<LigneSortie>> {
+    if !op.avec_taux || instances.iter().all(|l| l.taux.is_some()) {
+        return None;
+    }
+    let mut out: Vec<LigneSortie> = instances.to_vec();
+    let mut change = false;
+    let montant = |l: &LigneSortie| l.montant.valeur.parse::<i64>().ok();
+    // 1. le TTC lu sur la rangée de la ligne
+    let index: BTreeMap<(u32, u32), usize> = droits
+        .iter()
+        .enumerate()
+        .map(|(k, j)| ((j.page, j.ordinal), k))
+        .collect();
+    for l in out.iter_mut().filter(|l| l.taux.is_none()) {
+        let Some(m) = montant(l) else { continue };
+        let Some(km) = l
+            .montant
+            .refs
+            .first()
+            .and_then(|r| index.get(&(r.page, r.ordinal)))
+        else {
+            continue;
+        };
+        let Some(rang) = rangs.iter().find(|r| r.contains(km)) else {
+            continue;
+        };
+        let pris: BTreeSet<(u32, u32)> = [Some(&l.montant), l.quantite.as_ref(), l.prix.as_ref(), l.remise.as_ref()]
+            .into_iter()
+            .flatten()
+            .chain(l.designation.iter())
+            .flat_map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)))
+            .collect();
+        let mut trouves: Vec<(String, usize)> = Vec::new();
+        for &k in rang {
+            let j = &droits[k];
+            if pris.contains(&(j.page, j.ordinal)) {
+                continue;
+            }
+            for v in j.montants.iter().filter(|v| v.forte).map(|v| v.v) {
+                for (code, t) in ctx.bareme.iter().filter(|(_, t)| *t > 0) {
+                    let attendu = div_arrondi(m as i128 * (PPM + *t as i128), PPM);
+                    if (attendu - v as i128).abs() <= ctx.tol as i128 {
+                        trouves.push((code.clone(), k));
+                    }
+                }
+            }
+        }
+        let mut codes: Vec<&String> = trouves.iter().map(|(c, _)| c).collect();
+        codes.sort();
+        codes.dedup();
+        if let [code] = codes.as_slice() {
+            let code = (*code).clone();
+            let refs = trouves
+                .iter()
+                .filter(|(c, _)| *c == code)
+                .map(|(_, k)| RefJeton {
+                    page: droits[*k].page,
+                    ordinal: droits[*k].ordinal,
+                })
+                .collect();
+            l.taux = Some(TauxCite {
+                code,
+                refs,
+                deduit: Some("ttc_de_la_ligne"),
+            });
+            change = true;
+        }
+    }
+    // 2. la seule répartition qui redonne les bases du pied
+    if let Some(bases) = bases_du_centre(op, champs) {
+        let inconnues: Vec<usize> = (0..out.len()).filter(|&i| out[i].taux.is_none()).collect();
+        let lus_hors_bases = out
+            .iter()
+            .filter_map(|l| l.taux.as_ref())
+            .any(|t| !bases.contains_key(&t.code));
+        if !inconnues.is_empty() && !lus_hors_bases {
+            let codes: Vec<&String> = bases.keys().collect();
+            let mut reste: Vec<i64> = codes.iter().map(|c| bases[*c]).collect();
+            for l in out.iter().filter(|l| l.taux.is_some()) {
+                let i = codes.iter().position(|c| **c == l.taux.as_ref().unwrap().code)?;
+                reste[i] -= montant(l)?;
+            }
+            let valeurs: Vec<i64> = inconnues
+                .iter()
+                .map(|&i| montant(&out[i]))
+                .collect::<Option<_>>()?;
+            if let Some(choix) = seule_repartition(&valeurs, &mut reste) {
+                // aucun jeton de la rangée ne le porte : rien n'est cité (la base, au pied, est
+                // citée par son champ ; la citer ici en ferait un appui de chaque ligne)
+                for (&i, &c) in inconnues.iter().zip(&choix) {
+                    out[i].taux = Some(TauxCite {
+                        code: codes[c].clone(),
+                        refs: Vec::new(),
+                        deduit: Some("bases_du_pied"),
+                    });
+                }
+                change = true;
+            }
+        }
+    }
+    if !change {
+        return None;
+    }
+    // la garde : jamais contre les bases lues au pied
+    let mut essai = out.clone();
+    if verifier_taux(op, champs, nuls, &mut essai) == "echec" {
+        return None;
+    }
+    Some(out)
+}
+
+/// La seule façon de répartir `valeurs` entre les taux pour que chaque `reste` tombe à zéro :
+/// pour chaque valeur, l'indice de son taux. Aucune, deux ou plus, ou le plafond
+/// (`PLAFOND_DES_REPARTITIONS`) atteint : `None`.
+fn seule_repartition(valeurs: &[i64], reste: &mut [i64]) -> Option<Vec<usize>> {
+    // les plus grandes d'abord ; tant que tout est positif, un reste négatif coupe la branche
+    let mut ordre: Vec<usize> = (0..valeurs.len()).collect();
+    ordre.sort_by_key(|&i| std::cmp::Reverse(valeurs[i].abs()));
+    let positives = valeurs.iter().all(|v| *v >= 0) && reste.iter().all(|r| *r >= 0);
+    struct Recherche<'a> {
+        valeurs: &'a [i64],
+        ordre: Vec<usize>,
+        positives: bool,
+        courant: Vec<usize>,
+        trouvee: Option<Vec<usize>>,
+        nombre: u32,
+        pas: u64,
+    }
+    fn chercher(r: &mut Recherche, n: usize, reste: &mut [i64]) -> bool {
+        r.pas += 1;
+        if r.pas > PLAFOND_DES_REPARTITIONS {
+            return false;
+        }
+        if n == r.ordre.len() {
+            if reste.iter().all(|x| *x == 0) {
+                r.nombre += 1;
+                if r.nombre == 1 {
+                    let mut choix = vec![0; r.ordre.len()];
+                    for (k, &i) in r.ordre.iter().enumerate() {
+                        choix[i] = r.courant[k];
+                    }
+                    r.trouvee = Some(choix);
+                }
+            }
+            return r.nombre < 2;
+        }
+        let v = r.valeurs[r.ordre[n]];
+        for c in 0..reste.len() {
+            reste[c] -= v;
+            if !(r.positives && reste[c] < 0) {
+                r.courant.push(c);
+                let continuer = chercher(r, n + 1, reste);
+                r.courant.pop();
+                if !continuer {
+                    reste[c] += v;
+                    return false;
+                }
+            }
+            reste[c] += v;
+        }
+        true
+    }
+    let mut r = Recherche {
+        valeurs,
+        ordre,
+        positives,
+        courant: Vec::new(),
+        trouvee: None,
+        nombre: 0,
+        pas: 0,
+    };
+    let au_bout = chercher(&mut r, 0, reste);
+    (au_bout && r.nombre == 1).then_some(r.trouvee).flatten()
+}
+
+/// Les bases par taux prouvées au centre, par code du barème. Une base seulement déduite
+/// (non imprimée) n'est connue que pour un taux unique : c'est alors le total des bases du
+/// groupe, prouvé au centre.
+fn bases_du_centre(
+    op: &OpLignes,
+    champs: &BTreeMap<String, ChampSortie>,
+) -> Option<BTreeMap<String, i64>> {
+    op
         .base_par_taux
         .as_ref()
         .and_then(|b| champs.get(b))
@@ -2267,8 +2489,21 @@ fn verifier_taux(
                     ))
                 })
                 .collect()
-        });
-    if let Some(bases) = bases {
+        })
+}
+
+/// Σ montants des lignes par taux = base de ce taux au centre, quand c'est évaluable :
+/// `verifiee`, `echec` (les taux lus sont alors retirés des lignes) ou `non_evaluable`.
+/// La part exonérée d'une exonération partielle (une base au centre sous un taux nul,
+/// `nuls`) vaut la somme des lignes sans taux.
+fn verifier_taux(
+    op: &OpLignes,
+    champs: &BTreeMap<String, ChampSortie>,
+    nuls: &[String],
+    instances: &mut [LigneSortie],
+) -> &'static str {
+    let mut taux_par_base = "non_evaluable";
+    if let Some(bases) = bases_du_centre(op, champs) {
         if instances.iter().any(|l| l.taux.is_some()) {
             let mut sommes: BTreeMap<String, i64> = BTreeMap::new();
             let exoneree = bases.keys().find(|c| nuls.contains(c));
@@ -2293,3 +2528,28 @@ fn verifier_taux(
     }
     taux_par_base
 }
+
+#[cfg(test)]
+mod la_seule_repartition {
+    use super::seule_repartition;
+
+    #[test]
+    fn une_seule_facon_se_rend() {
+        // 100 et 50 à 7 %, 30 à 19 % : bases 150 et 30
+        let mut reste = vec![150, 30];
+        assert_eq!(seule_repartition(&[100, 30, 50], &mut reste), Some(vec![0, 1, 0]));
+        assert_eq!(reste, vec![150, 30]);
+    }
+
+    #[test]
+    fn deux_facons_ne_rendent_rien() {
+        // 50 et 50 : l'un ou l'autre à chaque taux
+        assert_eq!(seule_repartition(&[50, 50], &mut [50, 50]), None);
+    }
+
+    #[test]
+    fn aucune_facon_ne_rend_rien() {
+        assert_eq!(seule_repartition(&[40, 70], &mut [100, 20]), None);
+    }
+}
+

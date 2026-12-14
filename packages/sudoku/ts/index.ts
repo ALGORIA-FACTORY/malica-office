@@ -176,6 +176,13 @@ export interface OmbreDuSudoku {
    * `ombre.rangees_candidates`.
    */
   readonly rangees_candidates?: boolean;
+  /**
+   * Les taux implicites (Lot 5) : allumés, une ligne sans taux imprimé reçoit le taux que
+   * ses montants lus imposent seuls (son TTC lu sur la rangée, ou la seule répartition des
+   * lignes qui redonne les bases du pied) ; le moteur rejoue la pièce, seulement quand un
+   * taux se déduit, et rend cette sortie dans `ombre.taux_implicites`.
+   */
+  readonly taux_implicites?: boolean;
 }
 
 export interface PackDuSudoku {
@@ -333,7 +340,12 @@ export interface LigneLue {
   readonly prix?: Cite;
   readonly remise: Cite | null;
   readonly montant: Cite;
-  readonly taux: { readonly code: string; readonly refs: readonly RefDeJeton[] } | null;
+  readonly taux: {
+    readonly code: string;
+    readonly refs: readonly RefDeJeton[];
+    /** Un taux non imprimé, déduit (Lot 5, en ombre seulement). Absent : lu sur la rangée. */
+    readonly deduit?: "ttc_de_la_ligne" | "bases_du_pied";
+  } | null;
   /** Le prix lu est TTC : la rangée ferme par q × prix ÷ (1 + taux) = montant HT. */
   readonly prix_ttc?: boolean;
 }
@@ -422,6 +434,7 @@ export interface SortieDuSudoku {
     readonly lexique_des_lignes?: SortieDuSudoku;
     readonly decoupe_multiple?: SortieDecoupee;
     readonly rangees_candidates?: SortieDuSudoku;
+    readonly taux_implicites?: SortieDuSudoku;
   };
 }
 
