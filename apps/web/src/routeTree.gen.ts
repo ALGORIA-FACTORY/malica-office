@@ -30,6 +30,7 @@ import { Route as AuthenticatedCabinetClientsRouteImport } from './routes/_authe
 import { Route as AuthenticatedCabinetConseilRouteImport } from './routes/_authenticated/cabinet.conseil'
 import { Route as AuthenticatedCabinetCoursRouteImport } from './routes/_authenticated/cabinet.cours'
 import { Route as AuthenticatedCabinetEcheancesRouteImport } from './routes/_authenticated/cabinet.echeances'
+import { Route as AuthenticatedCabinetEquipeRouteImport } from './routes/_authenticated/cabinet.equipe'
 import { Route as AuthenticatedCabinetExportRouteImport } from './routes/_authenticated/cabinet.export'
 import { Route as AuthenticatedCabinetHonorairesRouteImport } from './routes/_authenticated/cabinet.honoraires'
 import { Route as AuthenticatedCabinetImmobilisationsRouteImport } from './routes/_authenticated/cabinet.immobilisations'
@@ -191,6 +192,12 @@ const AuthenticatedCabinetEcheancesRoute =
   AuthenticatedCabinetEcheancesRouteImport.update({
     id: '/echeances',
     path: '/echeances',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetEquipeRoute =
+  AuthenticatedCabinetEquipeRouteImport.update({
+    id: '/equipe',
+    path: '/equipe',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
 const AuthenticatedCabinetExportRoute =
@@ -501,6 +508,7 @@ export interface FileRoutesByFullPath {
   '/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
   '/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
+  '/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -570,6 +578,7 @@ export interface FileRoutesByTo {
   '/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
   '/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
+  '/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -644,6 +653,7 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/conseil': typeof AuthenticatedCabinetConseilRoute
   '/_authenticated/cabinet/cours': typeof AuthenticatedCabinetCoursRoute
   '/_authenticated/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
+  '/_authenticated/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
   '/_authenticated/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/_authenticated/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/_authenticated/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -718,6 +728,7 @@ export interface FileRouteTypes {
     | '/cabinet/conseil'
     | '/cabinet/cours'
     | '/cabinet/echeances'
+    | '/cabinet/equipe'
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
@@ -787,6 +798,7 @@ export interface FileRouteTypes {
     | '/cabinet/conseil'
     | '/cabinet/cours'
     | '/cabinet/echeances'
+    | '/cabinet/equipe'
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
@@ -860,6 +872,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/conseil'
     | '/_authenticated/cabinet/cours'
     | '/_authenticated/cabinet/echeances'
+    | '/_authenticated/cabinet/equipe'
     | '/_authenticated/cabinet/export'
     | '/_authenticated/cabinet/honoraires'
     | '/_authenticated/cabinet/immobilisations'
@@ -1070,6 +1083,13 @@ declare module '@tanstack/react-router' {
       path: '/echeances'
       fullPath: '/cabinet/echeances'
       preLoaderRoute: typeof AuthenticatedCabinetEcheancesRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
+    '/_authenticated/cabinet/equipe': {
+      id: '/_authenticated/cabinet/equipe'
+      path: '/equipe'
+      fullPath: '/cabinet/equipe'
+      preLoaderRoute: typeof AuthenticatedCabinetEquipeRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
     '/_authenticated/cabinet/export': {
@@ -1433,6 +1453,7 @@ interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetConseilRoute: typeof AuthenticatedCabinetConseilRoute
   AuthenticatedCabinetCoursRoute: typeof AuthenticatedCabinetCoursRoute
   AuthenticatedCabinetEcheancesRoute: typeof AuthenticatedCabinetEcheancesRoute
+  AuthenticatedCabinetEquipeRoute: typeof AuthenticatedCabinetEquipeRoute
   AuthenticatedCabinetExportRoute: typeof AuthenticatedCabinetExportRoute
   AuthenticatedCabinetHonorairesRoute: typeof AuthenticatedCabinetHonorairesRoute
   AuthenticatedCabinetImmobilisationsRoute: typeof AuthenticatedCabinetImmobilisationsRoute
@@ -1467,6 +1488,7 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetConseilRoute: AuthenticatedCabinetConseilRoute,
   AuthenticatedCabinetCoursRoute: AuthenticatedCabinetCoursRoute,
   AuthenticatedCabinetEcheancesRoute: AuthenticatedCabinetEcheancesRoute,
+  AuthenticatedCabinetEquipeRoute: AuthenticatedCabinetEquipeRoute,
   AuthenticatedCabinetExportRoute: AuthenticatedCabinetExportRoute,
   AuthenticatedCabinetHonorairesRoute: AuthenticatedCabinetHonorairesRoute,
   AuthenticatedCabinetImmobilisationsRoute:

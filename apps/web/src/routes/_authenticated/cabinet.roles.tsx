@@ -11,20 +11,22 @@
  * rend le défaut. Rien n'est calculé ici au-delà de « décision, sinon défaut ».
  *
  * Restent au responsable, hors de cette page : l'équipe, les abonnements et la facture Malica
- * (droits verrouillés du référentiel). Le responsable lui-même ne se règle pas.
+ * (droits verrouillés du référentiel). Le responsable lui-même ne se règle pas. Le réglage d'un
+ * seul membre se fait sur sa carte, dans Équipe.
  */
 import type { Droit, DroitsDuCabinet } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Lock } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Check, Lock, X } from "lucide-react";
 import { useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { EmptyState, EnTeteCabinet, MalicaNote, SectionTitle } from "@/components/malica/office-ui";
-import { useI18n, type MessageKey } from "@/i18n";
+import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
+import { useI18n } from "@/i18n";
+import { aideDuDroit, nomDuDroit } from "@/lib/droits-lisibles";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { initialesDe } from "@/lib/initiales";
 import { roleDuCabinet } from "@/lib/role-lisible";
-import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/roles")({
@@ -33,26 +35,14 @@ export const Route = createFileRoute("/_authenticated/cabinet/roles")({
 
 const OU = "routes/_authenticated/cabinet.roles";
 
-/** Le libellé et l'aide d'un droit réglable ; un droit inconnu de l'écran garde son code. */
-const LIBELLES: Partial<Record<Droit, { nom: MessageKey; aide: MessageKey }>> = {
-  "dossier.tenir": { nom: "cab.droit.dossier.tenir", aide: "cab.droit.dossier.tenir.aide" },
-  "cabinet.indicateurs": {
-    nom: "cab.droit.cabinet.indicateurs",
-    aide: "cab.droit.cabinet.indicateurs.aide",
-  },
-  "cabinet.parametrer": {
-    nom: "cab.droit.cabinet.parametrer",
-    aide: "cab.droit.cabinet.parametrer.aide",
-  },
-};
-
-type Cible = { role: string } | { membre: string };
+const EXPERT = "expert";
 
 function CabinetRoles() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
   const [erreur, setErreur] = useState<string | null>(null);
+  const [choisi, setChoisi] = useState<string | null>(null);
 
   useMalicaPanel(<MalicaNote>{t("cab.roles.malica")}</MalicaNote>, [locale]);
 
@@ -66,8 +56,8 @@ function CabinetRoles() {
   });
 
   const regler = useMutation({
-    mutationFn: (v: { cible: Cible; droit: Droit; accorde: boolean | null }) =>
-      office().acces.reglerUnDroit(org.id, v.cible, v.droit, v.accorde),
+    mutationFn: (v: { role: string; droit: Droit; accorde: boolean | null }) =>
+      office().acces.reglerUnDroit(org.id, { role: v.role }, v.droit, v.accorde),
     onMutate: () => setErreur(null),
     onSuccess: async () => {
       await Promise.all([
@@ -78,202 +68,172 @@ function CabinetRoles() {
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const nom = (d: Droit) => (LIBELLES[d] ? t(LIBELLES[d].nom) : d);
-  const aide = (d: Droit) => (LIBELLES[d] ? t(LIBELLES[d].aide) : "");
-
   if (droits.isPending) {
-    return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
+    return <p role="status">{t("common.loading")}</p>;
   }
   if (droits.error || !droits.data) {
     return <EmptyState>{t("common.error")}</EmptyState>;
   }
   const d: DroitsDuCabinet = droits.data;
-  const rolesReglables = new Set(d.roles.map((r) => r.role));
-  // Le responsable ne se règle pas : seuls les membres des rôles réglables figurent ici.
-  const gens = (membres.data ?? []).filter((m) => rolesReglables.has(m.role ?? ""));
+  const total = d.droits.length;
+  const effectif = (r: DroitsDuCabinet["roles"][number], droit: Droit) =>
+    r.droits[droit]?.regle ?? r.droits[droit]?.defaut ?? false;
+  const roleChoisi = choisi ?? d.roles[0]?.role ?? EXPERT;
+  const role = d.roles.find((r) => r.role === roleChoisi) ?? null;
+  const combien = (code: string) => (membres.data ?? []).filter((m) => m.role === code).length;
+  const modifies = role ? d.droits.filter((droit) => role.droits[droit]?.regle != null) : [];
+
+  const cartes = [
+    { code: EXPERT, accordes: total },
+    ...d.roles.map((r) => ({
+      code: r.role,
+      accordes: d.droits.filter((x) => effectif(r, x)).length,
+    })),
+  ];
 
   return (
-    <div className="space-y-8">
-      <EnTeteCabinet surtitre={t("cab.roles.surtitre")} titre={t("cab.roles.titre")} />
+    <div className="cb-page">
+      <header className="cb-entete">
+        <h1 className="cb-titre">{t("cab.nav.roles")}</h1>
+        <p className="cb-legende">
+          <span>
+            <i data-ton="ok">
+              <Check size={11} aria-hidden />
+            </i>
+            {t("cab.roles.peut")}
+          </span>
+          <span>
+            <i>
+              <X size={11} aria-hidden />
+            </i>
+            {t("cab.roles.nePeutPas")}
+          </span>
+          <span>
+            <i>
+              <Lock size={11} aria-hidden />
+            </i>
+            {t("cab.roles.toujours")}
+          </span>
+        </p>
+      </header>
 
       {erreur ? (
-        <p role="alert" className="border border-signal-stop px-3 py-2 text-[13px]">
+        <p role="alert" className="cb-note" data-ton="ko">
           {erreur}
         </p>
       ) : null}
 
-      {/* ---- par rôle */}
-      <section className="space-y-3" aria-labelledby="roles-par-role">
-        <SectionTitle>
-          <span id="roles-par-role">{t("cab.roles.parRole")}</span>
-        </SectionTitle>
-        <div className="overflow-x-auto border border-border">
-          <table className="w-full min-w-[560px] text-[13px]">
-            <thead>
-              <tr className="border-b border-border bg-card text-start">
-                <th className="px-3 py-2 text-start font-semibold">{t("cab.roles.geste")}</th>
-                <th className="px-3 py-2 text-start font-semibold">{roleDuCabinet("expert", t)}</th>
-                {d.roles.map((r) => (
-                  <th key={r.role} className="px-3 py-2 text-start font-semibold">
-                    {roleDuCabinet(r.role, t)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.droits.map((droit) => (
-                <tr key={droit} className="border-b border-border last:border-b-0">
-                  <th scope="row" className="px-3 py-2.5 text-start font-normal">
-                    <span className="block font-medium">{nom(droit)}</span>
-                    <span className="block text-[12px] text-muted-foreground">{aide(droit)}</span>
-                  </th>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Lock size={13} aria-hidden />
-                      {t("cab.roles.toujours")}
-                    </span>
-                  </td>
-                  {d.roles.map((r) => {
-                    const etat = r.droits[droit];
-                    const effectif = etat?.regle ?? etat?.defaut ?? false;
-                    return (
-                      <td key={r.role} className="px-3 py-2.5">
-                        <label className="inline-flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={effectif}
-                            disabled={regler.isPending}
-                            onChange={(e) =>
-                              regler.mutate({
-                                cible: { role: r.role },
-                                droit,
-                                // Revenir à la valeur du référentiel efface la décision.
-                                accorde:
-                                  e.target.checked === etat?.defaut ? null : e.target.checked,
-                              })
-                            }
-                            aria-label={`${nom(droit)} · ${roleDuCabinet(r.role, t)}`}
-                            className="h-4 w-4 accent-signal-ok"
-                          />
-                          {etat?.regle != null ? <Modifie /> : null}
-                        </label>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {d.roles
-            .filter((r) => Object.values(r.droits).some((e) => e?.regle != null))
-            .map((r) => (
-              <button
-                key={r.role}
-                type="button"
-                disabled={regler.isPending}
-                onClick={() => {
-                  for (const droit of d.droits) {
-                    if (r.droits[droit]?.regle != null) {
-                      regler.mutate({ cible: { role: r.role }, droit, accorde: null });
-                    }
+      <div className="cb-roles" role="group" aria-label={t("cab.roles.choisir")}>
+        {cartes.map((c) => (
+          <button
+            key={c.code}
+            type="button"
+            className="cb-carte cb-role"
+            aria-pressed={roleChoisi === c.code}
+            onClick={() => setChoisi(c.code)}
+          >
+            <span className="cb-ini" data-expert={c.code === EXPERT || undefined}>
+              {initialesDe(roleDuCabinet(c.code, t))}
+            </span>
+            <span className="cb-role-nom">
+              <b>{roleDuCabinet(c.code, t)}</b>
+              <small>
+                {membres.isSuccess ? t("cab.roles.membres", { count: combien(c.code) }) : "\u00a0"}
+              </small>
+            </span>
+            <span className="num-cb cb-role-compte">
+              {c.accordes}/{total}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <p className="cb-carte cb-role-note">
+        {role ? t("cab.roles.toucher") : t("cab.roles.responsable")}
+      </p>
+
+      <section className="cb-carte cb-gestes" aria-labelledby="gestes-du-role">
+        <header>
+          <h2 id="gestes-du-role">{roleDuCabinet(roleChoisi, t)}</h2>
+          {role && modifies.length > 0 ? (
+            <button
+              type="button"
+              className="cb-bouton"
+              data-petit
+              disabled={regler.isPending}
+              onClick={() => {
+                for (const droit of modifies) {
+                  regler.mutate({ role: role.role, droit, accorde: null });
+                }
+              }}
+            >
+              {t("cab.roles.retablir", { role: roleDuCabinet(role.role, t) })}
+            </button>
+          ) : null}
+        </header>
+        <ul>
+          {d.droits.map((droit) => {
+            const etat = role?.droits[droit];
+            const oui = role ? effectif(role, droit) : true;
+            return (
+              <li key={droit}>
+                <button
+                  type="button"
+                  className="cb-coche"
+                  aria-pressed={oui}
+                  disabled={!role || regler.isPending}
+                  aria-label={`${nomDuDroit(droit, t)} · ${roleDuCabinet(roleChoisi, t)}`}
+                  onClick={() =>
+                    role &&
+                    regler.mutate({
+                      role: role.role,
+                      droit,
+                      // Revenir à la valeur du référentiel efface la décision.
+                      accorde: !oui === etat?.defaut ? null : !oui,
+                    })
                   }
-                }}
-                className="h-9 border border-border bg-card px-3 text-[12.5px] hover:bg-accent"
-              >
-                {t("cab.roles.retablir", { role: roleDuCabinet(r.role, t) })}
-              </button>
-            ))}
-        </div>
-        <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-          <Lock size={13} aria-hidden />
-          {t("cab.roles.verrouilles")}
-        </p>
+                >
+                  {!role ? (
+                    <Lock size={13} aria-hidden />
+                  ) : oui ? (
+                    <Check size={14} aria-hidden />
+                  ) : (
+                    <X size={14} aria-hidden />
+                  )}
+                </button>
+                <span className="min-w-0 flex-1">
+                  <b>{nomDuDroit(droit, t)}</b>
+                  <small>
+                    {aideDuDroit(droit, t)}
+                    {" · "}
+                    {!role
+                      ? t("cab.roles.toujours")
+                      : oui
+                        ? t("cab.roles.oui")
+                        : t("cab.roles.non")}
+                  </small>
+                </span>
+                {etat?.regle != null ? (
+                  <span className="cb-etiq" data-ton="am">
+                    {t("cab.roles.modifie")}
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
-      {/* ---- par membre */}
-      <section className="space-y-3" aria-labelledby="roles-par-membre">
-        <SectionTitle>
-          <span id="roles-par-membre">{t("cab.roles.parMembre")}</span>
-        </SectionTitle>
-        <p className="text-[12.5px] text-muted-foreground">{t("cab.roles.parMembre.lede")}</p>
-        {gens.length === 0 ? (
-          <EmptyState>{t("cab.roles.aucunMembre")}</EmptyState>
-        ) : (
-          <ul className="divide-y divide-border border border-border">
-            {gens.map((m) => {
-              const role = d.roles.find((r) => r.role === m.role)!;
-              const decisions = d.membres.find((x) => x.userId === m.userId)?.droits ?? {};
-              const personnalise = Object.values(decisions).some((v) => v != null);
-              return (
-                <li key={m.userId} className="flex flex-wrap items-start gap-x-6 gap-y-2 px-3 py-3">
-                  <span className="min-w-[180px]">
-                    <span className="block text-[13px] font-medium">{m.nom ?? m.email}</span>
-                    <span className="block text-[12px] text-muted-foreground">
-                      {roleDuCabinet(m.role, t)}
-                    </span>
-                  </span>
-                  <span className="flex flex-1 flex-wrap gap-x-5 gap-y-2">
-                    {d.droits.map((droit) => {
-                      const duRole = role.droits[droit];
-                      const parRole = duRole?.regle ?? duRole?.defaut ?? false;
-                      const decision = decisions[droit];
-                      const effectif = decision ?? parRole;
-                      return (
-                        <label key={droit} className="inline-flex items-center gap-2 text-[12.5px]">
-                          <input
-                            type="checkbox"
-                            checked={effectif}
-                            disabled={regler.isPending}
-                            onChange={(e) =>
-                              regler.mutate({
-                                cible: { membre: m.userId },
-                                droit,
-                                accorde: e.target.checked === parRole ? null : e.target.checked,
-                              })
-                            }
-                            className="h-4 w-4 accent-signal-ok"
-                          />
-                          <span className={cn(decision != null && "font-medium")}>
-                            {nom(droit)}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </span>
-                  {personnalise ? (
-                    <button
-                      type="button"
-                      disabled={regler.isPending}
-                      onClick={() => {
-                        for (const droit of d.droits) {
-                          if (decisions[droit] != null) {
-                            regler.mutate({ cible: { membre: m.userId }, droit, accorde: null });
-                          }
-                        }
-                      }}
-                      className="h-9 border border-border bg-card px-3 text-[12.5px] hover:bg-accent"
-                    >
-                      {t("cab.roles.revenirAuRole")}
-                    </button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <p className="cb-note">
+        <Lock size={13} aria-hidden className="me-1.5 inline" />
+        {t("cab.roles.verrouilles")}
+      </p>
+      <p className="cb-note">
+        {t("cab.roles.parMembre.equipe")}{" "}
+        <Link to="/cabinet/equipe" className="cb-lien">
+          {t("cab.nav.equipe")}
+        </Link>
+      </p>
     </div>
-  );
-}
-
-/** Une décision du cabinet, différente du référentiel : dite, jamais cachée. */
-function Modifie() {
-  const { t } = useI18n();
-  return (
-    <span className="border border-signal-warn px-1.5 py-0.5 text-[10.5px] font-semibold text-signal-warn">
-      {t("cab.roles.modifie")}
-    </span>
   );
 }

@@ -2,7 +2,7 @@
 /**
  * La journée de l'expert-comptable — l'écran d'accueil du cabinet, lu pièce par pièce.
  *
- * Garantit que la file se lit en piles et que le filtre retrouve toute la file, que sans
+ * Garantit que la journée se lit par client et que le filtre retrouve toute la file, que sans
  * mandat l'écran propose le portefeuille au lieu d'une revue factice, qu'une panne n'affiche
  * jamais « Votre file est à jour », et que le rendu serveur reprend les composants de
  * production (il peut être écrit dans MALICA_VISUAL_DIR pour la revue visuelle).
@@ -61,6 +61,10 @@ vi.mock("@tanstack/react-query", () => ({
         status,
         statut,
         createdAt: new Date().toISOString(),
+        envoyeeLe: new Date().toISOString(),
+        tiers: null,
+        doublonDe: null,
+        demandeEnAttente: null,
         ecritureId: `ecriture-${i}`,
         montant: null,
       }));
@@ -106,13 +110,14 @@ describe("une journée de comptabilité compréhensible et actionnable", () => {
     Element.prototype.scrollIntoView = vi.fn();
   });
   afterEach(cleanup);
-  it("la file se lit en piles, et le filtre retrouve toute la file", () => {
+  it("la journée se lit par client, et le filtre retrouve toute la file", () => {
     donnees.actifs = true;
     render(interfaceReelle());
-    expect(screen.getAllByRole("button", { expanded: false }).length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByRole("textbox", { name: "Filtrer client ou libellé" }), {
-      target: { value: "introuvable" },
-    });
+    expect(screen.getByRole("region", { name: "Dossier de test" })).toBeTruthy();
+    expect(screen.getByText("Pièce de test 0")).toBeTruthy();
+    // Une pièce prise en charge n'attend plus rien : elle quitte la journée.
+    expect(screen.queryByText("Pièce de test 2")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Doublon possible/ }));
     expect(screen.getByText("Aucune pièce ne correspond")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Afficher toute la file" }));
     expect(screen.queryByText("Aucune pièce ne correspond")).toBeNull();
@@ -157,7 +162,7 @@ describe("une journée de comptabilité compréhensible et actionnable", () => {
   it("le rendu serveur reprend les composants de production pour la revue visuelle", async () => {
     const html = renderToStaticMarkup(interfaceReelle());
     expect(html).toContain('data-surface="comptabilite"');
-    expect(html).toContain("Votre journée, en clair.");
+    expect(html).toContain("arrivée aujourd’hui");
     if (process.env["MALICA_VISUAL_DIR"]) {
       const { mkdir, writeFile } = await import("node:fs/promises");
       const dir = process.env["MALICA_VISUAL_DIR"];

@@ -2960,6 +2960,41 @@ export interface AuditEntry {
   service: string | null;
 }
 
+/** La fenêtre des indicateurs : 7 jours, 30 jours, 12 mois. */
+export type FenetreDesIndicateurs = 7 | 30 | 365;
+
+/**
+ * Les indicateurs d'un cabinet sur une fenêtre, agrégés en base sur ses mandats en vigueur
+ * (maquette « Indicateurs » du 13 décembre 2026). La série est par jour, par mois sur 12 mois.
+ */
+export interface IndicateursCabinet {
+  fenetre: FenetreDesIndicateurs;
+  pas: "jour" | "mois";
+  serie: Array<{
+    /** « YYYY-MM-DD », ou « YYYY-MM » par mois. */
+    periode: string;
+    recues: number;
+    lues: number;
+    proposees: number;
+    comptabilisees: number;
+  }>;
+  totaux: {
+    recues: number;
+    lues: number;
+    proposees: number;
+    comptabilisees: number;
+    /** De la première lecture à la comptabilisation, médiane en heures ; rien sans mesure. */
+    delaiMedianHeures: number | null;
+    /** Les pièces reçues que le moteur a jugées, et celles dont il a établi les montants. */
+    jugees: number;
+    prouvees: number;
+  };
+  /** D'où viennent les pièces reçues : photo, fichier, dépôt de la comptabilité. */
+  sources: { photo: number; pdf: number; depot: number };
+  /** Les comptabilisations de la fenêtre, par délai depuis la première lecture. */
+  delais: { moinsDe4h: number; de4a24h: number; de1a3j: number; plusDe3j: number };
+}
+
 /** Les statistiques d'un cabinet, agrégées en base sur ses mandats. */
 export interface StatistiquesCabinet {
   /** Écritures supervisées, par mois (« YYYY-MM ») et par collaborateur (adresse, ou rien). */
@@ -3025,6 +3060,7 @@ export interface SupervisionRepository {
   sorties(cabinetId: string, clientId: string, limite?: number): Promise<SortieDeBibliotheque[]>;
   controlesPiece(cabinetId: string, pieceId: string): Promise<ControlesComptables | null>;
   statistiques(cabinetTenantId: string, locale: string): Promise<StatistiquesCabinet>;
+  indicateurs(cabinetTenantId: string, fenetre: FenetreDesIndicateurs): Promise<IndicateursCabinet>;
   /** Les derniers événements d'un dossier mandaté, du plus récent au plus ancien. */
   journalDuMandat(
     tenantId: string,

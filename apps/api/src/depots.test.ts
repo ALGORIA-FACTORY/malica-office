@@ -154,6 +154,9 @@ describe("les dépôts portés répondent", { skip: !BASE_CONFIGUREE }, () => {
       ["supervision", "queue", [cabinet, pme]],
       ["supervision", "motifs", ["fr"]],
       ["supervision", "statistiques", [cabinet, "fr"]],
+      ["supervision", "indicateurs", [cabinet, 7]],
+      ["supervision", "indicateurs", [cabinet, 30]],
+      ["supervision", "indicateurs", [cabinet, 365]],
       ["supervision", "journalDuMandat", [pme]],
 
       ["honoraires", "mandats", [cabinet]],
@@ -335,6 +338,24 @@ describe("les dépôts portés répondent", { skip: !BASE_CONFIGUREE }, () => {
     const une = (await appeler("capture", "enregistrer", args)) as { id: string };
     const deux = (await appeler("capture", "enregistrer", args)) as { id: string };
     assert.equal(deux.id, une.id, "réenregistrer ne doit pas dupliquer la pièce");
+  });
+
+  it("les indicateurs refusent une fenêtre qu'ils ne connaissent pas", async () => {
+    for (const fenetre of [0, 14, -7, 7.5])
+      await assert.rejects(
+        appeler("supervision", "indicateurs", [cabinet, fenetre]),
+        /refus.saisie.mal_formee/,
+      );
+    const an = (await appeler("supervision", "indicateurs", [cabinet, 365])) as {
+      pas: string;
+      serie: unknown[];
+    };
+    assert.equal(an.pas, "mois");
+    assert.equal(an.serie.length, 12, "douze mois, le mois en cours compris");
+    const semaine = (await appeler("supervision", "indicateurs", [cabinet, 7])) as {
+      serie: unknown[];
+    };
+    assert.equal(semaine.serie.length, 7);
   });
 
   it("le dossier d une pièce inexistante ne prétend pas exister", async () => {

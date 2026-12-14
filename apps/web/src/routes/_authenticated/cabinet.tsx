@@ -31,15 +31,20 @@ import {
   Boxes,
   Building2,
   CalendarClock,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   FileText,
   Landmark,
+  LayoutGrid,
   ListChecks,
   Lock,
   Menu,
   NotebookText,
   Search,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -338,6 +343,9 @@ function Coquille({
     (r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut),
   ).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  const premiere =
+    (queue.data ?? []).find((r) => mandatsActifs.has(r.tenantId) && A_TRAITER.has(r.statut))
+      ?.pieceId ?? null;
   // Un mandat révoqué ou refusé reste lisible dans la liste, mais il ne compte
   // plus parmi les dossiers tenus (ANO-013, 21 octobre 2026).
   const nbClients = compterLesMandatsActifs(clients.data ?? []);
@@ -404,6 +412,7 @@ function Coquille({
         role={libelleDuRole(acces.data ?? null, t)}
         ouvert={tiroir}
         fermerTiroir={() => setTiroir(false)}
+        premiere={premiere}
       />
 
       <main id="travail-comptabilite" className="cab-main min-w-0 lg:h-screen lg:overflow-y-auto">
@@ -499,7 +508,10 @@ function Rail({
   role,
   ouvert,
   fermerTiroir,
+  premiere,
 }: {
+  /** La première pièce qui attend la comptabilité : « Commencer la revue » l'ouvre. */
+  premiere: string | null;
   org: Organization;
   hasPme: boolean;
   sections: SectionDuCabinet[];
@@ -535,38 +547,23 @@ function Rail({
         activeOptions={{ exact: true }}
         title={t(section.label)}
         aria-current={actif ? "page" : undefined}
-        className={cn(
-          "relative flex items-center gap-2.5 py-2 text-[13px]",
-          replie ? "justify-center px-0" : "px-2.5",
-          actif
-            ? "bg-accent font-medium text-foreground"
-            : "text-text-2 hover:bg-accent hover:text-foreground",
-        )}
+        className={cn("cb-entree", replie ? "justify-center px-0" : "")}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "absolute inset-y-0 start-0 w-0.5",
-            actif ? "bg-foreground" : "bg-transparent",
-          )}
-        />
-        <Icone size={17} strokeWidth={1.9} className="shrink-0" />
+        <Icone size={18} strokeWidth={1.8} className="shrink-0" />
         {!replie ? (
           <>
             <span className="min-w-0 flex-1 truncate">{t(section.label)}</span>
             {badge.total ? (
-              <span
-                className={cn(
-                  "num text-[10.5px]",
-                  badge.attente ? "text-marigold" : "text-muted-foreground",
-                )}
-              >
+              <span className="cb-compte num" data-attente={badge.attente ? "" : undefined}>
                 {compteDuBadge(badge.total)}
               </span>
             ) : null}
           </>
         ) : badge.attente ? (
-          <span aria-hidden className="absolute end-2 top-1.5 h-1.5 w-1.5 bg-marigold" />
+          <span
+            aria-hidden
+            className="absolute end-2 top-1.5 h-1.5 w-1.5 rounded-full bg-marigold"
+          />
         ) : null}
       </Link>
     );
@@ -574,65 +571,58 @@ function Rail({
 
   const contenu = (
     <>
-      {/* En-tête : la marque, le cabinet, le nombre de mandats, le repli. */}
-      <div
-        className={cn(
-          "cab-identity flex items-center gap-2 border-b border-border px-3 py-3",
-          replie ? "flex-col" : "",
-        )}
-      >
-        <span
-          aria-hidden
-          className="cab-brand-mark"
-          data-logo={org.name.trim().toUpperCase() === "AUDICORP" ? "" : undefined}
-        >
-          {org.name.trim().toUpperCase() === "AUDICORP" ? (
-            <img src="/cabinet/audicorp.jpg" alt="" width={44} height={44} />
-          ) : (
-            <Building2 size={20} strokeWidth={1.7} />
-          )}
-        </span>
-        {!replie ? (
-          <span className="min-w-0 flex-1">
-            <Link
-              to="/office"
-              className="block truncate text-[14.5px] font-semibold tracking-[-0.012em]"
-            >
-              {org.name}
-            </Link>
-            <span className="num mt-0.5 block text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground">
-              {org.jurisdiction}
-              {estComptabiliteInterne(org)
-                ? null
-                : ` · ${t("cab.rail.societes", { count: nbClients })}`}
-            </span>
+      {/* L'organisation : sa marque, son nom, ses clients ; le repli de la barre. */}
+      <div className={cn("cb-ident", replie ? "flex-col" : "")}>
+        <Link to="/office" className="cb-ident-carte" title={org.name}>
+          <span
+            aria-hidden
+            className="cab-brand-mark"
+            data-logo={org.name.trim().toUpperCase() === "AUDICORP" ? "" : undefined}
+          >
+            {org.name.trim().toUpperCase() === "AUDICORP" ? (
+              <img src="/cabinet/audicorp.jpg" alt="" width={36} height={36} />
+            ) : (
+              <Building2 size={18} strokeWidth={1.7} />
+            )}
           </span>
-        ) : null}
-        <button
-          type="button"
-          onClick={basculer}
-          title={replie ? t("cab.rail.expand") : t("cab.rail.reduce")}
-          aria-label={replie ? t("cab.rail.expand") : t("cab.rail.reduce")}
-          aria-expanded={!replie}
-          className="hidden h-7 w-7 shrink-0 items-center justify-center border border-border bg-card text-muted-foreground hover:bg-accent lg:flex"
-        >
-          {replie ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
-        </button>
+          {!replie ? (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{org.name}</span>
+              <span className="block truncate text-[12px] text-muted-foreground">
+                {estComptabiliteInterne(org)
+                  ? org.jurisdiction
+                  : t("cab.rail.societes", { count: nbClients })}
+              </span>
+            </span>
+          ) : null}
+          {!replie ? <ChevronsUpDown size={14} aria-hidden className="shrink-0" /> : null}
+        </Link>
       </div>
 
-      {/* Tout chercher : une recherche dans le rail, sur les écrans et les clients. */}
+      {/* Commencer la revue : la première pièce qui attend, d'un geste. */}
+      {premiere ? (
+        <Link
+          to="/cabinet/piece/$pieceId"
+          params={{ pieceId: premiere }}
+          className={cn("cb-revue", replie ? "px-0" : "")}
+          title={t("cab.design.commencer")}
+        >
+          <Check size={16} strokeWidth={2} aria-hidden />
+          {!replie ? <span>{t("cab.design.commencer")}</span> : null}
+        </Link>
+      ) : null}
+
+      {/* Tout chercher : au téléphone, dans le tiroir. */}
       {!replie ? (
-        <div className="px-3 pt-3 lg:hidden">
-          <label className="flex items-center gap-2 border border-border bg-card px-2.5 py-2 text-muted-foreground focus-within:border-foreground">
+        <div className="px-1 pt-2 lg:hidden">
+          <label className="cb-champ">
             <Search size={14} className="shrink-0" />
             <input
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
               placeholder={t("cab.search")}
               aria-label={t("cab.top.searchAria")}
-              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground"
             />
-            <span className="num border border-border px-1 py-0.5 text-[9.5px]">⌘K</span>
           </label>
           {recherche.trim() ? (
             <Resultats
@@ -650,84 +640,81 @@ function Rail({
       ) : null}
 
       {/* Les trois entrées ; leurs pages sont des onglets de la barre du haut. */}
-      <ul
-        className={cn(
-          "flex flex-1 flex-col gap-0.5 overflow-y-auto py-3",
-          replie ? "px-2" : "px-3",
-        )}
-      >
+      <ul className="cb-entrees">
         {principales.map((section) => (
           <li key={section.key}>{entree(section)}</li>
         ))}
       </ul>
 
-      {/* Pied : Réglages, le pack, la langue, le compte. */}
-      <div
-        className={cn(
-          "cab-rail-footer flex flex-col gap-2 border-t border-border py-3",
-          replie ? "px-2" : "px-3",
-        )}
-      >
-        {reglages ? (
-          <ul className="flex flex-col">
-            <li>{entree(reglages)}</li>
-          </ul>
-        ) : null}
-        {!replie ? (
-          <>
-            <div className="flex items-center justify-between gap-2 border border-border bg-card px-2.5 py-2">
+      {/* Pied : l'espace commun, les réglages, la personne et son menu. */}
+      <div className="cb-pied">
+        <div className={cn("flex gap-1.5", replie ? "flex-col" : "")}>
+          <Link
+            to="/office"
+            className={cn("cb-espace flex-1", replie ? "justify-center px-0" : "")}
+            title={t("cab.rail.espaceCommun")}
+          >
+            <LayoutGrid size={18} strokeWidth={1.8} aria-hidden />
+            {!replie ? <span className="flex-1">{t("cab.rail.espaceCommun")}</span> : null}
+          </Link>
+          {/* Le repli de la barre, au bureau seulement : le tiroir du téléphone n'en a pas. */}
+          <button
+            type="button"
+            onClick={basculer}
+            title={replie ? t("cab.rail.expand") : t("cab.rail.reduce")}
+            aria-label={replie ? t("cab.rail.expand") : t("cab.rail.reduce")}
+            aria-expanded={!replie}
+            className="cb-rond cb-replier"
+          >
+            {replie ? (
+              <ChevronRight size={14} className="rtl:rotate-180" />
+            ) : (
+              <ChevronLeft size={14} className="rtl:rotate-180" />
+            )}
+          </button>
+        </div>
+        {reglages ? entree(reglages) : null}
+        <details className="cb-moi">
+          <summary title={email ?? ""}>
+            <span className="cb-moi-ini num">
+              {nom || email ? initialesDe(nom ?? email ?? "") : "—"}
+            </span>
+            {!replie ? (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">
+                    {nom ?? email ?? "—"}
+                  </span>
+                  <span className="cb-moi-role block truncate">{role}</span>
+                </span>
+                <ChevronDown size={14} aria-hidden className="shrink-0" />
+              </>
+            ) : null}
+          </summary>
+          <div className="cb-moi-menu">
+            <div className="flex items-center justify-between gap-2 px-2 py-1.5">
               <span className="min-w-0">
-                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+                <span className="block text-[11px] text-muted-foreground">
                   {t("cab.rail.pack")}
                 </span>
-                <span className="num mt-1 block text-[11.5px]">
+                <span className="num block text-[12px]">
                   {pack.data ? `${pack.data.jurisdiction} · ${pack.data.version}` : t("pack.none")}
                 </span>
               </span>
               <span
                 aria-hidden
                 className={cn(
-                  "h-[7px] w-[7px] shrink-0",
+                  "h-2 w-2 shrink-0 rounded-full",
                   pack.data?.ratified ? "bg-signal-ok" : "bg-signal-warn",
                 )}
               />
             </div>
             <LanguageSwitcher />
-          </>
-        ) : null}
-        <div
-          className={cn(
-            "flex items-center gap-2.5 border border-border bg-card",
-            replie ? "justify-center p-1.5" : "px-2.5 py-2",
-          )}
-          title={email ?? ""}
-        >
-          <span className="num flex h-7 w-7 shrink-0 items-center justify-center bg-foreground text-[10.5px] font-semibold text-background">
-            {nom || email ? initialesDe(nom ?? email ?? "") : "—"}
-          </span>
-          {!replie ? (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] font-medium">
-                {nom ?? email ?? "—"}
-              </span>
-              <span className="block text-[10.5px] text-muted-foreground">{role}</span>
-            </span>
-          ) : null}
-        </div>
-        {hasPme && !replie ? (
-          <Link
-            to="/office"
-            className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent"
-          >
-            {t("portal.switch")}
-          </Link>
-        ) : null}
-        {!replie ? (
-          <LienConfidentialite className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent" />
-        ) : null}
-        {!replie ? (
-          <SeDeconnecter className="border border-border px-2.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide hover:bg-accent disabled:opacity-60" />
-        ) : null}
+            {hasPme ? <Link to="/office">{t("portal.switch")}</Link> : null}
+            <LienConfidentialite />
+            <SeDeconnecter className="disabled:opacity-60" />
+          </div>
+        </details>
       </div>
     </>
   );
@@ -737,7 +724,7 @@ function Rail({
       {/* Large : le rail, collant. */}
       <nav
         aria-label={t("cab.brand")}
-        className="cab-rail hidden flex-col border-e border-border bg-sidebar lg:sticky lg:top-0 lg:flex lg:h-screen"
+        className="cb-rail hidden flex-col border-e border-border bg-sidebar lg:sticky lg:top-0 lg:flex lg:h-screen"
       >
         {contenu}
       </nav>
@@ -752,7 +739,7 @@ function Rail({
           />
           <nav
             aria-label={t("cab.brand")}
-            className="cab-rail flex w-[280px] flex-col overflow-y-auto bg-sidebar"
+            className="cb-rail flex w-[280px] flex-col overflow-y-auto bg-sidebar"
           >
             {contenu}
           </nav>
@@ -947,12 +934,12 @@ function BarreDuHaut({
   }, []);
 
   return (
-    <div className="cab-topbar sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur sm:px-6 lg:px-9">
+    <div className="cab-topbar cb-haut sticky top-0 z-30 flex items-center gap-2 border-b border-border px-4 py-3 backdrop-blur sm:px-6 lg:px-9">
       <button
         type="button"
         onClick={ouvrirTiroir}
         aria-label={t("cab.top.menu")}
-        className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card lg:hidden"
+        className="cb-rond cb-burger"
       >
         <Menu size={16} />
       </button>
@@ -967,19 +954,19 @@ function BarreDuHaut({
           aria-label={t("cab.top.searchAria")}
           title={`${t("cab.top.searchAria")} (⌘K)`}
           aria-expanded={ouverte}
-          className="flex h-[34px] w-[34px] items-center justify-center border border-border bg-card text-muted-foreground hover:bg-accent"
+          className="cb-rond"
         >
-          <Search size={15} aria-hidden />
+          <Search size={16} aria-hidden />
         </button>
         {ouverte ? (
-          <div className="absolute end-0 top-full z-40 mt-1 w-[360px] border border-border bg-card p-2 shadow-none">
+          <div className="cb-menu absolute end-0 top-full z-40 mt-2 w-[380px] p-2">
             <input
               ref={champ}
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
               placeholder={t("cab.top.search")}
               aria-label={t("cab.top.searchAria")}
-              className="w-full border border-border bg-background px-2.5 py-2 text-[12.5px] outline-none focus:border-foreground"
+              className="w-full border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-foreground"
             />
             {recherche.trim() ? (
               <Resultats
@@ -997,19 +984,30 @@ function BarreDuHaut({
         ) : null}
       </div>
       <Link
+        to="/cabinet/conseil"
+        className="cb-pilule"
+        aria-current={pageActive === "/cabinet/conseil" ? "page" : undefined}
+      >
+        <Sparkles size={16} aria-hidden />
+        <span className="cb-pilule-mot">{t("cab.top.conseil")}</span>
+        {comptes.conseil > 0 ? (
+          <span className="cb-compte num" data-attente="">
+            {compteDuBadge(comptes.conseil)}
+          </span>
+        ) : null}
+      </Link>
+      <Link
         to="/cabinet/notifications"
         aria-label={cloche}
         title={cloche}
-        className="relative flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
+        className="cb-rond relative"
+        aria-current={pageActive === "/cabinet/notifications" ? "page" : undefined}
       >
         <Bell size={16} strokeWidth={1.9} aria-hidden />
         {nonLues > 0 ? (
           // « 100 » débordait la pastille à 375 px (4 novembre 2026) : trois
           // chiffres n'y tiennent pas, « 99+ » si, sur une ligne.
-          <span
-            aria-hidden
-            className="num absolute -end-px -top-px min-w-[14px] max-w-[calc(100%+2px)] whitespace-nowrap bg-marigold px-[3px] text-center text-[9px] font-semibold leading-[14px] tracking-[-0.02em] text-primary-foreground"
-          >
+          <span aria-hidden className="cb-cloche-compte num">
             {compteDuBadge(nonLues)}
           </span>
         ) : null}
@@ -1020,13 +1018,9 @@ function BarreDuHaut({
         aria-label={t("cab.top.malica")}
         aria-pressed={panneauOuvert}
         title={t("cab.top.malica")}
-        className={cn(
-          // 44 px au téléphone, comme toute cible du cabinet ; 34 px au bureau.
-          "flex h-11 w-11 shrink-0 items-center justify-center border p-[3px] lg:h-auto lg:w-auto",
-          panneauOuvert ? "border-foreground bg-card" : "border-border bg-card hover:bg-accent",
-        )}
+        className="cb-rond cb-malica"
       >
-        <MalicaAvatar size={26} alt="Malica" rond />
+        <MalicaAvatar size={28} alt="Malica" rond />
       </button>
     </div>
   );
@@ -1046,7 +1040,9 @@ function OngletsDeLaSection({
   comptes: Comptes;
 }) {
   const { t } = useI18n();
-  if (!section || section.pages.length < 2) {
+  // Le conseil et les notifications s'ouvrent par l'en-tête : ils ne refont pas un onglet.
+  const onglets = section ? section.pages.filter((p) => !p.enTete) : [];
+  if (!section || onglets.length < 2) {
     return (
       <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-foreground">
         {section ? t(section.label) : t("cab.brand")}
@@ -1054,40 +1050,31 @@ function OngletsDeLaSection({
     );
   }
   return (
-    <nav
-      aria-label={t(section.label)}
-      className="-mb-2.5 flex min-w-0 flex-1 gap-4 overflow-x-auto self-stretch"
-    >
-      {section.pages.map((p: PageDuCabinet) => {
-        const actif = p.to === pageActive;
-        const compte = p.compte && p.compte !== "clients" ? comptes[p.compte] : 0;
-        return (
-          <Link
-            key={p.to}
-            to={p.to}
-            activeOptions={{ exact: true }}
-            aria-current={actif ? "page" : undefined}
-            className={cn(
-              "cab-cible inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-[12.5px]",
-              actif
-                ? "border-foreground font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t(p.label)}
-            {compte ? (
-              <span
-                className={cn(
-                  "num text-[10.5px]",
-                  p.attente ? "text-marigold" : "text-muted-foreground",
-                )}
-              >
-                {compteDuBadge(compte)}
-              </span>
-            ) : null}
-          </Link>
-        );
-      })}
+    <nav aria-label={t(section.label)} className="cb-onglets min-w-0 flex-1 overflow-x-auto">
+      <span className="cb-onglets-piste">
+        {onglets.map((p: PageDuCabinet) => {
+          const actif = p.to === pageActive;
+          const compte = p.compte && p.compte !== "clients" ? comptes[p.compte] : 0;
+          const Icone = p.icon;
+          return (
+            <Link
+              key={p.to}
+              to={p.to}
+              activeOptions={{ exact: true }}
+              aria-current={actif ? "page" : undefined}
+              className="cb-onglet"
+            >
+              <Icone size={16} strokeWidth={1.8} aria-hidden />
+              {t(p.label)}
+              {compte ? (
+                <span className="cb-compte num" data-attente={p.attente ? "" : undefined}>
+                  {compteDuBadge(compte)}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </span>
     </nav>
   );
 }

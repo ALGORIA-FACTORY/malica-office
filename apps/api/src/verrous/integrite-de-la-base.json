@@ -225,7 +225,6 @@
     "apps/web/src/routes/_authenticated/cabinet.notifications.tsx": "Notifications — comptabilité — Malica Office",
     "apps/web/src/routes/_authenticated/cabinet.payer.$paiementId.tsx": "Moyen de paiement — Malica Office",
     "apps/web/src/routes/_authenticated/cabinet.piece.$pieceId.tsx": "Revue d'une pièce — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.pilotage.tsx": "Pilotage — comptabilité — Malica Office",
     "apps/web/src/routes/_authenticated/cabinet.plan.tsx": "Plan comptable — Malica Office",
     "apps/web/src/routes/_authenticated/cabinet.propositions.tsx": "Propositions du Socle — Malica Office",
     "apps/web/src/routes/_authenticated/cabinet.pv.tsx": "PV de réunion — Malica Office",

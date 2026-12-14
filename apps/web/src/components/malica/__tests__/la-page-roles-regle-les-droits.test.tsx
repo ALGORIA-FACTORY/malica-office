@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 /**
- * La page Rôles et droits (13 décembre 2026) : une case dit la décision du cabinet, sinon le
- * défaut du référentiel ; cocher envoie la décision, et revenir au défaut l'efface (nul).
+ * La page Rôles (maquette du 13 décembre 2026) : une carte par rôle, et pour le rôle choisi
+ * une case par droit qui dit la décision de la comptabilité, sinon le défaut du référentiel ;
+ * toucher envoie la décision, et revenir au défaut l'efface (nul). Le responsable tient tout,
+ * ses cases sont verrouillées. Le réglage d'un membre vit sur la page Équipe
+ * (la-page-equipe-suit-le-role).
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
@@ -10,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mutate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
+  Link: ({ children }: { children?: unknown }) => children,
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -58,35 +62,36 @@ describe("la page Rôles règle les droits", () => {
 
   it("par rôle : la décision, sinon le défaut ; revenir au défaut efface", () => {
     page();
-    const collab = screen.getByRole("checkbox", { name: "Tenir ses dossiers · Collaborateur" });
-    const assistant = screen.getByRole("checkbox", { name: "Tenir ses dossiers · Assistant" });
-    expect((collab as HTMLInputElement).checked).toBe(true);
-    expect((assistant as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText("Modifié")).toBeTruthy();
+    const collab = screen.getByRole("button", { name: "Tenir ses dossiers · Collaborateur" });
+    expect(collab.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(collab);
     expect(mutate).toHaveBeenLastCalledWith({
-      cible: { role: "collaborateur" },
+      role: "collaborateur",
       droit: "dossier.tenir",
       accorde: false,
     });
-    // L'assistant décoché revient au défaut (non) : la décision s'efface.
+    // L'assistant, réglé à oui contre un défaut à non : « Modifié ». Le décocher revient au
+    // défaut, et la décision s'efface.
+    fireEvent.click(screen.getByRole("button", { name: /^AS\s*Assistant/ }));
+    const assistant = screen.getByRole("button", { name: "Tenir ses dossiers · Assistant" });
+    expect(assistant.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Modifié")).toBeTruthy();
     fireEvent.click(assistant);
     expect(mutate).toHaveBeenLastCalledWith({
-      cible: { role: "assistant" },
+      role: "assistant",
       droit: "dossier.tenir",
       accorde: null,
     });
   });
 
-  it("par membre : le responsable n'y figure pas ; la décision du membre passe avant", () => {
+  it("le responsable tient tout : ses cases sont verrouillées", () => {
     page();
-    expect(screen.queryByText("Resp")).toBeNull();
-    expect(screen.getByText("Nour")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Revenir au rôle" }));
-    expect(mutate).toHaveBeenLastCalledWith({
-      cible: { membre: "u-nour" },
-      droit: "dossier.tenir",
-      accorde: null,
-    });
+    fireEvent.click(screen.getByRole("button", { name: /Responsable/ }));
+    const case_ = screen.getByRole("button", {
+      name: /^Tenir ses dossiers · /,
+    }) as HTMLButtonElement;
+    expect(case_.disabled).toBe(true);
+    fireEvent.click(case_);
+    expect(mutate).not.toHaveBeenCalled();
   });
 });
