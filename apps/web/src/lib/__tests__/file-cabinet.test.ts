@@ -22,6 +22,8 @@ import {
   totalDesPieces,
   groupesDeLaPile,
   pileDe,
+  prioriteDe,
+  arriveeLeJour,
 } from "../file-cabinet";
 
 describe("joursDAttente", () => {
@@ -212,5 +214,28 @@ describe("montantDuTitre (CAB-44)", () => {
     expect(montantDuTitre(null, "8741.284")).toBe("8741.284");
     expect(montantDuTitre(null, null)).toBeNull();
     expect(montantDuTitre(null, "")).toBeNull();
+  });
+});
+
+describe("la priorité d'une pièce sur Aujourd'hui", () => {
+  const base = { status: "lue", ecritureId: null, doublonDe: null, verdict: null } as const;
+  it("se lit de la pile : rien d'autre ne la décide", () => {
+    expect(prioriteDe({ ...base, statut: "recue", verdict: "à comptabiliser" })).toBe("nouvelle");
+    expect(prioriteDe({ ...base, statut: "recue", status: "capturee" })).toBe("nouvelle");
+    expect(prioriteDe({ ...base, statut: "recue", verdict: "à rapprocher" })).toBe("doute");
+    expect(prioriteDe({ ...base, statut: "recue", doublonDe: "p0" })).toBe("doublon");
+    expect(prioriteDe({ ...base, statut: "retournee" })).toBe("complement");
+    expect(prioriteDe({ ...base, statut: "recue", demandeEnAttente: "suppression" })).toBe(
+      "demande",
+    );
+  });
+  it("une pièce prise en charge n'attend plus rien", () => {
+    expect(prioriteDe({ ...base, statut: "validee" })).toBeNull();
+    expect(prioriteDe({ ...base, statut: "forcee" })).toBeNull();
+  });
+  it("le jour d'arrivée se lit à l'heure du poste", () => {
+    const jour = new Date(2026, 11, 14, 10, 0);
+    expect(arriveeLeJour(new Date(2026, 11, 14, 0, 5).toISOString(), jour)).toBe(true);
+    expect(arriveeLeJour(new Date(2026, 11, 13, 23, 55).toISOString(), jour)).toBe(false);
   });
 });

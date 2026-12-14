@@ -595,7 +595,7 @@
 .cabinet-workspace [data-cab-header="encre"] {
   margin: 0;
   border-radius: 16px;
-  background: #ffffff;
+  background: var(--card);
   color: #182230;
   border: 1px solid var(--border);
 }
@@ -756,7 +756,7 @@
   line-height: 1.7;
 }
 .cabinet-workspace .cab-assistant {
-  background: #ffffff;
+  background: var(--card);
 }
 .cab-day-header {
   display: flex;
@@ -817,7 +817,7 @@
   background: #edbd45;
 }
 .cab-button-secondary {
-  background: #ffffff;
+  background: var(--card);
   color: #344054;
   border-color: #dfe3e9;
 }
@@ -833,7 +833,7 @@
 .cabinet-workspace .cab-metric {
   text-align: start;
   border: 1px solid #e5e8ed;
-  background: #ffffff;
+  background: var(--card);
   border-radius: 12px;
   padding: 20px;
   transition:
@@ -929,7 +929,7 @@
   min-width: 180px;
   max-width: 260px;
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--card);
   padding-block: 0;
 }
 .cab-list-search input {
@@ -960,7 +960,7 @@
   align-items: center;
   text-align: center;
   border: 1px solid #e5e8ed;
-  background: #ffffff;
+  background: var(--card);
   border-radius: 12px;
   padding: 52px 24px;
   min-height: 310px;
@@ -997,7 +997,7 @@
   min-height: 36px;
 }
 .cab-day-aside > section {
-  background: #ffffff;
+  background: var(--card);
   border: 1px solid #e5e8ed;
   border-radius: 12px;
   padding: 20px;
@@ -1090,10 +1090,83 @@
 
 /* Bibliothèque du cabinet : titres courts, commandes directes, données lisibles. */
 .cabinet-workspace {
-  --background: #f7f8f7;
-  --foreground: #17231c;
-  --primary: #17231c;
-  --ring: #167b45;
+  --background: #fafafa;
+  --foreground: #0a0a0a;
+  --card-foreground: #0a0a0a;
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  --muted-foreground: #48484a;
+  --text-2: #48484a;
+  --border: #e8e8ea;
+  --ring: #235340;
+  /* La maquette du 13 décembre 2026 (« Après ») : ses jetons, clairs. */
+  --cb-bg: #fafafa;
+  --cb-sf: #ffffff;
+  --cb-tx: #0a0a0a;
+  --cb-t2: #48484a;
+  --cb-ln: rgb(0 0 0 / 9%);
+  --cb-acc: #235340;
+  --cb-on: #ffffff;
+  --cb-accs: #dcefe3;
+  --cb-ok: #163a2a;
+  --cb-ko: #8f3219;
+  --cb-on-ko: #ffffff;
+  --cb-kos: #f7e3dc;
+  --cb-am: #6e5009;
+  --cb-ams: #f6eac8;
+  --cb-az: #1f4f7e;
+  --cb-azs: #dce8f5;
+}
+/* La maquette, sombre : la comptabilité suit l'apparence choisie (Ink). */
+.dark .cabinet-workspace[data-surface="comptabilite"] {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #161618;
+  --card-foreground: #fafafa;
+  --popover: #161618;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #222225;
+  --secondary-foreground: #fafafa;
+  --muted: #222225;
+  --muted-foreground: #b4b4b8;
+  --accent: #222225;
+  --accent-foreground: #fafafa;
+  --border: #2e2e32;
+  --input: #3a3a3f;
+  --ring: #8bd9a8;
+  --sidebar: #161618;
+  --text-2: #b4b4b8;
+  --line-strong: #3a3a3f;
+  --marigold: #ebcb6b;
+  --signal-ok: #8bd9a8;
+  --signal-warn: #ebcb6b;
+  --signal-stop: #f2a48e;
+  --signal-info: #a3c8ee;
+  --signal-soft: #3a2e0e;
+  --etat-ok: #8bd9a8;
+  --etat-warn: #ebcb6b;
+  --etat-stop: #f2a48e;
+  --etat-info: #a3c8ee;
+  --destructive: #f2a48e;
+  --cb-bg: #0a0a0a;
+  --cb-sf: #161618;
+  --cb-tx: #fafafa;
+  --cb-t2: #b4b4b8;
+  --cb-ln: rgb(255 255 255 / 12%);
+  --cb-acc: #8bd9a8;
+  --cb-on: #0a0a0a;
+  --cb-accs: #173524;
+  --cb-ok: #8bd9a8;
+  --cb-ko: #f2a48e;
+  --cb-on-ko: #0a0a0a;
+  --cb-kos: #3a1c14;
+  --cb-am: #ebcb6b;
+  --cb-ams: #3a2e0e;
+  --cb-az: #a3c8ee;
+  --cb-azs: #152a40;
 }
 .cabinet-workspace .cab-rail a[aria-current="page"] {
   background: #e8f6ed;
@@ -1221,7 +1294,7 @@
   font-weight: 550;
 }
 .cabinet-workspace .cab-view-switch button[aria-pressed="true"] {
-  background: #ffffff;
+  background: var(--card);
   color: #17231c;
   box-shadow: 0 2px 6px rgb(20 45 30 / 7%);
 }
@@ -1231,7 +1304,7 @@
   padding: 10px 16px;
   border: 1px solid #e0e5e1;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--card);
 }
 .cab-client-grid {
   display: grid;
@@ -1243,7 +1316,7 @@
   min-width: 0;
   border: 1px solid #e7ebe7;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--card);
 }
 .cab-client-tile:focus-within {
   border-color: #168b50;
@@ -1278,7 +1351,7 @@
   top: 10px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--card);
   font-size: 11px;
   font-weight: 600;
 }
@@ -1325,7 +1398,7 @@
   gap: 12px;
   padding: 6px 12px;
   border: 1px solid #d9dfda;
-  background: #ffffff;
+  background: var(--card);
   font-size: 12px;
 }
 .cabinet-workspace .cab-surface,
@@ -1334,7 +1407,7 @@
   padding: 24px;
   border: 1px solid #e5eae6;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--card);
 }
 .cab-chart-scroll {
   overflow-x: auto;
@@ -1390,7 +1463,7 @@
   padding: 24px;
   border: 1px solid #e5eae6;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--card);
 }
 .cab-team-person {
   display: flex;
@@ -1510,7 +1583,7 @@
   padding: 40px 24px;
   border: 1px solid #e5eae6;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--card);
   text-align: center;
 }
 .cabinet-workspace .cab-start-icon {
@@ -2215,4 +2288,227 @@
   .cab-pulse {
     animation: none;
   }
+}
+
+/* ── Sombre : les teintes écrites en dur de la comptabilité, rendues à leurs jetons (généré une fois, relu). */
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail {
+  border-color: var(--border);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-brand-mark {
+  background: var(--cb-ams);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail a[aria-current="page"] {
+  background: var(--cb-ams);
+  color: var(--cb-am);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail ul a:hover {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail-footer > :is(a, button) {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail-footer .bg-foreground {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] [data-cab-header="encre"] {
+  color: var(--cb-az);
+}
+.dark
+  .cabinet-workspace[data-surface="comptabilite"]
+  [data-cab-header="encre"]
+  .text-background\/80 {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-table th {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-table tbody tr:hover {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-signal {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-signal[data-tone="ok"] {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-signal[data-tone="warn"] {
+  background: var(--cb-ams);
+  color: var(--cb-am);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-signal[data-tone="stop"] {
+  background: var(--cb-kos);
+  color: var(--cb-ko);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-eyebrow {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-day-summary {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-secondary {
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-secondary:hover {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric:hover {
+  border-color: var(--border);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric-top {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric-top svg {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric-detail {
+  color: var(--foreground);
+}
+.dark
+  .cabinet-workspace[data-surface="comptabilite"]
+  .cab-metric[data-tone="review"]
+  .cab-metric-top
+  svg {
+  color: var(--cb-am);
+}
+.dark
+  .cabinet-workspace[data-surface="comptabilite"]
+  .cab-metric[data-tone="done"]
+  .cab-metric-top
+  svg {
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-tabs button {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-tabs button[aria-pressed="true"] {
+  color: var(--cb-az);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-tabs button span {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-assignees button[aria-pressed="true"] {
+  background: var(--secondary);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-assignees .bg-foreground {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-empty-icon {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-worklist-empty p {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-batch-link a {
+  color: var(--cb-am);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-rail a[aria-current="page"] {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-summary-card {
+  background: var(--secondary);
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-summary-card[data-color="green"] {
+  background: var(--cb-accs);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-summary-card[data-color="violet"] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-summary-card[data-color="peach"] {
+  background: var(--cb-ams);
+  color: var(--cb-am);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-view-switch {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-view-switch button {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-view-switch button[aria-pressed="true"] {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-cover {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-cover[data-status="actif"] {
+  background: var(--cb-accs);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-cover[data-status="propose"] {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-cover[data-status="suspendu"] {
+  background: var(--cb-ams);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-monogram {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-plan {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-dates {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-client-legal {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-chart-data {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-team-avatar {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric[data-tone="done"] {
+  background: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-metric[data-tone="review"] {
+  background: var(--cb-ams);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-start-icon {
+  background: var(--cb-accs);
+  color: var(--cb-ok);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-start-panel > p {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-ligne:hover {
+  background: var(--secondary);
+}
+
+/* Sombre : les teintes posées en classe arbitraire dans les écrans (`bg-[#…]`) suivent les jetons. */
+.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#f"], [class*="bg-[#e"]) {
+  background-color: var(--secondary);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#fff"], .bg-white) {
+  background-color: var(--card);
+}
+.dark
+  .cabinet-workspace[data-surface="comptabilite"]
+  :is([class*="border-[#e"], [class*="border-[#d"]) {
+  border-color: var(--border);
+}
+.dark
+  .cabinet-workspace[data-surface="comptabilite"]
+  :is([class*="text-[#0"], [class*="text-[#1"], [class*="text-[#2"], [class*="text-[#3"]) {
+  color: var(--foreground);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-primary {
+  background: var(--cb-acc);
+  border-color: var(--cb-acc);
+  color: var(--cb-on);
+}
+.dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-primary:hover {
+  background: var(--cb-ok);
 }

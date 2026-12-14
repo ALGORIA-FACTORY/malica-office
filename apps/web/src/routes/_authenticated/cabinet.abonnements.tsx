@@ -1,13 +1,22 @@
 /**
- * Les abonnements des clients vivent dans la page Clients (8 novembre 2026) :
- * la colonne Abonnement, l'onglet Abonnement de chaque fiche, les actions en
- * lot ; la facture Malica, dans la vue Facturation. L'ancienne adresse y mène,
- * pour que les liens et les notifications déjà envoyés ne cassent pas.
+ * Abonnements — l'abonnement de chaque société cliente et ses gestes (lot 9 de la refonte).
+ *
+ * Route fine : elle charge à la demande `AbonnementsDesClients`, un module du web seulement.
+ * Vendre n'entre pas dans l'application Android (`COMMERCE` faux) : l'adresse y mène aux
+ * clients, et le composant n'entre même pas dans le paquet.
  */
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+
+import { COMMERCE } from "@/capabilities/coque";
 
 export const Route = createFileRoute("/_authenticated/cabinet/abonnements")({
-  // Une redirection rendue, pas levée : au chargement direct de l'adresse,
-  // une redirection levée pendant le rendu serveur laissait une erreur vide.
-  component: () => <Navigate to="/cabinet/clients" search={{ vue: "facturation" }} replace />,
+  beforeLoad: () => {
+    if (!COMMERCE) throw redirect({ to: "/cabinet/clients" });
+  },
+  component: __COMMERCE__
+    ? lazyRouteComponent(
+        () => import("@/components/malica/clients/abonnements-des-clients"),
+        "AbonnementsDesClients",
+      )
+    : () => null,
 });

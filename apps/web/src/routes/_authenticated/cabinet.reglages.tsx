@@ -32,8 +32,6 @@ import {
 } from "@/components/malica/dessin-de-fenetre";
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { Interrupteur } from "@/components/malica/interrupteur";
-import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
-import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { MalicaNote, EnTeteCabinet } from "@/components/malica/office-ui";
 import {
   definirPanneauParDefaut,
@@ -490,7 +488,6 @@ function CabinetEtEquipe() {
       </section>
 
       <FuseauDuCabinet />
-      <EquipeEtAcces expert={expert} />
 
       {ouverte === "supervision" ? (
         <FenetreSupervision courant={r} titre={titres.supervision} onFermer={fermer} />
@@ -826,82 +823,6 @@ function ChampPourcent({
         <span className="mt-1.5 text-[12px] text-muted-foreground">%</span>
       </span>
     </label>
-  );
-}
-
-/**
- * L'équipe et ses accès : qui en est, les invitations en attente, inviter et retirer (à
- * l'expert). Elle rejoindra la page Équipe au lot 9 de la refonte.
- */
-function EquipeEtAcces({ expert }: { expert: boolean }) {
-  const { t } = useI18n();
-  const { org } = useCabinet();
-  const [invitation, setInvitation] = useState(false);
-  const membres = useQuery({
-    queryKey: ["cab-members", org.id],
-    queryFn: () => office().collab.members(org.id),
-  });
-  const invitations = useQuery({
-    queryKey: ["cab-invitations", org.id],
-    queryFn: () => office().collab.invitations(org.id),
-  });
-  const enAttente = (invitations.data ?? []).filter(
-    (i) => !i.acceptedAt && i.expiresAt > new Date().toISOString(),
-  );
-  // L'équipe se nomme : le nom donné, l'adresse seulement à défaut (4.4).
-  const noms = (membres.data ?? []).map((m) => m.nom ?? m.email);
-  const titre = t("cab.settings.g.equipe");
-
-  return (
-    <section className="min-w-0 border border-border bg-card">
-      <div className="flex items-center border-b border-border px-4 py-3">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          {titre}
-        </p>
-        <Aide
-          titre={titre}
-          paragraphes={[
-            { texte: t("cab.settings.g.equipe.lede") },
-            { titre: t("cab.settings.invitations"), texte: t("cab.settings.invitations.hint") },
-          ]}
-        />
-      </div>
-      <dl className="divide-y divide-border">
-        <Ligne label={t("cab.settings.collaborateurs")} hint={noms.join(" · ")}>
-          <span className="num text-[13px]">{membres.isPending ? "…" : noms.length}</span>
-        </Ligne>
-        <Ligne
-          label={t("cab.settings.invitations")}
-          hint={enAttente.length > 0 ? enAttente.map((i) => i.email).join(" · ") : undefined}
-        >
-          <span className="flex items-center gap-3">
-            <span className="num text-[13px]">
-              {invitations.isPending ? "…" : enAttente.length}
-            </span>
-            {expert ? (
-              <button
-                type="button"
-                aria-expanded={invitation}
-                onClick={() => setInvitation(!invitation)}
-                className="cab-cible border border-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:border-foreground"
-              >
-                {t("cab.settings.inviter")}
-              </button>
-            ) : null}
-          </span>
-        </Ligne>
-      </dl>
-      {expert ? (
-        <div className="space-y-3 border-t border-border p-3">
-          {invitation ? (
-            <div id="inviter-l-equipe">
-              <InviterLEquipe fermer={() => setInvitation(false)} />
-            </div>
-          ) : null}
-          <RetirerDeLEquipe membres={membres.data ?? []} />
-        </div>
-      ) : null}
-    </section>
   );
 }
 

@@ -26,10 +26,12 @@ import {
   UserRound,
   Users,
   Briefcase,
+  CreditCard,
   Building2,
   type LucideIcon,
 } from "lucide-react";
 
+import { COMMERCE } from "@/capabilities/coque";
 import type { MessageKey } from "@/i18n";
 import type { Droit } from "@malica/socle/ports/repositories";
 
@@ -49,6 +51,10 @@ export interface PageDuCabinet {
   compte?: CompteDuCabinet;
   /** Le badge parle d'une attente (or) plutôt que d'un volume (encre). */
   attente?: boolean;
+  /** La page s'ouvre par l'en-tête (un bouton, la cloche), pas par un onglet de la section. */
+  enTete?: boolean;
+  /** La page vend (offres, prix) : absente de l'application installée (`COMMERCE`). */
+  commerce?: boolean;
 }
 
 type CleDeSection = "quotidien" | "dossiers" | "cabinet" | "reglages";
@@ -92,6 +98,7 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         icon: MessageSquare,
         compte: "conseil",
         attente: true,
+        enTete: true,
       },
       {
         to: "/cabinet/notifications",
@@ -99,6 +106,7 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         icon: Bell,
         compte: "nonLues",
         attente: true,
+        enTete: true,
       },
     ],
   },
@@ -122,6 +130,13 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         aussi: LIVRES_DU_DOSSIER,
       },
       { to: "/cabinet/export", label: "cab.nav.export", icon: Download },
+      {
+        to: "/cabinet/abonnements",
+        label: "cab.nav.abonnements",
+        icon: CreditCard,
+        droit: "cabinet.abonnements",
+        commerce: true,
+      },
     ],
   },
   {
@@ -134,6 +149,12 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         label: "cab.nav.pilotage",
         icon: Gauge,
         droit: "cabinet.indicateurs",
+      },
+      {
+        to: "/cabinet/equipe",
+        label: "cab.nav.equipe",
+        icon: Users,
+        droit: "cabinet.equipe",
       },
       {
         to: "/cabinet/roles",
@@ -212,6 +233,7 @@ export function pageDeLAdresse(
 
 /** La page est-elle ouverte à ces droits ? Une page sans droit l'est à tout membre. */
 function pageOuverte(page: PageDuCabinet, droits: readonly Droit[]): boolean {
+  if (page.commerce && !COMMERCE) return false;
   return !page.droit || droits.includes(page.droit);
 }
 
