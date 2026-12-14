@@ -84,7 +84,12 @@ export type TonDuLivre = "ok" | "am" | "ko" | "az";
 export function TuilesDuLivre({
   tuiles,
 }: {
-  tuiles: ReadonlyArray<{ cle: string; intitule: ReactNode; valeur: ReactNode; ton?: TonDuLivre }>;
+  tuiles: ReadonlyArray<{
+    cle: string;
+    intitule: ReactNode;
+    valeur: ReactNode;
+    ton?: TonDuLivre | undefined;
+  }>;
 }) {
   return (
     <div className="cb-livre-tuiles">

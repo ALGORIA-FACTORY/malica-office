@@ -22,6 +22,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { FormulaireDuCours, type CoursAEnregistrer } from "@/components/malica/cours-de-change";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { Fleche } from "@/components/malica/fleche";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
@@ -157,7 +158,7 @@ function CabinetCours() {
               </span>,
               <span key="v" className="num">
                 {c.unite > 1 ? `${c.unite} ` : ""}
-                {c.devise} → {c.versDevise}
+                {c.devise} <Fleche /> {c.versDevise}
               </span>,
               <span key="s" dir="auto">
                 {c.libelleOrigine} · {c.source}

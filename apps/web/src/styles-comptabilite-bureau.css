@@ -4282,7 +4282,7 @@
   align-items: center;
   gap: 4px;
 }
-[data-surface="comptabilite"] .cb-tuile-choix select {
+[data-surface="comptabilite"] .cb-tuile-choix :is(select, input) {
   height: 18px;
   min-height: 0;
   padding: 0;
@@ -4293,7 +4293,7 @@
   color: inherit;
   font: inherit;
 }
-[data-surface="comptabilite"] .cb-tuile-choix select:focus-visible {
+[data-surface="comptabilite"] .cb-tuile-choix :is(select, input):focus-visible {
   outline: 2px solid var(--cb-tx);
   outline-offset: 1px;
 }
@@ -4304,4 +4304,82 @@
   height: 28px;
   border: 1px solid var(--cb-ln);
   border-radius: 8px;
+}
+
+/* ───────────────────────────────────────────── Banque : une paire relevé ↔ écriture */
+[data-surface="comptabilite"] .cb-paires {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-paire {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--cb-bg);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-paire-face {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-paire-cote {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-surface="comptabilite"] .cb-paire-titre {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-paire-libelle {
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-paire-date {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-paire-cote strong {
+  font-size: 18px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-paire-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-paire-score > span:first-child {
+  color: var(--cb-ton);
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-paire-jauge {
+  display: block;
+  overflow: hidden;
+  width: 80px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-paire-jauge > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cb-ton);
+}
+[data-surface="comptabilite"] .cb-paire-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
