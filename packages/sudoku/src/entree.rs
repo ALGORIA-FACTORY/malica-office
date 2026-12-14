@@ -17,6 +17,11 @@ pub struct Entree {
     /// `diagnostiquer`) ; au-delà, l'essai reste sans réponse. Une trace : aucune décision.
     #[serde(default)]
     pub plafond_du_diagnostic: Option<u64>,
+    /// Les essais en mode ombre (`lecture.ombre_decoupe_multiple`, Lot 2 du 14 décembre
+    /// 2026) : lus et transmis, sans aucun effet au Lot 2.
+    #[serde(default)]
+    #[allow(dead_code)] // réservé : le mode ombre du Lot 3 le lira
+    pub ombre: Option<Ombre>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -385,6 +390,38 @@ pub struct Pack {
     /// qu'à NOMMER la part exonérée d'une exonération partielle prouvée par les lignes.
     #[serde(default)]
     pub taux_nuls: HashMap<String, Vec<String>>,
+    /// Le lexique des lignes d'articles (`ref.lexique_des_lignes`, Lot 2 du 14 décembre
+    /// 2026) : ce que le moteur reconnaît d'écrit sur une rangée. Absent : la preuve `lignes`
+    /// n'est pas évaluée (aucune valeur de repli dans le moteur).
+    #[serde(default)]
+    pub lexique_des_lignes: Option<LexiqueDesLignes>,
+}
+
+/// Le lexique des lignes, par genre (`ref.lexique_des_lignes.genre`).
+#[derive(Deserialize, Clone, Default)]
+pub struct LexiqueDesLignes {
+    /// Le motif d'un pourcentage écrit (« 19% », « (10%) ») : groupes `e` (entier), `d`
+    /// (décimales) ou `e2` (« %7 »).
+    #[serde(default)]
+    pub motif_pourcentage: Option<String>,
+    /// Les marques d'un pourcentage (« % »), sur le jeton ou en tête du suivant.
+    #[serde(default)]
+    pub marques_pourcentage: Vec<String>,
+    /// Ce qui ouvre et ferme l'annotation d'une remise dans une désignation (« ( », « ) »).
+    #[serde(default)]
+    pub annotations_ouvrantes: Vec<String>,
+    #[serde(default)]
+    pub annotations_fermantes: Vec<String>,
+    /// Les mots d'une seule lettre qu'une désignation porte légitimement.
+    #[serde(default)]
+    pub mots_d_une_lettre: Vec<String>,
+    /// Réservés (Lot 2b, mode ombre) : vides, sans effet au Lot 2.
+    #[serde(default)]
+    #[allow(dead_code)] // réservé au Lot 2b
+    pub operateurs_produit: Vec<String>,
+    #[serde(default)]
+    #[allow(dead_code)] // réservé au Lot 2b
+    pub prefixes_taux: Vec<String>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -409,4 +446,12 @@ pub struct ChargePack {
     pub taux_ppm: Option<i64>,
     #[serde(default)]
     pub assiette_tva: bool,
+}
+
+/// Les essais en mode ombre : chacun, allumé, ne change jamais la décision active.
+#[derive(Deserialize, Clone, Default)]
+pub struct Ombre {
+    #[serde(default)]
+    #[allow(dead_code)] // réservé : le mode ombre du Lot 3 le lira
+    pub decoupe_multiple: bool,
 }

@@ -805,7 +805,7 @@
    }
   ]
  },
- "pack": {
+ "pack": {"lexique_des_lignes": {"motif_pourcentage": "^\\(?(?:(?<e>\\d+)(?:[.,](?<d>\\d+))?%|%(?<e2>\\d+))\\)?[.,;]?$", "marques_pourcentage": ["%"], "annotations_ouvrantes": ["("], "annotations_fermantes": [")"], "mots_d_une_lettre": ["a", "d", "l", "x", "y", "à"], "operateurs_produit": [], "prefixes_taux": []}, 
   "decimales": 3,
   "tolerance": 1,
   "baremes": {

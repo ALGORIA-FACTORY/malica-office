@@ -23,6 +23,7 @@ import {
   GRILLE_DE_LA_LECTURE_CITEE,
   jetonsDuSudoku,
   jourDeLaLecture,
+  lexiqueDesLignes,
   lireLeContexteDuSudoku,
   modeDuSudoku,
   resoudreLaPiece,
@@ -808,6 +809,31 @@ interface Verite {
   tva?: Record<string, number>;
 }
 
+describe("sudoku — le lexique des lignes (Lot 2)", () => {
+  it("sans ligne en base, aucun lexique : le moteur n'évalue pas la preuve des lignes", () => {
+    assert.deepEqual(lexiqueDesLignes([]), {});
+  });
+
+  it("chaque genre est un ensemble rangé par point de code, sans repli pour un genre vide", () => {
+    const lu = lexiqueDesLignes([
+      { genre: "mot_d_une_lettre", forme: "à" },
+      { genre: "mot_d_une_lettre", forme: "x" },
+      { genre: "mot_d_une_lettre", forme: "a" },
+      { genre: "marque_pourcentage", forme: "%" },
+    ]);
+    assert.deepEqual(lu, {
+      lexique_des_lignes: {
+        marques_pourcentage: ["%"],
+        annotations_ouvrantes: [],
+        annotations_fermantes: [],
+        mots_d_une_lettre: ["a", "x", "à"],
+        operateurs_produit: [],
+        prefixes_taux: [],
+      },
+    });
+  });
+});
+
 describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () => {
   let contexte: ContexteDuSudoku;
   let pool: pg.Pool;
@@ -857,6 +883,19 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
       );
       assert.deepEqual(ecarts, [], `${nom} : dates en retard sur la production`);
     }
+  });
+
+  it("le lexique des lignes en base est celui des épreuves du moteur, et l'ombre est éteinte", () => {
+    // Le Lot 2 ne change aucune décision : le lexique en base reprend à l'identique ce que le
+    // moteur écrivait en dur, et `lecture.ombre_decoupe_multiple` vaut 0.
+    assert.deepEqual(contexte.pack.lexique_des_lignes, lire("lexique_des_lignes_tn.json"));
+    assert.deepEqual(contexte.ombre, { decoupe_multiple: false });
+    const l01 = contexte.grille.preuves.find((p) => p.code === "L01");
+    assert.deepEqual((l01?.expression as { formes?: unknown } | undefined)?.formes, [
+      "produit",
+      "produit_remise",
+      "produit_ttc",
+    ]);
   });
 
   const jouer = (plan: readonly PageToken[]) =>

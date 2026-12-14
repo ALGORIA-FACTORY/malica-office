@@ -131,12 +131,36 @@ export interface Grille {
   readonly titres?: readonly string[];
 }
 
+/** Ce que le moteur reconnaît d'écrit sur une rangée d'articles, par genre. */
+export interface LexiqueDesLignes {
+  /** Groupes nommés `e` (entier), `d` (décimales) ou `e2` (« %7 »). */
+  readonly motif_pourcentage?: string;
+  readonly marques_pourcentage: readonly string[];
+  readonly annotations_ouvrantes: readonly string[];
+  readonly annotations_fermantes: readonly string[];
+  readonly mots_d_une_lettre: readonly string[];
+  /** Réservés au Lot 2b (mode ombre) : vides, sans effet. */
+  readonly operateurs_produit: readonly string[];
+  readonly prefixes_taux: readonly string[];
+}
+
+/** Les essais en mode ombre : allumés, ils ne changent jamais la décision active. */
+export interface OmbreDuSudoku {
+  /** La découpe multiple (Lot 3) ; sans effet tant que le Lot 3 n'existe pas. */
+  readonly decoupe_multiple: boolean;
+}
+
 export interface PackDuSudoku {
   readonly decimales: number;
   readonly tolerance: number;
   readonly baremes: Readonly<Record<string, readonly { code: string; ppm: number }[]>>;
   /** Les codes des taux nuls de chaque barème : ils nomment la part exonérée, jamais un calcul. */
   readonly taux_nuls?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Le lexique des lignes (`ref.lexique_des_lignes`). Absent : la preuve `lignes` n'est pas
+   * évaluée (le moteur n'a aucune valeur de repli).
+   */
+  readonly lexique_des_lignes?: LexiqueDesLignes;
   readonly charges: readonly {
     code: string;
     /** Le montant standard ; gardé pour compatibilité, il compte parmi les admis. */
@@ -221,6 +245,8 @@ export interface EntreeDuSudoku {
   readonly plafond?: number;
   /** Plafond de chaque recherche du diagnostic d'une abstention (trace) ; défaut du moteur sinon. */
   readonly plafond_du_diagnostic?: number;
+  /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
+  readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
   readonly texte_exact?: boolean;
   /** Les jetons viennent d'un lecteur génératif (un modèle de vision) : ses sommes ne se prouvent pas seules. */
@@ -329,7 +355,10 @@ export interface SortieDuSudoku {
       | "somme_en_ecart"
       | "plusieurs_sommes"
       | "hors_budget"
-      | "aucune_rangee";
+      | "aucune_rangee"
+      | "lexique_absent"
+      | "lexique_incomplet"
+      | "lexique_illisible";
     /** Les montants lus forts qu'aucune ligne ni aucun champ ne cite, avec la raison de leur rangée. */
     readonly montants_non_cites?: readonly MontantNonCite[];
     /** Lignes prouvées : les appuis de chaque montant sont disjoints, le montant exclu. */

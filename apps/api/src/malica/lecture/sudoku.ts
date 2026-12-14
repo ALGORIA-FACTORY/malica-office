@@ -49,7 +49,9 @@ import {
   type Grille,
   type JetonDuSudoku,
   type LectureDeMontant,
+  type LexiqueDesLignes,
   type MarqueDuSudoku,
+  type OmbreDuSudoku,
   type PackDuSudoku,
   type RefDeJeton,
   type SortieDuSudoku,
@@ -371,6 +373,11 @@ function decoupesDe(
 export interface ContexteDuSudoku {
   /** Le jour où les règles se lisent : la date de la pièce, à défaut sa réception. */
   readonly jour: string;
+  /**
+   * Les essais en mode ombre (`lecture.ombre_decoupe_multiple`) : transmis au moteur, sans
+   * effet sur la décision. Absent : aucun essai.
+   */
+  readonly ombre?: OmbreDuSudoku;
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -475,6 +482,7 @@ export async function lireLeContexteDuSudoku(
     titres,
     motifs,
     grillesDesTypes,
+    lexique,
   ] = await Promise.all([
     // Chaque champ avec la famille d'experts de son concept, et sa parcelle : l'anneau 3
     // lit les champs que nulle preuve ne lit, par leur famille (`ref.concepts.expert`).
@@ -514,7 +522,8 @@ export async function lireLeContexteDuSudoku(
         where pack_version_id = $1
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
-                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre')
+                       'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
+                       'lecture.ombre_decoupe_multiple')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -625,6 +634,15 @@ export async function lireLeContexteDuSudoku(
         order by code`,
       [packId, jour],
     ),
+    // Le lexique des lignes d'articles (migration 20261231669200) : ce que le moteur reconnaît
+    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli.
+    db.query<{ genre: string; forme: string }>(
+      `select genre, forme from ref_lexique_des_lignes_v
+        where pack_version_id = $1
+          and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+        order by genre, forme`,
+      [packId, jour],
+    ),
   ]);
   const titresDesGrilles = titres.rows.filter((t) => t.domaine !== "date_hors_piece");
 
@@ -732,6 +750,7 @@ export async function lireLeContexteDuSudoku(
           : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
+      ...lexiqueDesLignes(lexique.rows),
       charges: [...parCode.values()],
       formats: Object.fromEntries(formats.rows.map((f) => [f.kind, f.pattern])),
       apparences: Object.fromEntries(
@@ -765,6 +784,35 @@ export async function lireLeContexteDuSudoku(
       .map((t) => t.forme)
       .filter((forme) => !reperesDeDate.some((r) => comparable(r) === comparable(forme))),
     grillesDesTypes: grillesDesTypes.rows,
+    ombre: { decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1 },
+  };
+}
+
+/**
+ * Le lexique des lignes du pack, par genre. Sans ligne en base, rien : le moteur n'évalue
+ * alors pas la preuve `lignes` (il n'a aucune valeur de repli).
+ */
+export function lexiqueDesLignes(
+  lignes: readonly { readonly genre: string; readonly forme: string }[],
+): { lexique_des_lignes?: LexiqueDesLignes } {
+  if (lignes.length === 0) return {};
+  // Un ensemble par genre, rangé par point de code : la collation de la base n'y entre pas.
+  const de = (genre: string) =>
+    lignes
+      .filter((l) => l.genre === genre)
+      .map((l) => l.forme)
+      .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+  const motif = de("motif_pourcentage")[0];
+  return {
+    lexique_des_lignes: {
+      ...(motif === undefined ? {} : { motif_pourcentage: motif }),
+      marques_pourcentage: de("marque_pourcentage"),
+      annotations_ouvrantes: de("annotation_ouvrante"),
+      annotations_fermantes: de("annotation_fermante"),
+      mots_d_une_lettre: de("mot_d_une_lettre"),
+      operateurs_produit: de("operateur_produit"),
+      prefixes_taux: de("prefixe_taux"),
+    },
   };
 }
 
@@ -988,6 +1036,7 @@ export function resoudreLaPiece(
     ...(marques?.length ? { marques } : {}),
     ...(texteExact ? { texte_exact: true } : {}),
     ...(lecteurGeneratif ? { lecteur_generatif: true } : {}),
+    ...(contexte.ombre ? { ombre: contexte.ombre } : {}),
   };
   // Une preuve peut nommer le champ (`si_annoncee`) dont le libellé doit se lire sur la pièce pour
   // que sa variante serve : sans lui, la variante prouverait ce que sa jumelle prouve déjà, et la

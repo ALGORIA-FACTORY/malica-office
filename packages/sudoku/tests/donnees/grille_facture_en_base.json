@@ -1226,7 +1226,7 @@
    {
     "code": "L01",
     "expression": {
-     "op": "lignes",
+     "op": "lignes", "formes": ["produit", "produit_remise", "produit_ttc"],
      "prix": "prix_unitaire_ht",
      "taux": "taux_tva_ligne?",
      "total": "total_ht",
@@ -1563,7 +1563,7 @@
    "فاتورة"
   ]
  },
- "pack": {
+ "pack": {"lexique_des_lignes": {"motif_pourcentage": "^\\(?(?:(?<e>\\d+)(?:[.,](?<d>\\d+))?%|%(?<e2>\\d+))\\)?[.,;]?$", "marques_pourcentage": ["%"], "annotations_ouvrantes": ["("], "annotations_fermantes": [")"], "mots_d_une_lettre": ["a", "d", "l", "x", "y", "à"], "operateurs_produit": [], "prefixes_taux": []}, 
   "decimales": 3,
   "tolerance": 1,
   "confiance_du_texte": 0.96,

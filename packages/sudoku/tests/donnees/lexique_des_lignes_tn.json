@@ -1,0 +1,9 @@
+{
+  "motif_pourcentage": "^\\(?(?:(?<e>\\d+)(?:[.,](?<d>\\d+))?%|%(?<e2>\\d+))\\)?[.,;]?$",
+  "marques_pourcentage": ["%"],
+  "annotations_ouvrantes": ["("],
+  "annotations_fermantes": [")"],
+  "mots_d_une_lettre": ["a", "d", "l", "x", "y", "à"],
+  "operateurs_produit": [],
+  "prefixes_taux": []
+}
