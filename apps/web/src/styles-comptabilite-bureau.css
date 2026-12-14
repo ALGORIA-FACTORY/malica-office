@@ -4276,3 +4276,24 @@
     display: none !important;
   }
 }
+/* Une tuile dont l'intitulé se choisit (l'exercice de la dotation). */
+[data-surface="comptabilite"] .cb-tuile-choix {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+[data-surface="comptabilite"] .cb-tuile-choix select {
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  line-height: 18px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+[data-surface="comptabilite"] .cb-tuile-choix select:focus-visible {
+  outline: 2px solid var(--cb-tx);
+  outline-offset: 1px;
+}
