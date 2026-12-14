@@ -15,11 +15,15 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { FormulaireDuCours, type CoursAEnregistrer } from "@/components/malica/cours-de-change";
-import { EmptyState, EnTeteCabinet, MalicaNote, SectionTitle } from "@/components/malica/office-ui";
+import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { MalicaNote } from "@/components/malica/office-ui";
+import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -49,6 +53,7 @@ function CabinetCours() {
   const [date, setDate] = useState("");
   const [source, setSource] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  const [saisie, setSaisie] = useState(false);
 
   useMalicaPanel(<MalicaNote>{t("cab.cours.malica")}</MalicaNote>, [locale]);
 
@@ -89,125 +94,162 @@ function CabinetCours() {
   const champ =
     "h-[48px] border border-border bg-background px-2 text-[14px] font-normal text-foreground";
 
+  const liste = cours.data?.cours ?? [];
+  // Le dernier cours de chaque devise, du plus récent au plus ancien : les tuiles en montrent deux.
+  const derniers = [...liste]
+    .sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0))
+    .filter((c, i, tous) => tous.findIndex((d) => d.devise === c.devise) === i);
+
   return (
-    <div className="space-y-6">
-      <EnTeteCabinet surtitre={t("cab.cours.surtitre")} titre={t("cab.cours.titre")} />
+    <div className="cb-page">
+      <EnteteDesLivres
+        gestes={
+          <button type="button" className="cb-bouton" data-plein="" onClick={() => setSaisie(true)}>
+            <Plus className="h-4 w-4" aria-hidden />
+            {t("cab.cours.nouveau")}
+          </button>
+        }
+      />
 
-      <section className="space-y-3" aria-labelledby="cours-nouveau">
-        <SectionTitle>
-          <span id="cours-nouveau">{t("cab.cours.nouveau")}</span>
-        </SectionTitle>
-        <div className="grid gap-2.5 sm:grid-cols-4">
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
-            {t("cab.cours.devise")}
-            <select
-              value={devise}
-              onChange={(e) => choisir(setDevise, e.target.value)}
-              className={champ}
-            >
-              <option value="">—</option>
-              {devises.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
-            {t("cab.cours.vers")}
-            <select
-              value={vers}
-              onChange={(e) => choisir(setVers, e.target.value)}
-              className={champ}
-            >
-              <option value="">—</option>
-              {devises.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
-            {t("cab.cours.date")}
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => choisir(setDate, e.target.value)}
-              className={`num ${champ}`}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
-            {t("cab.cours.source")}
-            <select
-              value={source}
-              onChange={(e) => choisir(setSource, e.target.value)}
-              className={champ}
-            >
-              <option value="">—</option>
-              {sources.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.code} — {s.nom}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {pret ? (
-          <FormulaireDuCours
-            devise={devise}
-            vers={vers}
-            enCours={saisir.isPending}
-            portees={["cabinet"]}
-            faitLe={saisir.isSuccess ? saisir.submittedAt : 0}
-            onEnregistrer={(c) => saisir.mutate(c)}
-          />
-        ) : null}
-        {erreur ? (
-          <p role="alert" className="text-[12.5px] text-signal-stop">
-            {erreur}
-          </p>
-        ) : null}
-      </section>
+      <TuilesDuLivre
+        tuiles={[
+          { cle: "devises", intitule: t("cab.cours.kpi.devises"), valeur: derniers.length },
+          ...[0, 1].map((n) => {
+            const c = derniers[n];
+            return {
+              cle: `devise-${n}`,
+              intitule: c?.devise ?? "—",
+              valeur: c ? montant(c.taux, locale) : "—",
+            };
+          }),
+          {
+            cle: "dernier",
+            intitule: t("cab.cours.kpi.dernier"),
+            valeur: derniers[0] ? dateEnChiffres(derniers[0].date, locale) : "—",
+          },
+        ]}
+      />
 
-      <section className="space-y-3">
-        <SectionTitle>{t("cab.cours.titre")}</SectionTitle>
-        {cours.isPending ? (
-          <EmptyState>{t("common.loading")}</EmptyState>
-        ) : cours.isError ? (
-          <EmptyState>{texteDeLErreur(cours.error, OU, t("common.error"))}</EmptyState>
-        ) : (cours.data?.cours ?? []).length === 0 ? (
-          <EmptyState>{t("cab.cours.vide")}</EmptyState>
-        ) : (
-          <ul className="grid gap-px border border-border bg-border text-[13px]">
-            {cours.data!.cours.map((c) => (
-              <li
-                key={c.id}
-                className="grid grid-cols-2 gap-2 bg-card px-3 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,2fr)]"
-              >
-                <span className="num">{dateEnChiffres(c.date, locale)}</span>
-                <span className="num text-end sm:text-start" dir="ltr">
-                  {t("cab.cours.applique", {
-                    unite: String(c.unite),
-                    devise: c.devise,
-                    taux: montant(c.taux, locale),
-                    vers: c.versDevise,
-                    source: c.source,
-                    date: dateEnChiffres(c.date, locale),
-                  })}
-                </span>
-                <span
-                  className="col-span-2 text-muted-foreground sm:col-span-1 sm:text-end"
-                  dir="auto"
+      {cours.isPending ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : cours.isError ? (
+        <p role="alert" className="text-[13px] text-signal-stop">
+          {texteDeLErreur(cours.error, OU, t("common.error"))}
+        </p>
+      ) : liste.length === 0 ? (
+        <p className="cb-vide">{t("cab.cours.vide")}</p>
+      ) : (
+        <TableauDuLivre
+          legende={t("cab.cours.titre")}
+          colonnes={[
+            { titre: t("cab.cours.date"), largeur: "120px" },
+            { titre: t("cab.cours.devise"), largeur: "120px" },
+            { titre: t("cab.cours.source"), largeur: "minmax(0,1fr)" },
+            { titre: t("cab.cours.col.cours"), largeur: "160px", fin: true, chiffres: true },
+          ]}
+          lignes={liste.map((c) => ({
+            cle: c.id,
+            cellules: [
+              <span key="d" className="num">
+                {dateEnChiffres(c.date, locale)}
+              </span>,
+              <span key="v" className="num">
+                {c.unite > 1 ? `${c.unite} ` : ""}
+                {c.devise} → {c.versDevise}
+              </span>,
+              <span key="s" dir="auto">
+                {c.libelleOrigine} · {c.source}
+                {c.motif ? ` · ${c.motif}` : ""}
+              </span>,
+              montant(c.taux, locale),
+            ],
+          }))}
+        />
+      )}
+
+      {saisie ? (
+        <FenetreLaterale
+          titre={t("cab.cours.nouveau")}
+          lede={t("cab.cours.surtitre")}
+          onFermer={() => setSaisie(false)}
+        >
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
+                {t("cab.cours.devise")}
+                <select
+                  value={devise}
+                  onChange={(e) => choisir(setDevise, e.target.value)}
+                  className={champ}
                 >
-                  {c.libelleOrigine}
-                  {c.motif ? ` · ${c.motif}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                  <option value="">—</option>
+                  {devises.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
+                {t("cab.cours.vers")}
+                <select
+                  value={vers}
+                  onChange={(e) => choisir(setVers, e.target.value)}
+                  className={champ}
+                >
+                  <option value="">—</option>
+                  {devises.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
+                {t("cab.cours.date")}
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => choisir(setDate, e.target.value)}
+                  className={`num ${champ}`}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
+                {t("cab.cours.source")}
+                <select
+                  value={source}
+                  onChange={(e) => choisir(setSource, e.target.value)}
+                  className={champ}
+                >
+                  <option value="">—</option>
+                  {sources.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.code} — {s.nom}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {pret ? (
+              <FormulaireDuCours
+                devise={devise}
+                vers={vers}
+                enCours={saisir.isPending}
+                portees={["cabinet"]}
+                faitLe={saisir.isSuccess ? saisir.submittedAt : 0}
+                onEnregistrer={(c) => saisir.mutate(c)}
+              />
+            ) : null}
+            {erreur ? (
+              <p role="alert" className="text-[12.5px] text-signal-stop">
+                {erreur}
+              </p>
+            ) : null}
+          </div>
+        </FenetreLaterale>
+      ) : null}
     </div>
   );
 }

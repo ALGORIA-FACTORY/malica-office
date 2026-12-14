@@ -3207,6 +3207,9 @@ export const ar: Dict = {
   "cab.cours.corriger": "تصحيح السعر",
   "cab.cours.applique": "{unite} {devise} = {taux} {vers} · {source} · {date}",
   "cab.cours.tous": "كل الأسعار",
+  "cab.cours.kpi.devises": "العملات",
+  "cab.cours.kpi.dernier": "آخر سعر",
+  "cab.cours.col.cours": "السعر",
   "cab.cours.titre": "أسعار الصرف",
   "cab.cours.surtitre": "الأسعار التي تقرؤها ملفاتك",
   "cab.cours.malica":

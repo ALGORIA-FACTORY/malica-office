@@ -3480,6 +3480,9 @@ export const fr = {
   "cab.cours.corriger": "Corriger le taux",
   "cab.cours.applique": "{unite} {devise} = {taux} {vers} · {source} · {date}",
   "cab.cours.tous": "Tous les cours",
+  "cab.cours.kpi.devises": "Devises",
+  "cab.cours.kpi.dernier": "Dernier cours",
+  "cab.cours.col.cours": "Cours",
   "cab.cours.titre": "Cours de change",
   "cab.cours.surtitre": "Les cours que vos dossiers lisent",
   "cab.cours.malica":

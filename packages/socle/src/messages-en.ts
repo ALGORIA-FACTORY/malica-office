@@ -3383,6 +3383,9 @@ export const en: Dict = {
   "cab.cours.corriger": "Correct the rate",
   "cab.cours.applique": "{unite} {devise} = {taux} {vers} · {source} · {date}",
   "cab.cours.tous": "All rates",
+  "cab.cours.kpi.devises": "Currencies",
+  "cab.cours.kpi.dernier": "Latest rate",
+  "cab.cours.col.cours": "Rate",
   "cab.cours.titre": "Exchange rates",
   "cab.cours.surtitre": "The rates your files read",
   "cab.cours.malica":
