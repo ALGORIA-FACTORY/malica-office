@@ -6180,7 +6180,7 @@ export const ar: Dict = {
   "cab.cli.titre": "الحرفاء",
   "cab.cli.panel":
     "صفحة واحدة لكل حريف: البطاقة الجبائية، المسيّر والمقاعد، التكليف والأتعاب، والاشتراك. لا شيء يُفوتر قبل انضمام المسيّر.",
-  "cab.cli.importer": "استيراد قائمة",
+  "cab.cli.importer": "استيراد",
   "cab.cli.ajouter": "إضافة حريف",
   "cab.cli.filtres": "ما تبقّى إنجازه",
   "cab.cli.filtre.sanscollab": "بدون متعاون",

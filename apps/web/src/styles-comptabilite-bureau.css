@@ -2685,6 +2685,24 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Ouvrir et Affecter : des boutons cerclés de la maquette, sur le fond de la carte. */
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-bouton[data-contour] {
+  background: var(--cb-sf);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+}
+/* Une pastille longue reste dans sa colonne : elle se coupe en points de suspension. */
+[data-surface="comptabilite"] .cb-table-clients-ligne > *,
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-table-clients-sous {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-surface="comptabilite"] .cb-table-clients-ligne .cb-etiq {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 [data-surface="comptabilite"] .cb-table-clients-sous {
   display: flex;
   flex-wrap: wrap;

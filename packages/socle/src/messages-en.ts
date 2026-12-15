@@ -6463,7 +6463,7 @@ export const en: Dict = {
   "cab.cli.titre": "Clients",
   "cab.cli.panel":
     "One page per client: tax profile, owner and seats, mandate and fees, subscription. Nothing is billed until the owner joins.",
-  "cab.cli.importer": "Import a list",
+  "cab.cli.importer": "Import",
   "cab.cli.ajouter": "Add a client",
   "cab.cli.filtres": "What's left to do",
   "cab.cli.filtre.sanscollab": "No team member",

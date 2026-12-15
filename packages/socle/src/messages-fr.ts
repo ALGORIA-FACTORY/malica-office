@@ -6685,7 +6685,7 @@ export const fr = {
   "cab.cli.titre": "Clients",
   "cab.cli.panel":
     "Une seule page pour chaque client : sa fiche fiscale, son dirigeant et ses places, son mandat et ses honoraires, son abonnement. Rien n'est facturé tant que le dirigeant n'a pas rejoint.",
-  "cab.cli.importer": "Importer une liste",
+  "cab.cli.importer": "Importer",
   "cab.cli.ajouter": "Ajouter un client",
   "cab.cli.filtres": "Ce qui reste à faire",
   "cab.cli.filtre.sanscollab": "Sans collaborateur",
