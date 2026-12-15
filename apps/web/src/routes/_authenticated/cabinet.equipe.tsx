@@ -21,19 +21,26 @@ import { useState } from "react";
 
 import { AffecterUnDossier } from "@/components/malica/affecter-un-dossier";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { useChargeDuCabinet, type ChargeDUnMembre } from "@/hooks/use-charge-du-cabinet";
 import { useMonAcces } from "@/hooks/use-mon-acces";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { nomDuDroit } from "@/lib/droits-lisibles";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
 import { etatDeCharge } from "@/lib/pilotage";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
+
+/** Les trois rôles d'une équipe, dans l'ordre de la maquette. */
+const ROLES_DE_L_EQUIPE: ReadonlyArray<readonly [string, MessageKey]> = [
+  ["expert", "cab.equipe.role.expert"],
+  ["collaborateur", "cab.rail.role.collaborateur"],
+  ["assistant", "cab.rail.role.assistant"],
+];
 
 export const Route = createFileRoute("/_authenticated/cabinet/equipe")({
   component: CabinetEquipe,
@@ -193,7 +200,7 @@ function CabinetEquipe() {
         </ul>
       )}
 
-      <section className="cb-carte cb-journal" aria-labelledby="journal-des-affectations">
+      <section className="cb-carte cb-affectations" aria-labelledby="journal-des-affectations">
         <h2 id="journal-des-affectations">{t("cab.pil.journal.titre")}</h2>
         {affectations.length === 0 ? (
           <p className="cb-note">{t("cab.pil.journal.vide")}</p>
@@ -217,13 +224,13 @@ function CabinetEquipe() {
       </section>
 
       {fenetre?.quoi === "inviter" ? (
-        <FenetreLaterale titre={t("cab.equipe.inviter")} onFermer={fermer}>
+        <FenetreDuGeste titre={t("cab.equipe.inviter")} onFermer={fermer}>
           <div id="inviter-l-equipe">
             <InviterLEquipe fermer={fermer} />
           </div>
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : fenetre?.quoi === "affecter" ? (
-        <FenetreLaterale
+        <FenetreDuGeste
           titre={t("cab.pil.affecter.titre")}
           lede={t("cab.pil.affecter.doctrine")}
           onFermer={fermer}
@@ -234,11 +241,11 @@ function CabinetEquipe() {
             affectations={affectations}
             collaborateur={fenetre.collaborateur}
           />
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : fenetre?.quoi === "retirer" ? (
-        <FenetreLaterale titre={t("cab.equipe.retirer.titre")} onFermer={fermer}>
+        <FenetreDuGeste titre={t("cab.equipe.retirer.titre")} onFermer={fermer}>
           <RetirerDeLEquipe membres={[fenetre.membre]} />
-        </FenetreLaterale>
+        </FenetreDuGeste>
       ) : null}
     </div>
   );
@@ -385,6 +392,20 @@ function CarteDuMembre({
         ) : null}
       </div>
 
+      {estExpert ? null : (
+        // Le rôle se lit ici ; aucun geste ne le change encore depuis l'écran.
+        <div className="cb-membre-ligne">
+          <span>{t("cab.equipe.roles")}</span>
+          <span className="cb-membre-roles">
+            {ROLES_DE_L_EQUIPE.map(([code, cle]) => (
+              <span key={code} aria-current={m.role === code || undefined}>
+                {t(cle)}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+
       {droits ? (
         <div className="cb-membre-ligne">
           <span>{t("cab.equipe.gestes")}</span>
@@ -397,7 +418,7 @@ function CarteDuMembre({
               <button
                 key={droit}
                 type="button"
-                className="cb-geste"
+                className="cb-membre-geste"
                 aria-pressed={effectif}
                 disabled={estExpert || !duRole || reglageEnCours}
                 onClick={() =>

@@ -87,7 +87,7 @@ describe("les gestes de l'équipe suivent le rôle (H-01)", () => {
   it("l'expert garde Modifier ; inviter et retirer vivent sur la page Équipe", async () => {
     etat.role = "expert";
     monter();
-    await screen.findByRole("button", { name: "relation.modifier · cab.settings.g.supervision" });
+    await screen.findByRole("button", { name: "cab.settings.regler · cab.settings.g.supervision" });
     expect(screen.queryByText("cab.settings.lectureSeule")).toBeNull();
     // Depuis le 14 décembre 2026, l'équipe se tient sur sa page (la-page-equipe-suit-le-role).
     await waitFor(() =>

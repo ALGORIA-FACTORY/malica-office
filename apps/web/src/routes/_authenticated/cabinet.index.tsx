@@ -203,12 +203,17 @@ function CabinetToday() {
   }
 
   const filtre = collab !== null || priorite !== null;
+  // Le titre suit l'onglet choisi, comme la maquette : les pièces du jour ou celles qui attendent.
+  const nombreDuTitre = jour === "aujourdhui" ? duJour.length : aFaire.length - duJour.length;
   return (
     <div className="cb-page">
       <header>
         <p className="cb-surtitre">{t("cab.jour.surtitre", { date: today })}</p>
-        <h1 className="cb-titre">
-          <b className="num">{duJour.length}</b> {t("cab.jour.arrivees", { count: duJour.length })}
+        <h1 className="cb-titre cb-titre-du-jour">
+          <b>{t("cab.jour.titre.nombre", { count: nombreDuTitre })}</b>{" "}
+          {jour === "aujourdhui"
+            ? t("cab.jour.titre.aujourdhui", { count: nombreDuTitre })
+            : t("cab.jour.titre.precedents", { count: nombreDuTitre })}
         </h1>
       </header>
 

@@ -14,7 +14,7 @@ import { zipSync } from "fflate";
 import { useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { codeDuLot } from "@/lib/code-du-lot";
@@ -311,7 +311,7 @@ function ImportEnPartie({
       ),
   });
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={t("cab.lots.confirmer.titre", { numero: codeDuLot(lot.numero) })}
       lede={t("cab.logiciel.historique.enPartie.lede")}
       onFermer={onFermer}
@@ -363,6 +363,6 @@ function ImportEnPartie({
           {t("cab.lots.confirmer.valider")}
         </button>
       </div>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }

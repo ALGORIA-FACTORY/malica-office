@@ -17,8 +17,9 @@ import { isDeepStrictEqual } from "node:util";
 // `--passe=decoupe_multiple` (Lot 3) lit la passe de la découpe : sa sortie est
 // `ombre.decoupe_multiple.sortie`, et chaque morceau qu'elle cite doit être tracé dans
 // `ombre.decoupe_multiple.segments`. `--passe=rangees_candidates` (Lot 4) lit
-// `ombre.rangees_candidates`. Par défaut : `lexique_des_lignes` (Lot 2b). Une passe de la
-// découpe ou des rangées absente vaut l'actif (rien à rejouer).
+// `ombre.rangees_candidates`, `--passe=taux_implicites` (Lot 5) `ombre.taux_implicites`.
+// Par défaut : `lexique_des_lignes` (Lot 2b). Une passe de la découpe, des rangées ou des
+// taux absente vaut l'actif (rien à rejouer).
 const options = process.argv.slice(2).filter((a) => a.startsWith("--"));
 const passe =
   options.find((a) => a.startsWith("--passe="))?.slice("--passe=".length) ?? "lexique_des_lignes";

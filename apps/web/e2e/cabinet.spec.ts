@@ -30,7 +30,7 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
   // La fiche du client s'ouvre sur la page Clients unique (8 novembre 2026).
   await expect(page).toHaveURL(/\/cabinet\/clients\?client=/);
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Mandat et honoraires", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Mandat", exact: true })).toBeVisible();
 });
 
 test("Honoraires a sa page à trois vues, Abonnements mène à la facture Malica", async ({
@@ -255,9 +255,9 @@ for (const largeur of [390, 1440]) {
     await page.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
     const fiche = page.getByRole("dialog");
     for (const onglet of [
-      "Société et fiche",
+      "Société",
       "Propriétaire et places",
-      "Mandat et honoraires",
+      "Mandat",
       "Abonnement",
       "Factures",
     ]) {
@@ -652,20 +652,20 @@ test("au clic : l'écriture proposée se lit, se modifie, se valide et passe à 
   const pretes = page.locator("section.cb-pretes");
   await expect(pretes).toBeVisible({ timeout: 20_000 });
   await pretes.getByRole("link", { name: "Revoir une à une" }).click();
-  await expect(page.getByText("Malica propose")).toBeVisible({ timeout: 20_000 });
+  // La maquette du 14 décembre montre la proposition directement modifiable, ligne à ligne.
+  await expect(page.getByText(/^Écriture proposée · /)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Débit = crédit")).toBeVisible();
   await testInfo.attach("ecriture-resume", {
     body: await page.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
   const adresse = page.url();
-  // Une ligne se déplie, le formulaire d'avant reste là derrière « Modifier ».
-  await page.locator(".cab-ligne button").first().click();
-  await expect(page.getByRole("button", { name: "Changer de compte" })).toBeVisible();
-  await page.getByRole("button", { name: "Modifier", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: /Journal/ }).first()).toBeVisible();
+  const libelle = page.getByRole("textbox", { name: "Libellé, ligne 1" });
+  await expect(libelle).toBeEditable();
+  await libelle.fill("Changé puis abandonné");
+  // Rien n'est inscrit tant qu'on ne valide pas : la page rechargée repart de la proposition.
   await page.reload();
-  await expect(page.getByText("Malica propose")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Débit = crédit")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Valider", exact: false }).last().click();
   await expect(page).not.toHaveURL(adresse, { timeout: 20_000 });
   // Rouverte, elle est prise en charge et se corrige encore.
@@ -718,17 +718,21 @@ test("au clic : une demande d'un client se refuse avec un motif", async ({
 test("au clic : une échéance se coche par date sur un téléphone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/cabinet/echeances");
-  const coche = page.getByRole("button", { name: "Marquer faite" }).first();
-  await expect(coche).toBeVisible({ timeout: 20_000 });
-  await coche.click();
-  await expect(page.getByRole("button", { name: /Rouvrir/ }).first()).toBeVisible({
-    timeout: 20_000,
-  });
-  await page
-    .getByRole("button", { name: /Rouvrir/ })
-    .first()
-    .click();
-  await expect(page.getByRole("button", { name: "Marquer faite" }).first()).toBeVisible();
+  // Une ligne s'ouvre en fenêtre ; on y coche, puis on rouvre (maquette du 14 décembre).
+  const premiere = page.locator(".cb-livre-ouvrir").first();
+  await expect(premiere).toBeVisible({ timeout: 20_000 });
+  await premiere.click();
+  const geste = page.getByRole("dialog").getByRole("button", { name: /^(Marquer faite|Rouvrir)$/ });
+  await expect(geste).toBeVisible();
+  const avant = (await geste.textContent())?.trim();
+  const ensuite = avant === "Rouvrir" ? "Marquer faite" : "Rouvrir";
+  await geste.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
+  await premiere.click();
+  const retour = page.getByRole("dialog").getByRole("button", { name: ensuite, exact: true });
+  await expect(retour).toBeVisible({ timeout: 20_000 });
+  await retour.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
 });
 
 test("au clic : les échéances lointaines se déplient", async ({ page }) => {
@@ -736,10 +740,11 @@ test("au clic : les échéances lointaines se déplient", async ({ page }) => {
   await page.goto("/cabinet/echeances");
   const suite = page.getByRole("button", { name: /Voir les \d+ échéances suivantes/ });
   await expect(suite).toBeVisible({ timeout: 20_000 });
-  const avant = await page.getByRole("button", { name: "Marquer faite" }).count();
+  const lignes = page.locator(".cb-livre-ligne");
+  const avant = await lignes.count();
   await suite.click();
   await expect(page.getByRole("button", { name: "Ne garder que ce qui presse" })).toBeVisible();
-  expect(await page.getByRole("button", { name: "Marquer faite" }).count()).toBeGreaterThan(avant);
+  expect(await lignes.count()).toBeGreaterThan(avant);
 });
 
 test("au clic : les notifications se regroupent et les informations se déplient", async ({

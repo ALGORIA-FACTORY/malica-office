@@ -26,7 +26,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import {
   EmptyState,
   InkCell,
@@ -602,7 +602,7 @@ function AjouterUnSousCompte({
   });
 
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={t("plan.sous.titre", { parent })}
       lede={t("plan.sous.lede", { parent })}
       onFermer={onFermer}
@@ -668,7 +668,7 @@ function AjouterUnSousCompte({
           </button>
         </div>
       </form>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
 

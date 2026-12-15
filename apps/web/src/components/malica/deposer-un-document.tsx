@@ -18,7 +18,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -118,7 +118,7 @@ export function DeposerUnDocument({
           : t("cab.depot.suite.visible", { dossier });
 
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={
         aSaisir
           ? t("cab.depot.titre.libre")
@@ -314,6 +314,6 @@ export function DeposerUnDocument({
                 : t("cab.depot.deposer")}
         </button>
       </form>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }

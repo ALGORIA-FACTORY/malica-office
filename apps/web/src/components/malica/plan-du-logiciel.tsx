@@ -25,7 +25,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Eye, FileUp } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EmptyState } from "@/components/malica/office-ui";
 import { ETAPES_EN_IMAGES, PasAPasDuLogiciel } from "@/components/malica/pas-a-pas-du-logiciel";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -747,7 +747,7 @@ function GuideDExport({
   );
   const etapes: readonly MessageKey[] = ["cab.logiciel.guide.autre", "cab.logiciel.guide.deposer"];
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={t(
         nature === "compte"
           ? "cab.logiciel.guide.titre.comptes"
@@ -766,7 +766,7 @@ function GuideDExport({
           </li>
         ))}
       </ol>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
 
