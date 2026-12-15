@@ -1,0 +1,19 @@
+# La garde de la validation fiscale : une PR étiquetée `bascule-moteur` (une passe d'ombre du
+# moteur de lecture passe dans l'actif) échoue tant qu'une règle fiscale porte le marqueur
+# `@TODO: VALIDATION_FISCALE_REQUISE` (`outils/garde-validation-fiscale.sh`). Les autres PR,
+# les versions comprises, ne sont pas touchées.
+name: Garde de la validation fiscale
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  garde:
+    if: contains(github.event.pull_request.labels.*.name, 'bascule-moteur')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: outils/garde-validation-fiscale.sh --bloquer

@@ -391,12 +391,18 @@ pub fn construire(entree: &Entree) -> Modele {
                     }
                     // Les champs dont la preuve dit le signe imprimé (clés facultatives).
                     let mut signes = Vec::new();
-                    for (cle, negatif) in [("imprimes_negatifs", true), ("imprimes_positifs", false)] {
+                    for (cle, negatif) in
+                        [("imprimes_negatifs", true), ("imprimes_positifs", false)]
+                    {
                         if e.get(cle).is_some() {
                             for n in liste(e, cle)? {
                                 match b.unite(&lire_ref(&n))? {
                                     Unite::S(i) => signes.push((i, negatif)),
-                                    _ => return Err(format!("clé « {cle} » : « {n} » n'est pas un champ scalaire")),
+                                    _ => {
+                                        return Err(format!(
+                                            "clé « {cle} » : « {n} » n'est pas un champ scalaire"
+                                        ))
+                                    }
                                 }
                             }
                         }
@@ -471,6 +477,10 @@ pub fn construire(entree: &Entree) -> Modele {
                         ));
                     }
                     // Une charge d'assiette majore la base d'un barème : la preuve le nomme.
+                    // @TODO: VALIDATION_FISCALE_REQUISE — Base TVA = HT + FODEC (le pack :
+                    // `ref.fiscal_charges.taxable`, « Code de la TVA, art. 6-I »), appliquée par
+                    // l'actif depuis le 19 octobre 2026 sans validation d'un expert-comptable
+                    // tunisien (`lignes::base_de_tva_avec_les_taxes_annexes`).
                     let assiette = if ch.assiette_tva {
                         let b = texte(e, "assiette").map_err(|_| {
                             format!("charge « {code} » d'assiette : la preuve ne nomme pas son barème (clé « assiette »)")
