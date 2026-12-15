@@ -76,6 +76,7 @@ describe("les doutes de lecture", () => {
           pieceId="p1"
           payload={{ articles: [{ tax_code: "TVA7" }] }}
           champsAVerifier={["articles[0].tax_code"]}
+          raisons={undefined}
           corriges={new Set()}
         />
       </QueryClientProvider>,
