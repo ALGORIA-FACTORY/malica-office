@@ -4034,7 +4034,9 @@ export interface ExerciceExportable {
 /** Le fichier produit — le navigateur en fait un téléchargement. */
 export interface ExportGenere {
   id: string;
+  /** Le texte du fichier ; pour un classeur Excel, ses octets en base 64 (`base64`). */
   contenu: string;
+  base64?: true;
   nomDeFichier: string;
   typeMime: string;
   /** En octets, mesurés sur le contenu. */
@@ -4068,12 +4070,16 @@ export interface FormatDImport {
   /** Les champs de l'écriture ne s'écrivent qu'à sa première ligne. */
   ecritureUneFois: boolean;
   colonnes: ColonneDImport[];
+  /** Les colonnes du fichier des contacts ; `null` : le format n'en décrit pas. */
+  colonnesDesContacts: ColonneDImport[] | null;
 }
 
 /** Un champ qu'une colonne peut porter, et son libellé dans la langue demandée. */
 export interface ChampDImport {
   code: string;
   niveau: "ecriture" | "ligne" | "aucun";
+  /** Le champ peut former une colonne du fichier des contacts. */
+  contacts: boolean;
   libelle: string;
 }
 
@@ -4115,6 +4121,114 @@ export interface LotDEcritures {
   statut: "exportee" | "confirmee" | "rejetee" | "partielle";
   acceptees: number | null;
   rejetees: number | null;
+  /** Le logiciel et la version de son plan que le lot a suivis (codes traduits), sinon rien. */
+  logiciel: string | null;
+  versionDuPlan: number | null;
+  /** Le lot a un fichier de contacts : décrit par son format, ou attendu par son logiciel. */
+  contacts: boolean;
+}
+
+/** Un logiciel comptable vers lequel un lot sort ; `contacts` : il importe un fichier de contacts. */
+export interface LogicielComptable {
+  code: string;
+  libelle: string;
+  contacts: boolean;
+}
+
+/** Ce que l'équipe a choisi : un logiciel (ou, sans client, un plan par client), à partir d'un jour. */
+export interface ChoixDeLogiciel {
+  logiciel: string | null;
+  effetLe: string;
+  parNom: string | null;
+  creeLe: string;
+}
+
+/** Une version du plan d'un logiciel, importée. */
+export interface PlanImporte {
+  id: string;
+  version: number;
+  logiciel: string;
+  comptes: number;
+  journaux: number;
+  nomDeFichier: string | null;
+  parNom: string | null;
+  creeLe: string;
+}
+
+/** Un code du plan importé. */
+export interface CodeDuLogiciel {
+  code: string;
+  libelle: string;
+}
+
+/**
+ * Un code de Malica en face de sa traduction : `choisi` par l'équipe, le `meme` code dans le
+ * logiciel, l'`unique` candidat ; sans traduction, l'équipe choisit parmi les candidats.
+ */
+export interface CodeTraduit {
+  nature: "compte" | "journal";
+  code: string;
+  libelle: string;
+  /** La nature d'un journal de Malica (achat, vente…), qui guide le choix ; rien pour un compte. */
+  natureDeJournal: string | null;
+  traduit: string | null;
+  libelleTraduit: string | null;
+  origine: "choisi" | "meme" | "unique" | null;
+  candidats: CodeDuLogiciel[];
+}
+
+/**
+ * Le plan du logiciel d'une portée (un dossier, ou tous les clients) : le mode choisi par le
+ * Responsable, le logiciel, ses choix datés, la version courante du plan, et les codes.
+ */
+/** Le logiciel d'un dossier suivi : la pastille du client le montre. */
+export interface LogicielDuDossier {
+  client: string;
+  logiciel: string | null;
+}
+
+/** Une ligne d'écriture telle que l'aperçu la montre, dans les codes du logiciel. */
+export interface LigneDApercu {
+  journal: string;
+  date: string;
+  reference: string;
+  partenaire: string;
+  compte: string;
+  libelle: string;
+  debit: string;
+  credit: string;
+}
+
+/** L'aperçu d'un lot avant qu'il sorte : ses premières lignes, ses contacts, ses contrôles. */
+export interface ApercuDeLot {
+  /** Le numéro que le lot prendrait. */
+  numero: number;
+  logiciel: string | null;
+  ecritures: number;
+  lignes: number;
+  apercu: LigneDApercu[];
+  contacts: { entete: string[]; apercu: string[][]; total: number } | null;
+  controles: {
+    equilibre: boolean;
+    debit: string;
+    credit: string;
+    codesManquants: number;
+    planAbsent: boolean;
+    autreLogiciel: boolean;
+    uniques: boolean;
+  };
+}
+
+export interface PlanDuLogiciel {
+  /** `un` : un seul plan pour tous les clients ; `par_client` ; rien tant que personne n'a choisi. */
+  mode: "un" | "par_client" | null;
+  logicielDuPlan: string | null;
+  logiciel: string | null;
+  /** Le dossier dont le plan est réglé, ou rien pour le plan de tous les clients. */
+  portee: string | null;
+  choix: ChoixDeLogiciel[];
+  referentiel: PlanImporte | null;
+  codes: CodeTraduit[];
 }
 
 export interface ExportRecent {
@@ -4333,7 +4447,19 @@ export interface ExportsRepository {
     format: FormatDeLot,
     ecritures: string[],
     formatDImportId?: string | null,
-  ): Promise<ExportGenere & { numero: number }>;
+    /** Le même tableau en classeur Excel (.xlsx) plutôt qu'en texte. */
+    classeur?: boolean,
+  ): Promise<ExportGenere & { numero: number; lot: string }>;
+  /** Ce que le lot sortirait, avec ses contrôles, sans rien inscrire. */
+  apercuDuLot(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+    format: FormatDeLot,
+    ecritures: string[],
+    formatDImportId?: string | null,
+  ): Promise<ApercuDeLot>;
   /** Les formats d'import du cabinet, et les champs qu'une colonne peut porter. */
   formatsDImport(cabinetTenantId: string): Promise<FormatDImport[]>;
   champsDImport(locale: string): Promise<ChampDImport[]>;
@@ -4359,6 +4485,51 @@ export interface ExportsRepository {
     rejetees: string[],
     motif: string | null,
   ): Promise<{ deja: boolean }>;
+  /**
+   * Les contacts (tiers) d'un lot, dans le fichier que son logiciel importe : en classeur quand
+   * le lot l'est.
+   */
+  contactsDuLot(cabinetTenantId: string, lotId: string): Promise<ExportGenere>;
+  logicielsComptables(locale: string): Promise<LogicielComptable[]>;
+  /** Les natures de journal et leur libellé dans la langue demandée. */
+  naturesDeJournal(locale: string): Promise<Array<{ code: string; libelle: string }>>;
+  /** Le logiciel de chaque dossier suivi, au jour dit. */
+  logicielsDesDossiers(cabinetTenantId: string, jour: string): Promise<LogicielDuDossier[]>;
+  /** Le plan du logiciel d'un dossier, ou de tous les clients (`null`), au jour dit. */
+  planDuLogiciel(
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    jour: string,
+  ): Promise<PlanDuLogiciel>;
+  /**
+   * Sans client : le mode du plan (un logiciel pour tous, ou `null` pour un plan par client).
+   * Avec un client : son logiciel, à partir de `effetLe`.
+   */
+  choisirLeLogiciel(
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    logiciel: string | null,
+    effetLe: string,
+  ): Promise<void>;
+  /**
+   * Importe les comptes ou les journaux exportés du logiciel (classeur ou CSV, en base 64).
+   * Sans nature, le fichier la dit : des codes tout en chiffres sont des comptes.
+   */
+  importerLePlan(
+    cabinetTenantId: string,
+    clientTenantId: string | null,
+    nature: "compte" | "journal" | null,
+    nomDeFichier: string,
+    contenuBase64: string,
+  ): Promise<PlanImporte>;
+  /** Les codes d'une nature dans une version du plan importé. */
+  codesDuLogiciel(referentielId: string, nature: "compte" | "journal"): Promise<CodeDuLogiciel[]>;
+  choisirUnCode(
+    referentielId: string,
+    nature: "compte" | "journal",
+    codeMalica: string,
+    codeLogiciel: string,
+  ): Promise<void>;
 }
 
 // ------------------------------------------------------------------ conseil

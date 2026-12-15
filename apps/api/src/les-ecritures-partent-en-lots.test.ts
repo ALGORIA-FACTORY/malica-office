@@ -229,6 +229,7 @@ describe("les écritures partent en lots", { skip: !BASE_CONFIGUREE }, () => {
         { entete: "Crédit", champ: "credit" },
         { entete: "Réservé", champ: "vide" },
       ],
+      colonnesDesContacts: null,
     };
     const enregistrer = (qui: Personne, f: Omit<typeof format, "id"> & { id: string | null }) =>
       s.fait(qui, "exports.enregistrerFormatDImport", s.cabinet, f) as Promise<string>;
