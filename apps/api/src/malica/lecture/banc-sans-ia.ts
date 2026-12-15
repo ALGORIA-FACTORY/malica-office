@@ -2574,6 +2574,7 @@ const PASSES_D_OMBRE = [
   "rangees_candidates",
   "taux_implicites",
   "reconciliation_globale",
+  "sudoku_complexe",
 ] as const;
 
 /**

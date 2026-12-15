@@ -190,6 +190,13 @@ export interface OmbreDuSudoku {
    * la pièce rejouée se prouve toute.
    */
   readonly reconciliation_globale?: boolean;
+  /**
+   * Le sudoku complexe (Lot 7) : la réconciliation globale étendue aux modificateurs du pied.
+   * Total HT net = Σ lignes − remise globale lue sous son libellé ; une taxe annexe
+   * proportionnelle (FODEC) entre par les équations de la grille (base de TVA, TTC). Rendue
+   * dans `ombre.sudoku_complexe` seulement si une seule lecture se prouve toute.
+   */
+  readonly sudoku_complexe?: boolean;
 }
 
 export interface PackDuSudoku {
@@ -443,6 +450,7 @@ export interface SortieDuSudoku {
     readonly rangees_candidates?: SortieDuSudoku;
     readonly taux_implicites?: SortieDuSudoku;
     readonly reconciliation_globale?: SortieDuSudoku;
+    readonly sudoku_complexe?: SortieDuSudoku;
   };
 }
 

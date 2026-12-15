@@ -18,7 +18,8 @@ import { isDeepStrictEqual } from "node:util";
 // `ombre.decoupe_multiple.sortie`, et chaque morceau qu'elle cite doit être tracé dans
 // `ombre.decoupe_multiple.segments`. `--passe=rangees_candidates` (Lot 4) lit
 // `ombre.rangees_candidates`, `--passe=taux_implicites` (Lot 5) `ombre.taux_implicites`,
-// `--passe=reconciliation_globale` (Lot 6) `ombre.reconciliation_globale`.
+// `--passe=reconciliation_globale` (Lot 6) `ombre.reconciliation_globale`,
+// `--passe=sudoku_complexe` (Lot 7) `ombre.sudoku_complexe`.
 // Par défaut : `lexique_des_lignes` (Lot 2b). Une passe de la découpe, des rangées, des
 // taux ou de la réconciliation absente vaut l'actif (rien à rejouer).
 const options = process.argv.slice(2).filter((a) => a.startsWith("--"));
