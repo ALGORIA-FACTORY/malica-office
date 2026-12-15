@@ -577,7 +577,8 @@ export async function lireLeContexteDuSudoku(
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
                        'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
-                       'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites')
+                       'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites',
+                       'lecture.ombre_reconciliation_globale')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -847,6 +848,11 @@ export async function lireLeContexteDuSudoku(
       // Les taux implicites (Lot 5) : seulement allumés, le moteur ne les rejoue que quand
       // un taux non imprimé se déduit.
       ...(param("lecture.ombre_taux_implicites") === 1 ? { taux_implicites: true } : {}),
+      // La réconciliation globale (Lot 6) : seulement allumée, le moteur ne la rejoue que
+      // quand des lignes lues attendent un total prouvé.
+      ...(param("lecture.ombre_reconciliation_globale") === 1
+        ? { reconciliation_globale: true }
+        : {}),
       // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
       // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
       ...(param("lecture.ombre_lexique_des_lignes") === 1 &&

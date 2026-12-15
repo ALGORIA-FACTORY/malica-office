@@ -47,9 +47,13 @@ on:
         description: "Le dossier du jeu de factures (ex. outils/jeu-factures-tunisie-photos)"
         required: false
         default: "outils/jeu-factures-tunisie"
+      ombre:
+        description: "Une passe d'ombre à mesurer (ex. reconciliation_globale) : allumée dans la base du banc, puis promue ; vide : aucune"
+        required: false
+        default: ""
 
 concurrency:
-  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}
+  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}-${{ inputs.ombre }}
   cancel-in-progress: false
 
 jobs:
@@ -211,6 +215,48 @@ jobs:
           ' || true
           echo "::endgroup::"
           grep -v "^moteur " sortie/banc.err | tail -60
+
+      # Une passe d'ombre (`ombre`) : son interrupteur s'allume dans la base du banc, et le
+      # même corpus repasse deux fois sur les mêmes relevés : l'actif mesuré ombre allumée
+      # (il doit être celui du banc ci-dessus, à la décision près) et l'ombre promue
+      # (`--ombre-promue` : ce que l'activation donnerait). La matrice des transitions et le
+      # zéro faux vont au résumé ; l'étape échoue si l'actif bouge ou si l'ombre affirme une
+      # valeur fausse ou inventée que l'actif n'affirmait pas.
+      - name: L'ombre
+        if: inputs.ombre != ''
+        env:
+          PASSE: ${{ inputs.ombre }}
+          JEU: ${{ inputs.jeu || 'outils/jeu-factures-tunisie' }}
+        run: |
+          [[ "$PASSE" =~ ^[a-z_]+$ ]] || { echo "ombre : un nom de passe (lettres et _), pas « $PASSE »" >&2; exit 1; }
+          n=$(psql "$DATABASE_URL_ADMIN" -tAc "update ref.socle_params set value_num = 1 where code = 'lecture.ombre_$PASSE' returning 1" | grep -c 1 || true)
+          [ "$n" -ge 1 ] || { echo "aucun interrupteur lecture.ombre_$PASSE en base" >&2; exit 1; }
+          echo "interrupteur lecture.ombre_$PASSE allumé ($n ligne(s))"
+          mkdir -p sortie/ombre
+          opts=""
+          [ -n "${{ inputs.cas }}" ] && opts="--cas ${{ inputs.cas }}"
+          [ "${{ inputs.sens_declare }}" = "true" ] && opts="$opts --sens-declare"
+          [ "${{ inputs.tiers_connus }}" = "true" ] && opts="$opts --tiers-connus"
+          [ -n "${{ inputs.cote_max }}" ] && opts="$opts --cote ${{ inputs.cote_max }}"
+          banc() {
+            node --experimental-strip-types --no-warnings \
+              apps/api/src/malica/lecture/banc-sans-ia.ts \
+              --corpus factures-tunisie:$JEU --cache sortie/releves $opts "$@"
+          }
+          set +e
+          banc --sortie sortie/ombre/allumee.json > sortie/ombre/allumee.md 2> sortie/ombre/allumee.err
+          echo "banc ombre allumée : code $?"
+          banc --ombre-promue "$PASSE" --sortie sortie/ombre/promue.json > sortie/ombre/promue.md 2> sortie/ombre/promue.err
+          echo "banc ombre promue : code $?"
+          node outils/banc-des-presentations/transitions-du-banc.mjs \
+            sortie/banc.json sortie/ombre/allumee.json sortie/ombre/promue.json \
+            sortie/ombre/transitions.md "Banc du moteur — ombre $PASSE ($JEU)"
+          code=$?
+          cat sortie/ombre/transitions.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::Le bulletin de l'ombre promue"
+          cat sortie/ombre/promue.md
+          echo "::endgroup::"
+          exit $code
 
       - name: Le journal du service OCR
         if: always()
