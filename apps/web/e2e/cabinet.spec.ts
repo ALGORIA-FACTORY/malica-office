@@ -30,7 +30,7 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
   // La fiche du client s'ouvre sur la page Clients unique (8 novembre 2026).
   await expect(page).toHaveURL(/\/cabinet\/clients\?client=/);
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Mandat et honoraires", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Mandat", exact: true })).toBeVisible();
 });
 
 test("Honoraires a sa page à trois vues, Abonnements mène à la facture Malica", async ({
@@ -255,9 +255,9 @@ for (const largeur of [390, 1440]) {
     await page.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
     const fiche = page.getByRole("dialog");
     for (const onglet of [
-      "Société et fiche",
+      "Société",
       "Propriétaire et places",
-      "Mandat et honoraires",
+      "Mandat",
       "Abonnement",
       "Factures",
     ]) {

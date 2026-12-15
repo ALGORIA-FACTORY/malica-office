@@ -4487,3 +4487,168 @@
     max-height: calc(100dvh - 32px);
   }
 }
+
+/* ───────────────────────────────────────────── la fiche du dossier : trois colonnes (maquette 5b) */
+[data-surface="comptabilite"] .cb-dos-colonnes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+@media (max-width: 1199px) {
+  [data-surface="comptabilite"] .cb-dos-colonnes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  [data-surface="comptabilite"] .cb-dos-colonnes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-dos-carte {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+}
+[data-surface="comptabilite"] .cb-dos-carte[data-ligne] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+[data-surface="comptabilite"] .cb-dos-carte-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-surface="comptabilite"] .cb-dos-carte h2,
+[data-surface="comptabilite"] .cb-dos-sous-titre {
+  margin: 0;
+  color: var(--cb-tx);
+  font-size: 18px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-dos-sous-titre {
+  padding-top: 12px;
+  border-top: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-dos-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-dos-questions li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--cb-bg);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-questions p {
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-dos-journal {
+  margin-top: 8px;
+}
+[data-surface="comptabilite"] .cb-dos-journal h3 {
+  margin: 0 0 6px;
+  color: var(--cb-t2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-dos-journal ol,
+[data-surface="comptabilite"] .cb-dos-feux,
+[data-surface="comptabilite"] .cb-dos-echeances {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-dos-journal li,
+[data-surface="comptabilite"] .cb-dos-echeances li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 5px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-journal li {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+[data-surface="comptabilite"] .cb-dos-journal li > .num,
+[data-surface="comptabilite"] .cb-dos-echeances li > .num {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-dos-echeances li > [data-ton="am"] {
+  color: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-dos-feux li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 6px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-feux li > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-dos-point {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--cb-ok);
+}
+[data-surface="comptabilite"] .cb-dos-point[data-ton="ko"] {
+  background: var(--cb-ko);
+}
+[data-surface="comptabilite"] .cb-dos-point[data-ton="am"] {
+  background: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-dos-point[data-ton="az"] {
+  background: var(--cb-az);
+}
+[data-surface="comptabilite"] .cb-dos-tva {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-dos-tva > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-dos-tva dd {
+  margin: 0;
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-dos-tva > [data-total] {
+  color: var(--cb-tx);
+  font-size: 16px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-dos-briefing {
+  width: 100%;
+  height: 52px;
+  border-radius: 22px;
+}
