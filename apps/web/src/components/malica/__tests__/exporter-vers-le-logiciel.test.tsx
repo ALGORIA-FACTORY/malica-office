@@ -169,6 +169,25 @@ describe("exporter vers le logiciel", () => {
     await waitFor(() => expect(enregistrer).toHaveBeenCalledWith(expect.any(Blob), "lot-044.zip"));
   });
 
+  it("le logiciel se lit au dernier jour de la période choisie", async () => {
+    const auj = new Date();
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const finDuMois = (decalage: number) =>
+      iso(new Date(auj.getFullYear(), auj.getMonth() + decalage + 1, 0));
+    const precedent = new Intl.DateTimeFormat("fr", { month: "long", year: "numeric" }).format(
+      new Date(auj.getFullYear(), auj.getMonth() - 1, 1),
+    );
+    monter();
+    await waitFor(() =>
+      expect(exports.planDuLogiciel).toHaveBeenCalledWith("c", "k", finDuMois(0)),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(precedent, "i") }));
+    await waitFor(() =>
+      expect(exports.planDuLogiciel).toHaveBeenCalledWith("c", "k", finDuMois(-1)),
+    );
+  });
+
   it("Excel : le lot sort en classeur, et ses octets se remettent tels quels", async () => {
     const octets = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff]);
     exports.genererLot.mockResolvedValue({

@@ -126,13 +126,6 @@ export function ExporterVersLeLogiciel({
   const qc = useQueryClient();
   const acces = useMonAcces(cabinetId);
   const parametre = (acces.data?.droits ?? []).includes("cabinet.parametrer");
-  const plan = usePlanDuLogiciel(cabinetId, clientId);
-  const logiciel = plan.data?.logiciel ?? null;
-  const logiciels = useQuery({
-    queryKey: ["cab-logiciels-comptables", locale],
-    queryFn: () => office().exports.logicielsComptables(locale),
-  });
-  const leLogiciel = (logiciels.data ?? []).find((l) => l.code === logiciel) ?? null;
   const formats = useQuery({
     queryKey: ["cab-formats-d-import", cabinetId],
     queryFn: () => office().exports.formatsDImport(cabinetId),
@@ -146,6 +139,14 @@ export function ExporterVersLeLogiciel({
 
   const [periodeId, setPeriodeId] = useState("mois0");
   const periode = liste.find((p) => p.id === periodeId) ?? liste[0]!;
+  // Le logiciel du dossier au dernier jour de la période : celui que la base applique au lot.
+  const plan = usePlanDuLogiciel(cabinetId, clientId, periode.au);
+  const logiciel = plan.data?.logiciel ?? null;
+  const logiciels = useQuery({
+    queryKey: ["cab-logiciels-comptables", locale],
+    queryFn: () => office().exports.logicielsComptables(locale),
+  });
+  const leLogiciel = (logiciels.data ?? []).find((l) => l.code === logiciel) ?? null;
   const [ecrituresVoulues, setEcrituresVoulues] = useState(true);
   const [contactsVoulus, setContactsVoulus] = useState(true);
   const [formatChoisi, setFormatChoisi] = useState<string | null>(null);
