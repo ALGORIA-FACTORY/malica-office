@@ -114,6 +114,11 @@ pub struct OmbreSortie {
     /// Absente quand aucune ligne n'a de taux à déduire.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub taux_implicites: Option<Box<Sortie>>,
+    /// La pièce rejouée avec la somme de ses lignes pour total HT
+    /// (`entree.ombre.reconciliation_globale`, Lot 6). Absente quand l'actif n'a pas de
+    /// lignes en attente d'un total, ou quand la pièce rejouée ne se prouve pas toute.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reconciliation_globale: Option<Box<Sortie>>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -188,6 +193,8 @@ pub fn solve(input_json: &str) -> String {
     let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
     let ombre_des_rangees = entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates);
     let ombre_des_taux = entree.ombre.as_ref().is_some_and(|o| o.taux_implicites);
+    let ombre_de_la_reconciliation =
+        entree.ombre.as_ref().is_some_and(|o| o.reconciliation_globale);
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
         // les rangées ne se rejouent que si l'actif en a vu se rattacher
         let ombre_des_rangees =
@@ -195,7 +202,16 @@ pub fn solve(input_json: &str) -> String {
         // les taux ne se rejouent que si l'actif en a vu se déduire
         let ombre_des_taux =
             ombre_des_taux && s.lignes.as_ref().is_some_and(|l| l.taux_deductibles);
-        if ombre_du_lexique || ombre_de_la_decoupe || ombre_des_rangees || ombre_des_taux {
+        // la réconciliation ne se rejoue que sur des lignes lues qui attendent leur total
+        let somme_des_lignes = ombre_de_la_reconciliation
+            .then(|| lignes_en_attente_d_un_total(&s))
+            .flatten();
+        if ombre_du_lexique
+            || ombre_de_la_decoupe
+            || ombre_des_rangees
+            || ombre_des_taux
+            || somme_des_lignes.is_some()
+        {
             let ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
                     .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
@@ -209,12 +225,16 @@ pub fn solve(input_json: &str) -> String {
                 taux_implicites: ombre_des_taux
                     .then(|| passe_d_ombre_des_taux(input_json).map(Box::new))
                     .flatten(),
+                reconciliation_globale: somme_des_lignes
+                    .and_then(|ht| passe_d_ombre_de_la_reconciliation(input_json, ht))
+                    .map(Box::new),
             };
             // aucune passe n'a rien rendu : pas de champ `ombre`
             if ombre.lexique_des_lignes.is_some()
                 || ombre.decoupe_multiple.is_some()
                 || ombre.rangees_candidates.is_some()
                 || ombre.taux_implicites.is_some()
+                || ombre.reconciliation_globale.is_some()
             {
                 s.ombre = Some(ombre);
             }
@@ -272,6 +292,70 @@ fn passe_d_ombre_des_taux(input_json: &str) -> Option<Sortie> {
         lignes::garder_les_lignes_de_l_ombre(l);
     }
     Some(sortie)
+}
+
+/// La somme des lignes d'une pièce non prouvée dont les lignes lues attendent un total
+/// prouvé (`attend_un_total_prouve`) : sans cellule déduite ni remise globale, chaque montant
+/// lisible. Sinon rien.
+fn lignes_en_attente_d_un_total(s: &Sortie) -> Option<i64> {
+    let l = s.lignes.as_ref()?;
+    if s.issue == "prouvee"
+        || l.statut != "signale"
+        || l.pourquoi != Some("attend_un_total_prouve")
+        || l.deduites.is_some()
+        || l.remise_globale.is_some()
+        || l.instances.is_empty()
+    {
+        return None;
+    }
+    l.instances
+        .iter()
+        .map(|x| x.montant.valeur.parse::<i64>().ok())
+        .sum::<Option<i64>>()
+}
+
+/// La passe d'ombre de la réconciliation globale (Lot 6, 14 décembre 2026) : la validation
+/// croisée finale. Les lignes lues écrivent une seconde fois le total HT (Σ q × p = Σ
+/// montants) ; la pièce est rejouée avec, pour total HT, cette somme seule, et pour les autres
+/// champs du pied (TVA, timbre, TTC), tout jeton lu, sans exiger que son libellé l'ancre. Le
+/// pied doit alors fermer par ses propres équations (base × taux = TVA, HT + TVA + droits =
+/// TTC), avec une seule solution, chaque garde de l'actif tenue. La pièce rejouée n'est rendue
+/// que si elle se prouve toute : issue `prouvee`, lignes `prouve`, et Σ lignes = total HT,
+/// exactement. Sinon rien.
+fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    objet.insert("reconciliation_globale".into(), serde_json::Value::from(ht));
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    // La somme non lue au pied ne change rien à la recherche (`resoudre`) : la pièce rejouée
+    // serait l'actif, non prouvé. Rien à rejouer.
+    let mut lue: Entree = serde_json::from_str(&texte).ok()?;
+    lue.retenir_les_substitutions();
+    if !Domaine::new(&lue.jetons).forte(ht) {
+        return None;
+    }
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
+    let lignes = sortie.lignes.as_ref()?;
+    let somme = lignes
+        .instances
+        .iter()
+        .map(|x| x.montant.valeur.parse::<i64>().ok())
+        .sum::<Option<i64>>()?;
+    let total_ht = sortie
+        .champs
+        .get("total_ht")
+        .and_then(|c| c.valeur.as_ref())
+        .and_then(|v| v.parse::<i64>().ok());
+    (sortie.issue == "prouvee"
+        && lignes.statut == "prouve"
+        && somme == ht
+        && total_ht == Some(ht))
+    .then_some(sortie)
 }
 
 /// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y
@@ -654,6 +738,30 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     // Un champ que seules des sommes exactes contraignent peut prendre n'importe quel
     // jeton : quand son libellé ancre des jetons porteurs de montants (sur le jeton
     // lui-même ou juste à gauche), il ne prend que ceux-là.
+    // Les valeurs que le libellé d'un champ ancre (sur le jeton lui-même ou juste à gauche).
+    let ancrees_de = |i: usize| -> BTreeSet<i64> {
+        let champ = modele.vars[i].champ;
+        dom.valeurs
+            .iter()
+            // Le montant en lettres, porté par le premier mot de sa phrase quand il devient
+            // candidat (`par_les_lettres`), est ancré par sa propre phrase : il compte.
+            .filter(|(_, val)| {
+                val.occurrences.iter().any(|o| {
+                    plan.ancre(o.jeton, &reperes[champ], None, false)
+                        || plan.apparie(o.jeton, &reperes[champ])
+                        || entree.jetons[o.jeton].lettres.is_some()
+                        // sans groupe de taux (bulletin, déclaration…) : le montant d'une
+                        // rubrique, au bout de sa rangée (`fin_de_rangee_libellee`)
+                        || (sans_groupe
+                            && (plan.fin_de_rangee_libellee(o.jeton, &reperes[champ])
+                                // ou en tête de sa colonne (« Net servi » sur le
+                                // tableau d'un certificat de retenue)
+                                || plan.ancre(o.jeton, &reperes[champ], None, true)))
+                })
+            })
+            .map(|(v, _)| *v)
+            .collect()
+    };
     let restreints: Vec<Option<BTreeSet<i64>>> = (0..modele.vars.len())
         .map(|i| {
             let somme_seule = modele.contraintes.iter().all(|cp| match &cp.c {
@@ -663,28 +771,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             if !somme_seule {
                 return None;
             }
-            let champ = modele.vars[i].champ;
-            let ancrees: BTreeSet<i64> = dom
-                .valeurs
-                .iter()
-                // Le montant en lettres, porté par le premier mot de sa phrase quand il devient
-                // candidat (`par_les_lettres`), est ancré par sa propre phrase : il compte.
-                .filter(|(_, val)| {
-                    val.occurrences.iter().any(|o| {
-                        plan.ancre(o.jeton, &reperes[champ], None, false)
-                            || plan.apparie(o.jeton, &reperes[champ])
-                            || entree.jetons[o.jeton].lettres.is_some()
-                            // sans groupe de taux (bulletin, déclaration…) : le montant d'une
-                            // rubrique, au bout de sa rangée (`fin_de_rangee_libellee`)
-                            || (sans_groupe
-                                && (plan.fin_de_rangee_libellee(o.jeton, &reperes[champ])
-                                    // ou en tête de sa colonne (« Net servi » sur le
-                                    // tableau d'un certificat de retenue)
-                                    || plan.ancre(o.jeton, &reperes[champ], None, true)))
-                    })
-                })
-                .map(|(v, _)| *v)
-                .collect();
+            let ancrees = ancrees_de(i);
             if ancrees.is_empty() {
                 None
             } else {
@@ -692,6 +779,51 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             }
         })
         .collect();
+    // La réconciliation globale (Lot 6, passe d'ombre) : les lignes écrivent le total HT. Il
+    // ne prend que leur somme, lue au pied. Un champ qu'une somme lie au total HT ou aux
+    // montants d'un groupe de taux (le TTC, le timbre qui y entre) prend tout jeton lu : son
+    // libellé ne le restreint plus, ce sont les équations du pied qui le fixent, à une seule
+    // solution. Tout autre champ ne prend que ce que son libellé ancre — rien s'il n'ancre
+    // rien : aucune équation ne le relie aux lignes. Somme non lue au pied : rien ne change.
+    let restreints: Vec<Option<BTreeSet<i64>>> = match entree.reconciliation_globale {
+        Some(ht) if dom.forte(ht) => {
+            let bases: BTreeSet<usize> =
+                modele.groupes.iter().filter_map(|g| g.total_base).collect();
+            let du_ht = |u: &modele::Unite| match *u {
+                modele::Unite::S(i) => bases.contains(&i),
+                modele::Unite::M(g) | modele::Unite::B(g) => {
+                    modele.groupes[g].total_base.is_some_and(|t| bases.contains(&t))
+                }
+            };
+            let liees: BTreeSet<usize> = modele
+                .contraintes
+                .iter()
+                .filter_map(|cp| match &cp.c {
+                    Contrainte::Lin { termes, .. } if termes.iter().any(|(u, _)| du_ht(u)) => {
+                        Some(termes)
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .filter_map(|(u, _)| match *u {
+                    modele::Unite::S(i) => Some(i),
+                    _ => None,
+                })
+                .collect();
+            (0..modele.vars.len())
+                .map(|i| {
+                    if bases.contains(&i) {
+                        Some(BTreeSet::from([ht]))
+                    } else if liees.contains(&i) {
+                        None
+                    } else {
+                        Some(ancrees_de(i))
+                    }
+                })
+                .collect()
+        }
+        _ => restreints,
+    };
 
     let plafond = entree.plafond.unwrap_or(PLAFOND_DEFAUT);
     // Une facture à l'export n'imprime pas de ligne de TVA : ni montant, ni zéro (« Exonération

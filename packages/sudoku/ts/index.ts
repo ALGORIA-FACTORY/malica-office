@@ -183,6 +183,13 @@ export interface OmbreDuSudoku {
    * taux se déduit, et rend cette sortie dans `ombre.taux_implicites`.
    */
   readonly taux_implicites?: boolean;
+  /**
+   * La réconciliation globale (Lot 6) : allumée, une pièce non prouvée dont les lignes lues
+   * attendent un total se rejoue avec leur somme pour total HT ; le pied doit fermer par ses
+   * équations, à une seule solution. Rendue dans `ombre.reconciliation_globale` seulement si
+   * la pièce rejouée se prouve toute.
+   */
+  readonly reconciliation_globale?: boolean;
 }
 
 export interface PackDuSudoku {
@@ -435,6 +442,7 @@ export interface SortieDuSudoku {
     readonly decoupe_multiple?: SortieDecoupee;
     readonly rangees_candidates?: SortieDuSudoku;
     readonly taux_implicites?: SortieDuSudoku;
+    readonly reconciliation_globale?: SortieDuSudoku;
   };
 }
 
