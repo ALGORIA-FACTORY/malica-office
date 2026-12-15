@@ -1107,7 +1107,8 @@ export const fr = {
   "cab.stocks.qtyafter": "Quantit\u00e9 apr\u00e8s",
   "cab.stocks.totals": "Stock {quantite} \u2014 valeur {valeur} {currency}",
   "cab.stocks.feuille": "Inventaire",
-  "cab.stocks.feuille.lede": "Feuille de comptage au {date} : la quantité théorique de chaque article, la case du comptage à remplir.",
+  "cab.stocks.feuille.lede":
+    "Feuille de comptage au {date} : la quantité théorique de chaque article, la case du comptage à remplir.",
   "cab.stocks.kpi.articles": "Articles",
   "cab.stocks.kpi.initial": "Stock initial",
   "cab.stocks.kpi.final": "Stock final",
@@ -2234,7 +2235,8 @@ export const fr = {
   "reglages.compta.option.nonAppliquee": "pas encore appliqué par le Socle",
   "reglages.compta.arrete": "Réglage arrêté.",
   "reglages.compta.vide": "Aucun réglage comptable pour ce pack.",
-  "cab.integ.lede": "Clés réservées au responsable de la comptabilité ; révoquées au départ d’un membre.",
+  "cab.integ.lede":
+    "Clés réservées au responsable de la comptabilité ; révoquées au départ d’un membre.",
   "cab.integ.cle.nouvelle":
     "Voici votre clé. Elle ne sera plus jamais affichée : copiez-la maintenant et rangez-la dans l’outil qui l’utilisera.",
   "cab.integ.cle.copier": "Copier",
@@ -7361,7 +7363,8 @@ export const fr = {
   "cab.arrivee.pays": "Pays",
   "cab.arrivee.juste": "C'est juste",
   "cab.arrivee.signaler": "Signaler une erreur à la Tour",
-  "cab.arrivee.signaler.lede": "La Tour a ouvert cette fiche : dites-lui ce qui est faux, elle la corrige.",
+  "cab.arrivee.signaler.lede":
+    "La Tour a ouvert cette fiche : dites-lui ce qui est faux, elle la corrige.",
   "cab.arrivee.signaler.champ": "Ce qui est faux",
   "cab.arrivee.signaler.envoyer": "Envoyer à la Tour",
   "cab.arrivee.signaler.merci": "Message envoyé à la Tour.",
@@ -7539,9 +7542,12 @@ export const fr = {
   "cab.hono.malica.mois": "Mois HT",
   "cab.hono.malica.vous": "Vous",
   "cab.hono.malica.carte": "Facture Malica · {mois}",
-  "cab.hono.malica.resume": "{devise} HT · {count} abonnements activés par vous · une seule facture",
-  "cab.hono.malica.resume#one": "{devise} HT · {count} abonnement activé par vous · une seule facture",
-  "cab.hono.malica.resume#other": "{devise} HT · {count} abonnements activés par vous · une seule facture",
+  "cab.hono.malica.resume":
+    "{devise} HT · {count} abonnements activés par vous · une seule facture",
+  "cab.hono.malica.resume#one":
+    "{devise} HT · {count} abonnement activé par vous · une seule facture",
+  "cab.hono.malica.resume#other":
+    "{devise} HT · {count} abonnements activés par vous · une seule facture",
   "cab.abos.total.unite": "{devise} HT / mois",
   "cab.abos.factureMalica": "Facture Malica",
   "cab.abos.fiche": "Fiche",

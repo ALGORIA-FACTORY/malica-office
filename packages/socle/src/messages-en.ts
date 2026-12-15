@@ -965,7 +965,8 @@ export const en: Dict = {
   "cab.immo.aVenir": "Future year",
   "cab.immo.totals": "Total charges {dotations} \u2014 closing NBV {vnc} {currency}",
   "cab.immo.ceder": "Dispose",
-  "cab.immo.ceder.lede": "Choose the asset leaving the balance sheet: its record opens on the disposal.",
+  "cab.immo.ceder.lede":
+    "Choose the asset leaving the balance sheet: its record opens on the disposal.",
   "cab.immo.kpi.biens": "Assets",
   "cab.immo.kpi.vn": "Net value",
   "cab.immo.brut": "Gross",
@@ -1053,7 +1054,8 @@ export const en: Dict = {
   "cab.stocks.qtyafter": "Quantity after",
   "cab.stocks.totals": "Stock {quantite} \u2014 value {valeur} {currency}",
   "cab.stocks.feuille": "Stocktake",
-  "cab.stocks.feuille.lede": "Count sheet as of {date}: the expected quantity of each item, and a box for the count.",
+  "cab.stocks.feuille.lede":
+    "Count sheet as of {date}: the expected quantity of each item, and a box for the count.",
   "cab.stocks.kpi.articles": "Items",
   "cab.stocks.kpi.initial": "Opening stock",
   "cab.stocks.kpi.final": "Closing stock",
@@ -7124,7 +7126,8 @@ export const en: Dict = {
   "cab.arrivee.pays": "Country",
   "cab.arrivee.juste": "That's right",
   "cab.arrivee.signaler": "Report an error to the Tower",
-  "cab.arrivee.signaler.lede": "The Tower opened this record: tell it what is wrong and it will correct it.",
+  "cab.arrivee.signaler.lede":
+    "The Tower opened this record: tell it what is wrong and it will correct it.",
   "cab.arrivee.signaler.champ": "What is wrong",
   "cab.arrivee.signaler.envoyer": "Send to the Tower",
   "cab.arrivee.signaler.merci": "Message sent to the Tower.",
@@ -7299,9 +7302,12 @@ export const en: Dict = {
   "cab.hono.malica.mois": "Month excl. tax",
   "cab.hono.malica.vous": "You",
   "cab.hono.malica.carte": "Malica invoice · {mois}",
-  "cab.hono.malica.resume": "{devise} excl. tax · {count} subscriptions activated by you · one invoice",
-  "cab.hono.malica.resume#one": "{devise} excl. tax · {count} subscription activated by you · one invoice",
-  "cab.hono.malica.resume#other": "{devise} excl. tax · {count} subscriptions activated by you · one invoice",
+  "cab.hono.malica.resume":
+    "{devise} excl. tax · {count} subscriptions activated by you · one invoice",
+  "cab.hono.malica.resume#one":
+    "{devise} excl. tax · {count} subscription activated by you · one invoice",
+  "cab.hono.malica.resume#other":
+    "{devise} excl. tax · {count} subscriptions activated by you · one invoice",
   "cab.abos.total.unite": "{devise} excl. tax / month",
   "cab.abos.factureMalica": "Malica invoice",
   "cab.abos.fiche": "Record",
