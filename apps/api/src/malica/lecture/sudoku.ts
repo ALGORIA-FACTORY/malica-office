@@ -1270,12 +1270,34 @@ function egalitesDeLaGrille(grille: Grille): Set<string> {
 }
 
 /**
- * Le premier jeton que des lectures prouvées citent pour deux champs que la grille ne déclare
- * pas égaux (une instance d'un groupe de taux compte avec son taux : TVA 7 % et TVA 13 % sont
- * deux champs). `null` : chaque jeton ne porte qu'un champ.
+ * Les champs comptables de la grille : ceux que nomme une preuve arithmétique (somme, groupe de
+ * taux, charge, lignes, lettres). Les preuves de l'en-tête (`parties`, `format`, `ordre`) en
+ * sont exclues : un matricule fiscal et la catégorie TVA qu'il porte se lisent sur un même
+ * jeton, et ce ne sont pas des montants.
+ */
+function champsComptables(grille: Grille): Set<string> {
+  const champs = new Set<string>();
+  const nomme = (x: unknown): void => {
+    if (typeof x === "string") champs.add(x.replace(/\?$/, "").trim());
+    else if (Array.isArray(x)) x.forEach(nomme);
+    else if (x && typeof x === "object") Object.values(x).forEach(nomme);
+  };
+  for (const p of grille.preuves) {
+    const e = (p.expression ?? {}) as Record<string, unknown>;
+    if (["parties", "format", "ordre"].includes(String(e["op"]))) continue;
+    for (const [k, v] of Object.entries(e)) if (k !== "op") nomme(v);
+  }
+  return champs;
+}
+
+/**
+ * Le premier jeton que des lectures prouvées citent pour deux champs comptables que la grille ne
+ * déclare pas égaux (une instance d'un groupe de taux compte avec son taux : TVA 7 % et TVA 13 %
+ * sont deux champs). `null` : chaque jeton ne porte qu'un champ comptable.
  */
 export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille): string | null {
   const egaux = egalitesDeLaGrille(grille);
+  const comptables = champsComptables(grille);
   const lus = new Map<string, Set<string>>();
   const cite = (refs: readonly RefDeJeton[] | undefined, champ: string) => {
     for (const r of refs ?? []) {
@@ -1285,7 +1307,7 @@ export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille)
   };
   for (const s of sorties)
     for (const [code, c] of Object.entries(s.champs)) {
-      if (c.statut !== "prouve") continue;
+      if (c.statut !== "prouve" || !comptables.has(code)) continue;
       cite(c.refs, code);
       for (const i of c.instances ?? []) cite(i.refs, `${code}/${i.taux}`);
     }
