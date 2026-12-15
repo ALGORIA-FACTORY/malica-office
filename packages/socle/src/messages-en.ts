@@ -5980,6 +5980,7 @@ export const en: Dict = {
   "cab.settings.capacite.valeur#other": "{count} files",
   "cab.lecteurs.lede":
     "A specialised reader points at the fields of a layout it knows, instead of calling a model. It never reads an amount itself: it points, and the value is read back from the token plan, as always.",
+  "cab.lecteurs.details": "Details",
   "cab.lecteurs.panel.kicker": "What I know about them",
   "cab.lecteurs.panel":
     "I show you every recipe on this file, including the ones I suspended: that is the worst moment to lose sight of one. A recipe under observation runs and is compared — I do not believe it yet. The measures I could not compute are named one by one: they are absent, they are not zero.",
@@ -6127,9 +6128,6 @@ export const en: Dict = {
   "cab.lecteurs.derives.doctrine":
     "A drift is a dated fact, and it outlives the suspension it caused. Without it, “suspended” would never say by what.",
   "cab.lecteurs.derives.vide": "No drift observed on this file.",
-  "cab.lecteurs.derive.quand": "Observed on",
-  "cab.lecteurs.derive.lecteur": "Reader",
-  "cab.lecteurs.derive.nature": "Drift",
   "cab.lecteurs.derive.caption":
     "The drifts on this file, newest first. A drift is not erased when the recipe goes back into service.",
   "cab.lecteurs.derive.abstention_en_hausse": "Abstentions exceed what the reference tolerates",

@@ -6129,6 +6129,7 @@ export const fr = {
   "cab.settings.capacite.valeur#other": "{count} dossiers",
   "cab.lecteurs.lede":
     "Un lecteur spécialisé désigne les champs d’un format qu’il connaît, au lieu d’appeler un modèle. Il ne lit aucun montant lui-même : il désigne, et la valeur se relit dans le plan de jetons, comme toujours.",
+  "cab.lecteurs.details": "Détails",
   "cab.lecteurs.panel.kicker": "Ce que je sais d’eux",
   "cab.lecteurs.panel":
     "Je vous montre toutes les recettes de ce dossier, y compris celles que j’ai suspendues : c’est le pire moment pour en perdre une de vue. Une recette en observation s’exécute et se compare — je ne la crois pas encore. Les mesures que je n’ai pas pu calculer sont nommées une par une : elles sont absentes, elles ne valent pas zéro.",
@@ -6278,9 +6279,6 @@ export const fr = {
   "cab.lecteurs.derives.doctrine":
     "Une dérive est un fait daté, et elle survit à la suspension qu’elle a provoquée. Sans elle, « suspendue » ne dirait jamais par quoi.",
   "cab.lecteurs.derives.vide": "Aucune dérive constatée sur ce dossier.",
-  "cab.lecteurs.derive.quand": "Constatée le",
-  "cab.lecteurs.derive.lecteur": "Lecteur",
-  "cab.lecteurs.derive.nature": "Dérive",
   "cab.lecteurs.derive.caption":
     "Les dérives de ce dossier, de la plus récente à la plus ancienne. Une dérive ne s’efface pas quand la recette reprend du service.",
   "cab.lecteurs.derive.abstention_en_hausse":

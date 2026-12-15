@@ -48,16 +48,18 @@ import { useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ClientPicker } from "@/components/malica/ClientPicker";
+import { Aide } from "@/components/malica/aide";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
+import type { TonDuLivre } from "@/components/malica/page-de-livre";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
 import {
   ActionButton,
-  EmptyState,
   InkCell,
   InkTable,
   InkTableRow,
   MalicaNote,
-  SectionTitle,
   SignalLight,
   type Tone,
 } from "@/components/malica/office-ui";
@@ -127,6 +129,16 @@ const SIGNAL_DE_L_ETAT: Record<EtatDUneRecette, Tone> = {
   active: "ok",
   suspendue: "stop",
   retiree: "neutral",
+};
+
+/** La pastille de chaque état, dans les tons de la liste. Sans ton, elle est neutre. */
+const TON_DE_L_ETAT: Record<EtatDUneRecette, TonDuLivre | undefined> = {
+  candidate: undefined,
+  evaluee: undefined,
+  observation: "am",
+  active: "ok",
+  suspendue: "ko",
+  retiree: undefined,
 };
 
 /**
@@ -220,6 +232,7 @@ function CabinetLecteurs() {
   const { org } = useCabinet();
   const dossierCourant = useDossierCourant();
   const [tenantId, setTenantId] = useState<string | null>(null);
+  const [volet, setVolet] = useState<{ recette?: string; format?: string } | null>(null);
 
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
@@ -262,6 +275,16 @@ function CabinetLecteurs() {
     [locale],
   );
 
+  const recetteOuverte =
+    volet?.recette !== undefined
+      ? (versions.find((v) => v.versionId === volet.recette) ?? null)
+      : null;
+  const formatOuvert =
+    volet?.format !== undefined
+      ? ((formats.data?.formats ?? []).find((f) => f.signatureCle === volet.format) ?? null)
+      : null;
+  const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
+
   return (
     <div className="cb-page">
       <EnteteDesReglages
@@ -282,87 +305,137 @@ function CabinetLecteurs() {
       />
       <p className="cb-note">{t("cab.lecteurs.lede")}</p>
 
-      <section className="space-y-3">
-        <SectionTitle>{t("cab.lecteurs.section.quiLit")}</SectionTitle>
-        {client && recettes.isPending ? (
-          <EmptyState>{t("common.loading")}</EmptyState>
-        ) : versions.length === 0 ? (
-          <EmptyState>{t("cab.lecteurs.vide")}</EmptyState>
-        ) : (
-          <ul className="space-y-4">
-            {versions.map((v) => (
-              <li key={v.versionId}>
-                <CarteDeRecette tenantId={client!.tenantId} version={v} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {client && recettes.isPending ? (
+        <p role="status" className="cb-note">
+          {t("common.loading")}
+        </p>
+      ) : versions.length === 0 ? (
+        <p className="cb-vide">{t("cab.lecteurs.vide")}</p>
+      ) : (
+        <ListeDeReglages
+          legende={t("cab.lecteurs.section.quiLit")}
+          lignes={versions.map((v) => ({
+            cle: v.versionId,
+            titre: v.libelle,
+            precision: [
+              t("cab.lecteurs.version", { rang: nombre(v.rang) }),
+              t("cab.lecteurs.exemples", { count: v.exemples }),
+              t(MOT_DE_LA_PORTEE[v.portee]),
+              v.etat === null ? t("cab.lecteurs.etat.inconnu.note") : t(NOTE_DE_L_ETAT[v.etat]),
+            ].join(" · "),
+            etat:
+              v.etat === null
+                ? { texte: t("cab.lecteurs.etat.inconnu") }
+                : { texte: t(MOT_DE_L_ETAT[v.etat]), ton: TON_DE_L_ETAT[v.etat] },
+            geste: {
+              texte: t("cab.lecteurs.details"),
+              nom: `${t("cab.lecteurs.details")} · ${v.libelle}`,
+              onClick: () => setVolet({ recette: v.versionId }),
+            },
+          }))}
+        />
+      )}
 
       {/* ---- les formats, leurs exemples un par un, et ce qui manque */}
-      <section className="space-y-3">
-        <SectionTitle
-          aide={[
+      <p className="cb-surtitre flex items-center">
+        {t("cab.lecteurs.section.formats")}
+        <Aide
+          titre={t("cab.lecteurs.section.formats")}
+          paragraphes={[
             { texte: t("cab.lecteurs.formats.doctrine") },
             {
               titre: t("cab.lecteurs.section.naissance"),
               texte: t("cab.lecteurs.naissance.corps"),
             },
           ]}
-        >
-          {t("cab.lecteurs.section.formats")}
-        </SectionTitle>
-        {client && formats.isPending ? (
-          <EmptyState>{t("common.loading")}</EmptyState>
-        ) : (formats.data?.formats.length ?? 0) === 0 ? (
-          <EmptyState>{t("cab.lecteurs.formats.vide")}</EmptyState>
-        ) : (
-          <ul className="space-y-4">
-            {(formats.data?.formats ?? []).map((f) => (
-              <li key={f.signatureCle}>
-                <CarteDeFormat format={f} locale={locale} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        />
+      </p>
+      {client && formats.isPending ? (
+        <p role="status" className="cb-note">
+          {t("common.loading")}
+        </p>
+      ) : (formats.data?.formats.length ?? 0) === 0 ? (
+        <p className="cb-vide">{t("cab.lecteurs.formats.vide")}</p>
+      ) : (
+        <ListeDeReglages
+          legende={t("cab.lecteurs.section.formats")}
+          lignes={(formats.data?.formats ?? []).map((f) => ({
+            cle: f.signatureCle,
+            titre: <span className="num">{f.signatureCle}</span>,
+            precision: [
+              f.libelle
+                ? t("cab.lecteurs.format.lecteur", { libelle: f.libelle })
+                : t("cab.lecteurs.format.sansLecteur"),
+              f.portee ? t(MOT_DE_LA_PORTEE[f.portee]) : null,
+              t("cab.lecteurs.format.apprentissage", { count: f.apprentissage }),
+              t("cab.lecteurs.format.evaluation", { count: f.evaluation }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            // Ce qui manque, en nombre : le compte vient du serveur.
+            etat:
+              f.manque > 0
+                ? { texte: t("cab.lecteurs.format.manque", { count: f.manque }), ton: "am" }
+                : { texte: t("cab.lecteurs.format.assez"), ton: "ok" },
+            geste:
+              f.exemples.length > 0
+                ? {
+                    texte: t("cab.lecteurs.details"),
+                    nom: `${t("cab.lecteurs.details")} · ${f.signatureCle}`,
+                    onClick: () => setVolet({ format: f.signatureCle }),
+                  }
+                : undefined,
+          }))}
+        />
+      )}
 
       {/* ---- les dérives : elles survivent à la suspension qu'elles ont causée */}
-      <section className="space-y-3">
-        <SectionTitle aide={t("cab.lecteurs.derives.doctrine")}>
-          {t("cab.lecteurs.section.derives")}
-        </SectionTitle>
-        {client && derives.isPending ? (
-          <EmptyState>{t("common.loading")}</EmptyState>
-        ) : (derives.data ?? []).length === 0 ? (
-          <EmptyState>{t("cab.lecteurs.derives.vide")}</EmptyState>
-        ) : (
-          <InkTable
-            head={[
-              t("cab.lecteurs.derive.quand"),
-              t("cab.lecteurs.derive.lecteur"),
-              t("cab.lecteurs.derive.nature"),
-            ]}
-            caption={t("cab.lecteurs.derive.caption")}
-          >
-            {(derives.data ?? []).map((d) => (
-              <InkTableRow key={`${d.versionId}-${d.constateeLe}-${d.nature}`}>
-                <InkCell numeric>{jourLisible(d.constateeLe, locale)}</InkCell>
-                <InkCell>
-                  {d.libelle}
-                  {" · "}
-                  {t("cab.lecteurs.version", { rang: String(d.rang) })}
-                </InkCell>
-                <InkCell>{t(MOT_DE_LA_DERIVE[d.nature])}</InkCell>
-              </InkTableRow>
-            ))}
-          </InkTable>
-        )}
-      </section>
+      <p className="cb-surtitre flex items-center">
+        {t("cab.lecteurs.section.derives")}
+        <Aide
+          titre={t("cab.lecteurs.section.derives")}
+          paragraphes={[{ texte: t("cab.lecteurs.derives.doctrine") }]}
+        />
+      </p>
+      {client && derives.isPending ? (
+        <p role="status" className="cb-note">
+          {t("common.loading")}
+        </p>
+      ) : (derives.data ?? []).length === 0 ? (
+        <p className="cb-vide">{t("cab.lecteurs.derives.vide")}</p>
+      ) : (
+        <ListeDeReglages
+          legende={t("cab.lecteurs.derive.caption")}
+          lignes={(derives.data ?? []).map((d) => ({
+            cle: `${d.versionId}-${d.constateeLe}-${d.nature}`,
+            titre: t(MOT_DE_LA_DERIVE[d.nature]),
+            precision: [
+              jourLisible(d.constateeLe, locale),
+              d.libelle,
+              t("cab.lecteurs.version", { rang: String(d.rang) }),
+            ].join(" · "),
+          }))}
+        />
+      )}
 
-      {/* Ce qu'il faut pour qu'une recette naisse s'ouvre par le ⓘ des formats :
-          ce n'est pas un seuil de paramétrage, à un seul exemple l'ossature
-          n'existe pas. */}
+      {recetteOuverte && client ? (
+        <FenetreDuGeste
+          pleineLecture
+          titre={recetteOuverte.libelle}
+          onFermer={() => setVolet(null)}
+        >
+          <CarteDeRecette tenantId={client.tenantId} version={recetteOuverte} />
+        </FenetreDuGeste>
+      ) : null}
+      {formatOuvert ? (
+        <FenetreDuGeste
+          pleineLecture
+          titre={formatOuvert.signatureCle}
+          onFermer={() => setVolet(null)}
+        >
+          <CarteDeFormat format={formatOuvert} locale={locale} />
+        </FenetreDuGeste>
+      ) : null}
     </div>
   );
 }
@@ -517,8 +590,7 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
     <article className="border border-border bg-card">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold">{version.libelle}</p>
-          <p className="num mt-1 text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="num text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">
             {t("cab.lecteurs.version", { rang: nombre(version.rang) })}
             {" · "}
             {t("cab.lecteurs.exemples", { count: version.exemples })}

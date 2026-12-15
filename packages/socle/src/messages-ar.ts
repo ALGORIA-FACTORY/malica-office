@@ -5720,6 +5720,7 @@ export const ar: Dict = {
   "cab.settings.capacite.valeur#other": "{count} ملفات",
   "cab.lecteurs.lede":
     "القارئة المتخصّصة تُشير إلى حقول نموذج تعرفه، بدل استدعاء نموذج لغوي. وهي لا تقرأ أي مبلغ بنفسها: تُشير فقط، والقيمة تُقرأ من خطة الرموز كما هي العادة.",
+  "cab.lecteurs.details": "التفاصيل",
   "cab.lecteurs.panel.kicker": "ما أعرفه عنها",
   "cab.lecteurs.panel":
     "أعرض هنا كل وصفات هذا الملف، بما فيها ما أوقفته: فذلك أسوأ وقت لتغيب عنك وصفة. الوصفة تحت الملاحظة تُنفَّذ وتُقارَن — ولا أصدّقها بعد. والقياسات التي تعذّر حسابها تُسمّى واحدًا واحدًا: هي غائبة، وليست صفرًا.",
@@ -5859,9 +5860,6 @@ export const ar: Dict = {
   "cab.lecteurs.derives.doctrine":
     "الانحراف واقعة مؤرّخة، وتبقى بعد الإيقاف الذي سبّبته. ولولاها لما قال «موقوفة» بسبب أيّ شيء.",
   "cab.lecteurs.derives.vide": "لا انحراف مُلاحَظ على هذا الملف.",
-  "cab.lecteurs.derive.quand": "لوحظ في",
-  "cab.lecteurs.derive.lecteur": "القارئة",
-  "cab.lecteurs.derive.nature": "الانحراف",
   "cab.lecteurs.derive.caption":
     "انحرافات هذا الملف، من الأحدث إلى الأقدم. الانحراف لا يُمحى عند عودة الوصفة إلى الخدمة.",
   "cab.lecteurs.derive.abstention_en_hausse": "الامتناعات تتجاوز ما يتسامح به المرجع",
