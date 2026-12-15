@@ -6933,6 +6933,8 @@ export const ar: Dict = {
   "cab.equipe.capacite": "السعة",
   "cab.equipe.supervise": "يشرف",
   "cab.equipe.tousLesClients": "كل الحرفاء",
+  "cab.equipe.roles": "الأدوار",
+  "cab.equipe.role.expert": "المسؤول",
   "cab.equipe.gestes": "الصلاحيات",
   "cab.equipe.moinsUneHeure": "< 1 س",
   "cab.ind.fenetre.7": "7 أيام",

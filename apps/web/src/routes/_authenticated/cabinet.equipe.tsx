@@ -27,13 +27,20 @@ import { MalicaNote } from "@/components/malica/office-ui";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { useChargeDuCabinet, type ChargeDUnMembre } from "@/hooks/use-charge-du-cabinet";
 import { useMonAcces } from "@/hooks/use-mon-acces";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { nomDuDroit } from "@/lib/droits-lisibles";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
 import { etatDeCharge } from "@/lib/pilotage";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
+
+/** Les trois rôles d'une équipe, dans l'ordre de la maquette. */
+const ROLES_DE_L_EQUIPE: ReadonlyArray<readonly [string, MessageKey]> = [
+  ["expert", "cab.equipe.role.expert"],
+  ["collaborateur", "cab.rail.role.collaborateur"],
+  ["assistant", "cab.rail.role.assistant"],
+];
 
 export const Route = createFileRoute("/_authenticated/cabinet/equipe")({
   component: CabinetEquipe,
@@ -193,7 +200,7 @@ function CabinetEquipe() {
         </ul>
       )}
 
-      <section className="cb-carte cb-journal" aria-labelledby="journal-des-affectations">
+      <section className="cb-carte cb-affectations" aria-labelledby="journal-des-affectations">
         <h2 id="journal-des-affectations">{t("cab.pil.journal.titre")}</h2>
         {affectations.length === 0 ? (
           <p className="cb-note">{t("cab.pil.journal.vide")}</p>
@@ -385,6 +392,20 @@ function CarteDuMembre({
         ) : null}
       </div>
 
+      {estExpert ? null : (
+        // Le rôle se lit ici ; aucun geste ne le change encore depuis l'écran.
+        <div className="cb-membre-ligne">
+          <span>{t("cab.equipe.roles")}</span>
+          <span className="cb-membre-roles">
+            {ROLES_DE_L_EQUIPE.map(([code, cle]) => (
+              <span key={code} aria-current={m.role === code || undefined}>
+                {t(cle)}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+
       {droits ? (
         <div className="cb-membre-ligne">
           <span>{t("cab.equipe.gestes")}</span>
@@ -397,7 +418,7 @@ function CarteDuMembre({
               <button
                 key={droit}
                 type="button"
-                className="cb-geste"
+                className="cb-membre-geste"
                 aria-pressed={effectif}
                 disabled={estExpert || !duRole || reglageEnCours}
                 onClick={() =>

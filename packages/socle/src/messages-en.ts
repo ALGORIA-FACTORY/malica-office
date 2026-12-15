@@ -7248,6 +7248,8 @@ export const en: Dict = {
   "cab.equipe.capacite": "capacity",
   "cab.equipe.supervise": "Supervises",
   "cab.equipe.tousLesClients": "All clients",
+  "cab.equipe.roles": "Roles",
+  "cab.equipe.role.expert": "Head",
   "cab.equipe.gestes": "Actions",
   "cab.equipe.moinsUneHeure": "< 1 h",
   "cab.ind.fenetre.7": "7 d",

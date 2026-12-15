@@ -7488,6 +7488,8 @@ export const fr = {
   "cab.equipe.capacite": "capacité",
   "cab.equipe.supervise": "Supervise",
   "cab.equipe.tousLesClients": "Tous les clients",
+  "cab.equipe.roles": "Rôles",
+  "cab.equipe.role.expert": "Responsable",
   "cab.equipe.gestes": "Gestes",
   "cab.equipe.moinsUneHeure": "< 1 h",
   "cab.ind.fenetre.7": "7 j",
