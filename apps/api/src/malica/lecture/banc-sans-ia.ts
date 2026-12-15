@@ -49,6 +49,13 @@
  * reste première, comme en production : elle ne part jamais chez Alibaba. Chaque appel
  * réseau est compté, et `--plafond-appels` (300 par défaut) les borne : au-delà, la
  * pièce est en panne, dite. Le coût s'estime au tarif de `agents.model_pricing`.
+ *
+ * ============================================================ L'OMBRE PROMUE
+ *
+ * `--ombre-promue <passe>` (15 décembre 2026) : la sortie d'une passe d'ombre tient lieu de
+ * la sortie active, à chaque appel du moteur où elle existe. Le bulletin compte alors ses
+ * valeurs fausses et inventées comme celles de l'actif : ce que l'activation donnerait.
+ * L'interrupteur `lecture.ombre_<passe>` doit être allumé dans la base du banc.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -2423,6 +2430,8 @@ async function principal(): Promise<void> {
       // Les bornes à mesurer, en pixels ; sans elles, celles du pack (comme la production).
       cote: { type: "string" },
       "cote-relue": { type: "string" },
+      // Mesurer une passe d'ombre comme si elle était active : voir `promouvoirLOmbre`.
+      "ombre-promue": { type: "string" },
     },
   });
   const lecteur = lecteurDuBanc(values.lecteur, process.env);
@@ -2462,6 +2471,8 @@ async function principal(): Promise<void> {
           }).toString(),
         ) as SortieDuSudoku
     : resoudre;
+  const promue = values["ombre-promue"];
+  const moteurMesure = promue ? promouvoirLOmbre(promue, moteur) : moteur;
   const entrees = values.entrees;
   if (entrees) mkdirSync(entrees, { recursive: true });
   const db = new pg.Pool({ connectionString: base, max: 2 });
@@ -2507,7 +2518,7 @@ async function principal(): Promise<void> {
             join(entrees, `${p.corpus}-${p.id.replace(/\W+/gu, "_")}-${appel++}.json`),
             JSON.stringify(entree),
           );
-        return moteur(entree);
+        return moteurMesure(entree);
       };
       const m = await mesurerLaPiece(
         db,
@@ -2554,6 +2565,38 @@ async function principal(): Promise<void> {
   } finally {
     await db.end();
   }
+}
+
+/** The shadow passes whose output is a whole engine output (`SortieDuSudoku`). */
+const PASSES_D_OMBRE = [
+  "lexique_des_lignes",
+  "decoupe_multiple",
+  "rangees_candidates",
+  "taux_implicites",
+  "reconciliation_globale",
+] as const;
+
+/**
+ * Measure a shadow pass as if it were active (`--ombre-promue <passe>`): every engine call
+ * returns the pass's output when the engine gave one, the active output otherwise (a pass
+ * that does not replay leaves the piece as it is). The pass must be switched on in the
+ * bench database (`lecture.ombre_<passe>`); the bulletin then counts its false and invented
+ * values exactly as it counts the active ones. An unknown pass is refused, never ignored.
+ */
+export function promouvoirLOmbre(
+  passe: string,
+  moteur: (entree: EntreeDuSudoku) => SortieDuSudoku,
+): (entree: EntreeDuSudoku) => SortieDuSudoku {
+  if (!(PASSES_D_OMBRE as readonly string[]).includes(passe))
+    throw new Error(`--ombre-promue inconnue : ${passe} (${PASSES_D_OMBRE.join(", ")})`);
+  return (entree) => {
+    const s = moteur(entree);
+    const o = s.ombre;
+    if (!o) return s;
+    const p = passe as (typeof PASSES_D_OMBRE)[number];
+    const rejouee = p === "decoupe_multiple" ? o.decoupe_multiple?.sortie : o[p];
+    return rejouee ?? s;
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await principal();
