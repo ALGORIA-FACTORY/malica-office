@@ -431,6 +431,13 @@ export interface ContexteDuSudoku {
    * lit pas. Absent : aucun essai.
    */
   readonly ombre?: OmbreDuSudoku;
+  /**
+   * Le plafond dur de la recherche relâchée des Lots 6 et 7 (`lecture.plafond_recherche_relachee`) :
+   * le nombre de montants du pied au plus qu'un champ relâché peut prendre. Lu seulement quand
+   * l'une de ces passes est allumée ; absent, elles s'abstiennent (le moteur n'a aucune valeur
+   * de repli).
+   */
+  readonly plafondRechercheRelachee?: number;
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -578,7 +585,8 @@ export async function lireLeContexteDuSudoku(
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
                        'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
                        'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites',
-                       'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe')
+                       'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe',
+                       'lecture.plafond_recherche_relachee')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -840,6 +848,10 @@ export async function lireLeContexteDuSudoku(
       .map((t) => t.forme)
       .filter((forme) => !reperesDeDate.some((r) => comparable(r) === comparable(forme))),
     grillesDesTypes: grillesDesTypes.rows,
+    ...(param("lecture.ombre_reconciliation_globale") === 1 ||
+    param("lecture.ombre_sudoku_complexe") === 1
+      ? { plafondRechercheRelachee: param("lecture.plafond_recherche_relachee") }
+      : {}),
     ombre: {
       decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
       // Les rangées candidates (Lot 4) : seulement allumées, le moteur ne les rejoue que
@@ -1115,6 +1127,9 @@ export function resoudreLaPiece(
     ...(texteExact ? { texte_exact: true } : {}),
     ...(lecteurGeneratif ? { lecteur_generatif: true } : {}),
     ...(contexte.ombre ? { ombre: contexte.ombre } : {}),
+    ...(contexte.plafondRechercheRelachee !== undefined
+      ? { plafond_recherche_relachee: contexte.plafondRechercheRelachee }
+      : {}),
   };
   // Une preuve peut nommer le champ (`si_annoncee`) dont le libellé doit se lire sur la pièce pour
   // que sa variante serve : sans lui, la variante prouverait ce que sa jumelle prouve déjà, et la

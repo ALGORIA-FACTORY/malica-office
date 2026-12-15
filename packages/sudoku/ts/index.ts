@@ -294,6 +294,12 @@ export interface EntreeDuSudoku {
   readonly plafond?: number;
   /** Plafond de chaque recherche du diagnostic d'une abstention (trace) ; défaut du moteur sinon. */
   readonly plafond_du_diagnostic?: number;
+  /**
+   * Plafond dur de la recherche relâchée des passes d'ombre du pied (Lots 6 et 7) : au plus
+   * ce nombre de montants du pied (lus forts, sur la rangée du total HT ou plus bas). Absent,
+   * ou dépassé, ces passes s'abstiennent.
+   */
+  readonly plafond_recherche_relachee?: number;
   /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
   readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
