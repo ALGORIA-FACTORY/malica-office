@@ -28,19 +28,25 @@ export function filtresDe(interne: boolean): FiltreClients[] {
 }
 
 /**
- * La comptabilité peut proposer de payer l'abonnement du client : elle l'a amené sur Malica, ou
- * elle l'a repris sous mandat accepté (règles des 23 novembre et 3 décembre 2026). L'origine
- * vient de la base (`facturation.origine_pour_la_comptabilite`), jamais d'une règle d'écran.
+ * La comptabilité peut proposer de payer l'abonnement du client : elle l'a amené sur Malica, l'a
+ * repris, ou tient le mandat accepté d'une société venue seule, qui accepte (règles des
+ * 23 novembre, 3 et 13 décembre 2026). L'origine vient de la base
+ * (`facturation.origine_pour_la_comptabilite`), jamais d'une règle d'écran.
  */
 export function peutAttribuer(e: Pick<EtatDuClient, "origine"> | undefined): boolean {
-  return e?.origine === "invitee_par_nous" || e?.origine === "reprise";
+  return (
+    e?.origine === "invitee_par_nous" || e?.origine === "reprise" || e?.origine === "inscrite_seule"
+  );
+}
+
+/** Venue seule et sans abonnement payé par nous : elle paie le sien, on peut proposer de le prendre. */
+export function payeeParLaSociete(e: Pick<EtatDuClient, "origine" | "accesStatut"> | undefined) {
+  return e?.origine === "inscrite_seule" && !e.accesStatut;
 }
 
 /** Pourquoi la comptabilité ne propose pas d'abonnement : le message exact de son état (D-01). */
 export function messageDeLOrigine(e: Pick<EtatDuClient, "origine"> | undefined): MessageKey | null {
   switch (e?.origine) {
-    case "inscrite_seule":
-      return "cab.cli.abo.inscriteSeule";
     case "sans_mandat_accepte":
       return "refus.abonnement.sans_mandat_accepte";
     case "mandat_non_accepte":
@@ -80,7 +86,7 @@ function aRelancer(e: EtatDuClient | undefined): boolean {
  * pourrait en proposer un : l'abonnement d'une société venue seule n'est pas à faire (D-01).
  */
 function sansAbonnementCouvert(e: EtatDuClient | undefined, parLaLicence?: string | null): boolean {
-  return !e?.accesStatut && !parLaLicence && peutAttribuer(e);
+  return !e?.accesStatut && !parLaLicence && peutAttribuer(e) && !payeeParLaSociete(e);
 }
 
 export interface LigneClient {

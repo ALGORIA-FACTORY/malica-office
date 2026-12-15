@@ -4570,7 +4570,7 @@ export const fr = {
   "tour.fiche.origine": "Abonnement",
   "tour.fiche.origine.direct": "Le sien : société en direct, sans comptabilité",
   "tour.fiche.origine.inscrite_seule":
-    "Le sien : la société s'est inscrite seule, sa comptabilité ne lui attribue rien",
+    "Le sien : la société s'est inscrite seule ; sa comptabilité peut proposer de le prendre en charge",
   "tour.fiche.origine.invitee":
     "Invitée par sa comptabilité : elle peut lui attribuer un abonnement",
   "tour.fiche.origine.reprise":
@@ -7139,7 +7139,7 @@ export const fr = {
   "cab.cli.abo.ligne.apresMandat": "après l'acceptation du mandat",
   "cab.cli.interne.sansObjet": "Sans objet en interne",
   "cab.cli.abo.inscriteSeule":
-    "Cette société s'est inscrite seule sur Malica : son abonnement est le sien, et c'est elle qui le choisit. Vous tenez ses livres ; vous ne lui attribuez pas d'abonnement.",
+    "Elle s'est inscrite seule et paie son abonnement. Vous pouvez proposer de le prendre en charge : elle accepte, puis il passe sur votre facture.",
   "common.serviceInterrompu":
     "Le service a été interrompu un instant : réessayez dans quelques secondes.",
   "tour.cgv.titre": "Conditions générales de vente",
