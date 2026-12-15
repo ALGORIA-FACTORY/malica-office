@@ -329,6 +329,13 @@ fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sorti
     objet.insert("reconciliation_globale".into(), serde_json::Value::from(ht));
     let texte = v.to_string();
     let entree: Entree = serde_json::from_str(&texte).ok()?;
+    // La somme non lue au pied ne change rien à la recherche (`resoudre`) : la pièce rejouée
+    // serait l'actif, non prouvé. Rien à rejouer.
+    let mut lue: Entree = serde_json::from_str(&texte).ok()?;
+    lue.retenir_les_substitutions();
+    if !Domaine::new(&lue.jetons).forte(ht) {
+        return None;
+    }
     let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
     if let Some(l) = sortie.lignes.as_mut() {
         lignes::garder_les_lignes_de_l_ombre(l);
