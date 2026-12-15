@@ -22,6 +22,7 @@
 		path /impressions /impressions/*
 		path /notifications-de-paiement/*
 		path /organisations/*
+		path /guides/*
 	}
 
 	# Une lecture par Malica peut durer des minutes.

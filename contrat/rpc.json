@@ -136,9 +136,14 @@
     "rechercherHybride"
   ],
   "exports": [
+    "apercuDuLot",
     "archiverFormatDImport",
     "champsDImport",
+    "choisirLeLogiciel",
+    "choisirUnCode",
+    "codesDuLogiciel",
     "confirmerImport",
+    "contactsDuLot",
     "ecrituresALexporter",
     "enregistrerFormatDImport",
     "estimer",
@@ -147,7 +152,12 @@
     "generer",
     "genererLot",
     "historique",
+    "importerLePlan",
+    "logicielsComptables",
+    "logicielsDesDossiers",
     "lots",
+    "naturesDeJournal",
+    "planDuLogiciel",
     "retelechargerLot"
   ],
   "fabrique": [

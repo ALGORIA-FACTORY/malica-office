@@ -12,8 +12,10 @@ import { describe, it } from "node:test";
 
 import { dateSelon, FORMATS_DE_DATE } from "@malica/socle/date-d-import";
 
+import type { Requete } from "../db.ts";
 import {
   COLONNES_CSV_ECRITURES,
+  contactsDesLignes,
   COLONNES_FEC,
   dateFec,
   empreinte,
@@ -21,6 +23,7 @@ import {
   formaterCsvEcritures,
   formaterFec,
   formaterSelonLeFormat,
+  tableauSelonLeFormat,
   tailleEnOctets,
   type LigneExport,
 } from "./exports.ts";
@@ -190,6 +193,7 @@ describe("le format d'import décrit par le cabinet", () => {
     ["vide", "aucun" as const],
   ]);
   const definition = {
+    colonnesDesContacts: null,
     libelle: "Essai",
     logiciel: "autre" as const,
     separateur: "," as const,
@@ -247,5 +251,52 @@ describe("le format d'import décrit par le cabinet", () => {
   it("laisse le texte tel quel : le fichier va au logiciel, pas au tableur", () => {
     const texte = formaterSelonLeFormat([ligne({ ligneLibelle: "=1+1" })], definition, 3, niveaux);
     assert.match(texte, /^J,=1\+1,/);
+  });
+
+  it("rend le même tableau au classeur : les montants en nombres à point", () => {
+    const { entete, lignes } = tableauSelonLeFormat(
+      [ligne(), ligne({ ordinal: 2, debit: "2" })],
+      { ...definition, entete: true },
+      3,
+      niveaux,
+    );
+    assert.equal(entete.length, definition.colonnes.length);
+    assert.deepEqual(lignes[0]![2], { montant: "10.500" }, "le classeur ignore la décimale");
+    assert.deepEqual(lignes[1]![0], { texte: "" }, "l'écriture ne s'écrit qu'une fois");
+  });
+
+  it("sort les contacts dans les colonnes que l'équipe a décrites, sans lire la base", async () => {
+    const sansBase = {
+      query: () => {
+        throw new Error("la base n'a pas à être lue");
+      },
+    } as unknown as Requete;
+    const tableau = await contactsDesLignes(
+      sansBase,
+      "sage",
+      {
+        ...definition,
+        entete: true,
+        colonnesDesContacts: [
+          { entete: "Numéro", champ: "tiers_num" },
+          { entete: "Intitulé", champ: "tiers_lib" },
+          { entete: "Compte collectif", champ: "compte" },
+          { entete: "", champ: "vide" },
+        ],
+      },
+      [
+        ligne({ compte: "601000" }),
+        ligne({ ordinal: 2, compte: "401100", tiersNum: "1234567A", tiersLib: "Zitouna SA" }),
+        ligne({ ordinal: 3, compte: "401100", tiersNum: "1234567A", tiersLib: "Zitouna SA" }),
+        ligne({ ordinal: 4, compte: "401200", tiersNum: "7654321B", tiersLib: "" }),
+      ],
+    );
+    assert.deepEqual(tableau, {
+      entete: ["Numéro", "Intitulé", "Compte collectif", ""],
+      lignes: [
+        ["7654321B", "7654321B", "401200", ""],
+        ["1234567A", "Zitouna SA", "401100", ""],
+      ],
+    });
   });
 });
