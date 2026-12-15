@@ -221,8 +221,9 @@ export function AbonnementsDesClients() {
             </span>
             <span className="flex items-center gap-2">
               <Link
-                to="/cabinet/clients"
-                search={{ client: choisie.client.tenantId, onglet: "abo" }}
+                to="/cabinet/dossier/$clientId"
+                params={{ clientId: choisie.client.tenantId }}
+                search={{ onglet: "abo" }}
                 className="cb-bouton"
                 data-petit
               >

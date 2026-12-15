@@ -69,6 +69,8 @@ describe("la bibliothèque rangée par mois", () => {
         piece("2026-01-02", { montant: "0.313" }),
       ]),
     ).toEqual({ genre: "montant", montant: "279.000", devise: "TND" });
+    // Recette du 15/12 : un mois qui ne tient qu'une note justificative affichait « 0 undefined TTC ».
+    expect(totalDu([])).toEqual({ genre: "aucun" });
     expect(totalDu([piece("2026-01-01", { montant: null }), piece("2026-01-02")])).toEqual({
       genre: "a_saisir",
       manquants: 1,

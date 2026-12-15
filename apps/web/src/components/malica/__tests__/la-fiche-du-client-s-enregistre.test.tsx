@@ -98,7 +98,7 @@ const MANDAT = {
   prochaine: null,
 } as unknown as MandatHonoraires;
 
-import { FicheClient } from "@/components/malica/clients/fiche-client";
+import { FicheEnOnglets } from "./fiche-en-onglets";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 
 function rendre(noeud: ReactNode) {
@@ -107,14 +107,13 @@ function rendre(noeud: ReactNode) {
 }
 
 const fiche = (
-  <FicheClient
+  <FicheEnOnglets
     client={CLIENT}
     etat={undefined}
     mandat={undefined}
     offres={[]}
     expert
     ongletInitial="societe"
-    fermer={() => undefined}
     annoncer={() => undefined}
     societesDeLaLicence={[]}
   />

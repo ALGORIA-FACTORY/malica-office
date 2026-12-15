@@ -5,8 +5,9 @@
  *
  * Une ligne par société, regroupées par propriétaire principal ; des filtres
  * comptés disent ce qui reste à faire ; cocher plusieurs lignes ouvre les
- * actions en lot ; « Ouvrir » ouvre la fiche à cinq onglets (société et fiche
- * fiscale, propriétaire et places, mandat et honoraires, abonnement, factures).
+ * actions en lot ; « Ouvrir » mène au dossier du client, en page : le dossier
+ * d'abord, puis sa fiche en onglets (société, propriétaire et places, mandat,
+ * abonnement), comme la maquette (Clients › Ouvrir → Fiche). Plus de tiroir.
  * Les honoraires et la facture Malica ont leur page, Dossiers › Honoraires
  * (maquette du 13 décembre 2026).
  *
@@ -23,12 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { COMMERCE } from "@/capabilities/coque";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
-import {
-  CHAMP,
-  FicheClient,
-  NouveauClient,
-  type OngletFiche,
-} from "@/components/malica/clients/fiche-client";
+import { CHAMP, NouveauClient, type OngletFiche } from "@/components/malica/clients/fiche-client";
 import { ImportClients } from "@/components/malica/clients/import-clients";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
@@ -39,7 +35,6 @@ import {
   aFaire,
   correspond,
   couverturesParLicence,
-  ficheComplete,
   filtresDe,
   payeeParLaSociete,
   peutAttribuer,
@@ -53,13 +48,6 @@ import { montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
-
-interface Recherche {
-  client?: string;
-  onglet?: OngletFiche;
-}
-
-const ONGLETS: readonly OngletFiche[] = ["societe", "acces", "mandat", "abo", "factures"];
 
 export const Route = createFileRoute("/_authenticated/cabinet/clients")({
   head: () => ({
@@ -80,10 +68,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/clients")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): Recherche => ({
-    ...(typeof s["client"] === "string" ? { client: s["client"] } : {}),
-    ...(ONGLETS.includes(s["onglet"] as OngletFiche) ? { onglet: s["onglet"] as OngletFiche } : {}),
-  }),
   component: CabinetClients,
 });
 
@@ -98,7 +82,6 @@ const FILTRE_CLE: Record<FiltreClients, MessageKey> = {
 function CabinetClients() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const recherche = Route.useSearch();
   const navigate = useNavigate({ from: "/cabinet/clients" });
   const acces = useMonAcces(org.id);
   const interne = estComptabiliteInterne(org);
@@ -196,15 +179,13 @@ function CabinetClients() {
 
   const visibles = lignes.filter((l) => correspond(l, filtre));
   const groupes = regrouperParProprietaire(visibles);
-  const ouvert = recherche.client
-    ? lignes.find((l) => l.client.tenantId === recherche.client)
-    : undefined;
-
+  // Ouvrir un client, c'est ouvrir son dossier en page, à l'onglet voulu (maquette : Ouvrir → Fiche).
   const ouvrir = (tenantId: string, onglet?: OngletFiche) =>
     void navigate({
-      search: (s: Recherche) => ({ ...s, client: tenantId, ...(onglet ? { onglet } : {}) }),
+      to: "/cabinet/dossier/$clientId",
+      params: { clientId: tenantId },
+      search: onglet ? { onglet } : {},
     });
-  const fermerFiche = () => void navigate({ search: {} });
 
   const libelleOffre = (code: string | null) =>
     (offres.data ?? []).find((o) => o.code === code)?.libelle ?? code ?? "";
@@ -355,7 +336,7 @@ function CabinetClients() {
       )}
 
       {/* ---- les actions en lot */}
-      {expert && choisis.size > 0 && !ouvert && !importer && !nouveau ? (
+      {expert && choisis.size > 0 && !importer && !nouveau ? (
         <BarreDeLot
           choisis={lignes.filter((l) => choisis.has(l.client.tenantId))}
           offres={offres.data ?? []}
@@ -365,30 +346,6 @@ function CabinetClients() {
         />
       ) : null}
 
-      {ouvert ? (
-        <FicheClient
-          key={ouvert.client.tenantId}
-          client={ouvert.client}
-          etat={ouvert.etat}
-          mandat={ouvert.mandat}
-          offres={offres.data ?? []}
-          expert={expert}
-          ongletInitial={
-            recherche.onglet ??
-            (ouvert.fiche !== undefined && !ficheComplete(ouvert.fiche) ? "societe" : "abo")
-          }
-          fermer={fermerFiche}
-          annoncer={annoncer}
-          parLaLicence={ouvert.parLaLicence ?? null}
-          societesDeLaLicence={
-            ouvert.etat?.licenceId
-              ? lignes
-                  .filter((x) => x.etat?.licenceId === ouvert.etat?.licenceId)
-                  .map((x) => x.client.name)
-              : []
-          }
-        />
-      ) : null}
       {nouveau ? (
         <NouveauClient
           fermer={() => setNouveau(false)}
