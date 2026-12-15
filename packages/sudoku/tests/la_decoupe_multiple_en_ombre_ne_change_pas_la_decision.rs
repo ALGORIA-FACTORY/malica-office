@@ -90,12 +90,14 @@ fn en_ombre_le_recu_colle_se_lit_et_chaque_morceau_est_trace() {
     let d = &o["ombre"]["decoupe_multiple"];
     let ombre = &d["sortie"];
     // La décision du pied ne bouge pas : un morceau n'est jamais candidat à un champ du pied
-    // (sans cette règle, le « 2 » d'une quantité devenait un droit de timbre prouvé). Les
-    // lignes se lisent, signalées tant que le pied de cet appel n'est pas prouvé.
+    // (sans cette règle, le « 2 » d'une quantité devenait un droit de timbre prouvé). Le pied
+    // de cet appel (le TTC hors timbre) se prouve sans timbre, qu'aucun libellé n'ancre
+    // (15 décembre 2026) : les lignes que la découpe lit s'y prouvent.
     assert_eq!(ombre["issue"], actif["issue"]);
     assert_eq!(ombre["champs"], actif["champs"]);
+    assert_eq!(actif["champs"]["droit_timbre"]["statut"], "absent");
     assert_eq!(actif["lignes"]["statut"], "absent");
-    assert_eq!(ombre["lignes"]["statut"], "signale");
+    assert_eq!(ombre["lignes"]["statut"], "prouve");
     let traces: Vec<(u64, u64)> = d["segments"]
         .as_array()
         .unwrap()
