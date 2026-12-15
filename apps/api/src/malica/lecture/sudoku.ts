@@ -1261,6 +1261,12 @@ function egalitesDeLaGrille(grille: Grille): Set<string> {
       nu(e["base"]),
     ].filter((x): x is string => !!x);
     for (const a of totaux) for (const b of parties) ok.add(paire(a, b));
+    // Deux parties de signes contraires d'une même somme se compensent : un jeton lu pour les
+    // deux n'ajoute rien à l'équation, il ne peut pas la faire fermer à tort (la TVA d'un taux
+    // et la TVA suspendue qui l'annule, M14 : un seul montant imprimé sous les deux libellés).
+    const signees = parties.filter((x) => !x.startsWith("-"));
+    const retirees = parties.filter((x) => x.startsWith("-")).map((x) => nu(x.slice(1))!);
+    for (const a of signees) for (const b of retirees) ok.add(paire(a, b));
     if (Array.isArray(e["egal_a"])) {
       const egaux = [nu(e["champ"]), ...e["egal_a"].map(nu)].filter((x): x is string => !!x);
       for (const a of egaux) for (const b of egaux) if (a !== b) ok.add(paire(a, b));

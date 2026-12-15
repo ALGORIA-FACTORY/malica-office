@@ -119,4 +119,43 @@ describe("le mutex de jeton", () => {
     const contexte = { grille, pack: {} } as unknown as ContexteDuSudoku;
     assert.equal(resoudreLaPiece([], contexte, moteur).issue, "prouvee");
   });
+  it("la TVA d'un taux et la TVA suspendue qui l'annule peuvent se lire sur un jeton", () => {
+    // M14 : TTC = HT + TVA par taux + timbre − TVA suspendue (FACT_009, pièce FICTIVE)
+    const suspension = {
+      champs: [],
+      preuves: [
+        {
+          code: "M14",
+          variante: "ttc_avec_timbre_suspendue",
+          expression: {
+            op: "somme",
+            role: "ttc",
+            total: "total_ttc",
+            parties: [
+              "total_ht",
+              "montant_tva_par_taux",
+              "droit_timbre?",
+              "-montant_tva_suspendue",
+            ],
+          },
+        },
+      ],
+    } as unknown as Grille;
+    const lue = sortie({
+      total_ht: champ("72326520", 120),
+      montant_tva_par_taux: tva(["TVA19", "13742039", 134]),
+      montant_tva_suspendue: champ("13742039", 134),
+      droit_timbre: champ("1000", 140),
+      total_ttc: champ("72327520", 150),
+    });
+    assert.equal(jetonPartage([lue], suspension), null);
+    // deux parties du même signe restent exclusives : le timbre lu TVA
+    const timbreEtTva = sortie({
+      total_ht: champ("72326520", 120),
+      montant_tva_par_taux: tva(["TVA19", "1000", 140]),
+      droit_timbre: champ("1000", 140),
+      total_ttc: champ("72327520", 150),
+    });
+    assert.equal(jetonPartage([timbreEtTva], suspension), "1:140");
+  });
 });
