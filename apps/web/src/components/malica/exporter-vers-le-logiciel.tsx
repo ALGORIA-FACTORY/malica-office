@@ -21,7 +21,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, Download } from "lucide-react";
-import { strToU8, zipSync } from "fflate";
+import { zipSync } from "fflate";
 import { useMemo, useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
@@ -33,6 +33,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { codeDuLot } from "@/lib/code-du-lot";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
+import { octetsDUnExport } from "@/lib/octets-d-un-export";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/exporter-vers-le-logiciel";
@@ -91,14 +92,14 @@ function periodes(
   return liste;
 }
 
-function telecharger(e: Pick<ExportGenere, "contenu" | "typeMime" | "nomDeFichier">) {
-  return enregistrerUnFichier(new Blob([e.contenu], { type: e.typeMime }), e.nomDeFichier);
+function telecharger(e: Pick<ExportGenere, "contenu" | "base64" | "typeMime" | "nomDeFichier">) {
+  return enregistrerUnFichier(new Blob([octetsDUnExport(e)], { type: e.typeMime }), e.nomDeFichier);
 }
 
 /** Les fichiers d'un lot en une archive : ce que « Télécharger le ZIP » remet. */
 function telechargerLeZip(nom: string, fichiers: ReadonlyArray<ExportGenere>) {
   const zip = zipSync(
-    Object.fromEntries(fichiers.map((f) => [f.nomDeFichier, strToU8(f.contenu)])),
+    Object.fromEntries(fichiers.map((f) => [f.nomDeFichier, octetsDUnExport(f)])),
   );
   return enregistrerUnFichier(new Blob([zip], { type: "application/zip" }), nom);
 }
@@ -148,6 +149,8 @@ export function ExporterVersLeLogiciel({
   const [ecrituresVoulues, setEcrituresVoulues] = useState(true);
   const [contactsVoulus, setContactsVoulus] = useState(true);
   const [formatChoisi, setFormatChoisi] = useState<string | null>(null);
+  // Le même tableau en classeur Excel (.xlsx) plutôt qu'en texte.
+  const [classeurVoulu, setClasseurVoulu] = useState(false);
   const [uneAUne, setUneAUne] = useState(false);
   const [exclues, setExclues] = useState<ReadonlySet<string>>(new Set());
   const [vue, setVue] = useState<"choix" | "apercu" | "fini">("choix");
@@ -167,6 +170,8 @@ export function ExporterVersLeLogiciel({
       ? "format_d_import"
       : (format.id as Exclude<FormatDeLot, "format_d_import">);
   const formatDImportId = logiciel && format ? format.id : null;
+  // Le fichier dix-huit colonnes garde sa forme légale : il ne sort pas en classeur.
+  const classeur = classeurVoulu && formatDuLot !== "fec";
 
   const ecritures = useQuery({
     queryKey: ["cab-lots-ecritures", cabinetId, clientId, periode.du, periode.au],
@@ -200,7 +205,11 @@ export function ExporterVersLeLogiciel({
     enabled: formatDuLot !== null && ids.length > 0,
   });
   const a = apercu.data ?? null;
-  const contactsPossibles = Boolean(leLogiciel?.contacts) && formatDuLot === "format_d_import";
+  // Des contacts quand le format choisi les décrit, ou que le logiciel en attend.
+  const formatDuCabinet = formatsDuLogiciel.find((f) => f.id === formatDImportId) ?? null;
+  const contactsPossibles =
+    formatDuLot === "format_d_import" &&
+    (Boolean(formatDuCabinet?.colonnesDesContacts?.length) || Boolean(leLogiciel?.contacts));
   const avecContacts = contactsPossibles && contactsVoulus;
   const c = a?.controles;
   const codesManquants = a ? c!.codesManquants : codesAChoisir(plan.data).length;
@@ -224,6 +233,7 @@ export function ExporterVersLeLogiciel({
             "format_d_import",
             ids,
             formatDImportId,
+            classeur,
           )
         : await office().exports.genererLot(
             cabinetId,
@@ -232,6 +242,8 @@ export function ExporterVersLeLogiciel({
             periode.au,
             formatDuLot as Exclude<FormatDeLot, "format_d_import">,
             ids,
+            null,
+            classeur,
           );
       const contacts = avecContacts
         ? await office().exports.contactsDuLot(cabinetId, lot.lot)
@@ -258,7 +270,54 @@ export function ExporterVersLeLogiciel({
     (formatsDuLogiciel.find((f) => f.libelle === libelle)?.separateur ?? ";") === "tab"
       ? "TXT"
       : "CSV";
-  const etiquetteDuFichier = format ? (logiciel ? extension(format.libelle) : "CSV") : "";
+  const texteDuFichier = format && logiciel ? extension(format.libelle) : "CSV";
+  const etiquetteDuFichier = !format
+    ? ""
+    : formatDuLot === "fec"
+      ? "TXT"
+      : classeur
+        ? "XLSX"
+        : texteDuFichier;
+  // L'étape « Format » : le texte (CSV, ou TXT pour un séparateur tabulation) ou Excel ; sans
+  // logiciel, le fichier dix-huit colonnes en plus.
+  const fichiers: ReadonlyArray<{
+    id: string;
+    libelle: string;
+    actif: boolean;
+    choisir: () => void;
+  }> = [
+    {
+      id: "texte",
+      libelle: texteDuFichier,
+      actif: !classeur && formatDuLot !== "fec",
+      choisir: () => {
+        setClasseurVoulu(false);
+        if (!logiciel) setFormatChoisi("csv_ecritures");
+      },
+    },
+    {
+      id: "classeur",
+      libelle: t("cab.logiciel.format.excel"),
+      actif: classeur,
+      choisir: () => {
+        setClasseurVoulu(true);
+        if (!logiciel) setFormatChoisi("csv_ecritures");
+      },
+    },
+    ...(logiciel
+      ? []
+      : [
+          {
+            id: "fec",
+            libelle: t("cab.export.format.fec"),
+            actif: formatDuLot === "fec",
+            choisir: () => {
+              setClasseurVoulu(false);
+              setFormatChoisi("fec");
+            },
+          },
+        ]),
+  ];
 
   // ------------------------------------------------------------------ C'est prêt
   if (vue === "fini" && fait) {
@@ -602,24 +661,49 @@ export function ExporterVersLeLogiciel({
             {t("cab.logiciel.format")}
           </h2>
           {options.length > 0 ? (
-            <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.format")}>
-              {options.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  className="cb-puce"
-                  aria-pressed={o.id === format?.id}
-                  onClick={() => setFormatChoisi(o.id)}
+            <>
+              {logiciel && options.length > 1 ? (
+                <div
+                  className="cb-biblio-outils"
+                  role="group"
+                  aria-label={t("cab.logiciel.format.modele")}
                 >
-                  {o.libelle}
-                </button>
-              ))}
-              {parametre ? (
-                <button type="button" className="cb-lien" onClick={() => setGererLesFormats(true)}>
-                  {t("cab.lots.formats")}
-                </button>
+                  {options.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className="cb-puce"
+                      aria-pressed={o.id === format?.id}
+                      onClick={() => setFormatChoisi(o.id)}
+                    >
+                      {o.libelle}
+                    </button>
+                  ))}
+                </div>
               ) : null}
-            </div>
+              <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.format")}>
+                {fichiers.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className="cb-puce"
+                    aria-pressed={f.actif}
+                    onClick={f.choisir}
+                  >
+                    {f.libelle}
+                  </button>
+                ))}
+                {parametre ? (
+                  <button
+                    type="button"
+                    className="cb-lien"
+                    onClick={() => setGererLesFormats(true)}
+                  >
+                    {t("cab.lots.formats")}
+                  </button>
+                ) : null}
+              </div>
+            </>
           ) : (
             <div className="cb-pret" data-ton="am" role="status">
               <p>

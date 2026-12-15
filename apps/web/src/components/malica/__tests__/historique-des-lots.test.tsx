@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const exports = vi.hoisted(() => ({
   lots: vi.fn(),
-  logicielsComptables: vi.fn(),
   confirmerImport: vi.fn(),
   retelechargerLot: vi.fn(),
   contactsDuLot: vi.fn(),
@@ -48,15 +47,13 @@ const lot = (id: string, numero: number, statut: string) => ({
   rejetees: null,
   logiciel: "odoo",
   versionDuPlan: 2,
+  contacts: false,
 });
 
 beforeEach(() => {
   Object.values(exports).forEach((f) => f.mockReset());
   enregistrer.mockReset();
   exports.lots.mockResolvedValue([lot("a", 44, "exportee"), lot("b", 43, "confirmee")]);
-  exports.logicielsComptables.mockResolvedValue([
-    { code: "odoo", libelle: "Odoo", contacts: false },
-  ]);
   exports.confirmerImport.mockResolvedValue(undefined);
   exports.retelechargerLot.mockResolvedValue({
     id: "a",

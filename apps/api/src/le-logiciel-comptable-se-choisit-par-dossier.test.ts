@@ -14,6 +14,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
+import { strFromU8, unzipSync } from "fflate";
+
 import type {
   ApercuDeLot,
   ExportGenere,
@@ -118,7 +120,7 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
       "format_d_import",
       [ecriture],
       format,
-    ) as Promise<ExportGenere & { numero: number }>;
+    ) as Promise<ExportGenere & { numero: number; lot: string }>;
   const apercu = (format: string) =>
     s.fait(
       "expert",
@@ -131,10 +133,14 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
       [ecriture],
       format,
     ) as Promise<ApercuDeLot>;
-  const formatOdoo = (logiciel: "odoo" | "sage") =>
+  const formatOdoo = (
+    logiciel: "odoo" | "sage",
+    colonnesDesContacts: Array<{ entete: string; champ: string }> | null = null,
+  ) =>
     s.fait("expert", "exports.enregistrerFormatDImport", s.cabinet, {
       id: null,
-      libelle: `Import ${logiciel}`,
+      colonnesDesContacts,
+      libelle: `Import ${logiciel}${colonnesDesContacts ? " et contacts" : ""}`,
       logiciel,
       separateur: ",",
       decimale: ".",
@@ -265,6 +271,74 @@ describe("le logiciel comptable se choisit par dossier", { skip: !BASE_CONFIGURE
       lots[0]!.id,
     )) as ExportGenere;
     assert.equal(contacts.contenu.split("\r\n")[0], "name,vat,is_company");
+
+    // Le même lot en classeur Excel : les mêmes rangées, des montants en nombres, et il se
+    // retélécharge identique, contacts compris.
+    const xlsx = (await s.fait(
+      "expert",
+      "exports.genererLot",
+      s.cabinet,
+      s.pme,
+      DU,
+      AU,
+      "format_d_import",
+      [ecriture],
+      odoo,
+      true,
+    )) as ExportGenere & { numero: number; lot: string };
+    assert.equal(xlsx.base64, true);
+    assert.match(xlsx.nomDeFichier, /-lot-\d{3}\.xlsx$/);
+    const feuille = strFromU8(
+      unzipSync(new Uint8Array(Buffer.from(xlsx.contenu, "base64")))["xl/worksheets/sheet1.xml"]!,
+    );
+    assert.match(feuille, />journal_id</);
+    assert.match(feuille, />BILL</);
+    assert.match(feuille, />401200</, "le nouveau choix vaut pour le lot suivant");
+    assert.match(feuille, /<c r="F2" s="\d+"><v>[\d.]+<\/v><\/c>/, "le débit est un nombre");
+    const refait = (await s.fait("expert", "exports.retelechargerLot", s.cabinet, xlsx.lot)) as {
+      identique: boolean;
+      base64?: true;
+    };
+    assert.deepEqual([refait.identique, refait.base64], [true, true]);
+    const contactsXlsx = (await s.fait(
+      "expert",
+      "exports.contactsDuLot",
+      s.cabinet,
+      xlsx.lot,
+    )) as ExportGenere;
+    assert.equal(contactsXlsx.base64, true);
+    assert.match(contactsXlsx.nomDeFichier, /\.xlsx$/);
+
+    // Les contacts que l'équipe décrit dans son format (pour Sage, rien n'est supposé) : des
+    // champs du tiers seulement ; ses colonnes, et le compte du tiers dans les codes du logiciel.
+    await assert.rejects(
+      formatOdoo("odoo", [{ entete: "Montant", champ: "debit" }]),
+      /refus\.format_d_import\.contacts/,
+    );
+    await assert.rejects(
+      formatOdoo("odoo", [{ entete: "Compte", champ: "compte" }]),
+      /refus\.format_d_import\.contacts/,
+      "au moins le numéro ou le nom du tiers",
+    );
+    const decrit = await formatOdoo("odoo", [
+      { entete: "Numéro", champ: "tiers_num" },
+      { entete: "Intitulé", champ: "tiers_lib" },
+      { entete: "Compte collectif", champ: "compte" },
+    ]);
+    const vu = await apercu(decrit);
+    assert.deepEqual(vu.contacts?.entete, ["Numéro", "Intitulé", "Compte collectif"]);
+    const avecSesContacts = await genererLot(decrit);
+    const leLot = (
+      (await s.fait("expert", "exports.lots", s.cabinet, s.pme)) as LotDEcritures[]
+    ).find((l) => l.id === avecSesContacts.lot)!;
+    assert.equal(leLot.contacts, true);
+    const sesContacts = (await s.fait(
+      "expert",
+      "exports.contactsDuLot",
+      s.cabinet,
+      avecSesContacts.lot,
+    )) as ExportGenere;
+    assert.equal(sesContacts.contenu.split("\r\n")[0], "Numéro,Intitulé,Compte collectif");
   });
 
   it("une nouvelle version du plan garde les codes choisis qui existent encore", async () => {

@@ -10,7 +10,7 @@
 import type { ExportGenere, LotDEcritures } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { strToU8, zipSync } from "fflate";
+import { zipSync } from "fflate";
 import { useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
@@ -20,6 +20,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { codeDuLot } from "@/lib/code-du-lot";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
+import { octetsDUnExport } from "@/lib/octets-d-un-export";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/historique-des-lots";
@@ -77,12 +78,7 @@ export function HistoriqueDesLots({
     queryKey: ["cab-lots", cabinetId, clientId],
     queryFn: () => office().exports.lots(cabinetId, clientId),
   });
-  const logiciels = useQuery({
-    queryKey: ["cab-logiciels-comptables", locale],
-    queryFn: () => office().exports.logicielsComptables(locale),
-  });
-  const avecContacts = (l: LotDEcritures) =>
-    Boolean(l.logiciel && (logiciels.data ?? []).find((x) => x.code === l.logiciel)?.contacts);
+  const avecContacts = (l: LotDEcritures) => l.contacts;
   const rafraichir = () => {
     void qc.invalidateQueries({ queryKey: ["cab-lots", cabinetId, clientId] });
     void qc.invalidateQueries({ queryKey: ["cab-lots-ecritures", cabinetId, clientId] });
@@ -121,13 +117,13 @@ export function HistoriqueDesLots({
       const fichiers: ExportGenere[] = contacts ? [ecritures, contacts] : [ecritures];
       if (fichiers.length === 1) {
         await enregistrerUnFichier(
-          new Blob([ecritures.contenu], { type: ecritures.typeMime }),
+          new Blob([octetsDUnExport(ecritures)], { type: ecritures.typeMime }),
           ecritures.nomDeFichier,
         );
         return;
       }
       const zip = zipSync(
-        Object.fromEntries(fichiers.map((f) => [f.nomDeFichier, strToU8(f.contenu)])),
+        Object.fromEntries(fichiers.map((f) => [f.nomDeFichier, octetsDUnExport(f)])),
       );
       await enregistrerUnFichier(
         new Blob([zip], { type: "application/zip" }),

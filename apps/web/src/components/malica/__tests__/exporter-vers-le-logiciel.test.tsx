@@ -160,12 +160,57 @@ describe("exporter vers le logiciel", () => {
         "format_d_import",
         ["e1"],
         "f1",
+        false,
       ),
     );
     expect(exports.contactsDuLot).toHaveBeenCalledWith("c", "L1");
     await screen.findByText("cab.logiciel.sortie.pret");
     fireEvent.click(screen.getByRole("button", { name: "cab.logiciel.sortie.zip" }));
     await waitFor(() => expect(enregistrer).toHaveBeenCalledWith(expect.any(Blob), "lot-044.zip"));
+  });
+
+  it("Excel : le lot sort en classeur, et ses octets se remettent tels quels", async () => {
+    const octets = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff]);
+    exports.genererLot.mockResolvedValue({
+      ...fichier("lot-044.xlsx"),
+      contenu: btoa(String.fromCharCode(...octets)),
+      base64: true,
+      typeMime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      numero: 44,
+      lot: "L1",
+    });
+    exports.logicielsComptables.mockResolvedValue([
+      { code: "odoo", libelle: "Odoo", contacts: false },
+    ]);
+    monter();
+    const excel = await screen.findByRole("button", { name: "cab.logiciel.format.excel" });
+    expect(excel.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(excel);
+    expect(excel.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByText("XLSX").length).toBeGreaterThan(0);
+    const voir = screen.getByRole("button", { name: /cab\.logiciel\.voirLApercu/ });
+    await waitFor(() => expect((voir as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(voir);
+    const sortir = await screen.findByRole("button", { name: /cab\.logiciel\.exporterLeLot/ });
+    await waitFor(() => expect((sortir as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(sortir);
+    await waitFor(() =>
+      expect(exports.genererLot).toHaveBeenCalledWith(
+        "c",
+        "k",
+        expect.any(String),
+        expect.any(String),
+        "format_d_import",
+        ["e1"],
+        "f1",
+        true,
+      ),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "cab.logiciel.sortie.telecharger" }));
+    await waitFor(() => expect(enregistrer).toHaveBeenCalled());
+    const [blob, nom] = enregistrer.mock.calls[0] as [Blob, string];
+    expect(nom).toBe("lot-044.xlsx");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(octets);
   });
 
   it("un code sans équivalent bloque le lot ; « Régler » mène aux codes", async () => {

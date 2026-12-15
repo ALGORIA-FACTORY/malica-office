@@ -2128,6 +2128,8 @@ export const en: Dict = {
   "cab.logiciel.periode": "Period",
   "cab.logiciel.format": "Format",
   "cab.logiciel.format.aucun": "No import format for {logiciel}.",
+  "cab.logiciel.format.excel": "Excel",
+  "cab.logiciel.format.modele": "Import template",
   "cab.logiciel.voirLApercu": "See the preview",
   "cab.logiciel.historique.tous": "All",
   "cab.logiciel.historique.aConfirmer": "To confirm",
@@ -2233,6 +2235,11 @@ export const en: Dict = {
   "cab.formats.colonne.descendre": "Move column {n} down",
   "cab.formats.colonne.retirer": "Remove column {n}",
   "cab.formats.colonne.ajouter": "Add a column",
+  "cab.formats.contacts": "Contact columns (optional)",
+  "cab.formats.contacts.aide":
+    "The third parties of the entries go out in this file, next to the batch.",
+  "cab.formats.contacts.ajouter": "Add a contact column",
+  "cab.formats.avecContacts": "with contacts",
   "cab.formats.enregistrer": "Save the format",
   "cab.formats.enregistre": "Format “{libelle}” saved.",
   "cab.export.generer.enCours": "Generating…",
@@ -2829,6 +2836,8 @@ export const en: Dict = {
     "Each column needs a known field, and a heading when the file has one (60 columns at most).",
   "refus.format_d_import.montants":
     "An import format needs at least the account and an amount (debit or credit).",
+  "refus.format_d_import.contacts":
+    "Contact columns carry third-party fields, including at least its number or its name.",
   "refus.plan.compte_ferme":
     "Account {compte} was closed: reopen it from the chart of accounts rather than opening a second one.",
   "refus.plan.compte_livre":

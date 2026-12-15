@@ -643,6 +643,7 @@
       "colonnes": [
         "archive_le",
         "colonnes",
+        "colonnes_des_contacts",
         "decimale",
         "ecriture_une_fois",
         "entete",

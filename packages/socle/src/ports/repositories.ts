@@ -4024,7 +4024,9 @@ export interface ExerciceExportable {
 /** Le fichier produit — le navigateur en fait un téléchargement. */
 export interface ExportGenere {
   id: string;
+  /** Le texte du fichier ; pour un classeur Excel, ses octets en base 64 (`base64`). */
   contenu: string;
+  base64?: true;
   nomDeFichier: string;
   typeMime: string;
   /** En octets, mesurés sur le contenu. */
@@ -4058,12 +4060,16 @@ export interface FormatDImport {
   /** Les champs de l'écriture ne s'écrivent qu'à sa première ligne. */
   ecritureUneFois: boolean;
   colonnes: ColonneDImport[];
+  /** Les colonnes du fichier des contacts ; `null` : le format n'en décrit pas. */
+  colonnesDesContacts: ColonneDImport[] | null;
 }
 
 /** Un champ qu'une colonne peut porter, et son libellé dans la langue demandée. */
 export interface ChampDImport {
   code: string;
   niveau: "ecriture" | "ligne" | "aucun";
+  /** Le champ peut former une colonne du fichier des contacts. */
+  contacts: boolean;
   libelle: string;
 }
 
@@ -4108,6 +4114,8 @@ export interface LotDEcritures {
   /** Le logiciel et la version de son plan que le lot a suivis (codes traduits), sinon rien. */
   logiciel: string | null;
   versionDuPlan: number | null;
+  /** Le lot a un fichier de contacts : décrit par son format, ou attendu par son logiciel. */
+  contacts: boolean;
 }
 
 /** Un logiciel comptable vers lequel un lot sort ; `contacts` : il importe un fichier de contacts. */
@@ -4429,6 +4437,8 @@ export interface ExportsRepository {
     format: FormatDeLot,
     ecritures: string[],
     formatDImportId?: string | null,
+    /** Le même tableau en classeur Excel (.xlsx) plutôt qu'en texte. */
+    classeur?: boolean,
   ): Promise<ExportGenere & { numero: number; lot: string }>;
   /** Ce que le lot sortirait, avec ses contrôles, sans rien inscrire. */
   apercuDuLot(
@@ -4465,7 +4475,10 @@ export interface ExportsRepository {
     rejetees: string[],
     motif: string | null,
   ): Promise<{ deja: boolean }>;
-  /** Les contacts (tiers) d'un lot, dans le fichier que son logiciel importe. */
+  /**
+   * Les contacts (tiers) d'un lot, dans le fichier que son logiciel importe : en classeur quand
+   * le lot l'est.
+   */
   contactsDuLot(cabinetTenantId: string, lotId: string): Promise<ExportGenere>;
   logicielsComptables(locale: string): Promise<LogicielComptable[]>;
   /** Les natures de journal et leur libellé dans la langue demandée. */

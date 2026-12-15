@@ -2198,6 +2198,8 @@ export const fr = {
   "cab.logiciel.periode": "Période",
   "cab.logiciel.format": "Format",
   "cab.logiciel.format.aucun": "Aucun format d’import pour {logiciel}.",
+  "cab.logiciel.format.excel": "Excel",
+  "cab.logiciel.format.modele": "Modèle d’import",
   "cab.logiciel.voirLApercu": "Voir l’aperçu",
   "cab.logiciel.historique.tous": "Tous",
   "cab.logiciel.historique.aConfirmer": "À confirmer",
@@ -2303,6 +2305,10 @@ export const fr = {
   "cab.formats.colonne.descendre": "Descendre la colonne {n}",
   "cab.formats.colonne.retirer": "Retirer la colonne {n}",
   "cab.formats.colonne.ajouter": "Ajouter une colonne",
+  "cab.formats.contacts": "Colonnes des contacts (facultatif)",
+  "cab.formats.contacts.aide": "Les tiers des écritures sortent dans ce fichier, à côté du lot.",
+  "cab.formats.contacts.ajouter": "Ajouter une colonne de contacts",
+  "cab.formats.avecContacts": "avec contacts",
   "cab.formats.enregistrer": "Enregistrer le format",
   "cab.formats.enregistre": "Format « {libelle} » enregistré.",
   "cab.export.generer.enCours": "Génération…",
@@ -2911,6 +2917,8 @@ export const fr = {
     "Chaque colonne doit porter un champ connu, et un en-tête si le fichier en a (60 colonnes au plus).",
   "refus.format_d_import.montants":
     "Un format d’import doit porter au moins le compte et un montant (débit ou crédit).",
+  "refus.format_d_import.contacts":
+    "Les colonnes des contacts portent des champs du tiers, dont au moins son numéro ou son nom.",
   "refus.plan.compte_ferme":
     "Le compte {compte} a été fermé : rouvrez-le depuis le plan comptable plutôt que d’en ouvrir un second.",
   "refus.plan.compte_livre":
