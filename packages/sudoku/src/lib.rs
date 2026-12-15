@@ -363,6 +363,16 @@ fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sorti
 /// quand `ht` n'est pas lu fort au pied : la recherche serait celle de l'actif.
 fn rejouer_avec_le_total_ht(input_json: &str, ht: i64, taxes_annexes: bool) -> Option<Sortie> {
     let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    // Une variante partielle de la grille (le noyau : un TTC sans les parties qu'il omet, le
+    // timbre) ne prouve jamais la pièce. Rejouée avec un total HT, elle fermerait sur un TTC
+    // imprimé à qui manque une partie lue ailleurs : rien à rejouer.
+    let partielle = v
+        .pointer("/grille/preuves")
+        .and_then(|p| p.as_array())
+        .is_some_and(|p| p.iter().any(|x| x.get("partielle") == Some(&serde_json::Value::Bool(true))));
+    if partielle {
+        return None;
+    }
     let objet = v.as_object_mut()?;
     objet.remove("ombre");
     objet.insert("reconciliation_globale".into(), serde_json::Value::from(ht));

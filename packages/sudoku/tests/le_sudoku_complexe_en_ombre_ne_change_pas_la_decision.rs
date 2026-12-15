@@ -149,3 +149,15 @@ fn eteint_rien_ne_change() {
         assert!(o.get("ombre").is_none(), "{}", c.id);
     }
 }
+
+#[test]
+fn une_variante_partielle_ne_se_rejoue_pas() {
+    // le noyau (TTC = HT + TVA + FODEC, sans timbre) d'une pièce dont le TTC imprimé a perdu
+    // son timbre : rejoué, il fermerait sur ce TTC alors que le timbre 1,000 est imprimé.
+    // Une variante partielle ne prouve jamais la pièce : aucune des deux passes ne la rejoue.
+    let e = cas("l0-014-noyau-ttc-sans-timbre");
+    for passe in ["reconciliation_globale", "sudoku_complexe"] {
+        let o = sortie(&avec(&e, passe));
+        assert!(o["ombre"][passe].is_null(), "{passe}");
+    }
+}
