@@ -326,6 +326,14 @@
 [data-surface="comptabilite"] .cb-titre b {
   font-weight: 600;
 }
+/* Aujourd'hui (maquette 1) : le titre léger, le nombre de pièces en appui. */
+[data-surface="comptabilite"] .cb-titre-du-jour {
+  font-size: clamp(30px, 3.4vw, 44px);
+  font-weight: 300;
+}
+[data-surface="comptabilite"] .cb-titre-du-jour b {
+  font-weight: 500;
+}
 [data-surface="comptabilite"] .cb-carte {
   border-radius: 20px;
   background: var(--cb-sf);
@@ -3047,14 +3055,74 @@
   font-size: 11px;
 }
 
-/* --------------------------- Conseil fiscal : deux volets (maquette 13/12) */
+/* --------------------------- Conseil fiscal (maquette 1b) */
+[data-surface="comptabilite"] .cb-conseil-entete {
+  align-items: center;
+}
+[data-surface="comptabilite"] .cb-conseil-entete .cb-titre {
+  font-size: 32px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-entete .cb-seg .num {
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-kpi[data-ligne] {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 18px;
+}
+[data-surface="comptabilite"] .cb-conseil-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-filtres > .cb-puce {
+  height: 36px;
+  gap: 6px;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-conseil-filtres > .cb-puce .num {
+  font-size: 12px;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-conseil-seuil {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton) {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton):disabled {
+  opacity: 0.45;
+}
+[data-surface="comptabilite"] .cb-conseil-seuil > .num {
+  color: var(--cb-tx);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-conseil-seuil-erreur {
+  flex-basis: 100%;
+  color: var(--cb-ko);
+}
 [data-surface="comptabilite"] .cb-conseil-volets {
   display: grid;
   gap: 16px;
 }
 @media (min-width: 1024px) {
   [data-surface="comptabilite"] .cb-conseil-volets {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+    grid-template-columns: 380px minmax(0, 1fr);
     align-items: start;
   }
   [data-surface="comptabilite"] .cb-conseil-detail {
@@ -3063,16 +3131,26 @@
   }
 }
 [data-surface="comptabilite"] .cb-conseil-liste {
-  display: grid;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-vide {
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--cb-sf);
+  color: var(--cb-t2);
+  font-size: 14px;
+  text-align: center;
 }
 [data-surface="comptabilite"] .cb-conseil-carte {
-  display: grid;
-  gap: 8px;
+  display: flex;
   width: 100%;
+  flex-direction: column;
+  gap: 6px;
   padding: 14px 16px;
   border: 1px solid var(--cb-ln);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--cb-sf);
   color: var(--cb-tx);
   text-align: start;
@@ -3081,25 +3159,276 @@
   border-color: var(--cb-t2);
 }
 [data-surface="comptabilite"] .cb-conseil-carte[aria-pressed="true"] {
-  border-color: var(--cb-tx);
-  outline: 1px solid var(--cb-tx);
+  border: 2px solid var(--cb-tx);
+  padding: 13px 15px;
 }
 [data-surface="comptabilite"] .cb-conseil-carte-tete {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
+  gap: 8px;
+  font-size: 13px;
   color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-carte-tete > :first-child {
+  flex: 1;
 }
 [data-surface="comptabilite"] .cb-conseil-carte-question {
   font-size: 15px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.35;
 }
-[data-surface="comptabilite"] .cb-conseil-detail {
-  border-radius: 14px;
+[data-surface="comptabilite"] .cb-conseil-detail,
+[data-surface="comptabilite"] .cb-conseil-corpus-question,
+[data-surface="comptabilite"] .cb-conseil-veille {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--cb-sf);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-conseil-detail-tete {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-detail-tete a {
+  color: inherit;
+}
+[data-surface="comptabilite"] .cb-conseil-detail-tete a:hover {
+  color: var(--cb-tx);
+  text-decoration: underline;
+}
+[data-surface="comptabilite"] .cb-conseil-detail-tete h2 {
+  margin: 0;
+  color: var(--cb-tx);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+[data-surface="comptabilite"] .cb-conseil-detail-tete small {
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-conseil-proposition {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-conseil-proposition-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-conseil-proposition-tete > b {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-certitude {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-conseil-certitude > .num {
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-conseil-jauge {
+  display: block;
+  width: 90px;
+  height: 6px;
   overflow: hidden;
+  border-radius: 999px;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-conseil-jauge > span {
+  display: block;
+  height: 6px;
+  background: var(--cb-ton);
+}
+[data-surface="comptabilite"] .cb-conseil-reponse {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+[data-surface="comptabilite"] .cb-conseil-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-conseil-sources > li {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-sf);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+  font-size: 12px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-doute {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cb-ton-fond);
+  color: var(--cb-ton);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-surface="comptabilite"] .cb-conseil-doute > b {
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-correction {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2px var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-conseil-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-conseil-gestes[data-fin] {
+  justify-content: flex-end;
+}
+[data-surface="comptabilite"] .cb-conseil-gestes > [data-refus] {
+  margin-inline-start: auto;
+}
+[data-surface="comptabilite"] .cb-conseil-fait {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cb-ton-fond);
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-fait > p {
+  margin: 0;
+  color: var(--cb-tx);
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+[data-surface="comptabilite"] .cb-conseil-fait small {
+  display: block;
+  margin-top: 4px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-conseil-corpus {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 1024px) {
+  [data-surface="comptabilite"] .cb-conseil-corpus {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+  }
+}
+[data-surface="comptabilite"] .cb-conseil-recherche {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 16px 8px;
+  border-radius: 14px;
+  background: var(--cb-bg);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-recherche > input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--cb-tx);
+  font-size: 15px;
+  outline-color: transparent;
+}
+[data-surface="comptabilite"] .cb-conseil-articles {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-conseil-articles > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 10px 0;
+  box-shadow: inset 0 -1px 0 var(--cb-ln);
+  font-size: 12px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-conseil-articles > li > span:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-articles b {
+  color: var(--cb-tx);
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-signale {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-conseil-veille {
+  gap: 10px;
+  padding: 18px 20px;
+}
+[data-surface="comptabilite"] .cb-conseil-veille > ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-conseil-veille li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+  box-shadow: inset 0 -1px 0 var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-conseil-veille li > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-veille li b {
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-conseil-veille li small {
+  color: var(--cb-t2);
+  font-size: 12px;
 }
 
 /* --------------------------- Arrivée de la comptabilité (maquette 13/12) */
@@ -4733,7 +5062,9 @@
 }
 [data-surface="comptabilite"] .cb-hono-ligne > :last-child {
   text-align: end;
-  font: 500 14px "IBM Plex Mono", monospace;
+  font:
+    500 14px "IBM Plex Mono",
+    monospace;
 }
 [data-surface="comptabilite"] .cb-hono-ligne[data-tete] {
   min-height: 0;
@@ -4766,7 +5097,9 @@
   opacity: 0.7;
 }
 [data-surface="comptabilite"] .cb-hono-facture > b {
-  font: 500 40px "IBM Plex Mono", monospace;
+  font:
+    500 40px "IBM Plex Mono",
+    monospace;
 }
 [data-surface="comptabilite"] .cb-hono-facture > span {
   font-size: 13px;

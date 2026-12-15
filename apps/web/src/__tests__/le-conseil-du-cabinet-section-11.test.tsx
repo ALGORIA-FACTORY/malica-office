@@ -7,8 +7,8 @@
  *         proposée, la certitude, les sources nommées, le doute — et les
  *         statistiques en tête ; le pouce part par `conseil.decider`, avec le
  *         message composé pour le client.
- *   Le seuil de certitude (recette du 7 décembre 2026) : le curseur prévisualise,
- *         « Enregistrer le seuil » écrit, éteint tant que rien n'a changé.
+ *   Le seuil de certitude (recette du 7 décembre 2026, maquette 1b) : les crans
+ *         prévisualisent, « Enregistrer le seuil » n'apparaît qu'au changement et lui seul écrit.
  *
  * Rendu dans les trois langues : les libellés viennent des vrais
  * dictionnaires, les données de la file restent celles du client.
@@ -116,7 +116,7 @@ async function ouvrir(langue: Langue) {
     </QueryClientProvider>,
   );
   const d = DICTIONNAIRES[langue];
-  await screen.findByText(d["cab.conseil.file.titre"]);
+  await screen.findByRole("list", { name: d["cab.conseil.file.titre"] });
   return d;
 }
 
@@ -125,17 +125,18 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
     it(`${langue} — la file, ses statistiques et chaque élément de l'arbitrage`, async () => {
       const d = await ouvrir(langue);
       // Les statistiques, en tête : en attente, pouce, corrigées, justesse 3/(3+1).
-      expect(screen.getByText(d["cab.conseil.kpi.attente"])).toBeTruthy();
-      const valeurs = [...document.querySelectorAll("p.num")].map((p) => p.textContent);
+      expect(screen.getAllByText(d["cab.conseil.kpi.attente"]).length).toBeGreaterThan(0);
+      const valeurs = [...document.querySelectorAll(".cb-kpi strong")].map((p) => p.textContent);
       expect(valeurs.slice(0, 4)).toEqual(["1", "3", "1", "75 %"]);
 
       // L'arbitrage tel que la file le porte.
       expect(screen.getByText("ATLAS DISTRIBUTION")).toBeTruthy();
       expect(screen.getByText("dirigeant@atlas.tn")).toBeTruthy();
-      expect(screen.getByText(`« ${ARBITRAGE.question} »`)).toBeTruthy();
+      expect(screen.getByRole("heading", { name: ARBITRAGE.question })).toBeTruthy();
       expect(screen.getByText(ARBITRAGE.reponseProposee)).toBeTruthy();
       expect(screen.getByText(d["cab.conseil.reponse.proposee"])).toBeTruthy();
-      expect(screen.getByText(d["cab.conseil.certitude"].replace("{pct}", "87"))).toBeTruthy();
+      expect(screen.getByText(d["cab.conseil.certitude.libelle"])).toBeTruthy();
+      expect(screen.getByText("87 %")).toBeTruthy();
       await screen.findByText(nomDeLaSource(ARBITRAGE.sources[0]!, NOMS, langue, texte));
       expect(screen.getByText(ARBITRAGE.doute!)).toBeTruthy();
       expect(screen.getByText(d["cab.conseil.canal.conversation"])).toBeTruthy();
@@ -159,26 +160,22 @@ describe("l'écran du conseil rend la file d'arbitrage", () => {
 });
 
 describe("le seuil de certitude s'arrête d'un geste", () => {
-  it("le curseur prévisualise sans écrire ; le bouton écrit, puis se fait coche", async () => {
+  it("les crans prévisualisent sans écrire ; le bouton, apparu au changement, écrit", async () => {
     definirReglages.mockResolvedValue(undefined);
     const d = await ouvrir("fr");
-    const curseur = (await screen.findByRole("slider", {
-      name: d["cab.conseil.seuil.aria"],
-    })) as HTMLInputElement;
-    await waitFor(() => expect(curseur.value).toBe("80"));
-    const bouton = screen.getByRole("button", { name: d["cab.conseil.seuil.enregistrer"] });
-    expect((bouton as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByText("80 %");
+    const enregistrer = () =>
+      screen.queryByRole("button", { name: d["cab.conseil.seuil.enregistrer"] });
+    expect(enregistrer()).toBeNull();
 
-    fireEvent.change(curseur, { target: { value: "90" } });
-    fireEvent.mouseUp(curseur);
-    fireEvent.keyUp(curseur);
+    const plus = screen.getByRole("button", { name: d["cab.conseil.seuil.plus"] });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    expect(screen.getByText("90 %")).toBeTruthy();
     expect(definirReglages).not.toHaveBeenCalled();
-    expect((bouton as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.click(bouton);
+    fireEvent.click(enregistrer()!);
     await waitFor(() => expect(definirReglages).toHaveBeenCalledTimes(1));
     expect(definirReglages.mock.calls[0]![0]).toMatchObject({ seuilCertitudeConseil: 0.9 });
-    await waitFor(() => expect(bouton.dataset["etat"]).toBe("fait"));
-    expect(screen.getByText(d["cab.conseil.seuil.enregistre"])).toBeTruthy();
   });
 });
