@@ -56,6 +56,12 @@
  * la sortie active, à chaque appel du moteur où elle existe. Le bulletin compte alors ses
  * valeurs fausses et inventées comme celles de l'actif : ce que l'activation donnerait.
  * L'interrupteur `lecture.ombre_<passe>` doit être allumé dans la base du banc.
+ *
+ * Plusieurs passes (`--ombre-promue a,b,c`, Lot 8) : leur effet combiné. Chaque passe rejoue
+ * la pièce d'origine, indépendamment des autres. Les sorties qui se prouvent doivent dire la
+ * même chose (mêmes champs, mêmes valeurs, mêmes statuts) : alors cette sortie tient lieu de
+ * l'actif. Deux sorties prouvées qui diffèrent sont un doute : l'actif reste. Aucune ne se
+ * prouve : la première passe qui rejoue, dans l'ordre donné, tient lieu de l'actif.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -2588,15 +2594,29 @@ export function promouvoirLOmbre(
   passe: string,
   moteur: (entree: EntreeDuSudoku) => SortieDuSudoku,
 ): (entree: EntreeDuSudoku) => SortieDuSudoku {
-  if (!(PASSES_D_OMBRE as readonly string[]).includes(passe))
-    throw new Error(`--ombre-promue inconnue : ${passe} (${PASSES_D_OMBRE.join(", ")})`);
+  const passes = passe.split(",").map((p) => p.trim());
+  for (const p of passes)
+    if (!(PASSES_D_OMBRE as readonly string[]).includes(p))
+      throw new Error(`--ombre-promue inconnue : ${p} (${PASSES_D_OMBRE.join(", ")})`);
+  if (new Set(passes).size !== passes.length)
+    throw new Error(`--ombre-promue : une passe nommée deux fois (${passe})`);
   return (entree) => {
     const s = moteur(entree);
     const o = s.ombre;
     if (!o) return s;
-    const p = passe as (typeof PASSES_D_OMBRE)[number];
-    const rejouee = p === "decoupe_multiple" ? o.decoupe_multiple?.sortie : o[p];
-    return rejouee ?? s;
+    const rejouees = passes
+      .map((p) => {
+        const q = p as (typeof PASSES_D_OMBRE)[number];
+        return q === "decoupe_multiple" ? o.decoupe_multiple?.sortie : o[q];
+      })
+      .filter((x): x is SortieDuSudoku => x !== undefined);
+    const prouvees = rejouees.filter((x) => x.issue === "prouvee");
+    const premiere = prouvees[0];
+    if (premiere) {
+      const dit = (x: SortieDuSudoku) => JSON.stringify(x.champs);
+      return prouvees.every((x) => dit(x) === dit(premiere)) ? premiere : s;
+    }
+    return rejouees[0] ?? s;
   };
 }
 

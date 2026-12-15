@@ -41,9 +41,13 @@ fn solve(entree: &Value) -> String {
     malica_sudoku::solve(&entree.to_string())
 }
 
+/// Le plafond de la recherche relâchée posé en base (`lecture.plafond_recherche_relachee`).
+const PLAFOND: u64 = 20;
+
 fn en_ombre(entree: &Value) -> Value {
     let mut e = entree.clone();
     e["ombre"] = json!({ "reconciliation_globale": true });
+    e["plafond_recherche_relachee"] = json!(PLAFOND);
     e
 }
 
@@ -56,7 +60,13 @@ fn somme_des_lignes(o: &Value) -> i64 {
         .as_array()
         .unwrap()
         .iter()
-        .map(|l| l["montant"]["valeur"].as_str().unwrap().parse::<i64>().unwrap())
+        .map(|l| {
+            l["montant"]["valeur"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
+        })
         .sum()
 }
 
@@ -80,7 +90,11 @@ fn l_actif_attend_un_total_prouve() {
         let o = sortie(&c.entree);
         assert_eq!(o["issue"], "aucune", "{}", c.id);
         assert_eq!(o["lignes"]["statut"], "signale", "{}", c.id);
-        assert_eq!(o["lignes"]["pourquoi"], "attend_un_total_prouve", "{}", c.id);
+        assert_eq!(
+            o["lignes"]["pourquoi"], "attend_un_total_prouve",
+            "{}",
+            c.id
+        );
     }
 }
 
@@ -118,4 +132,27 @@ fn un_champ_hors_des_equations_du_ht_garde_son_libelle() {
         s.is_null() || s["champs"]["droit_timbre"]["valeur"].is_null(),
         "aucun timbre ne se prouve sans son libellé"
     );
+}
+
+#[test]
+fn sans_plafond_la_passe_s_abstient() {
+    // aucune valeur de repli : sans `plafond_recherche_relachee`, rien ne se rejoue
+    for c in jeu().cas {
+        let mut e = en_ombre(&c.entree);
+        e.as_object_mut()
+            .unwrap()
+            .remove("plafond_recherche_relachee");
+        let o = sortie(&e);
+        assert!(o["ombre"]["reconciliation_globale"].is_null(), "{}", c.id);
+    }
+}
+
+#[test]
+fn un_pied_plus_large_que_le_plafond_ne_se_rejoue_pas() {
+    for c in jeu().cas {
+        let mut e = en_ombre(&c.entree);
+        e["plafond_recherche_relachee"] = json!(1);
+        let o = sortie(&e);
+        assert!(o["ombre"]["reconciliation_globale"].is_null(), "{}", c.id);
+    }
 }

@@ -80,19 +80,19 @@ pub struct Valeur {
     pub invalide: bool,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Clone, Default)]
 pub struct Cote {
     pub matricule: Option<Valeur>,
     pub nom: Option<Valeur>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct TiersSortie {
     pub code: String,
     pub statut: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct PartiesSortie {
     pub sens: Option<String>,
     pub statut: String,
@@ -189,6 +189,64 @@ thread_local! {
     /// Les mots déjà lus (`mot`), le temps d'une résolution (`oublier_les_mots`).
     static MOTS: std::cell::RefCell<std::collections::HashMap<String, String>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+thread_local! {
+    /// Les champs nommés déjà lus, le temps d'un appel (`solve`, `memoriser_les_champs_nommes`) :
+    /// ses passes d'ombre des lignes et du pied rejouent les mêmes jetons, et la lecture d'un
+    /// champ nommé ne dépend que d'eux, de la grille et du pack (`nommes`). Clé : l'empreinte
+    /// des jetons et des marques (`empreinte`), et le rang du champ dans la grille.
+    static NOMMES_LUS: std::cell::RefCell<Option<std::collections::HashMap<(u64, usize), ChampSortie>>> =
+        const { std::cell::RefCell::new(None) };
+    /// L'anneau 2 déjà prouvé, le temps d'un appel : par l'empreinte de la pièce et des
+    /// champs reçus du centre, les champs rendus et le résultat (`prouver`).
+    static EN_TETE_LU: std::cell::RefCell<Option<std::collections::HashMap<(u64, String), (BTreeMap<String, ChampSortie>, Resultat)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Ouvre (`true`) ou ferme et vide (`false`) la mémoire des champs nommés lus (`nommes`).
+/// Ouverte le temps d'un appel, sur une seule grille et un seul pack.
+pub(crate) fn memoriser_les_champs_nommes(ouverte: bool) {
+    NOMMES_LUS.with(|m| *m.borrow_mut() = ouverte.then(std::collections::HashMap::new));
+    EN_TETE_LU.with(|m| *m.borrow_mut() = ouverte.then(std::collections::HashMap::new));
+}
+
+/// `f`, la mémoire des champs nommés mise de côté : pour une passe qui change ce qu'un champ
+/// nommé lit (les jetons découpés, le lexique), qui relit tout.
+pub(crate) fn sans_la_memoire_des_champs_nommes<T>(f: impl FnOnce() -> T) -> T {
+    let gardee = NOMMES_LUS.with(|m| m.borrow_mut().take());
+    let en_tete = EN_TETE_LU.with(|m| m.borrow_mut().take());
+    let r = f();
+    NOMMES_LUS.with(|m| *m.borrow_mut() = gardee);
+    EN_TETE_LU.with(|m| *m.borrow_mut() = en_tete);
+    r
+}
+
+/// L'empreinte de ce qu'un champ nommé lit sur la pièce : chaque jeton, tout ce qu'il porte,
+/// et les marques. Deux entrées d'un même appel qui ne diffèrent que par leurs drapeaux
+/// (les passes d'ombre des lignes et du pied) ont la même ; la pièce rejouée par les lettres
+/// (`par_les_lettres`, un montant de plus sur le jeton des lettres) en a une autre.
+fn empreinte(entree: &Entree) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let f = |x: Option<f64>| x.map(f64::to_bits);
+    for j in &entree.jetons {
+        (
+            j.page, j.ordinal, &j.texte, &j.date, j.date_fin, j.origine, j.rang,
+        )
+            .hash(&mut h);
+        [j.x0, j.y0, j.x1, j.y1].map(f64::to_bits).hash(&mut h);
+        (f(j.confiance), f(j.faible), f(j.manque), j.douteux, j.relu).hash(&mut h);
+        for l in &j.montants {
+            (l.v, l.forte, l.substituee).hash(&mut h);
+        }
+        (j.identifiants.len(), j.lettres.is_some(), j.decoupes.len()).hash(&mut h);
+    }
+    for m in &entree.marques {
+        (&m.genre, m.page).hash(&mut h);
+        [m.x0, m.y0, m.x1, m.y1].map(f64::to_bits).hash(&mut h);
+    }
+    h.finish()
 }
 
 /// Vide la mémoire de `mot`, à la fin de chaque résolution.
@@ -2342,6 +2400,7 @@ impl Camps {
 
 /// Ce que l'anneau 2 rend à `lib.rs` : la sortie des parties, le statut de la preuve,
 /// et les champs lus (pour les preuves `format` et `ordre`).
+#[derive(Clone)]
 pub struct Resultat {
     pub parties: Option<PartiesSortie>,
     pub statut: &'static str,
@@ -2366,9 +2425,40 @@ fn champ_de(v: &Valeur) -> ChampSortie {
     }
 }
 
+/// `prouver_l_en_tete`, une fois par appel pour une même pièce et les mêmes champs reçus du
+/// centre (`memoriser_les_champs_nommes`) : les passes des lignes rejouent le même centre.
+pub fn prouver(
+    op: &OpParties,
+    entree: &Entree,
+    champs: &mut BTreeMap<String, ChampSortie>,
+) -> Resultat {
+    let ouverte = EN_TETE_LU.with(|m| m.borrow().is_some());
+    let cle = ouverte
+        .then(|| serde_json::to_string(&*champs).ok())
+        .flatten()
+        .map(|recus| (empreinte(entree), recus));
+    if let Some(k) = cle.as_ref() {
+        if let Some((rendus, r)) =
+            EN_TETE_LU.with(|m| m.borrow().as_ref().and_then(|m| m.get(k).cloned()))
+        {
+            *champs = rendus;
+            return r;
+        }
+    }
+    let r = prouver_l_en_tete(op, entree, champs);
+    if let Some(k) = cle {
+        EN_TETE_LU.with(|m| {
+            if let Some(m) = m.borrow_mut().as_mut() {
+                m.insert(k, (champs.clone(), r.clone()));
+            }
+        });
+    }
+    r
+}
+
 /// L'anneau 2, sur la pièce entière. Les champs d'en-tête de `champs` sont remplacés
 /// par ce qu'il établit ; aucun autre n'est touché.
-pub fn prouver(
+fn prouver_l_en_tete(
     op: &OpParties,
     entree: &Entree,
     champs: &mut BTreeMap<String, ChampSortie>,
@@ -3434,10 +3524,12 @@ fn date_sous_le_numero(
         return;
     };
     let jn = &page.j[num];
-    let titre_au_dessus = titres_lus(page, &grille.titres).into_iter().any(|(r, s, _)| {
-        let t = &page.j[page.rangs[r][s]];
-        t.page == jn.page && t.y0 <= jn.y0
-    });
+    let titre_au_dessus = titres_lus(page, &grille.titres)
+        .into_iter()
+        .any(|(r, s, _)| {
+            let t = &page.j[page.rangs[r][s]];
+            t.page == jn.page && t.y0 <= jn.y0
+        });
     if !titre_au_dessus {
         return;
     }
@@ -3453,10 +3545,7 @@ fn date_sous_le_numero(
             .take_while(|c| !c.is_ascii_digit())
             .collect();
         page.etiquette(i, &normaliser(&prefixe)).is_some_and(|e| {
-            !e.champs.contains(&a)
-                && e.champs
-                    .iter()
-                    .any(|&c| grille.champs[c].genre == "date")
+            !e.champs.contains(&a) && e.champs.iter().any(|&c| grille.champs[c].genre == "date")
         })
     };
     let mut places: BTreeMap<String, usize> = BTreeMap::new();
@@ -4168,7 +4257,12 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             _ => {}
         }
     }
-    let page = Page::new(&entree.jetons, grille);
+    // la page ne se construit qu'au premier champ que la mémoire n'a pas lu
+    let page_construite = std::cell::OnceCell::new();
+    let page = || page_construite.get_or_init(|| Page::new(&entree.jetons, grille));
+    let cle = NOMMES_LUS
+        .with(|m| m.borrow().is_some())
+        .then(|| empreinte(entree));
     for (n, ch) in grille.champs.iter().enumerate() {
         if champs.get(&ch.code).is_some_and(|c| c.statut != "absent")
             || !ch.expert.as_deref().is_some_and(|f| FAMILLES_NOMMEES.contains(&f))
@@ -4185,6 +4279,12 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             .as_ref()
             .and_then(|f| entree.pack.formats.get(f));
         if ch.expert.as_deref() == Some("identifiant") && motif.is_some() {
+            continue;
+        }
+        if let Some(lu) = cle.and_then(|k| {
+            NOMMES_LUS.with(|m| m.borrow().as_ref().and_then(|m| m.get(&(k, n)).cloned()))
+        }) {
+            champs.insert(ch.code.clone(), lu);
             continue;
         }
         let Ok(motif) = motif.map(|m| Regex::new(&format!("^(?:{m})$"))).transpose() else {
@@ -4213,7 +4313,7 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                 }
             }
             "booleen" => {
-                let (vus, partage) = repere_imprime(&page, n);
+                let (vus, partage) = repere_imprime(page(), n);
                 let statut = if vus.is_empty() && !partage {
                     "absent"
                 } else {
@@ -4226,13 +4326,13 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                     instances: None,
                 }
             }
-            "liste" if !ch.valeurs.is_empty() => liste_du_domaine(&page, n, ch),
+            "liste" if !ch.valeurs.is_empty() => liste_du_domaine(page(), n, ch),
             // Une liste sans domaine ne se lit pas : ses repères mêlent étiquettes (« Statut »,
             // « Régime », « Motif ») et valeurs, et rien ne dit lesquels sont des valeurs. Banc
             // sans IA du 4 novembre 2026 : 14 étiquettes rendues comme valeurs. Le champ attend
             // son domaine (`ref.concepts.domaine`) ; il ne dit, d'ici là, que l'étiquette vue.
             "liste" => {
-                let (vus, partage) = repere_imprime(&page, n);
+                let (vus, partage) = repere_imprime(page(), n);
                 let statut = if vus.is_empty() && !partage {
                     "absent"
                 } else {
@@ -4248,7 +4348,7 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             genre => {
                 let chiffre = matches!(genre, "identifiant" | "nombre" | "taux");
                 apres_repere(
-                    &page,
+                    page(),
                     n,
                     &Lecture {
                         chiffre,
@@ -4261,6 +4361,13 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                 )
             }
         };
+        if let Some(k) = cle {
+            NOMMES_LUS.with(|m| {
+                if let Some(m) = m.borrow_mut().as_mut() {
+                    m.insert((k, n), sortie.clone());
+                }
+            });
+        }
         champs.insert(ch.code.clone(), sortie);
     }
 }

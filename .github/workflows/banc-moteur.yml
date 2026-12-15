@@ -48,7 +48,7 @@ on:
         required: false
         default: "outils/jeu-factures-tunisie"
       ombre:
-        description: "Une passe d'ombre à mesurer (ex. reconciliation_globale) : allumée dans la base du banc, puis promue ; vide : aucune"
+        description: "Une passe d'ombre à mesurer (ex. reconciliation_globale), ou plusieurs séparées par des virgules (effet combiné) : allumées dans la base du banc, puis promues ; vide : aucune"
         required: false
         default: ""
 
@@ -228,10 +228,12 @@ jobs:
           PASSE: ${{ inputs.ombre }}
           JEU: ${{ inputs.jeu || 'outils/jeu-factures-tunisie' }}
         run: |
-          [[ "$PASSE" =~ ^[a-z_]+$ ]] || { echo "ombre : un nom de passe (lettres et _), pas « $PASSE »" >&2; exit 1; }
-          n=$(psql "$DATABASE_URL_ADMIN" -tAc "update ref.socle_params set value_num = 1 where code = 'lecture.ombre_$PASSE' returning 1" | grep -c 1 || true)
-          [ "$n" -ge 1 ] || { echo "aucun interrupteur lecture.ombre_$PASSE en base" >&2; exit 1; }
-          echo "interrupteur lecture.ombre_$PASSE allumé ($n ligne(s))"
+          [[ "$PASSE" =~ ^[a-z_]+(,[a-z_]+)*$ ]] || { echo "ombre : des noms de passe (lettres et _) séparés par des virgules, pas « $PASSE »" >&2; exit 1; }
+          for p in ${PASSE//,/ }; do
+            n=$(psql "$DATABASE_URL_ADMIN" -tAc "update ref.socle_params set value_num = 1 where code = 'lecture.ombre_$p' returning 1" | grep -c 1 || true)
+            [ "$n" -ge 1 ] || { echo "aucun interrupteur lecture.ombre_$p en base" >&2; exit 1; }
+            echo "interrupteur lecture.ombre_$p allumé ($n ligne(s))"
+          done
           mkdir -p sortie/ombre
           opts=""
           [ -n "${{ inputs.cas }}" ] && opts="--cas ${{ inputs.cas }}"

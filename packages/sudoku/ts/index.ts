@@ -294,6 +294,12 @@ export interface EntreeDuSudoku {
   readonly plafond?: number;
   /** Plafond de chaque recherche du diagnostic d'une abstention (trace) ; défaut du moteur sinon. */
   readonly plafond_du_diagnostic?: number;
+  /**
+   * Plafond dur de la recherche relâchée des passes d'ombre du pied (Lots 6 et 7) : au plus
+   * ce nombre de montants du pied (lus forts, sur la rangée du total HT ou plus bas). Absent,
+   * ou dépassé, ces passes s'abstiennent.
+   */
+  readonly plafond_recherche_relachee?: number;
   /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
   readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
@@ -451,6 +457,14 @@ export interface SortieDuSudoku {
     readonly taux_implicites?: SortieDuSudoku;
     readonly reconciliation_globale?: SortieDuSudoku;
     readonly sudoku_complexe?: SortieDuSudoku;
+    /**
+     * Une remise globale imprimée sans total brut, que rien ne prouve (Lot 8, avec
+     * `sudoku_complexe`) : le moteur s'abstient et rend la zone à relire en haute définition.
+     */
+    readonly demande_relecture_fhd?: {
+      readonly motif: "remise_sans_total_brut";
+      readonly zone: readonly RefDeJeton[];
+    };
   };
 }
 
