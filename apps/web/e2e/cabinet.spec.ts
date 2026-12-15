@@ -27,9 +27,9 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
     .getByText(/SOTUMAG/)
     .first()
     .click();
-  // La fiche du client s'ouvre sur la page Clients unique (8 novembre 2026).
-  await expect(page).toHaveURL(/\/cabinet\/clients\?client=/);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // Le client s'ouvre en une page, son dossier, sans tiroir intermédiaire (15 décembre 2026).
+  await expect(page).toHaveURL(/\/cabinet\/dossier\//);
+  await expect(page.getByRole("heading", { level: 1, name: /SOTUMAG/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Mandat", exact: true })).toBeVisible();
 });
 
@@ -247,13 +247,20 @@ test("la bibliothèque ouvre les documents réels et prépare une sélection", a
 });
 
 for (const largeur of [390, 1440]) {
-  test(`clients : fiche à cinq onglets, puis la facturation à ${largeur} px`, async ({
+  test(`clients : Ouvrir mène au dossier, fiche en onglets, puis la facturation à ${largeur} px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.goto("/cabinet/clients");
     await page.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
-    const fiche = page.getByRole("dialog");
+    // Un seul endroit pour la fiche : la page du dossier, sans tiroir intermédiaire.
+    await expect(page).toHaveURL(/\/cabinet\/dossier\//);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const fiche = page.getByRole("tablist").first();
+    await expect(fiche.getByRole("tab", { name: "Dossier", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     for (const onglet of [
       "Société",
       "Propriétaire et places",
@@ -267,7 +274,6 @@ for (const largeur of [390, 1440]) {
         "true",
       );
     }
-    await fiche.getByRole("button", { name: "Fermer", exact: true }).first().click();
     // La facturation vit dans la page Honoraires (maquette du 13 décembre 2026).
     await page.goto("/cabinet/honoraires?vue=facturation");
     await expect(page.getByRole("heading", { name: "Honoraires et mandats" })).toBeVisible();

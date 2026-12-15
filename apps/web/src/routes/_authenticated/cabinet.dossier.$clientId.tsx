@@ -17,7 +17,7 @@ import { ChevronLeft } from "lucide-react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ContenuDeLaFiche, type OngletFiche } from "@/components/malica/clients/fiche-client";
 import { useMonAcces } from "@/hooks/use-mon-acces";
-import { couverturesParLicence } from "@/lib/etat-des-clients";
+import { couverturesParLicence, etiquetteDuMandat } from "@/lib/etat-des-clients";
 import { initialesDe } from "@/lib/initiales";
 import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration";
@@ -39,7 +39,20 @@ import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import type { ChargeQuestionRow } from "@malica/socle/ports/repositories";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 
+/** L'onglet du dossier qu'un lien demande d'ouvrir (Clients › Ouvrir, Abonnements › Fiche). */
+const ONGLETS_DE_LA_FICHE: readonly OngletFiche[] = [
+  "societe",
+  "acces",
+  "mandat",
+  "abo",
+  "factures",
+];
+
 export const Route = createFileRoute("/_authenticated/cabinet/dossier/$clientId")({
+  validateSearch: (s: Record<string, unknown>): { onglet?: OngletFiche } =>
+    ONGLETS_DE_LA_FICHE.includes(s["onglet"] as OngletFiche)
+      ? { onglet: s["onglet"] as OngletFiche }
+      : {},
   head: () => ({
     meta: [
       { title: "Dossier client — Malica Office" },
@@ -203,7 +216,8 @@ function CabinetClient() {
   });
   const acces = useMonAcces(org.id);
   const expert = acces.data?.role === "expert";
-  const [onglet, setOnglet] = useState<OngletFiche | "dossier">("dossier");
+  const demande = Route.useSearch().onglet;
+  const [onglet, setOnglet] = useState<OngletFiche | "dossier">(demande ?? "dossier");
   const [annonce, setAnnonce] = useState<string | null>(null);
   const [fenetre, setFenetre] = useState<"tva" | "change" | "retenues" | "briefing" | null>(null);
   // Le briefing qui a accompagné le dernier transfert du dossier.
@@ -691,7 +705,7 @@ function CabinetClient() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="cb-dos-nom">{client.name}</h1>
             <span className="cb-etiq" data-ton={enArchive ? "nu" : "ok"}>
-              {t(enArchive ? "cab.dos.mandat.archive" : "cab.cli.bandeau.actif")}
+              {t(etiquetteDuMandat(etatDuClient, enArchive, client.engagementStatus === "propose"))}
             </span>
           </div>
           <p className="cb-dos-sous">
@@ -754,7 +768,6 @@ function CabinetClient() {
         </div>
       </header>
       <ContenuDeLaFiche
-        enPage
         courant={onglet}
         aller={setOnglet}
         dossier={contenuDuDossier}
