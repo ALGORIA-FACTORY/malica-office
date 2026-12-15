@@ -477,10 +477,9 @@ pub fn construire(entree: &Entree) -> Modele {
                         ));
                     }
                     // Une charge d'assiette majore la base d'un barème : la preuve le nomme.
-                    // @TODO: VALIDATION_FISCALE_REQUISE — Base TVA = HT + FODEC (le pack :
-                    // `ref.fiscal_charges.taxable`, « Code de la TVA, art. 6-I »), appliquée par
-                    // l'actif depuis le 19 octobre 2026 sans validation d'un expert-comptable
-                    // tunisien (`lignes::base_de_tva_avec_les_taxes_annexes`).
+                    // Base TVA = HT + FODEC (le pack : `ref.fiscal_charges.taxable`), validée
+                    // par l'expert-comptable du projet le 15 décembre 2026
+                    // (`lignes::base_de_tva_avec_les_taxes_annexes`).
                     let assiette = if ch.assiette_tva {
                         let b = texte(e, "assiette").map_err(|_| {
                             format!("charge « {code} » d'assiette : la preuve ne nomme pas son barème (clé « assiette »)")

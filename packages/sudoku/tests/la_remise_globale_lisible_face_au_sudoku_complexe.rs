@@ -163,3 +163,53 @@ fn le_fodec_sans_libelle_a_plusieurs_taux_se_prouve_en_ombre_par_le_pied() {
     assert_eq!(s["issue"], "prouvee");
     assert_eq!(champ(s, "droit_timbre"), ("prouve", Some("1000")));
 }
+
+/// Signal FHD (Lot 8) : une remise imprimée sans total brut reste en abstention, et l'ombre
+/// rend la zone de la remise à relire en haute définition. L'actif ne change pas.
+#[test]
+fn une_remise_sans_brut_demande_une_relecture_fhd() {
+    for id in [
+        "L7-remise-sans-brut-lisible",
+        "L7-remise-sans-brut-ht-sans-libelle",
+    ] {
+        let e = cas(id);
+        let o = sortie(&tout_allume(&e));
+        let d = &o["ombre"]["demande_relecture_fhd"];
+        assert_eq!(d["motif"], "remise_sans_total_brut", "{id}");
+        let zone = d["zone"].as_array().expect("zone");
+        assert!(!zone.is_empty(), "{id}");
+        let jetons = e["jetons"].as_array().expect("jetons");
+        let textes: Vec<&str> = zone
+            .iter()
+            .filter_map(|r| {
+                jetons
+                    .iter()
+                    .find(|j| j["page"] == r["page"] && j["ordinal"] == r["ordinal"])
+            })
+            .filter_map(|j| j["texte"].as_str())
+            .collect();
+        assert!(textes.contains(&"Remise"), "{id} {textes:?}");
+        assert!(textes.contains(&"22,500"), "{id} {textes:?}");
+        // la remise n'est jamais posée
+        assert!(o["lignes"]["remise_globale"].is_null(), "{id}");
+        // l'actif est le même, ombre éteinte, et sans ombre aucun signal
+        let eteint = sortie(&e);
+        assert!(eteint["ombre"].is_null(), "{id}");
+        let mut actif = o.clone();
+        actif.as_object_mut().expect("objet").remove("ombre");
+        assert_eq!(actif, eteint, "{id}");
+    }
+}
+
+/// Le total brut imprimé prouve la remise : aucun signal.
+#[test]
+fn une_remise_avec_son_brut_ne_demande_rien() {
+    for id in [
+        "L7-remise-globale-lisible",
+        "L7-remise-globale-ht-sans-libelle",
+        "L7-multi-taux-fodec",
+    ] {
+        let o = sortie(&tout_allume(&cas(id)));
+        assert!(o["ombre"]["demande_relecture_fhd"].is_null(), "{id}");
+    }
+}

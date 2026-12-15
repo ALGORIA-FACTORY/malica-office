@@ -125,6 +125,19 @@ pub struct OmbreSortie {
     /// attente d'un total, ou quand aucune lecture, ou plus d'une, ne prouve toute la pièce.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sudoku_complexe: Option<Box<Sortie>>,
+    /// Une remise globale imprimée sans total brut, que ni l'actif ni le sudoku complexe ne
+    /// prouvent (`entree.ombre.sudoku_complexe`, Lot 8) : le moteur s'abstient et signale la
+    /// zone à relire en haute définition. Absente sinon. Une trace, aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub demande_relecture_fhd: Option<DemandeRelectureFhd>,
+}
+
+/// Une demande de relecture en haute définition : le motif, en un genre fermé, et les jetons
+/// de la zone à recadrer.
+#[derive(Serialize, Clone)]
+pub struct DemandeRelectureFhd {
+    pub motif: &'static str,
+    pub zone: Vec<RefJeton>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -207,6 +220,16 @@ pub fn solve(input_json: &str) -> String {
     // Les champs nommés lus une fois pour l'appel : les passes des lignes et du pied les
     // relisent sur les mêmes jetons (`entete::memoriser_les_champs_nommes`).
     entete::memoriser_les_champs_nommes(true);
+    // La zone d'une remise imprimée sans total brut, lue avant la résolution (Lot 8).
+    let remise_sans_brut = ombre_du_complexe
+        .then(|| op_des_lignes(&entree.grille))
+        .flatten()
+        .and_then(|op| {
+            let zone = remise::zone_d_une_remise_sans_brut(&entree, &op);
+            op.remise_globale
+                .filter(|_| !zone.is_empty())
+                .map(|code| (code, zone))
+        });
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
         // les rangées ne se rejouent que si l'actif en a vu se rattacher
         let ombre_des_rangees =
@@ -222,17 +245,23 @@ pub fn solve(input_json: &str) -> String {
         let total_net = ombre_du_complexe
             .then(|| lignes_en_attente_d_un_total_net(&s))
             .flatten();
+        // la remise n'est prouvée ni par les lignes ni par le bloc des totaux
+        let remise_sans_brut = remise_sans_brut.filter(|(code, _)| {
+            s.champs.get(code).is_none_or(|c| c.statut != "prouve")
+                && s.lignes.as_ref().is_none_or(|l| l.remise_globale.is_none())
+        });
         if ombre_du_lexique
             || ombre_de_la_decoupe
             || ombre_des_rangees
             || ombre_des_taux
             || somme_des_lignes.is_some()
             || total_net.is_some()
+            || remise_sans_brut.is_some()
         {
             // Les rejeux du pied (Lots 6 et 7), joués une fois chacun : sans remise ni taxe
             // annexe, la réconciliation et le sudoku complexe rejouent la même pièce.
             let rejeux = Rejeux::default();
-            let ombre = OmbreSortie {
+            let mut ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
                     .then(|| {
                         entete::sans_la_memoire_des_champs_nommes(|| {
@@ -259,7 +288,20 @@ pub fn solve(input_json: &str) -> String {
                 sudoku_complexe: total_net
                     .and_then(|somme| passe_d_ombre_du_sudoku_complexe(input_json, somme, &rejeux))
                     .map(Box::new),
+                demande_relecture_fhd: None,
             };
+            // le sudoku complexe n'a pas prouvé la pièce : la zone est signalée
+            if ombre
+                .sudoku_complexe
+                .as_ref()
+                .is_none_or(|c| c.issue != "prouvee")
+            {
+                ombre.demande_relecture_fhd =
+                    remise_sans_brut.map(|(_, zone)| DemandeRelectureFhd {
+                        motif: "remise_sans_total_brut",
+                        zone,
+                    });
+            }
             // aucune passe n'a rien rendu : pas de champ `ombre`
             if ombre.lexique_des_lignes.is_some()
                 || ombre.decoupe_multiple.is_some()
@@ -267,6 +309,7 @@ pub fn solve(input_json: &str) -> String {
                 || ombre.taux_implicites.is_some()
                 || ombre.reconciliation_globale.is_some()
                 || ombre.sudoku_complexe.is_some()
+                || ombre.demande_relecture_fhd.is_some()
             {
                 s.ombre = Some(ombre);
             }

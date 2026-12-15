@@ -2549,14 +2549,12 @@ fn taxes_annexes_prouvees(
 /// C'est la seule règle du moteur qui ajoute une charge à la somme des lignes ; elle est isolée
 /// ici pour être validée seule.
 ///
-/// @TODO: VALIDATION_FISCALE_REQUISE — la règle « Base TVA = HT net + FODEC » n'est validée
-/// par aucun expert-comptable tunisien. Sa source est la base : `ref.fiscal_charges`, FODEC
-/// `taxable = true`, référence « Code de la TVA, art. 6-I » (migration 20261019150000), et la
-/// preuve `assiette: tva` de la grille. Ici, elle ne sert qu'en ombre (Lot 7) ; la PR qui
-/// basculerait le sudoku complexe dans l'actif est bloquée tant que ce marqueur est là
-/// (`outils/garde-validation-fiscale.sh`). La même règle sert DÉJÀ l'actif, au centre
-/// (`modele.rs`, charge d'assiette). Le marqueur se retire avec la référence du texte, sa date
-/// et le nom de qui l'a signée.
+/// Validation fiscale : la règle « Base TVA = HT net + FODEC » a été validée le 15 décembre
+/// 2026 par l'expert-comptable du projet (références données : loi n° 99-101 du 31 décembre
+/// 1999, art. 37 ; Code de la TVA, art. 6). Sa source dans le moteur reste la base :
+/// `ref.fiscal_charges`, FODEC `taxable = true` (migration 20261019150000), et la preuve
+/// `assiette: tva` de la grille. La même règle sert l'actif, au centre (`modele.rs`, charge
+/// d'assiette). Voir `docs/sudoku/comportements-assumes.md`.
 fn base_de_tva_avec_les_taxes_annexes(somme_des_lignes: i64, annexes: i64) -> i64 {
     somme_des_lignes + annexes
 }

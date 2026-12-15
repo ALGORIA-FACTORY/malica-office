@@ -240,3 +240,47 @@ pub fn cite(entree: &Entree, k: usize) -> RefJeton {
         ordinal: entree.jetons[k].ordinal,
     }
 }
+
+/// La zone d'une remise globale imprimée sans total brut (signal FHD, Lot 8 du
+/// 15 décembre 2026) : les jetons des rangées qui portent un repère de la remise globale et un
+/// montant fort, quand aucune rangée ne porte un repère du total brut avec un montant fort.
+/// Sans le brut, B − R = HT ne se pose pas : le moteur s'abstient (zéro fausse preuve) et ne
+/// rend que la zone, pour qu'une relecture en haute définition la recadre. Vide sinon.
+/// Une trace : elle ne change aucune décision.
+pub fn zone_d_une_remise_sans_brut(entree: &Entree, op: &OpLignes) -> Vec<RefJeton> {
+    let Some(code_remise) = op.remise_globale.as_deref() else {
+        return Vec::new();
+    };
+    let de_la_remise = reperes(entree, code_remise);
+    if de_la_remise.is_empty() {
+        return Vec::new();
+    }
+    let du_brut = op
+        .total_brut
+        .as_deref()
+        .map(|b| reperes(entree, b))
+        .unwrap_or_default();
+    let jetons = &entree.jetons;
+    let unite = 10i128.pow(entree.pack.decimales);
+    let mut zone: Vec<usize> = Vec::new();
+    for rang in rangees_selon(jetons, f64::min) {
+        let t: String = rang.iter().map(|&k| normaliser(&jetons[k].texte)).collect();
+        let suivant = |n: usize| rang.get(n + 1).map(|&s| &jetons[s]);
+        let fort = rang.iter().enumerate().any(|(n, &k)| {
+            jetons[k].origine.is_none()
+                && pourcentage(&jetons[k], suivant(n), unite).is_none()
+                && jetons[k].montants.iter().any(|l| l.forte && l.v != 0)
+        });
+        if !fort {
+            continue;
+        }
+        if du_brut.iter().any(|x| t.contains(x.as_str())) {
+            // le brut est imprimé : ce n'est pas le cas d'une remise sans brut
+            return Vec::new();
+        }
+        if de_la_remise.iter().any(|x| t.contains(x.as_str())) {
+            zone.extend(rang.iter().copied());
+        }
+    }
+    zone.into_iter().map(|k| cite(entree, k)).collect()
+}

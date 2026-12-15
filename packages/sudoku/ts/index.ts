@@ -457,6 +457,14 @@ export interface SortieDuSudoku {
     readonly taux_implicites?: SortieDuSudoku;
     readonly reconciliation_globale?: SortieDuSudoku;
     readonly sudoku_complexe?: SortieDuSudoku;
+    /**
+     * Une remise globale imprimée sans total brut, que rien ne prouve (Lot 8, avec
+     * `sudoku_complexe`) : le moteur s'abstient et rend la zone à relire en haute définition.
+     */
+    readonly demande_relecture_fhd?: {
+      readonly motif: "remise_sans_total_brut";
+      readonly zone: readonly RefDeJeton[];
+    };
   };
 }
 

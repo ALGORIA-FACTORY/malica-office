@@ -28,19 +28,22 @@ Aucune valeur fausse n'est rendue.
 `a_plusieurs_taux_avec_fodec_les_taux_des_lignes_ne_se_verifient_pas`,
 `le_fodec_sans_libelle_a_plusieurs_taux_se_prouve_en_ombre_par_le_pied`.
 
-## La règle « Base TVA = HT net + FODEC » attend sa validation fiscale
+## La règle « Base TVA = HT net + FODEC » est validée — 15 décembre 2026
 
-La règle vient du pack (`ref.fiscal_charges`, FODEC `taxable = true`, référence « Code de la
-TVA, art. 6-I », migration `20261019150000`). Aucun expert-comptable tunisien ne l'a validée.
-L'actif l'applique au centre depuis le 19 octobre 2026 ; le sudoku complexe (Lot 7) l'étend aux
-lignes, en ombre. Les deux usages portent le marqueur `@TODO: VALIDATION_FISCALE_REQUISE`
-(`packages/sudoku/src/lignes.rs`, `modele.rs`). La PR qui bascule une passe d'ombre dans l'actif
-(étiquette `bascule-moteur`) échoue tant qu'un marqueur reste
-(`outils/garde-validation-fiscale.sh`, workflow « Garde de la validation fiscale »).
+La règle vient du pack (`ref.fiscal_charges`, FODEC `taxable = true`, migration
+`20261019150000`). L'actif l'applique au centre depuis le 19 octobre 2026 ; le sudoku complexe
+(Lot 7) l'étend aux lignes, en ombre (`lignes::base_de_tva_avec_les_taxes_annexes`).
 
-À vérifier par l'expert-comptable : deux migrations citent la loi du FODEC différemment
-(`20260831120600` : loi n° 95-109 du 25 décembre 1995 ; `20261019150000` : loi n° 99-101 du
-31 décembre 1999). La bonne référence est INCERTAINE.
+**Validation.** L'expert-comptable du projet l'a validée le 15 décembre 2026 comme règle
+stricte et définitive, avec pour références la loi n° 99-101 du 31 décembre 1999, art. 37, et
+le Code de la TVA, art. 6. Le marqueur `@TODO: VALIDATION_FISCALE_REQUISE` est retiré. La garde
+(`outils/garde-validation-fiscale.sh`, étiquette `bascule-moteur`) reste en place pour toute
+autre règle fiscale qui porterait ce marqueur.
+
+Reste à harmoniser : la migration `20260831120600` cite la loi n° 95-109 du 25 décembre 1995
+pour le FODEC, la migration `20261019150000` la loi n° 99-101 du 31 décembre 1999 (retenue
+par l'expert-comptable). Le texte d'une migration passée ne se réécrit pas ; une migration
+nouvelle peut corriger la référence stockée en base si elle est affichée.
 
 ## La remise globale sans total brut imprimé — 15 décembre 2026
 
@@ -52,4 +55,13 @@ part ailleurs. Les lignes restent signalées ; le pied se prouve s'il porte son 
 libellé. Avec le total brut imprimé, l'actif prouve tout, remise comprise. Un total HT sans son
 libellé reste en abstention, actif comme ombre.
 
-**Les tests.** `la_remise_globale_lisible_face_au_sudoku_complexe.rs`.
+**Le signal FHD (Lot 8).** Quand le sudoku complexe est allumé, que la remise n'est prouvée
+ni par les lignes, ni par le bloc des totaux, ni par le sudoku complexe, et qu'aucune rangée
+ne porte un repère du total brut avec un montant fort, la sortie d'ombre porte
+`demande_relecture_fhd` : `{ motif: "remise_sans_total_brut", zone: [jetons] }`, les jetons des
+rangées de la remise. Le moteur ne pose aucune valeur ; il signale à l'imagerie qu'un recadrage
+en haute définition de cette zone pourrait faire lire le brut. L'actif ne change pas d'un
+octet. Le branchement de ce signal sur la relecture de l'imagerie n'est pas fait.
+
+**Les tests.** `la_remise_globale_lisible_face_au_sudoku_complexe.rs`
+(`une_remise_sans_brut_demande_une_relecture_fhd`, `une_remise_avec_son_brut_ne_demande_rien`).

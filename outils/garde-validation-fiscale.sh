@@ -2,8 +2,8 @@
 # La garde de la validation fiscale (15 décembre 2026).
 #
 # Une règle fiscale que le moteur applique sans validation d'un expert-comptable tunisien porte
-# le marqueur `@TODO: VALIDATION_FISCALE_REQUISE` (au 15 décembre 2026 : Base TVA = HT net +
-# FODEC, `packages/sudoku/src/lignes.rs` et `modele.rs`). La PR qui bascule une passe d'ombre
+# le marqueur `@TODO: VALIDATION_FISCALE_REQUISE` (la règle Base TVA = HT net + FODEC l'a porté
+# jusqu'à sa validation, le 15 décembre 2026). La PR qui bascule une passe d'ombre
 # du moteur dans l'actif (étiquette `bascule-moteur`) ne passe pas tant qu'un marqueur reste.
 #
 #   outils/garde-validation-fiscale.sh            liste les marqueurs, code 0
