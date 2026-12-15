@@ -5149,3 +5149,18 @@
 [data-surface="comptabilite"] .cb-kpi[data-ligne] > p {
   min-width: 0;
 }
+/* Bibliothèque sur téléphone et tablette : le titre au-dessus, les filtres et gestes en dessous. */
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cab-doclib > .cb-entete {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  [data-surface="comptabilite"] .cab-doclib .cb-biblio-outils {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  [data-surface="comptabilite"] .cab-doclib .cb-seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
