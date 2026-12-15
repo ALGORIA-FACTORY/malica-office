@@ -84,7 +84,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     ),
 }));
 
-import { FicheClient } from "@/components/malica/clients/fiche-client";
+import { FicheEnOnglets } from "./fiche-en-onglets";
 import { LesFonctionsDuProduit } from "@/components/malica/tour/fonctions";
 import { Route as RouteHonoraires } from "@/routes/_authenticated/cabinet.honoraires";
 import { Route as RouteFacture } from "@/routes/_authenticated/cabinet.facture.$factureId";
@@ -131,14 +131,13 @@ describe("la page Honoraires", () => {
 
 describe("la fiche d'un client", () => {
   const fiche = (ongletInitial: "societe" | "factures") => (
-    <FicheClient
+    <FicheEnOnglets
       client={CLIENT}
       etat={undefined}
       mandat={undefined}
       offres={[]}
       expert
       ongletInitial={ongletInitial}
-      fermer={() => undefined}
       annoncer={() => undefined}
       societesDeLaLicence={[]}
     />

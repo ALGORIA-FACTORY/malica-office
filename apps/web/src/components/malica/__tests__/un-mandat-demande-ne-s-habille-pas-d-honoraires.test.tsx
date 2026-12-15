@@ -57,7 +57,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     ),
 }));
 
-import { FicheClient } from "@/components/malica/clients/fiche-client";
+import { FicheEnOnglets } from "./fiche-en-onglets";
 
 const DEMANDE = {
   tenantId: "pme-1",
@@ -70,14 +70,13 @@ function rendre(ongletInitial: "societe" | "mandat") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FicheClient
+      <FicheEnOnglets
         client={DEMANDE}
         etat={undefined}
         mandat={undefined as MandatHonoraires | undefined}
         offres={[]}
         expert
         ongletInitial={ongletInitial}
-        fermer={() => undefined}
         annoncer={() => undefined}
         societesDeLaLicence={[]}
       />

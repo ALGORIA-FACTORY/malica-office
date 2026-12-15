@@ -54,7 +54,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     ),
 }));
 
-import { FicheClient } from "@/components/malica/clients/fiche-client";
+import { FicheEnOnglets } from "./fiche-en-onglets";
+import { etiquetteDuMandat } from "@/lib/etat-des-clients";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 
 const CLIENT = {
@@ -68,14 +69,13 @@ function rendre(ongletInitial: "societe" | "mandat" | "abo", etat?: EtatDuClient
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FicheClient
+      <FicheEnOnglets
         client={CLIENT}
         etat={etat}
         mandat={undefined as MandatHonoraires | undefined}
         offres={[]}
         expert={false}
         ongletInitial={ongletInitial}
-        fermer={() => undefined}
         annoncer={() => undefined}
         societesDeLaLicence={[]}
       />
@@ -126,13 +126,14 @@ describe("comptabilité interne : honoraires et abonnement grisés", () => {
   });
 
   // Re-test D du 3 décembre 2026 (D-03, reste) : l'en-tête disait « · mandat actif » au
-  // comptable interne, qui n'a pas de mandat.
-  it("l'en-tête de la fiche dit la comptabilité interne, jamais un mandat", () => {
-    rendre("societe", {
-      dirigeantPresent: true,
-      origine: "interne",
-    } as EtatDuClient);
-    expect(screen.queryByText(/cab\.cli\.bandeau\.actif/)).toBeNull();
-    expect(screen.getByText(/cab\.cli\.bandeau\.interne/)).toBeTruthy();
+  // comptable interne, qui n'a pas de mandat. L'en-tête est celui de la page du dossier.
+  it("l'en-tête du dossier dit la comptabilité interne, jamais un mandat", () => {
+    expect(etiquetteDuMandat({ origine: "interne" } as EtatDuClient, false)).toBe(
+      "cab.cli.bandeau.interne",
+    );
+    expect(etiquetteDuMandat({ origine: "reprise" } as EtatDuClient, false)).toBe(
+      "cab.cli.bandeau.actif",
+    );
+    expect(etiquetteDuMandat(undefined, true)).toBe("cab.dos.mandat.archive");
   });
 });

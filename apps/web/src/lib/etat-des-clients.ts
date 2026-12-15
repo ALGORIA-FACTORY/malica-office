@@ -50,6 +50,18 @@ export function messageDeLOrigine(e: Pick<EtatDuClient, "origine"> | undefined):
   }
 }
 
+/**
+ * L'étiquette de l'en-tête du dossier : le comptable interne n'a pas de mandat, il lit
+ * « comptabilité interne » (re-test D du 3 décembre, D-03) ; sinon le mandat, actif ou archivé.
+ */
+export function etiquetteDuMandat(
+  e: Pick<EtatDuClient, "origine"> | undefined,
+  enArchive: boolean,
+): MessageKey {
+  if (e?.origine === "interne") return "cab.cli.bandeau.interne";
+  return enArchive ? "cab.dos.mandat.archive" : "cab.cli.bandeau.actif";
+}
+
 /** Une fiche est complète quand le calendrier fiscal peut en naître. */
 export function ficheComplete(f: FicheCourante | null | undefined): boolean {
   return Boolean(f?.regimeImposition && f.regimeTva && f.clotureExercice && f.formeJuridique);
