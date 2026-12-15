@@ -29,6 +29,11 @@ pub struct Entree {
     /// déduisent les taux qu'elles n'impriment pas. Posé par le moteur, jamais par l'appelant.
     #[serde(default)]
     pub taux_implicites: bool,
+    /// La passe d'ombre de la réconciliation globale (Lot 6) se joue avec la somme des lignes
+    /// lues par l'actif : le total HT qu'elles écrivent une seconde fois. Posé par le moteur,
+    /// jamais par l'appelant.
+    #[serde(default)]
+    pub reconciliation_globale: Option<i64>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -513,4 +518,9 @@ pub struct Ombre {
     /// imposent seuls (`lignes::deduire_les_taux`).
     #[serde(default)]
     pub taux_implicites: bool,
+    /// La réconciliation globale (`lecture.ombre_reconciliation_globale`, Lot 6) : allumée,
+    /// le moteur rejoue la pièce que ses lignes lues attendent de voir fermer, avec leur
+    /// somme pour total HT (`lib.rs`, `passe_d_ombre_de_la_reconciliation`).
+    #[serde(default)]
+    pub reconciliation_globale: bool,
 }
