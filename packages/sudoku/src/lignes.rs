@@ -1897,7 +1897,14 @@ pub fn prouver(
             }
         }
     }
-    let taux_par_base = verifier_taux(op, champs, nuls, &mut instances);
+    // Les taxes annexes (Lot 7, en ombre) : dans la seule passe qui les cherche, la base de
+    // chaque taux peut porter, en plus de ses lignes, une charge prouvée assise sur le total HT.
+    let annexes = if entree.taxes_annexes {
+        taxes_annexes_prouvees(op, entree, champs)
+    } else {
+        0
+    };
+    let taux_par_base = verifier_taux(op, champs, nuls, annexes, &mut instances);
     let montants_non_cites = non_cites(&ctx, &droits, &rangs, &instances, champs);
     let appuis_disjoints = Some(appuis_disjoints(&instances, op, champs));
     let sortie = LignesSortie {
@@ -2385,7 +2392,7 @@ fn deduire_les_taux(
     }
     // la garde : jamais contre les bases lues au pied
     let mut essai = out.clone();
-    if verifier_taux(op, champs, nuls, &mut essai) == "echec" {
+    if verifier_taux(op, champs, nuls, 0, &mut essai) == "echec" {
         return None;
     }
     Some(out)
@@ -2496,10 +2503,40 @@ fn bases_du_centre(
 /// `verifiee`, `echec` (les taux lus sont alors retirés des lignes) ou `non_evaluable`.
 /// La part exonérée d'une exonération partielle (une base au centre sous un taux nul,
 /// `nuls`) vaut la somme des lignes sans taux.
+/// La somme des charges prouvées que la grille assied sur le total HT des lignes et qui
+/// entrent dans la base de TVA (`op: charge`, `base` = le total des lignes, `assiette: tva` :
+/// le FODEC). Une charge non prouvée compte pour rien : la base de son taux ne se ferme alors
+/// pas, et les taux restent contredits.
+fn taxes_annexes_prouvees(
+    op: &OpLignes,
+    entree: &Entree,
+    champs: &BTreeMap<String, ChampSortie>,
+) -> i64 {
+    entree
+        .grille
+        .preuves
+        .iter()
+        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+        .filter_map(|p| p.expression.as_ref())
+        .filter(|e| {
+            cle(e, "op").as_deref() == Some("charge")
+                && cle(e, "assiette").as_deref() == Some("tva")
+                && cle(e, "base").as_deref() == Some(op.montant_total.as_str())
+        })
+        .filter_map(|e| cle(e, "montant"))
+        .filter_map(|m| prouvee(champs, &m))
+        .sum()
+}
+
+/// Les taux des lignes contre les bases imprimées : Σ montants de chaque taux = sa base. Avec
+/// des taxes annexes prouvées (`annexes`, Lot 7 en ombre), une pièce à un seul taux se vérifie
+/// aussi quand Σ montants + annexes = sa base ; à plusieurs taux, la part de chaque taux ne se
+/// lit pas : les taux restent contredits.
 fn verifier_taux(
     op: &OpLignes,
     champs: &BTreeMap<String, ChampSortie>,
     nuls: &[String],
+    annexes: i64,
     instances: &mut [LigneSortie],
 ) -> &'static str {
     let mut taux_par_base = "non_evaluable";
@@ -2516,7 +2553,11 @@ fn verifier_taux(
                 *sommes.entry(code.clone()).or_default() +=
                     l.montant.valeur.parse::<i64>().unwrap_or_default();
             }
-            if sommes == bases {
+            let un_seul_taux_et_ses_annexes = annexes > 0
+                && sommes.len() == 1
+                && bases.len() == 1
+                && sommes.iter().zip(bases.iter()).all(|((t, s), (u, b))| t == u && s + annexes == *b);
+            if sommes == bases || un_seul_taux_et_ses_annexes {
                 taux_par_base = "verifiee";
             } else {
                 taux_par_base = "echec";

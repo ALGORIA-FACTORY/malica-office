@@ -34,6 +34,12 @@ pub struct Entree {
     /// jamais par l'appelant.
     #[serde(default)]
     pub reconciliation_globale: Option<i64>,
+    /// La passe d'ombre du sudoku complexe (Lot 7) se joue aussi avec ce drapeau : une taxe
+    /// annexe proportionnelle (le FODEC), dont le libellé n'est pas lu, est cherchée comme si
+    /// elle était annoncée ; seules les équations du pied la fixent. Posé par le moteur, jamais
+    /// par l'appelant, et sans effet hors de la réconciliation.
+    #[serde(default)]
+    pub taxes_annexes: bool,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -523,4 +529,10 @@ pub struct Ombre {
     /// somme pour total HT (`lib.rs`, `passe_d_ombre_de_la_reconciliation`).
     #[serde(default)]
     pub reconciliation_globale: bool,
+    /// Le sudoku complexe (`lecture.ombre_sudoku_complexe`, Lot 7) : allumé, le moteur rejoue
+    /// la pièce dont les lignes lues attendent leur total, avec pour total HT net leur somme
+    /// moins la remise globale qu'elles lisent, et les taxes annexes proportionnelles cherchées
+    /// même sans libellé (`lib.rs`, `passe_d_ombre_du_sudoku_complexe`).
+    #[serde(default)]
+    pub sudoku_complexe: bool,
 }

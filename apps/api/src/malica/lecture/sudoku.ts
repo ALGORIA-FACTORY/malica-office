@@ -578,7 +578,7 @@ export async function lireLeContexteDuSudoku(
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
                        'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
                        'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites',
-                       'lecture.ombre_reconciliation_globale')
+                       'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -853,6 +853,9 @@ export async function lireLeContexteDuSudoku(
       ...(param("lecture.ombre_reconciliation_globale") === 1
         ? { reconciliation_globale: true }
         : {}),
+      // Le sudoku complexe (Lot 7) : seulement allumé, le moteur ne le rejoue que quand des
+      // lignes lues attendent un total HT net (remise globale, taxes annexes).
+      ...(param("lecture.ombre_sudoku_complexe") === 1 ? { sudoku_complexe: true } : {}),
       // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
       // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
       ...(param("lecture.ombre_lexique_des_lignes") === 1 &&

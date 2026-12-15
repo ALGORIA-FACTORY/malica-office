@@ -119,6 +119,12 @@ pub struct OmbreSortie {
     /// lignes en attente d'un total, ou quand la pièce rejouée ne se prouve pas toute.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reconciliation_globale: Option<Box<Sortie>>,
+    /// La pièce rejouée avec, pour total HT net, la somme de ses lignes moins la remise globale
+    /// qu'elles lisent, et les taxes annexes proportionnelles cherchées même sans libellé
+    /// (`entree.ombre.sudoku_complexe`, Lot 7). Absente quand l'actif n'a pas de lignes en
+    /// attente d'un total, ou quand aucune lecture, ou plus d'une, ne prouve toute la pièce.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sudoku_complexe: Option<Box<Sortie>>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -195,6 +201,7 @@ pub fn solve(input_json: &str) -> String {
     let ombre_des_taux = entree.ombre.as_ref().is_some_and(|o| o.taux_implicites);
     let ombre_de_la_reconciliation =
         entree.ombre.as_ref().is_some_and(|o| o.reconciliation_globale);
+    let ombre_du_complexe = entree.ombre.as_ref().is_some_and(|o| o.sudoku_complexe);
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
         // les rangées ne se rejouent que si l'actif en a vu se rattacher
         let ombre_des_rangees =
@@ -206,11 +213,16 @@ pub fn solve(input_json: &str) -> String {
         let somme_des_lignes = ombre_de_la_reconciliation
             .then(|| lignes_en_attente_d_un_total(&s))
             .flatten();
+        // le sudoku complexe aussi, la remise globale qu'elles lisent comprise
+        let total_net = ombre_du_complexe
+            .then(|| lignes_en_attente_d_un_total_net(&s))
+            .flatten();
         if ombre_du_lexique
             || ombre_de_la_decoupe
             || ombre_des_rangees
             || ombre_des_taux
             || somme_des_lignes.is_some()
+            || total_net.is_some()
         {
             let ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
@@ -228,6 +240,9 @@ pub fn solve(input_json: &str) -> String {
                 reconciliation_globale: somme_des_lignes
                     .and_then(|ht| passe_d_ombre_de_la_reconciliation(input_json, ht))
                     .map(Box::new),
+                sudoku_complexe: total_net
+                    .and_then(|somme| passe_d_ombre_du_sudoku_complexe(input_json, somme))
+                    .map(Box::new),
             };
             // aucune passe n'a rien rendu : pas de champ `ombre`
             if ombre.lexique_des_lignes.is_some()
@@ -235,6 +250,7 @@ pub fn solve(input_json: &str) -> String {
                 || ombre.rangees_candidates.is_some()
                 || ombre.taux_implicites.is_some()
                 || ombre.reconciliation_globale.is_some()
+                || ombre.sudoku_complexe.is_some()
             {
                 s.ombre = Some(ombre);
             }
@@ -323,23 +339,7 @@ fn lignes_en_attente_d_un_total(s: &Sortie) -> Option<i64> {
 /// que si elle se prouve toute : issue `prouvee`, lignes `prouve`, et Σ lignes = total HT,
 /// exactement. Sinon rien.
 fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sortie> {
-    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
-    let objet = v.as_object_mut()?;
-    objet.remove("ombre");
-    objet.insert("reconciliation_globale".into(), serde_json::Value::from(ht));
-    let texte = v.to_string();
-    let entree: Entree = serde_json::from_str(&texte).ok()?;
-    // La somme non lue au pied ne change rien à la recherche (`resoudre`) : la pièce rejouée
-    // serait l'actif, non prouvé. Rien à rejouer.
-    let mut lue: Entree = serde_json::from_str(&texte).ok()?;
-    lue.retenir_les_substitutions();
-    if !Domaine::new(&lue.jetons).forte(ht) {
-        return None;
-    }
-    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
-    if let Some(l) = sortie.lignes.as_mut() {
-        lignes::garder_les_lignes_de_l_ombre(l);
-    }
+    let sortie = rejouer_avec_le_total_ht(input_json, ht, false)?;
     let lignes = sortie.lignes.as_ref()?;
     let somme = lignes
         .instances
@@ -356,6 +356,139 @@ fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sorti
         && somme == ht
         && total_ht == Some(ht))
     .then_some(sortie)
+}
+
+/// La pièce rejouée sans ombre, avec `ht` pour total HT (`entree.reconciliation_globale`) et,
+/// si `taxes_annexes`, les taxes annexes proportionnelles cherchées même sans libellé. Rien
+/// quand `ht` n'est pas lu fort au pied : la recherche serait celle de l'actif.
+fn rejouer_avec_le_total_ht(input_json: &str, ht: i64, taxes_annexes: bool) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    // Une variante partielle de la grille (le noyau : un TTC sans les parties qu'il omet, le
+    // timbre) ne prouve jamais la pièce. Rejouée avec un total HT, elle fermerait sur un TTC
+    // imprimé à qui manque une partie lue ailleurs : rien à rejouer.
+    let partielle = v
+        .pointer("/grille/preuves")
+        .and_then(|p| p.as_array())
+        .is_some_and(|p| p.iter().any(|x| x.get("partielle") == Some(&serde_json::Value::Bool(true))));
+    if partielle {
+        return None;
+    }
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    objet.insert("reconciliation_globale".into(), serde_json::Value::from(ht));
+    if taxes_annexes {
+        objet.insert("taxes_annexes".into(), serde_json::Value::from(true));
+    }
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    // La somme non lue au pied ne change rien à la recherche (`resoudre`) : la pièce rejouée
+    // serait l'actif, non prouvé. Rien à rejouer.
+    let mut lue: Entree = serde_json::from_str(&texte).ok()?;
+    lue.retenir_les_substitutions();
+    if !Domaine::new(&lue.jetons).forte(ht) {
+        return None;
+    }
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
+    Some(sortie)
+}
+
+/// Les lignes lues de l'actif dont le pied ne se prouve pas (Lot 7) : leur somme. Lues une à
+/// une (q × p = m d'une seule façon) et signalées, parce qu'aucun total prouvé ne les attend
+/// (`attend_un_total_prouve`) ou parce que le total que le pied fermait n'est pas leur somme
+/// (`somme_en_ecart` : le pied fermait sur une autre lecture, que les lignes contredisent).
+fn lignes_en_attente_d_un_total_net(s: &Sortie) -> Option<i64> {
+    let l = s.lignes.as_ref()?;
+    if s.issue == "prouvee"
+        || l.statut != "signale"
+        || !matches!(
+            l.pourquoi,
+            Some("attend_un_total_prouve") | Some("somme_en_ecart")
+        )
+        || l.deduites.is_some()
+        || l.remise_globale.is_some()
+        || l.instances.is_empty()
+    {
+        return None;
+    }
+    l.instances
+        .iter()
+        .map(|x| x.montant.valeur.parse::<i64>().ok())
+        .sum::<Option<i64>>()
+}
+
+/// L'opération des lignes de la grille (`op: lignes`), si elle se traduit.
+fn op_des_lignes(grille: &entree::Grille) -> Option<lignes::OpLignes> {
+    grille
+        .preuves
+        .iter()
+        .filter(|p| p.statut.as_deref() != Some("a_traduire"))
+        .filter_map(|p| p.expression.as_ref())
+        .find(|e| e.get("op").and_then(|o| o.as_str()) == Some(lignes::OP))
+        .and_then(|e| lignes::lire_op(grille, e).ok())
+}
+
+/// La passe d'ombre du sudoku complexe (Lot 7, 15 décembre 2026) : la réconciliation
+/// globale étendue aux modificateurs du pied. Total HT net = Σ lignes − remise globale, où la
+/// remise est un montant LU sous son libellé (`remise::remises_libellees`), jamais une valeur
+/// posée pour fermer ; sans remise lue, Σ lignes. Une taxe annexe proportionnelle (le FODEC,
+/// `charge` à taux et à base) entre par les équations de la grille (base de TVA, TTC), son
+/// libellé lu ou non. Chaque lecture (chaque total net, sans puis avec les taxes annexes non
+/// annoncées) est rejouée ; la pièce n'est rendue que si les lectures qui se prouvent toutes
+/// (issue `prouvee`, lignes `prouve`, Σ lignes − remise = total HT, la remise prouvée à sa
+/// valeur) donnent une seule et même sortie. Deux sorties différentes sont un doute : rien.
+fn passe_d_ombre_du_sudoku_complexe(input_json: &str, somme: i64) -> Option<Sortie> {
+    let entree: Entree = serde_json::from_str(input_json).ok()?;
+    let op = op_des_lignes(&entree.grille)?;
+    let remises: Vec<i64> = std::iter::once(0)
+        .chain(remise::remises_libellees(&entree, &op, somme))
+        .collect();
+    let tenue = |sortie: Sortie, remise: i64| -> Option<Sortie> {
+        let lignes = sortie.lignes.as_ref()?;
+        let somme_relue = lignes
+            .instances
+            .iter()
+            .map(|x| x.montant.valeur.parse::<i64>().ok())
+            .sum::<Option<i64>>()?;
+        let prouvee = |code: &str| {
+            sortie
+                .champs
+                .get(code)
+                .filter(|c| c.statut == "prouve")
+                .and_then(|c| c.valeur.as_ref())
+                .and_then(|v| v.parse::<i64>().ok())
+        };
+        let remise_relue = lignes
+            .remise_globale
+            .as_ref()
+            .and_then(|r| r.valeur.parse::<i64>().ok())
+            .or_else(|| op.remise_globale.as_deref().and_then(prouvee))
+            .unwrap_or(0);
+        (sortie.issue == "prouvee"
+            && lignes.statut == "prouve"
+            && somme_relue == somme
+            && remise_relue == remise
+            && prouvee(&op.montant_total) == Some(somme - remise))
+        .then_some(sortie)
+    };
+    let mut prouvees: Vec<(String, Sortie)> = Vec::new();
+    for &remise in &remises {
+        for taxes in [false, true] {
+            if let Some(s) = rejouer_avec_le_total_ht(input_json, somme - remise, taxes)
+                .and_then(|s| tenue(s, remise))
+            {
+                let texte = serde_json::to_string(&s).ok()?;
+                if prouvees.iter().all(|(t, _)| *t != texte) {
+                    prouvees.push((texte, s));
+                }
+            }
+        }
+    }
+    // une seule sortie, quelle que soit la lecture qui la donne ; deux : un doute
+    let (_, une) = prouvees.pop()?;
+    prouvees.is_empty().then_some(une)
 }
 
 /// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y
@@ -685,6 +818,28 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             };
             let fixe_imprime = fixes.get(&i).is_some_and(|f| dom.forte(*f));
             v.present = annonce || fixe_imprime;
+        }
+    }
+    // Le sudoku complexe (Lot 7, passe d'ombre) : une taxe annexe PROPORTIONNELLE (une charge
+    // à taux et à base, le FODEC) dont le libellé n'est pas lu est cherchée quand même, dans la
+    // seule réconciliation. Son montant n'est jamais posé : il doit être un jeton lu que sa base
+    // × son taux redonne, et que les équations du pied ferment, à une seule solution.
+    if entree.taxes_annexes && entree.reconciliation_globale.is_some() {
+        let proportionnelles: Vec<usize> = modele
+            .contraintes
+            .iter()
+            .filter_map(|cp| match cp.c {
+                Contrainte::Charge {
+                    m,
+                    taux_ppm: Some(t),
+                    base: Some(_),
+                    ..
+                } if t > 0 => Some(m),
+                _ => None,
+            })
+            .collect();
+        for m in proportionnelles {
+            modele.vars[m].present = true;
         }
     }
     // Les mentions d'exonération imprimées, et le taux nul que chacune nomme : la part
@@ -1846,14 +2001,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .as_ref()
             .is_none_or(|l| l.remise_globale.is_none())
     {
-        let op = grille
-            .preuves
-            .iter()
-            .filter(|p| p.statut.as_deref() != Some("a_traduire"))
-            .filter_map(|p| p.expression.as_ref())
-            .find(|e| e.get("op").and_then(|o| o.as_str()) == Some(lignes::OP))
-            .and_then(|e| lignes::lire_op(grille, e).ok());
-        if let Some(r) = op.and_then(|op| remise::prouver(entree, &op, &champs)) {
+        if let Some(r) = op_des_lignes(grille).and_then(|op| remise::prouver(entree, &op, &champs)) {
             for (code, v, k) in std::iter::once(r.remise).chain(r.brut) {
                 champs.insert(
                     code.clone(),
