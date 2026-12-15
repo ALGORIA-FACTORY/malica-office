@@ -135,5 +135,6 @@ describe("comptabilité interne : honoraires et abonnement grisés", () => {
       "cab.cli.bandeau.actif",
     );
     expect(etiquetteDuMandat(undefined, true)).toBe("cab.dos.mandat.archive");
+    expect(etiquetteDuMandat(undefined, true, true)).toBe("cab.cli.mandat.attenteSociete");
   });
 });
