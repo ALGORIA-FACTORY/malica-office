@@ -42,9 +42,13 @@ fn solve(entree: &Value) -> String {
     malica_sudoku::solve(&entree.to_string())
 }
 
+/// Le plafond de la recherche relâchée posé en base (`lecture.plafond_recherche_relachee`).
+const PLAFOND: u64 = 20;
+
 fn avec(entree: &Value, passe: &str) -> Value {
     let mut e = entree.clone();
     e["ombre"] = json!({ passe: true });
+    e["plafond_recherche_relachee"] = json!(PLAFOND);
     e
 }
 
@@ -80,7 +84,11 @@ fn la_sortie_active_ne_change_pas_d_un_octet() {
         }
         let prefixe = &actif[..actif.len() - 1];
         assert!(allume.starts_with(prefixe), "{}", c.id);
-        assert!(allume[prefixe.len()..].starts_with(",\"ombre\":"), "{}", c.id);
+        assert!(
+            allume[prefixe.len()..].starts_with(",\"ombre\":"),
+            "{}",
+            c.id
+        );
     }
 }
 
@@ -110,7 +118,13 @@ fn le_fodec_sans_libelle_ferme_le_pied_par_ses_equations() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|x| x["montant"]["valeur"].as_str().unwrap().parse::<i64>().unwrap())
+        .map(|x| {
+            x["montant"]["valeur"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
+        })
         .sum();
     assert_eq!(somme, 9560312);
 }
@@ -160,4 +174,41 @@ fn une_variante_partielle_ne_se_rejoue_pas() {
         let o = sortie(&avec(&e, passe));
         assert!(o["ombre"][passe].is_null(), "{passe}");
     }
+}
+
+#[test]
+fn sans_plafond_le_sudoku_complexe_s_abstient() {
+    let mut e = avec(&cas("fact065-ttc-avec-timbre"), "sudoku_complexe");
+    e.as_object_mut()
+        .unwrap()
+        .remove("plafond_recherche_relachee");
+    assert!(sortie(&e)["ombre"]["sudoku_complexe"].is_null());
+}
+
+#[test]
+fn un_pied_plus_large_que_le_plafond_ne_se_rejoue_pas() {
+    // le pied de FACT_065 compte six montants, de sa rangée du total HT vers le bas
+    let e = cas("fact065-ttc-avec-timbre");
+    let mut juste = avec(&e, "sudoku_complexe");
+    juste["plafond_recherche_relachee"] = json!(6);
+    assert_eq!(
+        sortie(&juste)["ombre"]["sudoku_complexe"]["issue"],
+        "prouvee"
+    );
+    let mut sous = avec(&e, "sudoku_complexe");
+    sous["plafond_recherche_relachee"] = json!(5);
+    assert!(sortie(&sous)["ombre"]["sudoku_complexe"].is_null());
+}
+
+#[test]
+fn le_coupe_circuit_des_taxes_annexes_tient_aux_seuls_jetons_lus() {
+    // le FODEC lu (95,603) est base × taux au total HT : le rejeu des taxes a lieu, la pièce
+    // se prouve. Le même pied où ce jeton dit 95,630 : aucun jeton ne vaut base × taux, le
+    // rejeu des taxes n'a pas lieu (`un_fodec_qui_ne_se_relit_pas_ne_se_pose_pas`).
+    let e = cas("fact065-ttc-avec-timbre");
+    assert_eq!(
+        sortie(&avec(&e, "sudoku_complexe"))["ombre"]["sudoku_complexe"]["champs"]["montant_fodec"]
+            ["valeur"],
+        "95603"
+    );
 }
