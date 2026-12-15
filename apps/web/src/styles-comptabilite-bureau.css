@@ -4670,3 +4670,120 @@
   height: 52px;
   border-radius: 22px;
 }
+
+/* Titre accompagné : total payé (Abonnements) ou bascule de vue (Honoraires), comme la maquette. */
+[data-surface="comptabilite"] .cb-entete-titre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+[data-surface="comptabilite"] .cb-abos-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--cb-t2);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-abos-total b {
+  color: var(--cb-tx);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+/* Honoraires › Facture Malica (maquette 5c) : qui paie chaque abonnement, puis la facture du mois. */
+[data-surface="comptabilite"] .cb-hono-malica {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: start;
+  gap: 20px;
+}
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"] .cb-hono-malica {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-surface="comptabilite"] .cb-hono-table {
+  border-radius: 20px;
+  background: var(--cb-sf);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+  overflow: hidden;
+}
+[data-surface="comptabilite"] .cb-hono-vide {
+  padding: 20px;
+  font-size: 14px;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-hono-ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 120px minmax(0, 1fr) 120px;
+  gap: 12px;
+  align-items: center;
+  min-height: 54px;
+  padding: 0 20px;
+  box-shadow: inset 0 -1px 0 var(--cb-ln);
+  font-size: 14px;
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-hono-ligne > :first-child {
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-hono-ligne > :nth-child(3) {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-hono-ligne > :last-child {
+  text-align: end;
+  font: 500 14px "IBM Plex Mono", monospace;
+}
+[data-surface="comptabilite"] .cb-hono-ligne[data-tete] {
+  min-height: 0;
+  padding: 12px 20px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-hono-ligne[data-tete] > * {
+  font: inherit;
+  color: inherit;
+}
+[data-surface="comptabilite"] .cb-hono-facture {
+  border-radius: 24px;
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 260px;
+}
+[data-surface="comptabilite"] .cb-hono-facture > .cb-hono-facture-sur {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+[data-surface="comptabilite"] .cb-hono-facture > b {
+  font: 500 40px "IBM Plex Mono", monospace;
+}
+[data-surface="comptabilite"] .cb-hono-facture > span {
+  font-size: 13px;
+  opacity: 0.75;
+}
+[data-surface="comptabilite"] .cb-hono-facture > .cb-hono-facture-vide {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-hono-facture > a {
+  height: 40px;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}

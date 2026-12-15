@@ -7,6 +7,7 @@
  * — ceux de la fiche du client (`OngletAbonnement`), sans copie : proposer, changer, arrêter.
  * La facture Malica reste dans la vue Facturation des clients.
  */
+import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
@@ -116,13 +117,27 @@ export function AbonnementsDesClients() {
 
   const compte = (f: Filtre) =>
     f === "tous" ? lignes.length : lignes.filter((l) => etatDe(l) === f).length;
+  // Les offres que la comptabilité paie pour ses clients, au prix mensuel hors taxe de la grille.
+  const payeParVous = lignes
+    .filter((l) => etatDe(l) === "paye")
+    .map((l) => offreDe(l.etat?.accesOffre)?.prix_mensuel_ht)
+    .filter((v): v is string => typeof v === "string");
   const visibles = filtre === "tous" ? lignes : lignes.filter((l) => etatDe(l) === filtre);
   const choisie = ouvert ? lignes.find((l) => l.client.tenantId === ouvert) : undefined;
 
   return (
     <div className="cb-page">
       <header className="cb-entete">
-        <h1 className="cb-titre">{t("cab.nav.abonnements")}</h1>
+        <div className="cb-entete-titre">
+          <h1 className="cb-titre">{t("cab.nav.abonnements")}</h1>
+          {payeParVous.length > 0 ? (
+            <Link to="/cabinet/honoraires" search={{ vue: "malica" }} className="cb-abos-total">
+              <span>{t("cab.abos.total.libelle")}</span>
+              <b className="num-cb">{montant(sommeDecimale(payeParVous), locale)}</b>
+              <span>{t("cab.abos.total.unite", { devise: org.currency ?? "" })}</span>
+            </Link>
+          ) : null}
+        </div>
         <Link to="/cabinet/honoraires" search={{ vue: "malica" }} className="cb-bouton">
           {t("cab.abos.factureMalica")}
         </Link>

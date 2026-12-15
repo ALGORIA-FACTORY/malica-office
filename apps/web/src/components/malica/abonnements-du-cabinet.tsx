@@ -40,6 +40,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
+import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { initialesDe } from "@/lib/initiales";
 import { office } from "@/verticals/malica-office/composition";
 import type { Organization } from "@malica/socle/ports/repositories";
@@ -168,6 +169,8 @@ export function AbonnementsDuCabinet({
   const aujourdHui = new Date().toISOString().slice(0, 10);
   const aRegler = (releves.data?.releves ?? []).filter((r) => r.facture_id === null);
   const banque = releves.data?.banque ?? null;
+  // Dans Honoraires, le premier relevé à régler se paie depuis la carte de la facture : un seul bouton.
+  const payeDepuisLaCarte = facturesSeules ? (aRegler[0]?.releve_id ?? null) : null;
   /* Ce que la comptabilité doit, puis les factures nées de ses paiements. */
   const sectionFactures = (
     <section className="space-y-3">
@@ -190,7 +193,7 @@ export function AbonnementsDuCabinet({
                   montant: montant(r.montant_ttc, r.devise),
                 })}
               </p>
-              {peutPayer && r.paiement_id ? (
+              {peutPayer && r.paiement_id && r.releve_id !== payeDepuisLaCarte ? (
                 <Link
                   to="/cabinet/payer/$paiementId"
                   params={{ paiementId: r.paiement_id }}
@@ -322,8 +325,79 @@ export function AbonnementsDuCabinet({
     </section>
   );
 
-  // La page Clients montre seulement les factures, dans sa vue Facturation.
-  if (facturesSeules) return <div className="space-y-6">{sectionFactures}</div>;
+  // Honoraires › Facture Malica (maquette 5c) : qui paie chaque abonnement, puis la
+  // facture du mois — le relevé à régler s'il existe, sinon la somme des abonnements couverts.
+  if (facturesSeules) {
+    const facturees = lignes.filter((a) => a.statut !== "termine");
+    const prixDe = (code: string) =>
+      (offres.data ?? []).find((o) => o.code === code)?.prix_mensuel_ht ?? null;
+    const prixCouverts = facturees
+      .filter((a) => a.statut === "actif")
+      .map((a) => prixDe(a.offre_code))
+      .filter((p): p is string => p !== null);
+    const releve = aRegler[0] ?? null;
+    const mois = new Intl.DateTimeFormat(locale, { month: "long" }).format(
+      new Date(`${(releve?.periode ?? aujourdHui).slice(0, 7)}-15T12:00:00`),
+    );
+    return (
+      <div className="space-y-6">
+        <div className="cb-hono-malica">
+          <div className="cb-hono-table" role="table" aria-label={t("cab.hono.malica.titre")}>
+            <div className="cb-hono-ligne" role="row" data-tete="">
+              <span role="columnheader">{t("cab.abo.col.client")}</span>
+              <span role="columnheader">{t("cab.abo.propose.offre")}</span>
+              <span role="columnheader">{t("cab.hono.malica.payePar")}</span>
+              <span role="columnheader">{t("cab.hono.malica.mois")}</span>
+            </div>
+            {attribues.isPending ? (
+              <p role="status" className="cb-hono-vide">
+                {t("common.loading")}
+              </p>
+            ) : facturees.length === 0 ? (
+              <p className="cb-hono-vide">{t("cab.abo.liste.vide")}</p>
+            ) : (
+              facturees.map((a) => {
+                const prix = a.statut === "actif" ? prixDe(a.offre_code) : null;
+                return (
+                  <div key={a.acces_id} className="cb-hono-ligne" role="row">
+                    <span role="cell">{a.client_nom}</span>
+                    <span role="cell">{libelleOffre(a.offre_code)}</span>
+                    <span role="cell">
+                      {a.statut === "actif"
+                        ? t("cab.hono.malica.vous")
+                        : t(STATUT[a.statut] ?? "cab.abo.statut.termine")}
+                    </span>
+                    <span role="cell" className="num">
+                      {prix ? montantDuSocle(prix, locale) : "—"}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <aside className="cb-hono-facture" aria-label={t("cab.hono.malica.carte", { mois })}>
+            <span className="cb-hono-facture-sur">{t("cab.hono.malica.carte", { mois })}</span>
+            <b className="num">
+              {montantDuSocle(releve?.montant_ht ?? sommeDecimale(prixCouverts), locale)}
+            </b>
+            <span>
+              {t("cab.hono.malica.resume", {
+                count: releve?.abonnements ?? prixCouverts.length,
+                devise: releve?.devise ?? org.currency,
+              })}
+            </span>
+            <span className="cb-hono-facture-vide" />
+            {peutPayer && releve?.paiement_id ? (
+              <Link to="/cabinet/payer/$paiementId" params={{ paiementId: releve.paiement_id }}>
+                {t("cab.releve.payer")}
+              </Link>
+            ) : null}
+          </aside>
+        </div>
+        {sectionFactures}
+      </div>
+    );
+  }
 
   return (
     <div className="cab-library space-y-6">
