@@ -933,12 +933,19 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     }
   });
 
-  it("le lexique des lignes en base est celui des épreuves du moteur, et l'ombre est éteinte", () => {
+  it("le lexique des lignes en base est celui des épreuves du moteur, et les ombres des Lots 4 à 7 sont allumées", () => {
     // Le lexique actif en base est celui des épreuves du moteur (Lot 2, plus les signes et
     // préfixes du Lot 2b), et `lecture.ombre_decoupe_multiple` vaut 0 : la découpe du Lot 3
-    // ne s'allume que sur les bancs, pour garder les temps de réponse de la production.
+    // ne s'allume que sur les bancs. Les passes des Lots 4 à 7 se jouent en production, en
+    // ombre, sans changer la décision (20261231670500).
     assert.deepEqual(contexte.pack.lexique_des_lignes, lire("lexique_des_lignes_tn.json"));
-    assert.deepEqual(contexte.ombre, { decoupe_multiple: false });
+    assert.deepEqual(contexte.ombre, {
+      decoupe_multiple: false,
+      rangees_candidates: true,
+      taux_implicites: true,
+      reconciliation_globale: true,
+      sudoku_complexe: true,
+    });
     const l01 = contexte.grille.preuves.find((p) => p.code === "L01");
     assert.deepEqual((l01?.expression as { formes?: unknown } | undefined)?.formes, [
       "produit",
