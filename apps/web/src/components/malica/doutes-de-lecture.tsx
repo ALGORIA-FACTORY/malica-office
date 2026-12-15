@@ -60,7 +60,8 @@ export function DoutesDeLecture({
         const lu = valeurDuChamp(payload, champ);
         const raison = raisonDeLecture(raisons, champ);
         const date = champ === "document_date";
-        const decimal = !date && champ !== "issuer" && !/designation$/.test(champ);
+        // Un code de taxe est une référence du pack (TVA19), pas un montant.
+        const decimal = !date && champ !== "issuer" && !/(designation|tax_code)$/.test(champ);
         const canonique = date
           ? JOUR_ISO.test(saisie)
             ? saisie

@@ -49,11 +49,13 @@ grant execute on function app.jour_de_precision(text) to authenticated;
 
 -- --- 2. Le nom d'émetteur retenu : la dernière précision, sinon la lecture ----------------------
 
+-- Invoker, comme `app.emetteur_dit` : appelée seule, elle ne lit que ce que la RLS montre à
+-- l'appelant ; les deux portes du crayon, elles-mêmes definer, l'appellent après leurs contrôles.
 create or replace function app.emetteur_avant(p_piece uuid)
 returns text
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select coalesce(app.emetteur_dit(p_piece),

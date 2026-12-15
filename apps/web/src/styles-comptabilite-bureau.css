@@ -4644,6 +4644,11 @@
     :is(.cb-rail, .cab-topbar, .cb-livre-gestes, .cb-livres-onglets, .cb-choix-dossier svg) {
     display: none !important;
   }
+  /* styles.css cache tout le corps à l'impression sauf `.pv-document` : le livre se rend visible. */
+  [data-surface="comptabilite"] .cb-imprimable,
+  [data-surface="comptabilite"] .cb-imprimable * {
+    visibility: visible;
+  }
 }
 /* Une tuile dont l'intitulé se choisit (l'exercice de la dotation). */
 [data-surface="comptabilite"] .cb-tuile-choix {

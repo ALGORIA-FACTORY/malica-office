@@ -69,6 +69,29 @@ describe("les doutes de lecture", () => {
     );
   });
 
+  it("un code de taxe se corrige comme une référence, pas comme un montant", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DoutesDeLecture
+          pieceId="p1"
+          payload={{ articles: [{ tax_code: "TVA7" }] }}
+          champsAVerifier={["articles[0].tax_code"]}
+          corriges={new Set()}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "cab.doute.corriger" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "TVA19" } });
+    fireEvent.click(screen.getByRole("button", { name: "cab.doute.enregistrer" }));
+    await waitFor(() =>
+      expect(api.reglerUnDouteDeLecture).toHaveBeenCalledWith(
+        "p1",
+        "articles[0].tax_code",
+        "TVA19",
+      ),
+    );
+  });
+
   it("un champ déjà réglé ne se redemande pas", () => {
     monter(["document_date", "totals.vat"]);
     expect(screen.queryByRole("list")).toBeNull();
