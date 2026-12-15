@@ -110,6 +110,10 @@ pub struct OmbreSortie {
     /// Lot 4). Absente quand aucune rangée ne se rattache.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rangees_candidates: Option<Box<Sortie>>,
+    /// La pièce rejouée avec les taux implicites (`entree.ombre.taux_implicites`, Lot 5).
+    /// Absente quand aucune ligne n'a de taux à déduire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taux_implicites: Option<Box<Sortie>>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -183,11 +187,15 @@ pub fn solve(input_json: &str) -> String {
         .is_some_and(|o| o.lexique_des_lignes.is_some());
     let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
     let ombre_des_rangees = entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates);
+    let ombre_des_taux = entree.ombre.as_ref().is_some_and(|o| o.taux_implicites);
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
         // les rangées ne se rejouent que si l'actif en a vu se rattacher
         let ombre_des_rangees =
             ombre_des_rangees && s.lignes.as_ref().is_some_and(|l| l.rattachables);
-        if ombre_du_lexique || ombre_de_la_decoupe || ombre_des_rangees {
+        // les taux ne se rejouent que si l'actif en a vu se déduire
+        let ombre_des_taux =
+            ombre_des_taux && s.lignes.as_ref().is_some_and(|l| l.taux_deductibles);
+        if ombre_du_lexique || ombre_de_la_decoupe || ombre_des_rangees || ombre_des_taux {
             let ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
                     .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
@@ -198,11 +206,15 @@ pub fn solve(input_json: &str) -> String {
                 rangees_candidates: ombre_des_rangees
                     .then(|| passe_d_ombre_des_rangees(input_json).map(Box::new))
                     .flatten(),
+                taux_implicites: ombre_des_taux
+                    .then(|| passe_d_ombre_des_taux(input_json).map(Box::new))
+                    .flatten(),
             };
             // aucune passe n'a rien rendu : pas de champ `ombre`
             if ombre.lexique_des_lignes.is_some()
                 || ombre.decoupe_multiple.is_some()
                 || ombre.rangees_candidates.is_some()
+                || ombre.taux_implicites.is_some()
             {
                 s.ombre = Some(ombre);
             }
@@ -236,6 +248,23 @@ fn passe_d_ombre_des_rangees(input_json: &str) -> Option<Sortie> {
     let objet = v.as_object_mut()?;
     objet.remove("ombre");
     objet.insert("rangees_candidates".into(), serde_json::Value::Bool(true));
+    let texte = v.to_string();
+    let entree: Entree = serde_json::from_str(&texte).ok()?;
+    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
+    if let Some(l) = sortie.lignes.as_mut() {
+        lignes::garder_les_lignes_de_l_ombre(l);
+    }
+    Some(sortie)
+}
+
+/// La passe d'ombre des taux implicites (Lot 5) : la même entrée, sans ombre, où les lignes
+/// déduisent les taux qu'elles n'impriment pas (`lignes::deduire_les_taux`), avec la garde
+/// des lignes d'ombre.
+fn passe_d_ombre_des_taux(input_json: &str) -> Option<Sortie> {
+    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
+    let objet = v.as_object_mut()?;
+    objet.remove("ombre");
+    objet.insert("taux_implicites".into(), serde_json::Value::Bool(true));
     let texte = v.to_string();
     let entree: Entree = serde_json::from_str(&texte).ok()?;
     let mut sortie = resoudre_l_entree(&texte, entree).ok()?;

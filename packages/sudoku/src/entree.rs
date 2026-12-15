@@ -25,6 +25,10 @@ pub struct Entree {
     /// y rattachent les rangées voisines. Posé par le moteur, jamais par l'appelant.
     #[serde(default)]
     pub rangees_candidates: bool,
+    /// La passe d'ombre des taux implicites (Lot 5) se joue avec ce drapeau : les lignes y
+    /// déduisent les taux qu'elles n'impriment pas. Posé par le moteur, jamais par l'appelant.
+    #[serde(default)]
+    pub taux_implicites: bool,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -504,4 +508,9 @@ pub struct Ombre {
     /// moteur rejoue la pièce où une rangée sans ligne se rattache à sa voisine.
     #[serde(default)]
     pub rangees_candidates: bool,
+    /// Les taux implicites (`lecture.ombre_taux_implicites`, Lot 5) : allumés, le moteur
+    /// rejoue la pièce où une ligne sans taux imprimé reçoit le taux que ses montants lus
+    /// imposent seuls (`lignes::deduire_les_taux`).
+    #[serde(default)]
+    pub taux_implicites: bool,
 }
