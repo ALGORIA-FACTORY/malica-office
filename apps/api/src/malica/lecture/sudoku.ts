@@ -1133,7 +1133,11 @@ export function resoudreLaPiece(
   const noms = [
     ...new Set(grille.preuves.flatMap((p) => (p.variante && attendue(p) ? [p.variante] : []))),
   ].sort();
-  if (noms.length === 0) return moteur({ jetons, grille, pack, ...avecConnus });
+  if (noms.length === 0) {
+    const seule = moteur({ jetons, grille, pack, ...avecConnus });
+    const partage = seule.issue === "prouvee" ? jetonPartage([seule], grille) : null;
+    return partage ? sansPreuve(seule, "jeton_partage", partage) : seule;
+  }
 
   const jouees = noms.map((variante) => ({
     variante,
@@ -1158,6 +1162,19 @@ export function resoudreLaPiece(
   // Une variante PARTIELLE (la base le dit, `ref.grille_preuves.partielle`) ne prouve qu'un
   // noyau — HT, TVA par taux, TTC — jamais la pièce : elle ne compte ni parmi les variantes qui
   // la prouvent, ni parmi celles qui la signalent ; elle ne parle qu'en dernier (plus bas).
+  // Le mutex de jeton (Lot final, 15 décembre 2026) : toutes variantes confondues, un jeton
+  // ne porte qu'un champ. Deux lectures prouvées qui le lisent pour deux champs différents
+  // (le « 1,000 » du timbre lu TVA 13 % par le noyau, L0-045) se contredisent sur la pièce :
+  // aucune n'est retenue. Seuls deux champs que la grille déclare égaux (un total et sa
+  // partie, des bases et leur total, un montant et ses lettres) peuvent citer le même jeton.
+  const partage = jetonPartage(
+    jouees.filter((j) => j.sortie.issue === "prouvee").map((j) => j.sortie),
+    grille,
+  );
+  if (partage) {
+    const lue = jouees.find((j) => j.sortie.issue === "prouvee")!;
+    return sansPreuve(lue.sortie, "jeton_partage", partage);
+  }
   const partielles = new Set(
     grille.preuves.flatMap((p) => (p.partielle && p.variante ? [p.variante] : [])),
   );
@@ -1214,6 +1231,81 @@ export function resoudreLaPiece(
     return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
   }
   return { ...premiere.sortie, variante: premiere.variante };
+}
+
+/** Les paires de champs que la grille déclare égales quand elles citent le même jeton. */
+function egalitesDeLaGrille(grille: Grille): Set<string> {
+  const nu = (x: unknown) => (typeof x === "string" ? x.replace(/\?$/, "").trim() : null);
+  const paire = (a: string, b: string) => [a, b].sort().join("|");
+  const ok = new Set<string>();
+  for (const p of grille.preuves) {
+    const e = (p.expression ?? {}) as Record<string, unknown>;
+    const totaux = [nu(e["total"]), nu(e["total_base"])].filter((x): x is string => !!x);
+    const parties = [
+      ...(Array.isArray(e["parties"]) ? e["parties"].map(nu) : []),
+      nu(e["base"]),
+    ].filter((x): x is string => !!x);
+    for (const a of totaux) for (const b of parties) ok.add(paire(a, b));
+    if (Array.isArray(e["egal_a"])) {
+      const egaux = [nu(e["champ"]), ...e["egal_a"].map(nu)].filter((x): x is string => !!x);
+      for (const a of egaux) for (const b of egaux) if (a !== b) ok.add(paire(a, b));
+    }
+  }
+  return ok;
+}
+
+/**
+ * Le premier jeton que des lectures prouvées citent pour deux champs que la grille ne déclare
+ * pas égaux (une instance d'un groupe de taux compte avec son taux : TVA 7 % et TVA 13 % sont
+ * deux champs). `null` : chaque jeton ne porte qu'un champ.
+ */
+export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille): string | null {
+  const egaux = egalitesDeLaGrille(grille);
+  const lus = new Map<string, Set<string>>();
+  const cite = (refs: readonly RefDeJeton[] | undefined, champ: string) => {
+    for (const r of refs ?? []) {
+      const cle = `${r.page}:${r.ordinal}`;
+      lus.set(cle, (lus.get(cle) ?? new Set()).add(champ));
+    }
+  };
+  for (const s of sorties)
+    for (const [code, c] of Object.entries(s.champs)) {
+      if (c.statut !== "prouve") continue;
+      cite(c.refs, code);
+      for (const i of c.instances ?? []) cite(i.refs, `${code}/${i.taux}`);
+    }
+  for (const [cle, champs] of lus) {
+    const l = [...champs];
+    for (const a of l)
+      for (const b of l) {
+        if (a === b) continue;
+        const [ca, cb] = [a.split("/")[0]!, b.split("/")[0]!];
+        // le même champ : un conflit seulement entre deux taux de son groupe
+        const deuxTaux = ca === cb && a.includes("/") && b.includes("/");
+        if (deuxTaux || (ca !== cb && !egaux.has([ca, cb].sort().join("|")))) return cle;
+      }
+  }
+  return null;
+}
+
+/** Une lecture écartée par une garde de la pièce : plus rien n'y est prouvé. */
+function sansPreuve(s: SortieDuSudoku, garde: string, jeton: string): SortieDuSudoku {
+  const champs = Object.fromEntries(
+    Object.entries(s.champs).map(([k, c]) => [
+      k,
+      c.statut === "prouve" ? { ...c, statut: "signale" as const } : c,
+    ]),
+  );
+  const lignes =
+    s.lignes?.statut === "prouve" ? { ...s.lignes, statut: "signale" as const } : s.lignes;
+  return {
+    ...s,
+    issue: "aucune",
+    champs,
+    ...(lignes ? { lignes } : {}),
+    raison: `${garde} : le jeton ${jeton} est lu pour deux champs`,
+    abstention: { genre: "refuse_par_une_garde", garde },
+  };
 }
 
 /* ============================================ LA SÉLECTION, PAR LA PREUVE === */
