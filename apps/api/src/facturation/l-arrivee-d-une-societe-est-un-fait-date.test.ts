@@ -139,14 +139,12 @@ describe("l'arrivée d'une société est un fait daté", { skip: !ADMIN }, () =>
         [d.tenant, gamma.cabinet],
       );
       assert.deepEqual(rows[0], { a: false, g: false }, "Gamma n'a jamais invité la société");
-      assert.equal(await refus(db, beta, d.tenant), "refus.abonnement.societe_inscrite_seule");
+      // Elle reste venue seule ; depuis le 13 décembre 2026, Beta peut proposer (20261231670400).
+      assert.equal(await refus(db, beta, d.tenant), null);
       assert.equal((await selonLaPage(db, beta, d.tenant))?.origine, "inscrite_seule");
       assert.equal(await origineSelonLaTour(db, d, d.tenant), "inscrite_seule");
-      await assert.rejects(
-        enPersonne(db, beta.expert, () =>
-          db.query("select public.acces_proposer($1, $2, 'team')", [beta.cabinet, d.tenant]),
-        ),
-        /refus\.abonnement\.societe_inscrite_seule/,
+      await enPersonne(db, beta.expert, () =>
+        db.query("select public.acces_proposer($1, $2, 'team')", [beta.cabinet, d.tenant]),
       );
     });
   });

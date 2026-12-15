@@ -25,6 +25,7 @@ import {
   effetDuChoix,
   messageDeLOrigine,
   offreActuelle,
+  payeeParLaSociete,
   peutAttribuer,
   type EffetDuChoix,
 } from "@/lib/etat-des-clients";
@@ -148,33 +149,35 @@ export function OngletAbonnement({
   // Une montée posée attend sa date : l'accès payé part à la frontière, rien d'autre ne se change.
   const relai =
     etat?.relaiOffre && etat.relaiLe ? { offre: etat.relaiOffre, le: etat.relaiLe } : null;
-  const etatCourant = !etat?.accesStatut
-    ? { titre: t("cab.cli.abo.aucun"), detail: t("cab.cli.abo.aucun.detail"), ton: "gris" }
-    : etat.accesStatut === "propose"
-      ? {
-          titre: t("cab.cli.abo.propose", { offre: libelle(etat.accesOffre) }),
-          detail: etat.dirigeantPresent
-            ? t("cab.cli.abo.propose.detail")
-            : t("cab.cli.abo.attente.detail"),
-          ton: "attente",
-        }
-      : {
-          titre:
-            actuelle && actuelle !== etat.accesOffre
-              ? t("cab.cli.abo.paye.monteeParLeClient", {
-                  offre: libelle(etat.accesOffre),
-                  client: libelle(actuelle),
-                })
-              : t("cab.cli.abo.paye", { offre: libelle(etat.accesOffre) }),
-          detail: relai
-            ? t("cab.cli.abo.relai", { offre: libelle(relai.offre), date: le(relai.le) })
-            : etat.accesStatut === "accepte" && etat.relaiLe
-              ? t("cab.cli.abo.accepte.detail", { date: le(etat.relaiLe) })
-              : etat.descenteOffre
-                ? t("cab.cli.abo.descente.attente", { offre: libelle(etat.descenteOffre) })
-                : t("cab.cli.abo.paye.detail"),
-          ton: etat.accesStatut === "accepte" ? "attente" : "actif",
-        };
+  const etatCourant = payeeParLaSociete(etat)
+    ? { titre: t("cab.abos.etat.societe"), detail: t("cab.cli.abo.inscriteSeule"), ton: "gris" }
+    : !etat?.accesStatut
+      ? { titre: t("cab.cli.abo.aucun"), detail: t("cab.cli.abo.aucun.detail"), ton: "gris" }
+      : etat.accesStatut === "propose"
+        ? {
+            titre: t("cab.cli.abo.propose", { offre: libelle(etat.accesOffre) }),
+            detail: etat.dirigeantPresent
+              ? t("cab.cli.abo.propose.detail")
+              : t("cab.cli.abo.attente.detail"),
+            ton: "attente",
+          }
+        : {
+            titre:
+              actuelle && actuelle !== etat.accesOffre
+                ? t("cab.cli.abo.paye.monteeParLeClient", {
+                    offre: libelle(etat.accesOffre),
+                    client: libelle(actuelle),
+                  })
+                : t("cab.cli.abo.paye", { offre: libelle(etat.accesOffre) }),
+            detail: relai
+              ? t("cab.cli.abo.relai", { offre: libelle(relai.offre), date: le(relai.le) })
+              : etat.accesStatut === "accepte" && etat.relaiLe
+                ? t("cab.cli.abo.accepte.detail", { date: le(etat.relaiLe) })
+                : etat.descenteOffre
+                  ? t("cab.cli.abo.descente.attente", { offre: libelle(etat.descenteOffre) })
+                  : t("cab.cli.abo.paye.detail"),
+            ton: etat.accesStatut === "accepte" ? "attente" : "actif",
+          };
   const effet = choix ? effetDuChoix(etat, choix, offres) : null;
   // Une montée prend effet tout de suite, ou à la frontière de la période que la base rend.
   const cleDeLEffet = (e: EffetDuChoix): MessageKey =>

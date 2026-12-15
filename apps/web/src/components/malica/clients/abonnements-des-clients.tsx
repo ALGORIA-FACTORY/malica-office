@@ -19,7 +19,12 @@ import { MalicaNote } from "@/components/malica/office-ui";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { couverturesParLicence, peutAttribuer, type LigneClient } from "@/lib/etat-des-clients";
+import {
+  couverturesParLicence,
+  payeeParLaSociete,
+  peutAttribuer,
+  type LigneClient,
+} from "@/lib/etat-des-clients";
 import { initialesDe } from "@/lib/initiales";
 import { montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -49,8 +54,8 @@ function etatDe(l: LigneClient): Etat {
   if (l.etat?.accesStatut === "propose") return "propose";
   if (l.etat?.accesStatut) return "paye";
   if (l.parLaLicence) return "licence";
-  // Venue seule, ou invitée par une autre : son abonnement est le sien (D-01).
-  if (l.etat && !peutAttribuer(l.etat)) return "societe";
+  // Venue seule (on peut proposer de le prendre), ou invitée par une autre : le sien (D-01).
+  if (l.etat && (!peutAttribuer(l.etat) || payeeParLaSociete(l.etat))) return "societe";
   return "sans";
 }
 
