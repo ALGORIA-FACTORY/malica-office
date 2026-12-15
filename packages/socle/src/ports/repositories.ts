@@ -2690,6 +2690,16 @@ export interface OfficeRepository {
    */
   trancherLeSens(pieceId: string, sens: string): Promise<{ type: string }>;
   /**
+   * RÉGLER UN DOUTE DE LECTURE : le comptable qui prépare le dossier confirme la valeur lue d'un
+   * champ « à vérifier » (la même valeur) ou la corrige (date, émetteur, montant, ligne). Une
+   * précision à son nom ; la pièce est rejugée. `id` nul : rien ne s'est écrit.
+   */
+  reglerUnDouteDeLecture(
+    pieceId: string,
+    champ: string,
+    valeur: string,
+  ): Promise<{ id: string | null; champ: string; valeur: string }>;
+  /**
    * RATTACHER la facture d'origine d'un avoir (`avoirs.traitement` =
    * `lie_facture`) : le cabinet qui supervise le dossier la désigne ; le lien
    * est un fait, en ajout seul. Rend la proposition relue. Refus

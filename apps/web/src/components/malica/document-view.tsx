@@ -52,6 +52,8 @@ interface Props {
    * grand bloc noir au-dessus du contenu.
    */
   attente?: ReactNode;
+  /** La barre de zoom, de rotation et de pages ; la revue du cabinet l'ouvre par « Ajuster ». */
+  barre?: boolean;
 }
 
 /** Les paliers de zoom. Au-delà de 4×, un scan à 200 ppp ne montre plus rien. */
@@ -89,7 +91,7 @@ function tourner(bbox: Citation["bbox"], rotation: Rotation) {
   };
 }
 
-export function DocumentView({ contenu, highlight, label, attente }: Props) {
+export function DocumentView({ contenu, highlight, label, attente, barre = true }: Props) {
   const { t } = useI18n();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -454,8 +456,11 @@ export function DocumentView({ contenu, highlight, label, attente }: Props) {
 
   return (
     <div className="space-y-2">
-      {/* La barre reste visible : un zoom qu'il faut chercher n'est pas un zoom. */}
-      <div className="flex flex-wrap items-center gap-1 border border-border bg-card px-2 py-1.5">
+      {/* La barre reste visible, sauf là où un bouton « Ajuster » la montre. */}
+      <div
+        hidden={!barre}
+        className="flex flex-wrap items-center gap-1 border border-border bg-card px-2 py-1.5"
+      >
         <button
           type="button"
           onClick={() => zoomer(-1)}

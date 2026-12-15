@@ -15,11 +15,13 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { ClientPicker } from "@/components/malica/ClientPicker";
-import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
+import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import {
   ActionButton,
   EmptyState,
@@ -29,14 +31,12 @@ import {
   MalicaNote,
   SectionRepliable,
   SectionTitle,
-  EnTeteCabinet,
 } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant, montantSigne } from "@/lib/lisible";
-import { dossiersAOuvrir } from "@/lib/portefeuille-actif";
+import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
-import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { Asset } from "@malica/socle/ports/repositories";
 import type { AmortissementLigne, AmortissementV1 } from "@malica/socle/contracts/amortissement.v1";
@@ -73,7 +73,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/immobilisations")(
 
 const FIELD = "border border-border bg-background px-2 py-1 text-[13px] outline-none";
 const LABEL = "block text-[10px] uppercase tracking-wide text-muted-foreground";
-const TH = "px-3 py-2 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground";
 
 type Volet = "plan" | "cession" | "dep" | "ecritures";
 
@@ -158,9 +157,7 @@ function situation(
 function CabinetImmobilisations() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const dossierCourant = useDossierCourant();
   const qc = useQueryClient();
-  const [tenantId, setTenantId] = useState<string | null>(null);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [form, setForm] = useState<AssetForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -173,17 +170,11 @@ function CabinetImmobilisations() {
   });
   const basculer = (v: Volet) => setVolets((s) => ({ ...s, [v]: !s[v] }));
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
-  const rows = dossiersAOuvrir(clients.data ?? []);
-  const client =
-    rows.find((c) => c.tenantId === tenantId) ??
-    // Sans choix ici, l'onglet s'ouvre sur le dossier courant du cabinet.
-    rows.find((c) => c.tenantId === dossierCourant?.id) ??
-    rows[0] ??
-    null;
+  // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
+  const { clients: rows, dossier } = useDossierDesLivres();
+  const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  /** « Céder » : la liste des biens en service, pour choisir lequel sort. */
+  const [choixDeSortie, setChoixDeSortie] = useState(false);
 
   const pack = useQuery({
     queryKey: ["pack", client?.jurisdiction],
@@ -283,42 +274,16 @@ function CabinetImmobilisations() {
   const enService = registre.filter((r) => r.a.status === "en_service");
   const situations = enService.flatMap((r) => (r.s ? [r.s] : []));
   const dotationsExercice = situations.flatMap((s) => (s.ligne ? [s.ligne.dotation] : []));
-  const restantes = enService.filter((r) => r.s?.ligne && !r.constatee).length;
   // L'addition exacte de chaînes du Socle — ou rien tant que les décimales
   // du pack ou les biens ne sont pas lus.
   const total = (valeurs: string[]) =>
     decimals !== undefined && !assets.isPending ? sommeDecimale(valeurs, decimals) : null;
-  const kpis = [
-    {
-      key: "vb",
-      label: t("cab.immo.vb"),
-      value: total(enService.map((r) => r.a.valeurBrute)),
-      context: t("cab.immo.kpi.vb.ctx", { count: enService.length }),
-    },
-    {
-      key: "dotations",
-      label: t("cab.immo.kpi.dotations", { annee: exercice }),
-      value: total(dotationsExercice),
-      context:
-        dotationsExercice.length === 0
-          ? t("cab.immo.kpi.dotations.aucune")
-          : restantes === 0
-            ? t("cab.immo.kpi.dotations.toutes")
-            : t("cab.immo.kpi.dotations.restent", { count: restantes }),
-    },
-    {
-      key: "cumul",
-      label: t("cab.immo.kpi.cumul"),
-      value: total(situations.map((s) => s.cumul)),
-      context: t("cab.immo.kpi.cloture", { annee: exercice }),
-    },
-    {
-      key: "vnc",
-      label: t("cab.immo.vnc"),
-      value: total(situations.map((s) => s.vnc)),
-      context: t("cab.immo.kpi.vnc.ctx"),
-    },
-  ];
+  // Les tuiles : la valeur brute, la dotation de l'exercice et la valeur nette des biens en service.
+  const kpis = {
+    vb: total(enService.map((r) => r.a.valeurBrute)),
+    dotations: total(dotationsExercice),
+    vnc: total(situations.map((sit) => sit.vnc)),
+  };
 
   const assetDotations = (dotations.data ?? []).filter((d) => d.assetId === asset?.id);
   const assetDepreciations = (depreciations.data ?? []).filter((d) => d.assetId === asset?.id);
@@ -538,6 +503,11 @@ function CabinetImmobilisations() {
   // Mandat terminé : l'archive se relit, rien ne s'y ajoute (règle 10, F-05 ; la base refuse aussi).
   const lectureSeule = client !== null && client.engagementStatus !== "actif";
   const canEdit = assetDotations.length === 0 && !lectureSeule;
+  /** La mise en service, au mois : « 03/2024 ». */
+  const moisLisible = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { month: "2-digit", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${iso.slice(0, 10)}T00:00:00Z`),
+    );
   const dateLisible = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
       day: "2-digit",
@@ -549,26 +519,17 @@ function CabinetImmobilisations() {
     `${t(`cab.immo.method.${a.method}`)} · ${t("cab.immo.duree.ans", { count: a.dureeAnnees })}`;
   const categorieDe = (a: Asset) => categoryRows.find((c) => c.id === a.categoryId)?.label ?? null;
 
-  const kicker = pack.data
-    ? t("cab.immo.kicker", {
-        annee: exercice,
-        pack: `${client?.jurisdiction ?? org.jurisdiction} ${pack.data.version}`,
-      })
-    : pack.isSuccess && pack.data === null
-      ? t("cab.immo.kicker.sansPack", { annee: exercice })
-      : t("cab.immo.kicker.seul", { annee: exercice });
-
   /* ---- le formulaire du bien : nouveau sous le masthead, modifié dans la fiche */
   const formulaire = form ? (
     <form
-      className="space-y-4 border border-border bg-card p-4"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         saveAsset.mutate(form);
       }}
     >
-      <SectionTitle>{form.id ? t("cab.immo.edit") : t("cab.immo.new")}</SectionTitle>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {form.id ? <SectionTitle>{t("cab.immo.edit")}</SectionTitle> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1">
           <span className={LABEL}>{t("cab.immo.category")}</span>
           <select
@@ -672,649 +633,582 @@ function CabinetImmobilisations() {
     </form>
   ) : null;
 
+  const enServiceTries = registre.filter((r) => r.a.status === "en_service");
+  const fermerLaFiche = () => {
+    setForm(null);
+    setAssetId(null);
+  };
+
   return (
-    <div className="cab-lisible space-y-8">
-      {/* ---- masthead */}
-      <EnTeteCabinet
-        surtitre={<>{kicker}</>}
-        titre={<>{t("cab.immo.title")}</>}
-        chapeau={<>{t("cab.immo.lede")}</>}
-        actions={
-          <>
-            {rows.length > 0 ? (
-              <div className="flex flex-wrap items-end gap-3">
-                <ClientPicker
-                  label={t("cab.queue.client")}
-                  clients={rows}
-                  value={client?.tenantId ?? null}
-                  onChange={(id) => {
-                    setTenantId(id);
-                    const choisi = rows.find((c) => c.tenantId === id);
-                    if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
-                    setAssetId(null);
-                  }}
-                />
-                <label className="flex flex-col gap-1">
-                  <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                    {t("cab.immo.exercice")}
-                  </span>
-                  <select
-                    value={exercice}
-                    onChange={(e) => setExerciceChoisi(Number(e.target.value))}
-                    className="num border border-border bg-card px-2.5 py-2 text-[13px]"
-                  >
-                    {exercices.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {lectureSeule ? (
-                  <span
-                    data-immo-lecture-seule
-                    className="pb-2 text-[11px] font-semibold text-muted-foreground"
-                  >
-                    {t("cab.archive.badge")}
-                  </span>
-                ) : (
-                  <ActionButton
-                    variant="ink"
-                    disabled={!pack.data}
-                    onClick={() => {
-                      setAssetId(null);
-                      setForm(emptyForm());
-                    }}
-                  >
-                    {t("cab.immo.new")}
-                  </ActionButton>
-                )}
-              </div>
-            ) : null}
-          </>
+    <div className="cb-page">
+      <EnteteDesLivres
+        gestes={
+          lectureSeule ? (
+            <span data-immo-lecture-seule className="cb-surtitre">
+              {t("cab.archive.badge")}
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="cb-bouton"
+                disabled={enServiceTries.length === 0}
+                onClick={() => setChoixDeSortie(true)}
+              >
+                {t("cab.immo.ceder")}
+              </button>
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!pack.data}
+                onClick={() => {
+                  setAssetId(null);
+                  setForm(emptyForm());
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("cab.immo.new")}
+              </button>
+            </>
+          )
         }
       />
 
       {rows.length === 0 ? (
-        <EmptyState>{t("cab.clients.empty")}</EmptyState>
+        <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : (
         <>
           {error ? (
-            <p
-              className="border border-signal-stop px-3 py-2 text-[12px] text-signal-stop"
-              role="alert"
-            >
+            <p className="text-[13px] text-signal-stop" role="alert">
               {error}
             </p>
           ) : null}
 
           {pack.isSuccess && pack.data === null ? (
-            <p className="border border-s-2 border-border border-s-marigold bg-card px-4 py-3 text-[12.5px] text-text-2">
-              {t("cab.immo.sansPack")}
-            </p>
+            <p className="cb-vide">{t("cab.immo.sansPack")}</p>
           ) : null}
 
-          {form && !form.id ? formulaire : null}
+          <TuilesDuLivre
+            tuiles={[
+              { cle: "biens", intitule: t("cab.immo.kpi.biens"), valeur: enService.length },
+              {
+                cle: "vb",
+                intitule: t("cab.immo.vb"),
+                valeur: kpis.vb === null ? "—" : montant(kpis.vb, locale),
+              },
+              {
+                cle: "dotation",
+                intitule: (
+                  <label className="cb-tuile-choix">
+                    <span className="sr-only">{t("cab.immo.exercice")}</span>
+                    {t("cab.immo.dotation")}
+                    <select
+                      value={exercice}
+                      onChange={(e) => setExerciceChoisi(Number(e.target.value))}
+                    >
+                      {exercices.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ),
+                valeur: kpis.dotations === null ? "—" : montant(kpis.dotations, locale),
+              },
+              {
+                cle: "vnc",
+                intitule: t("cab.immo.kpi.vn"),
+                valeur: kpis.vnc === null ? "—" : montant(kpis.vnc, locale),
+              },
+            ]}
+          />
 
-          {/* ---- les quatre chiffres */}
-          <div className="grid gap-px border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-            {kpis.map((k) => (
-              <div key={k.key} className="bg-card px-4 py-4">
-                <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  {k.label}
-                </p>
-                <p className="num mt-3.5 whitespace-nowrap text-[22px] font-medium leading-none tracking-[-0.02em] lg:text-[24px]">
-                  {k.value === null ? "—" : montant(k.value, locale)}
-                  {client && k.value !== null ? (
-                    <span className="ms-1.5 text-[11px] font-normal text-muted-foreground">
-                      {client.currency}
-                    </span>
-                  ) : null}
-                </p>
-                <p className="mt-2.5 text-[11px] text-muted-foreground">{k.context}</p>
-              </div>
-            ))}
-          </div>
+          {assets.isPending ? (
+            <p role="status" className="text-[13px] text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          ) : assetRows.length === 0 ? (
+            <p className="cb-vide">{t("cab.immo.empty")}</p>
+          ) : (
+            <TableauDuLivre
+              legende={t("cab.immo.assets")}
+              colonnes={[
+                { titre: t("cab.immo.asset"), largeur: "minmax(0,1.6fr)" },
+                { titre: t("cab.immo.mes"), largeur: "110px" },
+                { titre: t("cab.immo.brut"), largeur: "130px", fin: true, chiffres: true },
+                {
+                  titre: t("cab.immo.dotation"),
+                  largeur: "130px",
+                  fin: true,
+                  chiffres: true,
+                },
+                { titre: t("cab.immo.net"), largeur: "130px", fin: true, chiffres: true },
+              ]}
+              lignes={registre.map(({ a, plan: p, s: sit }) => {
+                const enServiceLigne = a.status === "en_service";
+                return {
+                  cle: a.id,
+                  onOuvrir: () => {
+                    setForm(null);
+                    setAssetId(a.id);
+                  },
+                  cellules: [
+                    <span key="b">
+                      {a.label}
+                      {!p ? (
+                        <span className="block text-[11px] font-normal text-signal-stop">
+                          {t("cab.immo.calcul.illisible")}
+                        </span>
+                      ) : !enServiceLigne ? (
+                        <span className="cb-surtitre block font-normal">
+                          {t(`cab.immo.status.${a.status}`)}
+                        </span>
+                      ) : null}
+                    </span>,
+                    <span key="m" className="num">
+                      {moisLisible(a.miseEnService)}
+                    </span>,
+                    montant(a.valeurBrute, locale),
+                    enServiceLigne && sit?.ligne ? montant(sit.ligne.dotation, locale) : "—",
+                    enServiceLigne && sit ? montant(sit.vnc, locale) : "—",
+                  ],
+                };
+              })}
+            />
+          )}
 
-          {/* ---- le registre */}
-          <section className="space-y-3">
-            <SectionTitle>{t("cab.immo.assets")}</SectionTitle>
-            {assets.isPending ? (
-              <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-            ) : assetRows.length === 0 ? (
-              <EmptyState>{t("cab.immo.empty")}</EmptyState>
-            ) : (
-              // Au téléphone, un bien par carte (`cab-table-empile`), sans défilement de côté.
-              <div className="cab-table-empile overflow-x-auto border border-border bg-card">
-                <table className="min-w-full border-collapse text-[12.5px]">
-                  <caption className="sr-only">{t("cab.immo.assets")}</caption>
-                  <thead>
-                    <tr className="border-b border-foreground">
-                      <th scope="col" className={cn(TH, "text-start")}>
-                        {t("cab.immo.asset")}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-start")}>
-                        {t("cab.immo.mes")}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-start")}>
-                        {t("cab.immo.col.methode")}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-end")}>
-                        {t("cab.immo.vb")}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-end")}>
-                        {t("cab.immo.col.dotation", { annee: exercice })}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-end")}>
-                        {t("cab.immo.vnc")}
-                      </th>
-                      <th scope="col" className={cn(TH, "text-end")} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {registre.map(({ a, plan: p, s, constatee }) => {
-                      const ouverte = a.id === asset?.id;
-                      const enServiceLigne = a.status === "en_service";
-                      const categorie = categorieDe(a);
-                      return (
-                        <tr
-                          key={a.id}
-                          className={cn(
-                            "border-b border-border hover:bg-secondary/60",
-                            ouverte && "bg-secondary/60",
-                          )}
-                        >
-                          <td className="px-3 py-2 font-medium">
-                            <button
-                              type="button"
-                              aria-expanded={ouverte}
-                              title={t(ouverte ? "cab.immo.fiche.fermer" : "cab.immo.fiche.ouvrir")}
-                              onClick={() => {
-                                setForm(null);
-                                setAssetId(ouverte ? null : a.id);
-                              }}
-                              className="text-start hover:underline"
-                            >
-                              {a.label}
-                            </button>
-                            {categorie ? (
-                              <span className="block text-[10.5px] font-normal text-muted-foreground">
-                                {categorie}
-                              </span>
-                            ) : null}
-                            {!p ? (
-                              <span className="block max-w-[34ch] text-[10.5px] font-normal leading-[1.35] text-signal-stop">
-                                {t("cab.immo.calcul.illisible")}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td
-                            data-label={t("cab.immo.mes")}
-                            className="num whitespace-nowrap px-3 py-2 text-[11.5px]"
-                          >
-                            {dateLisible(a.miseEnService)}
-                          </td>
-                          <td
-                            data-label={t("cab.immo.col.methode")}
-                            className="whitespace-nowrap px-3 py-2"
-                          >
-                            {methodeDuree(a)}
-                          </td>
-                          <td
-                            data-label={t("cab.immo.vb")}
-                            className="num whitespace-nowrap px-3 py-2 text-end"
-                          >
-                            {montant(a.valeurBrute, locale)}
-                          </td>
-                          <td
-                            data-label={t("cab.immo.col.dotation", { annee: exercice })}
-                            className="num whitespace-nowrap px-3 py-2 text-end"
-                          >
-                            {enServiceLigne && s?.ligne ? montant(s.ligne.dotation, locale) : "—"}
-                          </td>
-                          <td
-                            data-label={t("cab.immo.vnc")}
-                            className="num whitespace-nowrap px-3 py-2 text-end"
-                          >
-                            {enServiceLigne && s ? montant(s.vnc, locale) : "—"}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-end">
-                            {!enServiceLigne ? (
-                              <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                {t(`cab.immo.status.${a.status}`)}
-                              </span>
-                            ) : s?.ligne ? (
-                              constatee ? (
-                                <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
-                                  {t("cab.immo.recorded")}
-                                </span>
-                              ) : exercice > anneeCourante ? (
-                                <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                  {t("cab.immo.aVenir")}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={record.isPending || lectureSeule}
-                                  onClick={() => record.mutate({ assetId: a.id, exercice })}
-                                  className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
-                                >
-                                  {t("cab.immo.record")}
-                                </button>
-                              )
-                            ) : s ? (
-                              <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                {t("cab.immo.amorti")}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+          {/* ---- le nouveau bien */}
+          {form && !form.id ? (
+            <FenetreDuGeste titre={t("cab.immo.new")} onFermer={() => setForm(null)}>
+              {formulaire}
+            </FenetreDuGeste>
+          ) : null}
+
+          {/* ---- Céder : quel bien sort du bilan */}
+          {choixDeSortie ? (
+            <FenetreDuGeste
+              titre={t("cab.immo.ceder")}
+              lede={t("cab.immo.ceder.lede")}
+              onFermer={() => setChoixDeSortie(false)}
+            >
+              <div className="flex flex-col gap-2">
+                {enServiceTries.map(({ a }) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className="cb-bouton justify-between"
+                    onClick={() => {
+                      setChoixDeSortie(false);
+                      setForm(null);
+                      setAssetId(a.id);
+                      setVolets((v) => ({ ...v, cession: true }));
+                    }}
+                  >
+                    <span className="truncate">{a.label}</span>
+                    <span className="num">{montant(a.valeurBrute, locale)}</span>
+                  </button>
+                ))}
               </div>
-            )}
-          </section>
+            </FenetreDuGeste>
+          ) : null}
 
           {/* ---- la fiche du bien */}
           {asset ? (
-            <section className="border border-foreground bg-card">
-              <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                    {t("cab.immo.fiche")}
-                  </p>
-                  <h2 className="mt-1 text-[18px] font-semibold tracking-tight">{asset.label}</h2>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {[categorieDe(asset), methodeDuree(asset), t(`cab.immo.status.${asset.status}`)]
-                      .filter((x): x is string => !!x)
-                      .join(" · ")}
-                  </p>
-                </div>
+            <FenetreDuGeste
+              titre={asset.label}
+              lede={[categorieDe(asset), methodeDuree(asset), t(`cab.immo.status.${asset.status}`)]
+                .filter((x): x is string => !!x)
+                .join(" · ")}
+              large
+              onFermer={fermerLaFiche}
+            >
+              <section>
                 <div className="flex flex-wrap items-center gap-2">
                   {canEdit ? (
-                    <ActionButton onClick={() => setForm(fromAsset(asset))}>
+                    <button
+                      type="button"
+                      className="cb-bouton"
+                      onClick={() => setForm(fromAsset(asset))}
+                    >
                       {t("cab.immo.edit")}
-                    </ActionButton>
+                    </button>
                   ) : (
-                    <span className="max-w-[40ch] text-[11px] text-muted-foreground">
-                      {t("cab.immo.locked")}
-                    </span>
+                    <span className="cb-surtitre">{t("cab.immo.locked")}</span>
                   )}
-                  <ActionButton onClick={() => setAssetId(null)}>
-                    {t("cab.immo.fiche.fermer")}
-                  </ActionButton>
                 </div>
-              </header>
 
-              <div className="space-y-6 px-4 py-4">
-                {form && form.id === asset.id ? formulaire : null}
+                <div className="mt-5 space-y-6">
+                  {form && form.id === asset.id ? formulaire : null}
 
-                {!plan ? (
-                  <EmptyState>{t("cab.immo.calcul.illisible")}</EmptyState>
-                ) : (
-                  <>
-                    {/* ---- le plan complet */}
-                    <SectionRepliable
-                      titre={t("cab.immo.plan")}
-                      ouvert={volets.plan}
-                      onBascule={() => basculer("plan")}
-                      resume={t("cab.immo.plan.resume", { count: plan.lignes.length })}
-                    >
-                      <InkTable
-                        caption={t("cab.immo.plan")}
-                        head={[
-                          t("cab.immo.exercice"),
-                          t("cab.immo.months"),
-                          t("cab.immo.base"),
-                          t("cab.immo.dotation"),
-                          t("cab.immo.cumul"),
-                          t("cab.immo.vnc"),
-                          "",
-                        ]}
-                        empile
+                  {!plan ? (
+                    <EmptyState>{t("cab.immo.calcul.illisible")}</EmptyState>
+                  ) : (
+                    <>
+                      {/* ---- le plan complet */}
+                      <SectionRepliable
+                        titre={t("cab.immo.plan")}
+                        ouvert={volets.plan}
+                        onBascule={() => basculer("plan")}
+                        resume={t("cab.immo.plan.resume", { count: plan.lignes.length })}
                       >
-                        {plan.lignes.map((l) => (
-                          <InkTableRow key={l.exercice}>
-                            <InkCell numeric>{l.exercice}</InkCell>
-                            <InkCell numeric label={t("cab.immo.months")}>
-                              {l.months}
-                            </InkCell>
-                            <InkCell numeric label={t("cab.immo.base")}>
-                              {montant(l.base, locale)}
-                            </InkCell>
-                            <InkCell numeric label={t("cab.immo.dotation")}>
-                              {montant(l.dotation, locale)}
-                            </InkCell>
-                            <InkCell numeric label={t("cab.immo.cumul")}>
-                              {montant(l.cumul, locale)}
-                            </InkCell>
-                            <InkCell numeric label={t("cab.immo.vnc")}>
-                              {montant(l.vnc, locale)}
-                            </InkCell>
-                            <InkCell className="text-end">
-                              {constatees.has(`${asset.id}:${l.exercice}`) ? (
-                                <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
-                                  {t("cab.immo.recorded")}
-                                </span>
-                              ) : l.exercice > anneeCourante ? (
-                                // Un exercice qui n'est pas ouvert ne se constate pas (ANO-CAB-002).
-                                <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                  {t("cab.immo.aVenir")}
-                                </span>
-                              ) : asset.status === "en_service" ? (
-                                <button
-                                  type="button"
-                                  disabled={record.isPending || lectureSeule}
-                                  onClick={() =>
-                                    record.mutate({ assetId: asset.id, exercice: l.exercice })
-                                  }
-                                  className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
-                                >
-                                  {t("cab.immo.record")}
-                                </button>
-                              ) : null}
-                            </InkCell>
-                          </InkTableRow>
-                        ))}
-                      </InkTable>
-                      <p className="num text-[11px] text-muted-foreground">
-                        {t("cab.immo.totals", {
-                          dotations: montant(plan.totals.dotations, locale),
-                          vnc: montant(plan.totals.vnc_finale, locale),
-                          currency: plan.currency,
-                        })}
-                      </p>
-                    </SectionRepliable>
-
-                    {/* ---- la sortie : cession ou mise au rebut */}
-                    <SectionRepliable
-                      titre={t("cab.immo.cession.title")}
-                      ouvert={volets.cession}
-                      onBascule={() => basculer("cession")}
-                      resume={
-                        asset.status !== "en_service"
-                          ? t(`cab.immo.status.${asset.status}`)
-                          : undefined
-                      }
-                    >
-                      {asset.status !== "en_service" ? (
-                        <p className="text-[12px] text-muted-foreground">
-                          {t(`cab.immo.cession.deja.${asset.status}`)}
-                        </p>
-                      ) : (
-                        <div className="space-y-3 border border-border p-4">
-                          <div className="flex flex-wrap items-end gap-3">
-                            <label className="space-y-1">
-                              <span className={LABEL}>{t("cab.immo.cession.motif")}</span>
-                              <select
-                                className={FIELD}
-                                value={sortMotif}
-                                onChange={(e) => setSortMotif(e.target.value as "cede" | "rebute")}
-                              >
-                                <option value="cede">{t("cab.immo.cession.motif.cede")}</option>
-                                <option value="rebute">{t("cab.immo.cession.motif.rebute")}</option>
-                              </select>
-                            </label>
-                            <label className="space-y-1">
-                              <span className={LABEL}>{t("cab.immo.cession.at")}</span>
-                              <input
-                                type="date"
-                                className={`${FIELD} num`}
-                                value={cessAt}
-                                onChange={(e) => setCessAt(e.target.value)}
-                              />
-                            </label>
-                            {sortMotif === "cede" ? (
-                              <>
-                                <label className="space-y-1">
-                                  <span className={LABEL}>{t("cab.immo.cession.prix")}</span>
-                                  <input
-                                    inputMode="decimal"
-                                    className={`${FIELD} num`}
-                                    value={cessPrix}
-                                    onChange={(e) => setCessPrix(e.target.value)}
-                                  />
-                                </label>
-                                <label className="space-y-1">
-                                  <span className={LABEL}>{t("cab.immo.cession.tva")}</span>
-                                  <input
-                                    inputMode="decimal"
-                                    className={`${FIELD} num`}
-                                    value={cessTva}
-                                    onChange={(e) => setCessTva(e.target.value)}
-                                  />
-                                </label>
-                              </>
-                            ) : null}
-                          </div>
-                          <dl className="grid grid-cols-1 gap-2 text-[12.5px] sm:grid-cols-3">
-                            <div>
-                              <dt className={LABEL}>{t("cab.immo.cession.dotation")}</dt>
-                              <dd className="num">
-                                {sortiePlan ? montant(sortiePlan.dotation, locale) : "—"}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt className={LABEL}>{t("cab.immo.cession.vnc")}</dt>
-                              <dd className="num">
-                                {vncACession === null ? "—" : montant(vncACession, locale)}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt className={LABEL}>{t("cab.immo.cession.resultat")}</dt>
-                              <dd className="num">
-                                {cession ? montantSigne(cession.resultat, locale) : "—"}
-                              </dd>
-                            </div>
-                          </dl>
-                          <ActionButton
-                            variant="ink"
-                            onClick={() => sortir.mutate()}
-                            disabled={!cession || sortir.isPending || lectureSeule}
-                          >
-                            {t(`cab.immo.cession.record.${sortMotif}`)}
-                          </ActionButton>
-                        </div>
-                      )}
-                      {assetCessions.length > 0 ? (
                         <InkTable
-                          caption={t("cab.immo.cession.title")}
+                          caption={t("cab.immo.plan")}
                           head={[
-                            t("cab.immo.cession.at"),
-                            t("cab.immo.cession.motif"),
-                            t("cab.immo.cession.prix"),
-                            t("cab.immo.cession.vnc"),
-                            t("cab.immo.cession.resultat"),
-                          ]}
-                          empile
-                        >
-                          {assetCessions.map((c) => (
-                            <InkTableRow key={c.id}>
-                              <InkCell numeric>{dateLisible(c.at)}</InkCell>
-                              <InkCell label={t("cab.immo.cession.motif")}>
-                                {t(`cab.immo.cession.motif.${c.motif}`)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.cession.prix")}>
-                                {montant(c.prix, locale)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.cession.vnc")}>
-                                {montant(c.vnc, locale)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.cession.resultat")}>
-                                {montantSigne(c.resultat, locale)}
-                              </InkCell>
-                            </InkTableRow>
-                          ))}
-                        </InkTable>
-                      ) : null}
-                    </SectionRepliable>
-
-                    {/* ---- les dépréciations */}
-                    <SectionRepliable
-                      titre={t("cab.immo.dep.title")}
-                      ouvert={volets.dep}
-                      onBascule={() => basculer("dep")}
-                      resume={t("cab.immo.dep.resume", { count: assetDepreciations.length })}
-                    >
-                      <div className="flex flex-wrap items-end gap-3 border border-border p-4">
-                        <label className="space-y-1">
-                          <span className={LABEL}>{t("cab.immo.dep.at")}</span>
-                          <input
-                            type="date"
-                            className={`${FIELD} num`}
-                            value={depAt}
-                            onChange={(e) => setDepAt(e.target.value)}
-                          />
-                        </label>
-                        <label className="space-y-1">
-                          <span className={LABEL}>{t("cab.immo.dep.vnc")}</span>
-                          <span className={`${FIELD} num block bg-muted`}>
-                            {vncNetteValue === null ? "—" : montant(vncNetteValue, locale)}
-                          </span>
-                        </label>
-                        <label className="space-y-1">
-                          <span className={LABEL}>{t("cab.immo.dep.recouvrable")}</span>
-                          <input
-                            inputMode="decimal"
-                            className={`${FIELD} num`}
-                            value={recouvrable}
-                            onChange={(e) => setRecouvrable(e.target.value)}
-                          />
-                        </label>
-                        <label className="grow space-y-1">
-                          <span className={LABEL}>{t("cab.immo.dep.note")}</span>
-                          <input
-                            className={`${FIELD} w-full`}
-                            value={depNote}
-                            onChange={(e) => setDepNote(e.target.value)}
-                          />
-                        </label>
-                        <ActionButton
-                          variant="ink"
-                          onClick={() => recordDep.mutate()}
-                          disabled={
-                            !depreciation ||
-                            estNul(depreciation.mouvement, decimals) ||
-                            recordDep.isPending ||
-                            lectureSeule
-                          }
-                        >
-                          {/* Le signe se lit sur la chaîne : aucun flottant sur un montant. */}
-                          {depreciation?.mouvement.startsWith("-")
-                            ? t("cab.immo.dep.reprise")
-                            : t("cab.immo.dep.record")}
-                        </ActionButton>
-                      </div>
-                      {depreciation ? (
-                        <p className="num text-[11px] text-muted-foreground">
-                          {t("cab.immo.dep.result", {
-                            mouvement: montant(depreciation.mouvement, locale),
-                            cumul: montant(depreciation.cumul_apres, locale),
-                            currency: depreciation.currency,
-                          })}
-                        </p>
-                      ) : null}
-                      {assetDepreciations.length > 0 ? (
-                        <InkTable
-                          caption={t("cab.immo.dep.title")}
-                          head={[
-                            t("cab.immo.dep.at"),
-                            t("cab.immo.dep.vnc"),
-                            t("cab.immo.dep.recouvrable"),
-                            t("cab.immo.dep.mouvement"),
+                            t("cab.immo.exercice"),
+                            t("cab.immo.months"),
+                            t("cab.immo.base"),
+                            t("cab.immo.dotation"),
                             t("cab.immo.cumul"),
-                            t("cab.immo.dep.note"),
+                            t("cab.immo.vnc"),
+                            "",
                           ]}
                           empile
                         >
-                          {assetDepreciations.map((d) => (
-                            <InkTableRow key={d.id}>
-                              <InkCell numeric>{dateLisible(d.at)}</InkCell>
-                              <InkCell numeric label={t("cab.immo.dep.vnc")}>
-                                {montant(d.vnc, locale)}
+                          {plan.lignes.map((l) => (
+                            <InkTableRow key={l.exercice}>
+                              <InkCell numeric>{l.exercice}</InkCell>
+                              <InkCell numeric label={t("cab.immo.months")}>
+                                {l.months}
                               </InkCell>
-                              <InkCell numeric label={t("cab.immo.dep.recouvrable")}>
-                                {montant(d.valeurRecouvrable, locale)}
+                              <InkCell numeric label={t("cab.immo.base")}>
+                                {montant(l.base, locale)}
                               </InkCell>
-                              <InkCell numeric label={t("cab.immo.dep.mouvement")}>
-                                {montant(d.mouvement, locale)}
+                              <InkCell numeric label={t("cab.immo.dotation")}>
+                                {montant(l.dotation, locale)}
                               </InkCell>
                               <InkCell numeric label={t("cab.immo.cumul")}>
-                                {montant(d.cumul, locale)}
+                                {montant(l.cumul, locale)}
                               </InkCell>
-                              <InkCell label={t("cab.immo.dep.note")}>{d.note ?? "—"}</InkCell>
+                              <InkCell numeric label={t("cab.immo.vnc")}>
+                                {montant(l.vnc, locale)}
+                              </InkCell>
+                              <InkCell className="text-end">
+                                {constatees.has(`${asset.id}:${l.exercice}`) ? (
+                                  <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
+                                    {t("cab.immo.recorded")}
+                                  </span>
+                                ) : l.exercice > anneeCourante ? (
+                                  // Un exercice qui n'est pas ouvert ne se constate pas (ANO-CAB-002).
+                                  <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                    {t("cab.immo.aVenir")}
+                                  </span>
+                                ) : asset.status === "en_service" ? (
+                                  <button
+                                    type="button"
+                                    disabled={record.isPending || lectureSeule}
+                                    onClick={() =>
+                                      record.mutate({ assetId: asset.id, exercice: l.exercice })
+                                    }
+                                    className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
+                                  >
+                                    {t("cab.immo.record")}
+                                  </button>
+                                ) : null}
+                              </InkCell>
                             </InkTableRow>
                           ))}
                         </InkTable>
-                      ) : (
-                        <EmptyState>{t("cab.immo.dep.empty")}</EmptyState>
-                      )}
-                    </SectionRepliable>
+                        <p className="num text-[11px] text-muted-foreground">
+                          {t("cab.immo.totals", {
+                            dotations: montant(plan.totals.dotations, locale),
+                            vnc: montant(plan.totals.vnc_finale, locale),
+                            currency: plan.currency,
+                          })}
+                        </p>
+                      </SectionRepliable>
 
-                    {/* ---- les écritures du Socle */}
-                    <SectionRepliable
-                      titre={t("cab.immo.ecritures")}
-                      ouvert={volets.ecritures}
-                      onBascule={() => basculer("ecritures")}
-                      resume={t("cab.immo.ecritures.resume", {
-                        count: (ecritures.data ?? []).length,
-                      })}
-                    >
-                      {(ecritures.data ?? []).length === 0 ? (
-                        <EmptyState>{t("cab.immo.ecritures.empty")}</EmptyState>
-                      ) : (
-                        (ecritures.data ?? []).map((e) => (
-                          <article key={e.id} className="space-y-2 border border-border p-4">
-                            <header className="flex flex-wrap items-baseline justify-between gap-2">
-                              <h3 className="text-[13px] font-semibold">{e.libelle}</h3>
-                              <p className="num text-[11px] text-muted-foreground">
-                                {e.journal} · {dateLisible(e.dateEcriture)} ·{" "}
-                                {t(
-                                  e.status === "booked"
-                                    ? "cab.immo.ecriture.booked"
-                                    : e.status === "supervisee"
-                                      ? "cab.immo.ecriture.supervisee"
-                                      : "cab.immo.ecriture.proposee",
-                                )}
-                              </p>
-                            </header>
-                            <InkTable
-                              caption={e.libelle}
-                              head={[
-                                t("cab.immo.ecriture.account"),
-                                t("cab.immo.ecriture.libelle"),
-                                t("cab.immo.ecriture.debit"),
-                                t("cab.immo.ecriture.credit"),
-                              ]}
-                              empile
+                      {/* ---- la sortie : cession ou mise au rebut */}
+                      <SectionRepliable
+                        titre={t("cab.immo.cession.title")}
+                        ouvert={volets.cession}
+                        onBascule={() => basculer("cession")}
+                        resume={
+                          asset.status !== "en_service"
+                            ? t(`cab.immo.status.${asset.status}`)
+                            : undefined
+                        }
+                      >
+                        {asset.status !== "en_service" ? (
+                          <p className="text-[12px] text-muted-foreground">
+                            {t(`cab.immo.cession.deja.${asset.status}`)}
+                          </p>
+                        ) : (
+                          <div className="space-y-3 border border-border p-4">
+                            <div className="flex flex-wrap items-end gap-3">
+                              <label className="space-y-1">
+                                <span className={LABEL}>{t("cab.immo.cession.motif")}</span>
+                                <select
+                                  className={FIELD}
+                                  value={sortMotif}
+                                  onChange={(e) =>
+                                    setSortMotif(e.target.value as "cede" | "rebute")
+                                  }
+                                >
+                                  <option value="cede">{t("cab.immo.cession.motif.cede")}</option>
+                                  <option value="rebute">
+                                    {t("cab.immo.cession.motif.rebute")}
+                                  </option>
+                                </select>
+                              </label>
+                              <label className="space-y-1">
+                                <span className={LABEL}>{t("cab.immo.cession.at")}</span>
+                                <input
+                                  type="date"
+                                  className={`${FIELD} num`}
+                                  value={cessAt}
+                                  onChange={(e) => setCessAt(e.target.value)}
+                                />
+                              </label>
+                              {sortMotif === "cede" ? (
+                                <>
+                                  <label className="space-y-1">
+                                    <span className={LABEL}>{t("cab.immo.cession.prix")}</span>
+                                    <input
+                                      inputMode="decimal"
+                                      className={`${FIELD} num`}
+                                      value={cessPrix}
+                                      onChange={(e) => setCessPrix(e.target.value)}
+                                    />
+                                  </label>
+                                  <label className="space-y-1">
+                                    <span className={LABEL}>{t("cab.immo.cession.tva")}</span>
+                                    <input
+                                      inputMode="decimal"
+                                      className={`${FIELD} num`}
+                                      value={cessTva}
+                                      onChange={(e) => setCessTva(e.target.value)}
+                                    />
+                                  </label>
+                                </>
+                              ) : null}
+                            </div>
+                            <dl className="grid grid-cols-1 gap-2 text-[12.5px] sm:grid-cols-3">
+                              <div>
+                                <dt className={LABEL}>{t("cab.immo.cession.dotation")}</dt>
+                                <dd className="num">
+                                  {sortiePlan ? montant(sortiePlan.dotation, locale) : "—"}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className={LABEL}>{t("cab.immo.cession.vnc")}</dt>
+                                <dd className="num">
+                                  {vncACession === null ? "—" : montant(vncACession, locale)}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className={LABEL}>{t("cab.immo.cession.resultat")}</dt>
+                                <dd className="num">
+                                  {cession ? montantSigne(cession.resultat, locale) : "—"}
+                                </dd>
+                              </div>
+                            </dl>
+                            <ActionButton
+                              variant="ink"
+                              onClick={() => sortir.mutate()}
+                              disabled={!cession || sortir.isPending || lectureSeule}
                             >
-                              {e.lines.map((l) => (
-                                <InkTableRow key={l.ordinal}>
-                                  <InkCell numeric>{l.accountCode}</InkCell>
-                                  <InkCell label={t("cab.immo.ecriture.libelle")}>
-                                    {l.libelle}
-                                  </InkCell>
-                                  <InkCell numeric label={t("cab.immo.ecriture.debit")}>
-                                    {montant(l.debit, locale)}
-                                  </InkCell>
-                                  <InkCell numeric label={t("cab.immo.ecriture.credit")}>
-                                    {montant(l.credit, locale)}
-                                  </InkCell>
-                                </InkTableRow>
-                              ))}
-                            </InkTable>
-                          </article>
-                        ))
-                      )}
-                    </SectionRepliable>
-                  </>
-                )}
-              </div>
-            </section>
+                              {t(`cab.immo.cession.record.${sortMotif}`)}
+                            </ActionButton>
+                          </div>
+                        )}
+                        {assetCessions.length > 0 ? (
+                          <InkTable
+                            caption={t("cab.immo.cession.title")}
+                            head={[
+                              t("cab.immo.cession.at"),
+                              t("cab.immo.cession.motif"),
+                              t("cab.immo.cession.prix"),
+                              t("cab.immo.cession.vnc"),
+                              t("cab.immo.cession.resultat"),
+                            ]}
+                            empile
+                          >
+                            {assetCessions.map((c) => (
+                              <InkTableRow key={c.id}>
+                                <InkCell numeric>{dateLisible(c.at)}</InkCell>
+                                <InkCell label={t("cab.immo.cession.motif")}>
+                                  {t(`cab.immo.cession.motif.${c.motif}`)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.cession.prix")}>
+                                  {montant(c.prix, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.cession.vnc")}>
+                                  {montant(c.vnc, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.cession.resultat")}>
+                                  {montantSigne(c.resultat, locale)}
+                                </InkCell>
+                              </InkTableRow>
+                            ))}
+                          </InkTable>
+                        ) : null}
+                      </SectionRepliable>
+
+                      {/* ---- les dépréciations */}
+                      <SectionRepliable
+                        titre={t("cab.immo.dep.title")}
+                        ouvert={volets.dep}
+                        onBascule={() => basculer("dep")}
+                        resume={t("cab.immo.dep.resume", { count: assetDepreciations.length })}
+                      >
+                        <div className="flex flex-wrap items-end gap-3 border border-border p-4">
+                          <label className="space-y-1">
+                            <span className={LABEL}>{t("cab.immo.dep.at")}</span>
+                            <input
+                              type="date"
+                              className={`${FIELD} num`}
+                              value={depAt}
+                              onChange={(e) => setDepAt(e.target.value)}
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className={LABEL}>{t("cab.immo.dep.vnc")}</span>
+                            <span className={`${FIELD} num block bg-muted`}>
+                              {vncNetteValue === null ? "—" : montant(vncNetteValue, locale)}
+                            </span>
+                          </label>
+                          <label className="space-y-1">
+                            <span className={LABEL}>{t("cab.immo.dep.recouvrable")}</span>
+                            <input
+                              inputMode="decimal"
+                              className={`${FIELD} num`}
+                              value={recouvrable}
+                              onChange={(e) => setRecouvrable(e.target.value)}
+                            />
+                          </label>
+                          <label className="grow space-y-1">
+                            <span className={LABEL}>{t("cab.immo.dep.note")}</span>
+                            <input
+                              className={`${FIELD} w-full`}
+                              value={depNote}
+                              onChange={(e) => setDepNote(e.target.value)}
+                            />
+                          </label>
+                          <ActionButton
+                            variant="ink"
+                            onClick={() => recordDep.mutate()}
+                            disabled={
+                              !depreciation ||
+                              estNul(depreciation.mouvement, decimals) ||
+                              recordDep.isPending ||
+                              lectureSeule
+                            }
+                          >
+                            {/* Le signe se lit sur la chaîne : aucun flottant sur un montant. */}
+                            {depreciation?.mouvement.startsWith("-")
+                              ? t("cab.immo.dep.reprise")
+                              : t("cab.immo.dep.record")}
+                          </ActionButton>
+                        </div>
+                        {depreciation ? (
+                          <p className="num text-[11px] text-muted-foreground">
+                            {t("cab.immo.dep.result", {
+                              mouvement: montant(depreciation.mouvement, locale),
+                              cumul: montant(depreciation.cumul_apres, locale),
+                              currency: depreciation.currency,
+                            })}
+                          </p>
+                        ) : null}
+                        {assetDepreciations.length > 0 ? (
+                          <InkTable
+                            caption={t("cab.immo.dep.title")}
+                            head={[
+                              t("cab.immo.dep.at"),
+                              t("cab.immo.dep.vnc"),
+                              t("cab.immo.dep.recouvrable"),
+                              t("cab.immo.dep.mouvement"),
+                              t("cab.immo.cumul"),
+                              t("cab.immo.dep.note"),
+                            ]}
+                            empile
+                          >
+                            {assetDepreciations.map((d) => (
+                              <InkTableRow key={d.id}>
+                                <InkCell numeric>{dateLisible(d.at)}</InkCell>
+                                <InkCell numeric label={t("cab.immo.dep.vnc")}>
+                                  {montant(d.vnc, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.dep.recouvrable")}>
+                                  {montant(d.valeurRecouvrable, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.dep.mouvement")}>
+                                  {montant(d.mouvement, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.cumul")}>
+                                  {montant(d.cumul, locale)}
+                                </InkCell>
+                                <InkCell label={t("cab.immo.dep.note")}>{d.note ?? "—"}</InkCell>
+                              </InkTableRow>
+                            ))}
+                          </InkTable>
+                        ) : (
+                          <EmptyState>{t("cab.immo.dep.empty")}</EmptyState>
+                        )}
+                      </SectionRepliable>
+
+                      {/* ---- les écritures du Socle */}
+                      <SectionRepliable
+                        titre={t("cab.immo.ecritures")}
+                        ouvert={volets.ecritures}
+                        onBascule={() => basculer("ecritures")}
+                        resume={t("cab.immo.ecritures.resume", {
+                          count: (ecritures.data ?? []).length,
+                        })}
+                      >
+                        {(ecritures.data ?? []).length === 0 ? (
+                          <EmptyState>{t("cab.immo.ecritures.empty")}</EmptyState>
+                        ) : (
+                          (ecritures.data ?? []).map((e) => (
+                            <article key={e.id} className="space-y-2 border border-border p-4">
+                              <header className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h3 className="text-[13px] font-semibold">{e.libelle}</h3>
+                                <p className="num text-[11px] text-muted-foreground">
+                                  {e.journal} · {dateLisible(e.dateEcriture)} ·{" "}
+                                  {t(
+                                    e.status === "booked"
+                                      ? "cab.immo.ecriture.booked"
+                                      : e.status === "supervisee"
+                                        ? "cab.immo.ecriture.supervisee"
+                                        : "cab.immo.ecriture.proposee",
+                                  )}
+                                </p>
+                              </header>
+                              <InkTable
+                                caption={e.libelle}
+                                head={[
+                                  t("cab.immo.ecriture.account"),
+                                  t("cab.immo.ecriture.libelle"),
+                                  t("cab.immo.ecriture.debit"),
+                                  t("cab.immo.ecriture.credit"),
+                                ]}
+                                empile
+                              >
+                                {e.lines.map((l) => (
+                                  <InkTableRow key={l.ordinal}>
+                                    <InkCell numeric>{l.accountCode}</InkCell>
+                                    <InkCell label={t("cab.immo.ecriture.libelle")}>
+                                      {l.libelle}
+                                    </InkCell>
+                                    <InkCell numeric label={t("cab.immo.ecriture.debit")}>
+                                      {montant(l.debit, locale)}
+                                    </InkCell>
+                                    <InkCell numeric label={t("cab.immo.ecriture.credit")}>
+                                      {montant(l.credit, locale)}
+                                    </InkCell>
+                                  </InkTableRow>
+                                ))}
+                              </InkTable>
+                            </article>
+                          ))
+                        )}
+                      </SectionRepliable>
+                    </>
+                  )}
+                </div>
+              </section>
+            </FenetreDuGeste>
           ) : null}
         </>
       )}

@@ -9,17 +9,20 @@
  * L'arrivée vue est un fait du compte (`useArriveeVue`) : elle est marquée en entrant dans
  * Aujourd'hui, ou en passant les étapes, et l'écran ne revient plus.
  */
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, UserRound, Users } from "lucide-react";
 import { useState } from "react";
 
+import { versionClient } from "@/capabilities/coque";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { MarqueRg } from "@/components/malica/office-ui";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
 import { nomDuPays } from "@/lib/nom-du-pays";
 import { roleDuCabinet } from "@/lib/role-lisible";
@@ -46,6 +49,7 @@ function ArriveeDeLaComptabilite() {
   const acces = useMonAcces(org.id);
   const [etape, setEtape] = useState<Etape>("verifier");
   const [enEquipe, setEnEquipe] = useState(false);
+  const [signaler, setSignaler] = useState(false);
 
   const profil = useQuery({
     queryKey: ["mon-profil"],
@@ -120,9 +124,12 @@ function ArriveeDeLaComptabilite() {
               >
                 {t("cab.arrivee.juste")}
               </button>
-              <Link to="/cabinet/reglages" className="cb-arrivee-lien">
-                {t("cab.arrivee.corriger")}
-              </Link>
+              <button type="button" className="cb-arrivee-lien" onClick={() => setSignaler(true)}>
+                {t("cab.arrivee.signaler")}
+              </button>
+              {signaler ? (
+                <SignalerALaTour cabinetId={org.id} onFermer={() => setSignaler(false)} />
+              ) : null}
             </>
           ) : null}
 
@@ -197,5 +204,86 @@ function ArriveeDeLaComptabilite() {
         </div>
       </section>
     </div>
+  );
+}
+
+/**
+ * « Signaler une erreur à la Tour » (maquette 12) : la fiche est celle que la Tour a
+ * ouverte, c'est donc à elle de la corriger. Le message part par le canal des
+ * signalements, que la Tour lit ; rien d'autre (ni pièce ni montant) n'est joint.
+ */
+function SignalerALaTour({ cabinetId, onFermer }: { cabinetId: string; onFermer: () => void }) {
+  const { t } = useI18n();
+  const [message, setMessage] = useState("");
+  const envoi = useMutation({
+    mutationFn: () =>
+      office().signalements.deposer({
+        tenantId: cabinetId,
+        versionClient: versionClient(),
+        appareil: typeof navigator === "undefined" ? null : navigator.userAgent.slice(0, 300),
+        ou: "/cabinet/arrivee",
+        message: message.trim(),
+      }),
+  });
+  return (
+    <FenetreDuGeste
+      titre={t("cab.arrivee.signaler")}
+      lede={t("cab.arrivee.signaler.lede")}
+      onFermer={onFermer}
+    >
+      {envoi.isSuccess ? (
+        <>
+          <p role="status" className="cb-fen-note">
+            {t("cab.arrivee.signaler.merci")}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="cb-bouton" data-plein="" onClick={onFermer}>
+              {t("common.fermer")}
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          className="cb-formulaire"
+          onSubmit={(e) => {
+            e.preventDefault();
+            envoi.mutate();
+          }}
+        >
+          <label className="cb-champ-bloc">
+            {t("cab.arrivee.signaler.champ")}
+            <textarea
+              className="cb-champ"
+              rows={5}
+              maxLength={2000}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </label>
+          {envoi.isError ? (
+            <p role="alert" className="cb-fen-alerte">
+              {texteDeLErreur(
+                envoi.error,
+                "routes/_authenticated/cabinet.arrivee",
+                t("common.error"),
+              )}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="cb-bouton" onClick={onFermer}>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="submit"
+              className="cb-bouton"
+              data-plein=""
+              disabled={message.trim() === "" || envoi.isPending}
+            >
+              {t("cab.arrivee.signaler.envoyer")}
+            </button>
+          </div>
+        </form>
+      )}
+    </FenetreDuGeste>
   );
 }
