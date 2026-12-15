@@ -75,6 +75,7 @@
         "public.comptabilite_inviter",
         "public.compte_cabinet_fermer",
         "public.compte_cabinet_rouvrir",
+        "public.correspondance_choisir",
         "public.droit_regler",
         "public.etablissement_archiver",
         "public.export_bibliotheque_inscrire",
@@ -89,6 +90,7 @@
         "public.journal_export_journaliser",
         "public.justificatif_deplacer",
         "public.justificatif_remplacer",
+        "public.logiciel_choisir",
         "public.lot_ecritures_generer",
         "public.lot_import_confirmer",
         "public.organisation_adresse_poser",
@@ -102,6 +104,7 @@
         "public.piece_renvoyer",
         "public.pv_envoyer",
         "public.recu_attester_paiements",
+        "public.referentiel_importer",
         "public.socle_ecriture_book",
         "public.socle_ecriture_propose",
         "public.socle_ecriture_review",
@@ -327,6 +330,16 @@
       "chemins": ["public.papier_inscrire"]
     },
     {
+      "objet": "collab.correspondances",
+      "privilege": "INSERT",
+      "chemins": ["public.correspondance_choisir", "public.referentiel_importer"]
+    },
+    {
+      "objet": "collab.elements_des_referentiels",
+      "privilege": "INSERT",
+      "chemins": ["public.referentiel_importer"]
+    },
+    {
       "objet": "collab.exports",
       "privilege": "INSERT",
       "chemins": [
@@ -345,6 +358,11 @@
       "objet": "collab.imports_de_lots",
       "privilege": "INSERT",
       "chemins": ["public.lot_import_confirmer"]
+    },
+    {
+      "objet": "collab.logiciels_choisis",
+      "privilege": "INSERT",
+      "chemins": ["public.logiciel_choisir"]
     },
     {
       "objet": "collab.lots_d_ecritures",
@@ -380,6 +398,11 @@
       "objet": "collab.pv_reunions",
       "privilege": "UPDATE",
       "chemins": ["public.pv_envoyer", "public.pv_modifier"]
+    },
+    {
+      "objet": "collab.referentiels_importes",
+      "privilege": "INSERT",
+      "chemins": ["public.referentiel_importer"]
     },
     {
       "objet": "collab.reglages_cabinet",
@@ -620,6 +643,7 @@
       "colonnes": [
         "archive_le",
         "colonnes",
+        "colonnes_des_contacts",
         "decimale",
         "ecriture_une_fois",
         "entete",

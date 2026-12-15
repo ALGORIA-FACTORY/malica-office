@@ -26,7 +26,7 @@ export type Cellule = { texte: string } | { montant: string };
 
 export interface Feuille {
   nom: string;
-  /** La première ligne : en gras, figée au défilement. */
+  /** La première ligne : en gras, figée au défilement. Vide : la feuille n'a pas d'en-tête. */
   entete: readonly string[];
   lignes: readonly Cellule[][];
   /** Les lignes de total, en gras après les lignes. */
@@ -106,14 +106,17 @@ function rangee(cellules: readonly Cellule[], numero: number, gras: boolean): st
 }
 
 function feuilleXml(f: Feuille): string {
-  const rangees: string[] = [
-    rangee(
-      f.entete.map((texte) => ({ texte })),
-      1,
-      true,
-    ),
-  ];
-  let n = 2;
+  const avecEntete = f.entete.length > 0;
+  const rangees: string[] = avecEntete
+    ? [
+        rangee(
+          f.entete.map((texte) => ({ texte })),
+          1,
+          true,
+        ),
+      ]
+    : [];
+  let n = rangees.length + 1;
   for (const l of f.lignes) rangees.push(rangee(l, n++, false));
   for (const l of f.totaux ?? []) rangees.push(rangee(l, n++, true));
   const sens = f.droiteAGauche ? ' rightToLeft="1"' : "";
@@ -121,7 +124,9 @@ function feuilleXml(f: Feuille): string {
     EN_TETE_XML +
     `<worksheet xmlns="${NS_TABLEUR}">` +
     `<sheetViews><sheetView workbookViewId="0"${sens}>` +
-    `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>` +
+    (avecEntete
+      ? `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>`
+      : "") +
     `</sheetView></sheetViews>` +
     `<sheetData>${rangees.join("")}</sheetData>` +
     `</worksheet>`

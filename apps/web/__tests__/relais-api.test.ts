@@ -42,6 +42,8 @@ describe("qui relaie quoi", () => {
     expect(estPourLApi("/malica/demander")).toBe(true);
     // Les exports gardés du journal du jour (audit du 6 novembre 2026, S12).
     expect(estPourLApi("/exports/abc/contenu")).toBe(true);
+    // Les captures du guide d'un logiciel : déposées sur le serveur, hors du dépôt.
+    expect(estPourLApi("/guides/odoo/etape-1.jpg")).toBe(true);
   });
 
   it("ne relaie aucune page de l application", () => {
