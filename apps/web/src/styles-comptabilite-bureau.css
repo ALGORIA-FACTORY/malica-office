@@ -4133,3 +4133,139 @@
 [data-surface="comptabilite"] .cb-sortie input[type="checkbox"] {
   accent-color: var(--cb-acc);
 }
+
+/* Le guide d'un logiciel, étape par étape, avec ses captures (maquette du 14 décembre 2026). */
+[data-surface="comptabilite"] .cb-pas-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(10 10 10 / 60%);
+}
+[data-surface="comptabilite"] .cb-pas {
+  display: flex;
+  width: 900px;
+  max-width: 100%;
+  max-height: 100%;
+  flex-direction: column;
+  overflow: auto;
+  border-radius: 22px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-pas-tete,
+[data-surface="comptabilite"] .cb-pas-pied {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+}
+[data-surface="comptabilite"] .cb-pas-pied {
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+}
+[data-surface="comptabilite"] .cb-pas-puce {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-pas-titre {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-pas-compte {
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-pas-fermer {
+  display: flex;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-sf);
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-pas-capture {
+  position: relative;
+  margin: 0 22px;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-pas-capture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* La zone à cliquer : Marigold, l'accent rare de la marque, comme sur la maquette. */
+[data-surface="comptabilite"] .cb-pas-zone {
+  position: absolute;
+  border-radius: 8px;
+  outline: 3px solid #d97757;
+  outline-offset: 2px;
+  background: rgb(217 119 87 / 12%);
+}
+[data-surface="comptabilite"] .cb-pas-rond {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+  font-size: 15px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-pas-legende {
+  display: flex;
+  min-width: 12rem;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-pas-legende b {
+  font-size: 18px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-pas-legende span {
+  color: var(--cb-t2);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-pas-points {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-surface="comptabilite"] .cb-pas-points button {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-pas-points button[aria-current="step"] {
+  background: var(--cb-tx);
+}

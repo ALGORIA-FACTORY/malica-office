@@ -27,6 +27,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
 import { EmptyState } from "@/components/malica/office-ui";
+import { ETAPES_EN_IMAGES, PasAPasDuLogiciel } from "@/components/malica/pas-a-pas-du-logiciel";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { aujourdHui, codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -145,7 +146,7 @@ export function PlanEtCodes({
   const [logicielPris, setLogicielPris] = useState<string | null>(null);
   const [autreDate, setAutreDate] = useState(false);
   const [effet, setEffet] = useState(aujourdHui);
-  const [guide, setGuide] = useState<"compte" | "journal" | null>(null);
+  const [guide, setGuide] = useState<{ nature: "compte" | "journal"; etape: number } | null>(null);
   const depot = useRef<HTMLInputElement>(null);
 
   const rafraichir = () => {
@@ -353,7 +354,11 @@ export function PlanEtCodes({
 
   const contenuDuPlan = (
     <div className="cb-etape-plan">
-      <GuideEnCartes logiciel={logicielVu ?? ""} nom={nomDe(logicielVu)} onGuide={setGuide} />
+      <GuideEnCartes
+        logiciel={logicielVu ?? ""}
+        nom={nomDe(logicielVu)}
+        onGuide={(nature, etape) => setGuide({ nature, etape })}
+      />
       <input
         ref={depot}
         type="file"
@@ -615,7 +620,19 @@ export function PlanEtCodes({
       ) : null}
 
       {guide && logicielVu ? (
-        <GuideDExport logiciel={logicielVu} nature={guide} onFermer={() => setGuide(null)} />
+        ETAPES_EN_IMAGES[logicielVu] ? (
+          <PasAPasDuLogiciel
+            logiciel={logicielVu}
+            nom={nomDe(logicielVu)}
+            etapes={ETAPES_EN_IMAGES[logicielVu]}
+            depart={
+              guide.nature === "journal" ? ETAPES_EN_IMAGES[logicielVu].length - 1 : guide.etape
+            }
+            onFermer={() => setGuide(null)}
+          />
+        ) : (
+          <GuideDExport nature={guide.nature} onFermer={() => setGuide(null)} />
+        )
       ) : null}
     </section>
   );
@@ -663,7 +680,7 @@ function GuideEnCartes({
 }: {
   logiciel: string;
   nom: string;
-  onGuide: (n: "compte" | "journal") => void;
+  onGuide: (n: "compte" | "journal", etape: number) => void;
 }) {
   const { t } = useI18n();
   const cartes = CARTES_DU_GUIDE[logiciel];
@@ -676,7 +693,7 @@ function GuideEnCartes({
               key={titre}
               type="button"
               className="cb-guide-carte"
-              onClick={() => onGuide("compte")}
+              onClick={() => onGuide("compte", CARTE_VERS_ETAPE[i] ?? 0)}
             >
               <span className="cb-guide-geste">{t(geste)}</span>
               <span>
@@ -691,11 +708,11 @@ function GuideEnCartes({
         </p>
       )}
       <div className="cb-biblio-outils">
-        <button type="button" className="cb-bouton" data-plein onClick={() => onGuide("compte")}>
+        <button type="button" className="cb-bouton" data-plein onClick={() => onGuide("compte", 0)}>
           <Eye className="h-4 w-4" aria-hidden />
           {t("cab.logiciel.guide.voir", { logiciel: nom })}
         </button>
-        <button type="button" className="cb-bouton" onClick={() => onGuide("journal")}>
+        <button type="button" className="cb-bouton" onClick={() => onGuide("journal", 0)}>
           {t("cab.logiciel.guide.journaux")}
         </button>
       </div>
@@ -714,23 +731,13 @@ const CARTES_DU_GUIDE: Readonly<Record<string, ReadonlyArray<readonly [MessageKe
     ],
   };
 
-/** Les étapes pour exporter la liste du logiciel, une par une. */
-const ETAPES_DU_GUIDE: Readonly<Record<string, readonly MessageKey[]>> = {
-  odoo: [
-    "cab.logiciel.guide.odoo.1",
-    "cab.logiciel.guide.odoo.2",
-    "cab.logiciel.guide.odoo.3",
-    "cab.logiciel.guide.odoo.4",
-    "cab.logiciel.guide.deposer",
-  ],
-};
+/** L'étape du pas-à-pas qu'ouvre chaque carte (la maquette : 1, 2, 4, 5). */
+const CARTE_VERS_ETAPE: readonly number[] = [0, 1, 3, 4];
 
 function GuideDExport({
-  logiciel,
   nature,
   onFermer,
 }: {
-  logiciel: string;
   nature: "compte" | "journal";
   onFermer: () => void;
 }) {
@@ -738,10 +745,7 @@ function GuideDExport({
   const menu = t(
     nature === "compte" ? "cab.logiciel.guide.menu.comptes" : "cab.logiciel.guide.menu.journaux",
   );
-  const etapes = ETAPES_DU_GUIDE[logiciel] ?? [
-    "cab.logiciel.guide.autre",
-    "cab.logiciel.guide.deposer",
-  ];
+  const etapes: readonly MessageKey[] = ["cab.logiciel.guide.autre", "cab.logiciel.guide.deposer"];
   return (
     <FenetreLaterale
       titre={t(

@@ -68,6 +68,8 @@ const CHEMINS: ReadonlyArray<{ base: string; exact: boolean }> = [
   { base: "/notifications-de-paiement", exact: false },
   // Le logo d'une organisation (`/organisations/:id/logo`) : seuls les sous-chemins.
   { base: "/organisations", exact: false },
+  // Les captures du guide d'export d'un logiciel (`/guides/:logiciel/:image`).
+  { base: "/guides", exact: false },
 ];
 
 export function estPourLApi(url: string): boolean {
