@@ -88,6 +88,8 @@ export function rangerLesMois(
 
 /** Le TTC d'un groupe, s'il se dit : chaque montant lu, une seule devise. */
 export type Total =
+  /** Aucune pièce qui attende un montant (une note justificative seule) : rien à totaliser. */
+  | { genre: "aucun" }
   | { genre: "montant"; montant: string; devise: string }
   /** Au moins une pièce sans montant lu : le total serait faux. */
   | { genre: "a_saisir"; manquants: number }
@@ -95,6 +97,7 @@ export type Total =
   | { genre: "devises"; devises: string[] };
 
 export function totalDu(pieces: readonly Pick<DocumentComptable, "montant" | "devise">[]): Total {
+  if (pieces.length === 0) return { genre: "aucun" };
   const manquants = pieces.filter((p) => p.montant === null).length;
   if (manquants > 0) return { genre: "a_saisir", manquants };
   const devises = [...new Set(pieces.map((p) => p.devise))];

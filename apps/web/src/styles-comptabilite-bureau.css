@@ -201,6 +201,9 @@
   min-height: 68px;
   gap: 10px;
   background: color-mix(in srgb, var(--cb-bg) 94%, transparent);
+  /* Les onglets passent avant les pastilles : l'en-tête se mesure lui-même (recette du 15/12,
+     « Honoraires » caché sous « Écriture libre » et « Conseil fiscal » à 1440 px). */
+  container: cb-haut / inline-size;
 }
 [data-surface="comptabilite"] .cb-rond {
   display: flex;
@@ -1353,19 +1356,19 @@
   color: var(--cb-t2);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes {
+[data-surface="comptabilite"] .cb-gestes {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes > header {
+[data-surface="comptabilite"] .cb-gestes > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes h2 {
+[data-surface="comptabilite"] .cb-gestes h2 {
   margin: 0;
   color: var(--cb-t2);
   font-size: 11px;
@@ -1373,22 +1376,27 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li {
+[data-surface="comptabilite"] .cb-gestes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-gestes li {
   display: flex;
   align-items: center;
   gap: 12px;
   padding-block: 10px;
   border-top: 1px solid var(--cb-ln);
 }
-[data-surface="comptabilite"] .cb-membre-gestes li:first-child {
+[data-surface="comptabilite"] .cb-gestes li:first-child {
   border-top: 0;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li b {
+[data-surface="comptabilite"] .cb-gestes li b {
   display: block;
   font-size: 14px;
   font-weight: 500;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li small {
+[data-surface="comptabilite"] .cb-gestes li small {
   color: var(--cb-t2);
   font-size: 12px;
 }
@@ -1463,8 +1471,9 @@
   font-size: 13px;
 }
 
-@media (max-width: 639px) {
-  /* Au téléphone, la pastille du conseil garde son icône et son compte ; le mot se lit au toucher. */
+/* Quand la place manque, « Écriture libre » et « Conseil fiscal » gardent leur icône (le mot reste
+   lu par le lecteur d'écran et en bulle) : tous les onglets de la section restent visibles. */
+@container cb-haut (max-width: 1320px) {
   [data-surface="comptabilite"] .cb-pilule-mot {
     position: absolute;
     width: 1px;
@@ -1472,6 +1481,20 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  [data-surface="comptabilite"] .cb-pilule {
+    width: 38px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+/* Plus étroit encore : les onglets quittent leur icône, le mot suffit. */
+@container cb-haut (max-width: 1080px) {
+  [data-surface="comptabilite"] .cb-onglet > svg {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-onglet {
+    padding-inline: 12px;
   }
 }
 
