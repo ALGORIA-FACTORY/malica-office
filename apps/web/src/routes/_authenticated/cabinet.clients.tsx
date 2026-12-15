@@ -666,7 +666,12 @@ function Ligne({
             {l.collaborateur}
           </span>
         ) : l.collaborateur === null && client.engagementStatus !== "propose" && expert ? (
-          <button type="button" className="cb-bouton" data-petit onClick={() => ouvrir("acces")}>
+          <button
+            type="button"
+            className="cb-bouton"
+            data-contour=""
+            onClick={() => ouvrir("acces")}
+          >
             {t("cab.cli.affecter")}
           </button>
         ) : (
@@ -681,7 +686,7 @@ function Ligne({
       >
         <span className="cb-table-clients-texte">{abo.titre}</span>
         <span className="cb-table-clients-sous">
-          <span className="cb-etiq" data-ton={abo.ton}>
+          <span className="cb-etiq" data-ton={abo.ton} title={abo.pastille}>
             {abo.pastille}
           </span>
         </span>
@@ -697,7 +702,7 @@ function Ligne({
         </button>
       </span>
       <span role="cell">
-        <button type="button" onClick={() => ouvrir()} className="cb-bouton" data-petit>
+        <button type="button" onClick={() => ouvrir()} className="cb-bouton" data-contour="">
           {t("cab.cli.ouvrir")}
         </button>
       </span>

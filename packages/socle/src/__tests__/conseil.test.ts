@@ -94,8 +94,12 @@ describe("messagePourLeClient", () => {
 
 describe("texte", () => {
   it("choisit la forme plurielle comme t()", () => {
-    expect(texte("fr", "cab.conseil.stats.questions", { count: 1 })).toBe("1 question");
-    expect(texte("fr", "cab.conseil.stats.questions", { count: 3 })).toBe("3 questions");
+    expect(texte("fr", "cab.conseil.kpi.justesse.ctx", { count: 1 })).toBe(
+      "sur 1 question arbitrée",
+    );
+    expect(texte("fr", "cab.conseil.kpi.justesse.ctx", { count: 3 })).toBe(
+      "sur 3 questions arbitrées",
+    );
   });
 
   it("retombe sur le français pour une langue inconnue", () => {

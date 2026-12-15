@@ -100,7 +100,7 @@ function finDeLaCoche(bouton: HTMLElement) {
   }
 }
 async function ouvrir(titre: string) {
-  fireEvent.click(await screen.findByRole("button", { name: `relation.modifier · ${titre}` }));
+  fireEvent.click(await screen.findByRole("button", { name: `cab.settings.regler · ${titre}` }));
   return within(screen.getByRole("dialog"));
 }
 const champ = (fenetre: ReturnType<typeof within>, label: string) =>

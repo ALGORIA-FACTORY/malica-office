@@ -14,35 +14,28 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
-import { ClientPicker } from "@/components/malica/ClientPicker";
-import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
+import { useMalicaPanel } from "@/components/malica/cabinet-context";
+import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { MalicaNote } from "@/components/malica/office-ui";
 import {
-  ActionButton,
-  EmptyState,
-  InkCell,
-  InkTable,
-  InkTableRow,
-  MalicaNote,
-  SectionRepliable,
-  SectionTitle,
-  EnTeteCabinet,
-} from "@/components/malica/office-ui";
+  EtatDuLivre,
+  TableauDuLivre,
+  TuilesDuLivre,
+  type TonDuLivre,
+} from "@/components/malica/page-de-livre";
+import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import { monthBounds } from "@/hooks/use-tva";
-import { useI18n, type MessageKey } from "@/i18n";
+import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant } from "@/lib/lisible";
+import { dateEnChiffres, jourEtMois, montant } from "@/lib/lisible";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
-import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
-import type {
-  BankBookLine,
-  BankStatementLine,
-  FraisProposes,
-} from "@malica/socle/ports/repositories";
+import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";
 import { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
 import {
   lignesDuReglement,
@@ -141,11 +134,8 @@ function sansSigne(valeur: string): string {
   return propre.startsWith("-") ? propre.slice(1) : propre;
 }
 
-/** Ce qu'un geste de la piste d'audit bancaire veut dire. */
-const GESTES: Record<string, MessageKey> = {
-  "banque.lettre": "cab.banque.action.lettre",
-  "banque.delettre": "cab.banque.action.delettre",
-};
+/** La valeur du choix « ouvrir un compte », dans la liste des comptes de l'import. */
+const NOUVEAU = "__nouveau";
 
 type T = ReturnType<typeof useI18n>["t"];
 
@@ -168,13 +158,13 @@ function EcritureRef({ book, titre }: { book: BankBookLine | undefined; titre: s
 }
 
 /**
- * Une paire — proposée ou retenue — en trois colonnes : la ligne du relevé,
- * le score et l'écart au centre, l'écriture ; les gestes à droite.
+ * Une paire — proposée ou retenue : la ligne du relevé face à l'écriture, le score et l'écart
+ * entre les deux, les gestes dessous.
  *
- * Défini hors du composant d'écran : les gestes portent des champs de saisie,
- * et un composant recréé à chaque rendu leur ferait perdre le focus.
+ * Défini hors du composant d'écran : les gestes portent des champs de saisie, et un composant
+ * recréé à chaque rendu leur ferait perdre le focus.
  */
-function CarteAppariement({
+function Paire({
   bank,
   book,
   score,
@@ -184,7 +174,6 @@ function CarteAppariement({
   actions,
   t,
   locale,
-  dateCourte,
 }: {
   bank: BankStatementLine | undefined;
   book: BankBookLine | undefined;
@@ -195,7 +184,6 @@ function CarteAppariement({
   actions: ReactNode;
   t: T;
   locale: string;
-  dateCourte: (iso: string) => string;
 }) {
   // Montant exact : le vert ; dans la tolérance sans être exact : l'ambre.
   const exact = estNul(ecartMontant, decimals);
@@ -204,181 +192,99 @@ function CarteAppariement({
     style: "percent",
     maximumFractionDigits: 0,
   }).format(largeur / 100);
+  const cote = (titre: string, libelle: ReactNode, date: string | undefined, valeur?: string) => (
+    <div className="cb-paire-cote">
+      <span className="cb-paire-titre">{titre}</span>
+      <span className="cb-paire-libelle" dir="auto">
+        {libelle}
+      </span>
+      <span className="num cb-paire-date">{date ? dateEnChiffres(date, locale) : "—"}</span>
+      <strong className="num">{valeur ? montant(valeur, locale) : "—"}</strong>
+    </div>
+  );
   return (
-    <li className="grid border border-border bg-card md:grid-cols-[1fr_auto_1fr_auto]">
-      <div className="min-w-0 px-3.5 py-3">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          {t("cab.banque.line")}
-        </p>
-        <p className="mt-1.5 text-[13px] font-medium">{bank?.label ?? "—"}</p>
-        <p className="num mt-1 text-[11.5px] leading-[1.4] text-muted-foreground">
-          {bank ? dateCourte(bank.at) : "—"}
-          {bank?.reference ? ` · ${t("cab.banque.pair.ref", { ref: bank.reference })}` : ""}
-        </p>
-        <p className="num mt-2 text-[16px] font-medium leading-none">
-          {bank ? montant(bank.montant, locale) : "—"}
-        </p>
+    <li className="cb-paire">
+      <div className="cb-paire-face">
+        {cote(t("cab.banque.line"), bank?.label ?? "—", bank?.at, bank?.montant)}
+        {cote(
+          t("cab.banque.book"),
+          <EcritureRef book={book} titre={t("cab.banque.openpiece")} />,
+          book?.at,
+          book?.montant,
+        )}
       </div>
-      <div className="flex flex-col items-center justify-center gap-1.5 border-y border-border bg-secondary px-3 py-3 md:border-x md:border-y-0">
-        <span
-          className={cn("num text-[11px]", exact ? "text-signal-ok" : "text-signal-warn")}
-          title={t("cab.banque.score")}
-        >
+      <div className="cb-paire-score" data-ton={exact ? "ok" : "am"}>
+        <span className="num" title={t("cab.banque.score")}>
           {pourcent}
         </span>
-        <span aria-hidden className="block h-1 w-full max-w-[70px] bg-border">
-          <span
-            className={cn("block h-1", exact ? "bg-signal-ok" : "bg-signal-warn")}
-            style={{ width: `${largeur}%` }}
-          />
+        <span aria-hidden className="cb-paire-jauge">
+          <span style={{ width: `${largeur}%` }} />
         </span>
-        <span className="num text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <span className="num">
           {t("cab.banque.pair.ecart", {
             days: Math.abs(ecartJours),
             amount: montant(sansSigne(ecartMontant), locale),
           })}
         </span>
       </div>
-      <div className="min-w-0 px-3.5 py-3">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          {t("cab.banque.book")}
-        </p>
-        <p className="mt-1.5 text-[13px] font-medium">
-          <EcritureRef book={book} titre={t("cab.banque.openpiece")} />
-        </p>
-        <p className="num mt-1 text-[11.5px] leading-[1.4] text-muted-foreground">
-          {book ? dateCourte(book.at) : "—"}
-          {book?.journal ? ` · ${book.journal}` : ""}
-        </p>
-        <p className="num mt-2 text-[16px] font-medium leading-none">
-          {book ? montant(book.montant, locale) : "—"}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-1.5 border-t border-border px-3.5 py-3 md:flex-col md:border-s md:border-t-0">
-        {actions}
-      </div>
+      <div className="cb-paire-gestes">{actions}</div>
     </li>
   );
 }
 
-/**
- * Les frais bancaires qu'une ligne porte (décision du 14 décembre 2026) : l'écriture que le
- * serveur a composée, au compte du rôle et à la TVA prouvée. Le geste inscrit les frais et leur
- * TVA mariée ; la TVA dit seulement qu'elle part avec eux.
- */
-function FraisPropose({
-  frais,
-  t,
-  locale,
-  inscrire,
-  enCours,
-}: {
-  frais: FraisProposes;
-  t: T;
-  locale: string;
-  inscrire: (() => void) | null;
-  enCours: boolean;
-}) {
-  return (
-    <span className="mt-1.5 block space-y-1 border-s-2 border-border ps-2">
-      <span className="block text-[11.5px]">
-        {t(inscrire ? "cab.banque.frais.propose" : "cab.banque.frais.tva_mariee")}
-      </span>
-      {frais.lignes.map((x) => (
-        <span key={x.account_code} className="num block text-[10.5px] text-muted-foreground">
-          {x.account_code} ·{" "}
-          {x.debit !== "0"
-            ? `${t("pme.journal.debit")} ${montant(x.debit, locale)}`
-            : `${t("pme.journal.credit")} ${montant(x.credit, locale)}`}
-          {x.tax_code ? ` · ${x.tax_code}` : ""}
-        </span>
-      ))}
-      {inscrire ? (
-        <button
-          type="button"
-          disabled={enCours}
-          onClick={inscrire}
-          className="inline-block text-[10px] font-semibold uppercase tracking-[0.12em] underline underline-offset-4 disabled:opacity-40"
-        >
-          {t(frais.mariee ? "cab.banque.frais.inscrire_avec_tva" : "cab.banque.frais.inscrire")}
-        </button>
-      ) : null}
-    </span>
-  );
-}
-
-/**
- * La facture qu'une ligne sans vis-à-vis règle, et l'écriture que son
- * règlement inscrira — proposées par le Socle (`reglementsDesLignes`). Le
- * règlement s'inscrit sur la facture.
- */
-function ReglementPropose({
-  facture,
-  pieceId,
+/** Les lignes d'une écriture proposée : compte, sens, montant. */
+function LignesProposees({
   lignes,
   t,
   locale,
 }: {
-  facture: string;
-  pieceId: string;
-  lignes: ReadonlyArray<{ account_code: string; debit: string; credit: string }>;
+  lignes: ReadonlyArray<{
+    account_code: string;
+    debit: string;
+    credit: string;
+    tax_code?: string | null;
+  }>;
   t: T;
   locale: string;
 }) {
   return (
-    <span className="mt-1.5 block space-y-1 border-s-2 border-border ps-2">
-      <span className="block text-[11.5px]">{t("cab.banque.reglement.propose", { facture })}</span>
-      <span className="sr-only">{t("cab.banque.reglement.ecriture")}</span>
+    <ul className="cb-fen-liste">
       {lignes.map((x) => (
-        <span key={x.account_code} className="num block text-[10.5px] text-muted-foreground">
-          {x.account_code} ·{" "}
-          {x.debit !== "0"
-            ? `${t("pme.journal.debit")} ${montant(x.debit, locale)}`
-            : `${t("pme.journal.credit")} ${montant(x.credit, locale)}`}
-        </span>
+        <li key={x.account_code}>
+          <span className="num">
+            {x.account_code}
+            {x.tax_code ? ` · ${x.tax_code}` : ""}
+          </span>
+          <span className="num">
+            {x.debit !== "0"
+              ? `${t("cab.jdj.col.debit")} ${montant(x.debit, locale)}`
+              : `${t("cab.jdj.col.credit")} ${montant(x.credit, locale)}`}
+          </span>
+        </li>
       ))}
-      <Link
-        to="/cabinet/piece/$pieceId"
-        params={{ pieceId }}
-        className="inline-block text-[10px] font-semibold uppercase tracking-[0.12em] underline underline-offset-4"
-      >
-        {t("cab.banque.reglement.ouvrir")}
-      </Link>
-    </span>
+    </ul>
   );
 }
 
 function CabinetRapprochement() {
   const { t, locale } = useI18n();
-  const { org } = useCabinet();
-  const dossierCourant = useDossierCourant();
   const qc = useQueryClient();
-  const [tenantId, setTenantId] = useState<string | null>(null);
   const [compteId, setCompteId] = useState<string | null>(null);
   // Le mois du cabinet, à son fuseau, tant que le comptable n'en choisit pas un autre.
   const moisDuCabinet = useMoisDuCabinet();
   const [periodeChoisie, setPeriod] = useState<string | null>(null);
   const [csv, setCsv] = useState("");
-  const [importOuvert, setImportOuvert] = useState(false);
+  // Le volet ouvert : l'import, les propositions, ou la fiche d'une ligne du relevé.
+  const [volet, setVolet] = useState<"import" | "rapprocher" | { ligneId: string } | null>(null);
   const [importInfo, setImportInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unmatch, setUnmatch] = useState<{ ligneId: string; motifId: string; note: string } | null>(
     null,
   );
-  const [ouverts, setOuverts] = useState<Record<string, boolean>>({});
-  const basculer = (cle: string) => setOuverts((s) => ({ ...s, [cle]: !s[cle] }));
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
-  const rows = clients.data ?? [];
-  const client =
-    rows.find((c) => c.tenantId === tenantId) ??
-    // Sans choix ici, l'onglet s'ouvre sur le dossier courant du cabinet.
-    rows.find((c) => c.tenantId === dossierCourant?.id) ??
-    rows[0] ??
-    null;
+  // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
+  const { clients: rows, chargement: clientsEnCours, dossier } = useDossierDesLivres();
+  const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
 
   const pack = useQuery({
     queryKey: ["pack", client?.jurisdiction],
@@ -507,11 +413,6 @@ function CabinetRapprochement() {
     queryFn: () => office().banque.lettrages(client!.tenantId),
     enabled: !!client,
   });
-  const audit = useQuery({
-    queryKey: ["banque-audit", client?.tenantId],
-    queryFn: () => office().banque.audit(client!.tenantId),
-    enabled: !!client,
-  });
 
   /** L'appariement est déterministe : le Socle décide, l'écran ne fait que montrer. */
   const result = useMemo(() => {
@@ -552,7 +453,6 @@ function CabinetRapprochement() {
     void qc.invalidateQueries({ queryKey: ["banque-book", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-etat", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-journal", client?.tenantId] });
-    void qc.invalidateQueries({ queryKey: ["banque-audit", client?.tenantId] });
     // Les frais se recomposent sur les lignes ouvertes : un import, un lettrage les change.
     void qc.invalidateQueries({ queryKey: ["banque-frais", client?.tenantId] });
   };
@@ -662,9 +562,9 @@ function CabinetRapprochement() {
   const motifRows = motifs.data ?? [];
   const motifById = new Map([...(motifsDeRetour.data ?? []), ...motifRows].map((m) => [m.id, m]));
   const actifs = (etat.data ?? []).filter((e) => e.active);
+  const actifParLigne = new Map(actifs.map((e) => [e.ligneId, e]));
   const ouvertes = lignesRows.filter((l) => l.status === "ouverte");
   const nonLettrees = bookRows.filter((b) => !b.lettree);
-  const rapprochees = lignesRows.filter((l) => l.status === "rapprochee").length;
   const decimals = params.data?.moneyDecimals;
   const devise = compte?.devise || client?.currency || "";
   // Sans pack, la lecture des paramètres n'est jamais lancée : elle resterait
@@ -722,14 +622,20 @@ function CabinetRapprochement() {
   /** Les frais : une TVA mariée s'inscrit avec ses frais, par le bouton des frais. */
   const frais = new Map((fraisProposes.data ?? []).map((f) => [f.ligneId, f]));
 
-  /* ---- formats */
-  const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
+  /* ---- le relevé de la période, du plus récent au plus ancien, comme la maquette */
+  const releve = lignesRows
+    .filter((l) => l.at.startsWith(period))
+    .sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  // Les mois qu'on peut ouvrir : ceux du relevé, le mois du cabinet et le mois ouvert.
+  const moisDuReleve = [
+    ...new Set([period, moisDuCabinet, ...lignesRows.map((l) => l.at.slice(0, 7))]),
+  ].sort((x, y) => (x < y ? 1 : x > y ? -1 : 0));
+  const pairParLigne = new Map((result?.paires ?? []).map((p) => [p.bank_id, p]));
+  const rapprocheesDuMois = releve.filter((l) => l.status === "rapprochee").length;
+  const aClasserDuMois = releve.filter((l) => l.status === "ouverte").length;
+  const ligneOuverte =
+    volet && typeof volet === "object" ? (bankById.get(volet.ligneId) ?? null) : null;
+
   const horodatage = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
       day: "2-digit",
@@ -738,199 +644,245 @@ function CabinetRapprochement() {
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(iso));
-  const moisLong = new Intl.DateTimeFormat(locale, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${period}-01T00:00:00Z`));
-  const pourcent = (n: number, total: number) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(n / total);
 
-  const kicker = compte
-    ? [compte.label, compte.iban, moisLong].filter(Boolean).join(" · ")
-    : t("cab.banque.noaccount");
+  const nomDuMois = (mois: string) =>
+    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${mois}-01T00:00:00Z`),
+    );
 
-  const kpis = [
-    {
-      key: "releve",
-      label: t("cab.banque.kpi.releve"),
-      value: totaux ? montant(totaux.bank, locale) : "—",
-      ctx: `${devise} · ${t("cab.banque.kpi.releve.ctx", { count: ouvertes.length })}`,
-      tone: "",
-    },
-    {
-      key: "book",
-      label: t("cab.banque.kpi.book"),
-      value: totaux ? montant(totaux.book, locale) : "—",
-      ctx: `${devise} · ${t("cab.banque.kpi.book.ctx", { count: nonLettrees.length })}`,
-      tone: "",
-    },
-    {
-      key: "ecart",
-      label: t("cab.banque.ecart"),
-      value: totaux ? montant(totaux.ecart, locale) : "—",
-      ctx: `${devise} · ${t("cab.banque.kpi.ecart.ctx")}`,
-      tone: totaux ? (estNul(totaux.ecart, decimals) ? "text-signal-ok" : "text-signal-warn") : "",
-    },
-    {
-      key: "taux",
-      label: t("cab.banque.kpi.rapprochees"),
-      value: lignesRows.length > 0 ? pourcent(rapprochees, lignesRows.length) : "—",
-      ctx:
-        lignesRows.length > 0
-          ? t("cab.banque.kpi.rapprochees.ctx", { n: rapprochees, count: lignesRows.length })
-          : t("cab.banque.nolines"),
-      tone: rapprochees > 0 ? "text-signal-ok" : "",
-    },
-  ];
+  /** L'état d'une ligne, dans les mots de la maquette : lettrée, à lettrer, à classer. */
+  const etatDe = (l: BankStatementLine): { ton: TonDuLivre; texte: string } =>
+    l.status === "rapprochee"
+      ? { ton: "ok", texte: t("cab.banque.action.lettre") }
+      : l.status === "ignoree"
+        ? { ton: "az", texte: t("cab.banque.status.ignoree") }
+        : pairParLigne.has(l.id)
+          ? { ton: "am", texte: t("cab.banque.geste.alettrer") }
+          : { ton: "am", texte: t("cab.banque.geste.aclasser") };
 
-  const champ =
-    "border border-border bg-card px-3 py-2 text-[13px] font-normal normal-case tracking-normal";
-  const etiquette =
-    "flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide";
-  const boutonPierre =
-    "border border-border bg-card px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-50";
+  const champ = "cb-champ-bloc";
+  const erreurVisible = error ? (
+    <p role="alert" className="cb-fen-alerte">
+      {error}
+    </p>
+  ) : null;
+  const ignorerLa = (ligneId: string) => (
+    <button
+      type="button"
+      className="cb-bouton"
+      data-petit=""
+      disabled={ignorer.isPending}
+      onClick={() => ignorer.mutate(ligneId)}
+    >
+      {t("cab.banque.ignore")}
+    </button>
+  );
+  const lettrerLa = (p: NonNullable<typeof result>["paires"][number]) => (
+    <button
+      type="button"
+      className="cb-bouton"
+      data-plein=""
+      data-petit=""
+      disabled={lettrer.isPending || !pack.data}
+      onClick={() => lettrer.mutate(p)}
+    >
+      {t("cab.banque.match")}
+    </button>
+  );
+  const fermer = () => {
+    setVolet(null);
+    setUnmatch(null);
+    setError(null);
+  };
 
   return (
-    <div className="cab-lisible space-y-8">
-      {/* ---- masthead */}
-      <EnTeteCabinet
-        surtitre={<>{kicker}</>}
-        titre={<>{t("cab.banque.title")}</>}
-        actions={
+    <div className="cb-page">
+      <EnteteDesLivres
+        comptes={{ "/cabinet/rapprochement": aClasserDuMois }}
+        gestes={
           <>
-            {rows.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <ClientPicker
-                  label={t("cab.queue.client")}
-                  clients={rows}
-                  value={client?.tenantId ?? null}
-                  onChange={(id) => {
-                    setTenantId(id);
-                    const choisi = rows.find((c) => c.tenantId === id);
-                    if (choisi) ecrireDossierCourant({ id: choisi.tenantId, name: choisi.name });
-                    setCompteId(null);
-                    setImportInfo(null);
-                    setError(null);
-                    setUnmatch(null);
-                  }}
-                />
-                {compteRows.length > 0 ? (
-                  <label className={etiquette}>
-                    <span className="text-muted-foreground">{t("cab.banque.account")}</span>
-                    <select
-                      value={compte?.id ?? ""}
-                      onChange={(e) => setCompteId(e.target.value)}
-                      className={champ}
-                    >
-                      {compteRows.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                <label className={etiquette}>
-                  <span className="text-muted-foreground">{t("pme.tva.period")}</span>
-                  <input
-                    type="month"
-                    value={period}
-                    onChange={(e) => e.target.value && setPeriod(e.target.value)}
-                    className={cn("num", champ)}
-                  />
-                </label>
-                {compteRows.length > 0 && !ouvrirCompte ? (
-                  <button
-                    type="button"
-                    onClick={() => setOuvrirCompte(true)}
-                    className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
-                  >
-                    {t("cab.banque.newaccount")}
-                  </button>
-                ) : null}
-                {compte ? (
-                  <button
-                    type="button"
-                    onClick={() => setImportOuvert((v) => !v)}
-                    aria-expanded={importOuvert}
-                    className={boutonPierre}
-                  >
-                    {t("cab.banque.import")}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            <button
+              type="button"
+              className="cb-bouton"
+              disabled={!compte}
+              onClick={() => setVolet("rapprocher")}
+            >
+              {t("cab.banque.rapprocher")}
+            </button>
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein=""
+              disabled={!client}
+              onClick={() => setVolet("import")}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("cab.banque.import")}
+            </button>
           </>
         }
       />
 
-      {rows.length === 0 ? (
-        <EmptyState>{t("cab.clients.empty")}</EmptyState>
-      ) : (
-        <>
-          {error ? (
-            <p
-              className="border border-s-2 border-border border-s-signal-stop bg-card px-3 py-2 text-[13px]"
-              role="alert"
-            >
-              {error}
-            </p>
-          ) : null}
-          {/* Sans pack, aucune tolérance ne se lit : le lettrage attend, et on le dit. */}
-          {pack.isSuccess && pack.data === null ? (
-            <p
-              className="border border-s-2 border-border border-s-marigold bg-card px-3 py-2 text-[13px]"
-              role="alert"
-            >
-              {t("cab.banque.sansPack")}
-            </p>
-          ) : null}
+      {/* Sans pack, aucune tolérance ne se lit : le lettrage attend, et on le dit. */}
+      {pack.isSuccess && pack.data === null ? (
+        <p role="alert" className="cb-fen-alerte">
+          {t("cab.banque.sansPack")}
+        </p>
+      ) : null}
 
-          {/* ---- ouvrir un compte : offert dans l'état vide, et sur demande
-                 quand il y en a déjà — un dossier a plusieurs banques. */}
-          {compteRows.length === 0 || ouvrirCompte ? (
-            <section className="space-y-3 border border-border bg-card p-4">
-              <SectionTitle>{t("cab.banque.newaccount")}</SectionTitle>
-              {compteRows.length === 0 ? (
-                <p className="text-[12.5px] text-text-2">{t("cab.banque.noaccount")}</p>
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-3">
+      <TuilesDuLivre
+        tuiles={[
+          {
+            cle: "lignes",
+            intitule:
+              compteRows.length > 1 ? (
+                <label className="cb-tuile-choix">
+                  {t("cab.banque.lines")}
+                  <span className="sr-only">{t("cab.banque.account")}</span>
+                  <select value={compte?.id ?? ""} onChange={(e) => setCompteId(e.target.value)}>
+                    {compteRows.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                t("cab.banque.lines")
+              ),
+            valeur: compte ? releve.length : "—",
+          },
+          {
+            cle: "rapprochees",
+            intitule: t("cab.banque.kpi.rapprochees"),
+            valeur: compte ? rapprocheesDuMois : "—",
+            ton: rapprocheesDuMois > 0 ? "ok" : undefined,
+          },
+          {
+            cle: "aclasser",
+            intitule: t("cab.banque.geste.aclasser"),
+            valeur: compte ? aClasserDuMois : "—",
+            ton: aClasserDuMois > 0 ? "am" : undefined,
+          },
+          {
+            cle: "ecart",
+            intitule: (
+              <label className="cb-tuile-choix">
+                {t("cab.banque.ecart")}
+                <span className="sr-only">{t("pme.tva.period")}</span>
+                <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+                  {moisDuReleve.map((m) => (
+                    <option key={m} value={m}>
+                      {nomDuMois(m)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ),
+            valeur: totaux ? montant(sansSigne(totaux.ecart), locale) : "—",
+            ton: totaux && !estNul(totaux.ecart, decimals) ? "am" : undefined,
+          },
+        ]}
+      />
+
+      {clientsEnCours || (!!client && comptes.isPending) || chargement ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : !client ? (
+        <p className="cb-vide">{t("cab.clients.empty")}</p>
+      ) : !compte ? (
+        <p className="cb-vide">{t("cab.banque.noaccount")}</p>
+      ) : releve.length === 0 ? (
+        <p className="cb-vide">{t("cab.banque.nolines")}</p>
+      ) : (
+        <TableauDuLivre
+          legende={t("cab.banque.lines")}
+          colonnes={[
+            { titre: t("cab.stocks.date"), largeur: "90px" },
+            { titre: t("cab.banque.label"), largeur: "minmax(0,1.6fr)" },
+            { titre: t("cab.jdj.col.debit"), largeur: "130px", fin: true, chiffres: true },
+            { titre: t("cab.jdj.col.credit"), largeur: "130px", fin: true, chiffres: true },
+            { titre: t("cab.banque.action"), largeur: "140px", fin: true },
+          ]}
+          lignes={releve.map((l) => {
+            const e = etatDe(l);
+            const sortie = l.montant.trim().startsWith("-");
+            return {
+              cle: l.id,
+              onOuvrir: () => {
+                setUnmatch(null);
+                setError(null);
+                setVolet({ ligneId: l.id });
+              },
+              cellules: [
+                <span key="d" className="num">
+                  {jourEtMois(l.at, locale)}
+                </span>,
+                <span key="l" dir="auto">
+                  {l.label}
+                </span>,
+                sortie ? montant(sansSigne(l.montant), locale) : "",
+                sortie ? "" : montant(l.montant, locale),
+                <EtatDuLivre key="e" ton={e.ton}>
+                  {e.texte}
+                </EtatDuLivre>,
+              ],
+            };
+          })}
+        />
+      )}
+
+      {/* ---- importer un relevé : le compte, puis le fichier */}
+      {volet === "import" && client ? (
+        <FenetreDuGeste
+          titre={t("cab.banque.import")}
+          lede={t("cab.banque.csvhint")}
+          onFermer={fermer}
+        >
+          <div className="flex flex-col gap-4">
+            <label className={champ}>
+              {t("cab.banque.account")}
+              <select
+                value={compteRows.length === 0 || ouvrirCompte ? NOUVEAU : (compte?.id ?? "")}
+                onChange={(e) => {
+                  if (e.target.value === NOUVEAU) return setOuvrirCompte(true);
+                  setOuvrirCompte(false);
+                  setCompteId(e.target.value);
+                }}
+              >
+                {compteRows.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {[c.label, c.iban].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+                <option value={NOUVEAU}>{t("cab.banque.newaccount")}</option>
+              </select>
+            </label>
+            {compteRows.length === 0 || ouvrirCompte ? (
+              <>
                 {[
                   {
                     key: "label",
                     libelle: t("cab.banque.newaccount.label"),
                     valeur: nouveauLabel,
                     poser: setNouveauLabel,
-                    mono: false,
                   },
                   {
                     key: "code",
                     libelle: t("cab.banque.newaccount.code"),
                     valeur: nouveauCode,
                     poser: setNouveauCode,
-                    mono: true,
                   },
                   {
                     key: "iban",
                     libelle: t("cab.banque.newaccount.iban"),
                     valeur: nouveauIban,
                     poser: setNouveauIban,
-                    mono: true,
                   },
                 ].map((c) => (
-                  /*
-                   * Un type et une étiquette liée par son identifiant : l'audit
-                   * d'accessibilité du 11 novembre 2026 ne trouvait ni l'un ni l'autre.
-                   */
-                  <label
-                    key={c.key}
-                    htmlFor={`nouveau-compte-${c.key}`}
-                    className="flex flex-col gap-1"
-                  >
-                    <span className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                      {c.libelle}
-                    </span>
+                  <label key={c.key} htmlFor={`nouveau-compte-${c.key}`} className={champ}>
+                    {c.libelle}
                     <input
                       id={`nouveau-compte-${c.key}`}
                       name={`nouveau-compte-${c.key}`}
@@ -939,587 +891,365 @@ function CabinetRapprochement() {
                       value={c.valeur}
                       onChange={(e) => c.poser(e.target.value)}
                       inputMode={c.key === "code" ? "numeric" : undefined}
-                      className={cn(
-                        "border border-border bg-background px-2.5 py-2 text-[13px]",
-                        c.mono && "num",
-                      )}
+                      className={c.key === "label" ? undefined : "num"}
                     />
                   </label>
                 ))}
-              </div>
-              <div className="flex gap-2">
-                <ActionButton
-                  variant="ink"
-                  onClick={() => creerCompte.mutate()}
-                  disabled={!client || !compteValide || creerCompte.isPending}
-                >
-                  {t("cab.banque.newaccount.create")}
-                </ActionButton>
-                {compteRows.length > 0 ? (
-                  <ActionButton onClick={() => setOuvrirCompte(false)}>
-                    {t("common.cancel")}
-                  </ActionButton>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
-
-          {compte ? (
-            <>
-              {/* ---- l'import, derrière le bouton du masthead */}
-              {importOuvert ? (
-                <section className="space-y-3 border border-border bg-card p-4">
-                  <SectionTitle
-                    action={
-                      <button
-                        type="button"
-                        onClick={() => setImportOuvert(false)}
-                        className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground"
-                      >
-                        {t("common.cancel")}
-                      </button>
-                    }
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-plein=""
+                    onClick={() => creerCompte.mutate()}
+                    disabled={!compteValide || creerCompte.isPending}
                   >
-                    {t("cab.banque.import")}
-                  </SectionTitle>
-                  <p className="text-[12.5px] text-text-2">{t("cab.banque.csvhint")}</p>
+                    {t("cab.banque.newaccount.create")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <label className={champ}>
+                  {t("cab.banque.lines")}
                   <textarea
                     value={csv}
                     onChange={(e) => setCsv(e.target.value)}
-                    rows={5}
+                    rows={8}
                     spellCheck={false}
-                    aria-label={t("cab.banque.import")}
-                    className="num w-full border border-border bg-background p-2 text-[12px]"
+                    className="num"
                   />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <ActionButton
-                      variant="ink"
-                      disabled={importer.isPending || csv.trim().length === 0}
-                      onClick={() => importer.mutate()}
+                </label>
+                {importInfo ? <p className="cb-fen-note num">{importInfo}</p> : null}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-plein=""
+                    disabled={importer.isPending || csv.trim().length === 0}
+                    onClick={() => importer.mutate()}
+                  >
+                    {t("cab.banque.importrun")}
+                  </button>
+                </div>
+              </>
+            )}
+            {erreurVisible}
+          </div>
+        </FenetreDuGeste>
+      ) : null}
+
+      {/* ---- rapprocher : ce que le moteur propose, et ce qui reste sans vis-à-vis */}
+      {volet === "rapprocher" && compte ? (
+        <FenetreDuGeste
+          large
+          titre={t("cab.banque.rapprocher")}
+          lede={
+            params.data
+              ? t("cab.banque.tolerances", {
+                  days: params.data.rapprochementToleranceJours,
+                  amount: montant(params.data.rapprochementToleranceMontant, locale),
+                  currency: devise,
+                })
+              : undefined
+          }
+          onFermer={fermer}
+        >
+          <div className="flex flex-col gap-4">
+            <p className="cb-fen-rubrique">{t("cab.banque.suggest")}</p>
+            {!result || result.paires.length === 0 ? (
+              <p className="cb-fen-note">{t("cab.banque.nopair")}</p>
+            ) : (
+              <ul className="cb-paires">
+                {result.paires.map((p) => (
+                  <Paire
+                    key={`${p.bank_id}-${p.book_id}`}
+                    bank={bankById.get(p.bank_id)}
+                    book={bookById.get(p.book_id)}
+                    score={p.score}
+                    ecartMontant={p.ecart_montant}
+                    ecartJours={p.ecart_jours}
+                    decimals={decimals}
+                    t={t}
+                    locale={locale}
+                    actions={
+                      <>
+                        {ignorerLa(p.bank_id)}
+                        {lettrerLa(p)}
+                      </>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+            <p className="cb-fen-rubrique">{t("cab.banque.orphansbook")}</p>
+            {orphelinesLivre.length === 0 ? (
+              <p className="cb-fen-note">
+                {bookRows.length === 0 ? t("cab.banque.nobook") : t("cab.banque.noorphansbook")}
+              </p>
+            ) : (
+              <ul className="cb-fen-liste">
+                {orphelinesLivre.map((b) => (
+                  <li key={b.id}>
+                    <span className="min-w-0 truncate" dir="auto">
+                      <EcritureRef book={b} titre={t("cab.banque.openpiece")} />
+                    </span>
+                    <span className="num">
+                      {dateEnChiffres(b.at, locale)} · {montant(b.montant, locale)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {erreurVisible}
+          </div>
+        </FenetreDuGeste>
+      ) : null}
+
+      {/* ---- la fiche d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
+      {ligneOuverte && compte ? (
+        <FenetreDuGeste
+          large
+          titre={ligneOuverte.label}
+          lede={
+            <span className="num">
+              {[
+                dateEnChiffres(ligneOuverte.at, locale),
+                ligneOuverte.reference
+                  ? t("cab.banque.pair.ref", { ref: ligneOuverte.reference })
+                  : null,
+                `${montant(ligneOuverte.montant, locale)} ${devise}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          }
+          onFermer={fermer}
+        >
+          <div className="flex flex-col gap-4">
+            <div>
+              <EtatDuLivre ton={etatDe(ligneOuverte).ton}>{etatDe(ligneOuverte).texte}</EtatDuLivre>
+            </div>
+            {ligneOuverte.status === "ouverte" ? (
+              pairParLigne.has(ligneOuverte.id) ? (
+                <ul className="cb-paires">
+                  <Paire
+                    bank={ligneOuverte}
+                    book={bookById.get(pairParLigne.get(ligneOuverte.id)!.book_id)}
+                    score={pairParLigne.get(ligneOuverte.id)!.score}
+                    ecartMontant={pairParLigne.get(ligneOuverte.id)!.ecart_montant}
+                    ecartJours={pairParLigne.get(ligneOuverte.id)!.ecart_jours}
+                    decimals={decimals}
+                    t={t}
+                    locale={locale}
+                    actions={
+                      <>
+                        {ignorerLa(ligneOuverte.id)}
+                        {lettrerLa(pairParLigne.get(ligneOuverte.id)!)}
+                      </>
+                    }
+                  />
+                </ul>
+              ) : reglements.has(ligneOuverte.id) ? (
+                <>
+                  <p className="cb-fen-rubrique">
+                    {t("cab.banque.reglement.propose", {
+                      facture:
+                        [
+                          reglements.get(ligneOuverte.id)!.facture.reference,
+                          reglements.get(ligneOuverte.id)!.facture.tiers,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") ||
+                        dateEnChiffres(reglements.get(ligneOuverte.id)!.facture.date, locale),
+                    })}
+                  </p>
+                  <span className="sr-only">{t("cab.banque.reglement.ecriture")}</span>
+                  <LignesProposees
+                    lignes={lignesDuReglement(
+                      ligneOuverte,
+                      reglements.get(ligneOuverte.id)!.facture,
+                      compte.accountCode,
+                    )}
+                    t={t}
+                    locale={locale}
+                  />
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {ignorerLa(ligneOuverte.id)}
+                    <Link
+                      to="/cabinet/piece/$pieceId"
+                      params={{ pieceId: reglements.get(ligneOuverte.id)!.facture.pieceId }}
+                      className="cb-bouton"
+                      data-plein=""
+                      data-petit=""
                     >
-                      {t("cab.banque.importrun")}
-                    </ActionButton>
-                    {importInfo ? (
-                      <span className="num text-[12px] text-muted-foreground">{importInfo}</span>
+                      {t("cab.banque.reglement.ouvrir")}
+                    </Link>
+                  </div>
+                </>
+              ) : frais.has(ligneOuverte.id) ? (
+                <>
+                  <p className="cb-fen-rubrique">
+                    {t(
+                      frais.get(ligneOuverte.id)!.porteLeGeste
+                        ? "cab.banque.frais.propose"
+                        : "cab.banque.frais.tva_mariee",
+                    )}
+                  </p>
+                  <LignesProposees
+                    lignes={frais.get(ligneOuverte.id)!.lignes}
+                    t={t}
+                    locale={locale}
+                  />
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {ignorerLa(ligneOuverte.id)}
+                    {frais.get(ligneOuverte.id)!.porteLeGeste ? (
+                      <button
+                        type="button"
+                        className="cb-bouton"
+                        data-plein=""
+                        data-petit=""
+                        disabled={inscrireLesFrais.isPending}
+                        onClick={() => inscrireLesFrais.mutate(ligneOuverte.id)}
+                      >
+                        {t(
+                          frais.get(ligneOuverte.id)!.mariee
+                            ? "cab.banque.frais.inscrire_avec_tva"
+                            : "cab.banque.frais.inscrire",
+                        )}
+                      </button>
                     ) : null}
                   </div>
-                </section>
-              ) : null}
-
-              {/* ---- les chiffres */}
-              <div className="grid gap-px border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-                {kpis.map((k) => (
-                  <div key={k.key} className="bg-card px-4 py-4">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                      {k.label}
-                    </p>
-                    <p
-                      className={cn(
-                        "num mt-3 whitespace-nowrap text-[26px] font-medium leading-none tracking-tight",
-                        k.tone,
-                      )}
-                    >
-                      {k.value}
-                    </p>
-                    <p className="num mt-2.5 text-[11px] text-muted-foreground">{k.ctx}</p>
-                  </div>
-                ))}
-              </div>
-
-              {/* ---- les appariements proposés */}
-              <section className="space-y-3">
-                <SectionTitle
-                  action={
-                    params.data ? (
-                      <span className="num text-[10.5px] text-muted-foreground">
-                        {t("cab.banque.tolerances", {
-                          days: params.data.rapprochementToleranceJours,
-                          amount: montant(params.data.rapprochementToleranceMontant, locale),
-                          currency: devise,
-                        })}
-                      </span>
-                    ) : null
-                  }
-                >
-                  {t("cab.banque.suggest")}
-                </SectionTitle>
-                {chargement ? (
-                  <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-                ) : !result || result.paires.length === 0 ? (
-                  <EmptyState>{t("cab.banque.nopair")}</EmptyState>
-                ) : (
-                  <ul className="space-y-2">
-                    {result.paires.map((p) => (
-                      <CarteAppariement
-                        key={`${p.bank_id}-${p.book_id}`}
-                        bank={bankById.get(p.bank_id)}
-                        book={bookById.get(p.book_id)}
-                        score={p.score}
-                        ecartMontant={p.ecart_montant}
-                        ecartJours={p.ecart_jours}
-                        decimals={decimals}
-                        t={t}
-                        locale={locale}
-                        dateCourte={dateCourte}
-                        actions={
-                          <>
-                            <ActionButton
-                              variant="ink"
-                              disabled={lettrer.isPending || !pack.data}
-                              onClick={() => lettrer.mutate(p)}
-                            >
-                              {t("cab.banque.match")}
-                            </ActionButton>
-                            <ActionButton
-                              disabled={ignorer.isPending}
-                              onClick={() => ignorer.mutate(p.bank_id)}
-                            >
-                              {t("cab.banque.ignore")}
-                            </ActionButton>
-                          </>
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              {/* ---- ce qui reste sans vis-à-vis */}
-              <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
-                <section>
-                  <SectionTitle>{t("cab.banque.orphansbank")}</SectionTitle>
-                  {chargement ? (
-                    <p className="mt-3 text-sm text-muted-foreground">{t("common.loading")}</p>
-                  ) : orphelinesBanque.length === 0 ? (
-                    <p className="mt-3 text-[12.5px] text-muted-foreground">
-                      {t("cab.banque.noorphansbank")}
-                    </p>
-                  ) : (
-                    <ul className="mt-3 grid gap-px border border-border bg-border">
-                      {orphelinesBanque.map((l) => (
-                        <li
-                          key={l.id}
-                          className="flex min-w-0 items-baseline justify-between gap-3 bg-card px-3 py-2 text-[12.5px]"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate">{l.label}</span>
-                            <span className="num block text-[10.5px] text-muted-foreground">
-                              {dateCourte(l.at)}
-                              {l.reference
-                                ? ` · ${t("cab.banque.pair.ref", { ref: l.reference })}`
-                                : ""}
-                            </span>
-                            {reglements.has(l.id) && compte ? (
-                              <ReglementPropose
-                                facture={
-                                  [
-                                    reglements.get(l.id)!.facture.reference,
-                                    reglements.get(l.id)!.facture.tiers,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ") || dateCourte(reglements.get(l.id)!.facture.date)
-                                }
-                                pieceId={reglements.get(l.id)!.facture.pieceId}
-                                lignes={lignesDuReglement(
-                                  l,
-                                  reglements.get(l.id)!.facture,
-                                  compte.accountCode,
-                                )}
-                                t={t}
-                                locale={locale}
-                              />
-                            ) : frais.has(l.id) ? (
-                              <FraisPropose
-                                frais={frais.get(l.id)!}
-                                t={t}
-                                locale={locale}
-                                inscrire={
-                                  frais.get(l.id)!.porteLeGeste
-                                    ? () => inscrireLesFrais.mutate(l.id)
-                                    : null
-                                }
-                                enCours={inscrireLesFrais.isPending}
-                              />
-                            ) : null}
-                          </span>
-                          <span className="flex shrink-0 items-baseline gap-3">
-                            <span className="num whitespace-nowrap text-[12px] font-medium">
-                              {montant(l.montant, locale)}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={ignorer.isPending}
-                              onClick={() => ignorer.mutate(l.id)}
-                              className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground disabled:opacity-40"
-                            >
-                              {t("cab.banque.ignore")}
-                            </button>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-                <section>
-                  <SectionTitle>{t("cab.banque.orphansbook")}</SectionTitle>
-                  {chargement ? (
-                    <p className="mt-3 text-sm text-muted-foreground">{t("common.loading")}</p>
-                  ) : orphelinesLivre.length === 0 ? (
-                    <p className="mt-3 text-[12.5px] text-muted-foreground">
-                      {bookRows.length === 0
-                        ? t("cab.banque.nobook")
-                        : t("cab.banque.noorphansbook")}
-                    </p>
-                  ) : (
-                    <ul className="mt-3 grid gap-px border border-border bg-border">
-                      {orphelinesLivre.map((b) => (
-                        <li
-                          key={b.id}
-                          className="flex min-w-0 items-baseline justify-between gap-3 bg-card px-3 py-2 text-[12.5px]"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate">
-                              <EcritureRef book={b} titre={t("cab.banque.openpiece")} />
-                            </span>
-                            <span className="num block text-[10.5px] text-muted-foreground">
-                              {dateCourte(b.at)}
-                              {b.journal ? ` · ${b.journal}` : ""}
-                            </span>
-                          </span>
-                          <span className="num shrink-0 whitespace-nowrap text-[12px] font-medium">
-                            {montant(b.montant, locale)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-
-              {/* ---- les appariements retenus : on délettre avec un motif */}
-              <section className="space-y-3">
-                <SectionTitle
-                  action={
-                    <span className="num text-[10.5px] text-muted-foreground">
-                      {t("cab.banque.lignes.count", { count: actifs.length })}
-                    </span>
-                  }
-                >
-                  {t("cab.banque.matched")}
-                </SectionTitle>
-                {actifs.length === 0 ? (
-                  <EmptyState>{t("cab.banque.nomatched")}</EmptyState>
-                ) : (
-                  <ul className="space-y-2">
-                    {actifs.map((e) => {
-                      const open = unmatch?.ligneId === e.ligneId;
-                      const motif = open ? motifById.get(unmatch!.motifId) : undefined;
-                      return (
-                        <CarteAppariement
-                          key={e.ligneId}
-                          bank={bankById.get(e.ligneId)}
-                          book={bookById.get(e.ecritureId)}
-                          score={e.score}
-                          ecartMontant={e.ecartMontant}
-                          ecartJours={e.ecartJours}
-                          decimals={decimals}
-                          t={t}
-                          locale={locale}
-                          dateCourte={dateCourte}
-                          actions={
-                            open ? (
-                              <div className="w-full min-w-[220px] space-y-2">
-                                <select
-                                  aria-label={t("cab.banque.motif")}
-                                  value={unmatch!.motifId}
-                                  onChange={(ev) =>
-                                    setUnmatch({ ...unmatch!, motifId: ev.target.value })
-                                  }
-                                  className="w-full border border-border bg-card px-2 py-1.5 text-[12px]"
-                                >
-                                  <option value="">—</option>
-                                  {motifRows.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                      {m.label}
-                                    </option>
-                                  ))}
-                                </select>
-                                {motif?.requiresNote ? (
-                                  <input
-                                    aria-label={t("cab.banque.note")}
-                                    aria-required="true"
-                                    aria-describedby={`note-requise-${e.ligneId}`}
-                                    value={unmatch!.note}
-                                    onChange={(ev) =>
-                                      setUnmatch({ ...unmatch!, note: ev.target.value })
-                                    }
-                                    className="w-full border border-border bg-card px-2 py-1.5 text-[12px]"
-                                    placeholder={t("cab.banque.note")}
-                                  />
-                                ) : null}
-                                {/* Le bouton reste inactif sans note : on dit pourquoi. */}
-                                {motif?.requiresNote && unmatch!.note.trim().length === 0 ? (
-                                  <p
-                                    id={`note-requise-${e.ligneId}`}
-                                    className="text-[11.5px] text-muted-foreground"
-                                  >
-                                    {t("cab.banque.note.requise")}
-                                  </p>
-                                ) : null}
-                                <div className="flex flex-wrap gap-1.5">
-                                  <ActionButton
-                                    variant="ink"
-                                    disabled={
-                                      delettrer.isPending ||
-                                      !unmatch!.motifId ||
-                                      (!!motif?.requiresNote && unmatch!.note.trim().length === 0)
-                                    }
-                                    onClick={() => delettrer.mutate(unmatch!)}
-                                  >
-                                    {t("cab.banque.unmatch")}
-                                  </ActionButton>
-                                  <ActionButton onClick={() => setUnmatch(null)}>
-                                    {t("common.cancel")}
-                                  </ActionButton>
-                                </div>
-                              </div>
-                            ) : (
-                              <ActionButton
-                                onClick={() =>
-                                  setUnmatch({ ligneId: e.ligneId, motifId: "", note: "" })
+                </>
+              ) : (
+                <>
+                  <p className="cb-fen-note">{t("cab.banque.nopair")}</p>
+                  <div className="flex justify-end">{ignorerLa(ligneOuverte.id)}</div>
+                </>
+              )
+            ) : ligneOuverte.status === "rapprochee" && actifParLigne.has(ligneOuverte.id) ? (
+              (() => {
+                const e = actifParLigne.get(ligneOuverte.id)!;
+                const open = unmatch?.ligneId === e.ligneId;
+                const motif = open ? motifById.get(unmatch!.motifId) : undefined;
+                return (
+                  <ul className="cb-paires">
+                    <Paire
+                      bank={ligneOuverte}
+                      book={bookById.get(e.ecritureId)}
+                      score={e.score}
+                      ecartMontant={e.ecartMontant}
+                      ecartJours={e.ecartJours}
+                      decimals={decimals}
+                      t={t}
+                      locale={locale}
+                      actions={
+                        open ? (
+                          <div className="flex w-full flex-col gap-2.5">
+                            <label className={champ}>
+                              {t("cab.banque.motif")}
+                              <select
+                                value={unmatch!.motifId}
+                                onChange={(ev) =>
+                                  setUnmatch({ ...unmatch!, motifId: ev.target.value })
                                 }
                               >
+                                <option value="">—</option>
+                                {motifRows.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            {motif?.requiresNote ? (
+                              <label className={champ}>
+                                {t("cab.banque.note")}
+                                <input
+                                  aria-required="true"
+                                  aria-describedby={`note-requise-${e.ligneId}`}
+                                  value={unmatch!.note}
+                                  onChange={(ev) =>
+                                    setUnmatch({ ...unmatch!, note: ev.target.value })
+                                  }
+                                />
+                              </label>
+                            ) : null}
+                            {/* Le bouton reste inactif sans note : on dit pourquoi. */}
+                            {motif?.requiresNote && unmatch!.note.trim().length === 0 ? (
+                              <p id={`note-requise-${e.ligneId}`} className="cb-fen-note">
+                                {t("cab.banque.note.requise")}
+                              </p>
+                            ) : null}
+                            <div className="flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                className="cb-bouton"
+                                data-petit=""
+                                onClick={() => setUnmatch(null)}
+                              >
+                                {t("common.cancel")}
+                              </button>
+                              <button
+                                type="button"
+                                className="cb-bouton"
+                                data-plein=""
+                                data-petit=""
+                                disabled={
+                                  delettrer.isPending ||
+                                  !unmatch!.motifId ||
+                                  (!!motif?.requiresNote && unmatch!.note.trim().length === 0)
+                                }
+                                onClick={() => delettrer.mutate(unmatch!)}
+                              >
                                 {t("cab.banque.unmatch")}
-                              </ActionButton>
-                            )
-                          }
-                        />
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-
-              {/* ---- le relevé complet, replié */}
-              <SectionRepliable
-                titre={t("cab.banque.lines")}
-                ouvert={!!ouverts["lignes"]}
-                onBascule={() => basculer("lignes")}
-                resume={
-                  <span className="num">
-                    {t("cab.banque.lignes.count", { count: lignesRows.length })}
-                  </span>
-                }
-              >
-                {lignes.isPending ? (
-                  <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-                ) : lignesRows.length === 0 ? (
-                  <EmptyState>{t("cab.banque.nolines")}</EmptyState>
-                ) : (
-                  <InkTable
-                    caption={t("cab.banque.lines")}
-                    head={[
-                      t("cab.stocks.date"),
-                      t("cab.banque.label"),
-                      t("cab.banque.amount"),
-                      t("cab.banque.reference"),
-                      t("cab.banque.status"),
-                      "",
-                    ]}
-                    empile
-                  >
-                    {lignesRows.map((l) => (
-                      <InkTableRow key={l.id}>
-                        <InkCell numeric>{dateCourte(l.at)}</InkCell>
-                        <InkCell label={t("cab.banque.label")}>{l.label}</InkCell>
-                        <InkCell numeric label={t("cab.banque.amount")}>
-                          {montant(l.montant, locale)}
-                        </InkCell>
-                        <InkCell numeric label={t("cab.banque.reference")}>
-                          {l.reference ?? "—"}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.status")}>
-                          <span
-                            className={cn(
-                              "border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                              l.status === "rapprochee"
-                                ? "border-foreground"
-                                : "border-border text-muted-foreground",
-                            )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cb-bouton"
+                            data-petit=""
+                            onClick={() =>
+                              setUnmatch({ ligneId: e.ligneId, motifId: "", note: "" })
+                            }
                           >
-                            {t(`cab.banque.status.${l.status}`)}
-                          </span>
-                        </InkCell>
-                        <InkCell>
-                          {l.status === "ouverte" ? (
-                            <ActionButton
-                              disabled={ignorer.isPending}
-                              onClick={() => ignorer.mutate(l.id)}
-                            >
-                              {t("cab.banque.ignore")}
-                            </ActionButton>
-                          ) : null}
-                        </InkCell>
-                      </InkTableRow>
-                    ))}
-                  </InkTable>
-                )}
-              </SectionRepliable>
+                            {t("cab.banque.unmatch")}
+                          </button>
+                        )
+                      }
+                    />
+                  </ul>
+                );
+              })()
+            ) : null}
 
-              {/* ---- les écritures du compte, repliées */}
-              <SectionRepliable
-                titre={t("cab.banque.booklines")}
-                ouvert={!!ouverts["ecritures"]}
-                onBascule={() => basculer("ecritures")}
-                resume={
-                  <span className="num">
-                    {t("cab.banque.ecritures.count", { count: bookRows.length })}
-                  </span>
-                }
-              >
-                {bookRows.length === 0 ? (
-                  <EmptyState>{t("cab.banque.nobook")}</EmptyState>
-                ) : (
-                  <InkTable
-                    caption={t("cab.banque.booklines")}
-                    head={[
-                      t("cab.stocks.date"),
-                      t("cab.banque.label"),
-                      t("cab.banque.amount"),
-                      t("cab.banque.piece"),
-                      t("cab.banque.status"),
-                    ]}
-                    empile
-                  >
-                    {bookRows.map((b) => (
-                      <InkTableRow key={b.id}>
-                        <InkCell numeric>{dateCourte(b.at)}</InkCell>
-                        <InkCell label={t("cab.banque.label")}>
-                          <EcritureRef book={b} titre={t("cab.banque.openpiece")} />
-                        </InkCell>
-                        <InkCell numeric label={t("cab.banque.amount")}>
-                          {montant(b.montant, locale)}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.piece")}>
-                          {b.pieceId ? (
-                            <Link
-                              to="/cabinet/piece/$pieceId"
-                              params={{ pieceId: b.pieceId }}
-                              className="underline decoration-dotted underline-offset-4"
-                            >
-                              {t("cab.banque.openpiece")}
-                            </Link>
-                          ) : (
-                            "—"
-                          )}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.status")}>
-                          {b.lettree ? (
-                            <span className="border border-foreground px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                              {t("cab.banque.lettree")}
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </InkCell>
-                      </InkTableRow>
-                    ))}
-                  </InkTable>
-                )}
-              </SectionRepliable>
-
-              {/* ---- le journal des décisions, replié */}
-              <SectionRepliable
-                titre={t("cab.banque.journal")}
-                ouvert={!!ouverts["journal"]}
-                onBascule={() => basculer("journal")}
-                resume={
-                  <span className="num">
-                    {t("cab.banque.decisions.count", { count: (journal.data ?? []).length })}
-                  </span>
-                }
-              >
-                {(journal.data ?? []).length === 0 ? (
-                  <EmptyState>{t("cab.banque.nojournal")}</EmptyState>
-                ) : (
-                  <InkTable
-                    caption={t("cab.banque.journal")}
-                    head={[
-                      t("cab.banque.when"),
-                      t("cab.banque.action"),
-                      t("cab.banque.line"),
-                      t("cab.banque.book"),
-                      t("cab.banque.motif"),
-                      t("cab.banque.note"),
-                    ]}
-                    empile
-                  >
-                    {(journal.data ?? []).map((l) => (
-                      <InkTableRow key={l.id}>
-                        <InkCell numeric>{horodatage(l.createdAt)}</InkCell>
-                        <InkCell label={t("cab.banque.action")}>
-                          {t(`cab.banque.action.${l.action}`)}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.line")}>
-                          {bankById.get(l.ligneId)?.label ?? "—"}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.book")}>
-                          <EcritureRef
-                            book={bookById.get(l.ecritureId)}
-                            titre={t("cab.banque.openpiece")}
-                          />
-                        </InkCell>
-                        <InkCell label={t("cab.banque.motif")}>
-                          {l.motifId ? (motifById.get(l.motifId)?.label ?? "—") : "—"}
-                        </InkCell>
-                        <InkCell label={t("cab.banque.note")}>{l.note ?? "—"}</InkCell>
-                      </InkTableRow>
-                    ))}
-                  </InkTable>
-                )}
-              </SectionRepliable>
-
-              {/* ---- la piste d'audit, repliée : le geste et son motif, jamais la charge brute */}
-              <SectionRepliable
-                titre={t("cab.banque.audit")}
-                ouvert={!!ouverts["audit"]}
-                onBascule={() => basculer("audit")}
-                resume={
-                  <span className="num">
-                    {t("cab.banque.evenements.count", { count: (audit.data ?? []).length })}
-                  </span>
-                }
-              >
-                {(audit.data ?? []).length === 0 ? (
-                  <EmptyState>{t("cab.banque.noaudit")}</EmptyState>
-                ) : (
-                  <ol className="divide-y divide-border border border-border bg-card">
-                    {(audit.data ?? []).map((a) => (
-                      <li
-                        key={a.id}
-                        className="flex flex-wrap items-baseline justify-between gap-3 px-3 py-2"
-                      >
-                        <span className="min-w-0 text-[12.5px]">
-                          {t(GESTES[a.action] ?? "cab.audit.autre")}
-                          {a.motifId && motifById.get(a.motifId) ? (
-                            <span className="text-muted-foreground">
-                              {" · "}
-                              {motifById.get(a.motifId)!.label}
-                            </span>
-                          ) : null}
+            {/* Le journal de la ligne : chaque lettrage et délettrage, avec son motif. */}
+            {(journal.data ?? []).some((j) => j.ligneId === ligneOuverte.id) ? (
+              <>
+                <p className="cb-fen-rubrique">{t("cab.banque.journal")}</p>
+                <ul className="cb-fen-liste">
+                  {(journal.data ?? [])
+                    .filter((j) => j.ligneId === ligneOuverte.id)
+                    .map((j) => (
+                      <li key={j.id}>
+                        <span className="min-w-0">
+                          {t(`cab.banque.action.${j.action}`)}
+                          {j.motifId && motifById.get(j.motifId)
+                            ? ` · ${motifById.get(j.motifId)!.label}`
+                            : ""}
+                          {j.note ? ` · ${j.note}` : ""}
                         </span>
-                        <span className="num shrink-0 text-[10.5px] text-muted-foreground">
-                          {horodatage(a.at)}
-                        </span>
+                        <span className="num">{horodatage(j.createdAt)}</span>
                       </li>
                     ))}
-                  </ol>
-                )}
-              </SectionRepliable>
-            </>
-          ) : null}
-        </>
-      )}
+                </ul>
+              </>
+            ) : null}
+            {erreurVisible}
+          </div>
+        </FenetreDuGeste>
+      ) : null}
     </div>
   );
 }

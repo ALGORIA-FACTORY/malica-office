@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Mon profil, premier onglet des Réglages de l'espace comptabilité : le nom, la langue et
- * l'apparence se règlent d'un toucher, et la sortie est là.
+ * Mon profil, premier onglet des Réglages de l'espace comptabilité : une liste dont chaque geste
+ * ouvre son réglage dans une fenêtre — le nom, les alertes, la langue, l'apparence.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -28,8 +28,19 @@ vi.mock("@/components/malica/mon-nom", () => ({
 vi.mock("@/components/malica/mes-alertes", () => ({
   MesAlertes: () => <div data-testid="mes-alertes" />,
 }));
-vi.mock("@/components/malica/se-deconnecter", () => ({
-  SeDeconnecter: () => <button type="button">app.signout</button>,
+vi.mock("@/components/malica/entete-des-reglages", () => ({
+  EnteteDesReglages: () => <h1>cab.nav.settings</h1>,
+}));
+vi.mock("@/hooks/use-mon-acces", () => ({
+  useMonAcces: () => ({ data: { role: "expert", plateforme: false, droits: [] } }),
+}));
+vi.mock("@/verticals/malica-office/composition", () => ({
+  office: () => ({
+    identity: {
+      monProfil: async () => ({ prenom: "Leïla", nom: "Ben Salah", display_name: null }),
+      mesAlertes: async () => ({ cadence: "matin", fuseau: "Africa/Tunis" }),
+    },
+  }),
 }));
 
 import { Route } from "@/routes/_authenticated/cabinet.profil";
@@ -37,22 +48,35 @@ import { Route } from "@/routes/_authenticated/cabinet.profil";
 afterEach(cleanup);
 
 describe("Mon profil", () => {
-  it("règle la langue et l'apparence, montre le nom et la sortie", () => {
+  it("ouvre chaque réglage dans une fenêtre : nom, alertes, langue, apparence", async () => {
     const Component = Route.options.component!;
     render(
       <QueryClientProvider client={new QueryClient()}>
         <Component />
       </QueryClientProvider>,
     );
+    expect(await screen.findByText("Leïla Ben Salah")).toBeTruthy();
+    expect(await screen.findByText("cab.alertes.cadence.matin")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "cab.profil.modifier" }));
     expect(screen.getByTestId("mon-nom")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "common.fermer" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "cab.profil.choisir" }));
     expect(screen.getByTestId("mes-alertes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "common.fermer" }));
+
+    const [langue, apparence] = screen.getAllByRole("button", { name: "cab.profil.changer" });
+    fireEvent.click(langue!);
     expect(screen.getByRole("button", { name: "Français" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
     fireEvent.click(screen.getByRole("button", { name: "العربية" }));
     expect(api.setLocale).toHaveBeenCalledWith("ar");
+    fireEvent.click(screen.getByRole("button", { name: "common.fermer" }));
+
+    fireEvent.click(apparence!);
     fireEvent.click(screen.getByRole("button", { name: "pme.reglages.apparence.ink" }));
     expect(api.choisir).toHaveBeenCalledWith("ink");
-    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
   });
 });

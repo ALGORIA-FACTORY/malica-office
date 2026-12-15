@@ -77,6 +77,12 @@ describe("le fuseau du cabinet, dans ses réglages", () => {
   it("l'expert le tape dans une liste qui propose, et l'enregistre", async () => {
     api.acces.mockResolvedValue({ role: "expert", plateforme: false });
     monter();
+    // La ligne du fuseau ouvre sa fenêtre.
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "relation.modifier · cab.settings.fuseau.titre",
+      }),
+    );
     const champ = (await screen.findByRole("combobox", {
       name: "cab.settings.fuseau.titre",
     })) as HTMLInputElement;
@@ -96,9 +102,8 @@ describe("le fuseau du cabinet, dans ses réglages", () => {
   it("les autres rôles le lisent, sans le changer", async () => {
     api.acces.mockResolvedValue({ role: "collaborateur", plateforme: false });
     monter();
-    expect(
-      await screen.findByText('cab.settings.fuseau.defaut {"fuseau":"Zone/Defaut"}'),
-    ).toBeTruthy();
+    expect(await screen.findByText("Zone/Defaut")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^relation\.modifier/ })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "cab.settings.fuseau.titre" })).toBeNull();
     expect(screen.queryByRole("button", { name: "cab.settings.fuseau.retablir" })).toBeNull();
   });

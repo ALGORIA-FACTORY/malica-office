@@ -15,7 +15,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -129,7 +129,7 @@ export function FormatsDImport({
   };
 
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={t("cab.formats.titre")}
       lede={t("cab.formats.lede")}
       large
@@ -364,7 +364,7 @@ export function FormatsDImport({
           </div>
         </form>
       )}
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }
 

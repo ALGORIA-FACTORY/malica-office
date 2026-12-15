@@ -99,8 +99,13 @@ describe("l'identité de la comptabilité", () => {
   it("se lit, avec « Non renseigné » pour ce qui manque", async () => {
     monter();
     expect(await screen.findByText("Compta Test")).toBeTruthy();
-    // Matricule, adresse et logo.
-    expect(await screen.findAllByText("cab.identite.vide")).toHaveLength(3);
+    // Matricule et adresse sur la ligne de l'identité, le logo sur la sienne.
+    expect(
+      screen.getByText(
+        "cab.identite.matricule · cab.identite.vide · cab.identite.adresse · cab.identite.vide",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("cab.identite.vide")).toBeTruthy();
   });
 
   it("le matricule s'examine dès la frappe et se dit conforme ou discordant", async () => {
@@ -163,6 +168,11 @@ describe("l'identité de la comptabilité", () => {
   it("l'expert pose le logo d'un fichier choisi", async () => {
     api.poserLogo.mockResolvedValue("a".repeat(64));
     monter();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "cab.settings.logo.ajouter · cab.identite.logo",
+      }),
+    );
     const champ = (await screen.findByLabelText("cab.identite.logo.choisir")) as HTMLInputElement;
     const fichier = new File([new Uint8Array([1])], "logo.png", { type: "image/png" });
     fireEvent.change(champ, { target: { files: [fichier] } });

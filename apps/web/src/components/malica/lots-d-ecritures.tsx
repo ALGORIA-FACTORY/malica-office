@@ -24,7 +24,7 @@ import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { FormatsDImport } from "@/components/malica/formats-d-import";
 import { EmptyState, SectionTitle } from "@/components/malica/office-ui";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -471,7 +471,7 @@ function ConfirmerLImport({
   });
   const incomplet = partiel && (rejetees.size === 0 || motif.trim() === "");
   return (
-    <FenetreLaterale
+    <FenetreDuGeste
       titre={t("cab.lots.confirmer.titre", { numero: numeroDeLot(lot.numero) })}
       lede={t("cab.lots.confirmer.lede")}
       onFermer={onFermer}
@@ -543,6 +543,6 @@ function ConfirmerLImport({
           {t("cab.lots.confirmer.valider")}
         </button>
       </div>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }

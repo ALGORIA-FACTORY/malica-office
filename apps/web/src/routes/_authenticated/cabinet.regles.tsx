@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { useCabinet } from "@/components/malica/cabinet-context";
-import { EmptyState, EnTeteCabinet } from "@/components/malica/office-ui";
+import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
+import { EmptyState } from "@/components/malica/office-ui";
 import { ReglagesComptables } from "@/components/malica/reglages-comptables";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -19,14 +20,9 @@ export const Route = createFileRoute("/_authenticated/cabinet/regles")({
 const OU = "routes/_authenticated/cabinet.regles";
 
 function Regles() {
-  const { t } = useI18n();
-  const { org } = useCabinet();
   return (
-    <div className="cab-lisible space-y-8">
-      <EnTeteCabinet
-        surtitre={<>{t("cab.settings.kicker", { cabinet: org.name })}</>}
-        titre={<>{t("cab.settings.tab.comptabilite")}</>}
-      />
+    <div className="cb-page">
+      <EnteteDesReglages />
       <ReglesDuPack />
     </div>
   );

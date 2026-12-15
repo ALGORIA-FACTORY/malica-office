@@ -681,6 +681,33 @@ export const office = {
   },
 
   /**
+   * RÉGLER UN DOUTE DE LECTURE depuis la revue (14 décembre 2026) : le comptable qui prépare le
+   * dossier confirme la valeur lue (la même valeur) ou la corrige — une précision à son nom (R7),
+   * par `piece_lecture_par_le_cabinet`, aux bornes du crayon de la PME. Puis le Socle rejuge la
+   * pièce : le doute sort du jugement, ou y reste (R3 : le moteur, pas l'écran). `id` nul : la
+   * valeur était déjà dite, rien ne s'écrit.
+   */
+  async reglerUnDouteDeLecture(
+    db: Requete,
+    pieceId: string,
+    champ: string,
+    valeur: string,
+  ): Promise<{ id: string | null; champ: string; valeur: string }> {
+    const { rows } = await db.query<{
+      r: { id: string | null; champ: string; valeur: string };
+      lue: boolean;
+    }>(
+      `select public.piece_lecture_par_le_cabinet($1, $2, $3) as r,
+              exists (select 1 from extractions_v x where x.piece_id = $1) as lue`,
+      [pieceId, champ, valeur],
+    );
+    const r = rows[0]!.r;
+    // Une pièce sans lecture n'a rien à rejuger.
+    if (r.id && rows[0]!.lue) await analyserPiece(db, pieceId);
+    return { id: r.id, champ: r.champ, valeur: r.valeur };
+  },
+
+  /**
    * SAISIR LE COURS d'une pièce en devise, en un geste depuis la pièce
    * (31 octobre 2026) : le cours que son jugement demande — la devise, celle
    * du dossier, le jour et la source de la règle de change —, ou, si le
