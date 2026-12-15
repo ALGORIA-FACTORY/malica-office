@@ -201,6 +201,9 @@
   min-height: 68px;
   gap: 10px;
   background: color-mix(in srgb, var(--cb-bg) 94%, transparent);
+  /* Les onglets passent avant les pastilles : l'en-tête se mesure lui-même (recette du 15/12,
+     « Honoraires » caché sous « Écriture libre » et « Conseil fiscal » à 1440 px). */
+  container: cb-haut / inline-size;
 }
 [data-surface="comptabilite"] .cb-rond {
   display: flex;
@@ -1353,19 +1356,19 @@
   color: var(--cb-t2);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes {
+[data-surface="comptabilite"] .cb-gestes {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes > header {
+[data-surface="comptabilite"] .cb-gestes > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-[data-surface="comptabilite"] .cb-membre-gestes h2 {
+[data-surface="comptabilite"] .cb-gestes h2 {
   margin: 0;
   color: var(--cb-t2);
   font-size: 11px;
@@ -1373,22 +1376,27 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li {
+[data-surface="comptabilite"] .cb-gestes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-gestes li {
   display: flex;
   align-items: center;
   gap: 12px;
   padding-block: 10px;
   border-top: 1px solid var(--cb-ln);
 }
-[data-surface="comptabilite"] .cb-membre-gestes li:first-child {
+[data-surface="comptabilite"] .cb-gestes li:first-child {
   border-top: 0;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li b {
+[data-surface="comptabilite"] .cb-gestes li b {
   display: block;
   font-size: 14px;
   font-weight: 500;
 }
-[data-surface="comptabilite"] .cb-membre-gestes li small {
+[data-surface="comptabilite"] .cb-gestes li small {
   color: var(--cb-t2);
   font-size: 12px;
 }
@@ -1463,8 +1471,9 @@
   font-size: 13px;
 }
 
-@media (max-width: 639px) {
-  /* Au téléphone, la pastille du conseil garde son icône et son compte ; le mot se lit au toucher. */
+/* Quand la place manque, « Écriture libre » et « Conseil fiscal » gardent leur icône (le mot reste
+   lu par le lecteur d'écran et en bulle) : tous les onglets de la section restent visibles. */
+@container cb-haut (max-width: 1320px) {
   [data-surface="comptabilite"] .cb-pilule-mot {
     position: absolute;
     width: 1px;
@@ -1472,6 +1481,20 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  [data-surface="comptabilite"] .cb-pilule {
+    width: 38px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+/* Plus étroit encore : les onglets quittent leur icône, le mot suffit. */
+@container cb-haut (max-width: 1080px) {
+  [data-surface="comptabilite"] .cb-onglet > svg {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-onglet {
+    padding-inline: 12px;
   }
 }
 
@@ -5854,4 +5877,95 @@
 }
 [data-surface="comptabilite"] .cb-pas-points button[aria-current="step"] {
   background: var(--cb-tx);
+}
+
+/* ───────────────────────────────────────────── toutes les tailles d'écran (15/12/2026)
+   Mesure automatique de chaque écran de 280 px (montre) à 3 840 px (télé 4K), en clair et en
+   sombre : rien ne doit sortir de l'écran, rien ne doit se couper, et un très grand écran
+   garde des proportions lisibles au lieu d'étirer les lignes sur 3 700 px. */
+
+/* Une rangée d'onglets plus large que l'écran défile au doigt au lieu de déborder. */
+[data-surface="comptabilite"] .cb-seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-surface="comptabilite"] .cb-seg > button,
+[data-surface="comptabilite"] .cb-seg > a {
+  flex: none;
+}
+[data-surface="comptabilite"] :is(.cb-biblio-outils, .cb-entete-titre),
+[data-surface="comptabilite"] :is(.cb-biblio-outils, .cb-entete-titre) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* En-tête étroit : les actions restent sur une ligne, les onglets passent dessous, pleine
+   largeur, et défilent. Requête d'écran : l'en-tête ne peut pas s'interroger lui-même. */
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] .cb-haut {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  [data-surface="comptabilite"] .cb-haut > .cb-onglets {
+    order: 10;
+    flex: 1 0 100%;
+  }
+  [data-surface="comptabilite"] .cb-haut > .cb-burger {
+    margin-inline-end: auto;
+  }
+}
+
+/* Montre et petit téléphone. */
+@media (max-width: 479px) {
+  [data-surface="comptabilite"] .cb-conseil-liste > li,
+  [data-surface="comptabilite"] .cb-conseil-carte {
+    min-width: 0;
+  }
+  [data-surface="comptabilite"] .cb-conseil-carte-tete {
+    flex-wrap: wrap;
+  }
+  [data-surface="comptabilite"] .cb-conseil-carte :is(p, span) {
+    overflow-wrap: anywhere;
+  }
+  [data-surface="comptabilite"] .cb-tuile-choix {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  [data-surface="comptabilite"] .cb-tuile-choix :is(select, input) {
+    max-width: 100%;
+  }
+}
+
+/* Grand écran : la colonne de travail garde une largeur de lecture et se centre. */
+@media (min-width: 1920px) {
+  .cabinet-workspace .cab-content {
+    max-width: 1760px;
+    margin-inline: auto;
+  }
+}
+
+/* Très grand écran (2K, 4K, télé) : tout grandit d'un même facteur, comme un zoom du
+   navigateur, pour rester lisible de loin. Les hauteurs « plein écran » se divisent par ce
+   facteur, sinon elles dépasseraient l'écran d'autant. */
+@media (min-width: 2200px) {
+  html:has([data-surface="comptabilite"]) {
+    --cb-zoom: 1.25;
+    zoom: var(--cb-zoom);
+  }
+}
+@media (min-width: 3000px) {
+  html:has([data-surface="comptabilite"]) {
+    --cb-zoom: 1.5;
+  }
+}
+@media (min-width: 2200px) {
+  .cabinet-workspace.min-h-screen {
+    min-height: calc(100dvh / var(--cb-zoom));
+  }
+}
+@media (min-width: 2200px) and (min-width: 1024px) {
+  .cabinet-workspace .lg\:h-screen {
+    height: calc(100dvh / var(--cb-zoom));
+  }
 }

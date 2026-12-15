@@ -425,9 +425,9 @@ function TotalDuMois({
     (d) => !sansMontantAttendu(types.find((ty) => ty.code === d.type)),
   );
   const total = totalDu(comptees);
-  if (vide) return null;
+  // Une note justificative seule n'a pas de total : rien, plutôt qu'un « 0 » sans devise (15/12).
+  if (vide || total.genre === "aucun") return null;
   if (total.genre === "a_saisir") {
-    if (comptees.length === 0) return null;
     const part = partSansMontant(comptees);
     return (
       <span className="cb-mois-total" data-a-saisir>

@@ -1,7 +1,7 @@
 /**
- * La fiche d'un client, dans la page Clients de la comptabilité.
+ * La fiche d'un client : un seul endroit, la page de son dossier.
  *
- * Un tiroir à droite de la liste, cinq onglets, tout modifiable à tout
+ * Après l'onglet « Dossier », cinq onglets, tout modifiable à tout
  * moment : la société et sa fiche fiscale, le propriétaire et ses places, le
  * mandat et les honoraires, l'abonnement, les factures. Un point orange
  * signale ce qui manque. Pour un client nouveau, un seul onglet suffit : trois
@@ -16,7 +16,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
-import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
@@ -131,9 +130,7 @@ function Onglets({
   onglets,
   courant,
   aller,
-  enPage = false,
 }: {
-  enPage?: boolean;
   onglets: ReadonlyArray<{
     id: OngletFiche | "dossier";
     titre: string;
@@ -146,10 +143,8 @@ function Onglets({
   return (
     <div
       role="tablist"
-      className={cn(
-        "flex gap-5 overflow-x-auto border-b border-border pt-3",
-        enPage ? "px-0" : "px-6",
-      )}
+      // overflow-y caché : sans lui, un défilement horizontal fait naître une flèche verticale.
+      className="flex gap-5 overflow-x-auto overflow-y-hidden border-b border-border pt-3"
     >
       {onglets.map((o) => (
         <button
@@ -408,7 +403,7 @@ export function NouveauClient({
 
 /* -------------------------------------------------------------- client connu */
 
-/** Ce que la fiche d'un client reçoit, dans le tiroir de la liste comme sur la page du dossier. */
+/** Ce que la fiche d'un client reçoit, sur la page de son dossier. */
 type DonneesDeLaFiche = {
   /** L'offre payée sur la licence partagée, quand la société n'a pas d'abonnement à elle. */
   parLaLicence?: string | null;
@@ -421,80 +416,20 @@ type DonneesDeLaFiche = {
   societesDeLaLicence: readonly string[];
 };
 
-export function FicheClient({
-  ongletInitial,
-  fermer,
-  ...donnees
-}: DonneesDeLaFiche & {
-  ongletInitial: OngletFiche;
-  fermer: () => void;
-}) {
-  const { t } = useI18n();
-  const { client, etat } = donnees;
-  const [onglet, setOnglet] = useState<OngletFiche>(ongletInitial);
-  // Le mandat demandé d'abord : la base ne dit rien du dirigeant tant que la
-  // société n'a pas accepté (3.3).
-  // Le comptable interne n'a pas de mandat : l'en-tête dit la comptabilité interne (re-test D, D-03).
-  const bandeau =
-    etat?.origine === "interne"
-      ? `${client.legalId ?? ""} · ${t("cab.cli.bandeau.interne")}`
-      : client.engagementStatus === "propose"
-        ? t("cab.cli.bandeau.mandat")
-        : !etat?.dirigeantPresent
-          ? t("cab.cli.bandeau.attente")
-          : `${client.legalId ?? ""} · ${t("cab.cli.bandeau.actif")}`;
-
-  return (
-    <Tiroir
-      titre={client.name}
-      sousTitre={
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span
-            className={cn(
-              "text-[12.5px]",
-              etat?.dirigeantPresent ? "num text-muted-foreground" : "text-marigold",
-            )}
-          >
-            {bandeau}
-          </span>
-          <Link
-            to="/cabinet/dossier/$clientId"
-            params={{ clientId: client.tenantId }}
-            className="text-[12.5px] font-semibold hover:text-etat-ok"
-          >
-            {t("cab.cli.ouvrir.dossier")} <Fleche />
-          </Link>
-        </div>
-      }
-      fermer={fermer}
-      pied={<span className="text-[12px] text-muted-foreground">{t("cab.cli.pied")}</span>}
-    >
-      <ContenuDeLaFiche
-        {...donnees}
-        courant={onglet}
-        aller={(o) => o !== "dossier" && setOnglet(o)}
-      />
-    </Tiroir>
-  );
-}
-
 /**
  * Les onglets de la fiche et leur contenu. La page du dossier y ajoute son
- * onglet « Dossier » en tête (maquette du 13/12, fiche complète) ; le tiroir
- * de la liste ne montre que les cinq de la fiche.
+ * onglet « Dossier » en tête (maquette du 13/12, fiche complète).
  */
 export function ContenuDeLaFiche({
   courant,
   aller,
   dossier,
-  enPage = false,
   ...donnees
 }: DonneesDeLaFiche & {
   courant: OngletFiche | "dossier";
   aller: (o: OngletFiche | "dossier") => void;
   /** Le contenu de l'onglet « Dossier », quand la fiche est la page du dossier. */
   dossier?: ReactNode;
-  enPage?: boolean;
 }) {
   const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
   const parLaLicence = donnees.parLaLicence ?? null;
@@ -519,7 +454,6 @@ export function ContenuDeLaFiche({
       <Onglets
         courant={onglet}
         aller={aller}
-        enPage={enPage}
         onglets={[
           ...(dossier ? [{ id: "dossier" as const, titre: t("cab.cli.onglet.dossier") }] : []),
           {
@@ -546,7 +480,7 @@ export function ContenuDeLaFiche({
             : []),
         ]}
       />
-      <div className={enPage ? "pt-6" : "flex-1 overflow-y-auto px-6 py-5"}>
+      <div className="pt-6">
         {onglet === "dossier" ? (
           dossier
         ) : greyeExterne && onglet !== "societe" && onglet !== "acces" ? (

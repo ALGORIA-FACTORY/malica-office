@@ -1031,6 +1031,7 @@ function BarreDuHaut({
       <Link
         to="/cabinet/conseil"
         className="cb-pilule"
+        title={t("cab.top.conseil")}
         aria-current={pageActive === "/cabinet/conseil" ? "page" : undefined}
       >
         <Sparkles size={16} aria-hidden />
