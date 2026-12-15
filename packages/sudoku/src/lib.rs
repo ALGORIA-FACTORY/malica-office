@@ -883,6 +883,13 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     // Un champ que seules des sommes exactes contraignent peut prendre n'importe quel
     // jeton : quand son libellé ancre des jetons porteurs de montants (sur le jeton
     // lui-même ou juste à gauche), il ne prend que ceux-là.
+    // Un champ HORS ÉQUATION — aucune contrainte ne le relie à un autre champ (un droit de
+    // timbre que la variante du TTC n'additionne pas, contraint par ses seuls montants
+    // admis) — garde toujours son libellé : il ne prend que ce que son libellé ancre. S'il
+    // n'ancre rien, le champ n'est pas lu (absent) : rien ne le prouve, et la variante prouve
+    // le reste sans lui. Sans quoi la quantité « 2 » d'un ticket, lue 2,000, se prouvait
+    // droit de timbre dans la variante du TTC hors timbre (15 décembre 2026).
+    let mut sans_libelle: Vec<usize> = Vec::new();
     // Les valeurs que le libellé d'un champ ancre (sur le jeton lui-même ou juste à gauche).
     let ancrees_de = |i: usize| -> BTreeSet<i64> {
         let champ = modele.vars[i].champ;
@@ -909,15 +916,23 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     };
     let restreints: Vec<Option<BTreeSet<i64>>> = (0..modele.vars.len())
         .map(|i| {
+            let soi = modele::Unite::S(i);
             let somme_seule = modele.contraintes.iter().all(|cp| match &cp.c {
                 Contrainte::Lin { .. } => true,
-                c => !numerique::unites(c, &modele).contains(&modele::Unite::S(i)),
+                c => !numerique::unites(c, &modele).contains(&soi),
             });
-            if !somme_seule {
+            let hors_equation = modele.contraintes.iter().all(|cp| {
+                let u = numerique::unites(&cp.c, &modele);
+                !u.contains(&soi) || u.iter().all(|x| *x == soi)
+            });
+            if !somme_seule && !hors_equation {
                 return None;
             }
             let ancrees = ancrees_de(i);
             if ancrees.is_empty() {
+                if hors_equation {
+                    sans_libelle.push(i);
+                }
                 None
             } else {
                 Some(ancrees)
@@ -969,6 +984,9 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         }
         _ => restreints,
     };
+    for &i in &sans_libelle {
+        modele.vars[i].present = false;
+    }
 
     let plafond = entree.plafond.unwrap_or(PLAFOND_DEFAUT);
     // Une facture à l'export n'imprime pas de ligne de TVA : ni montant, ni zéro (« Exonération
