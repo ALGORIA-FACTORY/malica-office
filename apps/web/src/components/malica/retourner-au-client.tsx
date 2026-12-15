@@ -18,7 +18,7 @@ import type { RejetMotif } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { FenetreLaterale } from "@/components/malica/fenetre-laterale";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { LIBELLE_DU_GESTE } from "@/lib/retour-du-cabinet";
@@ -30,6 +30,7 @@ export function RetournerAuClient({
   pieceId,
   motifs,
   destinataire,
+  titre,
   onFermer,
   onRetournee,
 }: {
@@ -37,6 +38,8 @@ export function RetournerAuClient({
   motifs: readonly RejetMotif[];
   /** Le prénom du siège, quand c'est le propriétaire qui retourne ; sinon le client. */
   destinataire?: string;
+  /** Le titre de la feuille, quand le geste n'est pas un retour : « Demander un complément ». */
+  titre?: string;
   onFermer: () => void;
   /** Le retour est parti : le motif et la note, pour le panneau « Retournée ». */
   onRetournee: (r: { motif: string; note: string | null }) => Promise<void>;
@@ -56,7 +59,7 @@ export function RetournerAuClient({
         apercu: t("circuit.retour.apercu", { qui: destinataire }),
       }
     : {
-        titre: t("cab.retour.titre"),
+        titre: titre ?? t("cab.retour.titre"),
         lede: t("cab.retour.lede"),
         note: t("cab.retour.note"),
         apercu: t("cab.retour.apercu"),
@@ -77,7 +80,7 @@ export function RetournerAuClient({
   });
 
   return (
-    <FenetreLaterale titre={mots.titre} lede={mots.lede} large onFermer={onFermer}>
+    <FenetreDuGeste titre={mots.titre} lede={mots.lede} large onFermer={onFermer}>
       <fieldset className="space-y-2">
         <legend className="text-[12.5px] font-semibold">{t("cab.retour.motif")}</legend>
         <div className="flex flex-wrap gap-2">
@@ -158,6 +161,6 @@ export function RetournerAuClient({
       >
         {retourner.isPending ? t("common.loading") : t("cab.retour.envoyer")}
       </button>
-    </FenetreLaterale>
+    </FenetreDuGeste>
   );
 }

@@ -1,26 +1,24 @@
 /**
- * Mon profil — le premier onglet des Réglages, à chaque membre quel que soit son rôle : son
- * nom, sa langue, son apparence, et la sortie. Rien de la comptabilité ne s'y règle ; les
- * autres onglets le font, selon le droit `cabinet.parametrer` (lot 8, 13 décembre 2026).
+ * Mon profil, premier onglet des Réglages (maquette « Réglages ») : une liste — l'identité, mes
+ * alertes, la langue, l'apparence — dont chaque geste ouvre son réglage dans une fenêtre. Le
+ * rôle se change dans Équipe ; la sortie est dans le menu de la personne, en bas du rail.
  */
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 
-import { MonNom } from "@/components/malica/mon-nom";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { useCabinet } from "@/components/malica/cabinet-context";
-import {
-  BOUTON_PRINCIPAL,
-  CHAMP,
-  ETIQUETTE,
-  SEGMENT,
-  SEGMENT_ACTIF,
-  SEGMENT_REPOS,
-} from "@/components/malica/dessin-de-fenetre";
+import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import { MesAlertes } from "@/components/malica/mes-alertes";
-import { EnTeteCabinet, SectionTitle } from "@/components/malica/office-ui";
-import { SeDeconnecter } from "@/components/malica/se-deconnecter";
+import { MonNom } from "@/components/malica/mon-nom";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { LOCALE_NAMES, LOCALES, useI18n, type MessageKey } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
+import { roleDuCabinet } from "@/lib/role-lisible";
+import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/profil")({
   component: MonProfil,
@@ -32,86 +30,128 @@ const APPARENCES: ReadonlyArray<{ cle: Apparence; label: MessageKey }> = [
   { cle: "ink", label: "pme.reglages.apparence.ink" },
 ];
 
+const CADENCES: Readonly<Record<string, MessageKey>> = {
+  echeance: "cab.alertes.cadence.echeance",
+  matin: "cab.alertes.cadence.matin",
+  jamais: "cab.alertes.cadence.jamais",
+};
+
+type Volet = "nom" | "alertes" | "langue" | "apparence";
+
 function MonProfil() {
   const { t, locale, setLocale } = useI18n();
   const { org } = useCabinet();
   const { apparence, choisir } = useApparence();
+  const acces = useMonAcces(org.id);
+  const profil = useQuery({
+    queryKey: ["mon-profil"],
+    queryFn: () => office().identity.monProfil(),
+  });
+  const alertes = useQuery({
+    queryKey: ["mes-alertes"],
+    queryFn: () => office().identity.mesAlertes(),
+  });
+  const [volet, setVolet] = useState<Volet | null>(null);
+  const fermer = () => setVolet(null);
+
+  const role = acces.data?.plateforme
+    ? t("cab.rail.role.plateforme")
+    : roleDuCabinet(acces.data?.role, t);
+  const cadence = alertes.data ? CADENCES[alertes.data.cadence] : undefined;
+  const apparenceActive = APPARENCES.find((a) => a.cle === apparence);
 
   return (
-    <div className="cab-lisible space-y-8">
-      <EnTeteCabinet
-        surtitre={<>{t("cab.settings.kicker", { cabinet: org.name })}</>}
-        titre={<>{t("cab.nav.profil")}</>}
+    <div className="cb-page">
+      <EnteteDesReglages />
+
+      <ListeDeReglages
+        legende={t("cab.nav.profil")}
+        lignes={[
+          {
+            cle: "nom",
+            titre: nomDeLaPersonne(profil.data) ?? t("pme.reglages.nom"),
+            precision: `${role} · ${org.name}`,
+            etat: { texte: t("cab.profil.vous") },
+            geste: { texte: t("cab.profil.modifier"), onClick: () => setVolet("nom") },
+          },
+          {
+            cle: "alertes",
+            titre: t("cab.alertes.titre"),
+            precision: t("cab.alertes.cadence"),
+            etat: cadence ? { texte: t(cadence), ton: "az" } : undefined,
+            geste: { texte: t("cab.profil.choisir"), onClick: () => setVolet("alertes") },
+          },
+          {
+            cle: "langue",
+            titre: t("pme.reglages.langue"),
+            precision: LOCALES.map((l) => LOCALE_NAMES[l]).join(" · "),
+            etat: { texte: LOCALE_NAMES[locale] },
+            geste: { texte: t("cab.profil.changer"), onClick: () => setVolet("langue") },
+          },
+          {
+            cle: "apparence",
+            titre: t("pme.reglages.apparence"),
+            precision: APPARENCES.map((a) => t(a.label)).join(" · "),
+            etat: apparenceActive ? { texte: t(apparenceActive.label) } : undefined,
+            geste: { texte: t("cab.profil.changer"), onClick: () => setVolet("apparence") },
+          },
+        ]}
       />
 
-      <div className="grid min-w-0 gap-8 lg:grid-cols-2">
-        <section className="min-w-0 border border-border bg-card p-5">
-          <SectionTitle>{t("pme.reglages.nom")}</SectionTitle>
+      {volet === "nom" ? (
+        <FenetreDuGeste titre={t("pme.reglages.nom")} onFermer={fermer}>
           <MonNom
             dessin={{
-              formulaire: "mt-4 grid max-w-md gap-4",
-              etiquette: ETIQUETTE,
-              saisie: CHAMP,
-              bouton: cn(BOUTON_PRINCIPAL, "justify-self-start"),
+              formulaire: "flex flex-col gap-4",
+              champ: "cb-champ-bloc",
+              bouton: "cb-bouton self-end",
             }}
           />
-        </section>
-
-        <section className="min-w-0 space-y-6 border border-border bg-card p-5">
-          <Choix titre={t("pme.reglages.langue")}>
+        </FenetreDuGeste>
+      ) : null}
+      {volet === "alertes" ? (
+        <FenetreDuGeste titre={t("cab.alertes.titre")} onFermer={fermer}>
+          <MesAlertes />
+        </FenetreDuGeste>
+      ) : null}
+      {volet === "langue" ? (
+        <FenetreDuGeste titre={t("pme.reglages.langue")} onFermer={fermer}>
+          <div role="group" aria-label={t("pme.reglages.langue")} className="flex flex-wrap gap-2">
             {LOCALES.map((l) => (
-              <Segment key={l} actif={l === locale} onClick={() => setLocale(l)}>
+              <button
+                key={l}
+                type="button"
+                aria-pressed={l === locale}
+                onClick={() => setLocale(l)}
+                className="cb-puce cb-onglet-livre"
+              >
                 {LOCALE_NAMES[l]}
-              </Segment>
+              </button>
             ))}
-          </Choix>
-          <Choix titre={t("pme.reglages.apparence")}>
-            {APPARENCES.map((a) => (
-              <Segment key={a.cle} actif={a.cle === apparence} onClick={() => choisir(a.cle)}>
-                {t(a.label)}
-              </Segment>
-            ))}
-          </Choix>
-          <SeDeconnecter className="min-h-[40px] border border-border px-4 text-[12px] font-semibold hover:border-signal-stop hover:text-signal-stop disabled:opacity-60" />
-        </section>
-
-        <section className="min-w-0 border border-border bg-card p-5 lg:col-span-2">
-          <SectionTitle>{t("cab.alertes.titre")}</SectionTitle>
-          <div className="mt-4 max-w-xl">
-            <MesAlertes />
           </div>
-        </section>
-      </div>
+        </FenetreDuGeste>
+      ) : null}
+      {volet === "apparence" ? (
+        <FenetreDuGeste titre={t("pme.reglages.apparence")} onFermer={fermer}>
+          <div
+            role="group"
+            aria-label={t("pme.reglages.apparence")}
+            className="flex flex-wrap gap-2"
+          >
+            {APPARENCES.map((a) => (
+              <button
+                key={a.cle}
+                type="button"
+                aria-pressed={a.cle === apparence}
+                onClick={() => choisir(a.cle)}
+                className="cb-puce cb-onglet-livre"
+              >
+                {t(a.label)}
+              </button>
+            ))}
+          </div>
+        </FenetreDuGeste>
+      ) : null}
     </div>
-  );
-}
-
-function Choix({ titre, children }: { titre: string; children: React.ReactNode }) {
-  return (
-    <div role="group" aria-label={titre}>
-      <SectionTitle>{titre}</SectionTitle>
-      <div className="mt-3 inline-flex flex-wrap border border-border">{children}</div>
-    </div>
-  );
-}
-
-function Segment({
-  actif,
-  onClick,
-  children,
-}: {
-  actif: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={actif}
-      onClick={onClick}
-      className={cn(SEGMENT, actif ? SEGMENT_ACTIF : SEGMENT_REPOS)}
-    >
-      {children}
-    </button>
   );
 }

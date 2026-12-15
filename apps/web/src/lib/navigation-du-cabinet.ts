@@ -70,8 +70,8 @@ export interface SectionDuCabinet {
   icon: LucideIcon;
   pages: readonly PageDuCabinet[];
   /**
-   * Ses pages en pastilles sous l'en-tête, pas en onglets dans la barre du haut :
-   * les réglages en comptent trop pour la barre (maquette du 13 décembre).
+   * Ses pages en pastilles sous le titre de la page (`EnteteDesReglages`), pas en onglets dans
+   * la barre du haut : les réglages en comptent trop pour la barre (maquette « Réglages »).
    */
   enPastilles?: boolean;
 }
@@ -207,22 +207,10 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
     label: "cab.nav.settings",
     icon: Settings2,
     enPastilles: true,
-    // Mon profil d'abord : chaque membre y règle son nom, sa langue, son apparence ; les
-    // autres onglets règlent la comptabilité et suivent son droit (lot 8, 13 décembre 2026).
+    // Dans l'ordre de la maquette « Réglages » : Mon profil d'abord, que chaque membre règle ;
+    // les autres onglets suivent le droit de paramétrer (lot 8, 13 décembre 2026).
     pages: [
       { to: "/cabinet/profil", label: "cab.nav.profil", icon: UserRound },
-      {
-        to: "/cabinet/reglages",
-        label: "cab.settings.tab.cabinet",
-        icon: Settings2,
-        droit: "cabinet.parametrer",
-      },
-      {
-        to: "/cabinet/regles",
-        label: "cab.settings.tab.comptabilite",
-        icon: Scale,
-        droit: "cabinet.parametrer",
-      },
       {
         to: "/cabinet/calendrier",
         label: "cab.settings.tab.calendrier",
@@ -240,6 +228,18 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         to: "/cabinet/integrations",
         label: "cab.settings.tab.integrations",
         icon: Plug,
+        droit: "cabinet.parametrer",
+      },
+      {
+        to: "/cabinet/reglages",
+        label: "cab.settings.tab.cabinet",
+        icon: Settings2,
+        droit: "cabinet.parametrer",
+      },
+      {
+        to: "/cabinet/regles",
+        label: "cab.settings.tab.comptabilite",
+        icon: Scale,
         droit: "cabinet.parametrer",
       },
     ],

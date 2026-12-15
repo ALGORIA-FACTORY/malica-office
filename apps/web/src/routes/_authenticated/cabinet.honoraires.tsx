@@ -55,20 +55,24 @@ function Honoraires() {
   return (
     <div className="cb-page">
       <header className="cb-entete">
-        <h1 className="cb-titre">{t("cab.nav.honoraires")}</h1>
-        <div className="cb-seg" role="group" aria-label={t("cab.nav.honoraires")}>
-          {VUES.map((v) => (
-            <button
-              key={v.cle}
-              type="button"
-              aria-pressed={vue === v.cle}
-              disabled={!ouverte(v.cle)}
-              onClick={() => void navigate({ search: { vue: v.cle }, replace: true })}
-            >
-              {t(v.libelle)}
-              {!ouverte(v.cle) ? <span className="cb-etiq ko">{t("cab.hono.bientot")}</span> : null}
-            </button>
-          ))}
+        <div className="cb-entete-titre">
+          <h1 className="cb-titre">{t("cab.nav.honoraires")}</h1>
+          <div className="cb-seg" role="group" aria-label={t("cab.nav.honoraires")}>
+            {VUES.map((v) => (
+              <button
+                key={v.cle}
+                type="button"
+                aria-pressed={vue === v.cle}
+                disabled={!ouverte(v.cle)}
+                onClick={() => void navigate({ search: { vue: v.cle }, replace: true })}
+              >
+                {t(v.libelle)}
+                {!ouverte(v.cle) ? (
+                  <span className="cb-etiq ko">{t("cab.hono.bientot")}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
