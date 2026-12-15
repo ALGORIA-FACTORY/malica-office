@@ -41,6 +41,7 @@ import {
   couverturesParLicence,
   ficheComplete,
   filtresDe,
+  payeeParLaSociete,
   peutAttribuer,
   regrouperParProprietaire,
   type AFaire,
@@ -569,9 +570,13 @@ function Ligne({
             };
   // La comptabilité interne ne tient pas d'abonnement : rien à proposer (D-03).
   const interne = etat?.origine === "interne";
-  // Sans droit sur l'abonnement, la ligne ne dit pas « à proposer » (D-01) : elle dit pourquoi.
+  // Sans droit sur l'abonnement, ou payé par la société venue seule, la ligne ne dit pas « non
+  // couvert » (D-01) : elle dit qui le choisit.
   const aboSansDroit =
-    etat !== undefined && !etat.accesStatut && !l.parLaLicence && !peutAttribuer(etat);
+    etat !== undefined &&
+    !etat.accesStatut &&
+    !l.parLaLicence &&
+    (!peutAttribuer(etat) || payeeParLaSociete(etat));
   const abo: { titre: string; pastille: string; ton: string } = interne
     ? { titre: "—", pastille: t("cab.cli.interne.sansObjet"), ton: "nu" }
     : aboSansDroit

@@ -14,6 +14,7 @@ import {
   correspond,
   filtresDe,
   messageDeLOrigine,
+  payeeParLaSociete,
   peutAttribuer,
   type LigneClient,
 } from "@/lib/etat-des-clients";
@@ -52,20 +53,18 @@ function ligne(origine: OrigineDuClient): LigneClient {
 }
 
 describe("l'origine du client se dit", () => {
-  it("seules la comptabilité qui a amené la société et celle qui l'a reprise proposent de payer", () => {
+  it("la comptabilité qui tient le mandat accepté propose de payer, même d'une société venue seule", () => {
     expect(peutAttribuer(ligne("invitee_par_nous").etat)).toBe(true);
     expect(peutAttribuer(ligne("reprise").etat)).toBe(true);
-    for (const o of [
-      "inscrite_seule",
-      "sans_mandat_accepte",
-      "mandat_non_accepte",
-      "interne",
-    ] as const)
+    // Décision du 13 décembre 2026 : la société venue seule accepte ou refuse (20261231670400).
+    expect(peutAttribuer(ligne("inscrite_seule").etat)).toBe(true);
+    expect(payeeParLaSociete(ligne("inscrite_seule").etat)).toBe(true);
+    for (const o of ["sans_mandat_accepte", "mandat_non_accepte", "interne"] as const)
       expect(peutAttribuer(ligne(o).etat)).toBe(false);
   });
 
   it("D-01 : chaque état a son message, jamais « inscrite seule » à tort", () => {
-    expect(messageDeLOrigine(ligne("inscrite_seule").etat)).toBe("cab.cli.abo.inscriteSeule");
+    expect(messageDeLOrigine(ligne("inscrite_seule").etat)).toBeNull();
     expect(messageDeLOrigine(ligne("sans_mandat_accepte").etat)).toBe(
       "refus.abonnement.sans_mandat_accepte",
     );

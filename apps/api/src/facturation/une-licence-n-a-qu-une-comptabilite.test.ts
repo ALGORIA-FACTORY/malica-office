@@ -462,7 +462,7 @@ describe("une licence n'a qu'une comptabilité", { skip: !ADMIN }, () => {
  * faux, la société ayant été invitée (par l'ancienne). La règle est maintenant : le cabinet qui détient le
  * mandat accepté et en vigueur d'une société invitée par une comptabilité peut lui proposer de payer son
  * abonnement, par le même circuit que la comptabilité qui l'a invitée ; rien ne se paie sans l'accord de la
- * société. La société vraiment inscrite seule garde son abonnement (`societe_inscrite_seule`, inchangé) ; un
+ * société. La société vraiment inscrite seule reçoit la même proposition depuis le 13 décembre (20261231670400) ; un
  * cabinet sans mandat accepté sur une société invitée par une autre est refusé nommément
  * (`refus.abonnement.sans_mandat_accepte`). Une seule définition en base : `facturation.refus_d_attribution`.
  */
@@ -638,16 +638,14 @@ describe("le cabinet repreneur", { skip: !ADMIN }, () => {
     });
   });
 
-  it("société vraiment inscrite seule, reprise par un autre cabinet : toujours « inscrite seule »", async () => {
+  it("société vraiment inscrite seule, reprise par un autre cabinet : « inscrite seule », et il peut proposer", async () => {
     await aBlanc(async (db) => {
       const { d, nouvelle } = await repriseParLesPortes(db, "revocation", { invitee: false });
       assert.equal(await origineSelonLaPage(db, nouvelle, d.tenant), "inscrite_seule");
       assert.equal(await origineSelonLaTour(db, d), "inscrite_seule");
-      await assert.rejects(
-        proposer(db, nouvelle, d.tenant, "team"),
-        /refus\.abonnement\.societe_inscrite_seule/,
-      );
-      assert.deepEqual(await accesNonTermines(db, d.tenant), []);
+      // Décision du 13 décembre 2026 : le cabinet propose, la société décide (20261231670400).
+      await proposer(db, nouvelle, d.tenant, "team");
+      assert.equal((await accesNonTermines(db, d.tenant)).length, 1);
     });
   });
 });

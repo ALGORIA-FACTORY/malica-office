@@ -4451,7 +4451,7 @@ export const en: Dict = {
   "tour.fiche.origine": "Subscription",
   "tour.fiche.origine.direct": "Its own: a direct company, no accountant",
   "tour.fiche.origine.inscrite_seule":
-    "Its own: the company signed up alone, its accountant assigns it nothing",
+    "Its own: the company signed up alone; its accountant may offer to take it over",
   "tour.fiche.origine.invitee":
     "Invited by its accountant: the accountant can assign it a subscription",
   "tour.fiche.origine.reprise":
@@ -6909,7 +6909,7 @@ export const en: Dict = {
   "cab.cli.abo.ligne.apresMandat": "once the mandate is accepted",
   "cab.cli.interne.sansObjet": "Not applicable in-house",
   "cab.cli.abo.inscriteSeule":
-    "This company signed up to Malica on its own: its subscription is its own, and it chooses it. You keep its books; you do not assign it a subscription.",
+    "It signed up on its own and pays its subscription. You can offer to take it over: it accepts, then the subscription moves to your invoice.",
   "common.serviceInterrompu": "The service was briefly interrupted: try again in a few seconds.",
   "tour.cgv.titre": "Terms of sale",
   "tour.cgv.enVigueur": "In force: version of {version}, published at {url} — since {depuis}.",
