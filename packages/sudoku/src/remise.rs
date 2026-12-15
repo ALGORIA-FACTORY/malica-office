@@ -188,6 +188,51 @@ pub fn prouver(
     })
 }
 
+/// Les remises globales imprimées sous leur libellé (Lot 7) : les montants forts des rangées
+/// qui portent un repère de la remise globale, hors des pourcentages. Une rangée qui imprime un
+/// pourcentage le fait tenir : arrondi(somme des lignes × taux) = la remise. Jamais une valeur
+/// posée pour fermer : seulement ce qui est lu sous le libellé, strictement entre 0 et la somme.
+pub fn remises_libellees(entree: &Entree, op: &OpLignes, somme: i64) -> Vec<i64> {
+    let Some(code_remise) = op.remise_globale.as_deref() else {
+        return Vec::new();
+    };
+    let de_la_remise = reperes(entree, code_remise);
+    if de_la_remise.is_empty() {
+        return Vec::new();
+    }
+    let jetons = &entree.jetons;
+    let unite = 10i128.pow(entree.pack.decimales);
+    let mut remises: BTreeSet<i64> = BTreeSet::new();
+    for rang in rangees_selon(jetons, f64::min) {
+        let t: String = rang.iter().map(|&k| normaliser(&jetons[k].texte)).collect();
+        if !de_la_remise.iter().any(|x| t.contains(x.as_str())) {
+            continue;
+        }
+        let suivant = |n: usize| rang.get(n + 1).map(|&s| &jetons[s]);
+        let taux: Vec<i128> = rang
+            .iter()
+            .enumerate()
+            .filter_map(|(n, &k)| pourcentage(&jetons[k], suivant(n), unite))
+            .filter(|p| *p > 0)
+            .collect();
+        for (n, &k) in rang.iter().enumerate() {
+            if jetons[k].origine.is_some() || pourcentage(&jetons[k], suivant(n), unite).is_some() {
+                continue;
+            }
+            for l in jetons[k].montants.iter().filter(|l| l.forte) {
+                let r = l.v.abs();
+                if r > 0
+                    && r < somme
+                    && (taux.is_empty() || taux.iter().any(|p| part(somme, *p, unite) == r as i128))
+                {
+                    remises.insert(r);
+                }
+            }
+        }
+    }
+    remises.into_iter().collect()
+}
+
 /// La référence d'un jeton.
 pub fn cite(entree: &Entree, k: usize) -> RefJeton {
     RefJeton {
