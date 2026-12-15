@@ -5120,3 +5120,32 @@
   font-weight: 500;
   text-decoration: none;
 }
+
+/* Téléphone : la facture Malica garde client et montant sur une ligne, offre et payeur dessous. */
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] .cb-hono-ligne {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding-block: 10px;
+  }
+  [data-surface="comptabilite"] .cb-hono-ligne > :nth-child(2),
+  [data-surface="comptabilite"] .cb-hono-ligne > :nth-child(3) {
+    grid-column: 1;
+    color: var(--cb-t2);
+    font-size: 12px;
+  }
+  [data-surface="comptabilite"] .cb-hono-ligne > :last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  [data-surface="comptabilite"] .cb-hono-ligne[data-tete] > :nth-child(2),
+  [data-surface="comptabilite"] .cb-hono-ligne[data-tete] > :nth-child(3) {
+    display: none;
+  }
+}
+[data-surface="comptabilite"] .cb-kpi[data-ligne] > strong {
+  white-space: nowrap;
+}
+[data-surface="comptabilite"] .cb-kpi[data-ligne] > p {
+  min-width: 0;
+}
