@@ -42,7 +42,7 @@ pub struct RefJeton {
     pub ordinal: u32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct InstanceSortie {
     /// Code du taux dans le barème du pack.
     pub taux: String,
@@ -50,7 +50,7 @@ pub struct InstanceSortie {
     pub refs: Vec<RefJeton>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct ChampSortie {
     pub valeur: Option<String>,
     pub refs: Vec<RefJeton>,
@@ -59,7 +59,7 @@ pub struct ChampSortie {
     pub instances: Option<Vec<InstanceSortie>>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Sortie {
     pub issue: String,
     pub solutions: usize,
@@ -97,7 +97,7 @@ pub struct Sortie {
 }
 
 /// Les sorties des passes d'ombre.
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct OmbreSortie {
     /// La pièce rejouée avec le lexique des lignes d'ombre (`entree.ombre.lexique_des_lignes`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -125,6 +125,19 @@ pub struct OmbreSortie {
     /// attente d'un total, ou quand aucune lecture, ou plus d'une, ne prouve toute la pièce.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sudoku_complexe: Option<Box<Sortie>>,
+    /// Une remise globale imprimée sans total brut, que ni l'actif ni le sudoku complexe ne
+    /// prouvent (`entree.ombre.sudoku_complexe`, Lot 8) : le moteur s'abstient et signale la
+    /// zone à relire en haute définition. Absente sinon. Une trace, aucune décision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub demande_relecture_fhd: Option<DemandeRelectureFhd>,
+}
+
+/// Une demande de relecture en haute définition : le motif, en un genre fermé, et les jetons
+/// de la zone à recadrer.
+#[derive(Serialize, Clone)]
+pub struct DemandeRelectureFhd {
+    pub motif: &'static str,
+    pub zone: Vec<RefJeton>,
 }
 
 /// Pourquoi une pièce n'est pas prouvée, en un genre fermé :
@@ -199,9 +212,24 @@ pub fn solve(input_json: &str) -> String {
     let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
     let ombre_des_rangees = entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates);
     let ombre_des_taux = entree.ombre.as_ref().is_some_and(|o| o.taux_implicites);
-    let ombre_de_la_reconciliation =
-        entree.ombre.as_ref().is_some_and(|o| o.reconciliation_globale);
+    let ombre_de_la_reconciliation = entree
+        .ombre
+        .as_ref()
+        .is_some_and(|o| o.reconciliation_globale);
     let ombre_du_complexe = entree.ombre.as_ref().is_some_and(|o| o.sudoku_complexe);
+    // Les champs nommés lus une fois pour l'appel : les passes des lignes et du pied les
+    // relisent sur les mêmes jetons (`entete::memoriser_les_champs_nommes`).
+    entete::memoriser_les_champs_nommes(true);
+    // La zone d'une remise imprimée sans total brut, lue avant la résolution (Lot 8).
+    let remise_sans_brut = ombre_du_complexe
+        .then(|| op_des_lignes(&entree.grille))
+        .flatten()
+        .and_then(|op| {
+            let zone = remise::zone_d_une_remise_sans_brut(&entree, &op);
+            op.remise_globale
+                .filter(|_| !zone.is_empty())
+                .map(|code| (code, zone))
+        });
     let sortie = resoudre_l_entree(input_json, entree).map(|mut s| {
         // les rangées ne se rejouent que si l'actif en a vu se rattacher
         let ombre_des_rangees =
@@ -217,19 +245,36 @@ pub fn solve(input_json: &str) -> String {
         let total_net = ombre_du_complexe
             .then(|| lignes_en_attente_d_un_total_net(&s))
             .flatten();
+        // la remise n'est prouvée ni par les lignes ni par le bloc des totaux
+        let remise_sans_brut = remise_sans_brut.filter(|(code, _)| {
+            s.champs.get(code).is_none_or(|c| c.statut != "prouve")
+                && s.lignes.as_ref().is_none_or(|l| l.remise_globale.is_none())
+        });
         if ombre_du_lexique
             || ombre_de_la_decoupe
             || ombre_des_rangees
             || ombre_des_taux
             || somme_des_lignes.is_some()
             || total_net.is_some()
+            || remise_sans_brut.is_some()
         {
-            let ombre = OmbreSortie {
+            // Les rejeux du pied (Lots 6 et 7), joués une fois chacun : sans remise ni taxe
+            // annexe, la réconciliation et le sudoku complexe rejouent la même pièce.
+            let rejeux = Rejeux::default();
+            let mut ombre = OmbreSortie {
                 lexique_des_lignes: ombre_du_lexique
-                    .then(|| passe_d_ombre_du_lexique(input_json).map(Box::new))
+                    .then(|| {
+                        entete::sans_la_memoire_des_champs_nommes(|| {
+                            passe_d_ombre_du_lexique(input_json).map(Box::new)
+                        })
+                    })
                     .flatten(),
                 decoupe_multiple: ombre_de_la_decoupe
-                    .then(|| passe_d_ombre_de_la_decoupe(input_json))
+                    .then(|| {
+                        entete::sans_la_memoire_des_champs_nommes(|| {
+                            passe_d_ombre_de_la_decoupe(input_json)
+                        })
+                    })
                     .flatten(),
                 rangees_candidates: ombre_des_rangees
                     .then(|| passe_d_ombre_des_rangees(input_json).map(Box::new))
@@ -238,12 +283,25 @@ pub fn solve(input_json: &str) -> String {
                     .then(|| passe_d_ombre_des_taux(input_json).map(Box::new))
                     .flatten(),
                 reconciliation_globale: somme_des_lignes
-                    .and_then(|ht| passe_d_ombre_de_la_reconciliation(input_json, ht))
+                    .and_then(|ht| passe_d_ombre_de_la_reconciliation(input_json, ht, &rejeux))
                     .map(Box::new),
                 sudoku_complexe: total_net
-                    .and_then(|somme| passe_d_ombre_du_sudoku_complexe(input_json, somme))
+                    .and_then(|somme| passe_d_ombre_du_sudoku_complexe(input_json, somme, &rejeux))
                     .map(Box::new),
+                demande_relecture_fhd: None,
             };
+            // le sudoku complexe n'a pas prouvé la pièce : la zone est signalée
+            if ombre
+                .sudoku_complexe
+                .as_ref()
+                .is_none_or(|c| c.issue != "prouvee")
+            {
+                ombre.demande_relecture_fhd =
+                    remise_sans_brut.map(|(_, zone)| DemandeRelectureFhd {
+                        motif: "remise_sans_total_brut",
+                        zone,
+                    });
+            }
             // aucune passe n'a rien rendu : pas de champ `ombre`
             if ombre.lexique_des_lignes.is_some()
                 || ombre.decoupe_multiple.is_some()
@@ -251,12 +309,14 @@ pub fn solve(input_json: &str) -> String {
                 || ombre.taux_implicites.is_some()
                 || ombre.reconciliation_globale.is_some()
                 || ombre.sudoku_complexe.is_some()
+                || ombre.demande_relecture_fhd.is_some()
             {
                 s.ombre = Some(ombre);
             }
         }
         s
     });
+    entete::memoriser_les_champs_nommes(false);
     match sortie {
         Ok(s) => serde_json::to_string(&s).unwrap_or_else(|e| erreur(format!("sortie : {e}"))),
         Err(m) => erreur(m),
@@ -338,8 +398,12 @@ fn lignes_en_attente_d_un_total(s: &Sortie) -> Option<i64> {
 /// TTC), avec une seule solution, chaque garde de l'actif tenue. La pièce rejouée n'est rendue
 /// que si elle se prouve toute : issue `prouvee`, lignes `prouve`, et Σ lignes = total HT,
 /// exactement. Sinon rien.
-fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sortie> {
-    let sortie = rejouer_avec_le_total_ht(input_json, ht, false)?;
+fn passe_d_ombre_de_la_reconciliation(
+    input_json: &str,
+    ht: i64,
+    rejeux: &Rejeux,
+) -> Option<Sortie> {
+    let sortie = rejouer_une_fois(rejeux, input_json, ht, false)?;
     let lignes = sortie.lignes.as_ref()?;
     let somme = lignes
         .instances
@@ -351,11 +415,27 @@ fn passe_d_ombre_de_la_reconciliation(input_json: &str, ht: i64) -> Option<Sorti
         .get("total_ht")
         .and_then(|c| c.valeur.as_ref())
         .and_then(|v| v.parse::<i64>().ok());
-    (sortie.issue == "prouvee"
-        && lignes.statut == "prouve"
-        && somme == ht
-        && total_ht == Some(ht))
-    .then_some(sortie)
+    (sortie.issue == "prouvee" && lignes.statut == "prouve" && somme == ht && total_ht == Some(ht))
+        .then_some(sortie)
+}
+
+/// Les pièces rejouées au pied d'un appel, par total HT et taxes annexes cherchées ou non.
+type Rejeux = std::cell::RefCell<BTreeMap<(i64, bool), Option<Sortie>>>;
+
+/// `rejouer_avec_le_total_ht`, une seule fois par appel pour un même total et un même
+/// drapeau des taxes annexes : la même entrée rend la même pièce.
+fn rejouer_une_fois(
+    rejeux: &Rejeux,
+    input_json: &str,
+    ht: i64,
+    taxes_annexes: bool,
+) -> Option<Sortie> {
+    if let Some(s) = rejeux.borrow().get(&(ht, taxes_annexes)) {
+        return s.clone();
+    }
+    let s = rejouer_avec_le_total_ht(input_json, ht, taxes_annexes);
+    rejeux.borrow_mut().insert((ht, taxes_annexes), s.clone());
+    s
 }
 
 /// La pièce rejouée sans ombre, avec `ht` pour total HT (`entree.reconciliation_globale`) et,
@@ -369,7 +449,10 @@ fn rejouer_avec_le_total_ht(input_json: &str, ht: i64, taxes_annexes: bool) -> O
     let partielle = v
         .pointer("/grille/preuves")
         .and_then(|p| p.as_array())
-        .is_some_and(|p| p.iter().any(|x| x.get("partielle") == Some(&serde_json::Value::Bool(true))));
+        .is_some_and(|p| {
+            p.iter()
+                .any(|x| x.get("partielle") == Some(&serde_json::Value::Bool(true)))
+        });
     if partielle {
         return None;
     }
@@ -385,7 +468,19 @@ fn rejouer_avec_le_total_ht(input_json: &str, ht: i64, taxes_annexes: bool) -> O
     // serait l'actif, non prouvé. Rien à rejouer.
     let mut lue: Entree = serde_json::from_str(&texte).ok()?;
     lue.retenir_les_substitutions();
-    if !Domaine::new(&lue.jetons).forte(ht) {
+    let dom = Domaine::new(&lue.jetons);
+    if !dom.forte(ht) {
+        return None;
+    }
+    // Le plafond de la recherche relâchée : sans lui (aucune valeur de repli), ou quand le
+    // pied offre plus de montants qu'il ne permet, la passe s'abstient.
+    let plafond = entree.plafond_recherche_relachee?;
+    if montants_du_pied(&lue.jetons, &dom, ht).len() > plafond {
+        return None;
+    }
+    // Le coupe-circuit des taxes annexes (Lot 7) : le rejeu qui les cherche n'a lieu que si un
+    // jeton lu fort vaut exactement base × taux d'une charge proportionnelle de la grille.
+    if taxes_annexes && !une_charge_se_lit(&lue, &dom, ht) {
         return None;
     }
     let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
@@ -393,6 +488,58 @@ fn rejouer_avec_le_total_ht(input_json: &str, ht: i64, taxes_annexes: bool) -> O
         lignes::garder_les_lignes_de_l_ombre(l);
     }
     Some(sortie)
+}
+
+/// Les montants du pied qu'un champ relâché peut prendre (Lots 6 et 7) : les montants lus
+/// forts, sur la page d'une occurrence du total HT, sur sa rangée ou plus bas. Une rangée
+/// tolère la hauteur d'un jeton, pour un pied pivoté. Rien au-dessus du HT : ni une ligne
+/// d'articles ni un en-tête ne sont un total.
+fn montants_du_pied(jetons: &[entree::Jeton], dom: &Domaine, ht: i64) -> BTreeSet<i64> {
+    let centre = |j: &entree::Jeton| (j.y0 + j.y1) / 2.0;
+    let du_ht: Vec<&entree::Jeton> = dom
+        .valeurs
+        .get(&ht)
+        .map(|v| {
+            v.occurrences
+                .iter()
+                .filter(|o| o.forte)
+                .map(|o| &jetons[o.jeton])
+                .collect()
+        })
+        .unwrap_or_default();
+    dom.valeurs
+        .iter()
+        .filter(|(_, v)| v.forte)
+        .filter(|(_, v)| {
+            v.occurrences.iter().filter(|o| o.forte).any(|o| {
+                let j = &jetons[o.jeton];
+                du_ht.iter().any(|h| {
+                    h.page == j.page && centre(j) >= centre(h) - (h.y1 - h.y0).max(j.y1 - j.y0)
+                })
+            })
+        })
+        .map(|(&v, _)| v)
+        .collect()
+}
+
+/// Une charge proportionnelle de la grille (taux et base : le FODEC) dont le montant, base ×
+/// taux au total HT `ht`, est lu fort sur la pièce, à la tolérance d'arrondi du pack.
+fn une_charge_se_lit(entree: &Entree, dom: &Domaine, ht: i64) -> bool {
+    let modele = modele::construire(entree);
+    let tol = entree.pack.tolerance;
+    modele.contraintes.iter().any(|cp| match cp.c {
+        Contrainte::Charge {
+            taux_ppm: Some(t),
+            base: Some(_),
+            ..
+        } if t > 0 => {
+            let attendu = valeurs::Coef::ppm(t).applique(ht);
+            dom.entre(attendu - tol, attendu + tol)
+                .iter()
+                .any(|&(v, faible)| !faible && dom.forte(v))
+        }
+        _ => false,
+    })
 }
 
 /// Les lignes lues de l'actif dont le pied ne se prouve pas (Lot 7) : leur somme. Lues une à
@@ -439,7 +586,11 @@ fn op_des_lignes(grille: &entree::Grille) -> Option<lignes::OpLignes> {
 /// annoncées) est rejouée ; la pièce n'est rendue que si les lectures qui se prouvent toutes
 /// (issue `prouvee`, lignes `prouve`, Σ lignes − remise = total HT, la remise prouvée à sa
 /// valeur) donnent une seule et même sortie. Deux sorties différentes sont un doute : rien.
-fn passe_d_ombre_du_sudoku_complexe(input_json: &str, somme: i64) -> Option<Sortie> {
+fn passe_d_ombre_du_sudoku_complexe(
+    input_json: &str,
+    somme: i64,
+    rejeux: &Rejeux,
+) -> Option<Sortie> {
     let entree: Entree = serde_json::from_str(input_json).ok()?;
     let op = op_des_lignes(&entree.grille)?;
     let remises: Vec<i64> = std::iter::once(0)
@@ -476,7 +627,7 @@ fn passe_d_ombre_du_sudoku_complexe(input_json: &str, somme: i64) -> Option<Sort
     let mut prouvees: Vec<(String, Sortie)> = Vec::new();
     for &remise in &remises {
         for taxes in [false, true] {
-            if let Some(s) = rejouer_avec_le_total_ht(input_json, somme - remise, taxes)
+            if let Some(s) = rejouer_une_fois(rejeux, input_json, somme - remise, taxes)
                 .and_then(|s| tenue(s, remise))
             {
                 let texte = serde_json::to_string(&s).ok()?;
@@ -519,14 +670,12 @@ fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
             .and_then(|s| s.as_array().cloned())
             .unwrap_or_default();
         let porte_autre_chose = j.get("date").is_some_and(|d| !d.is_null())
-            || j
-                .get("identifiants")
+            || j.get("identifiants")
                 .and_then(Value::as_array)
                 .is_some_and(|a| !a.is_empty())
             || j.get("lettres").is_some_and(|l| !l.is_null());
-        let a_decouper = segments.len() >= 2
-            && (segments.len() as u64) < PAS_DES_MORCEAUX
-            && !porte_autre_chose;
+        let a_decouper =
+            segments.len() >= 2 && (segments.len() as u64) < PAS_DES_MORCEAUX && !porte_autre_chose;
         // L'ordinal du plan, gardé tel quel pour les écarts d'ordinaux (`Jeton::rang`).
         j.insert("rang".into(), Value::from(ordinal));
         if !a_decouper {
@@ -631,7 +780,10 @@ fn passe_d_ombre_du_lexique(input_json: &str) -> Option<Sortie> {
     let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
     let objet = v.as_object_mut()?;
     let lexique = objet.remove("ombre")?.get("lexique_des_lignes")?.clone();
-    objet.get_mut("pack")?.as_object_mut()?.insert("lexique_des_lignes".into(), lexique);
+    objet
+        .get_mut("pack")?
+        .as_object_mut()?
+        .insert("lexique_des_lignes".into(), lexique);
     let texte = v.to_string();
     let entree: Entree = serde_json::from_str(&texte).ok()?;
     resoudre_l_entree(&texte, entree).ok()
@@ -957,13 +1109,14 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     // rien : aucune équation ne le relie aux lignes. Somme non lue au pied : rien ne change.
     let restreints: Vec<Option<BTreeSet<i64>>> = match entree.reconciliation_globale {
         Some(ht) if dom.forte(ht) => {
+            let du_pied = montants_du_pied(&entree.jetons, &dom, ht);
             let bases: BTreeSet<usize> =
                 modele.groupes.iter().filter_map(|g| g.total_base).collect();
             let du_ht = |u: &modele::Unite| match *u {
                 modele::Unite::S(i) => bases.contains(&i),
-                modele::Unite::M(g) | modele::Unite::B(g) => {
-                    modele.groupes[g].total_base.is_some_and(|t| bases.contains(&t))
-                }
+                modele::Unite::M(g) | modele::Unite::B(g) => modele.groupes[g]
+                    .total_base
+                    .is_some_and(|t| bases.contains(&t)),
             };
             let liees: BTreeSet<usize> = modele
                 .contraintes
@@ -985,7 +1138,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                     if bases.contains(&i) {
                         Some(BTreeSet::from([ht]))
                     } else if liees.contains(&i) {
-                        None
+                        Some(du_pied.clone())
                     } else {
                         Some(ancrees_de(i))
                     }
@@ -1349,7 +1502,9 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             if valeurs.len() < 2 {
                 continue;
             }
-            let refs = duels.entry(grille.champs[v.champ].code.clone()).or_default();
+            let refs = duels
+                .entry(grille.champs[v.champ].code.clone())
+                .or_default();
             for r in valeurs.into_iter().flat_map(|x| cite(x, v.champ)) {
                 if refs.len() < JETONS_D_UN_DUEL && !refs.contains(&r) {
                     refs.push(r);
@@ -2001,7 +2156,8 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             .as_ref()
             .is_none_or(|l| l.remise_globale.is_none())
     {
-        if let Some(r) = op_des_lignes(grille).and_then(|op| remise::prouver(entree, &op, &champs)) {
+        if let Some(r) = op_des_lignes(grille).and_then(|op| remise::prouver(entree, &op, &champs))
+        {
             for (code, v, k) in std::iter::once(r.remise).chain(r.brut) {
                 champs.insert(
                     code.clone(),
@@ -2097,7 +2253,11 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     }
 
     // un duel ne se dit que d'une pièce restée ambiguë
-    let duels = if issue == "ambigue" { duels } else { Vec::new() };
+    let duels = if issue == "ambigue" {
+        duels
+    } else {
+        Vec::new()
+    };
 
     // ---------- L'abstention typée (trace, Lot 1) : aucune décision ne change ici ----------
     let abstention = match issue.as_str() {
@@ -2372,5 +2532,44 @@ mod wasm {
             core::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
         }
         ((p as u32 as u64) << 32) | (b.len() as u32 as u64)
+    }
+}
+
+#[cfg(test)]
+mod le_pied_de_la_recherche_relachee {
+    use super::{montants_du_pied, Domaine};
+    use crate::entree::Jeton;
+
+    /// Un jeton lu fort `v`, sa boîte à `(x0, y0)`, haute de 0,016.
+    fn jeton(ordinal: u32, v: i64, x0: f64, y0: f64) -> Jeton {
+        serde_json::from_value(serde_json::json!({
+            "page": 1, "ordinal": ordinal, "texte": v.to_string(),
+            "x0": x0, "y0": y0, "x1": x0 + 0.08, "y1": y0 + 0.016,
+            "montants": [{ "v": v, "forte": true }],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn seuls_les_montants_de_la_rangee_du_ht_et_dessous_en_sont() {
+        let jetons = vec![
+            jeton(0, 125_000, 0.75, 0.20), // une ligne d'articles, au-dessus du total HT
+            jeton(1, 202_500, 0.75, 0.40), // le total HT
+            jeton(2, 19_000, 0.40, 0.405), // sur sa rangée, à gauche (un pied pivoté)
+            jeton(3, 38_475, 0.75, 0.43),
+            jeton(4, 241_975, 0.75, 0.46),
+        ];
+        let dom = Domaine::new(&jetons);
+        let pied: Vec<i64> = montants_du_pied(&jetons, &dom, 202_500)
+            .into_iter()
+            .collect();
+        assert_eq!(pied, vec![19_000, 38_475, 202_500, 241_975]);
+    }
+
+    #[test]
+    fn un_ht_absent_n_a_pas_de_pied() {
+        let jetons = vec![jeton(0, 125_000, 0.75, 0.20)];
+        let dom = Domaine::new(&jetons);
+        assert!(montants_du_pied(&jetons, &dom, 202_500).is_empty());
     }
 }

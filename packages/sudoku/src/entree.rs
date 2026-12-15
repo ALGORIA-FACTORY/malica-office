@@ -40,6 +40,12 @@ pub struct Entree {
     /// par l'appelant, et sans effet hors de la réconciliation.
     #[serde(default)]
     pub taxes_annexes: bool,
+    /// Le plafond de la recherche relâchée des réconciliations (Lots 6 et 7,
+    /// `lecture.plafond_recherche_relachee`) : le nombre de montants du pied qu'un champ
+    /// relâché peut prendre. Au-delà, la passe s'abstient. Absent : aucune recherche relâchée
+    /// (le moteur n'a pas de valeur de repli).
+    #[serde(default)]
+    pub plafond_recherche_relachee: Option<usize>,
     /// Ce que la base sait du dossier et de ses tiers (anneau 2). Absent : l'en-tête
     /// se lit par le format et les repères seuls.
     #[serde(default)]
@@ -193,7 +199,6 @@ pub struct Jeton {
     #[serde(default)]
     pub rang: Option<u32>,
 }
-
 
 impl Jeton {
     /// L'ordinal du jeton dans le plan imprimé : `rang` dans la passe d'ombre de la découpe,

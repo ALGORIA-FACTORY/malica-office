@@ -15,6 +15,7 @@ import {
   matriculePiege,
   mesurerLesChamps,
   plafonnerLesAppels,
+  promouvoirLOmbre,
   rapport,
   releveAccepte,
   type MesureDeLaPiece,
@@ -284,5 +285,57 @@ describe("banc sans IA — le matricule piège", () => {
     assert.equal(matriculePiege("0774123/D/N/000", contexte), false);
     // une lettre que le calcul ne confirme pas n'est pas un piège (DEC-SOC-06)
     assert.equal(matriculePiege("0234598J/A/M/000", contexte), false);
+  });
+});
+
+describe("banc sans IA — l'ombre promue, plusieurs passes (Lot 8)", () => {
+  const sortie = (issue: string, ht: string, ombre?: object) =>
+    ({
+      issue,
+      champs: { total_ht: { statut: issue === "prouvee" ? "prouve" : "signale", valeur: ht } },
+      ...(ombre ? { ombre } : {}),
+    }) as unknown as SortieDuSudoku;
+  const moteurDe = (s: SortieDuSudoku) => () => s;
+  const entree = {} as Parameters<ReturnType<typeof promouvoirLOmbre>>[0];
+
+  it("une seule lecture prouvée tient lieu de l'actif", () => {
+    const a = sortie("aucune", "1", {
+      taux_implicites: sortie("aucune", "1"),
+      sudoku_complexe: sortie("prouvee", "9"),
+    });
+    const m = promouvoirLOmbre("taux_implicites,sudoku_complexe", moteurDe(a));
+    assert.equal(m(entree).issue, "prouvee");
+    assert.equal(m(entree).champs["total_ht"]?.valeur, "9");
+  });
+
+  it("deux lectures prouvées qui diffèrent : un doute, l'actif reste", () => {
+    const a = sortie("aucune", "1", {
+      reconciliation_globale: sortie("prouvee", "8"),
+      sudoku_complexe: sortie("prouvee", "9"),
+    });
+    const m = promouvoirLOmbre("reconciliation_globale,sudoku_complexe", moteurDe(a));
+    assert.equal(m(entree), a);
+  });
+
+  it("deux lectures prouvées identiques : l'une d'elles", () => {
+    const a = sortie("aucune", "1", {
+      reconciliation_globale: sortie("prouvee", "9"),
+      sudoku_complexe: sortie("prouvee", "9"),
+    });
+    const m = promouvoirLOmbre("reconciliation_globale,sudoku_complexe", moteurDe(a));
+    assert.equal(m(entree).issue, "prouvee");
+  });
+
+  it("aucune ne se prouve : la première qui rejoue, dans l'ordre donné", () => {
+    const r = sortie("signalee", "2");
+    const a = sortie("aucune", "1", { rangees_candidates: r });
+    const m = promouvoirLOmbre("taux_implicites,rangees_candidates", moteurDe(a));
+    assert.equal(m(entree), r);
+  });
+
+  it("une passe inconnue ou nommée deux fois est refusée", () => {
+    const a = sortie("aucune", "1");
+    assert.throws(() => promouvoirLOmbre("taux_implicites,inconnue", moteurDe(a)));
+    assert.throws(() => promouvoirLOmbre("taux_implicites,taux_implicites", moteurDe(a)));
   });
 });

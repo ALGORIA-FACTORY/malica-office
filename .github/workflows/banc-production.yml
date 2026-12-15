@@ -1,0 +1,178 @@
+# Le banc du moteur sur des factures CLIENTES ANONYMISÉES — préparé le 15 décembre 2026, jamais
+# lancé. Le même banc que `banc-moteur.yml` (OCR du dépôt, moteur du sudoku, aucun modèle), sur
+# un jeu réel au lieu du jeu fictif.
+#
+# LES DONNÉES NE PASSENT JAMAIS PAR LE DÉPÔT. Le jeu est une archive chiffrée, hors du dépôt,
+# au format du jeu fictif (`outils/jeu-factures-tunisie` : `pdf/`, `verite_terrain/*.json`),
+# anonymisée AVANT d'être déposée (noms, matricules, adresses, RIB remplacés de façon
+# cohérente par l'outil d'anonymisation, montants et mise en page gardés). Le workflow la
+# télécharge par une adresse secrète, vérifie son empreinte, la déchiffre dans le dossier
+# temporaire du runner, et l'efface à la fin.
+#
+# LE DÉPÔT EST PUBLIC, ses journaux d'Actions aussi. Rien de la pièce ne s'écrit donc au
+# journal ni en artefact : ni identifiant, ni valeur lue ou attendue, ni raison du moteur, ni
+# relevé OCR. Seuls des COMPTES sortent (`agregats-du-banc.mjs`), au résumé du job. Aucun
+# cache (un relevé OCR gardé serait du texte de pièce réelle), aucun artefact.
+#
+# Garde-fous :
+# - environnement GitHub `banc-production` : ses secrets n'existent que là, et l'environnement
+#   doit exiger une approbation humaine (réglage du dépôt, à poser par un administrateur) ;
+# - variable `BANC_PRODUCTION_AUTORISE` = `oui` (réglage du dépôt) : sans elle, rien ne part ;
+# - lancement à la main seulement, depuis `main` seulement.
+#
+# Secrets de l'environnement `banc-production` :
+#   BANC_PRODUCTION_URL     adresse (signée, à durée courte) de l'archive chiffrée (.tar.gz.enc)
+#   BANC_PRODUCTION_SHA256  empreinte SHA-256 attendue de l'archive chiffrée
+#   BANC_PRODUCTION_CLE     clé de déchiffrement (openssl enc -aes-256-cbc -pbkdf2)
+name: Banc de production (factures anonymisées)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ombre:
+        description: "Passes d'ombre à mesurer, séparées par des virgules (ex. rangees_candidates,taux_implicites,reconciliation_globale,sudoku_complexe) ; vide : l'actif seul"
+        required: false
+        default: ""
+
+concurrency:
+  group: banc-production
+  cancel-in-progress: false
+
+jobs:
+  banc:
+    if: github.ref == 'refs/heads/main' && vars.BANC_PRODUCTION_AUTORISE == 'oui'
+    runs-on: ubuntu-latest
+    environment: banc-production
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 120
+
+    services:
+      postgres:
+        image: ghcr.io/algoria-factory/malica-postgres:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: banc
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+        ports:
+          - 5432:5432
+
+    env:
+      DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/banc
+      OCR_URL: http://127.0.0.1:8095
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Le jeu anonymisé, hors du dépôt
+        env:
+          URL: ${{ secrets.BANC_PRODUCTION_URL }}
+          SHA: ${{ secrets.BANC_PRODUCTION_SHA256 }}
+          CLE: ${{ secrets.BANC_PRODUCTION_CLE }}
+        run: |
+          set -euo pipefail
+          JEU="$RUNNER_TEMP/jeu-production" SORTIE="$RUNNER_TEMP/sortie-production"
+          { echo "JEU=$JEU"; echo "SORTIE=$SORTIE"; } >> "$GITHUB_ENV"
+          [ -n "$URL" ] && [ -n "$SHA" ] && [ -n "$CLE" ] || { echo "secrets de l'environnement banc-production absents" >&2; exit 1; }
+          archive="$RUNNER_TEMP/jeu.tar.gz.enc"
+          curl -fsS -o "$archive" "$URL"
+          echo "$SHA  $archive" | sha256sum -c --quiet - || { echo "empreinte de l'archive : refusée" >&2; exit 1; }
+          mkdir -p "$JEU" "$SORTIE"
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:CLE -in "$archive" | tar -xz -C "$JEU"
+          rm -f "$archive"
+          [ -d "$JEU/verite_terrain" ] || { echo "archive : pas de dossier verite_terrain" >&2; exit 1; }
+          echo "pièces : $(ls "$JEU/verite_terrain" | grep -c '\.json$')"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Le service OCR (infra/ocr), construit
+        uses: docker/build-push-action@v7
+        with:
+          context: infra/ocr
+          file: infra/ocr/Dockerfile
+          tags: malica-ocr:banc
+          load: true
+          cache-from: type=gha,scope=malica-ocr
+
+      - name: Le service OCR, démarré
+        run: |
+          docker run -d --name ocr -p 8095:8000 \
+            -e OMP_NUM_THREADS=2 -e OCR_LECTEURS=2 \
+            -e OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
+            malica-ocr:banc
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8095/sante >/dev/null && break
+            sleep 5
+          done
+          curl -fsS http://127.0.0.1:8095/sante >/dev/null
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer
+        run: npm ci
+
+      - name: Le moteur du sudoku
+        uses: ./.github/actions/moteur-sudoku
+
+      - name: Monter le schéma
+        run: node db/migrer.mjs --base "$DATABASE_URL_ADMIN" --mot-de-passe-api
+        env:
+          MALICA_API_PASSWORD: ci
+
+      # Le bulletin et le journal du banc nomment les pièces et leurs valeurs : ils restent dans
+      # le dossier temporaire du runner, jamais au journal. Seuls les comptes en sortent.
+      - name: Le banc (actif)
+        run: |
+          set +e
+          banc() {
+            node --experimental-strip-types --no-warnings \
+              apps/api/src/malica/lecture/banc-sans-ia.ts \
+              --corpus "factures-tunisie:$JEU" --cache "$SORTIE/releves" "$@" \
+              > "$SORTIE/banc.md" 2> "$SORTIE/banc.err"
+          }
+          mkdir -p "$SORTIE/releves"
+          banc --sortie "$SORTIE/actif.json"
+          code=$?
+          node outils/banc-des-presentations/agregats-du-banc.mjs "$SORTIE/actif.json" \
+            "Banc de production — actif" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "code de sortie du banc : $code"
+          exit $code
+
+      - name: L'ombre
+        if: inputs.ombre != ''
+        env:
+          PASSE: ${{ inputs.ombre }}
+        run: |
+          [[ "$PASSE" =~ ^[a-z_]+(,[a-z_]+)*$ ]] || { echo "ombre : des noms de passe séparés par des virgules" >&2; exit 1; }
+          for p in ${PASSE//,/ }; do
+            n=$(psql "$DATABASE_URL_ADMIN" -tAc "update ref.socle_params set value_num = 1 where code = 'lecture.ombre_$p' returning 1" | grep -c 1 || true)
+            [ "$n" -ge 1 ] || { echo "aucun interrupteur lecture.ombre_$p en base" >&2; exit 1; }
+          done
+          set +e
+          banc() {
+            node --experimental-strip-types --no-warnings \
+              apps/api/src/malica/lecture/banc-sans-ia.ts \
+              --corpus "factures-tunisie:$JEU" --cache "$SORTIE/releves" "$@" \
+              > /dev/null 2>&1
+          }
+          banc --sortie "$SORTIE/allumee.json"
+          banc --ombre-promue "$PASSE" --sortie "$SORTIE/promue.json"
+          node outils/banc-des-presentations/agregats-du-banc.mjs "$SORTIE/actif.json" \
+            "$SORTIE/allumee.json" "$SORTIE/promue.json" \
+            "Banc de production — ombre $PASSE" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit ${PIPESTATUS[0]}
+
+      - name: Effacer le jeu et ses relevés
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/jeu-production" "$RUNNER_TEMP/sortie-production"
+          docker rm -f ocr > /dev/null 2>&1 || true

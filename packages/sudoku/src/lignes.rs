@@ -117,7 +117,7 @@ pub struct LigneSortie {
     pub prix_ttc: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct LignesSortie {
     pub statut: String,
     pub instances: Vec<LigneSortie>,
@@ -825,8 +825,12 @@ impl Lexique {
                 .collect(),
             operateurs: formes(&l.operateurs_produit),
             prefixes: {
-                let mut p: Vec<String> =
-                    l.prefixes_taux.iter().filter(|p| !p.is_empty()).cloned().collect();
+                let mut p: Vec<String> = l
+                    .prefixes_taux
+                    .iter()
+                    .filter(|p| !p.is_empty())
+                    .cloned()
+                    .collect();
                 p.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
                 p
             },
@@ -1363,7 +1367,9 @@ impl Contexte<'_> {
         // (`operateurs_produit`, Lot 2b). Ce n'est pas une désignation. Un signe parmi d'autres
         // mots (« Câble 2,5 × 3 mm » d'une rangée retournée) reste dans la désignation.
         let entre = if !entre.is_empty()
-            && entre.iter().all(|&k| self.lex.operateur(&self.jetons[k].texte))
+            && entre
+                .iter()
+                .all(|&k| self.lex.operateur(&self.jetons[k].texte))
         {
             Vec::new()
         } else {
@@ -1948,7 +1954,10 @@ fn rattacher_les_rangees(
     rangs: &[Vec<usize>],
     droits: &[Jeton],
 ) -> Option<Vec<Vec<usize>>> {
-    let seule: Vec<bool> = rangs.iter().map(|r| !ctx.triplets(r, true).is_empty()).collect();
+    let seule: Vec<bool> = rangs
+        .iter()
+        .map(|r| !ctx.triplets(r, true).is_empty())
+        .collect();
     let rtl = |r: &[usize]| {
         r.iter()
             .any(|&k| crate::reperes::droite_a_gauche(&droits[k].texte))
@@ -2313,12 +2322,17 @@ fn deduire_les_taux(
         let Some(rang) = rangs.iter().find(|r| r.contains(km)) else {
             continue;
         };
-        let pris: BTreeSet<(u32, u32)> = [Some(&l.montant), l.quantite.as_ref(), l.prix.as_ref(), l.remise.as_ref()]
-            .into_iter()
-            .flatten()
-            .chain(l.designation.iter())
-            .flat_map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)))
-            .collect();
+        let pris: BTreeSet<(u32, u32)> = [
+            Some(&l.montant),
+            l.quantite.as_ref(),
+            l.prix.as_ref(),
+            l.remise.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(l.designation.iter())
+        .flat_map(|c| c.refs.iter().map(|r| (r.page, r.ordinal)))
+        .collect();
         let mut trouves: Vec<(String, usize)> = Vec::new();
         for &k in rang {
             let j = &droits[k];
@@ -2366,7 +2380,9 @@ fn deduire_les_taux(
             let codes: Vec<&String> = bases.keys().collect();
             let mut reste: Vec<i64> = codes.iter().map(|c| bases[*c]).collect();
             for l in out.iter().filter(|l| l.taux.is_some()) {
-                let i = codes.iter().position(|c| **c == l.taux.as_ref().unwrap().code)?;
+                let i = codes
+                    .iter()
+                    .position(|c| **c == l.taux.as_ref().unwrap().code)?;
                 reste[i] -= montant(l)?;
             }
             let valeurs: Vec<i64> = inconnues
@@ -2469,8 +2485,7 @@ fn bases_du_centre(
     op: &OpLignes,
     champs: &BTreeMap<String, ChampSortie>,
 ) -> Option<BTreeMap<String, i64>> {
-    op
-        .base_par_taux
+    op.base_par_taux
         .as_ref()
         .and_then(|b| champs.get(b))
         .and_then(|c| {
@@ -2528,10 +2543,33 @@ fn taxes_annexes_prouvees(
         .sum()
 }
 
+/// La base de TVA du seul taux d'une pièce qui porte des taxes annexes (Lot 7, en ombre) :
+/// Σ montants des lignes + les charges prouvées que la grille assied sur le total HT et fait
+/// entrer dans la base de TVA (`taxes_annexes_prouvees` : le FODEC). Base TVA = HT net + FODEC.
+/// C'est la seule règle du moteur qui ajoute une charge à la somme des lignes ; elle est isolée
+/// ici pour être validée seule.
+///
+/// Validation fiscale : la règle « Base TVA = HT net + FODEC » a été validée le 15 décembre
+/// 2026 par l'expert-comptable du projet (références données : loi n° 99-101 du 31 décembre
+/// 1999, art. 37 ; Code de la TVA, art. 6). Sa source dans le moteur reste la base :
+/// `ref.fiscal_charges`, FODEC `taxable = true` (migration 20261019150000), et la preuve
+/// `assiette: tva` de la grille. La même règle sert l'actif, au centre (`modele.rs`, charge
+/// d'assiette). Voir `docs/sudoku/comportements-assumes.md`.
+fn base_de_tva_avec_les_taxes_annexes(somme_des_lignes: i64, annexes: i64) -> i64 {
+    somme_des_lignes + annexes
+}
+
 /// Les taux des lignes contre les bases imprimées : Σ montants de chaque taux = sa base. Avec
 /// des taxes annexes prouvées (`annexes`, Lot 7 en ombre), une pièce à un seul taux se vérifie
 /// aussi quand Σ montants + annexes = sa base ; à plusieurs taux, la part de chaque taux ne se
 /// lit pas : les taux restent contredits.
+///
+/// COMPORTEMENT SOTA ASSUMÉ (15 décembre 2026) : plusieurs taux et une taxe annexe assise sur
+/// le total HT (le FODEC), les taux des LIGNES ne se vérifient jamais contre les bases : la part
+/// du FODEC qui entre dans la base de chaque taux n'est pas imprimée, et la déduire serait poser
+/// une répartition que rien ne relit. `taux_par_base` n'est donc jamais `verifiee` ; les taux lus
+/// sont retirés des lignes dès que les bases lues les contredisent. La pièce, elle, ne se prouve
+/// que par les équations de son pied, chaque valeur lue (`docs/sudoku/comportements-assumes.md`).
 fn verifier_taux(
     op: &OpLignes,
     champs: &BTreeMap<String, ChampSortie>,
@@ -2556,7 +2594,9 @@ fn verifier_taux(
             let un_seul_taux_et_ses_annexes = annexes > 0
                 && sommes.len() == 1
                 && bases.len() == 1
-                && sommes.iter().zip(bases.iter()).all(|((t, s), (u, b))| t == u && s + annexes == *b);
+                && sommes.iter().zip(bases.iter()).all(|((t, s), (u, b))| {
+                    t == u && base_de_tva_avec_les_taxes_annexes(*s, annexes) == *b
+                });
             if sommes == bases || un_seul_taux_et_ses_annexes {
                 taux_par_base = "verifiee";
             } else {
@@ -2578,7 +2618,10 @@ mod la_seule_repartition {
     fn une_seule_facon_se_rend() {
         // 100 et 50 à 7 %, 30 à 19 % : bases 150 et 30
         let mut reste = vec![150, 30];
-        assert_eq!(seule_repartition(&[100, 30, 50], &mut reste), Some(vec![0, 1, 0]));
+        assert_eq!(
+            seule_repartition(&[100, 30, 50], &mut reste),
+            Some(vec![0, 1, 0])
+        );
         assert_eq!(reste, vec![150, 30]);
     }
 
@@ -2593,4 +2636,3 @@ mod la_seule_repartition {
         assert_eq!(seule_repartition(&[40, 70], &mut [100, 20]), None);
     }
 }
-

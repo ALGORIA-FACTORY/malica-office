@@ -31,6 +31,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
     options,
     useParams: () => ({ clientId: "sotumag" }),
+    useSearch: () => ({}),
   }),
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
 }));
