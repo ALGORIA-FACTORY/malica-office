@@ -26,7 +26,7 @@ runs:
         rustup target add wasm32-unknown-unknown
         echo "version=$(rustc --version | tr -cd '[:alnum:].-')" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache@v4
+    - uses: actions/cache@v5
       with:
         path: |
           ~/.cargo/registry/index

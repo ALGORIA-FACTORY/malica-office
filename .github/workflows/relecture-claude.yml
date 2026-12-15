@@ -96,7 +96,7 @@ jobs:
           curl -fsS http://127.0.0.1:8095/sante
 
       - name: Les relevés OCR du passage 3 de « Mesure Claude »
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         continue-on-error: true
         with:
           name: mesure-claude
@@ -109,7 +109,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 

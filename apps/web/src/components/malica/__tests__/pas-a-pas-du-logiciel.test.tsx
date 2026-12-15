@@ -19,7 +19,9 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 
-import { ETAPES_EN_IMAGES, PasAPasDuLogiciel } from "../pas-a-pas-du-logiciel";
+import { ETAPES_EN_IMAGES } from "@/lib/etapes-du-guide";
+
+import { PasAPasDuLogiciel } from "../pas-a-pas-du-logiciel";
 
 const etapes = ETAPES_EN_IMAGES["odoo"]!;
 const onFermer = vi.fn();

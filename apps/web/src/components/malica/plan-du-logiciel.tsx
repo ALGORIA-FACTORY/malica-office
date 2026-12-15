@@ -27,7 +27,8 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EmptyState } from "@/components/malica/office-ui";
-import { ETAPES_EN_IMAGES, PasAPasDuLogiciel } from "@/components/malica/pas-a-pas-du-logiciel";
+import { PasAPasDuLogiciel } from "@/components/malica/pas-a-pas-du-logiciel";
+import { ETAPES_EN_IMAGES } from "@/lib/etapes-du-guide";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { aujourdHui, codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
 import { useI18n, type MessageKey } from "@/i18n";
