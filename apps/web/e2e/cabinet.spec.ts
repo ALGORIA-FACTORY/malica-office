@@ -27,9 +27,9 @@ test("le cabinet liste ses dossiers et en ouvre un", async ({ page }) => {
     .getByText(/SOTUMAG/)
     .first()
     .click();
-  // La fiche du client s'ouvre sur la page Clients unique (8 novembre 2026).
-  await expect(page).toHaveURL(/\/cabinet\/clients\?client=/);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // Le client s'ouvre en une page, son dossier, sans tiroir intermédiaire (15 décembre 2026).
+  await expect(page).toHaveURL(/\/cabinet\/dossier\//);
+  await expect(page.getByRole("heading", { level: 1, name: /SOTUMAG/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Mandat", exact: true })).toBeVisible();
 });
 
