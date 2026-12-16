@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ClientSummary } from "@malica/socle/ports/repositories";
-import { chiffresDeLaCarte, douzeMois, garde } from "./cartes-des-clients";
+import { chiffresDeLaCarte, douzeMois, garde } from "./chiffres-des-cartes";
 
 const client = (parStatut: Partial<ClientSummary["parStatut"]>, archive = false) =>
   ({ tenantId: "c", name: "C", parStatut, archive }) as unknown as ClientSummary;

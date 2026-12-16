@@ -134,7 +134,7 @@ jobs:
 
       # Les relevés OCR d'un passage précédent (même service OCR, mêmes corpus) :
       # une relance ne relit pas les images.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: sortie/releves
           key: releves-${{ hashFiles('infra/ocr/**', 'outils/jeu-factures-tunisie/**') }}

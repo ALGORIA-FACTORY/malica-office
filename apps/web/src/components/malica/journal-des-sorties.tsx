@@ -7,14 +7,12 @@
  * imprimée porte ce numéro sur son tampon ; une archive téléchargée garde ses originaux
  * intacts et ne laisse que sa ligne ici.
  */
-import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
-import { CLE_DES_SORTIES } from "@/hooks/use-impression";
+import { useSorties } from "@/hooks/use-sorties";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant } from "@/lib/lisible";
-import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/journal-des-sorties";
 const INSTANT: Intl.DateTimeFormatOptions = {
@@ -24,14 +22,6 @@ const INSTANT: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
   minute: "2-digit",
 };
-
-/** Les sorties d'un dossier, du plus récent : lues une fois pour le compte et le journal. */
-export function useSorties(cabinetId: string, clientId: string) {
-  return useQuery({
-    queryKey: [CLE_DES_SORTIES, cabinetId, clientId],
-    queryFn: () => office().supervision.sorties(cabinetId, clientId),
-  });
-}
 
 export function JournalDesSorties({
   cabinetId,

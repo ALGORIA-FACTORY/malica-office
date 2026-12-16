@@ -11,14 +11,14 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Download, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { CarteDuClient } from "@/components/malica/bibliotheque/cartes-des-clients";
 import {
-  CarteDuClient,
   chiffresDeLaCarte,
   douzeMois,
   garde,
   useSommaires,
   type FiltreDesCartes,
-} from "@/components/malica/bibliotheque/cartes-des-clients";
+} from "@/components/malica/bibliotheque/chiffres-des-cartes";
 import { PanneauDuClient, type Niveau } from "@/components/malica/bibliotheque/panneau-du-client";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useCabinet } from "@/components/malica/cabinet-context";
