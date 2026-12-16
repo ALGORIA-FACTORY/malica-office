@@ -477,7 +477,12 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
     const fil = await ouvrir.text();
     LOG("conversations.ouvrir", { status: ouvrir.status, body: fil.slice(0, 3000) });
     assert.ok(!fil.includes("SECRET-RAISONNEMENT"));
-    assert.ok(!fil.includes("4321"), "the stored thread kept the retired figure");
+    // Ids are random UUIDs and may contain "4321" ("b65e72c3-4321-…"): look at the text only.
+    const sansIds = fil.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "",
+    );
+    assert.ok(!sansIds.includes("4321"), "the stored thread kept the retired figure");
 
     // The existing /malica/demander JSON, with a simulated DeepSeek.
     const d = await fetch(`${base}/malica/demander`, {

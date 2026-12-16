@@ -51,12 +51,12 @@ const composition = (pagesMax: number, pagesDeLOriginal: number) => ({
 
 describe("une impression n'est jamais tronquée", () => {
   it("refuse un original qui dépasse la borne, au lieu d'en rendre une partie", async () => {
-    // Garde + index + 5 pages = 7 > 4 : rien ne doit sortir.
+    // Tête + 5 pages = 6 > 4 : rien ne doit sortir.
     await assert.rejects(composerLImpression(composition(4, 5)), ImpressionTropVolumineuse);
   });
 
   it("rend toutes les pages d'un original plus long que ce que la base en sait, sous la borne", async () => {
-    const { pages } = await composerLImpression(composition(7, 5));
-    assert.equal(pages, 7);
+    const { pages } = await composerLImpression(composition(6, 5));
+    assert.equal(pages, 6);
   });
 });

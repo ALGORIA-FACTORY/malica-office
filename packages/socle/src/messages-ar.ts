@@ -2548,6 +2548,13 @@ export const ar: Dict = {
   "cab.review.contenu.paiements": "الخلاصات والمؤيدات",
   "cab.review.onglet.ecriture": "القيد",
   "cab.review.detail.vide": "لم تُسجّل القراءة أيّ سطر ولا أيّ تنبيه على هذه الوثيقة.",
+  "cab.review.excel": "Excel",
+  "cab.review.excel.total": "المجموع دون الأداءات",
+  "cab.review.excel.incomplet": "مجموع غير مكتمل: لم يُقرأ أحد المبالغ",
+  "cab.review.excel.piece": "الوثيقة",
+  "cab.review.excel.tiers": "الطرف",
+  "cab.review.excel.date": "التاريخ",
+  "cab.review.excel.erreur": "تعذّر حفظ الجدول.",
   "cab.review.reglements.vide": "لا يرافق هذه الوثيقة أيّ خلاص ولا أيّ مؤيّد.",
   "refus.ecriture.doublon":
     "هذه الفاتورة مسجَّلة محاسبيًا: نفس المورد ونفس الرقم ونفس المبلغ. قيد ثانٍ سيحتسبها مرتين.",
