@@ -9,9 +9,10 @@
     "portes_que_personne_n_appelle": "Fonctions security definer qu'aucun client ni l'API ne peut exécuter, et que rien n'appelle dans la base.",
     "portes_sans_appel": "Portes qu'un client peut exécuter, que ni la base, ni l'API, ni les outils n'appellent.",
     "fonctions_publiques_sans_appel": "Fonctions sans security definer, exécutables par PUBLIC, qu'aucune autre définition de la base ni le code n'appellent (audit du 6 novembre 2026, § 3.3).",
-    "cascades_sans_index": "Clés étrangères on delete cascade / set null / set default sans index menant par leurs colonnes : chaque suppression de la ligne visée parcourt la table entière (audit du 6 novembre 2026, § 3.5).",
+    "cascades_sans_index": "Clés étrangères on delete cascade / set null / set default sans index menant par leurs colonnes : chaque suppression de la ligne visée parcourt la table entière (audit du 6 novembre 2026, § 3.5). Vide depuis le 16 décembre 2026 : les quatre dettes « lot D » sont indexées par 20261231670900.",
     "lecteurs_du_parametrage": "Chaque fonction et chaque fichier qui nomme une table de paramétrage (ce que le cabinet a arrêté au-dessus du pack, R10). Un lecteur de plus passe par la revue : la même résolution écrite deux fois diverge un jour.",
-    "litteraux_metier": "Fichiers de production qui écrivent un compte, une devise ou un taux du référentiel : des jeux d'essai et le banc de mesure, jamais une règle.",
+    "litteraux_metier": "Fichiers de production qui écrivent un compte, une devise, un taux ou un journal du référentiel : des jeux d'essai et le banc de mesure, jamais une règle.",
+    "litteraux_des_fonctions": "Fonctions SQL qui écrivent un compte, une devise, un taux, un journal du référentiel, un pourcentage dans un texte ou une fin d'exercice au 31 décembre (audit du 16 décembre 2026). Chaque entrée est soit une DETTE R4 nommée, à corriger, soit une borne légitime qui dit pourquoi.",
     "titres_de_page_figes": "DETTE NOMMÉE. Titres de page en français dans head() : le rendu serveur (TanStack Start) produit la tête avant que la langue choisie, rangée dans le navigateur, ne soit connue ; traduire dans head() ferait différer serveur et hydratation. À régler par une langue connue du serveur (cookie). Aucun titre figé de plus."
   },
   "colonnes_sans_cle_etrangere": {
@@ -102,12 +103,7 @@
     "public.etablissement_archiver": "DETTE : l'archivage d'un établissement (20261018130000) n'a pas d'écran."
   },
   "fonctions_publiques_sans_appel": {},
-  "cascades_sans_index": {
-    "banque.lettrage_etat.lettrage_etat_tenant_id_fkey": "DETTE (lot D, hors périmètre) : le seul index menant par tenant_id est partiel (where active). Cascade depuis identity.organizations, qu'aucun chemin ne supprime (R7 : une organisation s'archive). À indexer avant toute purge d'organisation.",
-    "collab.assignments.assignments_cabinet_tenant_id_fkey": "DETTE (lot D, hors périmètre) : l'index menant par cabinet_tenant_id est partiel (where active). Cascade depuis identity.organizations, qu'aucun chemin ne supprime (R7). À indexer avant toute purge d'organisation.",
-    "collab.assignments.assignments_collaborator_id_fkey": "DETTE (lot D, hors périmètre) : l'index menant par collaborator_id est partiel (where active). Cascade depuis auth.users, qu'aucun chemin de production ne supprime (seul un test le fait). À indexer avant tout effacement de compte.",
-    "collab.push_devices.push_devices_user_id_fkey": "DETTE (lot D, hors périmètre) : l'index (tenant_id, user_id) ne mène pas par user_id. Cascade depuis auth.users, qu'aucun chemin de production ne supprime (seul un test le fait). À indexer avant tout effacement de compte."
-  },
+  "cascades_sans_index": {},
   "lecteurs_du_parametrage": {
     "parametrage.accounts": [
       "app.ecriture_inscrite_dans_son_plan",
@@ -160,11 +156,12 @@
   },
   "litteraux_metier": {
     "apps/api/src/circuit-d-essai.ts": {
-      "raison": "Monteur des épreuves du circuit (importé par les seuls *.test.ts) : une société d'essai tunisienne et une écriture d'essai 601/401.",
+      "raison": "Monteur des épreuves du circuit (importé par les seuls *.test.ts) : une société d'essai tunisienne et une écriture d'essai 601/401 au journal des achats.",
       "litteraux": {
         "compte 401": 1,
         "devise TND": 2,
-        "compte 601": 1
+        "compte 601": 1,
+        "journal ACH": 1
       }
     },
     "apps/api/src/fabrique/signature-plans-synthetiques.ts": {
@@ -208,9 +205,23 @@
         "devise EUR": 8,
         "devise XOF": 4,
         "compte 707": 4,
-        "compte 705": 2
+        "compte 705": 2,
+        "journal ACH": 19,
+        "journal VEN": 6
       }
     }
+  },
+  "litteraux_des_fonctions": {
+    "public.cabinet_calendrier_lire : fin d'année": "Borne légitime : le calendrier des obligations déclaratives d'une année civile (1er janvier – 31 décembre), pas la clôture d'un exercice comptable.",
+    "public.export_exercices_lire : fin d'année": "DETTE R4 (audit du 16 décembre 2026) : repli au 31 décembre quand la société n'a pas saisi sa clôture (R4-5). À lire dans identity.fiches_fiscales, sans repli silencieux.",
+    "public.immo_depreciation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
+    "public.immo_dotation_constater : fin d'année": "DETTE R4 (audit du 16 décembre 2026) : l'exercice est supposé civil, clos au 31 décembre (R4-3). À lire dans identity.fiches_fiscales.",
+    "public.immo_dotation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
+    "public.immo_sortir : journal OD": "DETTE R4 (audit du 16 décembre 2026) : journal des opérations diverses écrit dans l'insert de socle.ecritures (R4-1). À lire au pack, comme app.compte_du_role le fait pour les comptes.",
+    "public.immo_sortir : journal VEN": "DETTE R4 (audit du 16 décembre 2026) : journal des ventes écrit dans l'insert de socle.ecritures (R4-1). À lire au pack, comme app.compte_du_role le fait pour les comptes.",
+    "public.stocks_depreciation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
+    "public.stocks_inventaire_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
+    "ref.retenues_au_reglement : pourcentage": "DETTE R4 (audit du 16 décembre 2026) : libellés figés qui disent le taux et l'article (« 1,5 % art. 52-I-g ») alors que le taux vient de ref.fiscal_parameters (R4-4). Le libellé doit venir du même référentiel."
   },
   "titres_de_page_figes": {
     "apps/web/src/routes/__root.tsx": "Malica Office",
