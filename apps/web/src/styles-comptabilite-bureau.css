@@ -5795,3 +5795,35 @@
   border-radius: 10px;
   font-size: 13px;
 }
+
+/* ----------------------- la fiche du client : les pilules de l'en-tête (16/12) */
+[data-surface="comptabilite"] .cb-onglets-fiche {
+  margin-top: 12px;
+}
+[data-surface="comptabilite"] .cb-onglets-fiche .cb-onglet {
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-onglet[aria-selected="true"] {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-onglet:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+[data-surface="comptabilite"] .cb-onglet-alerte {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cb-am);
+}
+
+/* Une rangée d'onglets défile sans barre (16/12) : le doigt, la molette et le clavier suffisent. */
+[data-surface="comptabilite"] [role="tablist"],
+[data-surface="comptabilite"] .cb-onglets {
+  scrollbar-width: none;
+}
+[data-surface="comptabilite"] [role="tablist"]::-webkit-scrollbar,
+[data-surface="comptabilite"] .cb-onglets::-webkit-scrollbar {
+  display: none;
+}

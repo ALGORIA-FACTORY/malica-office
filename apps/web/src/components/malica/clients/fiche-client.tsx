@@ -11,6 +11,15 @@
  * refuse ce que la règle refuse (A2, montée et descente, places).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Building2,
+  CreditCard,
+  FileSignature,
+  FolderOpen,
+  Receipt,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -134,42 +143,47 @@ function Onglets({
   onglets: ReadonlyArray<{
     id: OngletFiche | "dossier";
     titre: string;
+    icone: LucideIcon;
     alerte?: boolean;
     grise?: string | undefined;
+    /** L'onglet n'est pas encore ouvert : grisé, non cliquable, « Bientôt ». */
+    bientot?: boolean;
   }>;
   courant: OngletFiche | "dossier";
   aller: (o: OngletFiche | "dossier") => void;
 }) {
+  const { t } = useI18n();
+  // Les mêmes pilules que l'en-tête (`cb-onglets`) : un seul langage d'onglets.
   return (
-    <div
-      role="tablist"
-      // overflow-y caché : sans lui, un défilement horizontal fait naître une flèche verticale.
-      className="flex gap-5 overflow-x-auto overflow-y-hidden border-b border-border pt-3"
-    >
-      {onglets.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="tab"
-          aria-selected={courant === o.id}
-          onClick={() => (o.grise ? undefined : aller(o.id))}
-          disabled={o.grise !== undefined}
-          aria-disabled={o.grise !== undefined || undefined}
-          title={o.grise}
-          className={cn(
-            "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 text-[13px]",
-            o.grise !== undefined && "cursor-not-allowed opacity-50",
-            courant === o.id
-              ? "border-foreground font-semibold text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {o.titre}
-          {o.alerte ? (
-            <span aria-hidden className="inline-block h-[7px] w-[7px] rounded-full bg-[#e0a43a]" />
-          ) : null}
-        </button>
-      ))}
+    <div role="tablist" className="cb-onglets cb-onglets-fiche">
+      <span className="cb-onglets-piste">
+        {onglets.map((o) => {
+          const ferme = o.grise !== undefined || o.bientot === true;
+          const Icone = o.icone;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="tab"
+              className="cb-onglet"
+              aria-selected={courant === o.id}
+              onClick={() => (ferme ? undefined : aller(o.id))}
+              disabled={ferme}
+              aria-disabled={ferme || undefined}
+              title={o.grise ?? (o.bientot ? t("cab.hono.bientot") : undefined)}
+            >
+              <Icone size={16} strokeWidth={1.8} aria-hidden />
+              {o.titre}
+              {o.bientot ? (
+                <span className="cb-etiq ko" aria-hidden="true">
+                  {t("cab.hono.bientot")}
+                </span>
+              ) : null}
+              {o.alerte && !ferme ? <span aria-hidden className="cb-onglet-alerte" /> : null}
+            </button>
+          );
+        })}
+      </span>
     </div>
   );
 }
@@ -438,8 +452,14 @@ export function ContenuDeLaFiche({
   // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
   // tour, il disparaît, et une adresse qui le demandait ouvre la société.
   const notes = useNotesDHonoraires();
+  // Le mandat les facture aussi : tant qu'elles sont éteintes, il est « Bientôt » et son
+  // adresse ouvre le dossier.
   const onglet: OngletFiche | "dossier" =
-    courant === "factures" && !notes.ouvertes ? (dossier ? "dossier" : "societe") : courant;
+    (courant === "factures" || courant === "mandat") && !notes.ouvertes
+      ? dossier
+        ? "dossier"
+        : "societe"
+      : courant;
   // La comptabilité interne ne tient ni honoraires ni abonnements : ces onglets
   // restent visibles, grisés, avec la raison (point 2 de la décision du 12 novembre).
   const greyeExterne = estComptabiliteInterne(org) ? t("cab.cli.grise.externe") : undefined;
@@ -455,17 +475,34 @@ export function ContenuDeLaFiche({
         courant={onglet}
         aller={aller}
         onglets={[
-          ...(dossier ? [{ id: "dossier" as const, titre: t("cab.cli.onglet.dossier") }] : []),
+          ...(dossier
+            ? [{ id: "dossier" as const, titre: t("cab.cli.onglet.dossier"), icone: FolderOpen }]
+            : []),
           {
             id: "societe",
             titre: t("cab.cli.onglet.societe"),
+            icone: Building2,
             alerte: fiche.isSuccess && !ficheComplete(fiche.data),
           },
-          { id: "acces", titre: t("cab.cli.onglet.acces"), alerte: !etat?.dirigeantPresent },
-          { id: "mandat", titre: t("cab.cli.onglet.mandat"), alerte: !mandat, grise: greyeExterne },
+          {
+            id: "acces",
+            titre: t("cab.cli.onglet.acces"),
+            icone: Users,
+            alerte: !etat?.dirigeantPresent,
+          },
+          {
+            id: "mandat",
+            titre: t("cab.cli.onglet.mandat"),
+            icone: FileSignature,
+            alerte: !mandat,
+            grise: greyeExterne,
+            // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
+            bientot: !notes.ouvertes,
+          },
           {
             id: "abo",
             titre: t("cab.cli.onglet.abo"),
+            icone: CreditCard,
             alerte: !etat?.accesStatut && !parLaLicence,
             grise: greyeExterne,
           },
@@ -474,6 +511,7 @@ export function ContenuDeLaFiche({
                 {
                   id: "factures" as const,
                   titre: t("cab.cli.onglet.factures"),
+                  icone: Receipt,
                   grise: greyeExterne,
                 },
               ]

@@ -134,6 +134,39 @@ export async function piecesComptabilisees(
   return new Set(rows.map((r) => r.piece_id));
 }
 
+/** La référence d'une écriture, tirée de son identifiant : « E- » et ses douze premiers chiffres. */
+function referenceDEcriture(id: string): string {
+  return `E-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+}
+
+/**
+ * L'écriture validée de chaque pièce : la dernière inscrite, ni contre-passée ni contre-passation,
+ * avec le jour de sa validation (la revue, sinon l'inscription) dans le fuseau de la personne.
+ * Une pièce sans écriture validée n'a pas de cachet de validation.
+ */
+export async function validationsDesPieces(
+  db: Requete,
+  pieces: readonly string[],
+): Promise<Map<string, { reference: string; le: string }>> {
+  if (pieces.length === 0) return new Map();
+  const fuseau = await fuseauDeLaPersonne(db);
+  const { rows } = await db.query<{ piece_id: string; id: string; le: string }>(
+    `select distinct on (v.piece_id) v.piece_id, v.id,
+            to_char(v.valide_le at time zone $2::text, 'DD/MM/YYYY') as le
+       from (select app.version_courante(e.piece_id) as piece_id, e.id,
+                    coalesce(e.reviewed_at, e.booked_at) as valide_le
+               from ecritures_v e
+              where e.piece_id is not null and e.nature = 'piece' and e.status = 'booked'
+                and e.reverses_id is null
+                and e.review_outcome is distinct from 'retourne'
+                and not exists (select 1 from ecritures_v c where c.reverses_id = e.id)) v
+      where v.piece_id = any($1::uuid[])
+      order by v.piece_id, v.valide_le desc`,
+    [pieces, fuseau],
+  );
+  return new Map(rows.map((r) => [r.piece_id, { reference: referenceDEcriture(r.id), le: r.le }]));
+}
+
 /**
  * Le dernier lot d'export de chaque pièce, pour ce cabinet : le numéro que Logiciel › Historique
  * montre. Une pièce sans écriture exportée n'a pas de lot.

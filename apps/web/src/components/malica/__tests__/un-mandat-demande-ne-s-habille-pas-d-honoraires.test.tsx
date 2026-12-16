@@ -49,7 +49,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
             {
               get: (_c, nom: string) => {
                 appels.noms.push(nom);
-                return vide;
+                // Les notes d'honoraires allumées : l'onglet Mandat s'ouvre.
+                return nom === "notesOuvertes" ? async () => true : vide;
               },
             },
           ),
@@ -90,9 +91,9 @@ afterEach(() => {
 });
 
 describe("un mandat seulement demandé", () => {
-  it("l'onglet Mandat dit l'attente de la société, sans formulaire d'honoraires", () => {
+  it("l'onglet Mandat dit l'attente de la société, sans formulaire d'honoraires", async () => {
     rendre("mandat");
-    expect(screen.getByText(/cab\.cli\.mandat\.attenteSociete/)).toBeTruthy();
+    expect(await screen.findByText(/cab\.cli\.mandat\.attenteSociete/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "cab.hono.enregistrer" })).toBeNull();
     expect(document.querySelector("form")).toBeNull();
   });

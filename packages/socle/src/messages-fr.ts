@@ -2721,6 +2721,13 @@ export const fr = {
   "cab.review.contenu.paiements": "Règlements et justificatifs",
   "cab.review.onglet.ecriture": "Écriture",
   "cab.review.detail.vide": "La lecture n'a relevé ni article ni signalement sur cette pièce.",
+  "cab.review.excel": "Excel",
+  "cab.review.excel.total": "Total HT",
+  "cab.review.excel.incomplet": "Total incomplet : un montant n'a pas été lu",
+  "cab.review.excel.piece": "Pièce",
+  "cab.review.excel.tiers": "Tiers",
+  "cab.review.excel.date": "Date",
+  "cab.review.excel.erreur": "Le classeur n'a pas pu être enregistré.",
   "cab.review.reglements.vide": "Aucun règlement ni justificatif n'accompagne cette pièce.",
   "refus.ecriture.doublon":
     "Cette facture est déjà comptabilisée : même fournisseur, même numéro, même montant. Une seconde écriture la compterait deux fois.",

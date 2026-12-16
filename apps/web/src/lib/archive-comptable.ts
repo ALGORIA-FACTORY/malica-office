@@ -123,6 +123,8 @@ export async function construireArchiveComptable(
   charger: (id: string, signal: AbortSignal) => Promise<Response>,
   progression: (n: number, total: number) => void,
   signal?: AbortSignal,
+  /** Les copies tamponnées EXPORTÉE, en un seul PDF, posées en tête de l'archive. */
+  copies?: { nom: string; pdf: Blob },
 ): Promise<Blob> {
   const uniques = [...new Map(dossier.documents.map((d) => [d.id, d])).values()];
   if (!uniques.length) throw new Error("cab.biblio.missing");
@@ -193,6 +195,7 @@ export async function construireArchiveComptable(
     ],
   ];
   try {
+    if (copies) await verserOriginal(zip, new ZipPassThrough(copies.nom), copies.pdf, verifier);
     for (let i = 0; i < PARALLELISME; i++) lancer(i);
     for (const [i, d] of uniques.entries()) {
       const original = await chargements[i]!;
