@@ -331,14 +331,15 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     assert.match(reponse.headers.get("cache-control") ?? "", /no-store/);
     const pages = await lire(await reponse.arrayBuffer());
 
-    // Garde, index, la photo (reçue la première, couchée), puis les deux pages de la facture.
-    assert.equal(pages.length, 5);
+    // La tête (la société et son index), la photo (reçue la première, couchée), puis les deux
+    // pages de la facture.
+    assert.equal(pages.length, 4);
     const garde = pages[0]!.texte;
     assert.match(garde, new RegExp(`Atelier ${marque}`));
-    assert.ok(garde.includes(matricule), "le matricule est sur la page de garde");
+    assert.ok(garde.includes(matricule), "le matricule est sur la page de tête");
     assert.match(garde, /10\/2026 – 11\/2026/, "la période va du premier au dernier mois");
     assert.match(garde, /Nombre de pièces\s+2\b/);
-    const index = pages[1]!.texte;
+    const index = pages[0]!.texte;
     assert.match(index, /Index des pièces/);
     assert.ok(
       index.indexOf("RC-0007") > 0 && index.indexOf("RC-0007") < index.indexOf("FA-2026-1111"),
@@ -346,7 +347,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     );
     assert.match(index, /Papeterie El Amen/);
     assert.deepEqual(
-      pages.slice(2).map((p) => p.couchee),
+      pages.slice(1).map((p) => p.couchee),
       [true, false, false],
       "les pièces suivent l'ordre de l'index",
     );
@@ -356,7 +357,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     assert.equal(lignes[0]!.tenant_id, societe);
     assert.deepEqual(lignes[0]!.payload["pieces"], [photo, facture]);
     assert.equal(lignes[0]!.payload["portee"], "dossier");
-    assert.equal(lignes[0]!.payload["pages"], 5);
+    assert.equal(lignes[0]!.payload["pages"], 4);
     assert.ok(Date.now() - lignes[0]!.at.getTime() < 60_000, "datée de l'impression");
 
     assert.deepEqual(await fichiers(), avant, "aucun fichier n'est gardé");
@@ -379,7 +380,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
   it("un collaborateur imprime ses pièces, pas celles du dirigeant", async () => {
     const siennes = await imprimer(collaborateur, { pieces: [saPiece], portee: "piece" });
     assert.equal(siennes.headers.get("content-type"), "application/pdf");
-    assert.equal((await lire(await siennes.arrayBuffer())).length, 3);
+    assert.equal((await lire(await siennes.arrayBuffer())).length, 2); // tête + la pièce
     assert.equal((await imprimer(collaborateur, { pieces: [pieceDuPatron] })).status, 404);
     assert.equal((await imprimer(collaborateur, { pieces: [saPiece, pieceDuPatron] })).status, 404);
     // Le dirigeant, lui, imprime la pièce de son collaborateur.
@@ -423,10 +424,10 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     const reponse = await imprimer(expert, { pieces: [facture], cabinetId: cabinet });
     assert.equal(reponse.status, 200);
     const pages = await lire(await reponse.arrayBuffer());
-    // Garde, index, la facture (deux pages), puis son justificatif lié (une photo).
+    // La tête, la facture (deux pages), puis son justificatif lié (une photo).
     assert.deepEqual(
       pages.map((p) => p.couchee),
-      [false, false, false, false, true],
+      [false, false, false, true],
     );
     const lignes = await journal(expert.id);
     assert.equal(lignes.length, 1);
@@ -475,20 +476,20 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
       sortie.duplicatas,
       [facture, justificatif].filter((id) => dejaImprimees.has(id)).sort(),
     );
-    // Garde et index ne portent pas de tampon ; chaque page de pièce le porte.
-    assert.doesNotMatch(`${pages[0]!.texte} ${pages[1]!.texte}`, /IMPRIMÉE|DUPLICATA/);
-    for (const page of pages.slice(2)) assert.ok(page.texte.includes(reference(sortie.numero)));
-    assert.match(pages[2]!.texte, /Pièce FA-2026-1111/, "le tampon nomme la pièce");
+    // La tête ne porte pas de cachet ; chaque page de pièce le porte.
+    assert.doesNotMatch(pages[0]!.texte, /IMPRIMÉE|DUPLICATA/);
+    for (const page of pages.slice(1)) assert.ok(page.texte.includes(reference(sortie.numero)));
+    assert.match(pages[1]!.texte, /Pièce FA-2026-1111/, "le cachet nomme la pièce");
 
     const reimpression = await imprimer(expert, { pieces: [facture], cabinetId: cabinet });
     const reimprimee = await lire(await reimpression.arrayBuffer());
     const derniere = (await sorties()).at(-1)!;
     assert.equal(derniere.numero, sortie.numero + 1);
     assert.deepEqual(derniere.duplicatas, [facture, justificatif].sort());
-    for (const page of reimprimee.slice(2)) assert.match(page.texte, /DUPLICATA/);
+    for (const page of reimprimee.slice(1)) assert.match(page.texte, /DUPLICATA/);
     assert.doesNotMatch(
       reimprimee
-        .slice(2)
+        .slice(1)
         .map((p) => p.texte)
         .join(" "),
       /IMPRIMÉE/,
@@ -543,6 +544,40 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
       sousIdentite(expert.id, (db) => supervision.inscrireTelechargement(db, cabinet, [privee], 1)),
       /refus\.introuvable\.piece/,
     );
+  });
+
+  it("tamponne EXPORTÉE les copies d'une archive, inscrites comme un téléchargement", async () => {
+    const reponse = await imprimer(expert, {
+      pieces: [facture],
+      cabinetId: cabinet,
+      nature: "telechargement",
+    });
+    assert.equal(reponse.status, 200);
+    const reference = reponse.headers.get("x-malica-sortie");
+    assert.match(reference ?? "", /^S-\d{4}$/);
+    const pages = await lire(await reponse.arrayBuffer());
+    for (const page of pages.slice(1)) {
+      assert.match(page.texte, /EXPORTÉE/);
+      assert.ok(page.texte.includes(reference!), "chaque copie porte le numéro de sa sortie");
+      assert.doesNotMatch(page.texte, /IMPRIMÉE|DUPLICATA/);
+    }
+    const { rows } = await admin.query<{ nature: string; pages: number | null }>(
+      `select nature, pages from collab.sorties where tenant_id = $1 order by numero desc limit 1`,
+      [cabinet],
+    );
+    assert.deepEqual(rows[0], { nature: "telechargement", pages: null });
+    // Une archive ne se demande que sous un cabinet, et ne s'imprime pas « pour classer ».
+    const sansCabinet = await imprimer(dirigeant, { pieces: [facture], nature: "telechargement" });
+    assert.equal(sansCabinet.status, 400);
+    await sansCabinet.arrayBuffer();
+    const pourClasser = await imprimer(expert, {
+      pieces: [facture],
+      cabinetId: cabinet,
+      nature: "telechargement",
+      pourClasser: true,
+    });
+    assert.equal(pourClasser.status, 400);
+    await pourClasser.arrayBuffer();
   });
 
   it("n'imprime pour classer que des pièces comptabilisées, et n'en laisse alors aucune sortie", async () => {
@@ -632,16 +667,16 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     assert.deepEqual(lignes.at(-1)!.payload["pieces"], [facture, justificatif]);
   });
 
-  it("ouvre une page de garde par société quand la sélection en couvre plusieurs", async () => {
+  it("ouvre une page de tête par société quand la sélection en couvre plusieurs", async () => {
     const avant = (await journal(dirigeant.id)).length;
     const reponse = await imprimer(dirigeant, { pieces: [autre, photo] });
     assert.equal(reponse.status, 200);
     const pages = await lire(await reponse.arrayBuffer());
-    // Atelier : garde, index, photo. Boutique : garde, index, deux pages.
-    assert.equal(pages.length, 7);
+    // Atelier : tête, photo. Boutique : tête, deux pages.
+    assert.equal(pages.length, 5);
     assert.match(pages[0]!.texte, new RegExp(`Atelier ${marque}`));
-    assert.match(pages[3]!.texte, new RegExp(`Boutique ${marque}`));
-    assert.match(pages[4]!.texte, /FA-77/);
+    assert.match(pages[2]!.texte, new RegExp(`Boutique ${marque}`));
+    assert.match(pages[2]!.texte, /FA-77/);
     const lignes = (await journal(dirigeant.id)).slice(avant);
     assert.deepEqual(new Set(lignes.map((l) => l.tenant_id)), new Set([societe, seconde]));
   });
@@ -650,7 +685,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     const reponse = await imprimer(dirigeant, { pieces: [photo], langue: "en", portee: "piece" });
     const pages = await lire(await reponse.arrayBuffer());
     assert.match(pages[0]!.texte, /Number of documents\s+1\b/);
-    assert.match(pages[1]!.texte, /Document index/);
+    assert.match(pages[0]!.texte, /Document index/);
   });
 
   it("avertit au-delà du seuil de la tour, et refuse au-delà de son plafond", async () => {
@@ -660,7 +695,7 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     assert.equal(averti.status, 200);
     const constat = (await averti.json()) as Record<string, unknown>;
     assert.equal(constat["etat"], "a_confirmer");
-    assert.equal(constat["pages"], 5);
+    assert.equal(constat["pages"], 4);
     assert.ok(Number(constat["octets"]) > 0, "la taille des originaux est dite");
     assert.equal((await journal(dirigeant.id)).length, avant, "un avertissement n'imprime rien");
     // Confirmé, le même lot s'imprime.
@@ -668,11 +703,11 @@ describe("la bibliothèque s'imprime", { skip: !CONFIGUREE }, () => {
     assert.equal(confirme.headers.get("content-type"), "application/pdf");
     await confirme.arrayBuffer();
 
-    await regler(3, 4);
+    await regler(3, 3);
     const refuse = await imprimer(dirigeant, { pieces: [facture, photo], confirme: true });
     const refus = (await refuse.json()) as Record<string, unknown>;
     assert.equal(refus["etat"], "trop_volumineuse");
-    assert.equal(refus["pagesMax"], 4);
+    assert.equal(refus["pagesMax"], 3);
   });
 
   it("ne laisse régler le volume qu'à la tour", async () => {

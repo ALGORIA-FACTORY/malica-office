@@ -30,7 +30,12 @@ import { readFile } from "node:fs/promises";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { documentsAImprimer, fuseauDeLaPersonne, piecesComptabilisees } from "./bibliotheque.ts";
+import {
+  documentsAImprimer,
+  fuseauDeLaPersonne,
+  piecesComptabilisees,
+  validationsDesPieces,
+} from "./bibliotheque.ts";
 import { sousLAppelant } from "./cles-api.ts";
 import type { Requete } from "./db.ts";
 import {
@@ -58,6 +63,12 @@ const Demande = z.object({
    * « imprimées » dans la même transaction que leur sortie. Seulement sous un cabinet.
    */
   pourClasser: z.boolean().optional(),
+  /**
+   * « telechargement » : les copies tamponnées EXPORTÉE d'une archive (16 décembre 2026). La
+   * sortie s'inscrit comme un téléchargement ; l'archive y joint les originaux intacts.
+   * Seulement sous un cabinet.
+   */
+  nature: z.enum(["impression", "telechargement"]).optional(),
 });
 type Demande = z.infer<typeof Demande>;
 
@@ -160,14 +171,18 @@ async function inscrireLaSortie(
   pages: number,
   octets: number,
   pourClasser: boolean,
+  nature: Tampon["nature"],
 ): Promise<Omit<Tampon, "le">> {
   const comptabilisees = await piecesComptabilisees(db, cabinetId, pieces);
+  const validations = await validationsDesPieces(db, pieces);
   const { rows } = await db.query<{
     s: { id: string; reference: string; parNom: string | null; duplicatas: string[] };
-  }>(`select public.sortie_inscrire($1, 'impression', $2::uuid[], $3, $4) as s`, [
+  }>(`select public.sortie_inscrire($1, $2, $3::uuid[], $4, $5) as s`, [
     cabinetId,
+    nature,
     pieces,
-    pages,
+    // Une archive ne compte que ses octets (`collab.sorties.pages`).
+    nature === "impression" ? pages : null,
     octets,
   ]);
   const sortie = rows[0]!.s;
@@ -179,9 +194,11 @@ async function inscrireLaSortie(
       sortie.id,
     ]);
   return {
+    nature,
     reference: sortie.reference,
     par: sortie.parNom ?? "",
     duplicatas: new Set(sortie.duplicatas),
+    validations,
     comptabilisees,
   };
 }
@@ -198,7 +215,11 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
     return;
   }
   const demande = saisie.data;
-  if (demande.pourClasser && !demande.cabinetId) {
+  const nature = demande.nature ?? "impression";
+  if (
+    (demande.pourClasser && (!demande.cabinetId || nature !== "impression")) ||
+    (nature === "telechargement" && !demande.cabinetId)
+  ) {
     res.status(400).json({ erreur: "refus.saisie.mal_formee" });
     return;
   }
@@ -226,6 +247,7 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
             plan.pages,
             plan.octets,
             demande.pourClasser === true,
+            nature,
           ),
         ).then((s) => ({ ...s, le: plan.composeLe }))
       : undefined;
@@ -252,14 +274,16 @@ export async function imprimer(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    await sousLAppelant(req, (db) =>
-      db.query(`select public.impression_journaliser($1::uuid[], $2, $3, $4)`, [
-        plan.pieces,
-        demande.portee,
-        compose.pages,
-        compose.pdf.length,
-      ]),
-    );
+    // Une archive s'inscrit au journal des sorties, déjà fait : elle n'est pas une impression.
+    if (nature === "impression")
+      await sousLAppelant(req, (db) =>
+        db.query(`select public.impression_journaliser($1::uuid[], $2, $3, $4)`, [
+          plan.pieces,
+          demande.portee,
+          compose.pages,
+          compose.pdf.length,
+        ]),
+      );
     enTetesDuContenu(res, "application/pdf", compose.pdf.length, null);
     res.setHeader("X-Malica-Pages", String(compose.pages));
     // La référence de la sortie, que l'écran dit (« sortie S-0042 au journal »).

@@ -32,7 +32,8 @@ vi.mock("@/capabilities/enregistrer-un-fichier", () => ({ enregistrerUnFichier }
 vi.mock("@/lib/archive-comptable", () => ({
   construireArchiveComptable: async () => new Blob(["zip d'essai"]),
 }));
-vi.mock("@/lib/transport", () => ({ transport: () => ({ appeler: vi.fn() }) }));
+const appeler = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/transport", () => ({ transport: () => ({ appeler }) }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (cle: string, vars?: Record<string, unknown>) =>
@@ -49,6 +50,13 @@ beforeEach(() => {
   documentsLies.mockReset();
   inscrireTelechargement.mockReset();
   enregistrerUnFichier.mockReset();
+  // Par défaut, le serveur ne tamponne pas (archive trop volumineuse) : repli sur l'inscription seule.
+  appeler.mockReset();
+  appeler.mockResolvedValue(
+    new Response(JSON.stringify({ etat: "trop_volumineuse" }), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
   // jsdom ne connaît pas <dialog>.showModal.
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
@@ -100,6 +108,28 @@ describe("le bouton « Télécharger le dossier »", () => {
     expect(inscrireTelechargement.mock.invocationCallOrder[0]!).toBeLessThan(
       enregistrerUnFichier.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("ouvre l'archive sur les copies tamponnées EXPORTÉE, dont la sortie porte la référence", async () => {
+    documentsLies.mockResolvedValue({ documents: [{ id: "p1" }, { id: "lie" }] });
+    appeler.mockResolvedValue(
+      new Response("%PDF-", {
+        headers: { "Content-Type": "application/pdf", "X-Malica-Sortie": "S-0009" },
+      }),
+    );
+    enregistrerUnFichier.mockResolvedValue({ chemin: null });
+    monter();
+    fireEvent.click(screen.getAllByText("cab.biblio.download", { selector: "button" }).at(-1)!);
+    await screen.findByText(/cab\.biblio\.sortie\.inscrite:S-0009/);
+    const [chemin, init] = appeler.mock.calls[0]! as [string, RequestInit];
+    expect(chemin).toBe("/impressions");
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      pieces: ["p1", "lie"],
+      cabinetId: "c",
+      nature: "telechargement",
+    });
+    // La sortie est déjà inscrite par le serveur : pas de seconde ligne.
+    expect(inscrireTelechargement).not.toHaveBeenCalled();
   });
 
   it("ne remet pas l'archive quand le journal refuse de l'inscrire", async () => {

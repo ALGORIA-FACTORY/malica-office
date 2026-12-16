@@ -26,6 +26,7 @@ import { ChevronLeft, Download, Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-lecture";
+import { DetailEnExcel } from "@/components/malica/detail-en-excel";
 import { Aide } from "@/components/malica/aide";
 import { dansLOrdreVu, ordreDeLaRevue, retenirLOrdre } from "@/lib/ordre-de-revue";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
@@ -632,6 +633,11 @@ function CabinetReviewDeLaPiece() {
           }
         | undefined
     )?.articles ?? [];
+  // Ce qui situe la pièce en tête du classeur du détail : sa référence lue et son émetteur.
+  const lecture = extraction?.payload as
+    { references?: Record<string, string>; issuer?: string } | undefined;
+  const referenceLue =
+    Object.values(lecture?.references ?? {}).find((v) => v && v.trim().length > 0) ?? null;
   // L'écriture qu'on lit et qu'on force : la vivante, jamais une
   // contre-passation ni un règlement (ANO-CAB-005, ANO-FC-012).
   const vivante = (ecritures.data ?? []).find((e) => e.vivante) ?? null;
@@ -1091,7 +1097,18 @@ function CabinetReviewDeLaPiece() {
               ) : null}
               {articles.length > 0 ? (
                 <>
-                  <SectionTitle>{t("pme.extract.articles")}</SectionTitle>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <SectionTitle>{t("pme.extract.articles")}</SectionTitle>
+                    <DetailEnExcel
+                      articles={articles}
+                      nom={`${referenceLue ?? pieceId}_detail`}
+                      entete={[
+                        [t("cab.review.excel.piece"), referenceLue ?? "—"],
+                        [t("cab.review.excel.tiers"), lecture?.issuer ?? "—"],
+                        [t("cab.review.excel.date"), dateLue ?? "—"],
+                      ]}
+                    />
+                  </div>
                   <InkTable
                     empile
                     caption={t("pme.extract.articles")}

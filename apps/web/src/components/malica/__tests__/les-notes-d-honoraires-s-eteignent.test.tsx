@@ -146,7 +146,9 @@ describe("la fiche d'un client", () => {
   it("éteintes : pas d'onglet « Factures », même demandé par l'adresse ; « Mandat et honoraires » reste", async () => {
     rendre(fiche("factures"));
     const mandat = await screen.findByRole("tab", { name: "cab.cli.onglet.mandat" });
-    expect(mandat).toBeTruthy();
+    // Il reste visible, grisé et marqué « Bientôt ».
+    expect((mandat as HTMLButtonElement).disabled).toBe(true);
+    expect(mandat.getAttribute("title")).toBe("cab.hono.bientot");
     expect(screen.queryByRole("tab", { name: "cab.cli.onglet.factures" })).toBeNull();
     expect(
       screen.getByRole("tab", { name: "cab.cli.onglet.societe" }).getAttribute("aria-selected"),

@@ -114,6 +114,9 @@ import type { PertesAdmises } from "./pdf-text.ts";
 import { lireLesReglesDeLecture } from "./regles-de-lecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
+import { promouvoirLOmbre } from "./ombre-promue.ts";
+
+export { promouvoirLOmbre };
 import { modeleOcr } from "../modeles.ts";
 
 /* ============================================================ LES DONNÉES == */
@@ -2571,53 +2574,6 @@ async function principal(): Promise<void> {
   } finally {
     await db.end();
   }
-}
-
-/** The shadow passes whose output is a whole engine output (`SortieDuSudoku`). */
-const PASSES_D_OMBRE = [
-  "lexique_des_lignes",
-  "decoupe_multiple",
-  "rangees_candidates",
-  "taux_implicites",
-  "reconciliation_globale",
-  "sudoku_complexe",
-] as const;
-
-/**
- * Measure a shadow pass as if it were active (`--ombre-promue <passe>`): every engine call
- * returns the pass's output when the engine gave one, the active output otherwise (a pass
- * that does not replay leaves the piece as it is). The pass must be switched on in the
- * bench database (`lecture.ombre_<passe>`); the bulletin then counts its false and invented
- * values exactly as it counts the active ones. An unknown pass is refused, never ignored.
- */
-export function promouvoirLOmbre(
-  passe: string,
-  moteur: (entree: EntreeDuSudoku) => SortieDuSudoku,
-): (entree: EntreeDuSudoku) => SortieDuSudoku {
-  const passes = passe.split(",").map((p) => p.trim());
-  for (const p of passes)
-    if (!(PASSES_D_OMBRE as readonly string[]).includes(p))
-      throw new Error(`--ombre-promue inconnue : ${p} (${PASSES_D_OMBRE.join(", ")})`);
-  if (new Set(passes).size !== passes.length)
-    throw new Error(`--ombre-promue : une passe nommée deux fois (${passe})`);
-  return (entree) => {
-    const s = moteur(entree);
-    const o = s.ombre;
-    if (!o) return s;
-    const rejouees = passes
-      .map((p) => {
-        const q = p as (typeof PASSES_D_OMBRE)[number];
-        return q === "decoupe_multiple" ? o.decoupe_multiple?.sortie : o[q];
-      })
-      .filter((x): x is SortieDuSudoku => x !== undefined);
-    const prouvees = rejouees.filter((x) => x.issue === "prouvee");
-    const premiere = prouvees[0];
-    if (premiere) {
-      const dit = (x: SortieDuSudoku) => JSON.stringify(x.champs);
-      return prouvees.every((x) => dit(x) === dit(premiere)) ? premiere : s;
-    }
-    return rejouees[0] ?? s;
-  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await principal();
