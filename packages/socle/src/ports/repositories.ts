@@ -3148,6 +3148,8 @@ export interface DocumentComptable {
   statut?: StatutCabinet;
   /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
   comptabilisee?: boolean;
+  /** Le numéro du dernier lot d'export qui porte l'écriture de la pièce, chez ce cabinet. */
+  lotNumero?: number | null;
   /**
    * Le classement papier au cabinet : « a_classer » (comptabilisée, sans copie rangée),
    * « imprimee » (copie sortie pour classer), « classee » (rangée). Absent : rien à classer.

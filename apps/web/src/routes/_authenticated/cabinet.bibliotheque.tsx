@@ -20,6 +20,7 @@ import {
   type FiltreDesCartes,
 } from "@/components/malica/bibliotheque/chiffres-des-cartes";
 import { PanneauDuClient, type Niveau } from "@/components/malica/bibliotheque/panneau-du-client";
+import { ToutExporter } from "@/components/malica/bibliotheque/tout-exporter";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EmptyState } from "@/components/malica/office-ui";
@@ -114,6 +115,13 @@ function Bibliotheque() {
     const s = sommaires[i]?.data;
     return { client: c, chiffres: s ? chiffresDeLaCarte(c, s.mois, mois) : null };
   });
+  // « Tout exporter » : les pièces de chaque client par mois, tirées des mêmes sommaires.
+  const aExporter = actifs.map((c, i) => {
+    const parMois = new Map<string, number>();
+    for (const l of sommaires[i]?.data?.mois ?? [])
+      parMois.set(l.mois, (parMois.get(l.mois) ?? 0) + l.n);
+    return { id: c.tenantId, nom: c.name, parMois };
+  });
   const totalPieces = cartes.reduce((n, c) => n + (c.chiffres?.total ?? 0), 0);
   const visibles = cartes.filter((c) =>
     c.chiffres
@@ -147,10 +155,7 @@ function Bibliotheque() {
                 </button>
               ))}
             </div>
-            <Link to="/cabinet/export" className="cb-bouton">
-              <Download className="h-4 w-4" aria-hidden />
-              {t("cab.biblio.toutExporter")}
-            </Link>
+            <ToutExporter cabinetId={org.id} clients={aExporter} mois={mois} />
             {enCours.length > 0 ? (
               <button type="button" className="cb-bouton" data-plein onClick={() => setDepot(true)}>
                 <Upload className="h-4 w-4" aria-hidden />

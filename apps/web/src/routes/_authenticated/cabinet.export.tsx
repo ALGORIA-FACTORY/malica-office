@@ -29,7 +29,20 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
+const ONGLETS = [
+  { id: "exporter", titre: "cab.logiciel.onglet.exporter" },
+  { id: "historique", titre: "cab.logiciel.onglet.historique" },
+  { id: "plan", titre: "cab.logiciel.onglet.plan" },
+] as const satisfies ReadonlyArray<{ id: string; titre: MessageKey }>;
+type Onglet = (typeof ONGLETS)[number]["id"];
+
 export const Route = createFileRoute("/_authenticated/cabinet/export")({
+  // Un lien peut ouvrir un onglet et un client (Bibliothèque › pièce › « Voir le lot dans
+  // Logiciel › Historique »), comme le prototype.
+  validateSearch: (s: Record<string, unknown>): { onglet?: Onglet; client?: string } => ({
+    ...(ONGLETS.some((o) => o.id === s["onglet"]) ? { onglet: s["onglet"] as Onglet } : {}),
+    ...(typeof s["client"] === "string" ? { client: s["client"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Logiciel — Malica Office" },
@@ -51,18 +64,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/export")({
   component: CabinetExport,
 });
 
-const ONGLETS = [
-  { id: "exporter", titre: "cab.logiciel.onglet.exporter" },
-  { id: "historique", titre: "cab.logiciel.onglet.historique" },
-  { id: "plan", titre: "cab.logiciel.onglet.plan" },
-] as const satisfies ReadonlyArray<{ id: string; titre: MessageKey }>;
-type Onglet = (typeof ONGLETS)[number]["id"];
-
 function CabinetExport() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const [choisi, setClient] = useState<string | null>(null);
-  const [onglet, setOnglet] = useState<Onglet>("exporter");
+  const demande = Route.useSearch();
+  const [choisi, setClient] = useState<string | null>(demande.client ?? null);
+  const [onglet, setOnglet] = useState<Onglet>(demande.onglet ?? "exporter");
   const naviguer = useNavigate();
 
   const clients = useQuery({

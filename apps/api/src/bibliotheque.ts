@@ -135,6 +135,29 @@ export async function piecesComptabilisees(
 }
 
 /**
+ * Le dernier lot d'export de chaque pièce, pour ce cabinet : le numéro que Logiciel › Historique
+ * montre. Une pièce sans écriture exportée n'a pas de lot.
+ */
+export async function lotsDesPieces(
+  db: Requete,
+  cabinetId: string,
+  pieces: readonly string[],
+): Promise<Map<string, number>> {
+  if (pieces.length === 0) return new Map();
+  const { rows } = await db.query<{ piece_id: string; numero: number }>(
+    `select distinct on (v.piece_id) v.piece_id, v.numero
+       from (select app.version_courante(e.piece_id) as piece_id, x.numero
+               from ecritures_exportees_v x
+               join socle.ecritures e on e.id = x.ecriture_id
+              where x.tenant_id = $1 and e.piece_id is not null) v
+      where v.piece_id = any($2::uuid[])
+      order by v.piece_id, v.numero desc`,
+    [cabinetId, pieces],
+  );
+  return new Map(rows.map((r) => [r.piece_id, Number(r.numero)]));
+}
+
+/**
  * Le statut papier de ces pièces pour ce cabinet : le dernier fait inscrit
  * (`papier_des_pieces_v`) ; une pièce comptabilisée sans fait est « à classer ».
  */
@@ -177,11 +200,13 @@ async function avecStatuts(
   );
   const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);
   const papier = await papierDesPieces(db, cabinetId, ids, comptabilisees);
+  const lots = await lotsDesPieces(db, cabinetId, ids);
   const faits = new Map(rows.map((r) => [r["id"] as string, r]));
   return documents.map((d) => ({
     ...d,
     statut: statutAuCabinet(d.status, faits.get(d.id)),
     comptabilisee: comptabilisees.has(d.id),
+    lotNumero: lots.get(d.id) ?? null,
     ...papier.get(d.id),
   }));
 }
