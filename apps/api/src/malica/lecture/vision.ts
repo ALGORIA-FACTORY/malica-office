@@ -286,6 +286,8 @@ export interface VisionRead {
   /**
    * Posé quand AUCUN modèle n'a désigné parce que les budgets sont épuisés :
    * la sélection est vide, et seul le moteur Sudoku désigne ce qu'il prouve.
+   * `arret.hors_facture` : la pièce désigne une grille hors facture, que le
+   * moteur lit seul ; l'invite de facture n'est pas partie.
    */
   sansModele?: MotifDArret;
   /**
@@ -1187,6 +1189,15 @@ export async function runVisionRead(params: {
    * Injectée comme le Sudoku d'abord : `vision.ts` ne connaît ni la base ni le moteur.
    */
   relireLesCellules?: (plan: readonly PageToken[], releve: Releve) => Promise<readonly PageToken[]>;
+  /**
+   * LA GRILLE HORS FACTURE (16 décembre 2026) : appelée quand ni le Sudoku d'abord ni la recette
+   * n'ont désigné, juste avant la chaîne. Elle rend la grille hors facture que la pièce désigne
+   * (choix au crayon, titre imprimé, type déclaré), ou `null` pour une facture ou rien. Une
+   * grille rendue : l'invite de désignation de FACTURE ne part pas — aucun modèle n'est appelé,
+   * la sélection est vide, et le moteur lit la pièce sous sa grille (`sudoku.ts`).
+   * Injectée comme le Sudoku d'abord : `vision.ts` ne connaît ni la base ni le moteur.
+   */
+  grilleHorsFacture?: (plan: readonly PageToken[]) => Promise<string | null>;
   designation?: {
     chaine: () => Promise<readonly MaillonDeDesignation[]>;
     appeler?: (
@@ -1307,6 +1318,38 @@ export async function runVisionRead(params: {
         designation: { latencyMs: parRecette.dureeMs, tokensIn: null, tokensOut: null },
       };
     }
+  }
+
+  /*
+   * ============================================== UNE PIÈCE HORS FACTURE
+   *
+   * Un relevé, un procès-verbal, une quittance ne se désignent pas comme une facture : l'invite
+   * de facture (Claude, DeepSeek) ne part pas. La lecture a la forme d'un arrêt — sélection vide,
+   * aucune ligne de désignation au journal, aucun rattrapage payant — et son motif le dit.
+   */
+  if (params.grilleHorsFacture && (await params.grilleHorsFacture(tokens)) !== null) {
+    return {
+      tokens,
+      marques: pass1.marques,
+      selection: selectionDepuisReponse({}, tokens),
+      model: `${pass1.source}+arret.hors_facture`,
+      readModel: pass1.source,
+      lecteur: pass1.lecteur,
+      paddleTente: pass1.paddleTente,
+      selectModel: "arret.hors_facture",
+      selectRole: "arret.hors_facture",
+      latencyMs: Date.now() - started,
+      tokensIn: pass1.tokensIn,
+      tokensOut: pass1.tokensOut,
+      releve: {
+        latencyMs: finReleve - started,
+        tokensIn: pass1.tokensIn ?? null,
+        tokensOut: pass1.tokensOut ?? null,
+      },
+      designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
+      bascules: [],
+      sansModele: "arret.hors_facture",
+    };
   }
 
   if (!params.designation)
