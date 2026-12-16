@@ -1,5 +1,5 @@
 /**
- * Le PDF d'impression — une page de garde par société, l'index, puis les pièces.
+ * Le PDF d'impression — une page de tête par société (elle et son index), puis les pièces.
  *
  * ============================================================== POURQUOI
  *
@@ -29,10 +29,13 @@
  *
  * ========================================================= LE TAMPON
  *
- * Sous un cabinet, chaque page de pièce porte le tampon de sa sortie
- * (13 décembre 2026) : IMPRIMÉE, ou DUPLICATA en Vermilion pour une pièce
- * déjà imprimée, la pièce, puis « S-0042 · date · qui ». La page de garde et
- * l'index n'en portent pas : ils ne sont pas des copies de pièces.
+ * Sous un cabinet, chaque page de pièce porte le cachet rouge de sa sortie
+ * (13 décembre 2026, redessiné le 16) : IMPRIMÉE, DUPLICATA pour une pièce
+ * déjà imprimée, ou EXPORTÉE pour une archive, avec « S-0042 », le jour, la
+ * pièce et qui. Une pièce dont l'écriture est validée porte en plus un cachet
+ * vert, ÉCRITURE VALIDÉE, avec la référence de l'écriture et son jour. La
+ * page de tête (la société et l'index, sur une seule page) n'en porte pas :
+ * elle n'est pas une copie de pièce.
  *
  * Ce fichier ne lit ni la base ni le disque des pièces : il reçoit des
  * valeurs, et un chargeur d'octets.
@@ -76,7 +79,7 @@ export type Mentions = Readonly<Record<string, string>>;
 export interface Composition {
   societes: SocieteAComposer[];
   mentions: Mentions;
-  /** Le sens d'écriture des mentions : la page de garde et l'index se lisent en miroir. */
+  /** Le sens d'écriture des mentions : la page de tête et l'index se lisent en miroir. */
   sens: "ltr" | "rtl";
   /** L'instant de la composition, déjà écrit dans le fuseau de la personne. */
   composeLe: string;
@@ -88,12 +91,22 @@ export interface Composition {
   tampon?: Tampon | undefined;
 }
 
+/** La validation de l'écriture d'une pièce : sa référence et son jour. */
+interface Validation {
+  reference: string;
+  le: string;
+}
+
 /** Le tampon d'une sortie : sa référence, qui, quand, et les pièces déjà imprimées. */
 export interface Tampon {
+  /** Une impression se tamponne IMPRIMÉE (ou DUPLICATA) ; un téléchargement, EXPORTÉE. */
+  nature: "impression" | "telechargement";
   reference: string;
   par: string;
   le: string;
   duplicatas: ReadonlySet<string>;
+  /** Les pièces dont l'écriture est validée : chacune porte le cachet de sa validation. */
+  validations: ReadonlyMap<string, Validation>;
   /** Les pièces dont l'écriture a été acceptée à l'import (`pieces_comptabilisees_v`). */
   comptabilisees: ReadonlySet<string>;
 }
@@ -117,8 +130,10 @@ const VERMILLON = "#BF4424";
 /** La pièce comptabilisée se signale : Evergreen, la couleur du succès dans la marque. */
 const SAPIN = "#3A8F54";
 const PAPIER = "#FAFAFA";
-/** Le cadre du tampon, en points, à la marge du coin de lecture. */
-const TAMPON = { largeur: 176, hauteur: 72, marge: 18 } as const;
+/** Le cachet de la sortie, en points, à la marge du coin de lecture. */
+const TAMPON = { largeur: 188, hauteur: 78, marge: 20 } as const;
+/** Le cachet de validation, sous celui de la sortie. */
+const VALIDATION = { largeur: 176, hauteur: 62, ecart: 10 } as const;
 
 const NORMALE = "MalicaImpression";
 const GRASSE = "MalicaImpressionGras";
@@ -223,55 +238,155 @@ const HAUTEUR_DE_LIGNE = 18;
 const PREMIERE_LIGNE = 136;
 const LIGNES_PAR_PAGE = Math.floor((A4.hauteur - MARGE - PREMIERE_LIGNE) / HAUTEUR_DE_LIGNE) + 1;
 
-/** Les pages qui précèdent les pièces d'une société : sa page de garde, puis son index. */
+/** Où s'écrit la première ligne de la page de tête, sous la société et l'en-tête de l'index. */
+const PREMIERE_LIGNE_DE_TETE = 192;
+const LIGNES_EN_TETE =
+  Math.floor((A4.hauteur - MARGE - PREMIERE_LIGNE_DE_TETE) / HAUTEUR_DE_LIGNE) + 1;
+
+/**
+ * Les pages qui précèdent les pièces d'une société : une page de tête (la société et le début
+ * de l'index), puis la suite de l'index s'il déborde. Une page de garde à part ne disait rien que
+ * la tête ne dise : elle a été retirée le 16 décembre 2026 (« pas trop de pages »).
+ */
 export function pagesDeTete(pieces: number): number {
-  return 1 + Math.ceil(pieces / LIGNES_PAR_PAGE);
+  return 1 + Math.ceil(Math.max(0, pieces - LIGNES_EN_TETE) / LIGNES_PAR_PAGE);
+}
+
+/** Une ligne d'un cachet : son texte, sa taille, sa graisse, son espacement des lettres. */
+interface LigneDeCachet {
+  texte: string;
+  taille: number;
+  gras?: boolean;
+  espace?: number;
+  couleur?: string;
 }
 
 /**
- * Le tampon d'une copie, posé dans le coin haut de lecture (à droite en français, à gauche
- * en arabe) : IMPRIMÉE ou DUPLICATA, la pièce, la sortie (qui et quand), puis si la pièce
- * est comptabilisée.
+ * Un cachet à l'encre, comme un tampon de bureau : un double cadre aux coins arrondis, un léger
+ * angle, et un fond de papier presque opaque pour que l'original reste lisible autour et que le
+ * cachet se lise dessus. Le grain de l'encre est fixe (pas de hasard) : deux impressions d'une
+ * même sortie sont identiques.
+ */
+function cachet(
+  ctx: SKRSContext2D,
+  cadre: { x: number; y: number; largeur: number; hauteur: number },
+  sens: "ltr" | "rtl",
+  encre: string,
+  angle: number,
+  lignes: readonly LigneDeCachet[],
+): void {
+  const { x, y, largeur, hauteur } = cadre;
+  const rayon = 7;
+  const arrondi = (dx: number, dy: number, l: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(dx + r, dy);
+    ctx.arcTo(dx + l, dy, dx + l, dy + h, r);
+    ctx.arcTo(dx + l, dy + h, dx, dy + h, r);
+    ctx.arcTo(dx, dy + h, dx, dy, r);
+    ctx.arcTo(dx, dy, dx + l, dy, r);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.translate(x + largeur / 2, y + hauteur / 2);
+  ctx.rotate((angle * Math.PI) / 180);
+  ctx.translate(-largeur / 2, -hauteur / 2);
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = PAPIER;
+  arrondi(0, 0, largeur, hauteur, rayon);
+  ctx.fill();
+  ctx.globalAlpha = 0.95;
+  ctx.strokeStyle = encre;
+  ctx.lineWidth = 2.2;
+  arrondi(1, 1, largeur - 2, hauteur - 2, rayon);
+  ctx.stroke();
+  ctx.lineWidth = 0.7;
+  arrondi(4.5, 4.5, largeur - 9, hauteur - 9, rayon - 3);
+  ctx.stroke();
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "center";
+  const interieur = largeur - 22;
+  let dy = 8;
+  for (const ligne of lignes) {
+    dy += ligne.taille + 3;
+    ctx.font = police(ligne.taille, ligne.gras);
+    ctx.fillStyle = ligne.couleur ?? encre;
+    const texte = ajuster(ctx, ligne.texte, interieur);
+    // Des capitales espacées, comme gravées. Un seul passage de texte : le PDF reste lisible et
+    // cherchable (« IMPRIMÉE », pas « I M P R I M É E »).
+    ctx.letterSpacing = ligne.espace && sens === "ltr" ? `${ligne.espace}px` : "0px";
+    ctx.fillText(texte, largeur / 2, dy, interieur);
+    ctx.letterSpacing = "0px";
+  }
+  // Le grain de l'encre : quelques manques réguliers, peints couleur papier (un mode de fusion
+  // ferait d'une page PDF un calque que certaines visionneuses ne savent pas rendre).
+  ctx.fillStyle = PAPIER;
+  ctx.globalAlpha = 0.55;
+  for (let i = 0; i < 46; i += 1) {
+    const gx = ((i * 37) % 97) / 97;
+    const gy = ((i * 53) % 89) / 89;
+    ctx.beginPath();
+    ctx.arc(gx * largeur, gy * hauteur, 0.6 + ((i * 7) % 5) * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  void sens;
+}
+
+/**
+ * Les cachets d'une copie, posés dans le coin haut de lecture (à droite en français, à gauche
+ * en arabe) : le cachet rouge de la sortie, puis, si l'écriture est validée, le cachet vert de
+ * sa validation, juste dessous.
  */
 function tamponner(
   ctx: SKRSContext2D,
   page: { largeur: number; hauteur: number },
   sens: "ltr" | "rtl",
-  lignes: {
+  sortie: { titre: string; reference: string; piece: string; par: string },
+  validation: {
     titre: string;
-    piece: string;
-    sortie: string;
-    duplicata: boolean;
+    ecriture: string;
+    le: string;
     comptabilite: string;
     comptabilisee: boolean;
-  },
+  } | null,
 ): void {
   const x = sens === "ltr" ? page.largeur - TAMPON.marge - TAMPON.largeur : TAMPON.marge;
-  const y = TAMPON.marge;
-  const couleur = lignes.duplicata ? VERMILLON : ENCRE;
-  ctx.save();
-  ctx.globalAlpha = 0.92;
-  ctx.fillStyle = PAPIER;
-  ctx.fillRect(x, y, TAMPON.largeur, TAMPON.hauteur);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = couleur;
-  ctx.lineWidth = 1.25;
-  ctx.strokeRect(x, y, TAMPON.largeur, TAMPON.hauteur);
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = sens === "ltr" ? "left" : "right";
-  const debut = sens === "ltr" ? x + 10 : x + TAMPON.largeur - 10;
-  const largeur = TAMPON.largeur - 20;
-  for (const [texte, dy, taille, gras, teinte] of [
-    [lignes.titre, 18, 12, true, couleur],
-    [lignes.piece, 34, 9, false, ENCRE],
-    [lignes.sortie, 48, 8, false, GRIS],
-    [lignes.comptabilite, 63, 8, lignes.comptabilisee, lignes.comptabilisee ? SAPIN : GRIS],
-  ] as const) {
-    ctx.font = police(taille, gras);
-    ctx.fillStyle = teinte;
-    ctx.fillText(ajuster(ctx, texte, largeur), debut, y + dy);
-  }
-  ctx.restore();
+  cachet(
+    ctx,
+    { x, y: TAMPON.marge, largeur: TAMPON.largeur, hauteur: TAMPON.hauteur },
+    sens,
+    VERMILLON,
+    -3,
+    [
+      { texte: sortie.titre, taille: 16, gras: true, espace: 1.2 },
+      { texte: sortie.reference, taille: 12, gras: true },
+      { texte: sortie.piece, taille: 8 },
+      { texte: sortie.par, taille: 7.5 },
+    ],
+  );
+  if (!validation) return;
+  const vx = sens === "ltr" ? page.largeur - TAMPON.marge - VALIDATION.largeur : TAMPON.marge;
+  cachet(
+    ctx,
+    {
+      x: vx,
+      y: TAMPON.marge + TAMPON.hauteur + VALIDATION.ecart,
+      largeur: VALIDATION.largeur,
+      hauteur: VALIDATION.hauteur,
+    },
+    sens,
+    SAPIN,
+    2,
+    [
+      { texte: validation.titre, taille: 10, gras: true, espace: 0.8 },
+      { texte: validation.ecriture, taille: 9, gras: true },
+      {
+        texte: `${validation.le} · ${validation.comptabilite}`,
+        taille: 7.5,
+        couleur: validation.comptabilisee ? SAPIN : GRIS,
+      },
+    ],
+  );
 }
 
 /**
@@ -300,18 +415,36 @@ export async function composerLImpression(
     tampon
       ? (ctx: SKRSContext2D, page: { largeur: number; hauteur: number }) => {
           const duplicata = tampon.duplicatas.has(piece.id);
-          tamponner(ctx, page, sens, {
-            titre: m(duplicata ? "tampon_duplicata" : "tampon_imprimee"),
-            piece: `${m("tampon_piece")} ${piece.reference ?? "—"}`,
-            sortie: [tampon.reference, tampon.le, tampon.par].filter(Boolean).join(" · "),
-            duplicata,
-            comptabilite: m(
-              tampon.comptabilisees.has(piece.id)
-                ? "tampon_comptabilisee"
-                : "tampon_non_comptabilisee",
-            ),
-            comptabilisee: tampon.comptabilisees.has(piece.id),
-          });
+          const titre =
+            tampon.nature === "telechargement"
+              ? "tampon_exportee"
+              : duplicata
+                ? "tampon_duplicata"
+                : "tampon_imprimee";
+          const validee = tampon.validations.get(piece.id);
+          const comptabilisee = tampon.comptabilisees.has(piece.id);
+          tamponner(
+            ctx,
+            page,
+            sens,
+            {
+              titre: m(titre),
+              reference: [tampon.reference, tampon.le.split(" ")[0]].join(" · "),
+              piece: `${m("tampon_piece")} ${piece.reference ?? "—"}`,
+              par: tampon.par,
+            },
+            validee
+              ? {
+                  titre: m("tampon_validee"),
+                  ecriture: `${m("tampon_ecriture")} ${validee.reference}`,
+                  le: validee.le,
+                  comptabilite: m(
+                    comptabilisee ? "tampon_comptabilisee" : "tampon_non_comptabilisee",
+                  ),
+                  comptabilisee,
+                }
+              : null,
+          );
         }
       : null;
   /** Une image posée entière sur un A4, dans le sens qui la montre le mieux. */
@@ -333,54 +466,60 @@ export async function composerLImpression(
   };
 
   for (const societe of societes) {
-    // ------------------------------------------------------- la page de garde
-    {
-      const plume = new Plume(ouvrir(A4.largeur, A4.hauteur), sens);
-      const largeur = A4.largeur - 2 * MARGE;
-      plume.ecrire(m("titre"), MARGE, 120, largeur, { taille: 24, gras: true });
-      plume.filet(140);
-      let y = 196;
-      for (const [mention, valeur, grande] of [
-        ["societe", societe.nom, true],
-        ["matricule", societe.matricule ?? "—", false],
-        ["periode", societe.periode, false],
-        ["pieces", String(societe.pieces.length), false],
-        ["imprime_le", composeLe, false],
-      ] as const) {
-        plume.ecrire(m(mention), MARGE, y, largeur, { taille: 10, couleur: GRIS });
-        plume.ecrire(valeur, MARGE, y + (grande ? 26 : 20), largeur, {
-          taille: grande ? 20 : 14,
-          gras: grande,
-        });
-        y += grande ? 64 : 54;
-      }
-      doc.endPage();
-    }
-
-    // ----------------------------------------------------------------- l'index
+    // ------------------------------ la page de tête : la société, puis l'index
     let plume: Plume | null = null;
     let y = 0;
-    const enTete = () => {
-      plume = new Plume(ouvrir(A4.largeur, A4.hauteur), sens);
-      const largeur = A4.largeur - 2 * MARGE;
-      plume.ecrire(m("index"), MARGE, 64, largeur, { taille: 16, gras: true });
-      plume.ecrire(societe.nom, MARGE, 82, largeur, { taille: 10, couleur: GRIS });
+    let restantes = 0;
+    const colonnes = (enTeteY: number) => {
       let x = MARGE;
       for (const c of COLONNES) {
-        plume.ecrire(m(c.mention), x, 112, c.largeur - 6, {
+        plume!.ecrire(m(c.mention), x, enTeteY, c.largeur - 6, {
           taille: 8,
           couleur: GRIS,
           fin: c.fin,
         });
         x += c.largeur;
       }
+    };
+    const tete = () => {
+      plume = new Plume(ouvrir(A4.largeur, A4.hauteur), sens);
+      const largeur = A4.largeur - 2 * MARGE;
+      plume.ecrire(m("titre"), MARGE, 58, largeur, { taille: 11, couleur: GRIS });
+      plume.ecrire(societe.nom, MARGE, 84, largeur, { taille: 20, gras: true });
+      // Les quatre faits de la société sur une rangée, au lieu d'une page entière.
+      const faits = [
+        ["matricule", societe.matricule ?? "—"],
+        ["periode", societe.periode],
+        ["pieces", String(societe.pieces.length)],
+        ["imprime_le", composeLe],
+      ] as const;
+      const case_ = largeur / faits.length;
+      for (const [i, [mention, valeur]] of faits.entries()) {
+        plume.ecrire(m(mention), MARGE + i * case_, 108, case_ - 8, { taille: 8, couleur: GRIS });
+        plume.ecrire(valeur, MARGE + i * case_, 123, case_ - 8, { taille: 10.5 });
+      }
+      plume.filet(136);
+      plume.ecrire(m("index"), MARGE, 156, largeur, { taille: 11, gras: true });
+      colonnes(PREMIERE_LIGNE_DE_TETE - 20);
+      plume.filet(PREMIERE_LIGNE_DE_TETE - 15);
+      y = PREMIERE_LIGNE_DE_TETE;
+      restantes = LIGNES_EN_TETE;
+    };
+    const suite = () => {
+      plume = new Plume(ouvrir(A4.largeur, A4.hauteur), sens);
+      const largeur = A4.largeur - 2 * MARGE;
+      plume.ecrire(m("index"), MARGE, 64, largeur, { taille: 16, gras: true });
+      plume.ecrire(societe.nom, MARGE, 82, largeur, { taille: 10, couleur: GRIS });
+      colonnes(112);
       plume.filet(PREMIERE_LIGNE - HAUTEUR_DE_LIGNE);
       y = PREMIERE_LIGNE;
+      restantes = LIGNES_PAR_PAGE;
     };
+    tete();
     for (const [i, piece] of societe.pieces.entries()) {
-      if (i % LIGNES_PAR_PAGE === 0) {
-        if (plume) doc.endPage();
-        enTete();
+      if (restantes === 0) {
+        doc.endPage();
+        suite();
       }
       let x = MARGE;
       for (const c of COLONNES) {
@@ -388,8 +527,9 @@ export async function composerLImpression(
         x += c.largeur;
       }
       y += HAUTEUR_DE_LIGNE;
+      restantes -= 1;
     }
-    if (plume) doc.endPage();
+    doc.endPage();
 
     // --------------------------------------- les pièces, dans l'ordre de l'index
     for (const [i, piece] of societe.pieces.entries()) {
