@@ -12,7 +12,7 @@
  * déplace pas. Les lectures sont celles d'Aujourd'hui, sous les mêmes clés.
  */
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -97,9 +97,12 @@ function DemandesDesSocietes() {
       {!charge ? (
         <p className="text-[13px] text-muted-foreground">{t("common.loading")}</p>
       ) : compte[famille] === 0 ? (
-        <p className="cb-carte cb-bloc text-[14px] text-muted-foreground">
-          {t("cab.demandes.aucune")}
-        </p>
+        <div className="cb-carte cb-bloc flex flex-col items-start gap-3">
+          <p className="text-[14px] text-muted-foreground">{t("cab.demandes.aucune")}</p>
+          <Link to="/cabinet" className="cb-bouton">
+            {t("cab.demandes.retour")}
+          </Link>
+        </div>
       ) : (
         <div className="cb-demandes-liste">
           {voir("mandats") ? <DemandesDeMandat cabinetId={org.id} /> : null}

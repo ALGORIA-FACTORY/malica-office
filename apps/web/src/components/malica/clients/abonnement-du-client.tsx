@@ -12,6 +12,7 @@
  * change avant (la base le refuserait).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { AbonnementsDuCabinet } from "@/components/malica/abonnements-du-cabinet";
@@ -355,6 +356,10 @@ export function OngletAbonnement({
             </div>
           ) : null}
           <Retour ok={false} texte={erreur} />
+          {/* Le prototype : de la fiche, un lien vers Dossiers › Abonnements. */}
+          <Link to="/cabinet/abonnements" className="cb-bouton inline-flex">
+            {t("cab.cli.abo.versAbonnements")}
+          </Link>
         </>
       ) : (
         <p className="text-muted-foreground">{t("cab.cli.reserve.expert")}</p>

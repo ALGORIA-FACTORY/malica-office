@@ -267,12 +267,17 @@ function CabinetNotifications() {
         chapeau={<>{t("cab.notif.lede")}</>}
         actions={
           <>
+            {/* Le prototype : « Choisir mes alertes » mène à Mon profil, où elles se règlent. */}
+            <Link to="/cabinet/profil" className="cb-bouton">
+              {t("cab.notif.alertes")}
+            </Link>
             {nonLues.length > 0 ? (
               <button
                 type="button"
                 onClick={() => toutMarquer.mutate(nonLues.map((n) => n.id))}
                 disabled={toutMarquer.isPending}
-                className="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
+                className="cb-bouton disabled:opacity-40"
+                data-plein=""
               >
                 {t("cab.notif.toutLu")}
               </button>

@@ -53,7 +53,8 @@ export function MiseEnRouteDuJour() {
       fait: equipe,
       titre: t("cab.mer.equipe"),
       geste: t("cab.mer.equipe.geste"),
-      to: "/cabinet/equipe",
+      // Le prototype rouvre l'arrivée à son étape Équipe.
+      to: "/cabinet/arrivee",
     },
     {
       fait: clients.length > 0,
@@ -109,7 +110,11 @@ export function MiseEnRouteDuJour() {
         ))}
       </ul>
       {prochain ? (
-        <Link to={prochain.to} className="cb-pilule justify-center">
+        <Link
+          to={prochain.to}
+          search={prochain.to === "/cabinet/arrivee" ? { etape: "equipe" } : {}}
+          className="cb-pilule justify-center"
+        >
           {prochain.geste}
         </Link>
       ) : null}

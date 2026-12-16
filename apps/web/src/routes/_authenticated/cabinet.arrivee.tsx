@@ -28,11 +28,15 @@ import { nomDuPays } from "@/lib/nom-du-pays";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
+type Etape = "verifier" | "equipe" | "clients" | "pret";
+
 export const Route = createFileRoute("/_authenticated/cabinet/arrivee")({
+  // « Inviter un collaborateur » (Mise en route d'Aujourd'hui) rouvre l'arrivée à l'étape Équipe,
+  // comme le prototype.
+  validateSearch: (s: Record<string, unknown>): { etape?: "equipe" } =>
+    s["etape"] === "equipe" ? { etape: "equipe" } : {},
   component: ArriveeDeLaComptabilite,
 });
-
-type Etape = "verifier" | "equipe" | "clients" | "pret";
 
 const ETAPES: Array<{ cle: Etape; libelle: MessageKey }> = [
   { cle: "verifier", libelle: "cab.arrivee.etape.verifier" },
@@ -47,8 +51,9 @@ function ArriveeDeLaComptabilite() {
   const navigate = useNavigate();
   const arrivee = useArriveeVue();
   const acces = useMonAcces(org.id);
-  const [etape, setEtape] = useState<Etape>("verifier");
-  const [enEquipe, setEnEquipe] = useState(false);
+  const demandee = Route.useSearch().etape;
+  const [etape, setEtape] = useState<Etape>(demandee ?? "verifier");
+  const [enEquipe, setEnEquipe] = useState(demandee === "equipe");
   const [signaler, setSignaler] = useState(false);
 
   const profil = useQuery({

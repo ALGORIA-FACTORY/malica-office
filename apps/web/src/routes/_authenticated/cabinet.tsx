@@ -67,6 +67,7 @@ import {
 } from "@/components/malica/office-ui";
 import { PanneauCabinet } from "@/components/malica/panneau-cabinet";
 import { usePanneauMalica } from "@/components/malica/panneau-malica";
+import { RaccourcisClavier } from "@/components/malica/raccourcis-clavier";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
@@ -578,6 +579,7 @@ function Rail({
   });
   const [recherche, setRecherche] = useState("");
   const principales = sections.filter((s) => s.key !== "reglages");
+  const roleOuvert = sections.some((s) => s.pages.some((p) => p.to === "/cabinet/roles"));
   const reglages = sections.find((s) => s.key === "reglages") ?? null;
   const entree = (section: SectionDuCabinet) => {
     const actif = section.key === sectionActive;
@@ -752,6 +754,10 @@ function Rail({
                 )}
               />
             </div>
+            {/* Le menu du prototype : mon profil, mon rôle, les raccourcis, puis le reste. */}
+            <Link to="/cabinet/profil">{t("cab.nav.profil")}</Link>
+            {roleOuvert ? <Link to="/cabinet/roles">{t("cab.moi.role")}</Link> : null}
+            <RaccourcisClavier />
             <LanguageSwitcher />
             {hasPme ? <Link to="/office">{t("portal.switch")}</Link> : null}
             <LienConfidentialite />

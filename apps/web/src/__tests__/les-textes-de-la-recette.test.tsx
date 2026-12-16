@@ -83,7 +83,7 @@ describe("la mise en route de la comptabilité", () => {
     rendreLaMiseEnRoute();
     expect(await screen.findByText(/1 \/ 3|1 \/ 2/)).toBeTruthy();
     const geste = screen.getByRole("link", { name: MESSAGES.fr["cab.mer.equipe.geste"] });
-    expect(geste.getAttribute("href")).toBe("/cabinet/equipe");
+    expect(geste.getAttribute("href")).toBe("/cabinet/arrivee");
     expect(screen.queryByRole("link", { name: MESSAGES.fr["cab.mer.clients.geste"] })).toBeNull();
   });
 
