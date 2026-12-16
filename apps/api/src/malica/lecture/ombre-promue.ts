@@ -19,7 +19,7 @@
 import type { EntreeDuSudoku, SortieDuSudoku } from "@malica/sudoku";
 
 /** The shadow passes whose output is a whole engine output (`SortieDuSudoku`). */
-export const PASSES_D_OMBRE = [
+const PASSES_D_OMBRE = [
   "lexique_des_lignes",
   "decoupe_multiple",
   "rangees_candidates",
