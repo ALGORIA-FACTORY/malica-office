@@ -897,6 +897,12 @@ export interface AccesRepository {
     portee: "dossier" | "cabinet",
     porteeId: string,
   ): Promise<boolean>;
+  /**
+   * Puis-je valider ou retourner les écritures de ce dossier ? La règle de la porte
+   * (`app.peut_superviser`), lue telle quelle : l'expert ou le collaborateur du cabinet engagé,
+   * jamais l'assistant. La porte refait le contrôle.
+   */
+  peutSuperviser(dossierId: string): Promise<boolean>;
 }
 
 /**

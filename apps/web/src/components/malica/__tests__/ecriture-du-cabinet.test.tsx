@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
   dejaComptabilisee: vi.fn().mockResolvedValue(null),
   journal: vi.fn(),
   classerSansEcriture: vi.fn(),
+  peutSuperviser: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -64,6 +65,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     },
     journal: { consigner: api.journal },
     supervision: { classerSansEcriture: api.classerSansEcriture },
+    acces: { peutSuperviser: api.peutSuperviser },
   }),
 }));
 
@@ -449,6 +451,15 @@ describe("la pièce côté comptable", () => {
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.valider" }));
     await waitFor(() => expect(api.valider).toHaveBeenCalledWith("p1", "empreinte-affichee"));
     expect(api.forcer).not.toHaveBeenCalled();
+  });
+
+  it("sans le droit de valider (lu à la base) : le bouton dit à qui le demander, et rien ne part", async () => {
+    api.peutSuperviser.mockResolvedValueOnce(false);
+    monter(PROPOSITION);
+    expect(await screen.findByText("cab.ecriture.valider.aAccorder")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "cab.ecriture.valider" })).toBeNull();
+    expect(api.peutSuperviser).toHaveBeenCalledWith("c1");
+    expect(api.valider).not.toHaveBeenCalled();
   });
 
   it("proposée puis modifiée : le bouton dit « Forcer l'écriture », et force", async () => {
