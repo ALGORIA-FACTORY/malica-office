@@ -4788,6 +4788,13 @@ export const ar: Dict = {
   "tour.fonctions.aide":
     "ما يشغّله البرج أو يوقفه للجميع. عند الإيقاف تختفي الوظيفة من الشاشات ويرفضها الخادم؛ لا يُحذف شيء، ويبقى كل قرار في السجل مع سببه.",
   "tour.fonctions.notes_honoraires": "مذكرات الأتعاب",
+  "tour.guides.titre": "لقطات الأدلة",
+  "tour.guides.aide":
+    "صور دليل التصدير خطوة بخطوة نحو برنامج محاسبة، صورة لكل خطوة. ليست ضمن الشفرة: أودعها هنا. بدونها يحتفظ الدليل بخطواته نصًا.",
+  "tour.guides.absente": "غائبة",
+  "tour.guides.deposer": "إيداع",
+  "tour.guides.remplacer": "استبدال",
+  "tour.guides.deposee": "تم إيداع اللقطة.",
   "tour.fonctions.notes_honoraires.aide":
     "إنشاء مذكرة أتعاب وإصدارها وتحصيلها، من جهة المحاسبة. التوكيل ومبلغه الجزافي وفاتورة ماليكا والتصديرات والقيود لا تتوقف.",
   "tour.fonctions.etat.allumee": "مشغّلة منذ {date}.",
@@ -5770,6 +5777,8 @@ export const ar: Dict = {
   "cab.identite.vide": "غير مُدخل",
   "refus.logo.trop_gros": "هذا الشعار كبير جدًا (8 ميغابايت كحد أقصى).",
   "refus.logo.format_refuse": "هذا الملف ليس صورة قابلة للقراءة (JPEG أو PNG أو WebP).",
+  "refus.capture.trop_grosse": "هذه اللقطة ثقيلة جدًا (12 ميغابايت كحد أقصى).",
+  "refus.capture.format_refuse": "هذا الملف ليس صورة قابلة للقراءة (JPEG أو PNG أو WebP).",
   "cab.identite.logo": "شعار المحاضر",
   "cab.identite.logo.choisir": "اختيار شعار",
   "cab.identite.logo.retirer": "إزالة الشعار",
