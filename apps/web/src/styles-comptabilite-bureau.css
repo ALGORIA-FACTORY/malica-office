@@ -5200,10 +5200,11 @@
   display: flex;
   gap: 20px;
   overflow-x: auto;
-  border-block-end: 1px solid var(--cb-ln);
+  scrollbar-width: none;
+  /* inset line, not a border: the selected underline sits on it without overflowing the row */
+  box-shadow: inset 0 -1px 0 var(--cb-ln);
 }
 [data-surface="comptabilite"] .cb-sous-onglets > button {
-  margin-block-end: -1px;
   padding-block: 10px;
   border: 0;
   border-block-end: 2px solid transparent;
