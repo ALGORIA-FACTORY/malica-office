@@ -71,6 +71,7 @@ import {
   lettresDuPlan,
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
+import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
   arabeSurLaRangee,
@@ -438,6 +439,13 @@ export interface ContexteDuSudoku {
    * de repli).
    */
   readonly plafondRechercheRelachee?: number;
+  /**
+   * Les passes d'ombre PROMUES (`lecture.promue_<passe>` à 1) : leur sortie tient lieu de la
+   * sortie active, par la règle du banc (`promouvoirLOmbre`). Une passe promue doit aussi être
+   * allumée (`lecture.ombre_<passe>`), sans quoi elle ne rejoue rien et l'actif reste. Seule la
+   * grille de la facture en reçoit. Absent ou vide : la décision reste celle du moteur actif.
+   */
+  readonly passesPromues?: readonly PasseDOmbre[];
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -586,7 +594,9 @@ export async function lireLeContexteDuSudoku(
                        'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
                        'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites',
                        'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe',
-                       'lecture.plafond_recherche_relachee')
+                       'lecture.plafond_recherche_relachee',
+                       'lecture.promue_rangees_candidates', 'lecture.promue_taux_implicites',
+                       'lecture.promue_reconciliation_globale', 'lecture.promue_sudoku_complexe')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -852,6 +862,12 @@ export async function lireLeContexteDuSudoku(
     param("lecture.ombre_sudoku_complexe") === 1
       ? { plafondRechercheRelachee: param("lecture.plafond_recherche_relachee") }
       : {}),
+    // Les passes promues, dans l'ordre des lots (celui du banc de clôture du Lot 8). Elles ne
+    // sont prouvées que sur la facture : toute autre grille garde la décision du moteur actif.
+    passesPromues:
+      grilleCode === GRILLE_DE_LA_LECTURE_CITEE
+        ? PASSES_PROMOUVABLES.filter((p) => param(`lecture.promue_${p}`) === 1)
+        : [],
     ombre: {
       decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
       // Les rangées candidates (Lot 4) : seulement allumées, le moteur ne les rejoue que
@@ -1111,7 +1127,7 @@ function packALaPrecision(pack: PackDuSudoku, jetons: readonly JetonDuSudoku[]):
 export function resoudreLaPiece(
   jetons: readonly JetonDuSudoku[],
   contexte: ContexteDuSudoku,
-  moteur: (entree: EntreeDuSudoku) => SortieDuSudoku = resoudre,
+  moteurActif: (entree: EntreeDuSudoku) => SortieDuSudoku = resoudre,
   connus?: Connus,
   marques?: readonly MarqueDuSudoku[],
   /** Les jetons viennent de la couche de texte d'un PDF : le texte exact de la pièce. */
@@ -1119,6 +1135,11 @@ export function resoudreLaPiece(
   /** Les jetons viennent d'un lecteur génératif (`vision`) : voir `jetonsDuSudoku`. */
   lecteurGeneratif = false,
 ): SortieDuSudoku {
+  // Les passes promues tiennent lieu de l'actif à CHAQUE appel du moteur (chaque variante),
+  // avant la garde du jeton partagé, qui reste la dernière à parler.
+  const moteur = contexte.passesPromues?.length
+    ? promouvoirLOmbre(contexte.passesPromues.join(","), moteurActif)
+    : moteurActif;
   const grille = contexte.grille;
   const pack = packALaPrecision(contexte.pack, jetons);
   const avecConnus = {

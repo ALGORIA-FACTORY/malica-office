@@ -384,18 +384,18 @@
     }
   },
   "042": {
-    "issue": "aucune",
+    "issue": "prouvee",
     "titre": null,
     "champs": {
-      "base_tva_par_taux": ["signale", "{\"19\":\"3045712\"}"],
-      "droit_timbre": ["signale", "1000"],
-      "montant_tva_par_taux": ["signale", "{\"19\":\"578685\"}"],
-      "total_ht": ["signale", "3045712"],
-      "total_ttc": ["signale", "3625397"],
-      "lignes.quantite": ["signale", "5000"],
-      "lignes.prix": ["signale", "143483"],
-      "lignes.montant": ["signale", "717415"],
-      "lignes.taux": ["signale", "19"],
+      "base_tva_par_taux": ["juste", "{\"19\":\"3045712\"}"],
+      "droit_timbre": ["juste", "1000"],
+      "montant_fodec": ["juste", "30156"],
+      "montant_tva_par_taux": ["juste", "{\"19\":\"578685\"}"],
+      "total_ht": ["juste", "3015556"],
+      "total_ttc": ["juste", "3625397"],
+      "lignes.quantite": ["juste", "5000"],
+      "lignes.prix": ["juste", "143483"],
+      "lignes.montant": ["juste", "717415"],
       "lignes.designation": [
         "signale",
         "ﺻ \ufffd \ufffd ﺎ ٔ \ufffd ﺢ ﻣ \ufffd ﺤ ﻠ \ufffd \ufffd \ufffd \ufffd \ufffd ﻪ 2 ﻣ ﻢ"
@@ -439,12 +439,14 @@
     }
   },
   "046": {
-    "issue": "ambigue",
+    "issue": "prouvee",
     "titre": null,
     "champs": {
-      "lignes.quantite": ["signale", "100"],
-      "lignes.prix": ["signale", "444017"],
-      "lignes.montant": ["signale", "444017"],
+      "total_ht": ["juste", "625234"],
+      "total_ttc": ["juste", "625234"],
+      "lignes.quantite": ["juste", "100"],
+      "lignes.prix": ["juste", "444017"],
+      "lignes.montant": ["juste", "444017"],
       "lignes.designation": [
         "signale",
         "\ufffd ر \ufffd \ufffd \ufffd \ufffd \ufffd ر \ufffd \ufffd \ufffd \ufffd ﻮ ں ﺳ ﺎ ٔ ، \ufffd \ufffd \ufffd ﻃ ں \ufffd \ufffd"

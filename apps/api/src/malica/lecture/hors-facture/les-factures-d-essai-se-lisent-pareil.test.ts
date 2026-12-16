@@ -9,7 +9,11 @@
  * passer l'épreuve : une lecture qui change est une régression tant qu'on n'a pas montré qu'elle
  * progresse. Seule retouche, le 9 décembre 2026 : les glyphes perdus U+0000 des désignations
  * arabes s'y écrivent U+FFFD, le même mot perdu dit autrement (`glypheNulRemplace`, `mots.ts`) —
- * aucune autre valeur n'a changé.
+ * aucune autre valeur n'a changé. Seconde retouche, le 16 décembre 2026 : les passes promues
+ * (`lecture.promue_*`) prouvent 042 (aucune → prouvée : 9 champs signalés deviennent justes, dont
+ * le total HT 3 015,556 au lieu du 3 045,712 signalé, qui comptait le FODEC ; le FODEC est lu
+ * juste ; seul le taux de ligne signalé « 19 » se tait) et 046 (ambiguë → prouvée : 3 champs
+ * signalés deviennent justes, HT et TTC lus justes). Aucune valeur fausse ni inventée.
  *
  * Un PDF arabe ou hybride dont la couche a perdu ses mots se relit en image en production ; sans
  * OCR ici, il se mesure sur sa couche crue, comme le diagnostic du jeu (`diagnostic_couche_crue`).
