@@ -310,6 +310,11 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     },
     parRecette,
     /*
+     * La grille hors facture (16 décembre 2026) : un relevé, un procès-verbal ne partent pas
+     * à l'invite de désignation de FACTURE. Le moteur les lit sous leur grille (`sudoku.lire`).
+     */
+    grilleHorsFacture: (plan: readonly PageToken[]) => sudoku.grilleHorsFacture(plan),
+    /*
      * La chaîne de désignation (Claude, puis DeepSeek, puis l'arrêt), relue
      * en base à CHAQUE désignation : un budget atteint par une autre pièce
      * entre-temps fait basculer celle-ci. La base décide, ce fichier appelle.

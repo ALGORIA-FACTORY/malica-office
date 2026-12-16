@@ -2025,6 +2025,13 @@ export interface Sudoku {
     releve?: Pick<VisionRead, "marques" | "lecteur">,
   ): Promise<VisionSelection | null>;
   /**
+   * LA GRILLE HORS FACTURE (16 décembre 2026) : la grille hors facture que la pièce désigne
+   * (choix au crayon, titre imprimé, type déclaré), au jour de sa réception ; `null` pour une
+   * facture, pour rien, ou quand le contexte manque. Sa présence coupe l'invite de désignation
+   * de facture (`vision.ts`). Ne lève jamais : dans le doute, la chaîne part comme avant.
+   */
+  grilleHorsFacture(tokens: readonly PageToken[]): Promise<string | null>;
+  /**
    * LA RELECTURE SOUS LE TYPE CHOISI (10 décembre 2026) : la personne a changé le type au
    * crayon après la lecture. Le plan déjà relevé se relit par le MOTEUR SEUL sous la grille
    * qu'elle a choisie — sinon celle de son type déclaré, quel que soit le titre imprimé — et
@@ -2555,6 +2562,19 @@ export function creerLeSudoku(
           `relecture des cellules : plan gardé — pièce ${piece.pieceId} : ${message(e)}`,
         );
         return rendre("erreur", tokens, { erreur: e instanceof Error ? e.name : typeof e });
+      }
+    },
+
+    async grilleHorsFacture(tokens) {
+      if (!piece.devise) return null;
+      try {
+        return await grilleDuType(tokens, piece.recueLe, piece.devise);
+      } catch (e: unknown) {
+        oublier(piece.recueLe);
+        console.error(
+          `sudoku : grille hors facture illisible — pièce ${piece.pieceId} : ${message(e)}`,
+        );
+        return null;
       }
     },
 
