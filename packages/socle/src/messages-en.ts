@@ -2644,6 +2644,7 @@ export const en: Dict = {
   "cab.review.detail.vide": "The reading found no line item and no flag on this document.",
   "cab.review.excel": "Excel",
   "cab.review.excel.total": "Total excl. tax",
+  "cab.review.excel.incomplet": "Incomplete total: an amount was not read",
   "cab.review.excel.piece": "Document",
   "cab.review.excel.tiers": "Party",
   "cab.review.excel.date": "Date",

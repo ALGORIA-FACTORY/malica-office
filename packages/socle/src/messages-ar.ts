@@ -2550,6 +2550,7 @@ export const ar: Dict = {
   "cab.review.detail.vide": "لم تُسجّل القراءة أيّ سطر ولا أيّ تنبيه على هذه الوثيقة.",
   "cab.review.excel": "Excel",
   "cab.review.excel.total": "المجموع دون الأداءات",
+  "cab.review.excel.incomplet": "مجموع غير مكتمل: لم يُقرأ أحد المبالغ",
   "cab.review.excel.piece": "الوثيقة",
   "cab.review.excel.tiers": "الطرف",
   "cab.review.excel.date": "التاريخ",

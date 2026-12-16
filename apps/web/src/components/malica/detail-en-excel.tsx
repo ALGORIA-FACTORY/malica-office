@@ -34,7 +34,12 @@ export function DetailEnExcel({
   const { t } = useI18n();
   const exporter = useMutation({
     mutationFn: async () => {
-      const total = articles.reduce((n, a) => n + (nombreDuMontant(a.total_ht) ?? 0), 0);
+      // Un seul montant non lu, et le total n'est pas dit : une somme partielle passerait pour celui
+      // de la facture. Somme en millièmes, pour ne pas laisser d'erreur d'arrondi binaire.
+      const montants = articles.map((a) => nombreDuMontant(a.total_ht));
+      const total = montants.every((m) => m !== null)
+        ? montants.reduce((n, m) => n + Math.round(m * 1000), 0) / 1000
+        : t("cab.review.excel.incomplet");
       const lignes: Ligne[] = [
         ...entete.map(([libelle, valeur]) => ({ cellules: [libelle, valeur], gras: false })),
         { cellules: [] },

@@ -2723,6 +2723,7 @@ export const fr = {
   "cab.review.detail.vide": "La lecture n'a relevé ni article ni signalement sur cette pièce.",
   "cab.review.excel": "Excel",
   "cab.review.excel.total": "Total HT",
+  "cab.review.excel.incomplet": "Total incomplet : un montant n'a pas été lu",
   "cab.review.excel.piece": "Pièce",
   "cab.review.excel.tiers": "Tiers",
   "cab.review.excel.date": "Date",
