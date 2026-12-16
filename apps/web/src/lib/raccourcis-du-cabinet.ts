@@ -4,7 +4,7 @@
  * se déclenche dans un champ, sur un bouton ou un lien qui a le focus (Entrée y fait déjà son
  * travail), ni quand une fenêtre est ouverte par-dessus.
  */
-export const RACCOURCIS_A_UNE_TOUCHE = {
+const RACCOURCIS_A_UNE_TOUCHE = {
   Enter: "valider",
   c: "complement",
   e: "ecriture-libre",

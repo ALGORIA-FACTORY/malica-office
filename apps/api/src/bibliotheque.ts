@@ -138,7 +138,7 @@ export async function piecesComptabilisees(
  * Le dernier lot d'export de chaque pièce, pour ce cabinet : le numéro que Logiciel › Historique
  * montre. Une pièce sans écriture exportée n'a pas de lot.
  */
-export async function lotsDesPieces(
+async function lotsDesPieces(
   db: Requete,
   cabinetId: string,
   pieces: readonly string[],
