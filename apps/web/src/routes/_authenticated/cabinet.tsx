@@ -67,6 +67,7 @@ import {
 } from "@/components/malica/office-ui";
 import { PanneauCabinet } from "@/components/malica/panneau-cabinet";
 import { usePanneauMalica } from "@/components/malica/panneau-malica";
+import { ClocheDuCabinet } from "@/components/malica/cloche-du-cabinet";
 import { RaccourcisClavier } from "@/components/malica/raccourcis-clavier";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
@@ -79,6 +80,7 @@ import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { echeancesUrgentes, useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { arriveeLeJour } from "@/lib/file-cabinet";
+import { boutonDuRaccourci } from "@/lib/raccourcis-du-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import {
   adresseHorsDuRole,
@@ -471,7 +473,6 @@ function Coquille({
           section={sections.find((x) => x.key === ici?.section.key) ?? null}
           pageActive={ici?.page.to ?? null}
           comptes={comptes}
-          nonLues={nonLues}
           panneauOuvert={panneauOuvert}
           basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
@@ -938,7 +939,6 @@ function BarreDuHaut({
   section,
   pageActive,
   comptes,
-  nonLues,
   panneauOuvert,
   basculerPanneau,
   ouvrirTiroir,
@@ -954,7 +954,6 @@ function BarreDuHaut({
   section: SectionDuCabinet | null;
   pageActive: string | null;
   comptes: Comptes;
-  nonLues: number;
   panneauOuvert: boolean;
   basculerPanneau: () => void;
   ouvrirTiroir: () => void;
@@ -962,11 +961,6 @@ function BarreDuHaut({
   ecrans: Ecran[];
 }) {
   const { t } = useI18n();
-  // Le compte exact se lit dans l'étiquette ; la pastille, elle, plafonne à « 99+ ».
-  const cloche =
-    nonLues > 0
-      ? t("cab.top.notifications.nonLues", { count: nonLues })
-      : t("cab.top.notifications");
   const [recherche, setRecherche] = useState("");
   const [ouverte, setOuverte] = useState(false);
   const champ = useRef<HTMLInputElement | null>(null);
@@ -984,6 +978,12 @@ function BarreDuHaut({
         setTimeout(() => champ.current?.focus(), 0);
       }
       if (e.key === "Escape") setOuverte(false);
+      // Entrée, C et E : le bouton qui porte ce raccourci, s'il est à l'écran.
+      const bouton = boutonDuRaccourci(e, document);
+      if (bouton) {
+        e.preventDefault();
+        bouton.click();
+      }
     };
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
@@ -1042,6 +1042,7 @@ function BarreDuHaut({
       {clientDeDepart ? (
         <EcritureLibre
           className="cb-pilule"
+          raccourci="ecriture-libre"
           clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
           clientId={clientDeDepart}
         >
@@ -1058,22 +1059,11 @@ function BarreDuHaut({
         <Sparkles size={16} aria-hidden />
         <span className="cb-pilule-mot">{t("cab.top.conseil")}</span>
       </Link>
-      <Link
-        to="/cabinet/notifications"
-        aria-label={cloche}
-        title={cloche}
-        className="cb-rond relative"
-        aria-current={pageActive === "/cabinet/notifications" ? "page" : undefined}
-      >
-        <Bell size={16} strokeWidth={1.9} aria-hidden />
-        {nonLues > 0 ? (
-          // « 100 » débordait la pastille à 375 px (4 novembre 2026) : trois
-          // chiffres n'y tiennent pas, « 99+ » si, sur une ligne.
-          <span aria-hidden className="cb-cloche-compte num">
-            {compteDuBadge(nonLues)}
-          </span>
-        ) : null}
-      </Link>
+      <ClocheDuCabinet
+        cabinetId={cabinetId}
+        clients={clients}
+        actif={pageActive === "/cabinet/notifications"}
+      />
       <button
         type="button"
         onClick={basculerPanneau}

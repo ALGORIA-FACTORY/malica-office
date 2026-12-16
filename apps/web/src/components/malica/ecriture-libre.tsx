@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useI18n } from "@/i18n";
+import type { Raccourci } from "@/lib/raccourcis-du-cabinet";
 
 export function EcritureLibre({
   clients,
@@ -15,8 +16,11 @@ export function EcritureLibre({
   className,
   avecLibelle = false,
   plein = false,
+  raccourci,
   children,
 }: {
+  /** La touche qui presse ce bouton (barre du haut : E). */
+  raccourci?: Raccourci;
   /** Les dossiers en cours, où le justificatif peut se déposer. */
   clients: ReadonlyArray<{ id: string; nom: string }>;
   /** Le dossier proposé d'abord. */
@@ -37,6 +41,7 @@ export function EcritureLibre({
         type="button"
         className={className}
         data-plein={plein ? "" : undefined}
+        data-raccourci={raccourci}
         onClick={() => setOuvert(true)}
         aria-label={avecLibelle ? undefined : t("cab.depot.titre.libre")}
         title={t("cab.depot.lede.libre")}

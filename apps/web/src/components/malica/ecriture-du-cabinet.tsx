@@ -1246,6 +1246,7 @@ export function EcritureDuCabinet({
               disabled={inscrire.isPending || statut === "retournee"}
               onClick={() => setFeuille("complement")}
               className="cb-geste"
+              data-raccourci="complement"
             >
               {t("cab.ecriture.complement")}
             </button>
@@ -1282,6 +1283,7 @@ export function EcritureDuCabinet({
               onClick={() => inscrire.mutate()}
               className="cb-geste"
               data-plein=""
+              data-raccourci="valider"
             >
               <Check className="h-4 w-4" aria-hidden />
               {inscrire.isPending ? t("common.loading") : principal}
