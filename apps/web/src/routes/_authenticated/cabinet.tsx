@@ -50,7 +50,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CabinetProvider } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
@@ -76,6 +76,7 @@ import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
+import { echeancesUrgentes, useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { arriveeLeJour } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import {
@@ -143,7 +144,12 @@ type Comptes = Readonly<Record<CompteDuCabinet, number>>;
 function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
   // Les arrivées du jour sont déjà dans la file : elles ne s'ajoutent pas au badge.
   const pages = section.pages.filter(
-    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes" && p.compte !== "arrivees",
+    (p) =>
+      p.compte &&
+      p.compte !== "clients" &&
+      p.compte !== "demandes" &&
+      p.compte !== "arrivees" &&
+      p.compte !== "echeances",
   );
   return {
     total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
@@ -353,6 +359,14 @@ function Coquille({
   // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent.
   const arrivees = aTraiter.filter((r) => arriveeLeJour(r.envoyeeLe)).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  // L'onglet Échéances porte ce qui presse (maquette « Échéances 4 ») : la même lecture
+  // que la page, en retard et dans la semaine.
+  const idsDuPortefeuille = useMemo(
+    () => (clients.data ?? []).map((c) => c.tenantId),
+    [clients.data],
+  );
+  const { echeances } = useEcheancesDuPortefeuille(org.id, idsDuPortefeuille);
+  const urgentes = echeancesUrgentes(echeances.data ?? [], new Date().toISOString().slice(0, 10));
   // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
   const invitations = useQuery({
     queryKey: ["invitations-pour-moi"],
@@ -404,6 +418,7 @@ function Coquille({
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
     clients: nbClients,
+    echeances: urgentes.enRetard.length + urgentes.sousSept.length,
   };
   const ici = pageDeLAdresse(path);
   const horsDuRole = acces.isSuccess && adresseHorsDuRole(path, droits);

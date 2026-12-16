@@ -143,9 +143,12 @@ export function AbonnementsDesClients() {
             </Link>
           ) : null}
         </div>
-        <Link to="/cabinet/honoraires" search={{ vue: "malica" }} className="cb-bouton">
-          {t("cab.abos.factureMalica")}
-        </Link>
+        {/* Le total mène déjà à la facture Malica : le bouton ne revient que sans total. */}
+        {payeParVous.length === 0 ? (
+          <Link to="/cabinet/honoraires" search={{ vue: "malica" }} className="cb-bouton">
+            {t("cab.abos.factureMalica")}
+          </Link>
+        ) : null}
       </header>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("cab.abos.filtrer")}>

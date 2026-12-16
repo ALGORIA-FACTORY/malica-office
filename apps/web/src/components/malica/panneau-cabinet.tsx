@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { QueueItem } from "@malica/socle/ports/repositories";
@@ -101,17 +102,7 @@ export function PanneauCabinet() {
     queryKey: ["ref-pack", org.jurisdiction],
     queryFn: () => office().referential.activePack(org.jurisdiction),
   });
-  const derivation = useQuery({
-    queryKey: ["cab-echeances-derivation", org.id, ids],
-    queryFn: () => office().collab.deriverEcheances(ids),
-    enabled: ids.length > 0,
-    staleTime: 60_000,
-  });
-  const echeances = useQuery({
-    queryKey: ["cab-echeances", org.id, ids, locale],
-    queryFn: () => office().collab.echeances(ids, locale),
-    enabled: ids.length > 0 && derivation.isFetched,
-  });
+  const { echeances } = useEcheancesDuPortefeuille(org.id, ids);
   const annee = new Date().getUTCFullYear();
   const calendrier = useQuery({
     queryKey: ["cab-calendrier", org.id, annee, "*"],

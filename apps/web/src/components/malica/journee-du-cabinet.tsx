@@ -221,11 +221,9 @@ export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabi
 export function DemandesDesClients({
   pieces,
   cabinetId,
-  voirToutes,
 }: {
   pieces: QueueItem[];
   cabinetId: string;
-  voirToutes: () => void;
 }) {
   const { t } = useI18n();
   const demandes = pieces.filter((p) => p.demandeEnAttente);
@@ -242,9 +240,10 @@ export function DemandesDesClients({
         <DemandeSurLaPiece key={p.pieceId} piece={p} cabinetId={cabinetId} />
       ))}
       {demandes.length > 1 ? (
-        <button type="button" onClick={voirToutes} className="cb-lien self-start">
+        // Le prototype mène à la page Demandes, où chaque demande se traite.
+        <Link to="/cabinet/demandes" className="cb-lien self-start">
           {t("cab.jour.demandes.toutes")}
-        </button>
+        </Link>
       ) : null}
     </section>
   );

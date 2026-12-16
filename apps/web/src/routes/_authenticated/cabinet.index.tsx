@@ -431,17 +431,7 @@ function CabinetToday() {
 
         {/* ---- la colonne de droite */}
         <aside className="flex flex-col gap-4">
-          <DemandesDesClients
-            pieces={demandes}
-            cabinetId={org.id}
-            voirToutes={() => {
-              setJour(
-                demandes.some((d) => arriveeLeJour(d.envoyeeLe)) ? "aujourdhui" : "precedents",
-              );
-              setCollab(null);
-              setPriorite("demande");
-            }}
-          />
+          <DemandesDesClients pieces={demandes} cabinetId={org.id} />
           <ComplementsEnAttente pieces={complements} />
           <EcheancesProches echeances={proches} nomDuClient={nomDuClient} />
           <MiseEnRouteDuJour />

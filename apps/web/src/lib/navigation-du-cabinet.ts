@@ -41,7 +41,7 @@ import type { Droit } from "@malica/socle/ports/repositories";
 
 /** Les comptes réels qu'une page peut porter en badge. */
 export type CompteDuCabinet =
-  "aSuperviser" | "arrivees" | "demandes" | "conseil" | "nonLues" | "clients";
+  "aSuperviser" | "arrivees" | "demandes" | "conseil" | "nonLues" | "clients" | "echeances";
 
 export interface PageDuCabinet {
   to: string;
@@ -119,7 +119,13 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         compte: "demandes",
         attente: true,
       },
-      { to: "/cabinet/echeances", label: "cab.nav.echeances", icon: CalendarClock },
+      {
+        to: "/cabinet/echeances",
+        label: "cab.nav.echeances",
+        icon: CalendarClock,
+        compte: "echeances",
+        attente: true,
+      },
       {
         to: "/cabinet/conseil",
         label: "cab.nav.conseil",

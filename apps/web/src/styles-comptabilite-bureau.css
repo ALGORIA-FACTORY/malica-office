@@ -1471,9 +1471,21 @@
   font-size: 13px;
 }
 
+/* Un peu juste (un portable de 1440 px) : les onglets et les outils se resserrent pour que les mots
+   « Écriture libre » et « Conseil fiscal » restent écrits, comme sur la maquette. */
+@container cb-haut (max-width: 1180px) {
+  [data-surface="comptabilite"] .cb-onglet {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  [data-surface="comptabilite"] .cb-pilule {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+}
 /* Quand la place manque, « Écriture libre » et « Conseil fiscal » gardent leur icône (le mot reste
    lu par le lecteur d'écran et en bulle) : tous les onglets de la section restent visibles. */
-@container cb-haut (max-width: 1320px) {
+@container cb-haut (max-width: 1100px) {
   [data-surface="comptabilite"] .cb-pilule-mot {
     position: absolute;
     width: 1px;
