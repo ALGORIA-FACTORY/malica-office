@@ -691,6 +691,21 @@ function CabinetClient() {
     </div>
   );
 
+  const repereDuDossier = (() => {
+    const depuis = client.mandatDepuis
+      ? dateLisible(client.mandatDepuis)
+      : t("cab.dos.depuis.inconnu");
+    const pack = synthese.pack
+      ? `${client.jurisdiction} ${synthese.pack.version}`
+      : t("cab.dos.pack.inconnu");
+    // Sans clôture connue, la phrase change : « Exercice au clôture
+    // non renseignée » ne se disait pas (recette du 11 novembre).
+    const suite = synthese.clotureConnue
+      ? t("cab.dos.sous", { cloture: dateLisible(synthese.debutExercice), depuis, pack })
+      : t("cab.dos.sous.sansCloture", { depuis, pack });
+    return `${t("cab.dos.kicker", { date: dateLisible(fin) })} · ${suite}`;
+  })();
+
   return (
     <div className="space-y-6">
       <Link to="/cabinet/clients" className="cb-btn-fin w-fit">
@@ -704,7 +719,9 @@ function CabinetClient() {
         <div className="min-w-0 flex-1 basis-64">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="cb-dos-nom">{client.name}</h1>
-            <span className="cb-etiq" data-ton={enArchive ? "nu" : "ok"}>
+            {/* La maquette garde une seule ligne sous le nom : la date de la synthèse, l'exercice,
+                le début du mandat et le pack restent lus en bulle sur l'état du mandat. */}
+            <span className="cb-etiq" data-ton={enArchive ? "nu" : "ok"} title={repereDuDossier}>
               {t(etiquetteDuMandat(etatDuClient, enArchive, client.engagementStatus === "propose"))}
             </span>
           </div>
@@ -712,27 +729,6 @@ function CabinetClient() {
             {client.legalId ? <span className="num">{client.legalId}</span> : null}
             {collaborateur ? <span>{collaborateur}</span> : null}
             {nomDeLOffre ? <span>{nomDeLOffre}</span> : null}
-          </p>
-          <p className="num mt-1 text-[12.5px] text-muted-foreground">
-            {t("cab.dos.kicker", { date: dateLisible(fin) })}
-            {" · "}
-            {(() => {
-              const depuis = client.mandatDepuis
-                ? dateLisible(client.mandatDepuis)
-                : t("cab.dos.depuis.inconnu");
-              const pack = synthese.pack
-                ? `${client.jurisdiction} ${synthese.pack.version}`
-                : t("cab.dos.pack.inconnu");
-              // Sans clôture connue, la phrase change : « Exercice au clôture
-              // non renseignée » ne se disait pas (recette du 11 novembre).
-              return synthese.clotureConnue
-                ? t("cab.dos.sous", {
-                    cloture: dateLisible(synthese.debutExercice),
-                    depuis,
-                    pack,
-                  })
-                : t("cab.dos.sous.sansCloture", { depuis, pack });
-            })()}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -36,6 +36,11 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { calendrierIcs } from "@/lib/calendrier-ics";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import {
+  echeancesUrgentes,
+  joursEntre,
+  useEcheancesDuPortefeuille,
+} from "@/lib/echeances-du-portefeuille";
 import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
@@ -62,21 +67,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/echeances")({
   component: CabinetEcheances,
 });
 
-const JOUR_MS = 86_400_000;
 const RAISONS: Record<string, MessageKey> = {
   "fiche.absente": "cab.echeances.raison.fiche.absente",
   "fiche.incomplete": "cab.echeances.raison.fiche.incomplete",
   "pack.absent": "cab.echeances.raison.pack.absent",
 };
 const OU = "routes/_authenticated/cabinet.echeances";
-
-/** Le nombre de jours entre deux dates civiles « YYYY-MM-DD », sans fuseau. */
-function joursEntre(depuis: string, jusqua: string): number {
-  return Math.round(
-    (new Date(`${jusqua}T00:00:00Z`).getTime() - new Date(`${depuis}T00:00:00Z`).getTime()) /
-      JOUR_MS,
-  );
-}
 
 function CabinetEcheances() {
   const { t, locale } = useI18n();
@@ -102,18 +98,7 @@ function CabinetEcheances() {
     [clients.data],
   );
 
-  // Dériver d'abord — idempotent —, lire ensuite.
-  const derivation = useQuery({
-    queryKey: ["cab-echeances-derivation", org.id, ids],
-    queryFn: () => office().collab.deriverEcheances(ids),
-    enabled: ids.length > 0,
-    staleTime: 60_000,
-  });
-  const echeances = useQuery({
-    queryKey: ["cab-echeances", org.id, ids, locale],
-    queryFn: () => office().collab.echeances(ids, locale),
-    enabled: ids.length > 0 && derivation.isFetched,
-  });
+  const { derivation, echeances } = useEcheancesDuPortefeuille(org.id, ids);
 
   const marquer = useMutation({
     mutationFn: (input: { id: string; fait: boolean }) =>
@@ -140,10 +125,7 @@ function CabinetEcheances() {
       );
   }, [echeances.data, noms]);
 
-  const enRetard = rows.filter((e) => e.status === "en_retard");
-  // Sept jours : un seuil de lecture de l'écran, pas une règle du pack — le
-  // rappel réglementaire, lui, se règle par obligation dans les réglages.
-  const sousSept = rows.filter((e) => e.status === "a_venir" && jours(e.dueDate) <= 7);
+  const { enRetard, sousSept } = echeancesUrgentes(rows, today);
   const faites = rows.filter((e) => e.status === "fait");
   const manques = (derivation.data ?? []).filter((d) => d.raison !== null);
 

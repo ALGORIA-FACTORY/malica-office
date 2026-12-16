@@ -12,12 +12,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { Fleche } from "@/components/malica/fleche";
 import { COMMERCE } from "@/capabilities/coque";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
 export function MiseEnRouteDuJour() {
@@ -45,99 +43,81 @@ export function MiseEnRouteDuJour() {
   ).length;
   const equipe = (membres.data ?? []).length > 1 || enAttente > 0;
   const clients = etats.data ?? [];
-  const rejoints = clients.filter((c) => c.dirigeantPresent).length;
   const abonnements = clients.some((c) => c.accesStatut);
   if (equipe && clients.length > 0) return null;
 
+  // La maquette (16 décembre 2026) : un titre, « 1 / 3 », une barre, et un seul bouton,
+  // celui du prochain geste. Aucune phrase : chaque geste ouvre la page où il se fait.
   const cases = [
     {
       fait: equipe,
       titre: t("cab.mer.equipe"),
-      detail: equipe
-        ? t("cab.mer.equipe.fait", {
-            count: Math.max((membres.data ?? []).length - 1, 0) + enAttente,
-          })
-        : t("cab.mer.equipe.lede"),
-      lien: (
-        <Link to="/cabinet/reglages" className="font-semibold hover:text-etat-ok">
-          {t("cab.mer.equipe.lien")} <Fleche />
-        </Link>
-      ),
+      geste: t("cab.mer.equipe.geste"),
+      // Le prototype rouvre l'arrivée à son étape Équipe.
+      to: "/cabinet/arrivee",
     },
     {
       fait: clients.length > 0,
       titre: t("cab.mer.clients"),
-      detail:
-        clients.length > 0
-          ? // Deux nombres, deux accords : « 1 dossier · 1 dirigeant a rejoint ».
-            `${t("cab.mer.clients.fait", { count: clients.length })} · ${t(
-              "cab.mer.clients.rejoints",
-              { count: rejoints },
-            )}`
-          : t("cab.mer.clients.lede"),
-      lien: (
-        <Link to="/cabinet/clients" className="font-semibold hover:text-etat-ok">
-          {t("cab.nav.clients")} <Fleche />
-        </Link>
-      ),
+      geste: t("cab.mer.clients.geste"),
+      to: "/cabinet/clients",
     },
     ...(COMMERCE
       ? [
           {
             fait: abonnements,
             titre: t("cab.mer.abo"),
-            detail: t("cab.mer.abo.lede"),
-            lien: (
-              <Link to="/cabinet/clients" className="font-semibold hover:text-etat-ok">
-                {t("cab.nav.clients")} <Fleche />
-              </Link>
-            ),
+            geste: t("cab.mer.abo.geste"),
+            to: "/cabinet/abonnements",
           },
         ]
       : []),
-  ];
+  ] as const;
+  const faits = cases.filter((c) => c.fait).length;
+  const prochain = cases.find((c) => !c.fait);
 
   return (
     <section
-      className="cab-entre rounded-2xl border border-[#c9e2d3] bg-card p-5"
+      className="cab-entre flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
       aria-labelledby="mer-titre"
     >
-      <h2 id="mer-titre" className="text-[17px] font-semibold">
-        {t("cab.mer.titre")}
-      </h2>
-      <p className="mt-1 text-[13px] text-muted-foreground">{t("cab.mer.lede")}</p>
-      <ul className="mt-4 grid gap-3 md:grid-cols-3">
+      <div className="flex items-center justify-between">
+        <h2 id="mer-titre" className="text-[17px] font-medium">
+          {t("cab.mer.titre")}
+        </h2>
+        <span className="num text-[13px] text-muted-foreground">
+          {faits} / {cases.length}
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={cases.length}
+        aria-valuenow={faits}
+        aria-label={t("cab.mer.titre")}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className="h-1.5 bg-etat-ok"
+          style={{ width: `${Math.round((faits / cases.length) * 100)}%` }}
+        />
+      </div>
+      <ul className="sr-only">
         {cases.map((c) => (
-          <li
-            key={c.titre}
-            className={cn(
-              "flex gap-3 rounded-xl border p-4 text-[13px]",
-              c.fait ? "border-[#c9e2d3] bg-[#f4f8f5]" : "border-border",
-            )}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-                c.fait ? "border-[#168b50] bg-[#168b50] text-white" : "border-[#c4c8cf]",
-              )}
-            >
-              {c.fait ? "✓" : ""}
-            </span>
-            <span className="min-w-0 space-y-1">
-              <strong className="block">
-                {c.titre}
-                <span className="sr-only">
-                  {" "}
-                  — {c.fait ? t("cab.mer.fait") : t("cab.mer.a_faire")}
-                </span>
-              </strong>
-              <span className="block text-muted-foreground">{c.detail}</span>
-              <span className="block">{c.lien}</span>
-            </span>
+          <li key={c.titre}>
+            {c.titre} — {c.fait ? t("cab.mer.fait") : t("cab.mer.a_faire")}
           </li>
         ))}
       </ul>
+      {prochain ? (
+        <Link
+          to={prochain.to}
+          search={prochain.to === "/cabinet/arrivee" ? { etape: "equipe" } : {}}
+          className="cb-pilule justify-center"
+        >
+          {prochain.geste}
+        </Link>
+      ) : null}
     </section>
   );
 }

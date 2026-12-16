@@ -21,10 +21,15 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
 import { useI18n } from "@/i18n";
-import { phraseDeLaDemande } from "@/lib/demande-sur-piece";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { enDebutDePhrase } from "@/lib/lisible";
-import { PHRASE_DU_GENRE_DU_CABINET } from "@/lib/phrase-du-genre-du-cabinet";
+import {
+  ATTEND_LE_CABINET,
+  ailleursDeLaNotification,
+  phraseDeLaNotification,
+  pieceDe,
+  texteDuPayload,
+} from "@/lib/notification-du-cabinet";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { Notification } from "@malica/socle/ports/repositories";
@@ -48,50 +53,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/notifications")({
   }),
   component: CabinetNotifications,
 });
-
-/** Un genre qui attend un geste du cabinet se lit en or. */
-const ATTEND_LE_CABINET = new Set([
-  "piece.partagee",
-  "ecriture.booked",
-  "ecriture.proposed",
-  "conseil.arbitrage",
-  "mandat.refuse",
-  // Un client qui attend une réponse attend sur un geste du cabinet.
-  "piece.demande",
-  // Une réponse du client sur une pièce retournée attend une lecture.
-  "piece.reponse_client",
-  // Renvoyée, ou rephotographiée : la pièce attend de nouveau le cabinet.
-  "piece.renvoyee",
-  "piece.remplacee",
-]);
-
-/** Les genres qui mènent ailleurs qu'à une pièce : la file d'arbitrage, les mandats, les PV. */
-const MENE_AU_CONSEIL = new Set(["conseil.arbitrage", "conseil.repondu", "conseil.decide"]);
-const MENE_AUX_CLIENTS = new Set([
-  "mandat.propose",
-  "mandat.accepte",
-  "mandat.refuse",
-  "mandat.revoque",
-  "mandat.succede",
-  "mandat.lettre_au_confrere",
-]);
-const MENE_AUX_PV = new Set(["pv.envoye"]);
-
-function pieceDe(n: Notification): string | null {
-  const p = n.payload;
-  if (!p || typeof p !== "object") return null;
-  const id =
-    (p as Record<string, unknown>)["piece_id"] ?? (p as Record<string, unknown>)["pieceId"];
-  return typeof id === "string" ? id : null;
-}
-
-/** Un champ texte du payload, ou `null`. */
-function texteDuPayload(n: Notification, cle: string): string | null {
-  const p = n.payload;
-  if (!p || typeof p !== "object") return null;
-  const v = (p as Record<string, unknown>)[cle];
-  return typeof v === "string" && v.trim() !== "" ? v : null;
-}
 
 function CabinetNotifications() {
   const { t, locale } = useI18n();
@@ -159,13 +120,7 @@ function CabinetNotifications() {
     const piece = pieceDe(n);
     const attend = ATTEND_LE_CABINET.has(n.kind);
     const lue = n.readAt !== null;
-    const ailleurs = MENE_AU_CONSEIL.has(n.kind)
-      ? "/cabinet/conseil"
-      : MENE_AUX_CLIENTS.has(n.kind)
-        ? "/cabinet/clients"
-        : MENE_AUX_PV.has(n.kind)
-          ? "/cabinet/pv"
-          : null;
+    const ailleurs = ailleursDeLaNotification(n);
     return (
       <li
         key={n.id}
@@ -179,15 +134,7 @@ function CabinetNotifications() {
           )}
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px]">
-            {t(
-              // Retour ou suppression : l'objet de la demande se dit
-              // (audit du 25 octobre 2026), jamais « retour » pour tout.
-              n.kind === "piece.demande"
-                ? phraseDeLaDemande((n.payload ?? {}) as Record<string, unknown>)
-                : (PHRASE_DU_GENRE_DU_CABINET[n.kind] ?? "cab.notif.kind.autre"),
-            )}
-          </span>
+          <span className="block text-[13.5px]">{t(phraseDeLaNotification(n))}</span>
           <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
             {nomDuClient(n)} · <span className="num">{heureLisible(n.createdAt)}</span>
           </span>
@@ -234,15 +181,11 @@ function CabinetNotifications() {
       </li>
     );
   };
-  const phraseDe = (n: Notification) =>
-    n.kind === "piece.demande"
-      ? phraseDeLaDemande((n.payload ?? {}) as Record<string, unknown>)
-      : (PHRASE_DU_GENRE_DU_CABINET[n.kind] ?? "cab.notif.kind.autre");
   const aFaire = nonLues.filter((n) => ATTEND_LE_CABINET.has(n.kind));
   const groupesAFaire = [
     ...aFaire
       .reduce((m, n) => {
-        const cle = `${n.tenantId}|${phraseDe(n)}`;
+        const cle = `${n.tenantId}|${phraseDeLaNotification(n)}`;
         return m.set(cle, [...(m.get(cle) ?? []), n]);
       }, new Map<string, Notification[]>())
       .entries(),
@@ -267,12 +210,17 @@ function CabinetNotifications() {
         chapeau={<>{t("cab.notif.lede")}</>}
         actions={
           <>
+            {/* Le prototype : « Choisir mes alertes » mène à Mon profil, où elles se règlent. */}
+            <Link to="/cabinet/profil" className="cb-bouton">
+              {t("cab.notif.alertes")}
+            </Link>
             {nonLues.length > 0 ? (
               <button
                 type="button"
                 onClick={() => toutMarquer.mutate(nonLues.map((n) => n.id))}
                 disabled={toutMarquer.isPending}
-                className="border border-foreground bg-foreground px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
+                className="cb-bouton disabled:opacity-40"
+                data-plein=""
               >
                 {t("cab.notif.toutLu")}
               </button>
@@ -313,7 +261,7 @@ function CabinetNotifications() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">
-                        {t(phraseDe(items[0]!))}
+                        {t(phraseDeLaNotification(items[0]!))}
                       </span>
                       <span className="block text-[13px] text-muted-foreground">
                         {nomDuClient(items[0]!)}

@@ -50,7 +50,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CabinetProvider } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
@@ -67,6 +67,8 @@ import {
 } from "@/components/malica/office-ui";
 import { PanneauCabinet } from "@/components/malica/panneau-cabinet";
 import { usePanneauMalica } from "@/components/malica/panneau-malica";
+import { ClocheDuCabinet } from "@/components/malica/cloche-du-cabinet";
+import { RaccourcisClavier } from "@/components/malica/raccourcis-clavier";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienConfidentialite } from "@/components/malica/lien-confidentialite";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
@@ -76,7 +78,9 @@ import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
+import { echeancesUrgentes, useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { arriveeLeJour } from "@/lib/file-cabinet";
+import { boutonDuRaccourci } from "@/lib/raccourcis-du-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import {
   adresseHorsDuRole,
@@ -143,7 +147,12 @@ type Comptes = Readonly<Record<CompteDuCabinet, number>>;
 function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
   // Les arrivées du jour sont déjà dans la file : elles ne s'ajoutent pas au badge.
   const pages = section.pages.filter(
-    (p) => p.compte && p.compte !== "clients" && p.compte !== "demandes" && p.compte !== "arrivees",
+    (p) =>
+      p.compte &&
+      p.compte !== "clients" &&
+      p.compte !== "demandes" &&
+      p.compte !== "arrivees" &&
+      p.compte !== "echeances",
   );
   return {
     total: pages.reduce((n, p) => n + comptes[p.compte!], 0),
@@ -353,6 +362,14 @@ function Coquille({
   // Aujourd'hui compte les pièces arrivées ce jour ; Pièces, toutes celles qui attendent.
   const arrivees = aTraiter.filter((r) => arriveeLeJour(r.envoyeeLe)).length;
   const nonLues = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  // L'onglet Échéances porte ce qui presse (maquette « Échéances 4 ») : la même lecture
+  // que la page, en retard et dans la semaine.
+  const idsDuPortefeuille = useMemo(
+    () => (clients.data ?? []).map((c) => c.tenantId),
+    [clients.data],
+  );
+  const { echeances } = useEcheancesDuPortefeuille(org.id, idsDuPortefeuille);
+  const urgentes = echeancesUrgentes(echeances.data ?? [], new Date().toISOString().slice(0, 10));
   // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
   const invitations = useQuery({
     queryKey: ["invitations-pour-moi"],
@@ -404,6 +421,7 @@ function Coquille({
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
     clients: nbClients,
+    echeances: urgentes.enRetard.length + urgentes.sousSept.length,
   };
   const ici = pageDeLAdresse(path);
   const horsDuRole = acces.isSuccess && adresseHorsDuRole(path, droits);
@@ -455,7 +473,6 @@ function Coquille({
           section={sections.find((x) => x.key === ici?.section.key) ?? null}
           pageActive={ici?.page.to ?? null}
           comptes={comptes}
-          nonLues={nonLues}
           panneauOuvert={panneauOuvert}
           basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
@@ -563,6 +580,7 @@ function Rail({
   });
   const [recherche, setRecherche] = useState("");
   const principales = sections.filter((s) => s.key !== "reglages");
+  const roleOuvert = sections.some((s) => s.pages.some((p) => p.to === "/cabinet/roles"));
   const reglages = sections.find((s) => s.key === "reglages") ?? null;
   const entree = (section: SectionDuCabinet) => {
     const actif = section.key === sectionActive;
@@ -737,6 +755,10 @@ function Rail({
                 )}
               />
             </div>
+            {/* Le menu du prototype : mon profil, mon rôle, les raccourcis, puis le reste. */}
+            <Link to="/cabinet/profil">{t("cab.nav.profil")}</Link>
+            {roleOuvert ? <Link to="/cabinet/roles">{t("cab.moi.role")}</Link> : null}
+            <RaccourcisClavier />
             <LanguageSwitcher />
             {hasPme ? <Link to="/office">{t("portal.switch")}</Link> : null}
             <LienConfidentialite />
@@ -917,7 +939,6 @@ function BarreDuHaut({
   section,
   pageActive,
   comptes,
-  nonLues,
   panneauOuvert,
   basculerPanneau,
   ouvrirTiroir,
@@ -933,7 +954,6 @@ function BarreDuHaut({
   section: SectionDuCabinet | null;
   pageActive: string | null;
   comptes: Comptes;
-  nonLues: number;
   panneauOuvert: boolean;
   basculerPanneau: () => void;
   ouvrirTiroir: () => void;
@@ -941,11 +961,6 @@ function BarreDuHaut({
   ecrans: Ecran[];
 }) {
   const { t } = useI18n();
-  // Le compte exact se lit dans l'étiquette ; la pastille, elle, plafonne à « 99+ ».
-  const cloche =
-    nonLues > 0
-      ? t("cab.top.notifications.nonLues", { count: nonLues })
-      : t("cab.top.notifications");
   const [recherche, setRecherche] = useState("");
   const [ouverte, setOuverte] = useState(false);
   const champ = useRef<HTMLInputElement | null>(null);
@@ -963,6 +978,12 @@ function BarreDuHaut({
         setTimeout(() => champ.current?.focus(), 0);
       }
       if (e.key === "Escape") setOuverte(false);
+      // Entrée, C et E : le bouton qui porte ce raccourci, s'il est à l'écran.
+      const bouton = boutonDuRaccourci(e, document);
+      if (bouton) {
+        e.preventDefault();
+        bouton.click();
+      }
     };
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
@@ -1021,6 +1042,7 @@ function BarreDuHaut({
       {clientDeDepart ? (
         <EcritureLibre
           className="cb-pilule"
+          raccourci="ecriture-libre"
           clients={enCours.map((c) => ({ id: c.tenantId, nom: c.name }))}
           clientId={clientDeDepart}
         >
@@ -1037,22 +1059,11 @@ function BarreDuHaut({
         <Sparkles size={16} aria-hidden />
         <span className="cb-pilule-mot">{t("cab.top.conseil")}</span>
       </Link>
-      <Link
-        to="/cabinet/notifications"
-        aria-label={cloche}
-        title={cloche}
-        className="cb-rond relative"
-        aria-current={pageActive === "/cabinet/notifications" ? "page" : undefined}
-      >
-        <Bell size={16} strokeWidth={1.9} aria-hidden />
-        {nonLues > 0 ? (
-          // « 100 » débordait la pastille à 375 px (4 novembre 2026) : trois
-          // chiffres n'y tiennent pas, « 99+ » si, sur une ligne.
-          <span aria-hidden className="cb-cloche-compte num">
-            {compteDuBadge(nonLues)}
-          </span>
-        ) : null}
-      </Link>
+      <ClocheDuCabinet
+        cabinetId={cabinetId}
+        clients={clients}
+        actif={pageActive === "/cabinet/notifications"}
+      />
       <button
         type="button"
         onClick={basculerPanneau}

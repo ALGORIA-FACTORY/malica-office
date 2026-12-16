@@ -54,6 +54,7 @@ import {
 } from "@/lib/ecriture-du-cabinet";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
+import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -156,6 +157,7 @@ export function EcritureDuCabinet({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
+  const peutSuperviser = usePeutSuperviser(clientId);
   const depart = ecritureDeDepart(vivante, proposition);
   // Une pièce en devise : l'origine de chaque ligne de départ, rang pour rang.
   const origines = originesDeDepart(vivante, proposition);
@@ -1246,6 +1248,7 @@ export function EcritureDuCabinet({
               disabled={inscrire.isPending || statut === "retournee"}
               onClick={() => setFeuille("complement")}
               className="cb-geste"
+              data-raccourci="complement"
             >
               {t("cab.ecriture.complement")}
             </button>
@@ -1274,6 +1277,13 @@ export function EcritureDuCabinet({
             >
               {t("cab.nav.journal")}
             </Link>
+          ) : validation && peutSuperviser.data === false ? (
+            // La base refuserait la validation (`app.peut_superviser`) : le prototype dit à qui
+            // la demander, et mène à Équipe, où le Responsable règle les rôles.
+            <Link to="/cabinet/equipe" className="cb-geste" aria-disabled="true">
+              <Check className="h-4 w-4" aria-hidden />
+              {t("cab.ecriture.valider.aAccorder")}
+            </Link>
           ) : (
             <button
               type="button"
@@ -1282,6 +1292,7 @@ export function EcritureDuCabinet({
               onClick={() => inscrire.mutate()}
               className="cb-geste"
               data-plein=""
+              data-raccourci="valider"
             >
               <Check className="h-4 w-4" aria-hidden />
               {inscrire.isPending ? t("common.loading") : principal}

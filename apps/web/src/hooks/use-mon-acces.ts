@@ -46,6 +46,19 @@ export function usePeutArreterPourLeDossier(
   });
 }
 
+/**
+ * Puis-je valider les écritures de ce dossier (`app.peut_superviser`) ? Lu à la base, jamais
+ * déduit du rôle (recette H-19). `undefined` tant que la réponse n'est pas là : rien n'est fermé.
+ */
+export function usePeutSuperviser(dossierId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["peut-superviser", dossierId] as const,
+    queryFn: () => office().acces.peutSuperviser(dossierId!),
+    enabled: Boolean(dossierId),
+    staleTime: DIX_MINUTES,
+  });
+}
+
 /** Le droit est-il ouvert ? Faux tant que l'accès n'est pas lu : rien n'est promis. */
 export function aLeDroit(acces: MonAcces | null | undefined, droit: Droit): boolean {
   return acces?.droits.includes(droit) ?? false;

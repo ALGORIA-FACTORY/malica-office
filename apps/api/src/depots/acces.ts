@@ -113,4 +113,16 @@ export const acces = {
     );
     return rows[0]?.peut === true;
   },
+
+  /**
+   * Puis-je valider ou retourner les écritures de ce dossier ? La règle de la porte de
+   * supervision (`app.peut_superviser`), posée à l'appelant : l'écran dit « à accorder par le
+   * Responsable » au lieu d'un bouton que la base refuserait. Rien n'est recopié.
+   */
+  async peutSuperviser(db: Requete, dossierId: string): Promise<boolean> {
+    const { rows } = await db.query<{ peut: boolean }>(`select app.peut_superviser($1) as peut`, [
+      dossierId,
+    ]);
+    return rows[0]?.peut === true;
+  },
 };

@@ -14,9 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { CLE_DES_SORTIES } from "@/hooks/use-impression";
 import { useI18n, type MessageKey } from "@/i18n";
+import { archiverUnClient, nomDArchive } from "@/lib/archive-d-un-client";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { transport } from "@/lib/transport";
-import { office } from "@/verticals/malica-office/composition";
 
 export function TelechargerDossierComptable({
   cabinetId,
@@ -47,24 +46,14 @@ export function TelechargerDossierComptable({
     mutationFn: async () => {
       const controle = new AbortController();
       arret.current = controle;
-      const dossier = await office().supervision.documentsLies(cabinetId, clientId, pieces);
-      controle.signal.throwIfAborted();
-      setProgression({ n: 0, total: dossier.documents.length });
-      const { construireArchiveComptable } = await import("@/lib/archive-comptable");
-      const archive = await construireArchiveComptable(
-        dossier,
-        (id, signal) => transport().appeler(`/pieces/${id}/contenu`, { signal }),
+      const { archive, reference } = await archiverUnClient(
+        cabinetId,
+        clientId,
+        pieces,
         (n, total) => setProgression({ n, total }),
         controle.signal,
       );
-      controle.signal.throwIfAborted();
-      // Pas d'archive remise sans sa ligne au journal des sorties.
-      const { reference } = await office().supervision.inscrireTelechargement(
-        cabinetId,
-        dossier.documents.map((d) => d.id),
-        archive.size,
-      );
-      const nom = nomClient.replace(/[^\p{L}\p{N}_-]/gu, "-").slice(0, 80) || clientId;
+      const nom = nomDArchive(nomClient, clientId);
       // L'archive est déjà un Blob construit en flux : on la remet telle quelle.
       const { chemin } = await enregistrerUnFichier(
         archive,

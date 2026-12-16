@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ navigate: vi.fn(), marquerVue: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
+  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
   useNavigate: () => api.navigate,
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));

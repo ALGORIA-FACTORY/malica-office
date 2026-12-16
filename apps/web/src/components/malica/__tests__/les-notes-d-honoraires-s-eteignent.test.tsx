@@ -151,7 +151,7 @@ describe("la fiche d'un client", () => {
     expect(
       screen.getByRole("tab", { name: "cab.cli.onglet.societe" }).getAttribute("aria-selected"),
     ).toBe("true");
-    expect(screen.queryByText("cab.cli.factures.note")).toBeNull();
+    expect(screen.queryByRole("link", { name: "cab.hono.nouvelle" })).toBeNull();
   });
 
   it("allumées : l'onglet « Factures » revient", async () => {

@@ -91,7 +91,7 @@ export function PieceOuverte({
           </span>
         </div>
       ) : onglet === "ecriture" ? (
-        <EcritureDeLaPiece pieceId={piece.id} />
+        <EcritureDeLaPiece piece={piece} />
       ) : (
         <HistoriqueDeLaPiece piece={piece} />
       )}
@@ -127,8 +127,9 @@ export function PieceOuverte({
   );
 }
 
-function EcritureDeLaPiece({ pieceId }: { pieceId: string }) {
+function EcritureDeLaPiece({ piece }: { piece: DocumentComptable }) {
   const { t, locale } = useI18n();
+  const pieceId = piece.id;
   const ecritures = useQuery({
     queryKey: ["ecritures-de-la-piece", pieceId],
     queryFn: () => office().office.ecrituresForPiece(pieceId),
@@ -157,6 +158,21 @@ function EcritureDeLaPiece({ pieceId }: { pieceId: string }) {
           </li>
         ))}
       </ul>
+      {/* Le lot d'export qui porte l'écriture, et son lien vers Logiciel › Historique (prototype). */}
+      {piece.lotNumero ? (
+        <p className="cb-piece-onglet-note flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            {t("cab.biblio.piece.lot")} <span className="num">n° {piece.lotNumero}</span>
+          </span>
+          <Link
+            to="/cabinet/export"
+            search={{ onglet: "historique", client: piece.tenantId }}
+            className="cb-lien"
+          >
+            {t("cab.biblio.piece.voirLot")}
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

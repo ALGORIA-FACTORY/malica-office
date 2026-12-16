@@ -57,7 +57,7 @@ function rendre(rows: QueueItem[]) {
     createElement(
       QueryClientProvider,
       { client },
-      createElement(DemandesDesClients, { pieces: rows, cabinetId: "cab", voirToutes: () => {} }),
+      createElement(DemandesDesClients, { pieces: rows, cabinetId: "cab" }),
     ),
   );
 }

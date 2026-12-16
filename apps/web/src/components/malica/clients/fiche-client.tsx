@@ -1047,7 +1047,14 @@ function OngletFactures({ client }: { client: ClientSummary }) {
           ))}
         </ul>
       )}
-      <p className="pt-3 text-muted-foreground">{t("cab.cli.factures.note")}</p>
+      {/* Le prototype : une facture se fait dans Honoraires, où le mandat la prépare. */}
+      <Link
+        to="/cabinet/honoraires"
+        search={{ vue: "facturation" }}
+        className="cb-bouton mt-3 inline-flex"
+      >
+        {t("cab.hono.nouvelle")}
+      </Link>
     </div>
   );
 }

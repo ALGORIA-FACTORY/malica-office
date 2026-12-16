@@ -897,6 +897,12 @@ export interface AccesRepository {
     portee: "dossier" | "cabinet",
     porteeId: string,
   ): Promise<boolean>;
+  /**
+   * Puis-je valider ou retourner les écritures de ce dossier ? La règle de la porte
+   * (`app.peut_superviser`), lue telle quelle : l'expert ou le collaborateur du cabinet engagé,
+   * jamais l'assistant. La porte refait le contrôle.
+   */
+  peutSuperviser(dossierId: string): Promise<boolean>;
 }
 
 /**
@@ -3148,6 +3154,8 @@ export interface DocumentComptable {
   statut?: StatutCabinet;
   /** L'écriture de la pièce a été acceptée au dernier import confirmé de son lot. */
   comptabilisee?: boolean;
+  /** Le numéro du dernier lot d'export qui porte l'écriture de la pièce, chez ce cabinet. */
+  lotNumero?: number | null;
   /**
    * Le classement papier au cabinet : « a_classer » (comptabilisée, sans copie rangée),
    * « imprimee » (copie sortie pour classer), « classee » (rangée). Absent : rien à classer.

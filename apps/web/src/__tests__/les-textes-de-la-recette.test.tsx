@@ -26,7 +26,7 @@ const monde = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={to}>{children}</a>,
 }));
 vi.mock("@/components/malica/cabinet-context", () => ({
   useCabinet: () => ({ org: { id: "cabinet-1", jurisdiction: "TN", currency: "TND" } }),
@@ -78,19 +78,19 @@ function rendreLaMiseEnRoute() {
 }
 
 describe("la mise en route de la comptabilité", () => {
-  it("dit « 1 dossier · 1 dirigeant a rejoint », au singulier", async () => {
+  it("compte les gestes faits et ne propose que le prochain : « 1 / 3 », Inviter un collaborateur", async () => {
     monde.etats = [{ tenantId: "pme-1", dirigeantPresent: true, accesStatut: null }];
     rendreLaMiseEnRoute();
-    expect(await screen.findByText("1 dossier · 1 dirigeant a rejoint")).toBeTruthy();
+    expect(await screen.findByText(/1 \/ 3|1 \/ 2/)).toBeTruthy();
+    const geste = screen.getByRole("link", { name: MESSAGES.fr["cab.mer.equipe.geste"] });
+    expect(geste.getAttribute("href")).toBe("/cabinet/arrivee");
+    expect(screen.queryByRole("link", { name: MESSAGES.fr["cab.mer.clients.geste"] })).toBeNull();
   });
 
-  it("accorde chaque nombre pour lui-même : « 2 dossiers · 1 dirigeant a rejoint »", async () => {
-    monde.etats = [
-      { tenantId: "pme-1", dirigeantPresent: true, accesStatut: null },
-      { tenantId: "pme-2", dirigeantPresent: false, accesStatut: null },
-    ];
+  it("sans client ni équipe, le premier geste est d'inviter, et rien n'est écrit en phrases", async () => {
     rendreLaMiseEnRoute();
-    expect(await screen.findByText("2 dossiers · 1 dirigeant a rejoint")).toBeTruthy();
+    expect(await screen.findByText(/0 \/ \d/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: MESSAGES.fr["cab.mer.equipe.geste"] })).toBeTruthy();
   });
 
   it("ne se montre pas à un collaborateur : ajouter des clients est un geste d'expert", async () => {
@@ -104,7 +104,11 @@ describe("la mise en route de la comptabilité", () => {
   it("se montre à l'expert, avec « Ajoutez vos clients — à faire »", async () => {
     rendreLaMiseEnRoute();
     await waitFor(() => expect(document.querySelector("#mer-titre")).not.toBeNull());
-    expect(screen.getByText(MESSAGES.fr["cab.mer.clients"])).toBeTruthy();
+    expect(
+      screen.getByText(
+        new RegExp(`^${MESSAGES.fr["cab.mer.clients"]} — ${MESSAGES.fr["cab.mer.a_faire"]}$`),
+      ),
+    ).toBeTruthy();
   });
 });
 
