@@ -78,6 +78,7 @@ export function ToutExporter({
           cabinetId,
           c.id,
           pieces,
+          locale,
           () => undefined,
           controle.signal,
         );

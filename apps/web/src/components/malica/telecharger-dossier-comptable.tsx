@@ -36,7 +36,7 @@ export function TelechargerDossierComptable({
   /** Le geste principal de l'écran. */
   principal?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const client = useQueryClient();
   const dialogue = useRef<HTMLDialogElement>(null);
   const arret = useRef<AbortController | null>(null);
@@ -50,6 +50,7 @@ export function TelechargerDossierComptable({
         cabinetId,
         clientId,
         pieces,
+        locale,
         (n, total) => setProgression({ n, total }),
         controle.signal,
       );
