@@ -69,6 +69,7 @@ import {
   LeJournalDeLaFiscalite,
   PublierLaFiscalite,
 } from "./fiscalite";
+import { LesCapturesDesGuides } from "./captures-des-guides";
 import { LesFonctionsDuProduit } from "./fonctions";
 import { LesGabaritsDeCourriel } from "./gabarits";
 import { LaGrille } from "./grille";
@@ -121,7 +122,7 @@ export const SECTIONS = {
   fonctions: {
     libelle: "tour.menu.fonctions",
     icone: ToggleRight,
-    cartes: [LesFonctionsDuProduit],
+    cartes: [LesFonctionsDuProduit, LesCapturesDesGuides],
   },
   calendrier: {
     libelle: "tour.menu.calendrier",

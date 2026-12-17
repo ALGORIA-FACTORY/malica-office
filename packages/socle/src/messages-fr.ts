@@ -5151,6 +5151,13 @@ export const fr = {
   "tour.fonctions.aide":
     "Ce que la tour allume ou éteint pour tout le monde. Éteinte, une fonction disparaît des écrans et le serveur la refuse ; rien n'est supprimé, et chaque décision reste au registre avec son motif.",
   "tour.fonctions.notes_honoraires": "Notes d'honoraires",
+  "tour.guides.titre": "Captures des guides",
+  "tour.guides.aide":
+    "Les images du pas-à-pas d'export vers un logiciel comptable, une par étape. Elles ne sont pas dans le code : déposez-les ici. Sans elles, le guide garde ses étapes en texte.",
+  "tour.guides.absente": "Absente",
+  "tour.guides.deposer": "Déposer",
+  "tour.guides.remplacer": "Remplacer",
+  "tour.guides.deposee": "Capture déposée.",
   "tour.fonctions.notes_honoraires.aide":
     "Créer, émettre et encaisser une note d'honoraires, côté comptabilité. Le mandat et son forfait, la facture de Malica, les exports et les écritures ne s'éteignent pas.",
   "tour.fonctions.etat.allumee": "Allumée depuis le {date}.",
@@ -6181,6 +6188,8 @@ export const fr = {
   "cab.identite.vide": "Non renseigné",
   "refus.logo.trop_gros": "Ce logo est trop lourd (8 Mo au plus).",
   "refus.logo.format_refuse": "Ce fichier n'est pas une image lisible (JPEG, PNG ou WebP).",
+  "refus.capture.trop_grosse": "Cette capture est trop lourde (12 Mo au plus).",
+  "refus.capture.format_refuse": "Ce fichier n'est pas une image lisible (JPEG, PNG ou WebP).",
   "cab.identite.logo": "Logo des PV",
   "cab.identite.logo.choisir": "Choisir un logo",
   "cab.identite.logo.retirer": "Retirer le logo",

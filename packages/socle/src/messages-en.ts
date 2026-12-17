@@ -5020,6 +5020,13 @@ export const en: Dict = {
   "tour.fonctions.aide":
     "What the tower turns on or off for everyone. When off, a feature disappears from the screens and the server refuses it; nothing is deleted, and every decision stays on record with its reason.",
   "tour.fonctions.notes_honoraires": "Fee notes",
+  "tour.guides.titre": "Guide screenshots",
+  "tour.guides.aide":
+    "The images of the step-by-step export guide for an accounting software, one per step. They are not in the code: upload them here. Without them, the guide keeps its steps as text.",
+  "tour.guides.absente": "Missing",
+  "tour.guides.deposer": "Upload",
+  "tour.guides.remplacer": "Replace",
+  "tour.guides.deposee": "Screenshot uploaded.",
   "tour.fonctions.notes_honoraires.aide":
     "Creating, issuing and collecting a fee note, on the accountant's side. The mandate and its flat fee, Malica's invoice, exports and entries are never turned off.",
   "tour.fonctions.etat.allumee": "On since {date}.",
@@ -6031,6 +6038,8 @@ export const en: Dict = {
   "cab.identite.vide": "Not set",
   "refus.logo.trop_gros": "This logo is too large (8 MB at most).",
   "refus.logo.format_refuse": "This file is not a readable image (JPEG, PNG or WebP).",
+  "refus.capture.trop_grosse": "This screenshot is too large (12 MB at most).",
+  "refus.capture.format_refuse": "This file is not a readable image (JPEG, PNG or WebP).",
   "cab.identite.logo": "Minutes logo",
   "cab.identite.logo.choisir": "Choose a logo",
   "cab.identite.logo.retirer": "Remove the logo",

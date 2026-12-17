@@ -1971,8 +1971,9 @@
   gap: 8px;
   margin-inline-start: auto;
 }
-[data-surface="comptabilite"] .cb-mois-gestes > *,
-[data-surface="comptabilite"] .cb-piece-gestes > * {
+/* Les boutons seulement : une fenêtre (dialog) rangée à côté d'eux garde sa taille. */
+[data-surface="comptabilite"] .cb-mois-gestes > :not(dialog),
+[data-surface="comptabilite"] .cb-piece-gestes > :not(dialog) {
   width: 36px;
   height: 36px;
   min-height: 36px;

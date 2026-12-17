@@ -348,6 +348,34 @@ export async function fabriquerLogo(octets: Uint8Array): Promise<Buffer | null> 
   return await toile.encode("png");
 }
 
+/** Le cadre d'une capture du guide, en pixels : deux fois l'affichage, sans plus. */
+const LARGEUR_MAX_DE_LA_CAPTURE = 1600;
+
+/**
+ * Une capture du guide d'un logiciel (`captures-du-guide.ts`) : réduite à son cadre sans être
+ * recadrée ni agrandie, ré-encodée dans le format que dit son nom. Même porte que le logo :
+ * JPEG, PNG ou WebP, jamais un PDF, et rien des octets reçus n'est gardé. `null` sinon.
+ */
+export async function fabriquerCapture(
+  octets: Uint8Array,
+  sortie: "jpg" | "png" | "webp",
+): Promise<Buffer | null> {
+  const format = formatDe(octets);
+  if (!format || format === "pdf") return null;
+  const taille = dimensionsDe(octets, format);
+  if (!taille || taille.largeur * taille.hauteur > PLAFOND_PIXELS) return null;
+
+  const image = await loadImage(Buffer.from(octets));
+  if (!image.width || !image.height) return null;
+  const echelle = Math.min(1, LARGEUR_MAX_DE_LA_CAPTURE / image.width);
+  const largeur = Math.max(1, Math.round(image.width * echelle));
+  const hauteur = Math.max(1, Math.round(image.height * echelle));
+  const toile = createCanvas(largeur, hauteur);
+  toile.getContext("2d").drawImage(image, 0, 0, largeur, hauteur);
+  if (sortie === "png") return await toile.encode("png");
+  return await toile.encode(sortie === "jpg" ? "jpeg" : "webp", 88);
+}
+
 /**
  * La fabrique, dans un objet : `stockage.ts` passe par lui, et une épreuve
  * peut la ralentir (`mock.method`) pour éprouver une suppression pendant la

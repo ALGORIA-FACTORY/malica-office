@@ -74,7 +74,7 @@ import {
   presenterLeClient,
 } from "./session.ts";
 import { oterLeLogo, poserLeLogo, servirLeLogo } from "./logo-de-l-organisation.ts";
-import { servirUneCapture } from "./captures-du-guide.ts";
+import { deposerUneCapture, servirUneCapture } from "./captures-du-guide.ts";
 import { etablirLaNote } from "./note-justificative.ts";
 import { oterMaPhoto, poserMaPhoto, servirUnePhoto } from "./photo-de-profil.ts";
 import {
@@ -218,6 +218,9 @@ app.get("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
 /** Une capture du guide d'export d'un logiciel, déposée hors du dépôt — voir `captures-du-guide.ts`. */
 app.get("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
   servirUneCapture(req, res).catch(next);
+});
+app.put("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
+  deposerUneCapture(req, res).catch(next);
 });
 
 /** Un export numéroté du journal du jour, gardé — voir `stockage.ts`. Même garde, même RLS. */
