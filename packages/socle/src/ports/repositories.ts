@@ -1524,6 +1524,12 @@ export interface ChampObserve {
   statut: "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
   /** La valeur lue, telle que le moteur l'a inscrite ; nulle sans citation (R2). */
   valeur: string | null;
+  /**
+   * Le libellé de la valeur quand elle est un code du domaine de sa notion (le sens d'un
+   * mouvement, la nature d'une opération bancaire), dans la langue de l'écran, à défaut en
+   * français ; nul pour une valeur libre (un montant, une date, un nom).
+   */
+  valeurLibelle: string | null;
   /** La n-ième ligne d'un tableau, à partir de 1 ; nul hors tableau. */
   rang: number | null;
   /** L'instance d'un champ de groupe (le code du taux) ; nulle sinon. */
@@ -2236,7 +2242,7 @@ export interface CaptureRepository {
    * être relu : soldes, lignes, résolutions, voix, et ce qui se ferme. `null` : une facture, ou une
    * pièce que rien n'a lue sous une grille typée.
    */
-  vueDeLaLecture(pieceId: string): Promise<VueDeLaLecture | null>;
+  vueDeLaLecture(pieceId: string, locale?: string): Promise<VueDeLaLecture | null>;
   /**
    * Les octets d'une pièce seuls, pour son aperçu dans une liste — sans sa
    * lecture, ses citations ni ses jetons. `null` quand la ligne existe mais

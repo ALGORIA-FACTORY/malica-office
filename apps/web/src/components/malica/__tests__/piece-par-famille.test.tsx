@@ -173,6 +173,8 @@ const v = (
   type,
   valeur,
   sens: null,
+  sensLibelle: null,
+  libelle: null,
   statut: valeur === null ? null : "conforme",
   masquee: false,
   domaine: null,

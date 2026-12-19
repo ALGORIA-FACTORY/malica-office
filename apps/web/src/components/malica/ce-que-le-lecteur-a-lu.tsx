@@ -122,7 +122,12 @@ export function CeQueLeLecteurALu({ pieceId }: { pieceId: string }) {
                     ) : null}
                   </InkCell>
                   <InkCell label={colValeur}>
-                    {c.valeur !== null ? (
+                    {c.valeur !== null && c.valeurLibelle ? (
+                      // Une valeur codée se dit par son libellé ; le code reste au survol.
+                      <bdi className="cab-lecteur-valeur" title={c.valeur}>
+                        {c.valeurLibelle}
+                      </bdi>
+                    ) : c.valeur !== null ? (
                       <bdi className="num cab-lecteur-valeur">{c.valeur}</bdi>
                     ) : (
                       <span className="cab-lecteur-meta">{t("cab.lecteur.nonCitee")}</span>

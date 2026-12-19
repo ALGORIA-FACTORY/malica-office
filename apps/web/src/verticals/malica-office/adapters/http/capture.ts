@@ -189,8 +189,12 @@ export function creerCaptureHttp(): CaptureRepository {
       return rpc<LectureObservee | null>("capture", "lectureObservee", [pieceId, locale]);
     },
 
-    async vueDeLaLecture(pieceId: string) {
-      return rpc<VueDeLaLecture | null>("capture", "vueDeLaLecture", [pieceId]);
+    async vueDeLaLecture(pieceId: string, locale?: string) {
+      return rpc<VueDeLaLecture | null>(
+        "capture",
+        "vueDeLaLecture",
+        locale === undefined ? [pieceId] : [pieceId, locale],
+      );
     },
 
     async retourDeLaPiece(pieceId: string, locale: string) {
