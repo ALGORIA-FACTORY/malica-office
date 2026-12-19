@@ -138,9 +138,13 @@ function sansTashkeel(s: string): string {
 /**
  * Les confusions de l'œil, appliquées AUX POSITIONS DE CHIFFRES seulement.
  *
- * Jamais dans l'autre sens. Un chiffre vu à la place de la lettre de contrôle
- * ne se « répare » pas : la lettre peut être n'importe laquelle, donc toute
- * réparation y serait une invention. Le matricule part alors en question.
+ * Jamais dans l'autre sens ICI. Un chiffre vu à la place de la lettre de contrôle
+ * ne se « répare » pas en lisant une pièce : la lettre peut être n'importe
+ * laquelle, donc toute réparation y serait une invention. Le matricule part alors
+ * en question. La seule exception est `cleDeLaCase` (la case du matricule sur la
+ * carte de la DGI, relue en grand) : le sens inverse n'y est retenu que pour un
+ * candidat UNIQUE qui tient la règle de la lettre, et l'appelant exige en plus deux
+ * lectures concordantes.
  *
  * Sept caractères qui devraient être des chiffres, réparés si besoin.
  */
@@ -417,4 +421,142 @@ export function identiteDuDossier(
   if (!identifiantUnique?.trim()) return null;
   const lu = normaliserMatricule(identifiantUnique, format);
   return lettreDeControle(lu, format) === "conforme" ? lu.cle : null;
+}
+
+/**
+ * ============================== LA CLÉ IMPRIMÉE DANS SA CASE (19 décembre 2026)
+ *
+ * La carte d'identification fiscale de la DGI imprime le matricule en tableau, et
+ * la clé (le noyau et sa lettre) dans sa propre case : petite, à cheval sur le filet
+ * ou sur son intitulé. Relue seule et en grand, la case rend la clé avec les
+ * confusions de l'œil dans les DEUX sens : un « S » pour un « 5 » dans le noyau, un
+ * « 5 » pour la lettre « S ».
+ *
+ * Décision du dirigeant (19 décembre 2026) : la normalisation se fait PAR POSITION,
+ * dans les deux sens, par la seule table du pack (`ref.glyphes_confondus`) :
+ *
+ *   positions du noyau    glyphe → chiffre (« S » → 5, « B » → 8) ;
+ *   position de la lettre chiffre → glyphe, quand le glyphe est une lettre de
+ *                         l'alphabet de la règle (5 → S, 8 → B).
+ *
+ * Et la clé n'est rendue que si UN SEUL candidat distinct tient la règle de la
+ * lettre (`ref.identifiant_controles`). Sans règle au pack, rien n'est rendu : rien
+ * ne départagerait deux lectures. Ce n'est pas une preuve à elle seule (la règle
+ * n'est pas publiée par la DGI) : l'appelant exige aussi la confiance des
+ * caractères et deux lectures qui concordent (`lire-carte.ts`).
+ */
+export interface CleDeLaCase {
+  /** La clé (le noyau et sa lettre), quand un seul candidat tient la règle ; sinon `null`. */
+  readonly cle: string | null;
+  /** Les candidats distincts qui tiennent la règle : plusieurs, rien n'est rendu. */
+  readonly candidats: readonly string[];
+  /**
+   * La plus faible probabilité des caractères de la clé rendue, quand la lecture en donne une
+   * par caractère ; `null` sinon.
+   */
+  readonly confiance: number | null;
+  /** Ce qui a été corrigé pour arriver à la clé rendue (l'écran doit pouvoir le dire). */
+  readonly corrections: readonly string[];
+}
+
+/** Un caractère de la case, sa probabilité, et s'il suit un séparateur. */
+interface CaractereDeLaCase {
+  readonly c: string;
+  readonly p: number | null;
+  readonly apresUnBlanc: boolean;
+}
+
+export function cleDeLaCase(
+  texte: string,
+  format: FormatDuMatricule,
+  caracteres?: readonly number[] | null,
+): CleDeLaCase {
+  const regle = format.controle;
+  const vide: CleDeLaCase = { cle: null, candidats: [], confiance: null, corrections: [] };
+  if (!regle || regle.poids.length !== format.noyau) return vide;
+  const { etiquettes } = motifsDe(format);
+  const probabilites = caracteres && caracteres.length === texte.length ? caracteres : null;
+
+  // Les étiquettes (« Matricule fiscal », « المعرف الجبائي ») sont blanchies, position par
+  // position : les probabilités restent alignées sur le texte.
+  // (une conversion caractère pour caractère : la longueur ne change pas)
+  const latin = enChiffresLatins(texte);
+  const blanchi = [...latin];
+  for (const e of etiquettes) {
+    for (const m of latin.matchAll(new RegExp(e.source, "gi"))) {
+      for (let k = m.index; k < m.index + m[0].length; k++) blanchi[k] = " ";
+    }
+  }
+  const sansMarque = new RegExp("[\u0610-\u061a\u064b-\u065f\u0670]");
+  const lus: CaractereDeLaCase[] = [];
+  let blanc = true;
+  blanchi.forEach((c, k) => {
+    if (sansMarque.test(c)) return;
+    if (/[0-9A-Za-z|]/.test(c)) {
+      lus.push({
+        c: c.toUpperCase(),
+        p: probabilites ? probabilites[k]! : null,
+        apresUnBlanc: blanc,
+      });
+      blanc = false;
+    } else blanc = true;
+  });
+
+  const versChiffre = new Map(format.confusions.map((g) => [g.glyphe, g.chiffre]));
+  const versLettres = new Map<string, string[]>();
+  for (const g of format.confusions) {
+    if (!regle.alphabet.includes(g.glyphe)) continue;
+    versLettres.set(g.chiffre, [...(versLettres.get(g.chiffre) ?? []), g.glyphe]);
+  }
+  const chiffreDe = (c: string) => (/[0-9]/.test(c) ? c : (versChiffre.get(c) ?? null));
+  const estUnChiffre = (x: CaractereDeLaCase | undefined) => !!x && /[0-9]/.test(x.c);
+
+  const retenus = new Map<string, { confiance: number | null; corrections: string[] }>();
+  for (let i = 0; i + format.noyau < lus.length; i++) {
+    // Le noyau ne se découpe pas dans un nombre plus long : pas de chiffre collé avant, ni
+    // après la lettre.
+    if (!lus[i]!.apresUnBlanc && estUnChiffre(lus[i - 1])) continue;
+    const apres = lus[i + format.noyau + 1];
+    if (apres && !apres.apresUnBlanc && estUnChiffre(apres)) continue;
+    const corrections: string[] = [];
+    let chiffres = "";
+    for (let k = 0; k < format.noyau; k++) {
+      const x = lus[i + k]!;
+      const d = chiffreDe(x.c);
+      if (d === null) break;
+      if (d !== x.c) corrections.push(`${x.c} lu pour ${d} (position ${String(k + 1)})`);
+      chiffres += d;
+    }
+    if (chiffres.length !== format.noyau) continue;
+    const x = lus[i + format.noyau]!;
+    const lettres = /[0-9]/.test(x.c)
+      ? (versLettres.get(x.c) ?? [])
+      : regle.alphabet.includes(x.c)
+        ? [x.c]
+        : [];
+    const attendue = lettreCalculee(chiffres, regle);
+    for (const lettre of lettres) {
+      if (lettre !== attendue) continue;
+      const cle = `${chiffres}${lettre}`;
+      const ps = lus.slice(i, i + format.noyau + 1).map((y) => y.p);
+      const confiance = ps.every((p) => p !== null) ? Math.min(...(ps as number[])) : null;
+      if (retenus.has(cle)) continue;
+      retenus.set(cle, {
+        confiance,
+        corrections: [
+          ...corrections,
+          ...(lettre !== x.c ? [`${x.c} lu pour la lettre ${lettre}`] : []),
+        ],
+      });
+    }
+  }
+  const candidats = [...retenus.keys()];
+  if (candidats.length !== 1) return { ...vide, candidats };
+  const seul = retenus.get(candidats[0]!)!;
+  return {
+    cle: candidats[0]!,
+    candidats,
+    confiance: seul.confiance,
+    corrections: seul.corrections,
+  };
 }
