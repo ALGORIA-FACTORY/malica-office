@@ -76,8 +76,10 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 import poids  # noqa: E402
 from redressement import (  # noqa: E402
     _borne,
-    _fenetres_en_grand,
+    _effacer_traits,
+    _fenetres_placees,
     _image,
+    _image_et_cadre,
     _page_d_aplomb,
     _vers_la_photo,
 )
@@ -747,10 +749,12 @@ async def lire(requete: Request):
         cote = _cote_de_la_requete(requete.query_params.get("cote"))
     except ValueError:
         return JSONResponse({"cote_invalide": True}, status_code=422)
+    # `?cadrer=1` (19 decembre 2026) : la feuille cadree avant la borne (`_image_et_cadre`).
+    cadrer = requete.query_params.get("cadrer") == "1"
     octets = await requete.body()
     if not _image_ouvrable(octets):
         return JSONResponse({"illisible": True}, status_code=415)
-    return StreamingResponse(_en_flux(octets, cote), media_type="application/x-ndjson")
+    return StreamingResponse(_en_flux(octets, cote, cadrer), media_type="application/x-ndjson")
 
 
 # LA RELECTURE D'UNE CELLULE, SEULE (4 novembre 2026). Lue dans sa ligne, une cellule
@@ -788,11 +792,17 @@ def _lectures_des_decoupes(lecteur: "_Lecteur", decoupes: list, arabe: bool) -> 
     ]
 
 
-def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cote=None, arabe=False) -> dict:
+def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cote=None, arabe=False,
+            cadrer=False, detecter=False, effacer_traits=False) -> dict:
     """Les cellules relues seules. Sans `cote_lue` ni `cote` (un ancien client) : la page de
     `/lire` a `OCR_COTE_MAX`, redressee en entier, comme avant le 11 decembre 2026. Avec : la
     geometrie de `/lire` (`cote_lue`) portee a la borne `cote`, fenetre par fenetre
-    (`_fenetres_en_grand`)."""
+    (`_fenetres_placees`).
+
+    19 decembre 2026 : `cadrer` refait le cadre de `/lire?cadrer=1` ; `effacer_traits` efface
+    les filets du tableau dans chaque decoupe (`_effacer_traits`) ; `detecter` cherche les
+    lignes DANS chaque decoupe avant de les reconnaitre (`_lignes_de_la_decoupe`) : deux lignes
+    fondues en une boite par `/lire` (le matricule par-dessus son intitule) se separent."""
     if cote_lue is None and cote is None:
         tableau, _, _ = _image(octets)
         # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
@@ -800,22 +810,71 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cot
         tableau, _ = _page_d_aplomb(tableau)
         hauteur, largeur = tableau.shape[:2]
         decoupes = []
+        places = []
         for x0, y0, x1, y1 in boites:
             h = (y1 - y0) * hauteur
             marge = RELECTURE_MARGE * h
+            bx0, by0 = int(max(0, x0 * largeur - marge)), int(max(0, y0 * hauteur - marge))
             decoupes.append(tableau[
-                int(max(0, y0 * hauteur - marge)):int(min(hauteur, y1 * hauteur + marge)),
-                int(max(0, x0 * largeur - marge)):int(min(largeur, x1 * largeur + marge)),
+                by0:int(min(hauteur, y1 * hauteur + marge)),
+                bx0:int(min(largeur, x1 * largeur + marge)),
             ])
+            places.append((bx0, by0, largeur, hauteur))
         borne = None
     else:
-        decoupes, borne = _fenetres_en_grand(octets, boites, cote_lue, cote, RELECTURE_MARGE)
+        decoupes, borne, places = _fenetres_placees(octets, boites, cote_lue, cote, RELECTURE_MARGE, cadrer)
+    if effacer_traits:
+        decoupes = [_effacer_traits(d) for d in decoupes]
     relue_en_arabe = bool(arabe) and lecteur.arabe is not None
-    lectures = _lectures_des_decoupes(lecteur, decoupes, relue_en_arabe)
+    if detecter:
+        lectures = [_lignes_de_la_decoupe(lecteur, d, place, relue_en_arabe) for d, place in zip(decoupes, places)]
+    else:
+        lectures = _lectures_des_decoupes(lecteur, decoupes, relue_en_arabe)
     return {
         "lectures": lectures,
         **({"cote": borne} if borne is not None else {}),
         **({"arabe": relue_en_arabe} if arabe else {}),
+    }
+
+
+# La decoupe entouree de papier avant la detection : un texte colle au bord de la decoupe
+# se detecte mal (le detecteur attend du blanc autour d'une ligne). En hauteurs de decoupe.
+DETECTION_BORD = float(os.environ.get("OCR_DETECTION_BORD", "0.5"))
+
+
+def _lignes_de_la_decoupe(lecteur: "_Lecteur", decoupe: numpy.ndarray, place: tuple, arabe: bool) -> dict:
+    """Les lignes d'une decoupe, detectees puis reconnues : `{texte, confiance, lignes}`. Chaque
+    ligne porte sa boite NORMALISEE DANS LA PAGE de `/lire` (`place` : le coin de la decoupe et
+    la taille de la page en grand). `texte` les joint de haut en bas, `confiance` est la plus
+    faible : un client d'avant lit une lecture comme avant."""
+    if decoupe.size == 0:
+        return {"texte": "", "confiance": 0.0, "lignes": []}
+    bord = max(8, int(round(DETECTION_BORD * decoupe.shape[0])))
+    papier = [int(v) for v in numpy.median(decoupe.reshape(-1, decoupe.shape[-1]), axis=0)] \
+        if decoupe.ndim == 3 else int(numpy.median(decoupe))
+    entouree = cv2.copyMakeBorder(decoupe, bord, bord, bord, bord, cv2.BORDER_CONSTANT, value=papier)
+    detectes = lecteur.detection.predict(entouree, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+    polygones = list(_trier(detectes)) if len(detectes) else []
+    morceaux = list(_decouper(entouree, polygones)) if polygones else []
+    gardes = [i for i, d in enumerate(morceaux) if d.size > 0]
+    polygones = [polygones[i] for i in gardes]
+    lues = _lectures_des_decoupes(lecteur, [morceaux[i] for i in gardes], arabe)
+    x0, y0, W, H = place
+    lignes = []
+    for p, lu in zip(polygones, lues):
+        if not lu["texte"].strip():
+            continue
+        xs = [float(q[0]) - bord + x0 for q in p]
+        ys = [float(q[1]) - bord + y0 for q in p]
+        lignes.append({
+            **lu,
+            "boite": [max(0.0, min(xs) / W), max(0.0, min(ys) / H), min(1.0, max(xs) / W), min(1.0, max(ys) / H)],
+        })
+    lignes.sort(key=lambda l: (l["boite"][1], l["boite"][0]))
+    return {
+        "texte": " ".join(l["texte"] for l in lignes),
+        "confiance": min((l["confiance"] for l in lignes), default=0.0),
+        "lignes": lignes,
     }
 
 
@@ -829,7 +888,11 @@ async def relire(requete: Request):
     11 decembre 2026, cles facultatives : `cote_lue` (la borne que `/lire` a rendue), `cote`
     (la borne de la relecture, `lecture.cote_de_relecture`), `arabe` (relire aussi avec le
     modele arabe ; sans lui, la reponse dit `"arabe": false`). Avec une borne, la reponse dit
-    celle appliquee (`cote`)."""
+    celle appliquee (`cote`).
+
+    19 decembre 2026, cles facultatives : `cadrer` (la page a ete lue `?cadrer=1`),
+    `effacer_traits` (les filets du tableau effaces), `detecter` (les lignes cherchees dans
+    chaque boite ; chaque lecture porte alors `lignes`, chacune avec sa boite dans la page)."""
     corps = json.loads(await requete.body())
     try:
         cote_lue = _cote_de_la_requete(corps.get("cote_lue"))
@@ -843,13 +906,14 @@ async def relire(requete: Request):
     try:
         octets = base64.b64decode(corps["image"])
         return await run_in_threadpool(
-            _relire, lecteur, octets, corps["boites"], cote_lue, cote, bool(corps.get("arabe", False))
+            _relire, lecteur, octets, corps["boites"], cote_lue, cote, bool(corps.get("arabe", False)),
+            corps.get("cadrer") is True, corps.get("detecter") is True, corps.get("effacer_traits") is True,
         )
     finally:
         _libres.put(lecteur)
 
 
-async def _en_flux(octets: bytes, cote=None):
+async def _en_flux(octets: bytes, cote=None, cadrer=False):
     """Les deux temps de `_vagues`, une ligne JSON chacun, hors de la boucle d'evenements.
 
     Le statut HTTP part avant le premier temps : un lecteur occupe le dit DANS le flux
@@ -862,7 +926,7 @@ async def _en_flux(octets: bytes, cote=None):
         yield json.dumps({"occupe": True}) + "\n"
         return
     try:
-        vagues = _vagues(lecteur, octets, cote)
+        vagues = _vagues(lecteur, octets, cote, cadrer)
         while (temps := await run_in_threadpool(next, vagues, None)) is not None:
             yield json.dumps(temps, ensure_ascii=False) + "\n"
     finally:
@@ -974,16 +1038,18 @@ def _reconnaitre(lecteur: "_Lecteur", decoupes: list) -> list:
     return lus
 
 
-def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None):
+def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None, cadrer=False):
     """La lecture d'une page, en deux temps (voir plus haut). Chaque temps rend un dict
-    `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete."""
+    `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete.
+    `cadrer` : la feuille cadree avant la borne (`_image_et_cadre`) ; le temps le dit
+    (`"cadree": true`) quand un cadre a ete trouve."""
     debut = time.time()
-    tableau, largeur, hauteur = _image(octets, cote)
+    tableau, cadre = _image_et_cadre(octets, cote, cadrer)
     # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
     # colonnes droites pour le moteur) ; `vers_la_photo` les ramene dans l'image recue
     photo = tableau
     tableau, transformation = _page_d_aplomb(photo)
-    vers_la_photo = _vers_la_photo(transformation, tableau.shape, photo.shape)
+    vers_la_photo = _vers_la_photo(transformation, tableau.shape, photo.shape, cadre)
     hauteur, largeur = tableau.shape[:2]
     detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
     polygones = list(_trier(detectes)) if len(detectes) else []
@@ -1023,6 +1089,7 @@ def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None):
             "lignes": lignes,
             **({"marques": marques} if marques is not None else {}),
             **({"vers_la_photo": vers_la_photo} if vers_la_photo is not None else {}),
+            **({"cadree": True} if cadre is not None else {}),
             "modele": MODELE if arabe else MODELE_LATIN,
             # la borne appliquee (`?cote=N`, plafonnee) : l'API la garde pour la relecture
             "cote": _borne(cote),
