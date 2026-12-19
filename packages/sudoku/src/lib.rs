@@ -14,6 +14,7 @@ mod lettres;
 mod lignes;
 mod modele;
 mod numerique;
+mod releve;
 mod remise;
 mod reperes;
 mod textuel;
@@ -22,6 +23,7 @@ mod valeurs;
 use entree::Entree;
 use modele::{Contrainte, Modele, NonNumerique};
 use numerique::{cle, Etat, Eval, Solution, Solveur};
+pub use releve::releve_json;
 use reperes::{reperes_de, Plan};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2523,6 +2525,28 @@ mod wasm {
             Ok(s) => crate::solve(s),
             Err(_) => crate::erreur("entrée non UTF-8".into()),
         };
+        rendre(&sortie)
+    }
+
+    /// Le solveur des relevés (`releve::releve_json`), même protocole que `solve_json`.
+    ///
+    /// # Safety
+    /// `ptr` doit désigner `len` octets lisibles (l'entrée JSON en UTF-8).
+    #[no_mangle]
+    pub unsafe extern "C" fn releve_json(ptr: *const u8, len: usize) -> u64 {
+        let octets = if len == 0 {
+            &[][..]
+        } else {
+            core::slice::from_raw_parts(ptr, len)
+        };
+        let sortie = match core::str::from_utf8(octets) {
+            Ok(s) => crate::releve::releve_json(s),
+            Err(_) => crate::erreur("entrée non UTF-8".into()),
+        };
+        rendre(&sortie)
+    }
+
+    unsafe fn rendre(sortie: &str) -> u64 {
         let b = sortie.as_bytes();
         let p = alloc(b.len());
         if p.is_null() {
