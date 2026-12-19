@@ -32,6 +32,7 @@ import type { Grille } from "@malica/sudoku";
 
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import {
+  jourMoisSansAnnee,
   lexiqueDesDates,
   normalizeDate,
   ouvreUneDateParLeMois,
@@ -102,7 +103,7 @@ function fenetres(plan: readonly PageToken[], i: number, n: number): PageToken[]
 export function datesDuPlan(
   plan: readonly PageToken[],
   regles: Pick<ReglesDeLecture, "dates">,
-): { date: string | null; date_fin?: number }[] {
+): { date: string | null; date_fin?: number; jour_mois?: string }[] {
   // L'OCR colle le mois à l'année (« 04 | février2026 », 100/C-05) : un texte qui ne se
   // lit pas se relit, ses lettres et ses chiffres décollés.
   // Sur une rangée de droite à gauche, l'OCR colle au jour le deux-points de l'étiquette
@@ -133,6 +134,9 @@ export function datesDuPlan(
         const d = lire(f.map((x) => x.text).join(" "));
         if (d !== null) return { date: d, date_fin: dernier.ordinal };
       }
+    // Un jour sans année (« 01-12 », colonne Date d'un relevé) : ni date, ni rien de deviné.
+    const jourMois = jourMoisSansAnnee(t.text, regles.dates);
+    if (jourMois !== null) return { date: null, jour_mois: jourMois };
     if (!lexique || i <= couvertJusqua) return { date: null };
     const avant = plan[i - 1];
     if (avant && avant.page === t.page && prolongeUnNombre(avant.text, lexique))

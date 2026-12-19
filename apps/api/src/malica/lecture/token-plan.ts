@@ -108,6 +108,12 @@ export interface ConventionDeDate {
    */
   readonly ordresEnLettres?: readonly ("jma" | "mja")[];
   /**
+   * Un jour imprimé sans année (« 01-12 » dans la colonne Date d'un relevé) se lit-il en jour
+   * et mois (`ref.conventions_de_date.jours_mois_sans_annee`) ? Il ne devient jamais une date :
+   * seul le solveur du relevé lui donne une année, par la date de valeur ou la période.
+   */
+  readonly joursMoisSansAnnee?: boolean;
+  /**
    * Une date écrite en toutes lettres (« le trente juin deux mille vingt-six ») : les nombres
    * du pack (`ref.nombres_en_lettres`) et ses mots des dates (`ref.mots_des_dates`). Absents :
    * une telle date ne se lit pas (elle reste muette, jamais devinée).
@@ -202,6 +208,21 @@ function anneeComplete(y: string, convention: ConventionDeDate): string | null {
   return convention.siecleDesAnneesCourtes === null
     ? null
     : `${convention.siecleDesAnneesCourtes}${y}`;
+}
+
+/**
+ * Un jour imprimé sans année (« 01-12 », « 1/12 ») lu dans l'ordre de la convention : « MM-JJ »,
+ * ou nul. Seulement si la convention l'admet (`joursMoisSansAnnee`) ; jamais une date : l'année
+ * ne se devine pas ici (le solveur du relevé la tire de la date de valeur ou de la période).
+ */
+export function jourMoisSansAnnee(text: string, convention: ConventionDeDate): string | null {
+  if (!convention.joursMoisSansAnnee) return null;
+  const m = /^(\d{1,2})[-/.](\d{1,2})$/u.exec(text.trim());
+  if (!m) return null;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  const [jour, mois] = convention.ordre === "jma" ? [a, b] : [b, a];
+  if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return null;
+  return `${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
 }
 
 export function normalizeDate(text: string, convention: ConventionDeDate): string | null {
