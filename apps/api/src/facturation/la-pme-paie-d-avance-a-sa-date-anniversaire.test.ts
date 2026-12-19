@@ -694,6 +694,15 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
     await aBlanc(async (db) => {
       const s = await socle(db);
       const seule = await unePme(db, M("2026-12-01"));
+      // Elle existe depuis sa naissance : le retard de D2 se compte depuis le plus tard de la naissance
+      // et de l'inscription. Inscrite aujourd'hui, elle ne serait en retard qu'à partir d'aujourd'hui
+      // + le délai, et le 2 janvier décalé tombe dans ce délai quand l'essai tourne autour du 19.
+      await db.query(
+        `update facturation.licences
+            set created_at = ($2::date)::timestamp at time zone plateforme.fuseau_de_la_plateforme()
+          where id = $1`,
+        [seule.licence, M("2026-12-01")],
+      );
       const p = await unePme(db, M("2026-11-20"));
       const cabinet = await unCabinetPaie(db, p, M("2026-11-20"));
       await regler(db, s, "cabinets", true);
@@ -710,7 +719,16 @@ describe("la PME paie d'avance, à sa date anniversaire", { skip: !ADMIN }, () =
 
       await regler(db, s, "cabinets", false);
       await regler(db, s, "pme", true);
-      const j2 = await passer(db, M("2027-01-02"));
+      const j2 = await passerSeul(db, M("2027-01-02"));
+      // Antidatée, elle échappe à `payerLesDus` (qui ne paie que les licences nées dans l'essai) :
+      // son titulaire paie sa demande lui-même, le jour même.
+      const { rows: due } = await db.query<{ paiement: string }>(
+        "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+        [seule.licence],
+      );
+      assert.equal(due.length, 1, "le passage du 2 janvier lui a posé une demande");
+      await payerEnLigne(db, seule.titulaire, due[0]!.paiement);
+      await payerLesDus(db);
       assert.equal(j2.cabinets?.etat, "coupee");
       assert.equal(j2.pme?.etat, "passee");
       assert.deepEqual((await facturesDuTitulaire(db, seule.licence)).map(fenetre), [
