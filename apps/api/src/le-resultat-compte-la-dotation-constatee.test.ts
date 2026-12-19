@@ -17,7 +17,12 @@ import { after, before, describe, it } from "node:test";
 import { computePnl } from "@malica/socle";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 
 interface Ligne {
@@ -34,6 +39,7 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
 
   before(async () => {
     s = await monterUneSociete(`pnl-${Date.now()}`);
+    await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     const { rows } = await s.admin.query<{ jour: string }>(`select current_date::text as jour`);
     jour = rows[0]!.jour;
     annee = Number(jour.slice(0, 4));

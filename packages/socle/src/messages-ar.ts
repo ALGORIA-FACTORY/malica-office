@@ -2864,8 +2864,12 @@ export const ar: Dict = {
   "refus.immo.dotation_positive": "يجب أن يكون قسط الاستهلاك موجبًا.",
   "refus.immo.dotation_deja": "قسط استهلاك هذه السنة مُثبت مسبقًا.",
   "refus.immo.exercice_a_venir":
-    "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من 1 جانفي {exercice}.",
+    "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من {debut}.",
   "refus.immo.date_hors_exercice": "يجب أن يقع تاريخ القسط داخل السنة المحاسبية {exercice}.",
+  "refus.exercice.cloture_inconnue":
+    "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية للملف: أدخله أولًا.",
+  "refus.journal.role_absent":
+    "لا يحدّد المرجع الدفتر الذي تُسجَّل فيه هذه العملية ({role}): أكمل الحزمة قبل إثباتها.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":

@@ -22,7 +22,12 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  ouvrirLaRelectureDeNuitALaTour,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur, sousLeRelecteurDeNuit } from "./db.ts";
 import { parametrage } from "./depots/parametrage.ts";
 
@@ -50,12 +55,17 @@ describe("le relecteur de nuit est borné par la base", { skip: !BASE_CONFIGUREE
   let archivee = "";
   let operateur = "";
   let service = "";
+  /** Rend à la tour l'état de la relecture de nuit qu'elle avait avant l'épreuve. */
+  let rendreLaTour: (() => Promise<void>) | null = null;
   /** Le rôle de connexion de l'API, pour poser des claims à la main. */
   const api = new pg.Pool({ connectionString: process.env["DATABASE_URL"], max: 2 });
 
   before(async () => {
     a = await monterUneSociete(`borne-a-${Date.now()}`);
     b = await monterUneSociete(`borne-b-${Date.now()}`);
+    // La tour ouvre la relecture de nuit (livrée coupée) : sans elle, aucun dossier n'a de
+    // relecture à programmer, quel que soit son réglage. Rendue telle quelle à la fin.
+    rendreLaTour = await ouvrirLaRelectureDeNuitALaTour(a.admin);
     const jour = (
       await sousIdentiteDuServeur(a.gens.expert.id, (db) =>
         parametrage.fuseauDuCabinet(db, a.cabinet),
@@ -104,6 +114,7 @@ describe("le relecteur de nuit est borné par la base", { skip: !BASE_CONFIGUREE
   after(async () => {
     try {
       await a.admin.query(`delete from app.platform_operators where user_id = $1`, [operateur]);
+      await rendreLaTour?.();
       await a?.fermer();
       await b?.fermer();
     } finally {

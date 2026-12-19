@@ -31,6 +31,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "../../auth.ts";
+import { ouvrirLaRelectureDeNuitALaTour } from "../../circuit-d-essai.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { identite } from "../../depots/identite.ts";
 import { parametrage } from "../../depots/parametrage.ts";
@@ -200,7 +201,11 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
     );
   }
 
+  /** Rend à la tour l'état de la relecture de nuit qu'elle avait avant l'épreuve. */
+  let rendreLaTour: (() => Promise<void>) | null = null;
+
   before(async () => {
+    rendreLaTour = await ouvrirLaRelectureDeNuitALaTour(admin);
     const e = await creerCompte(`expert-${marque}@essai.local`, mdp);
     assert.ok(e);
     expert = e;
@@ -228,6 +233,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
               archived_reason = 'fixture de test automatisé' where id = any($1)`,
       [archiver],
     );
+    await rendreLaTour?.();
     await admin.end();
     await fermerLePool();
   });

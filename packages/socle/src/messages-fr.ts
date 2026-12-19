@@ -3093,8 +3093,12 @@ export const fr = {
   "refus.immo.dotation_positive": "La dotation doit être positive.",
   "refus.immo.dotation_deja": "La dotation de cet exercice est déjà constatée.",
   "refus.immo.exercice_a_venir":
-    "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du 1er janvier {exercice}.",
+    "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du {debut}.",
   "refus.immo.date_hors_exercice": "La date de la dotation doit tomber dans l’exercice {exercice}.",
+  "refus.exercice.cloture_inconnue":
+    "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
+  "refus.journal.role_absent":
+    "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez le pack avant de la constater.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":

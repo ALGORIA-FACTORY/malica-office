@@ -246,27 +246,18 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
     );
   });
 
-  it("une recette mutualisée ne se lit toujours pas d'une autre organisation", async () => {
-    // La colonne existe ; le partage, lui, n'est PAS activé. Le jour où il le
-    // sera, ce sera par une politique écrite, pas par une valeur posée.
-    await sousLaPorte(a.id, async (db) => {
-      await db.query(
-        `insert into fabrique.recettes (tenant_id, libelle, signature_cle, portee)
-         values ($1, 'future mutualisée', $2, 'mutualisee')`,
-        [orgA, `mutu-${marque}`],
-      );
-    });
-    const vues = await sousIdentiteDuServeur(b.id, async (db) => {
-      const { rows } = await db.query(
-        `select id from fabrique.recettes where portee = 'mutualisee'`,
-      );
-      return rows.length;
-    });
-    assert.equal(
-      vues,
-      0,
-      "une recette marquée mutualisée est déjà lisible : le partage s'est activé tout seul",
+  it("une recette ne s'inscrit pas mutualisée tant qu'aucune politique ne la partage", async () => {
+    // La colonne existe ; le partage, lui, n'est PAS construit. Une recette marquée
+    // mutualisée serait restée privée sans le dire : la base la refuse (audit du
+    // 16 décembre 2026, piège 3b). Le jour où le partage existera, ce sera par une
+    // politique écrite, et cette garde tombera avec elle.
+    const refus = await refusDe(
+      a.id,
+      `insert into fabrique.recettes (tenant_id, libelle, signature_cle, portee)
+       values ($1, 'future mutualisée', $2, 'mutualisee')`,
+      [orgA, `mutu-${marque}`],
     );
+    assert.equal(refus, "23514", "une recette mutualisée s'inscrit sans partage qui la porte");
   });
 
   /* ------------------------------------------------------------------- R7 */

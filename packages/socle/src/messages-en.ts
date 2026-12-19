@@ -2999,8 +2999,12 @@ export const en: Dict = {
   "refus.immo.dotation_positive": "The depreciation charge must be positive.",
   "refus.immo.dotation_deja": "This year’s depreciation is already recorded.",
   "refus.immo.exercice_a_venir":
-    "Year {exercice} is not open yet: its depreciation is recorded from 1 January {exercice}.",
+    "Year {exercice} is not open yet: its depreciation is recorded from {debut}.",
   "refus.immo.date_hors_exercice": "The depreciation date must fall within year {exercice}.",
+  "refus.exercice.cloture_inconnue":
+    "The year-end date is not entered on the client’s tax record: enter it first.",
+  "refus.journal.role_absent":
+    "The reference data does not say which journal this operation goes to ({role}): complete the pack before recording it.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":
