@@ -32,6 +32,20 @@ export interface LectureDeCellule {
   readonly confiance: number;
   readonly caracteres?: readonly number[];
   readonly manques?: readonly number[];
+  /**
+   * Les lignes que la relecture a DÉTECTÉES dans la boîte (`/relire` avec `detecter`, 19
+   * décembre 2026), de haut en bas, chacune avec sa boîte normalisée dans la page de `/lire`.
+   * Absentes sans détection, ou d'un service d'avant.
+   */
+  readonly lignes?: readonly LigneRelue[];
+}
+
+/** Une ligne détectée dans une boîte relue : sa lecture et sa boîte dans la page de `/lire`. */
+export interface LigneRelue {
+  readonly texte: string;
+  readonly confiance: number;
+  readonly caracteres?: readonly number[];
+  readonly boite: readonly [number, number, number, number];
 }
 
 /** Une cellule n'est pas plus longue (un montant, une quantité, un taux, une remise). */

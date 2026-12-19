@@ -40,7 +40,7 @@ import type { MarqueDeLaPage, PageToken } from "@malica/socle/ports/malica";
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 
 import { decouperEnMots, motsDuTexte } from "./mots.ts";
-import type { LectureDeCellule } from "./relecture.ts";
+import type { LectureDeCellule, LigneRelue } from "./relecture.ts";
 
 /** Ce que le service rend. Le contrat tient en trois champs. */
 interface LignePaddle {
@@ -225,6 +225,8 @@ export async function lireAvecPaddle(
   cote: number,
   signal?: AbortSignal,
   surLeTableau?: (tokens: PageToken[]) => void,
+  /** La feuille cadrée avant la borne (`?cadrer=1`, `ref.grilles.cadrer_la_feuille`). */
+  cadrer = false,
 ): Promise<ReleveDuSecondLecteur | null> {
   const base = process.env["OCR_URL"];
   if (!base) return null;
@@ -237,7 +239,8 @@ export async function lireAvecPaddle(
   const injoignable = (e: unknown) => panneDuService("second lecteur injoignable", e);
   let reponse: Response;
   try {
-    reponse = await fetch(`${base.replace(/\/+$/, "")}/lire?cote=${String(cote)}`, {
+    const cadre = cadrer ? "&cadrer=1" : "";
+    reponse = await fetch(`${base.replace(/\/+$/, "")}/lire?cote=${String(cote)}${cadre}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       // Les octets bruts : `fetch` accepte un tableau typé tel quel.
@@ -302,6 +305,16 @@ export interface BornesDeRelecture {
    * modèle arabe, s'il en a un, et le dit (`LecturesDeCellules.arabe`).
    */
   readonly arabe?: boolean;
+  /** La page a été lue la feuille cadrée (`/lire?cadrer=1`) : la relecture refait ce cadre. */
+  readonly cadrer?: boolean;
+  /**
+   * Chercher les lignes DANS chaque boîte avant de les reconnaître (19 décembre 2026) : deux
+   * lignes que `/lire` avait fondues en une (le matricule par-dessus son intitulé) se séparent ;
+   * chaque lecture porte alors ses `lignes`.
+   */
+  readonly detecter?: boolean;
+  /** Effacer les filets continus du tableau dans chaque boîte avant de la relire. */
+  readonly effacerTraits?: boolean;
 }
 
 /**
@@ -334,6 +347,9 @@ export async function relireDesCellules(
       cote_lue: bornes.coteLue,
       cote: bornes.cote,
       ...(bornes.arabe ? { arabe: true } : {}),
+      ...(bornes.cadrer ? { cadrer: true } : {}),
+      ...(bornes.detecter ? { detecter: true } : {}),
+      ...(bornes.effacerTraits ? { effacer_traits: true } : {}),
     }),
     signal: AbortSignal.timeout(DELAI_MS),
   });
@@ -363,6 +379,7 @@ function lectureDeCellule(brute: unknown): LectureDeCellule {
     confiance?: unknown;
     caracteres?: unknown;
     manques?: unknown;
+    lignes?: unknown;
   };
   const texte = typeof l.texte === "string" ? l.texte : "";
   const confiance = typeof l.confiance === "number" ? l.confiance : 0;
@@ -370,13 +387,36 @@ function lectureDeCellule(brute: unknown): LectureDeCellule {
     Array.isArray(v) &&
     v.length === texte.length &&
     v.every((n) => typeof n === "number" && Number.isFinite(n));
+  const lignes = Array.isArray(l.lignes) ? l.lignes.flatMap(ligneRelue) : null;
   return {
     texte,
     confiance,
     ...(parCaractere(l.caracteres) && parCaractere(l.manques)
       ? { caracteres: l.caracteres, manques: l.manques }
       : {}),
+    ...(lignes ? { lignes } : {}),
   };
+}
+
+/** Une ligne détectée dans une boîte relue ; mal formée, elle est écartée (rien n'est deviné). */
+function ligneRelue(brute: unknown): LigneRelue[] {
+  const l = (brute ?? {}) as { boite?: unknown };
+  const b = l.boite;
+  if (
+    !Array.isArray(b) ||
+    b.length !== 4 ||
+    !b.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1)
+  )
+    return [];
+  const { texte, confiance, caracteres } = lectureDeCellule(brute);
+  return [
+    {
+      texte,
+      confiance,
+      ...(caracteres ? { caracteres } : {}),
+      boite: [b[0], b[1], b[2], b[3]] as const,
+    },
+  ];
 }
 
 /** Un temps de la lecture, tel que le service le rend (une ligne JSON). */
