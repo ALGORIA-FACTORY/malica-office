@@ -427,6 +427,8 @@ struct Lexique {
     date_d_en_tete: Vec<Forme>,
     /// Les repères du numéro de chèque (« CHQ N° ») : ils prolongent la nature.
     cheque: Vec<Forme>,
+    /// Les formes de l'étiquette du nombre d'opérations (« Nombre d'opérations »).
+    nombre: Vec<Forme>,
     /// Les repères de la pièce liée (« FACT ») : le mot qui les suit la désigne.
     lien: Vec<Forme>,
 }
@@ -513,6 +515,7 @@ fn lexique(entree: &EntreeReleve, s: &Structure) -> Lexique {
         mots_de_banque,
         date_d_en_tete,
         cheque: formes_du_champ(g, s.lignes.get("cheque")),
+        nombre: formes_du_champ(g, s.totaux.get("nombre")),
         lien: formes_du_champ(g, s.lignes.get("lien")),
     }
 }
@@ -1397,6 +1400,30 @@ fn valeur(v: impl Into<String>, refs: Vec<RefJeton>, statut: &str) -> ValeurRele
     }
 }
 
+/// Le nombre d'opérations que la pièce imprime (« Nombre d'opérations : 5. ») : l'entier qui
+/// suit son étiquette, la ponctuation finale ôtée. Le premier lu, toutes pages confondues.
+fn nombre_d_operations(rs: &[Rangee], lx: &Lexique) -> Option<(u64, RefJeton)> {
+    if lx.nombre.is_empty() {
+        return None;
+    }
+    for r in rs {
+        for i in 0..r.jetons.len() {
+            let Some((_, fin)) = lire_une_forme(&r.jetons, i, &lx.nombre, false) else {
+                continue;
+            };
+            let suivant = r.jetons[fin..].iter().find(|j| !cle(&j.texte).is_empty())?;
+            let t = suivant
+                .texte
+                .trim_end_matches(|c: char| !c.is_alphanumeric());
+            if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
+                return t.parse().ok().map(|n| (n, rf(suivant)));
+            }
+            return None;
+        }
+    }
+    None
+}
+
 pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     let absent = |r: &str| SortieReleve {
         statut: "absent".into(),
@@ -1741,7 +1768,13 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
         .as_ref()
         .filter(|x| x.len() == 1)
         .map(|x| x[0].clone());
-    let ferme = unique.is_some() && !p07_casse && !p12_casse && !contradiction;
+    // Le nombre d'opérations imprimé compte les lignes lues : une ligne manquée casse la preuve.
+    let nombre = nombre_d_operations(&rs, &lx).filter(|_| regle("totaux").is_some());
+    let nombre_casse = nombre
+        .as_ref()
+        .is_some_and(|(n, _)| *n != lu.mouvements.len() as u64);
+    let ferme =
+        unique.is_some() && !p07_casse && !p12_casse && !contradiction && !nombre_casse;
 
     // Les sens retenus : ceux que la pièce imprime, et ceux que la fermeture seule fixe.
     let sens_retenus: Vec<Option<i8>> = match &unique {
@@ -1835,8 +1868,8 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     if initial.is_some() && final_.is_some() && solutions.is_some() {
         joue(&mut out, "fermeture", unique.is_some());
     }
-    if totaux.0.is_some() || totaux.1.is_some() {
-        joue(&mut out, "totaux", unique.is_some());
+    if totaux.0.is_some() || totaux.1.is_some() || nombre.is_some() {
+        joue(&mut out, "totaux", unique.is_some() && !nombre_casse);
     }
     if progressif && a_des_soldes {
         let sans_ecart = out.ecarts.is_empty();
@@ -1922,6 +1955,15 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
                 .insert(c, valeur(dd.clone(), vec![r.clone()], "conforme"));
         }
     }
+    if let (Some(c), Some((n, r))) = (champ(&s.totaux, "nombre"), &nombre) {
+        let st = if nombre_casse {
+            "signale"
+        } else {
+            statut_tete
+        };
+        out.champs
+            .insert(c, valeur(n.to_string(), vec![r.clone()], st));
+    }
     for (role, m) in [("debits", &total_debits), ("credits", &total_credits)] {
         if let (Some(c), Some(m)) = (champ(&s.totaux, role), m) {
             out.champs
@@ -1952,7 +1994,9 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     } else if solutions.is_none() {
         Some("trop de sens inconnus".into())
     } else if !ferme {
-        Some(if !out.ecarts.is_empty() {
+        Some(if nombre_casse {
+            "le nombre d'opérations imprimé ne compte pas les lignes lues".into()
+        } else if !out.ecarts.is_empty() {
             "un solde ne se déduit pas du précédent".into()
         } else if p07_casse {
             "une opération hors de la période".into()

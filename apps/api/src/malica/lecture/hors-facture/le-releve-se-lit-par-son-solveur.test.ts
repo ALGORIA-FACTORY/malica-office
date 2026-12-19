@@ -132,6 +132,9 @@ describe("le relevé se lit par son solveur", { skip: !BASE || !moteurDisponible
     assert.equal(valeurs(t.champs, "periode_fin"), "2026-01-31");
     assert.equal(valeurs(t.champs, "solde_initial_date"), "2025-12-31");
     assert.equal(valeurs(t.champs, "solde_final_date"), "2026-01-31");
+    // « Nombre d'opérations : 5. » compte les cinq lignes lues : il se prouve, sans son point.
+    assert.equal(t.champs["nombre_operations"]?.valeur, "5");
+    assert.equal(t.champs["nombre_operations"]?.statut, "prouve");
   });
 
   it("des milliers pointés (« 29.879,203 ») : le relevé se ferme encore", () => {

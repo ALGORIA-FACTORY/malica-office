@@ -823,3 +823,31 @@ fn des_milliers_restes_en_deux_jetons_ne_se_lisent_pas_en_deux_montants() {
     let o = lire(&jetons, json!({}));
     assert!(aucun_prouve(&o), "{o:#}");
 }
+
+/* ===================================================== LE NOMBRE D'OPÉRATIONS ===== */
+
+fn jasmin_et_son_compte(compte: &str) -> Vec<Value> {
+    let mut jetons = jasmin(&lignes_du_jasmin(), INITIAL, FINAL);
+    let mut p = Piece::new();
+    p.mots(&format!("Nombre d'opérations : {compte}"), 0.05, 0.97);
+    for mut j in p.jetons {
+        j["ordinal"] = json!(9000 + j["ordinal"].as_u64().unwrap());
+        jetons.push(j);
+    }
+    jetons
+}
+
+#[test]
+fn le_nombre_d_operations_imprime_compte_les_lignes_et_se_prouve() {
+    let o = lire(&jasmin_et_son_compte("18."), json!({}));
+    assert_eq!(o["statut"], "prouve", "{o:#}");
+    assert_eq!(champ(&o, "nombre_operations")["valeur"], "18");
+    assert_eq!(champ(&o, "nombre_operations")["statut"], "prouve");
+}
+
+#[test]
+fn un_nombre_d_operations_qui_ne_compte_pas_les_lignes_casse_la_preuve() {
+    let o = lire(&jasmin_et_son_compte("19."), json!({}));
+    assert!(aucun_prouve(&o), "{o:#}");
+    assert_eq!(champ(&o, "nombre_operations")["statut"], "signale");
+}
