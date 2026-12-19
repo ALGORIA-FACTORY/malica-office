@@ -133,14 +133,6 @@ create policy ref_sens_des_mouvements_sel on ref.sens_des_mouvements
 
 insert into ref.sens_des_mouvements (code) values ('credit'), ('debit');
 
-insert into ref.labels (ns, key, locale, value) values
-  ('sens_bancaire', 'credit', 'fr', 'Crédit'),
-  ('sens_bancaire', 'credit', 'en', 'Credit'),
-  ('sens_bancaire', 'credit', 'ar', 'دائن'),
-  ('sens_bancaire', 'debit', 'fr', 'Débit'),
-  ('sens_bancaire', 'debit', 'en', 'Debit'),
-  ('sens_bancaire', 'debit', 'ar', 'مدين');
-
 update ref.concepts k
    set domaine = 'sens_bancaire'
   from ref.jurisdiction_packs p
@@ -183,9 +175,6 @@ comment on table ref.natures_operations_bancaires is
   'nature_operation_bancaire). `soumise_a_tva` : la ligne de TVA qui la suit en est le produit '
   'par un taux du barème (preuve P14 du relevé).';
 
-create index natures_operations_bancaires_pack_idx
-  on ref.natures_operations_bancaires (pack_version_id);
-
 alter table ref.natures_operations_bancaires enable row level security;
 alter table ref.natures_operations_bancaires force row level security;
 grant select on ref.natures_operations_bancaires to authenticated;
@@ -223,56 +212,6 @@ select p.id, v.code, v.tva, v.fondement, v.source, 'defaut_a_valider', date '202
    ('salaire', false, 'pratique : virement de salaires', 'pratique')
  ) as v(code, tva, fondement, source)
  where p.jurisdiction = 'TN' and p.version = '2026.1';
-
-insert into ref.labels (ns, key, locale, value) values
-  ('nature_operation_bancaire', 'virement', 'fr', 'Virement'),
-  ('nature_operation_bancaire', 'virement', 'en', 'Transfer'),
-  ('nature_operation_bancaire', 'virement', 'ar', 'تحويل'),
-  ('nature_operation_bancaire', 'prelevement', 'fr', 'Prélèvement'),
-  ('nature_operation_bancaire', 'prelevement', 'en', 'Direct debit'),
-  ('nature_operation_bancaire', 'prelevement', 'ar', 'اقتطاع'),
-  ('nature_operation_bancaire', 'paiement_carte', 'fr', 'Paiement par carte'),
-  ('nature_operation_bancaire', 'paiement_carte', 'en', 'Card payment'),
-  ('nature_operation_bancaire', 'paiement_carte', 'ar', 'دفع بالبطاقة'),
-  ('nature_operation_bancaire', 'retrait_especes', 'fr', 'Retrait d''espèces'),
-  ('nature_operation_bancaire', 'retrait_especes', 'en', 'Cash withdrawal'),
-  ('nature_operation_bancaire', 'retrait_especes', 'ar', 'سحب نقدي'),
-  ('nature_operation_bancaire', 'versement_especes', 'fr', 'Versement d''espèces'),
-  ('nature_operation_bancaire', 'versement_especes', 'en', 'Cash deposit'),
-  ('nature_operation_bancaire', 'versement_especes', 'ar', 'إيداع نقدي'),
-  ('nature_operation_bancaire', 'cheque', 'fr', 'Chèque'),
-  ('nature_operation_bancaire', 'cheque', 'en', 'Cheque'),
-  ('nature_operation_bancaire', 'cheque', 'ar', 'شيك'),
-  ('nature_operation_bancaire', 'remise_cheque', 'fr', 'Remise de chèques'),
-  ('nature_operation_bancaire', 'remise_cheque', 'en', 'Cheque deposit'),
-  ('nature_operation_bancaire', 'remise_cheque', 'ar', 'إيداع شيكات'),
-  ('nature_operation_bancaire', 'effet', 'fr', 'Effet de commerce'),
-  ('nature_operation_bancaire', 'effet', 'en', 'Bill of exchange'),
-  ('nature_operation_bancaire', 'effet', 'ar', 'كمبيالة'),
-  ('nature_operation_bancaire', 'impaye', 'fr', 'Impayé'),
-  ('nature_operation_bancaire', 'impaye', 'en', 'Unpaid item'),
-  ('nature_operation_bancaire', 'impaye', 'ar', 'غير مدفوع'),
-  ('nature_operation_bancaire', 'commission', 'fr', 'Commission'),
-  ('nature_operation_bancaire', 'commission', 'en', 'Fee'),
-  ('nature_operation_bancaire', 'commission', 'ar', 'عمولة'),
-  ('nature_operation_bancaire', 'frais_tenue_compte', 'fr', 'Frais de tenue de compte'),
-  ('nature_operation_bancaire', 'frais_tenue_compte', 'en', 'Account maintenance fee'),
-  ('nature_operation_bancaire', 'frais_tenue_compte', 'ar', 'مصاريف مسك الحساب'),
-  ('nature_operation_bancaire', 'frais', 'fr', 'Frais bancaires'),
-  ('nature_operation_bancaire', 'frais', 'en', 'Bank charges'),
-  ('nature_operation_bancaire', 'frais', 'ar', 'مصاريف بنكية'),
-  ('nature_operation_bancaire', 'agios', 'fr', 'Agios'),
-  ('nature_operation_bancaire', 'agios', 'en', 'Overdraft interest'),
-  ('nature_operation_bancaire', 'agios', 'ar', 'فوائد مدينة'),
-  ('nature_operation_bancaire', 'tva', 'fr', 'TVA'),
-  ('nature_operation_bancaire', 'tva', 'en', 'VAT'),
-  ('nature_operation_bancaire', 'tva', 'ar', 'الأداء على القيمة المضافة'),
-  ('nature_operation_bancaire', 'cotisation_sociale', 'fr', 'Cotisation sociale'),
-  ('nature_operation_bancaire', 'cotisation_sociale', 'en', 'Social security contribution'),
-  ('nature_operation_bancaire', 'cotisation_sociale', 'ar', 'مساهمة اجتماعية'),
-  ('nature_operation_bancaire', 'salaire', 'fr', 'Salaire'),
-  ('nature_operation_bancaire', 'salaire', 'en', 'Salary'),
-  ('nature_operation_bancaire', 'salaire', 'ar', 'أجر');
 
 -- Les formes imprimées : les mots et les abréviations des relevés, en français, en anglais et
 -- en arabe. Le solveur retient la forme la plus longue qui se lit en mots entiers (« FRAIS
@@ -341,8 +280,6 @@ comment on table ref.banques is
   'Les banques par leur code à deux chiffres (les deux premiers chiffres du RIB), et les '
   'enseignes qu''elles impriment. Un nom tiré du seul code se rend « déduit » ; une enseigne '
   'lue sur la pièce qui le confirme le rend « conforme ».';
-
-create index banques_pack_idx on ref.banques (pack_version_id);
 
 alter table ref.banques enable row level security;
 alter table ref.banques force row level security;
