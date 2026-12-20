@@ -678,7 +678,8 @@ fn colonnes_de_la_page(rs: &[Rangee], page: u32, lx: &Lexique) -> Option<(Colonn
         };
         let droite = match (montants.get(k + 1), rtl) {
             (Some(n), _) => (c.x1 + n.x0) / 2.0,
-            (None, _) => c.x0 + large,
+            // Aligné à droite, un montant déborde son en-tête vers la droite.
+            (None, _) => c.x1 + large,
         };
         bornes.push((c.clone(), gauche, droite));
     }
@@ -743,6 +744,9 @@ struct Ancre {
     debits: Option<Montant>,
     credits: Option<Montant>,
     date: Option<(String, RefJeton)>,
+    /// Le bas de sa rangée et sa hauteur : un solde imprimé sous son étiquette s'y rattache.
+    bas: f64,
+    h: f64,
 }
 
 fn rf(j: &Jeton) -> RefJeton {
@@ -887,16 +891,35 @@ fn nature_de_la_ligne(
     lx: &Lexique,
 ) -> Option<(String, Vec<RefJeton>, Option<(String, RefJeton)>, usize)> {
     let formes: Vec<Forme> = lx.natures.iter().map(|(_, f)| f.clone()).collect();
-    let mut meilleur: Option<(usize, usize, usize, usize)> = None; // (forme, debut, fin, longueur)
-    for i in 0..jetons.len() {
-        if let Some((k, fin)) = lire_une_forme(jetons, i, &formes, true) {
-            let l = formes[k].cle.len();
-            if meilleur.is_none_or(|(_, _, _, m)| l > m) {
-                meilleur = Some((k, i, fin, l));
-            }
-        }
-    }
-    let (k, debut, fin, _) = meilleur?;
+    // Une barre sépare des mots dans un même jeton (« CION/VIRT », « VIR O/TIERS ») : chaque
+    // morceau se lit comme un mot, sous la référence de son jeton.
+    let (morceaux, origine): (Vec<Jeton>, Vec<usize>) = jetons
+        .iter()
+        .enumerate()
+        .flat_map(|(o, j)| {
+            j.texte
+                .split('/')
+                .filter(|t| !t.trim().is_empty())
+                .map(|t| {
+                    (
+                        Jeton {
+                            texte: t.to_string(),
+                            ..(*j).clone()
+                        },
+                        o,
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .unzip();
+    let jetons: Vec<&Jeton> = morceaux.iter().collect();
+    let jetons = &jetons[..];
+    // La nature est la PREMIÈRE forme lue dans le libellé (le code d'opération l'ouvre :
+    // « TVA / CION / … » est une TVA, « CION/VIRT … » une commission) ; à une même place, la
+    // plus longue (« FRAIS TENUE CPTE » avant « FRAIS »).
+    let meilleur = (0..jetons.len())
+        .find_map(|i| lire_une_forme(jetons, i, &formes, true).map(|(k, fin)| (k, i, fin)));
+    let (k, debut, fin) = meilleur?;
     let code = lx.natures[k].0.clone();
     // La référence collée (« TPE5672207313391187 ») : les chiffres après la forme.
     let colle = (fin == debut + 1)
@@ -906,12 +929,17 @@ fn nature_de_la_ligne(
             (!reste.is_empty()).then(|| (reste, rf(jetons[debut])))
         })
         .flatten();
-    Some((
-        code,
-        jetons[debut..fin].iter().map(|j| rf(j)).collect(),
-        colle,
-        fin,
-    ))
+    let mut refs: Vec<RefJeton> = Vec::new();
+    for j in &jetons[debut..fin] {
+        if !refs
+            .iter()
+            .any(|r| r.page == j.page && r.ordinal == j.ordinal)
+        {
+            refs.push(rf(j));
+        }
+    }
+    // La fin, dans les jetons reçus : celui qui suit le dernier jeton de la forme.
+    Some((code, refs, colle, origine[fin - 1] + 1))
 }
 
 /// Une référence imprimée : un mot d'au moins `LONGUEUR_D_UNE_REFERENCE` caractères qui porte
@@ -1091,6 +1119,8 @@ fn ancre_du_cartouche(r: &Rangee, lx: &Lexique, rang: usize) -> Option<Ancre> {
             .iter()
             .find(|j| j.date.is_some())
             .map(|j| (j.date.clone().unwrap(), rf(j))),
+        bas: r.y + r.h / 2.0,
+        h: r.h,
     })
 }
 
@@ -1162,6 +1192,44 @@ fn lire_une_rangee(
         })
         .collect();
 
+    // Un solde imprimé SOUS son étiquette (« SOLDE / الرصيد الجديد », puis le montant, puis
+    // « au 30/09/2026 ») : la rangée qui suit de près une ancre de solde restée sans montant, et
+    // qui ne porte qu'un montant dans une seule colonne (et au plus une date), le lui donne ; la
+    // rangée suivante, une date seule, lui donne sa date.
+    if let Some(a) = ancres.last_mut().filter(|a| {
+        a.page == r.page
+            && a.rang == mouvements.len()
+            && !matches!(a.genre, GenreDAncre::Totaux)
+            && a.debits.is_none()
+            && a.credits.is_none()
+            && (r.y - r.h / 2.0) - a.bas <= HAUTEURS_D_UN_COMPLEMENT * a.h.max(r.h)
+    }) {
+        let sans_mot = mots.iter().all(|j| cle(&j.texte).chars().count() <= 2);
+        if a.solde.is_none() && sans_mot && par_colonne.len() == 1 {
+            let (c, v) = par_colonne.iter().next().unwrap();
+            let c = if matches!(*c, "debit" | "credit" | "solde") {
+                *c
+            } else {
+                ""
+            };
+            a.solde = montant_de_cellule(v, c, sens_du_mot);
+            if a.date.is_none() {
+                a.date = date_op
+                    .or(date_val)
+                    .and_then(|j| j.date.clone().map(|d| (d, rf(j))));
+            }
+            a.bas = r.y + r.h / 2.0;
+            return;
+        }
+        if a.solde.is_some() && a.date.is_none() && sans_mot && par_colonne.is_empty() {
+            if let Some(j) = date_op.or(date_val) {
+                a.date = j.date.clone().map(|d| (d, rf(j)));
+                a.bas = r.y + r.h / 2.0;
+                return;
+            }
+        }
+    }
+
     // Une ancre : un solde, un total, un report — jamais un libellé.
     if let Some((genre, debut, fin)) = ancre_de_la_rangee(&mots, lx) {
         let suite: Vec<&Jeton> = mots[..debut].iter().chain(&mots[fin..]).copied().collect();
@@ -1179,6 +1247,8 @@ fn lire_une_rangee(
                 .or(date_op)
                 .or(date_val)
                 .and_then(|j| j.date.clone().map(|d| (d, rf(j)))),
+            bas: r.y + r.h / 2.0,
+            h: r.h,
         };
         let cellule = |c: &str| par_colonne.get(c).cloned().unwrap_or_default();
         match genre {
@@ -1381,7 +1451,17 @@ fn fermetures(
             ok &= tient(run, p);
         }
         ok &= tient(run, final_);
-        ok &= totaux.0.is_none_or(|t| t == deb) && totaux.1.is_none_or(|t| t == cre);
+        // Les totaux imprimés comptent les mouvements, ou les mouvements ET l'ancien solde dans
+        // sa colonne (« TOTAUX » qui reprennent le solde reporté) : l'un ou l'autre, jamais un
+        // mélange ; l'ancien solde non nul rend les deux lectures distinctes.
+        let (deb_r, cre_r) = if s_init < 0 {
+            (deb + initial.v, cre)
+        } else {
+            (deb, cre + initial.v)
+        };
+        let totaux_tiennent =
+            |d: i64, c: i64| totaux.0.is_none_or(|t| t == d) && totaux.1.is_none_or(|t| t == c);
+        ok &= totaux_tiennent(deb, cre) || (initial.v != 0 && totaux_tiennent(deb_r, cre_r));
         if ok {
             ferment.push((initial_inconnu.then_some(s_init), sens.clone()));
         }
@@ -1773,8 +1853,7 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     let nombre_casse = nombre
         .as_ref()
         .is_some_and(|(n, _)| *n != lu.mouvements.len() as u64);
-    let ferme =
-        unique.is_some() && !p07_casse && !p12_casse && !contradiction && !nombre_casse;
+    let ferme = unique.is_some() && !p07_casse && !p12_casse && !contradiction && !nombre_casse;
 
     // Les sens retenus : ceux que la pièce imprime, et ceux que la fermeture seule fixe.
     let sens_retenus: Vec<Option<i8>> = match &unique {
@@ -1956,11 +2035,7 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
         }
     }
     if let (Some(c), Some((n, r))) = (champ(&s.totaux, "nombre"), &nombre) {
-        let st = if nombre_casse {
-            "signale"
-        } else {
-            statut_tete
-        };
+        let st = if nombre_casse { "signale" } else { statut_tete };
         out.champs
             .insert(c, valeur(n.to_string(), vec![r.clone()], st));
     }
@@ -2039,8 +2114,10 @@ fn champ_de_nature_cheque(code: &str, s: &Structure, entree: &EntreeReleve) -> b
         .any(|v| v.formes.iter().any(|f| reperes.contains(&cle(f))))
 }
 
-/// P14 : la ligne de TVA qui suit (ou précède) une commission ou des frais en est le produit
-/// par UN taux du barème, à la tolérance du pack. Rend `None` sans couple à juger.
+/// P14 : chaque ligne de TVA est le produit, par UN taux du barème (à la tolérance du pack),
+/// d'une commission ou de frais de même sens, voisine ou passée le même jour (« TVA SUR … P2P3 »
+/// imprimée avant « CION … P1 » et « CION … P2P3 ») ; deux lignes de TVA ne reprennent jamais la
+/// même base. Rend `None` sans ligne de TVA à juger.
 fn tva_des_frais(
     entree: &EntreeReleve,
     s: &Structure,
@@ -2063,28 +2140,54 @@ fn tva_des_frais(
             .iter()
             .any(|n| n.code == code && n.soumise_a_tva)
     };
-    let mut juge = None;
-    for i in 0..ms.len() {
-        if nature(i) != Some(nature_tva.as_str()) {
-            continue;
-        }
-        let voisine = [i.wrapping_sub(1), i + 1]
-            .into_iter()
-            .find(|&k| k < ms.len() && nature(k).is_some_and(soumise) && sens[k] == sens[i]);
-        let Some(k) = voisine else { continue };
-        let (Some(t), Some(f)) = (ms[i].mouvement.as_ref(), ms[k].mouvement.as_ref()) else {
-            continue;
-        };
-        let qui_ferment = taux
-            .iter()
+    let jour = |i: usize| ms[i].date_op.as_ref().map(|d| d.0.as_str());
+    // Les bases possibles d'une ligne de TVA : les frais de même sens, voisins ou du même jour,
+    // dont UN seul taux du barème donne la TVA lue.
+    let ferme = |t: &Montant, f: &Montant| {
+        taux.iter()
             .filter(|b| {
                 ((f.v as i128 * b.ppm as i128 + 500_000) / 1_000_000 - t.v as i128).abs()
                     <= entree.pack.tolerance as i128
             })
-            .count();
-        juge = Some(juge.unwrap_or(true) && qui_ferment == 1);
+            .count()
+            == 1
+    };
+    let tvas: Vec<usize> = (0..ms.len())
+        .filter(|&i| nature(i) == Some(nature_tva.as_str()))
+        .collect();
+    if tvas.is_empty() {
+        return None;
     }
-    juge
+    let mut candidates: Vec<Vec<usize>> = Vec::new();
+    for &i in &tvas {
+        let Some(t) = ms[i].mouvement.as_ref() else {
+            return Some(false);
+        };
+        let c: Vec<usize> = (0..ms.len())
+            .filter(|&k| k != i && nature(k).is_some_and(soumise) && sens[k] == sens[i])
+            .filter(|&k| k + 1 == i || i + 1 == k || (jour(i).is_some() && jour(k) == jour(i)))
+            .filter(|&k| ms[k].mouvement.as_ref().is_some_and(|f| ferme(t, f)))
+            .collect();
+        candidates.push(c);
+    }
+    // Un couplage : chaque TVA à une base distincte (recherche exhaustive, bornée par les
+    // lignes de TVA d'un relevé).
+    fn couple(rang: usize, c: &[Vec<usize>], prises: &mut Vec<usize>) -> bool {
+        if rang == c.len() {
+            return true;
+        }
+        for &k in &c[rang] {
+            if !prises.contains(&k) {
+                prises.push(k);
+                if couple(rang + 1, c, prises) {
+                    return true;
+                }
+                prises.pop();
+            }
+        }
+        false
+    }
+    Some(couple(0, &candidates, &mut Vec::new()))
 }
 
 /// L'en-tête de la pièce : la date d'édition (une date au-dessus du tableau, sous ou à côté

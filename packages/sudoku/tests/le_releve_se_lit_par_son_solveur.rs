@@ -170,10 +170,11 @@ fn lignes_du_jasmin() -> Vec<Ligne> {
             Some(("2 500,000", 2_500_000)),
             None,
         ),
+        // « VT » seul dit le virement (énoncé du 20 décembre 2026).
         l(
             "02",
-            "VIR.ORDON",
-            "VT SALAIRE NOV",
+            "VT LOYER DEC",
+            "",
             Some(("4 596,404", 4_596_404)),
             None,
         ),
@@ -366,6 +367,8 @@ fn le_releve_du_jasmin_se_ferme_et_se_structure() {
         "BANQUE DU JASMIN",
         "{o:#}"
     );
+    // Le code 99 du RIB est fictif (absent des banques du pack) : l'enseigne imprimée reste
+    // seule, sans nom déduit du code.
     assert_eq!(champ(&o, "banque_nom")["statut"], "conforme");
     // Les preuves jouées.
     for (p, v) in [
@@ -407,10 +410,7 @@ fn le_releve_du_jasmin_se_ferme_et_se_structure() {
     assert_eq!(ligne(0)["ligne_debit"]["statut"], "prouve");
     assert_eq!(ligne(0)["ligne_sens"]["valeur"], "debit");
     assert_eq!(ligne(1)["ligne_nature"]["valeur"], "virement");
-    assert_eq!(
-        ligne(1)["ligne_libelle_complementaire"]["valeur"],
-        "VT SALAIRE NOV"
-    );
+    assert_eq!(ligne(1)["ligne_libelle"]["valeur"], "VT LOYER DEC");
     assert_eq!(ligne(2)["ligne_credit"]["valeur"], "4750000");
     assert_eq!(ligne(2)["ligne_libelle"]["valeur"], "BIJOUTERIE ESSAI");
     assert_eq!(ligne(2)["ligne_nature"]["valeur"], "virement");
@@ -425,7 +425,9 @@ fn le_releve_du_jasmin_se_ferme_et_se_structure() {
     assert_eq!(ligne(8)["ligne_reference"]["valeur"], "5672207313391187");
     assert_eq!(ligne(13)["ligne_nature"]["valeur"], "cotisation_sociale");
     assert_eq!(ligne(14)["ligne_nature"]["valeur"], "frais_tenue_compte");
-    // Des codes que le lexique ne connaît pas (INCERTAIN) : aucune nature inventée.
+    // Des chaînes opaques sans mot reconnu : libellé brut, aucune nature forcée.
+    assert_eq!(ligne(11)["ligne_libelle"]["valeur"], "TSTG 112233");
+    assert_eq!(ligne(12)["ligne_libelle"]["valeur"], "TOOR 445566");
     assert!(ligne(11)["ligne_nature"].is_null(), "TSTG : {}", ligne(11));
     assert!(ligne(12)["ligne_nature"].is_null(), "TOOR : {}", ligne(12));
     assert_eq!(ligne(11)["ligne_reference"]["valeur"], "112233");
@@ -850,4 +852,110 @@ fn un_nombre_d_operations_qui_ne_compte_pas_les_lignes_casse_la_preuve() {
     let o = lire(&jasmin_et_son_compte("19."), json!({}));
     assert!(aucun_prouve(&o), "{o:#}");
     assert_eq!(champ(&o, "nombre_operations")["statut"], "signale");
+}
+
+/// Une charte à totaux qui reprennent l'ancien solde, et au nouveau solde imprimé SOUS son
+/// étiquette bilingue (puis « au JJ/MM/AAAA ») ; des TVA imprimées avant leur commission, le
+/// même jour ; des codes collés par une barre (« CION/VIRT »). Pièce fictive (code 99).
+fn charte_des_oliviers(tva_p1: (&str, i64), total_credits: (&str, i64)) -> Vec<Value> {
+    let mut p = Piece::new();
+    p.mots("RELEVÉ DE COMPTE", 0.50, 0.04);
+    p.mots("DU", 0.50, 0.06);
+    p.date("01/09/2026", "2026-09-01", 0.53, 0.06);
+    p.mots("au", 0.62, 0.06);
+    p.date("30/09/2026", "2026-09-30", 0.65, 0.06);
+    let y0 = 0.20;
+    p.mot("DATE", 0.10, 0.14, y0);
+    p.mot("LIBELLÉ/RÉFÉRENCE", 0.26, 0.42, y0);
+    p.mot("VALEUR", 0.52, 0.58, y0);
+    p.mot("DÉBIT", 0.66, 0.71, y0);
+    p.mot("CRÉDIT", 0.84, 0.89, y0);
+    let mut y = 0.23;
+    p.mots("Solde au", 0.17, y);
+    p.date("31/08/2026", "2026-08-31", 0.24, y);
+    p.montant("1 000,000", 1_000_000, 0.943, y);
+    let lignes: [(&str, &str, &str, i64); 7] = [
+        ("11/09/2026", "CION/VIRT INTERNET", "2,856", 2_856),
+        ("11/09/2026", "VIRINT FAV/PRESTATAIRE", "179,500", 179_500),
+        ("14/09/2026", "TVA SUR SERVICE P2P3 09/26", "1,235", 1_235),
+        ("14/09/2026", "CION SERVICE P1 09/26", "12,500", 12_500),
+        ("14/09/2026", "CION SERVICE P2P3 09/26", "6,500", 6_500),
+        ("14/09/2026", "TVA SUR SERVICE P1 09/26", tva_p1.0, tva_p1.1),
+        (
+            "22/09/2026",
+            "PLV REGLE DE LA DECLARATION",
+            "30,000",
+            30_000,
+        ),
+    ];
+    for (d, lib, m, v) in lignes {
+        y += 0.02;
+        let iso = format!("{}-{}-{}", &d[6..], &d[3..5], &d[..2]);
+        p.date(d, &iso, 0.10, y);
+        p.mots(lib, 0.17, y);
+        p.date(d, &iso, 0.52, y);
+        p.montant(m, v, 0.765, y);
+    }
+    let debits: i64 = 2_856 + 179_500 + 1_235 + 12_500 + 6_500 + tva_p1.1 + 30_000;
+    y += 0.025;
+    p.mot("TOTAUX", 0.485, 0.547, y);
+    p.mot("الجملة", 0.56, 0.59, y);
+    p.montant(&format_mille(debits), debits, 0.765, y);
+    p.montant(total_credits.0, total_credits.1, 0.943, y);
+    y += 0.04;
+    p.mots("RELEVÉ D'IDENTITÉ BANCAIRE", 0.10, y);
+    p.mot("SOLDE", 0.462, 0.496, y);
+    p.mot("الجديد", 0.503, 0.543, y);
+    p.mot("الرصيد", 0.55, 0.59, y);
+    y += 0.016;
+    let solde = 1_000_000 - debits;
+    p.montant(&format_mille(solde), solde, 0.943, y);
+    y += 0.016;
+    p.mot("au", 0.47, 0.485, y);
+    p.date("30/09/2026", "2026-09-30", 0.49, y);
+    p.jetons
+}
+
+#[test]
+fn les_totaux_qui_reprennent_l_ancien_solde_et_le_solde_sous_son_etiquette_se_prouvent() {
+    let o = lire(
+        &charte_des_oliviers(("2,375", 2_375), ("1 000,000", 1_000_000)),
+        json!({}),
+    );
+    assert_eq!(o["statut"], "prouve", "{o:#}");
+    for p in ["P01", "P02", "P14"] {
+        assert_eq!(o["preuves"][p], "ferme", "{p} : {o:#}");
+    }
+    assert_eq!(champ(&o, "solde_final")["valeur"], "765034", "{o:#}");
+    assert_eq!(champ(&o, "solde_final")["statut"], "prouve");
+    assert_eq!(champ(&o, "solde_final_date")["valeur"], "2026-09-30");
+    assert_eq!(champ(&o, "total_credits")["statut"], "prouve");
+    let lignes = o["lignes"].as_array().unwrap();
+    let nature = |i: usize| lignes[i]["ligne_nature"]["valeur"].clone();
+    // La première forme du libellé l'emporte, une barre sépare deux mots.
+    assert_eq!(nature(0), "commission");
+    assert_eq!(nature(1), "virement");
+    assert_eq!(nature(2), "tva");
+    assert_eq!(nature(3), "commission");
+    assert_eq!(nature(5), "tva");
+    assert_eq!(nature(6), "prelevement");
+}
+
+#[test]
+fn une_tva_sans_sa_base_du_jour_casse_p14() {
+    // 2,385 n'est 19 % d'aucune commission du jour : P14 casse, rien n'est inventé.
+    let o = lire(
+        &charte_des_oliviers(("2,385", 2_385), ("1 000,000", 1_000_000)),
+        json!({}),
+    );
+    assert_eq!(o["preuves"]["P14"], "casse", "{o:#}");
+}
+
+#[test]
+fn des_totaux_qui_ne_tiennent_ni_avec_ni_sans_l_ancien_solde_ne_prouvent_rien() {
+    let o = lire(
+        &charte_des_oliviers(("2,375", 2_375), ("1 000,001", 1_000_001)),
+        json!({}),
+    );
+    assert!(aucun_prouve(&o), "{o:#}");
 }

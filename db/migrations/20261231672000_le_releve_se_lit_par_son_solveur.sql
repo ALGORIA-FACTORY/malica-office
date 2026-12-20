@@ -38,18 +38,25 @@
 --
 -- ============================================================ CE QUI EST INCERTAIN
 --
--- - Codes banque : aucun texte de la BCT ni du CBF n'a pu être lu (la codification du CBF,
+-- - Codes banque : la liste des 23 codes est un énoncé interne du 20 décembre 2026 ; aucun
+--   texte de la BCT ni du CBF n'a pu être lu (la codification du CBF,
 --   https://www.cbf.org.tn/wp-content/uploads/2022/08/Codification-des-Agences-Bancaires.pdf,
---   ne s'est pas ouverte le 19 décembre 2026). La table vient d'une page publique non officielle
---   (https://combium.tn/verifier-rib, consultée le 19 décembre 2026), recoupée pour les noms par
---   la liste des banques participantes de SIBTEL. Chaque ligne est `incertain` et
---   `defaut_a_valider` : un nom de banque tiré du SEUL code se rend « déduit », jamais lu.
--- - Clé du RIB : 97 − (18 premiers chiffres × 100 mod 97), donnée par la même page sans texte
---   officiel : `effet = avertit`, `incertain`.
--- - Abréviations : VT, TSTG et TOOR, relevées sur le cas 137, n'ont pas de sens établi : elles
---   ne sont pas écrites (une nature devinée serait une fausse qualification).
--- - Natures soumises à la TVA : commissions et frais ; les agios ne le sont pas ici (INCERTAIN,
---   à arrêter par l'expert).
+--   ne s'est pas ouverte le 19 décembre 2026). Elle diverge d'une page publique non officielle
+--   (https://combium.tn/verifier-rib, 19 décembre 2026) sur Wifak (47 contre 38) et sur 00
+--   (la BCT, absente ici). Chaque ligne est `incertain` et `defaut_a_valider` : un nom de banque
+--   tiré du SEUL code se rend « déduit », jamais lu ; un code inconnu ou fictif (99) laisse
+--   l'enseigne imprimée seule.
+-- - Clé du RIB : K = 97 − ((N18 × 100) mod 97), soit N20 mod 97 = 0 (énoncé interne du
+--   20 décembre 2026, cohérent avec l'IBAN TN59 + RIB) ; le texte de référence (circulaire BCT
+--   n° 91-22 / norme SIBTEL, référence exacte à vérifier) n'est pas versé dans `legal.*` :
+--   `effet = avertit`, `incertain`, `defaut_a_valider`.
+-- - Abréviations : VT se lit « virement » (énoncé interne du 20 décembre 2026). TSTG et TOOR,
+--   relevées sur le cas 137, sont des chaînes du jeu fictif : elles ne sont pas écrites ; une
+--   chaîne opaque sans mot reconnu reste un libellé brut, sans nature forcée.
+-- - TVA sur les frais : commissions et frais soumis (19 % au barème en base) ; les intérêts
+--   (agios) exonérés en principe, mais une ligne « agios » peut mêler intérêts et commissions :
+--   elle reste `incertain`, et sa TVA n'est prouvée que par une ligne T.V.A adjacente qui ferme
+--   à base × taux (P14). Le tableau A n'est pas versé dans `legal.*` au 20 décembre 2026.
 --
 -- _Gardé par_ packages/sudoku/tests/le_releve_se_lit_par_son_solveur.rs et
 -- apps/api/src/malica/lecture/le-releve-se-lit-par-son-solveur.test.ts
@@ -213,7 +220,8 @@ select p.id, v.code, v.tva, v.fondement, v.source, 'defaut_a_valider', date '202
     'pratique : frais bancaires, soumis à la TVA au taux du barème ; à arrêter par l''expert',
     'incertain'),
    ('agios', false,
-    'pratique : intérêts débiteurs ; leur assujettissement n''est pas établi ici (INCERTAIN)',
+    'pratique : intérêts débiteurs, exonérés en principe ; une ligne « agios » peut porter des '
+    'commissions taxables : incertain, la TVA ne se prouve que par une ligne T.V.A qui ferme',
     'incertain'),
    ('tva', false, 'pratique : la TVA prélevée sur une commission ou des frais', 'pratique'),
    ('cotisation_sociale', false, 'pratique : cotisation sociale prélevée (CNSS)', 'pratique'),
@@ -280,18 +288,21 @@ select p.id, 'nature_operation_bancaire', v.code, v.forme,
        'pratique — abréviations des relevés bancaires (19 décembre 2026)', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   ('virement', 'VIR'), ('virement', 'VIRT'), ('virement', 'VIREMENT'),
+   ('virement', 'VIR'), ('virement', 'VIRT'), ('virement', 'VT'), ('virement', 'VIRINT'), ('virement', 'VIREMENT'),
    ('virement', 'VIR ORDON'), ('virement', 'VIR RECU'), ('virement', 'VIR EMIS'),
    ('virement', 'IB VIR'), ('virement', 'TRF'), ('virement', 'TRANSFER'), ('virement', 'WIRE'),
-   ('virement', 'SWIFT'), ('virement', 'SEPA'), ('virement', 'تحويل'),
-   ('prelevement', 'PRLV'), ('prelevement', 'PRELEVEMENT'), ('prelevement', 'PRLV SEPA'),
+   ('virement', 'SWIFT'), ('virement', 'SEPA'), ('virement', 'STANDING ORDER'),
+   ('virement', 'تحويل'),
+   ('prelevement', 'PRLV'), ('prelevement', 'PLV'), ('prelevement', 'PRELEVEMENT'), ('prelevement', 'PRLV SEPA'),
    ('prelevement', 'DD'), ('prelevement', 'SDD'), ('prelevement', 'DIRECT DEBIT'),
    ('prelevement', 'اقتطاع'),
    ('paiement_carte', 'TPE'), ('paiement_carte', 'POS'), ('paiement_carte', 'CB'),
    ('paiement_carte', 'PAIEMENT CARTE'), ('paiement_carte', 'CARD PAYMENT'),
+   ('paiement_carte', 'POS PURCHASE'),
    ('retrait_especes', 'RETRAIT'), ('retrait_especes', 'RETRAIT DAB'),
    ('retrait_especes', 'DAB'), ('retrait_especes', 'GAB'), ('retrait_especes', 'ATM'),
-   ('retrait_especes', 'CASH WITHDRAWAL'), ('retrait_especes', 'سحب'),
+   ('retrait_especes', 'CASH WITHDRAWAL'), ('retrait_especes', 'CASH WDL'),
+   ('retrait_especes', 'سحب'),
    ('versement_especes', 'VERSEMENT'), ('versement_especes', 'VERSEMENT ESPECES'),
    ('versement_especes', 'VE GUICHET'), ('versement_especes', 'CASH DEP'),
    ('versement_especes', 'CASH DEPOSIT'), ('versement_especes', 'إيداع'),
@@ -302,6 +313,7 @@ select p.id, 'nature_operation_bancaire', v.code, v.forme,
    ('effet', 'EFFET'), ('effet', 'LCN'), ('effet', 'LETTRE DE CHANGE'), ('effet', 'كمبيالة'),
    ('impaye', 'IMPAYE'), ('impaye', 'REJET'), ('impaye', 'UNPAID'),
    ('commission', 'COMMISSION'), ('commission', 'COM'), ('commission', 'COMM'),
+   ('commission', 'CION'),
    ('commission', 'FEE'), ('commission', 'FEES'), ('commission', 'عمولة'),
    ('frais_tenue_compte', 'FRAIS TENUE CPTE'), ('frais_tenue_compte', 'FRAIS TENUE COMPTE'),
    ('frais_tenue_compte', 'FRAIS TENUE DE COMPTE'),
@@ -347,16 +359,15 @@ create policy ref_banques_sel on ref.banques for select to authenticated using (
 insert into ref.banques
   (pack_version_id, code_banque, nom, enseignes, fondement, source_fondement, statut, valid_from)
 select p.id, v.code, v.nom, v.enseignes,
-       'Code banque relevé sur https://combium.tn/verifier-rib (page non officielle, consultée '
-       'le 19 décembre 2026) ; nom recoupé par la liste des banques participantes de SIBTEL. '
-       'À vérifier sur la codification du CBF.',
+       'Code banque donné par un énoncé interne du 20 décembre 2026, sans texte officiel lu. '
+       'À vérifier sur la codification SIBTEL / BCT (liste des participants) et du CBF.',
        'incertain', 'defaut_a_valider', date '2026-01-01'
   from ref.jurisdiction_packs p
  cross join (values
-   ('00', 'Banque Centrale de Tunisie', array['Banque Centrale de Tunisie', 'BCT']::text[]),
    ('01', 'Arab Tunisian Bank', array['Arab Tunisian Bank', 'ATB']::text[]),
+   ('02', 'Banque Franco-Tunisienne', array['Banque Franco-Tunisienne', 'BFT']::text[]),
    ('03', 'Banque Nationale Agricole', array['Banque Nationale Agricole', 'BNA']::text[]),
-   ('04', 'Attijari bank', array['Attijari bank', 'Attijari']::text[]),
+   ('04', 'Attijari Bank', array['Attijari Bank', 'Attijari']::text[]),
    ('05', 'Banque de Tunisie', array['Banque de Tunisie', 'BT']::text[]),
    ('07', 'Amen Bank', array['Amen Bank']::text[]),
    ('08', 'Banque Internationale Arabe de Tunisie',
@@ -364,18 +375,19 @@ select p.id, v.code, v.nom, v.enseignes,
    ('10', 'Société Tunisienne de Banque', array['Société Tunisienne de Banque', 'STB']::text[]),
    ('11', 'Union Bancaire pour le Commerce et l''Industrie', array['UBCI']::text[]),
    ('12', 'Union Internationale de Banques', array['Union Internationale de Banques', 'UIB']::text[]),
-   ('14', 'Banque de l''Habitat', array['Banque de l''Habitat', 'BH Bank', 'BH']::text[]),
+   ('14', 'BH Bank', array['BH Bank', 'Banque de l''Habitat', 'BH']::text[]),
    ('16', 'Citibank', array['Citibank']::text[]),
-   ('17', 'Office National des Postes', array['La Poste Tunisienne', 'CCP']::text[]),
-   ('20', 'Banque Tuniso-Koweitienne', array['BTK']::text[]),
-   ('21', 'STUSID Bank', array['STUSID', 'TSB']::text[]),
-   ('23', 'QNB Tunisia', array['QNB']::text[]),
+   ('17', 'La Poste Tunisienne', array['La Poste Tunisienne', 'CCP']::text[]),
+   ('20', 'BTK Bank', array['BTK Bank', 'BTK']::text[]),
+   ('21', 'Tunisian Saudi Bank', array['Tunisian Saudi Bank', 'TSB', 'STUSID']::text[]),
+   ('23', 'QNB Tunisia', array['QNB Tunisia', 'QNB']::text[]),
    ('24', 'Banque Tunisienne d''Exportation', array['BTE']::text[]),
    ('25', 'Banque Zitouna', array['Banque Zitouna', 'Zitouna']::text[]),
    ('26', 'Banque Tuniso-Libyenne', array['BTL']::text[]),
-   ('28', 'Arab Banking Corporation', array['ABC']::text[]),
-   ('32', 'Al Baraka Bank Tunisia', array['Al Baraka']::text[]),
-   ('38', 'Wifak International Bank', array['Wifak']::text[])
+   ('28', 'Bank ABC', array['Bank ABC', 'ABC']::text[]),
+   ('29', 'Banque de Financement des Petites et Moyennes Entreprises', array['BFPME']::text[]),
+   ('32', 'Al Baraka Bank', array['Al Baraka Bank', 'Al Baraka']::text[]),
+   ('47', 'Wifak International Bank', array['Wifak International Bank', 'Wifak']::text[])
  ) as v(code, nom, enseignes)
  where p.jurisdiction = 'TN' and p.version = '2026.1';
 
@@ -422,9 +434,10 @@ select p.id, v.kind, null, 97, null, v.effet, 'defaut_a_valider', v.source, v.fo
     'ISO 13616 / ISO 7064 (MOD 97-10) : algorithme public de l''IBAN. Un IBAN qui ne passe pas '
     'n''est pas un IBAN (arbitrage 5 du 19 décembre 2026).'),
    ('rib', 'avertit', 'incertain', 'cle_rib_mod97',
-    'Clé = 97 − (18 premiers chiffres × 100 mod 97), donnée par https://combium.tn/verifier-rib '
-    '(page non officielle, 19 décembre 2026) ; aucun texte de la BCT lu. Elle avertit, ne bloque '
-    'pas (arbitrage 5 du 19 décembre 2026).')
+    'Clé K = 97 − ((N18 × 100) mod 97), soit N20 mod 97 = 0 (énoncé interne du 20 décembre '
+    '2026, cohérent avec l''IBAN TN59 + RIB). Texte de référence non versé dans legal.* : '
+    'circulaire BCT n° 91-22 / norme SIBTEL, référence exacte à vérifier. Elle avertit, ne '
+    'bloque pas, tant que ce texte n''est pas versé.')
  ) as v(kind, effet, source, algorithme, fondement)
  where p.jurisdiction = 'TN' and p.version = '2026.1';
 

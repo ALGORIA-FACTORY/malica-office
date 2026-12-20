@@ -38,6 +38,17 @@ describe("la clé de contrôle d'un identifiant bancaire", () => {
     }
   });
 
+  it("la clé du RIB tient exactement quand les 20 chiffres valent 0 modulo 97", () => {
+    // K = 97 − ((N18 × 100) mod 97) ⇔ N20 mod 97 = 0, clés 01 à 97.
+    for (const corps of ["990010000012345678", "082040000000000001", "010000000000000000"]) {
+      for (let k = 0; k <= 99; k++) {
+        const rib = corps + String(k).padStart(2, "0");
+        const zero = BigInt(rib) % 97n === 0n;
+        expect(cleDeControle(rib, RIB)).toBe(zero ? "conforme" : "discordante");
+      }
+    }
+  });
+
   it("un RIB fictif tunisien devient un IBAN qui passe", () => {
     const corps = "990010000012345678";
     const rib = corps + cleAttendue(corps);

@@ -384,6 +384,7 @@
         {
           "code": "commission",
           "formes": [
+            "CION",
             "COM",
             "COMM",
             "COMMISSION",
@@ -459,6 +460,7 @@
             "Card payment",
             "PAIEMENT CARTE",
             "POS",
+            "POS PURCHASE",
             "Paiement par carte",
             "TPE",
             "paiement_carte",
@@ -471,6 +473,7 @@
             "DD",
             "DIRECT DEBIT",
             "Direct debit",
+            "PLV",
             "PRELEVEMENT",
             "PRLV",
             "PRLV SEPA",
@@ -497,6 +500,7 @@
           "code": "retrait_especes",
           "formes": [
             "ATM",
+            "CASH WDL",
             "CASH WITHDRAWAL",
             "Cash withdrawal",
             "DAB",
@@ -546,6 +550,7 @@
           "formes": [
             "IB VIR",
             "SEPA",
+            "STANDING ORDER",
             "SWIFT",
             "TRANSFER",
             "TRF",
@@ -555,7 +560,9 @@
             "VIR ORDON",
             "VIR RECU",
             "VIREMENT",
+            "VIRINT",
             "VIRT",
+            "VT",
             "Virement",
             "WIRE",
             "virement",
