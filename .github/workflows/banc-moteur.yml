@@ -47,13 +47,18 @@ on:
         description: "Le dossier du jeu de factures (ex. outils/jeu-factures-tunisie-photos)"
         required: false
         default: "outils/jeu-factures-tunisie"
+      genre:
+        description: "Le genre du corpus lu dans « jeu » : factures-tunisie (les 100 factures) ou algoria (outils/jeu-algoria, pièces hors facture comprises)"
+        type: choice
+        options: [factures-tunisie, algoria]
+        default: factures-tunisie
       ombre:
         description: "Une passe d'ombre à mesurer (ex. reconciliation_globale), ou plusieurs séparées par des virgules (effet combiné) : allumées dans la base du banc, puis promues ; vide : aucune"
         required: false
         default: ""
 
 concurrency:
-  group: banc-moteur-${{ github.ref }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}-${{ inputs.ombre }}
+  group: banc-moteur-${{ github.ref }}-${{ inputs.genre }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}-${{ inputs.ombre }}
   cancel-in-progress: false
 
 jobs:
@@ -167,7 +172,7 @@ jobs:
           set +e
           node --experimental-strip-types --no-warnings \
             apps/api/src/malica/lecture/banc-sans-ia.ts \
-            --corpus factures-tunisie:${{ inputs.jeu || 'outils/jeu-factures-tunisie' }} \
+            --corpus ${{ inputs.genre || 'factures-tunisie' }}:${{ inputs.jeu || 'outils/jeu-factures-tunisie' }} \
             --cache sortie/releves --entrees sortie/entrees $cas \
             --sortie sortie/banc.json > sortie/banc.md 2> sortie/banc.err
           code=$?
@@ -243,7 +248,7 @@ jobs:
           banc() {
             node --experimental-strip-types --no-warnings \
               apps/api/src/malica/lecture/banc-sans-ia.ts \
-              --corpus factures-tunisie:$JEU --cache sortie/releves $opts "$@"
+              --corpus ${{ inputs.genre || 'factures-tunisie' }}:$JEU --cache sortie/releves $opts "$@"
           }
           set +e
           banc --sortie sortie/ombre/allumee.json > sortie/ombre/allumee.md 2> sortie/ombre/allumee.err
