@@ -22,6 +22,7 @@ import { compteDEssai } from "./compte-d-essai.ts";
 import {
   BASE_CONFIGUREE,
   monterUneSociete,
+  saisirLaClotureDEssai,
   type Personne,
   type SocieteDEssai,
 } from "./circuit-d-essai.ts";
@@ -33,6 +34,7 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
 
   before(async () => {
     s = await monterUneSociete(`matrice-${Date.now()}`);
+    await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
   });
 
   after(async () => {

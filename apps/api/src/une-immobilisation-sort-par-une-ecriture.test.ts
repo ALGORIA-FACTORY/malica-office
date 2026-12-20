@@ -11,7 +11,12 @@ import { after, before, describe, it } from "node:test";
 
 import { computeAmortissement, sortieDuPlan } from "@malica/socle";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 
 describe("une immobilisation sort par une écriture", { skip: !BASE_CONFIGUREE }, () => {
@@ -74,6 +79,7 @@ describe("une immobilisation sort par une écriture", { skip: !BASE_CONFIGUREE }
 
   before(async () => {
     s = await monterUneSociete(`immo-${Date.now()}`);
+    await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     const { rows } = await s.admin.query<{
       id: string;
       immo: string;

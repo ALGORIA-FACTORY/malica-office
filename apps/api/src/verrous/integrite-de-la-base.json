@@ -212,16 +212,7 @@
     }
   },
   "litteraux_des_fonctions": {
-    "public.cabinet_calendrier_lire : fin d'année": "Borne légitime : le calendrier des obligations déclaratives d'une année civile (1er janvier – 31 décembre), pas la clôture d'un exercice comptable.",
-    "public.export_exercices_lire : fin d'année": "DETTE R4 (audit du 16 décembre 2026) : repli au 31 décembre quand la société n'a pas saisi sa clôture (R4-5). À lire dans identity.fiches_fiscales, sans repli silencieux.",
-    "public.immo_depreciation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
-    "public.immo_dotation_constater : fin d'année": "DETTE R4 (audit du 16 décembre 2026) : l'exercice est supposé civil, clos au 31 décembre (R4-3). À lire dans identity.fiches_fiscales.",
-    "public.immo_dotation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
-    "public.immo_sortir : journal OD": "DETTE R4 (audit du 16 décembre 2026) : journal des opérations diverses écrit dans l'insert de socle.ecritures (R4-1). À lire au pack, comme app.compte_du_role le fait pour les comptes.",
-    "public.immo_sortir : journal VEN": "DETTE R4 (audit du 16 décembre 2026) : journal des ventes écrit dans l'insert de socle.ecritures (R4-1). À lire au pack, comme app.compte_du_role le fait pour les comptes.",
-    "public.stocks_depreciation_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
-    "public.stocks_inventaire_constater : journal OD": "DETTE R4 (audit du 16 décembre 2026) : `p_journal default 'OD'`, que l'API ne passe jamais (R4-2). Le journal se lit au pack, p_journal reste une surcharge explicite.",
-    "ref.retenues_au_reglement : pourcentage": "DETTE R4 (audit du 16 décembre 2026) : libellés figés qui disent le taux et l'article (« 1,5 % art. 52-I-g ») alors que le taux vient de ref.fiscal_parameters (R4-4). Le libellé doit venir du même référentiel."
+    "public.cabinet_calendrier_lire : fin d'année": "Borne légitime : le calendrier des obligations déclaratives d'une année civile (1er janvier – 31 décembre), pas la clôture d'un exercice comptable."
   },
   "titres_de_page_figes": {
     "apps/web/src/routes/__root.tsx": "Malica Office",

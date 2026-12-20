@@ -19,7 +19,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import { documentsAImprimer } from "./bibliotheque.ts";
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
@@ -42,6 +47,7 @@ describe("une société archivée se lit et ne s'écrit plus", { skip: !BASE_CON
   before(async () => {
     const marque = `archivee-${Date.now()}`;
     s = await monterUneSociete(marque);
+    await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     operateur = (await compteDEssai(`${marque}-tour@essai.local`, "MotDePasseTresLong2026!"))!;
     assert.ok(operateur);
     await s.admin.query(`insert into app.platform_operators (user_id, note) values ($1, $2)`, [
