@@ -97,6 +97,15 @@ begin
   v_cloture := app.cloture_de_l_exercice(v_tenant, p_exercice);
   v_debut := app.cloture_de_l_exercice(v_tenant, p_exercice - 1) + 1;
 
+  -- Le plan d'amortissement (computeAmortissement, Socle) découpe par année civile. Tant qu'il
+  -- ne suit pas la clôture du dossier, une dotation d'exercice décalé couvrirait d'autres mois
+  -- que ceux de sa date : la base refuse plutôt que de passer une écriture fausse.
+  if v_debut <> date_trunc('year', v_debut)::date then
+    raise exception '%', app.refus_avec_valeurs('refus.immo.exercice_decale',
+                                                'exercice', (p_exercice)::text, 'debut', v_debut::text)
+      using errcode = '22023', hint = 'immo.exercice_decale';
+  end if;
+
   if v_debut > current_date then
     raise exception '%', app.refus_avec_valeurs('refus.immo.exercice_a_venir',
                                                 'exercice', (p_exercice)::text, 'debut', v_debut::text)

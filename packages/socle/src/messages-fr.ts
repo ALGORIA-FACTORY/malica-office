@@ -3095,6 +3095,8 @@ export const fr = {
   "refus.immo.exercice_a_venir":
     "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du {debut}.",
   "refus.immo.date_hors_exercice": "La date de la dotation doit tomber dans l’exercice {exercice}.",
+  "refus.immo.exercice_decale":
+    "Le plan d’amortissement suit l’année civile, et l’exercice {exercice} commence le {debut} : la dotation d’un exercice décalé n’est pas encore prise en charge.",
   "refus.exercice.cloture_inconnue":
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":

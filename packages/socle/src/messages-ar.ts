@@ -2866,6 +2866,8 @@ export const ar: Dict = {
   "refus.immo.exercice_a_venir":
     "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من {debut}.",
   "refus.immo.date_hors_exercice": "يجب أن يقع تاريخ القسط داخل السنة المحاسبية {exercice}.",
+  "refus.immo.exercice_decale":
+    "جدول الاستهلاك يتبع السنة المدنية، والسنة المحاسبية {exercice} تبدأ في {debut}: قسط الاستهلاك لسنة محاسبية غير مدنية غير مدعوم بعد.",
   "refus.exercice.cloture_inconnue":
     "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية للملف: أدخله أولًا.",
   "refus.journal.role_absent":

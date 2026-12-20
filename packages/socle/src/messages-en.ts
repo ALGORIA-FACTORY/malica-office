@@ -3001,6 +3001,8 @@ export const en: Dict = {
   "refus.immo.exercice_a_venir":
     "Year {exercice} is not open yet: its depreciation is recorded from {debut}.",
   "refus.immo.date_hors_exercice": "The depreciation date must fall within year {exercice}.",
+  "refus.immo.exercice_decale":
+    "The depreciation schedule follows the calendar year, and fiscal year {exercice} starts on {debut}: depreciation for a non-calendar fiscal year is not supported yet.",
   "refus.exercice.cloture_inconnue":
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":
