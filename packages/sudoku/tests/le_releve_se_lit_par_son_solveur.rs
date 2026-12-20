@@ -858,6 +858,12 @@ fn un_nombre_d_operations_qui_ne_compte_pas_les_lignes_casse_la_preuve() {
 /// étiquette bilingue (puis « au JJ/MM/AAAA ») ; des TVA imprimées avant leur commission, le
 /// même jour ; des codes collés par une barre (« CION/VIRT »). Pièce fictive (code 99).
 fn charte_des_oliviers(tva_p1: (&str, i64), total_credits: (&str, i64)) -> Vec<Value> {
+    oliviers(tva_p1, total_credits, false)
+}
+
+/// La même charte, ses totaux écrits un par rangée sous le tableau (« Total des débits »), le
+/// montant dans la dernière colonne.
+fn oliviers(tva_p1: (&str, i64), total_credits: (&str, i64), un_par_rangee: bool) -> Vec<Value> {
     let mut p = Piece::new();
     p.mots("RELEVÉ DE COMPTE", 0.50, 0.04);
     p.mots("DU", 0.50, 0.06);
@@ -881,12 +887,7 @@ fn charte_des_oliviers(tva_p1: (&str, i64), total_credits: (&str, i64)) -> Vec<V
         ("14/09/2026", "CION SERVICE P1 09/26", "12,500", 12_500),
         ("14/09/2026", "CION SERVICE P2P3 09/26", "6,500", 6_500),
         ("14/09/2026", "TVA SUR SERVICE P1 09/26", tva_p1.0, tva_p1.1),
-        (
-            "22/09/2026",
-            "PLV REGLE DE LA DECLARATION",
-            "30,000",
-            30_000,
-        ),
+        ("22/09/2026", "PLV DECLARATION 09/2026", "30,000", 30_000),
     ];
     for (d, lib, m, v) in lignes {
         y += 0.02;
@@ -898,10 +899,18 @@ fn charte_des_oliviers(tva_p1: (&str, i64), total_credits: (&str, i64)) -> Vec<V
     }
     let debits: i64 = 2_856 + 179_500 + 1_235 + 12_500 + 6_500 + tva_p1.1 + 30_000;
     y += 0.025;
-    p.mot("TOTAUX", 0.485, 0.547, y);
-    p.mot("الجملة", 0.56, 0.59, y);
-    p.montant(&format_mille(debits), debits, 0.765, y);
-    p.montant(total_credits.0, total_credits.1, 0.943, y);
+    if un_par_rangee {
+        p.mots("Total des débits", 0.72, y);
+        p.montant(&format_mille(debits), debits, 0.943, y);
+        y += 0.02;
+        p.mots("Total des crédits", 0.72, y);
+        p.montant(total_credits.0, total_credits.1, 0.943, y);
+    } else {
+        p.mot("TOTAUX", 0.485, 0.547, y);
+        p.mot("الجملة", 0.56, 0.59, y);
+        p.montant(&format_mille(debits), debits, 0.765, y);
+        p.montant(total_credits.0, total_credits.1, 0.943, y);
+    }
     y += 0.04;
     p.mots("RELEVÉ D'IDENTITÉ BANCAIRE", 0.10, y);
     p.mot("SOLDE", 0.462, 0.496, y);
@@ -939,6 +948,8 @@ fn les_totaux_qui_reprennent_l_ancien_solde_et_le_solde_sous_son_etiquette_se_pr
     assert_eq!(nature(3), "commission");
     assert_eq!(nature(5), "tva");
     assert_eq!(nature(6), "prelevement");
+    // « 09/2026 » est un mois, pas une référence.
+    assert!(lignes[6]["ligne_reference"].is_null(), "{}", lignes[6]);
 }
 
 #[test]
@@ -958,4 +969,16 @@ fn des_totaux_qui_ne_tiennent_ni_avec_ni_sans_l_ancien_solde_ne_prouvent_rien() 
         json!({}),
     );
     assert!(aucun_prouve(&o), "{o:#}");
+}
+
+#[test]
+fn un_total_par_rangee_sous_le_tableau_se_lit_quelle_que_soit_sa_colonne() {
+    let o = lire(
+        &oliviers(("2,375", 2_375), ("1 000,000", 1_000_000), true),
+        json!({}),
+    );
+    assert_eq!(o["statut"], "prouve", "{o:#}");
+    assert_eq!(champ(&o, "total_debits")["valeur"], "234966", "{o:#}");
+    assert_eq!(champ(&o, "total_debits")["statut"], "prouve");
+    assert_eq!(champ(&o, "total_credits")["statut"], "prouve");
 }

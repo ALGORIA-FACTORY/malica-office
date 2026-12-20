@@ -456,6 +456,7 @@
           "code": "paiement_carte",
           "formes": [
             "CARD PAYMENT",
+            "CARTE",
             "CB",
             "Card payment",
             "PAIEMENT CARTE",

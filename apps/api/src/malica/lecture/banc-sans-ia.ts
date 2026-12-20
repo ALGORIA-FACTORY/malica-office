@@ -1022,8 +1022,15 @@ export async function mesurerLaPiece(
     ...base,
     ...commun,
     sudokuMs,
-    issue: sortie.issue,
-    raison: sortie.raison ?? null,
+    // Un relevé se juge par son solveur (sa fermeture), pas par la grille de la facture.
+    issue: typee?.releve
+      ? typee.releve.statut === "prouve"
+        ? "prouvee"
+        : typee.releve.statut === "signale"
+          ? "signalee"
+          : "aucune"
+      : sortie.issue,
+    raison: typee?.releve ? (typee.releve.raison ?? null) : (sortie.raison ?? null),
     sens: {
       attendu: piece.sens,
       lu: sensLu,

@@ -885,7 +885,20 @@ fn ancre_de_la_rangee(jetons: &[&Jeton], lx: &Lexique) -> Option<(GenreDAncre, u
     Some((genre, debut, fin))
 }
 
-/// La nature la plus longue lue dans les mots d'une ligne, et la référence collée à sa forme.
+/// Les rôles d'ancre (`debits`, `credits`, `initial`…) dont une forme est l'étiquette lue.
+fn roles_de_l_etiquette<'a>(etiquette: &[&Jeton], lx: &'a Lexique) -> Vec<&'a str> {
+    let droite: String = etiquette.iter().map(|j| cle(&j.texte)).collect();
+    let rebours: String = etiquette.iter().rev().map(|j| cle(&j.texte)).collect();
+    lx.ancres
+        .iter()
+        .filter(|(_, f)| f.iter().any(|x| x.cle == droite || x.cle == rebours))
+        .map(|(r, _)| r.as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// La nature lue dans les mots d'une ligne (sa première forme), et la référence collée à sa forme.
 fn nature_de_la_ligne(
     jetons: &[&Jeton],
     lx: &Lexique,
@@ -952,6 +965,17 @@ fn est_une_reference(j: &Jeton) -> bool {
             .all(|c| c.is_alphanumeric() || matches!(c, '-' | '/' | '.'))
         && montant(j).is_none()
         && !est_une_date(j)
+        && !est_un_mois(t)
+}
+
+/// Un mois imprimé (« 09/2026 », « 10-26 ») : une période, pas une référence.
+fn est_un_mois(t: &str) -> bool {
+    let parts: Vec<&str> = t.split(['/', '-', '.']).collect();
+    parts.len() == 2
+        && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()))
+        && parts[0].len() <= 2
+        && parts[0].parse::<u32>().is_ok_and(|m| (1..=12).contains(&m))
+        && matches!(parts[1].len(), 2 | 4)
 }
 
 /* =========================================================== LES DATES ======== */
@@ -1255,6 +1279,18 @@ fn lire_une_rangee(
             GenreDAncre::Totaux => {
                 a.debits = montant_de_cellule(&cellule("debit"), "", None);
                 a.credits = montant_de_cellule(&cellule("credit"), "", None);
+                // « Total des débits 54.928,899 » sous le tableau, le montant dans une autre
+                // colonne : une étiquette d'un seul total prend le seul montant de sa rangée.
+                let seul: Vec<&Jeton> = par_colonne.values().flatten().copied().collect();
+                match roles_de_l_etiquette(&mots[debut..fin], lx).as_slice() {
+                    ["debits"] if a.debits.is_none() => {
+                        a.debits = montant_de_cellule(&seul, "", None);
+                    }
+                    ["credits"] if a.credits.is_none() => {
+                        a.credits = montant_de_cellule(&seul, "", None);
+                    }
+                    _ => {}
+                }
             }
             _ => {
                 // Un report peut porter les cumuls (débit, crédit) ET le solde.
