@@ -381,7 +381,12 @@ pub fn construire(entree: &Entree) -> Modele {
             match op {
                 // Les lignes (lignes.rs), l'en-tête (entete.rs) et les lettres (lettres.rs) se
                 // prouvent après le centre, sur sa sortie : ils n'entrent pas dans sa recherche.
-                "groupe_taux" | crate::lignes::OP | crate::entete::OP | crate::lettres::OP => {}
+                // Le relevé a son propre solveur (releve.rs, `releve_json`).
+                "groupe_taux"
+                | crate::lignes::OP
+                | crate::entete::OP
+                | crate::lettres::OP
+                | crate::releve::OP => {}
                 "somme" => {
                     let total = b.unite(&lire_ref(&texte(e, "total")?))?;
                     let mut termes = vec![(total, 1)];

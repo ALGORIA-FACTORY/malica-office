@@ -6,9 +6,9 @@
  * montant et ne porte aucune constante réglementaire : tout ce qu'il sait lui
  * est donné ici, par l'appelant, depuis la base.
  *
- * Trois exports bruts, sans wasm-bindgen : `alloc`, `dealloc`, `solve_json`.
- * `solve_json` rend un u64 : l'adresse de la sortie dans les 32 bits hauts,
- * sa longueur dans les 32 bits bas.
+ * Quatre exports bruts, sans wasm-bindgen : `alloc`, `dealloc`, `solve_json` et
+ * `releve_json` (le solveur du relevé bancaire). Les deux derniers rendent un u64 :
+ * l'adresse de la sortie dans les 32 bits hauts, sa longueur dans les 32 bits bas.
  */
 import { readFileSync } from "node:fs";
 
@@ -45,6 +45,12 @@ export interface JetonDuSudoku {
   readonly manque?: number;
   /** Date ISO, ou null. */
   readonly date: string | null;
+  /**
+   * Un jour imprimé sans année (« 01-12 », colonne Date d'un relevé), au format « MM-JJ »,
+   * quand la convention du pack l'admet (`ref.conventions_de_date.jours_mois_sans_annee`).
+   * Seul le solveur du relevé le date, par la date de valeur ou la période.
+   */
+  readonly jour_mois?: string;
   /**
    * Quand la date s'écrit sur plusieurs jetons d'une rangée (« 13 mai 2026 ») :
    * l'ordinal du dernier. Elle est portée par le premier, et citée en entier.
@@ -516,6 +522,51 @@ export interface DuelDeJetons {
   readonly refs: readonly RefDeJeton[];
 }
 
+/* ============================================================ LE RELEVÉ ==== */
+
+/**
+ * L'entrée du solveur du relevé : les jetons, la grille et le pack du sudoku, et ce que la
+ * base dit des relevés (natures d'opération, banques par leur code, mots d'une enseigne).
+ */
+export interface EntreeDuReleve {
+  readonly jetons: readonly JetonDuSudoku[];
+  readonly grille: Grille;
+  readonly pack: PackDuSudoku;
+  /** Des pages n'ont pas été lues (`lecture.pages_max`) : rien ne se prouve. */
+  readonly tronque?: boolean;
+  /** La période imprimée, quand l'en-tête l'a lue (ISO). */
+  readonly periode?: { readonly debut?: string | null; readonly fin?: string | null };
+  /** `ref.natures_operations_bancaires` au jour dit. */
+  readonly natures?: readonly { readonly code: string; readonly soumise_a_tva: boolean }[];
+  /** `ref.banques` au jour dit : le code à deux chiffres d'un RIB, le nom, les enseignes. */
+  readonly banques?: readonly {
+    readonly code: string;
+    readonly nom: string;
+    readonly enseignes: readonly string[];
+  }[];
+  /** Les formes du domaine `mot_de_banque` (« Banque », « Bank », « بنك »…). */
+  readonly mots_de_banque?: readonly string[];
+}
+
+export interface ValeurDuReleve {
+  readonly valeur: string;
+  readonly refs: readonly RefDeJeton[];
+  /** `prouve`, `conforme` (lu), `deduit` (tiré d'une table par un identifiant), `signale`. */
+  readonly statut: "prouve" | "conforme" | "deduit" | "signale";
+}
+
+export interface SortieDuReleve {
+  /** `prouve` : le relevé se ferme ; `signale` : il ne se ferme pas ; `absent` : rien lu. */
+  readonly statut: "prouve" | "signale" | "absent";
+  readonly champs: Readonly<Record<string, ValeurDuReleve>>;
+  readonly lignes: readonly Readonly<Record<string, ValeurDuReleve>>[];
+  /** Chaque preuve jouée, par son code : `ferme` ou `casse`. */
+  readonly preuves: Readonly<Record<string, "ferme" | "casse">>;
+  /** Les rangs des lignes dont le solde ne se déduit pas du précédent (P03). */
+  readonly ecarts: readonly number[];
+  readonly raison?: string;
+}
+
 /* ============================================================ LE MOTEUR ==== */
 
 interface Exports {
@@ -523,6 +574,7 @@ interface Exports {
   alloc(len: number): number;
   dealloc(ptr: number, len: number): void;
   solve_json(ptr: number, len: number): bigint;
+  releve_json(ptr: number, len: number): bigint;
 }
 
 interface WasmGlobal {
@@ -563,13 +615,25 @@ const decodeur = new TextDecoder();
 
 /** Résoudre une pièce : une entrée du contrat, une sortie du contrat. */
 export function resoudre(entree: EntreeDuSudoku): SortieDuSudoku {
+  return appeler((m) => m.solve_json.bind(m), entree) as SortieDuSudoku;
+}
+
+/** Lire un relevé bancaire par son solveur (`releve.rs`) : sa structure et sa fermeture. */
+export function lireLeReleve(entree: EntreeDuReleve): SortieDuReleve {
+  return appeler((m) => m.releve_json.bind(m), entree) as SortieDuReleve;
+}
+
+function appeler(
+  quoi: (m: Exports) => (ptr: number, len: number) => bigint,
+  entree: unknown,
+): unknown {
   const m = charger();
   const octets = encodeur.encode(JSON.stringify(entree));
   const ptr = m.alloc(octets.length);
   if (octets.length > 0 && ptr === 0) throw new Error("sudoku : mémoire refusée");
   new Uint8Array(m.memory.buffer, ptr, octets.length).set(octets);
 
-  const rendu = m.solve_json(ptr, octets.length);
+  const rendu = quoi(m)(ptr, octets.length);
   m.dealloc(ptr, octets.length);
 
   const sortiePtr = Number(BigInt.asUintN(64, rendu) >> 32n);
@@ -578,5 +642,5 @@ export function resoudre(entree: EntreeDuSudoku): SortieDuSudoku {
   // Copier AVANT de libérer : la vue pointe dans la mémoire du moteur.
   const texte = decodeur.decode(new Uint8Array(m.memory.buffer, sortiePtr, sortieLen).slice());
   m.dealloc(sortiePtr, sortieLen);
-  return JSON.parse(texte) as SortieDuSudoku;
+  return JSON.parse(texte);
 }

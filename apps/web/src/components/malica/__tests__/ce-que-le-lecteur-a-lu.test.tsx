@@ -37,6 +37,7 @@ const LECTURE: LectureObservee = {
       expert: { code: "identifiant", libelle: "معرّف" },
       statut: "prouve",
       valeur: "1876543W/A/M/000",
+      valeurLibelle: null,
       rang: null,
       instance: null,
       citations: [{ page: 1, ordinal: 12 }],
@@ -49,6 +50,7 @@ const LECTURE: LectureObservee = {
       expert: { code: "montant", libelle: "مبلغ" },
       statut: "signale",
       valeur: null,
+      valeurLibelle: null,
       rang: null,
       instance: null,
       citations: [],
@@ -61,6 +63,7 @@ const LECTURE: LectureObservee = {
       expert: null,
       statut: "deduit",
       valeur: "3",
+      valeurLibelle: null,
       rang: 1,
       instance: null,
       citations: [],
@@ -121,5 +124,31 @@ describe("ce que le lecteur a lu", () => {
     await vi.waitFor(() => expect(api.lire).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(container.textContent).toBe("");
+  });
+
+  it("une valeur codée se dit par son libellé, le code au survol", async () => {
+    api.lire.mockResolvedValue({
+      ...LECTURE,
+      champs: [
+        {
+          code: "ligne_sens",
+          libelle: "Sens de la ligne",
+          role: null,
+          expert: null,
+          statut: "prouve",
+          valeur: "debit",
+          valeurLibelle: "مدين",
+          rang: 1,
+          instance: null,
+          citations: [{ page: 1, ordinal: 40 }],
+          avertissement: null,
+        },
+      ],
+    });
+    render(vue());
+    fireEvent.click(await screen.findByRole("button", { name: /cab\.lecteur\.titre/ }));
+    const valeur = screen.getByText("مدين");
+    expect(valeur.getAttribute("title")).toBe("debit");
+    expect(screen.queryByText("debit")).toBeNull();
   });
 });

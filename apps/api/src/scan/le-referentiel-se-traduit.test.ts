@@ -156,7 +156,18 @@ describe("les libellés du référentiel", { skip: !BASE_CONFIGUREE }, () => {
       return rows.map((r) => r.ns);
     });
 
-    const orphelins = namespaces.filter((ns) => !code.includes(`ns = '${ns}'`));
+    // Un domaine de notion se lit aussi par la jointure générique des valeurs codées
+    // (`ns = c.domaine`, « Ce que le lecteur a lu ») : il n'est orphelin que si elle manque.
+    const domaines = await admin(async (p) => {
+      const { rows } = await p.query<{ d: string }>(
+        `select distinct domaine as d from ref.concepts where domaine is not null`,
+      );
+      return new Set(rows.map((r) => r.d));
+    });
+    const parLeDomaine = code.includes("ns = c.domaine");
+    const orphelins = namespaces.filter(
+      (ns) => !code.includes(`ns = '${ns}'`) && !(parLeDomaine && domaines.has(ns)),
+    );
     assert.deepEqual(
       orphelins,
       [],

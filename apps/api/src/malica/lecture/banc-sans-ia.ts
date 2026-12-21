@@ -261,8 +261,8 @@ export interface MesureDeLaPiece {
    * la pièce : la classification que la production fait avant de lire un type hors facture.
    */
   readonly classification?: { readonly attendue: string | null; readonly lue: string | null };
-  /** La fermeture du relevé (ancien solde + crédits − débits = nouveau solde), quand il a des lignes. */
-  readonly fermeture?: PieceTypee["fermeture"] | null;
+  /** La fermeture du relevé par son solveur (statut, preuves jouées, écarts), quand il en a une. */
+  readonly fermeture?: PieceTypee["releve"] | null;
   /**
    * La pièce telle que la PRODUCTION la lit (24 novembre 2026) : la grille de la lecture
    * citée (`facture`) quel que soit le type, la relecture des cellules dans les conditions
@@ -1022,8 +1022,15 @@ export async function mesurerLaPiece(
     ...base,
     ...commun,
     sudokuMs,
-    issue: sortie.issue,
-    raison: sortie.raison ?? null,
+    // Un relevé se juge par son solveur (sa fermeture), pas par la grille de la facture.
+    issue: typee?.releve
+      ? typee.releve.statut === "prouve"
+        ? "prouvee"
+        : typee.releve.statut === "signale"
+          ? "signalee"
+          : "aucune"
+      : sortie.issue,
+    raison: typee?.releve ? (typee.releve.raison ?? null) : (sortie.raison ?? null),
     sens: {
       attendu: piece.sens,
       lu: sensLu,
@@ -1034,7 +1041,7 @@ export async function mesurerLaPiece(
       attendue: piece.grille,
       lue: grilleDuTitre(tokens, contexte.titresDeGrille ?? [], contexte.reglesDuTitre ?? null),
     },
-    fermeture: typee?.fermeture ?? null,
+    fermeture: typee?.releve ?? null,
     champs: champs.map((c) =>
       c.issue === "silence"
         ? { ...c, normal: absenteDeLaLecture(c.attendu, c.type ?? "", tokens) }

@@ -418,6 +418,42 @@ describe(
         assert.deepEqual(v.fermeture, { statut: "prouvee", rang: null, motif: null });
       });
 
+      it("le sens codé du solveur se dit par son libellé, dans la langue de l'écran", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(
+          id,
+          "releve_bancaire",
+          releve(false).map((c) =>
+            c[0] === "solde_initial_sens" || c[0] === "solde_final_sens"
+              ? ([c[0], "credit", "prouve"] as Champ)
+              : c,
+          ),
+        );
+        type AvecLibelle = {
+          groupes: Array<{
+            valeurs: Array<{ role: string; sens: string | null; sensLibelle: string | null }>;
+          }>;
+        };
+        for (const [locale, attendu] of [
+          ["fr", "Crédit"],
+          ["ar", "دائن"],
+        ] as const) {
+          const v = (await rpc(dirigeant, "capture.vueDeLaLecture", id, locale)) as AvecLibelle;
+          const initial = v.groupes
+            .flatMap((g) => g.valeurs)
+            .find((x) => x.role === "solde_initial")!;
+          assert.equal(initial.sens, "credit");
+          assert.equal(initial.sensLibelle, attendu);
+        }
+        const observee = (await rpc(dirigeant, "capture.lectureObservee", id, "en")) as {
+          champs: Array<{ code: string; valeur: string | null; valeurLibelle: string | null }>;
+        };
+        const sens = observee.champs.find((c) => c.code === "solde_initial_sens")!;
+        assert.equal(sens.valeurLibelle, "Credit");
+        const montant = observee.champs.find((c) => c.code === "solde_initial")!;
+        assert.equal(montant.valeurLibelle, null, "une valeur libre n'a pas de libellé");
+      });
+
       it("un relevé dont une ligne ne se déduit pas : écart signalé avec la ligne en cause", async () => {
         const id = await pieceVideDeFacture();
         await inscrire(id, "releve_bancaire", releve(true));

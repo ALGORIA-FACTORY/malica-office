@@ -26,6 +26,8 @@ import type { Requete } from "../../db.ts";
 
 import type { PertesAdmises } from "./pdf-text.ts";
 
+import type { ControleDeCle } from "@malica/socle/cle-de-controle";
+
 import type { ConventionDeDate } from "./token-plan.ts";
 
 export interface ReglesDeLecture {
@@ -51,6 +53,11 @@ export interface ReglesDeLecture {
    * duels (`lecture.relecture_cases_max`).
    */
   readonly relectureCasesMax: number;
+  /**
+   * Les clés de contrôle des identifiants bancaires (`ref.identifiant_controles` hors lettre
+   * pondérée : l'IBAN, la clé du RIB), par format. Absentes : aucune clé n'est jugée.
+   */
+  readonly clesDeControle?: readonly ControleDeCle[];
 }
 
 /** Les réglages de la couche de texte perdue en partie (`ref.socle_params`). */
@@ -75,85 +82,102 @@ export async function lireLesReglesDeLecture(
   packId: string,
   jour: string,
 ): Promise<ReglesDeLecture> {
-  const [conventions, mois, formats, controles, mots, unites, motsDesDates, reglages, glyphes] =
-    await Promise.all([
-      db.query<{
-        ordre: ConventionDeDate["ordre"];
-        siecle: number | null;
-        lettres: boolean;
-        suffixes: string[];
-        ordres_en_lettres: ("jma" | "mja")[];
-      }>(
-        `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
-              suffixes_ordinaux as suffixes, ordres_en_lettres
+  const [
+    conventions,
+    mois,
+    formats,
+    controles,
+    mots,
+    unites,
+    motsDesDates,
+    reglages,
+    glyphes,
+    cles,
+  ] = await Promise.all([
+    db.query<{
+      ordre: ConventionDeDate["ordre"];
+      siecle: number | null;
+      lettres: boolean;
+      suffixes: string[];
+      ordres_en_lettres: ("jma" | "mja")[];
+      jours_mois_sans_annee: boolean;
+    }>(
+      `select ordre, siecle_des_annees_courtes as siecle, annees_courtes_en_lettres as lettres,
+              suffixes_ordinaux as suffixes, ordres_en_lettres, jours_mois_sans_annee
          from ref.conventions_de_date
         where pack_version_id = $1 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-        [packId, jour],
-      ),
-      db.query<{ nom: string; mois: number }>(
-        `select nom, mois from ref.mois_en_lettres
+      [packId, jour],
+    ),
+    db.query<{ nom: string; mois: number }>(
+      `select nom, mois from ref.mois_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by nom collate "C"`,
-        [packId, jour],
-      ),
-      db.query<{
-        noyau: number | null;
-        groupes: string[] | null;
-        separateur: string | null;
-        etiquettes: string[] | null;
-      }>(
-        `select noyau_chiffres as noyau, groupes, separateur, etiquettes
+      [packId, jour],
+    ),
+    db.query<{
+      noyau: number | null;
+      groupes: string[] | null;
+      separateur: string | null;
+      etiquettes: string[] | null;
+    }>(
+      `select noyau_chiffres as noyau, groupes, separateur, etiquettes
          from ref.identifiant_formats
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-        [packId, jour, MATRICULE],
-      ),
-      db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
-        `select poids, modulo, alphabet, effet from ref.identifiant_controles
+      [packId, jour, MATRICULE],
+    ),
+    db.query<{ poids: number[]; modulo: number; alphabet: string; effet: "avertit" | "bloque" }>(
+      `select poids, modulo, alphabet, effet from ref.identifiant_controles
         where pack_version_id = $1 and kind = $3 and ${EN_VIGUEUR}
         order by valid_from desc limit 1`,
-        [packId, jour, MATRICULE],
-      ),
-      db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
-        `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
+      [packId, jour, MATRICULE],
+    ),
+    db.query<{ mot: string; nature: NatureDuMot; valeur: string }>(
+      `select mot, nature, valeur::text as valeur from ref.nombres_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-        [packId, jour],
-      ),
-      db.query<UniteEnLettres>(
-        `select mot, devise, unite from ref.devises_en_lettres
+      [packId, jour],
+    ),
+    db.query<UniteEnLettres>(
+      `select mot, devise, unite from ref.devises_en_lettres
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, mot collate "C"`,
-        [packId, jour],
-      ),
-      db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
-        `select mot, nature, valeur from ref.mots_des_dates
+      [packId, jour],
+    ),
+    db.query<{ mot: string; nature: MotDeDate["nature"]; valeur: number | null }>(
+      `select mot, nature, valeur from ref.mots_des_dates
         where pack_version_id = $1 and ${EN_VIGUEUR} order by langue, nature, mot collate "C"`,
-        [packId, jour],
-      ),
-      db.query<{ code: string; value_num: string | null }>(
-        `select distinct on (code) code, value_num from ref.socle_params
+      [packId, jour],
+    ),
+    db.query<{ code: string; value_num: string | null }>(
+      `select distinct on (code) code, value_num from ref.socle_params
         where pack_version_id = $1 and ${EN_VIGUEUR} and code = any($3::text[])
         order by code, valid_from desc`,
+      [
+        packId,
+        jour,
         [
-          packId,
-          jour,
-          [
-            PART_PERDUE,
-            HAUTEUR_PERDUE,
-            PAGES_MAX,
-            COTE_DE_LECTURE,
-            COTE_DE_RELECTURE,
-            RELECTURE_CASES_MAX,
-          ],
+          PART_PERDUE,
+          HAUTEUR_PERDUE,
+          PAGES_MAX,
+          COTE_DE_LECTURE,
+          COTE_DE_RELECTURE,
+          RELECTURE_CASES_MAX,
         ],
-      ),
-      // Les glyphes qu'une OCR rend à la place d'un chiffre : une table pour le Socle, l'écran
-      // et le sudoku (audit de la lecture du 11 décembre 2026).
-      db.query<{ chiffre: string; glyphe: string }>(
-        `select chiffre, glyphe from ref.glyphes_confondus
+      ],
+    ),
+    // Les glyphes qu'une OCR rend à la place d'un chiffre : une table pour le Socle, l'écran
+    // et le sudoku (audit de la lecture du 11 décembre 2026).
+    db.query<{ chiffre: string; glyphe: string }>(
+      `select chiffre, glyphe from ref.glyphes_confondus
         where pack_version_id = $1 and ${EN_VIGUEUR} order by glyphe collate "C"`,
-        [packId, jour],
-      ),
-    ]);
+      [packId, jour],
+    ),
+    db.query<ControleDeCle>(
+      `select distinct on (kind) kind, algorithme, modulo, effet from ref.identifiant_controles
+        where pack_version_id = $1 and algorithme <> 'lettre_ponderee' and ${EN_VIGUEUR}
+        order by kind, valid_from desc`,
+      [packId, jour],
+    ),
+  ]);
 
   const convention = conventions.rows[0];
   if (!convention) throw new Error(`lecture : aucune convention de date au pack (${jour})`);
@@ -182,6 +206,7 @@ export async function lireLesReglesDeLecture(
       anneesCourtesEnLettres: convention.lettres,
       suffixesOrdinaux: convention.suffixes,
       ordresEnLettres: convention.ordres_en_lettres,
+      joursMoisSansAnnee: convention.jours_mois_sans_annee,
       mois: Object.fromEntries(mois.rows.map((m) => [m.nom, Number(m.mois)])),
       lettres: {
         nombres: lettres,
@@ -211,6 +236,7 @@ export async function lireLesReglesDeLecture(
     lettres,
     couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
     pagesMax: reglage(PAGES_MAX),
+    clesDeControle: cles.rows.map((c) => ({ ...c, modulo: Number(c.modulo) })),
     cotes: { lecture: reglage(COTE_DE_LECTURE), relecture: reglage(COTE_DE_RELECTURE) },
     relectureCasesMax: reglage(RELECTURE_CASES_MAX),
   };

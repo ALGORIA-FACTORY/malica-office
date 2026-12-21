@@ -6,21 +6,33 @@
  *
  * - les phrases de la grille (`lecture-par-motifs.ts`) : une valeur lue derrière sa phrase est
  *   « conforme » ;
- * - les lignes d'un relevé (`lignes-de-releve.ts`) : prouvées une à une par le solde progressif ;
+ * - le relevé bancaire, quand la grille en traduit les preuves (`op: releve`) : son solveur Rust
+ *   (`packages/sudoku/src/releve.rs`) en lit les colonnes, les soldes, les reports et les lignes,
+ *   et ne prouve que ce qui se ferme de bout en bout (décision du dirigeant, 19 décembre 2026) ;
  * - les preuves de la grille, de forme SOMME, évaluées ici sur ce qui a été lu (total = parties,
  *   par rangée quand les parties sont d'une parcelle répétée, le total venant alors de l'en-tête) :
  *   ce qui se ferme devient « prouvé », ce qui ne se ferme pas « signalé » — jamais corrigé.
  *
  * Le moteur reste prioritaire : une valeur qu'il a prouvée n'est jamais remplacée par une phrase ;
  * une valeur qu'il n'a que lue derrière un repère et qu'une phrase contredit est signalée.
+ * Une lecture TRONQUÉE (des pages non lues, `lecture.pages_max`) ne prouve rien : tout ce
+ * qu'elle a lu s'affiche, signalé au plus.
  * Aucun code de champ n'est écrit ici : tout vient de la grille (R3, R4). Aucun verdict comptable
  * ni réglementaire : une somme qui se ferme est une arithmétique, pas un jugement.
  */
-import type { RefDeJeton, SortieDuSudoku, JetonDuSudoku } from "@malica/sudoku";
+import {
+  lireLeReleve,
+  type JetonDuSudoku,
+  type RefDeJeton,
+  type SortieDuReleve,
+  type SortieDuSudoku,
+} from "@malica/sudoku";
 
 import type { ContexteDuSudoku } from "../sudoku.ts";
-import { lireLesLignesDuReleve, type FermetureDuReleve } from "./lignes-de-releve.ts";
 import { lireParLesMotifs, type ValeurRefusee } from "./lecture-par-motifs.ts";
+
+/** L'opération des preuves de grille que joue le solveur du relevé (`releve.rs`). */
+export const OP_DU_RELEVE = "releve";
 
 interface ChampTypee {
   readonly valeur: string;
@@ -33,8 +45,27 @@ type RangeeTypee = Readonly<Record<string, ChampTypee>>;
 export interface PieceTypee {
   readonly champs: Readonly<Record<string, ChampTypee>>;
   readonly rangees: readonly RangeeTypee[];
-  readonly fermeture?: FermetureDuReleve;
+  /** Ce que le solveur du relevé a fermé, ou pourquoi il ne l'a pas fait. */
+  readonly releve?: Pick<SortieDuReleve, "statut" | "preuves" | "ecarts" | "raison">;
+  /** Des pages n'ont pas été lues : rien n'est prouvé (`lecture_tronquee`). */
+  readonly tronque?: boolean;
   readonly refuses: readonly ValeurRefusee[];
+}
+
+/** La structure du relevé que la grille traduit (P12, `regle: un_seul_sens`), ou nulle. */
+function structureDuReleve(
+  grille: ContexteDuSudoku["grille"],
+): { readonly periode: { readonly debut?: string; readonly fin?: string } } | null {
+  for (const p of grille.preuves as readonly { statut?: string; expression?: unknown }[]) {
+    const e = p.expression as {
+      op?: string;
+      regle?: string;
+      periode?: { debut?: string; fin?: string };
+    } | null;
+    if (p.statut === "a_traduire" || e?.op !== OP_DU_RELEVE || e.regle !== "un_seul_sens") continue;
+    return { periode: e.periode ?? {} };
+  }
+  return null;
 }
 
 interface Somme {
@@ -79,6 +110,7 @@ export function lireLaPieceTypee(
   jetons: readonly JetonDuSudoku[],
   contexte: ContexteDuSudoku,
   decimales: number,
+  options: { readonly tronque?: boolean } = {},
 ): PieceTypee {
   const champs: Record<string, ChampTypee> = {};
   // 1. Le moteur d'abord : ce qu'il a lu ou prouvé n'est jamais remplacé.
@@ -99,23 +131,37 @@ export function lireLaPieceTypee(
       champs[code] = { ...lu, statut: "signale" };
   }
 
-  // 3. Les rangées : les lignes d'un relevé (prouvées par le solde), sinon les rangées des phrases.
-  const lignes = lireLesLignesDuReleve(jetons, contexte.grille, decimales);
+  // 3. Le relevé : son solveur lit l'en-tête (soldes, totaux, dates, banque) et les lignes. Ce
+  //    qu'il PROUVE l'emporte sur une valeur seulement lue ; ce qu'il lit complète, et contredit
+  //    une valeur lue autrement : le champ est alors signalé.
+  const structure = structureDuReleve(contexte.grille);
+  const releve =
+    structure === null
+      ? null
+      : lireLeReleve({
+          jetons,
+          grille: contexte.grille,
+          pack: contexte.pack,
+          ...(options.tronque ? { tronque: true } : {}),
+          periode: {
+            debut: structure.periode.debut
+              ? (champs[structure.periode.debut]?.valeur ?? null)
+              : null,
+            fin: structure.periode.fin ? (champs[structure.periode.fin]?.valeur ?? null) : null,
+          },
+          ...(contexte.releve ?? {}),
+        });
+  for (const [code, v] of Object.entries(releve?.champs ?? {})) {
+    const lu = champs[code];
+    if (!lu || (v.statut === "prouve" && lu.statut !== "prouve")) champs[code] = v;
+    else if (lu.statut !== "prouve" && lu.valeur !== v.valeur)
+      champs[code] = { ...lu, statut: "signale" };
+  }
+
+  // Les rangées : les lignes du relevé, sinon les rangées des phrases.
   const rangees: Record<string, ChampTypee>[] =
-    lignes.lignes.length > 0
-      ? lignes.lignes.map((l) => {
-          const r: Record<string, ChampTypee> = {};
-          for (const [code, valeur] of Object.entries(l)) {
-            if (code === "refs" || code === "statut" || typeof valeur !== "string") continue;
-            const refs = l.refs[code];
-            r[code] = {
-              valeur,
-              refs: refs ?? Object.values(l.refs).flat().slice(0, 1),
-              statut: l.statut === "prouve" ? "prouve" : "signale",
-            };
-          }
-          return r;
-        })
+    releve !== null && releve.lignes.length > 0
+      ? releve.lignes.map((l) => ({ ...l }))
       : motifs.rangees.map((r) =>
           Object.fromEntries(
             Object.entries(r).map(([code, v]) => [code, { ...v, statut: "conforme" as const }]),
@@ -145,10 +191,26 @@ export function lireLaPieceTypee(
       }
     }
   }
+  // 5. Une lecture tronquée ne prouve rien : ce qu'elle a lu s'affiche, signalé.
+  if (options.tronque) {
+    for (const cible of [champs, ...rangees])
+      for (const [code, c] of Object.entries(cible))
+        if (c.statut === "prouve") cible[code] = { ...c, statut: "signale" };
+  }
   return {
     champs,
     rangees,
-    ...(lignes.fermeture.statut !== "absent" ? { fermeture: lignes.fermeture } : {}),
+    ...(releve !== null && releve.statut !== "absent"
+      ? {
+          releve: {
+            statut: releve.statut,
+            preuves: releve.preuves,
+            ecarts: releve.ecarts,
+            ...(releve.raison ? { raison: releve.raison } : {}),
+          },
+        }
+      : {}),
+    ...(options.tronque ? { tronque: true } : {}),
     refuses: motifs.refuses,
   };
 }

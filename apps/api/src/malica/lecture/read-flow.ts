@@ -315,6 +315,11 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
      */
     grilleHorsFacture: (plan: readonly PageToken[]) => sudoku.grilleHorsFacture(plan),
     /*
+     * Les bornes de la grille hors facture (19 décembre 2026) : un relevé se relit à sa cote
+     * (2400 px), feuille cadrée, jusqu'à ses vingt pages, une fois son type connu.
+     */
+    bornesDeLaGrille: (grille: string) => sudoku.bornesDeLaGrille(grille),
+    /*
      * La chaîne de désignation (Claude, puis DeepSeek, puis l'arrêt), relue
      * en base à CHAQUE désignation : un budget atteint par une autre pièce
      * entre-temps fait basculer celle-ci. La base décide, ce fichier appelle.

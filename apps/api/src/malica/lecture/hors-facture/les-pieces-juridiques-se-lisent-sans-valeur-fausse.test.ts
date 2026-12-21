@@ -31,6 +31,7 @@ import {
   type ContexteDuSudokuBranche,
 } from "../sudoku.ts";
 import type { VisionRead } from "../vision.ts";
+import { recollerLesMilliers } from "../recoller-les-milliers.ts";
 import { DOSSIER_FICTIF } from "./jeu.ts";
 import { PIECES_JURIDIQUES, planDesLignes, type PieceJuridique } from "./pieces-juridiques.ts";
 
@@ -77,7 +78,7 @@ describe(
         verite: "complete",
         releve: () =>
           Promise.resolve({
-            tokens: planDesLignes(p.lignes),
+            tokens: planDe(p),
             lecteur: "pdf-text",
             millisecondes: 0,
           }),
@@ -132,13 +133,16 @@ describe(
         },
       );
       const rendue = await sudoku.lire({
-        tokens: planDesLignes(p.lignes),
+        tokens: planDe(p),
         lecteur: "pdf-text",
         selection: { document_date: null },
       } as unknown as VisionRead);
       await sudoku.inscrire(rendue);
       return inscrits;
     }
+
+    /** Le plan tel que `relever()` le rend : les milliers coupés par leur espace sont recollés. */
+    const planDe = (p: PieceJuridique) => recollerLesMilliers(planDesLignes(p.lignes));
 
     const typees = PIECES_JURIDIQUES.filter((p) => p.grille !== null);
 
