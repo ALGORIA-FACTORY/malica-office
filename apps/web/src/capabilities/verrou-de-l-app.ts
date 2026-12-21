@@ -28,7 +28,7 @@ const CLE = "malica.verrou";
  */
 export const ABSENCE_AVANT_LE_VERROU_MS = 2 * 60 * 1000;
 
-export function verrouActive(): boolean {
+function verrouActive(): boolean {
   if (!estNatif()) return false;
   try {
     return window.localStorage.getItem(CLE) === "oui";

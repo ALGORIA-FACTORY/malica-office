@@ -20,7 +20,7 @@
 import { CIBLE_COQUE, coque, estNatif } from "./coque";
 
 export const PIECES_AVANT_LA_PREMIERE_DEMANDE = 5;
-export const JOURS_AVANT_LA_PREMIERE_DEMANDE = 3;
+const JOURS_AVANT_LA_PREMIERE_DEMANDE = 3;
 export const JOURS_ENTRE_DEUX_DEMANDES = 120;
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
