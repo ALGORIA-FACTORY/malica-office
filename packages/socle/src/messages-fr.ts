@@ -4402,6 +4402,10 @@ export const fr = {
   "pme.file.reprise.aide.courante":
     "La photo remplace la version actuelle de la pièce — celle qui a remplacé l'ancienne.",
   "pme.file.pleine": "Trop de photos en attente : envoyez d'abord ce qui attend.",
+  "coque.raccourci.photo.titre": "Photographier",
+  "coque.raccourci.photo.detail": "Photographier une pièce",
+  "coque.raccourci.pdf.titre": "Déposer un PDF",
+  "coque.raccourci.pdf.detail": "Déposer une facture en PDF",
   "pme.file.pasUnPdf":
     "Ce fichier n'est pas un PDF : {noms}. Choisissez le PDF de la facture, ou prenez-la en photo.",
   "pme.capture.preparation": "Je prépare votre pièce…",

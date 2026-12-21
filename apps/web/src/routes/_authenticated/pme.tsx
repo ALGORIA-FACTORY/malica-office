@@ -36,6 +36,7 @@ import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useDepotDeFichiers } from "@/hooks/use-depot-de-fichiers";
 import { useRaccourcisDuBureau } from "@/hooks/use-raccourcis-du-bureau";
 import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
+import { useEntreesDeLaCoque } from "@/hooks/use-entrees-de-la-coque";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleHorsArbre } from "@/i18n/dictionnaires";
 import { LIBELLE_DE_RUBRIQUE, lettreDuRaccourci, rubriqueDuChemin } from "@/lib/coque-du-bureau";
@@ -614,6 +615,37 @@ function PmeLayout() {
     },
     [ouvrirCapture, choisir],
   );
+
+  /*
+   * « Partager vers Malica » et les raccourcis de l'icône (coque Android) :
+   * la pièce partagée arrive sur l'écran d'ajout, par le même chemin qu'un
+   * fichier glissé au poste ; le raccourci ouvre le scanner ou le sélecteur de
+   * PDF, comme les boutons de l'écran.
+   */
+  useEntreesDeLaCoque({
+    actif: Boolean(org),
+    libelles: {
+      photo: {
+        titre: t("coque.raccourci.photo.titre"),
+        detail: t("coque.raccourci.photo.detail"),
+      },
+      pdf: { titre: t("coque.raccourci.pdf.titre"), detail: t("coque.raccourci.pdf.detail") },
+    },
+    surFichiers: (deposes) => {
+      aRemplacer.current = null;
+      aJoindre.current = null;
+      void navigate({ to: "/pme/capturer" });
+      choisir.mutate({ deposes });
+    },
+    surRaccourci: (raccourci) => {
+      if (raccourci === "photo") ouvrirScanner();
+      else {
+        aRemplacer.current = null;
+        aJoindre.current = null;
+        choisir.mutate("pdf");
+      }
+    },
+  });
 
   /*
    * L'initiale de la barre vient du compte ouvert — `beforeLoad` de

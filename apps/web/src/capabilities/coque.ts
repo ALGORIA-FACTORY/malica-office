@@ -76,6 +76,42 @@ export function versionClient(): string {
   return `coque-${plateforme}/${version}`;
 }
 
+/** Les raccourcis de l'icône : photographier une pièce, déposer un PDF. */
+export const RACCOURCIS = ["photo", "pdf"] as const;
+export type Raccourci = (typeof RACCOURCIS)[number];
+
+/** L'icône Android de chaque raccourci (`android/app/src/main/res/drawable`). */
+const ICONE_DU_RACCOURCI: Record<Raccourci, string> = {
+  photo: "ic_raccourci_photo",
+  pdf: "ic_raccourci_pdf",
+};
+
+function estUnRaccourci(id: string): id is Raccourci {
+  return (RACCOURCIS as readonly string[]).includes(id);
+}
+
+/**
+ * Un fichier partagé, tel que le greffon le remet : une copie dans le cache
+ * de l'application, lue par le serveur local de la WebView. Un fichier
+ * illisible est écarté, sans faire tomber les autres du lot.
+ */
+export async function fichiersPartages(
+  recus: readonly { uri: string; name: string; mimeType: string }[],
+  lire: (uri: string) => Promise<Blob>,
+): Promise<File[]> {
+  const fichiers: File[] = [];
+  for (const recu of recus) {
+    try {
+      const blob = await lire(recu.uri);
+      const type = recu.mimeType || blob.type;
+      fichiers.push(new File([blob], recu.name || "piece", { type }));
+    } catch {
+      // Un fichier que la coque n'a pas pu copier : les autres partent quand même.
+    }
+  }
+  return fichiers;
+}
+
 /** Ce que l'application demande à la coque, et rien de plus. */
 export interface PontCoque {
   app: {
@@ -99,6 +135,30 @@ export interface PontCoque {
      * repasser par le magasin.
      */
     suivreLeCanal(canal: string): Promise<void>;
+    /**
+     * Une nouvelle version NATIVE attend sur Google Play (un greffon, une
+     * permission : ce que la mise à jour en vol ne transporte pas). Play la
+     * télécharge en arrière-plan, sous sa propre bannière, et l'installe
+     * quand l'application passe en arrière-plan : le dirigeant n'est jamais
+     * interrompu au milieu d'une pièce. Sans services Google (émulateur de la
+     * CI, téléphone dégooglisé), rien ne se passe.
+     */
+    proposerLaVersionDuMagasin(): Promise<void>;
+  };
+  entrees: {
+    /**
+     * « Partager vers Malica » : des images ou des PDF arrivent d'une autre
+     * application (WhatsApp, Gmail, la Galerie). Un partage reçu avant que la
+     * page n'écoute — l'app était fermée — est gardé par la coque et remis au
+     * premier auditeur.
+     */
+    surPartage(rappel: (fichiers: File[]) => void): () => void;
+    /** Un raccourci de l'icône (appui long sur l'icône du lanceur). */
+    surRaccourci(rappel: (raccourci: Raccourci) => void): () => void;
+    /** Les raccourcis de l'icône, dans la langue de l'écran. */
+    poserLesRaccourcis(
+      libelles: Record<Raccourci, { titre: string; detail: string }>,
+    ): Promise<void>;
   };
   versions: {
     /**
@@ -206,6 +266,68 @@ function pontNatif(): PontCoque {
         if (actuel?.channel === canal) return;
         await CapacitorUpdater.setChannel({ channel: canal, triggerAutoUpdate: true });
       },
+      async proposerLaVersionDuMagasin() {
+        const { AppUpdate, AppUpdateAvailability, FlexibleUpdateInstallStatus } =
+          await import("@capawesome/capacitor-app-update");
+        const info = await AppUpdate.getAppUpdateInfo().catch(() => null);
+        if (!info) return;
+        const { App } = await import("@capacitor/app");
+        // Téléchargée lors d'une session précédente : elle s'installe au prochain départ en arrière-plan.
+        const installerAuDepart = async () => {
+          const poignee = await App.addListener("pause", () => {
+            void poignee.remove();
+            void AppUpdate.completeFlexibleUpdate().catch(() => undefined);
+          });
+        };
+        if (info.installStatus === FlexibleUpdateInstallStatus.DOWNLOADED) {
+          await installerAuDepart();
+          return;
+        }
+        if (info.updateAvailability !== AppUpdateAvailability.UPDATE_AVAILABLE) return;
+        if (!info.flexibleUpdateAllowed) return;
+        const suivi = await AppUpdate.addListener("onFlexibleUpdateStateChange", (etat) => {
+          if (etat.installStatus !== FlexibleUpdateInstallStatus.DOWNLOADED) return;
+          void suivi.remove();
+          void installerAuDepart();
+        });
+        await AppUpdate.startFlexibleUpdate().catch(() => void suivi.remove());
+      },
+    },
+    entrees: {
+      surPartage: (rappel) =>
+        auditeurDiffere(async () => {
+          const [{ CapacitorShareTarget }, { Capacitor }] = await Promise.all([
+            import("@capgo/capacitor-share-target"),
+            import("@capacitor/core"),
+          ]);
+          return CapacitorShareTarget.addListener("shareReceived", (recu) => {
+            void fichiersPartages(recu.files, async (uri) => {
+              const reponse = await fetch(Capacitor.convertFileSrc(uri));
+              if (!reponse.ok) throw new Error(`partage illisible (${reponse.status})`);
+              return reponse.blob();
+            }).then((fichiers) => {
+              if (fichiers.length > 0) rappel(fichiers);
+            });
+          });
+        }),
+      surRaccourci: (rappel) =>
+        auditeurDiffere(async () => {
+          const { AppShortcuts } = await import("@capawesome/capacitor-app-shortcuts");
+          return AppShortcuts.addListener("click", ({ shortcutId }) => {
+            if (estUnRaccourci(shortcutId)) rappel(shortcutId);
+          });
+        }),
+      async poserLesRaccourcis(libelles) {
+        const { AppShortcuts } = await import("@capawesome/capacitor-app-shortcuts");
+        await AppShortcuts.set({
+          shortcuts: RACCOURCIS.map((id) => ({
+            id,
+            title: libelles[id].titre,
+            description: libelles[id].detail,
+            androidIcon: ICONE_DU_RACCOURCI[id],
+          })),
+        }).catch(() => undefined);
+      },
     },
   };
 }
@@ -239,7 +361,16 @@ function pontNavigateur(): PontCoque {
     },
     demarrage: { pret: async () => undefined },
     // Pas de mise à jour en vol dans un navigateur : il recharge la page.
-    misesAJour: { suivreLeCanal: async () => undefined },
+    misesAJour: {
+      suivreLeCanal: async () => undefined,
+      proposerLaVersionDuMagasin: async () => undefined,
+    },
+    // Ni partage entrant ni icône de lanceur : le glisser-déposer du poste suffit.
+    entrees: {
+      surPartage: () => () => undefined,
+      surRaccourci: () => () => undefined,
+      poserLesRaccourcis: async () => undefined,
+    },
     // Pas d'application native autour d'un navigateur.
     versions: { native: async () => null },
     // Le navigateur peint sa propre barre ; `color-scheme` suffit.
