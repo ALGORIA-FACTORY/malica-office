@@ -1,6 +1,6 @@
 -- Le téléphone de la société devient obligatoire en base (décision du dirigeant, 21 décembre 2026).
 --
--- POURQUOI. La migration 20261231671700 l'a exigé à la création par l'application, mais laissé
+-- POURQUOI. La migration 20261231671800 l'a exigé à la création par l'application, mais laissé
 -- les colonnes nullables : les sociétés pilote inscrites avant n'en avaient pas. Le dirigeant
 -- tranche : un numéro générique pour elles, que leurs utilisateurs changent depuis les Réglages.
 --
