@@ -50,7 +50,8 @@
 --   20 décembre 2026, cohérent avec l'IBAN TN59 + RIB) ; le texte de référence (circulaire BCT
 --   n° 91-22 / norme SIBTEL, référence exacte à vérifier) n'est pas versé dans `legal.*` :
 --   `effet = avertit`, `incertain`, `defaut_a_valider`.
--- - Abréviations : VT se lit « virement » (énoncé interne du 20 décembre 2026). TSTG et TOOR,
+-- - Abréviations : VT, TE et TR (transfert émis, reçu) se lisent « virement » (énoncés internes
+--   des 20 et 21 décembre 2026). TSTG et TOOR,
 --   relevées sur le cas 137, sont des chaînes du jeu fictif : elles ne sont pas écrites ; une
 --   chaîne opaque sans mot reconnu reste un libellé brut, sans nature forcée.
 -- - TVA sur les frais : commissions et frais soumis (19 % au barème en base) ; les intérêts
@@ -290,6 +291,9 @@ select p.id, 'nature_operation_bancaire', v.code, v.forme,
  cross join (values
    ('virement', 'VIR'), ('virement', 'VIRT'), ('virement', 'VT'), ('virement', 'VIRINT'), ('virement', 'VIREMENT'),
    ('virement', 'VIR ORDON'), ('virement', 'VIR RECU'), ('virement', 'VIR EMIS'),
+   ('virement', 'VIREMENT EMIS'), ('virement', 'VIREMENT RECU'), ('virement', 'TRANSFERT'),
+   ('virement', 'TRANSFERT EMIS'), ('virement', 'TRANSFERT RECU'), ('virement', 'TE'),
+   ('virement', 'TR'),
    ('virement', 'IB VIR'), ('virement', 'TRF'), ('virement', 'TRANSFER'), ('virement', 'WIRE'),
    ('virement', 'SWIFT'), ('virement', 'SEPA'), ('virement', 'STANDING ORDER'),
    ('virement', 'تحويل'),

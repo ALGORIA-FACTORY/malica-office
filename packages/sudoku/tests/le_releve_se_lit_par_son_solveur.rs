@@ -882,7 +882,7 @@ fn oliviers(tva_p1: (&str, i64), total_credits: (&str, i64), un_par_rangee: bool
     p.montant("1 000,000", 1_000_000, 0.943, y);
     let lignes: [(&str, &str, &str, i64); 7] = [
         ("11/09/2026", "CION/VIRT INTERNET", "2,856", 2_856),
-        ("11/09/2026", "VIRINT FAV/PRESTATAIRE", "179,500", 179_500),
+        ("11/09/2026", "TE FAV/PRESTATAIRE", "179,500", 179_500),
         ("14/09/2026", "TVA SUR SERVICE P2P3 09/26", "1,235", 1_235),
         ("14/09/2026", "CION SERVICE P1 09/26", "12,500", 12_500),
         ("14/09/2026", "CION SERVICE P2P3 09/26", "6,500", 6_500),
