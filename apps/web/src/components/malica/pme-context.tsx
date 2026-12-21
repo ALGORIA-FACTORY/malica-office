@@ -81,6 +81,11 @@ export interface PmeContextValue {
   matricule: string | null;
   /** L'adresse du siège, quand elle est connue — l'accueil la montre au lieu d'un trait. */
   adresse: string | null;
+  /** Le téléphone de la société (E.164) et le pays de son indicatif. */
+  telephone?: string | null;
+  telephonePays?: string | null;
+  /** Le téléphone est le numéro générique posé faute de numéro : à confirmer. */
+  telephoneAConfirmer?: boolean;
   /**
    * La société est archivée par la Tour : lecture seule (F-02, F-18). Les gestes d'écriture
    * (ajouter une pièce, souscrire, changer d'offre) ne se proposent pas ; la base les refuse.

@@ -44,6 +44,7 @@ describe("l'identifiant unique RNE", { skip: !pool }, () => {
             kind: "pme",
             name: "Atelier d'essai de l'identifiant",
             jurisdiction: "TN",
+            telephone: { pays: "TN", saisie: "71 000 000" },
             currency: "TND",
             identifiantUnique: " 1958330 v / A . M - 000 ",
           },

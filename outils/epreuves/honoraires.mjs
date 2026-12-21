@@ -131,6 +131,7 @@ if (!client) {
         name: PME.name,
         legalId: PME.legalId,
         jurisdiction: "TN",
+        telephone: { pays: "TN", saisie: "71 000 000" },
         currency: pack.currency ?? "TND",
       },
     ]);

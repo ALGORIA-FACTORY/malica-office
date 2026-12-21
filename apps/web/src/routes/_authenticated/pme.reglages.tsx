@@ -16,6 +16,7 @@ import {
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
 import { MonNom } from "@/components/malica/mon-nom";
+import { TelephoneDeLaSociete } from "@/components/malica/telephone-de-la-societe";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
@@ -64,7 +65,14 @@ import type {
  * 6 décembre 2026) : sans page, l'accueil des Réglages.
  */
 type PageDesReglages =
-  "abonnement" | "societes" | "utilisateurs" | "factures" | "photo" | "nom" | "signaler";
+  | "abonnement"
+  | "societes"
+  | "utilisateurs"
+  | "factures"
+  | "photo"
+  | "nom"
+  | "telephone"
+  | "signaler";
 const PAGES: readonly PageDesReglages[] = [
   "abonnement",
   "societes",
@@ -72,6 +80,7 @@ const PAGES: readonly PageDesReglages[] = [
   "factures",
   "photo",
   "nom",
+  "telephone",
   "signaler",
 ];
 /** Une grande tuile de l'accueil : la licence en un chiffre, et sa page. */
@@ -168,6 +177,16 @@ function PmeReglages() {
             <MonNom />
           </div>
         </>
+      ) : page === "telephone" ? (
+        <>
+          <BarreDeRetour
+            titre="pme.reglages.telephone"
+            aide={[{ texte: <TexteDAide cle="onboarding.telephone.aide" /> }]}
+          />
+          <div className="rg-corps">
+            <TelephoneDeLaSociete />
+          </div>
+        </>
       ) : page === "signaler" ? (
         <>
           <BarreDeRetour
@@ -262,6 +281,7 @@ function Avatar({ moi }: { moi: ReturnType<typeof useMoi> }) {
 
 function AccueilDesReglages() {
   const { t, locale, setLocale } = useI18n();
+  const pme = usePme();
   const { apparence, choisir } = useApparence();
   const { cote: coteDuPlus } = useCoteDuPlus();
   const catalogue = useCatalogueDesOffres().data;
@@ -364,6 +384,23 @@ function AccueilDesReglages() {
             <Link to="/pme/fiche" className="rw">
               <span className="bd">
                 <b>{t("fiche.champ.imposition")}</b>
+              </span>
+              <IcChevron />
+            </Link>
+            {/* Le téléphone de la société, exigé depuis le 21 décembre 2026. */}
+            <Link
+              to="/pme/reglages"
+              search={{ page: "telephone" }}
+              className="rw"
+              data-ligne-telephone
+            >
+              <span className="bd">
+                <b>{t("pme.reglages.telephone")}</b>
+                <span className="num" dir="ltr">
+                  {pme.telephoneAConfirmer || !pme.telephone
+                    ? t("pme.reglages.telephone.aConfirmer")
+                    : pme.telephone}
+                </span>
               </span>
               <IcChevron />
             </Link>
