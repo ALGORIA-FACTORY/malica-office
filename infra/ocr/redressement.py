@@ -86,6 +86,87 @@ def _image(octets: bytes, cote: int | None = None):
     return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), image.width, image.height
 
 
+# ============================================ LA FEUILLE CADREE AVANT LA BORNE (19 decembre 2026)
+#
+# Une photo de telephone sur un fond sombre (une table, un bureau noir) : la feuille n'occupe
+# que la moitie de l'image, et la borne de lecture s'applique a l'IMAGE. Mesure sur le releve
+# du pilote (cas 137) : a 1600 px, la feuille ne garde que ~880 px de haut. `_page` la retrouve
+# bien, mais APRES la borne : les pixels perdus le sont deja.
+#
+# On cadre donc la feuille sur l'image d'origine, AVANT la borne, quand elle se voit avec
+# assurance : une region claire, d'un seul tenant, nettement plus claire que son tour, ni trop
+# petite ni deja toute l'image. Puis la borne s'applique au cadre. Le cadre est CONSERVATEUR :
+#
+#   - il deborde de la feuille d'une marge (`OCR_CADRE_MARGE`, en fraction de chaque cote) ;
+#   - ce qu'il ecarte ne porte pas d'encre : un texte au bord de la photo, hors de la region
+#     claire, laisse l'image entiere (pas plus de `OCR_CADRE_ENCRE_MAX_PX` pixels de bord dans
+#     ce qui est ecarte, sur la copie d'analyse : un seul mot suffit a renoncer) ;
+#   - un gain trop petit ne vaut pas un cadre (`OCR_CADRE_GAIN_MIN`).
+#
+# Le cadre se calcule sur une copie reduite de l'image d'ORIGINE, sans dependre de la borne :
+# `/lire` a 1600 px et `/relire` a 3200 px cadrent la meme region, et la geometrie de la
+# relecture reste exacte (contrat n° 8). Il est demande par requete (`cadrer`), la base de l'API
+# decide (`lecture.cadrer_la_feuille`) ; sans la demande, rien ne change (contrat n° 2).
+CADRE_PART_MIN = float(os.environ.get("OCR_CADRE_PART_MIN", "0.15"))  # la feuille, au moins
+CADRE_PART_MAX = float(os.environ.get("OCR_CADRE_PART_MAX", "0.85"))  # au-dela, rien a cadrer
+CADRE_REMPLISSAGE_MIN = float(os.environ.get("OCR_CADRE_REMPLISSAGE_MIN", "0.6"))  # feuille / sa boite
+CADRE_MARGE = float(os.environ.get("OCR_CADRE_MARGE", "0.03"))
+CADRE_ENCRE_MAX_PX = int(os.environ.get("OCR_CADRE_ENCRE_MAX_PX", "24"))  # bords dans ce qui est ecarte
+CADRE_GAIN_MIN = float(os.environ.get("OCR_CADRE_GAIN_MIN", "0.15"))  # part de l'image ecartee
+
+
+def _cadre(image: Image.Image):
+    """Le cadre de la feuille dans l'image d'origine, normalise `(x0, y0, x1, y1)`, ou None
+    quand rien ne se cadre avec assurance (voir plus haut)."""
+    w, h = image.size
+    f = PAGE_ANALYSE / max(w, h)
+    petit = image.resize((max(1, round(w * f)), max(1, round(h * f))), Image.BILINEAR)
+    gris = cv2.GaussianBlur(numpy.asarray(petit.convert("L")), (5, 5), 0)
+    seuil, clair = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # l'encre de la feuille (sombre) ne coupe pas la feuille en morceaux
+    clair = cv2.morphologyEx(clair, cv2.MORPH_CLOSE, numpy.ones((15, 15), numpy.uint8))
+    n, etiquettes, stats, _ = cv2.connectedComponentsWithStats((clair > 0).astype(numpy.uint8), 8)
+    if n < 2:
+        return None
+    k = 1 + int(numpy.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    x, y, bw, bh, aire = (int(v) for v in stats[k])
+    ph, pw = gris.shape
+    if not CADRE_PART_MIN <= aire / (pw * ph) <= CADRE_PART_MAX or aire / (bw * bh) < CADRE_REMPLISSAGE_MIN:
+        return None
+    feuille = etiquettes == k
+    if float(gris[~feuille].mean()) > float(gris[feuille].mean()) - PAGE_CONTRASTE:
+        return None
+    mx, my = CADRE_MARGE * pw, CADRE_MARGE * ph
+    x0, y0 = max(0, int(x - mx)), max(0, int(y - my))
+    x1, y1 = min(pw, int(numpy.ceil(x + bw + mx))), min(ph, int(numpy.ceil(y + bh + my)))
+    if 1 - (x1 - x0) * (y1 - y0) / (pw * ph) < CADRE_GAIN_MIN:
+        return None
+    # ce qui est ecarte ne porte pas d'encre : un texte hors de la feuille garde l'image entiere
+    bords = cv2.Canny(gris, 50, 150) > 0
+    ecarte = numpy.ones_like(bords)
+    ecarte[y0:y1, x0:x1] = False
+    if int(bords[ecarte].sum()) > CADRE_ENCRE_MAX_PX:
+        return None
+    return (x0 / pw, y0 / ph, x1 / pw, y1 / ph)
+
+
+def _image_et_cadre(octets: bytes, cote: int | None = None, cadrer: bool = False):
+    """`_image`, la feuille cadree d'abord quand `cadrer` (`_cadre`) : `(tableau, cadre)`, le
+    cadre normalise dans l'image d'origine, ou None quand l'image est lue entiere."""
+    if not cadrer:
+        return _image(octets, cote)[0], None
+    borne = _borne(cote)
+    image = ImageOps.exif_transpose(Image.open(io.BytesIO(octets))).convert("RGB")
+    cadre = _cadre(image)
+    if cadre is not None:
+        w, h = image.size
+        image = image.crop((round(cadre[0] * w), round(cadre[1] * h), round(cadre[2] * w), round(cadre[3] * h)))
+    if max(image.size) > borne:
+        f = borne / max(image.size)
+        image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
+    return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), cadre
+
+
 # La page dans la photo (`_page`) : une facture photographiee sans le scanner du telephone
 # (WhatsApp, galerie, courriel) arrive posee sur une table, de biais, avec une ombre. Comme
 # un scanner de documents, on retrouve ses quatre coins, on la redresse a plat et on efface
@@ -298,12 +379,21 @@ def _page_d_aplomb(photo: numpy.ndarray):
 # en grand.
 
 
-def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float) -> tuple:
+def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False) -> tuple:
     """Les decoupes de chaque boite (normalisee dans la page de `/lire`), lues a la borne
-    `cote`, et la borne appliquee. Une boite qui ne recouvre rien rend une decoupe vide."""
-    ref, _, _ = _image(octets, cote_lue)
+    `cote`, et la borne appliquee. Une boite qui ne recouvre rien rend une decoupe vide.
+    `cadrer` : la page de `/lire` a ete lue la feuille cadree (`_image_et_cadre`)."""
+    decoupes, borne, _ = _fenetres_placees(octets, boites, cote_lue, cote, marge, cadrer)
+    return decoupes, borne
+
+
+def _fenetres_placees(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False) -> tuple:
+    """`_fenetres_en_grand`, et la PLACE de chaque decoupe sur la page en grand :
+    `(x0, y0, W, H)`, son coin haut-gauche et la taille de la page, en pixels. De quoi ramener
+    ce qu'une detection voit dans la decoupe a la page de `/lire`, normalise."""
+    ref, _ = _image_et_cadre(octets, cote_lue, cadrer)
     t, (w_p, h_p), eclaircie = _transformation(ref)
-    hd, _, _ = _image(octets, cote)
+    hd, _ = _image_et_cadre(octets, cote, cadrer)
     sx = hd.shape[1] / ref.shape[1]
     sy = hd.shape[0] / ref.shape[0]
     s = max(sx, sy)
@@ -318,10 +408,12 @@ def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float
         T = S_page @ t @ numpy.linalg.inv(S_photo)
     contexte = _portee_de_l_eclaircie(s) if eclaircie else 0
     decoupes = []
+    places = []
     for x0, y0, x1, y1 in boites:
         m = marge * (y1 - y0) * H
         bx0, by0 = int(max(0, x0 * W - m)), int(max(0, y0 * H - m))
         bx1, by1 = int(min(W, x1 * W + m)), int(min(H, y1 * H + m))
+        places.append((bx0, by0, W, H))
         if bx1 <= bx0 or by1 <= by0:
             decoupes.append(numpy.zeros((0, 0, 3), numpy.uint8))
             continue
@@ -337,19 +429,72 @@ def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float
         if eclaircie:
             fenetre = _eclaircir_a_l_echelle(fenetre, s)
         decoupes.append(numpy.ascontiguousarray(fenetre[by0 - fy0:by1 - fy0, bx0 - fx0:bx1 - fx0]))
-    return decoupes, _borne(cote)
+    return decoupes, _borne(cote), places
 
 
-def _vers_la_photo(t, page_shape, photo_shape):
+def _vers_la_photo(t, page_shape, photo_shape, cadre=None):
     """L'homographie (3x3, ligne par ligne) qui porte un point de la page lue, en coordonnees
     normalisees (0 a 1), dans l'image recue, normalisee de meme : l'ecran surligne la valeur
     citee sur l'image qu'il montre, pas sur la page redressee que l'OCR a lue. None quand
-    l'image a ete lue telle quelle."""
-    if t is None:
+    l'image a ete lue telle quelle. `cadre` : la feuille cadree dans l'image recue
+    (`_image_et_cadre`), que l'homographie traverse aussi."""
+    if t is None and cadre is None:
         return None
     ph, pw = page_shape[:2]
     h, w = photo_shape[:2]
-    depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
-    vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
-    n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
+    if t is None:
+        n = numpy.eye(3)
+    else:
+        depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
+        vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
+        n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
+    if cadre is not None:
+        x0, y0, x1, y1 = cadre
+        n = numpy.float64([[x1 - x0, 0, x0], [0, y1 - y0, y0], [0, 0, 1]]) @ n
     return [float(v) for v in (n / n[2, 2]).ravel()]
+
+
+# ================================================ LES TRAITS DU TABLEAU EFFACES (19 decembre 2026)
+#
+# La carte d'identification fiscale imprime ses cases dans un tableau : le matricule, petit,
+# deborde sur le filet de sa case, et la reconnaissance lit le filet comme un « 1 », un « l »
+# ou un « _ ». On efface les traits CONTINUS (un filet horizontal qui traverse la decoupe, un
+# filet vertical qui la traverse de haut en bas) par morphologie : une ouverture par un segment
+# plus long que tout caractere. Un caractere n'a pas de trait aussi long : il n'est pas touche.
+# La ou un filet croise un caractere, les pixels du caractere de part et d'autre du filet sont
+# recolles (une fermeture limitee au filet), pour ne pas couper le trait de la lettre.
+TRAIT_HORIZONTAL = float(os.environ.get("OCR_TRAIT_HORIZONTAL", "0.5"))  # part de la largeur
+TRAIT_VERTICAL = float(os.environ.get("OCR_TRAIT_VERTICAL", "0.9"))  # part de la hauteur
+TRAIT_MIN_PX = int(os.environ.get("OCR_TRAIT_MIN_PX", "20"))
+
+
+def _effacer_traits(decoupe: numpy.ndarray) -> numpy.ndarray:
+    """La decoupe sans ses filets continus, peints de la couleur du papier."""
+    if decoupe.size == 0:
+        return decoupe
+    h, w = decoupe.shape[:2]
+    gris = cv2.cvtColor(decoupe, cv2.COLOR_BGR2GRAY) if decoupe.ndim == 3 else decoupe
+    encre = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    lh = max(TRAIT_MIN_PX, int(round(TRAIT_HORIZONTAL * w)))
+    lv = max(TRAIT_MIN_PX, int(round(TRAIT_VERTICAL * h)))
+    horizontaux = cv2.morphologyEx(encre, cv2.MORPH_OPEN, numpy.ones((1, lh), numpy.uint8)) if lh <= w else numpy.zeros_like(encre)
+    verticaux = cv2.morphologyEx(encre, cv2.MORPH_OPEN, numpy.ones((lv, 1), numpy.uint8)) if lv <= h else numpy.zeros_like(encre)
+    traits = cv2.dilate(cv2.bitwise_or(horizontaux, verticaux), numpy.ones((3, 3), numpy.uint8))
+    if not traits.any():
+        return decoupe
+    reste = cv2.bitwise_and(encre, cv2.bitwise_not(traits))
+    # le trait d'une lettre coupe par un filet : recolle de part et d'autre, dans le filet seul
+    # (le noyau franchit l'epaisseur du filet, dilatation comprise, sans depasser un tiers de la
+    # decoupe)
+    ev = min(max(3, h // 3), int(horizontaux.any(axis=1).sum()) + 5)
+    eh = min(max(3, w // 3), int(verticaux.any(axis=0).sum()) + 5)
+    recolle_v = cv2.morphologyEx(reste, cv2.MORPH_CLOSE, numpy.ones((ev, 1), numpy.uint8))
+    recolle_h = cv2.morphologyEx(reste, cv2.MORPH_CLOSE, numpy.ones((1, eh), numpy.uint8))
+    croix = numpy.ones((3, 3), numpy.uint8)
+    recolle = cv2.bitwise_or(cv2.bitwise_and(recolle_v, cv2.dilate(horizontaux, croix)),
+                             cv2.bitwise_and(recolle_h, cv2.dilate(verticaux, croix)))
+    a_effacer = cv2.bitwise_and(traits, cv2.bitwise_not(recolle)) > 0
+    papier = numpy.median(decoupe[encre == 0], axis=0) if (encre == 0).any() else 255
+    propre = decoupe.copy()
+    propre[a_effacer] = papier
+    return numpy.ascontiguousarray(propre)

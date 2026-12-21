@@ -656,6 +656,7 @@ async function releverDesPages(
   sansPaddle: boolean,
   cote: number,
   surLeTableau?: (tokens: PageToken[]) => void,
+  cadrer = false,
 ): Promise<{ releve: Releve | null; tente: boolean }> {
   if (sansPaddle || !secondLecteurDisponible()) return { releve: null, tente: false };
 
@@ -684,6 +685,7 @@ async function releverDesPages(
             surLeTableau && pages.length === 1
               ? (t) => surLeTableau(recollerLesMilliers(t))
               : undefined,
+            cadrer,
           );
         } catch (erreur) {
           arret.echec ??= { erreur };
@@ -722,7 +724,11 @@ async function releverDesPages(
       tokens,
       marques: lues.flatMap((lu) => lu!.marques),
       // la borne que le service a appliquée (plafonnée), sinon celle demandée (un ancien service)
-      pages: pages.map((p, k) => ({ ...p, cote: lues[k]!.cote ?? cote })),
+      pages: pages.map((p, k) => ({
+        ...p,
+        cote: lues[k]!.cote ?? cote,
+        ...(cadrer ? { cadrer: true } : {}),
+      })),
       source: modele,
       lecteur: "paddle",
       paddleTente: true,
@@ -838,6 +844,11 @@ export interface PageLue {
   dataUrl: string;
   page: number;
   cote: number;
+  /**
+   * La page a été lue la feuille cadrée (`/lire?cadrer=1`, `ref.grilles.cadrer_la_feuille`) :
+   * la relecture doit refaire le même cadre (`BornesDeRelecture.cadrer`).
+   */
+  cadrer?: boolean;
 }
 
 export interface ParamsDeReleve {
@@ -850,6 +861,11 @@ export interface ParamsDeReleve {
    * Obligatoire : aucune borne n'est supposée (R4).
    */
   cote: number;
+  /**
+   * Cadrer la feuille avant la borne (`ref.grilles.cadrer_la_feuille`), quand le type de la
+   * pièce est connu avant la lecture (la carte fiscale). Absent : l'image est lue entière.
+   */
+  cadrer?: boolean;
   /** Forcer le modèle de vision : c'est le rattrapage, dans l'autre sens. */
   sansPaddle?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
@@ -944,6 +960,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       params.sansPaddle ?? false,
       params.cote,
       params.surLeTableau,
+      params.cadrer ?? false,
     );
     /*
      * LE NOM DU MODELE, SANS LE CHEMIN QUI L'A APPELE.
@@ -989,6 +1006,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     params.sansPaddle ?? false,
     params.cote,
     params.surLeTableau,
+    params.cadrer ?? false,
   );
   if (parPaddle.releve) return parPaddle.releve;
   if (!visionDisponible()) throw sansLecteur(parPaddle.tente);

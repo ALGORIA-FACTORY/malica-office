@@ -459,6 +459,11 @@ export interface ContexteDuSudoku {
    */
   readonly coteDeLecture: number;
   /**
+   * Cadrer la feuille avant la borne quand le type est connu avant la lecture
+   * (`ref.grilles.cadrer_la_feuille`, la carte fiscale). Absent : l'image est lue entière.
+   */
+  readonly cadrerLaFeuille?: boolean;
+  /**
    * Ce que l'écriture exige de prouvé pour lire la pièce SANS AUCUN MODÈLE
    * (`ref.lecture_sans_ia`). Absent ou vide : la porte ne s'ouvre jamais.
    */
@@ -523,8 +528,12 @@ export async function lireLeContexteDuSudoku(
   jour: string,
 ): Promise<ContexteDuSudoku> {
   if (dateDeLaPiece(jour, null) === null) throw new Error(`sudoku : jour illisible : ${jour}`);
-  const { rows: grilles } = await db.query<{ id: string; cote_de_lecture: number | null }>(
-    `select id, cote_de_lecture from ref_grilles_v
+  const { rows: grilles } = await db.query<{
+    id: string;
+    cote_de_lecture: number | null;
+    cadrer_la_feuille: boolean;
+  }>(
+    `select id, cote_de_lecture, cadrer_la_feuille from ref_grilles_v
       where pack_version_id = $1 and code = $2
         and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
     [packId, grilleCode, jour],
@@ -846,6 +855,7 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     coteDeLecture: grilles[0]!.cote_de_lecture ?? regles.cotes.lecture,
+    cadrerLaFeuille: grilles[0]!.cadrer_la_feuille,
     exigencesSansIa: sansIa.rows,
     titresDeGrille: titresDesGrilles.map(({ grille, forme }) => ({ grille, forme })),
     reglesDuTitre: {
@@ -2312,7 +2322,12 @@ export function creerLeSudoku(
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-      { coteLue: image.cote, cote: resolu.ctx.regles.cotes.relecture, ...(arabe ? { arabe } : {}) },
+      {
+        coteLue: image.cote,
+        cote: resolu.ctx.regles.cotes.relecture,
+        ...(arabe ? { arabe } : {}),
+        ...(image.cadrer ? { cadrer: true } : {}),
+      },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
       return null;
@@ -2407,6 +2422,7 @@ export function creerLeSudoku(
           coteLue: image.cote,
           cote: courant.ctx.regles.cotes.relecture,
           ...(arabe ? { arabe } : {}),
+          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture des cases : second lecteur en panne — ${message(e)}`);
@@ -2555,6 +2571,7 @@ export function creerLeSudoku(
               coteLue: image.cote,
               cote: avant.ctx.regles.cotes.relecture,
               ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
+              ...(image.cadrer ? { cadrer: true } : {}),
             },
           );
         } catch (e: unknown) {

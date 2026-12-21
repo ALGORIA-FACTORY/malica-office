@@ -76,6 +76,21 @@ export const CarteFiscaleV1 = z.object({
   /** Le siège ou l'établissement que la carte désigne. */
   etablissement: z.string().min(1).nullable().default(null),
 
+  /**
+   * Les cases du matricule relues une à une, en grand (19 décembre 2026, ajout facultatif : le
+   * contrat reste `v1`). `cle` : le noyau et sa lettre, retenus sur deux lectures concordantes ;
+   * `groupes` : chaque groupe du format (code TVA, catégorie, établissement), dans l'ordre du
+   * format, `null` quand il n'est pas retenu. Quand le matricule n'a pas pu se composer, l'écran
+   * dit ce que les cases montrent, sans jamais compléter le numéro.
+   */
+  matricule_cases: z
+    .object({
+      cle: z.string().min(1).nullable(),
+      groupes: z.array(z.string().min(1).nullable()),
+    })
+    .nullable()
+    .optional(),
+
   field_confidence: z.record(z.string(), confidence).default({}),
 });
 

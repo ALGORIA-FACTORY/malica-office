@@ -135,4 +135,44 @@ describe("le matricule de la fiche", () => {
     expect(screen.getByText("fiche.mf.different")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("numéro non lu, cases concordantes : orange, honnête, rien n'est proposé ni déclaré conforme", () => {
+    const cases = { cle: null, groupes: ["A", "M", "000"] };
+    expect(etatDuMatricule(INSCRIT, null, FORMAT, cases)).toEqual({
+      statut: "cases",
+      proposition: null,
+      lettre: false,
+    });
+    render(
+      <MatriculeDeLaFiche
+        inscrit={INSCRIT}
+        lu={null}
+        cases={cases}
+        format={FORMAT}
+        lecture={false}
+        enCours={false}
+        onCorriger={() => undefined}
+      />,
+    );
+    expect(screen.getByText("fiche.mf.cases").getAttribute("data-k")).toBe("attente");
+    expect(screen.queryByText("fiche.mf.conforme")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("une case qui diffère, une case manquante ou une clé relue autre : pas de concordance", () => {
+    expect(
+      etatDuMatricule(INSCRIT, null, FORMAT, { cle: null, groupes: ["N", "M", "000"] })?.statut,
+    ).toBe("illisible");
+    expect(
+      etatDuMatricule(INSCRIT, null, FORMAT, { cle: null, groupes: ["A", null, "000"] })?.statut,
+    ).toBe("illisible");
+    expect(
+      etatDuMatricule(INSCRIT, null, FORMAT, { cle: "7654321C", groupes: ["A", "M", "000"] })
+        ?.statut,
+    ).toBe("illisible");
+    // sans matricule inscrit, rien à comparer
+    expect(
+      etatDuMatricule(null, null, FORMAT, { cle: null, groupes: ["A", "M", "000"] })?.statut,
+    ).toBe("illisible");
+  });
 });

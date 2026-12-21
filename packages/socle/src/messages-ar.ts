@@ -1166,6 +1166,7 @@ export const ar: Dict = {
   "fiche.mf.illisible": "لم يُعثر عليه في البطاقة",
   "pme.famille.controle.pasTrouve": "في بطاقة شركتكم: {mf}",
   "fiche.mf.partiel": "ناقص على البطاقة",
+  "fiche.mf.cases": "الرقم غير مقروء؛ رمز الأداء على القيمة المضافة والصنف والمؤسسة مطابقة",
   "mf.masque.chiffre": "هنا رقم",
   "mf.masque.lettre": "هنا حرف",
   "fiche.mf.surLaCarte": "البطاقة: {mf}",

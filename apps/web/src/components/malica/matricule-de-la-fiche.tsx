@@ -16,7 +16,7 @@
 import { useState } from "react";
 
 import { useI18n } from "@/i18n";
-import { etatDuMatricule } from "@/lib/etat-du-matricule";
+import { etatDuMatricule, type CasesDuMatriculeLues } from "@/lib/etat-du-matricule";
 import { isoleEnLtr } from "@/lib/lisible";
 import type { FormatDuMatricule } from "@malica/socle/matricule";
 
@@ -26,11 +26,13 @@ const LIBELLE = {
   absent: "fiche.mf.aInscrire",
   illisible: "fiche.mf.illisible",
   partiel: "fiche.mf.partiel",
+  cases: "fiche.mf.cases",
 } as const;
 
 export function MatriculeDeLaFiche({
   inscrit,
   lu,
+  cases,
   format,
   lecture,
   enCours,
@@ -40,6 +42,8 @@ export function MatriculeDeLaFiche({
   inscrit: string | null;
   /** Le matricule lu sur la carte ; `undefined` tant qu'aucune carte n'est lue. */
   lu: string | null | undefined;
+  /** Les cases du matricule relues une à une, quand le numéro ne s'est pas composé. */
+  cases?: CasesDuMatriculeLues | null;
   format: FormatDuMatricule | undefined;
   /** Société archivée : le matricule se lit, rien ne se corrige. */
   lecture: boolean;
@@ -48,7 +52,7 @@ export function MatriculeDeLaFiche({
 }) {
   const { t } = useI18n();
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
-  const etat = etatDuMatricule(inscrit, lu, format);
+  const etat = etatDuMatricule(inscrit, lu, format, cases);
   // Une confirmation ouverte sur une proposition qui a changé (une autre carte) ne vaut plus.
   const confirmation = etat?.proposition && aConfirmer === etat.proposition ? aConfirmer : null;
 

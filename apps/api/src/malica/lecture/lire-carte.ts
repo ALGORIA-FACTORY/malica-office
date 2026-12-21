@@ -51,10 +51,23 @@ import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { comparable } from "@malica/socle/mot-comparable";
 
 import { callDeepSeek, type DeepSeekResult } from "../conseil/deepseek.ts";
+import {
+  relireLesCasesDuMatricule,
+  type CasesDuMatricule,
+  type Relire,
+} from "./cases-de-la-carte.ts";
 import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
+import { relireDesCellules } from "./paddle.ts";
 import { jetonsDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku.ts";
 import { resolveFromTokenPlan, type FieldCitation, type ReadFlag } from "./token-plan.ts";
-import { parseJsonLoose, relever, toRef, type Lecteur, type Releve } from "./vision.ts";
+import {
+  octetsDuDataUrl,
+  parseJsonLoose,
+  relever,
+  toRef,
+  type Lecteur,
+  type Releve,
+} from "./vision.ts";
 
 import type { CarteLue, LectureDeCarte, PageToken, TokenRef } from "@malica/socle/ports/malica";
 
@@ -114,6 +127,11 @@ const CASE_DE_L_AXE = { tva: "code_tva", imposition: "code_categorie" } as const
 export interface ContexteDeLaCarte {
   readonly contexte: ContexteDuSudoku;
   readonly devise: DeviseLue;
+  /**
+   * Les cases du matricule imprimées en tableau, et la fenêtre relue autour de leurs en-têtes
+   * (`ref.grille_cases`, 19 décembre 2026). Absentes : le matricule ne se relit pas en grand.
+   */
+  readonly cases?: CasesDuMatricule | null;
 }
 
 /**
@@ -135,6 +153,8 @@ export interface CarteSurLePlan {
   readonly flags: ReadFlag[];
   /** Les champs restés vides qui appellent le départage (l'établissement n'en est pas). */
   readonly vides: ChampDesigne[];
+  /** Ce que la grille a lu, champ par champ (`lireLaPieceTypee`) : la relecture des cases s'y adosse. */
+  readonly champsLus?: Readonly<Record<string, string>>;
 }
 
 const SANS_CITATION = (field: string): ReadFlag => ({ field, code: "MISSING_CITATION" });
@@ -325,6 +345,85 @@ export function lireLaCarteSurLePlan(
     citations,
     flags: flag ? [...flags, flag] : flags,
     vides,
+    champsLus: Object.fromEntries(Object.entries(typee.champs).map(([k, v]) => [k, v.valeur])),
+  };
+}
+
+/**
+ * Le matricule relu case par case, en grand (19 décembre 2026, `cases-de-la-carte.ts`) : quand
+ * la grille porte ses cases, que le second lecteur a lu la page, et que le matricule manque ou
+ * que sa lettre est discordante. Sans condition sur ce que la page a lu des autres cases.
+ * Composé, il remplace ce que la page a lu, cité sur un jeton RELU ajouté au plan ; sinon la
+ * lecture reste celle de la page, et les cases relues se rendent à part (`matricule_cases`).
+ */
+async function relireLeMatricule(
+  tokens: readonly PageToken[],
+  lue: CarteSurLePlan,
+  releve: Releve,
+  { contexte, cases }: ContexteDeLaCarte,
+  relire: Relire,
+): Promise<CarteSurLePlan> {
+  const page = releve.pages?.[0];
+  const discordante = lue.flags.some(
+    (f) => f.field === "matricule_fiscal" && f.code === "LETTRE_DE_CONTROLE_DISCORDANTE",
+  );
+  const seuil = contexte.pack.confiance_du_caractere;
+  if (!cases || !page || seuil === undefined) return lue;
+  if (lue.carte.matricule_fiscal !== null && !discordante) return lue;
+  const lusSurLaPage = Object.fromEntries(
+    cases.cases.filter((c) => c.groupe > 0).map((c) => [c.groupe, lue.champsLus?.[c.champ]]),
+  );
+  let relues;
+  try {
+    relues = await relireLesCasesDuMatricule({
+      tokens,
+      page,
+      octets: octetsDuDataUrl(page.dataUrl),
+      cases,
+      format: contexte.regles.matricule,
+      coteDeRelecture: contexte.regles.cotes.relecture,
+      seuil,
+      lusSurLaPage,
+      relire,
+    });
+  } catch (erreur) {
+    // Le second lecteur en panne ne coupe pas la carte : la lecture de la page reste.
+    console.error("[carte] relecture des cases du matricule impossible", erreur);
+    return lue;
+  }
+  if (!relues) return lue;
+  const matricule_cases = { cle: relues.cle, groupes: [...relues.groupes] };
+  if (!relues.complet || !relues.boite) {
+    return { ...lue, carte: { ...lue.carte, matricule_cases } };
+  }
+  const [x0, y0, x1, y1] = relues.boite;
+  const relu: PageToken = {
+    page: relues.page,
+    ordinal: Math.max(-1, ...tokens.map((t) => t.ordinal)) + 1,
+    text: relues.complet,
+    x0,
+    y0,
+    x1,
+    y1,
+    relu: true,
+  };
+  const cite = resolveFromTokenPlan(
+    [...tokens, relu],
+    "matricule_fiscal",
+    { page: relu.page, ordinal: relu.ordinal },
+    "text",
+    ZONES.matricule_fiscal,
+    { zone: ZONES.matricule_fiscal, uiField: "carte.matricule_fiscal" },
+  );
+  return {
+    ...lue,
+    carte: { ...lue.carte, matricule_fiscal: relues.complet, matricule_cases },
+    citations: [
+      ...lue.citations.filter((c) => c.field !== "matricule_fiscal"),
+      ...(cite.citation ? [cite.citation] : []),
+    ],
+    flags: lue.flags.filter((f) => f.field !== "matricule_fiscal"),
+    vides: lue.vides.filter((c) => c !== "matricule_fiscal"),
   };
 }
 
@@ -490,6 +589,8 @@ export async function lireCarteFiscale(params: {
    * n'est journalisé (la carte d'une personne sans dossier).
    */
   noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
+  /** Le port de la relecture des cases (`relireDesCellules`) ; les épreuves le simulent. */
+  relire?: Relire;
 }): Promise<LectureDeCarte> {
   const debut = Date.now();
 
@@ -504,6 +605,8 @@ export async function lireCarteFiscale(params: {
       // La carte est connue avant la lecture : sa grille porte sa borne (2339 px, le MF
       // s'imprime en petit par-dessus son libellé), sinon celle du pack.
       cote: params.contexte.contexte.coteDeLecture,
+      // Une carte photographiée sur un fond sombre garde ses pixels (`ref.grilles.cadrer_la_feuille`).
+      ...(params.contexte.contexte.cadrerLaFeuille ? { cadrer: true } : {}),
     });
   } catch (erreur) {
     /*
@@ -521,6 +624,13 @@ export async function lireCarteFiscale(params: {
   if (tokens.length === 0) throw new Error("lecture.vide");
 
   let lue = lireLaCarteSurLePlan(tokens, params.contexte, params.regimes, releve);
+  lue = await relireLeMatricule(
+    tokens,
+    lue,
+    releve,
+    params.contexte,
+    params.relire ?? relireDesCellules,
+  );
 
   const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
   let passe: DeepSeekResult | null = null;
@@ -532,7 +642,8 @@ export async function lireCarteFiscale(params: {
 
   // Une carte dont rien ne se lit n'est pas une carte lue : la photo est à reprendre.
   const lus = Object.entries(carte).filter(
-    ([k, v]) => k !== "contract" && k !== "field_confidence" && v !== null,
+    ([k, v]) =>
+      k !== "contract" && k !== "field_confidence" && k !== "matricule_cases" && v != null,
   );
   if (lus.length === 0) throw new Error("lecture.illisible");
 

@@ -1246,6 +1246,7 @@ export const fr = {
   "fiche.mf.illisible": "Pas trouvé sur la carte",
   "pme.famille.controle.pasTrouve": "Votre fiche : {mf}",
   "fiche.mf.partiel": "Incomplet sur la carte",
+  "fiche.mf.cases": "Numéro non lu ; code TVA, catégorie et établissement concordants",
   "mf.masque.chiffre": "Ici, un chiffre",
   "mf.masque.lettre": "Ici, une lettre",
   "fiche.mf.surLaCarte": "Carte : {mf}",

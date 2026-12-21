@@ -32,6 +32,7 @@ import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { deposerUnPapier } from "@/lib/deposer-un-papier";
 import { vidage } from "@/lib/hors-ligne";
 import { MatriculeDeLaFiche } from "@/components/malica/matricule-de-la-fiche";
+import type { CasesDuMatriculeLues } from "@/lib/etat-du-matricule";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { ecrireJourEtMois, joursDuMois, lireJourEtMois } from "@/lib/jour-de-cloture";
 import { RAISON_LONGUE } from "@/lib/lecture";
@@ -210,6 +211,8 @@ function FicheFiscale() {
   const [rangee, setRangee] = useState(false);
   /** Le matricule lu sur la carte : `undefined` tant qu'aucune carte n'est lue, `null` s'il n'y est pas. */
   const [matriculeLu, setMatriculeLu] = useState<string | null | undefined>(undefined);
+  /** Les cases du matricule relues une à une sur la carte, quand le numéro ne s'est pas composé. */
+  const [casesLues, setCasesLues] = useState<CasesDuMatriculeLues | null>(null);
   /** La clé de la carte dans la file : la correction du matricule cite la pièce qu'elle devient. */
   const [cleDeLaCarte, setCleDeLaCarte] = useState<string | null>(null);
   const [matriculeCorrige, setMatriculeCorrige] = useState<{ lettre: boolean } | null>(null);
@@ -349,6 +352,7 @@ function FicheFiscale() {
       setRangee(false);
       setCleDeLaCarte(null);
       setMatriculeLu(undefined);
+      setCasesLues(null);
       setMatriculeCorrige(null);
     },
     onSuccess: ({ res, papier }) => {
@@ -375,6 +379,7 @@ function FicheFiscale() {
       }
       setLuDeLaCarte(lus);
       setMatriculeLu(c.matricule_fiscal);
+      setCasesLues(c.matricule_cases ?? null);
       rangement.mutate(papier);
     },
     onError: (e: unknown) => {
@@ -611,6 +616,7 @@ function FicheFiscale() {
           <MatriculeDeLaFiche
             inscrit={pme.matricule}
             lu={matriculeLu}
+            cases={casesLues}
             format={formatDuMatricule.data}
             lecture={archivee}
             enCours={correctionDuMatricule.isPending}

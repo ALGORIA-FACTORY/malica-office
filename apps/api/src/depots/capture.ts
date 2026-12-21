@@ -73,6 +73,10 @@ import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
 import { tvaParTaux } from "../scan/tva-par-taux.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
+import {
+  lireLesCasesDuMatricule,
+  type CasesDuMatricule,
+} from "../malica/lecture/cases-de-la-carte.ts";
 
 import {
   lireLeContexteDuSudoku,
@@ -1945,7 +1949,7 @@ export const capture = {
     db: Requete,
     jurisdiction: string,
     grilleCode: string,
-  ): Promise<{ contexte: ContexteDuSudoku; devise: DeviseLue }> {
+  ): Promise<{ contexte: ContexteDuSudoku; devise: DeviseLue; cases?: CasesDuMatricule }> {
     const { rows } = await db.query<{ id: string; jour: string; currency: string }>(
       `select id, currency, to_char(current_date, 'YYYY-MM-DD') as jour
          from ref.jurisdiction_packs
@@ -1957,10 +1961,17 @@ export const capture = {
     if (!pack) throw new Error("pack.absent");
     const devise = (await lireLesDevises(db)).find((d) => d.code === pack.currency);
     if (!devise) throw new Error(`devise du pack inconnue du référentiel : ${pack.currency}`);
-    return {
-      contexte: await lireLeContexteDuSudoku(db, pack.id, grilleCode, devise.code, pack.jour),
-      devise,
-    };
+    const contexte = await lireLeContexteDuSudoku(db, pack.id, grilleCode, devise.code, pack.jour);
+    // Les cases du matricule imprimées en tableau (la carte de la DGI) : relues une à une quand
+    // le matricule ne se lit pas avec la page (`cases-de-la-carte.ts`).
+    const cases = await lireLesCasesDuMatricule(
+      db,
+      pack.id,
+      grilleCode,
+      pack.jour,
+      contexte.regles.codeDuMatricule,
+    );
+    return { contexte, devise, ...(cases ? { cases } : {}) };
   },
 
   /**

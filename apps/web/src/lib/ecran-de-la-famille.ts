@@ -244,7 +244,13 @@ export function controleDeLaFamille(
       };
     return {
       ton: "am",
-      texte: m.t(e.statut === "illisible" ? "fiche.mf.illisible" : "fiche.mf.partiel"),
+      texte: m.t(
+        e.statut === "illisible"
+          ? "fiche.mf.illisible"
+          : e.statut === "cases"
+            ? "fiche.mf.cases"
+            : "fiche.mf.partiel",
+      ),
     };
   }
   // La pièce n'est pas reconnue : rien d'affirmé, la question du type tient lieu de contrôle.
