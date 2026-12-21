@@ -4087,6 +4087,10 @@ export const ar: Dict = {
   "pme.file.reprise.aide.courante":
     "تحلّ الصورة محلّ النسخة الحالية من الوثيقة، تلك التي حلّت محلّ القديمة.",
   "pme.file.pleine": "صور كثيرة في الانتظار: أرسل ما ينتظر أولًا.",
+  "coque.raccourci.photo.titre": "صوّر",
+  "coque.raccourci.photo.detail": "صوّر وثيقة",
+  "coque.raccourci.pdf.titre": "أضف PDF",
+  "coque.raccourci.pdf.detail": "أضف فاتورة بصيغة PDF",
   "pme.file.pasUnPdf": "هذا الملف ليس ملف PDF: {noms}. اختر ملف PDF للفاتورة، أو التقط لها صورة.",
   "pme.capture.preparation": "أُحضّر مستندك…",
   "pme.lecture.arrierePlan": "المتابعة في الخلفية",
