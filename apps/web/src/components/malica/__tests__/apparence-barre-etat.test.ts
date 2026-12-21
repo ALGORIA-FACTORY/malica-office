@@ -9,9 +9,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setStyle = vi.fn(async () => undefined);
 
-vi.mock("@capacitor/status-bar", () => ({
-  StatusBar: { setStyle, setOverlaysWebView: async () => undefined },
-  Style: { Dark: "DARK", Light: "LIGHT", Default: "DEFAULT" },
+// Les barres système du cœur de Capacitor (le greffon StatusBar n'est plus embarqué).
+vi.mock("@capacitor/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@capacitor/core")>()),
+  SystemBars: { setStyle },
+  SystemBarsStyle: { Dark: "DARK", Light: "LIGHT", Default: "DEFAULT" },
 }));
 
 // La coque native : `Capacitor` sur la fenêtre, comme le pont le pose.

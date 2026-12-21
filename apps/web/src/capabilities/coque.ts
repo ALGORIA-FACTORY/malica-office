@@ -170,17 +170,15 @@ function pontNatif(): PontCoque {
         void import("@capgo/capacitor-updater")
           .then(({ CapacitorUpdater }) => CapacitorUpdater.notifyAppReady())
           .catch(() => undefined);
-        const [{ SplashScreen }, { StatusBar }] = await Promise.all([
-          import("@capacitor/splash-screen"),
-          import("@capacitor/status-bar"),
-        ]);
         /*
-         * Avant Android 15, la barre d'état garde sa place : l'écran ne passe
-         * pas dessous. Depuis Android 15, l'écran va jusqu'aux bords quoi
-         * qu'on demande — cet appel n'y fait rien — et c'est la page qui
-         * réserve la zone sûre du haut (`pt-safe`, `styles.css`).
+         * Les barres système sont celles du cœur de Capacitor (SystemBars) :
+         * l'écran va jusqu'aux bords sur toutes les versions d'Android
+         * (`EdgeToEdge.enable`, `MainActivity.java`) et la page réserve les
+         * zones sûres (`pt-safe`, `styles.css`). L'ancien greffon StatusBar
+         * appelait `Window.setStatusBarColor`, déprécié depuis Android 15 et
+         * relevé par Play sur la 0.2.158 : il n'est plus embarqué.
          */
-        await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => undefined);
+        const { SplashScreen } = await import("@capacitor/splash-screen");
         await SplashScreen.hide();
       },
     },
@@ -194,9 +192,9 @@ function pontNatif(): PontCoque {
     },
     apparence: {
       appliquer(sombre) {
-        void import("@capacitor/status-bar")
-          .then(({ StatusBar, Style }) =>
-            StatusBar.setStyle({ style: sombre ? Style.Dark : Style.Light }),
+        void import("@capacitor/core")
+          .then(({ SystemBars, SystemBarsStyle }) =>
+            SystemBars.setStyle({ style: sombre ? SystemBarsStyle.Dark : SystemBarsStyle.Light }),
           )
           .catch(() => undefined);
       },
