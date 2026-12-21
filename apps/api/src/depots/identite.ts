@@ -390,7 +390,7 @@ export const identite = {
       // ne s'archive pas par le produit (`pas_une_societe`), il ne se liste que vivant.
       // Les vivantes d'abord : la première est celle qui s'ouvre par défaut.
       `select o.id, o.kind, o.name, o.legal_id, o.jurisdiction, o.currency,
-              o.validation_mode, o.adresse, o.telephone, o.telephone_pays,
+              o.validation_mode, o.adresse, o.telephone, o.telephone_pays, o.telephone_a_confirmer,
               m.role, o.archived_at
          from organizations_v o
          join mes_adhesions_v m on m.tenant_id = o.id
@@ -410,6 +410,7 @@ export const identite = {
         adresse: (row["adresse"] as string | null) ?? null,
         telephone: (row["telephone"] as string | null) ?? null,
         telephonePays: (row["telephone_pays"] as string | null) ?? null,
+        telephoneAConfirmer: row["telephone_a_confirmer"] === true,
         role: (row["role"] as string) ?? "membre",
         archiveeLe: row["archived_at"]
           ? new Date(row["archived_at"] as string).toISOString()

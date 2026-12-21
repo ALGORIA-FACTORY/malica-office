@@ -21,7 +21,11 @@ export function TelephoneDeLaSociete() {
   const qc = useQueryClient();
   const pme = usePme();
   const role = pme.dossiers.find((d) => d.id === pme.tenantId)?.role ?? null;
-  const tel = useTelephoneDeLaSociete(pme.telephone, pme.telephonePays);
+  const tel = useTelephoneDeLaSociete(
+    pme.telephone,
+    pme.telephonePays,
+    pme.telephoneAConfirmer ?? false,
+  );
   const [essaye, setEssaye] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -44,7 +48,9 @@ export function TelephoneDeLaSociete() {
     return (
       <div className="rg-form">
         <p className="t-body num" data-telephone-enregistre>
-          {pme.telephone ?? t("pme.reglages.telephone.aucun")}
+          {pme.telephoneAConfirmer || !pme.telephone
+            ? t("pme.reglages.telephone.aConfirmer")
+            : pme.telephone}
         </p>
         <p className="t-body">{t("pme.reglages.telephone.dirigeant")}</p>
       </div>

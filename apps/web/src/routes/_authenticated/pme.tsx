@@ -865,7 +865,10 @@ function PmeLayout() {
           ) : (
             <>
               <BandeauSocieteArchivee archiveeLe={org.archiveeLe} />
-              {!org.archiveeLe && !org.telephone && org.role === "dirigeant" && !surLeTelephone ? (
+              {!org.archiveeLe &&
+              org.telephoneAConfirmer &&
+              org.role === "dirigeant" &&
+              !surLeTelephone ? (
                 <BandeauTelephoneManquant />
               ) : null}
               <PmeProvider
@@ -880,6 +883,7 @@ function PmeLayout() {
                   adresse: org.adresse ?? null,
                   telephone: org.telephone ?? null,
                   telephonePays: org.telephonePays ?? null,
+                  telephoneAConfirmer: org.telephoneAConfirmer ?? false,
                   archivee,
                   dossiers: pmeOrgs.map((o) => ({
                     id: o.id,

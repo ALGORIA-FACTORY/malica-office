@@ -32,10 +32,12 @@ export interface Organization {
   validationMode: ValidationMode;
   /** L'adresse du siège, quand elle a été saisie (par le cabinet à l'ouverture du dossier). */
   adresse: string | null;
-  /** Le téléphone de la société au format E.164 (+21671234567), absent pour une société inscrite avant qu'il soit exigé. */
+  /** Le téléphone de la société au format E.164 (+21671234567). */
   telephone?: string | null;
   /** Le pays de l'indicatif (ISO 3166-1 alpha-2). */
   telephonePays?: string | null;
+  /** Le téléphone est le numéro générique posé faute de numéro : à confirmer par le dirigeant. */
+  telephoneAConfirmer?: boolean;
 }
 
 export interface Membership {

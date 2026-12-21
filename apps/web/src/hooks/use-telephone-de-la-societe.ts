@@ -16,6 +16,8 @@ import { office } from "@/verticals/malica-office/composition";
 export function useTelephoneDeLaSociete(
   telephone: string | null | undefined,
   telephonePays: string | null | undefined,
+  /** Le numéro enregistré est le générique : le champ s'ouvre vide, et tout numéro valable s'écrit. */
+  aConfirmer: boolean,
 ) {
   const indicatifs = useQuery({
     queryKey: ["indicatifs-telephoniques"],
@@ -23,8 +25,8 @@ export function useTelephoneDeLaSociete(
     staleTime: Infinity,
   });
   const depart = useMemo(
-    () => saisieEnregistree(telephone, telephonePays, indicatifs.data ?? []),
-    [telephone, telephonePays, indicatifs.data],
+    () => saisieEnregistree(aConfirmer ? null : telephone, telephonePays, indicatifs.data ?? []),
+    [aConfirmer, telephone, telephonePays, indicatifs.data],
   );
   const [saisi, setSaisi] = useState<SaisieDuTelephone | null>(null);
   const [examen, setExamen] = useState<TelephoneExamine | null>(null);
@@ -36,7 +38,7 @@ export function useTelephoneDeLaSociete(
     onChange: setSaisi,
     onExamen,
     /** Un numéro valable, différent de celui qui est enregistré. */
-    aEnregistrer: examen?.raison === null && examen.e164 !== (telephone ?? null),
+    aEnregistrer: examen?.raison === null && (aConfirmer || examen.e164 !== (telephone ?? null)),
     /** Une saisie que la base refuse (un champ laissé vide n'en est pas une). */
     refuse: tape && examen !== null && examen.raison !== null,
     /** Reprendre ce qui est enregistré, après une écriture réussie. */

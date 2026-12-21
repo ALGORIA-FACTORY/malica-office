@@ -154,9 +154,11 @@ describe("le téléphone de la société", { skip: !pool }, () => {
         methode: "listMyOrganizations",
         args: [],
       })) as Array<{ id: string; telephone: string | null; telephonePays: string | null }>;
-      const la = miennes.find((o) => o.id === id);
+      const la = miennes.find((o) => o.id === id) as
+        { telephone: string; telephonePays: string; telephoneAConfirmer: boolean } | undefined;
       assert.equal(la?.telephone, "+21671234567");
       assert.equal(la?.telephonePays, "TN");
+      assert.equal(la?.telephoneAConfirmer, false);
 
       // Le dirigeant le change depuis les Réglages ; un numéro vide ne l'efface pas.
       const poser = (pays: string, saisie: string) =>
@@ -187,6 +189,65 @@ describe("le téléphone de la société", { skip: !pool }, () => {
         await refusDe(() => poser("TN", "71 234 567")),
         "refus.introuvable.organisation",
       );
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  });
+
+  it("est obligatoire en base : faute de numéro, l'exemple du pays, à confirmer", async () => {
+    const db = await pool!.connect();
+    try {
+      await db.query("begin");
+      const [moi] = [randomUUID()];
+      await personnesDEssai(db, moi, randomUUID());
+      const { rows: colonnes } = await db.query<{ column_name: string; is_nullable: string }>(
+        `select column_name, is_nullable from information_schema.columns
+          where table_schema = 'identity' and table_name = 'organizations'
+            and column_name in ('telephone', 'telephone_pays') order by column_name`,
+      );
+      assert.deepEqual(
+        colonnes.map((c) => c.is_nullable),
+        ["NO", "NO"],
+      );
+      await db.query("set local role authenticated");
+      await db.query("select set_config('request.jwt.claim.sub', $1, true)", [moi]);
+      // Un chemin qui ne demande pas le numéro (le dossier ouvert par un cabinet, un jeu d'essai).
+      const { rows } = await db.query<{ id: string }>(
+        `select public.create_organization('pme', 'Dossier sans téléphone', 'autonome', null, 'TN', 'TND') as id`,
+      );
+      const id = rows[0]!.id;
+      const lire = async () =>
+        (
+          await db.query<{
+            telephone: string;
+            telephone_pays: string;
+            telephone_a_confirmer: boolean;
+          }>(
+            `select telephone, telephone_pays, telephone_a_confirmer from organizations_v where id = $1`,
+            [id],
+          )
+        ).rows[0];
+      const { rows: exemple } = await db.query<{ e164: string }>(
+        `select public.telephone_examiner('TN', exemple) ->> 'e164' as e164
+           from ref.indicatifs_telephoniques where pays = 'TN'`,
+      );
+      assert.deepEqual(await lire(), {
+        telephone: exemple[0]!.e164,
+        telephone_pays: "TN",
+        telephone_a_confirmer: true,
+      });
+      // Le dirigeant donne le vrai numéro : il n'est plus à confirmer.
+      await executerRpc(db, {
+        depot: "identite",
+        methode: "poserTelephone",
+        args: [{ tenantId: id, pays: "TN", saisie: "71 234 567" }],
+      });
+      assert.deepEqual(await lire(), {
+        telephone: "+21671234567",
+        telephone_pays: "TN",
+        telephone_a_confirmer: false,
+      });
     } finally {
       await db.query("rollback");
       db.release();

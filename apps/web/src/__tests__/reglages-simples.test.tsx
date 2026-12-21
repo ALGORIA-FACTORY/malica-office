@@ -236,7 +236,7 @@ describe("chaque écran des Réglages", () => {
 
   it("l'accueil montre le téléphone de la société, ou qu'il manque", () => {
     monter();
-    expect(screen.getByText("pme.reglages.telephone.aucun")).toBeTruthy();
+    expect(screen.getByText("pme.reglages.telephone.aConfirmer")).toBeTruthy();
   });
 
   it("l'abonnement mène à « Mes factures » par une ligne", () => {

@@ -6337,14 +6337,14 @@ export const en: Dict = {
   "onboarding.telephone.groupe.autres": "Other countries",
   "onboarding.telephone.rien": "No country by that name.",
   "pme.reglages.telephone": "Company phone",
-  "pme.reglages.telephone.aucun": "Not given yet",
+  "pme.reglages.telephone.aConfirmer": "To be confirmed",
   "pme.reglages.telephone.enregistrer": "Save the phone number",
   "pme.reglages.telephone.enregistre": "Phone number saved.",
   "pme.reglages.telephone.dirigeant": "Only the company’s manager can change its phone number.",
-  "pme.telephone.manquant.titre": "Add the company’s phone number",
+  "pme.telephone.manquant.titre": "Confirm the company’s phone number",
   "pme.telephone.manquant.texte":
-    "Every company now gives one, with its country code. It takes a minute.",
-  "pme.telephone.manquant.action": "Add the phone number",
+    "A temporary number was set until you give yours. Enter the real number with its country code: it takes a minute.",
+  "pme.telephone.manquant.action": "Enter the number",
   "refus.telephone.requis": "The company phone number is required.",
   "refus.telephone.pays": "Choose the country code from the list.",
   "refus.telephone.indicatif":

@@ -397,7 +397,9 @@ function AccueilDesReglages() {
               <span className="bd">
                 <b>{t("pme.reglages.telephone")}</b>
                 <span className="num" dir="ltr">
-                  {pme.telephone ?? t("pme.reglages.telephone.aucun")}
+                  {pme.telephoneAConfirmer || !pme.telephone
+                    ? t("pme.reglages.telephone.aConfirmer")
+                    : pme.telephone}
                 </span>
               </span>
               <IcChevron />

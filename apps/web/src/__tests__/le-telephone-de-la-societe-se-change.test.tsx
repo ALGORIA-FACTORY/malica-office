@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const etat = vi.hoisted(() => ({
   role: "dirigeant" as string,
   telephone: "+21671234567" as string | null,
+  aConfirmer: false,
 }));
 const INDICATIFS = vi.hoisted(() => [
   {
@@ -68,6 +69,7 @@ vi.mock("@/components/malica/pme-context", () => ({
     jurisdiction: "TN",
     telephone: etat.telephone,
     telephonePays: etat.telephone ? "TN" : null,
+    telephoneAConfirmer: etat.aConfirmer,
     dossiers: [{ id: "org-1", name: "Algoria", role: etat.role }],
   }),
 }));
@@ -97,6 +99,7 @@ const bouton = () =>
 beforeEach(() => {
   etat.role = "dirigeant";
   etat.telephone = "+21671234567";
+  etat.aConfirmer = false;
   appels.poser.mockClear();
 });
 afterEach(cleanup);
@@ -132,6 +135,23 @@ describe("le téléphone de la société, dans les Réglages", () => {
     fireEvent.click(bouton());
     expect(await screen.findByText("refus.telephone.longueur 8")).toBeTruthy();
     expect(appels.poser).not.toHaveBeenCalled();
+  });
+
+  it("s'ouvre vide sur le numéro provisoire, et accepte de le remplacer par lui-même", async () => {
+    etat.aConfirmer = true;
+    monter(<TelephoneDeLaSociete />);
+    await screen.findByLabelText("onboarding.telephone");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /onboarding\.telephone\.choisirPays/ }).dataset["pays"],
+      ).toBe("TN"),
+    );
+    expect(champ().value).toBe("");
+    // Le dirigeant confirme : même le numéro provisoire s'écrit, pour lever le doute.
+    fireEvent.change(champ(), { target: { value: "71 234 567" } });
+    await waitFor(() => expect(bouton().disabled).toBe(false));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(appels.poser).toHaveBeenCalled());
   });
 
   it("se lit seulement, pour qui n'est pas le dirigeant", () => {

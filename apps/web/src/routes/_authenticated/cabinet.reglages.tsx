@@ -171,7 +171,11 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
   const [matricule, setMatricule] = useState(org.legalId ?? "");
   const [adresse, setAdresse] = useState(org.adresse ?? "");
   const { vu, incomplet } = useMatriculeExamine(org.id, matricule, !fige);
-  const tel = useTelephoneDeLaSociete(org.telephone, org.telephonePays);
+  const tel = useTelephoneDeLaSociete(
+    org.telephone,
+    org.telephonePays,
+    org.telephoneAConfirmer ?? false,
+  );
   const [essaye, setEssaye] = useState(false);
 
   const nomChange = nom.trim() !== org.name;

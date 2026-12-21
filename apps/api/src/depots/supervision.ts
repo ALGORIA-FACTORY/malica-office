@@ -170,13 +170,13 @@ export const supervision = {
     // Et la société que la personne tient en interne : son espace est celui-ci.
     const { rows } = await db.query(
       `select o.id, o.kind, o.name, o.legal_id, o.jurisdiction, o.currency, o.validation_mode,
-              o.adresse, o.telephone, o.telephone_pays
+              o.adresse, o.telephone, o.telephone_pays, o.telephone_a_confirmer
          from organizations_v o
          join mes_adhesions_v m on m.tenant_id = o.id
         where o.kind = 'cabinet' and o.archived_at is null
        union
        select o.id, o.kind, o.name, o.legal_id, o.jurisdiction, o.currency, o.validation_mode,
-              o.adresse, o.telephone, o.telephone_pays
+              o.adresse, o.telephone, o.telephone_pays, o.telephone_a_confirmer
          from organizations_v o
         where o.id in (select app.dossiers_du_comptable_interne())
         order by name`,
@@ -192,6 +192,7 @@ export const supervision = {
       adresse: (o["adresse"] as string | null) ?? null,
       telephone: (o["telephone"] as string | null) ?? null,
       telephonePays: (o["telephone_pays"] as string | null) ?? null,
+      telephoneAConfirmer: o["telephone_a_confirmer"] === true,
     }));
   },
 
