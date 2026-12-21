@@ -97,6 +97,11 @@ export interface TextesDuVerrou {
 export function useVerrouDeLApp() {
   const [verrouille, setVerrouille] = useState(verrouActive);
 
+  // Verrou actif : l'écran est protégé dès l'ouverture, avant toute pause.
+  useEffect(() => {
+    if (verrouActive()) void coque().verrou.proteger(true);
+  }, []);
+
   useEffect(() => {
     let partiLe: number | null = null;
     const finPause = coque().app.surPause(() => {
@@ -116,6 +121,7 @@ export function useVerrouDeLApp() {
     if (!(await coque().verrou.disponible())) {
       // Le téléphone ne sait plus vérifier : on ouvre, et le réglage s'éteint.
       rangerLeVerrou(false);
+      await coque().verrou.proteger(false);
       setVerrouille(false);
       return;
     }

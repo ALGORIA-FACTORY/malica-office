@@ -224,6 +224,11 @@ export interface PontCoque {
      * reconnu ; faux s'il renonce ou échoue.
      */
     verifier(textes: { titre: string; detail: string; annuler: string }): Promise<boolean>;
+    /**
+     * L'écran protégé : aucun aperçu dans les applications récentes, aucune
+     * capture. Posé tant que le verrouillage est actif.
+     */
+    proteger(protege: boolean): Promise<void>;
   };
   apparence: {
     /**
@@ -266,6 +271,20 @@ interface GreffonDeLangue {
 // Enveloppé : un greffon de Capacitor est un mandataire qui répond à `then`, il ne
 // se rend donc pas tel quel par une promesse.
 let langueNative: Promise<{ greffon: GreffonDeLangue }> | null = null;
+
+/** Le greffon de l'écran protégé (`EcranProtegePlugin.java`). */
+interface GreffonDEcran {
+  poser(options: { protege: boolean }): Promise<void>;
+}
+
+let ecranNatif: Promise<{ greffon: GreffonDEcran }> | null = null;
+
+function greffonDEcran(): Promise<{ greffon: GreffonDEcran }> {
+  ecranNatif ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    greffon: registerPlugin<GreffonDEcran>("EcranProtege"),
+  }));
+  return ecranNatif;
+}
 
 function greffonDeLangue(): Promise<{ greffon: GreffonDeLangue }> {
   langueNative ??= import("@capacitor/core").then(({ registerPlugin }) => ({
@@ -450,6 +469,10 @@ function pontNatif(): PontCoque {
           return false;
         }
       },
+      async proteger(protege) {
+        const { greffon } = await greffonDEcran();
+        await greffon.poser({ protege }).catch(() => undefined);
+      },
     },
     entrees: {
       surPartage: (rappel) =>
@@ -545,7 +568,11 @@ function pontNavigateur(): PontCoque {
     // Ni fiche d'avis, ni attestation Play, ni verrou de l'appareil hors de la coque.
     avis: { demander: async () => undefined },
     integrite: { jeton: async () => null },
-    verrou: { disponible: async () => false, verifier: async () => true },
+    verrou: {
+      disponible: async () => false,
+      verifier: async () => true,
+      proteger: async () => undefined,
+    },
     // Le navigateur peint sa propre barre ; `color-scheme` suffit.
     apparence: { appliquer: () => undefined },
   };

@@ -130,6 +130,12 @@ describe("le verrou", () => {
     expect(await pont.verrou.verifier(textes)).toBe(false);
   });
 
+  it("protège l'écran par le greffon de l'application", async () => {
+    const pont = await pontNatif();
+    await pont.verrou.proteger(true);
+    expect(greffons.langue.pose).toEqual([{ protege: true }]);
+  });
+
   it("n'existe pas dans le navigateur, et n'y bloque rien", async () => {
     vi.resetModules();
     const pont = (await import("../coque")).coque();

@@ -6,8 +6,10 @@ import { useI18n } from "@/i18n";
 
 /**
  * L'écran de verrou, par-dessus tout le reste quand le réglage est actif
- * (Réglages › Verrouillage). Le contenu dessous n'est pas rendu : rien d'un
- * dossier ne reste visible dans l'aperçu des applications récentes.
+ * (Réglages › Verrouillage). Les pages restent montées, cachées et inertes :
+ * un message en cours d'écriture se retrouve après le déverrouillage. L'aperçu
+ * des applications récentes est vide parce que l'écran est protégé
+ * (`EcranProtegePlugin.java`), pas parce que la page disparaît.
  */
 export function VerrouDeLApp({ children }: { children: ReactNode }) {
   const { t } = useI18n();
@@ -33,8 +35,18 @@ export function VerrouDeLApp({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verrouille, deverrouiller]);
 
-  if (!verrouille) return <>{children}</>;
+  return (
+    <>
+      <div style={{ display: verrouille ? "none" : "contents" }} inert={verrouille}>
+        {children}
+      </div>
+      {verrouille ? <EcranDeVerrou onDeverrouiller={() => void deverrouiller(textes)} /> : null}
+    </>
+  );
+}
 
+function EcranDeVerrou({ onDeverrouiller }: { onDeverrouiller: () => void }) {
+  const { t } = useI18n();
   return (
     <main
       className="fixed inset-0 z-[1000] flex flex-col items-center justify-center gap-6 bg-background px-8 text-center text-foreground"
@@ -50,7 +62,7 @@ export function VerrouDeLApp({ children }: { children: ReactNode }) {
       <button
         type="button"
         className="min-h-12 bg-primary px-8 font-medium text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        onClick={() => void deverrouiller(textes)}
+        onClick={onDeverrouiller}
       >
         {t("verrou.deverrouiller")}
       </button>
