@@ -907,6 +907,7 @@ export const identite = {
       adresse?: string | null;
       supplementAccepte?: boolean;
       identifiantUnique?: string | null;
+      telephone: { pays: string; saisie: string };
     },
   ): Promise<string> {
     const { rows } = await db.query<{ id: string }>(
@@ -948,6 +949,14 @@ export const identite = {
         input.identifiantUnique,
       ]);
     }
+
+    // Le téléphone de la société, exigé (décision du 21 décembre 2026) : la porte refuse une
+    // saisie vide ou mal formée, et la création entière se défait avec elle.
+    await db.query(`select public.organisation_telephone_poser($1, $2, $3)`, [
+      orgId,
+      input.telephone?.pays ?? null,
+      input.telephone?.saisie ?? null,
+    ]);
 
     return orgId;
   },

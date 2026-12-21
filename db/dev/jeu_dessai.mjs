@@ -229,6 +229,7 @@ async function organisation(kind, name, validationMode, legalId) {
       validationMode,
       legalId,
       jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
       currency: "TND",
       defaultEntityName: "Siège",
     },

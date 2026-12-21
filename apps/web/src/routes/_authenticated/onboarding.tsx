@@ -26,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { CadreArrivee, ListeDesEtapes } from "@/components/malica/cadre-arrivee";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
@@ -36,7 +37,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { nomDuPays } from "@/lib/nom-du-pays";
 import { office } from "@/verticals/malica-office/composition";
-import type { OrgKind } from "@malica/socle/ports/repositories";
+import type { OrgKind, TelephoneExamine } from "@malica/socle/ports/repositories";
 
 type Accueil = "email" | "google";
 
@@ -235,6 +236,9 @@ function VotreSociete({ retour }: { retour: () => void }) {
   const [legalId, setLegalId] = useState("");
   const [identifiantUnique, setIdentifiantUnique] = useState("");
   const [jurisdiction, setJurisdiction] = useState("");
+  const [telephone, setTelephone] = useState<SaisieDuTelephone>({ pays: "", saisie: "" });
+  const [examenDuTelephone, setExamenDuTelephone] = useState<TelephoneExamine | null>(null);
+  const [essaye, setEssaye] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,6 +257,10 @@ function VotreSociete({ retour }: { retour: () => void }) {
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    setEssaye(true);
+    // Le téléphone est exigé : une saisie que la base a déjà refusée ne part pas, son erreur est
+    // dite sous le champ. La porte le refuserait de toute façon.
+    if (examenDuTelephone !== null && examenDuTelephone.raison !== null) return;
     setPending(true);
     setError(null);
     try {
@@ -273,6 +281,7 @@ function VotreSociete({ retour }: { retour: () => void }) {
         adresse: null,
         // Facultatif et jamais bloquant : la porte avertit, l'inscription continue.
         identifiantUnique: identifiantUnique.trim() || null,
+        telephone,
       });
       await queryClient.invalidateQueries();
       if (kind === "pme") {
@@ -350,6 +359,14 @@ function VotreSociete({ retour }: { retour: () => void }) {
           />
           <span className="arv-aide">{t("onboarding.identifiantUnique.aide")}</span>
         </label>
+
+        <ChampDuTelephone
+          juridiction={choisie}
+          value={telephone}
+          onChange={setTelephone}
+          onExamen={setExamenDuTelephone}
+          montrerErreur={essaye}
+        />
 
         {/*
          * Une seule juridiction en vigueur : elle est déjà choisie (voir `choisie`). Un menu à

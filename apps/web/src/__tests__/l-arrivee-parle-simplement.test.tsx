@@ -84,6 +84,45 @@ const etapeDeLaSuite = vi.hoisted(() => ({
   valeur: "forfait" as "forfait" | "comptabilite" | "telephone",
 }));
 
+const INDICATIFS = vi.hoisted(() => [
+  {
+    pays: "TN",
+    indicatif: "216",
+    prefixeNational: null,
+    groupes: [2, 3, 3],
+    exemple: "20 123 456",
+    zone: null,
+  },
+  {
+    pays: "FR",
+    indicatif: "33",
+    prefixeNational: "0",
+    groupes: [1, 2, 2, 2, 2],
+    exemple: "6 12 34 56 78",
+    zone: null,
+  },
+  {
+    pays: "SN",
+    indicatif: "221",
+    prefixeNational: null,
+    groupes: [2, 3, 2, 2],
+    exemple: "77 123 45 67",
+    zone: "bceao",
+  },
+]);
+/** La règle est en base : le double ne répond que pour les numéros de l'essai. */
+const telephone = vi.hoisted(() => ({
+  examiner: vi.fn(async (pays: string, saisie: string) => {
+    const sans = { indicatif: null, min: null, max: null, exemple: null };
+    const chiffres = saisie.replace(/\D/g, "");
+    if (pays === "TN" && chiffres === "20123456")
+      return { raison: null, e164: "+21620123456", ...sans };
+    if (pays === "FR" && chiffres === "33612345678")
+      return { raison: null, e164: "+33612345678", ...sans };
+    return { raison: "longueur", e164: null, ...sans, min: 8, max: 8 };
+  }),
+}));
+
 const vide = async () => [];
 const depot = (m: Record<string, unknown>) => new Proxy(m, { get: (c, n: string) => c[n] ?? vide });
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -109,6 +148,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         referential: depot({
           activePack: appels.pack,
           juridictions: async () => [{ jurisdiction: "TN", currency: "TND" }],
+          indicatifsTelephoniques: async () => INDICATIFS,
+          examinerTelephone: telephone.examiner,
         }),
       } as Record<string, unknown>,
       { get: (c, n: string) => c[n] ?? depot({}) },
@@ -307,6 +348,16 @@ describe("A-03 — partir avant d'avoir créé sa société", () => {
   });
 });
 
+/** Le champ du téléphone, une fois le pays de la juridiction choisi d'office. */
+const telephoneDeLaSociete = async () => {
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: /onboarding\.telephone\.choisirPays/ }).dataset["pays"],
+    ).toBe("TN"),
+  );
+  return screen.getByLabelText("onboarding.telephone") as HTMLInputElement;
+};
+
 describe("la société créée mène droit à l'offre (maquette B)", () => {
   const remplir = async () => {
     monde.orgs = [SOCIETE];
@@ -318,6 +369,8 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
     fireEvent.change(screen.getByLabelText(/pme\.recu\.matricule/), {
       target: { value: "1234567A/M/000" },
     });
+    fireEvent.change(await telephoneDeLaSociete(), { target: { value: "20123456" } });
+    await screen.findByText("+21620123456");
   };
 
   it("la société naît en mandat, devient celle de l'en-tête, l'arrivée est vue, et l'offre suit", async () => {
@@ -333,6 +386,7 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
       legalId: "1234567A/M/000",
       validationMode: "mandate",
       currency: "TND",
+      telephone: { pays: "TN", saisie: "20123456" },
     });
     expect(arrivee.marquer).toHaveBeenCalledTimes(1);
     expect(appels.inviter).not.toHaveBeenCalled();
@@ -375,6 +429,62 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
     fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/invitation" }));
     expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });
+  });
+});
+
+describe("le téléphone de la société, exigé avec son indicatif (21 décembre 2026)", () => {
+  it("le pays de la juridiction est choisi, les chiffres se regroupent, le format international se dit", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOnboarding));
+    const champ = await telephoneDeLaSociete();
+    fireEvent.change(champ, { target: { value: "20123456" } });
+    expect(champ.value).toBe("20 123 456");
+    expect(await screen.findByText("+21620123456")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "onboarding.telephone.valide" })).toBeTruthy();
+  });
+
+  it("un numéro collé au format international choisit le pays de son indicatif", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOnboarding));
+    const champ = await telephoneDeLaSociete();
+    fireEvent.change(champ, { target: { value: "+33 6 12 34 56 78" } });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /onboarding\.telephone\.choisirPays/ }).dataset["pays"],
+      ).toBe("FR"),
+    );
+    expect(champ.value).toBe("6 12 34 56 78");
+  });
+
+  it("sans téléphone, « Continuer » ne crée rien et le dit sous le champ", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOnboarding));
+    await telephoneDeLaSociete();
+    fireEvent.change(screen.getByLabelText("onboarding.name"), {
+      target: { value: "Atelier Samia" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("refus.telephone.requis");
+    expect(appels.creer).not.toHaveBeenCalled();
+  });
+
+  it("la liste des pays met la juridiction d'abord, puis la zone BCEAO, puis les autres", async () => {
+    monde.orgs = [SOCIETE];
+    rendre(composant(RouteOnboarding));
+    await telephoneDeLaSociete();
+    fireEvent.click(screen.getByRole("button", { name: /onboarding\.telephone\.choisirPays/ }));
+    const groupes = [...screen.getByRole("listbox").querySelectorAll('[role="group"]')].map((g) =>
+      g.getAttribute("aria-label"),
+    );
+    expect(groupes).toEqual([
+      "onboarding.telephone.groupe.juridiction",
+      "onboarding.telephone.groupe.bceao",
+      "onboarding.telephone.groupe.autres",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: /\+33/ }));
+    expect(
+      screen.getByRole("button", { name: /onboarding\.telephone\.choisirPays/ }).dataset["pays"],
+    ).toBe("FR");
   });
 });
 

@@ -6506,6 +6506,26 @@ export const fr = {
   "onboarding.identifiantUnique": "Identifiant unique RNE (facultatif)",
   "onboarding.identifiantUnique.aide":
     "Les 7 chiffres et la lettre, sans le reste du matricule. Il aide Malica à reconnaître vos factures d'achat et de vente ; rien ne l'exige.",
+  "onboarding.telephone": "Téléphone de la société",
+  "onboarding.telephone.aide":
+    "Le numéro où joindre la société. Il est enregistré au format international.",
+  "onboarding.telephone.enregistre": "Enregistré ainsi :",
+  "onboarding.telephone.valide": "Numéro valide",
+  "onboarding.telephone.choisirPays": "Choisir l’indicatif du pays",
+  "onboarding.telephone.chercher": "Chercher un pays ou un indicatif",
+  "onboarding.telephone.groupe.juridiction": "Pays de la juridiction",
+  "onboarding.telephone.groupe.bceao": "Zone BCEAO",
+  "onboarding.telephone.groupe.autres": "Autres pays",
+  "onboarding.telephone.rien": "Aucun pays de ce nom.",
+  "refus.telephone.requis": "Le téléphone de la société est obligatoire.",
+  "refus.telephone.pays": "Choisissez le pays de l’indicatif dans la liste.",
+  "refus.telephone.indicatif":
+    "Ce numéro ne commence pas par +{indicatif} : choisissez le pays de son indicatif.",
+  "refus.telephone.longueur": "Ce numéro doit compter {chiffres} chiffres, sans l’indicatif.",
+  "refus.telephone.longueur_plage":
+    "Ce numéro doit compter de {min} à {max} chiffres, sans l’indicatif.",
+  "refus.telephone.debut":
+    "Ce numéro ne commence pas comme un numéro de ce pays (exemple : {exemple}).",
   "pme.bienvenue.corriger": "Corriger · saisie au clavier",
   "pme.bienvenue.pied":
     "Ensuite : choisir votre forfait. Votre comptabilité, si vous l'avez invitée, a reçu votre invitation ; sinon, vous l'inviterez quand vous voudrez. Une société sans mandat fonctionne : vous capturez, vous lisez, vous exportez.",

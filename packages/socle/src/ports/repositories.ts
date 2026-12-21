@@ -76,6 +76,11 @@ export interface NewOrganization {
    * lecture à reconnaître le sens d'une pièce quand le matricule manque (12 décembre 2026).
    */
   identifiantUnique?: string | null;
+  /**
+   * Le téléphone de la société, exigé : le pays choisi (son indicatif) et ce qui a été tapé
+   * ou collé. La base en tire le numéro au format international, ou refuse la création.
+   */
+  telephone: { pays: string; saisie: string };
 }
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */
@@ -612,6 +617,28 @@ export interface JurisdictionPack {
   currency: string;
 }
 
+/** Un pays proposé pour le téléphone d'une société (`ref.indicatifs_telephoniques`). */
+export interface IndicatifTelephonique {
+  pays: string;
+  indicatif: string;
+  /** Le préfixe national que la base retire (« 0 »), ou rien quand il fait partie du numéro. */
+  prefixeNational: string | null;
+  /** Le découpage d'affichage du numéro national. */
+  groupes: number[];
+  exemple: string;
+  zone: string | null;
+}
+
+/** Ce que la base dit d'un téléphone saisi : le numéro E.164, ou la raison du refus. */
+export interface TelephoneExamine {
+  raison: "requis" | "pays" | "indicatif" | "longueur" | "debut" | null;
+  e164: string | null;
+  indicatif: string | null;
+  min: number | null;
+  max: number | null;
+  exemple: string | null;
+}
+
 /** Une juridiction que le produit sait traiter, telle que le référentiel la déclare. */
 export interface Juridiction {
   jurisdiction: string;
@@ -621,6 +648,10 @@ export interface Juridiction {
 
 export interface ReferentialRepository {
   juridictions(): Promise<Juridiction[]>;
+  /** Les pays proposés pour le téléphone d'une société, et le plan de chacun. */
+  indicatifsTelephoniques(): Promise<IndicatifTelephonique[]>;
+  /** Ce que la base dit d'un téléphone saisi pour ce pays (la règle de la porte). */
+  examinerTelephone(pays: string, saisie: string): Promise<TelephoneExamine>;
   activePack(jurisdiction: string): Promise<JurisdictionPack | null>;
   /** Les taux du pack. Le libelle est traduit : il descend a l ecran. */
   taxRates(packId: string, jurisdiction: string, locale?: string): Promise<TaxRate[]>;

@@ -104,6 +104,61 @@ export const referentiel = {
     }));
   },
 
+  /**
+   * Les pays proposés pour le téléphone d'une société, et le plan de chacun
+   * (`ref.indicatifs_telephoniques`) : l'indicatif, le découpage d'affichage, un
+   * exemple, la zone. Le motif n'en sort pas : la seule règle est en base
+   * (`telephone_examiner`), l'écran ne la recopie pas.
+   */
+  async indicatifsTelephoniques(db: Requete) {
+    const { rows } = await db.query<{
+      pays: string;
+      indicatif: string;
+      prefixe_national: string | null;
+      groupes: number[];
+      exemple: string;
+      zone: string | null;
+    }>(
+      `select pays, indicatif, prefixe_national, groupes, exemple, zone
+         from ref.indicatifs_telephoniques
+        order by pays`,
+    );
+    return rows.map((r) => ({
+      pays: r.pays,
+      indicatif: r.indicatif,
+      prefixeNational: r.prefixe_national,
+      groupes: r.groupes.map(Number),
+      exemple: r.exemple,
+      zone: r.zone,
+    }));
+  },
+
+  /**
+   * Ce que la base dit d'un téléphone saisi, pour ce pays : le numéro au format
+   * international, ou la raison du refus. La même règle que la porte qui l'écrit.
+   */
+  async examinerTelephone(db: Requete, pays: string, saisie: string) {
+    const { rows } = await db.query<{
+      r: {
+        raison: "requis" | "pays" | "indicatif" | "longueur" | "debut" | null;
+        e164?: string;
+        indicatif?: string;
+        min?: number;
+        max?: number;
+        exemple?: string;
+      };
+    }>(`select public.telephone_examiner($1, $2) as r`, [pays, saisie]);
+    const r = rows[0]!.r;
+    return {
+      raison: r.raison ?? null,
+      e164: r.e164 ?? null,
+      indicatif: r.indicatif ?? null,
+      min: r.min ?? null,
+      max: r.max ?? null,
+      exemple: r.exemple ?? null,
+    };
+  },
+
   async activePack(db: Requete, jurisdiction: string) {
     const { rows } = await db.query(
       `select id, jurisdiction, version, effective_from, ratified, currency

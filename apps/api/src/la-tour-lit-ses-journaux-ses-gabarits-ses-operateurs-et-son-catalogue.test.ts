@@ -253,6 +253,7 @@ describe(
               name: "Société de l'opératrice",
               validationMode: "autonome",
               jurisdiction: "TN",
+              telephone: { pays: "TN", saisie: "71 000 000" },
               currency: "TND",
             },
           ],

@@ -45,6 +45,7 @@ describe("identite.createOrganization avec une adresse", { skip: !pool }, () => 
             kind: "pme",
             name: "Atelier d'essai du siège",
             jurisdiction: p[0]!.jurisdiction,
+            telephone: { pays: "TN", saisie: "71 000 000" },
             currency: p[0]!.currency,
             adresse: "  12 rue de Marseille, Tunis ",
           },
