@@ -415,6 +415,10 @@ function RootComponent() {
   // s'inscrit sur le canal de mise à jour en vol de sa cible.
   useEffect(() => {
     void coque().demarrage.pret();
+    // Une version native plus récente sur Google Play : téléchargée sans interrompre.
+    void coque()
+      .misesAJour.proposerLaVersionDuMagasin()
+      .catch((raison) => noterAuJournal("version du magasin", raison));
     if (!MISE_A_JOUR_EN_VOL) return;
     void coque()
       .misesAJour.suivreLeCanal(CANAL)

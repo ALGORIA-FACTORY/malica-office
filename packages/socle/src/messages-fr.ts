@@ -4402,6 +4402,10 @@ export const fr = {
   "pme.file.reprise.aide.courante":
     "La photo remplace la version actuelle de la pièce — celle qui a remplacé l'ancienne.",
   "pme.file.pleine": "Trop de photos en attente : envoyez d'abord ce qui attend.",
+  "coque.raccourci.photo.titre": "Photographier",
+  "coque.raccourci.photo.detail": "Photographier une pièce",
+  "coque.raccourci.pdf.titre": "Déposer un PDF",
+  "coque.raccourci.pdf.detail": "Déposer une facture en PDF",
   "pme.file.pasUnPdf":
     "Ce fichier n'est pas un PDF : {noms}. Choisissez le PDF de la facture, ou prenez-la en photo.",
   "pme.capture.preparation": "Je prépare votre pièce…",
@@ -5229,6 +5233,8 @@ export const fr = {
   "notif.kind.essai.fin_proche": "Votre essai gratuit se termine bientôt.",
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
+  "refus.essai.prolongation_inutile":
+    "Cet essai est clos, ou ce terme ne l’allonge pas, ou il est déjà passé : aucune prolongation n’est accordée.",
   "pme.abonnement.aPayer": "Le paiement de votre abonnement est dû le {date}.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
@@ -7428,6 +7434,11 @@ export const fr = {
   "tour.licences.titulaire_inconnu": "Titulaire sans nom",
   "tour.licences.demande": "{montant} · {du} → {au} · créée le {cree}",
   "tour.licences.archivee_le": "archivée le {date}",
+  "tour.licences.geste.prolonger_essai": "Prolonger l’essai",
+  "tour.licences.effet.prolonger_essai":
+    "L’essai gratuit de cette seule licence court jusqu’au jour choisi ; les autres ne changent pas.",
+  "tour.licences.essai_fin": "essai gratuit jusqu’au {date}",
+  "tour.licences.essai_jusqu_au": "Fin de l’essai",
   "tour.licences.geste.archiver": "Archiver",
   "tour.licences.geste.reprendre": "Reprendre la licence",
   "tour.licences.effet.archiver": "La société sort de la licence. Ses factures restent.",

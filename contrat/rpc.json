@@ -472,6 +472,7 @@
     "emetteur",
     "emettreAvoir",
     "encaisserVirement",
+    "essaiProlonger",
     "facturationRattraper",
     "facturationRejouer",
     "facturesEmises",

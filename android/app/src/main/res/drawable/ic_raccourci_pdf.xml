@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raccourci de l'icône « Déposer un PDF » : une feuille cornée, encre sur papier. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FAFAFA"
+        android:pathData="M24,0a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+    <path
+        android:fillColor="#0A0A0A"
+        android:pathData="M16,12h11l7,7v15c0,1.1 -0.9,2 -2,2h-16c-1.1,0 -2,-0.9 -2,-2v-20c0,-1.1 0.9,-2 2,-2zM26,13.5v6.5h6.5zM18,25h12v2h-12zM18,29h12v2h-12z" />
+</vector>
