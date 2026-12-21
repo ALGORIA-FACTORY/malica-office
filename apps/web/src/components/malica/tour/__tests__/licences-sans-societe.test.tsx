@@ -45,6 +45,7 @@ const SANS_SOCIETE: LicenceVueDeLaTour = {
   lectures_consommees: null,
   sieges_occupes: null,
   recharges_disponibles: null,
+  essai_fin: null,
 };
 
 const ARCHIVEES: LicenceVueDeLaTour = {
@@ -69,6 +70,7 @@ const SERVIE: LicenceVueDeLaTour = {
   lectures_consommees: 3,
   sieges_occupes: 0,
   recharges_disponibles: 0,
+  essai_fin: "2026-12-31",
 };
 
 const LIGNES: LigneATraiter[] = [
@@ -115,6 +117,7 @@ const tour = {
   licenceRattacher: vi.fn(async () => ({})),
   archiverOrganisation: vi.fn(async () => ({})),
   reactiverOrganisation: vi.fn(async () => ({})),
+  essaiProlonger: vi.fn(async () => ({})),
 };
 /* Le nom de l'offre vient du catalogue (`ref.offres.libelle`), jamais de son code. */
 const facturation = {
@@ -228,5 +231,32 @@ describe("à traiter nomme la licence sans société servie et sa demande", () =
     fireEvent.change(within(orpheline).getByLabelText("common.motif"), { target: { value: "m" } });
     fireEvent.click(within(orpheline).getByText("tour.atraiter.valider"));
     await waitFor(() => expect(tour.licenceResilier).toHaveBeenCalledWith("l-orpheline", "m"));
+  });
+
+  it("l'essai ouvert d'une seule licence se prolonge jusqu'au jour choisi, motivé", async () => {
+    const { container } = monter(<LesLicences />);
+    await waitFor(() => expect(container.querySelectorAll("[data-licence]")).toHaveLength(3));
+    expect(container.querySelector('[data-licence="l-orpheline"]')?.textContent).not.toContain(
+      "tour.licences.geste.prolonger_essai",
+    );
+    const servie = container.querySelector<HTMLElement>('[data-licence="l-servie"]')!;
+    expect(servie.querySelector("[data-essai-fin]")?.textContent).toContain("31/12/2026");
+    fireEvent.click(within(servie).getByText("tour.licences.geste.prolonger_essai"));
+    const confirmer = within(servie).getByText("tour.licences.confirmer") as HTMLButtonElement;
+    expect(confirmer.disabled).toBe(true);
+    fireEvent.change(servie.querySelector('input[type="date"]')!, {
+      target: { value: "2027-01-20" },
+    });
+    fireEvent.change(within(servie).getByLabelText("common.motif"), {
+      target: { value: "Compte de démonstration du magasin" },
+    });
+    fireEvent.click(confirmer);
+    await waitFor(() =>
+      expect(tour.essaiProlonger).toHaveBeenCalledWith(
+        "l-servie",
+        "2027-01-20",
+        "Compte de démonstration du magasin",
+      ),
+    );
   });
 });

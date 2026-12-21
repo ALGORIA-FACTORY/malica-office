@@ -79,6 +79,53 @@ export interface SocieteDEssai {
   fermer: () => Promise<void>;
 }
 
+/**
+ * Inscrit la clôture d'exercice sur la fiche fiscale d'une société d'essai. La base ne
+ * suppose plus de 31 décembre (audit de durcissement du 16 décembre 2026, R4-3 et R4-5) :
+ * un essai qui constate une dotation ou liste des exercices le dit d'abord, comme le
+ * cabinet le fait sur la fiche du dossier.
+ */
+export async function saisirLaClotureDEssai(
+  admin: pg.Pool,
+  societe: string,
+  par: string,
+  cloture: string,
+): Promise<void> {
+  await admin.query(
+    `insert into identity.fiches_fiscales (tenant_id, cloture_exercice, source, valid_from, created_by)
+     values ($1, $2, 'saisie', date '2020-01-01', $3)`,
+    [societe, cloture, par],
+  );
+}
+
+/**
+ * La tour ouvre la relecture de nuit (livrée coupée) le temps d'une épreuve : sans elle,
+ * `app.relecture_de_nuit` ne programme rien, quel que soit le réglage du dossier (audit de
+ * durcissement du 16 décembre 2026, piège 3a). Rend une fonction qui redonne à la tour
+ * l'état qu'elle avait. Le réglage est une suite de décisions : une ligne de plus, la
+ * précédente recopiée, seul `actif` change.
+ */
+export async function ouvrirLaRelectureDeNuitALaTour(admin: pg.Pool): Promise<() => Promise<void>> {
+  const decider = async (actif: boolean) => {
+    const { rows } = await admin.query<{ avant: boolean }>(
+      `insert into plateforme.reglages_relecture_nuit
+         (actif, fenetre_debut, fenetre_fin, plafond_usd_24h_plateforme, plafond_usd_24h_dossier,
+          relectures_max_24h_dossier, part_max_plafond_mensuel, alerte_retard_nuits, motif)
+       select $1, r.fenetre_debut, r.fenetre_fin, r.plafond_usd_24h_plateforme,
+              r.plafond_usd_24h_dossier, r.relectures_max_24h_dossier, r.part_max_plafond_mensuel,
+              r.alerte_retard_nuits, 'épreuve : la tour ouvre la relecture de nuit'
+         from plateforme.relecture_nuit_en_vigueur() r
+       returning (select v.actif from plateforme.relecture_nuit_en_vigueur() v) as avant`,
+      [actif],
+    );
+    return rows[0]!.avant;
+  };
+  const avant = await decider(true);
+  return async () => {
+    await decider(avant);
+  };
+}
+
 export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
   const gens = {} as Record<Personne, Utilisateur>;

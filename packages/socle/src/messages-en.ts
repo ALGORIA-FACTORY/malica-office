@@ -3000,8 +3000,14 @@ export const en: Dict = {
   "refus.immo.dotation_positive": "The depreciation charge must be positive.",
   "refus.immo.dotation_deja": "This year’s depreciation is already recorded.",
   "refus.immo.exercice_a_venir":
-    "Year {exercice} is not open yet: its depreciation is recorded from 1 January {exercice}.",
+    "Year {exercice} is not open yet: its depreciation is recorded from {debut}.",
   "refus.immo.date_hors_exercice": "The depreciation date must fall within year {exercice}.",
+  "refus.immo.exercice_decale":
+    "The depreciation schedule follows the calendar year, and fiscal year {exercice} starts on {debut}: depreciation for a non-calendar fiscal year is not supported yet.",
+  "refus.exercice.cloture_inconnue":
+    "The year-end date is not entered on the client’s tax record: enter it first.",
+  "refus.journal.role_absent":
+    "The reference data does not say which journal this operation goes to ({role}): complete the pack before recording it.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":
@@ -5093,6 +5099,8 @@ export const en: Dict = {
   "notif.kind.essai.fin_proche": "Your free trial ends soon.",
   "notif.kind.essai.termine": "Your free trial has ended.",
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
+  "refus.essai.prolongation_inutile":
+    "This trial is closed, or this date does not extend it, or it has already passed: no extension is granted.",
   "pme.abonnement.aPayer": "Your subscription payment is due on {date}.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
@@ -7183,6 +7191,11 @@ export const en: Dict = {
   "tour.licences.titulaire_inconnu": "Unnamed holder",
   "tour.licences.demande": "{montant} · {du} → {au} · created {cree}",
   "tour.licences.archivee_le": "archived {date}",
+  "tour.licences.geste.prolonger_essai": "Extend the trial",
+  "tour.licences.effet.prolonger_essai":
+    "This licence’s free trial runs until the chosen day; no other licence changes.",
+  "tour.licences.essai_fin": "free trial until {date}",
+  "tour.licences.essai_jusqu_au": "Trial ends on",
   "tour.licences.geste.archiver": "Archive",
   "tour.licences.geste.reprendre": "Resume the licence",
   "tour.licences.effet.archiver": "The company leaves the licence. Its invoices stay.",

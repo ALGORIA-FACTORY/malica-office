@@ -658,6 +658,30 @@ e.section("Notifications");
 
 /* ------------------------------------------------ exports */
 e.section("Exports des écritures (18 colonnes) et CSV");
+// Les exercices se bornent à la clôture de la fiche fiscale du dossier : la base ne suppose
+// plus le 31 décembre. Sans clôture inscrite, l'épreuve l'établit d'abord, comme le
+// cabinet le ferait sur la fiche, en gardant le reste de la fiche telle qu'elle est.
+{
+  const fiche = await e.rpc("identite", "ficheCourante", [dossier.tenantId]);
+  if (!fiche?.clotureExercice) {
+    const etablie = await e.rpc("identite", "etablirFiche", [
+      {
+        tenantId: dossier.tenantId,
+        regimeImposition: fiche?.regimeImposition ?? null,
+        regimeTva: fiche?.regimeTva ?? null,
+        prorataTva: fiche?.prorataTva ?? null,
+        secteur: fiche?.secteur ?? null,
+        debutActivite: fiche?.debutActivite ?? null,
+        clotureExercice: "12-31",
+        formeJuridique: fiche?.formeJuridique ?? null,
+        modeDepot: fiche?.modeDepot ?? null,
+        source: "saisie",
+        validFrom: AUJOURDHUI,
+      },
+    ]);
+    e.verdict("la clôture du dossier s'inscrit sur sa fiche", Boolean(etablie?.id));
+  }
+}
 const exercices = await e.rpc("exports", "exercices", [cabinet.id, dossier.tenantId]);
 const exercice = exercices.find((x) => !x.clos) ?? exercices[0];
 e.verdict(
@@ -670,8 +694,9 @@ e.verdict(
 const du = exercice.du;
 const au = exercice.clos ? exercice.au : AUJOURDHUI;
 {
+  // Sans dossier, aucune clôture ne vaut pour tous : aucun exercice n'est supposé.
   const tous = await e.rpc("exports", "exercices", [cabinet.id, null]);
-  e.verdict("tous mandats confondus, il y a aussi un exercice", tous.length > 0);
+  e.verdict("tous mandats confondus, aucun exercice n'est supposé", tous.length === 0);
 }
 {
   const csv = await e.rpc("exports", "estimer", [

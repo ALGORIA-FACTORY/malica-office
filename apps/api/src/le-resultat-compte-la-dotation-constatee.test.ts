@@ -17,7 +17,12 @@ import { after, before, describe, it } from "node:test";
 import { computePnl } from "@malica/socle";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 
 interface Ligne {
@@ -34,6 +39,7 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
 
   before(async () => {
     s = await monterUneSociete(`pnl-${Date.now()}`);
+    await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     const { rows } = await s.admin.query<{ jour: string }>(`select current_date::text as jour`);
     jour = rows[0]!.jour;
     annee = Number(jour.slice(0, 4));
@@ -168,5 +174,38 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
       [ecritureId],
     );
     assert.equal(rows[0]!.date, `${annee - 1}-12-31`);
+  });
+
+  it("une dotation d'un exercice décalé se refuse tant que le plan suit l'année civile", async () => {
+    const d = await monterUneSociete(`pnl-decale-${Date.now()}`);
+    try {
+      await saisirLaClotureDEssai(d.admin, d.pme, d.gens.amel.id, "06-30");
+      const categorie = (
+        await d.admin.query<{ id: string }>(
+          `select id from ref.immo_categories
+            where pack_version_id = $1 and valid_to is null order by code limit 1`,
+          [d.pack],
+        )
+      ).rows[0]!;
+      const bien = await sousIdentite(d.gens.amel.id, async (db) => {
+        const r = await db.query<{ id: string }>(
+          `select public.immo_bien_creer($1, null, 'partage', null, $2, 'Presse', $3::date,
+                                         1000, 0, 'lineaire', 4::smallint, 1, 'TND', $4) as id`,
+          [d.pme, categorie.id, `${annee - 2}-01-01`, d.pack],
+        );
+        return r.rows[0]!.id;
+      });
+      await assert.rejects(
+        sousIdentite(d.gens.amel.id, (db) =>
+          db.query(
+            `select public.immo_dotation_constater($1, $2::smallint, 12::smallint, 250, 250, 750, $3)`,
+            [bien, annee - 1, d.pack],
+          ),
+        ),
+        /refus\.immo\.exercice_decale/,
+      );
+    } finally {
+      await d.fermer();
+    }
   });
 });
