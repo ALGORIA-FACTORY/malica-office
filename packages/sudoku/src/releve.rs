@@ -867,7 +867,9 @@ fn montant_de_cellule(
         return None;
     }
     let j = porteurs[0];
-    let v = montant(j)?;
+    // La grandeur seule : le lecteur rend « -450,000 » en -450000, et le moins imprimé est
+    // déjà un indice de sens (`signe_imprime`) ; le garder dans la valeur le compterait deux fois.
+    let v = montant(j)?.abs();
     let mut indices: BTreeSet<i8> = BTreeSet::new();
     match colonne {
         "debit" => {
@@ -2041,6 +2043,11 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
         };
     }
 
+    // ---- P14 : la TVA d'une commission ou de frais, sur la ligne voisine. Jouée AVANT les
+    // statuts : une TVA qu'aucune base ne justifie ne laisse rien « prouvé » (règle 0FP).
+    let p14 = tva_des_frais(entree, &s, &lu.mouvements, &lignes, &sens_retenus);
+    let ferme = ferme && p14 != Some(false);
+
     // ---- Les montants des lignes, et leur statut.
     for (i, m) in lu.mouvements.iter().enumerate() {
         let l = &mut lignes[i];
@@ -2070,9 +2077,6 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
             }
         }
     }
-
-    // ---- P14 : la TVA d'une commission ou de frais, sur la ligne voisine.
-    let p14 = tva_des_frais(entree, &s, &lu.mouvements, &lignes, &sens_retenus);
 
     // ---- Les preuves jouées.
     let joue = |out: &mut SortieReleve, r: &str, ok: bool| {
@@ -2307,24 +2311,31 @@ fn tva_des_frais(
             .collect();
         candidates.push(c);
     }
-    // Un couplage : chaque TVA à une base distincte (recherche exhaustive, bornée par les
-    // lignes de TVA d'un relevé).
-    fn couple(rang: usize, c: &[Vec<usize>], prises: &mut Vec<usize>) -> bool {
-        if rang == c.len() {
-            return true;
-        }
-        for &k in &c[rang] {
-            if !prises.contains(&k) {
-                prises.push(k);
-                if couple(rang + 1, c, prises) {
-                    return true;
-                }
-                prises.pop();
+    // Un couplage : chaque TVA à une base distincte. Chemins augmentants (Kuhn) : polynomial,
+    // là où une recherche exhaustive explose sur des frais du jour de même montant.
+    fn augmenter(
+        t: usize,
+        c: &[Vec<usize>],
+        vus: &mut [bool],
+        base_de: &mut [Option<usize>],
+    ) -> bool {
+        for &k in &c[t] {
+            if vus[k] {
+                continue;
+            }
+            vus[k] = true;
+            if base_de[k].is_none_or(|autre| augmenter(autre, c, vus, base_de)) {
+                base_de[k] = Some(t);
+                return true;
             }
         }
         false
     }
-    Some(couple(0, &candidates, &mut Vec::new()))
+    let mut base_de: Vec<Option<usize>> = vec![None; ms.len()];
+    Some((0..candidates.len()).all(|t| {
+        let mut vus = vec![false; ms.len()];
+        augmenter(t, &candidates, &mut vus, &mut base_de)
+    }))
 }
 
 /// L'en-tête de la pièce : la date d'édition (une date au-dessus du tableau, sous ou à côté

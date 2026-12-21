@@ -843,10 +843,12 @@ fn une_colonne_signee_se_lit_par_ses_signes() {
     p.mot("Date", 0.04, 0.08, 0.14);
     p.mot("Opération", 0.15, 0.25, 0.14);
     p.mot("Montant", 0.80, 0.88, 0.14);
+    // Les valeurs telles que le lecteur les rend (`lireUnMontantImprime`) : « -450,000 » vaut
+    // -450000, le moins compris ; le solveur n'en garde que la grandeur et le sens.
     let rangs: [(&str, &str, &str, i64); 3] = [
-        ("2026-10-02", "PRLV LEASING", "-450,000", 450_000),
+        ("2026-10-02", "PRLV LEASING", "-450,000", -450_000),
         ("2026-10-05", "VIR RECU", "+1 200,000", 1_200_000),
-        ("2026-10-08", "FRAIS", "-7,500", 7_500),
+        ("2026-10-08", "FRAIS", "-7,500", -7_500),
     ];
     let mut y = 0.17;
     for (d, lib, t, v) in rangs {
@@ -1036,6 +1038,28 @@ fn une_tva_sans_sa_base_du_jour_casse_p14() {
         json!({}),
     );
     assert_eq!(o["preuves"]["P14"], "casse", "{o:#}");
+    // Une TVA qu'aucune base ne justifie ne laisse rien prouvé, même quand le relevé se ferme.
+    assert!(aucun_prouve(&o), "{o:#}");
+}
+
+#[test]
+fn des_tva_plus_nombreuses_que_leurs_frais_du_jour_se_refusent_vite() {
+    // Onze commissions de 4,000 et douze TVA de 0,760 le même jour : une TVA reste sans base.
+    // Le couplage est polynomial : la réponse vient sans parcourir les 12! affectations.
+    let mut ls: Vec<Ligne> = Vec::new();
+    for _ in 0..11 {
+        ls.push(l("04", "COMMISSION", "", Some(("4,000", 4_000)), None));
+    }
+    for _ in 0..12 {
+        ls.push(l("04", "T.V.A", "", Some(("0,760", 760)), None));
+    }
+    let final_ = INITIAL - 11 * 4_000 - 12 * 760;
+    let texte = format_mille(final_);
+    let debut = std::time::Instant::now();
+    let o = lire(&jasmin(&ls, INITIAL, (&texte, final_)), json!({}));
+    assert!(debut.elapsed().as_secs_f64() < 2.0, "{:?}", debut.elapsed());
+    assert_eq!(o["preuves"]["P14"], "casse", "{o:#}");
+    assert!(aucun_prouve(&o), "{o:#}");
 }
 
 #[test]
