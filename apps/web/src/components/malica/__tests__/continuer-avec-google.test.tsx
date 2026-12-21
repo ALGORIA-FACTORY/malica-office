@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
  * « Continuer avec Google » (5 décembre 2026) : le bouton paraît seulement quand le serveur
- * ouvre la connexion par Google, jamais dans l'application installée ; le jeton que Google
- * remet part à l'API, et la session ouverte mène où mène une connexion.
+ * ouvre la connexion par Google ; le jeton que Google remet part à l'API, et la session ouverte
+ * mène où mène une connexion. Dans l'application installée (21 décembre 2026), la même pilule
+ * ouvre le sélecteur de comptes d'Android, et seulement si la coque a le greffon.
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({
@@ -15,8 +16,15 @@ const monde = vi.hoisted(() => ({
   natif: false,
   google: "487-essai.apps.googleusercontent.com" as string | null,
   connexionGoogle: vi.fn(),
+  selecteur: true,
+  jeton: vi.fn(),
 }));
-vi.mock("@/capabilities/coque", () => ({ estNatif: () => monde.natif }));
+vi.mock("@/capabilities/coque", () => ({
+  estNatif: () => monde.natif,
+  coque: () => ({
+    identite: { google: { disponible: async () => monde.selecteur, jeton: monde.jeton } },
+  }),
+}));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     auth: {
@@ -46,6 +54,8 @@ afterEach(() => {
   monde.natif = false;
   monde.google = "487-essai.apps.googleusercontent.com";
   monde.connexionGoogle.mockReset();
+  monde.selecteur = true;
+  monde.jeton.mockReset();
 });
 
 describe("Continuer avec Google", () => {
@@ -117,12 +127,51 @@ describe("Continuer avec Google", () => {
     expect(gis.renderButton).not.toHaveBeenCalled();
   });
 
-  it("dans l'application installée, rien ne paraît : Google y refuse sa connexion", async () => {
+  it("dans l'application installée, la pilule ouvre le sélecteur d'Android pour notre client web", async () => {
     monde.natif = true;
     const gis = poserGoogle();
+    const onConnecte = vi.fn();
+    monde.jeton.mockResolvedValue("jeton-d-android");
+    monde.connexionGoogle.mockResolvedValue({
+      compte: { id: "u1", email: "s@x.tn" },
+      nouveau: false,
+    });
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    const bouton = await screen.findByRole("button", { name: /arrivee\.google/ });
+    fireEvent.click(bouton);
+    await waitFor(() => expect(onConnecte).toHaveBeenCalledWith(false));
+    expect(monde.jeton).toHaveBeenCalledWith("487-essai.apps.googleusercontent.com");
+    expect(monde.connexionGoogle).toHaveBeenCalledWith("jeton-d-android", "fr");
+    // Le script de Google n'est jamais chargé dans la coque : il y serait refusé.
+    expect(gis.initialize).not.toHaveBeenCalled();
+  });
+
+  it("le sélecteur refermé ne dit rien et ne connecte personne", async () => {
+    monde.natif = true;
+    const onConnecte = vi.fn();
+    monde.jeton.mockResolvedValue(null);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    fireEvent.click(await screen.findByRole("button", { name: /arrivee\.google/ }));
+    await waitFor(() => expect(monde.jeton).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(monde.connexionGoogle).not.toHaveBeenCalled();
+    expect(onConnecte).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("un échec du sélecteur se dit, sans quitter l'écran", async () => {
+    monde.natif = true;
+    monde.jeton.mockRejectedValue(new Error("aucun compte"));
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /arrivee\.google/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  });
+
+  it("une coque trop ancienne pour avoir le greffon ne montre pas le bouton", async () => {
+    monde.natif = true;
+    monde.selecteur = false;
     const { container } = render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
     await new Promise((r) => setTimeout(r, 20));
     expect(container.innerHTML).toBe("");
-    expect(gis.renderButton).not.toHaveBeenCalled();
   });
 });
