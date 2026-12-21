@@ -183,6 +183,8 @@ jobs:
           serviceAccountJson: ${{ steps.identite.outputs.credentials_file_path }}
           packageName: com.algoriafactory.malica
           releaseFiles: android/app/build/outputs/bundle/*/*.aab
+          # R8 obscurcit la release : Play désobscurcit plantages et ANR avec ce fichier.
+          mappingFile: android/app/build/outputs/mapping/${{ env.SAVEUR }}Release/mapping.txt
           tracks: ${{ env.PISTE }}
           status: completed
           whatsNewDirectory: android/whatsnew
