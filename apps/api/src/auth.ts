@@ -14,7 +14,7 @@
  * sont closes (`20261205093000_le_jeton_d_acces_se_revoque`).
  */
 
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -59,6 +59,14 @@ function secret(): string {
     throw new Error("JWT_SECRET absente ou trop courte (32 caractères minimum)");
   }
   return valeur;
+}
+
+/**
+ * Une clé propre à un usage, dérivée du secret des sessions : un défi signé avec
+ * elle ne peut jamais passer pour un jeton de session, ni l'inverse.
+ */
+export function cleDerivee(usage: string): Buffer {
+  return createHmac("sha256", secret()).update(`malica:${usage}`).digest();
 }
 
 /**

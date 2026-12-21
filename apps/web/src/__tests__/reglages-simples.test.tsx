@@ -59,7 +59,10 @@ vi.mock("@/capabilities/coque", () => ({
   COMMERCE: true,
   estNatif: () => false,
   versionClient: () => "web/0.2.136",
-  coque: () => ({ versions: { native: () => Promise.resolve(null) } }),
+  coque: () => ({
+    versions: { native: () => Promise.resolve(null) },
+    verrou: { disponible: () => Promise.resolve(false) },
+  }),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({

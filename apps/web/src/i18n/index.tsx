@@ -22,7 +22,7 @@ import type { Dict, MessageKey } from "@malica/socle/messages-fr";
 import { remplirLeGabarit } from "@malica/socle/gabarit";
 import { LOCALES, RTL_LOCALES, type Locale } from "@malica/socle/messages-langues";
 
-import { CIBLE_COQUE } from "@/capabilities/coque";
+import { CIBLE_COQUE, coque } from "@/capabilities/coque";
 
 import { chargerLaLangue, dictionnaireCharge, dictionnaireDeRepli } from "./dictionnaires";
 
@@ -105,6 +105,27 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     };
   }, [voulue]);
 
+  /*
+   * Dans la coque, la langue se choisit aussi dans les réglages d'Android
+   * (Applications › Malica Office › Langue). Celle d'Android l'emporte à
+   * l'ouverture et à chaque retour au premier plan : c'est le dernier choix
+   * de la personne. Rien n'y est rangé tant qu'elle suit le téléphone.
+   */
+  useEffect(() => {
+    if (!CIBLE_COQUE) return;
+    const relire = () => {
+      void coque()
+        .langue.lire()
+        .then((langue) => {
+          if (!isLocale(langue) || langue === localeRangee()) return;
+          window.localStorage.setItem(STORAGE_KEY, langue);
+          setVoulue({ locale: langue });
+        });
+    };
+    relire();
+    return coque().app.surReprise(relire);
+  }, []);
+
   useEffect(() => {
     if (!locale) return;
     document.documentElement.setAttribute("lang", locale);
@@ -114,6 +135,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLocale = useCallback((next: Locale) => {
     setVoulue({ locale: next });
     window.localStorage.setItem(STORAGE_KEY, next);
+    // Et pour Android : la langue de l'app suit celle choisie à l'écran.
+    if (CIBLE_COQUE) void coque().langue.poser(next);
   }, []);
 
   // La coque ouverte dans une autre langue que le français attend son

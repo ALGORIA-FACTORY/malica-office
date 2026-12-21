@@ -47,9 +47,15 @@ android {
      */
     flavorDimensions += "cible"
     productFlavors {
+        /*
+         * La saveur des clients : l'app publiée sur Google Play vise le pilote
+         * (décision du 20 décembre 2026), le nom sous l'icône est donc celui du
+         * produit. La piste interne sur staging garde la même saveur ; elle se
+         * reconnaît à son adresse, pas à son nom.
+         */
         pilote {
             dimension "cible"
-            resValue "string", "app_name", "Malica (pilote)"
+            resValue "string", "app_name", "Malica Office"
         }
         prod {
             dimension "cible"

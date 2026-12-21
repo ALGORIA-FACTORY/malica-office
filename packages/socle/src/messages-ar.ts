@@ -3335,6 +3335,15 @@ export const ar: Dict = {
   "pme.reglages.apparence.paper": "فاتح",
   "pme.reglages.apparence.ink": "داكن",
   "pme.reglages.apparence.note": "«تلقائي» يتبع هاتفك: داكن ليلًا وفاتح نهارًا، دون ضبط.",
+  "pme.reglages.verrou": "قفل التطبيق",
+  "pme.reglages.verrou.non": "معطّل",
+  "pme.reglages.verrou.oui": "البصمة أو الرمز",
+  "pme.reglages.verrou.note":
+    "يُقفل Malica Office عند فتحه وبعد دقيقتين في الخلفية. تفتحه بصمتك أو وجهك أو رمز الهاتف.",
+  "verrou.titre": "Malica Office مقفل",
+  "verrou.detail": "أكّد أنك أنت.",
+  "verrou.deverrouiller": "فتح القفل",
+  "verrou.annuler": "إلغاء",
   "pme.reglages.signaler": "الإبلاغ عن مشكلة",
   "pme.reglages.signaler.sous":
     "قله في جملة واحدة. تصل إلى الفريق كما هي، مع الشاشة والإصدار — ولا تصل وثائقك أبدًا.",

@@ -61,6 +61,12 @@ import { exporterLaBibliotheque } from "./export-bibliotheque.ts";
 import { malica } from "./malica.ts";
 import { moteurDuSecondLecteur } from "./malica/lecture/paddle.ts";
 import { emettreLeGeste, gesteDe } from "./observabilite/gestes.ts";
+import {
+  attestationPlay,
+  dechiffrerLeJeton,
+  emettreUnDefi,
+  lireLeVerdict,
+} from "./integrite-play.ts";
 import { codeDuRefus, consigner } from "./observabilite/journal.ts";
 import { issueDuStatut, tracerLaRequete } from "./observabilite/requete.ts";
 import { traceCourante } from "./observabilite/trace.ts";
@@ -592,6 +598,48 @@ async function envoyerLaConfirmation(userId: string): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * L'attestation Play Integrity de l'application Android, en observation
+ * (`integrite-play.ts`) : un défi, puis le verdict consigné. Jamais un refus :
+ * la réponse est la même que l'appareil soit certifié ou non.
+ */
+const JetonPlay = z.object({ jeton: z.string().min(20).max(16384) });
+
+app.get("/integrite/defi", exigerIdentite, (req, res) => {
+  const attestation = attestationPlay();
+  if (!attestation) {
+    res.json({ etat: "non_configure" });
+    return;
+  }
+  res.json({
+    etat: "ouvert",
+    defi: emettreUnDefi(req.utilisateur!.id),
+    projet: attestation.projet,
+  });
+});
+
+app.post("/integrite/verdict", exigerIdentite, saisieValide(JetonPlay), async (req, res) => {
+  const attestation = attestationPlay();
+  if (!attestation) {
+    res.json({ etat: "non_configure" });
+    return;
+  }
+  const saisie = res.locals["saisie"] as z.infer<typeof JetonPlay>;
+  try {
+    const verdict = lireLeVerdict(
+      await dechiffrerLeJeton(saisie.jeton, attestation.compte),
+      req.utilisateur!.id,
+    );
+    consigner("integrite", verdict.concorde ? "ok" : "refus", { detail: { ...verdict } });
+  } catch (erreur) {
+    // Google injoignable ou jeton illisible : noté, et l'appareil reste servi.
+    consigner("integrite", "erreur", {
+      detail: { erreur: erreur instanceof Error ? erreur.name : "inconnue" },
+    });
+  }
+  res.json({ etat: "observe" });
+});
 
 /**
  * L'adresse du compte : prouvée ou seulement déclarée (audit du 23 novembre

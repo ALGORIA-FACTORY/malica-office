@@ -6,6 +6,7 @@
  * dans un navigateur, la mémoire là où il n'y en a pas. Le stockage de
  * l'appareil pour la coque, que rien n'évacue.
  */
+import { noterUnePieceArrivee } from "@/capabilities/avis-du-magasin";
 import { estNatif } from "@/capabilities/coque";
 import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { signaleur } from "@/lib/parcours";
@@ -58,6 +59,8 @@ export function vidage(): Vidage {
         signaler: (etape) => signaleur().signaler(etape),
         retenir: retenirLaTrace,
       },
+      // Un moment réussi : la fiche d'avis de Google Play peut venir (`avis-du-magasin.ts`).
+      surPieceArrivee: noterUnePieceArrivee,
     });
   }
   return instance;

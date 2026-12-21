@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Les langues que Paramètres › Applications › Malica Office › Langue propose :
+    celles de l'écran (packages/socle/src/messages-langues.ts), ni plus ni moins.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="fr" />
+    <locale android:name="ar" />
+    <locale android:name="en" />
+</locale-config>
