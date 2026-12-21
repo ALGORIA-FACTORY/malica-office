@@ -3619,6 +3619,15 @@ export const fr = {
   "pme.reglages.apparence.ink": "Sombre",
   "pme.reglages.apparence.note":
     "« Automatique » suit votre téléphone : sombre le soir, clair le jour, sans rien régler.",
+  "pme.reglages.verrou": "Verrouillage",
+  "pme.reglages.verrou.non": "Désactivé",
+  "pme.reglages.verrou.oui": "Empreinte ou code",
+  "pme.reglages.verrou.note":
+    "Malica Office se verrouille à l'ouverture et après deux minutes en arrière-plan. Votre empreinte, votre visage ou le code du téléphone le rouvrent.",
+  "verrou.titre": "Malica Office est verrouillé",
+  "verrou.detail": "Confirmez que c'est bien vous.",
+  "verrou.deverrouiller": "Déverrouiller",
+  "verrou.annuler": "Annuler",
   "pme.reglages.signaler": "Signaler un problème",
   "pme.reglages.signaler.sous":
     "Dites-le en une phrase. Elle arrive telle quelle à l'équipe, avec l'écran et la version — jamais vos documents.",

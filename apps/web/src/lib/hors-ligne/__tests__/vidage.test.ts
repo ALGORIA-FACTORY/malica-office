@@ -271,6 +271,28 @@ describe("un dépôt en ligne", () => {
   });
 });
 
+describe("une pièce arrivée", () => {
+  it("se dit une fois par pièce, privée comprise, et pas à chaque passe", async () => {
+    // Le rappel compte les pièces pour la demande d'avis Google Play (avis-du-magasin.ts).
+    const depot = depotMemoire();
+    const r = ports();
+    let arrivees = 0;
+    const v = creerVidage({
+      depot,
+      ports: r.ports,
+      enLigne: () => true,
+      surPieceArrivee: () => {
+        arrivees += 1;
+      },
+    });
+    await v.attendre(await v.deposer({ ...ENTREE, cle: "a1" }, octets()), 1000);
+    await v.attendre(await v.deposer({ ...ENTREE, cle: "p1", vis: "personnel" }, octets()), 1000);
+    await v.vider();
+    await v.vider();
+    expect(arrivees).toBe(2);
+  });
+});
+
 describe("hors ligne, puis de retour", () => {
   it("garde tout, n'appelle rien, et part dans l'ordre au retour du réseau", async () => {
     const depot = depotMemoire();

@@ -117,6 +117,8 @@ export interface PontCoque {
   app: {
     /** L'application revient au premier plan — un téléphone déverrouillé. */
     surReprise(rappel: () => void): () => void;
+    /** L'application passe en arrière-plan (écran éteint, autre application). */
+    surPause(rappel: () => void): () => void;
     /** Le bouton retour d'Android. Sans auditeur, la coque quitte. */
     surBoutonRetour(rappel: () => void): () => void;
     quitter(): void;
@@ -187,6 +189,42 @@ export interface PontCoque {
       jeton(clientWeb: string): Promise<string | null>;
     };
   };
+  langue: {
+    /**
+     * La langue choisie pour l'application dans les réglages d'Android
+     * (Applications › Malica Office › Langue), ou `null` si la personne suit
+     * celle du téléphone. Seules les langues de l'écran sont proposées
+     * (`res/xml/locales_config.xml`).
+     */
+    lire(): Promise<string | null>;
+    /** La langue de l'écran devient celle de l'application pour Android. */
+    poser(langue: string): Promise<void>;
+  };
+  avis: {
+    /**
+     * La fiche d'avis de Google Play, par-dessus l'application. Google décide
+     * seul de la montrer ou non (quota par personne) et ne dit jamais si un
+     * avis a été laissé : la page ne doit rien en conclure.
+     */
+    demander(): Promise<void>;
+  };
+  integrite: {
+    /**
+     * Un jeton Play Integrity pour ce défi du serveur : Google y atteste que
+     * l'application est celle de Play, non modifiée, sur un appareil
+     * authentique. Seul le serveur sait le lire. `null` sans services Google.
+     */
+    jeton(defi: string, projetCloud: number): Promise<string | null>;
+  };
+  verrou: {
+    /** L'appareil sait-il reconnaître son propriétaire (empreinte, visage, code) ? */
+    disponible(): Promise<boolean>;
+    /**
+     * Demande à Android de reconnaître le propriétaire. Vrai s'il est
+     * reconnu ; faux s'il renonce ou échoue.
+     */
+    verifier(textes: { titre: string; detail: string; annuler: string }): Promise<boolean>;
+  };
   apparence: {
     /**
      * L'application vient de passer en sombre ou en clair : les icônes de la
@@ -219,6 +257,23 @@ function auditeurDiffere(
   };
 }
 
+/** Le greffon de l'application elle-même (`LangueDeLAppPlugin.java`), inscrit au démarrage. */
+interface GreffonDeLangue {
+  lire(): Promise<{ langue?: string }>;
+  poser(options: { langue: string }): Promise<void>;
+}
+
+// Enveloppé : un greffon de Capacitor est un mandataire qui répond à `then`, il ne
+// se rend donc pas tel quel par une promesse.
+let langueNative: Promise<{ greffon: GreffonDeLangue }> | null = null;
+
+function greffonDeLangue(): Promise<{ greffon: GreffonDeLangue }> {
+  langueNative ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    greffon: registerPlugin<GreffonDeLangue>("LangueDeLApp"),
+  }));
+  return langueNative;
+}
+
 function pontNatif(): PontCoque {
   return {
     app: {
@@ -226,6 +281,11 @@ function pontNatif(): PontCoque {
         auditeurDiffere(async () => {
           const { App } = await import("@capacitor/app");
           return App.addListener("resume", rappel);
+        }),
+      surPause: (rappel) =>
+        auditeurDiffere(async () => {
+          const { App } = await import("@capacitor/app");
+          return App.addListener("pause", rappel);
         }),
       surBoutonRetour: (rappel) =>
         auditeurDiffere(async () => {
@@ -339,6 +399,58 @@ function pontNatif(): PontCoque {
         },
       },
     },
+    langue: {
+      async lire() {
+        const { greffon } = await greffonDeLangue();
+        return (await greffon.lire().catch(() => ({ langue: undefined }))).langue ?? null;
+      },
+      async poser(langue) {
+        const { greffon } = await greffonDeLangue();
+        await greffon.poser({ langue }).catch(() => undefined);
+      },
+    },
+    avis: {
+      async demander() {
+        const { AppReview } = await import("@capawesome/capacitor-app-review");
+        await AppReview.requestReview().catch(() => undefined);
+      },
+    },
+    integrite: {
+      async jeton(defi, projetCloud) {
+        const { PlayIntegrity } = await import("@capacitor-community/play-integrity");
+        try {
+          const { token } = await PlayIntegrity.requestIntegrityToken({
+            nonce: defi,
+            googleCloudProjectNumber: projetCloud,
+          });
+          return token;
+        } catch {
+          // Sans services Google (émulateur, téléphone dégooglisé) : rien à attester.
+          return null;
+        }
+      },
+    },
+    verrou: {
+      async disponible() {
+        const { NativeBiometric } = await import("@capgo/capacitor-native-biometric");
+        const etat = await NativeBiometric.isAvailable({ useFallback: true }).catch(() => null);
+        return etat?.isAvailable === true;
+      },
+      async verifier(textes) {
+        const { NativeBiometric } = await import("@capgo/capacitor-native-biometric");
+        try {
+          await NativeBiometric.verifyIdentity({
+            title: textes.titre,
+            description: textes.detail,
+            negativeButtonText: textes.annuler,
+            useFallback: true,
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    },
     entrees: {
       surPartage: (rappel) =>
         auditeurDiffere(async () => {
@@ -389,6 +501,13 @@ function pontNavigateur(): PontCoque {
         document.addEventListener("visibilitychange", sur);
         return () => document.removeEventListener("visibilitychange", sur);
       },
+      surPause(rappel) {
+        const sur = () => {
+          if (document.visibilityState === "hidden") rappel();
+        };
+        document.addEventListener("visibilitychange", sur);
+        return () => document.removeEventListener("visibilitychange", sur);
+      },
       // Pas de bouton retour matériel dans un navigateur : le sien suffit.
       surBoutonRetour: () => () => undefined,
       quitter: () => undefined,
@@ -421,6 +540,12 @@ function pontNavigateur(): PontCoque {
     identite: { google: { disponible: async () => false, jeton: async () => null } },
     // Pas d'application native autour d'un navigateur.
     versions: { native: async () => null },
+    // La langue du site est celle de l'écran, rangée par la page.
+    langue: { lire: async () => null, poser: async () => undefined },
+    // Ni fiche d'avis, ni attestation Play, ni verrou de l'appareil hors de la coque.
+    avis: { demander: async () => undefined },
+    integrite: { jeton: async () => null },
+    verrou: { disponible: async () => false, verifier: async () => true },
     // Le navigateur peint sa propre barre ; `color-scheme` suffit.
     apparence: { appliquer: () => undefined },
   };

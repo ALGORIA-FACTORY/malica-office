@@ -149,6 +149,8 @@ export function creerVidage(deps: {
   enLigne: () => boolean;
   maintenant?: () => number;
   parcours?: ParcoursDeLaFile;
+  /** Une pièce est arrivée entière chez l'API (sa lecture demandée, ou privée). */
+  surPieceArrivee?: () => void;
   nouvelleTrace?: () => string;
   /** L'attente entre deux essais d'effacement ; un minuteur, sauf dans une épreuve. */
   patienter?: (ms: number) => Promise<void>;
@@ -297,6 +299,7 @@ export function creerVidage(deps: {
     if (suivant.etat === "lecture_demandee") {
       await deps.depot.supprimer(e.cle);
       await publier(suivant);
+      if (e.etat !== "lecture_demandee") deps.surPieceArrivee?.();
     } else {
       await deps.depot.ecrire(suivant);
       await publier();

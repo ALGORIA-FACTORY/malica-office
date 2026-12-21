@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { coque, COMMERCE, estNatif, versionClient } from "@/capabilities/coque";
+import { useReglageDuVerrou } from "@/capabilities/verrou-de-l-app";
 import {
   ARegler,
   MesFactures,
@@ -448,6 +449,8 @@ function AccueilDesReglages() {
             ))}
           </div>
 
+          <ReglageDuVerrou />
+
           <div className="rows rg-lignes">
             {/* Planche 5 : le côté du bouton d'ajout, pour la main qui tient le téléphone. */}
             <Link to="/pme/bouton-plus" className="rw">
@@ -484,6 +487,47 @@ function AccueilDesReglages() {
  * `mon-forfait` : tout geste qui change une offre ou un mandat relit aussi
  * cette liste (revue de #284).
  */
+/**
+ * Le verrouillage par l'empreinte ou le code du téléphone : seulement là où le
+ * téléphone sait vérifier, c'est-à-dire dans l'application Android.
+ */
+function ReglageDuVerrou() {
+  const { t } = useI18n();
+  const { disponible, actif, choisir } = useReglageDuVerrou();
+  if (!disponible) return null;
+  const textes = {
+    titre: t("verrou.titre"),
+    detail: t("verrou.detail"),
+    annuler: t("verrou.annuler"),
+  };
+  return (
+    <>
+      <div className="sec">
+        <h2>
+          {t("pme.reglages.verrou")}
+          <Aide
+            titre={t("pme.reglages.verrou")}
+            paragraphes={[{ texte: t("pme.reglages.verrou.note") }]}
+          />
+        </h2>
+      </div>
+      <div className="seg" role="group" aria-label={t("pme.reglages.verrou")}>
+        {([false, true] as const).map((voulu) => (
+          <button
+            key={String(voulu)}
+            type="button"
+            onClick={() => void choisir(voulu, textes)}
+            aria-pressed={voulu === actif}
+            className={cn(voulu === actif && "on")}
+          >
+            {t(voulu ? "pme.reglages.verrou.oui" : "pme.reglages.verrou.non")}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function useFichesDesSocietes() {
   const pme = usePme();
   const ids = pme.dossiers.length > 0 ? pme.dossiers.map((d) => d.id) : [pme.tenantId];

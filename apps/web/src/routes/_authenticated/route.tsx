@@ -22,6 +22,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { attesterSiLeMoment } from "@/capabilities/attestation-play";
 import { versionClient } from "@/capabilities/coque";
 import { localeRangee, useI18n } from "@/i18n";
 import { chargerLesEspaces } from "@/i18n/dictionnaires";
@@ -103,6 +104,11 @@ function AvecLeCacheDeLAppareil() {
       arreter();
     };
   }, [qc, user.id]);
+
+  // L'attestation Play de l'application Android, en observation : une fois par jour.
+  useEffect(() => {
+    void attesterSiLeMoment();
+  }, [user.id]);
 
   return pret ? <Outlet /> : null;
 }

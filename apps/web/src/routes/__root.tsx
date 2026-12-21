@@ -17,6 +17,7 @@ import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
+import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
 import { I18nProvider } from "@/i18n";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
@@ -431,8 +432,10 @@ function RootComponent() {
         {/* Le premier arrêt de chaque page : passer la navigation (recette H-10). */}
         <LienDEvitement />
         <GardeDeVersion>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
+          <VerrouDeLApp>
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <Outlet />
+          </VerrouDeLApp>
         </GardeDeVersion>
       </I18nProvider>
     </QueryClientProvider>

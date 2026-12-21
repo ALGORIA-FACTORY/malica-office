@@ -3522,6 +3522,15 @@ export const en: Dict = {
   "pme.reglages.apparence.ink": "Dark",
   "pme.reglages.apparence.note":
     "“Automatic” follows your phone: dark at night, light by day, nothing to set.",
+  "pme.reglages.verrou": "App lock",
+  "pme.reglages.verrou.non": "Off",
+  "pme.reglages.verrou.oui": "Fingerprint or PIN",
+  "pme.reglages.verrou.note":
+    "Malica Office locks when it opens and after two minutes in the background. Your fingerprint, face or phone PIN opens it again.",
+  "verrou.titre": "Malica Office is locked",
+  "verrou.detail": "Confirm it's you.",
+  "verrou.deverrouiller": "Unlock",
+  "verrou.annuler": "Cancel",
   "pme.reglages.signaler": "Report a problem",
   "pme.reglages.signaler.sous":
     "Say it in one sentence. It reaches the team as is, with the screen and the version — never your documents.",
