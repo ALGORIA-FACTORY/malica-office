@@ -96,8 +96,8 @@ begin
   if e.licence_id is null or e.converti_le is not null then
     raise exception 'refus.essai.prolongation_inutile' using errcode = 'check_violation';
   end if;
-  -- Un terme passé, ou qui n'allonge pas l'essai, n'accorde rien.
-  if p_jusqu_au <= current_date or p_jusqu_au <= e.fin then
+  -- Un terme passé (au jour de la plateforme, celui que lit l'écran), ou qui n'allonge pas l'essai, n'accorde rien.
+  if p_jusqu_au <= facturation.jour_de_la_plateforme() or p_jusqu_au <= e.fin then
     raise exception 'refus.essai.prolongation_inutile' using errcode = 'check_violation';
   end if;
   insert into facturation.essais_prolonges (licence_id, jusqu_au, motif, accorde_par)
