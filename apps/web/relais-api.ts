@@ -70,6 +70,8 @@ const CHEMINS: ReadonlyArray<{ base: string; exact: boolean }> = [
   { base: "/organisations", exact: false },
   // Les captures du guide d'export d'un logiciel (`/guides/:logiciel/:image`).
   { base: "/guides", exact: false },
+  // L'attestation Play Integrity de l'application Android (`/integrite/defi`, `/integrite/verdict`).
+  { base: "/integrite", exact: false },
 ];
 
 export function estPourLApi(url: string): boolean {
