@@ -81,6 +81,11 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // Native debug symbols travel inside the bundle, so Play can
+            // symbolicate native crashes and ANRs (Play Console warning).
+            ndk {
+                debugSymbolLevel 'FULL'
+            }
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
