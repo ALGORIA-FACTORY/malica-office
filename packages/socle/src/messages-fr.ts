@@ -6517,6 +6517,15 @@ export const fr = {
   "onboarding.telephone.groupe.bceao": "Zone BCEAO",
   "onboarding.telephone.groupe.autres": "Autres pays",
   "onboarding.telephone.rien": "Aucun pays de ce nom.",
+  "pme.reglages.telephone": "Téléphone de la société",
+  "pme.reglages.telephone.aucun": "Pas encore donné",
+  "pme.reglages.telephone.enregistrer": "Enregistrer le téléphone",
+  "pme.reglages.telephone.enregistre": "Téléphone enregistré.",
+  "pme.reglages.telephone.dirigeant": "Seul le dirigeant change le téléphone de la société.",
+  "pme.telephone.manquant.titre": "Ajoutez le téléphone de la société",
+  "pme.telephone.manquant.texte":
+    "Il est désormais demandé à chaque société, avec l’indicatif de son pays. Une minute suffit.",
+  "pme.telephone.manquant.action": "Ajouter le téléphone",
   "refus.telephone.requis": "Le téléphone de la société est obligatoire.",
   "refus.telephone.pays": "Choisissez le pays de l’indicatif dans la liste.",
   "refus.telephone.indicatif":

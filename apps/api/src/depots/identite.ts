@@ -390,7 +390,8 @@ export const identite = {
       // ne s'archive pas par le produit (`pas_une_societe`), il ne se liste que vivant.
       // Les vivantes d'abord : la première est celle qui s'ouvre par défaut.
       `select o.id, o.kind, o.name, o.legal_id, o.jurisdiction, o.currency,
-              o.validation_mode, o.adresse, m.role, o.archived_at
+              o.validation_mode, o.adresse, o.telephone, o.telephone_pays,
+              m.role, o.archived_at
          from organizations_v o
          join mes_adhesions_v m on m.tenant_id = o.id
         where o.archived_at is null or o.kind = 'pme'
@@ -407,12 +408,26 @@ export const identite = {
         currency: row["currency"] as string,
         validationMode: row["validation_mode"] as string,
         adresse: (row["adresse"] as string | null) ?? null,
+        telephone: (row["telephone"] as string | null) ?? null,
+        telephonePays: (row["telephone_pays"] as string | null) ?? null,
         role: (row["role"] as string) ?? "membre",
         archiveeLe: row["archived_at"]
           ? new Date(row["archived_at"] as string).toISOString()
           : null,
       };
     });
+  },
+
+  /** Change le téléphone de la société : la porte vérifie le rôle, la règle et journalise. */
+  async poserTelephone(db: Requete, input: { tenantId: string; pays: string; saisie: string }) {
+    const { rows } = await db.query<{
+      r: { id: string; telephone: string; telephonePays: string };
+    }>(`select public.organisation_telephone_poser($1, $2, $3) as r`, [
+      input.tenantId,
+      input.pays,
+      input.saisie,
+    ]);
+    return rows[0]!.r;
   },
 
   async listEntities(db: Requete, tenantId: string) {

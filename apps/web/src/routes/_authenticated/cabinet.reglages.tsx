@@ -18,8 +18,10 @@ import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistreme
 import { cleDuLogo, useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useMonAcces } from "@/hooks/use-mon-acces";
+import { useTelephoneDeLaSociete } from "@/hooks/use-telephone-de-la-societe";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import { ChampDuTelephone } from "@/components/malica/champ-du-telephone";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import {
   BOUTON_PRINCIPAL,
@@ -169,6 +171,8 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
   const [matricule, setMatricule] = useState(org.legalId ?? "");
   const [adresse, setAdresse] = useState(org.adresse ?? "");
   const { vu, incomplet } = useMatriculeExamine(org.id, matricule, !fige);
+  const tel = useTelephoneDeLaSociete(org.telephone, org.telephonePays);
+  const [essaye, setEssaye] = useState(false);
 
   const nomChange = nom.trim() !== org.name;
   const matriculeChange = !fige && matricule.trim() !== "";
@@ -185,6 +189,13 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
         });
       }
       if (adresseChange) await office().identity.poserAdresse(org.id, adresse.trim());
+      if (tel.aEnregistrer) {
+        await office().identity.poserTelephone({
+          tenantId: org.id,
+          pays: tel.value.pays,
+          saisie: tel.value.saisie,
+        });
+      }
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["my-cabinets"] });
@@ -198,8 +209,11 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
+          setEssaye(true);
+          if (tel.refuse) return;
           if (!enregistrer.isPending) enregistrer.mutate();
         }}
+        noValidate
       >
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.identite.raisonSociale")}</span>
@@ -252,6 +266,16 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
             autoComplete="street-address"
           />
         </label>
+        <div>
+          <ChampDuTelephone
+            juridiction={org.jurisdiction}
+            value={tel.value}
+            onChange={tel.onChange}
+            onExamen={tel.onExamen}
+            montrerErreur={essaye && tel.refuse}
+            variante="ecran"
+          />
+        </div>
         {enregistrer.isError ? (
           <p role="alert" className="text-[12.5px] text-signal-stop">
             {texteDeLErreur(enregistrer.error, OU, t("common.error"))}
@@ -264,7 +288,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
             disabled={
               enregistrer.isPending ||
               nom.trim() === "" ||
-              !(nomChange || matriculeChange || adresseChange)
+              !(nomChange || matriculeChange || adresseChange || tel.aEnregistrer || tel.refuse)
             }
           >
             {t("cab.identite.enregistrer")}

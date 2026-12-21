@@ -32,3 +32,17 @@ export function paysDeLIndicatif(brut: string, liste: readonly IndicatifTelephon
     .sort((a, b) => b.indicatif.length - a.indicatif.length)[0];
   return trouve ? { pays: trouve.pays, saisie: chiffres.slice(trouve.indicatif.length) } : null;
 }
+
+/**
+ * Le téléphone enregistré (E.164 et pays), rendu à la saisie du champ : les chiffres sans
+ * l'indicatif. Tant que le référentiel n'a pas répondu, la saisie reste vide.
+ */
+export function saisieEnregistree(
+  e164: string | null | undefined,
+  pays: string | null | undefined,
+  liste: readonly IndicatifTelephonique[],
+): { pays: string; saisie: string } {
+  const ligne = pays ? liste.find((l) => l.pays === pays) : undefined;
+  if (!e164 || !pays || !ligne) return { pays: pays ?? "", saisie: "" };
+  return { pays, saisie: e164.replace(/\D/g, "").slice(ligne.indicatif.length) };
+}

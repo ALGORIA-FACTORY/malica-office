@@ -32,6 +32,10 @@ export interface Organization {
   validationMode: ValidationMode;
   /** L'adresse du siège, quand elle a été saisie (par le cabinet à l'ouverture du dossier). */
   adresse: string | null;
+  /** Le téléphone de la société au format E.164 (+21671234567), absent pour une société inscrite avant qu'il soit exigé. */
+  telephone?: string | null;
+  /** Le pays de l'indicatif (ISO 3166-1 alpha-2). */
+  telephonePays?: string | null;
 }
 
 export interface Membership {
@@ -235,6 +239,12 @@ export interface IdentityRepository {
    */
   /** L'adresse du siège, que la facture porte ; vide l'efface. Dirigeant ou expert. */
   poserAdresse(tenantId: string, adresse: string): Promise<{ id: string; adresse: string | null }>;
+  /** Le téléphone de la société, examiné et journalisé par la base. Dirigeant ou expert. */
+  poserTelephone(input: {
+    tenantId: string;
+    pays: string;
+    saisie: string;
+  }): Promise<{ id: string; telephone: string; telephonePays: string }>;
   definirOrganisation(input: {
     tenantId: string;
     name: string;

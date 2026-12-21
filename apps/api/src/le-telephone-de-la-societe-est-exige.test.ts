@@ -148,10 +148,24 @@ describe("le téléphone de la société", { skip: !pool }, () => {
         ).rows[0];
       assert.deepEqual(await lire(), { telephone: "+21671234567", telephone_pays: "TN" });
 
-      // Le dirigeant le change ; un numéro vide ne l'efface pas.
+      // Ses sociétés le portent : les Réglages le montrent, le bandeau s'en va.
+      const miennes = (await executerRpc(db, {
+        depot: "identite",
+        methode: "listMyOrganizations",
+        args: [],
+      })) as Array<{ id: string; telephone: string | null; telephonePays: string | null }>;
+      const la = miennes.find((o) => o.id === id);
+      assert.equal(la?.telephone, "+21671234567");
+      assert.equal(la?.telephonePays, "TN");
+
+      // Le dirigeant le change depuis les Réglages ; un numéro vide ne l'efface pas.
       const poser = (pays: string, saisie: string) =>
-        db.query(`select public.organisation_telephone_poser($1, $2, $3) as r`, [id, pays, saisie]);
-      assert.deepEqual((await poser("FR", "06 12 34 56 78")).rows[0]?.r, {
+        executerRpc(db, {
+          depot: "identite",
+          methode: "poserTelephone",
+          args: [{ tenantId: id, pays, saisie }],
+        });
+      assert.deepEqual(await poser("FR", "06 12 34 56 78"), {
         id,
         telephone: "+33612345678",
         telephonePays: "FR",

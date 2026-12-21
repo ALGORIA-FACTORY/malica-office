@@ -6336,6 +6336,15 @@ export const en: Dict = {
   "onboarding.telephone.groupe.bceao": "BCEAO zone",
   "onboarding.telephone.groupe.autres": "Other countries",
   "onboarding.telephone.rien": "No country by that name.",
+  "pme.reglages.telephone": "Company phone",
+  "pme.reglages.telephone.aucun": "Not given yet",
+  "pme.reglages.telephone.enregistrer": "Save the phone number",
+  "pme.reglages.telephone.enregistre": "Phone number saved.",
+  "pme.reglages.telephone.dirigeant": "Only the company’s manager can change its phone number.",
+  "pme.telephone.manquant.titre": "Add the company’s phone number",
+  "pme.telephone.manquant.texte":
+    "Every company now gives one, with its country code. It takes a minute.",
+  "pme.telephone.manquant.action": "Add the phone number",
   "refus.telephone.requis": "The company phone number is required.",
   "refus.telephone.pays": "Choose the country code from the list.",
   "refus.telephone.indicatif":
