@@ -79,12 +79,36 @@ android {
     }
 
     buildTypes {
+        /*
+         * R8 : le code est réduit et obscurci (Play mesurait 1 % d'obscurcissement
+         * sur la 0.2.158 et menace la visibilité sous 25 %). Les greffons
+         * Capacitor apportent leurs règles ; celles qui manquent sont dans
+         * proguard-rules.pro. Le fichier de correspondance part sur Play avec
+         * l'AAB (android.yml), et les symboles natifs sont dans l'AAB.
+         */
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            ndk {
+                debugSymbolLevel 'FULL'
+            }
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
+        }
+        /*
+         * La recette de l'émulateur (android-e2e.yml) : le code de la release,
+         * réduit et obscurci par les mêmes règles R8, mais débogable — Maestro
+         * lit la page par les outils de développement de la WebView. Une règle
+         * de conservation oubliée casse donc un parcours en CI, pas un téléphone.
+         * Signée de la clé de débogage : jamais envoyée.
+         */
+        recette {
+            initWith release
+            debuggable true
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
         }
     }
 }
@@ -100,6 +124,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.activity:activity:$androidxActivityVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

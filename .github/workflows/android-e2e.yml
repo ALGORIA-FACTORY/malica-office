@@ -188,7 +188,7 @@ jobs:
         run: |
           npm run build:coque:emulateur -w @malica/web
           MALICA_COQUE_EMULATEUR=1 npm run coque:sync -w @malica/web
-          cd android && ./gradlew assembleEmulateurDebug -PversionName=0.0.0 --no-daemon
+          cd android && ./gradlew assembleEmulateurRecette -PversionName=0.0.0 --no-daemon
           # --no-daemon ne couvre pas le démon Kotlin : il survit à la
           # construction et garde sa mémoire pendant tout l'émulateur.
           ./gradlew --stop || true
@@ -199,7 +199,7 @@ jobs:
       # que l'on compare (outils/ecrans-embarques.mjs ne lit jamais versionName).
       - name: Les écrans de l'APK sont ceux du dépôt
         run: |
-          apk="$(ls android/app/build/outputs/apk/emulateur/debug/*.apk | head -n 1)"
+          apk="$(ls android/app/build/outputs/apk/emulateur/recette/*.apk | head -n 1)"
           dossier="$(mktemp -d)"
           unzip -q "$apk" 'assets/public/ecrans.json' -d "$dossier"
           node outils/ecrans-embarques.mjs "$dossier/assets/public"
