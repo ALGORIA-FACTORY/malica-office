@@ -290,4 +290,66 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
       await db.query("rollback to savepoint refus");
     });
   });
+
+  it("la tour prolonge l'essai d'une seule licence, écrit et signé ; rien d'autre ne l'allonge", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await reglerLEssai(db, s, 14);
+      const p = await uneEntree(db, await jourDe(db));
+      const autre = await uneEntree(db, await jourDe(db));
+      const jusquAu = await jourDe(db, 30);
+      const tropCourt = await jourDe(db, 7);
+      const SQL = "select plateforme.essai_prolonger($1, $2::date, $3)";
+
+      // Un client ne prolonge pas son essai.
+      await enPersonne(db, p.titulaire);
+      await db.query("savepoint refus");
+      await assert.rejects(db.query(SQL, [p.licence, jusquAu, "m"]), /refus\.reserve\.plateforme/);
+      await db.query("rollback to savepoint refus");
+      await db.query("reset role");
+
+      // Un terme qui n'allonge pas l'essai n'accorde rien.
+      await enPersonne(db, s.operateur);
+      await db.query("savepoint refus");
+      await assert.rejects(
+        db.query(SQL, [p.licence, tropCourt, "m"]),
+        /refus\.essai\.prolongation_inutile/,
+      );
+      await db.query("rollback to savepoint refus");
+
+      await db.query(SQL, [
+        p.licence,
+        jusquAu,
+        "Compte de démonstration remis à l'examen du magasin",
+      ]);
+      await db.query("reset role");
+      assert.equal((await essai(db, p.licence))?.jours, 30, "l'essai court 30 jours");
+      assert.equal((await essai(db, autre.licence))?.jours, 14, "l'autre licence ne change pas");
+      const { rows } = await db.query<{ accorde_par: string; n: number }>(
+        `select p.accorde_par, (select count(*)::int from audit.event_log
+                                 where object_id = $1 and action = 'abonnement.essai_prolonge') as n
+           from facturation.essais_prolonges p where p.licence_id = $1`,
+        [p.licence],
+      );
+      assert.deepEqual(
+        [rows[0]?.accorde_par, rows[0]?.n],
+        [s.operateur, 1],
+        "signée et journalisée",
+      );
+
+      // Sans prolongation inscrite, l'essai reste figé.
+      await db.query("savepoint refus");
+      await assert.rejects(
+        db.query("update facturation.essais set jours = 90 where licence_id = $1", [autre.licence]),
+        /refus\.essai\.fige/,
+      );
+      await db.query("rollback to savepoint refus");
+      await db.query("savepoint refus");
+      await assert.rejects(
+        db.query("update facturation.essais_prolonges set motif = 'x'"),
+        /UPDATE interdit/,
+      );
+      await db.query("rollback to savepoint refus");
+    });
+  });
 });

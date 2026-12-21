@@ -64,6 +64,7 @@ interface Verrou {
   cascades_sans_index: Record<string, string>;
   lecteurs_du_parametrage: Record<string, string[]>;
   litteraux_metier: Record<string, { raison: string; litteraux: Record<string, number> }>;
+  litteraux_des_fonctions: Record<string, string>;
   titres_de_page_figes: Record<string, string>;
 }
 
@@ -145,6 +146,7 @@ describe("l'intégrité du code qui parle à la base", () => {
       ...Object.entries(VERROU.fonctions_publiques_sans_appel),
       ...Object.entries(VERROU.cascades_sans_index),
       ...Object.entries(VERROU.litteraux_metier).map(([f, v]) => [f, v.raison] as const),
+      ...Object.entries(VERROU.litteraux_des_fonctions),
     ]
       .filter(([, raison]) => raison.trim().length < 20)
       .map(([cle]) => cle);
@@ -356,6 +358,29 @@ describe("l'intégrité de la base", { skip: !BASE_CONFIGUREE }, () => {
       select 'concept sans champ : ' || k.code from ref.concepts k
        where not exists (select 1 from ref.grille_champs c where c.concept_id = k.id)
       order by 1`);
+    assert.deepEqual(
+      rows.map((r) => r.constat),
+      [],
+    );
+  });
+
+  it("chaque motif de lecture nomme une grille de son pack, en vigueur à sa date", async () => {
+    /*
+     * `ref.grille_motifs.grille_code` est un texte : aucune clé étrangère ne peut
+     * le tenir, `ref.grilles` n'étant unique que par (pack, code, valid_from).
+     * Un motif dont la grille est renommée ou close ne lirait plus rien, sans
+     * erreur (audit du 16 décembre 2026, contrôle 4). Ce relevé tient le lien.
+     */
+    const rows = await q<{ constat: string }>(`
+      select m.grille_code || ' (motif ' || m.ordre || ', dès ' || m.valid_from || ')' as constat
+        from ref.grille_motifs m
+       where not exists (
+               select 1 from ref.grilles g
+                where g.pack_version_id = m.pack_version_id
+                  and g.code = m.grille_code
+                  and g.valid_from <= m.valid_from
+                  and (g.valid_to is null or g.valid_to > m.valid_from))
+       order by 1`);
     assert.deepEqual(
       rows.map((r) => r.constat),
       [],
@@ -727,31 +752,67 @@ describe("l'intégrité de la base", { skip: !BASE_CONFIGUREE }, () => {
 
   /* -------------------------------------------------------------- littéraux */
 
-  /** Les littéraux métier, relevés dans le référentiel lui-même. */
+  /**
+   * Les littéraux métier, relevés dans le référentiel lui-même : un compte, une
+   * devise, un taux de TVA, un code de journal (R4 : le journal appartient au
+   * pack, comme le compte).
+   */
   const litterauxDuReferentiel = () =>
     q<{ valeur: string; nature: string }>(`
       select distinct account_code as valeur, 'compte' as nature
         from ref.accounts where length(account_code) >= 3
       union select code, 'devise' from ref.devises
       union select distinct rtrim(rtrim(rate::text, '0'), '.'), 'taux'
-        from ref.tva_rates where rate > 0`);
+        from ref.tva_rates where rate > 0
+      union select code, 'journal' from ref.journals`);
 
-  it("aucune fonction n'écrit en dur un compte, une devise ou un taux du référentiel", async () => {
+  /**
+   * Le texte de chaque fonction tel que R4 le juge : son corps sans commentaires,
+   * et ses arguments — un `default 'OD'` est un repli implicite au même titre
+   * qu'un littéral dans le corps (audit du 16 décembre 2026, R4-2).
+   */
+  const textesDesFonctions = async () =>
+    (
+      await q<{ fn: string; prosrc: string; arguments: string }>(`
+        with f as (${NOS_FONCTIONS})
+        select fn, prosrc, pg_get_function_arguments(oid) as arguments from f`)
+    ).map((f) => ({ fn: f.fn, texte: `${f.prosrc.replace(/--.*$/gm, " ")} ${f.arguments}` }));
+
+  /**
+   * Les formes d'une règle métier écrite dans une fonction, hors du référentiel
+   * (audit du 16 décembre 2026, contrôle 4). Chacune a sa liste blanche : les
+   * entrées de `litteraux_des_fonctions` qui disent pourquoi elles restent.
+   *   pourcentage — un taux dit dans un texte (« Retenue 1,5 % ») : quand le
+   *                 référentiel change le taux, le libellé ment. Un motif `like`
+   *                 (`'extract.v1%'`) n'en est pas un : le chiffre y colle à un mot.
+   *   fin d'année — un exercice clos au 31 décembre par construction : la clôture
+   *                 est une donnée de la société (`identity.fiches_fiscales`).
+   */
+  const FORMES_METIER: ReadonlyArray<readonly [string, RegExp]> = [
+    ["pourcentage", /'[^']*(?<![\w.])\d+(?:[.,]\d+)?\s?%[^']*'/],
+    ["fin d'année", /make_date\([^;]*?,\s*12\s*,\s*31\s*\)|:=\s*12\s*;\s*\w+\s*:=\s*31\b/i],
+  ];
+
+  it("aucune fonction n'écrit en dur un compte, une devise, un taux, un journal, ou une règle datée", async () => {
     const litteraux = await litterauxDuReferentiel();
-    const fonctions = await q<{ fn: string; prosrc: string }>(`
-      with f as (${NOS_FONCTIONS}) select fn, prosrc from f`);
-    const constats: string[] = [];
-    for (const f of fonctions) {
-      const corps = f.prosrc.replace(/--.*$/gm, " ");
+    const constats = new Set<string>();
+    for (const { fn, texte } of await textesDesFonctions()) {
       for (const { valeur, nature } of litteraux) {
         const motif =
           nature === "taux"
             ? new RegExp(`(?<![\\d.])${valeur.replace(".", "\\.")}(?![\\d])`)
             : new RegExp(`'${valeur}'`);
-        if (motif.test(corps)) constats.push(`${f.fn} : ${nature} ${valeur}`);
+        if (motif.test(texte)) constats.add(`${fn} : ${nature} ${valeur}`);
+      }
+      for (const [forme, motif] of FORMES_METIER) {
+        if (motif.test(texte)) constats.add(`${fn} : ${forme}`);
       }
     }
-    assert.deepEqual(constats, []);
+    egalALInstantane(
+      "littéraux métier dans les fonctions",
+      [...constats].sort(),
+      Object.keys(VERROU.litteraux_des_fonctions),
+    );
   });
 
   it("aucun fichier n'écrit en dur un compte, une devise ou un taux du référentiel", async () => {

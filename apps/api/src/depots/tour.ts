@@ -348,7 +348,7 @@ export const tour = {
     const { rows } = await db.query<LicenceVueDeLaTour>(
       `select l.licence_id, l.titulaire, l.titulaire_nom, l.titulaire_email, l.offre_code, l.statut,
               l.motif_suspension, l.nee_le, l.etat_societes, l.societes, l.demandes, l.lectures_droit,
-              l.lectures_consommees, l.sieges_occupes, l.recharges_disponibles
+              l.lectures_consommees, l.sieges_occupes, l.recharges_disponibles, l.essai_fin::text as essai_fin
          from plateforme.licences_de_la_tour() l`,
     );
     return rows;
@@ -972,6 +972,15 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.licence_resilier($1, $2) as r`,
       [saisie(Id, licenceId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Prolonger l'essai ouvert d'une licence jusqu'au jour donné : écrit, daté, signé, en ajout seul. */
+  async essaiProlonger(db: Requete, licenceId: string, jusquAu: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.essai_prolonger($1, $2::date, $3) as r`,
+      [saisie(Id, licenceId), saisie(Jour, jusquAu), saisie(Motif, motif)],
     );
     return rows[0]!.r;
   },

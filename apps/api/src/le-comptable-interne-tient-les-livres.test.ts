@@ -25,7 +25,12 @@ import type { MonAcces, PieceLue, PlaceComptable } from "@malica/socle/ports/rep
 
 import { type Utilisateur } from "./auth.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { lireLaPieceDEssai } from "./lecture-d-essai.ts";
@@ -144,6 +149,8 @@ describe("le comptable interne tient les livres", { skip: !BASE_CONFIGUREE }, ()
       });
     // Une société en Basic, sans comptabilité externe.
     pme = await creer(dirigeant, `SOCIETE ${marque}`);
+    // L'export propose les exercices de la clôture inscrite : la fiche la dit.
+    await saisirLaClotureDEssai(admin, pme, dirigeant.id, "12-31");
     // Une autre société, que le comptable ne tient pas.
     autre = await creer(second, `AUTRE ${marque}`);
 

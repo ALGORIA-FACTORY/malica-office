@@ -2865,8 +2865,14 @@ export const ar: Dict = {
   "refus.immo.dotation_positive": "يجب أن يكون قسط الاستهلاك موجبًا.",
   "refus.immo.dotation_deja": "قسط استهلاك هذه السنة مُثبت مسبقًا.",
   "refus.immo.exercice_a_venir":
-    "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من 1 جانفي {exercice}.",
+    "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من {debut}.",
   "refus.immo.date_hors_exercice": "يجب أن يقع تاريخ القسط داخل السنة المحاسبية {exercice}.",
+  "refus.immo.exercice_decale":
+    "جدول الاستهلاك يتبع السنة المدنية، والسنة المحاسبية {exercice} تبدأ في {debut}: قسط الاستهلاك لسنة محاسبية غير مدنية غير مدعوم بعد.",
+  "refus.exercice.cloture_inconnue":
+    "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية للملف: أدخله أولًا.",
+  "refus.journal.role_absent":
+    "لا يحدّد المرجع الدفتر الذي تُسجَّل فيه هذه العملية ({role}): أكمل الحزمة قبل إثباتها.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":
@@ -4861,6 +4867,8 @@ export const ar: Dict = {
   "notif.kind.essai.fin_proche": "تنتهي تجربتكم المجانية قريبًا.",
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
+  "refus.essai.prolongation_inutile":
+    "هذه التجربة مغلقة، أو هذا التاريخ لا يمدّدها، أو فات أوانه: لا يُمنح أي تمديد.",
   "pme.abonnement.aPayer": "يحلّ أجل دفع اشتراككم في {date}.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
@@ -6877,6 +6885,11 @@ export const ar: Dict = {
   "tour.licences.titulaire_inconnu": "صاحب بلا اسم",
   "tour.licences.demande": "{montant} · {du} ← {au} · أُنشئ في {cree}",
   "tour.licences.archivee_le": "مؤرشفة في {date}",
+  "tour.licences.geste.prolonger_essai": "تمديد التجربة",
+  "tour.licences.effet.prolonger_essai":
+    "تمتد التجربة المجانية لهذا الترخيص وحده حتى اليوم المختار؛ ولا يتغيّر أي ترخيص آخر.",
+  "tour.licences.essai_fin": "تجربة مجانية حتى {date}",
+  "tour.licences.essai_jusqu_au": "نهاية التجربة",
   "tour.licences.geste.archiver": "أرشفة",
   "tour.licences.geste.reprendre": "استئناف الترخيص",
   "tour.licences.effet.archiver": "تخرج الشركة من الترخيص. تبقى فواتيرها.",

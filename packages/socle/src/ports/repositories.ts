@@ -6212,6 +6212,8 @@ export interface LicenceVueDeLaTour {
   lectures_consommees: number | null;
   sieges_occupes: number | null;
   recharges_disponibles: number | null;
+  /** Le jour où l'essai encore ouvert prend fin (AAAA-MM-JJ) ; `null` sans essai ouvert. */
+  essai_fin: string | null;
 }
 
 /** Une société d'une licence, vue de la tour ; `archivee_le` : instant ISO, ou `null` si active. */
@@ -7076,6 +7078,8 @@ export interface TourRepository {
   demandeRetirer(demandeId: string, motif: string): Promise<unknown>;
   /** Résilier une licence qu'aucune société ne sert, motivé (`plateforme.licence_resilier`). */
   licenceResilier(licenceId: string, motif: string): Promise<unknown>;
+  /** Prolonger l'essai ouvert d'une licence jusqu'au jour donné, motivé (`plateforme.essai_prolonger`). */
+  essaiProlonger(licenceId: string, jusquAu: string, motif: string): Promise<unknown>;
   /** Désigner la société d'une licence sans société. */
   licenceRattacher(licenceId: string, societeId: string, motif: string): Promise<unknown>;
   /** Ouvrir la licence d'une société qui n'en porte aucune. */

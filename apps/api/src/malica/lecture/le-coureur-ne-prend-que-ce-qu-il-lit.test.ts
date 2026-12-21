@@ -20,7 +20,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "../../circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  ouvrirLaRelectureDeNuitALaTour,
+  type SocieteDEssai,
+} from "../../circuit-d-essai.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { parametrage } from "../../depots/parametrage.ts";
 import { executerUnTravail } from "../../fabrique/travaux-execution.ts";
@@ -43,9 +48,11 @@ describe(
   { skip: !BASE_CONFIGUREE },
   () => {
     let s: SocieteDEssai;
+    let rendreLaTour: (() => Promise<void>) | null = null;
 
     before(async () => {
       s = await monterUneSociete(`coureur-${Date.now()}`);
+      rendreLaTour = await ouvrirLaRelectureDeNuitALaTour(s.admin);
       const jour = (
         await sousIdentiteDuServeur(s.gens.expert.id, (db) =>
           parametrage.fuseauDuCabinet(db, s.cabinet),
@@ -69,6 +76,7 @@ describe(
 
     after(async () => {
       try {
+        await rendreLaTour?.();
         await s?.fermer();
       } finally {
         await fermerLePool();

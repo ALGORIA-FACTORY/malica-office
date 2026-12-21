@@ -3094,8 +3094,14 @@ export const fr = {
   "refus.immo.dotation_positive": "La dotation doit être positive.",
   "refus.immo.dotation_deja": "La dotation de cet exercice est déjà constatée.",
   "refus.immo.exercice_a_venir":
-    "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du 1er janvier {exercice}.",
+    "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du {debut}.",
   "refus.immo.date_hors_exercice": "La date de la dotation doit tomber dans l’exercice {exercice}.",
+  "refus.immo.exercice_decale":
+    "Le plan d’amortissement suit l’année civile, et l’exercice {exercice} commence le {debut} : la dotation d’un exercice décalé n’est pas encore prise en charge.",
+  "refus.exercice.cloture_inconnue":
+    "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
+  "refus.journal.role_absent":
+    "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez le pack avant de la constater.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
@@ -5224,6 +5230,8 @@ export const fr = {
   "notif.kind.essai.fin_proche": "Votre essai gratuit se termine bientôt.",
   "notif.kind.essai.termine": "Votre essai gratuit est terminé.",
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
+  "refus.essai.prolongation_inutile":
+    "Cet essai est clos, ou ce terme ne l’allonge pas, ou il est déjà passé : aucune prolongation n’est accordée.",
   "pme.abonnement.aPayer": "Le paiement de votre abonnement est dû le {date}.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
@@ -7423,6 +7431,11 @@ export const fr = {
   "tour.licences.titulaire_inconnu": "Titulaire sans nom",
   "tour.licences.demande": "{montant} · {du} → {au} · créée le {cree}",
   "tour.licences.archivee_le": "archivée le {date}",
+  "tour.licences.geste.prolonger_essai": "Prolonger l’essai",
+  "tour.licences.effet.prolonger_essai":
+    "L’essai gratuit de cette seule licence court jusqu’au jour choisi ; les autres ne changent pas.",
+  "tour.licences.essai_fin": "essai gratuit jusqu’au {date}",
+  "tour.licences.essai_jusqu_au": "Fin de l’essai",
   "tour.licences.geste.archiver": "Archiver",
   "tour.licences.geste.reprendre": "Reprendre la licence",
   "tour.licences.effet.archiver": "La société sort de la licence. Ses factures restent.",

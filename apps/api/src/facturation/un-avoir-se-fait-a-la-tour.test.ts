@@ -19,8 +19,6 @@ import { fileURLToPath } from "node:url";
 
 import type pg from "pg";
 
-import { personnesDEssai } from "../personne-d-essai.ts";
-
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
@@ -642,59 +640,19 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
       });
     });
 
-    it("ouverte : une demande, une seconde personne de la tour, jamais la même", async () => {
+    it("ne s'ouvre pas tant qu'aucun écran ne valide la demande", async () => {
+      // La porte de la seconde validation existe (plateforme.avoir_valider), mais aucun
+      // écran de la tour ne l'appelle : une demande ouverte attendrait une validation que
+      // personne ne peut donner. Le réglage est refusé tant que l'écran n'existe pas (audit
+      // du 16 décembre 2026, piège 3c) ; le parcours complet se retrouve dans l'historique
+      // de cet essai, à rejouer quand l'écran naîtra et que la garde tombera.
       await aBlanc(async (db) => {
-        const { s, facture } = await uneFactureEmise(db);
-        const second = randomUUID();
-        await personnesDEssai(db, second);
-        await db.query("insert into app.platform_operators (user_id) values ($1)", [second]);
-        await reglerLesAvoirs(db, s.operateur, { double_validation: true });
-
-        const d = await emettre(db, s.operateur, facture.id, RAISON, 5);
-        assert.equal(d.en_attente, true);
-        assert.ok(d.demande_id);
-        const { rows: n } = await db.query<{ n: string }>(
-          "select count(*)::text as n from facturation.factures where avoir_de = $1",
-          [facture.id],
+        const { s } = await uneFactureEmise(db);
+        await assert.rejects(
+          reglerLesAvoirs(db, s.operateur, { double_validation: true }),
+          (e: { code?: string; constraint?: string }) =>
+            e.code === "23514" && e.constraint === "reglages_avoirs_double_validation_sans_ecran",
         );
-        assert.equal(n[0]!.n, "0", "rien n'est émis avant la seconde validation");
-        assert.match(
-          await refuseEnTour(db, s.operateur, facture.id, RAISON, 5),
-          /^refus\.avoir\.motif_deja_credite$/,
-          "le même motif ne se redemande pas en attendant",
-        );
-
-        await enPersonne(db, s.operateur);
-        const soi = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
-        assert.match(soi!.message, /^refus\.avoir\.validation_par_un_autre$/);
-        await db.query("reset role");
-
-        const v = await enTour(db, second, async () => {
-          const { rows } = await db.query<{ r: Avoir }>(
-            "select plateforme.avoir_valider($1) as r",
-            [d.demande_id],
-          );
-          return rows[0]!.r;
-        });
-        assert.equal(v.montant_ht, -5);
-        const { rows: m } = await db.query<{ emis_par: string; valide_par: string }>(
-          "select emis_par, valide_par from facturation.avoirs_manuels where avoir_id = $1",
-          [v.avoir_id],
-        );
-        assert.deepEqual(
-          m[0],
-          { emis_par: s.operateur, valide_par: second },
-          "les deux personnes sont nommées",
-        );
-
-        await enPersonne(db, second);
-        const deux = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
-        assert.match(deux!.message, /^refus\.avoir\.demande_deja_validee$/);
-        const inconnue = await refus(db, "select plateforme.avoir_valider($1)", [randomUUID()]);
-        assert.match(inconnue!.message, /^refus\.avoir\.demande_introuvable$/);
-        await enPersonne(db, s.intrus);
-        const intrus = await refus(db, "select plateforme.avoir_valider($1)", [d.demande_id]);
-        assert.match(intrus!.message, /^refus\.reserve\.plateforme$/);
       });
     });
   });

@@ -126,7 +126,7 @@ describe("une seule source pour la version des écrans", () => {
     );
     const e2e = lire(".github", "workflows", "android-e2e.yml");
     // 0.0.0 n'est admis que sur l'APK d'essai, jamais signé ni envoyé.
-    assert.match(e2e, /assembleEmulateurDebug -PversionName=0\.0\.0/);
+    assert.match(e2e, /assembleEmulateurRecette -PversionName=0\.0\.0/);
     assert.equal(e2e.match(/gradlew [^\n]*-PversionName=/g)?.length, 1);
     // Le bundle Capgo prend, lui, la version du dépôt comme nom.
     assert.match(
