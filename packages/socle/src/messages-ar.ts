@@ -4866,6 +4866,8 @@ export const ar: Dict = {
   "notif.kind.essai.fin_proche": "تنتهي تجربتكم المجانية قريبًا.",
   "notif.kind.essai.termine": "انتهت تجربتكم المجانية.",
   "refus.essai.fige": "لا تُعدَّل التجربة: تُسجَّل نهايتها فقط، مرة واحدة.",
+  "refus.essai.prolongation_inutile":
+    "هذه التجربة مغلقة، أو هذا التاريخ لا يمدّدها، أو فات أوانه: لا يُمنح أي تمديد.",
   "pme.abonnement.aPayer": "يحلّ أجل دفع اشتراككم في {date}.",
   "pme.abonnement.payer": "الدفع",
   "pme.abonnement.principal": "وحده المالك الرئيسي يمكنه دفع الاشتراك.",
@@ -6882,6 +6884,11 @@ export const ar: Dict = {
   "tour.licences.titulaire_inconnu": "صاحب بلا اسم",
   "tour.licences.demande": "{montant} · {du} ← {au} · أُنشئ في {cree}",
   "tour.licences.archivee_le": "مؤرشفة في {date}",
+  "tour.licences.geste.prolonger_essai": "تمديد التجربة",
+  "tour.licences.effet.prolonger_essai":
+    "تمتد التجربة المجانية لهذا الترخيص وحده حتى اليوم المختار؛ ولا يتغيّر أي ترخيص آخر.",
+  "tour.licences.essai_fin": "تجربة مجانية حتى {date}",
+  "tour.licences.essai_jusqu_au": "نهاية التجربة",
   "tour.licences.geste.archiver": "أرشفة",
   "tour.licences.geste.reprendre": "استئناف الترخيص",
   "tour.licences.effet.archiver": "تخرج الشركة من الترخيص. تبقى فواتيرها.",

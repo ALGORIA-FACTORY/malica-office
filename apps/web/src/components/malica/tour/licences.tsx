@@ -27,7 +27,7 @@ const DRAPEAU = "border border-signal-warn px-2 text-[11.5px] font-medium text-s
 /** Un geste de la carte : sur la licence, sur une de ses sociétés, ou sur une de ses demandes. */
 type Geste =
   | { quoi: "retirer_demande"; id: string }
-  | { quoi: "suspendre" | "reprendre" | "resilier" | "rattacher"; id: string }
+  | { quoi: "suspendre" | "reprendre" | "resilier" | "rattacher" | "prolonger_essai"; id: string }
   | { quoi: "archiver" | "reactiver_societe"; id: string; derniere: boolean };
 
 const LIBELLE: Record<Geste["quoi"], MessageKey> = {
@@ -38,6 +38,7 @@ const LIBELLE: Record<Geste["quoi"], MessageKey> = {
   rattacher: "tour.atraiter.geste.rattacher",
   archiver: "tour.licences.geste.archiver",
   reactiver_societe: "tour.atraiter.geste.reactiver_societe",
+  prolonger_essai: "tour.licences.geste.prolonger_essai",
 };
 
 const effetDe = (g: Geste): MessageKey => {
@@ -46,6 +47,8 @@ const effetDe = (g: Geste): MessageKey => {
       return g.derniere ? "tour.licences.effet.archiver_derniere" : "tour.licences.effet.archiver";
     case "reprendre":
       return "tour.licences.effet.reprendre";
+    case "prolonger_essai":
+      return "tour.licences.effet.prolonger_essai";
     default:
       return `tour.atraiter.effet.${g.quoi}`;
   }
@@ -60,6 +63,7 @@ function gestesDeLaLicence(l: LicenceVueDeLaTour): Geste[] {
   if (l.etat_societes === "sans_societe") g.push({ quoi: "rattacher", id: l.licence_id });
   g.push({ quoi: l.statut === "suspendue" ? "reprendre" : "suspendre", id: l.licence_id });
   if (l.etat_societes !== "servie") g.push({ quoi: "resilier", id: l.licence_id });
+  if (l.essai_fin !== null) g.push({ quoi: "prolonger_essai", id: l.licence_id });
   return g;
 }
 
@@ -77,6 +81,7 @@ export function LesLicences() {
   const [ouvert, setOuvert] = useState<Geste | null>(null);
   const [motif, setMotif] = useState("");
   const [societe, setSociete] = useState("");
+  const [jusquAu, setJusquAu] = useState("");
 
   const agir = useMutation({
     mutationFn: async (g: Geste) => {
@@ -93,6 +98,8 @@ export function LesLicences() {
           return tour.licenceResilier(g.id, m);
         case "rattacher":
           return tour.licenceRattacher(g.id, societe.trim(), m);
+        case "prolonger_essai":
+          return tour.essaiProlonger(g.id, jusquAu, m);
         case "archiver":
           return tour.archiverOrganisation(g.id, m);
         case "reactiver_societe":
@@ -104,6 +111,7 @@ export function LesLicences() {
       setOuvert(null);
       setMotif("");
       setSociete("");
+      setJusquAu("");
       for (const queryKey of [
         CLE_LICENCES,
         CLE_DE_LA_LISTE,
@@ -150,6 +158,18 @@ export function LesLicences() {
             dir="ltr"
           />
         ) : null}
+        {g.quoi === "prolonger_essai" ? (
+          <label className={`${TEXTE} flex flex-col gap-1`}>
+            {t("tour.licences.essai_jusqu_au")}
+            <input
+              type="date"
+              value={jusquAu}
+              onChange={(e) => setJusquAu(e.target.value)}
+              className={`${CHAMP} min-h-11`}
+              dir="ltr"
+            />
+          </label>
+        ) : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -164,7 +184,8 @@ export function LesLicences() {
             disabled={
               agir.isPending ||
               motif.trim() === "" ||
-              (g.quoi === "rattacher" && societe.trim() === "")
+              (g.quoi === "rattacher" && societe.trim() === "") ||
+              (g.quoi === "prolonger_essai" && jusquAu === "")
             }
             onClick={() => agir.mutate(g)}
           >
@@ -234,6 +255,11 @@ export function LesLicences() {
                           recharges: l.recharges_disponibles ?? 0,
                         })}
                   </span>
+                  {l.essai_fin ? (
+                    <span className={`${TEXTE} block`} data-essai-fin={l.essai_fin}>
+                      {t("tour.licences.essai_fin", { date: date(l.essai_fin) })}
+                    </span>
+                  ) : null}
                   {l.motif_suspension ? (
                     <span className={`${TEXTE} block`} data-motif={l.motif_suspension}>
                       {t(`tour.licences.motif.${l.motif_suspension}` as MessageKey)}
