@@ -683,6 +683,7 @@ fn colonnes_de_la_page(rs: &[Rangee], page: u32, lx: &Lexique) -> Option<(Colonn
         };
         bornes.push((c.clone(), gauche, droite));
     }
+    aligner_sur_le_corps(&mut bornes, rs, &idx, bas);
     Some((
         Colonnes {
             toutes,
@@ -692,6 +693,82 @@ fn colonnes_de_la_page(rs: &[Rangee], page: u32, lx: &Lexique) -> Option<(Colonn
         },
         tete,
     ))
+}
+
+/// Les bornes des colonnes de montants redites par le corps (21 décembre 2026). Un en-tête
+/// aligné à gauche au-dessus de montants alignés à droite (« Débit » seul, sans « مدين » à sa
+/// droite) met la frontière à mi-chemin des EN-TÊTES, et les débits passent au crédit. Quand
+/// les montants du corps forment autant de colonnes alignées à droite (bords droits groupés,
+/// séparés d'une gouttière) qu'il y a de colonnes de montants, la frontière passe à mi-chemin
+/// des montants eux-mêmes, et la plage s'ouvre à leur bord gauche. Sinon (un seul sens
+/// imprimé sur la page, montants alignés autrement), les bornes de l'en-tête restent : rien
+/// n'est deviné.
+fn aligner_sur_le_corps(
+    bornes: &mut [(Colonne, f64, f64)],
+    rs: &[Rangee],
+    idx: &[usize],
+    bas: f64,
+) {
+    if bornes.len() < 2 {
+        return;
+    }
+    let (debut, fin) = (bornes[0].1, bornes[bornes.len() - 1].2);
+    let mut corps: Vec<&Jeton> = idx
+        .iter()
+        .filter(|&&i| rs[i].y > bas)
+        .flat_map(|&i| rs[i].jetons.iter().copied())
+        .filter(|j| montant(j).is_some())
+        .filter(|j| {
+            let x = (j.x0 + j.x1) / 2.0;
+            x >= debut && x < fin
+        })
+        .collect();
+    if corps.len() < bornes.len() {
+        return;
+    }
+    corps.sort_by(|a, b| a.x1.total_cmp(&b.x1));
+    let mut hauteurs: Vec<f64> = corps.iter().map(|j| j.y1 - j.y0).collect();
+    hauteurs.sort_by(f64::total_cmp);
+    let h = hauteurs[hauteurs.len() / 2];
+    let mut groupes: Vec<Vec<&Jeton>> = vec![vec![corps[0]]];
+    for w in corps.windows(2) {
+        if w[1].x1 - w[0].x1 > HAUTEURS_D_UNE_GOUTTIERE * h {
+            groupes.push(Vec::new());
+        }
+        groupes.last_mut().unwrap().push(w[1]);
+    }
+    let aligne = |g: &Vec<&Jeton>| g.last().unwrap().x1 - g[0].x1 <= h;
+    if groupes.len() != bornes.len() || !groupes.iter().all(aligne) {
+        return;
+    }
+    let centre = |j: &&Jeton| (j.x0 + j.x1) / 2.0;
+    let mut frontieres = Vec::new();
+    for k in 0..groupes.len() - 1 {
+        let gauche = groupes[k]
+            .iter()
+            .map(centre)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let droite = groupes[k + 1]
+            .iter()
+            .map(centre)
+            .fold(f64::INFINITY, f64::min);
+        if gauche >= droite {
+            return;
+        }
+        frontieres.push((gauche + droite) / 2.0);
+    }
+    for (k, f) in frontieres.into_iter().enumerate() {
+        bornes[k].2 = f;
+        bornes[k + 1].1 = f;
+    }
+    // La plage s'ouvre au plus large montant de la première colonne, à une hauteur près : la
+    // date de valeur ou le « SOLDE » du pied, à sa gauche, n'est plus pris pour un montant.
+    let bord = groupes[0]
+        .iter()
+        .map(|j| j.x0)
+        .fold(f64::INFINITY, f64::min)
+        - h;
+    bornes[0].1 = bornes[0].1.max(bord);
 }
 
 /* =============================================================== LE CORPS ==== */
@@ -821,7 +898,11 @@ fn montant_de_cellule(
 /// arabe qui précède la française (« الرصيد SOLDE ») ; ou, écrite de droite à gauche, au
 /// dernier mot rangé par x (« … السابق الرصيد »). Un mot d'ancre au milieu d'un libellé
 /// (« PAIEMENT SOLDE FACTURE ») n'en fait pas une ancre.
-fn ancre_de_la_rangee(jetons: &[&Jeton], lx: &Lexique) -> Option<(GenreDAncre, usize, usize)> {
+fn ancre_de_la_rangee(
+    jetons: &[&Jeton],
+    lx: &Lexique,
+    apres_une_gouttiere: bool,
+) -> Option<(GenreDAncre, usize, usize)> {
     let formes: Vec<Forme> = lx
         .ancres
         .iter()
@@ -836,6 +917,19 @@ fn ancre_de_la_rangee(jetons: &[&Jeton], lx: &Lexique) -> Option<(GenreDAncre, u
     if let Some(&apres) = mots.iter().find(|&&i| !arabe(i)) {
         if mots.iter().take_while(|&&i| i != apres).all(|&i| arabe(i)) {
             debuts.push(apres);
+        }
+    }
+    // Une rangée sans date d'opération peut porter son ancre après une gouttière : le pied
+    // « Prière de nous aviser …    SOLDE CRÉDITEUR   17 367,916 », dont la mention légale
+    // partage la ligne de base. Une ligne de mouvement (datée) n'y a pas droit : sa seconde
+    // sous-colonne (« PRLV | SOLDE FACTURE ») reste un libellé.
+    if apres_une_gouttiere {
+        for w in mots.windows(2) {
+            let (a, b) = (jetons[w[0]], jetons[w[1]]);
+            let h = (a.y1 - a.y0).max(b.y1 - b.y0);
+            if b.x0 - a.x1 >= HAUTEURS_D_UNE_GOUTTIERE * h && !debuts.contains(&w[1]) {
+                debuts.push(w[1]);
+            }
         }
     }
     let mut meilleur: Option<(usize, usize, usize, usize)> = None; // (forme, début, fin, longueur)
@@ -1114,7 +1208,7 @@ fn lire<'a>(rs: &[Rangee<'a>], lx: &Lexique) -> Option<Lu> {
 /// par un repère PROPRE (une forme commune ne se range pas hors du tableau), le montant fort
 /// qui la suit sur sa rangée.
 fn ancre_du_cartouche(r: &Rangee, lx: &Lexique, rang: usize) -> Option<Ancre> {
-    let (genre, debut, fin) = ancre_de_la_rangee(&r.jetons, lx)?;
+    let (genre, debut, fin) = ancre_de_la_rangee(&r.jetons, lx, false)?;
     if matches!(genre, GenreDAncre::Solde | GenreDAncre::Totaux) {
         return None;
     }
@@ -1255,7 +1349,7 @@ fn lire_une_rangee(
     }
 
     // Une ancre : un solde, un total, un report — jamais un libellé.
-    if let Some((genre, debut, fin)) = ancre_de_la_rangee(&mots, lx) {
+    if let Some((genre, debut, fin)) = ancre_de_la_rangee(&mots, lx, date_op.is_none()) {
         let suite: Vec<&Jeton> = mots[..debut].iter().chain(&mots[fin..]).copied().collect();
         let sens_ancre = sens_ecrit(&suite, lx).or(sens_du_mot);
         let mut a = Ancre {
@@ -1314,7 +1408,14 @@ fn lire_une_rangee(
         .filter(|(c, _)| matches!(**c, "debit" | "credit" | "montant"))
         .map(|(c, v)| (*c, v))
         .collect();
-    if date_op.is_some() && !dans_les_mouvements.is_empty() {
+    // Une ligne datée : par sa date d'opération, ou par sa seule date de valeur, SOUS l'en-tête
+    // « Valeur », quand celle d'opération ne s'est pas lue (« 0B-12 » sur une photo) — son
+    // montant reste imprimé, et la perdre casserait P01 et P02 sans raison ; sa date
+    // d'opération reste absente.
+    let valeur_sous_sa_colonne = date_val
+        .zip(c_val)
+        .is_some_and(|(j, c)| j.x0 < c.x1 && j.x1 > c.x0);
+    if (date_op.is_some() || valeur_sous_sa_colonne) && !dans_les_mouvements.is_empty() {
         // Le sens écrit derrière le montant d'une colonne signée.
         let mut m = Mouvement {
             page: r.page,

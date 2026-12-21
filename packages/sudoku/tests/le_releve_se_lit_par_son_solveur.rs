@@ -449,6 +449,82 @@ fn le_releve_du_jasmin_se_lit_sans_ses_dates_de_valeur_par_sa_periode() {
     );
 }
 
+/// La même pièce telle qu'un lecteur latin seul la rend depuis la photo (mesure du 21 décembre
+/// 2026) : sans les mots arabes de l'en-tête, « Débit » et « Crédit » alignés à gauche au-dessus
+/// de montants alignés à droite ; le jour d'opération d'une ligne illisible (« 1l-12 »), sa date
+/// de valeur lue ; au pied, la date sous « Valeur » et la mention légale sur la ligne de base de
+/// « SOLDE CRÉDITEUR ».
+fn photo_latine(alterer: Option<(&str, &str, i64)>) -> Vec<Value> {
+    let mut jetons: Vec<Value> = jasmin(&lignes_du_jasmin(), INITIAL, FINAL)
+        .into_iter()
+        .filter(|j| !["مدين", "دائن", "العمليات", "الرصيد"].contains(&j["texte"].as_str().unwrap()))
+        .collect();
+    for j in jetons.iter_mut() {
+        // Comme sur la photo : chaque titre finit bien avant le bord droit de ses montants.
+        if j["texte"] == "Débit" {
+            j["x0"] = json!(0.58);
+            j["x1"] = json!(0.625);
+        }
+        if j["texte"] == "Crédit" {
+            j["x0"] = json!(0.80);
+            j["x1"] = json!(0.85);
+        }
+        if j["texte"] == "11-12" {
+            j["texte"] = json!("1l-12");
+            j.as_object_mut().unwrap().remove("jour_mois");
+        }
+        if let Some((texte, nouveau, v)) = alterer {
+            if j["texte"] == texte {
+                j["texte"] = json!(nouveau);
+                j["montants"] = json!([{"v": v, "forte": true}]);
+            }
+        }
+    }
+    let pied = jetons
+        .iter()
+        .rposition(|j| j["texte"] == "18-12-26")
+        .expect("la date du pied");
+    let y = (jetons[pied]["y0"].as_f64().unwrap() + jetons[pied]["y1"].as_f64().unwrap()) / 2.0;
+    jetons[pied]["x0"] = json!(X_VAL - 0.09);
+    jetons[pied]["x1"] = json!(X_VAL - 0.026);
+    let mut p = Piece::new();
+    p.jetons = jetons;
+    p.mots("Prière de nous", 0.02, y);
+    p.jetons
+}
+
+#[test]
+fn la_photo_lue_par_un_lecteur_latin_seul_se_prouve() {
+    let o = lire(&photo_latine(None), json!({}));
+    assert_eq!(o["statut"], "prouve", "{o:#}");
+    assert_eq!(o["lignes"].as_array().unwrap().len(), 18, "{o:#}");
+    // Les débits restent au débit malgré l'en-tête aligné à gauche.
+    assert_eq!(o["lignes"][0]["ligne_debit"]["valeur"], "2500000", "{o:#}");
+    assert_eq!(o["lignes"][3]["ligne_debit"]["valeur"], "4000", "{o:#}");
+    // La ligne sans jour lisible : son montant et sa date de valeur, pas de date d'opération.
+    let tstg = o["lignes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["ligne_debit"]["valeur"] == "850000")
+        .expect("la ligne TSTG");
+    assert_eq!(tstg["ligne_date_valeur"]["valeur"], "2026-12-11", "{o:#}");
+    assert!(tstg["ligne_date_operation"].is_null(), "{o:#}");
+    // Le pied : le nouveau solde, malgré la mention légale à sa gauche.
+    assert_eq!(champ(&o, "solde_final")["valeur"], "17367916");
+    assert_eq!(champ(&o, "solde_final_sens")["valeur"], "credit");
+    assert_eq!(champ(&o, "solde_final_date")["valeur"], "2026-12-18");
+}
+
+#[test]
+fn la_photo_latine_alteree_sur_sa_ligne_sans_jour_ne_prouve_rien() {
+    let o = lire(
+        &photo_latine(Some(("850,000", "860,000", 860_000))),
+        json!({}),
+    );
+    assert!(aucun_prouve(&o), "{o:#}");
+}
+
 #[test]
 fn chaque_chiffre_altere_casse_la_preuve() {
     // 0FP : chaque montant de ligne altéré d'une unité de chiffre ne se prouve jamais.
