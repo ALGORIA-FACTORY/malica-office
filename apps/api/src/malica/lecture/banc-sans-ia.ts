@@ -33,7 +33,8 @@
  *     --corpus algoria:outils/jeu-algoria --cache <dossier> [--cas 001,002] [--sortie r.json]
  *
  * Corpus : `algoria:<dossier>`, `synthetique:<dossier>`, `dirigeant:<fichier json>`,
- * `photo:<image>:<vérité json>` (une pièce réelle, lue sur place, jamais copiée).
+ * `photo:<image>:<vérité json>` (une pièce réelle, lue sur place, jamais copiée ; ou la photo
+ * d'une pièce fictive d'`outils/photos-de-test`).
  *
  * Le banc échoue (code 1) dès qu'une valeur affirmée est fausse, qu'une valeur est
  * inventée ou que les parties sont échangées : zéro est la seule mesure acceptée.
@@ -1932,7 +1933,8 @@ function corpusDuDirigeant(fichier: string, deviseDuPack: string, exact = false)
 }
 
 /**
- * Une pièce réelle, lue sur place (jamais copiée dans le dépôt) : l'image, et une
+ * Une pièce réelle, lue sur place (jamais copiée dans le dépôt), ou la photo d'une pièce fictive
+ * (`outils/photos-de-test`) : l'image, et une
  * vérité JSON `{ type, grille, sens, dossier, concepts }` tenue à côté d'elle.
  */
 function corpusPhoto(

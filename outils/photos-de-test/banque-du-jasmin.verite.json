@@ -1,0 +1,108 @@
+{
+  "type": "releve_bancaire",
+  "grille": "releve_bancaire",
+  "sens": null,
+  "dossier": null,
+  "concepts": {
+    "banque_nom": "BANQUE DU JASMIN",
+    "compte_devise": "TND",
+    "solde_initial": "18450.000",
+    "solde_initial_sens": "C",
+    "solde_final": "17367.916",
+    "solde_final_sens": "C",
+    "total_debits": "11606.984",
+    "total_credits": "10524.900",
+    "lignes": [
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-01",
+        "ligne_debit": "1500.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-03",
+        "ligne_debit": "2250.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-03",
+        "ligne_debit": "4.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-03",
+        "ligne_debit": "0.760"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-05",
+        "ligne_debit": "2378.025"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-05",
+        "ligne_debit": "1900.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-08",
+        "ligne_debit": "238.600"
+      },
+      {
+        "ligne_sens": "credit",
+        "ligne_date_operation": "2026-12-10",
+        "ligne_credit": "3500.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-11",
+        "ligne_debit": "2341.135"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-12",
+        "ligne_debit": "141.664"
+      },
+      {
+        "ligne_sens": "credit",
+        "ligne_date_operation": "2026-12-12",
+        "ligne_credit": "2154.900"
+      },
+      {
+        "ligne_sens": "credit",
+        "ligne_date_operation": "2026-12-14",
+        "ligne_credit": "4870.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-14",
+        "ligne_debit": "3.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-14",
+        "ligne_debit": "0.570"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-15",
+        "ligne_debit": "89.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-15",
+        "ligne_debit": "742.380"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-18",
+        "ligne_debit": "15.000"
+      },
+      {
+        "ligne_sens": "debit",
+        "ligne_date_operation": "2026-12-18",
+        "ligne_debit": "2.850"
+      }
+    ]
+  }
+}

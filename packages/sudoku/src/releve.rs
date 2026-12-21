@@ -297,35 +297,58 @@ struct Rangee<'a> {
 }
 
 /// Les rangées d'une pièce, page par page, de haut en bas : des jetons dont les centres
-/// verticaux sont à moins d'une demi-hauteur.
+/// verticaux sont à moins d'une demi-hauteur du centre de leur rangée (21 décembre 2026).
+///
+/// Le centre d'une rangée est la moyenne de ses jetons latins (et chiffres), sa hauteur la
+/// plus grande des leurs ; un jeton rejoint la rangée la plus proche qui l'admet. Les jetons
+/// arabes se rangent ensuite, sans déplacer la rangée qu'ils rejoignent : leurs boîtes sont
+/// plus hautes (points, hampes), et sur une pièce bilingue l'étiquette arabe est souvent
+/// posée juste au-dessus de la française (« الرصيد » sur « SOLDE ») ; rangés d'abord, ils
+/// faisaient un pont entre deux lignes et coupaient « SOLDE | CRÉDITEUR 17 367,916 » sur une
+/// photo dont le pied se courbe.
 fn rangees(jetons: &[Jeton]) -> Vec<Rangee<'_>> {
+    let arabe = |j: &Jeton| de_droite_a_gauche(&j.texte);
     let mut tries: Vec<&Jeton> = jetons.iter().collect();
     tries.sort_by(|a, b| {
         a.page
             .cmp(&b.page)
+            .then(arabe(a).cmp(&arabe(b)))
             .then((a.y0 + a.y1).total_cmp(&(b.y0 + b.y1)))
             .then(a.x0.total_cmp(&b.x0))
     });
-    let mut out: Vec<Rangee> = Vec::new();
+    // (rangée, somme des centres latins, nombre de jetons latins)
+    let mut out: Vec<(Rangee, f64, usize)> = Vec::new();
     for t in tries {
         let y = (t.y0 + t.y1) / 2.0;
         let h = (t.y1 - t.y0).max(1e-6);
-        if let Some(r) = out
+        let latin = !arabe(t);
+        let proche = out
             .iter_mut()
-            .rev()
-            .take_while(|r| r.page == t.page)
-            .find(|r| (r.y - y).abs() <= r.h.min(h) / 2.0)
-        {
+            .filter(|(r, _, _)| r.page == t.page && (r.y - y).abs() <= r.h.min(h) / 2.0)
+            .min_by(|a, b| (a.0.y - y).abs().total_cmp(&(b.0.y - y).abs()));
+        if let Some((r, somme, n)) = proche {
             r.jetons.push(t);
+            if latin {
+                *somme += y;
+                *n += 1;
+                r.y = *somme / *n as f64;
+                r.h = r.h.max(h);
+            }
             continue;
         }
-        out.push(Rangee {
-            page: t.page,
-            y,
-            h,
-            jetons: vec![t],
-        });
+        out.push((
+            Rangee {
+                page: t.page,
+                y,
+                h,
+                jetons: vec![t],
+            },
+            if latin { y } else { 0.0 },
+            latin as usize,
+        ));
     }
+    let mut out: Vec<Rangee> = out.into_iter().map(|(r, _, _)| r).collect();
+    out.sort_by(|a, b| a.page.cmp(&b.page).then(a.y.total_cmp(&b.y)));
     for r in out.iter_mut() {
         r.jetons.sort_by(|a, b| a.x0.total_cmp(&b.x0));
     }
