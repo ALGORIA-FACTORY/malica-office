@@ -139,6 +139,7 @@ describe("une société archivée se lit et ne s'écrit plus", { skip: !BASE_CON
           name: "La même société",
           legalId: matricule,
           jurisdiction: "TN",
+          telephone: { pays: "TN", saisie: "71 000 000" },
           currency: "TND",
         }),
       ),

@@ -1,7 +1,8 @@
 /**
  * Ajouter une société (recette du 13 novembre 2026, A3) — l'écran court, dédié.
  *
- * Trois champs : matricule fiscal, raison sociale, adresse du siège. La juridiction et la
+ * Quatre champs : matricule fiscal, raison sociale, adresse du siège, et le téléphone de la
+ * société, exigé avec l'indicatif de son pays (21 décembre 2026). La juridiction et la
  * devise sont celles de la société en cours (le pack, jamais demandées) ; le mode de
  * validation est le défaut du produit (R10). La base rattache la société à la licence de son
  * propriétaire (`create_organization`, `20261222110000`) : cet écran ne décide d'aucun prix.
@@ -21,6 +22,7 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { COMMERCE } from "@/capabilities/coque";
 import { usePme } from "@/components/malica/pme-context";
@@ -30,6 +32,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { ligneDeLaSocieteEnPlus } from "@/lib/societe-en-plus";
 import { office } from "@/verticals/malica-office/composition";
+import type { TelephoneExamine } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/pme/societe-en-plus")({
   component: SocieteEnPlus,
@@ -53,6 +56,9 @@ function SocieteEnPlus() {
   const [matricule, setMatricule] = useState("");
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
+  const [telephone, setTelephone] = useState<SaisieDuTelephone>({ pays: "", saisie: "" });
+  const [examenDuTelephone, setExamenDuTelephone] = useState<TelephoneExamine | null>(null);
+  const [essaye, setEssaye] = useState(false);
   const [pending, setPending] = useState(false);
   const [supplementAccepte, setSupplementAccepte] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -102,6 +108,9 @@ function SocieteEnPlus() {
   async function ajouter(event: React.FormEvent) {
     event.preventDefault();
     if (!devisPret || bloquee || (supplement !== null && !supplementAccepte)) return;
+    setEssaye(true);
+    // Le téléphone est exigé : une saisie que la base a déjà refusée ne part pas.
+    if (examenDuTelephone !== null && examenDuTelephone.raison !== null) return;
     setPending(true);
     setErreur(null);
     try {
@@ -113,6 +122,7 @@ function SocieteEnPlus() {
         jurisdiction: pme.jurisdiction,
         currency: pme.currency,
         adresse: adresse.trim() || null,
+        telephone,
         supplementAccepte: supplement !== null && supplementAccepte,
       });
       await queryClient.invalidateQueries();
@@ -179,6 +189,16 @@ function SocieteEnPlus() {
               className="mt-2 h-[46px] w-full border border-line-strong bg-transparent px-3 text-[14px]"
             />
           </label>
+          <div className="mt-2 t-body">
+            <ChampDuTelephone
+              juridiction={pme.jurisdiction}
+              value={telephone}
+              onChange={setTelephone}
+              onExamen={setExamenDuTelephone}
+              montrerErreur={essaye}
+              variante="ecran"
+            />
+          </div>
 
           {supplement ? (
             <label className="mt-2 flex items-start gap-2" data-accepter-supplement>

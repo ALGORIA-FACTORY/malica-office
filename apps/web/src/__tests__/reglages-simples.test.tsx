@@ -103,6 +103,9 @@ vi.mock("@/hooks/use-principal", () => ({
 }));
 vi.mock("@/components/malica/mon-espace-parti", () => ({ LienMonEspaceParti: () => null }));
 vi.mock("@/components/malica/mon-nom", () => ({ MonNom: () => <div data-testid="mon-nom" /> }));
+vi.mock("@/components/malica/telephone-de-la-societe", () => ({
+  TelephoneDeLaSociete: () => <div data-testid="telephone" />,
+}));
 vi.mock("@/components/malica/abonnement-pilote", () => ({
   ARegler: () => null,
   AbonnementDeLaComptabilite: () => null,
@@ -177,6 +180,7 @@ describe("l'accueil des Réglages", () => {
         "/pme/reglages?page=utilisateurs",
         "/pme/fiche",
         "/pme/bouton-plus",
+        "/pme/reglages?page=telephone",
         "/pme/reglages?page=signaler",
       ]),
     );
@@ -205,6 +209,7 @@ describe("chaque écran des Réglages", () => {
     "factures",
     "photo",
     "nom",
+    "telephone",
     "signaler",
   ]) {
     it(`« ${page} » a son retour, qui retombe sur les Réglages sans historique`, () => {
@@ -227,6 +232,11 @@ describe("chaque écran des Réglages", () => {
     monter("signaler");
     expect(screen.getByRole("textbox")).toBeTruthy();
     expect(screen.getByRole("button", { name: "pme.reglages.signaler.envoyer" })).toBeTruthy();
+  });
+
+  it("l'accueil montre le téléphone de la société, ou qu'il manque", () => {
+    monter();
+    expect(screen.getByText("pme.reglages.telephone.aConfirmer")).toBeTruthy();
   });
 
   it("l'abonnement mène à « Mes factures » par une ligne", () => {
