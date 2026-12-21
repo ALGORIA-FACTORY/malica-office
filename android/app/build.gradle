@@ -84,7 +84,9 @@ android {
          * sur la 0.2.158 et menace la visibilité sous 25 %). Les greffons
          * Capacitor apportent leurs règles ; celles qui manquent sont dans
          * proguard-rules.pro. Le fichier de correspondance part sur Play avec
-         * l'AAB (android.yml), et les symboles natifs sont dans l'AAB.
+         * l'AAB (android.yml). Aucun code natif n'est embarqué (voir plus bas,
+         * l'exclusion du NDK de Sentry) : debugSymbolLevel reste pour le jour où
+         * une bibliothèque .so arriverait avec ses symboles.
          */
         release {
             minifyEnabled true
@@ -111,6 +113,19 @@ android {
             matchingFallbacks = ['release']
         }
     }
+}
+
+/*
+ * Aucun code natif : la seule bibliothèque .so de l'AAB venait du module NDK de
+ * Sentry (libsentry.so, libsentry-android.so), livré déjà dépouillé de ses
+ * symboles. Play signalait alors « code natif sans symboles de débogage » à
+ * chaque version, sans qu'aucun fichier de symboles ne puisse exister. L'app
+ * n'écrit aucune ligne de C : les plantages qui comptent sont Java/Kotlin et
+ * JavaScript, que sentry-android et @sentry/capacitor captent sans le NDK
+ * (SentryAndroid ne charge l'intégration NDK que si elle est présente).
+ */
+configurations.configureEach {
+    exclude group: 'io.sentry', module: 'sentry-android-ndk'
 }
 
 repositories {

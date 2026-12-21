@@ -108,6 +108,17 @@ const config: CapacitorConfig = {
         ? { autoUpdate: false, statsUrl: "" }
         : { autoUpdate: true }),
     },
+    /*
+     * « Continuer avec Google » dans la coque (21 décembre 2026) : le sélecteur
+     * de comptes d'Android (Credential Manager), car Google refuse sa connexion
+     * dans une vue web embarquée. Google seulement : le crochet du greffon
+     * (`capacitor:sync:before`) lit cette liste et retire du build les SDK de
+     * Facebook, d'Apple et de X — rien de plus à livrer ni à déclarer sur Play.
+     */
+    SocialLogin: {
+      providers: { google: true, facebook: false, apple: false, twitter: false },
+      logLevel: 1,
+    },
   },
 
   ios: {

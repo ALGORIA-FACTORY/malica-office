@@ -169,6 +169,24 @@ export interface PontCoque {
      */
     native(): Promise<{ version: string; build: string } | null>;
   };
+  identite: {
+    /**
+     * « Continuer avec Google » dans l'application installée : le sélecteur de
+     * comptes d'Android (Credential Manager), seule voie que Google accepte hors
+     * d'un vrai navigateur. `disponible()` est faux dans une coque plus ancienne
+     * qui a reçu ces écrans par la mise à jour en vol sans le greffon natif :
+     * le bouton ne s'y montre pas, plutôt que d'échouer au toucher.
+     */
+    google: {
+      disponible(): Promise<boolean>;
+      /**
+       * Le jeton d'identité de Google pour le compte choisi, émis pour notre
+       * client web (`clientWeb`) : l'API le vérifie comme celui du site.
+       * `null` si la personne referme le sélecteur.
+       */
+      jeton(clientWeb: string): Promise<string | null>;
+    };
+  };
   apparence: {
     /**
      * L'application vient de passer en sombre ou en clair : les icônes de la
@@ -178,6 +196,11 @@ export interface PontCoque {
      */
     appliquer(sombre: boolean): void;
   };
+}
+
+/** La personne a refermé le sélecteur de comptes : ce n'est pas une erreur à afficher. */
+export function estUneAnnulation(e: unknown): boolean {
+  return (e as { code?: unknown } | null)?.code === "USER_CANCELLED";
 }
 
 /** Un auditeur posé par un greffon dont l'import est différé. */
@@ -286,6 +309,36 @@ function pontNatif(): PontCoque {
         await AppUpdate.startFlexibleUpdate().catch(() => undefined);
       },
     },
+    identite: {
+      google: {
+        async disponible() {
+          const { Capacitor } = await import("@capacitor/core");
+          return Capacitor.isPluginAvailable("SocialLogin");
+        },
+        async jeton(clientWeb) {
+          const { SocialLogin } = await import("@capgo/capacitor-social-login");
+          await SocialLogin.initialize({
+            // Seul le jeton d'identité sert : pas d'autorisation sur les API de Google
+            // à demander après le choix du compte.
+            google: {
+              webClientId: clientWeb,
+              mode: "online",
+              skipAuthOnlyAuthorizationAfterSignIn: true,
+            },
+          });
+          try {
+            const { result } = await SocialLogin.login({
+              provider: "google",
+              options: { scopes: ["openid", "email", "profile"], style: "bottom" },
+            });
+            return "idToken" in result ? result.idToken : null;
+          } catch (e) {
+            if (estUneAnnulation(e)) return null;
+            throw e;
+          }
+        },
+      },
+    },
     entrees: {
       surPartage: (rappel) =>
         auditeurDiffere(async () => {
@@ -364,6 +417,8 @@ function pontNavigateur(): PontCoque {
       surRaccourci: () => () => undefined,
       poserLesRaccourcis: async () => undefined,
     },
+    // Le site a le bouton officiel de Google (`ContinuerAvecGoogle`) ; la coque, le sélecteur.
+    identite: { google: { disponible: async () => false, jeton: async () => null } },
     // Pas d'application native autour d'un navigateur.
     versions: { native: async () => null },
     // Le navigateur peint sa propre barre ; `color-scheme` suffit.
