@@ -138,9 +138,10 @@ export interface PontCoque {
     /**
      * Une nouvelle version NATIVE attend sur Google Play (un greffon, une
      * permission : ce que la mise à jour en vol ne transporte pas). Play la
-     * télécharge en arrière-plan, sous sa propre bannière, et l'installe
-     * quand l'application passe en arrière-plan : le dirigeant n'est jamais
-     * interrompu au milieu d'une pièce. Sans services Google (émulateur de la
+     * télécharge en arrière-plan, sous sa propre bannière ; elle s'installe
+     * au démarrage suivant, avant tout geste : le dirigeant n'est jamais
+     * interrompu au milieu d'une pièce (le scanner et le sélecteur de PDF
+     * mettent l'app en pause, une pause ne vaut donc pas départ). Sans services Google (émulateur de la
      * CI, téléphone dégooglisé), rien ne se passe.
      */
     proposerLaVersionDuMagasin(): Promise<void>;
@@ -271,26 +272,18 @@ function pontNatif(): PontCoque {
           await import("@capawesome/capacitor-app-update");
         const info = await AppUpdate.getAppUpdateInfo().catch(() => null);
         if (!info) return;
-        const { App } = await import("@capacitor/app");
-        // Téléchargée lors d'une session précédente : elle s'installe au prochain départ en arrière-plan.
-        const installerAuDepart = async () => {
-          const poignee = await App.addListener("pause", () => {
-            void poignee.remove();
-            void AppUpdate.completeFlexibleUpdate().catch(() => undefined);
-          });
-        };
+        // Téléchargée lors d'une session précédente : elle s'installe ici, au démarrage, avant que
+        // le dirigeant n'ouvre le scanner ou le sélecteur de PDF. Jamais sur une simple « pause » :
+        // ces deux écrans natifs mettent l'activité en pause, et l'installation, qui relance l'app,
+        // perdrait la pièce en cours.
         if (info.installStatus === FlexibleUpdateInstallStatus.DOWNLOADED) {
-          await installerAuDepart();
+          await AppUpdate.completeFlexibleUpdate().catch(() => undefined);
           return;
         }
         if (info.updateAvailability !== AppUpdateAvailability.UPDATE_AVAILABLE) return;
         if (!info.flexibleUpdateAllowed) return;
-        const suivi = await AppUpdate.addListener("onFlexibleUpdateStateChange", (etat) => {
-          if (etat.installStatus !== FlexibleUpdateInstallStatus.DOWNLOADED) return;
-          void suivi.remove();
-          void installerAuDepart();
-        });
-        await AppUpdate.startFlexibleUpdate().catch(() => void suivi.remove());
+        // Téléchargée pendant cette session : elle attend le prochain démarrage.
+        await AppUpdate.startFlexibleUpdate().catch(() => undefined);
       },
     },
     entrees: {

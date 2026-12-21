@@ -155,18 +155,22 @@ describe("les entrées de la coque Android", () => {
     ]);
   });
 
-  it("une version du magasin se télécharge, et ne s'installe qu'au départ en arrière-plan", async () => {
-    magasin.info = { updateAvailability: 2, flexibleUpdateAllowed: true };
+  it("une version du magasin se télécharge sans rien installer en cours de session", async () => {
+    magasin.info = { updateAvailability: 2, flexibleUpdateAllowed: true, installStatus: 2 };
     const pont = await pontNatif();
     await pont.misesAJour.proposerLaVersionDuMagasin();
     expect(magasin.demarre).toBe(1);
+    // Le scanner et le sélecteur de PDF mettent l'app en pause : une pause n'installe rien.
+    expect(magasin.pause).toBeNull();
     expect(magasin.termine).toBe(0);
+  });
 
-    magasin.etat?.({ installStatus: 11 });
-    await attendre();
-    expect(magasin.termine).toBe(0);
-    magasin.pause?.();
+  it("téléchargée lors d'une session précédente, elle s'installe au démarrage", async () => {
+    magasin.info = { updateAvailability: 3, flexibleUpdateAllowed: true, installStatus: 11 };
+    const pont = await pontNatif();
+    await pont.misesAJour.proposerLaVersionDuMagasin();
     expect(magasin.termine).toBe(1);
+    expect(magasin.demarre).toBe(0);
   });
 
   it("sans services Google ni version nouvelle, rien ne se passe", async () => {
