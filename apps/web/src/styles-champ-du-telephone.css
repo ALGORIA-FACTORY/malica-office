@@ -1,0 +1,309 @@
+/*
+ * Le téléphone de la société (`champ-du-telephone.tsx`), d'après la maquette « Votre société »
+ * du 21 décembre 2026 : le pays (drapeau, indicatif) et le numéro dans un même cadre, toujours de
+ * gauche à droite (un numéro se lit ainsi, en arabe aussi), la liste des pays au-dessus du champ
+ * sur un poste, en feuille au bas de l'écran sur un téléphone.
+ *
+ * Deux peaux : l'arrivée (`.arv`, ses jetons --a-*) et les écrans de l'application.
+ */
+.tel-champ {
+  --t-bg: var(--background);
+  --t-d1: var(--muted);
+  --t-bd: var(--line-strong);
+  --t-tx: var(--foreground);
+  --t-t2: var(--text-2, var(--muted-foreground));
+  --t-acc: var(--foreground);
+  --t-ok: var(--etat-ok);
+  --t-on: var(--background);
+  --t-ve: var(--etat-stop);
+  --t-h: 46px;
+  --t-r: 0;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arv .tel-champ[data-variante="arrivee"] {
+  --t-bg: var(--a-bg);
+  --t-d1: var(--a-d1);
+  --t-bd: var(--a-bd);
+  --t-tx: var(--a-tx);
+  --t-t2: var(--a-t2);
+  --t-acc: var(--a-acc);
+  --t-ok: var(--a-ok);
+  --t-on: var(--a-on);
+  --t-ve: var(--a-ve);
+  --t-h: 52px;
+  --t-r: 14px;
+}
+
+.tel-etiquette {
+  color: var(--t-t2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tel-champ[data-variante="ecran"] .tel-etiquette {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.tel-cadre {
+  display: flex;
+  align-items: stretch;
+  height: var(--t-h);
+  overflow: hidden;
+  border: 1px solid var(--t-bd);
+  border-radius: var(--t-r);
+  background: var(--t-d1);
+}
+
+.tel-champ[data-variante="ecran"] .tel-cadre {
+  background: transparent;
+}
+
+.tel-cadre:focus-within {
+  border-color: var(--t-acc);
+}
+
+.tel-cadre[data-erreur] {
+  border-color: var(--t-ve);
+}
+
+.tel-pays {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-right: 1px solid var(--t-bd);
+  background: transparent;
+  color: var(--t-tx);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tel-pays img,
+.tel-option img {
+  flex: none;
+  display: block;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+  object-fit: cover;
+}
+
+.tel-indicatif {
+  font:
+    600 16px "Inter",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-pays svg {
+  fill: none;
+  stroke: var(--t-t2);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.tel-pays svg[data-ouvert] {
+  transform: rotate(180deg);
+}
+
+/* Le champ du numéro remet à zéro ce que la peau de l'écran pose sur les champs. */
+.tel-cadre input[data-telephone] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--t-tx);
+  font:
+    500 17px "Inter",
+    sans-serif;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.tel-cadre input[data-telephone]::placeholder {
+  color: var(--t-t2);
+  opacity: 0.7;
+}
+
+.tel-valide {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 14px;
+  border-radius: 999px;
+  background: var(--t-ok);
+  color: var(--t-on);
+}
+
+.tel-valide svg,
+.tel-option svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tel-aide,
+.tel-erreur {
+  margin: 0;
+  color: var(--t-t2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.tel-erreur {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--t-ve);
+  font-weight: 500;
+}
+
+.tel-erreur svg {
+  flex: none;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.tel-e164 {
+  color: var(--t-tx);
+  font:
+    600 12.5px "IBM Plex Mono",
+    monospace;
+}
+
+/* La liste des pays : au-dessus du champ (le bouton « Continuer » reste visible dessous). */
+.tel-liste {
+  position: absolute;
+  bottom: calc(100% - 18px);
+  inset-inline-start: 0;
+  z-index: 5;
+  width: 360px;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--t-bd);
+  border-radius: 18px;
+  background: var(--t-bg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+}
+
+.tel-recherche {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--t-bd);
+  border-radius: 12px;
+  background: var(--t-d1);
+  color: var(--t-tx);
+  font:
+    400 15px "Inter",
+    sans-serif;
+  outline: none;
+}
+
+.tel-recherche:focus {
+  border-color: var(--t-acc);
+}
+
+.tel-liste [role="listbox"] {
+  max-height: 300px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+
+.tel-groupe {
+  margin: 10px 10px 4px;
+  color: var(--t-t2);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tel-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--t-tx);
+  font:
+    400 15px "Inter",
+    sans-serif;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tel-option:hover,
+.tel-option[aria-selected="true"] {
+  background: var(--t-d1);
+}
+
+.tel-option svg {
+  color: var(--t-acc);
+  stroke-width: 2.2;
+}
+
+.tel-nom {
+  flex: 1 1 auto;
+}
+
+.tel-code {
+  color: var(--t-t2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-rien {
+  margin: 14px 10px;
+  color: var(--t-t2);
+  font-size: 14px;
+}
+
+/* Sur un téléphone, la liste est une feuille au bas de l'écran. */
+@media (max-width: 599px) {
+  .tel-liste {
+    position: fixed;
+    inset: auto 0 0 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    z-index: 60;
+  }
+
+  .tel-liste [role="listbox"] {
+    max-height: min(60vh, 420px);
+  }
+
+  .tel-option {
+    min-height: 52px;
+    font-size: 16px;
+  }
+}

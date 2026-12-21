@@ -348,6 +348,7 @@ describe("le journal survit à l'échec métier", { skip: !BASE_CONFIGUREE }, ()
           name: `ESSAI C ${marque}`,
           validationMode: "autonome",
           jurisdiction: "TN",
+          telephone: { pays: "TN", saisie: "71 000 000" },
           currency: "TND",
           supplementAccepte: true,
         },

@@ -70,7 +70,14 @@ async function main() {
     let id = found?.id;
     if (!id) {
       id = await api.rpc<string>("identite", "createOrganization", [
-        { kind: "pme", name, validationMode: "mandate", jurisdiction: "TN", currency: "TND" },
+        {
+          kind: "pme",
+          name,
+          validationMode: "mandate",
+          jurisdiction: "TN",
+          currency: "TND",
+          telephone: { pays: "TN", saisie: "71 000 000" },
+        },
       ]);
       console.log(`PME ouverte : ${name} → ${id}`);
     } else {

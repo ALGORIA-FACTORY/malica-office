@@ -379,6 +379,7 @@ if (!cabinet) {
       name: CABINET.name,
       legalId: CABINET.legalId,
       jurisdiction: JURIDICTION,
+      telephone: { pays: "TN", saisie: "71 000 000" },
       currency: ref.pack.currency,
     },
   ]);
@@ -461,6 +462,7 @@ for (const [cle, pme] of Object.entries(PMES)) {
           name: pme.name,
           legalId: pme.legalId,
           jurisdiction: JURIDICTION,
+          telephone: { pays: "TN", saisie: "71 000 000" },
           currency: ref.pack.currency,
           validationMode: pme.validationMode,
           defaultEntityName: "Siège",
