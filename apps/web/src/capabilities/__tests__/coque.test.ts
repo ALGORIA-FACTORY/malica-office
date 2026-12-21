@@ -31,5 +31,21 @@ describe("la coque, vue d'un navigateur", () => {
   it("n'a pas de mise à jour en vol ni d'écran de lancement, et ne s'en plaint pas", async () => {
     await expect(coque().misesAJour.suivreLeCanal("pilote")).resolves.toBeUndefined();
     await expect(coque().demarrage.pret()).resolves.toBeUndefined();
+    await expect(coque().misesAJour.proposerLaVersionDuMagasin()).resolves.toBeUndefined();
+  });
+
+  it("n'a ni partage entrant ni raccourci d'icône, et ses auditeurs se retirent sans bruit", async () => {
+    const sansPartage = coque().entrees.surPartage(() => undefined);
+    const sansRaccourci = coque().entrees.surRaccourci(() => undefined);
+    expect(() => {
+      sansPartage();
+      sansRaccourci();
+    }).not.toThrow();
+    await expect(
+      coque().entrees.poserLesRaccourcis({
+        photo: { titre: "Photographier", detail: "Photographier une pièce" },
+        pdf: { titre: "Déposer un PDF", detail: "Déposer une facture en PDF" },
+      }),
+    ).resolves.toBeUndefined();
   });
 });

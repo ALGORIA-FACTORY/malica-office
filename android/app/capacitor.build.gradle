@@ -15,7 +15,10 @@ dependencies {
     implementation project(':capacitor-network')
     implementation project(':capacitor-preferences')
     implementation project(':capacitor-splash-screen')
+    implementation project(':capawesome-capacitor-app-shortcuts')
+    implementation project(':capawesome-capacitor-app-update')
     implementation project(':capgo-capacitor-document-scanner')
+    implementation project(':capgo-capacitor-share-target')
     implementation project(':capgo-capacitor-updater')
     implementation project(':sentry-capacitor')
 

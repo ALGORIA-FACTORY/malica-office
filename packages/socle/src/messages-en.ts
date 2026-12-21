@@ -4294,6 +4294,10 @@ export const en: Dict = {
   "pme.file.reprise.aide.courante":
     "The photo replaces the document's current version — the one that replaced the old photo.",
   "pme.file.pleine": "Too many photos waiting: send what is waiting first.",
+  "coque.raccourci.photo.titre": "Snap",
+  "coque.raccourci.photo.detail": "Snap a document",
+  "coque.raccourci.pdf.titre": "Add a PDF",
+  "coque.raccourci.pdf.detail": "Add an invoice as a PDF",
   "pme.file.pasUnPdf":
     "This file is not a PDF: {noms}. Choose the invoice PDF, or take a photo of it.",
   "pme.capture.preparation": "Preparing your document…",
