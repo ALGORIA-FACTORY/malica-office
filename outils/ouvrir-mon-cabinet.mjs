@@ -137,6 +137,7 @@ async function ouvrir(spec) {
     {
       ...spec,
       jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
       currency: pack.currency,
       // « mandate » : le dossier est tenu par un cabinet, pas en autonomie.
       ...(spec.kind === "pme" ? { validationMode: "mandate", defaultEntityName: "Siège" } : {}),

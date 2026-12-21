@@ -6325,6 +6325,35 @@ export const en: Dict = {
   "onboarding.identifiantUnique": "RNE unique identifier (optional)",
   "onboarding.identifiantUnique.aide":
     "The 7 digits and the letter, without the rest of the tax ID. It helps Malica tell your purchase invoices from your sales invoices; nothing requires it.",
+  "onboarding.telephone": "Company phone",
+  "onboarding.telephone.aide":
+    "The number where the company can be reached. It is saved in international format.",
+  "onboarding.telephone.enregistre": "Saved as:",
+  "onboarding.telephone.valide": "Valid number",
+  "onboarding.telephone.choisirPays": "Choose the country code",
+  "onboarding.telephone.chercher": "Search for a country or a code",
+  "onboarding.telephone.groupe.juridiction": "Jurisdiction country",
+  "onboarding.telephone.groupe.bceao": "BCEAO zone",
+  "onboarding.telephone.groupe.autres": "Other countries",
+  "onboarding.telephone.rien": "No country by that name.",
+  "pme.reglages.telephone": "Company phone",
+  "pme.reglages.telephone.aConfirmer": "To be confirmed",
+  "pme.reglages.telephone.enregistrer": "Save the phone number",
+  "pme.reglages.telephone.enregistre": "Phone number saved.",
+  "pme.reglages.telephone.dirigeant": "Only the company’s manager can change its phone number.",
+  "pme.telephone.manquant.titre": "Confirm the company’s phone number",
+  "pme.telephone.manquant.texte":
+    "A temporary number was set until you give yours. Enter the real number with its country code: it takes a minute.",
+  "pme.telephone.manquant.action": "Enter the number",
+  "refus.telephone.requis": "The company phone number is required.",
+  "refus.telephone.pays": "Choose the country code from the list.",
+  "refus.telephone.indicatif":
+    "This number does not start with +{indicatif}: choose the country of its code.",
+  "refus.telephone.longueur": "This number must have {chiffres} digits, without the country code.",
+  "refus.telephone.longueur_plage":
+    "This number must have {min} to {max} digits, without the country code.",
+  "refus.telephone.debut":
+    "This number does not start like a number from this country (for example: {exemple}).",
   "pme.bienvenue.corriger": "Edit · type it in",
   "pme.bienvenue.pied":
     "Next: choose your plan. Your accountant, if you invited them, has received your invitation; otherwise, invite them whenever you like. A company without a mandate works: you capture, you read, you export.",

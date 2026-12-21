@@ -68,6 +68,7 @@ async function pmeDEpreuve(identite) {
         name: identite.name,
         legalId: identite.legalId,
         jurisdiction: cabinet.jurisdiction,
+        telephone: { pays: "TN", saisie: "71 000 000" },
         currency: pack.currency,
         // Le compte de développement a déjà ses deux sociétés comprises (Premium) :
         // celle-ci se paie en plus, et l'épreuve l'accepte comme le ferait la case.

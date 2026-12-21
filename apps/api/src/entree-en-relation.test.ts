@@ -85,6 +85,7 @@ describe("l'entrée en relation", { skip: !BASE_CONFIGUREE }, () => {
       validationMode: "mandate",
       legalId: null,
       jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
     })) as string;
 
     // Un autre tenant, avec une pièce : celle que le contact ne doit pas lire.
@@ -94,6 +95,7 @@ describe("l'entrée en relation", { skip: !BASE_CONFIGUREE }, () => {
       validationMode: "autonome",
       legalId: null,
       jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
     })) as string;
     piecEtrangere = await sousIdentite(autre.id, async (db) => {
       const { rows } = await db.query<{ id: string }>(

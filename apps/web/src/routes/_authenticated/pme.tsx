@@ -17,6 +17,7 @@ import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { BandeauHorsLigne } from "@/components/malica/bandeau-hors-ligne";
 import { BandeauSocieteArchivee } from "@/components/malica/bandeau-societe-archivee";
+import { BandeauTelephoneManquant } from "@/components/malica/bandeau-telephone-manquant";
 import { EntetePme } from "@/components/malica/entete-pme";
 import { useAbonnementSuitLesAlertes } from "@/hooks/use-relire-l-abonnement";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -118,6 +119,12 @@ function PmeLayout() {
   useTransitionDEcran();
   const qc = useQueryClient();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  // L'écran qui enregistre le téléphone n'a pas besoin du bandeau qui y mène.
+  const surLeTelephone = useRouterState({
+    select: (s) =>
+      s.location.pathname === "/pme/reglages" &&
+      (s.location.search as { page?: string }).page === "telephone",
+  });
   /*
    * Le contexte de l'écran « Ajouter des pièces » (planche 9) : d'où l'on
    * vient. Lu ici parce que c'est la coque qui reçoit les fichiers choisis.
@@ -858,6 +865,12 @@ function PmeLayout() {
           ) : (
             <>
               <BandeauSocieteArchivee archiveeLe={org.archiveeLe} />
+              {!org.archiveeLe &&
+              org.telephoneAConfirmer &&
+              org.role === "dirigeant" &&
+              !surLeTelephone ? (
+                <BandeauTelephoneManquant />
+              ) : null}
               <PmeProvider
                 value={{
                   tenantId: org.id,
@@ -868,6 +881,9 @@ function PmeLayout() {
                   orgName: org.name,
                   matricule: org.legalId,
                   adresse: org.adresse ?? null,
+                  telephone: org.telephone ?? null,
+                  telephonePays: org.telephonePays ?? null,
+                  telephoneAConfirmer: org.telephoneAConfirmer ?? false,
                   archivee,
                   dossiers: pmeOrgs.map((o) => ({
                     id: o.id,

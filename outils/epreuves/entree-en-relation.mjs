@@ -42,7 +42,13 @@ let cabinet = (await e.rpc("identite", "listMyOrganizations")).find(
 );
 if (!cabinet) {
   const id = await e.rpc("identite", "createOrganization", [
-    { kind: "cabinet", name: CABINET, validationMode: "mandate", jurisdiction: "TN" },
+    {
+      kind: "cabinet",
+      name: CABINET,
+      validationMode: "mandate",
+      jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
+    },
   ]);
   cabinet = { id, name: CABINET };
 }
@@ -153,7 +159,13 @@ await e.connecter(INTRUS);
 let autre = (await e.rpc("identite", "listMyOrganizations")).find((o) => o.kind === "pme");
 if (!autre) {
   const id = await e.rpc("identite", "createOrganization", [
-    { kind: "pme", name: "ÉPREUVE AUTRE TENANT", validationMode: "autonome", jurisdiction: "TN" },
+    {
+      kind: "pme",
+      name: "ÉPREUVE AUTRE TENANT",
+      validationMode: "autonome",
+      jurisdiction: "TN",
+      telephone: { pays: "TN", saisie: "71 000 000" },
+    },
   ]);
   autre = { id };
 }

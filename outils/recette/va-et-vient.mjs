@@ -167,6 +167,7 @@ async function organisation(kind, nom, legalId, extra = {}) {
       name: nom,
       legalId,
       jurisdiction: SCENARIOS.juridiction,
+      telephone: { pays: "TN", saisie: "71 000 000" },
       currency: pack.currency,
       ...extra,
     },
