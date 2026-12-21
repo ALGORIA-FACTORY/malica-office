@@ -376,6 +376,59 @@ describe(
       assert.equal(r?.complet, MATRICULE);
     });
 
+    it("le jeton relu se surligne sur la photo, comme les jetons de sa page", async () => {
+      // La page cadrée est décalée de 0,1 dans la photo (`vers_la_photo`) : la citation du
+      // matricule relu l'est aussi.
+      const ancienne = process.env["OCR_URL"];
+      const vrai = globalThis.fetch;
+      process.env["OCR_URL"] = "http://ocr.invalid";
+      const lignes = [...HAUT, ...ENTETES, ...CORPS].map(([texte, x0, y0, x1, y1]) => ({
+        texte,
+        boite: [x0, y0, x1, y1],
+        confiance: 0.99,
+      }));
+      const versLaPhoto = [1, 0, 0.1, 0, 1, 0, 0, 0, 1];
+      const lire = async (homographie: number[] | null) => {
+        globalThis.fetch = (async () =>
+          new Response(
+            JSON.stringify({ vague: 1, lignes: [] }) +
+              "\n" +
+              JSON.stringify({
+                vague: 2,
+                lignes,
+                modele: "simule",
+                millisecondes: 1,
+                cote: 2339,
+                ...(homographie ? { vers_la_photo: homographie } : {}),
+              }) +
+              "\n",
+            { status: 200 },
+          )) as typeof fetch;
+        const lu = await lireCarteFiscale({
+          dataUrl: "data:image/png;base64,AA==",
+          mime: "image/png",
+          regimes,
+          contexte,
+          relire: lecteurSimule([...ENTETES, ...valeurs()]),
+        });
+        return lu.citations.find((c) => c.field === "matricule_fiscal")?.bbox;
+      };
+      try {
+        const droite = await lire(null);
+        const decalee = await lire(versLaPhoto);
+        assert.ok(droite && decalee, "le matricule relu est cité dans les deux cas");
+        assert.ok(
+          Math.abs(decalee.x0 - droite.x0 - 0.1) < 1e-9,
+          JSON.stringify({ droite, decalee }),
+        );
+        assert.ok(Math.abs(decalee.y0 - droite.y0) < 1e-9);
+      } finally {
+        globalThis.fetch = vrai;
+        if (ancienne === undefined) delete process.env["OCR_URL"];
+        else process.env["OCR_URL"] = ancienne;
+      }
+    });
+
     it("de bout en bout : la carte lue dit 0909090/S/A/M/000, cité sur un jeton relu", async () => {
       const ancienne = process.env["OCR_URL"];
       const vrai = globalThis.fetch;

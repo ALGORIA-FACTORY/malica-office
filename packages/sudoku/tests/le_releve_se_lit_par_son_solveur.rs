@@ -516,6 +516,49 @@ fn la_photo_lue_par_un_lecteur_latin_seul_se_prouve() {
     assert_eq!(champ(&o, "solde_final_date")["valeur"], "2026-12-18");
 }
 
+/// Le pied d'une photo qui se courbe, sur une pièce bilingue (21 décembre 2026) : « الرصيد »,
+/// plus haut que les mots latins, est posé juste au-dessus de « SOLDE », et la gauche du pied
+/// (« Prière de nous », « SOLDE ») descend un peu sous « CRÉDITEUR 17 367,916 ». Le mot arabe ne
+/// fait pas de pont : la rangée latine reste entière et le nouveau solde se lit.
+fn pied_courbe_sous_une_etiquette_arabe(jetons: &mut Vec<Value>) {
+    let solde = jetons
+        .iter()
+        .rposition(|j| j["texte"] == "SOLDE")
+        .expect("SOLDE au pied");
+    let y = (jetons[solde]["y0"].as_f64().unwrap() + jetons[solde]["y1"].as_f64().unwrap()) / 2.0;
+    let (x0, x1) = (jetons[solde]["x0"].clone(), jetons[solde]["x1"].clone());
+    for j in jetons.iter_mut() {
+        let cy = (j["y0"].as_f64().unwrap() + j["y1"].as_f64().unwrap()) / 2.0;
+        let t = j["texte"].as_str().unwrap();
+        if (cy - y).abs() < 1e-9 && ["SOLDE", "Prière", "de", "nous"].contains(&t) {
+            j["y0"] = json!(cy + 0.45 * H - H / 2.0);
+            j["y1"] = json!(cy + 0.45 * H + H / 2.0);
+        }
+    }
+    let o = jetons.len() as u32;
+    jetons.push(json!({
+        "page": 1, "ordinal": o, "texte": "الرصيد",
+        "x0": x0, "x1": x1, "y0": y - 1.45 * H, "y1": y + 0.55 * H, "montants": []
+    }));
+}
+
+#[test]
+fn le_pied_courbe_sous_une_etiquette_arabe_garde_son_nouveau_solde() {
+    let mut jetons = photo_latine(None);
+    pied_courbe_sous_une_etiquette_arabe(&mut jetons);
+    let o = lire(&jetons, json!({}));
+    assert_eq!(o["statut"], "prouve", "{o:#}");
+    assert_eq!(champ(&o, "solde_final")["valeur"], "17367916");
+    assert_eq!(champ(&o, "solde_final_sens")["valeur"], "credit");
+}
+
+#[test]
+fn le_pied_courbe_altere_ne_prouve_rien() {
+    let mut jetons = photo_latine(Some(("850,000", "860,000", 860_000)));
+    pied_courbe_sous_une_etiquette_arabe(&mut jetons);
+    assert!(aucun_prouve(&lire(&jetons, json!({}))));
+}
+
 #[test]
 fn la_photo_latine_alteree_sur_sa_ligne_sans_jour_ne_prouve_rien() {
     let o = lire(

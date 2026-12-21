@@ -48,9 +48,9 @@ on:
         required: false
         default: "outils/jeu-factures-tunisie"
       genre:
-        description: "Le genre du corpus lu dans « jeu » : factures-tunisie (les 100 factures) ou algoria (outils/jeu-algoria, pièces hors facture comprises)"
+        description: "Le genre du corpus lu dans « jeu » : factures-tunisie (les 100 factures), algoria (outils/jeu-algoria, pièces hors facture comprises) ou photo (« image:vérité », outils/photos-de-test)"
         type: choice
-        options: [factures-tunisie, algoria]
+        options: [factures-tunisie, algoria, photo]
         default: factures-tunisie
       ombre:
         description: "Une passe d'ombre à mesurer (ex. reconciliation_globale), ou plusieurs séparées par des virgules (effet combiné) : allumées dans la base du banc, puis promues ; vide : aucune"

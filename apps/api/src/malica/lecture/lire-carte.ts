@@ -397,6 +397,9 @@ async function relireLeMatricule(
     return { ...lue, carte: { ...lue.carte, matricule_cases } };
   }
   const [x0, y0, x1, y1] = relues.boite;
+  // La boîte est sur la page lue (cadrée, redressée) : le jeton relu porte la transformation
+  // de sa page vers la photo, comme ses voisins, pour se surligner au bon endroit.
+  const homographie = tokens.find((t) => t.page === relues.page && t.versLaPhoto)?.versLaPhoto;
   const relu: PageToken = {
     page: relues.page,
     ordinal: Math.max(-1, ...tokens.map((t) => t.ordinal)) + 1,
@@ -406,6 +409,7 @@ async function relireLeMatricule(
     x1,
     y1,
     relu: true,
+    ...(homographie ? { versLaPhoto: homographie } : {}),
   };
   const cite = resolveFromTokenPlan(
     [...tokens, relu],
