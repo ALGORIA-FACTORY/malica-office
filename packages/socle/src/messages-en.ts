@@ -5102,6 +5102,8 @@ export const en: Dict = {
   "notif.kind.essai.fin_proche": "Your free trial ends soon.",
   "notif.kind.essai.termine": "Your free trial has ended.",
   "refus.essai.fige": "A trial cannot be changed: only its end is recorded, once.",
+  "refus.essai.prolongation_inutile":
+    "This trial is closed, or this date does not extend it, or it has already passed: no extension is granted.",
   "pme.abonnement.aPayer": "Your subscription payment is due on {date}.",
   "pme.abonnement.payer": "Pay",
   "pme.abonnement.principal": "Only the principal owner can pay the subscription.",
@@ -7192,6 +7194,11 @@ export const en: Dict = {
   "tour.licences.titulaire_inconnu": "Unnamed holder",
   "tour.licences.demande": "{montant} · {du} → {au} · created {cree}",
   "tour.licences.archivee_le": "archived {date}",
+  "tour.licences.geste.prolonger_essai": "Extend the trial",
+  "tour.licences.effet.prolonger_essai":
+    "This licence’s free trial runs until the chosen day; no other licence changes.",
+  "tour.licences.essai_fin": "free trial until {date}",
+  "tour.licences.essai_jusqu_au": "Trial ends on",
   "tour.licences.geste.archiver": "Archive",
   "tour.licences.geste.reprendre": "Resume the licence",
   "tour.licences.effet.archiver": "The company leaves the licence. Its invoices stay.",
