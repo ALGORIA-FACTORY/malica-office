@@ -295,6 +295,11 @@ export interface VisionRead {
    * et AUCUN modèle n'a été appelé. La sélection est la sienne.
    */
   prouveeSansIa?: boolean;
+  /**
+   * Les pages d'un PDF scanné que la lecture n'a pas lues (au-delà de `lecture.pages_max`) :
+   * rien de la pièce ne se prouve (`lecture_tronquee`). Absent ou zéro : tout a été lu.
+   */
+  pagesNonLues?: number;
 }
 
 /** Le libellé de ligne est relu dans le plan quand le modèle l'a désigné. */
@@ -656,6 +661,7 @@ async function releverDesPages(
   sansPaddle: boolean,
   cote: number,
   surLeTableau?: (tokens: PageToken[]) => void,
+  cadrer = false,
 ): Promise<{ releve: Releve | null; tente: boolean }> {
   if (sansPaddle || !secondLecteurDisponible()) return { releve: null, tente: false };
 
@@ -684,6 +690,7 @@ async function releverDesPages(
             surLeTableau && pages.length === 1
               ? (t) => surLeTableau(recollerLesMilliers(t))
               : undefined,
+            cadrer,
           );
         } catch (erreur) {
           arret.echec ??= { erreur };
@@ -722,7 +729,11 @@ async function releverDesPages(
       tokens,
       marques: lues.flatMap((lu) => lu!.marques),
       // la borne que le service a appliquée (plafonnée), sinon celle demandée (un ancien service)
-      pages: pages.map((p, k) => ({ ...p, cote: lues[k]!.cote ?? cote })),
+      pages: pages.map((p, k) => ({
+        ...p,
+        cote: lues[k]!.cote ?? cote,
+        ...(cadrer ? { cadrer: true } : {}),
+      })),
       source: modele,
       lecteur: "paddle",
       paddleTente: true,
@@ -831,6 +842,15 @@ export interface Releve {
   paddleTente: boolean;
   tokensIn: number | null;
   tokensOut: number | null;
+  /** Les pages d'un PDF scanné laissées sans lecture (au-delà de `pagesMax`). */
+  pagesNonLues?: number;
+}
+
+/** Les bornes de la lecture d'une grille (`ref.grilles` : cote, cadrage, pages). */
+export interface BornesDeLecture {
+  readonly cote: number;
+  readonly cadrer: boolean;
+  readonly pagesMax: number;
 }
 
 /** Une page que le second lecteur a lue : son image, sa place, et la borne de sa lecture. */
@@ -838,6 +858,11 @@ export interface PageLue {
   dataUrl: string;
   page: number;
   cote: number;
+  /**
+   * La page a été lue la feuille cadrée (`/lire?cadrer=1`, `ref.grilles.cadrer_la_feuille`) :
+   * la relecture doit refaire le même cadre (`BornesDeRelecture.cadrer`).
+   */
+  cadrer?: boolean;
 }
 
 export interface ParamsDeReleve {
@@ -850,6 +875,11 @@ export interface ParamsDeReleve {
    * Obligatoire : aucune borne n'est supposée (R4).
    */
   cote: number;
+  /**
+   * Cadrer la feuille avant la borne (`ref.grilles.cadrer_la_feuille`), quand le type de la
+   * pièce est connu avant la lecture (la carte fiscale). Absent : l'image est lue entière.
+   */
+  cadrer?: boolean;
   /** Forcer le modèle de vision : c'est le rattrapage, dans l'autre sens. */
   sansPaddle?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
@@ -927,6 +957,9 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     if (params.pagesMax === undefined)
       throw new Error("lecture : réglage absent du pack : lecture.pages_max");
     const pagesMax = params.pagesMax;
+    // Les pages au-delà de la borne ne sont pas lues : la pièce le dit (`lecture_tronquee`).
+    const pagesNonLues = Math.max(0, couche.pages - pagesMax);
+    const tronque = pagesNonLues > 0 ? { pagesNonLues } : {};
     const pages =
       couche.pagesSansUnicode.length > 0
         ? await pagesDessineesDuPdf(params.bytes, pagesMax)
@@ -944,6 +977,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       params.sansPaddle ?? false,
       params.cote,
       params.surLeTableau,
+      params.cadrer ?? false,
     );
     /*
      * LE NOM DU MODELE, SANS LE CHEMIN QUI L'A APPELE.
@@ -958,7 +992,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
      * une valeur composée là où le tarif attend une valeur simple. Le chemin
      * voyage donc à côté, et non dans le nom.
      */
-    if (parPaddle.releve) return parPaddle.releve;
+    if (parPaddle.releve) return { ...parPaddle.releve, ...tronque };
     if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
 
     const tokens: PageToken[] = [];
@@ -981,6 +1015,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       paddleTente: parPaddle.tente,
       tokensIn: entree || null,
       tokensOut: sortie || null,
+      ...tronque,
     };
   }
 
@@ -989,6 +1024,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     params.sansPaddle ?? false,
     params.cote,
     params.surLeTableau,
+    params.cadrer ?? false,
   );
   if (parPaddle.releve) return parPaddle.releve;
   if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
@@ -1010,6 +1046,38 @@ function coteDuReleve(cote: number | undefined): number {
   if (cote === undefined)
     throw new Error("lecture : réglage absent du pack : lecture.cote_de_lecture");
   return cote;
+}
+
+/**
+ * Relire la pièce sous les bornes de sa grille hors facture, quand elles sont plus larges que
+ * celles de sa première lecture : une seule fois, par le même second lecteur. Rend `null` quand
+ * rien n'est à relire (plan fourni, couche de texte, bornes égales, ou relecture vide) : la
+ * première lecture reste alors celle de la pièce.
+ */
+async function releverSousLesBornes(
+  params: Parameters<typeof runVisionRead>[0],
+  pass1: Releve,
+  grille: string,
+): Promise<Releve | null> {
+  if (!params.bornesDeLaGrille || params.tokens || pass1.lecteur !== "paddle") return null;
+  const bornes = await params.bornesDeLaGrille(grille);
+  if (bornes === null) return null;
+  const cote = coteDuReleve(params.cote);
+  const plusLarge =
+    bornes.cote > cote ||
+    bornes.cadrer ||
+    (params.pagesMax !== undefined && bornes.pagesMax > params.pagesMax);
+  if (!plusLarge) return null;
+  const relu = await relever({
+    dataUrl: params.dataUrl,
+    mime: params.mime ?? "image/jpeg",
+    cote: Math.max(cote, bornes.cote),
+    cadrer: bornes.cadrer,
+    pagesMax: Math.max(params.pagesMax ?? 0, bornes.pagesMax),
+    ...(params.bytes ? { bytes: params.bytes } : {}),
+    ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
+  });
+  return relu.tokens.length > 0 ? relu : null;
 }
 
 /**
@@ -1198,6 +1266,15 @@ export async function runVisionRead(params: {
    * Injectée comme le Sudoku d'abord : `vision.ts` ne connaît ni la base ni le moteur.
    */
   grilleHorsFacture?: (plan: readonly PageToken[]) => Promise<string | null>;
+  /**
+   * LES BORNES DE LA GRILLE (19 décembre 2026, relevés) : le type d'une pièce ne se connaît
+   * qu'après sa première lecture. Quand la grille hors facture désignée se lit sous des bornes
+   * plus larges que celles de la première lecture (`ref.grilles.cote_de_lecture`,
+   * `cadrer_la_feuille`, `pages_max` : un relevé à 2400 px, cadré, jusqu'à 20 pages), la pièce
+   * se relit une fois sous elles, par le même second lecteur. Injectée : `vision.ts` ne connaît
+   * pas la base.
+   */
+  bornesDeLaGrille?: (grille: string) => Promise<BornesDeLecture | null>;
   designation?: {
     chaine: () => Promise<readonly MaillonDeDesignation[]>;
     appeler?: (
@@ -1327,10 +1404,14 @@ export async function runVisionRead(params: {
    * de facture (Claude, DeepSeek) ne part pas. La lecture a la forme d'un arrêt — sélection vide,
    * aucune ligne de désignation au journal, aucun rattrapage payant — et son motif le dit.
    */
-  if (params.grilleHorsFacture && (await params.grilleHorsFacture(tokens)) !== null) {
+  const grilleTypee = params.grilleHorsFacture ? await params.grilleHorsFacture(tokens) : null;
+  if (grilleTypee !== null) {
+    const relu = await releverSousLesBornes(params, pass1, grilleTypee);
+    const lu = relu ?? { ...pass1, tokens };
     return {
-      tokens,
-      marques: pass1.marques,
+      tokens: lu.tokens,
+      marques: lu.marques,
+      ...(lu.pagesNonLues ? { pagesNonLues: lu.pagesNonLues } : {}),
       selection: selectionDepuisReponse({}, tokens),
       model: `${pass1.source}+arret.hors_facture`,
       readModel: pass1.source,

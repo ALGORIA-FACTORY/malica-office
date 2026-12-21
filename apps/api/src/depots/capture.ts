@@ -73,6 +73,10 @@ import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
 import { tvaParTaux } from "../scan/tva-par-taux.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
+import {
+  lireLesCasesDuMatricule,
+  type CasesDuMatricule,
+} from "../malica/lecture/cases-de-la-carte.ts";
 
 import {
   lireLeContexteDuSudoku,
@@ -1945,7 +1949,7 @@ export const capture = {
     db: Requete,
     jurisdiction: string,
     grilleCode: string,
-  ): Promise<{ contexte: ContexteDuSudoku; devise: DeviseLue }> {
+  ): Promise<{ contexte: ContexteDuSudoku; devise: DeviseLue; cases?: CasesDuMatricule }> {
     const { rows } = await db.query<{ id: string; jour: string; currency: string }>(
       `select id, currency, to_char(current_date, 'YYYY-MM-DD') as jour
          from ref.jurisdiction_packs
@@ -1957,10 +1961,17 @@ export const capture = {
     if (!pack) throw new Error("pack.absent");
     const devise = (await lireLesDevises(db)).find((d) => d.code === pack.currency);
     if (!devise) throw new Error(`devise du pack inconnue du référentiel : ${pack.currency}`);
-    return {
-      contexte: await lireLeContexteDuSudoku(db, pack.id, grilleCode, devise.code, pack.jour),
-      devise,
-    };
+    const contexte = await lireLeContexteDuSudoku(db, pack.id, grilleCode, devise.code, pack.jour);
+    // Les cases du matricule imprimées en tableau (la carte de la DGI) : relues une à une quand
+    // le matricule ne se lit pas avec la page (`cases-de-la-carte.ts`).
+    const cases = await lireLesCasesDuMatricule(
+      db,
+      pack.id,
+      grilleCode,
+      pack.jour,
+      contexte.regles.codeDuMatricule,
+    );
+    return { contexte, devise, ...(cases ? { cases } : {}) };
   },
 
   /**
@@ -2021,6 +2032,7 @@ export const capture = {
       citations: unknown;
       avertissement: string | null;
       avertissement_libelle: string | null;
+      valeur_libelle: string | null;
     }>(
       `with derniere as (
          select l.lecture_id
@@ -2035,7 +2047,8 @@ export const capture = {
               c.expert, coalesce(ed.value, ef.value, c.expert) as expert_libelle,
               l.statut, l.valeur, l.rang, l.instance, l.citations,
               l.avertissement,
-              coalesce(ad.value, af.value, l.avertissement) as avertissement_libelle
+              coalesce(ad.value, af.value, l.avertissement) as avertissement_libelle,
+              coalesce(vd.value, vf.value) as valeur_libelle
          from capture.champs_lus l
          join derniere d on d.lecture_id = l.lecture_id
          left join ref.grilles g on g.id = l.grille_id
@@ -2049,6 +2062,10 @@ export const capture = {
            on ad.ns = 'avertissement_lecture' and ad.key = l.avertissement and ad.locale = $2
          left join ref_labels_v af
            on af.ns = 'avertissement_lecture' and af.key = l.avertissement and af.locale = 'fr'
+         -- Une valeur codée (le sens, la nature d'une opération) se dit par le libellé de son
+         -- code dans le domaine de sa notion : l'espace de noms des libellés EST le domaine.
+         left join ref_labels_v vd on vd.ns = c.domaine and vd.key = l.valeur and vd.locale = $2
+         left join ref_labels_v vf on vf.ns = c.domaine and vf.key = l.valeur and vf.locale = 'fr'
         where l.piece_id = $1
         order by l.rang nulls first, gc.parcelle, gc.code, l.instance nulls first`,
       [pieceId, locale],
@@ -2072,6 +2089,7 @@ export const capture = {
           expert: code(r.expert, r.expert_libelle),
           statut: r.statut!,
           valeur: r.valeur,
+          valeurLibelle: r.valeur_libelle,
           rang: r.rang,
           instance: r.instance,
           citations: Array.isArray(r.citations) ? r.citations : [],
@@ -2091,7 +2109,11 @@ export const capture = {
    * Rien n'est écrit ; la lecture passe sous l'identité de l'appelant : qui ne peut pas lire la pièce
    * n'en voit rien. `null` : aucune lecture typée (une facture, une pièce non lue).
    */
-  async vueDeLaLecture(db: Requete, pieceId: string): Promise<VueDeLaLecture | null> {
+  async vueDeLaLecture(
+    db: Requete,
+    pieceId: string,
+    locale = "fr",
+  ): Promise<VueDeLaLecture | null> {
     const { rows: lus } = await db.query<{
       grille_code: string;
       champ_code: string;
@@ -2099,6 +2121,7 @@ export const capture = {
       valeur: string | null;
       statut: ChampLuPourLaVue["statut"];
       citation: CitationDeLaVue | null;
+      libelle: string | null;
     }>(
       /*
        * La zone de chaque valeur : l'union des jetons qu'elle cite, dans le plan de la dernière
@@ -2124,11 +2147,18 @@ export const capture = {
                  join capture.token_plan t
                    on t.piece_id = l.piece_id and t.page = c.page and t.ordinal = c.ordinal
                   and t.extraction_id is not distinct from (select id from plan)
-               having count(*) > 0 and count(distinct t.page) = 1) as citation
+               having count(*) > 0 and count(distinct t.page) = 1) as citation,
+              -- Une valeur codée (le sens d'un solde) se dit par le libellé de son code dans
+              -- le domaine de sa notion, comme à « Ce que le lecteur a lu ».
+              coalesce(vd.value, vf.value) as libelle
          from capture.champs_lus l
          join derniere d on d.lecture_id = l.lecture_id
+         left join ref.grille_champs gc on gc.id = l.grille_champ_id
+         left join ref.concepts c on c.id = gc.concept_id
+         left join ref_labels_v vd on vd.ns = c.domaine and vd.key = l.valeur and vd.locale = $2
+         left join ref_labels_v vf on vf.ns = c.domaine and vf.key = l.valeur and vf.locale = 'fr'
         where l.piece_id = $1 and l.champ_code is not null and l.statut is not null`,
-      [pieceId],
+      [pieceId, locale],
     );
     const grille = lus[0]?.grille_code;
     // Le type précis choisi au crayon l'emporte sur la grille lue : la personne a corrigé.
@@ -2215,6 +2245,7 @@ export const capture = {
         valeur: l.valeur,
         statut: l.statut,
         citation: l.citation,
+        libelle: l.libelle,
       })),
       { montant },
       ecran,

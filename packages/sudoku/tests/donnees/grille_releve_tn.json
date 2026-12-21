@@ -1,0 +1,1081 @@
+{
+  "code": "releve_bancaire",
+  "champs": [
+    {
+      "code": "arrete_periode",
+      "type": "periode",
+      "expert": "date",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": ["Arrêté de compte", "Échelle d'intérêts"]
+    },
+    {
+      "code": "autorisation_decouvert",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": ["Autorisation", "Découvert autorisé"]
+    },
+    {
+      "code": "banque_agence_adresse",
+      "role": "banque",
+      "type": "adresse",
+      "expert": "tiers",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "banque_agence_code",
+      "role": "banque",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": ["Code agence", "Guichet"]
+    },
+    {
+      "code": "banque_agence_nom",
+      "role": "banque",
+      "type": "texte",
+      "expert": "tiers",
+      "parcelle": "En-tête banque",
+      "reperes_ar": ["الفرع", "الوكالة"],
+      "reperes_fr": ["Agence"]
+    },
+    {
+      "code": "banque_agence_telephone",
+      "role": "banque",
+      "type": "texte",
+      "expert": "tiers",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "banque_bic",
+      "role": "banque",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": ["BIC", "SWIFT"]
+    },
+    {
+      "code": "banque_code",
+      "role": "banque",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": ["Code banque"]
+    },
+    {
+      "code": "banque_matricule_fiscal",
+      "role": "banque",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": ["Matricule fiscal", "MF"],
+      "format_code": "matricule_fiscal"
+    },
+    {
+      "code": "banque_nom",
+      "role": "banque",
+      "type": "texte",
+      "expert": "tiers",
+      "parcelle": "En-tête banque",
+      "reperes_ar": [],
+      "reperes_fr": ["Banque", "Agence"]
+    },
+    {
+      "code": "canal",
+      "type": "liste",
+      "expert": "libelle",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "commission_plus_fort_decouvert",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": ["CPFD", "Frais de tenue de compte"]
+    },
+    {
+      "code": "compte_cle_rib",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": ["Clé"]
+    },
+    {
+      "code": "compte_devise",
+      "type": "liste",
+      "expert": "libelle",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": ["العملة"],
+      "reperes_fr": ["Devise", "Monnaie"]
+    },
+    {
+      "code": "compte_iban",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": ["IBAN"],
+      "format_code": "iban"
+    },
+    {
+      "code": "compte_numero",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": ["رقم الحساب"],
+      "reperes_fr": ["N° de compte", "Compte n°"]
+    },
+    {
+      "code": "compte_rib",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": ["المعرف البنكي"],
+      "reperes_fr": ["RIB", "Relevé d'identité bancaire"],
+      "format_code": "rib"
+    },
+    {
+      "code": "compte_titulaire_adresse",
+      "role": "titulaire_compte",
+      "type": "adresse",
+      "expert": "tiers",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "compte_titulaire_id_client",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": ["Code client", "Réf. client"]
+    },
+    {
+      "code": "compte_titulaire_matricule_fiscal",
+      "role": "titulaire_compte",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": ["MF", "Matricule fiscal"],
+      "format_code": "matricule_fiscal"
+    },
+    {
+      "code": "compte_titulaire_nom",
+      "role": "titulaire_compte",
+      "type": "texte",
+      "expert": "tiers",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": ["صاحب الحساب"],
+      "reperes_fr": ["Titulaire", "Client"]
+    },
+    {
+      "code": "compte_type",
+      "type": "liste",
+      "expert": "libelle",
+      "parcelle": "Compte et titulaire",
+      "reperes_ar": [],
+      "reperes_fr": ["Compte courant", "Compte chèque", "CCP"]
+    },
+    {
+      "code": "date_edition",
+      "type": "date",
+      "expert": "date",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": [],
+      "reperes_fr": ["Date d'édition", "Date of issue", "Édité le"]
+    },
+    {
+      "code": "interets_crediteurs",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "interets_debiteurs",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": ["الفوائد المدينة"],
+      "reperes_fr": ["Agios", "Intérêts débiteurs"]
+    },
+    {
+      "code": "ligne_code_operation",
+      "type": "liste",
+      "expert": "libelle",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": ["Code opé."]
+    },
+    {
+      "code": "ligne_contrepartie_rib",
+      "role": "contrepartie",
+      "type": "identifiant",
+      "expert": "identifiant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["المعرف البنكي"],
+      "reperes_fr": [],
+      "format_code": "rib"
+    },
+    {
+      "code": "ligne_cours_change",
+      "type": "taux",
+      "expert": "taux",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": ["Cours"]
+    },
+    {
+      "code": "ligne_credit",
+      "type": "montant",
+      "expert": "montant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["دائن"],
+      "reperes_fr": ["CR", "Credit", "Crédit", "Crédits", "Deposits", "Mouvements crédit"]
+    },
+    {
+      "code": "ligne_date_operation",
+      "type": "date",
+      "expert": "date",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["التاريخ", "تاريخ العملية"],
+      "reperes_fr": [
+        "Date",
+        "Date compta",
+        "Date d'opération",
+        "Date opé.",
+        "Date opération",
+        "Posting date",
+        "Transaction date"
+      ]
+    },
+    {
+      "code": "ligne_date_valeur",
+      "type": "date",
+      "expert": "date",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["تاريخ القيمة"],
+      "reperes_fr": ["Date de valeur", "Date valeur", "Val.", "Valeur", "Value date"]
+    },
+    {
+      "code": "ligne_debit",
+      "type": "montant",
+      "expert": "montant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["مدين"],
+      "reperes_fr": ["DB", "Debit", "Dr", "Débit", "Débits", "Mouvements débit", "Withdrawals"]
+    },
+    {
+      "code": "ligne_devise_origine",
+      "type": "montant",
+      "expert": "montant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "ligne_libelle",
+      "type": "texte",
+      "expert": "libelle",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["البيان"],
+      "reperes_fr": [
+        "Description",
+        "Details",
+        "Désignation",
+        "Libellé",
+        "Nature de l'opération",
+        "Opération",
+        "Opérations",
+        "Particulars"
+      ]
+    },
+    {
+      "code": "ligne_libelle_complementaire",
+      "type": "texte",
+      "expert": "libelle",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "ligne_lien_piece",
+      "type": "identifiant",
+      "expert": "reference",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": ["FACT"]
+    },
+    {
+      "code": "ligne_montant",
+      "type": "montant",
+      "expert": "montant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["المبلغ"],
+      "reperes_fr": ["Montant", "Mouvement", "Mouvements", "Amount"]
+    },
+    {
+      "code": "ligne_nature",
+      "type": "liste",
+      "expert": "libelle",
+      "repetee": true,
+      "valeurs": [
+        {
+          "code": "agios",
+          "formes": [
+            "AGIOS",
+            "Agios",
+            "INTERETS DEBITEURS",
+            "OVERDRAFT INTEREST",
+            "Overdraft interest",
+            "agios",
+            "فوائد مدينة"
+          ]
+        },
+        {
+          "code": "cheque",
+          "formes": [
+            "CHECK",
+            "CHEQ",
+            "CHEQUE",
+            "CHK",
+            "CHQ",
+            "Cheque",
+            "Chèque",
+            "cheque",
+            "شيك",
+            "صك"
+          ]
+        },
+        {
+          "code": "commission",
+          "formes": [
+            "CION",
+            "COM",
+            "COMM",
+            "COMMISSION",
+            "Commission",
+            "FEE",
+            "FEES",
+            "Fee",
+            "commission",
+            "عمولة"
+          ]
+        },
+        {
+          "code": "cotisation_sociale",
+          "formes": [
+            "CNSS",
+            "COTIS",
+            "COTISATION",
+            "Cotisation sociale",
+            "Social security contribution",
+            "cotisation_sociale",
+            "مساهمة اجتماعية"
+          ]
+        },
+        {
+          "code": "effet",
+          "formes": [
+            "Bill of exchange",
+            "EFFET",
+            "Effet de commerce",
+            "LCN",
+            "LETTRE DE CHANGE",
+            "effet",
+            "كمبيالة"
+          ]
+        },
+        {
+          "code": "frais",
+          "formes": [
+            "BANK CHARGES",
+            "Bank charges",
+            "CHARGES",
+            "FRAIS",
+            "Frais bancaires",
+            "frais",
+            "مصاريف",
+            "مصاريف بنكية"
+          ]
+        },
+        {
+          "code": "frais_tenue_compte",
+          "formes": [
+            "ACCOUNT FEE",
+            "Account maintenance fee",
+            "FRAIS DE TENUE DE COMPTE",
+            "FRAIS TENUE COMPTE",
+            "FRAIS TENUE CPTE",
+            "FRAIS TENUE DE COMPTE",
+            "Frais de tenue de compte",
+            "TENUE CPTE",
+            "frais_tenue_compte",
+            "مصاريف مسك الحساب"
+          ]
+        },
+        {
+          "code": "impaye",
+          "formes": ["IMPAYE", "Impayé", "REJET", "UNPAID", "Unpaid item", "impaye", "غير مدفوع"]
+        },
+        {
+          "code": "paiement_carte",
+          "formes": [
+            "CARD PAYMENT",
+            "CARTE",
+            "CB",
+            "Card payment",
+            "PAIEMENT CARTE",
+            "POS",
+            "POS PURCHASE",
+            "Paiement par carte",
+            "TPE",
+            "paiement_carte",
+            "دفع بالبطاقة"
+          ]
+        },
+        {
+          "code": "prelevement",
+          "formes": [
+            "DD",
+            "DIRECT DEBIT",
+            "Direct debit",
+            "PLV",
+            "PRELEVEMENT",
+            "PRLV",
+            "PRLV SEPA",
+            "Prélèvement",
+            "SDD",
+            "prelevement",
+            "اقتطاع"
+          ]
+        },
+        {
+          "code": "remise_cheque",
+          "formes": [
+            "Cheque deposit",
+            "REM CHQ",
+            "REMISE CHEQUE",
+            "REMISE CHEQUES",
+            "REMISE CHQ",
+            "Remise de chèques",
+            "remise_cheque",
+            "إيداع شيكات"
+          ]
+        },
+        {
+          "code": "retrait_especes",
+          "formes": [
+            "ATM",
+            "CASH WDL",
+            "CASH WITHDRAWAL",
+            "Cash withdrawal",
+            "DAB",
+            "GAB",
+            "RETRAIT",
+            "RETRAIT DAB",
+            "Retrait d'espèces",
+            "retrait_especes",
+            "سحب",
+            "سحب نقدي"
+          ]
+        },
+        {
+          "code": "salaire",
+          "formes": [
+            "PAYROLL",
+            "SALAIRE",
+            "SALAIRES",
+            "SALARY",
+            "Salaire",
+            "Salary",
+            "salaire",
+            "أجر"
+          ]
+        },
+        {
+          "code": "tva",
+          "formes": ["TVA", "VAT", "tva", "الأداء على القيمة المضافة"]
+        },
+        {
+          "code": "versement_especes",
+          "formes": [
+            "CASH DEP",
+            "CASH DEPOSIT",
+            "Cash deposit",
+            "VE GUICHET",
+            "VERSEMENT",
+            "VERSEMENT ESPECES",
+            "Versement d'espèces",
+            "versement_especes",
+            "إيداع",
+            "إيداع نقدي"
+          ]
+        },
+        {
+          "code": "virement",
+          "formes": [
+            "IB VIR",
+            "SEPA",
+            "STANDING ORDER",
+            "SWIFT",
+            "TE",
+            "TR",
+            "TRANSFER",
+            "TRANSFERT",
+            "TRANSFERT EMIS",
+            "TRANSFERT RECU",
+            "TRF",
+            "Transfer",
+            "VIR",
+            "VIR EMIS",
+            "VIR ORDON",
+            "VIR RECU",
+            "VIREMENT",
+            "VIREMENT EMIS",
+            "VIREMENT RECU",
+            "VIRINT",
+            "VIRT",
+            "VT",
+            "Virement",
+            "WIRE",
+            "virement",
+            "تحويل"
+          ]
+        }
+      ],
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "ligne_numero_cheque",
+      "type": "identifiant",
+      "expert": "reference",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": ["Chq", "CHQ N°", "Chèque n°"]
+    },
+    {
+      "code": "ligne_reference",
+      "type": "identifiant",
+      "expert": "reference",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["المرجع"],
+      "reperes_fr": ["Réf.", "Référence", "N° pièce"]
+    },
+    {
+      "code": "ligne_sens",
+      "type": "liste",
+      "expert": "libelle",
+      "repetee": true,
+      "valeurs": [
+        {
+          "code": "credit",
+          "formes": [
+            "+",
+            "C",
+            "CR",
+            "Credit",
+            "Creditor",
+            "Créd",
+            "Crédit",
+            "Créditeur",
+            "Créditrice",
+            "In credit",
+            "SC",
+            "credit",
+            "دائن"
+          ]
+        },
+        {
+          "code": "debit",
+          "formes": [
+            "-",
+            "D",
+            "DB",
+            "Debit",
+            "Debtor",
+            "Dr",
+            "Déb",
+            "Débit",
+            "Débiteur",
+            "Débitrice",
+            "Overdrawn",
+            "SD",
+            "debit",
+            "مدين"
+          ]
+        }
+      ],
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "ligne_solde_apres",
+      "type": "montant",
+      "expert": "montant",
+      "repetee": true,
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "reperes_ar": ["الرصيد"],
+      "reperes_fr": ["Balance", "Solde", "Solde progressif"]
+    },
+    {
+      "code": "mention_reclamation",
+      "type": "texte",
+      "expert": "libelle",
+      "parcelle": "Mentions de pied",
+      "reperes_ar": [],
+      "reperes_fr": ["Sauf erreur ou omission", "Réclamation sous"]
+    },
+    {
+      "code": "mention_sbf",
+      "type": "texte",
+      "expert": "libelle",
+      "parcelle": "Mentions de pied",
+      "reperes_ar": [],
+      "reperes_fr": ["SBF", "Sauf bonne fin"]
+    },
+    {
+      "code": "mentions_legales_banque",
+      "type": "texte",
+      "expert": "libelle",
+      "parcelle": "Mentions de pied",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "nombre_operations",
+      "type": "nombre",
+      "expert": "nombre",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": ["Nombre d'opérations", "Number of transactions"]
+    },
+    {
+      "code": "nombres_debiteurs",
+      "type": "nombre",
+      "expert": "nombre",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": ["Nombres"]
+    },
+    {
+      "code": "periode_debut",
+      "type": "date",
+      "expert": "date",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": ["من"],
+      "reperes_fr": ["Du", "Période du"]
+    },
+    {
+      "code": "periode_fin",
+      "type": "date",
+      "expert": "date",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": ["إلى"],
+      "reperes_fr": ["Au", "Arrêté au"]
+    },
+    {
+      "code": "recap_annuel_commissions",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "releve_numero",
+      "type": "identifiant",
+      "expert": "reference",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": [],
+      "reperes_fr": [
+        "Extrait de compte n°",
+        "Extrait n°",
+        "Relevé de compte n°",
+        "Relevé n°",
+        "Statement no."
+      ]
+    },
+    {
+      "code": "releve_page",
+      "type": "texte",
+      "expert": "libelle",
+      "parcelle": "Identification du relevé",
+      "reperes_ar": [],
+      "reperes_fr": ["Page"]
+    },
+    {
+      "code": "retenue_source_interets",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": ["RS", "Retenue à la source"]
+    },
+    {
+      "code": "solde_disponible",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": ["Solde disponible"]
+    },
+    {
+      "code": "solde_en_lettres",
+      "type": "texte",
+      "expert": "libelle",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "solde_en_valeur",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["الرصيد حسب تاريخ القيمة"],
+      "reperes_fr": ["Solde en valeur"]
+    },
+    {
+      "code": "solde_final",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["الرصيد الجديد"],
+      "reperes_fr": [
+        "Closing balance",
+        "New balance",
+        "Nouveau solde",
+        "Solde au",
+        "Solde créditeur/débiteur au",
+        "Solde final"
+      ]
+    },
+    {
+      "code": "solde_final_date",
+      "type": "date",
+      "expert": "date",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": []
+    },
+    {
+      "code": "solde_final_sens",
+      "type": "liste",
+      "expert": "libelle",
+      "valeurs": [
+        {
+          "code": "credit",
+          "formes": [
+            "+",
+            "C",
+            "CR",
+            "Credit",
+            "Creditor",
+            "Créd",
+            "Crédit",
+            "Créditeur",
+            "Créditrice",
+            "In credit",
+            "SC",
+            "credit",
+            "دائن"
+          ]
+        },
+        {
+          "code": "debit",
+          "formes": [
+            "-",
+            "D",
+            "DB",
+            "Debit",
+            "Debtor",
+            "Dr",
+            "Déb",
+            "Débit",
+            "Débiteur",
+            "Débitrice",
+            "Overdrawn",
+            "SD",
+            "debit",
+            "مدين"
+          ]
+        }
+      ],
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["دائن", "مدين"],
+      "reperes_fr": ["Créditeur", "Débiteur"]
+    },
+    {
+      "code": "solde_initial",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["الرصيد السابق"],
+      "reperes_fr": [
+        "Ancien solde",
+        "Balance brought forward",
+        "Opening balance",
+        "Previous balance",
+        "Solde au",
+        "Solde initial",
+        "Solde précédent",
+        "Solde reporté"
+      ]
+    },
+    {
+      "code": "solde_initial_date",
+      "type": "date",
+      "expert": "date",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": [],
+      "reperes_fr": ["Solde au"]
+    },
+    {
+      "code": "solde_initial_sens",
+      "type": "liste",
+      "expert": "libelle",
+      "valeurs": [
+        {
+          "code": "credit",
+          "formes": [
+            "+",
+            "C",
+            "CR",
+            "Credit",
+            "Creditor",
+            "Créd",
+            "Crédit",
+            "Créditeur",
+            "Créditrice",
+            "In credit",
+            "SC",
+            "credit",
+            "دائن"
+          ]
+        },
+        {
+          "code": "debit",
+          "formes": [
+            "-",
+            "D",
+            "DB",
+            "Debit",
+            "Debtor",
+            "Dr",
+            "Déb",
+            "Débit",
+            "Débiteur",
+            "Débitrice",
+            "Overdrawn",
+            "SD",
+            "debit",
+            "مدين"
+          ]
+        }
+      ],
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["دائن", "مدين"],
+      "reperes_fr": ["Créditeur", "Débiteur", "CR", "DB", "signe -"]
+    },
+    {
+      "code": "solde_intermediaire",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["منقول"],
+      "reperes_fr": [
+        "A reporter",
+        "Brought forward",
+        "Carried forward",
+        "Report",
+        "Solde",
+        "À reporter"
+      ]
+    },
+    {
+      "code": "taux_debiteur",
+      "type": "taux",
+      "expert": "taux",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": [],
+      "reperes_fr": ["TEG", "Taux"]
+    },
+    {
+      "code": "total_credits",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["مجموع الدائن"],
+      "reperes_fr": [
+        "Total credit",
+        "Total credits",
+        "Total crédit",
+        "Total crédits",
+        "Total des crédits",
+        "Totaux"
+      ]
+    },
+    {
+      "code": "total_debits",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Soldes (absents de la table Malica actuelle — à créer)",
+      "reperes_ar": ["مجموع المدين"],
+      "reperes_fr": [
+        "Total debit",
+        "Total debits",
+        "Total des débits",
+        "Total débit",
+        "Total débits",
+        "Total mouvements débit",
+        "Totaux"
+      ]
+    },
+    {
+      "code": "tva_sur_commissions",
+      "type": "montant",
+      "expert": "montant",
+      "parcelle": "Arrêté d'intérêts, frais et taxes",
+      "reperes_ar": ["الأداء على القيمة المضافة"],
+      "reperes_fr": ["TVA"]
+    }
+  ],
+  "preuves": [
+    {
+      "code": "P01",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "fermeture"
+      }
+    },
+    {
+      "code": "P02",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "totaux"
+      }
+    },
+    {
+      "code": "P03",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "solde_progressif"
+      }
+    },
+    {
+      "code": "P04",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "report"
+      }
+    },
+    {
+      "code": "P07",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "periode"
+      }
+    },
+    {
+      "code": "P12",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "un_seul_sens",
+        "lignes": {
+          "lien": "ligne_lien_piece",
+          "sens": "ligne_sens",
+          "debit": "ligne_debit",
+          "solde": "ligne_solde_apres",
+          "cheque": "ligne_numero_cheque",
+          "credit": "ligne_credit",
+          "nature": "ligne_nature",
+          "libelle": "ligne_libelle",
+          "montant": "ligne_montant",
+          "reference": "ligne_reference",
+          "complement": "ligne_libelle_complementaire",
+          "date_valeur": "ligne_date_valeur",
+          "date_operation": "ligne_date_operation"
+        },
+        "soldes": {
+          "final": "solde_final",
+          "initial": "solde_initial",
+          "date_final": "solde_final_date",
+          "sens_final": "solde_final_sens",
+          "date_initial": "solde_initial_date",
+          "sens_initial": "solde_initial_sens",
+          "intermediaire": "solde_intermediaire"
+        },
+        "totaux": {
+          "debits": "total_debits",
+          "nombre": "nombre_operations",
+          "credits": "total_credits"
+        },
+        "en_tete": {
+          "rib": "compte_rib",
+          "date": "date_edition",
+          "banque": "banque_nom"
+        },
+        "periode": {
+          "fin": "periode_fin",
+          "debut": "periode_debut"
+        }
+      }
+    },
+    {
+      "code": "P14",
+      "statut": "defaut_a_valider",
+      "expression": {
+        "op": "releve",
+        "regle": "tva_des_frais",
+        "bareme": "tva",
+        "nature_tva": "tva"
+      }
+    }
+  ]
+}

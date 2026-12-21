@@ -33,8 +33,8 @@ export function VueDeLaLecture({
 }) {
   const { t, locale } = useI18n();
   const lecture = useQuery({
-    queryKey: ["vue-de-la-lecture", pieceId],
-    queryFn: () => office().capture.vueDeLaLecture(pieceId),
+    queryKey: ["vue-de-la-lecture", pieceId, locale],
+    queryFn: () => office().capture.vueDeLaLecture(pieceId, locale),
   });
   const vue = lecture.data;
   // Une pièce lue sans grille n'a rien à relire : son écran dit que le type n'est pas reconnu.
@@ -42,9 +42,10 @@ export function VueDeLaLecture({
 
   const mise = { t, locale, devise, jour };
   const rendre = (x: Parameters<typeof rendreLaValeur>[0]) => rendreLaValeur(x, mise);
-  // « C » et « D » : le sens que la pièce imprime ; toute autre écriture se dit telle quelle.
-  const sens = (s: string | null): string | null =>
-    s === "C" || s === "D" ? t(cle(`pme.vue.sens.${s}`)) : s;
+  // Le sens se dit par le libellé de son code (le référentiel, dans la langue de l'écran) ;
+  // « C » et « D » imprimés tels quels ont leur texte ; toute autre écriture se dit telle quelle.
+  const sens = (x: { sens: string | null; sensLibelle: string | null }): string | null =>
+    x.sensLibelle ?? (x.sens === "C" || x.sens === "D" ? t(cle(`pme.vue.sens.${x.sens}`)) : x.sens);
   const nonLu = t("pme.capture.lu.nonLu");
   const rangeeDit = (n: number) => t(cle(`pme.vue.rangee.${vue.grille}`), { n });
 
@@ -69,7 +70,7 @@ export function VueDeLaLecture({
                   <dt>{t(cle(`pme.vue.role.${x.role}`))}</dt>
                   <dd className={rendu === null ? "am" : undefined} data-type={x.type}>
                     {rendu ?? nonLu}
-                    {rendu !== null && sens(x.sens) ? <small> ({sens(x.sens)})</small> : null}
+                    {rendu !== null && sens(x) ? <small> ({sens(x)})</small> : null}
                   </dd>
                 </div>
               );

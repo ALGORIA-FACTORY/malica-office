@@ -80,13 +80,13 @@ describe("la pièce typée", { skip: !BASE }, () => {
     );
   });
 
-  it("relevé : l'en-tête du moteur est gardé, les phrases le complètent, les lignes s'ajoutent", () => {
+  it("relevé : l'en-tête du moteur est gardé, le solveur du relevé le complète, les lignes s'ajoutent", () => {
     const t = lire("releve_bancaire", "releve-credits");
     assert.equal(t.champs["solde_initial"]?.statut, "prouve");
     assert.equal(t.champs["solde_initial"]?.valeur, "60991172");
     assert.equal(t.champs["periode_fin"]?.valeur, "2026-03-31");
     assert.equal(t.rangees.length, 7);
     assert.equal(t.rangees[3]!["ligne_lien_piece"]?.valeur, "0711");
-    assert.equal(t.fermeture?.statut, "prouve");
+    assert.equal(t.releve?.statut, "prouve");
   });
 });

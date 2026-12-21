@@ -541,6 +541,7 @@
       "anneesCourtesEnLettres": false,
       "suffixesOrdinaux": ["er", "re", "st", "nd", "rd", "th"],
       "ordresEnLettres": ["jma", "mja"],
+      "joursMoisSansAnnee": true,
       "mois": {
         "Apr": 4,
         "April": 4,
@@ -2171,6 +2172,20 @@
       "hauteur": 1.2
     },
     "pagesMax": 5,
+    "clesDeControle": [
+      {
+        "kind": "iban",
+        "algorithme": "iso7064_mod97_10",
+        "modulo": 97,
+        "effet": "bloque"
+      },
+      {
+        "kind": "rib",
+        "algorithme": "cle_rib_mod97",
+        "modulo": 97,
+        "effet": "avertit"
+      }
+    ],
     "cotes": {
       "lecture": 1600,
       "relecture": 3200

@@ -1191,6 +1191,7 @@ export const en: Dict = {
   "fiche.mf.illisible": "Not found on the card",
   "pme.famille.controle.pasTrouve": "Your record: {mf}",
   "fiche.mf.partiel": "Incomplete on the card",
+  "fiche.mf.cases": "Number not read; VAT code, category and branch match",
   "mf.masque.chiffre": "A digit goes here",
   "mf.masque.lettre": "A letter goes here",
   "fiche.mf.surLaCarte": "Card: {mf}",

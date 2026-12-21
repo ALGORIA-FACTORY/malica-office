@@ -142,6 +142,23 @@ describe("la vue d'un relevé", () => {
     expect(debits.textContent).toContain(fr["pme.capture.lu.nonLu"]);
   });
 
+  it("dit le sens codé par son libellé du référentiel, jamais le code brut", async () => {
+    monter({
+      ...RELEVE,
+      groupes: [
+        {
+          code: "soldes",
+          valeurs: [
+            v("solde_initial", "montant", "1000.000", { sens: "credit", sensLibelle: "Créditeur" }),
+          ],
+        },
+      ],
+    });
+    const soldes = await screen.findByRole("group", { name: fr["pme.vue.groupe.soldes"] });
+    expect(soldes.textContent).toContain("(Créditeur)");
+    expect(soldes.textContent).not.toContain("credit)");
+  });
+
   it("montre chaque ligne : date, libellé, montants, solde, numéro de facture", async () => {
     monter(RELEVE);
     const table = await screen.findByRole("table", { name: fr["pme.vue.rangees.releve_bancaire"] });

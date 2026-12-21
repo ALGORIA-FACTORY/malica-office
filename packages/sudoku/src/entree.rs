@@ -171,6 +171,12 @@ pub struct Jeton {
     /// Date ISO rendue par `normalizeDate`, ou `null`.
     #[serde(default)]
     pub date: Option<String>,
+    /// Une date imprimée SANS année (« 03-12 »), rendue `MM-JJ` par l'adaptateur quand la
+    /// convention du pack l'admet (`ref.conventions_de_date.jours_mois_sans_annee`). Son année
+    /// vient d'ailleurs sur la pièce (le relevé : la date de valeur de la ligne, la période),
+    /// jamais du jour où on lit.
+    #[serde(default)]
+    pub jour_mois: Option<String>,
     /// Quand la date s'écrit sur plusieurs jetons d'une rangée (« 13 mai 2026 ») : l'ordinal
     /// du dernier. La date est portée par le premier ; la citation couvre toute la plage.
     #[serde(default)]

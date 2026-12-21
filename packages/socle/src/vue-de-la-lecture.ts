@@ -89,6 +89,8 @@ export interface ChampLuPourLaVue {
   readonly valeur: string | null;
   readonly statut: StatutDuChamp;
   readonly citation?: CitationDeLaVue | null;
+  /** Le libellé de la valeur quand elle est un code de son domaine (le sens d'un solde). */
+  readonly libelle?: string | null;
 }
 
 export interface ValeurDeLaVue {
@@ -97,8 +99,12 @@ export interface ValeurDeLaVue {
   readonly type: string;
   /** Rendue pour l'écran (montant en décimal) ; nulle : non lue. */
   readonly valeur: string | null;
-  /** Le sens du montant tel que la pièce le dit (« C », « D »), ou nul. */
+  /** Le sens du montant tel que la pièce le dit (« C », « D », « credit »), ou nul. */
   readonly sens: string | null;
+  /** Le libellé du sens, quand il est un code de son domaine, dans la langue de l'écran. */
+  readonly sensLibelle: string | null;
+  /** Le libellé de la valeur, quand elle est un code de son domaine (la nature d'une ligne). */
+  readonly libelle: string | null;
   readonly statut: StatutDuChamp | null;
   /** Masquée avant de quitter le serveur : la valeur rendue n'est qu'une fin de chaîne. */
   readonly masquee: boolean;
@@ -186,7 +192,12 @@ export function construireLaVue(
     }
   }
 
-  const valeurDe = (role: RoleDeVue, lu: ChampLuPourLaVue | undefined, sens: string | null) => {
+  const valeurDe = (
+    role: RoleDeVue,
+    lu: ChampLuPourLaVue | undefined,
+    sensLu: ChampLuPourLaVue | undefined,
+  ) => {
+    const sens = sensLu && sensLu.valeur !== null && sensLu.valeur !== "" ? sensLu.valeur : null;
     const brute = lu && lu.valeur !== null && lu.valeur !== "" ? lu.valeur : null;
     const masque = role.masque ?? null;
     const valeur =
@@ -202,15 +213,13 @@ export function construireLaVue(
       type: role.type,
       valeur,
       sens: valeur === null ? null : sens,
+      sensLibelle: valeur === null || sens === null ? null : (sensLu?.libelle ?? null),
+      libelle: valeur === null || masque !== null ? null : (lu?.libelle ?? null),
       statut: lu ? lu.statut : null,
       masquee: valeur !== null && masque !== null,
       domaine: role.domaine ?? null,
       citation: valeur === null ? null : (lu?.citation ?? null),
     } satisfies ValeurDeLaVue;
-  };
-  const brut = (m: Map<string, ChampLuPourLaVue> | undefined, champ: string): string | null => {
-    const v = m?.get(champ)?.valeur;
-    return v === undefined || v === null || v === "" ? null : v;
   };
 
   // Le résumé, par groupes dans l'ordre où ils apparaissent.
@@ -219,8 +228,8 @@ export function construireLaVue(
     const code = role.groupe ?? "";
     let g = groupes.find((x) => x.code === code);
     if (!g) groupes.push((g = { code, valeurs: [] }));
-    const sens = role.sensChamp === null ? null : brut(enTete, role.sensChamp);
-    g.valeurs.push(valeurDe(role, enTete.get(role.champ), sens));
+    const sensLu = role.sensChamp === null ? undefined : enTete.get(role.sensChamp);
+    g.valeurs.push(valeurDe(role, enTete.get(role.champ), sensLu));
   }
 
   // Les rangées : une par rang où quelque chose a été lu.
@@ -229,7 +238,9 @@ export function construireLaVue(
     .sort((a, b) => a - b)
     .map((rang) => {
       const champs = parRang.get(rang)!;
-      const valeurs = rolesDeRangee.map((role) => valeurDe(role, champs.get(role.champ), null));
+      const valeurs = rolesDeRangee.map((role) =>
+        valeurDe(role, champs.get(role.champ), undefined),
+      );
       const statuts = valeurs.map((v) => v.statut);
       const statut: RangeeDeLaVue["statut"] = statuts.includes("signale")
         ? "signale"

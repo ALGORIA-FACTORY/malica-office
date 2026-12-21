@@ -82,30 +82,6 @@ describe("la lecture par motifs", { skip: !BASE }, () => {
     assert.ok(lu.refuses.some((r) => r.champ === "date_assemblee"));
   });
 
-  it("relevé : la période, le numéro, les soldes datés", async () => {
-    const { lu } = await lire("releve_bancaire", "releve-debits");
-    assert.equal(v(lu, "releve_numero"), "01/2026");
-    assert.equal(v(lu, "periode_debut"), "2026-01-01");
-    assert.equal(v(lu, "periode_fin"), "2026-01-31");
-    assert.equal(v(lu, "solde_initial_date"), "2025-12-31");
-    assert.equal(v(lu, "solde_final_date"), "2026-01-31");
-    assert.equal(v(lu, "nombre_operations"), "5");
-  });
-
-  it("relevé au format « 29.879,203 » : le solde final et sa date se lisent aussi", async () => {
-    const { contexte } = await contexteDeLaGrille(pool, "releve_bancaire");
-    const plan = chargerLePlan("releve-credits").map((t) =>
-      t.text === "29 879,203" ? { ...t, text: "29.879,203" } : t,
-    );
-    const lu = lireParLesMotifs(
-      jetonsDuSudoku(plan, deviseDEssai(3), contexte, false),
-      contexte,
-      3,
-    );
-    assert.equal(v(lu, "solde_final_date"), "2026-03-31");
-    assert.equal(v(lu, "solde_final_sens"), "C");
-  });
-
   it("quittance : l'intitulé, le numéro, l'objet", async () => {
     const { lu } = await lire("recu_quittance", "quittance-retenue");
     assert.equal(v(lu, "numero_recu"), "Q-NS-2026-0001");

@@ -16,6 +16,13 @@ Les sept points du plan du lot 1 (11 decembre 2026) :
   6. chaque lecture a la forme dite, et `arabe` sans modele le dit ;
   7. une borne au-dessus du plafond y est ramenee, et la reponse le dit.
 
+Et ceux du 19 decembre 2026 (carte DGI, releve photographie sur fond sombre) :
+
+  8. la feuille se cadre avant la borne seulement quand elle se voit avec assurance, sans
+     couper d'encre, et la relecture cadree tombe juste (<= 0,5 px) ;
+  9. `effacer_traits` efface les filets continus du tableau sans toucher aux caracteres ;
+ 10. `/relire` avec `detecter` rend, par boite, des lignes dont la boite est dans la page.
+
 Toutes les images sont FICTIVES, dessinees ici : aucune piece reelle.
 """
 
@@ -226,11 +233,139 @@ def contrat_7_le_plafond() -> None:
     print(f"contrat 7 : une borne au-dessus de {r.COTE_PLAFOND} y est ramenee, et dite")
 
 
+# ------------------------------------------------- 8. la feuille cadree avant la borne
+
+
+def _geometrie_cadree(octets: bytes, cote_lue: int, cote: int) -> dict:
+    ref, cadre = r._image_et_cadre(octets, cote_lue, True)
+    hd, cadre_hd = r._image_et_cadre(octets, cote, True)
+    assert cadre == cadre_hd, "le cadre ne depend pas de la borne"
+    t, (w_p, h_p), eclaircie = r._transformation(ref)
+    sx, sy = hd.shape[1] / ref.shape[1], hd.shape[0] / ref.shape[0]
+    s = max(sx, sy)
+    W, H = max(1, round(w_p * s)), max(1, round(h_p * s))
+    S_photo = numpy.float64([[sx, 0, (sx - 1) / 2], [0, sy, (sy - 1) / 2], [0, 0, 1]])
+    S_page = numpy.float64([[W / w_p, 0, 0], [0, H / h_p, 0], [0, 0, 1]])
+    return {"ref": ref, "hd": hd, "t": t, "lue": (w_p, h_p), "W": W, "H": H, "s": s, "cadre": cadre,
+            "T": S_page @ t @ numpy.linalg.inv(S_photo) if t is not None else None}
+
+
+def _texte_sur_la_table(x: int) -> tuple:
+    """La photo de biais, et un texte clair ecrit sur la table, hors de la feuille, a partir de
+    `x` : `(png, boites du texte normalisees)`."""
+    octets, _ = _photo_de_biais()
+    photo = cv2.imdecode(numpy.frombuffer(octets, numpy.uint8), cv2.IMREAD_COLOR)
+    h, w = photo.shape[:2]
+    boites = []
+    for k in range(6):
+        y = 300 + 450 * k
+        cv2.putText(photo, "N 1234", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 2.2, (235, 235, 235), 5)
+        (tw, th), _ = cv2.getTextSize("N 1234", cv2.FONT_HERSHEY_SIMPLEX, 2.2, 5)
+        boites.append((x / w, (y - th) / h, (x + tw) / w, y / h))
+    return _png(photo), boites
+
+
+def contrat_8_la_feuille_cadree() -> None:
+    # un scan n'a rien a cadrer : la lecture est celle d'avant, a l'octet pres
+    scan = _page_cadree()
+    tableau, cadre = r._image_et_cadre(scan, 1600, True)
+    assert cadre is None and numpy.array_equal(tableau, r._image(scan, 1600)[0]), "un scan ne se cadre pas"
+    # sans la demande, rien ne change
+    octets, cases = _photo_de_biais()
+    assert r._image_et_cadre(octets, 1600, False)[1] is None
+    # une feuille sur une table sombre se cadre, sans couper un seul coin d'encre
+    origine = Image.open(io.BytesIO(octets)).size
+    g = _geometrie_cadree(octets, 1600, 1600)
+    x0, y0, x1, y1 = g["cadre"]
+    for coins in cases:
+        u, v = coins[:, 0] / origine[0], coins[:, 1] / origine[1]
+        assert (u > x0).all() and (u < x1).all() and (v > y0).all() and (v < y1).all(), "encre coupee"
+    # la feuille couvre 80 % de la hauteur de la photo : ses pixels de haut, avant et apres
+    avant = r._image(octets, 1600)[0].shape[0] * 0.8
+    apres = g["ref"].shape[0] * 0.8 / (y1 - y0)
+    assert apres > avant * 1.2, (avant, apres)
+    print(f"contrat 8 : cadre {tuple(round(c, 3) for c in g['cadre'])}, la feuille garde "
+          f"~{apres:.0f} px de haut au lieu de ~{avant:.0f}")
+    # un texte sur la table, hors de la feuille, a gauche ou a droite : jamais coupe
+    for x in (40, 3400):
+        photo, textes = _texte_sur_la_table(x)
+        cadre = r._image_et_cadre(photo, 1600, True)[1]
+        for bx0, by0, bx1, by1 in textes:
+            assert cadre is None or (cadre[0] <= bx0 and cadre[1] <= by0 and bx1 <= cadre[2] and by1 <= cadre[3]), \
+                f"un texte hors feuille a ete coupe : {cadre} contre {(bx0, by0, bx1, by1)}"
+        print(f"contrat 8 : un texte sur la table (x = {x}) reste lu ({'image entiere' if cadre is None else 'dans le cadre'})")
+    # la relecture cadree tombe ou la lecture cadree a vu
+    for cote in (2400, 3200):
+        g = _geometrie_cadree(octets, 1600, cote)
+        assert g["t"] is not None, "la page doit encore etre trouvee dans le cadre"
+        pire = 0.0
+        x0, y0, x1, y1 = g["cadre"]
+        for coins in cases:
+            # le coin dans l'image cadree d'origine, puis dans ses copies bornees
+            cx0, cy0 = round(x0 * origine[0]), round(y0 * origine[1])
+            taille = (round(x1 * origine[0]) - cx0, round(y1 * origine[1]) - cy0)
+            dans_le_cadre = coins - numpy.float64([cx0, cy0])
+            dans_ref = _vers_l_image(dans_le_cadre, taille, (g["ref"].shape[1], g["ref"].shape[0]))
+            lu = cv2.perspectiveTransform(dans_ref[None], g["t"])[0]
+            relu = lu / numpy.float64(g["lue"]) * numpy.float64([g["W"], g["H"]])
+            dans_hd = _vers_l_image(dans_le_cadre, taille, (g["hd"].shape[1], g["hd"].shape[0]))
+            vrai = cv2.perspectiveTransform(dans_hd[None], g["T"])[0]
+            pire = max(pire, float(numpy.abs(relu - vrai).max()))
+        assert pire <= 0.5, f"cadree, a {cote} px, un coin relu tombe a {pire:.3f} px de sa place"
+        decoupes, borne = r._fenetres_en_grand(octets, [[0.45, 0.48, 0.58, 0.50]], 1600, cote, 0.15, True)
+        assert borne == cote and decoupes[0].size > 0
+        print(f"contrat 8 : cadree, a {cote} px, ecart maximal d'un coin {pire:.3f} px <= 0,5")
+    # l'ecran surligne sur la photo recue : le cadre est dans l'homographie
+    t = r._vers_la_photo(None, (100, 200), (100, 200), (0.1, 0.2, 0.6, 0.9))
+    assert numpy.allclose(numpy.float64(t).reshape(3, 3) @ [1, 1, 1], [0.6, 0.9, 1.0])
+
+
+# ------------------------------------------- 9. les traits du tableau effaces
+
+
+def _cellule(avec_traits: bool, y_du_filet: int = 70) -> numpy.ndarray:
+    """Une case de carte fiscale, dessinee : « 0909090S », un filet horizontal qui la traverse a
+    `y_du_filet` (70 : par le bas des chiffres ; 110 : sous eux), entre deux filets verticaux."""
+    p = Image.new("RGB", (620, 120), "white")
+    d = ImageDraw.Draw(p)
+    d.text((40, 22), "0909090S", fill="black", font=ImageFont.load_default(size=64))
+    tableau = numpy.ascontiguousarray(numpy.asarray(p)[:, :, ::-1])
+    if avec_traits:
+        tableau = tableau.copy()
+        cv2.line(tableau, (0, y_du_filet), (619, y_du_filet), (0, 0, 0), 3)
+        cv2.line(tableau, (8, 0), (8, 119), (0, 0, 0), 3)
+        cv2.line(tableau, (610, 0), (610, 119), (0, 0, 0), 3)
+    return tableau
+
+
+def contrat_9_les_traits_effaces() -> None:
+    propre, rayee = _cellule(False), _cellule(True)
+    effacee = r._effacer_traits(rayee)
+    encre = lambda t: cv2.cvtColor(t, cv2.COLOR_BGR2GRAY) < 128
+    traits = encre(rayee) & ~encre(propre)
+    caracteres = encre(propre)
+    restes = float((encre(effacee) & traits).sum()) / float(traits.sum())
+    gardes = float((encre(effacee) & caracteres).sum()) / float(caracteres.sum())
+    assert restes <= 0.05, f"{restes:.1%} des filets restent"
+    # le filet traverse les chiffres : ce qui est SOUS le filet ne se distingue pas du filet, le
+    # reste du caractere est garde, recolle de part et d'autre
+    assert gardes >= 0.95, f"seulement {gardes:.1%} de l'encre des caracteres gardee"
+    # un filet qui ne touche aucun caractere : les caracteres restent au pixel pres
+    a_cote = r._effacer_traits(_cellule(True, 110))
+    assert numpy.array_equal(encre(a_cote) & caracteres, caracteres), "un caractere a ete touche"
+    assert float((encre(a_cote) & ~caracteres).sum()) <= 0.05 * float((encre(_cellule(True, 110)) & ~caracteres).sum())
+    # une case sans filet ne change pas
+    assert numpy.array_equal(r._effacer_traits(propre), propre), "une case sans filet a change"
+    print(f"contrat 9 : filets effaces ({restes:.1%} restent), caracteres gardes a {gardes:.1%}")
+
+
 def geometrie() -> None:
     contrat_2_le_refactor_est_neutre()
     contrat_3_la_relecture_tombe_juste()
     contrat_4_le_fond_est_coherent()
     contrat_7_le_plafond()
+    contrat_8_la_feuille_cadree()
+    contrat_9_les_traits_effaces()
 
 
 # ------------------------------------------------- 1, 5, 6 : le service, ses modeles
@@ -298,6 +433,17 @@ def service() -> None:
     if lecteur.arabe is not None:
         assert s._relire(lecteur, octets, boites[:1], 1600, 3200, True)["arabe"] is True
     print("contrat 6 :", [l["texte"] for l in en_grand["lectures"]])
+
+    # 10. /relire avec detecter (et effacer_traits) : des lignes, chacune avec sa boite dans la page
+    deux = s._relire(lecteur, octets, [[0.0, 0.0, 1.0, 1.0]], 1600, 3200, False, False, True, True)
+    lecture = deux["lectures"][0]
+    assert {"texte", "confiance", "lignes"} <= set(lecture), lecture
+    assert len(lecture["lignes"]) >= 2, lecture
+    for l in lecture["lignes"]:
+        assert len(l["boite"]) == 4 and all(0.0 <= v <= 1.0 for v in l["boite"]), l
+    assert lecture["lignes"][0]["boite"][1] < lecture["lignes"][-1]["boite"][1], "de haut en bas"
+    assert any("234" in l["texte"] for l in lecture["lignes"]), lecture
+    print("contrat 10 :", [l["texte"] for l in lecture["lignes"]])
     s._libres.put(lecteur)
 
 

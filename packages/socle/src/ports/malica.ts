@@ -255,6 +255,11 @@ export interface CarteLue {
   regime_tva: string | null;
   cloture_exercice: string | null;
   field_confidence: Record<string, number>;
+  /**
+   * Les cases du matricule relues une à une (`carte_fiscale.v1`, ajout facultatif du 19 décembre
+   * 2026) : la clé et chaque groupe du format retenus, ou `null`.
+   */
+  matricule_cases?: { cle: string | null; groupes: (string | null)[] } | null;
 }
 
 export interface LectureDeCarte {

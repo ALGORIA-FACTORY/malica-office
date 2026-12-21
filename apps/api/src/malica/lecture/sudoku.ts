@@ -35,8 +35,9 @@
  */
 
 import { grilleDeLaPiece, type ReglesDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
-import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import { lireLaPieceTypee, OP_DU_RELEVE, type PieceTypee } from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
+import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
@@ -47,6 +48,7 @@ import {
   type Connus,
   type EntreeDuSudoku,
   type Grille,
+  type EntreeDuReleve,
   type JetonDuSudoku,
   type LectureDeMontant,
   type LexiqueDesLignes,
@@ -98,6 +100,7 @@ import {
 import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import {
   octetsDuDataUrl,
+  type BornesDeLecture,
   type PageLue,
   type Releve,
   type VisionRead,
@@ -459,6 +462,21 @@ export interface ContexteDuSudoku {
    */
   readonly coteDeLecture: number;
   /**
+   * Cadrer la feuille avant la borne quand le type est connu avant la lecture
+   * (`ref.grilles.cadrer_la_feuille`, la carte fiscale). Absent : l'image est lue entière.
+   */
+  readonly cadrerLaFeuille?: boolean;
+  /**
+   * Les premières pages d'un PDF relues en image pour cette grille (`ref.grilles.pages_max`,
+   * vingt pour un relevé), sinon celles du pack (`lecture.pages_max`).
+   */
+  readonly pagesMax?: number;
+  /**
+   * Ce que la base dit des relevés, quand la grille a un solveur de relevé (`op: releve`) :
+   * natures d'opération, banques par leur code, mots d'une enseigne de banque.
+   */
+  readonly releve?: Pick<EntreeDuReleve, "natures" | "banques" | "mots_de_banque">;
+  /**
    * Ce que l'écriture exige de prouvé pour lire la pièce SANS AUCUN MODÈLE
    * (`ref.lecture_sans_ia`). Absent ou vide : la porte ne s'ouvre jamais.
    */
@@ -523,8 +541,13 @@ export async function lireLeContexteDuSudoku(
   jour: string,
 ): Promise<ContexteDuSudoku> {
   if (dateDeLaPiece(jour, null) === null) throw new Error(`sudoku : jour illisible : ${jour}`);
-  const { rows: grilles } = await db.query<{ id: string; cote_de_lecture: number | null }>(
-    `select id, cote_de_lecture from ref_grilles_v
+  const { rows: grilles } = await db.query<{
+    id: string;
+    cote_de_lecture: number | null;
+    cadrer_la_feuille: boolean;
+    pages_max: number | null;
+  }>(
+    `select id, cote_de_lecture, cadrer_la_feuille, pages_max from ref_grilles_v
       where pack_version_id = $1 and code = $2
         and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
     [packId, grilleCode, jour],
@@ -719,6 +742,11 @@ export async function lireLeContexteDuSudoku(
     ),
   ]);
   const titresDesGrilles = titres.rows.filter((t) => t.domaine !== "date_hors_piece");
+  const releve = preuves.rows.some(
+    (p) => (p.expression as { op?: string } | null)?.op === OP_DU_RELEVE,
+  )
+    ? await lireLeLexiqueDuReleve(db, packId, jour)
+    : undefined;
 
   const param = (code: string): number => {
     const v = params.rows.find((r) => r.code === code)?.value_num;
@@ -846,6 +874,9 @@ export async function lireLeContexteDuSudoku(
     formesJuridiques: formes.rows.map((f) => f.code),
     regles,
     coteDeLecture: grilles[0]!.cote_de_lecture ?? regles.cotes.lecture,
+    cadrerLaFeuille: grilles[0]!.cadrer_la_feuille,
+    pagesMax: grilles[0]!.pages_max ?? regles.pagesMax,
+    ...(releve ? { releve } : {}),
     exigencesSansIa: sansIa.rows,
     titresDeGrille: titresDesGrilles.map(({ grille, forme }) => ({ grille, forme })),
     reglesDuTitre: {
@@ -891,6 +922,40 @@ export async function lireLeContexteDuSudoku(
         ? lexiqueDesLignes(lexique.rows)
         : {}),
     },
+  };
+}
+
+/**
+ * Ce que la base dit des relevés au jour dit : les natures d'opération
+ * (`ref.natures_operations_bancaires`), les banques par leur code (`ref.banques`) et les mots
+ * d'une enseigne de banque (domaine `mot_de_banque`). Rien n'est écrit ici (R4).
+ */
+async function lireLeLexiqueDuReleve(
+  db: Requete,
+  packId: string,
+  jour: string,
+): Promise<NonNullable<ContexteDuSudoku["releve"]>> {
+  const enVigueur = `pack_version_id = $1
+          and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)`;
+  const [natures, banques, mots] = await Promise.all([
+    db.query<{ code: string; soumise_a_tva: boolean }>(
+      `select distinct on (code) code, soumise_a_tva from ref.natures_operations_bancaires
+        where ${enVigueur} order by code, valid_from desc`,
+      [packId, jour],
+    ),
+    db.query<{ code: string; nom: string; enseignes: string[] }>(
+      `select distinct on (code_banque) code_banque as code, nom, enseignes from ref.banques
+        where ${enVigueur} order by code_banque, valid_from desc`,
+      [packId, jour],
+    ),
+    db.query<{ forme: string }>(
+      `select forme from ref_valeurs_des_domaines_v where domaine = 'mot_de_banque' order by forme`,
+    ),
+  ]);
+  return {
+    natures: natures.rows,
+    banques: banques.rows,
+    mots_de_banque: mots.rows.map((m) => m.forme),
   };
 }
 
@@ -1646,17 +1711,43 @@ export interface ChampsLusAInscrire {
  */
 const LETTRE_DISCORDANTE = "lettre_de_controle_discordante";
 
+/** L'avertissement d'une clé d'identifiant bancaire discordante (`ref.avertissements_de_lecture`). */
+const CLE_DISCORDANTE = "cle_de_controle_discordante";
+
+/** L'avertissement d'une pièce dont des pages ne sont pas lues (`ref.avertissements_de_lecture`). */
+const LECTURE_TRONQUEE = "lecture_tronquee";
+
 function avertissementDe(
   champ: string,
   valeur: string | null,
   contexte: Pick<ContexteDuSudoku, "grille" | "regles">,
-): { avertissement?: string } {
+): { avertissement?: string; bloque?: true } {
   const format = contexte.grille.champs.find((c) => c.code === champ)?.format_code;
-  if (valeur === null || format !== contexte.regles.codeDuMatricule) return {};
+  if (valeur === null || !format) return {};
+  // La clé d'un identifiant bancaire (IBAN, RIB) : discordante, elle avertit, ou bloque si le
+  // pack le dit — la valeur reste montrée, jamais affirmée.
+  const cle = contexte.regles.clesDeControle?.find((c) => c.kind === format);
+  if (cle && cleDeControle(valeur, cle) === "discordante")
+    return { avertissement: CLE_DISCORDANTE, ...(cle.effet === "bloque" ? { bloque: true } : {}) };
+  if (format !== contexte.regles.codeDuMatricule) return {};
   const lu = normaliserMatricule(valeur, contexte.regles.matricule);
   return lettreDeControle(lu, contexte.regles.matricule) === "discordante"
     ? { avertissement: LETTRE_DISCORDANTE }
     : {};
+}
+
+/** Le statut d'un champ lu et son avertissement : une clé qui bloque ne laisse rien d'affirmé. */
+function avecSonAvertissement(
+  champ: string,
+  valeur: string | null,
+  statut: string,
+  contexte: Pick<ContexteDuSudoku, "grille" | "regles">,
+): { statut: string; avertissement?: string } {
+  const { avertissement, bloque } = avertissementDe(champ, valeur, contexte);
+  return {
+    statut: bloque && (statut === "prouve" || statut === "conforme") ? "signale" : statut,
+    ...(avertissement ? { avertissement } : {}),
+  };
 }
 
 export function champsLusAInscrire(
@@ -1675,9 +1766,8 @@ export function champsLusAInscrire(
     rang: place.rang ?? null,
     instance: place.instance ?? null,
     valeur: citations.length > 0 ? valeur : null,
-    statut,
     citations,
-    ...avertissementDe(champ, citations.length > 0 ? valeur : null, contexte),
+    ...avecSonAvertissement(champ, citations.length > 0 ? valeur : null, statut, contexte),
   });
 
   const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
@@ -1808,9 +1898,10 @@ function champsLusDeLaPieceTypee(
       rang,
       instance: null,
       valeur: c.refs.length > 0 ? c.valeur : null,
-      statut: c.statut,
       citations: c.refs,
-      ...avertissementDe(champ, c.refs.length > 0 ? c.valeur : null, contexte),
+      ...(lue.tronque
+        ? { statut: c.statut, avertissement: LECTURE_TRONQUEE }
+        : avecSonAvertissement(champ, c.refs.length > 0 ? c.valeur : null, c.statut, contexte)),
     });
   };
   for (const [champ, c] of Object.entries(lue.champs)) ajouter(champ, c, null);
@@ -2052,6 +2143,12 @@ export interface Sudoku {
    * de facture (`vision.ts`). Ne lève jamais : dans le doute, la chaîne part comme avant.
    */
   grilleHorsFacture(tokens: readonly PageToken[]): Promise<string | null>;
+  /**
+   * LES BORNES DE LECTURE D'UNE GRILLE (19 décembre 2026) : sa cote, son cadrage et ses pages
+   * (`ref.grilles`), au jour de la réception, pour relire sous elles une pièce dont le type ne
+   * s'est connu qu'après la première lecture (`vision.ts`). Ne lève jamais : `null`.
+   */
+  bornesDeLaGrille(grille: string): Promise<BornesDeLecture | null>;
   /**
    * LA RELECTURE SOUS LE TYPE CHOISI (10 décembre 2026) : la personne a changé le type au
    * crayon après la lecture. Le plan déjà relevé se relit par le MOTEUR SEUL sous la grille
@@ -2312,7 +2409,12 @@ export function creerLeSudoku(
     const lues = await relire(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
-      { coteLue: image.cote, cote: resolu.ctx.regles.cotes.relecture, ...(arabe ? { arabe } : {}) },
+      {
+        coteLue: image.cote,
+        cote: resolu.ctx.regles.cotes.relecture,
+        ...(arabe ? { arabe } : {}),
+        ...(image.cadrer ? { cadrer: true } : {}),
+      },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
       return null;
@@ -2407,6 +2509,7 @@ export function creerLeSudoku(
           coteLue: image.cote,
           cote: courant.ctx.regles.cotes.relecture,
           ...(arabe ? { arabe } : {}),
+          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture des cases : second lecteur en panne — ${message(e)}`);
@@ -2555,6 +2658,7 @@ export function creerLeSudoku(
               coteLue: image.cote,
               cote: avant.ctx.regles.cotes.relecture,
               ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
+              ...(image.cadrer ? { cadrer: true } : {}),
             },
           );
         } catch (e: unknown) {
@@ -2583,6 +2687,24 @@ export function creerLeSudoku(
           `relecture des cellules : plan gardé — pièce ${piece.pieceId} : ${message(e)}`,
         );
         return rendre("erreur", tokens, { erreur: e instanceof Error ? e.name : typeof e });
+      }
+    },
+
+    async bornesDeLaGrille(grille) {
+      if (!piece.devise) return null;
+      try {
+        const ctx = await contexteDuJour(piece.recueLe, piece.devise, grille);
+        return {
+          cote: ctx.coteDeLecture,
+          cadrer: ctx.cadrerLaFeuille ?? false,
+          pagesMax: ctx.pagesMax ?? ctx.regles.pagesMax,
+        };
+      } catch (e: unknown) {
+        oublier(piece.recueLe);
+        console.error(
+          `sudoku : bornes de la grille illisibles — pièce ${piece.pieceId} : ${message(e)}`,
+        );
+        return null;
       }
     },
 
@@ -2672,6 +2794,7 @@ export function creerLeSudoku(
             typee.jetons,
             typee.ctx,
             piece.devise.decimales,
+            { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
           lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
           return lecture;

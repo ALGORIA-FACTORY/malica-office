@@ -21,6 +21,18 @@ interface Ligne {
   readonly taille?: number;
   /** Une ligne arabe : les mots se posent de droite à gauche. */
   readonly rtl?: boolean;
+  /**
+   * Une rangée de tableau : chaque cellule posée à son abscisse (son bord gauche, ou son bord
+   * droit pour un montant aligné à droite), comme la couche de texte d'un PDF la rend. Sans
+   * cellules, les mots de `texte` se suivent depuis la marge.
+   */
+  readonly cellules?: readonly Cellule[];
+}
+
+interface Cellule {
+  readonly texte: string;
+  readonly x: number;
+  readonly aDroite?: boolean;
 }
 
 const MARGE = 0.08;
@@ -35,27 +47,63 @@ export function planDesLignes(lignes: readonly Ligne[]): PageToken[] {
   for (const l of lignes) {
     const t = l.taille ?? 1;
     const h = HAUTEUR * t;
-    const mots = l.texte.split(/\s+/u).filter((m) => m !== "");
     const largeur = (m: string) => m.length * LARGEUR_D_UNE_LETTRE * t;
     const espace = LARGEUR_D_UNE_LETTRE * t;
-    let x = l.rtl ? 1 - MARGE : MARGE;
-    for (const m of mots) {
-      const w = largeur(m);
-      const x0 = l.rtl ? x - w : x;
-      plan.push({
-        page: 1,
-        ordinal: plan.length,
-        text: m,
-        x0: Number(x0.toFixed(4)),
-        y0: Number(y.toFixed(4)),
-        x1: Number((x0 + w).toFixed(4)),
-        y1: Number((y + h).toFixed(4)),
-      });
-      x = l.rtl ? x0 - espace : x0 + w + espace;
+    const mots = (texte: string) => texte.split(/\s+/u).filter((m) => m !== "");
+    const cellules: readonly Cellule[] = l.cellules ?? [
+      { texte: l.texte, x: l.rtl ? 1 - MARGE : MARGE, aDroite: l.rtl ?? false },
+    ];
+    for (const c of cellules) {
+      const ms = mots(c.texte);
+      const total = ms.reduce((s, m) => s + largeur(m), 0) + espace * Math.max(ms.length - 1, 0);
+      // Une ligne arabe se pose mot à mot de droite à gauche ; une cellule alignée à droite
+      // garde l'ordre de lecture et finit à son abscisse.
+      let x = l.rtl ? c.x : c.aDroite ? c.x - total : c.x;
+      for (const m of ms) {
+        const w = largeur(m);
+        const x0 = l.rtl ? x - w : x;
+        plan.push({
+          page: 1,
+          ordinal: plan.length,
+          text: m,
+          x0: Number(x0.toFixed(4)),
+          y0: Number(y.toFixed(4)),
+          x1: Number((x0 + w).toFixed(4)),
+          y1: Number((y + h).toFixed(4)),
+        });
+        x = l.rtl ? x0 - espace : x0 + w + espace;
+      }
     }
     y += h + INTERLIGNE;
   }
   return plan;
+}
+
+/** Les abscisses des colonnes d'un extrait de compte : date, libellé, débit et crédit. */
+const COLONNES_D_UN_EXTRAIT = { date: MARGE, libelle: 0.22, debit: 0.7, credit: 0.88 } as const;
+
+/**
+ * Une rangée d'extrait de compte : la date et le libellé à gauche, les montants alignés à droite
+ * sous leur colonne (l'en-tête, lui, se pose au bord gauche de chaque colonne).
+ */
+function tableau(
+  date: string,
+  libelle: string,
+  debit: string,
+  credit: string,
+  montants = true,
+): Ligne {
+  const c = COLONNES_D_UN_EXTRAIT;
+  const ecart = 0.06;
+  return {
+    texte: [date, libelle, debit, credit].filter((t) => t !== "").join(" "),
+    cellules: [
+      { texte: date, x: c.date },
+      { texte: libelle, x: c.libelle },
+      { texte: debit, x: montants ? c.debit : c.debit - ecart, aDroite: montants },
+      { texte: credit, x: montants ? c.credit : c.credit - ecart, aDroite: montants },
+    ].filter((x) => x.texte !== ""),
+  };
 }
 
 export interface PieceJuridique {
@@ -349,34 +397,41 @@ export const PIECES_JURIDIQUES: readonly PieceJuridique[] = [
       { texte: "EXTRAIT DE COMPTE", taille: 1.6 },
       { texte: `Titulaire : ${NOM}` },
       { texte: "Période du 01/10/2026 au 31/10/2026" },
-      { texte: "Date Libellé Débit Crédit" },
-      { texte: "01/10/2026 Ancien solde 5 000,000" },
-      { texte: "05/10/2026 Virement reçu client 2 000,000" },
-      { texte: "12/10/2026 Prélèvement loyer 1 200,000" },
-      { texte: "31/10/2026 Nouveau solde 5 800,000" },
+      tableau("Date", "Libellé", "Débit", "Crédit", false),
+      tableau("01/10/2026", "Ancien solde", "", "5 000,000"),
+      tableau("05/10/2026", "Virement reçu client", "", "2 000,000"),
+      tableau("12/10/2026", "Prélèvement loyer", "1 200,000", ""),
+      tableau("31/10/2026", "Nouveau solde", "", "5 800,000"),
     ],
     verite: {
+      banque_nom: "BANQUE FICTIVE DU SAHEL",
       compte_titulaire_nom: NOM,
       periode_debut: "01/10/2026",
       periode_fin: "31/10/2026",
       solde_initial: "5000.000",
       solde_initial_date: "01/10/2026",
+      // Le sens des soldes est celui de leur colonne : l'ancien et le nouveau solde sous Crédit.
+      solde_initial_sens: "credit",
       solde_final: "5800.000",
       solde_final_date: "31/10/2026",
+      solde_final_sens: "credit",
     },
-    // Aucune colonne de solde : le sens de chaque mouvement se prouve par la fermeture de l'extrait.
+    // Aucune colonne de solde : chaque mouvement a le sens de sa colonne, que la fermeture de
+    // l'extrait confirme (ancien solde + crédits − débits = nouveau solde).
     rangees: [
       {
         ligne_date_operation: "05/10/2026",
         ligne_libelle: "Virement reçu client",
         ligne_credit: "2000.000",
         ligne_sens: "credit",
+        ligne_nature: "virement",
       },
       {
         ligne_date_operation: "12/10/2026",
         ligne_libelle: "Prélèvement loyer",
         ligne_debit: "1200.000",
         ligne_sens: "debit",
+        ligne_nature: "prelevement",
       },
     ],
     attendus: [

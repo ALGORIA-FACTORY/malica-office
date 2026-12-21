@@ -112,9 +112,10 @@ const OU = "components/malica/piece-par-famille";
  * répond pas — garde l'écran commun, inchangé.
  */
 export function EcranSelonLaFamille({ pieceId, commun }: { pieceId: string; commun: ReactNode }) {
+  const { locale } = useI18n();
   const vue = useQuery({
-    queryKey: ["vue-de-la-lecture", pieceId],
-    queryFn: () => office().capture.vueDeLaLecture(pieceId),
+    queryKey: ["vue-de-la-lecture", pieceId, locale],
+    queryFn: () => office().capture.vueDeLaLecture(pieceId, locale),
   });
   if (vue.isPending) return null;
   // Une relecture peut changer la grille (le type choisi) : l'écran repart de zéro.
