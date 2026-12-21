@@ -6,8 +6,13 @@
  * remet au navigateur un jeton d'identité, que l'API vérifie (`POST /auth/google`) avant
  * d'ouvrir la session.
  *
- * Il ne paraît que si le serveur a un identifiant de client Google (`/auth/fournisseurs`), et
- * jamais dans l'application installée : Google refuse sa connexion dans une vue web embarquée.
+ * Il ne paraît que si le serveur a un identifiant de client Google (`/auth/fournisseurs`).
+ *
+ * Dans l'application installée (21 décembre 2026), Google refuse son bouton : une vue web
+ * embarquée n'est pas un navigateur. La même pilule ouvre alors le sélecteur de comptes
+ * d'Android (`coque().identite.google`), qui rend un jeton d'identité émis pour le même client
+ * web : l'API le vérifie par le même chemin (`POST /auth/google`). Une coque trop ancienne pour
+ * avoir le greffon ne montre pas le bouton.
  *
  * Le dessin de l'arrivée (6 décembre 2026) : Google en premier, puis « ou », puis l'e-mail.
  * « ou » ne paraît qu'avec le bouton : sans Google, l'e-mail vient seul. La pilule que l'on voit
@@ -17,7 +22,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { estNatif } from "@/capabilities/coque";
+import { coque, estNatif } from "@/capabilities/coque";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
@@ -110,22 +115,49 @@ export function ContinuerAvecGoogle({
     return () => veille.disconnect();
   }, [client]);
 
+  const natif = estNatif();
+  const [enCours, setEnCours] = useState(false);
+
   useEffect(() => {
-    if (estNatif()) return;
     let actif = true;
     Promise.resolve()
-      .then(() => office().auth.fournisseurs())
-      .then((f) => {
-        if (actif) setClient(f.google);
+      .then(async () => {
+        if (natif && !(await coque().identite.google.disponible())) return null;
+        return (await office().auth.fournisseurs()).google;
+      })
+      .then((id) => {
+        if (actif) setClient(id);
       })
       .catch(() => undefined);
     return () => {
       actif = false;
     };
-  }, []);
+  }, [natif]);
+
+  const connecterRef = useRef(connecter);
+  connecterRef.current = connecter;
+  function connecter(jeton: string) {
+    setErreur(null);
+    return office()
+      .auth.connexionGoogle(jeton, locale)
+      .then(({ nouveau }) => rappel.current(nouveau))
+      .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)));
+  }
+
+  /** Dans la coque : le sélecteur de comptes d'Android, puis la même route que le site. */
+  function choisirLeCompte() {
+    if (!client || enCours) return;
+    setEnCours(true);
+    setErreur(null);
+    coque()
+      .identite.google.jeton(client)
+      .then((jeton) => (jeton ? connecter(jeton) : undefined))
+      .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)))
+      .finally(() => setEnCours(false));
+  }
 
   useEffect(() => {
-    if (!client || !cadre.current) return;
+    if (natif || !client || !cadre.current) return;
     let actif = true;
     chargerGoogle()
       .then(() => {
@@ -136,12 +168,7 @@ export function ContinuerAvecGoogle({
           ux_mode: "popup",
           context: inscription ? "signup" : "signin",
           callback: (reponse) => {
-            if (!reponse.credential) return;
-            setErreur(null);
-            office()
-              .auth.connexionGoogle(reponse.credential, locale)
-              .then(({ nouveau }) => rappel.current(nouveau))
-              .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)));
+            if (reponse.credential) void connecterRef.current(reponse.credential);
           },
         });
         cadre.current.replaceChildren();
@@ -162,20 +189,36 @@ export function ContinuerAvecGoogle({
     return () => {
       actif = false;
     };
-  }, [client, inscription, locale, t, largeur]);
+  }, [natif, client, inscription, locale, largeur]);
 
   if (!client) return null;
   return (
     <>
-      <div className="arv-google" data-connexion-google>
-        {/* La pilule de la maquette, que l'on voit ; le bouton de Google, posé dessus et
+      {natif ? (
+        <button
+          type="button"
+          className="arv-google"
+          data-connexion-google
+          onClick={choisirLeCompte}
+          disabled={enCours}
+          aria-busy={enCours}
+        >
+          <span className="arv-google-visuel">
+            <LogoGoogle />
+            {t("arrivee.google")}
+          </span>
+        </button>
+      ) : (
+        <div className="arv-google" data-connexion-google>
+          {/* La pilule de la maquette, que l'on voit ; le bouton de Google, posé dessus et
             transparent, reçoit le clic et le clavier : la connexion reste la sienne. */}
-        <span className="arv-google-visuel" aria-hidden="true">
-          <LogoGoogle />
-          {t("arrivee.google")}
-        </span>
-        <div ref={cadre} className="arv-google-cadre" />
-      </div>
+          <span className="arv-google-visuel" aria-hidden="true">
+            <LogoGoogle />
+            {t("arrivee.google")}
+          </span>
+          <div ref={cadre} className="arv-google-cadre" />
+        </div>
+      )}
       {erreur && (
         <p role="alert" className="arv-msg" data-ton="erreur">
           {erreur}
