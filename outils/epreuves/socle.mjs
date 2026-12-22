@@ -37,6 +37,18 @@ import { fileURLToPath } from "node:url";
 const MDP_PAR_DEFAUT = "EpreuveMalica2026!";
 export const MDP_EPREUVE = process.env["MALICA_MDP_EPREUVE"] ?? MDP_PAR_DEFAUT;
 
+/**
+ * « Ce jour » au fuseau du processus (YYYY-MM-DD). La CI exporte TZ au fuseau
+ * de la plateforme avant les épreuves ; `toISOString()` resterait en UTC, et
+ * entre 23 h et minuit UTC Tunis est déjà au lendemain (CI de main du
+ * 21 décembre 2026, 23 h 22 UTC : une échéance du jour lue « en retard » par la
+ * base, attendue « à venir » par l'épreuve).
+ */
+export function jourLocal(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 export const COMPTE_DEV = {
   email: "dev@malica.local",
   motDePasse: process.env["MALICA_MDP_DEV"] ?? "DeveloppeurMalica2026!",

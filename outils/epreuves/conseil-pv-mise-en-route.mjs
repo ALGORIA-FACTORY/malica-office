@@ -22,14 +22,14 @@
  * des identités fixes ; ce qui existe déjà est repris tel quel. Un PV envoyé
  * ne s'efface pas (R7) : chaque passage en laisse un de plus, daté du jour.
  */
-import { COMPTE_DEV, creerEpreuve } from "./socle.mjs";
+import { COMPTE_DEV, creerEpreuve, jourLocal } from "./socle.mjs";
 
 const e = creerEpreuve("conseil, PV et mise en route", process.argv[2]);
 
 const PME = { name: "ÉPREUVE CONSEIL SARL", legalId: "9999997C/A/P/000" };
 const INVITEE = { email: "epreuve.assistant@malica.local", role: "assistant" };
 const TITRE_PV = "Épreuve — procès-verbal de restitution";
-const AUJOURDHUI = new Date().toISOString().slice(0, 10);
+const AUJOURDHUI = jourLocal();
 
 /* ------------------------------------------------------ le cabinet, d'abord */
 e.section("Le cabinet");
