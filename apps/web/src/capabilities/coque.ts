@@ -20,6 +20,9 @@
  * import différé, au moment où l'on en a besoin, et jamais dans un navigateur.
  */
 
+import { baseApi } from "../lib/transport/base";
+import { cheminDuLienDApp } from "./liens-de-l-app";
+
 // Forme pointée : Vite la remplace à la compilation (`src/env.d.ts`).
 export const CIBLE_COQUE = import.meta.env.VITE_CIBLE === "coque";
 
@@ -156,6 +159,13 @@ export interface PontCoque {
      * premier auditeur.
      */
     surPartage(rappel: (fichiers: File[]) => void): () => void;
+    /**
+     * Un lien d'app (Android App Links) : un lien https vers l'app web ouvert
+     * sur le téléphone, rendu en chemin d'écran (`liens-de-l-app.ts`). Le lien
+     * qui a LANCÉ l'app est remis au premier auditeur, les suivants au fil de
+     * l'eau.
+     */
+    surLien(rappel: (chemin: string) => void): () => void;
     /** Un raccourci de l'icône (appui long sur l'icône du lanceur). */
     surRaccourci(rappel: (raccourci: Raccourci) => void): () => void;
     /** Les raccourcis de l'icône, dans la langue de l'écran. */
@@ -491,6 +501,18 @@ function pontNatif(): PontCoque {
             });
           });
         }),
+      surLien: (rappel) =>
+        auditeurDiffere(async () => {
+          const { App } = await import("@capacitor/app");
+          const origine = baseApi();
+          const remettre = (lien: string | undefined) => {
+            const chemin = lien ? cheminDuLienDApp(lien, origine) : null;
+            if (chemin) rappel(chemin);
+          };
+          const lancement = await App.getLaunchUrl().catch(() => undefined);
+          remettre(lancement?.url);
+          return App.addListener("appUrlOpen", (evenement) => remettre(evenement.url));
+        }),
       surRaccourci: (rappel) =>
         auditeurDiffere(async () => {
           const { AppShortcuts } = await import("@capawesome/capacitor-app-shortcuts");
@@ -556,6 +578,7 @@ function pontNavigateur(): PontCoque {
     // Ni partage entrant ni icône de lanceur : le glisser-déposer du poste suffit.
     entrees: {
       surPartage: () => () => undefined,
+      surLien: () => () => undefined,
       surRaccourci: () => () => undefined,
       poserLesRaccourcis: async () => undefined,
     },

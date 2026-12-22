@@ -389,6 +389,28 @@ function RootComponent() {
   );
 
   /*
+   * Les liens d'app (Android App Links) : un lien https vers un écran de
+   * Malica, touché dans un e-mail ou un message, ouvre la coque à cet écran
+   * au lieu du navigateur. Le chemin est déjà filtré par la coque
+   * (`liens-de-l-app.ts`) : jamais une autre origine.
+   */
+  useEffect(
+    () =>
+      coque().entrees.surLien((chemin) => {
+        // Même écran déjà ouvert : un nouveau lien (réinitialisation,
+        // invitation, confirmation) porte un nouveau secret dans l'ancre, que
+        // ces écrans ne lisent qu'au montage. On recharge pour le leur donner.
+        const cible = new URL(chemin, window.location.origin);
+        if (cible.pathname === router.state.location.pathname) {
+          window.location.replace(cible.href);
+          return;
+        }
+        router.history.push(chemin);
+      }),
+    [router],
+  );
+
+  /*
    * Le clavier des tablettes et du bureau : `Échap` ferme ce qui est ouvert
    * par-dessus, exactement comme le bouton retour d'Android. Même pile, deux
    * portes.

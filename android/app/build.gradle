@@ -23,6 +23,30 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+/*
+ * L'hôte que chaque saveur sert, lu dans le .env du bundle web qu'elle embarque
+ * (`apps/web/.env.coque-<saveur>`, VITE_API_URL) : une seule adresse, écrite une
+ * fois. Il donne aux liens d'app (Android App Links) le domaine à vérifier et
+ * au Gestionnaire de mots de passe le fichier assetlinks.json à lire. Une
+ * adresse non https (l'émulateur) n'a pas de lien vérifiable : `.invalid`,
+ * nom réservé qui ne résout jamais.
+ */
+def hoteDeLaSaveur(String saveur) {
+    def env = rootProject.file("../apps/web/.env.coque-${saveur}")
+    def ligne = env.exists() ? env.readLines().find { it.startsWith("VITE_API_URL=") } : null
+    def adresse = ligne ? ligne.substring("VITE_API_URL=".length()).trim() : ""
+    return adresse.startsWith("https://") ? new URI(adresse).host : "${saveur}.invalid"
+}
+
+def liensDeLaSaveur(String saveur) {
+    def hote = hoteDeLaSaveur(saveur)
+    return [
+        hote: hote,
+        // Échappé pour aapt : la valeur est écrite telle quelle dans un <string>.
+        declarations: "[{\\\"include\\\": \\\"https://${hote}/.well-known/assetlinks.json\\\"}]",
+    ]
+}
+
 android {
     namespace = "com.algoriafactory.malica"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -56,10 +80,14 @@ android {
         pilote {
             dimension "cible"
             resValue "string", "app_name", "Malica Office"
+            manifestPlaceholders += [hoteDesLiens: liensDeLaSaveur("pilote").hote]
+            resValue "string", "asset_statements", liensDeLaSaveur("pilote").declarations
         }
         prod {
             dimension "cible"
             resValue "string", "app_name", "Malica Office"
+            manifestPlaceholders += [hoteDesLiens: liensDeLaSaveur("prod").hote]
+            resValue "string", "asset_statements", liensDeLaSaveur("prod").declarations
         }
         /*
          * Pour l'émulateur de la CI (Maestro) seulement : le bundle vise l'API
@@ -70,6 +98,8 @@ android {
             dimension "cible"
             applicationIdSuffix ".emulateur"
             resValue "string", "app_name", "Malica (émulateur)"
+            manifestPlaceholders += [hoteDesLiens: liensDeLaSaveur("emulateur").hote]
+            resValue "string", "asset_statements", liensDeLaSaveur("emulateur").declarations
         }
     }
 

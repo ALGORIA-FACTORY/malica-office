@@ -138,3 +138,35 @@ test("le relais de développement couvre toute route de l'API", () => {
     .map((r) => `${r.methode.toUpperCase()} ${r.chemin}`);
   assert.deepEqual(orphelines, [], "routes de app.ts absentes de relais-api.ts");
 });
+
+/*
+ * Les liens d'app et le partage des identifiants (22 décembre 2026) : Android
+ * lit ce fichier pour croire que le domaine et l'app sont au même
+ * propriétaire. Un paquet mal écrit, et rien ne se vérifie, sans erreur.
+ */
+test("assetlinks.json est servi et désigne l'app Android", () => {
+  // `{{.Host}}` est rendu par Caddy (`templates`) : l'hôte de la requête.
+  const gabarit = readFileSync(new URL("infra/caddy/well-known/assetlinks.json", RACINE), "utf8");
+  const liens = JSON.parse(gabarit.replaceAll("{{.Host}}", "pilote.example.test"));
+  const gradle = readFileSync(new URL("android/app/build.gradle", RACINE), "utf8");
+  const paquet = /applicationId\s+"([^"]+)"/.exec(gradle)?.[1];
+  assert.ok(paquet, "applicationId introuvable dans build.gradle");
+  assert.equal(liens.length, 2);
+  const [declaration, site] = liens;
+  // Le site se désigne lui-même : sans cette déclaration, Google ne relie pas
+  // ses identifiants à ceux de l'app (developers.google.com/identity/credential-sharing).
+  assert.deepEqual(site, {
+    relation: ["delegate_permission/common.get_login_creds"],
+    target: { namespace: "web", site: "https://pilote.example.test" },
+  });
+  assert.equal(declaration.target.namespace, "android_app");
+  assert.equal(declaration.target.package_name, paquet);
+  assert.deepEqual([...declaration.relation].sort(), [
+    "delegate_permission/common.get_login_creds",
+    "delegate_permission/common.handle_all_urls",
+  ]);
+  for (const empreinte of declaration.target.sha256_cert_fingerprints) {
+    assert.match(empreinte, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  }
+  assert.match(caddyfile, /handle \/\.well-known\/assetlinks\.json \{[\s\S]*?templates \{/);
+});
