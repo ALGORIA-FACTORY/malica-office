@@ -37,13 +37,13 @@ on:
       # La CIBLE est l'adresse de l'API que le bundle web embarque
       # (`apps/web/.env.coque-<cible>`). La saveur Gradle en découle : `prod`
       # pour la production, `pilote` pour tout le reste — le paquet est le
-      # même, seule l'adresse change. Tant que le serveur pilote n'existe pas,
-      # la piste de test interne tourne sur staging.
+      # même, seule l'adresse change. Le pilote est la cible par défaut : le
+      # staging n'est plus déployé (22 décembre 2026).
       cible:
         description: "Adresse de l'API embarquée : staging, pilote ou prod"
         type: choice
-        options: [staging, pilote, prod]
-        default: staging
+        options: [pilote, prod, staging]
+        default: pilote
       piste:
         description: "Piste Play"
         type: choice
@@ -62,7 +62,7 @@ jobs:
       # Le jeton OIDC que Google Cloud échange contre un accès au compte de service.
       id-token: write
     env:
-      CIBLE: ${{ github.event.inputs.cible || 'staging' }}
+      CIBLE: ${{ github.event.inputs.cible || 'pilote' }}
       SAVEUR: ${{ github.event.inputs.cible == 'prod' && 'prod' || 'pilote' }}
       PISTE: ${{ github.event.inputs.piste || 'internal' }}
       # Le contexte secrets n'est pas lisible dans le `if` d'une étape : on

@@ -85,6 +85,11 @@ lectures\ *)
 remise-a-zero\ *)
   # Comparaison exacte, pas un motif : ni espace de plus, ni suffixe, ni
   # caractère du shell ne passe. La même phrase est revérifiée derrière.
+  # Une phrase par serveur (22 décembre 2026) : celle du staging n'est
+  # acceptée que là, le déployeur revérifie MALICA_ENVIRONNEMENT.
+  if [ "${SSH_ORIGINAL_COMMAND#remise-a-zero }" = "EFFACER-LE-STAGING" ]; then
+    exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --remise-a-zero EFFACER-LE-STAGING
+  fi
   [ "${SSH_ORIGINAL_COMMAND#remise-a-zero }" = "EFFACER-LE-PILOTE" ] || {
     echo "refusé : « remise-a-zero » attend la confirmation exacte, et rien d'autre" >&2
     exit 1

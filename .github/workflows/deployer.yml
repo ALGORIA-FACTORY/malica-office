@@ -28,7 +28,7 @@ on:
       environnement:
         description: "Où"
         type: choice
-        options: [pilote, production]
+        options: [pilote, production, staging]
         default: pilote
       version:
         description: "Étiquette du dépôt (v0.3.1) — vide pour relire le journal"
@@ -43,7 +43,7 @@ on:
         type: string
         required: false
       remise_a_zero:
-        description: "Ou : REMETTRE LE PILOTE À ZÉRO (base, comptes, pièces) — taper EFFACER-LE-PILOTE, tout le reste vide"
+        description: "Ou : REMETTRE À ZÉRO (base, comptes, pièces) — EFFACER-LE-PILOTE (pilote) ou EFFACER-LE-STAGING (staging), tout le reste vide"
         type: string
         required: false
 
@@ -56,6 +56,7 @@ concurrency:
 # trois soient identiques.
 env:
   CONFIRMATION_REMISE_A_ZERO: EFFACER-LE-PILOTE
+  CONFIRMATION_REMISE_A_ZERO_STAGING: EFFACER-LE-STAGING
 
 jobs:
   deployer:
@@ -84,9 +85,13 @@ jobs:
           if [ -n "$REMISE_A_ZERO" ]; then
             # Une liste blanche, pas « différent de production » : un
             # environnement ajouté demain ne devient pas effaçable par défaut.
-            [ "$ENVIRONNEMENT" = pilote ] || { echo "remise à zéro refusée : réservée au pilote, jamais à « $ENVIRONNEMENT »" >&2; exit 1; }
+            case "$ENVIRONNEMENT" in
+            pilote) attendue="$CONFIRMATION_REMISE_A_ZERO" ;;
+            staging) attendue="$CONFIRMATION_REMISE_A_ZERO_STAGING" ;;
+            *) echo "remise à zéro refusée : réservée au pilote et au staging, jamais à « $ENVIRONNEMENT »" >&2; exit 1 ;;
+            esac
             [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "remise à zéro refusée : seule, sans version, journal ni lectures" >&2; exit 1; }
-            [ "$REMISE_A_ZERO" = "$CONFIRMATION_REMISE_A_ZERO" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte" >&2; exit 1; }
+            [ "$REMISE_A_ZERO" = "$attendue" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte pour « $ENVIRONNEMENT »" >&2; exit 1; }
             exit 0
           fi
           if [ -z "$VERSION" ]; then
@@ -272,6 +277,22 @@ jobs:
           printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "remise-a-zero $CONFIRMATION_REMISE_A_ZERO" </dev/null
 
+      # Le staging, avec sa propre phrase. Pas d'instantané Google Cloud ici
+      # (le serveur est chez Hetzner) : le déployeur fait son pg_dump d'abord.
+      - name: Remettre le staging à zéro
+        if: github.event.inputs.remise_a_zero != '' && github.event.inputs.environnement == 'staging'
+        env:
+          CLE: ${{ secrets.DEPLOI_CLE_SSH }}
+          HOTE: ${{ vars.DEPLOI_HOTE }}
+          PORT: ${{ vars.DEPLOI_PORT || '22' }}
+          EMPREINTE: ${{ vars.DEPLOI_EMPREINTE_HOTE }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/deploi
+          chmod 600 ~/.ssh/deploi
+          printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "remise-a-zero $CONFIRMATION_REMISE_A_ZERO_STAGING" </dev/null
+
       - name: Déposer ${{ github.event.inputs.version }}, puis déployer sur ${{ github.event.inputs.environnement }}
         if: github.event.inputs.version != ''
         env:
@@ -282,7 +303,7 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
           JETON: ${{ secrets.GITHUB_TOKEN }}
           # Les secrets d'application, posés dans l'environnement GitHub visé
-          # (pilote ou production), jamais recopiés du staging. Absents, ils
+          # (pilote, production ou staging), jamais recopiés d'un autre. Absents, ils
           # partent vides et le serveur n'y touche pas.
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -302,6 +323,9 @@ jobs:
           # L'environnement visé, retenu dans le .env du serveur : c'est par lui
           # que la remise à zéro reconnaît le pilote (infra/deployer.sh).
           MALICA_ENVIRONNEMENT: ${{ github.event.inputs.environnement }}
+          # Le staging paie au simulateur, comme quand il suivait main ; le
+          # pilote et la production, jamais.
+          PAIEMENT_SIMULATEUR: ${{ github.event.inputs.environnement == 'staging' && 'oui' || 'non' }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$CLE" > ~/.ssh/deploi
@@ -315,9 +339,9 @@ jobs:
           # Le nom, le jeton, puis les secrets d'application, sur l'entrée
           # standard et jamais sur la ligne de commande. Le nom doit être celui
           # du porteur du jeton (voir images.yml).
-          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nMALICA_ENVIRONNEMENT=%s\nPAIEMENT_SIMULATEUR=non\n' \
+          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nMALICA_ENVIRONNEMENT=%s\nPAIEMENT_SIMULATEUR=%s\n' \
             "$GITHUB_ACTOR" "$JETON" "$BREVO_API_KEY" "$ANTHROPIC_API_KEY" "$DEEPSEEK_API_KEY" "$QWEN_API_KEY" "$DOMAINE" "$DOMAINE_ALIAS" \
-            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" "$MALICA_ENVIRONNEMENT" |
+            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" "$MALICA_ENVIRONNEMENT" "$PAIEMENT_SIMULATEUR" |
             ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "deployer $VERSION"
 
   # L'application suit le serveur (le dirigeant, 23 novembre 2026). Le pilote
@@ -327,7 +351,7 @@ jobs:
   # attend lui-même que la CI du commit soit verte.
   application:
     needs: deployer
-    if: github.event.inputs.version != ''
+    if: github.event.inputs.version != '' && github.event.inputs.environnement != 'staging'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -339,3 +363,23 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
           CANAL: ${{ github.event.inputs.environnement }}
         run: gh workflow run ota.yml --repo "$DEPOT" --ref "$VERSION" -f canal="$CANAL"
+
+  # ============================================ LE STAGING SUIT LE PILOTE
+  #
+  # 22 décembre 2026, le dirigeant : le staging (Hetzner) reste, et doit être
+  # « en synchro avec Google Cloud ». Il ne suit donc plus main (images.yml) :
+  # chaque version déployée avec succès sur le pilote y part ensuite, la même
+  # étiquette, par ce même workflow. Son échec ne touche pas le pilote.
+  staging:
+    needs: deployer
+    if: github.event.inputs.version != '' && github.event.inputs.environnement == 'pilote'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Déployer ${{ github.event.inputs.version }} sur le staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: gh workflow run deployer.yml --repo "$DEPOT" --ref main -f environnement=staging -f version="$VERSION"

@@ -29,8 +29,8 @@ on:
       canal:
         description: "Canal Capgo"
         type: choice
-        options: [staging, pilote, production]
-        default: staging
+        options: [pilote, production, staging]
+        default: pilote
 
 jobs:
   # ===================================================== LE PORTAIL, ET POURQUOI
@@ -69,7 +69,7 @@ jobs:
     needs: portail
     runs-on: ubuntu-latest
     env:
-      CANAL: ${{ github.event.inputs.canal || 'staging' }}
+      CANAL: ${{ github.event.inputs.canal || 'pilote' }}
       # Les cartes de sources ne se fabriquent que si Sentry peut les recevoir.
       CARTES: ${{ secrets.SENTRY_AUTH_TOKEN != '' && '1' || '0' }}
     steps:

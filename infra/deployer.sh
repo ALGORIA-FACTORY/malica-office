@@ -53,6 +53,10 @@ ENV=$RACINE/.env
 # avant le suivant ; une épreuve (porte-ssh.test.mjs) exige qu'ils l'écrivent
 # pareil.
 CONFIRMATION_REMISE_A_ZERO=EFFACER-LE-PILOTE
+# 22 décembre 2026 : le staging se remet à zéro lui aussi (le dirigeant veut
+# une base « similaire au pilote »), avec SA phrase. Une phrase par serveur :
+# celle du pilote n'efface jamais le staging, ni l'inverse.
+CONFIRMATION_REMISE_A_ZERO_STAGING=EFFACER-LE-STAGING
 
 # Une valeur du .env du serveur ; la dernière ligne l'emporte, comme pour compose.
 valeur_env() {
@@ -172,7 +176,7 @@ sonder() {
       else
         echo "ATTENTION : Content-Security-Policy absente — Caddy sert-il le Caddyfile du dépôt ?" >&2
       fi
-      docker image prune -f >/dev/null
+      faire_de_la_place
       return 0
     fi
     sleep 2
@@ -182,6 +186,33 @@ sonder() {
   compose ps >&2
   compose logs --tail 40 api web caddy >&2 || true
   exit 1
+}
+
+# ============================================== LE DISQUE NE SE REMPLIT PLUS
+#
+# 22 décembre 2026. Le staging s'est arrêté net : « No space left on device »,
+# avant même que ce script ait pu se recopier. Chaque déploiement laissait
+# derrière lui les images de la version d'avant (`prune -f` n'emporte que les
+# images sans étiquette), le cache de construction et une référence déposée de
+# plus. Après une sonde verte, on garde donc les images d'une semaine et les
+# cinq dernières versions déposées, et l'on dit ce qui reste. Le disque
+# au-delà de 85 % est signalé, jamais bloquant : revenir en arrière reste
+# possible, les images se retirent de GHCR.
+faire_de_la_place() {
+  docker image prune -af --filter "until=168h" >/dev/null 2>&1 || true
+  docker builder prune -af --filter "until=168h" >/dev/null 2>&1 || true
+  local anciennes
+  anciennes=$(git -C "$DEPOT" for-each-ref --sort=-creatordate --format='%(refname)' refs/depose 2>/dev/null | tail -n +6 || true)
+  if [ -n "$anciennes" ]; then
+    printf '%s\n' "$anciennes" | xargs -r -n1 git -C "$DEPOT" update-ref -d
+    git -C "$DEPOT" gc --quiet --prune=now 2>/dev/null || true
+  fi
+  local occupe
+  occupe=$(df -P "$RACINE" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}' || true)
+  echo "▶ disque : ${occupe}% occupé"
+  if [ "${occupe:-0}" -ge 85 ]; then
+    echo "ATTENTION : disque à ${occupe}% — le prochain déploiement pourrait manquer de place" >&2
+  fi
 }
 
 principal() {
@@ -414,7 +445,8 @@ lectures() {
        limit 60"
 }
 
-# Remettre le PILOTE à zéro : une base vide comme neuve, comptes compris.
+# Remettre le PILOTE (ou le staging, avec sa propre phrase) à zéro : une base
+# vide comme neuve, comptes compris.
 #
 # 9 décembre 2026, décision du dirigeant : tout le pilote repart de rien. Il
 # n'existait aucun outil pour le faire, et le serveur n'est joignable que par
@@ -444,23 +476,28 @@ lectures() {
 # lance aussi à la main.
 remise_a_zero() {
   local confirmation="${1:-}"
-  [ "$confirmation" = "$CONFIRMATION_REMISE_A_ZERO" ] || {
+  local attendu
+  if [ "$confirmation" = "$CONFIRMATION_REMISE_A_ZERO" ]; then
+    attendu=pilote
+  elif [ "$confirmation" = "$CONFIRMATION_REMISE_A_ZERO_STAGING" ]; then
+    attendu=staging
+  else
     echo "refusé : la remise à zéro exige la confirmation exacte" >&2
     exit 2
-  }
+  fi
   exiger_env
   local environnement
   environnement=$(valeur_env MALICA_ENVIRONNEMENT)
-  [ "$environnement" = "pilote" ] || {
-    echo "refusé : ce serveur n'est pas le pilote (MALICA_ENVIRONNEMENT=${environnement:-absent} dans $ENV)." >&2
-    echo "     Rien n'est effacé. Sur le pilote, la valeur est posée par deployer.yml ;" >&2
-    echo "     si elle manque, redéployer le pilote (deux fois si la version d'avant" >&2
+  [ "$environnement" = "$attendu" ] || {
+    echo "refusé : ce serveur n'est pas le $attendu (MALICA_ENVIRONNEMENT=${environnement:-absent} dans $ENV)." >&2
+    echo "     Rien n'est effacé. Sur le $attendu, la valeur est posée par deployer.yml ;" >&2
+    echo "     si elle manque, redéployer le $attendu (deux fois si la version d'avant" >&2
     echo "     ne connaissait pas MALICA_ENVIRONNEMENT : c'est elle qui lit l'entrée)." >&2
     exit 4
   }
   verrouiller
 
-  echo "▶ remise à zéro du pilote ($(valeur_env DOMAINE)), version $(valeur_env VERSION)"
+  echo "▶ remise à zéro du $attendu ($(valeur_env DOMAINE)), version $(valeur_env VERSION)"
 
   echo "▶ sauvegarde de la base avant effacement"
   compose exec -T sauvegarde sauvegarder.sh avant-remise-a-zero
@@ -502,7 +539,7 @@ remise_a_zero() {
   sonder "$(valeur_env VERSION)"
 
   echo "▶ comptes dans la base neuve : $(compose exec -T postgres psql -X -qAt -U postgres -d malica -c 'select count(*) from auth.users')"
-  echo "OK  pilote remis à zéro"
+  echo "OK  $attendu remis à zéro"
 }
 
 # ================================== LE SCRIPT NE SE LIT PAS PENDANT QU'IL CHANGE
