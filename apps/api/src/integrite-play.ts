@@ -17,9 +17,10 @@
  * le NUMÉRO du projet Google Cloud lié à l'application dans la Play Console
  * (Protected with Play › Play Integrity API), rendu à l'application avec le
  * défi. Google est interrogé avec l'identité de la MACHINE (22 décembre 2026) :
- * le compte de service de la VM du pilote, lu au serveur de métadonnées
- * (`jetonDeLaMachine`), dans un projet où l'API Play Integrity est activée et
- * qui est lié dans la Play Console. Aucune clé n'existe : rien à garder, rien
+ * le compte de service de la VM du pilote, qui s'emprunte lui-même pour la
+ * seule portée Play Integrity (`jetonDeLaMachine`, IAM Credentials), dans un
+ * projet où les API Play Integrity et IAM Credentials sont activées et qui est
+ * lié dans la Play Console (infra/gcp/pilote.sh). Aucune clé n'existe : rien à garder, rien
  * à faire tourner, rien qui puisse fuir. Hors de Google Cloud (staging), pas
  * de jeton : la route répond « erreur », consignée, et rien n'est refusé.
  * Sans la variable, la route répond « non_configure » et l'application ne

@@ -117,14 +117,24 @@ describe("Google", () => {
     delete process.env["PLAY_INTEGRITE_PROJET"];
   });
 
-  it("s'interroge avec le jeton de la machine, restreint à Play Integrity", async () => {
+  it("s'interroge avec la machine empruntée pour la seule portée Play Integrity", async () => {
     oublierLeJeton();
     const appels: { url: string; init: RequestInit }[] = [];
+    const COMPTE = "malica-pilote@malica-office-algoria.iam.gserviceaccount.com";
     const chercher = (async (url: string, init: RequestInit) => {
       appels.push({ url, init });
       if (url.startsWith("http://169.254.169.254/")) {
         assert.equal((init.headers as Record<string, string>)["Metadata-Flavor"], "Google");
-        return new Response(JSON.stringify({ access_token: "acces", expires_in: 3600 }));
+        if (url.endsWith("/default/email")) return new Response(COMPTE);
+        return new Response(JSON.stringify({ access_token: "machine", expires_in: 3600 }));
+      }
+      if (url.startsWith("https://iamcredentials.")) {
+        return new Response(
+          JSON.stringify({
+            accessToken: "integrite",
+            expireTime: new Date(Date.now() + 3600_000).toISOString(),
+          }),
+        );
       }
       return new Response(
         JSON.stringify({
@@ -137,21 +147,53 @@ describe("Google", () => {
     assert.equal(charge.accountDetails?.appLicensingVerdict, "LICENSED");
     assert.equal(
       appels[0]!.url,
-      "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token?scopes=" +
-        encodeURIComponent("https://www.googleapis.com/auth/playintegrity"),
+      "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token",
     );
-    const dechiffrement = appels[1]!;
+    assert.equal(
+      appels[1]!.url,
+      "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/email",
+    );
+    const emprunt = appels[2]!;
+    assert.equal(
+      emprunt.url,
+      `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(COMPTE)}:generateAccessToken`,
+    );
+    assert.equal(emprunt.init.method, "POST");
+    assert.equal(
+      (emprunt.init.headers as Record<string, string>)["authorization"],
+      "Bearer machine",
+    );
+    assert.deepEqual(JSON.parse(String(emprunt.init.body)), {
+      scope: ["https://www.googleapis.com/auth/playintegrity"],
+      lifetime: "3600s",
+    });
+    const dechiffrement = appels[3]!;
     assert.equal(
       dechiffrement.url,
       `https://playintegrity.googleapis.com/v1/${PAQUET_PLAY}:decodeIntegrityToken`,
     );
     assert.equal(
       (dechiffrement.init.headers as Record<string, string>)["authorization"],
-      "Bearer acces",
+      "Bearer integrite",
     );
-    // Le jeton se garde : un second appel ne repasse pas par la machine.
+    // Le jeton se garde : un second appel ne repasse ni par la machine ni par IAM.
     await dechiffrerLeJeton("jeton-play", chercher);
-    assert.equal(appels.filter((a) => a.url.startsWith("http://169.254")).length, 1);
+    assert.equal(appels.filter((a) => !a.url.startsWith("https://playintegrity.")).length, 3);
+  });
+
+  it("refuse une adresse de compte étrange sans rien emprunter", async () => {
+    oublierLeJeton();
+    const appels: string[] = [];
+    const chercher = (async (url: string) => {
+      appels.push(url);
+      if (url.endsWith("/default/email")) return new Response("x@evil.example/../");
+      return new Response(JSON.stringify({ access_token: "machine", expires_in: 3600 }));
+    }) as typeof fetch;
+    await assert.rejects(dechiffrerLeJeton("jeton-play", chercher), /identité Google Cloud/);
+    assert.equal(
+      appels.some((u) => u.startsWith("https://iamcredentials.")),
+      false,
+    );
   });
 
   it("hors de Google Cloud, échoue sans jeton ni appel à Play", async () => {

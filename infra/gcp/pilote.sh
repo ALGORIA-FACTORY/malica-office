@@ -10,6 +10,10 @@ gcloud services enable iap.googleapis.com billingbudgets.googleapis.com
 gcloud compute instances delete malica-ci-runner --zone=europe-west1-b --quiet || true
 # Dedicated service account (no roles)
 gcloud iam service-accounts describe $SA >/dev/null 2>&1 || gcloud iam service-accounts create $VM --display-name="Malica pilote - no roles"
+# Play Integrity without any key: the VM account mints, for itself only, a token scoped to playintegrity
+# (the metadata server cannot add a scope the VM was not created with). No project role is granted.
+gcloud services enable playintegrity.googleapis.com iamcredentials.googleapis.com
+gcloud iam service-accounts add-iam-policy-binding $SA --quiet --member=serviceAccount:$SA --role=roles/iam.serviceAccountTokenCreator >/dev/null
 # Fixed public address
 gcloud compute addresses describe $VM-ip --region=$R >/dev/null 2>&1 || gcloud compute addresses create $VM-ip --region=$R
 # Firewall: web open, SSH only via Google IAP, drop world-open SSH/RDP
