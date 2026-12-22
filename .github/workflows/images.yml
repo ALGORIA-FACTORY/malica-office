@@ -5,10 +5,10 @@
 # même étiquette que le dépôt — `main` ou `v0.3.1` — plus l'empreinte git.
 #
 # Plus aucun déploiement automatique d'ici. Jusqu'au 22 décembre 2026, chaque
-# poussée sur main redéployait aussi le staging (`deployer main`). Le travail
-# se valide désormais sur le pilote seul (décision du CEO, 15 décembre 2026),
-# et le staging, que plus personne ne regardait, a fini par échouer disque
-# plein (« No space left on device ») en rendant main rouge pour rien.
+# poussée sur main redéployait aussi le staging (`deployer main`), qui a fini
+# disque plein (« No space left on device ») en rendant main rouge. Le
+# dirigeant veut le staging en synchro avec le pilote : il reçoit désormais
+# chaque version déployée sur le pilote (deployer.yml, job « staging »).
 #
 # Le pilote et la production se déploient par deployer.yml, à la main, sur une
 # étiquette, avec l'approbation que l'environnement GitHub exige.

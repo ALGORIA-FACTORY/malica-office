@@ -172,7 +172,7 @@ sonder() {
       else
         echo "ATTENTION : Content-Security-Policy absente — Caddy sert-il le Caddyfile du dépôt ?" >&2
       fi
-      docker image prune -f >/dev/null
+      faire_de_la_place
       return 0
     fi
     sleep 2
@@ -182,6 +182,33 @@ sonder() {
   compose ps >&2
   compose logs --tail 40 api web caddy >&2 || true
   exit 1
+}
+
+# ============================================== LE DISQUE NE SE REMPLIT PLUS
+#
+# 22 décembre 2026. Le staging s'est arrêté net : « No space left on device »,
+# avant même que ce script ait pu se recopier. Chaque déploiement laissait
+# derrière lui les images de la version d'avant (`prune -f` n'emporte que les
+# images sans étiquette), le cache de construction et une référence déposée de
+# plus. Après une sonde verte, on garde donc les images d'une semaine et les
+# cinq dernières versions déposées, et l'on dit ce qui reste. Le disque
+# au-delà de 85 % est signalé, jamais bloquant : revenir en arrière reste
+# possible, les images se retirent de GHCR.
+faire_de_la_place() {
+  docker image prune -af --filter "until=168h" >/dev/null 2>&1 || true
+  docker builder prune -af --filter "until=168h" >/dev/null 2>&1 || true
+  local anciennes
+  anciennes=$(git -C "$DEPOT" for-each-ref --sort=-creatordate --format='%(refname)' refs/depose 2>/dev/null | tail -n +6 || true)
+  if [ -n "$anciennes" ]; then
+    printf '%s\n' "$anciennes" | xargs -r -n1 git -C "$DEPOT" update-ref -d
+    git -C "$DEPOT" gc --quiet --prune=now 2>/dev/null || true
+  fi
+  local occupe
+  occupe=$(df -P "$RACINE" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}' || true)
+  echo "▶ disque : ${occupe}% occupé"
+  if [ "${occupe:-0}" -ge 85 ]; then
+    echo "ATTENTION : disque à ${occupe}% — le prochain déploiement pourrait manquer de place" >&2
+  fi
 }
 
 principal() {
