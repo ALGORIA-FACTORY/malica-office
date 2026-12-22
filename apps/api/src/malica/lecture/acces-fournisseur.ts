@@ -39,7 +39,7 @@ export function estChezGoogle(url: string): boolean {
   }
 }
 
-let jetonEnCache: { valeur: string; expireLe: number } | null = null;
+const jetonsEnCache = new Map<string, { valeur: string; expireLe: number }>();
 
 /**
  * Le secret à présenter au fournisseur, ou `undefined` s'il n'y en a pas — ou s'il ne doit pas
@@ -54,19 +54,40 @@ export async function secretDuFournisseur(
     if (!estUneCleDIa(acces.cleEnv)) return undefined;
     return (deps.env ?? process.env)[acces.cleEnv]?.trim() || undefined;
   }
+  return jetonDeLaMachine(url, deps);
+}
+
+/**
+ * Le jeton du compte de service de la machine (Google Cloud), pour une URL de
+ * `*.googleapis.com` seulement, ou `undefined`. `portee` demande un jeton
+ * restreint à une API (`?scopes=` du serveur de métadonnées) ; sans elle, celui
+ * des portées de la machine. Un jeton par portée, gardé jusqu'à deux minutes de
+ * sa fin. Aucune clé n'existe nulle part : la machine EST l'identité.
+ */
+export async function jetonDeLaMachine(
+  url: string,
+  deps: { portee?: string; fetch?: typeof fetch; maintenant?: () => number } = {},
+): Promise<string | undefined> {
   if (!estChezGoogle(url)) return undefined;
+  const portee = deps.portee ?? "";
   const maintenant = (deps.maintenant ?? Date.now)();
-  if (jetonEnCache && jetonEnCache.expireLe - MARGE_AVANT_EXPIRATION_MS > maintenant)
-    return jetonEnCache.valeur;
+  const garde = jetonsEnCache.get(portee);
+  if (garde && garde.expireLe - MARGE_AVANT_EXPIRATION_MS > maintenant) return garde.valeur;
   try {
-    const r = await (deps.fetch ?? fetch)(JETON_DE_LA_MACHINE, {
+    const adresse = portee
+      ? `${JETON_DE_LA_MACHINE}?scopes=${encodeURIComponent(portee)}`
+      : JETON_DE_LA_MACHINE;
+    const r = await (deps.fetch ?? fetch)(adresse, {
       headers: { "Metadata-Flavor": "Google" },
       signal: AbortSignal.timeout(5_000),
     });
     if (!r.ok) return undefined;
     const j = (await r.json()) as { access_token?: unknown; expires_in?: unknown };
     if (typeof j.access_token !== "string" || typeof j.expires_in !== "number") return undefined;
-    jetonEnCache = { valeur: j.access_token, expireLe: maintenant + j.expires_in * 1000 };
+    jetonsEnCache.set(portee, {
+      valeur: j.access_token,
+      expireLe: maintenant + j.expires_in * 1000,
+    });
     return j.access_token;
   } catch {
     return undefined;
@@ -75,5 +96,5 @@ export async function secretDuFournisseur(
 
 /** Pour les épreuves : oublier le jeton gardé. */
 export function oublierLeJeton(): void {
-  jetonEnCache = null;
+  jetonsEnCache.clear();
 }

@@ -627,15 +627,14 @@ app.post("/integrite/verdict", exigerIdentite, saisieValide(JetonPlay), async (r
   }
   const saisie = res.locals["saisie"] as z.infer<typeof JetonPlay>;
   try {
-    const verdict = lireLeVerdict(
-      await dechiffrerLeJeton(saisie.jeton, attestation.compte),
-      req.utilisateur!.id,
-    );
+    const verdict = lireLeVerdict(await dechiffrerLeJeton(saisie.jeton), req.utilisateur!.id);
     consigner("integrite", verdict.concorde ? "ok" : "refus", { detail: { ...verdict } });
   } catch (erreur) {
-    // Google injoignable ou jeton illisible : noté, et l'appareil reste servi.
+    // Google injoignable, machine sans identité ou jeton illisible : noté (le
+    // message ne porte qu'un code HTTP ou une cause, jamais un jeton), et
+    // l'appareil reste servi.
     consigner("integrite", "erreur", {
-      detail: { erreur: erreur instanceof Error ? erreur.name : "inconnue" },
+      detail: { erreur: erreur instanceof Error ? erreur.message.slice(0, 80) : "inconnue" },
     });
   }
   res.json({ etat: "observe" });

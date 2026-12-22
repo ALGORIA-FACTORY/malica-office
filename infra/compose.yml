@@ -141,6 +141,10 @@ services:
       # « Continuer avec Google » : l'identifiant public du client OAuth (Google Cloud).
       # ABSENT, le bouton ne s'affiche pas et la porte /auth/google répond 404.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Play Integrity, en observation (integrite-play.ts) : le NUMÉRO du projet
+      # Google Cloud lié dans la Play Console. ABSENT, l'application ne demande
+      # rien. Aucune clé : l'API s'appelle avec l'identité de la machine.
+      PLAY_INTEGRITE_PROJET: ${PLAY_INTEGRITE_PROJET:-}
       # Miniatures fabriquees en meme temps, au plus (voir stockage.ts).
       MINIATURES_SIMULTANEES: ${MINIATURES_SIMULTANEES:-2}
       MALICA_VERSION: ${VERSION}

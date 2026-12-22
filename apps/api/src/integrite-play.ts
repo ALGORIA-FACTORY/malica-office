@@ -13,25 +13,28 @@
  * signés d'une clé dérivée du secret des sessions. Il expire au bout de dix
  * minutes et ne vaut que pour la personne qui l'a demandé.
  *
- * Deux variables l'ouvrent, sur le serveur seulement :
- *   - `PLAY_INTEGRITE_COMPTE_DE_SERVICE` : le JSON du compte de service Google
- *     autorisé sur l'API Play Integrity (un secret) ;
- *   - `PLAY_INTEGRITE_PROJET` : le NUMÉRO du projet Google Cloud lié à
- *     l'application dans la Play Console, rendu à l'application avec le défi.
- * Sans l'une ou l'autre, rien n'est vérifié : la route répond « non_configure »
- * et l'application ne demande rien.
+ * Une variable l'ouvre, sur le serveur seulement : `PLAY_INTEGRITE_PROJET`,
+ * le NUMÉRO du projet Google Cloud lié à l'application dans la Play Console
+ * (Protected with Play › Play Integrity API), rendu à l'application avec le
+ * défi. Google est interrogé avec l'identité de la MACHINE (22 décembre 2026) :
+ * le compte de service de la VM du pilote, lu au serveur de métadonnées
+ * (`jetonDeLaMachine`), dans un projet où l'API Play Integrity est activée et
+ * qui est lié dans la Play Console. Aucune clé n'existe : rien à garder, rien
+ * à faire tourner, rien qui puisse fuir. Hors de Google Cloud (staging), pas
+ * de jeton : la route répond « erreur », consignée, et rien n'est refusé.
+ * Sans la variable, la route répond « non_configure » et l'application ne
+ * demande rien.
  */
 import { randomBytes, timingSafeEqual, createHmac } from "node:crypto";
 
-import jwt from "jsonwebtoken";
-
 import { cleDerivee } from "./auth.ts";
+import { jetonDeLaMachine } from "./malica/lecture/acces-fournisseur.ts";
 
 /** Le paquet de l'application sur Google Play. */
 export const PAQUET_PLAY = "com.algoriafactory.malica";
 const DUREE_DU_DEFI_MS = 10 * 60 * 1000;
 const PORTEE = "https://www.googleapis.com/auth/playintegrity";
-const JETONS_GOOGLE = "https://oauth2.googleapis.com/token";
+const DECHIFFRER = `https://playintegrity.googleapis.com/v1/${PAQUET_PLAY}:decodeIntegrityToken`;
 
 function signature(corps: string): string {
   return createHmac("sha256", cleDerivee("integrite-play")).update(corps).digest("base64url");
@@ -63,91 +66,47 @@ export function defiValide(defi: string, userId: string, maintenant = Date.now()
   return maintenant - emisLe >= 0 && maintenant - emisLe <= DUREE_DU_DEFI_MS;
 }
 
-interface CompteDeService {
-  client_email: string;
-  private_key: string;
-}
-
 export interface AttestationPlay {
-  compte: CompteDeService;
   /** Le numéro du projet Google Cloud, que l'application passe à Play. */
   projet: string;
 }
 
 /** Ce qu'il faut pour interroger Google, ou `null` : l'attestation n'est pas ouverte. */
 export function attestationPlay(): AttestationPlay | null {
-  const brut = process.env["PLAY_INTEGRITE_COMPTE_DE_SERVICE"]?.trim();
   const projet = process.env["PLAY_INTEGRITE_PROJET"]?.trim();
-  if (!brut || !projet || !/^\d{1,20}$/.test(projet)) return null;
-  try {
-    const compte = JSON.parse(brut) as Partial<CompteDeService>;
-    return compte.client_email && compte.private_key
-      ? { compte: { client_email: compte.client_email, private_key: compte.private_key }, projet }
-      : null;
-  } catch {
-    return null;
-  }
+  return projet && /^\d{1,20}$/.test(projet) ? { projet } : null;
 }
 
 type Chercher = typeof fetch;
-
-let jetonDAcces: { valeur: string; jusquA: number } | null = null;
-
-async function accesGoogle(compte: CompteDeService, chercher: Chercher): Promise<string> {
-  if (jetonDAcces && jetonDAcces.jusquA > Date.now()) return jetonDAcces.valeur;
-  const maintenant = Math.floor(Date.now() / 1000);
-  const assertion = jwt.sign(
-    {
-      iss: compte.client_email,
-      scope: PORTEE,
-      aud: JETONS_GOOGLE,
-      iat: maintenant,
-      exp: maintenant + 3600,
-    },
-    compte.private_key,
-    { algorithm: "RS256" },
-  );
-  const reponse = await chercher(JETONS_GOOGLE, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }).toString(),
-  });
-  if (!reponse.ok) throw new Error(`accès Google refusé (${reponse.status})`);
-  const corps = (await reponse.json()) as { access_token: string; expires_in?: number };
-  // Une minute de marge : un jeton qui expire pendant l'appel ne sert à rien.
-  jetonDAcces = {
-    valeur: corps.access_token,
-    jusquA: Date.now() + ((corps.expires_in ?? 3600) - 60) * 1000,
-  };
-  return jetonDAcces.valeur;
-}
 
 /** Ce que Play dit du jeton, tel que Google le rend déchiffré. */
 export interface ChargeDIntegrite {
   requestDetails?: { requestPackageName?: string; nonce?: string; timestampMillis?: string };
   appIntegrity?: { appRecognitionVerdict?: string; packageName?: string };
-  deviceIntegrity?: { deviceRecognitionVerdict?: string[] };
+  deviceIntegrity?: {
+    deviceRecognitionVerdict?: string[];
+    recentDeviceActivity?: { deviceActivityLevel?: string };
+    deviceAttributes?: { sdkVersion?: number };
+  };
   accountDetails?: { appLicensingVerdict?: string };
+  environmentDetails?: {
+    playProtectVerdict?: string;
+    appAccessRiskVerdict?: { appsDetected?: string[] };
+  };
 }
 
-/** Fait déchiffrer le jeton par Google. */
+/** Fait déchiffrer le jeton par Google, avec l'identité de la machine. */
 export async function dechiffrerLeJeton(
   jeton: string,
-  compte: CompteDeService,
   chercher: Chercher = fetch,
 ): Promise<ChargeDIntegrite> {
-  const acces = await accesGoogle(compte, chercher);
-  const reponse = await chercher(
-    `https://playintegrity.googleapis.com/v1/${PAQUET_PLAY}:decodeIntegrityToken`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${acces}`, "content-type": "application/json" },
-      body: JSON.stringify({ integrity_token: jeton }),
-    },
-  );
+  const acces = await jetonDeLaMachine(DECHIFFRER, { portee: PORTEE, fetch: chercher });
+  if (!acces) throw new Error("pas d'identité Google Cloud sur cette machine");
+  const reponse = await chercher(DECHIFFRER, {
+    method: "POST",
+    headers: { authorization: `Bearer ${acces}`, "content-type": "application/json" },
+    body: JSON.stringify({ integrity_token: jeton }),
+  });
   if (!reponse.ok) throw new Error(`jeton Play illisible (${reponse.status})`);
   return (
     ((await reponse.json()) as { tokenPayloadExternal?: ChargeDIntegrite }).tokenPayloadExternal ??
@@ -163,6 +122,17 @@ export interface VerdictDIntegrite {
   appareil: "fort" | "certifie" | "basique" | "aucun";
   application: string;
   licence: string;
+  /** Jetons demandés par l'appareil ces dernières heures (`level_1` à `level_4`). */
+  activite: string;
+  /** Android de l'appareil (niveau d'API), 0 s'il n'est pas dit. */
+  android: number;
+  /** Play Protect : `no_issues`, `no_data`, `possible_risk`, `medium_risk`, `high_risk`… */
+  playProtect: string;
+  /**
+   * Applications qui pourraient voir l'écran ou le piloter, par famille et
+   * jamais par nom, séparées par des virgules ; vide s'il n'y en a pas.
+   */
+  risqueDAcces: string;
 }
 
 /** Lit la charge déchiffrée contre le défi attendu. */
@@ -191,17 +161,22 @@ export function lireLeVerdict(
         ? "basique"
         : "aucun";
   const mot = (v: string | undefined) =>
-    v && /^[A-Z_]{1,40}$/.test(v) ? v.toLowerCase() : "inconnu";
+    v && /^[A-Z][A-Z0-9_]{0,39}$/.test(v) ? v.toLowerCase() : "inconnu";
   return {
     concorde: motif === "ok",
     motif,
     appareil,
     application: mot(charge.appIntegrity?.appRecognitionVerdict),
     licence: mot(charge.accountDetails?.appLicensingVerdict),
+    activite: mot(charge.deviceIntegrity?.recentDeviceActivity?.deviceActivityLevel),
+    android: Number.isInteger(charge.deviceIntegrity?.deviceAttributes?.sdkVersion)
+      ? charge.deviceIntegrity!.deviceAttributes!.sdkVersion!
+      : 0,
+    playProtect: mot(charge.environmentDetails?.playProtectVerdict),
+    risqueDAcces: (charge.environmentDetails?.appAccessRiskVerdict?.appsDetected ?? [])
+      .map(mot)
+      .filter((v) => v !== "inconnu")
+      .slice(0, 8)
+      .join(","),
   };
-}
-
-/** Pour les tests : oublie le jeton d'accès gardé. */
-export function oublierLAccesGoogle(): void {
-  jetonDAcces = null;
 }
