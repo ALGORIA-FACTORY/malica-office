@@ -17,3 +17,8 @@ aucun domaine : la cible web est implicitement le domaine qui le sert.
 Servi tel quel par Caddy (`/.well-known/assetlinks.json`, `application/json`,
 sans redirection), voir `../Caddyfile`. Valider avec
 https://developers.google.com/digital-asset-links/tools/generator.
+
+La seconde déclaration désigne le site lui-même (`get_login_creds`, cible
+`web`), comme l'exige Google pour le partage des identifiants. Son adresse est
+rendue par Caddy (`templates`, `{{.Host}}`) : une seule copie sert le pilote,
+la production et le staging, chacun avec son propre hôte.

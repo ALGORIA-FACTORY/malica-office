@@ -397,6 +397,14 @@ function RootComponent() {
   useEffect(
     () =>
       coque().entrees.surLien((chemin) => {
+        // Même écran déjà ouvert : un nouveau lien (réinitialisation,
+        // invitation, confirmation) porte un nouveau secret dans l'ancre, que
+        // ces écrans ne lisent qu'au montage. On recharge pour le leur donner.
+        const cible = new URL(chemin, window.location.origin);
+        if (cible.pathname === router.state.location.pathname) {
+          window.location.replace(cible.href);
+          return;
+        }
         router.history.push(chemin);
       }),
     [router],

@@ -32,6 +32,11 @@
 	handle /.well-known/assetlinks.json {
 		root * /etc/caddy/well-known
 		rewrite * /assetlinks.json
+		# Le site lui-même est une cible (partage des identifiants) : son
+		# adresse est celle de la requête, une seule copie pour tous les hôtes.
+		templates {
+			mime application/json
+		}
 		header Content-Type application/json
 		file_server
 	}
