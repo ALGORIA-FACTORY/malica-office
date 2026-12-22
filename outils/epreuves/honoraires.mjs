@@ -26,6 +26,7 @@ import {
   PME_EPREUVE,
   creerEpreuve,
   estUneInstanceLocale,
+  jourLocal,
   reglerLesNotesDHonoraires,
 } from "./socle.mjs";
 
@@ -80,11 +81,7 @@ function totauxAttendus(lignes, taux, droits) {
 }
 
 /* ------------------------------------------------ les dates */
-const aujourdhui = (() => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-})();
+const aujourdhui = jourLocal();
 const MOIS = aujourdhui.slice(0, 7);
 function plusJours(iso, jours) {
   const d = new Date(`${iso}T00:00:00Z`);

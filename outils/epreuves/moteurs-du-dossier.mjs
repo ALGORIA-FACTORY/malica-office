@@ -12,7 +12,7 @@
  * tel quel, puis éprouvé de nouveau. Aucun montant ne passe par un flottant :
  * les sommes se font en millimes entiers.
  */
-import { COMPTE_DEV, creerEpreuve } from "./socle.mjs";
+import { COMPTE_DEV, creerEpreuve, jourLocal } from "./socle.mjs";
 
 const e = creerEpreuve("les moteurs du dossier", process.argv[2]);
 
@@ -26,7 +26,7 @@ const FICHE = {
   formeJuridique: "morale",
   modeDepot: "electronique",
 };
-const AUJOURDHUI = new Date().toISOString().slice(0, 10);
+const AUJOURDHUI = jourLocal();
 const ANNEE = Number(AUJOURDHUI.slice(0, 4));
 const EXERCICE_PASSE = ANNEE - 1;
 
