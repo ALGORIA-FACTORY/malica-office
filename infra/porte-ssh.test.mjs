@@ -547,6 +547,27 @@ exit 0
       }
     });
 
+    const STAGING =
+      "DOMAINE=staging.exemple.test\nVERSION=v0.0.1\nMALICA_ENVIRONNEMENT=staging\nJWT_SECRET=garde-moi\n";
+
+    it("la phrase du staging n'efface que le staging, et jamais le pilote", () => {
+      for (const env of [
+        PILOTE,
+        "DOMAINE=app.exemple.test\nMALICA_ENVIRONNEMENT=production\n",
+        "MALICA_ENVIRONNEMENT=Staging\n",
+      ]) {
+        const r = remettre(env, "EFFACER-LE-STAGING");
+        assert.equal(r.code, 4, env);
+        assert.match(r.erreur, /n'est pas le staging/, env);
+        assert.deepEqual(r.appels, [], env);
+      }
+      const r = remettre(STAGING, "EFFACER-LE-STAGING");
+      assert.equal(r.code, 0, r.erreur);
+      assert.ok(r.appels.some((a) => /drop database malica with \(force\)/.test(a)));
+      assert.equal(r.env, STAGING, "le .env reste tel quel");
+      assert.match(r.sortie, /OK {2}staging remis à zéro/);
+    });
+
     it("refuse sans la confirmation exacte, même lancé à la main sur le pilote", () => {
       for (const confirmation of ["", "effacer-le-pilote", "EFFACER-LE-PILOTE;id", "oui"]) {
         const r = remettre(PILOTE, confirmation);
@@ -607,6 +628,7 @@ describe("la remise à zéro dans le workflow de déploiement", () => {
     "utf8",
   );
   const phrase = WORKFLOW.match(/^ {2}CONFIRMATION_REMISE_A_ZERO: (\S+)$/m)?.[1];
+  const phraseStaging = WORKFLOW.match(/^ {2}CONFIRMATION_REMISE_A_ZERO_STAGING: (\S+)$/m)?.[1];
 
   /** Le bloc `run: |` d'une étape, désindenté. */
   function etape(nom) {
@@ -625,6 +647,13 @@ describe("la remise à zéro dans le workflow de déploiement", () => {
 
   it("écrit la même phrase que la porte et le déployeur", () => {
     assert.ok(phrase, "CONFIRMATION_REMISE_A_ZERO absente de l'env du workflow");
+    assert.ok(phraseStaging, "CONFIRMATION_REMISE_A_ZERO_STAGING absente de l'env du workflow");
+    assert.notEqual(phraseStaging, phrase);
+    assert.match(
+      DEPLOYEUR_SOURCE,
+      new RegExp(`^CONFIRMATION_REMISE_A_ZERO_STAGING=${phraseStaging}$`, "m"),
+    );
+    assert.match(PORTE_SOURCE, new RegExp(`--remise-a-zero ${phraseStaging}$`, "m"));
     assert.match(DEPLOYEUR_SOURCE, new RegExp(`^CONFIRMATION_REMISE_A_ZERO=${phrase}$`, "m"));
     assert.match(PORTE_SOURCE, new RegExp(`= "${phrase}" \\]`));
     assert.match(PORTE_SOURCE, new RegExp(`--remise-a-zero ${phrase}$`, "m"));
@@ -641,6 +670,7 @@ describe("la remise à zéro dans le workflow de déploiement", () => {
             env: {
               PATH: process.env.PATH,
               CONFIRMATION_REMISE_A_ZERO: phrase,
+              CONFIRMATION_REMISE_A_ZERO_STAGING: phraseStaging,
               VERSION: "",
               JOURNAL: "",
               LECTURES: "",
@@ -656,6 +686,9 @@ describe("la remise à zéro dans le workflow de déploiement", () => {
         }
       };
       assert.equal(jouer({ REMISE_A_ZERO: phrase }), 0);
+      assert.equal(jouer({ REMISE_A_ZERO: phraseStaging, ENVIRONNEMENT: "staging" }), 0);
+      assert.equal(jouer({ REMISE_A_ZERO: phraseStaging, ENVIRONNEMENT: "pilote" }), 1);
+      assert.equal(jouer({ REMISE_A_ZERO: phraseStaging, ENVIRONNEMENT: "production" }), 1);
       for (const cas of [
         { REMISE_A_ZERO: phrase, ENVIRONNEMENT: "production" },
         { REMISE_A_ZERO: phrase, ENVIRONNEMENT: "staging" },

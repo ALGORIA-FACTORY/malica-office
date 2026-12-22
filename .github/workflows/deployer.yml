@@ -43,7 +43,7 @@ on:
         type: string
         required: false
       remise_a_zero:
-        description: "Ou : REMETTRE LE PILOTE À ZÉRO (base, comptes, pièces) — taper EFFACER-LE-PILOTE, tout le reste vide"
+        description: "Ou : REMETTRE À ZÉRO (base, comptes, pièces) — EFFACER-LE-PILOTE (pilote) ou EFFACER-LE-STAGING (staging), tout le reste vide"
         type: string
         required: false
 
@@ -56,6 +56,7 @@ concurrency:
 # trois soient identiques.
 env:
   CONFIRMATION_REMISE_A_ZERO: EFFACER-LE-PILOTE
+  CONFIRMATION_REMISE_A_ZERO_STAGING: EFFACER-LE-STAGING
 
 jobs:
   deployer:
@@ -84,9 +85,13 @@ jobs:
           if [ -n "$REMISE_A_ZERO" ]; then
             # Une liste blanche, pas « différent de production » : un
             # environnement ajouté demain ne devient pas effaçable par défaut.
-            [ "$ENVIRONNEMENT" = pilote ] || { echo "remise à zéro refusée : réservée au pilote, jamais à « $ENVIRONNEMENT »" >&2; exit 1; }
+            case "$ENVIRONNEMENT" in
+            pilote) attendue="$CONFIRMATION_REMISE_A_ZERO" ;;
+            staging) attendue="$CONFIRMATION_REMISE_A_ZERO_STAGING" ;;
+            *) echo "remise à zéro refusée : réservée au pilote et au staging, jamais à « $ENVIRONNEMENT »" >&2; exit 1 ;;
+            esac
             [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "remise à zéro refusée : seule, sans version, journal ni lectures" >&2; exit 1; }
-            [ "$REMISE_A_ZERO" = "$CONFIRMATION_REMISE_A_ZERO" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte" >&2; exit 1; }
+            [ "$REMISE_A_ZERO" = "$attendue" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte pour « $ENVIRONNEMENT »" >&2; exit 1; }
             exit 0
           fi
           if [ -z "$VERSION" ]; then
@@ -271,6 +276,22 @@ jobs:
           chmod 600 ~/.ssh/deploi
           printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "remise-a-zero $CONFIRMATION_REMISE_A_ZERO" </dev/null
+
+      # Le staging, avec sa propre phrase. Pas d'instantané Google Cloud ici
+      # (le serveur est chez Hetzner) : le déployeur fait son pg_dump d'abord.
+      - name: Remettre le staging à zéro
+        if: github.event.inputs.remise_a_zero != '' && github.event.inputs.environnement == 'staging'
+        env:
+          CLE: ${{ secrets.DEPLOI_CLE_SSH }}
+          HOTE: ${{ vars.DEPLOI_HOTE }}
+          PORT: ${{ vars.DEPLOI_PORT || '22' }}
+          EMPREINTE: ${{ vars.DEPLOI_EMPREINTE_HOTE }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/deploi
+          chmod 600 ~/.ssh/deploi
+          printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "remise-a-zero $CONFIRMATION_REMISE_A_ZERO_STAGING" </dev/null
 
       - name: Déposer ${{ github.event.inputs.version }}, puis déployer sur ${{ github.event.inputs.environnement }}
         if: github.event.inputs.version != ''
