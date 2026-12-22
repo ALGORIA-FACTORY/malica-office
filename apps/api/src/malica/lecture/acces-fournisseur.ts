@@ -21,6 +21,15 @@ const HOTE_GOOGLE = /^([a-z0-9-]+\.)*googleapis\.com$/;
 /** Le serveur de métadonnées de Google Cloud, par son adresse : le nom ne se résout pas partout. */
 const JETON_DE_LA_MACHINE =
   "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token";
+/** L'adresse du compte de service de la VM, au même serveur. */
+const COURRIEL_DE_LA_MACHINE =
+  "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/email";
+/** Le seul en-tête que le serveur de métadonnées exige. */
+const METADONNEES = { "Metadata-Flavor": "Google" } as const;
+/** IAM Credentials : où le compte de la VM s'emprunte lui-même pour une portée précise. */
+const EMPRUNT = "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/";
+/** Une adresse de compte de service, rien d'autre ne part dans l'URL d'emprunt. */
+const COURRIEL_DE_COMPTE = /^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/;
 /** Un jeton se renouvelle avant de mourir, pour qu'aucun appel ne parte avec un jeton expiré. */
 const MARGE_AVANT_EXPIRATION_MS = 120_000;
 
@@ -39,7 +48,7 @@ export function estChezGoogle(url: string): boolean {
   }
 }
 
-let jetonEnCache: { valeur: string; expireLe: number } | null = null;
+const jetonsEnCache = new Map<string, { valeur: string; expireLe: number }>();
 
 /**
  * Le secret à présenter au fournisseur, ou `undefined` s'il n'y en a pas — ou s'il ne doit pas
@@ -54,20 +63,73 @@ export async function secretDuFournisseur(
     if (!estUneCleDIa(acces.cleEnv)) return undefined;
     return (deps.env ?? process.env)[acces.cleEnv]?.trim() || undefined;
   }
+  return jetonDeLaMachine(url, deps);
+}
+
+/**
+ * Le jeton du compte de service de la machine (Google Cloud), pour une URL de
+ * `*.googleapis.com` seulement, ou `undefined`. Aucune clé n'existe nulle part :
+ * la machine EST l'identité.
+ *
+ * Sans `portee`, c'est le jeton du serveur de métadonnées, avec les portées
+ * données à la VM (`cloud-platform`). Avec une `portee`, il faut un jeton qui la
+ * PORTE : certaines API n'acceptent que la leur (Play Integrity n'accepte que
+ * `auth/playintegrity`, pas `cloud-platform`), et le serveur de métadonnées ne
+ * rend que des portées déjà données à la VM (doc Compute Engine, « Obtain
+ * specific OAuth2 access tokens »). Le compte de la VM s'emprunte donc lui-même
+ * par IAM Credentials (`generateAccessToken`), sans arrêter la machine : il lui
+ * faut le rôle « Créateur de jetons du compte de service » SUR LUI-MÊME
+ * (infra/gcp/pilote.sh). Un jeton par portée, gardé jusqu'à deux minutes de sa fin.
+ */
+export async function jetonDeLaMachine(
+  url: string,
+  deps: { portee?: string; fetch?: typeof fetch; maintenant?: () => number } = {},
+): Promise<string | undefined> {
   if (!estChezGoogle(url)) return undefined;
+  const portee = deps.portee ?? "";
   const maintenant = (deps.maintenant ?? Date.now)();
-  if (jetonEnCache && jetonEnCache.expireLe - MARGE_AVANT_EXPIRATION_MS > maintenant)
-    return jetonEnCache.valeur;
+  const garde = jetonsEnCache.get(portee);
+  if (garde && garde.expireLe - MARGE_AVANT_EXPIRATION_MS > maintenant) return garde.valeur;
+  const chercher = deps.fetch ?? fetch;
   try {
-    const r = await (deps.fetch ?? fetch)(JETON_DE_LA_MACHINE, {
-      headers: { "Metadata-Flavor": "Google" },
+    if (!portee) {
+      const r = await chercher(JETON_DE_LA_MACHINE, {
+        headers: METADONNEES,
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!r.ok) return undefined;
+      const j = (await r.json()) as { access_token?: unknown; expires_in?: unknown };
+      if (typeof j.access_token !== "string" || typeof j.expires_in !== "number") return undefined;
+      jetonsEnCache.set(portee, {
+        valeur: j.access_token,
+        expireLe: maintenant + j.expires_in * 1000,
+      });
+      return j.access_token;
+    }
+    const base = await jetonDeLaMachine(
+      EMPRUNT,
+      deps.maintenant ? { fetch: chercher, maintenant: deps.maintenant } : { fetch: chercher },
+    );
+    if (!base) return undefined;
+    const e = await chercher(COURRIEL_DE_LA_MACHINE, {
+      headers: METADONNEES,
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!e.ok) return undefined;
+    const courriel = (await e.text()).trim();
+    if (!COURRIEL_DE_COMPTE.test(courriel)) return undefined;
+    const r = await chercher(`${EMPRUNT}${encodeURIComponent(courriel)}:generateAccessToken`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${base}`, "content-type": "application/json" },
+      body: JSON.stringify({ scope: [portee], lifetime: "3600s" }),
       signal: AbortSignal.timeout(5_000),
     });
     if (!r.ok) return undefined;
-    const j = (await r.json()) as { access_token?: unknown; expires_in?: unknown };
-    if (typeof j.access_token !== "string" || typeof j.expires_in !== "number") return undefined;
-    jetonEnCache = { valeur: j.access_token, expireLe: maintenant + j.expires_in * 1000 };
-    return j.access_token;
+    const j = (await r.json()) as { accessToken?: unknown; expireTime?: unknown };
+    const fin = typeof j.expireTime === "string" ? Date.parse(j.expireTime) : Number.NaN;
+    if (typeof j.accessToken !== "string" || !Number.isFinite(fin)) return undefined;
+    jetonsEnCache.set(portee, { valeur: j.accessToken, expireLe: fin });
+    return j.accessToken;
   } catch {
     return undefined;
   }
@@ -75,5 +137,5 @@ export async function secretDuFournisseur(
 
 /** Pour les épreuves : oublier le jeton gardé. */
 export function oublierLeJeton(): void {
-  jetonEnCache = null;
+  jetonsEnCache.clear();
 }

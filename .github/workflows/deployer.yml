@@ -320,6 +320,9 @@ jobs:
           DOMAINE_ALIAS: ${{ vars.DOMAINE_ALIAS }}
           # L'identifiant public du client Google : une variable, rien de secret.
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # Le numéro du projet Google Cloud lié à Play Integrity : une variable,
+          # rien de secret (l'API s'appelle avec l'identité de la machine).
+          PLAY_INTEGRITE_PROJET: ${{ vars.PLAY_INTEGRITE_PROJET }}
           # L'environnement visé, retenu dans le .env du serveur : c'est par lui
           # que la remise à zéro reconnaît le pilote (infra/deployer.sh).
           MALICA_ENVIRONNEMENT: ${{ github.event.inputs.environnement }}
@@ -339,9 +342,9 @@ jobs:
           # Le nom, le jeton, puis les secrets d'application, sur l'entrée
           # standard et jamais sur la ligne de commande. Le nom doit être celui
           # du porteur du jeton (voir images.yml).
-          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nMALICA_ENVIRONNEMENT=%s\nPAIEMENT_SIMULATEUR=%s\n' \
+          printf '%s\n%s\nBREVO_API_KEY=%s\nANTHROPIC_API_KEY=%s\nDEEPSEEK_API_KEY=%s\nQWEN_API_KEY=%s\nDOMAINE=%s\nDOMAINE_ALIAS=%s\nCLICTOPAY_UTILISATEUR=%s\nCLICTOPAY_MOT_DE_PASSE=%s\nFLOUCI_CLE_PUBLIQUE=%s\nFLOUCI_CLE_PRIVEE=%s\nGOOGLE_CLIENT_ID=%s\nMALICA_ENVIRONNEMENT=%s\nPAIEMENT_SIMULATEUR=%s\nPLAY_INTEGRITE_PROJET=%s\n' \
             "$GITHUB_ACTOR" "$JETON" "$BREVO_API_KEY" "$ANTHROPIC_API_KEY" "$DEEPSEEK_API_KEY" "$QWEN_API_KEY" "$DOMAINE" "$DOMAINE_ALIAS" \
-            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" "$MALICA_ENVIRONNEMENT" "$PAIEMENT_SIMULATEUR" |
+            "$CLICTOPAY_UTILISATEUR" "$CLICTOPAY_MOT_DE_PASSE" "$FLOUCI_CLE_PUBLIQUE" "$FLOUCI_CLE_PRIVEE" "$GOOGLE_CLIENT_ID" "$MALICA_ENVIRONNEMENT" "$PAIEMENT_SIMULATEUR" "$PLAY_INTEGRITE_PROJET" |
             ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "deployer $VERSION"
 
   # L'application suit le serveur (le dirigeant, 23 novembre 2026). Le pilote

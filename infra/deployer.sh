@@ -309,6 +309,13 @@ principal() {
           continue
         }
         ;;
+      # 22 décembre 2026 : le numéro du projet Google Cloud lié à Play Integrity.
+      PLAY_INTEGRITE_PROJET)
+        [ -z "$valeur" ] || [[ "$valeur" =~ ^[0-9]{1,20}$ ]] || {
+          echo "KO : PLAY_INTEGRITE_PROJET n'est pas un numéro de projet, ignoré" >&2
+          continue
+        }
+        ;;
       DOMAINE | DOMAINE_ALIAS)
         [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || {
           echo "KO : $nom n'est pas un nom d'hôte, ignoré" >&2
