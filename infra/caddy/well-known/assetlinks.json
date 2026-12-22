@@ -1,0 +1,18 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.algoriafactory.malica",
+      "sha256_cert_fingerprints": [
+        "28:72:9E:B0:16:B2:62:19:AC:A7:B5:86:58:D4:8F:62:BC:CE:73:84:CA:FE:7D:27:73:81:BC:7E:06:77:76:2C",
+        "03:71:1C:51:32:90:42:0A:46:1D:9A:5A:26:65:62:18:D1:FD:85:E4:C0:02:7E:13:80:B8:9B:D0:D1:7F:CC:16",
+        "74:E6:EF:7D:27:29:0D:9D:39:74:87:C3:D9:2D:5E:0B:FE:FA:00:CB:38:F5:19:87:F3:19:82:A5:E1:3B:A1:86",
+        "8D:8E:3D:2E:09:BD:48:88:72:11:E9:DB:A3:09:75:FA:F4:38:27:FF:80:E7:9D:CA:59:EE:DC:5F:18:72:BB:3E"
+      ]
+    }
+  }
+]

@@ -62,10 +62,16 @@ vi.mock("@capawesome/capacitor-app-update", () => ({
     }),
   },
 }));
+const liens = vi.hoisted(() => ({
+  lancement: undefined as undefined | { url: string },
+  auditeur: null as null | ((e: { url: string }) => void),
+}));
 vi.mock("@capacitor/app", () => ({
   App: {
-    addListener: vi.fn(async (_n: string, f: () => void) => {
-      magasin.pause = f;
+    getLaunchUrl: vi.fn(async () => liens.lancement),
+    addListener: vi.fn(async (nom: string, f: (e: { url: string }) => void) => {
+      if (nom === "appUrlOpen") liens.auditeur = f;
+      else magasin.pause = f as () => void;
       return { remove: vi.fn(async () => undefined) };
     }),
   },
@@ -87,6 +93,8 @@ describe("les entrées de la coque Android", () => {
     raccourcis.auditeur = null;
     raccourcis.poses = [];
     Object.assign(magasin, { info: null, etat: null, demarre: 0, termine: 0, pause: null });
+    liens.lancement = undefined;
+    liens.auditeur = null;
   });
   afterEach(() => {
     delete global.Capacitor;
@@ -180,5 +188,31 @@ describe("les entrées de la coque Android", () => {
     magasin.info = { updateAvailability: 1, flexibleUpdateAllowed: true };
     await pont.misesAJour.proposerLaVersionDuMagasin();
     expect(magasin.demarre).toBe(0);
+  });
+  it("un lien d'app ouvre l'écran qu'il désigne, celui du lancement compris", async () => {
+    vi.stubEnv("VITE_API_URL", "https://pilote.example.test");
+    liens.lancement = { url: "https://pilote.example.test/invitation?jeton=abc" };
+    const pont = await pontNatif();
+    const chemins: string[] = [];
+    pont.entrees.surLien((c) => chemins.push(c));
+    await attendre();
+    await attendre();
+    liens.auditeur?.({ url: "https://pilote.example.test/pme/achats#haut" });
+    expect(chemins).toEqual(["/invitation?jeton=abc", "/pme/achats#haut"]);
+    vi.unstubAllEnvs();
+  });
+
+  it("un lien d'une autre origine, ou hors des écrans de l'app, est ignoré", async () => {
+    vi.stubEnv("VITE_API_URL", "https://pilote.example.test");
+    const pont = await pontNatif();
+    const rappel = vi.fn();
+    pont.entrees.surLien(rappel);
+    await attendre();
+    await attendre();
+    liens.auditeur?.({ url: "https://ailleurs.example.test/pme" });
+    liens.auditeur?.({ url: "https://pilote.example.test/auth/google" });
+    liens.auditeur?.({ url: "https://pilote.example.test/pmeX" });
+    expect(rappel).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 });

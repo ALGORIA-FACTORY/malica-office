@@ -28,6 +28,34 @@
             </intent-filter>
 
             <!--
+                Liens d'app (Android App Links) : un lien vers l'app web — e-mail
+                d'invitation, de confirmation d'adresse, de réinitialisation, lien
+                d'une pièce partagé par le cabinet — ouvre l'app installée au lieu
+                du navigateur. L'hôte est celui de la saveur (`build.gradle`,
+                `hoteDesLiens`) ; Android le vérifie contre
+                https://<hôte>/.well-known/assetlinks.json (`infra/caddy/well-known`).
+                Les chemins sont les écrans de l'app, et eux seuls : la connexion
+                Google, le paiement et l'API restent au navigateur. La liste est
+                celle de `apps/web/src/capabilities/liens-de-l-app.ts`, qu'une
+                épreuve compare à celle-ci.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${hoteDesLiens}" />
+                <data android:pathPrefix="/pme" />
+                <data android:pathPrefix="/cabinet" />
+                <data android:pathPrefix="/office" />
+                <data android:pathPrefix="/mon-espace" />
+                <data android:pathPrefix="/onboarding" />
+                <data android:pathPrefix="/invitation" />
+                <data android:pathPrefix="/confirmer-adresse" />
+                <data android:pathPrefix="/reinitialiser" />
+            </intent-filter>
+
+            <!--
                 « Partager vers Malica » : une facture reçue sur WhatsApp, un PDF
                 de Gmail, une photo de la Galerie arrivent dans l'app en deux
                 gestes. Images et PDF seulement, ce que la capture sait lire.
@@ -56,6 +84,14 @@
             </intent-filter>
 
         </activity>
+
+        <!--
+            Partage des identifiants avec le site (Gestionnaire de mots de passe
+            de Google) : le fichier assetlinks.json de l'hôte de la saveur.
+        -->
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
 
         <!--
             La langue choisie dans les réglages d'Android, gardée par AppCompat
