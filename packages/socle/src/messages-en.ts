@@ -5157,7 +5157,7 @@ export const en: Dict = {
   "tour.integrite.sous":
     "Play Integrity checks from the last 30 days, observe-only: no device is ever refused. One check per device per day, after sign-in.",
   "tour.integrite.aucun": "No check received in the last 30 days.",
-  "tour.integrite.compte": "{ok} passed · {refus} failed · {erreur} errors",
+  "tour.integrite.compte": "Passed: {ok} · Failed: {refus} · Errors: {erreur}",
   "tour.integrite.issue.ok": "Passed",
   "tour.integrite.issue.refus": "Failed",
   "tour.integrite.issue.erreur": "Error",

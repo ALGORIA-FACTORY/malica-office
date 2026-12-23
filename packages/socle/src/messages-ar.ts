@@ -4924,7 +4924,7 @@ export const ar: Dict = {
   "tour.integrite.sous":
     "فحوصات Play Integrity خلال آخر 30 يومًا، للمراقبة فقط: لا يُرفض أي جهاز أبدًا. فحص واحد لكل جهاز في اليوم، بعد تسجيل الدخول.",
   "tour.integrite.aucun": "لم يصل أي فحص خلال آخر 30 يومًا.",
-  "tour.integrite.compte": "{ok} مطابقة · {refus} غير مطابقة · {erreur} أعطال",
+  "tour.integrite.compte": "مطابقة: {ok} · غير مطابقة: {refus} · أعطال: {erreur}",
   "tour.integrite.issue.ok": "مطابق",
   "tour.integrite.issue.refus": "غير مطابق",
   "tour.integrite.issue.erreur": "عطل",

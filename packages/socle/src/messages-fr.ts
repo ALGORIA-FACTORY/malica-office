@@ -5288,7 +5288,7 @@ export const fr = {
   "tour.integrite.sous":
     "Les contrôles Play Integrity des 30 derniers jours, en observation : aucun appareil n'est jamais refusé. Un contrôle par jour et par appareil, après la connexion.",
   "tour.integrite.aucun": "Aucun contrôle reçu ces 30 derniers jours.",
-  "tour.integrite.compte": "{ok} conformes · {refus} non conformes · {erreur} en panne",
+  "tour.integrite.compte": "Conformes : {ok} · Non conformes : {refus} · Pannes : {erreur}",
   "tour.integrite.issue.ok": "Conforme",
   "tour.integrite.issue.refus": "Non conforme",
   "tour.integrite.issue.erreur": "Panne",
