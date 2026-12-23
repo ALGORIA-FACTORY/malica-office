@@ -4,9 +4,8 @@
 //! s'imprime trois fois : en tête (« MONTANT DE L'AVOIR »), sous « Total HT » et sous « Total de
 //! l'avoir ». La base du taux nul se citait sur le plus bas, le total de l'avoir, que le TTC cite
 //! aussi : la garde du jeton partagé (apps/api) refusait alors toute la pièce. Son numéro,
-//! imprimé sous le grand titre « Avoir » sans libellé, ne se lisait pas : « Avoir » n'était pas
-//! un titre de la grille, et le montant imprimé en grand à droite fait une rangée entre le titre
-//! et le numéro. Réplique fictive :
+//! imprimé sous le grand titre « Avoir » sans libellé, ne se lisait pas : le montant imprimé en
+//! grand à droite fait une rangée entre le titre et le numéro. Réplique fictive :
 //! la géométrie est celle de la pièce, aucun nom, montant ni numéro n'en vient.
 
 mod commun;
@@ -83,7 +82,10 @@ fn la_base_du_taux_nul_ne_partage_pas_le_jeton_du_ttc() {
 
 #[test]
 fn le_numero_sous_le_titre_avoir_est_le_numero() {
-    let (g, p) = jeux::en_base();
+    let (mut g, p) = jeux::en_base();
+    // « Avoir » est un titre de la grille de l'avoir (`grille_du_titre`) : la réplique le donne à
+    // la grille facture du jeu, la seule relevée.
+    g["titres"].as_array_mut().unwrap().push(json!("Avoir"));
     let connus = json!({"dossier": {"matricule": MATRICULE, "raison_sociale": "ACME"}});
     let (outs, _) = par_variante_selon(&replique(), &g, &p, Some(&connus), true);
     let n = &la_piece(&outs)["champs"]["numero_facture"];
