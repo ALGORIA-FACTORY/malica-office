@@ -1452,13 +1452,15 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         let best = occ.iter().max_by(|a, b| {
             let ja = &entree.jetons[a.jeton];
             let jb = &entree.jetons[b.jeton];
-            let ka = (
-                plan.ancre(a.jeton, &reperes[champ], None, false),
-                a.forte,
-                ja.page,
-            );
+            // Un libellé de plusieurs mots (« Total HT ») se lit sur les mots voisins : la couche
+            // de texte d'un PDF rend un mot par jeton, et lu sur le seul voisin (« HT ») il
+            // n'ancrait jamais (pilote, 23 décembre 2026, facture El Fatoora à l'export).
+            let ancre = |k: usize| {
+                plan.ancre_valeur(k, k, &reperes[champ], None, false, reperes::MOTS_D_UN_LIBELLE)
+            };
+            let ka = (ancre(a.jeton), a.forte, ja.page);
             let kb = (
-                plan.ancre(b.jeton, &reperes[champ], None, false),
+                ancre(b.jeton),
                 b.forte,
                 jb.page,
             );
