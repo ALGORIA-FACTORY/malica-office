@@ -110,6 +110,7 @@ import {
 import { relireDesCellules } from "./paddle.ts";
 import { extrairePagesScannees } from "./pdf-image.ts";
 import {
+  arabeSurLaRangee,
   avecLesConfirmations,
   avecLesRelectures,
   cellulesContredites,
@@ -208,6 +209,8 @@ export interface PieceDuBanc {
     boites: readonly (readonly [number, number, number, number])[],
     /** La page des boîtes ; la première à défaut. */
     page?: number,
+    /** Relire aussi avec le modèle arabe, comme la production pour une rangée arabe. */
+    arabe?: boolean,
   ) => Promise<LectureDeCellule[] | null>;
 }
 
@@ -986,6 +989,7 @@ export async function mesurerLaPiece(
               return [t.x0, t.y0, t.x1, t.y1] as const;
             }),
             aRelire.page,
+            aRelire.indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)),
           )
           .catch((e: unknown) => {
             console.error(
@@ -1349,11 +1353,13 @@ const jourDe = (v: unknown) =>
 
 /** Les relectures de cellules d'une image, gardées en cache par leurs boîtes. */
 function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc["relire"]> {
-  return async (boites, page = 1) => {
-    const bornes = bornesDuBanc();
+  return async (boites, page = 1, arabe = false) => {
+    const bornes = { ...bornesDuBanc(), ...(arabe ? { arabe } : {}) };
     // la borne de relecture entre dans la clé : une relecture à 1600 px n'en vaut pas une à 3200
     const cle = JSON.stringify(
-      page === 1 && bornes.cote === bornes.coteLue ? boites : { page, boites, cote: bornes.cote },
+      page === 1 && bornes.cote === bornes.coteLue && !arabe
+        ? boites
+        : { page, boites, cote: bornes.cote, ...(arabe ? { arabe } : {}) },
     );
     const deja = existsSync(garde)
       ? (JSON.parse(readFileSync(garde, "utf8")) as Record<string, LectureDeCellule[]>)
