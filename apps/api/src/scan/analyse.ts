@@ -61,7 +61,9 @@ import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import {
   codeNommeParLaMention,
+  codeQualifiantLeTitre,
   lireLesMentionsDuTauxNul,
+  lireLesTitresDePiece,
   type MentionDuTauxNul,
 } from "./mention-du-taux-nul.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
@@ -354,6 +356,8 @@ export interface ReferentielDuJugement {
    * la mention imprimée les sépare.
    */
   mentionsDuTauxNul: readonly MentionDuTauxNul[];
+  /** Les intitulés imprimés d'un document (`lireLesTitresDePiece`) : « FACTURE »… */
+  titresDePiece: readonly string[];
 }
 
 /** La part de l'extraction que le jugement relit. */
@@ -594,9 +598,11 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       tiennent.length > 1 && new Set(tiennent.map((t) => Number(t.taux))).size === 1;
     const candidates = r.mentionsDuTauxNul.filter((m) => tiennent.some((t) => t.code === m.code));
     // Le titre d'abord : « FACTURE EXPORT » nomme EXPORT même quand la remarque du pied dit
-    // aussi « exonération » ; la page ensuite, si le titre ne nomme rien.
+    // aussi « exonération ». Seule la mention qui qualifie l'intitulé compte : une raison
+    // sociale « IMPORT EXPORT » du haut de la page se lit avec la page, où deux mentions de
+    // codes différents ne nomment rien.
     const mention = memeValeur
-      ? (codeNommeParLaMention(l.titre, candidates) ??
+      ? (codeQualifiantLeTitre(l.titre, r.titresDePiece, candidates) ??
         codeNommeParLaMention(l.textePage, candidates))
       : null;
     /*
@@ -619,13 +625,18 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       : ditParLaPersonne
         ? [ditParLaPersonne]
         : tiennent;
-    if (retenus.length !== 1 || !extreme(retenus[0]!.taux))
-      return rien(
+    if (retenus.length !== 1 || !extreme(retenus[0]!.taux)) {
+      const refus = rien(
         retenus.length === 0
           ? `taux de TVA à préciser : aucun taux du paramétrage au ${dateRef} ne fait tenir la facture`
           : `taux de TVA à préciser : ${retenus.map((t) => t.code).join(", ")} ou un mélange de taux`,
         devise,
       );
+      // Des taux de même valeur : le choix de la personne les sépare (le crayon de l'article).
+      return memeValeur && retenus.length > 1
+        ? { ...refus, tauxAChoisir: retenus.map((t) => t.code) }
+        : refus;
+    }
     const [{ code, n }] = retenus as [(typeof retenus)[number]];
     return {
       ...n,
@@ -927,7 +938,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-08.0d9983125fdd";
+export const REGLES_DU_JUGEMENT = "2026-12-23.85ab227669c5";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1413,6 +1424,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     devises: await lireLesDevises(db),
     titres: await lireLesTitres(db),
     mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
+    titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack, dateRef),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack, dateRef),
     // Le seuil du cabinet, au jour de la pièce : le dossier, son cabinet, le

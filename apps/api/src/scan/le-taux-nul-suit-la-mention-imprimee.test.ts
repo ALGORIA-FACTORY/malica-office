@@ -79,6 +79,21 @@ describe("le taux nul suit la mention imprimée", () => {
     assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
   });
 
+  it("« Facture d'export » : la mention qui suit l'intitulé le qualifie", () => {
+    const j = juger(aTauxNul("Facture d'export N° 12"));
+    assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
+  });
+
+  it("une raison sociale « IMPORT EXPORT » dans l'en-tête ne fait pas une facture d'export", () => {
+    // Revue de la PR 627 : le haut de la page porte aussi l'émetteur. La mention n'y qualifie
+    // aucun intitulé ; elle se lit avec la page, où « Exonéré de TVA » nomme un autre code.
+    const j = juger(
+      aTauxNul("ACME IMPORT EXPORT SARL FACTURE N° 12", "ACME IMPORT EXPORT ... Exonéré de TVA"),
+    );
+    assert.equal(codeDeduit(j), undefined, j.normalisation.raison);
+    assert.deepEqual([...(j.normalisation.tauxAChoisir ?? [])].sort(), ["EXO", "EXPORT"]);
+  });
+
   it("le titre muet, la page nomme EXO", () => {
     const j = juger(aTauxNul("FACTURE", "FACTURE ... Exonéré de TVA"));
     assert.equal(codeDeduit(j), "EXO", j.normalisation.raison);
@@ -88,6 +103,8 @@ describe("le taux nul suit la mention imprimée", () => {
     const j = juger(aTauxNul("FACTURE"));
     assert.equal(codeDeduit(j), undefined);
     assert.match(j.normalisation.raison ?? "", /taux de TVA à préciser : EXO, EXPORT/);
+    // l'écran offre le choix : les codes qui tiennent, tels que le référentiel les nomme
+    assert.deepEqual([...(j.normalisation.tauxAChoisir ?? [])].sort(), ["EXO", "EXPORT"]);
   });
 });
 

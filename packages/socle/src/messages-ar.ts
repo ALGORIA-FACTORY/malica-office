@@ -3152,6 +3152,7 @@ export const ar: Dict = {
   "cab.confrere.lettre.copier": "نسخ النموذج",
   "cab.confrere.lettre.copie": "تم نسخ النموذج.",
   "cab.ecriture.rien": "لا يقترح السوكل شيئًا: أدخل القيد، وسيُسجَّل «مفروضًا».",
+  "cab.ecriture.taux_a_choisir": "نسبة الأداء على القيمة المضافة للاختيار",
   "cab.ecriture.rien.pourquoi": "لماذا لا يُقترح شيء",
   "cab.ecriture.date_hors_referentiel": "تاريخ الوثيقة خارج المرجع: يجب التحقق منه.",
   "cab.ecriture.date_hors_referentiel.aide":

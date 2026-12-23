@@ -2643,6 +2643,8 @@ export type PropositionDePiece = (
       verdictCode?: CodeVerdict | null;
       /** Les codes des contrôles en défaut (`sens_de_la_piece`…), quand le verdict bloque. */
       controlesEnDefaut?: string[];
+      /** Les codes de taux entre lesquels la personne choisit : ils font tous tenir la pièce. */
+      tauxAChoisir?: string[];
       /** Pourquoi l'écriture ne se compose pas, en un code stable, quand le verdict ne bloque pas. */
       raisonCode?: RaisonSansEcriture;
       /** Le cours qui manque, quand `raisonCode` vaut `taux_de_change`. */

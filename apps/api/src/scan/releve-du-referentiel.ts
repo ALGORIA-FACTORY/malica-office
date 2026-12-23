@@ -25,7 +25,7 @@ import {
 } from "./analyse.ts";
 import { lireLeBaremeDesDroits } from "./bareme-du-timbre.ts";
 import { lireLaRegleDuPack } from "./cours-de-change.ts";
-import { lireLesMentionsDuTauxNul } from "./mention-du-taux-nul.ts";
+import { lireLesMentionsDuTauxNul, lireLesTitresDePiece } from "./mention-du-taux-nul.ts";
 import { lireLesNaturesDeVente } from "./nature-de-vente.ts";
 import { droitsAuCout, lireLesReglagesDuPack } from "./reglages-comptables.ts";
 
@@ -107,6 +107,8 @@ export async function releverLeReferentiel(db: Requete, juridiction: string) {
     titres: await lireLesTitres(db),
     // Les mentions d'exonération et le taux nul que chacune nomme (`mention-du-taux-nul.ts`).
     mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
+    // Les intitulés imprimés d'un document, que la mention du taux nul qualifie.
+    titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack.id, JOUR_DU_RELEVE),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack.id, JOUR_DU_RELEVE),
     // Les natures d'un article vendu et leurs motifs ; leur compte, celui du pack.

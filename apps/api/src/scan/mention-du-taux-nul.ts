@@ -76,6 +76,61 @@ export function codeNommeParLaMention(
 }
 
 /**
+ * La mention qui QUALIFIE le titre imprimé de la pièce (revue de la PR 627, 23 décembre 2026),
+ * s'il en est une, et elle seule : « FACTURE EXPORT », « Facture d'export ».
+ *
+ * Le haut de la page porte aussi la raison sociale et l'adresse : une société « ACME IMPORT
+ * EXPORT » qui facture « Exonéré de TVA » n'est pas une facture d'export. Une mention ne compte
+ * donc au titre que si elle SUIT un intitulé du document (`titres`, les repères du champ que le
+ * référentiel range au domaine `titre_de_piece`), séparée de lui au plus par des mots d'une ou
+ * deux lettres (« à l' », « de », « d' »). Ailleurs dans le haut de la page, elle se lit avec le
+ * reste de la page, où deux mentions de codes différents ne nomment rien.
+ */
+export function codeQualifiantLeTitre(
+  texte: string | null | undefined,
+  titres: readonly string[],
+  mentions: readonly MentionDuTauxNul[],
+): MentionDuTauxNul | null {
+  if (!texte) return null;
+  const mots = cle(texte).split(" ");
+  const longueur = Math.max(0, ...mentions.map((m) => cle(m.forme).split(" ").length));
+  const qualifiants: string[] = [];
+  for (const titre of new Set(titres.map(cle).filter((t) => t !== ""))) {
+    const t = titre.split(" ");
+    for (let i = 0; i + t.length <= mots.length; i++) {
+      if (t.some((m, k) => mots[i + k] !== m)) continue;
+      let j = i + t.length;
+      while (j < mots.length && mots[j]!.length <= 2) j++;
+      qualifiants.push(mots.slice(j, j + longueur).join(" "));
+    }
+  }
+  // Chaque titre qualifié se lit seul : deux titres de codes différents ne nomment rien.
+  const nommes = qualifiants.flatMap((q) => {
+    // La mention commence le qualifiant : « FACTURE N° 12 », suivi plus loin d'« export », non.
+    const m = codeNommeParLaMention(q, mentions);
+    return m && ` ${q} `.startsWith(` ${m.forme} `) ? [m] : [];
+  });
+  return new Set(nommes.map((m) => m.code)).size === 1 ? nommes[0]! : null;
+}
+
+/**
+ * Les intitulés imprimés d'un document (« FACTURE », « NOTE D'HONORAIRES », « فاتورة ») : les
+ * repères des champs de grille dont le concept relève du domaine `titre_de_piece`.
+ */
+export async function lireLesTitresDePiece(db: Requete): Promise<string[]> {
+  const { rows } = await db.query<{ forme: string }>(
+    `select forme from (
+       select distinct f.forme
+         from ref.grille_champs c
+         join ref.concepts k on k.id = c.concept_id
+        cross join lateral unnest(c.reperes_fr || c.reperes_ar) as f(forme)
+        where k.domaine = 'titre_de_piece'
+     ) t order by forme collate "C"`,
+  );
+  return rows.map((r) => r.forme);
+}
+
+/**
  * Les mentions d'exonération des grilles et le code du taux nul que chacune nomme, tels que la
  * preuve `groupe_taux` les désigne : `exoneration` (champ) → `taux_exonere` (code), et chaque
  * `autres_exonerations` (champ → code). Les repères français et arabes du champ sont ses formes.

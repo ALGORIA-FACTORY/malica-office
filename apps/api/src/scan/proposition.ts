@@ -506,6 +506,8 @@ interface AvoirAProposer {
  */
 function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
   const { verdict, normalisation: n } = j;
+  // Les taux que la personne choisit (`ResultatNormalisation.tauxAChoisir`) : l'écran les offre.
+  const aChoisir = n.tauxAChoisir?.length ? { tauxAChoisir: n.tauxAChoisir } : {};
   if (!autoriseUneEcriture(verdict))
     return {
       ok: false,
@@ -519,6 +521,7 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
       controlesEnDefaut: (j.motifs ?? [])
         .map((m) => m.code)
         .filter((c): c is string => typeof c === "string"),
+      ...aChoisir,
     };
   if (n.etat !== "tranche" && n.etat !== "non_verifie")
     return {
@@ -527,6 +530,7 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
       verdictCode: codeDuVerdict(verdict),
       raison: `Aucune écriture ne se propose : ${n.raison}.`,
       raisonCode: "montants",
+      ...aChoisir,
     };
   return null;
 }

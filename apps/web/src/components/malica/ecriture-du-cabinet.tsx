@@ -38,6 +38,7 @@ import { createPortal } from "react-dom";
 import portraitMalica from "@/assets/malica.webp";
 
 import { Aide } from "@/components/malica/aide";
+import { TauxAChoisir } from "@/components/malica/taux-a-choisir";
 import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import type { RetourEnvoye } from "@/components/malica/envoye";
@@ -59,6 +60,7 @@ import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { MOT_CABINET } from "@/lib/statut";
+import { tauxOfferts } from "@/lib/taux-a-choisir";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/ecriture-du-cabinet";
@@ -105,6 +107,7 @@ export function EcritureDuCabinet({
   typeActuel = null,
   recueLe = null,
   doutes = null,
+  articlesLus = 0,
 }: {
   pieceId: string;
   /** Le dossier du client : le journal du jour s'ouvre sur lui. */
@@ -154,6 +157,8 @@ export function EcritureDuCabinet({
   recueLe?: string | null;
   /** Les doutes de lecture à régler, entre le classement et l'écriture (maquette de la revue). */
   doutes?: React.ReactNode;
+  /** Le nombre d'articles de la lecture : le taux choisi s'y pose (`TauxAChoisir`). */
+  articlesLus?: number;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -552,6 +557,14 @@ export function EcritureDuCabinet({
           <AvoirARattacher pieceId={pieceId} proposition={proposition} onRattachee={relire} />
           {/* Un avoir qui imprime un timbre : il se qualifie avant toute validation. */}
           <TimbreAQualifier pieceId={pieceId} proposition={proposition} onQualifie={relire} />
+          {/* Des taux de même valeur que la pièce ne sépare pas : le comptable en choisit un. */}
+          <TauxAChoisir
+            pieceId={pieceId}
+            proposition={proposition}
+            articlesLus={articlesLus}
+            codesDeTaxe={codesDeTaxe}
+            onChoisi={relire}
+          />
         </>
       ) : null}
 
@@ -559,7 +572,8 @@ export function EcritureDuCabinet({
         proposition &&
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
-        proposition.raisonCode !== "facture_d_origine" ? (
+        proposition.raisonCode !== "facture_d_origine" &&
+        tauxOfferts(proposition, articlesLus).length === 0 ? (
         proposition.raisonCode === "date_hors_referentiel" ? (
           /*
            * Une date hors de tout pack — le plus souvent mal lue : une alerte
@@ -582,22 +596,18 @@ export function EcritureDuCabinet({
             />
           </p>
         ) : (
-          <div className="border border-signal-stop bg-card px-3.5 py-2.5 text-[13.5px] text-signal-stop">
-            <p>
-              {t("cab.ecriture.rien")}
-              <Aide
-                titre={t("cab.ecriture.rien.pourquoi")}
-                /*
-                 * La raison vient du serveur, en français, et porte les motifs des
-                 * contrôles : une seule phrase, construite là où le jugement est
-                 * posé. Elle va dans le i, et s'affiche aussi à côté : un formulaire
-                 * vide sans sa cause fait croire à une panne (recette du 14 novembre).
-                 */
-                paragraphes={[{ texte: proposition.raison }]}
-              />
-            </p>
-            <p className="mt-1 text-[12.5px] text-foreground">{proposition.raison}</p>
-          </div>
+          <p className="flex items-center border border-signal-stop bg-card px-3.5 py-2.5 text-[13.5px] text-signal-stop">
+            {t("cab.ecriture.rien")}
+            <Aide
+              titre={t("cab.ecriture.rien.pourquoi")}
+              /*
+               * La raison vient du serveur, en français, et porte les motifs des contrôles :
+               * une seule phrase, construite là où le jugement est posé. Elle va dans le i
+               * seulement (maquette validée du 23 décembre 2026 : moins de texte à l'écran).
+               */
+              paragraphes={[{ texte: proposition.raison }]}
+            />
+          </p>
         )
       ) : null}
 

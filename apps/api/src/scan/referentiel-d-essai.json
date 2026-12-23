@@ -300,6 +300,7 @@
       "code": "EXO"
     }
   ],
+  "titresDePiece": ["FACTURE", "FACTURE GLOBALE", "NOTE D'HONORAIRES", "فاتورة"],
   "biensImmobilisables": [
     {
       "motif": "(?<!\\p{L})(ordinateurs?|serveurs?|photocopieu(r|rs|se|ses))(?!\\p{L})",
