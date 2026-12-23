@@ -97,7 +97,9 @@ describe("la pièce typée", { skip: !BASE }, () => {
     );
     assert.notEqual(malLu.releve?.statut, "prouve");
     const plan = chargerLePlan("releve-credits");
-    assert.deepEqual(jetonsDuReleveARelire(plan, malLu, 12), { page: 1, indices: [credit] });
+    // L'en-tête d'abord, puis les cases des lignes que la colonne perdue a cassées.
+    assert.equal(jetonsDuReleveARelire(plan, malLu, 12)?.indices[0], credit);
+    assert.deepEqual(jetonsDuReleveARelire(plan, malLu, 1), { page: 1, indices: [credit] });
     assert.equal(jetonsDuReleveARelire(plan, malLu, 0), null);
     const relu = lire("releve_bancaire", "releve-credits");
     assert.equal(relu.aRelire, undefined);
