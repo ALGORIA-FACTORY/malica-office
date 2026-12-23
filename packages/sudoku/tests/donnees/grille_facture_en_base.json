@@ -629,7 +629,8 @@
      "Bill to",
      "Titulaire",
      "Livré à",
-     "Destinataire"
+     "Destinataire",
+     "Récepteur"
     ],
     "reperes_ar": [
      "الحريف",
@@ -784,7 +785,9 @@
     "reperes_fr": [
      "Raison sociale",
      "Société",
-     "Dénomination"
+     "Dénomination",
+     "Fournisseur",
+     "Émetteur"
     ],
     "reperes_ar": [],
     "format_code": null,

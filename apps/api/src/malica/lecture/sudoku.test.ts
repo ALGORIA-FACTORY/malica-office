@@ -170,6 +170,17 @@ describe("sudoku — les jetons du plan", () => {
     assert.ok(jetonsDuSudoku(plan, devise, LECTURE).every((j) => j.douteux !== true));
   });
 
+  it("la couche de texte d'un PDF est exacte : une confusion d'OCR ne la rend pas douteuse", () => {
+    // pilote, 23 décembre 2026 : « …-I15-… », un numéro de facture électronique
+    const plan = [
+      { page: 1, ordinal: 0, text: "ACME-TN-I15-2026-000042", x0: 0, y0: 0, x1: 0.2, y1: 0.02 },
+    ];
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE)[0]!.douteux, true, "lu par un OCR");
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE, false, true)[0]!.douteux, undefined);
+    // un lecteur génératif reste douteux, même sur un texte exact
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE, true, true)[0]!.douteux, true);
+  });
+
   it("deux cases collées par l'OCR offrent leurs coupes, lues par le lecteur de production", () => {
     const [colle, seul] = jetonsDuSudoku(
       [

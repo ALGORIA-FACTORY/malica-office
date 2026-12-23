@@ -242,6 +242,13 @@ export function jetonsDuSudoku(
    * donc DOUTEUX : un texte qu'aucun calcul ne prouve se montre, signalé, jamais affirmé.
    */
   lecteurGeneratif = false,
+  /**
+   * Les jetons viennent de la couche de texte d'un PDF : chaque mot est le texte exact de la
+   * pièce, et les confusions d'un OCR (`jetonDouteux` : « I15 » pour « 115 ») ne s'y
+   * appliquent pas. Pilote, 23 décembre 2026 : le numéro « …-I15-… » d'une facture
+   * électronique restait « à vérifier » pour une confusion qu'aucun OCR n'avait pu faire.
+   */
+  texteExact = false,
 ): JetonDuSudoku[] {
   const lues = datesDuPlan(plan, contexte.regles);
   // Une date de naissance n'est la date d'aucun champ qui ne la demande pas : le moteur ne la
@@ -264,7 +271,9 @@ export function jetonsDuSudoku(
     // Un jeton qu'un modèle de vision a lu dans une zone découpée (`zones-par-ia.ts`) est douteux
     // comme tout mot d'un lecteur génératif : seul le calcul le prouve.
     // Un jeton qu'une relecture a contredit (`avecLesDuelsRelus`) l'est aussi.
-    ...(lecteurGeneratif || t.luPar || t.douteux || jetonDouteux(t.text) ? { douteux: true } : {}),
+    ...(lecteurGeneratif || t.luPar || t.douteux || (!texteExact && jetonDouteux(t.text))
+      ? { douteux: true }
+      : {}),
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
@@ -2359,14 +2368,15 @@ export function creerLeSudoku(
       devise: devise.code,
     };
     const generatif = lecture?.lecteur === "vision";
-    const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif);
+    const exact = lecture?.lecteur === "pdf-text";
+    const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif, exact);
     const sortie = resoudreLaPiece(
       jetons,
       ctx,
       resoudre,
       connus,
       lecture?.marques,
-      lecture?.lecteur === "pdf-text",
+      exact,
       generatif,
     );
     return { ctx, jetons, sortie };
