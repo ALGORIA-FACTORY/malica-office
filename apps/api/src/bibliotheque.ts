@@ -5,6 +5,7 @@ import type {
   StatutPapier,
   DossierComptable,
   ControlesComptables,
+  MoisDuDossier,
 } from "@malica/socle/ports/repositories";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -54,6 +55,15 @@ export const tiersDeLaPiece = (piece: string, payload: string) =>
   `case when ${piece}.document_kind = 'facture_vente' then null
        else nullif(btrim(coalesce(app.emetteur_dit(${piece}.id), ${payload} ->> 'issuer')), '') end`;
 
+/** Le côté dit, et le côté proposé au cabinet : seulement pour un type rangé selon le sens. */
+const COTE_DE_LA_PIECE = `left join lateral (
+    select (array_agg(q.valeur order by q.decided_at desc) filter (where q.champ = 'sens'))[1] as dit,
+           (array_agg(q.valeur order by q.decided_at desc)
+              filter (where q.champ = 'sens_propose'))[1] as propose
+      from precisions_v q
+     where q.piece_id = p.id and q.champ in ('sens', 'sens_propose')
+  ) c on dt.dossier_si_vente is not null`;
+
 const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as type,
   p.status, p.created_at::text as "recuLe", p.sha256 as empreinte,
   (select parent.id from pieces_v parent where parent.id = p.source_piece_id
@@ -80,27 +90,38 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
                       where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
   left join lateral (select extraction_id, normalisation from capture.analyses a
                       where a.piece_id = p.id order by created_at desc, id desc limit 1) a on true
-  -- Le côté dit, et le côté proposé au cabinet : seulement pour un type rangé selon le sens.
-  left join lateral (
-    select (array_agg(q.valeur order by q.decided_at desc) filter (where q.champ = 'sens'))[1] as dit,
-           (array_agg(q.valeur order by q.decided_at desc)
-              filter (where q.champ = 'sens_propose'))[1] as propose
-      from precisions_v q
-     where q.piece_id = p.id and q.champ in ('sens', 'sens_propose')
-  ) c on dt.dossier_si_vente is not null
+  ${COTE_DE_LA_PIECE}
   left join ref.devises d on d.code = coalesce(a.normalisation ->> 'devise', o.currency)`;
 
-type LigneDocument = Omit<DocumentComptable, "montant" | "kind"> & {
+/** Ce qui dit de quel côté se range une pièce. */
+interface CoteLu {
+  type: string | null;
   statutDuType: string | null;
   sensLu: string | null;
   coteDit: string | null;
   cotePropose: string | null;
   /** Son type change de dossier selon le sens (`ref.document_types.dossier_si_vente`). */
   selonLeSens: boolean;
-  ttcMineur: string | null;
-  /** L'exposant de la devise de la pièce (`ref.devises`) : celui de son unité mineure. */
-  exposant: number | null;
-};
+}
+
+type LigneDocument = Omit<DocumentComptable, "montant" | "kind"> &
+  CoteLu & {
+    ttcMineur: string | null;
+    /** L'exposant de la devise de la pièce (`ref.devises`) : celui de son unité mineure. */
+    exposant: number | null;
+  };
+
+/** La même règle que la liste de la société : les deux rives rangent l'avoir au même endroit. */
+const coteDeLaPiece = (l: CoteLu): DocumentComptable["kind"] =>
+  l.selonLeSens
+    ? (sensRetenuDeLaPiece({
+        type: l.type,
+        statut: l.statutDuType,
+        coteDit: l.coteDit,
+        cotePropose: l.cotePropose,
+        lu: l.sensLu,
+      })?.sens ?? null)
+    : null;
 
 /** Le fuseau de la personne connectée : sa préférence, ou le défaut livré inscrit chez elle. */
 export async function fuseauDeLaPersonne(db: Requete): Promise<string> {
@@ -130,16 +151,14 @@ function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
       throw new Error(`devise inconnue du référentiel : ${doc.devise}`);
     return {
       ...doc,
-      // La même règle que la liste de la société : les deux rives rangent l'avoir au même endroit.
-      kind: selonLeSens
-        ? (sensRetenuDeLaPiece({
-            type: doc.type,
-            statut: statutDuType,
-            coteDit,
-            cotePropose,
-            lu: sensLu,
-          })?.sens ?? null)
-        : null,
+      kind: coteDeLaPiece({
+        type: doc.type,
+        statutDuType,
+        sensLu,
+        coteDit,
+        cotePropose,
+        selonLeSens,
+      }),
       montant: ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!),
     };
   });
@@ -336,20 +355,35 @@ export async function moisDuDossier(
   db: Requete,
   cabinetId: string,
   clientId: string,
-): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }> {
+): Promise<{ plafond: number; mois: MoisDuDossier[] }> {
   await exigerMandat(db, cabinetId, clientId);
   const fuseau = await fuseauDeLaPersonne(db);
-  const { rows } = await db.query<{ mois: string; type: string | null; n: number }>(
-    `select left(${DATE_DE_CLASSEMENT.replace("$3", "$2")}, 7) as mois, p.document_kind as type, count(*)::int as n
+  const { rows } = await db.query<CoteLu & { mois: string; n: number }>(
+    // Le côté ne se lit que pour un type rangé selon le sens : ailleurs, une ligne par type.
+    `select left(${DATE_DE_CLASSEMENT.replace("$3", "$2")}, 7) as mois, p.document_kind as type,
+            dt.dossier_si_vente is not null as "selonLeSens",
+            case when dt.dossier_si_vente is not null then p.document_kind_statut end as "statutDuType",
+            case when dt.dossier_si_vente is not null then x.payload ->> 'document_kind' end as "sensLu",
+            c.dit as "coteDit", c.propose as "cotePropose", count(*)::int as n
        from pieces_v p
+       left join ref.document_types dt on dt.code = p.document_kind
        left join lateral (select payload from extractions_v x
                            where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
+       ${COTE_DE_LA_PIECE}
       where p.tenant_id = $1 and p.vis = 'partage' and p.remplacee_par is null
-      group by 1, 2
+      group by 1, 2, 3, 4, 5, 6, 7
       order by 1 desc, 2`,
     [clientId, fuseau],
   );
-  return { plafond: MAX_DOCUMENTS, mois: rows };
+  const parCote = new Map<string, MoisDuDossier>();
+  for (const { mois, n, ...lu } of rows) {
+    const kind = coteDeLaPiece(lu);
+    const cle = `${mois}|${lu.type ?? ""}|${kind ?? ""}`;
+    const deja = parCote.get(cle);
+    if (deja) deja.n += n;
+    else parCote.set(cle, { mois, type: lu.type, kind, n });
+  }
+  return { plafond: MAX_DOCUMENTS, mois: [...parCote.values()] };
 }
 
 export async function documentsLies(

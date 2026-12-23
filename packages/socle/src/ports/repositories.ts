@@ -3119,6 +3119,14 @@ export interface ResultatsDeRecherche {
   }>;
 }
 
+/** Un compte du sommaire d'un dossier : un mois, un type, et son côté quand il décide du dossier. */
+export interface MoisDuDossier {
+  mois: string;
+  type: string | null;
+  kind: DocumentComptable["kind"];
+  n: number;
+}
+
 export interface SupervisionRepository {
   /** Bibliothèque des seules pièces transmises d'un mandat actif et affecté. */
   documents(
@@ -3128,12 +3136,13 @@ export interface SupervisionRepository {
   ): Promise<DocumentComptable[]>;
   /**
    * Le sommaire du dossier : pièces transmises par mois de classement et par
-   * type, et la borne au-delà de laquelle `documents` exige un mois.
+   * type (et par côté, pour un type rangé selon le sens), et la borne au-delà de laquelle
+   * `documents` exige un mois.
    */
   moisDuDossier(
     cabinetId: string,
     clientId: string,
-  ): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }>;
+  ): Promise<{ plafond: number; mois: MoisDuDossier[] }>;
   /** Ferme les liens documentaires sous la même autorisation, sans inclure de pièce privée. */
   documentsLies(cabinetId: string, clientId: string, pieces: string[]): Promise<DossierComptable>;
   /**

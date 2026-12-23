@@ -314,6 +314,14 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
     const lignes = await sousIdentite(expert.id, (db) => documents(db, cabinet, client, null));
     assert.equal(lignes.find((d) => d.id === avoir)?.kind, "facture_vente");
     assert.equal(lignes.find((d) => d.id === facture)?.kind, null);
+    // Le sommaire d'un gros dossier le range du même côté, sinon ses chemises se tromperaient.
+    const type = lignes.find((d) => d.id === avoir)?.type;
+    const { mois } = await sousIdentite(expert.id, (db) => moisDuDossier(db, cabinet, client));
+    assert.deepEqual(
+      mois.filter((m) => m.type === type).map((m) => [m.kind, m.n]),
+      [["facture_vente", 1]],
+    );
+    assert.ok(mois.filter((m) => m.type !== type).every((m) => m.kind === null));
   });
 
   it("la révocation retire l'accès à la bibliothèque et à la restitution", async () => {
