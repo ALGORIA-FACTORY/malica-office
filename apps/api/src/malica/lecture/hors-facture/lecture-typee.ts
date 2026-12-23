@@ -49,6 +49,8 @@ export interface PieceTypee {
   readonly releve?: Pick<SortieDuReleve, "statut" | "preuves" | "ecarts" | "raison">;
   /** Des pages n'ont pas été lues : rien n'est prouvé (`lecture_tronquee`). */
   readonly tronque?: boolean;
+  /** Les jetons que le solveur du relevé demande de relire en grand (`a_relire`). */
+  readonly aRelire?: readonly RefDeJeton[];
   readonly refuses: readonly ValeurRefusee[];
 }
 
@@ -211,6 +213,41 @@ export function lireLaPieceTypee(
         }
       : {}),
     ...(options.tronque ? { tronque: true } : {}),
+    ...(releve?.a_relire?.length ? { aRelire: releve.a_relire } : {}),
     refuses: motifs.refuses,
   };
+}
+
+const RANG_DU_RELEVE: Readonly<Record<string, number>> = { prouve: 2, signale: 1 };
+
+/**
+ * La relecture d'un relevé est-elle meilleure ? Le relevé doit se fermer MIEUX (absent, puis
+ * signalé, puis prouvé), et aucun champ que la lecture d'avant prouvait ne change de valeur.
+ */
+export function releveMieuxLu(avant: PieceTypee, apres: PieceTypee): boolean {
+  const rang = (p: PieceTypee) => RANG_DU_RELEVE[p.releve?.statut ?? "absent"] ?? 0;
+  if (rang(apres) <= rang(avant)) return false;
+  return Object.entries(avant.champs).every(
+    ([code, c]) => c.statut !== "prouve" || apres.champs[code]?.valeur === c.valeur,
+  );
+}
+
+/**
+ * Les jetons du plan que le solveur du relevé demande de relire (`aRelire`), sur une seule page
+ * (la première nommée) et au plus `plafond` : leurs indices dans le plan. `null` : rien à relire.
+ */
+export function jetonsDuReleveARelire(
+  tokens: readonly { readonly page: number; readonly ordinal: number }[],
+  lue: PieceTypee,
+  plafond: number,
+): { readonly page: number; readonly indices: readonly number[] } | null {
+  const refs = lue.aRelire ?? [];
+  const page = refs[0]?.page;
+  if (page === undefined) return null;
+  const indices = refs
+    .filter((r) => r.page === page)
+    .map((r) => tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal))
+    .filter((i) => i >= 0)
+    .slice(0, plafond);
+  return indices.length > 0 ? { page, indices } : null;
 }

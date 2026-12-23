@@ -101,7 +101,12 @@ import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 
 import { resolveFromTokenPlan } from "./token-plan.ts";
 import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
-import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import {
+  jetonsDuReleveARelire,
+  lireLaPieceTypee,
+  releveMieuxLu,
+  type PieceTypee,
+} from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
 import { extrairePagesScannees } from "./pdf-image.ts";
 import {
@@ -957,6 +962,43 @@ export async function mesurerLaPiece(
         exact,
         releve.lecteur === "vision",
       );
+    }
+  }
+  // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand, comme
+  // la production (`sudoku.ts`, `relireLEnTeteDuReleve`).
+  if (piece.relire && contexte.grille.code !== GRILLE_DE_LA_LECTURE_CITEE) {
+    const lireTypee = (plan: PageToken[], s: SortieDuSudoku) =>
+      lireLaPieceTypee(
+        s,
+        jetonsDuSudoku(plan, devise, contexte, releve.lecteur === "vision"),
+        contexte,
+        devise.decimales,
+      );
+    const avant = lireTypee(tokens, sortie);
+    const aRelire = jetonsDuReleveARelire(tokens, avant, contexte.regles.relectureCasesMax);
+    const lues = aRelire
+      ? await piece.relire(
+          aRelire.indices.map((i) => {
+            const t = tokens[i]!;
+            return [t.x0, t.y0, t.x1, t.y1] as const;
+          }),
+          aRelire.page,
+        )
+      : null;
+    if (aRelire && lues) {
+      const relus = avecLesRelectures(tokens, aRelire.indices, lues);
+      const apres = resoudreSur(
+        relus,
+        contexte,
+        devise,
+        releve.marques,
+        exact,
+        releve.lecteur === "vision",
+      );
+      if (releveMieuxLu(avant, lireTypee(relus, apres))) {
+        tokens = relus;
+        sortie = apres;
+      }
     }
   }
   const sudokuMs = Math.round(performance.now() - t0);

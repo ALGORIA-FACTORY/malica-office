@@ -13,7 +13,7 @@ import pg from "pg";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille, lireAvecLaGrille, type NomDePlan } from "./jeu.ts";
-import { lireLaPieceTypee } from "./lecture-typee.ts";
+import { jetonsDuReleveARelire, lireLaPieceTypee, releveMieuxLu } from "./lecture-typee.ts";
 
 const BASE = process.env["DATABASE_URL_ADMIN"];
 
@@ -88,5 +88,31 @@ describe("la pièce typée", { skip: !BASE }, () => {
     assert.equal(t.rangees.length, 7);
     assert.equal(t.rangees[3]!["ligne_lien_piece"]?.valeur, "0711");
     assert.equal(t.releve?.statut, "prouve");
+  });
+
+  it("relevé (R2) : l'en-tête mal lu se nomme à relire, et sa relecture juste se garde", () => {
+    const credit = chargerLePlan("releve-credits").findIndex((t) => t.text === "Crédit");
+    const malLu = lire("releve_bancaire", "releve-credits", (p) =>
+      p.map((t, i) => (i === credit ? { ...t, text: "Crédt" } : t)),
+    );
+    assert.notEqual(malLu.releve?.statut, "prouve");
+    const plan = chargerLePlan("releve-credits");
+    assert.deepEqual(jetonsDuReleveARelire(plan, malLu, 12), { page: 1, indices: [credit] });
+    assert.equal(jetonsDuReleveARelire(plan, malLu, 0), null);
+    const relu = lire("releve_bancaire", "releve-credits");
+    assert.equal(relu.aRelire, undefined);
+    assert.equal(releveMieuxLu(malLu, relu), true);
+    assert.equal(releveMieuxLu(relu, relu), false);
+    assert.equal(releveMieuxLu(relu, malLu), false);
+  });
+
+  it("relevé (R2) : une relecture qui change un champ prouvé n'est pas gardée", () => {
+    const juste = lire("releve_bancaire", "releve-credits");
+    const autre = { ...juste, champs: { ...juste.champs } };
+    const [code, c] = Object.entries(juste.champs).find(([, v]) => v.statut === "prouve")!;
+    autre.champs[code] = { ...c, valeur: `${c.valeur}1` };
+    const { releve: _releve, ...sansReleve } = juste;
+    assert.equal(releveMieuxLu(sansReleve, juste), true);
+    assert.equal(releveMieuxLu({ ...sansReleve, champs: autre.champs }, juste), false);
   });
 });

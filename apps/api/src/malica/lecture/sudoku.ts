@@ -35,7 +35,13 @@
  */
 
 import { grilleDeLaPiece, type ReglesDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
-import { lireLaPieceTypee, OP_DU_RELEVE, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import {
+  jetonsDuReleveARelire,
+  lireLaPieceTypee,
+  OP_DU_RELEVE,
+  releveMieuxLu,
+  type PieceTypee,
+} from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
@@ -2472,6 +2478,54 @@ export function creerLeSudoku(
       : null;
   };
   /**
+   * LA RELECTURE DE L'EN-TÊTE D'UN RELEVÉ (R2, 23 décembre 2026). Un relevé dont le tableau n'a
+   * pas d'en-tête reconnu ne se lit pas du tout (photo du 21 décembre : « Debr », « Crédt »). Le
+   * solveur nomme les jetons de l'en-tête probable qui ne nomment aucune colonne (`a_relire`) ;
+   * ils sont relus seuls, en grand, au plus `lecture.relecture_cases_max`. La relecture n'est
+   * gardée que si le relevé s'en trouve MIEUX fermé (`releveMieuxLu`). `null` : rien gardé, ou
+   * la pièce n'est pas un relevé.
+   */
+  const relireLEnTeteDuReleve = async (
+    tokens: readonly PageToken[],
+    jour: string,
+    devise: DeviseLue,
+    releve: Pick<Releve, "pages" | "marques" | "lecteur">,
+  ): Promise<{ tokens: readonly PageToken[]; cellules: number; changees: number } | null> => {
+    const grille = await grilleDuType(tokens, jour, devise);
+    if (grille === null) return null;
+    const lirePiece = async (plan: readonly PageToken[]) => {
+      const t = await resoudreAuJour(plan, jour, devise, releve, grille);
+      return { ctx: t.ctx, lue: lireLaPieceTypee(t.sortie, t.jetons, t.ctx, devise.decimales) };
+    };
+    const avant = await lirePiece(tokens);
+    const aRelire = jetonsDuReleveARelire(tokens, avant.lue, avant.ctx.regles.relectureCasesMax);
+    if (!aRelire) return null;
+    const { page, indices } = aRelire;
+    const image = releve.pages?.find((p) => p.page === page);
+    if (!image) return null;
+    const lues = await relire(
+      octetsDuDataUrl(image.dataUrl),
+      indices.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+      {
+        coteLue: image.cote,
+        cote: avant.ctx.regles.cotes.relecture,
+        ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
+        ...(image.cadrer ? { cadrer: true } : {}),
+      },
+    ).catch((e: unknown) => {
+      console.error(`relecture de l'en-tête du relevé : second lecteur en panne — ${message(e)}`);
+      return null;
+    });
+    if (!lues) return null;
+    const relus = avecLesRelectures(tokens, indices, lues);
+    const changees = relus.filter((t, i) => t !== tokens[i]).length;
+    if (changees === 0) return null;
+    const apres = await lirePiece(relus);
+    return releveMieuxLu(avant.lue, apres.lue)
+      ? { tokens: relus, cellules: indices.length, changees }
+      : null;
+  };
+  /**
    * LA RELECTURE HD DES CASES DÉDUITES ET DES DUELS (lot 2.3, 12 décembre 2026). Les cellules
    * que le calcul a déduites sont relues dans la case où elles devraient être imprimées, puis les
    * jetons en duel d'une pièce ambiguë : au plus `lecture.relecture_cases_max` boîtes par pièce.
@@ -2575,6 +2629,13 @@ export function creerLeSudoku(
         // Le réglage d'abord : coupée, la relecture ne coûte pas même un passage du moteur.
         if (!(await contexteDuJour(jour, piece.devise)).relectureDesCellules)
           return rendre("sans_objet");
+        // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand (R2).
+        const enTete = await relireLEnTeteDuReleve(tokens, jour, devise, releve);
+        if (enTete)
+          return rendre("retenue", enTete.tokens, {
+            cellules: enTete.cellules,
+            changees: enTete.changees,
+          });
         const premier = await resoudreAuJour(tokens, jour, piece.devise, releve);
         // La relecture zoomée d'abord : un numéro, une date, un matricule restés signalés,
         // relus seuls ; confirmés, ils sont `relu` (`relecture.ts`, `jetonsDEnTeteARelire`).

@@ -742,6 +742,18 @@ fn un_solde_progressif_altere_designe_sa_ligne() {
     // La ligne d'avant reste prouvée par son propre solde, l'altérée ne l'est pas.
     assert_eq!(o["lignes"][0]["ligne_credit"]["statut"], "prouve");
     assert_eq!(o["lignes"][1]["ligne_debit"]["statut"], "signale");
+    // R2 : le solde altéré est parmi les cases à relire, et sa voisine prouvée n'y est pas.
+    let refs = |l: usize, champ: &str| o["lignes"][l][champ]["refs"].clone();
+    let a_relire = o["a_relire"]
+        .as_array()
+        .expect("des cases à relire")
+        .clone();
+    for r in refs(1, "ligne_solde_apres").as_array().unwrap() {
+        assert!(a_relire.contains(r), "{o:#}");
+    }
+    for r in refs(0, "ligne_credit").as_array().unwrap() {
+        assert!(!a_relire.contains(r), "{o:#}");
+    }
 }
 
 /* ===================================================== LA CHARTE ARABE SEULE ===== */
@@ -1124,4 +1136,26 @@ fn un_total_par_rangee_sous_le_tableau_se_lit_quelle_que_soit_sa_colonne() {
     assert_eq!(champ(&o, "total_debits")["valeur"], "234966", "{o:#}");
     assert_eq!(champ(&o, "total_debits")["statut"], "prouve");
     assert_eq!(champ(&o, "total_credits")["statut"], "prouve");
+}
+
+/// R2 (23 décembre 2026) : un en-tête mal lu (« Crédt ») perd sa colonne, et le relevé ne se
+/// ferme plus. Le solveur nomme alors, pour une relecture en grand, les seuls jetons de l'en-tête
+/// qui ne nomment aucune colonne ; jamais un jeton déjà reconnu, rien d'un relevé qui se ferme.
+#[test]
+fn un_en_tete_mal_lu_nomme_ses_jetons_a_relire() {
+    let mut jetons = photo_latine(None);
+    let credit = jetons
+        .iter()
+        .position(|j| j["texte"] == "Crédit")
+        .expect("l'en-tête Crédit");
+    jetons[credit]["texte"] = json!("Crédt");
+    let o = lire(&jetons, json!({}));
+    assert_ne!(o["statut"], "prouve", "{o:#}");
+    assert_eq!(
+        o["a_relire"],
+        json!([{"page": jetons[credit]["page"], "ordinal": jetons[credit]["ordinal"]}]),
+        "{o:#}"
+    );
+    let lu = lire(&photo_latine(None), json!({}));
+    assert!(lu.get("a_relire").is_none(), "{lu:#}");
 }
