@@ -416,9 +416,14 @@ function pontNatif(): PontCoque {
             },
           });
           try {
+            // Aucune liste de portées : le greffon demande déjà openid, email et profile, et
+            // sur une activité Capacitor ordinaire il refuse toute liste, même celle-là
+            // (« You CANNOT use scopes without modifying the main activity »), avant même
+            // d'ouvrir le sélecteur. C'est ce refus qu'a vu le premier essai sur un vrai
+            // téléphone, le 23/12/2026.
             const { result } = await SocialLogin.login({
               provider: "google",
-              options: { scopes: ["openid", "email", "profile"], style: "bottom" },
+              options: { style: "bottom" },
             });
             return "idToken" in result ? result.idToken : null;
           } catch (e) {

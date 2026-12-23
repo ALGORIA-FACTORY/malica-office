@@ -65,10 +65,14 @@ describe("l'identité Google de la coque Android", () => {
         skipAuthOnlyAuthorizationAfterSignIn: true,
       },
     });
-    expect(greffon.demandes[0]).toMatchObject({
-      provider: "google",
-      options: { scopes: ["openid", "email", "profile"] },
-    });
+    expect(greffon.demandes[0]).toEqual({ provider: "google", options: { style: "bottom" } });
+  });
+
+  it("ne passe aucune liste de portées : le greffon la refuse sur une activité ordinaire", async () => {
+    greffon.reponse = { provider: "google", result: { responseType: "online", idToken: "j" } };
+    const pont = await pontNatif();
+    await pont.identite.google.jeton("487-web");
+    expect(greffon.demandes[0]).not.toHaveProperty("options.scopes");
   });
 
   it("le sélecteur refermé rend null ; toute autre panne remonte", async () => {
