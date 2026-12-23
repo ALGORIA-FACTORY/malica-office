@@ -52,6 +52,9 @@ export const TYPES_D_ESSAI = RELEVE_D_ESSAI.typesQuiPortentUneEcriture.map((code
 /** Ce que le titre imprimé dit de la nature de la pièce (`ref.titres_de_piece`). */
 export const TITRES_D_ESSAI = RELEVE_D_ESSAI.titres;
 
+/** Les mentions d'exonération et le taux nul que chacune nomme (`mention-du-taux-nul.ts`). */
+export const MENTIONS_DU_TAUX_NUL_D_ESSAI = RELEVE_D_ESSAI.mentionsDuTauxNul;
+
 /** Les mots d'un bien susceptible d'être immobilisé (`ref.biens_immobilisables`). */
 export const BIENS_IMMOBILISABLES_D_ESSAI = RELEVE_D_ESSAI.biensImmobilisables;
 /** Les mots d'un achat dont la TVA peut être exclue (`ref.exclusions_de_deduction`). */
