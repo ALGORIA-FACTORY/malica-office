@@ -50,6 +50,7 @@ import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useNonAssujetti } from "@/hooks/use-regime-tva";
 import { currentPeriod } from "@/hooks/use-tva";
 import { COMMERCE } from "@/capabilities/coque";
+import { lireLOffreDuSite } from "@/lib/offre-du-site";
 import { useI18n } from "@/i18n";
 import { nombre, utilisateursInclus } from "@/lib/forfait";
 import { jourOuInstant, montant, montantSigne } from "@/lib/lisible";
@@ -188,6 +189,17 @@ const RECENTES = 4;
  */
 function Accueil() {
   const pme = usePme();
+  const navigate = useNavigate();
+  /*
+   * L'offre cliquée sur le site par un compte qui existe déjà (maquette validée le 23 décembre
+   * 2026) : l'arrivée ne revient plus, l'accueil mène donc à « Changer d'offre », où elle est
+   * armée. La page de l'abonnement l'oublie dès qu'elle l'a lue : ce renvoi ne joue qu'une fois.
+   */
+  useEffect(() => {
+    if (COMMERCE && lireLOffreDuSite()) {
+      void navigate({ to: "/pme/reglages", search: { page: "abonnement" }, replace: true });
+    }
+  }, [navigate]);
   return pme.societeAffichee === null ? <AccueilDesSocietes /> : <PmeHome />;
 }
 

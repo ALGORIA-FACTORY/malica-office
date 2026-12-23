@@ -222,11 +222,16 @@ export function AbonnementDeLaComptabilite({
 /* --------------------------------------------------------------- l'offre */
 
 /**
- * Le choix des offres. Aucune offre n'y est armée d'avance, pas même celle cliquée sur le site
- * (décision du 11 décembre 2026) : la personne arme elle-même l'offre qu'elle veut. `onChoisie`
- * dit qu'un changement a abouti, pour que l'arrivée oublie la suggestion du site.
+ * Le choix des offres. `offreDuSite` est l'offre cliquée sur le site par un compte qui existe
+ * déjà (maquette validée le 23 décembre 2026) : sa tuile porte « Choisie sur le site » et elle
+ * est armée d'avance, devis et « Confirmer » visibles ; rien ne s'engage sans ce second geste.
+ * Sans elle, aucune offre n'est armée d'avance (décision du 11 décembre 2026). `onChoisie` dit
+ * qu'un changement a abouti, pour que l'arrivée oublie la suggestion du site.
  */
-export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => void } = {}) {
+export function ChangerDOffre({
+  onChoisie,
+  offreDuSite = null,
+}: { onChoisie?: (code: string) => void; offreDuSite?: string | null } = {}) {
   const navigate = useNavigate();
   const catalogue = useCatalogueDesOffres().data;
   const { t, locale } = useI18n();
@@ -241,6 +246,21 @@ export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => voi
     retry: false,
   });
   const [armee, setArmee] = useState<string | null>(null);
+  // L'offre du site s'arme une fois, quand la grille de la base est lue, et seulement si elle s'y
+  // prend ; ensuite la personne arme ce qu'elle veut.
+  const offreDuSiteArmee = useRef(false);
+  const tuiles = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (offreDuSiteArmee.current || !offreDuSite || !offres.data) return;
+    offreDuSiteArmee.current = true;
+    if (offres.data.some((o) => o.code === offreDuSite && !o.courant && !o.empechement)) {
+      setArmee(offreDuSite);
+      // Le haut de la page dit l'offre en cours : on descend jusqu'au choix, devis compris.
+      requestAnimationFrame(() =>
+        tuiles.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
+      );
+    }
+  }, [offreDuSite, offres.data]);
   // Le retour se dit SOUS la carte du geste, pas au pied de la liste où personne ne le voit
   // (recette Flouci du 24 novembre 2026, point 2) ; un refus se dit comme un refus.
   const [retour, setRetour] = useState<{ offre: string; texte: string; refus: boolean } | null>(
@@ -344,6 +364,9 @@ export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => voi
     (o) => o.courant || o.empechement !== "choisi_par_la_comptabilite",
   );
   const choisie = visibles.find((o) => o.code === armee) ?? null;
+  // La base dit seule si l'offre du site existe et se prend (R4) : sinon, aucune étiquette.
+  const duSite =
+    visibles.find((o) => o.code === offreDuSite && !o.courant && !o.empechement)?.code ?? null;
 
   return (
     <div className="rg-choix">
@@ -368,7 +391,12 @@ export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => voi
       {comptabilite ? (
         <p className="t-body">{t("pme.reglages.offres.complement", { comptabilite })}</p>
       ) : null}
-      <div className="tuiles-offres" role="group" aria-label={t("pme.reglages.offres")}>
+      <div
+        ref={tuiles}
+        className="tuiles-offres"
+        role="group"
+        aria-label={t("pme.reglages.offres")}
+      >
         {visibles.map((o) => {
           const bloque = o.empechement ? EMPECHEMENTS[o.empechement] : undefined;
           const ferme = o.courant || Boolean(o.empechement);
@@ -401,6 +429,7 @@ export function ChangerDOffre({ onChoisie }: { onChoisie?: (code: string) => voi
                 </span>
               ) : null}
               {o.courant ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
+              {o.code === duSite ? <em data-du-site>{t("arrivee.offre.site")}</em> : null}
             </button>
           );
         })}
