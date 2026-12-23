@@ -190,7 +190,7 @@
     },
     {
       "motif": "bon\\s+de\\s+commande",
-      "documentType": null,
+      "documentType": "bon_commande",
       "statut": "rejet",
       "refus": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
       "portee": "titre"
