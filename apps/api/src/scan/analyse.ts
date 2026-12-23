@@ -599,7 +599,26 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       ? (codeNommeParLaMention(l.titre, candidates) ??
         codeNommeParLaMention(l.textePage, candidates))
       : null;
-    const retenus = mention ? tiennent.filter((t) => t.code === mention.code) : tiennent;
+    /*
+     * Sans mention, le code que la PERSONNE a donné aux articles (le crayon, `articles[i].tax_code`,
+     * déjà admis par `app.precision_de_lecture`) départage, s'il est un et l'un de ceux qui tiennent.
+     * Un code seulement lu ne départage jamais : c'est la lecture qu'on juge.
+     */
+    const donnes = new Set(l.donnes ?? []);
+    const codesDits = new Set(
+      (l.payload.articles ?? []).flatMap((a, i) =>
+        donnes.has(`articles[${i}].tax_code`) && a.tax_code ? [a.tax_code] : [],
+      ),
+    );
+    const ditParLaPersonne =
+      memeValeur && !mention && codesDits.size === 1
+        ? tiennent.find((t) => codesDits.has(t.code))
+        : undefined;
+    const retenus = mention
+      ? tiennent.filter((t) => t.code === mention.code)
+      : ditParLaPersonne
+        ? [ditParLaPersonne]
+        : tiennent;
     if (retenus.length !== 1 || !extreme(retenus[0]!.taux))
       return rien(
         retenus.length === 0
@@ -614,9 +633,11 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
         {
           champ: "lines[0].tax_code",
           valeur: code,
-          formule: mention
-            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la mention imprimée « ${mention.forme} » nomme ${code}`
-            : `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
+          formule: ditParLaPersonne
+            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la personne a donné ${code} aux articles`
+            : mention
+              ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la mention imprimée « ${mention.forme} » nomme ${code}`
+              : `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
           operandes: {
             ht,
             tva,
@@ -626,9 +647,11 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
           },
         },
       ],
-      raison: mention
-        ? `${n.raison} ; le taux ${code} est nommé par la mention imprimée « ${mention.forme} »`
-        : `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
+      raison: ditParLaPersonne
+        ? `${n.raison} ; le taux ${code} est celui que la personne a donné aux articles`
+        : mention
+          ? `${n.raison} ; le taux ${code} est nommé par la mention imprimée « ${mention.forme} »`
+          : `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
     };
   }
   /*

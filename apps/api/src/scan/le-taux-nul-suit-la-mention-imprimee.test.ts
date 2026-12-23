@@ -91,6 +91,36 @@ describe("le taux nul suit la mention imprimée", () => {
   });
 });
 
+describe("sans mention, le code donné par la personne aux articles départage", () => {
+  const avecArticle = (code: string, donne: boolean) => {
+    const c = aTauxNul("FACTURE");
+    const lecture = {
+      ...c.lecture,
+      payload: {
+        ...c.lecture.payload,
+        articles: [{ designation: "Prestation", total_ht: "1 250,000", tax_code: code }],
+      },
+      donnes: donne ? ["articles[0].tax_code"] : [],
+    };
+    return { ...c, lecture };
+  };
+
+  it("la personne a donné EXPORT : EXPORT est retenu", () => {
+    const j = juger(avecArticle("EXPORT", true));
+    assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
+  });
+
+  it("un code seulement lu ne départage pas", () => {
+    const j = juger(avecArticle("EXPORT", false));
+    assert.equal(codeDeduit(j), undefined);
+  });
+
+  it("un code donné qui ne fait pas tenir la facture ne départage pas", () => {
+    const j = juger(avecArticle("TVA19", true));
+    assert.equal(codeDeduit(j), undefined);
+  });
+});
+
 describe("un doute ne désigne que ce que la lecture porte", () => {
   it("le champ d'une ligne non gardée ne reste pas un doute de ligne", () => {
     const c = surLesLignesLues(
