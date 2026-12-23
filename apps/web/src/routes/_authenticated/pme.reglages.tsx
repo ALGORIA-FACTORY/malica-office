@@ -553,6 +553,16 @@ function useFichesDesSocietes() {
  */
 function PageAbonnement() {
   const { t, locale } = useI18n();
+  /*
+   * L'offre cliquée sur le site, lue une fois puis oubliée ici, en haut de la page : même quand
+   * le choix des offres ne s'affiche pas (société archivée, licence résiliée), l'accueil n'y
+   * renvoie plus.
+   */
+  const [offreDuSite] = useState(() => {
+    const offre = lireLOffreDuSite();
+    oublierLOffreDuSite();
+    return offre;
+  });
   const pme = usePme();
   const aLEchelle = usePrix();
   const catalogue = useCatalogueDesOffres().data;
@@ -703,7 +713,7 @@ function PageAbonnement() {
                 />
               </h2>
             </div>
-            <OffresAuMoisOuALAnnee />
+            <OffresAuMoisOuALAnnee offreDuSite={offreDuSite} />
             <div className="sec">
               <h2>
                 {t("pme.reglages.recharges")}
@@ -728,16 +738,10 @@ function PageAbonnement() {
  * Au mois ou à l'année : deux pastilles au-dessus des offres, quand la base
  * propose l'année. Une année déjà en cours se dit en carte, au-dessus des offres.
  */
-function OffresAuMoisOuALAnnee() {
+function OffresAuMoisOuALAnnee({ offreDuSite }: { offreDuSite: string | null }) {
   const { t } = useI18n();
   const annuel = useMonAnnuel().data ?? null;
   const [rythme, setRythme] = useState<"mois" | "annee">("mois");
-  // L'offre cliquée sur le site, lue une fois puis oubliée : l'accueil n'y renvoie plus.
-  const [offreDuSite] = useState(() => {
-    const offre = lireLOffreDuSite();
-    oublierLOffreDuSite();
-    return offre;
-  });
   const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
   return (
     <>
