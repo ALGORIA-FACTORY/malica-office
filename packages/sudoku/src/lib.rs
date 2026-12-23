@@ -903,12 +903,70 @@ fn resoudre_et_oublier(entree: &Entree) -> Result<Sortie, String> {
     s
 }
 
+/// Les champs avec lesquels chaque champ peut partager un jeton imprimé : un total et ses parties,
+/// la base d'un groupe de taux et son total de base (la règle de la garde du jeton partagé,
+/// `egalitesDeLaGrille`, apps/api).
+fn partenaires_de_citation(grille: &entree::Grille) -> Vec<Vec<usize>> {
+    let index = |v: &serde_json::Value| -> Option<usize> {
+        let nom = v
+            .as_str()?
+            .trim_start_matches('-')
+            .trim_end_matches('?')
+            .trim();
+        grille.champs.iter().position(|c| c.code == nom)
+    };
+    let mut p = vec![Vec::new(); grille.champs.len()];
+    for preuve in &grille.preuves {
+        let Some(e) = preuve.expression.as_ref() else {
+            continue;
+        };
+        let totaux: Vec<usize> = ["total", "total_base"]
+            .iter()
+            .filter_map(|k| e.get(*k).and_then(index))
+            .collect();
+        let parties: Vec<usize> = e
+            .get("parties")
+            .and_then(|x| x.as_array())
+            .into_iter()
+            .flatten()
+            .chain(e.get("base"))
+            .filter_map(index)
+            .collect();
+        for &t in &totaux {
+            for &q in &parties {
+                if t != q {
+                    p[t].push(q);
+                    p[q].push(t);
+                }
+            }
+        }
+    }
+    p
+}
+
+/// Les champs qui sont le total d'une équation de la grille (`total`, `total_base`).
+fn totaux_des_equations(grille: &entree::Grille) -> Vec<usize> {
+    grille
+        .preuves
+        .iter()
+        .filter_map(|p| p.expression.as_ref())
+        .flat_map(|e| ["total", "total_base"].map(|k| e.get(k).cloned()))
+        .flatten()
+        .filter_map(|v| {
+            let nom = v.as_str()?.trim_end_matches('?').trim().to_string();
+            grille.champs.iter().position(|c| c.code == nom)
+        })
+        .collect()
+}
+
 fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     let grille = &entree.grille;
     let plan = Plan::new(&entree.jetons);
     let dom = Domaine::new(&entree.jetons);
     let mut modele: Modele = modele::construire(entree);
     let reperes: Vec<Vec<String>> = grille.champs.iter().map(reperes_de).collect();
+    let partenaires = partenaires_de_citation(grille);
+    let totaux = totaux_des_equations(grille);
     // Les champs de la preuve arithmétique : ceux que son retrait fait passer à signalés.
     let numeriques: BTreeSet<String> = modele
         .vars
@@ -1455,12 +1513,27 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             // Un libellé de plusieurs mots (« Total HT ») se lit sur les mots voisins : la couche
             // de texte d'un PDF rend un mot par jeton, et lu sur le seul voisin (« HT ») il
             // n'ancrait jamais (pilote, 23 décembre 2026, facture El Fatoora à l'export).
-            let ancre = |k: usize| {
-                plan.ancre_valeur(k, k, &reperes[champ], None, false, reperes::MOTS_D_UN_LIBELLE)
+            let ancre = |k: usize, c: usize| {
+                plan.ancre_valeur(k, k, &reperes[c], None, false, reperes::MOTS_D_UN_LIBELLE)
             };
-            let ka = (ancre(a.jeton), a.forte, ja.page);
+            // Sans libellé à lui, un champ ne se cite pas sur le libellé d'un champ avec lequel il
+            // ne peut pas partager un jeton : la garde du jeton partagé refuserait la pièce
+            // (pilote, 23 décembre 2026 : la base d'un avoir à TVA 0 % citait le « Total de
+            // l'avoir », le TTC, plutôt que le « Total HT » du même montant).
+            let d_un_autre = |k: usize| {
+                totaux
+                    .iter()
+                    .any(|&q| q != champ && !partenaires[champ].contains(&q) && ancre(k, q))
+            };
+            let ka = (
+                ancre(a.jeton, champ),
+                !d_un_autre(a.jeton),
+                a.forte,
+                ja.page,
+            );
             let kb = (
-                ancre(b.jeton),
+                ancre(b.jeton, champ),
+                !d_un_autre(b.jeton),
                 b.forte,
                 jb.page,
             );

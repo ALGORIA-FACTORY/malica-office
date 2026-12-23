@@ -1052,7 +1052,11 @@
     "reperes_fr": [
      "Total TTC",
      "Net TTC",
-     "TTC"
+     "TTC",
+     "Total de l'avoir",
+     "Total de l’avoir",
+     "Montant de l'avoir",
+     "Montant de l’avoir"
     ],
     "reperes_ar": [
      "المبلغ الجملي",
