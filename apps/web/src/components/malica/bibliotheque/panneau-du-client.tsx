@@ -53,8 +53,7 @@ import {
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
 import { piecesCompteesDe } from "@/lib/lecture";
-import { dateEnChiffres, montant } from "@/lib/lisible";
-import { MOT_CABINET } from "@/lib/statut";
+import { montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import { TON_CABINET } from "@malica/socle/statut-d-envoi";
 import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
