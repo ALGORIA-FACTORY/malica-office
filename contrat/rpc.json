@@ -14,12 +14,14 @@
     "etat",
     "facturesOuvertes",
     "fraisProposes",
+    "importerLeReleveLu",
     "importLines",
     "inscrireLesFrais",
     "lettrages",
     "lettrer",
     "lines",
     "listAccounts",
+    "releveLu",
     "setLineStatus"
   ],
   "capture": [
