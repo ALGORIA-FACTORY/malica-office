@@ -1004,7 +1004,14 @@ export async function mesurerLaPiece(
         exact,
         releve.lecteur === "vision",
       );
-      if (releveMieuxLu(avant, lireTypee(relus, apres))) {
+      const garde = releveMieuxLu(avant, lireTypee(relus, apres));
+      // Le journal du banc dit ce qui a été relu, et si la relecture est gardée.
+      console.error(
+        `relecture du relevé ${piece.id} : ${aRelire.indices
+          .map((i) => `${JSON.stringify(tokens[i]!.text)} → ${JSON.stringify(relus[i]!.text)}`)
+          .join(", ")} — ${garde ? "gardée" : "écartée"}`,
+      );
+      if (garde) {
         tokens = relus;
         sortie = apres;
       }
