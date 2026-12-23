@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { coque, COMMERCE, estNatif, versionClient } from "@/capabilities/coque";
+import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
 import { useReglageDuVerrou } from "@/capabilities/verrou-de-l-app";
 import {
   ARegler,
@@ -731,6 +732,12 @@ function OffresAuMoisOuALAnnee() {
   const { t } = useI18n();
   const annuel = useMonAnnuel().data ?? null;
   const [rythme, setRythme] = useState<"mois" | "annee">("mois");
+  // L'offre cliquée sur le site, lue une fois puis oubliée : l'accueil n'y renvoie plus.
+  const [offreDuSite] = useState(() => {
+    const offre = lireLOffreDuSite();
+    oublierLOffreDuSite();
+    return offre;
+  });
   const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
   return (
     <>
@@ -756,7 +763,11 @@ function OffresAuMoisOuALAnnee() {
           </button>
         </div>
       ) : null}
-      {proposition && rythme === "annee" ? <PayerALAnnee /> : <ChangerDOffre />}
+      {proposition && rythme === "annee" ? (
+        <PayerALAnnee />
+      ) : (
+        <ChangerDOffre offreDuSite={offreDuSite} />
+      )}
     </>
   );
 }
