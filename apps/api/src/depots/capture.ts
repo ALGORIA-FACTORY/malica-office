@@ -93,11 +93,12 @@ import { idsDeSocietes } from "./societes.ts";
 import {
   COLONNES_DU_CIRCUIT,
   COLONNES_DU_SUIVI,
+  EST_ACCOMPAGNANTE,
   EST_JOINTE,
   versCircuit,
   versSuivi,
 } from "./suivi.ts";
-import { sensConfirme } from "./sens.ts";
+import { sensConfirme, sensDeclareALImport } from "./sens.ts";
 
 /** Ce que la base répond sur une lecture. Le motif vient du référentiel. */
 interface VerdictDeLecture {
@@ -571,20 +572,8 @@ async function piecesLuesDe(
      select p.tenant_id, p.id, p.status, p.created_at, p.created_by, p.vis, p.gardee_le, p.transmise_le,
               p.document_kind, p.document_kind_statut,
               h.payload,
-              -- Une lecture PAR PIÈCE, par l'index du justificatif (8 novembre
-              -- 2026) : écrit « or exists (…) », le planificateur en faisait une
-              -- sous-requête hachée qui parcourait TOUS les paiements visibles
-              -- en évaluant leur droit de lecture (app.piece_lisible, ~1 ms
-              -- chacun) — 374 ms sur 400 pour une société de dix pièces. Une
-              -- sous-requête scalaire ne se hache pas : elle suit l'index et
-              -- ne lit le droit que des paiements qui citent la pièce. Résultat
-              -- identique (341 pièces comparées), 400 → 17 ms.
-              (p.source_piece_id is not null
-                or (select true from capture.paiements a
-                     where a.justificatif_piece_id = p.id limit 1) is not null
-                or (select true from capture.paiement_justificatifs j
-                     where j.piece_id = p.id limit 1) is not null)
-                as accompagne,
+              -- Un reçu ou un justificatif qui accompagne sa pièce (la règle de suivi.ts).
+              ${EST_ACCOMPAGNANTE} as accompagne,
               -- Un document joint à sa pièce : il part avec elle, sans lecture
               -- (planche 3). L'index des rattachements écarte d'abord les
               -- pièces sans lien ; la règle est celle de la base.
@@ -1775,7 +1764,7 @@ export const capture = {
     const { rows: pieces } = await db.query(
       `select id, tenant_id, storage_path, source, content_type,
               to_char(recue_le, 'YYYY-MM-DD') as recue_le,
-              document_kind, document_kind_statut,
+              document_kind, document_kind_statut, type_declare,
               (select q.valeur from precisions_v q
                 where q.piece_id = pieces_v.id and q.champ = 'sens'
                 order by q.decided_at desc limit 1) as cote_dit
@@ -1857,6 +1846,9 @@ export const capture = {
           piece["document_kind_statut"] as string | null,
           piece["cote_dit"] as string | null,
         ),
+        // Le sens du type déclaré à l'import : il ne sert que si le moteur, seul, ne prouve
+        // pas le sens (23 décembre 2026).
+        sensDeclare: sensDeclareALImport(piece["type_declare"] as string | null),
         // Le type que la personne a CONFIRMÉ : sans titre reconnu, il désigne la grille de la
         // pièce (`grilleDeLaPiece`). Un type seulement lu ou proposé n'est pas une déclaration.
         ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]

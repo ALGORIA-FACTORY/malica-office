@@ -1047,6 +1047,27 @@ export function exigencesAConfirmer(
     .map(([e]) => e);
 }
 
+/** Le moteur a-t-il prouvé le sens de la pièce (ses parties prouvées le disent) ? */
+export function sensProuve(sortie: SortieDuSudoku): boolean {
+  return sortie.parties?.statut === "prouve" && sortie.parties.sens !== null;
+}
+
+/**
+ * Le moteur lit d'abord seul ; le sens déclaré à l'import ne lui sert que s'il ne prouve pas
+ * le sens (décision du CEO, 23 décembre 2026). Un sens CONFIRMÉ (`connus.sens`) passe avant
+ * tout : la lecture le reçoit déjà, et le déclaré n'a rien à ajouter.
+ */
+export function lireAvantLeSensDeclare(
+  lire: (connus: Connus) => SortieDuSudoku,
+  connus: Connus,
+  sensDeclare: "achat" | "vente" | undefined,
+): SortieDuSudoku {
+  const seul = lire(connus);
+  return connus.sens || !sensDeclare || sensProuve(seul)
+    ? seul
+    : lire({ ...connus, sens: sensDeclare });
+}
+
 /**
  * Chaque exigence, une fois, avec le meilleur rang qu'un de ses champs atteint et le rang que
  * l'écriture exige (le plus bas de ses lignes : la date d'émission OU d'opération).
@@ -1061,7 +1082,7 @@ function exigencesAuMieux(
       case "montants":
         return sortie.issue === "prouvee" ? "prouve" : "absent";
       case "sens":
-        return parties && parties.sens !== null ? "prouve" : "absent";
+        return sensProuve(sortie) ? "prouve" : "absent";
       case "emetteur_matricule":
         // Un matricule INVALIDE (la forme du pack sans son motif) tient l'exigence : aucun
         // modèle ne le rendrait valide, il se montre à vérifier et rien ne bloque (décision du
@@ -2288,6 +2309,12 @@ export function creerLeSudoku(
      */
     readonly sens?: "achat" | "vente";
     /**
+     * Le sens du type déclaré à l'import (`capture.pieces.type_declare`), resté à confirmer.
+     * Il ne sert que si le moteur, seul, ne prouve pas le sens : quand il le prouve, il fait
+     * foi (décision du CEO, 23 décembre 2026). La comptabilité garde le dernier mot.
+     */
+    readonly sensDeclare?: "achat" | "vente";
+    /**
      * Le type de document que la personne a DÉCLARÉ (`document_kind`, statut « confirme ») :
      * sans titre reconnu, il désigne la grille de la pièce (`grilleDeLaPiece`).
      */
@@ -2370,14 +2397,10 @@ export function creerLeSudoku(
     const generatif = lecture?.lecteur === "vision";
     const exact = lecture?.lecteur === "pdf-text";
     const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif, exact);
-    const sortie = resoudreLaPiece(
-      jetons,
-      ctx,
-      resoudre,
+    const sortie = lireAvantLeSensDeclare(
+      (c) => resoudreLaPiece(jetons, ctx, resoudre, c, lecture?.marques, exact, generatif),
       connus,
-      lecture?.marques,
-      exact,
-      generatif,
+      piece.sensDeclare,
     );
     return { ctx, jetons, sortie };
   };

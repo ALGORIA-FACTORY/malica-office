@@ -24,6 +24,7 @@ import {
   jetonsDuSudoku,
   jourDeLaLecture,
   lexiqueDesLignes,
+  lireAvantLeSensDeclare,
   lireLeContexteDuSudoku,
   segmentsDe,
   modeDuSudoku,
@@ -1783,5 +1784,50 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     }
     assert.equal(Object.keys(mutations).length, 3000);
     assert.deepEqual(fausses, []);
+  });
+});
+
+/*
+ * Décision du CEO (23 décembre 2026) : le moteur lit d'abord seul. S'il prouve le sens, il fait
+ * foi, même contre le choix de l'import ; sinon, le sens déclaré à l'import lui sert. Un sens
+ * confirmé passe avant tout.
+ */
+describe("le sens déclaré à l'import ne sert qu'à défaut", () => {
+  const sortie = (sens: "achat" | "vente" | null): SortieDuSudoku =>
+    ({ parties: sens ? { statut: "prouve", sens } : { statut: "partiel", sens: null } }) as never;
+  const connus = { dossier: null, tiers: [], formes_juridiques: [], devise: "TND" } as never;
+  const lecteur = (seul: "achat" | "vente" | null) => {
+    const appels: (string | undefined)[] = [];
+    const lire = (c: { sens?: "achat" | "vente" }) => {
+      appels.push(c.sens);
+      return sortie(c.sens ?? seul);
+    };
+    return { appels, lire: lire as never };
+  };
+
+  it("le sens prouvé par le moteur fait foi, même contre le choix de l'import", () => {
+    const l = lecteur("achat");
+    const s = lireAvantLeSensDeclare(l.lire, connus, "vente");
+    assert.equal(s.parties?.sens, "achat");
+    assert.deepEqual(l.appels, [undefined], "une seule lecture, sans le déclaré");
+  });
+
+  it("sans sens prouvé, le choix de l'import le donne", () => {
+    const l = lecteur(null);
+    const s = lireAvantLeSensDeclare(l.lire, connus, "vente");
+    assert.equal(s.parties?.sens, "vente");
+    assert.deepEqual(l.appels, [undefined, "vente"], "seul d'abord, puis avec le déclaré");
+  });
+
+  it("un sens confirmé passe avant le choix de l'import", () => {
+    const l = lecteur(null);
+    lireAvantLeSensDeclare(l.lire, { ...(connus as object), sens: "achat" } as never, "vente");
+    assert.deepEqual(l.appels, ["achat"]);
+  });
+
+  it("sans choix à l'import, rien ne change", () => {
+    const l = lecteur(null);
+    assert.equal(lireAvantLeSensDeclare(l.lire, connus, undefined).parties?.sens, null);
+    assert.deepEqual(l.appels, [undefined]);
   });
 });

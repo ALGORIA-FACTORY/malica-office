@@ -249,6 +249,7 @@
         "source_piece_id",
         "storage_path",
         "tenant_id",
+        "type_declare",
         "vis"
       ],
       "chemins": ["public.capture_piece_register"]
