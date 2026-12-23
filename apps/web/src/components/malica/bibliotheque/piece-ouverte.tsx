@@ -6,7 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
@@ -40,12 +40,15 @@ export function PieceOuverte({
   client,
   cabinetId,
   nomType,
+  aSaisirDepuis,
   onFermer,
 }: {
   piece: DocumentComptable;
   client: ClientSummary;
   cabinetId: string;
   nomType: string;
+  /** La chemise d'où la pièce ouvre son écriture libre ; `null` : elle n'en attend pas. */
+  aSaisirDepuis: string | null;
   onFermer: () => void;
 }) {
   const { t } = useI18n();
@@ -115,6 +118,18 @@ export function PieceOuverte({
             libelle={t(sortie ? "cab.biblio.piece.reimprimer" : "cab.biblio.imprimer.piece")}
           />
         )}
+        {aSaisirDepuis ? (
+          <Link
+            to="/cabinet/piece/$pieceId"
+            params={{ pieceId: piece.id }}
+            search={{ chemise: aSaisirDepuis }}
+            className="cb-panneau-bouton"
+            data-plein
+          >
+            <Plus aria-hidden />
+            {t("cab.depot.titre.libre")}
+          </Link>
+        ) : null}
         <Link
           to="/cabinet/piece/$pieceId"
           params={{ pieceId: piece.id }}

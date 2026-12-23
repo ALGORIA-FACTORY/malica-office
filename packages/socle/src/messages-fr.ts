@@ -3562,8 +3562,7 @@ export const fr = {
   "cab.libre.pourquoi":
     "Seules les factures et quelques pièces simples reçoivent une écriture proposée. Celle-ci se lit et se classe ; l'écriture, s'il en faut une, revient au comptable.",
   "cab.libre.ouvrir": "Saisir une écriture libre sur cette pièce",
-  "cab.libre.journal":
-    "Journal {journal} · autant de lignes que nécessaire · le numéro est attribué à la validation",
+  "cab.libre.journal": "Journal {journal} · autant de lignes que nécessaire",
   "cab.ecriture.equilibrer": "Équilibrer",
   "cab.ecriture.equilibrer.aide":
     "Porter l’écart de {montant} sur la ligne sans montant, ou sur une ligne nouvelle.",

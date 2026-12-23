@@ -29,6 +29,7 @@ const doc = (id: string, reference = "Même référence"): DocumentComptable => 
   montant: "12.345",
   devise: "XXX",
   sourcePieceId: null,
+  kind: null,
 });
 
 /** L'archive est un Blob construit en flux ; on la relit en entier pour l'épreuve. */

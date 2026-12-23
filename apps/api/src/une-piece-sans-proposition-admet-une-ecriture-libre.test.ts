@@ -15,6 +15,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { office } from "./depots/office.ts";
 import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -38,14 +39,15 @@ describe("une pièce sans proposition admet une écriture libre", { skip: !pool 
       assert.ok(par["libre"]!.n > 0, "des types admettent une écriture libre");
       assert.equal(par["libre"]!.sans_journal, 0, "un type libre a son journal");
       const { rows: incoherents } = await db.query(
-        `select code from ref.document_types
-          where (porte_ecriture and issue <> 'proposee')
-             or (famille = 'non_comptable' and issue <> 'jamais')`,
+        `select d.code from ref.document_types d join ref.dossiers x on x.code = d.dossier
+          where (d.porte_ecriture and d.issue <> 'proposee')
+             or (d.famille = 'non_comptable' and d.issue <> 'jamais'
+                 and x.geste_comptable is distinct from 'ecriture_libre')`,
       );
       assert.deepEqual(
         incoherents,
         [],
-        "un type qui porte l'écriture est proposé ; le non comptable, jamais",
+        "un type qui porte l'écriture est proposé ; le non comptable, seulement où l'écriture est libre",
       );
     } finally {
       db.release();
@@ -118,6 +120,91 @@ describe("une pièce sans proposition admet une écriture libre", { skip: !pool 
         [pieceId],
       );
       assert.deepEqual(piece[0], { document_kind: libre.code, statut: "confirme" });
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  });
+
+  it("la paie s'inscrit sans code de taxe ; ailleurs, une base sans TVA dit son régime", async () => {
+    const db = await pool!.connect();
+    try {
+      await db.query("begin");
+      const m = await monterLeMondeDesNotes(db);
+      const { rows: types } = await db.query<{
+        code: string;
+        journal: string;
+        hors_tva: boolean;
+      }>(
+        `select distinct on (d.dossier) d.code, d.journal_libre as journal, d.hors_tva
+           from ref.document_types d join ref.dossiers x on x.code = d.dossier
+          where x.geste_comptable = 'ecriture_libre' and d.issue = 'libre'
+            and not d.etabli_par_malica
+          order by d.dossier, d.rang`,
+      );
+      assert.ok(
+        types.some((t) => t.hors_tva) && types.some((t) => !t.hors_tva),
+        "les deux cas existent au référentiel",
+      );
+      for (const type of types) {
+        await enPersonne(db, m.expert);
+        const { pieceId } = await rpc<{ pieceId: string }>(db, "collab", "deposerDocument", [
+          {
+            clientId: m.client,
+            type: type.code,
+            visible: true,
+            idempotencyKey: randomUUID(),
+            echeanceId: null,
+            aSaisir: true,
+          },
+        ]);
+        const inscrire = (taxe: string | null) =>
+          rpc(db, "office", "forcer", [
+            {
+              pieceId,
+              journal: type.journal,
+              date: "2026-12-05",
+              libelle: "Écriture libre d'essai",
+              lignes: [
+                {
+                  account_code: "6470",
+                  libelle: "Charge",
+                  debit: "10",
+                  credit: "0",
+                  tax_code: taxe,
+                },
+                { account_code: "45311", libelle: "Dû", debit: "0", credit: "10", tax_code: null },
+              ],
+              typeDeDocument: type.code,
+            },
+          ]);
+        if (!type.hors_tva) {
+          await db.query("savepoint sans_code");
+          await assert.rejects(inscrire(null), /refus\.ecriture\.taxe_sans_tva/, type.code);
+          await db.query("rollback to savepoint sans_code");
+        }
+        await inscrire(type.hors_tva ? null : "EXO");
+        await db.query("reset role");
+        const { rows } = await db.query(
+          "select 1 from socle.ecritures where piece_id = $1 and journal = $2",
+          [pieceId, type.journal],
+        );
+        assert.equal(rows.length, 1, `${type.code} : l'écriture est inscrite`);
+        if (type.hors_tva) {
+          // Lue ou non, elle n'entre pas dans la TVA du mois, ni comptée ni signalée illisible.
+          await db.query("select set_config('malica.origine', 'serveur', true)");
+          await db.query(
+            `insert into capture.extractions (tenant_id, piece_id, contract, payload)
+             values ($1, $2, 'extract.v1', '{"lines": []}'::jsonb)`,
+            [m.client, pieceId],
+          );
+          await db.query("select set_config('malica.origine', '', true)");
+          await enPersonne(db, m.expert);
+          const lus = await office.bookedExtracts(db, m.client, "2026-12-01", "2026-12-31");
+          await db.query("reset role");
+          assert.ok(!lus.some((x) => x.pieceId === pieceId), `${type.code} : hors de la TVA`);
+        }
+      }
     } finally {
       await db.query("rollback");
       db.release();
