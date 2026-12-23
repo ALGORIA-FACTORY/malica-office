@@ -1167,24 +1167,7 @@
 [data-surface="pme"] [data-ecran="accueil"] .mois .par-societe b u{text-decoration:none;font-size:.6875rem;font-weight:500;color:var(--t3)}
 [data-surface="pme"] [data-ecran="accueil"] .mois .par-societe small{grid-column:1 / -1;font-size:.75rem;color:var(--t3)}
 [data-surface="pme"] [data-ecran="accueil"] .mois .par-societe li:not([data-chiffre="calcule"]) small{grid-column:2;text-align:end;color:var(--t2)}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch{width:156px;display:grid;gap:.1875rem;color:var(--tx);text-decoration:none}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .cv{position:relative;overflow:hidden;width:156px;height:156px;box-sizing:border-box;border-radius:14px;padding:.875rem;margin-bottom:.375rem;display:flex;flex-direction:column;justify-content:space-between;background:var(--pf);color:var(--pe)}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .mo{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .ini{position:absolute;inset-inline-end:-.875rem;top:1.25rem;font-size:6rem;font-weight:800;letter-spacing:-.06em;line-height:1;opacity:.1}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .cv b{position:relative;font-size:1.1875rem;font-weight:800;letter-spacing:-.03em;line-height:1.1}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .av{display:block;height:4px;border-radius:2px;background:var(--pp);overflow:hidden;margin-top:.375rem}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch .av i{display:block;height:100%;background:currentColor}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch > b{font-size:.875rem;font-weight:700}
-[data-surface="pme"] :is([data-ecran="accueil"],[data-ecran="bibliotheque"]) .poch > span{font-size:.75rem;color:var(--t3)}
-/* Une teinte PAR DOSSIER (`ref.dossiers.teinte`), jamais par position : la
-   carte, la tuile de la capture et l'en-tête du dossier la partagent. */
-[data-surface="pme"] [data-teinte="achats"]{--pf:#DCEFE3;--pe:#163A2A;--pp:#B8DCC5}
-[data-surface="pme"] [data-teinte="ventes"]{--pf:#D6E7F6;--pe:#123554;--pp:#B3D1EC}
-[data-surface="pme"] [data-teinte="banque"]{--pf:#D7EEF0;--pe:#123C42;--pp:#AFD9DE}
-[data-surface="pme"] [data-teinte="tickets"]{--pf:#F6EAC8;--pe:#4A3405;--pp:#EAD59C}
-[data-surface="pme"] [data-teinte="gouvernance"]{--pf:#E7E1F5;--pe:#2E2152;--pp:#CBBFEA}
-[data-surface="pme"] [data-teinte="fiscal"]{--pf:#F6DCE7;--pe:#4A1730;--pp:#EBBCD0}
-[data-surface="pme"] [data-teinte="autres"]{--pf:#EBEBED;--pe:#18181B;--pp:#D4D4D8}
+/* Les teintes des dossiers (`[data-teinte]`) sont dans `styles-pochettes.css`, avec leur tuile. */
 /* La tuile de la capture : la même pochette, en petit. */
 [data-surface="pme"] .tuile-dossier{background:var(--pf);color:var(--pe);border:0;cursor:pointer}
 /* Le dossier où la pièce se trouve déjà, en correction. */
@@ -2857,13 +2840,6 @@ html.dark:has([data-surface="pme"]),
 
 /* --- les couleurs écrites en dur, écran par écran ------------------------- */
 .dark [data-surface="pme"] .rev button{border:0;border-radius:999px;background:rgba(255,255,255,.06);color:var(--t2); font-size:.6875rem;font-weight:600;padding:.375rem .6875rem;cursor:pointer;white-space:nowrap}
-.dark [data-surface="pme"] [data-teinte="achats"]{--pf:#1F3A2C;--pe:#BFF0D2;--pp:#2B5440}
-.dark [data-surface="pme"] [data-teinte="ventes"]{--pf:#1F2C3A;--pe:#C3DBF3;--pp:#2C3F55}
-.dark [data-surface="pme"] [data-teinte="banque"]{--pf:#1E3236;--pe:#BDE6EC;--pp:#2A464B}
-.dark [data-surface="pme"] [data-teinte="tickets"]{--pf:#3A2F1A;--pe:#F1DDA6;--pp:#54442A}
-.dark [data-surface="pme"] [data-teinte="gouvernance"]{--pf:#2B2438;--pe:#DCCFF5;--pp:#3E3452}
-.dark [data-surface="pme"] [data-teinte="fiscal"]{--pf:#33212B;--pe:#F3C9DA;--pp:#4B3140}
-.dark [data-surface="pme"] [data-teinte="autres"]{--pf:#2A2A2E;--pe:#E4E4E7;--pp:#3F3F46}
 .dark [data-surface="pme"] [data-ecran="pochette"] .tete .bk,
 .dark [data-surface="pme"] [data-ecran="pochette"] .tete .cv{background:rgba(255,255,255,.08)}
 .dark [data-surface="pme"] [data-ecran="pochette"] .tete .av .bar{background:rgba(255,255,255,.12)}
@@ -3286,6 +3262,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre .px{font-family:var(--mono);font-size:1.25rem;font-weight:600;letter-spacing:-.03em}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre .px small{display:block;font-size:.6875rem;font-weight:500;letter-spacing:0;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre em{font-style:normal;font-size:.75rem;font-weight:600;color:var(--acc)}
+[data-surface="pme"] [data-ecran="parametres"] .tuile-offre em[data-du-site]{color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[data-courant="true"],[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-pressed="true"]{border-color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-disabled="true"]:not([data-courant="true"]){opacity:.45;cursor:default}
 /* Les paliers : deux par rangée sur toute la largeur au téléphone (le prix tient sur une ligne),

@@ -16,6 +16,7 @@ import { useI18n } from "@/i18n";
 
 export function FenetreDuGeste({
   titre,
+  sousTitre,
   lede,
   large = false,
   pleineLecture = false,
@@ -23,6 +24,8 @@ export function FenetreDuGeste({
   children,
 }: {
   titre: string;
+  /** Sous le titre, dans l'en-tête : sur quoi porte le geste (« client · chemise »). */
+  sousTitre?: string;
   lede?: ReactNode;
   /** 720 px au lieu de 600 : deux colonnes à comparer (une paire, une fiche). */
   large?: boolean;
@@ -53,7 +56,14 @@ export function FenetreDuGeste({
         data-taille={pleineLecture ? "lecture" : large ? "large" : undefined}
       >
         <div className="cb-fen-tete">
-          <h2>{titre}</h2>
+          {sousTitre ? (
+            <hgroup>
+              <h2>{titre}</h2>
+              <p>{sousTitre}</p>
+            </hgroup>
+          ) : (
+            <h2>{titre}</h2>
+          )}
           <button
             type="button"
             onClick={fermer}

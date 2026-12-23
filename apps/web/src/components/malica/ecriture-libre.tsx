@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useI18n } from "@/i18n";
+import type { Dossier } from "@/lib/dossiers";
 import type { Raccourci } from "@/lib/raccourcis-du-cabinet";
 
 export function EcritureLibre({
@@ -17,6 +18,7 @@ export function EcritureLibre({
   avecLibelle = false,
   plein = false,
   raccourci,
+  chemise,
   children,
 }: {
   /** La touche qui presse ce bouton (barre du haut : E). */
@@ -30,6 +32,8 @@ export function EcritureLibre({
   avecLibelle?: boolean;
   /** Le geste principal de l'écran : bouton plein. */
   plein?: boolean;
+  /** La chemise de la bibliothèque d'où l'on saisit : ses seuls types, et l'on y revient. */
+  chemise?: Pick<Dossier, "code" | "libelle" | "typeParDefaut">;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -55,10 +59,15 @@ export function EcritureLibre({
           clients={[...clients]}
           echeances={[]}
           clientId={clientId}
+          {...(chemise ? { chemise } : {})}
           onFermer={() => setOuvert(false)}
           onDepose={(pieceId) => {
             setOuvert(false);
-            void navigate({ to: "/cabinet/piece/$pieceId", params: { pieceId } });
+            void navigate({
+              to: "/cabinet/piece/$pieceId",
+              params: { pieceId },
+              search: chemise ? { chemise: chemise.code } : {},
+            });
           }}
         />
       ) : null}

@@ -3466,8 +3466,7 @@ export const en: Dict = {
   "cab.libre.pourquoi":
     "Only invoices and a few simple documents get a proposed entry. This one is read and filed; any entry it needs is up to the accountant.",
   "cab.libre.ouvrir": "Enter a free entry on this document",
-  "cab.libre.journal":
-    "Journal {journal} · as many lines as needed · the number is assigned on validation",
+  "cab.libre.journal": "Journal {journal} · as many lines as needed",
   "cab.ecriture.equilibrer": "Balance",
   "cab.ecriture.equilibrer.aide":
     "Put the {montant} difference on the line with no amount, or on a new line.",

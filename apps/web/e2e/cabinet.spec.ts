@@ -225,6 +225,37 @@ for (const largeur of [360, 390, 1440]) {
   });
 }
 
+for (const largeur of [390, 1440]) {
+  test(`bibliothèque : les chemises du client, et l'écriture libre d'une chemise à ${largeur} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: largeur, height: 900 });
+    await page.goto("/cabinet/bibliotheque");
+    await ouvrirLeClient(page, /SOTUMAG/);
+    // Les sept dossiers de la société, vides compris.
+    const tuiles = page.locator(".cb-chemises .poch");
+    await expect(tuiles).toHaveCount(7);
+    // Par l'adresse du dossier : l'épreuve passe aussi en arabe.
+    await page.locator('.cb-chemises a[href*="dossier=fiscal_social"]').click();
+    await expect(page).toHaveURL(/dossier=fiscal_social/);
+    await page.locator(".cb-chemise-barre button[data-plein]").click();
+    const fenetre = page.getByRole("dialog");
+    await expect(fenetre.locator(".cb-pastilles input").first()).toBeChecked();
+    expect(await fenetre.locator(".cb-pastilles label").count()).toBeGreaterThan(1);
+    await page.keyboard.press("Escape");
+    await expect(fenetre).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    // Banque se rapproche : son geste mène à l'écran de rapprochement, sur ce client.
+    await page.locator('.cb-chemises a[href*="dossier=banque"]').click();
+    await page.locator(".cb-chemise-barre button[data-plein]").click();
+    await expect(page).toHaveURL(/\/cabinet\/rapprochement/);
+  });
+}
+
 test("la bibliothèque ouvre les documents réels et prépare une sélection", async ({ page }) => {
   await page.goto("/cabinet/bibliotheque");
   await expect(page.getByRole("heading", { name: "Bibliothèque", exact: true })).toBeVisible();

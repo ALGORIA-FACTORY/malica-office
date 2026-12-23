@@ -105,6 +105,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
    * suivante, boutons disparus — audit du 27 octobre 2026).
    */
   remountDeps: ({ params }) => params,
+  /*
+   * La chemise d'où l'écriture libre s'ouvre (`ref.dossiers`, bibliothèque) : la saisie est
+   * ouverte d'emblée, et la pièce réglée ramène à la chemise au lieu de la file.
+   */
+  validateSearch: (s: Record<string, unknown>): { chemise?: string } =>
+    typeof s["chemise"] === "string" && s["chemise"] ? { chemise: s["chemise"] } : {},
   component: CabinetReview,
 });
 
@@ -133,6 +139,7 @@ function PieceSansIdentifiant() {
 
 function CabinetReviewDeLaPiece() {
   const { pieceId } = Route.useParams();
+  const { chemise } = Route.useSearch();
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
@@ -714,8 +721,9 @@ function CabinetReviewDeLaPiece() {
       ? {
           type: piece.documentKind,
           journal: typeDeLaPiece.journalLibre,
-          // Une note justificative n'existe que pour son écriture : la saisie s'ouvre d'emblée.
-          ouverte: typeDeLaPiece.etabliParMalica,
+          // Une note justificative n'existe que pour son écriture, et « Écriture libre » vient
+          // d'être demandée depuis une chemise : la saisie s'ouvre d'emblée.
+          ouverte: typeDeLaPiece.etabliParMalica || chemise !== undefined,
         }
       : null;
 
@@ -1080,7 +1088,15 @@ function CabinetReviewDeLaPiece() {
                 illisible={dossier.data.ecritureIllisible ?? false}
                 onRetournee={setRetourEnvoye}
                 onInscrite={() =>
-                  suivante ? allerA(suivante.pieceId) : void navigate({ to: "/cabinet" })
+                  chemise
+                    ? void navigate({
+                        to: "/cabinet/bibliotheque",
+                        search: { client: piece.tenantId, dossier: chemise },
+                        resetScroll: false,
+                      })
+                    : suivante
+                      ? allerA(suivante.pieceId)
+                      : void navigate({ to: "/cabinet" })
                 }
               />
             )}

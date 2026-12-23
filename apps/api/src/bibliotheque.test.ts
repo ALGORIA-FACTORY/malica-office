@@ -303,6 +303,34 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
     assert.equal(dossier.documents.find((d) => d.id === facture)?.empreinte, empreinte);
   });
 
+  it("un avoir se range du côté dit, comme chez la société ; une facture ne porte pas de sens", async () => {
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into capture.pieces
+      (tenant_id,source,vis,storage_path,idempotency_key,created_by,document_kind,document_kind_statut)
+      values ($1,'pdf','partage',$2,$2,$3,
+              (select code from ref.document_types where dossier_si_vente is not null order by rang limit 1),
+              'confirme') returning id`,
+      [client, `${marque}-avoir`, expert.id],
+    );
+    const avoir = rows[0]!.id;
+    await admin.query(
+      `insert into capture.precisions (tenant_id, piece_id, champ, valeur, decided_by)
+       values ($1, $2, 'sens', 'facture_vente', $3)`,
+      [client, avoir, expert.id],
+    );
+    const lignes = await sousIdentite(expert.id, (db) => documents(db, cabinet, client, null));
+    assert.equal(lignes.find((d) => d.id === avoir)?.kind, "facture_vente");
+    assert.equal(lignes.find((d) => d.id === facture)?.kind, null);
+    // Le sommaire d'un gros dossier le range du même côté, sinon ses chemises se tromperaient.
+    const type = lignes.find((d) => d.id === avoir)?.type;
+    const { mois } = await sousIdentite(expert.id, (db) => moisDuDossier(db, cabinet, client));
+    assert.deepEqual(
+      mois.filter((m) => m.type === type).map((m) => [m.kind, m.n]),
+      [["facture_vente", 1]],
+    );
+    assert.ok(mois.filter((m) => m.type !== type).every((m) => m.kind === null));
+  });
+
   it("la révocation retire l'accès à la bibliothèque et à la restitution", async () => {
     await sousIdentite(dirigeant.id, (db) =>
       identite.revoquerMandat(db, client, "Fin de la recette de bibliothèque"),

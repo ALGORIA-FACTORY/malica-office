@@ -3282,7 +3282,7 @@ export const ar: Dict = {
   "cab.libre.pourquoi":
     "لا تحصل على قيد مقترح إلا الفواتير وبعض الوثائق البسيطة. تُقرأ هذه الوثيقة وتُصنَّف، والقيد إن لزم يعود إلى المحاسب.",
   "cab.libre.ouvrir": "إدخال قيد حر على هذه الوثيقة",
-  "cab.libre.journal": "اليومية {journal} · عدد الأسطر حسب الحاجة · يُسند الرقم عند المصادقة",
+  "cab.libre.journal": "اليومية {journal} · عدد الأسطر حسب الحاجة",
   "cab.ecriture.equilibrer": "موازنة",
   "cab.ecriture.equilibrer.aide":
     "وضع الفارق {montant} على السطر الذي لا مبلغ فيه، أو على سطر جديد.",

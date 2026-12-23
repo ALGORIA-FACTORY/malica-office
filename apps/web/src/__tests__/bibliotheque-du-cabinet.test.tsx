@@ -65,6 +65,7 @@ const unDocument = (
   montant: null,
   devise: "TND",
   sourcePieceId: null,
+  kind: null,
 });
 
 const dossier = [
@@ -73,6 +74,8 @@ const dossier = [
   { ...unDocument("a2", "avoir", "AV-2"), comptabilisee: false },
   unDocument("x", null, "X-1"),
   unDocument("m", "facture_vente", "M-1", "2025-10-02"),
+  { ...unDocument("p", "pv", "PV-1", "2025-10-03"), statut: "recue" as const },
+  { ...unDocument("e", "extrait", "EX-1", "2025-10-04"), statut: "recue" as const },
 ];
 /** La borne de l'API : au-delà, la bibliothèque ne charge que le mois ouvert. */
 let plafond = 2000;
@@ -125,7 +128,22 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           periode: "mois",
           typeParDefaut: "facture_vente",
         },
-        { code: "banque", libelle: "Banque", teinte: "", periode: "mois", typeParDefaut: "releve" },
+        {
+          code: "banque",
+          libelle: "Banque",
+          teinte: "",
+          periode: "mois",
+          typeParDefaut: "releve",
+          gesteComptable: "rapprochement",
+        },
+        {
+          code: "gouvernance",
+          libelle: "Gouvernance",
+          teinte: "",
+          periode: "annee",
+          typeParDefaut: "extrait",
+          gesteComptable: "ecriture_libre",
+        },
         {
           code: "autres",
           libelle: "Autres",
@@ -150,6 +168,22 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           dossierSiVente: null,
         },
         { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
+        {
+          code: "pv",
+          libelle: "PV d'assemblée",
+          dossier: "gouvernance",
+          dossierSiVente: null,
+          famille: "juridique",
+          issue: "libre",
+        },
+        {
+          code: "extrait",
+          libelle: "Extrait",
+          dossier: "gouvernance",
+          dossierSiVente: null,
+          famille: "juridique",
+          issue: "jamais",
+        },
       ],
       grillesAuCrayon: async () => [],
     },
@@ -233,6 +267,68 @@ describe("bibliothèque du cabinet", () => {
     niveau = { client: "client", mois: "2026-01" };
     ouvrir();
     expect((await screen.findAllByText(/31\/01\/2026/)).length).toBe(4);
+  });
+
+  it("montre toutes les chemises du référentiel, vides comprises, au-dessus des mois", async () => {
+    niveau = { client: "client" };
+    ouvrir();
+    await screen.findByText("Janvier 2026");
+    const tuiles = [...document.querySelectorAll(".cb-chemises .poch")];
+    expect(tuiles.map((c) => c.querySelector(".cv > b")?.textContent)).toEqual([
+      "Achats",
+      "Ventes",
+      "Banque",
+      "Gouvernance",
+      "Autres",
+    ]);
+    expect(tuiles[2]!.textContent).toContain("pme.home.dossier.aucune");
+    expect(tuiles[3]!.getAttribute("href")).toContain("dossier=gouvernance");
+  });
+
+  it("sans client ouvert, la page des cartes clients n'a pas de chemises", async () => {
+    niveau = {};
+    ouvrir();
+    await screen.findByText("Ancien client");
+    expect(document.querySelector(".cb-chemises")).toBeNull();
+  });
+
+  it("une chemise ouverte range ses pièces et saisit celles que leur type admet", async () => {
+    niveau = { client: "client", dossier: "gouvernance" };
+    ouvrir();
+    await screen.findAllByText("PV-1", { exact: false });
+    // Un dossier annuel se range par exercice ; les mois ont laissé la place.
+    expect(rubriques()).toEqual(["cab.biblio.chemise.exercice"]);
+    expect(mois()).toEqual([]);
+    expect(screen.getByRole("button", { name: "cab.depot.titre.libre" })).toBeTruthy();
+    // Le PV attend son écriture ; l'extrait n'en porte jamais.
+    const saisir = [...document.querySelectorAll(".cb-piece-saisir")];
+    expect(saisir).toHaveLength(1);
+    expect(saisir[0]!.closest(".cb-piece")?.textContent).toContain("PV-1");
+    expect(saisir[0]!.getAttribute("href")).toContain("chemise=gouvernance");
+  });
+
+  it("la chemise Banque se rapproche, Achats n'a pas de geste", async () => {
+    niveau = { client: "client", dossier: "banque" };
+    ouvrir();
+    expect(await screen.findByRole("button", { name: "cab.banque.rapprocher" })).toBeTruthy();
+    expect(screen.getByText("cab.biblio.chemise.vide")).toBeTruthy();
+    cleanup();
+    niveau = { client: "client", dossier: "achats" };
+    ouvrir();
+    await screen.findAllByText("F-1", { exact: false });
+    expect(screen.queryByRole("button", { name: "cab.depot.titre.libre" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "cab.banque.rapprocher" })).toBeNull();
+  });
+
+  it("une chemise trop grande montre ses seuls mois", async () => {
+    plafond = 3;
+    appels.length = 0;
+    niveau = { client: "client", dossier: "ventes" };
+    ouvrir();
+    await screen.findByText("Octobre 2025");
+    expect(mois()).toEqual(["Octobre 2025"]);
+    expect(appels).toEqual([]);
+    plafond = 2000;
   });
 
   it("un dossier trop grand s'ouvre sur ses mois, et ne charge que le mois ouvert", async () => {

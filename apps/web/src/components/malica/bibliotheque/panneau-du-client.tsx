@@ -8,6 +8,8 @@
  *   — un mois ouvert : ses pièces rangées par dossier (`ref.dossiers`), cochables, avec leur
  *     statut comptable et leur statut papier ; la pièce ouverte, ou le journal des sorties,
  *     à droite.
+ *   — les chemises (maquette du 23 décembre 2026) : les sept dossiers de la société, au-dessus
+ *     des mois ; une chemise ouverte montre ses pièces de toutes les périodes.
  *
  * Chaque état a son adresse (client, mois, dossier, pièce, journal) : le retour du
  * navigateur et un lien partagé ramènent au même endroit.
@@ -15,31 +17,39 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronUp, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import {
+  BarreDeLaChemise,
+  ChemiseOuverte,
+  ChemisesDuClient,
+} from "@/components/malica/bibliotheque/chemises-du-client";
+import {
+  Feuille,
+  GrilleDesPieces,
+  type Niveau,
+} from "@/components/malica/bibliotheque/liste-des-pieces";
 import { useMarquerClassees } from "@/components/malica/bibliotheque/marquer-classees";
-import { PieceOuverte } from "@/components/malica/bibliotheque/piece-ouverte";
 import { EmptyState } from "@/components/malica/office-ui";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
-import { JournalDesSorties } from "@/components/malica/journal-des-sorties";
 import { useSorties } from "@/hooks/use-sorties";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
-import { useDossiers } from "@/hooks/use-dossiers";
+import { useDossierDeLaPiece, useDossiers } from "@/hooks/use-dossiers";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
   etatDu,
   moisDe,
+  nomDuMois,
   partDeLEtat,
   partSansMontant,
+  priseEnCharge,
   rangerLesMois,
   sansMontantAttendu,
   totalDu,
   type EtatDuGroupe,
 } from "@/lib/bibliotheque-par-mois";
-import { dossierDeLaPiece } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
 import { piecesCompteesDe } from "@/lib/lecture";
@@ -47,33 +57,9 @@ import { dateEnChiffres, montant } from "@/lib/lisible";
 import { MOT_CABINET } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
 import { TON_CABINET } from "@malica/socle/statut-d-envoi";
-import type {
-  ClientSummary,
-  DocumentComptable,
-  StatutPapier,
-} from "@malica/socle/ports/repositories";
+import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/bibliotheque/panneau-du-client";
-
-/** L'adresse d'un état du panneau : le client, puis le mois « AAAA-MM », le dossier, la pièce. */
-export interface Niveau {
-  client?: string | undefined;
-  mois?: string | undefined;
-  dossier?: string | undefined;
-  piece?: string | undefined;
-  journal?: boolean | undefined;
-}
-
-/** « 2026-06 » → « Juin 2026 », dans la langue de la personne. */
-function nomDuMois(mois: string, locale: string): string {
-  const [a, m] = mois.split("-").map(Number) as [number, number];
-  const nom = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString(locale, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return nom.charAt(0).toLocaleUpperCase(locale) + nom.slice(1);
-}
 
 /** Le ton et le mot de l'état d'un mois ; `null` : rien à dire. */
 const ETAT_DU_MOIS: Record<
@@ -92,14 +78,6 @@ const ETAT_DU_MOIS: Record<
   },
   pret: { ton: TON_CABINET.validee as "ok", mot: "cab.biblio.etat.pret" },
   neutre: null,
-};
-
-/** La pastille du papier d'une pièce, dans une ligne : le mot et son habit. */
-const PAPIER: Record<StatutPapier | "aucun", { mot: MessageKey; habit: string }> = {
-  aucun: { mot: "cab.biblio.papier.aucun", habit: "aucun" },
-  a_classer: { mot: "cab.biblio.papier.aClasser", habit: "a-classer" },
-  imprimee: { mot: "cab.biblio.papier.imprimee", habit: "az" },
-  classee: { mot: "cab.biblio.papier.classee", habit: "ok" },
 };
 
 export function PanneauDuClient({
@@ -132,6 +110,10 @@ export function PanneauDuClient({
     ? sommaire.data.mois.reduce((n, m) => n + m.documents, 0) <= sommaire.data.plafond
     : false;
   const mois = niveau.mois ?? null;
+  const { parCode } = useDossiers();
+  const dossierDe = useDossierDeLaPiece();
+  /** La chemise ouverte : un dossier du référentiel, hors d'un mois. */
+  const chemise = mois ? null : parCode(niveau.dossier);
   const documents = useQuery({
     queryKey: [CLE_DE_LA_BIBLIOTHEQUE, cabinetId, client.tenantId, complet ? null : mois],
     queryFn: () =>
@@ -141,16 +123,33 @@ export function PanneauDuClient({
   const sorties = useSorties(cabinetId, client.tenantId);
   const tous = documents.data ?? [];
   const duMois = mois ? tous.filter((d) => moisDe(d) === mois) : tous;
-  const perimetre = mois ? nomDuMois(mois, locale) : t("cab.biblio.classer.tout");
+  const affichees = chemise ? tous.filter((d) => dossierDe(d) === chemise.code) : duMois;
+  const perimetre = mois
+    ? nomDuMois(mois, locale)
+    : (chemise?.libelle ?? t("cab.biblio.classer.tout"));
+  /** Les comptes des tuiles : les pièces quand on les a toutes, sinon le sommaire. */
+  const comptes = complet
+    ? tous.map((d) => ({
+        dossier: dossierDe(d),
+        mois: moisDe(d),
+        n: 1,
+        faites: priseEnCharge(d) ? 1 : 0,
+      }))
+    : (sommaire.data?.mois ?? []).map((m) => ({
+        dossier: dossierDe(m),
+        mois: m.mois,
+        n: m.n,
+        faites: null,
+      }));
 
   // Échap remonte d'un niveau, hors d'un champ ou d'un dialogue ouvert.
   useEffect(() => {
-    if (!mois) return;
+    if (!mois && !chemise) return;
     const surEchap = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.querySelector("dialog[open]")) return;
       if ((e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
-      aller(niveau.piece || niveau.journal ? { mois, dossier: niveau.dossier } : {});
+      aller(niveau.piece || niveau.journal ? { mois: niveau.mois, dossier: niveau.dossier } : {});
     };
     window.addEventListener("keydown", surEchap);
     return () => window.removeEventListener("keydown", surEchap);
@@ -158,9 +157,10 @@ export function PanneauDuClient({
 
   const enAttente = sommaire.isPending || (documents.isPending && documents.fetchStatus !== "idle");
   const echec = sommaire.error ?? documents.error;
-  /** Le journal s'ouvre dans un mois : celui qui est ouvert, sinon le plus récent. */
+  /** Le journal s'ouvre dans la chemise ou le mois ouvert, sinon dans le mois le plus récent. */
   const ouvrirLeJournal = () => {
     if (niveau.journal) return aller({ mois: mois ?? undefined, dossier: niveau.dossier });
+    if (chemise && complet) return aller({ dossier: chemise.code, journal: true });
     const dernier =
       mois ??
       [...(sommaire.data?.mois ?? [])]
@@ -186,7 +186,7 @@ export function PanneauDuClient({
           {client.archive ? null : (
             <ImprimerPourClasser
               cabinetId={cabinetId}
-              pieces={duMois}
+              pieces={affichees}
               perimetre={perimetre}
               nom={`${client.name} ${perimetre}`}
               complet={documents.isSuccess}
@@ -251,10 +251,6 @@ export function PanneauDuClient({
         <p role="status" className="cb-panneau-annonce">
           {t("common.loading")}
         </p>
-      ) : (sommaire.data?.mois.length ?? 0) === 0 ? (
-        <div className="cb-panneau-corps">
-          <EmptyState>{t("cab.biblio.empty")}</EmptyState>
-        </div>
       ) : mois ? (
         <LeMoisOuvert
           client={client}
@@ -265,12 +261,50 @@ export function PanneauDuClient({
           aller={aller}
         />
       ) : (
-        <LesMois
-          client={client}
-          cabinetId={cabinetId}
-          pieces={complet ? tous : null}
-          sommaire={sommaire.data!.mois}
-        />
+        <>
+          <ChemisesDuClient
+            clientId={client.tenantId}
+            comptes={comptes}
+            ouverte={chemise?.code ?? null}
+          />
+          {chemise && complet ? (
+            <ChemiseOuverte
+              key={chemise.code}
+              dossier={chemise}
+              client={client}
+              cabinetId={cabinetId}
+              pieces={affichees}
+              niveau={niveau}
+              aller={aller}
+            />
+          ) : chemise ? (
+            <>
+              <BarreDeLaChemise
+                dossier={chemise}
+                client={client}
+                total={comptes.reduce((n, c) => (c.dossier === chemise.code ? n + c.n : n), 0)}
+              />
+              <LesMois
+                client={client}
+                cabinetId={cabinetId}
+                pieces={null}
+                sommaire={comptes.filter((c) => c.dossier === chemise.code)}
+                dossier={chemise.code}
+              />
+            </>
+          ) : comptes.length === 0 ? (
+            <div className="cb-panneau-corps">
+              <EmptyState>{t("cab.biblio.empty")}</EmptyState>
+            </div>
+          ) : (
+            <LesMois
+              client={client}
+              cabinetId={cabinetId}
+              pieces={complet ? tous : null}
+              sommaire={sommaire.data!.mois}
+            />
+          )}
+        </>
       )}
     </>
   );
@@ -282,18 +316,22 @@ function LesMois({
   cabinetId,
   pieces,
   sommaire,
+  dossier,
 }: {
   client: ClientSummary;
   cabinetId: string;
   /** `null` : un dossier volumineux, dont on ne lit que les comptes du sommaire. */
   pieces: DocumentComptable[] | null;
-  sommaire: Array<{ mois: string; n: number }>;
+  sommaire: ReadonlyArray<{ mois: string; n: number }>;
+  /** Une chemise trop grande pour s'ouvrir d'un coup : ses seuls mois, chacun filtré sur elle. */
+  dossier?: string;
 }) {
   const parMois = new Map<string, number>();
   for (const m of sommaire) parMois.set(m.mois, (parMois.get(m.mois) ?? 0) + m.n);
   const cartes: ReactNode[] = [];
   for (const r of rangerLesMois([...parMois.keys()])) {
     if (r.genre === "trou") {
+      if (dossier) continue;
       // Chaque mois sans pièce, du plus récent au plus ancien.
       for (let m = r.du; m >= r.au; m = moisAvant(m))
         cartes.push(<CarteDuMois key={m} client={client} cabinetId={cabinetId} mois={m} />);
@@ -307,6 +345,7 @@ function LesMois({
         mois={r.mois}
         pieces={pieces ? pieces.filter((d) => moisDe(d) === r.mois) : undefined}
         compte={parMois.get(r.mois)!}
+        dossier={dossier}
       />,
     );
   }
@@ -318,21 +357,13 @@ function moisAvant(mois: string): string {
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
 }
 
-/** La feuille dessinée d'une pièce quand l'aperçu manque : la maquette en montre une. */
-function Feuille({ pieceId, petite = false }: { pieceId?: string | undefined; petite?: boolean }) {
-  return (
-    <span className="cb-feuille" data-petite={petite ? "" : undefined} aria-hidden>
-      {pieceId ? <ApercuDePiece pieceId={pieceId} className="cb-feuille-apercu" /> : null}
-    </span>
-  );
-}
-
 function CarteDuMois({
   client,
   cabinetId,
   mois,
   pieces,
   compte = 0,
+  dossier,
 }: {
   client: ClientSummary;
   cabinetId: string;
@@ -340,6 +371,8 @@ function CarteDuMois({
   /** Absent : un mois sans pièce, ou un dossier dont on ne lit que le compte. */
   pieces?: DocumentComptable[] | undefined;
   compte?: number;
+  /** La chemise d'où l'on vient : le mois s'ouvre filtré sur elle. */
+  dossier?: string | undefined;
 }) {
   const { t, locale } = useI18n();
   const { types } = useDossiers();
@@ -347,7 +380,7 @@ function CarteDuMois({
   // Les pièces, sans leurs reçus ni documents joints : la règle de la société.
   const n = pieces ? piecesCompteesDe(pieces).length : compte;
   const vide = n === 0;
-  const vers = { client: client.tenantId, mois };
+  const vers = { client: client.tenantId, mois, ...(dossier ? { dossier } : {}) };
   const etat = pieces ? ETAT_DU_MOIS[etatDu(pieces)] : null;
   const part = pieces ? partDeLEtat(pieces) : null;
   const aClasser = pieces?.filter((d) => d.papier === "a_classer").length ?? 0;
@@ -467,16 +500,10 @@ function LeMoisOuvert({
   aller: (n: Omit<Niveau, "client">) => void;
 }) {
   const { t, locale } = useI18n();
-  const { dossiers, types, inconnu } = useDossiers();
+  const { dossiers } = useDossiers();
   const [coches, setCoches] = useState<Set<string>>(new Set());
   const nom = nomDuMois(mois, locale);
-  const dossierDe = useMemo(
-    () => (d: DocumentComptable) =>
-      dossierDeLaPiece({ typeDeDocument: d.type, kind: null }, types, inconnu?.code ?? null) ??
-      inconnu?.code ??
-      "",
-    [types, inconnu],
-  );
+  const dossierDe = useDossierDeLaPiece();
   // Dans l'ordre du référentiel (`ref.dossiers`), les seuls dossiers qui ont une pièce.
   const presents = dossiers.filter((x) => pieces.some((d) => dossierDe(d) === x.code));
   const filtre = presents.some((x) => x.code === niveau.dossier) ? niveau.dossier! : null;
@@ -485,9 +512,6 @@ function LeMoisOuvert({
   const toutCoche = visibles.length > 0 && choisies.length === visibles.length;
   const aMarquer = visibles.filter((d) => d.papier === "imprimee");
   const ouverte = niveau.piece ? pieces.find((d) => d.id === niveau.piece) : undefined;
-  const aCote = niveau.journal ? "journal" : ouverte ? "piece" : null;
-  const nomType = (code: string | null) =>
-    types.find((ty) => ty.code === code)?.libelle ?? t("cab.biblio.document");
   const nomDuChoix = `${client.name} ${nom}`;
   // Comme la maquette : les gestes portent sur les pièces cochées, et attendent une coche.
   const ids = choisies.map((d) => d.id);
@@ -552,8 +576,21 @@ function LeMoisOuvert({
           </Link>
         </div>
       ) : (
-        <div className="cb-mois-grille" data-a-cote={aCote ?? undefined}>
-          <div className="cb-mois-liste">
+        <GrilleDesPieces
+          client={client}
+          cabinetId={cabinetId}
+          rubriques={(filtre ? presents.filter((x) => x.code === filtre) : presents).map((x) => ({
+            cle: x.code,
+            titre: x.libelle,
+            pieces: visibles.filter((d) => dossierDe(d) === x.code),
+          }))}
+          ouverte={ouverte}
+          journal={niveau.journal === true}
+          coches={coches}
+          setCoches={setCoches}
+          base={{ mois, dossier: filtre ?? undefined }}
+          aller={aller}
+          entete={
             <div className="cb-mois-actions">
               <label className="cb-tout-cocher">
                 <input
@@ -589,156 +626,10 @@ function LeMoisOuvert({
                 <MarquerClassees cabinetId={cabinetId} pieces={aMarquer} />
               ) : null}
             </div>
-            {(filtre ? presents.filter((x) => x.code === filtre) : presents).map((x) => {
-              const du = visibles.filter((d) => dossierDe(d) === x.code);
-              return (
-                <section key={x.code} className="cb-mois-section" aria-label={x.libelle}>
-                  <h4 className="cb-mois-rubrique">
-                    <span>{x.libelle}</span>
-                    <span className="num">{du.length}</span>
-                    <span className="cb-trait" aria-hidden />
-                  </h4>
-                  <ul>
-                    {du.map((d) => (
-                      <LigneDePiece
-                        key={d.id}
-                        piece={d}
-                        nomType={nomType(d.type)}
-                        coche={coches.has(d.id)}
-                        ouverte={ouverte?.id === d.id}
-                        large={aCote === null}
-                        cocher={(oui) =>
-                          setCoches((s) => {
-                            const suite = new Set(s);
-                            if (oui) suite.add(d.id);
-                            else suite.delete(d.id);
-                            return suite;
-                          })
-                        }
-                        vers={{ mois, dossier: filtre ?? undefined, piece: d.id }}
-                        client={client}
-                        cabinetId={cabinetId}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-          {aCote === "journal" ? (
-            <JournalDesSorties
-              cabinetId={cabinetId}
-              clientId={client.tenantId}
-              onFermer={() => aller({ mois, dossier: filtre ?? undefined })}
-            />
-          ) : ouverte ? (
-            <PieceOuverte
-              piece={ouverte}
-              client={client}
-              cabinetId={cabinetId}
-              nomType={nomType(ouverte.type)}
-              onFermer={() => aller({ mois, dossier: filtre ?? undefined })}
-            />
-          ) : null}
-        </div>
+          }
+        />
       )}
     </>
-  );
-}
-
-function LigneDePiece({
-  piece: d,
-  nomType,
-  coche,
-  ouverte,
-  large,
-  cocher,
-  vers,
-  client,
-  cabinetId,
-}: {
-  piece: DocumentComptable;
-  nomType: string;
-  coche: boolean;
-  ouverte: boolean;
-  /** Rien à droite : la ligne garde ses gestes télécharger et imprimer. */
-  large: boolean;
-  cocher: (oui: boolean) => void;
-  vers: Omit<Niveau, "client">;
-  client: ClientSummary;
-  cabinetId: string;
-}) {
-  const { t, locale } = useI18n();
-  const titre = d.tiers ?? d.reference ?? nomType;
-  const papier = PAPIER[d.papier ?? "aucun"];
-  return (
-    <li className="cb-piece" data-ouverte={ouverte ? "" : undefined}>
-      <input
-        type="checkbox"
-        className="cb-case"
-        checked={coche}
-        aria-label={t("cab.biblio.select", { reference: d.reference ?? titre })}
-        onChange={(e) => cocher(e.target.checked)}
-      />
-      <Link
-        to="/cabinet/bibliotheque"
-        search={{ client: client.tenantId, ...vers }}
-        resetScroll={false}
-        className="cb-piece-lien"
-      >
-        <Feuille pieceId={d.id} petite />
-        <span className="cb-piece-texte">
-          <b>{titre}</b>
-          <span>
-            {[d.reference, nomType, dateEnChiffres(d.dateDeClassement, locale)]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-        <span className="cb-piece-montant num">
-          {d.montant !== null ? `${montant(d.montant, locale)} ${d.devise}` : null}
-        </span>
-      </Link>
-      <span className="cb-piece-etats">
-        {d.comptabilisee ? (
-          <span className="cb-etiq" data-plein>
-            <span className="cb-point" aria-hidden />
-            {t("cab.biblio.comptabilisee")}
-          </span>
-        ) : d.statut ? (
-          <span className="cb-etiq" data-ton={TON_CABINET[d.statut]}>
-            <span className="cb-point" aria-hidden />
-            {t(MOT_CABINET[d.statut])}
-          </span>
-        ) : null}
-        <span className="cb-papier" data-habit={papier.habit}>
-          {t(papier.mot, {
-            jour: d.papierLe ? dateEnChiffres(d.papierLe.slice(0, 10), locale).slice(0, 5) : "",
-          })}
-        </span>
-      </span>
-      {large ? (
-        <span className="cb-piece-gestes">
-          <TelechargerDossierComptable
-            cabinetId={cabinetId}
-            clientId={client.tenantId}
-            nomClient={`${client.name} ${titre}`}
-            pieces={[d.id]}
-            libelle={t("cab.biblio.telechargerPiece")}
-            compact
-          />
-          <ImprimerLesPieces
-            cabinetId={cabinetId}
-            pieces={[d.id]}
-            portee="piece"
-            nom={`${client.name} ${titre}`}
-            titre={`${client.name} · ${titre}`}
-            libelle={t("cab.biblio.imprimer.piece")}
-            compact
-          />
-        </span>
-      ) : null}
-    </li>
   );
 }
 
