@@ -8,7 +8,12 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
-import { COLONNES_DU_SUIVI, statutAuCabinet } from "./depots/suivi.ts";
+import {
+  COLONNES_DU_SUIVI,
+  EST_ACCOMPAGNANTE,
+  EST_JOINTE,
+  statutAuCabinet,
+} from "./depots/suivi.ts";
 
 const Id = z.string().uuid();
 const Periode = z
@@ -69,7 +74,10 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
            nullif(x.payload -> 'references' ->> 'numero', ''),
            nullif(x.payload -> 'references' ->> 'reference', '')) as reference,
   case when a.normalisation ->> 'etat' in ('tranche', 'non_verifie') and a.extraction_id = x.id
-       then a.normalisation -> 'montants' ->> 'ttc' end as "ttcMineur"
+       then a.normalisation -> 'montants' ->> 'ttc' end as "ttcMineur",
+  -- Un reçu, un justificatif ou un document joint : visible, mais pas une pièce de plus.
+  ${EST_ACCOMPAGNANTE} as accompagne,
+  ${EST_JOINTE} as jointe
   from pieces_v p
   join organizations_v o on o.id = p.tenant_id
   left join lateral (select id, payload from extractions_v x
@@ -306,11 +314,24 @@ export async function moisDuDossier(
   db: Requete,
   cabinetId: string,
   clientId: string,
-): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }> {
+): Promise<{
+  plafond: number;
+  mois: Array<{ mois: string; type: string | null; n: number; documents: number }>;
+}> {
   await exigerMandat(db, cabinetId, clientId);
   const fuseau = await fuseauDeLaPersonne(db);
-  const { rows } = await db.query<{ mois: string; type: string | null; n: number }>(
-    `select left(${DATE_DE_CLASSEMENT.replace("$3", "$2")}, 7) as mois, p.document_kind as type, count(*)::int as n
+  const { rows } = await db.query<{
+    mois: string;
+    type: string | null;
+    n: number;
+    documents: number;
+  }>(
+    // Le compte est celui des PIÈCES : un reçu, un justificatif ou un document joint ne fait
+    // pas une pièce de plus (même règle que la société, décision du CEO du 23 décembre 2026).
+    `select left(${DATE_DE_CLASSEMENT.replace("$3", "$2")}, 7) as mois, p.document_kind as type,
+            count(*) filter (where not ${EST_ACCOMPAGNANTE} and not ${EST_JOINTE})::int as n,
+            -- Tout ce que « documents » rend, joints compris : la borne se compare à lui.
+            count(*)::int as documents
        from pieces_v p
        left join lateral (select payload from extractions_v x
                            where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true

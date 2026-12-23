@@ -42,6 +42,7 @@ import {
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
+import { piecesCompteesDe } from "@/lib/lecture";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { MOT_CABINET } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
@@ -128,7 +129,7 @@ export function PanneauDuClient({
     queryFn: () => office().supervision.moisDuDossier(cabinetId, client.tenantId),
   });
   const complet = sommaire.data
-    ? sommaire.data.mois.reduce((n, m) => n + m.n, 0) <= sommaire.data.plafond
+    ? sommaire.data.mois.reduce((n, m) => n + m.documents, 0) <= sommaire.data.plafond
     : false;
   const mois = niveau.mois ?? null;
   const documents = useQuery({
@@ -343,7 +344,8 @@ function CarteDuMois({
   const { t, locale } = useI18n();
   const { types } = useDossiers();
   const nom = nomDuMois(mois, locale);
-  const n = pieces?.length ?? compte;
+  // Les pièces, sans leurs reçus ni documents joints : la règle de la société.
+  const n = pieces ? piecesCompteesDe(pieces).length : compte;
   const vide = n === 0;
   const vers = { client: client.tenantId, mois };
   const etat = pieces ? ETAT_DU_MOIS[etatDu(pieces)] : null;
@@ -501,7 +503,9 @@ function LeMoisOuvert({
           {t("cab.biblio.mois.retour")}
         </Link>
         <h3 className="cb-mois-titre">{nom}</h3>
-        <span className="cb-mois-compte">{t("cab.biblio.pieces", { count: pieces.length })}</span>
+        <span className="cb-mois-compte">
+          {t("cab.biblio.pieces", { count: piecesCompteesDe(pieces).length })}
+        </span>
         <span className="cb-pousse" />
         <div className="cb-seg" role="group" aria-label={t("cab.biblio.mois.dossiers")}>
           <button
@@ -513,7 +517,7 @@ function LeMoisOuvert({
             }}
           >
             {t("cab.biblio.filtre.tous")}
-            <span className="cb-seg-n">{pieces.length}</span>
+            <span className="cb-seg-n">{piecesCompteesDe(pieces).length}</span>
           </button>
           {presents.map((x) => (
             <button
@@ -527,7 +531,7 @@ function LeMoisOuvert({
             >
               {x.libelle}
               <span className="cb-seg-n">
-                {pieces.filter((d) => dossierDe(d) === x.code).length}
+                {piecesCompteesDe(pieces.filter((d) => dossierDe(d) === x.code)).length}
               </span>
             </button>
           ))}

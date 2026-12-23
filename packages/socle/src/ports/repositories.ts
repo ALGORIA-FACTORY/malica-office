@@ -3130,7 +3130,14 @@ export interface SupervisionRepository {
   moisDuDossier(
     cabinetId: string,
     clientId: string,
-  ): Promise<{ plafond: number; mois: Array<{ mois: string; type: string | null; n: number }> }>;
+  ): Promise<{
+    plafond: number;
+    /**
+     * Par mois et par type : `n` les PIÈCES (sans reçus, justificatifs ni documents joints, la
+     * règle de la société), `documents` tout ce que `documents` rend, qui se compare au plafond.
+     */
+    mois: Array<{ mois: string; type: string | null; n: number; documents: number }>;
+  }>;
   /** Ferme les liens documentaires sous la même autorisation, sans inclure de pièce privée. */
   documentsLies(cabinetId: string, clientId: string, pieces: string[]): Promise<DossierComptable>;
   /**
@@ -3214,6 +3221,12 @@ export interface DocumentComptable {
   papier?: StatutPapier;
   /** Quand le dernier fait papier s'est inscrit (ISO). */
   papierLe?: string | null;
+  /**
+   * Un reçu ou un justificatif qui accompagne sa pièce, ou un document joint : visible sous
+   * sa pièce, il ne compte pas comme une pièce (même règle que la société, 23 décembre 2026).
+   */
+  accompagne?: boolean;
+  jointe?: boolean;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;
