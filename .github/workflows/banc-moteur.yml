@@ -267,7 +267,14 @@ jobs:
 
       - name: Le journal du service OCR
         if: always()
-        run: docker logs ocr > sortie/ocr.log 2>&1 || true
+        run: |
+          docker logs ocr > sortie/ocr.log 2>&1 || true
+          # La fin du journal dans la sortie du job : un service tombé se lit sans télécharger
+          # l'artefact.
+          echo "::group::La fin du journal du service OCR"
+          tail -n 80 sortie/ocr.log || true
+          docker inspect ocr --format 'état={{.State.Status}} code={{.State.ExitCode}} oom={{.State.OOMKilled}}' || true
+          echo "::endgroup::"
 
       - uses: actions/upload-artifact@v7
         if: always()

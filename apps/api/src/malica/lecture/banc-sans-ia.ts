@@ -976,14 +976,23 @@ export async function mesurerLaPiece(
       );
     const avant = lireTypee(tokens, sortie);
     const aRelire = jetonsDuReleveARelire(tokens, avant, contexte.regles.relectureCasesMax);
+    // Le second lecteur en panne ne coupe pas le banc : la pièce reste telle que lue, comme en
+    // production.
     const lues = aRelire
-      ? await piece.relire(
-          aRelire.indices.map((i) => {
-            const t = tokens[i]!;
-            return [t.x0, t.y0, t.x1, t.y1] as const;
-          }),
-          aRelire.page,
-        )
+      ? await piece
+          .relire(
+            aRelire.indices.map((i) => {
+              const t = tokens[i]!;
+              return [t.x0, t.y0, t.x1, t.y1] as const;
+            }),
+            aRelire.page,
+          )
+          .catch((e: unknown) => {
+            console.error(
+              `relecture de l'en-tête du relevé : second lecteur en panne — ${piece.id} : ${String(e)}`,
+            );
+            return null;
+          })
       : null;
     if (aRelire && lues) {
       const relus = avecLesRelectures(tokens, aRelire.indices, lues);
