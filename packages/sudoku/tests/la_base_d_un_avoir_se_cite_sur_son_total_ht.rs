@@ -3,7 +3,10 @@
 //! Pilote, 23 décembre 2026 : un avoir à l'export, couche de texte d'un PDF. Le même montant
 //! s'imprime trois fois : en tête (« MONTANT DE L'AVOIR »), sous « Total HT » et sous « Total de
 //! l'avoir ». La base du taux nul se citait sur le plus bas, le total de l'avoir, que le TTC cite
-//! aussi : la garde du jeton partagé (apps/api) refusait alors toute la pièce. Réplique fictive :
+//! aussi : la garde du jeton partagé (apps/api) refusait alors toute la pièce. Son numéro,
+//! imprimé sous le grand titre « Avoir » sans libellé, ne se lisait pas : « Avoir » n'était pas
+//! un titre de la grille, et le montant imprimé en grand à droite fait une rangée entre le titre
+//! et le numéro. Réplique fictive :
 //! la géométrie est celle de la pièce, aucun nom, montant ni numéro n'en vient.
 
 mod commun;
@@ -17,7 +20,7 @@ const MATRICULE: &str = "1234567R/A/M/000";
 #[rustfmt::skip]
 const JETONS: &[(u32, u32, &str, f64, f64, f64, f64, i64, bool)] = &[
     (1, 0, "ACME", 0.1382, 0.0569, 0.2167, 0.0693, -1, false),
-    (1, 1, "AV-2026-0042", 0.7832, 0.0576, 0.9147, 0.0691, -1, false),
+    (1, 1, "REF-2026-007", 0.7832, 0.0576, 0.9147, 0.0691, -1, false),
     (1, 2, "Avoir", 0.0858, 0.1096, 0.2122, 0.1585, -1, false),
     (1, 3, "MONTANT", 0.7618, 0.1354, 0.8313, 0.1454, -1, false),
     (1, 4, "DE", 0.8378, 0.1354, 0.8550, 0.1454, -1, false),
@@ -41,6 +44,7 @@ const JETONS: &[(u32, u32, &str, f64, f64, f64, f64, i64, bool)] = &[
     (1, 22, "l’avoir", 0.6263, 0.6035, 0.6827, 0.6208, -1, false),
     (1, 23, "480,00", 0.7961, 0.6035, 0.8696, 0.6208, 480000, false),
     (1, 24, "EUR", 0.8746, 0.6035, 0.9147, 0.6208, -1, false),
+    (1, 25, "AV-2026-0042", 0.1077, 0.1655, 0.2432, 0.1813, -1, false),
 ];
 
 fn replique() -> Vec<Value> {
@@ -75,4 +79,14 @@ fn la_base_du_taux_nul_ne_partage_pas_le_jeton_du_ttc() {
     let base = &c["base_tva_par_taux"]["instances"][0];
     assert_eq!(base["refs"], json!([{"page": 1, "ordinal": 12}]), "{base}");
     assert_ne!(c["total_ttc"]["refs"], base["refs"], "{c}");
+}
+
+#[test]
+fn le_numero_sous_le_titre_avoir_est_le_numero() {
+    let (g, p) = jeux::en_base();
+    let connus = json!({"dossier": {"matricule": MATRICULE, "raison_sociale": "ACME"}});
+    let (outs, _) = par_variante_selon(&replique(), &g, &p, Some(&connus), true);
+    let n = &la_piece(&outs)["champs"]["numero_facture"];
+    assert_eq!(n["valeur"], "AV-2026-0042", "{n}");
+    assert_eq!(n["refs"], json!([{"page": 1, "ordinal": 25}]), "{n}");
 }

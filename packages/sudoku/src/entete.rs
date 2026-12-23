@@ -3683,20 +3683,23 @@ fn apres_le_titre(
                 lus.insert(page.j[k].texte.trim().to_string(), k);
             }
         }
-        // juste dessous, dans la colonne du titre
+        // juste dessous, dans la colonne du titre : la première rangée qui a un jeton sous le
+        // titre. Une autre colonne de l'en-tête (le montant d'un avoir imprimé en grand à
+        // droite) peut faire une rangée entre les deux (pilote, 23 décembre 2026).
         let (x0, x1) = (page.j[rang[s]].x0, page.j[rang[e - 1]].x1);
         let h = page.h(rang[s]);
         let y = page.j[rang[s]].y1;
-        if let Some(dessous) = page.rangs.get(r + 1) {
+        let sous_le_titre = |k: usize| {
+            let t = &page.j[k];
+            t.page == page.j[rang[s]].page && t.x1 >= x0 - MARGE && t.x0 <= x1 + MARGE
+        };
+        let dessous = page.rangs[r + 1..]
+            .iter()
+            .find(|rg| rg.iter().any(|&k| sous_le_titre(k)));
+        if let Some(dessous) = dessous {
             for &k in dessous {
-                let t = &page.j[k];
-                if t.page == page.j[rang[s]].page
-                    && t.y0 - y <= 2.0 * h
-                    && t.x1 >= x0 - MARGE
-                    && t.x0 <= x1 + MARGE
-                    && forme(k)
-                {
-                    lus.insert(t.texte.trim().to_string(), k);
+                if sous_le_titre(k) && page.j[k].y0 - y <= 2.0 * h && forme(k) {
+                    lus.insert(page.j[k].texte.trim().to_string(), k);
                 }
             }
         }
