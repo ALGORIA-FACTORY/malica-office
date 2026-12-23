@@ -2893,6 +2893,9 @@ export const ar: Dict = {
   "refus.banque.ecriture_deja_lettree": "هذا القيد مطابَق مسبقًا مع سطر آخر.",
   "refus.banque.frais_non_proposes": "لا تقترح Malica مصاريف لهذا السطر: أدخل القيد بنفسك.",
   "refus.banque.frais_sur_une_sortie": "لا يكون مصروفًا بنكيًا إلا سطر خروج.",
+  "refus.banque.releve_non_ferme":
+    "هذا الكشف لا يتوازن كليًا عند القراءة، فلا تُستورد أسطره. صحّح القراءة أو استورد ملف البنك.",
+  "refus.banque.releve_autre_compte": "رقم الحساب البنكي المقروء في هذا الكشف ليس رقم هذا الحساب.",
   "refus.banque.frais_libelle": "هذا البيان غير موجود في المرجع.",
   "refus.banque.frais_lignes": "يجب أن يسوّي قيد المصاريف الخروج على حساب البنك.",
   "refus.banque.frais_reserves": "تُسجَّل مصاريف الملف المُسنَد من قِبل محاسبه.",

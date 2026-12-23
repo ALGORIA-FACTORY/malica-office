@@ -3127,6 +3127,9 @@ export const fr = {
   "refus.banque.frais_non_proposes":
     "Malica ne propose pas de frais pour cette ligne : saisissez l'écriture vous-même.",
   "refus.banque.frais_sur_une_sortie": "Seule une sortie peut être un frais bancaire.",
+  "refus.banque.releve_non_ferme":
+    "Ce relevé ne se ferme pas entièrement à la lecture : ses lignes ne s'importent pas. Corrigez la lecture ou importez le fichier de la banque.",
+  "refus.banque.releve_autre_compte": "Le RIB lu sur ce relevé n'est pas celui de ce compte.",
   "refus.banque.frais_libelle": "Ce libellé de frais n'est pas au référentiel.",
   "refus.banque.frais_lignes":
     "L'écriture de frais doit solder la sortie sur le compte de la banque.",

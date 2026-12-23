@@ -358,6 +358,25 @@ describe(
       });
     });
 
+    /** Un relevé fictif fermé (ou dont la ligne 2 ne se déduit pas), sous sa grille. */
+    const releve = (ecart: boolean): Champ[] => [
+      ["solde_initial", "1000000", "prouve"],
+      ["solde_initial_sens", "C", "conforme"],
+      ["total_credits", "300000", "prouve"],
+      ["total_debits", "100000", "prouve"],
+      ["solde_final", "1200000", "prouve"],
+      ["solde_final_sens", "C", "conforme"],
+      ["ligne_date_operation", "2026-04-02", "prouve", 1],
+      ["ligne_libelle", "VIR CLIENT", "prouve", 1],
+      ["ligne_credit", "300000", "prouve", 1],
+      ["ligne_solde_apres", "1300000", "prouve", 1],
+      ["ligne_date_operation", "2026-04-09", ecart ? "signale" : "prouve", 2],
+      ["ligne_libelle", "REGLEMENT FOURNISSEUR", ecart ? "signale" : "prouve", 2],
+      ["ligne_debit", "100000", ecart ? "signale" : "prouve", 2],
+      ["ligne_solde_apres", "1200000", ecart ? "signale" : "prouve", 2],
+      ["ligne_lien_piece", "0711", ecart ? "signale" : "prouve", 2],
+    ];
+
     describe("la vue d'un relevé et d'un procès-verbal", () => {
       type Vue = {
         grille: string;
@@ -375,24 +394,6 @@ describe(
       };
       const vue = (u: Utilisateur, id: string) =>
         rpc(u, "capture.vueDeLaLecture", id) as Promise<Vue | null>;
-
-      const releve = (ecart: boolean): Champ[] => [
-        ["solde_initial", "1000000", "prouve"],
-        ["solde_initial_sens", "C", "conforme"],
-        ["total_credits", "300000", "prouve"],
-        ["total_debits", "100000", "prouve"],
-        ["solde_final", "1200000", "prouve"],
-        ["solde_final_sens", "C", "conforme"],
-        ["ligne_date_operation", "2026-04-02", "prouve", 1],
-        ["ligne_libelle", "VIR CLIENT", "prouve", 1],
-        ["ligne_credit", "300000", "prouve", 1],
-        ["ligne_solde_apres", "1300000", "prouve", 1],
-        ["ligne_date_operation", "2026-04-09", ecart ? "signale" : "prouve", 2],
-        ["ligne_libelle", "REGLEMENT FOURNISSEUR", ecart ? "signale" : "prouve", 2],
-        ["ligne_debit", "100000", ecart ? "signale" : "prouve", 2],
-        ["ligne_solde_apres", "1200000", ecart ? "signale" : "prouve", 2],
-        ["ligne_lien_piece", "0711", ecart ? "signale" : "prouve", 2],
-      ];
 
       it("un relevé qui se ferme : soldes en décimal de la devise, lignes, numéro de facture", async () => {
         const id = await pieceVideDeFacture();
@@ -498,6 +499,138 @@ describe(
         const id = await pieceVideDeFacture();
         await inscrire(id, "releve_bancaire", releve(false));
         assert.equal(await vue(etranger, id), null);
+      });
+    });
+
+    describe("un relevé lu s'importe à la banque après confirmation (R3)", () => {
+      // Un RIB fictif de 20 chiffres, et l'IBAN tunisien qui le porte (ISO 13616, mod 97).
+      const enIban = (r: string) =>
+        `TN${String(98n - (BigInt(`${r}292300`) % 97n)).padStart(2, "0")}${r}`;
+      const rib = "99001000000012345678";
+      const iban = enIban(rib);
+      const lu = (ecart: boolean): Champ[] => [["compte_rib", rib, "conforme"], ...releve(ecart)];
+      let compte = "";
+      let autre = "";
+      before(async () => {
+        const moyens = (await rpc(
+          dirigeant,
+          "referentiel.moyensDePaiement",
+          packId,
+          "fr",
+          JOUR_D_ESSAI,
+        )) as Array<{ tresorerieAccount: string | null }>;
+        const tresorerie = moyens.find((m) => m.tresorerieAccount)!.tresorerieAccount!;
+        const ouvrir = (label: string, i: string | null) =>
+          rpc(dirigeant, "banque.createAccount", {
+            tenantId: societe,
+            entityId: null,
+            label,
+            iban: i,
+            devise: "TND",
+            accountCode: tresorerie,
+          }) as Promise<string>;
+        compte = await ouvrir(`Banque lue ${marque}`, iban);
+        autre = await ouvrir(`Autre banque ${marque}`, null);
+      });
+
+      it("fermé et prouvé : ses lignes se proposent sur le compte que son RIB désigne", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", lu(false));
+        const r = (await rpc(dirigeant, "banque.releveLu", societe, id)) as {
+          importable: boolean;
+          compteId: string | null;
+          lignes: Array<{ at: string; montant: string }>;
+        };
+        assert.equal(r.importable, true);
+        assert.equal(r.compteId, compte);
+        assert.deepEqual(
+          r.lignes.map((l) => [l.at, l.montant]),
+          [
+            ["2026-04-02", "300.000"],
+            ["2026-04-09", "-100.000"],
+          ],
+        );
+        const avant = ((await rpc(dirigeant, "banque.lines", societe, compte)) as unknown[]).length;
+        const premier = await rpc(dirigeant, "banque.importerLeReleveLu", {
+          tenantId: societe,
+          pieceId: id,
+          compteId: compte,
+        });
+        assert.deepEqual(premier, { added: 2, skipped: 0 });
+        const second = await rpc(dirigeant, "banque.importerLeReleveLu", {
+          tenantId: societe,
+          pieceId: id,
+          compteId: compte,
+        });
+        assert.deepEqual(second, { added: 0, skipped: 2 }, "réimporter n'ajoute rien");
+        const apres = (await rpc(dirigeant, "banque.lines", societe, compte)) as Array<{
+          montant: string;
+        }>;
+        assert.equal(apres.length, avant + 2);
+      });
+
+      it("un relevé qui ne se ferme pas se montre mais ne s'importe pas", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", lu(true));
+        const r = (await rpc(dirigeant, "banque.releveLu", societe, id)) as {
+          importable: boolean;
+          motif: string;
+          rang: number | null;
+        };
+        assert.deepEqual([r.importable, r.motif, r.rang], [false, "ligne_signalee", 2]);
+        await assert.rejects(
+          rpc(dirigeant, "banque.importerLeReleveLu", {
+            tenantId: societe,
+            pieceId: id,
+            compteId: compte,
+          }),
+          /refus\.banque\.releve_non_ferme/u,
+        );
+      });
+
+      it("le RIB lu ne s'importe pas sur un autre compte ; sans IBAN, la personne choisit", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", lu(false));
+        const autreIban = (await rpc(dirigeant, "banque.createAccount", {
+          tenantId: societe,
+          entityId: null,
+          label: `Troisième banque ${marque}`,
+          iban: enIban("99002000000087654321"),
+          devise: "TND",
+          accountCode: (
+            (await rpc(dirigeant, "banque.listAccounts", societe)) as Array<{
+              id: string;
+              accountCode: string;
+            }>
+          ).find((c) => c.id === compte)!.accountCode,
+        })) as string;
+        await assert.rejects(
+          rpc(dirigeant, "banque.importerLeReleveLu", {
+            tenantId: societe,
+            pieceId: id,
+            compteId: autreIban,
+          }),
+          /refus\.banque\.releve_autre_compte/u,
+        );
+        /*
+         * Un compte sans IBAN ne contredit pas le RIB lu : la personne en répond. Ce relevé (même
+         * RIB, mêmes lignes) est déjà importé plus haut : la clé tient au RIB lu, le dossier ne
+         * le reçoit pas deux fois, même sur un autre compte.
+         */
+        const r = await rpc(dirigeant, "banque.importerLeReleveLu", {
+          tenantId: societe,
+          pieceId: id,
+          compteId: autre,
+        });
+        assert.deepEqual(r, { added: 0, skipped: 2 });
+      });
+
+      it("une facture n'est pas un relevé, et qui ne lit pas la pièce n'en voit rien", async () => {
+        const facture = await pieceVideDeFacture();
+        assert.equal(await rpc(dirigeant, "banque.releveLu", societe, facture), null);
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", lu(false));
+        assert.equal(await rpc(etranger, "banque.releveLu", societe, id), null);
       });
     });
 

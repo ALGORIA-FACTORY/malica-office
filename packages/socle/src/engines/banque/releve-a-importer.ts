@@ -1,0 +1,144 @@
+/**
+ * Les lignes qu'un relevé LU propose à l'import bancaire — désignation déterministe.
+ *
+ * Arbitrage du dirigeant (19 décembre 2026) : seul un relevé fermé et prouvé se propose à
+ * l'import, après confirmation humaine, avec une clé d'idempotence par la porte existante
+ * (`banque_lignes_importer`). Un relevé partiel se montre, il ne s'importe pas.
+ *
+ * Ce module ne juge pas la lecture : le solveur du relevé l'a fait (P01 fermeture, P03 solde
+ * progressif…) et a posé ses statuts. Il en tire la conséquence, sans rien deviner :
+ *
+ *   - IMPORTABLE seulement quand les deux soldes et le montant de chaque ligne sont « prouve »
+ *     et qu'aucun champ n'est « signale » (une lecture tronquée ne prouve rien : le solveur la
+ *     rend « signale », elle ne s'importe donc pas) ;
+ *   - chaque ligne a une date, un libellé et UN seul montant (débit ou crédit) : un débit sort
+ *     (montant négatif), un crédit entre — comme l'import CSV et le lettrage le lisent ;
+ *   - les codes des champs viennent de la preuve « un seul sens » de la grille (P12,
+ *     `ref.grille_preuves`) : aucun code de champ n'est écrit ici (R4).
+ *
+ * Module pur : aucune base, aucun réseau. Les montants restent des chaînes décimales.
+ */
+import { depuisUniteMineure } from "../../somme-decimale.ts";
+
+/** Un champ lu de la dernière lecture (`capture.champs_lus`), tel que la base le garde. */
+export interface ChampLuDuReleve {
+  champ: string;
+  rang: number | null;
+  /** Les montants sont en unités mineures de la devise (le solveur les écrit ainsi). */
+  valeur: string | null;
+  statut: string | null;
+}
+
+/** Les codes des champs du relevé, tels que la preuve P12 de la grille les nomme. */
+export interface StructureDuReleve {
+  lignes: Readonly<Record<string, string>>;
+  soldes: Readonly<Record<string, string>>;
+  en_tete: Readonly<Record<string, string>>;
+}
+
+export interface LigneAImporter {
+  rang: number;
+  at: string;
+  label: string;
+  /** Décimal signé à la précision de la devise : négatif pour un débit. */
+  montant: string;
+  reference: string | null;
+}
+
+export type MotifDeRefus =
+  "pas_un_releve" | "solde_non_prouve" | "ligne_signalee" | "ligne_incomplete" | "aucune_ligne";
+
+export type ReleveAImporter =
+  | { importable: true; rib: string | null; lignes: LigneAImporter[] }
+  | { importable: false; motif: MotifDeRefus; rang: number | null; rib: string | null };
+
+const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
+const ENTIER = /^-?\d+$/u;
+
+/** Le relevé lu, et s'il se propose à l'import. */
+export function releveAImporter(
+  champs: readonly ChampLuDuReleve[],
+  s: StructureDuReleve,
+  decimales: number,
+): ReleveAImporter {
+  const code = (groupe: Readonly<Record<string, string>>, role: string): string | null =>
+    groupe[role] ?? null;
+  const tete = (c: string | null) =>
+    c === null ? undefined : champs.find((x) => x.rang === null && x.champ === c);
+  const ribLu = tete(code(s.en_tete, "rib"))?.valeur?.trim() || null;
+  const refus = (motif: MotifDeRefus, rang: number | null = null): ReleveAImporter => ({
+    importable: false,
+    motif,
+    rang,
+    rib: ribLu,
+  });
+
+  const cDebit = code(s.lignes, "debit");
+  const cCredit = code(s.lignes, "credit");
+  const cDate = code(s.lignes, "date_operation");
+  const cLibelle = code(s.lignes, "libelle");
+  const cInitial = code(s.soldes, "initial");
+  const cFinal = code(s.soldes, "final");
+  if (!cDebit || !cCredit || !cDate || !cLibelle || !cInitial || !cFinal) {
+    return refus("pas_un_releve");
+  }
+  for (const c of [cInitial, cFinal]) {
+    if (tete(c)?.statut !== "prouve") return refus("solde_non_prouve");
+  }
+
+  const rangs = [...new Set(champs.map((c) => c.rang).filter((r): r is number => r !== null))];
+  rangs.sort((a, b) => a - b);
+  // Un champ signalé, où qu'il soit, dit que le relevé ne se ferme pas entièrement.
+  const signale = champs.find((c) => c.statut === "signale");
+  if (signale) return refus("ligne_signalee", signale.rang);
+  if (rangs.length === 0) return refus("aucune_ligne");
+
+  const lignes: LigneAImporter[] = [];
+  for (const rang of rangs) {
+    const de = (c: string | null) =>
+      c === null ? undefined : champs.find((x) => x.rang === rang && x.champ === c);
+    const debit = de(cDebit);
+    const credit = de(cCredit);
+    const date = de(cDate)?.valeur ?? null;
+    const libelle = de(cLibelle)?.valeur?.trim() ?? "";
+    const montants = [debit, credit].filter((m) => m?.valeur != null);
+    if (montants.length !== 1 || !date || !DATE_ISO.test(date) || libelle.length === 0) {
+      return refus("ligne_incomplete", rang);
+    }
+    const m = montants[0]!;
+    if (m.statut !== "prouve") return refus("ligne_signalee", rang);
+    const mineure = m.valeur!.trim();
+    if (!ENTIER.test(mineure)) return refus("ligne_incomplete", rang);
+    const absolu = depuisUniteMineure(Math.abs(Number(mineure)), decimales);
+    const reference = de(code(s.lignes, "reference"))?.valeur?.trim() || null;
+    lignes.push({
+      rang,
+      at: date,
+      label: libelle,
+      montant: m === debit ? `-${absolu}` : absolu,
+      reference,
+    });
+  }
+  return { importable: true, rib: ribLu, lignes };
+}
+
+/**
+ * La clé d'idempotence d'une ligne de relevé lu : le compte (RIB lu, sinon le compte choisi),
+ * la date, le montant signé et le rang. Réimporter le même relevé n'ajoute rien ; la base
+ * refuse le doublon par (dossier, clé). Le texte est haché par l'appelant (aucune crypto ici).
+ */
+export function cleDeLaLigneLue(compte: string, l: LigneAImporter): string {
+  return ["releve_lu", compte, l.at, l.montant, String(l.rang)].join("|");
+}
+
+/**
+ * Le RIB lu désigne-t-il ce compte ? Les chiffres du RIB (20 en Tunisie) sont la fin des
+ * chiffres de l'IBAN. Sans RIB lu ou sans IBAN, rien ne se décide : la personne choisit.
+ */
+export function ribDuCompte(rib: string | null, iban: string | null): boolean | null {
+  const chiffres = (x: string) => x.replace(/\D/gu, "");
+  if (!rib || !iban) return null;
+  const r = chiffres(rib);
+  if (r.length === 0) return null;
+  return chiffres(iban).endsWith(r);
+}

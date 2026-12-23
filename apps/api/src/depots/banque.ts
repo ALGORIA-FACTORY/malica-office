@@ -14,6 +14,14 @@ import { createHash } from "node:crypto";
 
 import { fraisDesLignes, type LibelleDeFrais } from "@malica/socle/engines/banque/frais-de-ligne";
 import type { FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import {
+  cleDeLaLigneLue,
+  releveAImporter,
+  ribDuCompte,
+  type ChampLuDuReleve,
+  type ReleveAImporter,
+  type StructureDuReleve,
+} from "@malica/socle/engines/banque/releve-a-importer";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import type { FraisProposes } from "@malica/socle/ports/repositories";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
@@ -129,6 +137,71 @@ function lotEnUuid(batchId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/**
+ * Le relevé que la dernière lecture d'une pièce a lu, et s'il se propose à l'import
+ * (arbitrage du 19 décembre 2026 : relevé fermé et prouvé seulement). La lecture passe
+ * sous l'identité de l'appelant : qui ne lit pas la pièce n'en voit rien. Les codes des
+ * champs viennent de la preuve « un seul sens » de la grille lue (`ref.grille_preuves`),
+ * les décimales de la devise du dossier (`ref.devises`), comme à « Vérifier la lecture ».
+ * `null` : la pièce n'a pas de lecture typée de relevé.
+ */
+async function releveDeLaPiece(
+  db: Requete,
+  tenantId: string,
+  pieceId: string,
+): Promise<ReleveAImporter | null> {
+  if (!FORME_UUID.test(pieceId)) return null;
+  const { rows: lus } = await db.query<{
+    grille_id: string | null;
+    champ_code: string;
+    rang: number | null;
+    valeur: string | null;
+    statut: string | null;
+  }>(
+    `with derniere as (
+       select l.lecture_id from capture.champs_lus l
+        where l.piece_id = $1 and l.tenant_id = $2
+        order by l.created_at desc, l.lecture_id limit 1)
+     select l.grille_id, l.champ_code, l.rang, l.valeur, l.statut
+       from capture.champs_lus l join derniere d on d.lecture_id = l.lecture_id
+      where l.champ_code is not null`,
+    [pieceId, tenantId],
+  );
+  const grille = lus.find((l) => l.grille_id !== null)?.grille_id;
+  if (!grille) return null;
+  const { rows: preuves } = await db.query<{ s: StructureDuReleve }>(
+    `select p.expression as s from ref.grille_preuves p
+      where p.grille_id = $1 and p.expression->>'op' = 'releve'
+        and p.expression ? 'lignes' and p.expression ? 'soldes'
+      order by p.code limit 1`,
+    [grille],
+  );
+  const structure = preuves[0]?.s;
+  if (!structure) return null;
+  const { rows: devises } = await db.query<{ exposant: number }>(
+    `select d.exposant from organizations_v o join ref.devises d on d.code = o.currency
+      where o.id = $1`,
+    [tenantId],
+  );
+  // Une devise absente du référentiel ne se devine pas (R4).
+  if (!devises[0]) return null;
+  const champs: ChampLuDuReleve[] = lus.map((l) => ({
+    champ: l.champ_code,
+    rang: l.rang === null ? null : Number(l.rang),
+    valeur: l.valeur,
+    statut: l.statut,
+  }));
+  return releveAImporter(
+    champs,
+    {
+      lignes: structure.lignes ?? {},
+      soldes: structure.soldes ?? {},
+      en_tete: structure.en_tete ?? {},
+    },
+    Number(devises[0].exposant),
+  );
+}
+
 export const banque = {
   async listAccounts(db: Requete, tenantId: string) {
     const { rows } = await db.query(
@@ -225,6 +298,59 @@ export const banque = {
       ],
     );
     return Number(rows[0]!.n);
+  },
+
+  /**
+   * Ce qu'un relevé lu propose à l'import, AVANT toute écriture : ses lignes, ou le motif qui
+   * l'empêche, et le compte que son RIB désigne (un seul compte du dossier, sinon aucun : la
+   * personne choisit). Rien n'est écrit.
+   */
+  async releveLu(
+    db: Requete,
+    tenantId: string,
+    pieceId: string,
+  ): Promise<(ReleveAImporter & { compteId: string | null }) | null> {
+    const releve = await releveDeLaPiece(db, tenantId, pieceId);
+    if (!releve) return null;
+    const comptes = (await banque.listAccounts(db, tenantId)).filter((c) => c.active);
+    const designes = comptes.filter((c) => ribDuCompte(releve.rib, c.iban) === true);
+    return { ...releve, compteId: designes.length === 1 ? designes[0]!.id : null };
+  },
+
+  /**
+   * Importer les lignes d'un relevé lu, après la confirmation de la personne, sur le compte
+   * qu'elle a choisi. Le serveur relit la pièce : il n'importe que ce qu'il a lui-même jugé
+   * fermé et prouvé, jamais des lignes envoyées par l'écran. Un RIB lu qui n'est pas celui du
+   * compte est refusé. La clé d'idempotence (compte, date, montant signé, rang) et le lot nommé
+   * par la pièce font qu'un second import n'ajoute rien.
+   */
+  async importerLeReleveLu(
+    db: Requete,
+    input: { tenantId: string; pieceId: string; compteId: string },
+  ): Promise<{ added: number; skipped: number }> {
+    const releve = await releveDeLaPiece(db, input.tenantId, input.pieceId);
+    if (!releve || !releve.importable) throw refusMetier("refus.banque.releve_non_ferme");
+    const compte = (await banque.listAccounts(db, input.tenantId)).find(
+      (c) => c.id === input.compteId,
+    );
+    if (!compte) throw refusMetier("refus.introuvable.compte_bancaire");
+    if (ribDuCompte(releve.rib, compte.iban) === false) {
+      throw refusMetier("refus.banque.releve_autre_compte");
+    }
+    const titulaire = releve.rib ?? compte.id;
+    const added = await banque.importLines(db, {
+      tenantId: input.tenantId,
+      compteId: compte.id,
+      batchId: `releve_lu:${input.pieceId}`,
+      lines: releve.lignes.map((l) => ({
+        at: l.at,
+        label: l.label,
+        montant: l.montant,
+        reference: l.reference,
+        idempotencyKey: createHash("sha256").update(cleDeLaLigneLue(titulaire, l)).digest("hex"),
+      })),
+    });
+    return { added, skipped: releve.lignes.length - added };
   },
 
   async bookLines(

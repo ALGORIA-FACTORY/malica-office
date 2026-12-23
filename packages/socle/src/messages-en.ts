@@ -3032,6 +3032,9 @@ export const en: Dict = {
   "refus.banque.frais_non_proposes":
     "Malica proposes no fees for this line: enter the entry yourself.",
   "refus.banque.frais_sur_une_sortie": "Only an outflow can be a bank fee.",
+  "refus.banque.releve_non_ferme":
+    "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",
+  "refus.banque.releve_autre_compte": "The RIB read on this statement is not this account's.",
   "refus.banque.frais_libelle": "This fee label is not in the reference data.",
   "refus.banque.frais_lignes": "The fee entry must settle the outflow on the bank account.",
   "refus.banque.frais_reserves": "Fees on an entrusted file are recorded by its accountant.",

@@ -186,6 +186,7 @@ describe("les dépôts portés répondent", { skip: !BASE_CONFIGUREE }, () => {
       ["banque", "etat", [pme]],
       ["banque", "lettrages", [pme]],
       ["banque", "audit", [pme]],
+      ["banque", "releveLu", [pme, NEANT]],
 
       ["collab", "members", [cabinet]],
       ["collab", "assignments", [cabinet]],
