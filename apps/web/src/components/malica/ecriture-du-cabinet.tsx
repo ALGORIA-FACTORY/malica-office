@@ -54,6 +54,7 @@ import {
 } from "@/lib/ecriture-du-cabinet";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
+import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -332,6 +333,8 @@ export function EcritureDuCabinet({
       qc.invalidateQueries({ queryKey: ["piece-audit", pieceId] }),
       qc.invalidateQueries({ queryKey: ["cab-queue"] }),
       qc.invalidateQueries({ queryKey: ["cab-clients"] }),
+      // La chemise d'où l'on vient relit l'état de la pièce.
+      qc.invalidateQueries({ queryKey: [CLE_DE_LA_BIBLIOTHEQUE] }),
     ]);
   /*
    * Telle que proposée — ou telle qu'inscrite par le client, du temps où il

@@ -780,6 +780,11 @@ export interface ReferentialRepository {
       recoitLInconnu: boolean;
       /** Le cabinet peut y déposer un document (« Fiscal et social », « Gouvernance »). */
       recoitLesDepots: boolean;
+      /**
+       * Le geste de la comptabilité en tête du dossier : y saisir une écriture libre, ou
+       * rapprocher ses relevés ; `null` : rien de plus que la revue de chaque pièce.
+       */
+      gesteComptable: "ecriture_libre" | "rapprochement" | null;
     }>
   >;
   /**
@@ -3229,6 +3234,11 @@ export interface DocumentComptable {
    */
   devise: string;
   sourcePieceId: string | null;
+  /**
+   * Le sens retenu d'une pièce qui change de dossier selon lui (un avoir émis se range dans
+   * Ventes) ; `null` : son type dit seul son dossier. La règle est `sensRetenuDeLaPiece`.
+   */
+  kind: "facture_achat" | "facture_vente" | null;
 }
 
 export interface ControlesComptables {

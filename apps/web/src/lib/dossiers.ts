@@ -26,6 +26,8 @@ export interface Dossier {
   recoitLInconnu?: boolean;
   /** Le cabinet peut y déposer un document (« Fiscal et social », « Gouvernance »). */
   recoitLesDepots?: boolean;
+  /** Le geste de la comptabilité en tête du dossier (`ref.dossiers.geste_comptable`). */
+  gesteComptable?: "ecriture_libre" | "rapprochement" | null;
 }
 
 export interface TypeRange {
@@ -53,19 +55,35 @@ export function typesDeDepot<
 }
 
 /**
- * Les types d'un justificatif d'« Écriture libre » : la famille comptable dont l'issue admet une
- * écriture, proposée ou libre (facture, avoir,
- * ticket, relevé, note de frais…), où une écriture se saisit. La porte tient la même règle.
+ * Les types d'un justificatif d'« Écriture libre » : ceux dont l'issue admet une écriture,
+ * proposée ou libre, dans la famille comptable (facture, ticket, relevé…) ou dans un dossier dont
+ * le geste est l'écriture libre (un PV, une déclaration). La porte tient la même règle.
  */
 export function typesASaisir<
-  T extends { famille: string; issue: string; etabliParMalica?: boolean },
->(types: readonly T[]): T[] {
+  T extends { famille: string; issue: string; dossier: string; etabliParMalica?: boolean },
+>(dossiers: readonly Dossier[], types: readonly T[]): T[] {
+  const libres = new Set(
+    dossiers.filter((d) => d.gesteComptable === "ecriture_libre").map((d) => d.code),
+  );
   return types.filter(
     (t) =>
-      t.famille === "comptable" &&
+      (t.famille === "comptable" || libres.has(t.dossier)) &&
       !t.etabliParMalica &&
       (t.issue === "proposee" || t.issue === "libre"),
   );
+}
+
+/**
+ * Les types qu'une chemise propose à la saisie : les siens, au plus précis. Le type par défaut du
+ * dossier (« Document fiscal ou social ») ne se propose que s'il est le seul.
+ */
+export function typesDeLaChemise<T extends { code: string; dossier: string }>(
+  d: Pick<Dossier, "code" | "typeParDefaut">,
+  types: readonly T[],
+): T[] {
+  const siens = types.filter((t) => t.dossier === d.code);
+  const precis = siens.filter((t) => t.code !== d.typeParDefaut);
+  return precis.length > 0 ? precis : siens;
 }
 
 /**
@@ -213,6 +231,58 @@ export function etendueDesPeriodes(
   if (ancienne === recente) return nom(recente, false);
   const avecAnnee = !annuel && ancienne.slice(0, 4) !== recente.slice(0, 4);
   return `${nom(ancienne, avecAnnee)} – ${nom(recente, avecAnnee)}`;
+}
+
+/** Ce que la tuile d'un dossier dit de ses pièces. */
+export interface TuileDuDossier {
+  total: number;
+  /** Les pièces prises en charge ; `null` : pas lues (un dossier trop grand). */
+  faites: number | null;
+  /** L'avancement, de 0 à 100 ; `null` : inconnu, la barre ne se montre pas. */
+  part: number | null;
+  /** L'étendue des périodes de ses pièces ; vide, la période en cours. */
+  etiquette: string;
+}
+
+/**
+ * La tuile d'un dossier, la même côté société et côté comptabilité (maquette du 23 décembre 2026).
+ *
+ * LA TUILE DIT TOUT LE DOSSIER (pilote, 22 novembre 2026) : « Septembre · 1 pièce » sur un dossier
+ * Achats qui en tenait quatre, de mars à septembre. Comme l'en-tête du dossier (#419), elle compte
+ * toutes ses pièces et nomme l'étendue de leurs périodes ; vide, la période en cours.
+ */
+export function tuileDuDossier(
+  periode: Dossier["periode"],
+  pieces: ReadonlyArray<{ mois: string; n: number; faites: number | null }>,
+  moisCourant: string,
+  locale: string,
+  /** Les mois d'une étendue en abrégé (« oct. – déc. ») : une tuile étroite. */
+  abrege = false,
+): TuileDuDossier {
+  const annuel = periode !== "mois";
+  const cle = (mois: string) => (annuel ? mois.slice(0, 4) : mois);
+  const periodes = [...new Set(pieces.map((p) => cle(p.mois)))];
+  const nom = (p: string, avecAnnee: boolean) => {
+    if (annuel) return p;
+    const mois = new Intl.DateTimeFormat(locale, {
+      month: abrege && periodes.length > 1 ? "short" : "long",
+      timeZone: "UTC",
+    }).format(new Date(`${p}-01T00:00:00Z`));
+    return avecAnnee ? `${mois} ${p.slice(0, 4)}` : mois;
+  };
+  const total = pieces.reduce((n, p) => n + p.n, 0);
+  const faites = pieces.some((p) => p.faites === null)
+    ? null
+    : pieces.reduce((n, p) => n + (p.faites ?? 0), 0);
+  return {
+    total,
+    faites,
+    part: faites === null ? null : total === 0 ? 0 : Math.round((faites / total) * 100),
+    etiquette:
+      periodes.length === 0
+        ? nom(cle(moisCourant), false)
+        : etendueDesPeriodes(periodes, annuel, nom),
+  };
 }
 
 /** La pièce tombe-t-elle dans la période montrée (`AAAA-MM` ou `AAAA`) ? */

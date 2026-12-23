@@ -6,6 +6,7 @@ import type {
   DossierComptable,
   ControlesComptables,
 } from "@malica/socle/ports/repositories";
+import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
 import { COLONNES_DU_SUIVI, statutAuCabinet } from "./depots/suivi.ts";
@@ -69,16 +70,33 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
            nullif(x.payload -> 'references' ->> 'numero', ''),
            nullif(x.payload -> 'references' ->> 'reference', '')) as reference,
   case when a.normalisation ->> 'etat' in ('tranche', 'non_verifie') and a.extraction_id = x.id
-       then a.normalisation -> 'montants' ->> 'ttc' end as "ttcMineur"
+       then a.normalisation -> 'montants' ->> 'ttc' end as "ttcMineur",
+  p.document_kind_statut as "statutDuType", x.payload ->> 'document_kind' as "sensLu",
+  c.dit as "coteDit", c.propose as "cotePropose", dt.dossier_si_vente is not null as "selonLeSens"
   from pieces_v p
+  left join ref.document_types dt on dt.code = p.document_kind
   join organizations_v o on o.id = p.tenant_id
   left join lateral (select id, payload from extractions_v x
                       where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
   left join lateral (select extraction_id, normalisation from capture.analyses a
                       where a.piece_id = p.id order by created_at desc, id desc limit 1) a on true
+  -- Le côté dit, et le côté proposé au cabinet : seulement pour un type rangé selon le sens.
+  left join lateral (
+    select (array_agg(q.valeur order by q.decided_at desc) filter (where q.champ = 'sens'))[1] as dit,
+           (array_agg(q.valeur order by q.decided_at desc)
+              filter (where q.champ = 'sens_propose'))[1] as propose
+      from precisions_v q
+     where q.piece_id = p.id and q.champ in ('sens', 'sens_propose')
+  ) c on dt.dossier_si_vente is not null
   left join ref.devises d on d.code = coalesce(a.normalisation ->> 'devise', o.currency)`;
 
-type LigneDocument = Omit<DocumentComptable, "montant"> & {
+type LigneDocument = Omit<DocumentComptable, "montant" | "kind"> & {
+  statutDuType: string | null;
+  sensLu: string | null;
+  coteDit: string | null;
+  cotePropose: string | null;
+  /** Son type change de dossier selon le sens (`ref.document_types.dossier_si_vente`). */
+  selonLeSens: boolean;
   ttcMineur: string | null;
   /** L'exposant de la devise de la pièce (`ref.devises`) : celui de son unité mineure. */
   exposant: number | null;
@@ -105,11 +123,23 @@ export async function fuseauDeLaPersonne(db: Requete): Promise<string> {
  * pack, lisait une facture en euros au millième).
  */
 function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
-  return lignes.map(({ ttcMineur, exposant, ...doc }) => {
+  return lignes.map((ligne) => {
+    const { ttcMineur, exposant, statutDuType, sensLu, coteDit, cotePropose, selonLeSens, ...doc } =
+      ligne;
     if (ttcMineur !== null && exposant === null)
       throw new Error(`devise inconnue du référentiel : ${doc.devise}`);
     return {
       ...doc,
+      // La même règle que la liste de la société : les deux rives rangent l'avoir au même endroit.
+      kind: selonLeSens
+        ? (sensRetenuDeLaPiece({
+            type: doc.type,
+            statut: statutDuType,
+            coteDit,
+            cotePropose,
+            lu: sensLu,
+          })?.sens ?? null)
+        : null,
       montant: ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!),
     };
   });
