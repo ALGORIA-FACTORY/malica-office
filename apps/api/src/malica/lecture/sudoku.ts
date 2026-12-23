@@ -1048,7 +1048,7 @@ export function exigencesAConfirmer(
 }
 
 /** Le moteur a-t-il prouvé le sens de la pièce (ses parties prouvées le disent) ? */
-export function sensProuve(sortie: SortieDuSudoku): boolean {
+function sensProuve(sortie: SortieDuSudoku): boolean {
   return sortie.parties?.statut === "prouve" && sortie.parties.sens !== null;
 }
 

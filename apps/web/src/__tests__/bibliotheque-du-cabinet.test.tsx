@@ -101,7 +101,12 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       },
       moisDuDossier: async () => ({
         plafond,
-        mois: dossier.map((d) => ({ mois: d.dateDeClassement.slice(0, 7), type: d.type, n: 1 })),
+        mois: dossier.map((d) => ({
+          mois: d.dateDeClassement.slice(0, 7),
+          type: d.type,
+          n: 1,
+          documents: 1,
+        })),
       }),
     },
     referential: {
