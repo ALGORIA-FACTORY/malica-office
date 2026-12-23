@@ -1238,6 +1238,22 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     let exo_du_diagnostic = exo.clone();
     let restreints_du_diagnostic = restreints.clone();
     let mut s = Solveur::new(&modele, &dom, &entree.pack, exo, restreints, plafond);
+    // La preuve `taux` (un seul montant de TVA, sans groupe par taux : la grille de l'avoir)
+    // admet une TVA nulle quand le pack a des taux nuls pour son barème et qu'un « 0 % » est écrit
+    // sur la pièce. Elle ne nomme pas le taux (EXO ou EXPORT) : sans groupe, rien n'est affirmé
+    // de son code. Pilote, 23 décembre 2026 : un avoir à l'export ne fermait jamais.
+    if plan.taux_nul_ecrit() {
+        let nuls: BTreeSet<String> = modele
+            .contraintes
+            .iter()
+            .filter_map(|cp| match &cp.c {
+                modele::Contrainte::Taux { bareme, .. } => Some(bareme.clone()),
+                _ => None,
+            })
+            .filter(|b| entree.pack.taux_nuls.get(b).is_some_and(|t| !t.is_empty()))
+            .collect();
+        s.admettre_le_taux_nul(nuls);
+    }
     if exo_sans_zero {
         s.permettre_l_exoneration_sans_zero();
     }
