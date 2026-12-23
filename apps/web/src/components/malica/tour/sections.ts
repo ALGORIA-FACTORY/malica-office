@@ -29,6 +29,7 @@ import {
   Scale,
   ScrollText,
   ShieldCheck,
+  Smartphone,
   Store,
   ToggleRight,
   TriangleAlert,
@@ -74,6 +75,7 @@ import { LesFonctionsDuProduit } from "./fonctions";
 import { LesGabaritsDeCourriel } from "./gabarits";
 import { LaGrille } from "./grille";
 import { LeJournalDAudit } from "./journal";
+import { LIntegriteDeLApplication } from "./integrite-de-l-application";
 import { LeJournalDesPannes } from "./journal-des-pannes";
 import { LesLicences } from "./licences";
 import { LesOperateurs } from "./operateurs";
@@ -155,6 +157,11 @@ export const SECTIONS = {
   },
   compte: { libelle: "tour.menu.compte", icone: KeyRound, cartes: [LeCompteDeService] },
   journal: { libelle: "tour.menu.journal", icone: ScrollText, cartes: [LeJournalDAudit] },
+  integrite: {
+    libelle: "tour.menu.integrite",
+    icone: Smartphone,
+    cartes: [LIntegriteDeLApplication],
+  },
   gabarits: { libelle: "tour.menu.gabarits", icone: Mail, cartes: [LesGabaritsDeCourriel] },
   operateurs: { libelle: "tour.menu.operateurs", icone: UsersRound, cartes: [LesOperateurs] },
   support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport] },
@@ -215,9 +222,9 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
   {
     cle: "controle",
     libelle: "tour.menu.controle",
-    entrees: (["journal", "gabarits", "operateurs", "support", "catalogue"] as const).map(
-      deSection,
-    ),
+    entrees: (
+      ["journal", "integrite", "gabarits", "operateurs", "support", "catalogue"] as const
+    ).map(deSection),
   },
   {
     cle: "lecture",

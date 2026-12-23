@@ -64,8 +64,8 @@ describe("le verdict", () => {
       licence: "licensed",
       activite: "inconnu",
       android: 0,
-      playProtect: "inconnu",
-      risqueDAcces: "",
+      play_protect: "inconnu",
+      risque_d_acces: "",
     });
   });
 
@@ -87,9 +87,9 @@ describe("le verdict", () => {
     assert.equal(v.appareil, "fort");
     assert.equal(v.activite, "level_1");
     assert.equal(v.android, 35);
-    assert.equal(v.playProtect, "no_issues");
+    assert.equal(v.play_protect, "no_issues");
     // Un nom venu d'ailleurs n'entre jamais dans le journal.
-    assert.equal(v.risqueDAcces, "known_installed,unknown_capturing");
+    assert.equal(v.risque_d_acces, "known_installed,unknown_capturing");
   });
 
   it("dit pourquoi il ne concorde pas, sans rien refuser", () => {

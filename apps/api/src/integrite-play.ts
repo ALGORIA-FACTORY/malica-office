@@ -127,13 +127,17 @@ export interface VerdictDIntegrite {
   activite: string;
   /** Android de l'appareil (niveau d'API), 0 s'il n'est pas dit. */
   android: number;
-  /** Play Protect : `no_issues`, `no_data`, `possible_risk`, `medium_risk`, `high_risk`… */
-  playProtect: string;
+  /**
+   * Play Protect : `no_issues`, `no_data`, `possible_risk`, `medium_risk`, `high_risk`…
+   * Les clés du verdict sont celles du journal (`observabilite.etapes`), en minuscules :
+   * une clé qu'il n'autorise pas y est écartée sans bruit.
+   */
+  play_protect: string;
   /**
    * Applications qui pourraient voir l'écran ou le piloter, par famille et
    * jamais par nom, séparées par des virgules ; vide s'il n'y en a pas.
    */
-  risqueDAcces: string;
+  risque_d_acces: string;
 }
 
 /** Lit la charge déchiffrée contre le défi attendu. */
@@ -173,8 +177,8 @@ export function lireLeVerdict(
     android: Number.isInteger(charge.deviceIntegrity?.deviceAttributes?.sdkVersion)
       ? charge.deviceIntegrity!.deviceAttributes!.sdkVersion!
       : 0,
-    playProtect: mot(charge.environmentDetails?.playProtectVerdict),
-    risqueDAcces: (charge.environmentDetails?.appAccessRiskVerdict?.appsDetected ?? [])
+    play_protect: mot(charge.environmentDetails?.playProtectVerdict),
+    risque_d_acces: (charge.environmentDetails?.appAccessRiskVerdict?.appsDetected ?? [])
       .map(mot)
       .filter((v) => v !== "inconnu")
       .slice(0, 8)

@@ -27,6 +27,7 @@ const CLES_DES_SECTIONS = [
   "assistant",
   "compte",
   "journal",
+  "integrite",
   "gabarits",
   "operateurs",
   "support",
