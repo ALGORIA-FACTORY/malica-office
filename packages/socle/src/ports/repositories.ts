@@ -1,3 +1,7 @@
+import type {
+  EcritureComposee,
+  LigneDEcritureBancaire,
+} from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
 /**
@@ -3714,23 +3718,44 @@ export interface BanqueRepository {
   setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
   /** Les factures inscrites dont le règlement reste à inscrire, ce qu'une ligne peut éteindre. */
   facturesOuvertes(tenantId: string): Promise<FactureOuverte[]>;
-  /** Les frais bancaires que les lignes ouvertes du compte portent, avec leur écriture. */
-  fraisProposes(tenantId: string, compteId: string): Promise<FraisProposes[]>;
-  /** Inscrire les frais d'une ligne et sa TVA mariée (recalculés par le serveur), et les lettrer. */
-  inscrireLesFrais(ligneId: string): Promise<string[]>;
+  /**
+   * Ce qu'une sortie ouverte peut recevoir comme écriture, nature par nature ; `null` quand
+   * rien ne s'inscrit d'ici (une entrée, une ligne lettrée, une personne qui ne tient pas les livres).
+   */
+  ecritureDeLigne(ligneId: string, locale: string): Promise<EcritureDeLigne | null>;
+  /**
+   * Inscrire l'écriture d'une ligne, et de la TVA qui lui est mariée, et les lettrer. La ligne
+   * de la banque n'est pas envoyée : c'est la sortie du relevé, que le serveur ajoute.
+   */
+  inscrireLaLigne(input: {
+    ligneId: string;
+    nature: string;
+    lignes: LigneDEcritureBancaire[];
+  }): Promise<string[]>;
 }
 
-/** Les frais qu'une ligne de relevé porte, et l'écriture qui les inscrira (14 décembre 2026). */
-export interface FraisProposes {
+/** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */
+export interface EcritureDeLigne {
+  /** La ligne qui porte l'écriture : celle qu'on ouvre, ou les frais dont elle est la TVA. */
   ligneId: string;
-  /** Le motif reconnu (`ref.libelles_de_frais_bancaires.code`). */
-  libelle: string;
-  /** La ligne mariée : la TVA d'un frais, ou le frais d'une TVA. */
-  mariee: string | null;
-  /** Les frais portent le geste ; leur TVA mariée s'inscrit avec eux. */
-  porteLeGeste: boolean;
+  /** La TVA mariée, que le relevé imprime sur sa propre ligne : elle s'inscrit avec. */
+  mariee: { ligneId: string; montant: string } | null;
   packVersionId: string;
-  lignes: Array<{ account_code: string; debit: string; credit: string; tax_code: string | null }>;
+  decimales: number;
+  /** Le compte comptable de la banque, et son nom : le crédit de l'écriture. */
+  banque: { compte: string; libelle: string };
+  /** Le compte de la TVA déductible du dossier : une ligne qui le porte dit sa taxe. */
+  compteDeTva: string | null;
+  /** La nature reconnue au libellé : une présélection ; `null` : au comptable de la dire. */
+  reconnue: string | null;
+  natures: NatureDEcriture[];
+}
+
+export interface NatureDEcriture extends EcritureComposee {
+  code: string;
+  libelle: string;
+  /** Le code de taxe déjà dit pour ce libellé par la comptabilité ; `null` : à choisir. */
+  taxe: string | null;
 }
 
 // ------------------------------------------------------------- collaboration
