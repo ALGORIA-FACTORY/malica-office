@@ -7,7 +7,8 @@
 --
 -- `ref.natures_d_ecriture_bancaire` dit ces natures : leur rang à l'écran, le modèle d'écriture qui
 -- donne leurs comptes et leur journal (`ref.entry_templates`), le motif qui les reconnaît dans le
--- libellé, et les codes de taxe offerts quand le modèle porte une ligne de TVA. Les frais et les
+-- libellé, et le paramètre daté du pack (`ref.socle_params`) qui donne les codes de taxe offerts
+-- quand le modèle porte une ligne de TVA : une loi nouvelle s'y saisit. Les frais et les
 -- intérêts se reconnaissent par `ref.libelles_de_frais_bancaires`, au même modèle : leur motif est
 -- nul ici. Les motifs semés sont un point de départ, à relire par la comptabilité.
 --
@@ -30,7 +31,8 @@ create table if not exists ref.natures_d_ecriture_bancaire (
   template_code text references ref.entry_templates (code),
   journal_code  text references ref.journals (code),
   motif         text,
-  codes_de_taxe text[] not null default '{}',
+  -- Le paramètre du pack qui dit les codes de taxe offerts, nul quand la nature n'en porte pas.
+  taxe_param    text,
   created_at    timestamptz not null default now(),
   -- Le journal vient du modèle ; une nature sans modèle dit le sien.
   check ((template_code is null) <> (journal_code is null))
@@ -44,22 +46,32 @@ create index if not exists natures_d_ecriture_bancaire_journal_idx
 comment on table ref.natures_d_ecriture_bancaire is
   'Les natures d''écriture qu''une sortie du relevé peut recevoir : rang à l''écran, modèle d''écriture '
   '(comptes et journal), motif qui la reconnaît (expression régulière JavaScript, sans casse, sur le '
-  'libellé sans accents ; nul : reconnue par ref.libelles_de_frais_bancaires, ou choisie), codes de taxe '
-  'offerts. Libellés : ref.labels, espace nature_d_ecriture_bancaire. Décision du dirigeant, '
+  'libellé sans accents ; nul : reconnue par ref.libelles_de_frais_bancaires, ou choisie), paramètre '
+  'daté (ref.socle_params) des codes de taxe offerts. Libellés : ref.labels, espace nature_d_ecriture_bancaire. Décision du dirigeant, '
   '24 décembre 2026.';
 
+-- Les codes offerts sur une commission, dans l'ordre de l'écran, le premier au taux normal.
+insert into ref.socle_params (pack_version_id, code, value_text, legal_reference, valid_from)
+select p.id, 'banque.frais.codes_de_taxe', 'TVA19,EXO',
+       'Défaut livré, à confirmer par un expert-comptable : taux normal, ou exonéré quand la banque '
+       'ne facture pas de TVA. Le comptable choisit sur chaque écriture.',
+       date '2026-01-01'
+  from ref.jurisdiction_packs p
+ where p.jurisdiction = 'TN' and p.version = '2026.1'
+on conflict (pack_version_id, code, valid_from) do nothing;
+
 insert into ref.natures_d_ecriture_bancaire
-  (code, rang, template_code, journal_code, motif, codes_de_taxe) values
-  ('frais', 1, 'FRAIS_BANCAIRES', null, null, '{TVA19,EXO}'),
-  ('interets', 2, 'AGIOS_DECOUVERT', null, null, '{}'),
+  (code, rang, template_code, journal_code, motif, taxe_param) values
+  ('frais', 1, 'FRAIS_BANCAIRES', null, null, 'banque.frais.codes_de_taxe'),
+  ('interets', 2, 'AGIOS_DECOUVERT', null, null, null),
   ('pret', 3, 'EMPRUNT_ECHEANCE', null,
-   '\b(ECHEANCES?|REMB(OURSEMENT)?S?)\b.*\b(PRETS?|CREDITS?|EMPRUNTS?)\b', '{}'),
-  ('cotisations', 4, 'PAIE_CNSS_REGLEMENT', null, '\bC\.?N\.?S\.?S\b', '{}'),
+   '\b(ECHEANCES?|REMB(OURSEMENT)?S?)\b.*\b(PRETS?|CREDITS?|EMPRUNTS?)\b', null),
+  ('cotisations', 4, 'PAIE_CNSS_REGLEMENT', null, '\bC\.?N\.?S\.?S\b', null),
   ('impots', 5, null, 'BQ',
-   '\b(IMPOTS?|TAXES?|T\.?C\.?L|RECETTE\s+DES\s+FINANCES|TELEDECLARATIONS?)\b', '{}'),
-  ('salaires', 6, 'PAIE_REGLEMENT', null, '\b(SALAIRES?|PAIES?)\b', '{}'),
-  ('interne', 7, 'VIREMENT_INTERNE', null, '\bVIR(EMENT)?S?\b.*\bINTERNES?\b', '{}'),
-  ('autre', 8, null, 'BQ', null, '{}')
+   '\b(IMPOTS?|TAXES?|T\.?C\.?L|RECETTE\s+DES\s+FINANCES|TELEDECLARATIONS?)\b', null),
+  ('salaires', 6, 'PAIE_REGLEMENT', null, '\b(SALAIRES?|PAIES?)\b', null),
+  ('interne', 7, 'VIREMENT_INTERNE', null, '\bVIR(EMENT)?S?\b.*\bINTERNES?\b', null),
+  ('autre', 8, null, 'BQ', null, null)
 on conflict (code) do nothing;
 
 insert into ref.labels (ns, key, locale, value) values

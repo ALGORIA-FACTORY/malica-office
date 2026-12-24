@@ -122,7 +122,12 @@ async function ecritureDUneLigne(
     lignes: Array<{ role: string; libelle: string; grandeur: string }>;
   }>(
     `select n.code, coalesce(d.value, f.value, n.code) as libelle, n.motif, n.template_code,
-            n.codes_de_taxe,
+            coalesce((select string_to_array(p.value_text, ',')
+                        from ref_socle_params_v p
+                       where p.pack_version_id = $3 and p.code = n.taxe_param
+                         and p.valid_from <= $4::date
+                         and (p.valid_to is null or p.valid_to >= $4::date)
+                       order by p.valid_from desc limit 1), '{}') as codes_de_taxe,
             coalesce((select jsonb_agg(jsonb_build_object('role', m.role_code,
                                'libelle', r.libelle, 'grandeur', m.grandeur) order by m.ordre)
                         from ref.entry_template_lines m
@@ -135,7 +140,7 @@ async function ecritureDUneLigne(
        left join ref_labels_v f on f.ns = 'nature_d_ecriture_bancaire' and f.key = n.code
                                and f.locale = 'fr'
       order by n.rang`,
-    [locale, ROLE_DE_LA_BANQUE],
+    [locale, ROLE_DE_LA_BANQUE, pack, at],
   );
   const { rows: roles } = await db.query<{ libelle: string }>(
     `select libelle from ref.account_roles where code = $1`,
