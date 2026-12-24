@@ -46,6 +46,11 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { CoteACote } from "@/components/malica/cote-a-cote";
+import {
+  FeuilleDeLaLecture,
+  type CaseACorriger,
+  type SensDeLaLigne,
+} from "@/components/malica/feuille-de-la-lecture";
 import { DocumentView } from "@/components/malica/document-view";
 import {
   CarteDeDecision,
@@ -68,6 +73,7 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useBureau } from "@/hooks/use-bureau";
+import { useDecimales } from "@/hooks/use-decimales";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { decisionDuCircuit, gestesSobres, retourDuCircuit } from "@/lib/gestes-de-la-piece";
@@ -92,14 +98,14 @@ import {
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { etatDuMatricule } from "@/lib/etat-du-matricule";
 import { ouEnEstLaPiece } from "@/lib/fiche-de-la-piece";
-import { isoleEnLtr, jourOuInstant, momentDeLEnvoi } from "@/lib/lisible";
+import { isoleEnLtr, jourOuInstant, momentDeLEnvoi, montant, montantEtDevise } from "@/lib/lisible";
 import { motDuStatut } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
 import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation } from "@malica/socle/ports/repositories";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { statutDuCircuit, TON_PME } from "@malica/socle/statut-d-envoi";
-import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
+import type { RangeeDeLaVue, ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 
 import "@/styles-pme-famille.css";
 
@@ -156,6 +162,103 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     queryFn: () => office().capture.dossier(pieceId),
   });
   const piece = dossier.data?.piece ?? null;
+
+  /*
+   * LE CRAYON DE LA LECTURE (24 décembre 2026, maquette validée par le dirigeant) : chaque champ
+   * de l'en-tête et chaque ligne d'un relevé se corrigent, tant que la pièce n'est pas engagée.
+   * La correction s'inscrit à côté de la lecture (`capture.corrigerLaLecture`) ; le relevé se
+   * rejuge par le Socle et l'écran redit s'il ferme. Pas de crayon sans les décimales de la devise.
+   */
+  const decimales = useDecimales();
+  const corrigible = piece !== null && STATUTS_PRECISABLES.has(piece.status) && decimales !== null;
+  const [crayon, setCrayon] = useState<{
+    titre: string;
+    cases: CaseACorriger[];
+    sens: { lu: SensDeLaLigne | null } | null;
+    corrections: (
+      valeurs: Readonly<Record<string, string | null>>,
+      sens: SensDeLaLigne | null,
+    ) => { champ: string; rang: number | null; valeur: string | null }[];
+  } | null>(null);
+  const [crayonFaitLe, setCrayonFaitLe] = useState(0);
+  const [crayonErreur, setCrayonErreur] = useState<string | null>(null);
+  const corrigerLaLecture = useMutation({
+    mutationFn: (corrections: { champ: string; rang: number | null; valeur: string | null }[]) =>
+      office().capture.corrigerLaLecture(pieceId, corrections),
+    onSuccess: async () => {
+      setCrayonErreur(null);
+      setCrayonFaitLe(Date.now());
+      await qc.invalidateQueries({ queryKey: ["vue-de-la-lecture", pieceId] });
+    },
+    onError: (e: unknown) => setCrayonErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+  const genreDuChamp = (type: string): CaseACorriger["genre"] | null =>
+    type === "montant" ? "montant" : type === "date" ? "date" : type === "texte" ? "texte" : null;
+  const ouvrirLeCrayon = (c: NonNullable<typeof crayon>) => {
+    setCrayonErreur(null);
+    setCrayonFaitLe(0);
+    setCrayon(c);
+  };
+  /** Le crayon d'un champ de l'en-tête ; `null` quand il ne se corrige pas d'ici. */
+  const crayonDuChamp = (x: ValeurDeLaVue, libelle: string) => {
+    const genre = genreDuChamp(x.type);
+    if (!corrigible || !x.champ || x.masquee || genre === null) return null;
+    const champ = x.champ;
+    return () =>
+      ouvrirLeCrayon({
+        titre: t("pme.crayon.titre", { champ: libelle }),
+        cases: [{ cle: champ, libelle, genre, lu: x.valeur, initiale: x.valeur ?? "" }],
+        sens: null,
+        corrections: (v) => [{ champ, rang: null, valeur: v[champ] ?? null }],
+      });
+  };
+  /** Le crayon d'une ligne : libellé, date, montant et sens, envoyés ensemble. */
+  const crayonDeLaRangee = (r: RangeeDeLaVue, titre: string) => {
+    if (!corrigible) return null;
+    const de = (role: string) => r.valeurs.find((x) => x.role === role);
+    const debit = de("debit");
+    const credit = de("credit");
+    if (!debit?.champ || !credit?.champ) return null;
+    const cases: CaseACorriger[] = [];
+    for (const role of ["libelle", "date"]) {
+      const x = de(role);
+      const genre = x ? genreDuChamp(x.type) : null;
+      if (x?.champ && genre)
+        cases.push({
+          cle: x.champ,
+          libelle: t(cle(`pme.vue.role.${role}`)),
+          genre,
+          lu: x.valeur,
+          initiale: x.valeur ?? "",
+        });
+    }
+    const montantLu = debit.valeur ?? credit.valeur;
+    cases.push({
+      cle: "montant",
+      libelle: t("pme.crayon.montant"),
+      genre: "montant",
+      lu: montantLu,
+      initiale: montantLu ?? "",
+    });
+    const [cDebit, cCredit] = [debit.champ, credit.champ];
+    return () =>
+      ouvrirLeCrayon({
+        titre: t("pme.crayon.titre", { champ: titre }),
+        cases,
+        sens: { lu: debit.valeur !== null ? "debit" : credit.valeur !== null ? "credit" : null },
+        corrections: (v, sens) => [
+          ...cases
+            .filter((c) => c.cle !== "montant")
+            .map((c) => ({ champ: c.cle, rang: r.rang, valeur: v[c.cle] ?? null })),
+          { champ: cDebit, rang: r.rang, valeur: sens === "debit" ? (v["montant"] ?? null) : null },
+          {
+            champ: cCredit,
+            rang: r.rang,
+            valeur: sens === "credit" ? (v["montant"] ?? null) : null,
+          },
+        ],
+      });
+  };
 
   const jour = useCallback(
     (iso: string | null) =>
@@ -368,6 +471,38 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </span>
       </>
     );
+    const ouvrir = crayonDuChamp(x, libelle);
+    const leCrayon = ouvrir ? (
+      <button
+        type="button"
+        className="f-crayon"
+        onClick={ouvrir}
+        aria-label={t("pme.crayon.modifier", { champ: libelle })}
+        title={t("pme.crayon.modifier", { champ: libelle })}
+      >
+        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+          <path d="M4 20h4L19 9l-4-4L4 16z" />
+        </svg>
+      </button>
+    ) : null;
+    if (leCrayon)
+      return (
+        <div key={x.role} className="f-ligne" data-corrige={x.corrige ? "" : undefined}>
+          {action ? (
+            <button
+              type="button"
+              className="f-source"
+              onClick={action}
+              aria-label={t("pme.famille.voir", { champ: libelle })}
+            >
+              {contenu}
+            </button>
+          ) : (
+            <span className="f-source">{contenu}</span>
+          )}
+          {leCrayon}
+        </div>
+      );
     return action ? (
       <button
         key={x.role}
@@ -559,14 +694,29 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             <div className="f-carte">
               {vue.rangees.map((r) => {
                 const l = ligneDeRangee(vue, r, mise);
+                const titre = l.titre ?? t(cle(`pme.vue.rangee.${vue.grille}`), { n: r.rang });
+                const ouvrir = crayonDeLaRangee(r, titre);
+                /*
+                 * Le solde après la ligne, que Malica calcule depuis l'ancien solde (maquette du
+                 * 24 décembre 2026) ; « corrigée » quand une personne l'a relue.
+                 */
+                const details = [
+                  ...l.details,
+                  ...(r.soldeCalcule
+                    ? [
+                        t("pme.famille.soldeCalcule", {
+                          solde: montantEtDevise(montant(r.soldeCalcule, locale), pme.currency),
+                        }),
+                      ]
+                    : []),
+                  ...(r.valeurs.some((x) => x.corrige) ? [t("pme.famille.corrigee")] : []),
+                ];
                 return (
                   <div key={r.rang} className="f-ligne fam-rangee" data-statut={r.statut}>
                     <span className="bd">
-                      <span className="lb-a">
-                        {l.titre ?? t(cle(`pme.vue.rangee.${vue.grille}`), { n: r.rang })}
-                      </span>
-                      {l.details.length > 0 ? (
-                        <span className="rs">{l.details.join(" · ")}</span>
+                      <span className="lb-a">{titre}</span>
+                      {details.length > 0 ? (
+                        <span className="rs">{details.join(" · ")}</span>
                       ) : null}
                       {aRapprocher(vue) ? (
                         <span className="fam-az">
@@ -584,6 +734,19 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
                       <span className="vl">
                         <bdi>{l.montant}</bdi>
                       </span>
+                    ) : null}
+                    {ouvrir ? (
+                      <button
+                        type="button"
+                        className="f-crayon"
+                        onClick={ouvrir}
+                        aria-label={t("pme.crayon.modifier", { champ: titre })}
+                        title={t("pme.crayon.modifier", { champ: titre })}
+                      >
+                        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                          <path d="M4 20h4L19 9l-4-4L4 16z" />
+                        </svg>
+                      </button>
                     ) : null}
                   </div>
                 );
@@ -773,6 +936,23 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         <RefusDuRappel g={g} />
         {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
         {decision}
+        {crayon && decimales !== null ? (
+          <FeuilleDeLaLecture
+            titre={crayon.titre}
+            cases={crayon.cases}
+            sens={crayon.sens}
+            devise={pme.currency}
+            decimales={decimales}
+            enCours={corrigerLaLecture.isPending}
+            faitLe={crayonFaitLe}
+            erreur={crayonErreur}
+            onEnregistrer={(valeurs, sens) =>
+              corrigerLaLecture.mutate(crayon.corrections(valeurs, sens))
+            }
+            onFermer={() => setCrayon(null)}
+            onTermine={() => setCrayon(null)}
+          />
+        ) : null}
         {choisirLeType && piece ? (
           <QuestionDuType
             documents={[motDuType]}

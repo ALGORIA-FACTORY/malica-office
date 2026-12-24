@@ -36,7 +36,6 @@ import {
   ribDuCompte,
   type ChampLuDuReleve,
   type ReleveAImporter,
-  type StructureDuReleve,
 } from "@malica/socle/engines/banque/releve-a-importer";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import type { EcritureDeLigne } from "@malica/socle/ports/repositories";
@@ -48,6 +47,7 @@ import type { Requete } from "../db.ts";
 import { AMBIGU, compteDuRole } from "../scan/reglement.ts";
 import { exposantDeLaDevise } from "../scan/analyse.ts";
 import { dec } from "./decimal.ts";
+import { correctionsDeLaPiece, lectureCorrigee, structureDuReleve } from "./lecture-corrigee.ts";
 
 const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,7 +72,7 @@ const INSCRIRE = z.object({
 });
 
 /** Un refus métier, rendu comme tel au client (22023), jamais comme une panne. */
-function refusMetier(message: string): Error {
+export function refusMetier(message: string): Error {
   return Object.assign(new Error(message), { code: "22023" });
 }
 
@@ -235,11 +235,16 @@ async function ecritureDUneLigne(
  * son lot autrement (« relevé-2026-09 ») obtient le même identifiant à
  * chaque fois : le nom reste idempotent, et la base n'a pas à refuser.
  */
-function lotEnUuid(batchId: string): string {
+export function lotEnUuid(batchId: string): string {
   const lot = batchId.trim();
   if (FORME_UUID.test(lot)) return lot.toLowerCase();
   const h = createHash("sha256").update(`malica.banque.lot:${lot}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Le lot d'import des lignes d'un relevé lu : un par pièce. */
+export function lotDuReleveLu(pieceId: string): string {
+  return `releve_lu:${pieceId}`;
 }
 
 /**
@@ -274,14 +279,7 @@ async function releveDeLaPiece(
   );
   const grille = lus.find((l) => l.grille_id !== null)?.grille_id;
   if (!grille) return null;
-  const { rows: preuves } = await db.query<{ s: StructureDuReleve }>(
-    `select p.expression as s from ref.grille_preuves p
-      where p.grille_id = $1 and p.expression->>'op' = 'releve'
-        and p.expression ? 'lignes' and p.expression ? 'soldes'
-      order by p.code limit 1`,
-    [grille],
-  );
-  const structure = preuves[0]?.s;
+  const structure = await structureDuReleve(db, grille);
   if (!structure) return null;
   const { rows: devises } = await db.query<{ exposant: number }>(
     `select d.exposant from organizations_v o join ref.devises d on d.code = o.currency
@@ -290,21 +288,19 @@ async function releveDeLaPiece(
   );
   // Une devise absente du référentiel ne se devine pas (R4).
   if (!devises[0]) return null;
-  const champs: ChampLuDuReleve[] = lus.map((l) => ({
-    champ: l.champ_code,
-    rang: l.rang === null ? null : Number(l.rang),
-    valeur: l.valeur,
-    statut: l.statut,
-  }));
-  return releveAImporter(
-    champs,
-    {
-      lignes: structure.lignes ?? {},
-      soldes: structure.soldes ?? {},
-      en_tete: structure.en_tete ?? {},
-    },
-    Number(devises[0].exposant),
+  // Le relevé tel que la personne l'a corrigé au crayon, rejugé par le Socle.
+  const { champs, corrige } = lectureCorrigee<ChampLuDuReleve>(
+    lus.map((l) => ({
+      champ: l.champ_code,
+      rang: l.rang === null ? null : Number(l.rang),
+      valeur: l.valeur,
+      statut: l.statut,
+    })),
+    await correctionsDeLaPiece(db, pieceId),
+    structure,
+    (c) => ({ champ: c.champ, rang: c.rang, valeur: c.valeur, statut: "conforme" }),
   );
+  return releveAImporter(champs, structure, Number(devises[0].exposant), corrige);
 }
 
 export const banque = {
@@ -448,7 +444,7 @@ export const banque = {
     const added = await banque.importLines(db, {
       tenantId: input.tenantId,
       compteId: compte.id,
-      batchId: `releve_lu:${input.pieceId}`,
+      batchId: lotDuReleveLu(input.pieceId),
       lines: releve.lignes.map((l) => ({
         at: l.at,
         label: l.label,
