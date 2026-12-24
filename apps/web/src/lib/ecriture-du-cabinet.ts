@@ -9,7 +9,7 @@
  * exactes, et le serveur la refait (`office.forcer`).
  */
 import type { LigneSaisie } from "@malica/socle/ecriture-saisie";
-import type { Ecriture, PropositionDePiece } from "@malica/socle/ports/repositories";
+import type { CompteDuPlan, Ecriture, PropositionDePiece } from "@malica/socle/ports/repositories";
 import { enUnitesExactes } from "@malica/socle/somme-decimale";
 
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -145,3 +145,42 @@ export const LIGNE_VIDE: LigneSaisie = {
   credit: "",
   tax_code: null,
 };
+
+/** Le libellé que le plan donne à ce compte — celui du cabinet d'abord. */
+export function libelleDuPlan(plan: readonly CompteDuPlan[], code: string): string | null {
+  const comptes = plan.filter((c) => c.code === code.trim());
+  return comptes.find((c) => c.origine === "cabinet")?.libelle ?? comptes[0]?.libelle ?? null;
+}
+
+/**
+ * Les lignes, une fois l'une d'elles changée. Le libellé suit le compte tant qu'il est celui du
+ * plan : il ne se recopie pas à la main (`saisie-compte.tsx`).
+ */
+export function changerUneLigne<L extends LigneSaisie>(
+  lignes: readonly L[],
+  index: number,
+  change: Partial<LigneSaisie>,
+  plan: readonly CompteDuPlan[],
+): L[] {
+  return lignes.map((l, i) => {
+    if (i !== index) return l;
+    const suivante = { ...l, ...change };
+    if (change.account_code !== undefined) {
+      const avant = libelleDuPlan(plan, l.account_code);
+      if (!l.libelle.trim() || l.libelle === avant)
+        suivante.libelle = libelleDuPlan(plan, change.account_code) ?? "";
+    }
+    return suivante;
+  });
+}
+
+/** Le premier compte que le plan du dossier ne connaît pas ; un plan pas encore lu ne juge rien. */
+export function compteHorsPlan(
+  plan: readonly CompteDuPlan[],
+  lignes: readonly LigneSaisie[],
+): string | undefined {
+  if (plan.length === 0) return undefined;
+  return lignes
+    .map((l) => l.account_code.trim())
+    .find((code) => code !== "" && libelleDuPlan(plan, code) === null);
+}

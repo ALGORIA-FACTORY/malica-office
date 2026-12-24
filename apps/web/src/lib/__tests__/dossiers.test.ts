@@ -15,8 +15,11 @@ import {
   dossierDeLaPiece,
   etendueDesPeriodes,
   periodeMontree,
+  tuileDuDossier,
   typePourLeDossier,
+  typesASaisir,
   typesDeDepot,
+  typesDeLaChemise,
   type Dossier,
 } from "../dossiers";
 
@@ -213,5 +216,82 @@ describe("typesDeDepot", () => {
       { code: "quittance", dossier: "fiscal_social", porteEcriture: true },
     ];
     expect(typesDeDepot(dossiers, types).map((t) => t.code)).toEqual(["declaration_tva"]);
+  });
+});
+
+describe("une chemise saisit ses types", () => {
+  const dossier = (code: string, gesteComptable: Dossier["gesteComptable"]): Dossier => ({
+    code,
+    libelle: code,
+    teinte: "",
+    periode: "mois",
+    typeParDefaut: `autre_${code}`,
+    gesteComptable: gesteComptable ?? null,
+  });
+  const gouvernance = dossier("gouvernance", "ecriture_libre");
+  const banque = dossier("banque", "rapprochement");
+  const type = (code: string, dossier: string, famille: string, issue: string) => ({
+    code,
+    dossier,
+    famille,
+    issue,
+  });
+  const types = [
+    type("facture_achat", "achats", "comptable", "proposee"),
+    type("pv", "gouvernance", "juridique", "libre"),
+    type("extrait", "gouvernance", "juridique", "jamais"),
+    type("autre_gouvernance", "gouvernance", "juridique", "libre"),
+    type("releve_libre", "banque", "juridique", "libre"),
+    { ...type("note", "gouvernance", "comptable", "libre"), etabliParMalica: true },
+  ];
+
+  it("ceux d'un dossier à écriture libre, jamais un type sans écriture ni la note", () => {
+    expect(typesASaisir([gouvernance, banque], types).map((t) => t.code)).toEqual([
+      "facture_achat",
+      "pv",
+      "autre_gouvernance",
+    ]);
+  });
+
+  it("propose les types précis ; le type par défaut seulement s'il est seul", () => {
+    const aSaisir = typesASaisir([gouvernance, banque], types);
+    expect(typesDeLaChemise(gouvernance, aSaisir).map((t) => t.code)).toEqual(["pv"]);
+    const seul = aSaisir.filter((t) => t.code !== "pv");
+    expect(typesDeLaChemise(gouvernance, seul).map((t) => t.code)).toEqual(["autre_gouvernance"]);
+  });
+});
+
+describe("tuileDuDossier", () => {
+  it("compte tout le dossier et nomme son étendue", () => {
+    const tuile = tuileDuDossier(
+      "mois",
+      [
+        { mois: "2026-10", n: 3, faites: 1 },
+        { mois: "2026-12", n: 1, faites: 1 },
+      ],
+      "2026-12",
+      "fr",
+      true,
+    );
+    expect(tuile).toEqual({ total: 4, faites: 2, part: 50, etiquette: "oct. – déc." });
+  });
+
+  it("vide, elle nomme la période en cours", () => {
+    expect(tuileDuDossier("annee", [], "2026-12", "fr")).toEqual({
+      total: 0,
+      faites: 0,
+      part: 0,
+      etiquette: "2026",
+    });
+  });
+
+  it("des comptes sans statut ne prétendent aucun avancement", () => {
+    const tuile = tuileDuDossier(
+      "annee",
+      [{ mois: "2025-03", n: 9, faites: null }],
+      "2026-12",
+      "fr",
+    );
+    expect(tuile).toEqual({ total: 9, faites: null, part: null, etiquette: "2025" });
   });
 });

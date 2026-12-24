@@ -31,7 +31,7 @@ import type {
 import type { StatutCabinet, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, Plus, X } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -40,20 +40,24 @@ import portraitMalica from "@/assets/malica.webp";
 import { Aide } from "@/components/malica/aide";
 import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
+import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
-import { ListeDesComptes, SaisieDeCompte } from "@/components/malica/saisie-compte";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
+  changerUneLigne,
+  compteHorsPlan,
   ecritureDeDepart,
   originesDeDepart,
   inchangee,
+  libelleDuPlan,
   LIGNE_VIDE,
   relue,
   type EcritureEnSaisie,
 } from "@/lib/ecriture-du-cabinet";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
+import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -62,8 +66,6 @@ import { MOT_CABINET } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/ecriture-du-cabinet";
-/** Une seule liste du plan pour l'écran. */
-const LISTE_DES_COMPTES = "plan-de-l-ecriture";
 /** Ce qui retient le bouton d'inscrire, que le bouton cite. */
 const RAISON_DU_BOUTON = "raison-de-l-inscription";
 
@@ -73,12 +75,6 @@ const CLE_DE_L_ORIGINE = {
   lu: "cab.sens.origine.lu",
   confirme: "cab.sens.origine.confirme",
 } as const satisfies Record<OrigineDuSens, MessageKey>;
-
-/** Le libellé que le plan donne à ce compte — celui du cabinet d'abord. */
-function libelleDuPlan(plan: readonly CompteDuPlan[], code: string): string | null {
-  const comptes = plan.filter((c) => c.code === code.trim());
-  return comptes.find((c) => c.origine === "cabinet")?.libelle ?? comptes[0]?.libelle ?? null;
-}
 
 /** L'endroit où la revue pose la barre des gestes, sous les deux colonnes. */
 export const CIBLE_DES_GESTES = "gestes-de-la-revue";
@@ -289,12 +285,7 @@ export function EcritureDuCabinet({
    * — la base refusera » (recette du 11 novembre 2026) ; il s'éteint et dit
    * pourquoi. Le plan pas encore chargé ne juge rien.
    */
-  const horsPlan =
-    plan.length === 0
-      ? undefined
-      : saisie.lignes
-          .map((l) => l.account_code.trim())
-          .find((code) => code !== "" && libelleDuPlan(plan, code) === null);
+  const horsPlan = compteHorsPlan(plan, saisie.lignes);
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
@@ -332,6 +323,8 @@ export function EcritureDuCabinet({
       qc.invalidateQueries({ queryKey: ["piece-audit", pieceId] }),
       qc.invalidateQueries({ queryKey: ["cab-queue"] }),
       qc.invalidateQueries({ queryKey: ["cab-clients"] }),
+      // La chemise d'où l'on vient relit l'état de la pièce.
+      qc.invalidateQueries({ queryKey: [CLE_DE_LA_BIBLIOTHEQUE] }),
     ]);
   /*
    * Telle que proposée — ou telle qu'inscrite par le client, du temps où il
@@ -404,21 +397,7 @@ export function EcritureDuCabinet({
   });
 
   const changerLigne = (index: number, patch: Partial<LigneSaisie>) =>
-    setSaisie((s) => ({
-      ...s,
-      lignes: s.lignes.map((l, i) => {
-        if (i !== index) return l;
-        const suivante = { ...l, ...patch };
-        // Le libellé suit le compte tant qu'il est celui du plan : il ne se
-        // recopie pas à la main (`saisie-compte.tsx`).
-        if (patch.account_code !== undefined) {
-          const avant = libelleDuPlan(plan, l.account_code);
-          if (!l.libelle.trim() || l.libelle === avant)
-            suivante.libelle = libelleDuPlan(plan, patch.account_code) ?? "";
-        }
-        return suivante;
-      }),
-    }));
+    setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, patch, plan) }));
 
   /*
    * Deux gestes vers le client, comme la maquette : retourner la pièce (un motif bloquant) ou
@@ -1030,163 +1009,57 @@ export function EcritureDuCabinet({
             </div>
           ) : null}
 
-          <ListeDesComptes id={LISTE_DES_COMPTES} plan={plan} />
+          <GrilleDEcriture
+            lignes={saisie.lignes}
+            plan={plan}
+            onChange={changerLigne}
+            onRetirer={(i) =>
+              setSaisie((s) => ({ ...s, lignes: s.lignes.filter((_, j) => j !== i) }))
+            }
+            /*
+             * Le taux de la ligne, choisi au référentiel du pack : une ligne de TVA le dit
+             * toujours (le serveur refuse sinon). La proposition le pré-remplit ; il se montre
+             * sur une ligne qui en porte un (pour le changer), ou qu'on vient d'ajouter.
+             */
+            codesDeTaxe={(i) =>
+              depart.depart !== "rien" && i < lignesDeDepart && !saisie.lignes[i]!.tax_code
+                ? null
+                : codesDeTaxe
+            }
+            /*
+             * Ce que la ligne vaut dans la devise de la pièce, et au cours de quel taux — tant
+             * que la saisie dit l'écriture de départ.
+             */
+            sousLaLigne={(i) =>
+              telleQuelle && origines[i] ? (
+                <p className="cb-ecr-devise num" dir="ltr">
+                  {montant(origines[i]!.montant, locale)} {origines[i]!.devise} ×{" "}
+                  {montant(origines[i]!.taux, locale)}
+                </p>
+              ) : null
+            }
+            totalDebit={controle?.totalDebit ?? ""}
+            totalCredit={controle?.totalCredit ?? ""}
+            etat={{
+              id: RAISON_DU_BOUTON,
+              ton: manque === null ? "ok" : vierge ? "nu" : "ko",
+              texte: manque ?? t("cab.ecriture.debit_egal_credit"),
+            }}
+          />
           {/*
-           * Les lignes comme la maquette : compte, libellé, débit, crédit et la croix, chaque
-           * champ modifiable sur place. Sur un téléphone, la grille passe en carte par ligne.
+           * Ce que l'écran montre de la lecture ou de l'écriture, tel quel :
+           * une saisie en cours n'est pas un résultat affiché.
            */}
-          <div className="cb-ecr-grille">
-            <div aria-hidden className="cb-ecr-ligne cb-ecr-entetes">
-              <span>{t("pme.journal.account")}</span>
-              <span>{t("cab.ecriture.ligne.libelle")}</span>
-              <span className="text-end">{t("pme.journal.debit")}</span>
-              <span className="text-end">{t("pme.journal.credit")}</span>
-              <span />
-            </div>
-            <ul>
-              {saisie.lignes.map((l, i) => (
-                <li key={i} className="cb-ecr-ligne">
-                  <SaisieDeCompte
-                    valeur={l.account_code}
-                    onChange={(code) => changerLigne(i, { account_code: code })}
-                    plan={plan}
-                    label={t("cab.ecriture.ligne.champ", {
-                      champ: t("pme.journal.account"),
-                      n: i + 1,
-                    })}
-                    inconnuLabel={t("cab.ecriture.compte.inconnu")}
-                    listeId={LISTE_DES_COMPTES}
-                    collectifLabel={t("plan.collectif.court")}
-                    fermeLabel={t("plan.ferme")}
-                    originesLabels={{
-                      officiel: t("plan.origin.officiel"),
-                      extension: t("plan.origin.extension"),
-                      cabinet: t("plan.origin.cabinet"),
-                    }}
-                  />
-                  {/*
-                   * Un nom par champ ET par ligne : « Débit » dix fois ne dit
-                   * pas lequel (lecteur d'écran, staging du 30 octobre 2026).
-                   */}
-                  <input
-                    type="text"
-                    aria-label={t("cab.ecriture.ligne.champ", {
-                      champ: t("cab.ecriture.ligne.libelle"),
-                      n: i + 1,
-                    })}
-                    value={l.libelle}
-                    onChange={(e) => changerLigne(i, { libelle: e.target.value })}
-                  />
-                  {(["debit", "credit"] as const).map((cote) => (
-                    <MontantSaisi
-                      key={cote}
-                      label={t("cab.ecriture.ligne.champ", {
-                        champ: t(cote === "debit" ? "pme.journal.debit" : "pme.journal.credit"),
-                        n: i + 1,
-                      })}
-                      valeur={l[cote]}
-                      onChange={(v) => changerLigne(i, { [cote]: v })}
-                    />
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSaisie((s) => ({ ...s, lignes: s.lignes.filter((_, j) => j !== i) }))
-                    }
-                    aria-label={t("cab.ecriture.ligne.champ", {
-                      champ: t("cab.ecriture.ligne.retirer"),
-                      n: i + 1,
-                    })}
-                    className="cb-ecr-retirer"
-                  >
-                    <X className="h-4 w-4" aria-hidden />
-                  </button>
-                  {/*
-                   * Le taux de la ligne, choisi au référentiel du pack : une ligne de TVA le dit
-                   * toujours (le serveur refuse sinon). La proposition le pré-remplit ; il se
-                   * montre sur une ligne qui en porte un (pour le changer), ou qu'on vient d'ajouter.
-                   */}
-                  {depart.depart !== "rien" && i < lignesDeDepart && !l.tax_code ? null : (
-                    <label className="cb-ecr-taxe">
-                      <span>{t("cab.ecriture.ligne.taxe")}</span>
-                      <select
-                        aria-label={t("cab.ecriture.ligne.champ", {
-                          champ: t("cab.ecriture.ligne.taxe"),
-                          n: i + 1,
-                        })}
-                        value={l.tax_code ?? ""}
-                        onChange={(e) => changerLigne(i, { tax_code: e.target.value || null })}
-                      >
-                        <option value="">—</option>
-                        {codesDeTaxe.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {/*
-                   * Ce que la ligne vaut dans la devise de la pièce, et au cours de
-                   * quel taux — tant que la saisie dit l'écriture de départ.
-                   */}
-                  {telleQuelle && origines[i] ? (
-                    <p className="cb-ecr-devise num" dir="ltr">
-                      {montant(origines[i]!.montant, locale)} {origines[i]!.devise} ×{" "}
-                      {montant(origines[i]!.taux, locale)}
-                    </p>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            <div className="cb-ecr-ligne cb-ecr-total">
-              <span>{t("cab.ecriture.total")}</span>
-              <span>
-                <span
-                  id={RAISON_DU_BOUTON}
-                  className="cb-etiq"
-                  data-ton={manque === null ? "ok" : vierge ? "nu" : "ko"}
-                  aria-live="polite"
-                >
-                  {manque ?? t("cab.ecriture.debit_egal_credit")}
-                </span>
-              </span>
-              <span className="num text-end">
-                <span className="sr-only">{t("pme.journal.debit")} </span>
-                {controle?.totalDebit ? montant(controle.totalDebit, locale) : "—"}
-              </span>
-              <span className="num text-end">
-                <span className="sr-only">{t("pme.journal.credit")} </span>
-                {controle?.totalCredit ? montant(controle.totalCredit, locale) : "—"}
-              </span>
-              <span />
-            </div>
-            {/*
-             * Ce que l'écran montre de la lecture ou de l'écriture, tel quel :
-             * une saisie en cours n'est pas un résultat affiché.
-             */}
-            {telleQuelle && controle ? (
-              <AffichageSignale
-                pieceId={pieceId}
-                ecran="comptabilite"
-                source={depart.depart}
-                valeurs={{ total_debit: controle.totalDebit, total_credit: controle.totalCredit }}
-              />
-            ) : null}
-          </div>
+          {telleQuelle && controle ? (
+            <AffichageSignale
+              pieceId={pieceId}
+              ecran="comptabilite"
+              source={depart.depart}
+              valeurs={{ total_debit: controle.totalDebit, total_credit: controle.totalCredit }}
+            />
+          ) : null}
           <div className="cb-ecr-pied">
-            {(["debit", "credit"] as const).map((cote) => (
-              <button
-                key={cote}
-                type="button"
-                onClick={() => ajouterLigne(cote)}
-                className="cb-etiq"
-                data-ton="ok"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                {t(cote === "debit" ? "pme.journal.debit" : "pme.journal.credit")}
-              </button>
-            ))}
+            <AjouterUneLigne onAjouter={ajouterLigne} />
             {ecart ? (
               <button
                 type="button"
@@ -1360,36 +1233,5 @@ export function EcritureDuCabinet({
         />
       ) : null}
     </section>
-  );
-}
-
-/**
- * Un montant de la saisie : lu en chiffres du pays hors du champ (« 1 018,655 »), saisi tel quel
- * dedans. Un zéro ne s'affiche pas : la colonne vide dit le côté, comme la maquette.
- */
-function MontantSaisi({
-  valeur,
-  onChange,
-  label,
-}: {
-  valeur: string;
-  onChange: (v: string) => void;
-  label: string;
-}) {
-  const { locale } = useI18n();
-  const [dedans, setDedans] = useState(false);
-  const vide = !valeur.trim() || Number(valeur.replace(",", ".")) === 0;
-  return (
-    <input
-      type="text"
-      inputMode="decimal"
-      dir="ltr"
-      aria-label={label}
-      value={dedans ? valeur : vide ? "" : montant(valeur, locale)}
-      onFocus={() => setDedans(true)}
-      onBlur={() => setDedans(false)}
-      onChange={(e) => onChange(e.target.value)}
-      className="num text-end"
-    />
   );
 }

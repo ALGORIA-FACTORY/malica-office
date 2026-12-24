@@ -9,6 +9,7 @@
  */
 import type { ComponentPropsWithoutRef } from "react";
 
+import "@/styles-pochettes.css";
 import "@/styles-comptabilite.css";
 import "@/styles-comptabilite-bureau.css";
 

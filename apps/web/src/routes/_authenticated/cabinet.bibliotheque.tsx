@@ -19,7 +19,8 @@ import {
   useSommaires,
   type FiltreDesCartes,
 } from "@/components/malica/bibliotheque/chiffres-des-cartes";
-import { PanneauDuClient, type Niveau } from "@/components/malica/bibliotheque/panneau-du-client";
+import type { Niveau } from "@/components/malica/bibliotheque/liste-des-pieces";
+import { PanneauDuClient } from "@/components/malica/bibliotheque/panneau-du-client";
 import { ToutExporter } from "@/components/malica/bibliotheque/tout-exporter";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useCabinet } from "@/components/malica/cabinet-context";
@@ -32,18 +33,21 @@ export const Route = createFileRoute("/_authenticated/cabinet/bibliotheque")({
   /*
    * Chaque état a son adresse — client, mois, dossier, pièce — pour que le retour du
    * navigateur, le geste retour du téléphone et un lien partagé ramènent au
-   * même endroit (maquette du 4 novembre 2026).
+   * même endroit (maquette du 4 novembre 2026). Un dossier sans mois est une chemise ouverte
+   * (maquette du 23 décembre 2026) ; une pièce et le journal s'ouvrent dans l'un ou l'autre.
    */
   validateSearch: (s: Record<string, unknown>): Niveau => {
     const texte = (k: string) => (typeof s[k] === "string" ? (s[k] as string) : undefined);
     const client = texte("client");
     const mois = client && /^\d{4}-\d{2}$/.test(texte("mois") ?? "") ? texte("mois") : undefined;
+    const dossier = client ? texte("dossier") : undefined;
+    const ouvert = mois !== undefined || dossier !== undefined;
     return {
       ...(client ? { client } : {}),
       ...(mois ? { mois } : {}),
-      ...(mois && texte("dossier") ? { dossier: texte("dossier") } : {}),
-      ...(mois && texte("piece") ? { piece: texte("piece") } : {}),
-      ...(mois && (s["journal"] === true || s["journal"] === "true") ? { journal: true } : {}),
+      ...(dossier ? { dossier } : {}),
+      ...(ouvert && texte("piece") ? { piece: texte("piece") } : {}),
+      ...(ouvert && (s["journal"] === true || s["journal"] === "true") ? { journal: true } : {}),
     };
   },
   component: Bibliotheque,
@@ -97,8 +101,8 @@ function Bibliotheque() {
     if (!recherche.client) return;
     document
       .getElementById("cb-panneau-client")
-      ?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [recherche.client]);
+      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [recherche.client, clients.isSuccess]);
   if (clients.isPending) return <p role="status">{t("common.loading")}</p>;
   if (clients.isError)
     return (

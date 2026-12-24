@@ -191,3 +191,20 @@ export function compter<T extends Pick<DocumentComptable, "dateDeClassement" | "
   }
   return { aValider, moisSansPiece, moisPrets };
 }
+
+/** « 2026-06 » → « Juin 2026 », dans la langue de la personne. */
+export function nomDuMois(mois: string, locale: string): string {
+  const [a, m] = mois.split("-").map(Number) as [number, number];
+  const nom = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return nom.charAt(0).toLocaleUpperCase(locale) + nom.slice(1);
+}
+
+/** Prise en charge : validée, forcée, classée ou comptabilisée ; un justificatif n'attend rien. */
+export const priseEnCharge = (d: DocumentComptable): boolean =>
+  d.comptabilisee === true ||
+  d.sourcePieceId !== null ||
+  (d.statut !== undefined && TON_CABINET[d.statut] === "ok");

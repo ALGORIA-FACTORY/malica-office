@@ -1872,6 +1872,174 @@
   padding: 20px 24px 24px;
 }
 
+/* Les sept chemises du client, au-dessus de ses mois (maquette du 23/12) : la tuile de la
+   société (`styles-pochettes.css`), en rangée de sept ; au téléphone, elle défile. */
+[data-surface="comptabilite"] .cb-chemises {
+  --tx: var(--cb-tx);
+  --t3: var(--cb-t2);
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+  padding: 24px 24px 0;
+}
+[data-surface="comptabilite"] .cb-chemises .poch {
+  width: auto;
+  min-width: 0;
+  align-content: start;
+}
+[data-surface="comptabilite"] .cb-chemises .poch .cv {
+  width: 100%;
+  height: 124px;
+}
+[data-surface="comptabilite"] .cb-chemises .poch .mo {
+  letter-spacing: 0.06em;
+}
+/* Le nom se pose au pied de la couverture, juste au-dessus de son avancement. */
+[data-surface="comptabilite"] .cb-chemises .poch .cv > b {
+  margin-block-start: auto;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+[data-surface="comptabilite"] .cb-chemises .poch[data-ouverte] .cv {
+  outline: 2px solid var(--pe);
+  outline-offset: -2px;
+}
+@media (max-width: 1100px) {
+  [data-surface="comptabilite"] .cb-chemises {
+    display: flex;
+    overflow-x: auto;
+    padding-block-end: 4px;
+    scroll-padding-inline: 24px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  [data-surface="comptabilite"] .cb-chemises .poch {
+    width: 156px;
+    flex: none;
+    scroll-snap-align: start;
+  }
+  [data-surface="comptabilite"] .cb-chemises .poch .cv {
+    height: 156px;
+  }
+}
+[data-surface="comptabilite"] .cb-chemise-barre {
+  gap: 12px;
+  padding-block-start: 22px;
+}
+[data-surface="comptabilite"] .cb-chemise-barre .cb-mois-titre {
+  font-size: 22px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-chemise-vide {
+  margin: 0;
+  padding: 28px 24px;
+  color: var(--cb-t2);
+  font-size: 15px;
+}
+[data-surface="comptabilite"] .cb-piece-saisir {
+  height: 36px;
+  flex: none;
+  padding-inline: 14px;
+  font-size: 13px;
+  text-decoration: none;
+}
+[data-surface="comptabilite"] .cb-piece-saisir svg {
+  width: 14px;
+  height: 14px;
+}
+/* Au téléphone : le nom de la chemise et son geste ; retoucher la tuile ramène aux mois. Une
+   pièce y tient en carte, son écriture libre sur la seconde ligne. */
+@media (max-width: 700px) {
+  [data-surface="comptabilite"] .cb-chemise-barre > a,
+  [data-surface="comptabilite"] .cb-chemise-barre > .cb-mois-compte,
+  [data-surface="comptabilite"] .cb-chemise-barre > .cb-pousse,
+  [data-surface="comptabilite"] .cb-chemise-gestes[data-vide] {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-chemise-barre .cb-mois-titre {
+    margin-inline-end: auto;
+    font-size: 20px;
+  }
+  [data-surface="comptabilite"] .cb-chemise-gestes {
+    order: 1;
+    width: 100%;
+  }
+  [data-surface="comptabilite"] .cb-piece-saisir {
+    height: 44px;
+    order: 1;
+    margin-inline-start: auto;
+  }
+  [data-surface="comptabilite"] .cb-piece:has(> .cb-piece-saisir) > .cb-piece-lien {
+    flex-basis: calc(100% - 60px);
+  }
+  [data-surface="comptabilite"] .cb-piece:has(> .cb-piece-saisir) .cb-piece-texte > * {
+    white-space: normal;
+  }
+}
+/* La fenêtre « Écriture libre » d'une chemise : types, justificatif, deux boutons au pied. */
+[data-surface="comptabilite"] .cb-fen-tete hgroup p {
+  margin: 3px 0 0;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-saisie-de-chemise > :is(fieldset, div) > :is(legend, span) {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-saisie-de-chemise .cb-depot-fichier {
+  min-height: 64px;
+  margin-block-start: 10px;
+  padding-inline: 16px;
+  border: 1.5px dashed var(--cb-t2);
+  border-radius: 16px;
+  background: var(--cb-bg);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-saisie-de-chemise .cb-depot-fichier > span:last-of-type {
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-saisie-pied {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 4px -24px 0;
+  padding: 16px 24px 0;
+  border-block-start: 1px solid var(--cb-ln);
+}
+/* Les types d'une chemise, en pastilles, dans la fenêtre « Écriture libre ». */
+[data-surface="comptabilite"] .cb-pastilles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-pastilles > label {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding-inline: 14px;
+  border-radius: 999px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  outline: 1px solid var(--cb-ln);
+  outline-offset: -1px;
+  font-size: 13px;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-pastilles > label:has(input:checked) {
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-pastilles > label:has(input:focus-visible) {
+  outline: 2px solid var(--cb-acc);
+  outline-offset: 2px;
+}
+
 /* Niveau 1 : les mois du client, en cartes. */
 [data-surface="comptabilite"] .cb-mois-cartes {
   display: grid;
@@ -3818,6 +3986,12 @@
 [data-surface="comptabilite"] .cb-mois-actions-gestes :disabled {
   opacity: 0.45;
 }
+/* Dans une chemise, le seul bouton plein est son geste comptable. */
+[data-surface="comptabilite"] .cb-chemise-gestes .cab-doclib-primary {
+  background: var(--cb-sf);
+  border-color: var(--cb-ln);
+  color: var(--cb-tx);
+}
 
 /* --------------------------- Revue : la colonne de l'écriture (maquette du 14/12) */
 [data-surface="comptabilite"] .cb-surtitre-maj {
@@ -4203,6 +4377,57 @@
   display: none;
 }
 
+/* L'écriture d'une ligne du relevé, dans sa fenêtre : la grille est posée sur le fond de la fenêtre,
+   sans carte ; la taxe se voit toujours, puisqu'elle se choisit ; la ligne de la banque se lit. */
+[data-surface="comptabilite"] .cb-voile .cb-ecr-carte {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+[data-surface="comptabilite"] .cb-voile .cb-ecr-ligne:not(:focus-within) > .cb-ecr-taxe {
+  display: flex;
+}
+/* Les gestes ferment la fenêtre : l'historique et un refus se lisent au-dessus d'eux. */
+[data-surface="comptabilite"] .cb-voile .cb-fen-geste .cb-saisie-pied {
+  order: 1;
+}
+[data-surface="comptabilite"] .cb-ecr-ligne input[readonly] {
+  opacity: 0.6;
+}
+[data-surface="comptabilite"] .cb-rubrique-nature {
+  margin-block-end: 10px;
+}
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
+  [data-surface="comptabilite"] .cb-voile li.cb-ecr-ligne {
+    row-gap: 6px;
+    padding-block: 8px;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(1) {
+    grid-area: 1 / 1;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(2) {
+    grid-area: 1 / 2 / 2 / 4;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(3) {
+    grid-area: 2 / 1;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(4) {
+    grid-area: 2 / 2;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(5) {
+    grid-area: 2 / 3;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > .cb-ecr-taxe {
+    grid-area: 3 / 1 / 4 / 4;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-total > :nth-child(2) {
+    justify-self: end;
+  }
+}
+
 /* ───────────────────────────────── les pages « livre » : Échéances et les livres du dossier */
 [data-surface="comptabilite"] .cb-livre-entete {
   display: flex;
@@ -4356,6 +4581,20 @@
   color: var(--cb-t2);
   font-size: 14px;
 }
+/* Ce que le dernier geste a changé s'éclaire un instant. */
+[data-surface="comptabilite"] .cb-livre-ligne[data-neuve] {
+  animation: cb-ligne-neuve 1.6s ease-out;
+}
+@keyframes cb-ligne-neuve {
+  from {
+    background: var(--cb-accs);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-surface="comptabilite"] .cb-livre-ligne[data-neuve] {
+    animation: none;
+  }
+}
 [data-surface="comptabilite"] .cb-livre-ligne:last-child {
   border-bottom: 0;
 }
@@ -4443,6 +4682,13 @@
   [data-surface="comptabilite"] .cb-livre-ligne > [data-fin] {
     grid-column: 2;
     grid-row: 1;
+  }
+  /* Un montant ne se cache pas sous l'état : il va dessous. */
+  [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-etat) > [data-chiffres] {
+    grid-row: 2;
+  }
+  [data-surface="comptabilite"] .cb-livre-tuile > strong {
+    font-size: 20px;
   }
 }
 [data-surface="comptabilite"] .cb-livre-lien {

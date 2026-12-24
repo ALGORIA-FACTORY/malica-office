@@ -942,11 +942,19 @@ export const office = {
      * restait en euros. Le comptable saisit dans la devise du dossier ; une
      * pièce en devise se convertit, à la proposition, au cours de la règle.
      */
-    const { rows } = await db.query<{ pack: string; devise: string; journal: boolean }>(
+    const { rows } = await db.query<{
+      pack: string;
+      devise: string;
+      journal: boolean;
+      hors_tva: boolean;
+    }>(
       `select coalesce($2::uuid, app.pack_de_la_piece($1)) as pack,
               (select o.currency from organizations_v o
                  join pieces_v p on p.tenant_id = o.id where p.id = $1) as devise,
-              exists (select 1 from ref.journals j where j.code = $3) as journal`,
+              exists (select 1 from ref.journals j where j.code = $3) as journal,
+              exists (select 1 from ref.document_types d
+                        join pieces_v p on p.document_kind = d.code
+                       where p.id = $1 and d.hors_tva) as hors_tva`,
       [input.pieceId, vivante?.pack ?? null, input.journal],
     );
     const contexte = rows[0]!;
@@ -995,9 +1003,11 @@ export const office = {
     )
       throw refusMetier("refus.ecriture.taxe_base");
     // Sans ligne de TVA, la base dit son régime (exonérée, export…) : sinon
-    // sa base manque à la déclaration (revue de #140, cas J).
+    // sa base manque à la déclaration (revue de #140, cas J). Une paie, une
+    // cotisation, un impôt n'en sont pas une (`ref.document_types.hors_tva`).
     if (
       tva.length === 0 &&
+      !contexte.hors_tva &&
       lignes.some((l) => natureDe.get(l.account_code) === "base" && !l.tax_code)
     )
       throw refusMetier("refus.ecriture.taxe_sans_tva");
@@ -1438,6 +1448,11 @@ export const office = {
                  where r.reverses_id = e.id and r.status = 'booked'
               )
               and x.contract = 'extract.v1'
+              -- Une paie, une cotisation, un impôt n'entrent pas dans la TVA du mois.
+              and not exists (
+                select 1 from pieces_v p join ref.document_types t on t.code = p.document_kind
+                 where p.id = x.piece_id and t.hors_tva
+              )
             order by x.piece_id, x.created_at desc
          ) d
          -- Le jour d'imputation, la même règle que côté PME

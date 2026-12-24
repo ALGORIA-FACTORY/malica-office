@@ -21,6 +21,7 @@ import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
+import { typesDeLaChemise, type Dossier } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -36,12 +37,18 @@ export function DeposerUnDocument({
   onFermer,
   onDepose,
   aSaisir = false,
+  chemise,
 }: {
   /**
    * « Écriture libre » (décision du 14 décembre 2026) : le justificatif d'abord. Un type
    * comptable, visible, hors échéance ; la pièce entre dans la file et sa revue s'ouvre.
    */
   aSaisir?: boolean;
+  /**
+   * « Écriture libre » depuis une chemise de la bibliothèque (maquette du 23 décembre 2026) : ses
+   * seuls types, en pastilles ; la note justificative se propose dans le dossier qui la range.
+   */
+  chemise?: Pick<Dossier, "code" | "libelle" | "typeParDefaut">;
   /** Les dossiers où le comptable peut déposer ; un seul quand la fiche du client l'ouvre. */
   clients: ReadonlyArray<{ id: string; nom: string }>;
   /** Les échéances des dossiers : celles du client choisi, encore à faire, se proposent. */
@@ -54,7 +61,13 @@ export function DeposerUnDocument({
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const { typesDeDepot, typesASaisir, typeDeNote, parCode } = useDossiers();
-  const typesProposes = aSaisir ? typesASaisir : typesDeDepot;
+  const typesProposes = aSaisir
+    ? chemise
+      ? typesDeLaChemise(chemise, typesASaisir)
+      : typesASaisir
+    : typesDeDepot;
+  const noteProposee =
+    aSaisir && typeDeNote && (!chemise || typeDeNote.dossier === chemise.code) ? typeDeNote : null;
   const ids = useId();
   const [cle] = useState(() => crypto.randomUUID());
   const [clientId, setClientId] = useState(clientInitial);
@@ -74,7 +87,7 @@ export function DeposerUnDocument({
       ),
     [echeances, clientId, echeanceInitiale],
   );
-  const note = aSaisir && parNote ? typeDeNote : null;
+  const note = parNote ? noteProposee : null;
   const typeChoisi = note ? note.code : type || typesProposes[0]?.code || "";
   const dossier =
     parCode((note ?? typesProposes.find((d) => d.code === typeChoisi))?.dossier)?.libelle ?? "";
@@ -126,7 +139,13 @@ export function DeposerUnDocument({
             ? t("cab.depot.titre.declaration")
             : t("cab.depot.titre")
       }
-      lede={aSaisir ? t("cab.depot.lede.libre") : t("cab.depot.lede")}
+      {...(chemise
+        ? {
+            sousTitre: [clients.find((c) => c.id === clientId)?.nom, chemise.libelle]
+              .filter(Boolean)
+              .join(" · "),
+          }
+        : { lede: aSaisir ? t("cab.depot.lede.libre") : t("cab.depot.lede") })}
       onFermer={onFermer}
     >
       <form
@@ -134,7 +153,7 @@ export function DeposerUnDocument({
           e.preventDefault();
           deposer.mutate();
         }}
-        className="grid gap-4"
+        className={cn("grid gap-4", chemise && "cb-saisie-de-chemise")}
       >
         {clients.length > 1 ? (
           <label className="block">
@@ -172,7 +191,7 @@ export function DeposerUnDocument({
             </select>
           </label>
         )}
-        {aSaisir && typeDeNote ? (
+        {noteProposee ? (
           <fieldset className="grid gap-2">
             <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.justificatif")}</legend>
             {(
@@ -221,26 +240,46 @@ export function DeposerUnDocument({
           </div>
         ) : (
           <>
-            <label className="block">
-              <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
-              <select
-                value={typeChoisi}
-                onChange={(e) => setType(e.target.value)}
-                required
-                className={CHAMP}
-              >
-                {typesProposes.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.libelle}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {chemise ? (
+              <fieldset>
+                <legend className={cn(ETIQUETTE, "mb-2")}>{t("cab.depot.type")}</legend>
+                <div className="cb-pastilles">
+                  {typesProposes.map((d) => (
+                    <label key={d.code}>
+                      <input
+                        type="radio"
+                        name={`${ids}-type`}
+                        checked={typeChoisi === d.code}
+                        onChange={() => setType(d.code)}
+                        className="sr-only"
+                      />
+                      {d.libelle}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : (
+              <label className="block">
+                <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
+                <select
+                  value={typeChoisi}
+                  onChange={(e) => setType(e.target.value)}
+                  required
+                  className={CHAMP}
+                >
+                  {typesProposes.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.libelle}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div>
               <span className={ETIQUETTE} id={`${ids}-fichier`}>
-                {t("cab.depot.fichier")}
+                {chemise ? t("cab.depot.justificatif") : t("cab.depot.fichier")}
               </span>
-              <label className="mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
+              <label className="cb-depot-fichier mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
                 <span className="min-w-0 truncate">
                   {fichier ? <bdi>{fichier.name}</bdi> : t("cab.depot.fichier.choisir")}
                 </span>
@@ -290,29 +329,43 @@ export function DeposerUnDocument({
             ))}
           </fieldset>
         )}
-        <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {suite}
-        </p>
+        {chemise && !note ? null : (
+          <p role="status" className="text-[12.5px] leading-relaxed text-muted-foreground">
+            {suite}
+          </p>
+        )}
         {erreur ? (
           <p role="alert" className="text-[12.5px] text-signal-stop">
             {erreur}
           </p>
         ) : null}
-        <button
-          type="submit"
-          disabled={
-            (note ? !objetSuffit : !fichier || pdfRefuse) || !typeChoisi || deposer.isPending
-          }
-          className="min-h-[48px] border border-foreground bg-foreground text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
-        >
-          {deposer.isPending
-            ? t("common.loading")
-            : note
-              ? t("cab.depot.etablir.note")
-              : aSaisir
-                ? t("cab.depot.deposer.libre")
-                : t("cab.depot.deposer")}
-        </button>
+        <div className={chemise ? "cb-saisie-pied" : "contents"}>
+          {chemise ? (
+            <button type="button" onClick={onFermer} className="cb-panneau-bouton">
+              {t("common.cancel")}
+            </button>
+          ) : null}
+          <button
+            type="submit"
+            disabled={
+              (note ? !objetSuffit : !fichier || pdfRefuse) || !typeChoisi || deposer.isPending
+            }
+            {...(chemise ? { "data-plein": "" } : {})}
+            className={
+              chemise
+                ? "cb-panneau-bouton"
+                : "min-h-[48px] border border-foreground bg-foreground text-[14px] font-semibold text-background hover:bg-background hover:text-foreground disabled:opacity-50"
+            }
+          >
+            {deposer.isPending
+              ? t("common.loading")
+              : note
+                ? t("cab.depot.etablir.note")
+                : aSaisir
+                  ? t("cab.depot.deposer.libre")
+                  : t("cab.depot.deposer")}
+          </button>
+        </div>
       </form>
     </FenetreDuGeste>
   );

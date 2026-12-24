@@ -1219,10 +1219,14 @@ export const fr = {
   "cab.banque.reglement.propose": "Règle la facture {facture}",
   "cab.banque.reglement.ecriture": "Écriture de règlement proposée",
   "cab.banque.reglement.ouvrir": "Ouvrir la facture",
-  "cab.banque.frais.propose": "Frais bancaires : écriture proposée",
-  "cab.banque.frais.tva_mariee": "TVA de ces frais : elle s'inscrit avec eux",
-  "cab.banque.frais.inscrire": "Inscrire les frais",
-  "cab.banque.frais.inscrire_avec_tva": "Inscrire les frais et leur TVA",
+  "cab.banque.nature": "Nature",
+  "cab.banque.ecriture": "Écriture · Journal de banque",
+  "cab.banque.inscrire": "Inscrire et lettrer",
+  "cab.banque.avec_tva": "avec sa TVA de {montant}",
+  "cab.banque.manque.taxe": "Choisissez la taxe",
+  "cab.banque.manque.montant": "Montant à saisir",
+  "cab.banque.manque.compte": "Compte à choisir",
+  "cab.banque.manque.ecart": "Écart {montant}",
   "cab.banque.orphansbook": "\u00c9critures sans ligne de relev\u00e9",
   "cab.noorg": "Aucune organisation de comptabilité. Créez-en une pour superviser vos clients.",
   "cab.today.title": "Aujourd'hui",
@@ -3124,16 +3128,16 @@ export const fr = {
     "Cette écriture est introuvable, non comptabilisée, ou hors de ce dossier.",
   "refus.banque.ligne_deja_lettree": "Cette ligne est déjà lettrée.",
   "refus.banque.ecriture_deja_lettree": "Cette écriture est déjà lettrée à une autre ligne.",
-  "refus.banque.frais_non_proposes":
-    "Malica ne propose pas de frais pour cette ligne : saisissez l'écriture vous-même.",
-  "refus.banque.frais_sur_une_sortie": "Seule une sortie peut être un frais bancaire.",
+  "refus.banque.ecriture_impossible":
+    "Aucune écriture ne s'inscrit depuis cette ligne : elle est déjà traitée, ou ce dossier n'est pas tenu par vous.",
+  "refus.banque.ecriture_sur_une_sortie": "Seule une sortie s'inscrit depuis le relevé.",
+  "refus.banque.ecriture_nature": "Cette nature d'écriture n'est pas au référentiel.",
+  "refus.banque.ecriture_lignes": "L'écriture doit solder la sortie sur le compte de la banque.",
+  "refus.banque.ecriture_reservee":
+    "Les écritures d'un dossier confié s'inscrivent par sa comptabilité.",
   "refus.banque.releve_non_ferme":
     "Ce relevé ne se ferme pas entièrement à la lecture : ses lignes ne s'importent pas. Corrigez la lecture ou importez le fichier de la banque.",
   "refus.banque.releve_autre_compte": "Le RIB lu sur ce relevé n'est pas celui de ce compte.",
-  "refus.banque.frais_libelle": "Ce libellé de frais n'est pas au référentiel.",
-  "refus.banque.frais_lignes":
-    "L'écriture de frais doit solder la sortie sur le compte de la banque.",
-  "refus.banque.frais_reserves": "Les frais d'un dossier confié s'inscrivent par sa comptabilité.",
   "refus.piece.transmise_au_cabinet":
     "Cette pièce a été transmise à votre comptabilité : elle ne revient que par son accord.",
   "refus.piece.comptabilisee_dans_la_societe": "Une pièce comptabilisée reste dans la société.",
@@ -3565,8 +3569,7 @@ export const fr = {
   "cab.libre.pourquoi":
     "Seules les factures et quelques pièces simples reçoivent une écriture proposée. Celle-ci se lit et se classe ; l'écriture, s'il en faut une, revient au comptable.",
   "cab.libre.ouvrir": "Saisir une écriture libre sur cette pièce",
-  "cab.libre.journal":
-    "Journal {journal} · autant de lignes que nécessaire · le numéro est attribué à la validation",
+  "cab.libre.journal": "Journal {journal} · autant de lignes que nécessaire",
   "cab.ecriture.equilibrer": "Équilibrer",
   "cab.ecriture.equilibrer.aide":
     "Porter l’écart de {montant} sur la ligne sans montant, ou sur une ligne nouvelle.",

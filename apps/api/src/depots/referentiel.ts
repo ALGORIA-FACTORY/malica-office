@@ -601,7 +601,7 @@ export const referentiel = {
   async dossiers(db: Requete, locale: string) {
     const { rows } = await db.query(
       `select x.code, x.teinte, x.periode, x.type_par_defaut, x.recoit_l_inconnu,
-              x.recoit_les_depots,
+              x.recoit_les_depots, x.geste_comptable,
               coalesce(demandee.value, francais.value, x.code) as libelle
          from ref.dossiers x
          left join ref_labels_v demandee
@@ -619,6 +619,7 @@ export const referentiel = {
       typeParDefaut: r["type_par_defaut"] as string,
       recoitLInconnu: Boolean(r["recoit_l_inconnu"]),
       recoitLesDepots: Boolean(r["recoit_les_depots"]),
+      gesteComptable: r["geste_comptable"] as "ecriture_libre" | "rapprochement" | null,
     }));
   },
 

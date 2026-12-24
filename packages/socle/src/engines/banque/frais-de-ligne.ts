@@ -13,9 +13,9 @@
  *   - la TVA SE PROUVE, elle ne se devine pas : une ligne de TVA (« TVA SUR COMMISSIONS ») se
  *     marie à UNE ligne de frais du même jour quand son montant est exactement celui des frais
  *     multipliés par UN taux du pack, arrondi à l'unité de la devise. Les deux lignes prennent
- *     alors ce code. Dans le doute (deux frais, deux taux, aucun), rien n'est proposé ;
- *   - un frais sans TVA prouvée ne se propose que si le cabinet a dit son régime pour ce
- *     libellé (`regime`, un code de taxe) ; sinon il reste à saisir.
+ *     alors ce code. Dans le doute (deux frais, deux taux, aucun), rien n'est marié ;
+ *   - un frais sans TVA prouvée garde sa reconnaissance, sans code de taxe : le régime que la
+ *     comptabilité a dit pour ce libellé (`regime`), sinon rien — c'est au comptable de choisir.
  *
  * Module pur : aucune base, aucun réseau.
  */
@@ -47,25 +47,26 @@ export interface FraisDeLigne {
   grandeur: string;
   /** Le montant de la sortie, positif. */
   montant: string;
-  /** Le code de taxe : le taux prouvé, ou le régime dit par le cabinet. */
-  taxCode: string;
+  /** Le code de taxe : le taux prouvé, ou le régime dit par le cabinet ; nul : à choisir. */
+  taxCode: string | null;
   /** La ligne mariée : la TVA d'un frais, ou le frais d'une TVA. */
   mariee: string | null;
   /** La ligne est la TVA de frais : elle s'inscrit avec eux. */
   estUneTva: boolean;
 }
 
-const GRANDEUR_TVA = "tva";
+/** La grandeur qui, dans un modèle d'écriture, porte la TVA. */
+export const GRANDEUR_TVA = "tva";
 
 const sansAccents = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
 
-/** Le premier motif, par l'ordre reçu, auquel le libellé répond. */
-function reconnaitre(
+/** Le premier motif, par l'ordre reçu, auquel le libellé répond ; un motif nul ne reconnaît rien. */
+export function reconnaitre<M extends { motif: string | null }>(
   ligne: BankLine,
-  libelles: readonly LibelleDeFrais[],
-): LibelleDeFrais | undefined {
+  motifs: readonly M[],
+): M | undefined {
   const texte = sansAccents(`${ligne.label} ${ligne.reference ?? ""}`);
-  return libelles.find((l) => new RegExp(l.motif, "iu").test(texte));
+  return motifs.find((m) => m.motif !== null && new RegExp(m.motif, "iu").test(texte));
 }
 
 /**
@@ -90,7 +91,7 @@ function tauxQuiProuvent(
     .map((t) => t.code);
 }
 
-/** Les frais que portent les lignes, quand rien n'est ambigu. Les libellés vont par rang. */
+/** Les frais que portent les lignes, mariés quand rien n'est ambigu. Les libellés vont par rang. */
 export function fraisDesLignes(
   lignes: readonly BankLine[],
   libelles: readonly LibelleDeFrais[],
@@ -128,7 +129,7 @@ export function fraisDesLignes(
     [...mariages].map(([f, m]) => [m.tva, { frais: f, code: m.code }]),
   );
 
-  return reconnues.flatMap((r): FraisDeLigne[] => {
+  return reconnues.map((r): FraisDeLigne => {
     const base = {
       ligneId: r.ligne.id,
       libelle: r.lib.code,
@@ -138,10 +139,9 @@ export function fraisDesLignes(
     };
     if (base.estUneTva) {
       const m = mariageDeLaTva.get(r.ligne.id);
-      return m ? [{ ...base, taxCode: m.code, mariee: m.frais }] : [];
+      return { ...base, taxCode: m?.code ?? null, mariee: m?.frais ?? null };
     }
     const m = mariages.get(r.ligne.id);
-    if (m) return [{ ...base, taxCode: m.code, mariee: m.tva }];
-    return r.lib.regime ? [{ ...base, taxCode: r.lib.regime, mariee: null }] : [];
+    return { ...base, taxCode: m?.code ?? r.lib.regime, mariee: m?.tva ?? null };
   });
 }
