@@ -138,6 +138,64 @@ describe("sans mention, le code donné par la personne aux articles départage",
   });
 });
 
+describe("aucun article lu : le code dit pour la facture entière départage", () => {
+  const dit = (code: string) => {
+    const c = aTauxNul("FACTURE");
+    return juger({ ...c, lecture: { ...c.lecture, codeDeTvaDit: code } });
+  };
+
+  it("la personne a choisi EXPORT : EXPORT est retenu", () => {
+    const j = dit("EXPORT");
+    assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
+  });
+
+  it("un code qui ne fait pas tenir la facture ne départage pas", () => {
+    assert.equal(codeDeduit(dit("TVA19")), undefined);
+  });
+});
+
+describe("la TVA que la facture n'imprime pas", () => {
+  /** La même facture, sans ligne de TVA ; `separes` : la base et le total sont deux montants. */
+  const sansTva = (titre: string, separes: boolean | undefined, ttc?: string) => {
+    const c = aTauxNul(titre);
+    return juger({
+      ...c,
+      lecture: {
+        ...c.lecture,
+        imprime: (champ: string) =>
+          champ === "totals.vat"
+            ? null
+            : champ === "totals.ttc" && ttc
+              ? ttc
+              : c.lecture.imprime(champ),
+        ...(separes === undefined ? {} : { citesSeparement: () => separes }),
+      },
+    });
+  };
+
+  it("total = base, deux montants imprimés : la TVA est nulle, et la déduction se dit", () => {
+    const j = sansTva("FACTURE EXPORT", true);
+    assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
+    assert.ok(j.normalisation.deduits.some((d) => d.champ === "totals.vat"));
+  });
+
+  it("sans mention, la personne choisit", () => {
+    const j = sansTva("FACTURE", true);
+    assert.deepEqual([...(j.normalisation.tauxAChoisir ?? [])].sort(), ["EXO", "EXPORT"]);
+  });
+
+  it("un seul montant cité deux fois ne prouve rien", () => {
+    assert.equal(codeDeduit(sansTva("FACTURE EXPORT", false)), undefined);
+    assert.equal(codeDeduit(sansTva("FACTURE EXPORT", undefined)), undefined);
+  });
+
+  it("un total qui dépasse la base ne se dit jamais exonéré", () => {
+    const j = sansTva("FACTURE EXPORT", true, "1 487,500");
+    assert.equal(codeDeduit(j), undefined, j.normalisation.raison);
+    assert.equal(j.normalisation.tauxAChoisir, undefined);
+  });
+});
+
 describe("un doute ne désigne que ce que la lecture porte", () => {
   it("le champ d'une ligne non gardée ne reste pas un doute de ligne", () => {
     const c = surLesLignesLues(

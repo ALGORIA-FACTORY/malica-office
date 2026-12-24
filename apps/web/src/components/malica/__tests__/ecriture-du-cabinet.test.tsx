@@ -410,6 +410,29 @@ describe("la pièce côté comptable", () => {
     });
   });
 
+  it("aucun article lu : le choix s'offre quand même, et se pose sur la facture entière", async () => {
+    api.reglerUnDouteDeLecture.mockReset();
+    api.reglerUnDouteDeLecture.mockResolvedValue(undefined);
+    monter(
+      {
+        ok: false,
+        verdict: "anomalie à signaler",
+        verdictCode: "anomalie",
+        raison: "Aucune écriture ne se propose : taux de TVA à préciser : EXO, EXPORT.",
+        raisonCode: "montants",
+        tauxAChoisir: ["EXO", "EXPORT"],
+      } as unknown as PropositionDePiece,
+      null,
+      false,
+      0,
+    );
+    expect(screen.queryByText("cab.ecriture.rien")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /EXPORT/ }));
+    await waitFor(() =>
+      expect(api.reglerUnDouteDeLecture.mock.calls).toEqual([["p1", "totals.tax_code", "EXPORT"]]),
+    );
+  });
+
   it("rien de proposé : le comptable SAISIT l'écriture, elle part forcée", async () => {
     api.forcer.mockResolvedValue("e1");
     monter(RIEN);
