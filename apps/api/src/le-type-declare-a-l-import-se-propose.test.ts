@@ -240,6 +240,27 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
     assert.equal(await coteDeclare(id), "facture_vente");
   });
 
+  it("un avoir déclaré reste un avoir quand la lecture n'en prouve que le côté", async () => {
+    const id = await lueSansType("avoir", "facture_vente", "facture_vente");
+    assert.deepEqual(await typeDeLaPiece(id), {
+      document_kind: "avoir",
+      document_kind_statut: "a_confirmer",
+      type_declare: "avoir",
+    });
+    assert.equal(await rangee(id), "facture_vente");
+    const { rows } = await admin.query<{ preuves: Record<string, unknown> }>(
+      `select c -> 'preuves' as preuves
+         from (select controles from capture.analyses where piece_id = $1
+                order by created_at desc limit 1) a,
+              jsonb_array_elements(a.controles) c
+        where c ->> 'code' = 'nature_piece'`,
+      [id],
+    );
+    // C'est cette preuve qui porte le signe de l'écriture (`proposition.ts`).
+    assert.equal(rows[0]?.preuves["avoir"], true);
+    assert.equal(rows[0]?.preuves["avoirDeclare"], true);
+  });
+
   it("le côté ne s'écrit que pour un type rangé des deux côtés, et une seule fois", async () => {
     assert.equal(
       await coteDeclare(await lueSansType("facture_achat", null, "facture_vente")),
