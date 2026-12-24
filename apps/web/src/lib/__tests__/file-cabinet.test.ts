@@ -114,6 +114,8 @@ describe("les piles de la file", () => {
   it("une pièce dont la lecture a une alerte n'est jamais prête, même jugée comptabilisable (CAB-42)", () => {
     const jugee = { ...base, statut: "recue", verdict: "à comptabiliser avec réserve" } as const;
     expect(pileDe({ ...jugee, sensEtabli: true })).toBe("pretes");
+    // Un achat à la nature inconnue : `valider` le refuse, il n'est donc pas prêt.
+    expect(pileDe({ ...jugee, sensEtabli: true, natureAChoisir: true })).toBe("a_completer");
     for (const code of [
       "total_absent",
       "total_en_ecart",

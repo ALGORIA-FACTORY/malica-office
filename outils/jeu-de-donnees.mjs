@@ -911,8 +911,10 @@ async function comptabiliser(pieceId, piece) {
   const existantes = await rpc("office", "ecrituresForPiece", [pieceId]);
   const gravee = existantes.find((x) => x.status === "booked");
   if (gravee) return { id: gravee.id, detail: "déjà prise en charge" };
-  // La nature qu'aucune règle ne reconnaît se choisit, comme l'experte le ferait à l'écran.
-  if (piece.nature) await rpc("charges", "classer", [pieceId, 0, piece.nature]);
+  // La nature qu'aucune règle ne reconnaît se choisit, comme l'experte le ferait à l'écran ; elle
+  // la garde pour le fournisseur, et ses prochaines factures arrivent prêtes à valider.
+  if (piece.nature)
+    await rpc("charges", "classer", [pieceId, 0, piece.nature, { pourLeFournisseur: true }]);
   const proposition = await rpc("office", "propositionDePiece", [pieceId]);
   if (proposition.ok) {
     const id = await rpc("office", "valider", [pieceId, proposition.empreinte]);
