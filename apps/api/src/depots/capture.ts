@@ -882,6 +882,29 @@ function jetonDuPlan(t: Record<string, unknown>) {
   };
 }
 
+/**
+ * La grille du type de la pièce quand rien n'a été lu (une pièce rangée dans « Banque » à l'import,
+ * le moteur muet) : la seule grille du pack du dossier, pourvue d'une vue, dont le type est le type
+ * courant de la pièce. Plusieurs grilles pour un type (un justificatif de paiement : chèque,
+ * virement…) ne se départagent pas ici : `null`, la personne choisit le type précis.
+ */
+async function grilleDuTypeSansLecture(db: Requete, pieceId: string): Promise<string | null> {
+  const { rows } = await db.query<{ code: string }>(
+    `select distinct g.code
+       from pieces_v pv
+       join organizations_v o on o.id = pv.tenant_id
+       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+       join ref.grilles g on g.pack_version_id = jp.id and g.document_type = pv.document_kind
+      where pv.id = $1
+        and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)
+        and exists (select 1 from ref.grille_vue v
+                     where v.pack_version_id = jp.id and v.grille_code = g.code)
+      limit 2`,
+    [pieceId],
+  );
+  return rows.length === 1 ? rows[0]!.code : null;
+}
+
 async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
   const { rows } = await db.query<{ grille: string }>(
     `select g.valeur as grille
@@ -2163,9 +2186,18 @@ export const capture = {
         where l.piece_id = $1 and l.champ_code is not null and l.statut is not null`,
       [pieceId, locale],
     );
-    const grille = lus[0]?.grille_code;
-    // Le type précis choisi au crayon l'emporte sur la grille lue : la personne a corrigé.
     const choisie = await grilleChoisie(db, pieceId);
+    /*
+     * La revue de la comptabilité voit aussi les rubriques d'une pièce typée où rien n'a été lu
+     * (« À compléter », maquette des chemises du 24 décembre 2026) : la grille du type choisi, ou
+     * celle du type de la pièce. La société garde l'écran de la pièce non lue.
+     */
+    const grille =
+      lus[0]?.grille_code ??
+      (options.revue === true
+        ? (choisie ?? (await grilleDuTypeSansLecture(db, pieceId)) ?? undefined)
+        : undefined);
+    // Le type précis choisi au crayon l'emporte sur la grille lue : la personne a corrigé.
     if (choisie && choisie !== grille) {
       const vue = await vueDeLEcranSeul(db, pieceId, choisie);
       if (vue) return vue;
@@ -2233,7 +2265,18 @@ export const capture = {
      * Ce que la personne a corrigé au crayon, posé sur la lecture ; un relevé corrigé, rejugé par
      * le Socle (`lectureCorrigee`). Une case corrigée n'a plus de zone sur la pièce.
      */
-    const grilleId = lus.find((l) => l.grille_id !== null)?.grille_id ?? null;
+    const grilleId =
+      lus.find((l) => l.grille_id !== null)?.grille_id ??
+      (
+        await db.query<{ id: string }>(
+          `select g.id from ref.grilles g
+            where g.pack_version_id = $1 and g.code = $2
+              and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)
+            order by g.valid_from desc limit 1`,
+          [roles[0]!.pack, grille],
+        )
+      ).rows[0]?.id ??
+      null;
     const { champs: corriges } = lectureCorrigee(
       lus.map((l) => ({
         champ: l.champ_code,
@@ -2330,7 +2373,10 @@ export const capture = {
         order by l.created_at desc, l.lecture_id limit 1`,
       [pieceId],
     );
-    const grille = (await grilleChoisie(db, pieceId)) ?? lues[0]?.grille_code;
+    const grille =
+      (await grilleChoisie(db, pieceId)) ??
+      lues[0]?.grille_code ??
+      (await grilleDuTypeSansLecture(db, pieceId));
     if (!grille) throw refusMetier("refus.precision.grille_non_proposee");
     const { rows: importees } = await db.query<{ oui: boolean }>(
       `select exists (select 1 from banque_lignes_v where import_batch = $1) as oui`,

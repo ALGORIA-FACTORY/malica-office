@@ -742,6 +742,39 @@ describe(
           );
         });
 
+        it("rangé dans « Banque », rien lu : la revue voit ses rubriques vides et les remplit", async () => {
+          n += 1;
+          const { id } = (await rpc(dirigeant, "capture.enregistrer", {
+            tenantId: societe,
+            source: "pdf",
+            vis: "entite",
+            idempotencyKey: `${marque}-vide-${n}`,
+            contentType: "application/pdf",
+            pageCount: 1,
+            documentKind: "releve_bancaire",
+          })) as { id: string };
+          // La société garde l'écran de la pièce non lue ; la revue voit la grille du type.
+          assert.equal(await laVue(id), null);
+          const enRevue = () =>
+            rpc(dirigeant, "capture.vueDeLaLecture", id, "fr", {
+              revue: true,
+            }) as Promise<VueCorrigee & { grille: string }>;
+          const vide = await enRevue();
+          assert.equal(vide.grille, "releve_bancaire");
+          const valeurs = vide.groupes.flatMap((g) => g.valeurs);
+          assert.ok(valeurs.length > 0);
+          assert.ok(valeurs.every((x) => x.valeur === null));
+          assert.deepEqual(
+            await corriger(id, [{ champ: "solde_initial", rang: null, valeur: "1000,000" }]),
+            { corrigees: 1 },
+          );
+          const remplie = (await enRevue()).groupes
+            .flatMap((g) => g.valeurs)
+            .find((x) => x.valeur !== null);
+          assert.equal(remplie?.valeur, "1000.000");
+          assert.equal(remplie?.corrige, true);
+        });
+
         it("qui ne voit pas la pièce ne la corrige pas", async () => {
           const id = await pieceVideDeFacture();
           await inscrire(id, "releve_bancaire", releve(false));
