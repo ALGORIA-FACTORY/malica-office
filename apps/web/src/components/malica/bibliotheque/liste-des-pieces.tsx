@@ -14,6 +14,7 @@ import { JournalDesSorties } from "@/components/malica/journal-des-sorties";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n, type MessageKey } from "@/i18n";
+import { estUnePiece, piecesCompteesDe } from "@/lib/lecture";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { MOT_CABINET } from "@/lib/statut";
 import { TON_CABINET } from "@malica/socle/statut-d-envoi";
@@ -100,12 +101,25 @@ export function GrilleDesPieces({
   const nomType = (code: string | null) =>
     types.find((ty) => ty.code === code)?.libelle ?? t("cab.biblio.document");
   const aCote = journal ? "journal" : ouverte ? "piece" : null;
+  /*
+   * UNE RUBRIQUE COMPTE SES PIÈCES (pilote, 24 décembre 2026) : un reçu ou un document joint n'est
+   * pas une pièce de plus. Il reste dans la liste, sous « Documents joints », pour que le nombre
+   * d'une rubrique soit celui de sa tuile sans que rien ne disparaisse.
+   */
+  const enPieces = rubriques
+    .map((x) => ({ ...x, pieces: piecesCompteesDe(x.pieces) }))
+    .filter((x) => x.pieces.length > 0);
+  const joints = rubriques.flatMap((x) => x.pieces.filter((d) => !estUnePiece(d)));
+  const enRubriques: readonly Rubrique[] =
+    joints.length > 0
+      ? [...enPieces, { cle: "_joints", titre: t("cab.review.joints"), pieces: joints }]
+      : enPieces;
   const chemiseASaisir = (d: DocumentComptable) => (saisir?.admet(d) ? saisir.chemise : null);
   return (
     <div className="cb-mois-grille" data-a-cote={aCote ?? undefined}>
       <div className="cb-mois-liste">
         {entete}
-        {rubriques.map((x) => (
+        {enRubriques.map((x) => (
           <section key={x.cle} className="cb-mois-section" aria-label={x.titre}>
             <h4 className="cb-mois-rubrique">
               <span>{x.titre}</span>

@@ -126,9 +126,13 @@ export function PanneauDuClient({
   const perimetre = mois
     ? nomDuMois(mois, locale)
     : (chemise?.libelle ?? t("cab.biblio.classer.tout"));
-  /** Les comptes des tuiles : les pièces quand on les a toutes, sinon le sommaire. */
+  /**
+   * Les comptes des tuiles : les pièces quand on les a toutes, sinon le sommaire. Dans les deux
+   * cas sans les documents joints (`piecesCompteesDe`) : la tuile dit ce que disent les mois et
+   * la chemise ouverte.
+   */
   const comptes = complet
-    ? tous.map((d) => ({
+    ? piecesCompteesDe(tous).map((d) => ({
         dossier: dossierDe(d),
         mois: moisDe(d),
         n: 1,
@@ -291,7 +295,7 @@ export function PanneauDuClient({
                 dossier={chemise.code}
               />
             </>
-          ) : comptes.length === 0 ? (
+          ) : sommaire.data!.mois.length === 0 ? (
             <div className="cb-panneau-corps">
               <EmptyState>{t("cab.biblio.empty")}</EmptyState>
             </div>
