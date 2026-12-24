@@ -73,6 +73,7 @@ const unDocument = (id: string, reference: string): DocumentComptable => ({
   montant: null,
   devise: "TND",
   sourcePieceId: null,
+  kind: null,
 });
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({

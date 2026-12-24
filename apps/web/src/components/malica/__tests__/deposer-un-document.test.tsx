@@ -19,6 +19,7 @@ const capture = vi.hoisted(() => ({
 /** Le type de la note justificative, que le référentiel marque `etabli_par_malica`. */
 const referentiel = vi.hoisted(() => ({
   typeDeNote: null as null | { code: string; libelle: string; dossier: string },
+  dansLaChemise: [] as Array<{ code: string; libelle: string; dossier: string }>,
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined) }),
@@ -42,6 +43,7 @@ vi.mock("@/hooks/use-dossiers", () => ({
     typesASaisir: [
       { code: "facture_achat", libelle: "Facture d'achat", dossier: "achats" },
       { code: "ticket_caisse", libelle: "Reçu / ticket", dossier: "tickets_recus" },
+      ...referentiel.dansLaChemise,
     ],
     typeDeNote: referentiel.typeDeNote,
     parCode: (code: string) =>
@@ -107,6 +109,7 @@ describe("déposer un document", () => {
     cleanup();
     vi.clearAllMocks();
     referentiel.typeDeNote = null;
+    referentiel.dansLaChemise = [];
   });
 
   it("écriture libre sans justificatif : Malica établit la note, sans PDF à choisir", async () => {
@@ -187,6 +190,40 @@ describe("déposer un document", () => {
       echeanceId: "e-1",
     });
     expect(capture.deposerOctets).toHaveBeenCalledWith("p-1", pdf, "application/pdf");
+  });
+
+  it("depuis une chemise : ses seuls types, en pastilles, sans la note d'un autre dossier", async () => {
+    referentiel.typeDeNote = { code: "note", libelle: "Note", dossier: "autres" };
+    referentiel.dansLaChemise = [
+      { code: "autre_fiscal", libelle: "Document fiscal", dossier: "fiscal_social" },
+      { code: "declaration_tva", libelle: "Déclaration de TVA", dossier: "fiscal_social" },
+      { code: "bulletin_paie", libelle: "Bulletin de paie", dossier: "fiscal_social" },
+    ];
+    const { dialogue, onDepose } = fenetre({
+      aSaisir: true,
+      clients: [{ id: "k", nom: "Transports Ksar" }],
+      echeances: [],
+      echeanceId: null,
+      chemise: {
+        code: "fiscal_social",
+        libelle: "Fiscal et social",
+        typeParDefaut: "autre_fiscal",
+      },
+    });
+    expect(dialogue.textContent).toContain("Transports Ksar · Fiscal et social");
+    const pastilles = within(dialogue).getAllByRole("radio") as HTMLInputElement[];
+    expect(pastilles.map((p) => p.closest("label")?.textContent)).toEqual([
+      "Déclaration de TVA",
+      "Bulletin de paie",
+    ]);
+    fireEvent.click(pastilles[1]!);
+    const pdf = new File(["%PDF-1.7"], "paie.pdf", { type: "application/pdf" });
+    fireEvent.change(within(dialogue).getByLabelText("Justificatif"), { target: { files: [pdf] } });
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Déposer et saisir" }));
+    await waitFor(() => expect(onDepose).toHaveBeenCalledWith("p-1"));
+    expect(collab.deposerDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "bulletin_paie", aSaisir: true, visible: true }),
+    );
   });
 
   it("changer de client retire l'échéance de l'autre", () => {

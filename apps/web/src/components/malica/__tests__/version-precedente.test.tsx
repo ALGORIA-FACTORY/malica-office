@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
     options,
     useParams: () => ({ pieceId: "00000000-0000-4000-8000-00000000000a" }),
+    useSearch: () => ({}),
   }),
   Link: ({ children }: { children: unknown }) => createElement("a", null, children as never),
   useCanGoBack: () => false,

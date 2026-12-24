@@ -40,12 +40,14 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
       // dépôt, un qui porte une écriture.
       const { rows: types } = await db.query<{
         code: string;
+        dossier: string;
         depot: boolean;
         porte: boolean;
-        comptable: boolean;
+        issue: string;
+        geste: string | null;
       }>(
-        `select d.code, x.recoit_les_depots as depot, d.porte_ecriture as porte,
-                d.famille = 'comptable' as comptable
+        `select d.code, d.dossier, x.recoit_les_depots as depot, d.porte_ecriture as porte,
+                d.issue, x.geste_comptable as geste
            from ref.document_types d join ref.dossiers x on x.code = d.dossier
           order by d.rang`,
       );
@@ -241,12 +243,28 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         /refus\.depot\.a_saisir/,
         "un justificatif ne coche pas d'échéance",
       );
-      const pasComptable = types.find((r) => !r.comptable)!.code;
+      const sansEcriture = types.find((r) => r.issue === "jamais")!.code;
       await refuse(
-        () => aSaisir(true, null, pasComptable),
+        () => aSaisir(true, null, sansEcriture),
         /refus\.depot\.type/,
-        "un justificatif est un document comptable",
+        "un type qui ne porte jamais d'écriture ne se saisit pas",
       );
+      // Un PV, une déclaration : un dossier à écriture libre se saisit (23 décembre 2026).
+      const libres = new Map(
+        types
+          .filter((r) => r.geste === "ecriture_libre" && r.issue === "libre")
+          .map((r) => [r.dossier, r.code]),
+      );
+      assert.ok(libres.size >= 3, "gouvernance, fiscal et social, autres");
+      for (const [dossier, type] of libres) {
+        const piece = await aSaisir(true, null, type);
+        const [suiviLibre] = await sous<{ prise: string | null }>(
+          m.expert,
+          "select prise from app.suivi_de_la_piece($1)",
+          [piece.pieceId],
+        );
+        assert.notEqual(suiviLibre?.prise, "classee", `${dossier} : la pièce attend son écriture`);
+      }
       const justificatif = await aSaisir(true);
       const [suiviJustificatif] = await sous<{ prise: string | null }>(
         m.expert,

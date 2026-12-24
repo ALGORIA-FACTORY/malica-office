@@ -19,6 +19,8 @@
  */
 @reference "./styles.css";
 @import "./styles-pme.css";
+/* La tuile d'un dossier et ses teintes, partagées avec la comptabilité. */
+@import "./styles-pochettes.css";
 @import "./styles-pme-bureau-bibliotheque.css";
 @import "./styles-pme-bureau-parcours.css";
 /* La coque de bureau, APRÈS la feuille qu'elle surcharge : importée depuis une route, elle partait

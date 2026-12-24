@@ -1,0 +1,191 @@
+/*
+ * La tuile d'un dossier et les sept teintes — une seule source pour la société (accueil,
+ * bibliothèque, capture, en-tête du dossier) et pour la comptabilité (les chemises d'un client,
+ * maquette du 23 décembre 2026).
+ */
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch {
+  width: 156px;
+  display: grid;
+  gap: 0.1875rem;
+  color: var(--tx);
+  text-decoration: none;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .cv {
+  position: relative;
+  overflow: hidden;
+  width: 156px;
+  height: 156px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  padding: 0.875rem;
+  margin-bottom: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--pf);
+  color: var(--pe);
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .mo {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .ini {
+  position: absolute;
+  inset-inline-end: -0.875rem;
+  top: 1.25rem;
+  font-size: 6rem;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  opacity: 0.1;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .cv
+  b {
+  position: relative;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .av {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--pp);
+  overflow: hidden;
+  margin-top: 0.375rem;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  .av
+  i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  > b {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+:is(
+    [data-surface="pme"] :is([data-ecran="accueil"], [data-ecran="bibliotheque"]),
+    [data-surface="comptabilite"] .cb-chemises
+  )
+  .poch
+  > span {
+  font-size: 0.75rem;
+  color: var(--t3);
+}
+/* Une teinte PAR DOSSIER (`ref.dossiers.teinte`), jamais par position : la
+   carte, la tuile de la capture et l'en-tête du dossier la partagent. */
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="achats"] {
+  --pf: #dcefe3;
+  --pe: #163a2a;
+  --pp: #b8dcc5;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="ventes"] {
+  --pf: #d6e7f6;
+  --pe: #123554;
+  --pp: #b3d1ec;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="banque"] {
+  --pf: #d7eef0;
+  --pe: #123c42;
+  --pp: #afd9de;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="tickets"] {
+  --pf: #f6eac8;
+  --pe: #4a3405;
+  --pp: #ead59c;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="gouvernance"] {
+  --pf: #e7e1f5;
+  --pe: #2e2152;
+  --pp: #cbbfea;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="fiscal"] {
+  --pf: #f6dce7;
+  --pe: #4a1730;
+  --pp: #ebbcd0;
+}
+:is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="autres"] {
+  --pf: #ebebed;
+  --pe: #18181b;
+  --pp: #d4d4d8;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="achats"] {
+  --pf: #1f3a2c;
+  --pe: #bff0d2;
+  --pp: #2b5440;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="ventes"] {
+  --pf: #1f2c3a;
+  --pe: #c3dbf3;
+  --pp: #2c3f55;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="banque"] {
+  --pf: #1e3236;
+  --pe: #bde6ec;
+  --pp: #2a464b;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="tickets"] {
+  --pf: #3a2f1a;
+  --pe: #f1dda6;
+  --pp: #54442a;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="gouvernance"] {
+  --pf: #2b2438;
+  --pe: #dccff5;
+  --pp: #3e3452;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="fiscal"] {
+  --pf: #33212b;
+  --pe: #f3c9da;
+  --pp: #4b3140;
+}
+.dark :is([data-surface="pme"], [data-surface="comptabilite"]) [data-teinte="autres"] {
+  --pf: #2a2a2e;
+  --pe: #e4e4e7;
+  --pp: #3f3f46;
+}
