@@ -149,6 +149,17 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
     assert.deepEqual(rates, [], `\n  ${rates.join("\n  ")}`);
   });
 
+  it("tient dans les trente-deux expressions que PostgreSQL garde compilées", async () => {
+    // Au-delà, chaque libellé recompile tout le référentiel (24 décembre 2026 : TVA du mois × 2,6).
+    const { rows } = await pool.query<{ n: number }>(
+      `select count(distinct (famille_code, priority))::int as n
+         from ref.charge_famille_rules
+        where pack_version_id = $1 and match_kind = 'designation_pattern' and valid_to is null`,
+      [pack],
+    );
+    assert.ok(rows[0]!.n <= 28, `${rows[0]!.n} expressions`);
+  });
+
   it("couvre toutes les familles livrées : aucune n'est sans cas", async () => {
     /*
      * Une famille déclarée mais qu'aucun libellé n'atteint est une famille
