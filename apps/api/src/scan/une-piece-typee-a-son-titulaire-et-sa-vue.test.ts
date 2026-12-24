@@ -24,6 +24,7 @@ import { fr } from "@malica/socle/messages-fr";
 import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "../auth.ts";
+import { lotDuReleveLu, lotEnUuid } from "../depots/banque.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../db.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { organisationDEssai } from "../organisation-d-essai.ts";
@@ -708,6 +709,24 @@ describe(
             corriger(id, [{ champ: "solde_final", rang: null, valeur: "1300,000" }]),
             /refus\.precision\.releve_importe/u,
           );
+          // La porte elle-même refuse, appelée sans passer par l'API (R6).
+          await assert.rejects(
+            sousIdentite(dirigeant.id, (db) =>
+              db.query(`select public.capture_lecture_corriger($1, 'releve_bancaire', $2::jsonb)`, [
+                id,
+                JSON.stringify([{ champ: "solde_final", rang: null, valeur: "130000" }]),
+              ]),
+            ),
+            /refus\.precision\.releve_importe/u,
+          );
+        });
+
+        it("la base nomme le lot d'un relevé lu comme l'API", async () => {
+          const id = await pieceVideDeFacture();
+          const { rows } = await sousIdentite(dirigeant.id, (db) =>
+            db.query<{ lot: string }>(`select app.lot_du_releve_lu($1)::text as lot`, [id]),
+          );
+          assert.equal(rows[0]?.lot, lotEnUuid(lotDuReleveLu(id)));
         });
 
         it("un solde corrigé qui ne ferme plus : l'écart se montre, rien ne s'importe", async () => {

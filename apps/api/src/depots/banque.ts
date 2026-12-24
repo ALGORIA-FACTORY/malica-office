@@ -505,6 +505,8 @@ export const banque = {
     db: Requete,
     input: { tenantId: string; pieceId: string; compteId: string },
   ): Promise<{ added: number; skipped: number }> {
+    // Le verrou de la correction au crayon : le relevé jugé ici est celui qui s'importe.
+    await db.query(`select app.verrouiller_le_releve_lu($1)`, [input.pieceId]);
     const releve = await releveDeLaPiece(db, input.tenantId, input.pieceId);
     if (!releve || !releve.importable) throw refusMetier("refus.banque.releve_non_ferme");
     const compte = (await banque.listAccounts(db, input.tenantId)).find(

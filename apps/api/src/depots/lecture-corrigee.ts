@@ -72,6 +72,7 @@ export async function structureDuReleve(
     soldes: s.soldes ?? {},
     en_tete: s.en_tete ?? {},
     ...(s.totaux ? { totaux: s.totaux } : {}),
+    ...(s.periode ? { periode: s.periode } : {}),
   };
 }
 
