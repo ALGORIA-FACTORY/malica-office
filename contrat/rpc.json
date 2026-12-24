@@ -28,6 +28,7 @@
     "analyser",
     "annulerPaiement",
     "codesDeTva",
+    "corrigerLaLecture",
     "corrigerLaRetenue",
     "corrigerLeChamp",
     "corrigerPaiement",

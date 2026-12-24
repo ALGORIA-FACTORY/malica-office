@@ -3150,6 +3150,8 @@ export const fr = {
     "Cette pièce est engagée dans votre comptabilité : elle ne peut plus être supprimée.",
   "refus.suppression.justificatif":
     "Cette pièce sert de justificatif : elle ne peut plus être supprimée.",
+  "refus.precision.releve_importe":
+    "Les lignes de ce relevé sont déjà importées à la banque : il ne se corrige plus.",
   "refus.precision.engagee":
     "Une pièce engagée ne se précise plus : elle se corrige par une écriture.",
   "refus.precision.type_non_propose": "Ce type de pièce n’est pas proposé : {type}.",
@@ -5827,6 +5829,7 @@ export const fr = {
   "pme.capture.lu.type": "Type",
   "pme.capture.lu.total": "Total",
   "pme.capture.lu.nonLu": "je n’ai pas lu",
+  "pme.vue.role.titulaire": "Titulaire",
   "pme.vue.role.solde_initial": "Ancien solde",
   "pme.vue.role.total_credits": "Total des crédits",
   "pme.vue.role.total_debits": "Total des débits",
@@ -6010,6 +6013,7 @@ export const fr = {
   "pme.famille.sous.exercice": "Comptes {valeur}",
   "pme.famille.sous.quorum": "Quorum {valeur}",
   "pme.famille.sous.banque": "{valeur}",
+  "pme.famille.sous.titulaire": "{valeur}",
   "pme.famille.sous.du": "du {valeur}",
   "pme.famille.sous.au": "au {valeur}",
   "pme.famille.sous.devise": "{valeur}",

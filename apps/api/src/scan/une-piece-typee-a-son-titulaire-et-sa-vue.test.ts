@@ -646,6 +646,112 @@ describe(
         await inscrire(id, "releve_bancaire", lu(false));
         assert.equal(await rpc(etranger, "banque.releveLu", societe, id), null);
       });
+
+      /*
+       * Le crayon du relevé (24 décembre 2026, maquette validée) : une correction est une
+       * précision, le relevé corrigé se rejuge par le Socle, et ce qui se ferme s'importe.
+       */
+      describe("un relevé se corrige au crayon", () => {
+        type VueCorrigee = {
+          groupes: Array<{
+            valeurs: Array<{ role: string; valeur: string | null; corrige?: boolean }>;
+          }>;
+          rangees: Array<{ rang: number; statut: string; soldeCalcule?: string | null }>;
+          fermeture: { statut: string; rang: number | null; motif: string | null } | null;
+          calcul?: { credits: string; debits: string; solde: string | null; ecart: string | null };
+        };
+        const corriger = (
+          id: string,
+          corrections: Array<{ champ: string; rang: number | null; valeur: string | null }>,
+        ) => rpc(dirigeant, "capture.corrigerLaLecture", id, corrections);
+        const laVue = (id: string) =>
+          rpc(dirigeant, "capture.vueDeLaLecture", id) as Promise<VueCorrigee>;
+
+        it("la ligne signalée, redite, se prouve ; le relevé s'importe, puis ne se corrige plus", async () => {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, "releve_bancaire", releve(true));
+          assert.deepEqual(
+            await corriger(id, [
+              { champ: "ligne_debit", rang: 2, valeur: "100,000" },
+              { champ: "ligne_credit", rang: 2, valeur: null },
+            ]),
+            { corrigees: 2 },
+          );
+          const v = await laVue(id);
+          assert.deepEqual(v.fermeture, { statut: "prouvee", rang: null, motif: null });
+          assert.deepEqual(
+            v.rangees.map((r) => [r.rang, r.statut, r.soldeCalcule]),
+            [
+              [1, "prouve", "1300.000"],
+              [2, "prouve", "1200.000"],
+            ],
+          );
+          assert.deepEqual(v.calcul, {
+            credits: "300.000",
+            debits: "100.000",
+            solde: "1200.000",
+            ecart: "0.000",
+          });
+          const r = (await rpc(dirigeant, "banque.releveLu", societe, id)) as {
+            importable: boolean;
+          };
+          assert.equal(r.importable, true);
+          assert.deepEqual(
+            await rpc(dirigeant, "banque.importerLeReleveLu", {
+              tenantId: societe,
+              pieceId: id,
+              compteId: autre,
+            }),
+            { added: 2, skipped: 0 },
+          );
+          await assert.rejects(
+            corriger(id, [{ champ: "solde_final", rang: null, valeur: "1300,000" }]),
+            /refus\.precision\.releve_importe/u,
+          );
+        });
+
+        it("un solde corrigé qui ne ferme plus : l'écart se montre, rien ne s'importe", async () => {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, "releve_bancaire", releve(false));
+          await corriger(id, [{ champ: "solde_final", rang: null, valeur: "1300.000" }]);
+          const v = await laVue(id);
+          const final = v.groupes.flatMap((g) => g.valeurs).find((x) => x.role === "solde_final")!;
+          assert.deepEqual([final.valeur, final.corrige], ["1300.000", true]);
+          assert.equal(v.fermeture?.statut, "signalee");
+          assert.equal(v.calcul?.ecart, "100.000");
+          const r = (await rpc(dirigeant, "banque.releveLu", societe, id)) as {
+            importable: boolean;
+          };
+          assert.equal(r.importable, false);
+        });
+
+        it("la saisie est bornée : un champ hors de la grille, un montant trop précis", async () => {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, "releve_bancaire", releve(false));
+          await assert.rejects(
+            corriger(id, [{ champ: "ttc", rang: null, valeur: "1" }]),
+            /refus\.precision\.champ/u,
+          );
+          await assert.rejects(
+            corriger(id, [{ champ: "solde_final", rang: null, valeur: "1200.0001" }]),
+            /refus\.precision\.montant_illisible/u,
+          );
+          await assert.rejects(
+            corriger(id, [{ champ: "ligne_debit", rang: null, valeur: "1" }]),
+            /refus\.precision\.champ/u,
+          );
+        });
+
+        it("qui ne voit pas la pièce ne la corrige pas", async () => {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, "releve_bancaire", releve(false));
+          await assert.rejects(
+            rpc(etranger, "capture.corrigerLaLecture", id, [
+              { champ: "solde_final", rang: null, valeur: "1" },
+            ]),
+          );
+        });
+      });
     });
 
     describe("l'écran d'une carte fiscale et d'une déclaration CNSS suit sa famille", () => {

@@ -90,6 +90,8 @@ import {
 import { dateDeLaPiece } from "./dates.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
+import { correctionsDeLaPiece, lectureCorrigee, structureDuReleve } from "./lecture-corrigee.ts";
+import { lotDuReleveLu, lotEnUuid, refusMetier } from "./banque.ts";
 import {
   COLONNES_DU_CIRCUIT,
   COLONNES_DU_SUIVI,
@@ -2112,8 +2114,10 @@ export const capture = {
     db: Requete,
     pieceId: string,
     locale = "fr",
+    options: { readonly revue?: boolean } = {},
   ): Promise<VueDeLaLecture | null> {
     const { rows: lus } = await db.query<{
+      grille_id: string | null;
       grille_code: string;
       champ_code: string;
       rang: number | null;
@@ -2137,7 +2141,7 @@ export const capture = {
           where x.piece_id = $1
           order by x.created_at desc
           limit 1)
-       select l.grille_code, l.champ_code, l.rang, l.valeur, l.statut,
+       select l.grille_id, l.grille_code, l.champ_code, l.rang, l.valeur, l.statut,
               (select jsonb_build_object(
                         'page', min(t.page),
                         'bbox', jsonb_build_object('x0', min(t.x0)::float8, 'y0', min(t.y0)::float8,
@@ -2193,8 +2197,11 @@ export const capture = {
          left join ref.concepts c on c.id = gc.concept_id
         where pv.id = $1
           and v.valid_from <= current_date and (v.valid_to is null or v.valid_to >= current_date)
+          -- Un rôle de la seule revue de la comptabilité (le titulaire du compte) ne se montre
+          -- pas à la société.
+          and (not v.revue_seule or $3)
         order by v.ordre`,
-      [pieceId, grille],
+      [pieceId, grille, options.revue === true],
     );
     // Aucune ligne de vue : l'écran de la grille, s'il en a un, sans aucune valeur affichée.
     if (roles.length === 0) return vueDeLEcranSeul(db, pieceId, grille);
@@ -2222,7 +2229,25 @@ export const capture = {
      * Une rubrique que toutes les pièces de la grille n'impriment pas (`montre_si_lu` : la forme
      * juridique d'une carte de la DGI) ne se montre que lue : son absence n'est pas un échec.
      */
-    const champsLus = new Set(lus.filter((l) => l.valeur !== null).map((l) => l.champ_code));
+    /*
+     * Ce que la personne a corrigé au crayon, posé sur la lecture ; un relevé corrigé, rejugé par
+     * le Socle (`lectureCorrigee`). Une case corrigée n'a plus de zone sur la pièce.
+     */
+    const grilleId = lus.find((l) => l.grille_id !== null)?.grille_id ?? null;
+    const { champs: corriges } = lectureCorrigee(
+      lus.map((l) => ({
+        champ: l.champ_code,
+        rang: l.rang === null ? null : Number(l.rang),
+        valeur: l.valeur,
+        statut: l.statut as string | null,
+        citation: l.citation,
+        libelle: l.libelle,
+      })),
+      await correctionsDeLaPiece(db, pieceId),
+      grilleId ? await structureDuReleve(db, grilleId) : null,
+      (c) => ({ ...c, statut: "conforme", citation: null, libelle: null }),
+    );
+    const champsLus = new Set(corriges.filter((l) => l.valeur !== null).map((l) => l.champ));
     return construireLaVue(
       grille,
       roles
@@ -2238,13 +2263,10 @@ export const capture = {
           masque: r.masque === null ? null : Number(r.masque),
           domaine: r.domaine,
         })),
-      lus.map((l) => ({
-        champ: l.champ_code,
-        rang: l.rang === null ? null : Number(l.rang),
-        valeur: l.valeur,
-        statut: l.statut,
-        citation: l.citation,
-        libelle: l.libelle,
+      corriges.map((l) => ({
+        ...l,
+        statut: l.statut as ChampLuPourLaVue["statut"],
+        citation: l.corrige ? null : l.citation,
       })),
       { montant },
       ecran,
@@ -2278,6 +2300,79 @@ export const capture = {
     const p = (rows as Array<{ p: { id: string | null; champ: string; valeur: string } }>)[0]?.p;
     if (!p) throw new Error("precision.non_enregistree");
     return { id: p.id, champ: p.champ, valeur: p.valeur };
+  },
+
+  /**
+   * Corriger la lecture d'une pièce TYPÉE au crayon : l'en-tête et les lignes d'un relevé, les
+   * champs d'un procès-verbal (24 décembre 2026, maquette validée par le dirigeant).
+   *
+   * Chaque correction nomme un champ de la grille de la pièce et, pour une ligne, son rang ; une
+   * valeur nulle vide la case. Un montant s'écrit en décimal et part en unités mineures de la
+   * devise du dossier, sans rien arrondir. Redire la valeur lue vaut « C'est juste ». La porte
+   * (`capture_lecture_corriger`) inscrit des précisions et borne la saisie ; elle passe sous
+   * l'identité de l'appelant, membre de la société ou du cabinet. Un relevé dont les lignes sont
+   * déjà importées ne se corrige plus : la banque tient ses lignes.
+   */
+  async corrigerLaLecture(
+    db: Requete,
+    pieceId: string,
+    corrections: readonly {
+      readonly champ: string;
+      readonly rang: number | null;
+      readonly valeur: string | null;
+    }[],
+  ): Promise<{ corrigees: number }> {
+    if (!Array.isArray(corrections) || corrections.length === 0)
+      throw refusMetier("refus.saisie.incomplete");
+    const { rows: lues } = await db.query<{ grille_code: string }>(
+      `select l.grille_code from capture.champs_lus l
+        where l.piece_id = $1 and l.grille_code is not null
+        order by l.created_at desc, l.lecture_id limit 1`,
+      [pieceId],
+    );
+    const grille = (await grilleChoisie(db, pieceId)) ?? lues[0]?.grille_code;
+    if (!grille) throw refusMetier("refus.precision.grille_non_proposee");
+    const { rows: importees } = await db.query<{ oui: boolean }>(
+      `select exists (select 1 from banque_lignes_v where import_batch = $1) as oui`,
+      [lotEnUuid(lotDuReleveLu(pieceId))],
+    );
+    if (importees[0]?.oui) throw refusMetier("refus.precision.releve_importe");
+    const { rows: champs } = await db.query<{ code: string; type: string; devise: string }>(
+      `select f.code, f.type, o.currency as devise
+         from pieces_v pv
+         join organizations_v o on o.id = pv.tenant_id
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grilles g on g.pack_version_id = jp.id and g.code = $2
+         join ref.grille_champs f on f.grille_id = g.id
+        where pv.id = $1`,
+      [pieceId, grille],
+    );
+    const typeDe = new Map(champs.map((c) => [c.code, c.type]));
+    const exposant = champs[0] ? await exposantDeLaDevise(db, champs[0].devise) : null;
+    const versLaBase = (champ: string, valeur: string | null): string | null => {
+      if (valeur === null || valeur.trim() === "" || typeDe.get(champ) !== "montant") return valeur;
+      if (exposant === null) throw refusMetier("refus.precision.devise_inconnue");
+      try {
+        return enUnitesExactes(valeur.replace(/[\s\u00a0\u202f]/gu, ""), exposant).toString();
+      } catch {
+        throw refusMetier("refus.precision.montant_illisible");
+      }
+    };
+    const { rows } = await db.query<{ n: number }>(
+      `select public.capture_lecture_corriger($1, $2, $3::jsonb) as n`,
+      [
+        pieceId,
+        grille,
+        JSON.stringify(
+          corrections.map((c) => ({
+            champ: c.champ,
+            rang: c.rang,
+            valeur: versLaBase(c.champ, c.valeur) ?? "",
+          })),
+        ),
+      ],
+    );
+    return { corrigees: Number(rows[0]?.n ?? 0) };
   },
 
   /**

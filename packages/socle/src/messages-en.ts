@@ -3054,6 +3054,8 @@ export const en: Dict = {
   "refus.suppression.engagee":
     "This document is committed in your accounts: it can no longer be deleted.",
   "refus.suppression.justificatif": "This document serves as proof: it can no longer be deleted.",
+  "refus.precision.releve_importe":
+    "This statement’s lines are already imported to the bank: it can no longer be corrected.",
   "refus.precision.engagee":
     "A committed document can no longer be specified: it is corrected by an entry.",
   "refus.precision.type_non_propose": "This document type is not offered: {type}.",
@@ -5685,6 +5687,7 @@ export const en: Dict = {
   "pme.capture.lu.type": "Kind",
   "pme.capture.lu.total": "Total",
   "pme.capture.lu.nonLu": "I did not read it",
+  "pme.vue.role.titulaire": "Account holder",
   "pme.vue.role.solde_initial": "Opening balance",
   "pme.vue.role.total_credits": "Total credits",
   "pme.vue.role.total_debits": "Total debits",
@@ -5864,6 +5867,7 @@ export const en: Dict = {
   "pme.famille.sous.exercice": "Accounts {valeur}",
   "pme.famille.sous.quorum": "Quorum {valeur}",
   "pme.famille.sous.banque": "{valeur}",
+  "pme.famille.sous.titulaire": "{valeur}",
   "pme.famille.sous.du": "from {valeur}",
   "pme.famille.sous.au": "to {valeur}",
   "pme.famille.sous.devise": "{valeur}",

@@ -189,12 +189,22 @@ export function creerCaptureHttp(): CaptureRepository {
       return rpc<LectureObservee | null>("capture", "lectureObservee", [pieceId, locale]);
     },
 
-    async vueDeLaLecture(pieceId: string, locale?: string) {
+    async vueDeLaLecture(pieceId: string, locale?: string, options?: { readonly revue?: boolean }) {
       return rpc<VueDeLaLecture | null>(
         "capture",
         "vueDeLaLecture",
-        locale === undefined ? [pieceId] : [pieceId, locale],
+        options
+          ? [pieceId, locale ?? "fr", options]
+          : locale === undefined
+            ? [pieceId]
+            : [pieceId, locale],
       );
+    },
+    async corrigerLaLecture(
+      pieceId: string,
+      corrections: readonly { champ: string; rang: number | null; valeur: string | null }[],
+    ) {
+      return rpc<{ corrigees: number }>("capture", "corrigerLaLecture", [pieceId, corrections]);
     },
 
     async retourDeLaPiece(pieceId: string, locale: string) {
